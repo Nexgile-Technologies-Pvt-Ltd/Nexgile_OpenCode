@@ -25,6 +25,7 @@ const NEW_PARTS: Record<Feature, { name: TextKey; does: TextKey }> = {
   hosted: { name: 'part.hosted', does: 'part.hosted.does' },
   knowledge: { name: 'part.knowledge', does: 'part.knowledge.does' },
   mcp: { name: 'part.mcp', does: 'part.mcp.does' },
+  memory: { name: 'part.memory', does: 'part.memory.does' },
   models: { name: 'part.models', does: 'part.models.does' },
   outside_index: { name: 'part.outsideIndex', does: 'part.outsideIndex.does' },
   programs: { name: 'part.programs', does: 'part.programs.does' },

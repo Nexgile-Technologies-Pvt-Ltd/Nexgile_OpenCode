@@ -22,6 +22,7 @@ from nexgile_adk.agents import Agent
 from nexgile_adk.entries import Action, Read, Rule
 from nexgile_adk.expr import StepReference
 from nexgile_adk.judging import Check, Judge
+from nexgile_adk.keeping import Kept
 from nexgile_adk.part import (
     Condition,
     Duration,
@@ -33,6 +34,7 @@ from nexgile_adk.part import (
     Value,
     checked_id,
     expression_text,
+    json_of,
     maybe_duration,
     maybe_expression,
     moment_text,
@@ -53,6 +55,8 @@ __all__ = [
     "filled",
     "happened",
     "judged",
+    "kept",
+    "kept_list",
     "made_from",
     "other_change",
     "package_test",
@@ -172,6 +176,43 @@ def checked(check: Check, *, of: Condition[Found] | None = None) -> Judged:
 
 
 @dataclass(frozen=True, slots=True)
+class KeptThen:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...]
+
+
+def _kept(what: Kept | str, workflow: Workflow | str | None, key: str | None) -> tuple[dict[str, Json], tuple[Part, ...]]:
+    used = Used()
+    name = what.name if isinstance(what, Kept) else what
+    return written(name=name, workflow=used.id(workflow), key=key), tuple(used.parts)
+
+
+def kept(what: Kept | str, value: Value, *, workflow: Workflow | str | None = None, key: str | None = None) -> KeptThen:
+    """What a workflow keeps, at the start of a test or at its end: ``testing.kept(last_letter, 110)``. ``None``: nothing is kept.
+
+    ``key`` says which one, when each key has a value of its own, and ``workflow`` who keeps it, when it is a workflow that the tested one starts.
+    """
+    head, uses = _kept(what, workflow, key)
+    return KeptThen({**head, "is": json_of(value)}, uses)
+
+
+def kept_list(
+    what: Kept | str,
+    *,
+    has: Sequence[str | int] | None = None,
+    has_not: Sequence[str | int] | None = None,
+    workflow: Workflow | str | None = None,
+    key: str | None = None,
+) -> KeptThen:
+    """What stands in a list that a workflow keeps: ``testing.kept_list(seen, has=["paper-a"], has_not=["paper-0"])``.
+
+    At the start of a test it takes only ``has``.
+    """
+    head, uses = _kept(what, workflow, key)
+    return KeptThen({**head, **written(has=has, has_not=has_not)}, uses)
+
+
+@dataclass(frozen=True, slots=True)
 class OtherChange:
     value: Mapping[str, Json]
     uses: tuple[Part, ...]
@@ -196,6 +237,7 @@ def expect(
     systems: Sequence[Shown] | None = None,
     actions: Sequence[Happened] | None = None,
     output: Sequence[Condition[Found]] | None = None,
+    kept: Sequence[KeptThen] | None = None,
     judge: Sequence[str] | None = None,
     judges: Sequence[Judged] | None = None,
     other_changes: Sequence[OtherChange] | None = None,
@@ -203,15 +245,17 @@ def expect(
     """What is true at the end. Best is ``systems``: what a business system shows.
 
     ``result`` is the word of the ``end`` that was reached. ``judge`` holds questions for a model, each to be answered with yes, and
-    ``judges`` what ``testing.judged`` and ``testing.checked`` give.
+    ``judges`` what ``testing.judged`` and ``testing.checked`` give. ``kept`` is what the workflow keeps for its next run: a value that the run
+    has changed and that is not named there is a failure.
     """
-    groups: list[Sequence[Shown | Happened | Judged | OtherChange]] = [
-        group for group in (systems, actions, judges, other_changes) if group is not None
+    groups: list[Sequence[Shown | Happened | KeptThen | Judged | OtherChange]] = [
+        group for group in (systems, actions, kept, judges, other_changes) if group is not None
     ]
     value = written(
         result=result, state=state, systems=None if systems is None else [one.value for one in systems],
         actions=None if actions is None else [one.value for one in actions],
-        output=None if output is None else [expression_text(one, Found()) for one in output], judge=judge,
+        output=None if output is None else [expression_text(one, Found()) for one in output],
+        kept=None if kept is None else [one.value for one in kept], judge=judge,
         judges=None if judges is None else [one.value for one in judges],
         other_changes=None if other_changes is None else [one.value for one in other_changes],
     )  # fmt: skip
@@ -275,6 +319,7 @@ def package_test(
     person: Person | None = None,
     start: Mapping[str, Value] | None = None,
     memory: Sequence[Remembered] | None = None,
+    kept: Sequence[KeptThen] | None = None,
     input: Values,
     answers: Sequence[Answer] | None = None,
     faults: Sequence[Fault] | None = None,
@@ -285,15 +330,18 @@ def package_test(
     ``must=False``.
 
     ``start`` says what each business system holds at the start, by the name of its connection, ``at`` what time it is, and ``person``
-    for whom the run works. Without one, the agents work as themselves. ``memory`` is what agents remember at the start.
+    for whom the run works. Without one, the agents work as themselves. ``memory`` is what agents remember at the start, and ``kept``
+    what the workflow has kept from earlier runs. Without it, this is the first run.
     """
     value = written(
         id=checked_id(id, "a test"), title=title_from(id, title), description=description, **{of.kind: of.id},
         made_from=None if made_from is None else {"entry": f"{of.kind}:{of.id}", "digest": made_from.digest, "test": made_from.test}, must=must,
         at=None if at is None else moment_text(at), person=None if person is None else person.value, start=start,
-        memory=None if memory is None else [one.value for one in memory], input=input,
+        memory=None if memory is None else [one.value for one in memory],
+        kept=None if kept is None else [one.value for one in kept], input=input,
         answers=None if answers is None else [one.value for one in answers],
         faults=None if faults is None else [one.value for one in faults], expect=expect.value,
     )  # fmt: skip
-    uses = (of, *(part for one in faults or () for part in one.uses), *(part for one in memory or () for part in one.uses), *expect.uses)
+    groups: tuple[Sequence[Fault | Remembered | KeptThen], ...] = (faults or (), memory or (), kept or ())
+    uses = (of, *(part for group in groups for one in group for part in one.uses), *expect.uses)
     return PackageTest(id, value, place_of_caller(), uses)

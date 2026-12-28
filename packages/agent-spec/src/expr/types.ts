@@ -40,6 +40,10 @@ export interface ExprTypes {
   otherSteps?: readonly string[]
   /** The steps of the workflow that never have a result, by their id: what kind of step each one is. */
   withoutResult?: Readonly<Record<string, 'choose' | 'parallel' | 'end'>>
+  /** What the workflow keeps from one run for the next one, by its name. A value that is not there at the first run is optional. */
+  kept?: Readonly<Record<string, ExprField>>
+  /** Long lists that the workflow keeps. They only answer whether something is in them. */
+  keptLists?: readonly string[]
   /** True where a connector fills in the values: it knows the input and nothing of the run. */
   hasNoRun?: boolean
   /** True in a step `data`, whose expressions can use a hash key of the area. */

@@ -128,6 +128,11 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       const row = words.quoted(event.row)
       return say('plain', note ? sentence('runs.story.ruleNote', { rule, row, note }) : sentence('runs.story.ruleRow', { rule, row }), ...values)
     }
+    case 'kept.found': {
+      const { names, found, values } = event
+      const said = found.length > 0 ? found : names
+      return say('plain', sentence(found.length > 0 ? 'runs.story.keptFound' : 'runs.story.keptEmpty', { names: words.list(said.map((name) => words.quoted(name))) }), fact('runs.fact.kept', values))
+    }
     case 'memory.used': {
       const agent = words.agent('id' in actor ? actor.id : '')
       const [entry = ''] = event.entries

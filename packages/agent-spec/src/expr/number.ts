@@ -65,6 +65,13 @@ export function add(a: Exact, b: Exact): Exact {
   return made(a.num * b.den + b.num * a.den, a.den * b.den, digits)
 }
 
+/** Two numbers as a package writes them, `3` or `"0.10"`, added exactly. Null: one of them is none, or the sum is too large. */
+export function addWritten(a: number | string, b: number | string): string | null {
+  const [one, other] = [parseExact(String(a)), parseExact(String(b))]
+  const sum = one && other && writeExact(add(one, other))
+  return sum && 'text' in sum ? sum.text : null
+}
+
 export const negate = (a: Exact): Exact => ({ num: -a.num, den: a.den, digits: a.digits })
 
 export const subtract = (a: Exact, b: Exact): Exact => add(a, negate(b))

@@ -11,7 +11,7 @@
  * lets the failed step go again and it fails once more.
  */
 import { evaluate, evaluateCondition, evaluateTemplate, evaluateValue, type ExprCode, type ExprValues, writeInto } from '@nexgile/agent-spec/expr'
-import { type AskStep, type DataSchema, type Step, VALUE_LIMIT } from '@nexgile/agent-spec/schema'
+import { type AskStep, type DataSchema, type RememberStep, type Step, VALUE_LIMIT } from '@nexgile/agent-spec/schema'
 import { wordsForHarms } from '../content-checks/harm/held.ts'
 import { withReason } from '../agent-step/content-step.ts'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
@@ -21,6 +21,7 @@ import {
 } from '../contracts/index.ts'
 import { besideTheStep } from '../engine/step-at-work.ts'
 import { isKeyAway } from '../keys/not-here.ts'
+import type { KeptPlace } from '../kept-values/index.ts'
 import { type AskedWords, askedWords } from '../people/asked-words.ts'
 import { isDown } from '../store/index.ts'
 import { untilContinued } from '../stops/index.ts'
@@ -60,6 +61,8 @@ export class WorkflowRun {
   private readonly seenBy = new Map<string, string>()
   /** How often each action has sent the run back since a person decided about that. */
   private readonly sentBack = new Map<string, number>()
+  /** What earlier runs have kept, as this one has found it when it began. */
+  private kept: JsonObject | null = null
 
   /** What a person let through before the first step. */
   allowed: readonly ContentAllowed[] = []
@@ -86,7 +89,7 @@ export class WorkflowRun {
     const { workflow, deadlineMs } = this.checked
     const deadline = new Date(Date.parse(this.start.startedAt) + deadlineMs)
     const frame: Frame = { loops: [], items: [], steps: {}, rests: new Map(), passed: new Map(), because: this.start.rests?.because ?? [], deadline, stretch: newStretch(workflow.steps, readBefore(together(this.start.rests?.because ?? [], this.start.rests?.input ?? []))) }
-    const notBegun = (await this.waitsForWord(deadline)) ?? (this.start.trial?.from ? await this.takeOver(this.start.trial.from, frame) : null)
+    const notBegun = (await this.waitsForWord(deadline)) ?? (await this.findKept()) ?? (this.start.trial?.from ? await this.takeOver(this.start.trial.from, frame) : null)
     let end = notBegun ?? (await this.stretch(frame))
     let output: Json = null
     let observationIds: string[] = []
@@ -128,6 +131,51 @@ export class WorkflowRun {
   }
 
   /**
+   * What the runs before have kept, when the package takes it by its name. The run holds on to it, however long it takes: a step that wants
+   * to know what is there by now looks for itself. Gives why the run cannot begin.
+   */
+  private async findKept(): Promise<Failed | null> {
+    const { workflow, keptNames } = this.checked
+    if (keptNames.size === 0) return null
+    const { areaId, caseId } = this.scope
+    try {
+      this.kept = await this.durable('@kept', async signal => {
+        const values = [...keptNames].map(name => {
+          const key = this.keyOfKept(name)
+          if ('problem' in key) throw key.problem
+          return { name, is: workflow.kept![name]!, key: key.value }
+        })
+        const found = await this.services.kept.find(this.keptPlace, values)
+        if ('refused' in found) throw new StepProblem(found.refused, found.says)
+        // the rules of the area can hide something by now that they let through when it was kept
+        const { value, ...note } = await this.services.content.check({ areaId, caseId, place: 'from_outside', value: found.values }, signal)
+        await writeNote(this.start, this.services, this.actor, null, 'from_outside', note)
+        if (note.verdict === 'refuse') throw new StepProblem('content_refused', 'The rules of the area do not let this run use what earlier runs have kept.')
+        await this.services.record.append({ scope: this.scope, actor: this.actor, eventKey: '@kept', event: { type: 'kept.found', v: 1, names: [...keptNames], found: found.found, values: value as JsonObject } })
+        return value as JsonObject
+      })
+      return null
+    } catch (error) {
+      if (StepFailed.is(error)) return asFailed('@kept', error).failed
+      throw error
+    }
+  }
+
+  get keptPlace(): KeptPlace {
+    return { scope: this.scope, package: this.checked.pkg.manifest.name, workflow: this.start.workflow, startedAt: this.start.startedAt }
+  }
+
+  /** Which value of a name this run means. Null: all runs share one. */
+  keyOfKept(name: string, step?: RememberStep, frame?: Frame): Read<string | null> {
+    const own = step && frame && step.key !== undefined ? this.expression(step, frame, 'key') : null
+    if (own) return 'problem' in own ? own : { value: textOf(own.value), rests: own.rests }
+    const part = this.checked.keyOfKept(name)
+    if (part === null) return { value: null, rests: [] }
+    const result = evaluate(part.checked, { input: this.start.input, run: this.run })
+    return result.ok ? { value: textOf(result.value), rests: this.start.rests?.input ?? [] } : { problem: notReadable(['kept', name, 'key'], result.problem) }
+  }
+
+  /**
    * A try that begins in the middle: the steps before the chosen one count as done, with the results of the earlier try, and stand in the
    * record as done without a begin. Whatever that one did not do to its end is done now. What it had read is not read again before an action,
    * because that belongs to the other run. Gives why the run cannot begin, when that try is gone.
@@ -150,7 +198,9 @@ export class WorkflowRun {
         if (!seen.has(id)) seen.set(id, byId.has(id) && !('failed' in byId.get(id)!.result) && !isOver(id) && order.get(id)!.every(isTaken))
         return seen.get(id)!
       }
-      const taken = before.filter(({ id }) => isTaken(id)).flatMap(({ id }) => inside.get(id)!).flatMap(({ id, kind }) => (byId.has(id) ? [{ ...byId.get(id)!, kind }] : []))
+      const all = before.filter(({ id }) => isTaken(id)).flatMap(({ id }) => inside.get(id)!)
+      const taken = all.flatMap(({ id, kind }) => (byId.has(id) ? [{ ...byId.get(id)!, kind }] : []))
+      if (taken.length > 0) await tries!.takeKept(this.scope, runId, all.map(({ id }) => id))
       for (const { id, kind, result } of taken) {
         const output = 'output' in result ? (result.output as Json) : null
         await journal.stepEnds(this.scope, { key: id, id, kind, retries: 0, result: 'output' in result ? 'done' : 'failed' in result ? 'failed' : 'skipped', output, problem: null, observationIds: [] })
@@ -211,7 +261,7 @@ export class WorkflowRun {
 
   /** Every value that a step took from the file. Null: it is done once more in any case, because it holds others or has failed, because it reads, or because it only calculates. */
   private tookOf(step: Step, frame: Frame): string | null {
-    if (isLoop(step) || ['choose', 'parallel', 'read', 'data'].includes(step.kind) || 'failed' in (frame.steps[step.id] ?? {})) return null
+    if (isLoop(step) || ['choose', 'parallel', 'read', 'data'].includes(step.kind) || (step.kind === 'remember' && step.look !== undefined) || 'failed' in (frame.steps[step.id] ?? {})) return null
     const values = this.values(frame)
     return JSON.stringify(this.checked.ownParts(step).map(part => {
       const { form, checked } = part
@@ -232,7 +282,7 @@ export class WorkflowRun {
 
   /** Sends the run back. After two times, or when something was changed outside since the data was read, a person decides about that. */
   async sendBack({ step, name, frame }: Work, { readAgain, over, message, retries }: { readAgain: string[]; over: string[]; message: string; retries: number }): Promise<Back> {
-    const place = placeOf(step, frame)
+    const place = placeInLoops(step, frame)
     const times = this.sentBack.get(place) ?? 0
     const problem = { code: DATA_CHANGED, message, details: { readAgain } }
     const isOften = times >= MOST_BACK
@@ -308,7 +358,7 @@ export class WorkflowRun {
       }
       forget(step.id, stretch)
     }
-    const place = placeOf(step, around)
+    const place = placeInLoops(step, around)
     const keyOf = (time: number) => (time === 0 ? place : `${place}/back-${time}`)
     let times = this.begun.get(place) ?? 0
     // Done because of a failure that does not count any more: whom it asked and what it started then was for that failure
@@ -599,7 +649,7 @@ export class WorkflowRun {
 
   private values(frame: Frame) {
     const { steps, item, index } = frame
-    return { input: this.start.input, steps, run: this.run, ...(index !== undefined && { item, index }) }
+    return { input: this.start.input, steps, run: this.run, kept: this.kept ?? {}, ...(index !== undefined && { item, index }) }
   }
 
   private restsOf(part: Pick<Part, 'steps' | 'item' | 'input'>, frame: Frame): string[] {
@@ -624,15 +674,15 @@ export class WorkflowRun {
   }
 
   /** What this part of the file takes from the run, when the area hides something of it. Null: it hides nothing. */
-  private signsFor(part: Pick<Part, 'steps' | 'item' | 'input'>, { steps, item }: Frame): JsonObject | null {
-    const taken = { ...(part.input && { input: this.start.input }), ...(part.item && { item }), steps: Object.fromEntries(part.steps.flatMap(id => (steps[id] ? [[id, steps[id]]] : []))) }
-    return [taken.input, taken.item, ...Object.values(taken.steps)].some(holdsSigns) ? (taken as unknown as JsonObject) : null
+  private signsFor(part: Pick<Part, 'steps' | 'item' | 'input' | 'kept'>, { steps, item }: Frame): JsonObject | null {
+    const taken = { ...(part.kept && this.kept && { kept: this.kept }), ...(part.input && { input: this.start.input }), ...(part.item && { item }), steps: Object.fromEntries(part.steps.flatMap(id => (steps[id] ? [[id, steps[id]]] : []))) }
+    return [taken.input, taken.item, taken.kept, ...Object.values(taken.steps)].some(holdsSigns) ? (taken as unknown as JsonObject) : null
   }
 
   /** What a step that calculates takes from the run with all these expressions together. `signs`: what is needed to know the hidden values in it, or null. */
   taken(step: Step, frame: Frame, places: ReadonlyArray<ReadonlyArray<string | number>>): { values: ExprValues; signs: JsonObject | null; rests: string[] } {
     const parts = places.map(path => this.checked.partOf('expression', step, ...path)!)
-    const all = { steps: [...new Set(parts.flatMap(({ steps }) => steps))], item: parts.some(({ item }) => item), input: parts.some(({ input }) => input) }
+    const all = { steps: [...new Set(parts.flatMap(({ steps }) => steps))], item: parts.some(({ item }) => item), input: parts.some(({ input }) => input), kept: parts.some(({ kept }) => kept) }
     return { values: this.values(frame), signs: this.signsFor(all, frame), rests: this.restsOf(all, frame) }
   }
 
@@ -688,6 +738,15 @@ export class WorkflowRun {
     return { value: (into ? writeInto(result.value, into) : result.value) as JsonObject, rests: this.restsOf(part, frame) }
   }
 
+  /** One value of a step that is no `with`, such as the new value of what is kept. Null: nothing is there. */
+  given(step: Step, frame: Frame, field: string, into?: DataSchema): Read<Json> {
+    const part = this.checked.partOf('value', step, field)!
+    const result = evaluateValue(part.checked, this.values(frame))
+    if (result.ok) return { value: into ? writeInto(result.value, into) : result.value, rests: this.restsOf(part, frame) }
+    const isMissing = field === 'only_if' && result.problem.code === 'missing' && result.problem.path.length === 0
+    return isMissing ? { value: null, rests: this.restsOf(part, frame) } : { problem: notReadable([field, ...result.problem.path], result.problem) }
+  }
+
   input(work: Work, into?: DataSchema): Read<JsonObject> {
     // whoever tries a draft wrote another input for this step, and `../tries` has looked at it
     const { from } = this.start.trial ?? {}
@@ -696,8 +755,10 @@ export class WorkflowRun {
   }
 }
 
+const textOf = (value: Json): string => (typeof value === 'string' ? value : value === null ? '' : JSON.stringify(value))
+
 /** `book/3`: a step by its id and its places in the loops around it. */
-const placeOf = ({ id }: Step, { loops }: Frame): string => [id, ...loops].join('/')
+export const placeInLoops = ({ id }: Step, { loops }: Frame): string => [id, ...loops].join('/')
 
 function problemOfRun(end: ListEnd): Problem | null {
   switch (end.kind) {

@@ -159,6 +159,9 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       output: personal(jsonObject),
     }),
   },
+  'kept.found': {
+    1: z.strictObject({ type: z.literal('kept.found'), v: v1, names: z.array(name).max(100), found: z.array(name).max(100), values: personal(jsonObject) }),
+  },
   'sources.compared': {
     1: z.strictObject({
       type: z.literal('sources.compared'),

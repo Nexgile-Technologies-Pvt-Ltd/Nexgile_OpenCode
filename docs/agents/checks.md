@@ -975,6 +975,60 @@ The memory of an agent is about a field that is not in every input as a text or 
 
 <!-- end -->
 
+## Values that a workflow keeps
+
+What a workflow [keeps from one run for the next one](kept-values.md): how it is declared, and how the step `remember` changes it.
+
+<!-- codes: kept -->
+
+### KEPT_DOES_NOT_FIT
+
+A step or a test uses what a workflow keeps in a way that its shape does not allow: it counts a text, looks for something in a value that is no list, or does not say which key. The step could never be done, or the test would say nothing about the workflow.
+
+`workflows/letters-of-a-day.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ steps:
+-  - { id: not-seen, title: Forget that it was there, kind: remember, name: seen, forget: true }
++  - { id: not-seen, title: Forget that it was there, kind: remember, name: seen, forget: "${item}" }
+```
+
+- **The check says:** "seen" is a long list, and "forget: true" does not say which entry.
+- **Repair:** Write the entry: forget: "${item.number}". It stands in line 51 of workflows/letters-of-a-day.yaml.
+
+### KEPT_WRITTEN_OVER
+
+**A warning.** A step makes a new value from the old one and writes it without a look at what stands there by now. Two runs at the same time both begin with the old value. The one that is slower writes over what the other one has kept, and nobody hears of it.
+
+`workflows/letters-of-a-day.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ set: ${steps.furthest.output.last}
++only_if: ${steps.now.output.value}
+ on_failure:
+```
+
+- **The check says:** The step "keep-last" makes the new value of "last-letter" from the old one. What another run has kept in between is lost.
+- **Repair:** Add "only_if" in line 103 of workflows/letters-of-a-day.yaml, with the old value as this run has seen it: then the step fails when another run was faster. To count, write "add", and to put something into a list, "put".
+
+### KEPT_NEVER_CHANGED
+
+**A warning.** A workflow keeps a value that none of its steps changes. It is the same in every run, so nothing is remembered. A step was forgotten, or the name is written in two ways.
+
+`workflows/one-letter.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ - { id: count, title: One more letter of this customer, kind: remember, name: letters-of-customer, add: 1 }
+-- { id: known, title: Has this customer written before?, kind: remember, name: customers, look: "${input.customer}" }
++- { id: known, title: Has this customer written before?, kind: remember, name: customers, put: "${input.customer}" }
+ - id: answer
+```
+
+- **The check says:** No step of the workflow "one-letter" changes "customers", so it stays what it is before the first run.
+- **Repair:** Add a step of the kind "remember" with "name: customers", or take "customers" out of "kept".
+
+<!-- end -->
+
 ## Documents
 
 What an agent has read in a document leads to an action only when approved documents say it. Else a person looks first. The rules are in
@@ -1507,7 +1561,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | --- | --- | --- | --- |
 | `unknown_reference` | A reference names a step that is not always finished before, or something that there is not. | `status: ${steps.bill.output.status}` | There is no step "bill" in this workflow. At "steps[2].with.status" in workflows/refund.yaml: correct the name inside "${…}", or let the step that it names be finished before. |
 | `unknown_field` | A reference names a field that the schema does not have. | `status: ${steps.invoice.output.state}` | ${steps.invoice.output} has no field "state". It has invoiceId, customerId, amount, status. At "steps[2].with.status" in workflows/refund.yaml: correct the name of the field, or add the field to the schema that it comes from. |
-| `bad_reference` | What stands in `${…}` is no reference. | `decimal(${amount}) > 500` | "amount" is not known. References are ${steps.&lt;id>.output.&lt;field>}, ${input.&lt;field>}, ${output.&lt;field>}, ${item}, ${index}, ${run.id}, ${run.caseId} and ${run.startedAt}. At "approval.when" in ontology/actions/book-refund.yaml: write the reference as "${input.&lt;field>}" or "${steps.&lt;id>.output.&lt;field>}". |
+| `bad_reference` | What stands in `${…}` is no reference. | `decimal(${amount}) > 500` | "amount" is not known. References are ${steps.&lt;id>.output.&lt;field>}, ${input.&lt;field>}, ${output.&lt;field>}, ${item}, ${index}, ${kept.&lt;name>}, ${run.id}, ${run.caseId} and ${run.startedAt}. At "approval.when" in ontology/actions/book-refund.yaml: write the reference as "${input.&lt;field>}" or "${steps.&lt;id>.output.&lt;field>}". |
 | `other_notation` | A reference is written as in another tool, such as `{{input.letter}}`, and stays in the text. A warning. | `letter: "{{input.letter}}"` | Nothing is filled in here, and "{{input.letter}}" stays in the text. Write "${input.letter}". At "steps[0].with.letter" in workflows/refund.yaml: write "${input.letter}". |
 | `may_be_missing` | A value may be missing, and the run would stop. A warning. | `on_failure: continue` | ${steps.invoice.output.status} may be missing, and "status" is needed here: then this stops the run. Come here only when it is there: "when: not is_missing(${steps.invoice.output})". At "steps[2].with.status" in workflows/refund.yaml: add "when: not is_missing(${steps.invoice.output})" to this step or to the branch around it, or make sure that the step "invoice" always has a result. |
 | `may_be_too_long` | A text or a list can be longer than the one who gets it takes, and a long one stops the run. A warning. | `letter: { type: string, maxLength: 5000 }` | This text can have 20000 characters, and only 5000 are taken here. A longer one stops the run. Write "maxLength: 5000" in the schema where it comes from, or a larger number in the schema that takes it. At "steps[0].with.letter" in workflows/refund.yaml: write "maxLength: 5000" in the schema where it comes from, or a larger number in the schema that takes it. |

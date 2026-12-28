@@ -4,16 +4,19 @@ import { dataOf, type Duration, type FieldSpec, type HoldsOf, type OptionalNames
 import { DescriptionError, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type EntryPart, type Ref, type Role, type Sha256 } from './entry.ts'
 import { conditionText, describing, passedOn, root, touch, type Condition, type FixedOf, type ObjectExpr, type UnknownExpr } from './expr.ts'
 import { checkOf, judgedText, type JudgeCheckSpec, type Judged, type JudgeEntry } from './judges.ts'
+import { isKept, type Kept } from './kept.ts'
 import type { ActionEntry, ReadEntry, RuleEntry } from './map.ts'
 import type { Step, WorkflowEntry } from './workflow.ts'
 
-export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'person', 'start', 'memory', 'input', 'answers', 'faults', 'expect'] as const
+export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'person', 'start', 'memory', 'kept', 'input', 'answers', 'faults', 'expect'] as const
 export const TEST_PARTS = {
   person: ['account', 'roles'],
   memory: ['agent', 'about', 'text'],
+  kept: ['name', 'workflow', 'key', 'is', 'has'],
+  keptAtEnd: ['name', 'workflow', 'key', 'is', 'has', 'hasNot'],
   answer: ['step', 'by', 'answer', 'value', 'reason', 'after'],
   fault: ['connection', 'fault', 'tool', 'times', 'delay'],
-  expect: ['result', 'state', 'systems', 'actions', 'output', 'judge', 'judges', 'otherChanges'],
+  expect: ['result', 'state', 'systems', 'actions', 'output', 'kept', 'judge', 'judges', 'otherChanges'],
   system: ['read', 'with', 'expect', 'within'],
   action: ['action', 'times', 'with'],
   judge: ['judge', 'check', 'of', 'known', 'goodFrom'],
@@ -36,6 +39,17 @@ type GivenOf<What> = What extends { file: true } ? GivenFile | string : What ext
 
 /** The input of a test: a fixed value for each needed field. */
 export type FixedInput<I extends Shape> = { readonly [Name in Exclude<keyof I, OptionalNames<I>>]: GivenOf<HoldsOf<I[Name]>> } & { readonly [Name in OptionalNames<I>]?: GivenOf<HoldsOf<I[Name]>> }
+
+interface OfKept {
+  /** What is kept, or its name. */
+  name: string | Kept
+  /** The workflow that keeps it, when it is one that the tested one starts. */
+  workflow?: Ref<WorkflowEntry>
+  /** Which one, when each key has a value of its own. */
+  key?: string
+}
+/** An entry of a list that a workflow keeps. */
+type KeptEntry = string | number
 
 interface TestBase<I extends Shape> {
   /** A short name for people. Without it, the id with spaces. */
@@ -61,6 +75,8 @@ interface TestBase<I extends Shape> {
   start?: { readonly [connection: string]: Fixed }
   /** What agents remember when the test begins. Without it, they remember nothing. `about` is the value of the field that the memory of the agent is about. */
   memory?: readonly { agent: Ref<AgentEntry>; about?: string; text: string }[]
+  /** What the workflow has kept from earlier runs when the test begins: `is` with a value, or `has` with entries of a list. Without it, this is the first run. */
+  kept?: readonly (OfKept & ({ is: Fixed; has?: undefined } | { has: readonly KeptEntry[]; is?: undefined }))[]
   /** The input of the workflow or the agent. For a file, its name and its text: `{ name: 'letter.pdf', text: 'I send the lamp back.' }`. */
   input: FixedInput<I>
   /** What people answer. */
@@ -108,6 +124,8 @@ interface TestBase<I extends Shape> {
     actions?: readonly { action: Ref<ActionEntry>; times: number; with?: { readonly [field: string]: Fixed } }[]
     /** What is true for the output of the workflow or the agent. */
     output?: readonly (string | ((values: { input: ObjectExpr<I>; output: UnknownExpr }) => Condition))[]
+    /** What the workflow has kept at the end. `is: null`: nothing is kept. A value that the run has changed and that is not named here is a failure. */
+    kept?: readonly (OfKept & ({ is: Fixed; has?: undefined; hasNot?: undefined } | { has?: readonly KeptEntry[]; hasNot?: readonly KeptEntry[]; is?: undefined }))[]
     /** Questions for a model, each to be answered with yes. A test with nothing else gets a warning. */
     judge?: readonly string[]
     /** Judges of this package, and checks by a program, of what an agent wrote. `known` is the right answer, for a judge that compares with it. */
@@ -172,6 +190,7 @@ export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): 
         only(one, `memory[${index}]`, TEST_PARTS.memory)
         return said({ agent: compiler.use(one.agent, `memory[${index}].agent`, 'agents').id, about: one.about, text: one.text })
       }),
+      kept: spec.kept?.map((one, index) => keptIn(compiler, one, `kept[${index}]`, TEST_PARTS.kept)),
       input: passedOn(spec.input, 'input'),
       answers: spec.answers?.map((answer, index) => {
         only(answer, `answers[${index}]`, TEST_PARTS.answer)
@@ -194,6 +213,7 @@ export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): 
           return said({ action: compiler.use(one.action, `expect.actions[${index}].action`, 'actions').id, times: one.times, with: one.with === undefined ? undefined : passedOn(one.with, `expect.actions[${index}].with`) })
         }),
         output: expect.output?.map((one, index) => condition(one, `expect.output[${index}]`, undefined, `the output of the ${kind} "${tested.id}"`)),
+        kept: expect.kept?.map((one, index) => keptIn(compiler, one, `expect.kept[${index}]`, TEST_PARTS.keptAtEnd)),
         judge: expect.judge && [...expect.judge],
         judges: expect.judges?.map((one, index) => {
           const where = `expect.judges[${index}]`
@@ -207,5 +227,18 @@ export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): 
         }),
       }),
     })
+  })
+}
+
+/** A value that a workflow keeps, in a test: what it is, or which entries stand in the list. */
+function keptIn(compiler: Compiler, one: OfKept & { is?: Fixed; has?: readonly KeptEntry[]; hasNot?: readonly KeptEntry[] }, where: string, fields: readonly string[]): unknown {
+  only(one, where, fields)
+  return said({
+    name: isKept(one.name) ? one.name.name : one.name,
+    workflow: one.workflow === undefined ? undefined : compiler.use(one.workflow, `${where}.workflow`, 'workflows').id,
+    key: one.key,
+    is: one.is === undefined ? undefined : passedOn(one.is, `${where}.is`),
+    has: one.has && [...one.has],
+    has_not: one.hasNot && [...one.hasNot],
   })
 }

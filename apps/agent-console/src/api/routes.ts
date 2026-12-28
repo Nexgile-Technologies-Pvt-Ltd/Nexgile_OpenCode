@@ -76,7 +76,7 @@ export interface ApiRoutes {
           starts: boolean
           runs: boolean
         }
-        features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "models" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
+        features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
       }>
       version: string
       development: boolean
@@ -324,7 +324,7 @@ export interface ApiRoutes {
         }>
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "models" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
+      features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -4005,6 +4005,143 @@ export interface ApiRoutes {
     }
     query: undefined
     body: {
+      reason: string
+    }
+    answer: null
+  }
+  /** What workflows keep between their runs, the value that changed last first, 50 at a time. Without those of tries. */
+  'kept.list': {
+    params: {
+      area: string
+    }
+    query: {
+      search?: string
+      package?: string
+      workflow?: string
+      after?: string
+    }
+    body: undefined
+    answer: {
+      values: Array<{
+        id: string
+        package: string
+        workflow: string
+        title: string | null
+        name: string
+        key: {
+          is: "plain" | "hidden" | "long"
+          value: string | null
+        } | null
+        value: unknown
+        entries: number | null
+        version: number
+        changedAt: string
+        until: string
+      }>
+      next: string | null
+      workflows: Array<{
+        package: string
+        workflow: string
+        title: string | null
+      }>
+    }
+  }
+  /** One value that a workflow keeps, with its shape and its last 50 changes, the newest first. */
+  'kept.get': {
+    params: {
+      area: string
+      kept: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      package: string
+      workflow: string
+      title: string | null
+      name: string
+      key: {
+        is: "plain" | "hidden" | "long"
+        value: string | null
+      } | null
+      value: unknown
+      entries: number | null
+      version: number
+      changedAt: string
+      until: string
+      shape: {
+        description: string | null
+        keep: string
+        schema: unknown
+      } | null
+      changes: Array<{
+        version: number
+        does: "set" | "add" | "put" | "forget"
+        before: unknown
+        after: unknown
+        wasThere: boolean | null
+        at: string
+        run: string | null
+        by: {
+          id: string
+          name: string | null
+        } | null
+        reason: string | null
+      }>
+    }
+  }
+  /** Puts a value right. The next run goes on from it. Refused (`conflict`): `changed`, when it is another version by now, `unused`, when no workflow in use keeps it any more, and `hidden`, `harmful` or `marked`, when it is nothing that is handed on to other runs. */
+  'kept.correct': {
+    params: {
+      area: string
+      kept: string
+    }
+    query: undefined
+    body: {
+      version: number
+      value: unknown
+      reason: string
+    }
+    answer: null
+  }
+  /** Whether an entry stands in a long list. The list itself cannot be read: only digests of it are kept. */
+  'kept.look': {
+    params: {
+      area: string
+      kept: string
+    }
+    query: undefined
+    body: {
+      entry: string
+    }
+    answer: {
+      wasThere: boolean
+    }
+  }
+  /** Takes one entry out of a long list, so that the next run takes it as new. The answer says whether it stood there. */
+  'kept.delete_entry': {
+    params: {
+      area: string
+      kept: string
+    }
+    query: undefined
+    body: {
+      entry: string
+      reason: string
+    }
+    answer: {
+      wasThere: boolean
+    }
+  }
+  /** Deletes a value with its history. The next run begins as if nothing had been kept. `version` is null for a long list, which grows while somebody looks at it. Refused (`conflict`): `changed`, when it is another version by now. */
+  'kept.delete': {
+    params: {
+      area: string
+      kept: string
+    }
+    query: undefined
+    body: {
+      version: number | null
       reason: string
     }
     answer: null
@@ -9646,6 +9783,12 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'memory.correct': { method: 'PUT', path: '/api/v1/areas/{area}/memory/{memory}/entries/{number}', roles: ['operator'] },
   'memory.delete_entry': { method: 'POST', path: '/api/v1/areas/{area}/memory/{memory}/entries/{number}/delete', roles: ['operator'] },
   'memory.delete': { method: 'POST', path: '/api/v1/areas/{area}/memory/{memory}/delete', roles: ['operator'] },
+  'kept.list': { method: 'GET', path: '/api/v1/areas/{area}/kept', roles: ['operator', 'auditor'] },
+  'kept.get': { method: 'GET', path: '/api/v1/areas/{area}/kept/{kept}', roles: ['operator', 'auditor'] },
+  'kept.correct': { method: 'PUT', path: '/api/v1/areas/{area}/kept/{kept}', roles: ['operator'] },
+  'kept.look': { method: 'POST', path: '/api/v1/areas/{area}/kept/{kept}/look', roles: ['operator', 'auditor'] },
+  'kept.delete_entry': { method: 'POST', path: '/api/v1/areas/{area}/kept/{kept}/entries/delete', roles: ['operator'] },
+  'kept.delete': { method: 'POST', path: '/api/v1/areas/{area}/kept/{kept}/delete', roles: ['operator'] },
   'box.get': { method: 'GET', path: '/api/v1/areas/{area}/box', roles: ['administrator', 'operator', 'auditor'] },
   'box.set': { method: 'PUT', path: '/api/v1/areas/{area}/box', roles: ['administrator'] },
   'settings.list': { method: 'GET', path: '/api/v1/areas/{area}/settings', roles: ['administrator', 'auditor'] },

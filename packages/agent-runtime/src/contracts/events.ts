@@ -25,6 +25,7 @@ export type RunEvent =
   | HelperAsked
   | RuleDecided
   | MemoryUsed
+  | KeptFound
   | SourcesCompared
   | CodeAsked
   | CodeEnded
@@ -209,6 +210,18 @@ interface RuleDecided {
   person: string | null
   input: JsonObject
   output: JsonObject
+}
+
+/** What the runs before have kept, as this one has found it when it began (#2084). What a step looks up or changes stands in the output of the step. */
+interface KeptFound {
+  type: 'kept.found'
+  v: 1
+  /** The names that the workflow takes. */
+  names: string[]
+  /** Those of them under which an earlier run or a person has kept something. */
+  found: string[]
+  /** What the run goes on with. A name under which nothing is kept has the value of the package, or none. */
+  values: JsonObject
 }
 
 /** An agent looked into its memory, or kept something in it for a later case (#1773). */
@@ -705,6 +718,7 @@ export const RUN_EVENTS = {
   'helper.asked': [1],
   'rule.decided': [1],
   'memory.used': [1],
+  'kept.found': [1],
   'sources.compared': [1],
   'code.asked': [1],
   'code.ended': [1],

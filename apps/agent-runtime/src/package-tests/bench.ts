@@ -5,10 +5,11 @@
  * What a customer has and a test has not: schedules and events of the package, emails, and the watch over the business systems.
  */
 import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
+import { fillKept } from '@nexgile/agent-runtime/kept-values'
 import type { ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { AroundCalls } from '@nexgile/agent-runtime/gateway'
 import { settingsAt } from '@nexgile/agent-runtime/connectors'
-import { type Bench, CannotTest, type GivenFiles, type Judge, type JudgingPrices, modelJudge, type ReleaseBench, type Room } from '@nexgile/agent-runtime/evals'
+import { type Bench, CannotTest, givenKept, type GivenFiles, type Judge, type JudgingPrices, modelJudge, type ReleaseBench, type Room } from '@nexgile/agent-runtime/evals'
 import { pricesFor, reportValuesOf } from '@nexgile/agent-runtime/models'
 import { InboxClockwork } from '@nexgile/agent-runtime/people'
 import { giveRole, putApprovedPage, putConnection, putPerson, usedBy } from '@nexgile/agent-runtime/store'
@@ -220,6 +221,7 @@ export class ProgramBench implements Bench {
         const { person } = test
         await this.furnish(runtime, areaId, { roles: rolesFor(pkg, test.start), person, people, urls: systems.urls, shelves, pkg, bases })
         await fillMemory({ ...runtime, keys: runtime.settings.encryptionKeys }, areaId, memoryOf(pkg, test))
+        await fillKept({ ...runtime, keys: runtime.settings.encryptionKeys }, areaId, givenKept(pkg, test))
         if (person) for (const [name, given] of await systems.accountsOf(person.account)) await runtime.personAccess.give(areaId, name, person.account, given)
         for (const [name, given] of await systems.ownAccounts()) await runtime.areaAccess.give(areaId, name, STARTER, given)
         const actor = { kind: 'person' as const, id: STARTER }

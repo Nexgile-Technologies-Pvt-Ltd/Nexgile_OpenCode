@@ -150,6 +150,11 @@ export const PACKAGE_LIMITS = {
   /** The longest text that an agent remembers as one entry, and the most entries about one subject. */
   memoryText: 2_000,
   memoryEntries: 200,
+  /** Values that one workflow keeps from one run for the next one, characters of one of them as JSON, entries of a long list, and keys of one name. */
+  keptValues: 50,
+  keptText: 64_000,
+  keptEntries: 1_000_000,
+  keptKeys: 100_000,
   /** Messages of a person in one conversation with an agent. */
   chatTurns: 1_000,
   chatHistory: 50,

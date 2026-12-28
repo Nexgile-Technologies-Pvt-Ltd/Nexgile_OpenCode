@@ -92,6 +92,8 @@ answers:
 
 **What an agent remembers** at the start stands in `memory`: `{ agent: letter-reader, about: cus-1, text: Wants letters on paper. }`. Without it every test begins with an empty memory: [What agents remember](memory.md#tests-and-tries).
 
+**What a workflow has kept** from earlier runs stands in `kept`: `{ name: last-letter, is: 107 }`. Without it the test is the first run. `expect.kept` says what has to be kept at the end, and every change that it does not name is a failure: [What a workflow keeps](kept-values.md#tests-and-tries).
+
 **A question** gets `value`, with the fields of its form: `{ step: ask-finance, value: { note: We told them. } }`. For a rule with `decided_by` it is the output of the rule. `answer: none` says of a question too that nobody answers it in time. The [check of the package](checks.md) says when the answer does not fit the form.
 
 **What a business system asks** ([a server that asks back](mcp.md#a-server-that-asks-back)) gets its answer at the step that calls it: `{ step: book, value: { floor: first, people: 4 } }`. `answer: "no"` says that the person does not want to answer.

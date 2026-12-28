@@ -134,6 +134,8 @@ A case can also lose the values of some of its runs and go on: the oldest messag
 
 What agents have [remembered out of this case](memory.md#personal-data) goes too. What they remember about the same customer out of other cases stays: an operator deletes it on the page **Memory** of the Console.
 
+What a workflow [keeps for its next runs](kept-values.md#personal-data) stays, because it belongs to all of them: only what its history says about this case goes. An operator puts the value right or deletes it.
+
 The events stay, and the check still passes: who decided, when, by which rule, how it ended and with which code. Do not write a name into `--reason`; it stays in the record of the area.
 
 Nothing that stays can be guessed either. A digest of a phone number says nothing to a reader, but a program finds the number in a moment by trying them all. So the digests go with their values. One has to stay: the key of an action, so that the same payment is not made again by the next case. It is made once more with `encryptionKeys`, which are not in the database. **So leave an old key in the settings when you take a new one.** The Runtime does not start without a key behind the actions of a forgotten case, and says which one it lacks.

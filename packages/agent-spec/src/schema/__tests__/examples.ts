@@ -133,6 +133,11 @@ export const everyStep: Step[] = [
     output: { type: 'object', properties: { days: { type: 'integer' } }, required: ['days'] }, limits: { seconds: 5, memory_mb: 128 }, retry: { attempts: 3, wait: '10s' }, on_failure: 'stop',
   },
   { kind: 'code', id: 'tax', title: 'Compute the tax', connection: 'my-worker', function: 'computeTax', version: '1.2', with: { amount: '${steps.invoice.output.amount}' }, output: { type: 'string', format: 'decimal' }, retry: { attempts: 2, wait: '1s' }, timeout: '10s', on_failure: 'stop' },
+  { kind: 'remember', id: 'keep-last', title: 'Keep how far this run came', name: 'last-letter', key: '${input.orderId}', set: { number: '${steps.invoice.output.amount}' }, only_if: '${kept.last-letter}', on_failure: 'stop' },
+  { kind: 'remember', id: 'count', title: 'Count', name: 'count', add: 1 },
+  { kind: 'remember', id: 'known', title: 'Was it here before?', name: 'seen', put: '${input.invoiceId}' },
+  { kind: 'remember', id: 'look-up', title: 'What is it now?', name: 'count', look: true },
+  { kind: 'remember', id: 'begin-again', title: 'Forget it', name: 'seen', forget: '${input.invoiceId}' },
   { kind: 'workflow', id: 'tell', title: 'Tell the customer', workflow: 'tell-customer', with: { text: 'Done' }, on_failure: 'continue' },
   { kind: 'end', id: 'done', title: 'Done', result: 'booked' },
 ]
@@ -150,6 +155,11 @@ export const fullWorkflow: Workflow = {
     { kind: 'schedule', id: 'mornings', cron: '0 6 * * 1-5', time_zone: 'America/New_York', when_missed: 'never', input: { invoiceId: 'all' } },
   ],
   input: { type: 'object', properties: { invoiceId: { type: 'string' }, letter: { type: 'string', nullable: true }, orderId: { type: 'string' } }, required: ['invoiceId'] },
+  kept: {
+    'last-letter': { description: 'How far the last run came', schema: { type: 'object', properties: { number: { type: 'integer' } } }, begin: { number: 0 }, key: '${input.orderId}', keep: '400d' },
+    count: { schema: { type: 'integer' }, begin: 0, keep: '30d' },
+    seen: { entries: { type: 'string', maxLength: 100 }, keep: '90d' },
+  },
   steps: everyStep,
   output: { refundId: '${steps.book.output.refundId}' },
   deadline: '10d',

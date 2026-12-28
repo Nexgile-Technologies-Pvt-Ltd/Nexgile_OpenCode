@@ -280,6 +280,8 @@ On the page of a run, a read of documents names each document with its owner and
 
 The page **Memory** (`areas/<area>/memory`) shows operators and auditors [what agents remember](memory.md) from one case for the next one. They search by the subject, such as the number of a customer, or by words of an entry. An operator corrects an entry, deletes it, or deletes everything that an agent remembers about a subject, each with a reason. Somebody who was slower than another person or than an agent hears so, and nothing is written over.
 
+Where the area has the part [`memory`](kept-values.md), the page has a second part, **Values of workflows**: what each workflow keeps from one run for the next one, when it changed last, and its history. An operator puts a value right, deletes it, or takes one entry out of a long list.
+
 ## Models
 
 The page **Models** (`areas/<area>/models`) is there when the area has the part [`models`](models.md#models-in-their-order). It shows [which model plays each role, and which ones step in](models.md#the-page-models). Administrators and operators test them. With the part `settings`, administrators change the order and the values, each time with a reason. More than six roles have a search.

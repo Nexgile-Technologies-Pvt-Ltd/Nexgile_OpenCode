@@ -4,7 +4,7 @@
  * languages stay whole: `scripts/late-texts.ts` cuts them when the Console is built. `__tests__/late.test.ts` follows the imports and says which page names too
  * few or too many, or which beginning can stand here too.
  */
-export const LATE = ['bases', 'box', 'budgets', 'changes', 'channels', 'connect', 'connections', 'keys', 'mcp', 'models', 'paper', 'programs', 'quality', 'setting', 'traces'] as const
+export const LATE = ['bases', 'box', 'budgets', 'changes', 'channels', 'connect', 'connections', 'keeps', 'keys', 'mcp', 'models', 'paper', 'programs', 'quality', 'setting', 'traces'] as const
 export type LateTexts = (typeof LATE)[number]
 
 /** The beginning of a late text, else null. The title of a page is in the navigation, which every start shows. */

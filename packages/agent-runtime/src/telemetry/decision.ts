@@ -353,6 +353,11 @@ export class DecisionReader {
         seen.add(step.id)
         return [one, ...this.behind(checkValue((step.with ?? {}) as Json, { steps: {} }).references, seen)]
       }
+      // what stands there now is what this step has taken from others
+      if (step?.kind === 'remember' && !seen.has(step.id)) {
+        seen.add(step.id)
+        return [one, ...this.behind(checkValue(step.set ?? step.put ?? step.add ?? null, { steps: {} }).references, seen)]
+      }
       if (step?.kind !== 'data' || reference.root !== 'steps') return [one]
       const all = Object.keys(step.results)
       const names = all.filter((name) => name === reference.path[0])
@@ -371,6 +376,7 @@ export class DecisionReader {
     const { references } = checkValue(value, { steps: {} })
     const sources = this.behind(references).map(({ reference }): Source => {
       const step = reference.root === 'steps' ? this.steps.get(reference.step) : undefined
+      if (reference.root === 'kept') return { kind: 'remember', title: this.workflow.kept?.[reference.name]?.description ?? inWords(reference.name) }
       return step ? { kind: step.kind, title: step.title } : { kind: 'start', title: null }
     })
     return sources.length === 0 ? [{ kind: 'fixed', title: null }] : [...new Map(sources.map((source) => [JSON.stringify(source), source])).values()]

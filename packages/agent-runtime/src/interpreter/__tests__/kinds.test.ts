@@ -14,6 +14,8 @@ interface Kind {
   before?: string
   /** Other workflows of the package. */
   more?: Array<[string, string]>
+  /** What else stands in its workflow. */
+  beside?: string
   options?: () => MemoryWorkflowsOptions
   react?: React
   output: unknown
@@ -175,6 +177,18 @@ const KINDS: Record<string, Kind> = {
     output: { refundId: 'G-1' },
     fails: { options: () => ({ gateway: withoutWorker(saysNo('refused', 'closed')().gateway) }), code: 'closed' },
   },
+  remember: {
+    steps: '- { id: it, title: It, kind: remember, name: seen, put: "${input.invoiceId}" }',
+    beside: 'kept: { seen: { schema: { type: array, maxItems: 3, items: { type: string, maxLength: 20 } }, begin: [R-0], keep: 30d } }',
+    output: { value: ['R-0', 'R-1'], wasThere: false },
+    fails: { steps: '- { id: it, title: It, kind: remember, name: seen, set: [], only_if: ["${input.invoiceId}"] }', code: 'value_changed' },
+  },
+  'remember in a long list': {
+    steps: '- { id: it, title: It, kind: remember, name: seen, put: "${input.invoiceId}" }',
+    beside: 'kept: { seen: { entries: { type: string, maxLength: 20 }, keep: 30d } }',
+    output: { wasThere: false },
+    fails: { steps: '- { id: it, title: It, kind: remember, name: seen, put: "${input.invoiceId}, ${input.day} and ${input.day}" }', code: 'kept_shape' },
+  },
   workflow: {
     steps: '- { id: it, title: It, kind: workflow, workflow: other, with: { invoiceId: "${input.invoiceId}" } }',
     more: [workflowFile('other', '- { id: look, title: Look, kind: read, read: get-invoice, with: { invoiceId: "${input.invoiceId}" } }', 'output: { status: "${steps.look.output.status}" }')],
@@ -190,7 +204,7 @@ const KINDS: Record<string, Kind> = {
 }
 
 const INPUT = { invoiceId: 'R-1', day: '2027-01-20', list: ['R-3', 'R-1', 'R-3'] }
-const make = ({ steps, more = [], options }: Pick<Kind, 'steps' | 'more' | 'options'>) => ((isWorked = false), new MemoryWorkflows(packageWith(workflowFile('flow', steps), ...more), options?.()))
+const make = ({ steps, more = [], beside, options }: Pick<Kind, 'steps' | 'more' | 'beside' | 'options'>) => ((isWorked = false), new MemoryWorkflows(packageWith(workflowFile('flow', steps, beside), ...more), options?.()))
 const finished = (events: RunEvent[], step = 'it') => events.filter(event => event.type === 'step.finished').find(event => event.step === step)
 
 describe.each(Object.entries(KINDS))('%s', (_name, kind) => {

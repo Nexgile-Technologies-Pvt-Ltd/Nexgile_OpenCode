@@ -25,6 +25,8 @@ export interface Part<Form extends CheckedPlace['form'] = CheckedPlace['form']> 
   item: boolean
   /** Whether it reads the input of the run. */
   input: boolean
+  /** Whether it reads what earlier runs have kept. */
+  kept: boolean
 }
 
 export class CheckedWorkflow {
@@ -36,6 +38,8 @@ export class CheckedWorkflow {
   private readonly orders = new Map<readonly Step[], Order>()
   private readonly rules = new Map<string, CheckedRule>()
   private readonly answered = new Set<Step>()
+  /** The names of the kept values that the run has to know from its beginning. */
+  readonly keptNames: ReadonlySet<string>
 
   constructor(
     readonly pkg: AgentPackage,
@@ -60,6 +64,7 @@ export class CheckedWorkflow {
         if (isAnswered && !isOnFailure(step, steps)) for (const one of steps) this.answered.add(one)
       }
     })
+    const keptNames = new Set<string>()
     for (const place of placesOfWorkflow(workflow, pkg)) {
       // What starts a run is none of its steps
       if (place.path[0] === 'triggers') continue
@@ -71,13 +76,21 @@ export class CheckedWorkflow {
       if (!checked) throw new CannotRun(`${file}, ${keyOf(place.path)}: ${errors[0]?.message ?? 'this cannot be read'}`)
       const own = place.path.includes('results') ? calculating.get(keyOf(place.path.slice(0, place.path.indexOf('results')))) : undefined
       const steps = references.flatMap(({ reference }) => (reference.root === 'steps' && reference.step !== own ? [reference.step] : []))
-      this.parts.set(keyOf(place.path), { ...checked, steps: [...new Set(steps)], item: references.some(({ reference }) => reference.root === 'item'), input: references.some(({ reference }) => reference.root === 'input') })
+      const names = references.flatMap(({ reference }) => (reference.root === 'kept' ? [reference.name] : []))
+      for (const name of names) keptNames.add(name)
+      this.parts.set(keyOf(place.path), { ...checked, kept: names.length > 0, steps: [...new Set(steps)], item: references.some(({ reference }) => reference.root === 'item'), input: references.some(({ reference }) => reference.root === 'input') })
     }
+    this.keptNames = keptNames
   }
 
   /** The part of a step, such as its `with`; null when the file has none there. */
   partOf<Form extends CheckedPlace['form']>(form: Form, step: Step, ...path: Path): Part<Form> | null {
     return this.part(form, [this.paths.get(step)!, ...path])
+  }
+
+  /** The key of a value that is kept, from the input of the run. */
+  keyOfKept(name: string): Part<'expression'> | null {
+    return this.part('expression', ['kept', name, 'key'])
   }
 
   /** What the workflow gives, or null. */
@@ -167,12 +180,12 @@ export class CheckedWorkflow {
     return this.answered.has(step)
   }
 
-  /** Whether a run of this workflow can change something outside. */
+  /** Whether a run of this workflow can change something outside, or what the next run finds. */
   canAct(id: string): boolean {
     let can = false
     for (const workflow of workflowsOf(this.pkg.workflows, id).values()) {
       walkSteps(workflow, step => {
-        can ||= step.kind === 'action' || (step.kind === 'agent' && this.pkg.agents[step.agent]!.mode === 'act')
+        can ||= step.kind === 'action' || (step.kind === 'remember' && step.look === undefined) || (step.kind === 'agent' && this.pkg.agents[step.agent]!.mode === 'act')
       })
     }
     return can
@@ -232,6 +245,7 @@ export class CheckedWorkflow {
     else if (step.kind === 'workflow') missing('workflow', this.pkg.workflows, step.workflow)
     else if (step.kind === 'rule') this.rule(step.rule)
     else if (step.kind === 'script') missing('script', this.pkg[step.language], step.script)
+    else if (step.kind === 'remember') missing('value that is kept', this.workflow.kept ?? {}, step.name)
     else if (step.kind === 'data') {
       const { circle } = orderOfResults(step)
       if (circle) throw new CannotRun(`${place}: the results ${circle.map(name => `"${name}"`).join(' → ')} need each other.`)

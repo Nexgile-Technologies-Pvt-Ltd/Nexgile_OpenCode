@@ -6,6 +6,7 @@ import { sum } from '../models/decimal.ts'
 import { isAway, storeError } from '../store/errors.ts'
 import { changesBetween, type Change } from './changes.ts'
 import { CannotTest, changedBy, CheckedTest, checkEnd, checkSystems, notesOn } from './check.ts'
+import { askedKept, checkKept } from './kept.ts'
 import { judgeRun } from './judges.ts'
 import type { Bench, Failure, GivenFiles, Judge, OpenAsk, Room, RunFacts, TestResult } from './types.ts'
 
@@ -48,7 +49,8 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
     result.costUsd = facts.costUsd
     result.changed = changedBy(facts.attempts)
     result.notes.push(...[...before].flatMap(([connection, state]) => (state === null ? [`"${connection}" cannot show everything that it holds. What else changed there was not compared.`] : [])))
-    result.failures = checkEnd(checked, { facts, changes, before }, [...systems, ...people.failures])
+    const kept = checkKept(test, await room.kept(askedKept(pkg, test)))
+    result.failures = checkEnd(checked, { facts, changes, before }, [...systems, ...kept, ...people.failures])
     const away = facts.failedAgents.find(({ problem }) => problem !== null && NO_MODEL_AT_WORK.has(problem.code))
     // says nothing about the package, unless something was done that nobody expected. That a run failed for want of a model is not the "failed" which a test expects
     if (away && (result.failures.length > 0 || facts.state === 'failed') && !result.failures.some(({ check, forbidden }) => forbidden || check === 'other_change')) {

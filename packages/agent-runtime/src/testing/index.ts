@@ -17,6 +17,7 @@ export { docxFile, paragraph as docxParagraph, pdfFile } from './made-up-documen
 export { startDatabase, type TestDatabase, type TestSystem } from './databases.ts'
 export { makeOddCompany, type OddCompany } from './odd-company.ts'
 export { HANDBOOK_SERVER, handbookPackage } from './handbook-server.ts'
+export { MadeUpKeptValues } from './made-up-kept-values.ts'
 export { MadeUpHarms } from './made-up-harms.ts'
 export { type Given, type MadeUpContent, MadeUpServer, type MadeUpTool } from './made-up-mcp-server.ts'
 export * from './made-up-vectors.ts'

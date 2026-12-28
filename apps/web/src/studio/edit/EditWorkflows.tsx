@@ -66,7 +66,7 @@ const NewConnection = lazy(() => import('../ready/NewConnection').then(({ NewCon
 const isWriting = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
 
 /** The kinds of steps behind a switch of their own. A project that has one shows it in any case. */
-const kindsOffered = (hasData: boolean, hasScripts: boolean) => STEP_KINDS.filter((kind) => (kind !== 'data' || hasData) && (kind !== 'script' || hasScripts))
+const kindsOffered = (hasData: boolean, hasScripts: boolean, hasKept: boolean) => STEP_KINDS.filter((kind) => (kind !== 'data' || hasData) && (kind !== 'script' || hasScripts) && (kind !== 'remember' || hasKept))
 
 type Panel = { kind: 'parts' } | { kind: 'step'; at: string }
 interface Question {
@@ -81,7 +81,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const choice = useId()
-  const offersData = useGap('flw', org.orgId)
+  const [offersData, offersRemember] = [useGap('flw', org.orgId), useGap('mem', org.orgId)]
   const editing = useEditing({ client, project, version, files: saved, findings: first, onReload, history, keeper })
   const { files, model, findings, isLocked, now, store, run, attempt, undo, redo } = editing
   // a test holds only made-up files
@@ -379,7 +379,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
   }
   const onNew = (part: PartName, use: (id: string) => void) => setMaking({ part, use, problem: null })
   const aside = panel?.kind === 'step'
-    ? <NewStepPanel key={panel.at} context={context} picture={picture} at={panel.at} disabled={isLocked} kinds={kindsOffered(offersData, editing.hasScripts)} onAdd={addStep} onClose={closePanel} />
+    ? <NewStepPanel key={panel.at} context={context} picture={picture} at={panel.at} disabled={isLocked} kinds={kindsOffered(offersData, editing.hasScripts, offersRemember)} onAdd={addStep} onClose={closePanel} />
     : panel?.kind === 'parts'
       ? <PartsPanel ref={heading} editing={editing} onOpen={(next) => openThing(next)} onNew={(part) => setMaking({ part, problem: null })} onReady={editing.hasConnections ? () => setTaking({ wanted: 'all', problem: null }) : undefined} onClose={closePanel} />
       : thing && (

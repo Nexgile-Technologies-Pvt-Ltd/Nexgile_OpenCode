@@ -16,7 +16,7 @@ export async function packagesForTitles({ releases, log }: Pick<Runtime, 'releas
   return Promise.race([inUse, tooLate]).finally(() => clearTimeout(timer))
 }
 
-type TitleOf = (packageName: string, id: string) => string | null
+export type TitleOf = (packageName: string, id: string) => string | null
 
 /**
  * The titles of workflows and tools, as the active release has them, or an older one with an open run. Null for what none of these has any more,

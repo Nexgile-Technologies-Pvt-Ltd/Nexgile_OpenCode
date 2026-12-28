@@ -1,4 +1,5 @@
 /** What the interpreter needs from the other parts of the Runtime, and how a run is started. */
+import type { KeptValues } from '../kept-values/index.ts'
 import type { StepResult } from '@nexgile/agent-spec/expr'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
 import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CaseFiles, CasePictures, RulesInUse } from '../agent-step/index.ts'
@@ -191,6 +192,8 @@ export interface TrySupport {
    * `end` that was reached there. Rejects with `StepProblem` when its data is gone.
    */
   stepsOf(scope: RunScope, runId: string, ids: readonly string[]): Promise<DoneBefore[]>
+  /** The try `scope` keeps what these steps of the try `runId` had kept, and what the workflows that they started had. */
+  takeKept(scope: RunScope, runId: string, ids: readonly string[]): Promise<void>
 }
 
 /** Which step of a run something is about. */
@@ -263,6 +266,8 @@ export interface InterpreterServices {
   sources: SourceAnswers
   /** What agents remember from one case for the next one. */
   memory: AgentMemory
+  /** What workflows keep from one run for the next one. */
+  kept: KeptValues
   /** The files that people gave with an answer in this case, for an agent whose input names one. */
   files: CaseFiles
   /** The same files as pictures, for a model that can see. */

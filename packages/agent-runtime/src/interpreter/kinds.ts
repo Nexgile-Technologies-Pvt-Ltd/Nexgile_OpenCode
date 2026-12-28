@@ -1,19 +1,19 @@
 /** What each kind of step does. `workflow-run.ts` has done its `when` before, and does its `on_failure` after. */
 import {
-  type ActionStep, type AgentStep, type AskStep, checkData, type ChooseStep, type CodeStep, type DataSchema, type DataStep, type EachStep, type EndStep, fitData, formDetails, formShape, type ObjectData, type ParallelStep, type ReadStep,
-  type RepeatStep, type Retry, type RuleStep, type ScriptStep, type Step, USUAL_SCRIPT_LIMITS, VALUE_LIMIT, type WaitStep, type WorkflowStep,
+  type ActionStep, type AgentStep, type AskStep, checkData, type ChooseStep, type CodeStep, type DataSchema, type DataStep, type EachStep, type EndStep, fitData, formDetails, formShape, itemsOfKept, type ObjectData, type ParallelStep, type ReadStep,
+  type RepeatStep, type RememberStep, REMEMBER_WAYS, type Retry, type RuleStep, type ScriptStep, type Step, USUAL_SCRIPT_LIMITS, VALUE_LIMIT, type WaitStep, type WorkflowStep,
 } from '@nexgile/agent-spec/schema'
 import { behindResult, calculateResults, resultPlaces, type ResultPath } from '@nexgile/agent-spec/data-step'
 import { hashKeysIn, opensText, sizeOf } from '@nexgile/agent-spec/expr'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
-import { type AgentStepResult, type AnswerReader, type ChatAnswer, memoryProblem, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
+import { type AgentStepResult, type AnswerReader, type ChatAnswer, memoryProblem, personalReadsOf, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
 import { harmDesk } from '../content-checks/harm/desk.ts'
 import { heldHarms } from '../content-checks/harm/held.ts'
 import { answerOf, inputFile, programOf, runCode, takenFrom } from '../code/index.ts'
 import { notPutBack } from '../content-checks/signs.ts'
 import { type ActionRequest, approvalSignal, busyPauseMs, type HarmFinding, type Json, type JsonObject, LONGEST_BUSY_MS, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, TOO_MANY_CALLS, workerSignal } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
-import { spelled } from '../ledger/key.ts'
+import { inputDigest, spelled } from '../ledger/key.ts'
 import { startOfDay } from '../ledger/window.ts'
 import type { AskedWords } from '../people/asked-words.ts'
 import { formProblem } from '../people/form.ts'
@@ -33,7 +33,7 @@ import {
   type Work,
 } from './work.ts'
 import { lookedAtEvent } from './told-event.ts'
-import type { WorkflowRun } from './workflow-run.ts'
+import { placeInLoops, type WorkflowRun } from './workflow-run.ts'
 
 /** The longest time of one attempt when the package names none. */
 const ATTEMPT_MS = 600_000
@@ -53,9 +53,42 @@ const TURN_MS = 20
 const NAMED_ITEMS = 20
 
 const KINDS: { [Kind in Step['kind']]: (run: WorkflowRun, work: Work<Extract<Step, { kind: Kind }>>) => Promise<Done> } = {
-  agent, read: callSystem, action: callSystem, rule, ask, choose, parallel, each, repeat, wait, data, script, code, workflow, end,
+  agent, read: callSystem, action: callSystem, rule, ask, choose, parallel, each, repeat, wait, data, script, code, remember, workflow, end,
 }
 export const doStep = (run: WorkflowRun, work: Work): Promise<Done> => KINDS[work.step.kind](run, work as never)
+
+// --- What a workflow keeps for its next run ------------------------------------------------------------------------------------------------
+
+/** Looks at one value that the workflow keeps, or changes it. Runs at the same moment do it one after the other, and the same step of a run once. */
+async function remember(run: WorkflowRun, work: Work<RememberStep>): Promise<Done> {
+  const { step, frame } = work
+  const is = run.checked.workflow.kept![step.name]!
+  const way = REMEMBER_WAYS.find(one => step[one] !== undefined)!
+  const item = itemsOfKept(is)
+  const isWhole = (way === 'look' || way === 'forget') && step[way] === true
+  const key = run.keyOfKept(step.name, step, frame)
+  const value: Read<Json> = isWhole ? { value: true, rests: [] } : run.given(step, frame, way, way === 'set' ? is.schema : way === 'add' ? undefined : (item ?? undefined))
+  const onlyIf: Read<Json> | null = step.only_if === undefined ? null : run.given(step, frame, 'only_if', is.schema)
+  const wrong = [key, value, ...(onlyIf ? [onlyIf] : [])].find(read => 'problem' in read)
+  if (wrong) return run.refuse(work, (wrong as { problem: StepProblem }).problem)
+  const { rests } = { rests: together(...[key, value, ...(onlyIf ? [onlyIf] : [])].map(read => (read as { rests: readonly string[] }).rests)) }
+  const said = { key: (key as { value: string | null }).value, value: (value as { value: Json }).value, ...(onlyIf && { onlyIf: (onlyIf as { value: Json }).value }) }
+  const input: JsonObject = { name: step.name, ...(said.key !== null && { key: said.key }), [way]: said.value, ...(onlyIf && { only_if: said.onlyIf! }) }
+  const done = await run.first(work, { value: input, rests }, async signal => {
+    const result = await run.services.kept.change(run.keptPlace, { name: step.name, is, key: said.key }, {
+      way, value: said.value, ...(onlyIf && { onlyIf: said.onlyIf! }), keepMs: lengthOf(is.keep), observationIds: rests, personalReads: personalReadsOf(run.checked.pkg),
+      // a run that goes back comes with the same step and perhaps with another value: that one is new
+      requestKey: `${placeInLoops(step, frame)} ${inputDigest(input).slice(0, 16)}`,
+    })
+    if ('refused' in result) throw new StepProblem(result.refused, result.says)
+    // the rules of the area can hide something by now that they let through when another run kept it
+    const output = await run.looked(work, 'from_outside', result.output, signal)
+    return run.writeDone(work, output, rests)
+  })
+  if (done === null) return OVERDUE
+  if (way !== 'look') hasActed(step.id, frame.stretch)
+  return { kind: 'done', ...done.value }
+}
 
 // --- What touches the world outside -------------------------------------------------------------------------------------------------------
 

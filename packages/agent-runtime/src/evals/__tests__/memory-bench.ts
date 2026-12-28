@@ -3,10 +3,12 @@ import { type AgentPackage, durationMs, type PackageTest, walkSteps } from '@nex
 import { evaluateCondition } from '@nexgile/agent-spec/expr'
 import { checkPlace, placesOfAction } from '@nexgile/agent-spec/places'
 import { approvalSignal, type Clock, type Json, type JsonObject, type ModelClient, type RunEvent } from '../../contracts/index.ts'
-import { MemoryGateway, MemoryWorkflows, type Reply, ScriptedModel, SystemSays } from '../../testing/index.ts'
+import type { AskedKept, KeptAtTheEnd } from '../../kept-values/index.ts'
+import { MadeUpKeptValues, MemoryGateway, MemoryWorkflows, type Reply, ScriptedModel, SystemSays } from '../../testing/index.ts'
 import { runnableOf } from '../agent-alone.ts'
 import { changesBetween } from '../changes.ts'
 import { evidenceOf } from '../evidence.ts'
+import { givenKept } from '../kept.ts'
 import type { AttemptFact, Bench, Evidence, FaultOrder, Look, OpenAsk, Room, RunFacts, TestSystem } from '../types.ts'
 
 type Rows = Record<string, JsonObject[]>
@@ -124,6 +126,8 @@ export class MemoryRoom implements Room {
   /** The approvals to which somebody has said yes. */
   private readonly saidYes = new Set<string>()
   private readonly run: ReturnType<typeof runnableOf>
+  /** What was kept when the test began. */
+  private readonly keptBefore: Map<string, Json>
   private input: Json = null
   private isOver = false
   private readonly used: RunEvent[] = []
@@ -162,6 +166,13 @@ export class MemoryRoom implements Room {
     }
     const model = options.model?.(test, system)
     this.workflows = new MemoryWorkflows(this.run.pkg, { gateway: this.gateway, ...(model && { models: typeof model === 'function' ? new ScriptedModel(model) : model }) })
+    const { kept } = this.workflows
+    for (const { value, entries, key, ...place } of givenKept(pkg, test)) {
+      const name = MadeUpKeptValues.nameOf({ ...place, scope: { areaId: this.areaId } }, place.name, key)
+      if (value === null) kept.entries.set(name, new Set(entries.map(String)))
+      else kept.values.set(name, value)
+    }
+    this.keptBefore = this.keptNow()
   }
 
   private advanceTo(time: Date): Promise<void> {
@@ -250,6 +261,28 @@ export class MemoryRoom implements Room {
 
   read(read: string, input: JsonObject) {
     return this.gateway.act({ scope: { areaId: this.areaId, runId: 'check', caseId: 'check', releaseDigest: 'x' }, requestKey: crypto.randomUUID(), tool: { kind: 'read', id: read }, input, agentId: null, forPerson: null, observationIds: [] })
+  }
+
+  private keptNow(): Map<string, Json> {
+    const { values, entries } = this.workflows.kept
+    return new Map<string, Json>([...values, ...[...entries].map(([name, list]) => [name, [...list]] as [string, Json])])
+  }
+
+  async kept(asked: readonly AskedKept[]): Promise<KeptAtTheEnd> {
+    const now = this.keptNow()
+    const nameOf = ({ key, ...place }: AskedKept) => MadeUpKeptValues.nameOf({ ...place, scope: { areaId: this.areaId } }, place.name, key)
+    const named = new Set(asked.map(nameOf))
+    return {
+      asked: asked.map((one) => {
+        const value = now.get(nameOf(one)) ?? null
+        return { value: one.is.entries ? null : value, has: one.entries.map((entry) => Array.isArray(value) && value.some((other) => JSON.stringify(other) === JSON.stringify(entry))) }
+      }),
+      others: [...now].flatMap(([name, value]) => {
+        if (named.has(name) || JSON.stringify(value) === JSON.stringify(this.keptBefore.get(name) ?? null)) return []
+        const [, , workflow = '', of = ''] = name.split('/')
+        return [{ workflow, name: of }]
+      }),
+    }
   }
 
   async facts(runId: string): Promise<RunFacts> {

@@ -96,6 +96,9 @@ function tested({ file }: Here): { part: PartName; id: string } | null {
   return null
 }
 
+/** What a workflow keeps for its next run. */
+const keptIn = (workflow: unknown): Name[] => Object.entries(fieldsAt(workflow, ['kept'])).map(([name, value]) => ({ name, ...(isFields(value) && { ...about(value), shape: value.schema ?? value.entries }) }))
+
 /** `steps.*.with` for a path: every list has the same places. */
 const patternOf = (path: ProblemPath) => path.map((name) => (typeof name === 'number' ? '*' : name)).join('.')
 
@@ -134,6 +137,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       }
       if (last === 'connection') return connections(here, 'worker')
       if (last === 'script') return things(here, beside('language') === 'javascript' ? 'javascript' : 'python')
+      if (last === 'name' && beside('kind') === 'remember') return keptIn(file)
       // While the kind of the step is not whole, the name of the field says enough
       const kind = beside('kind')
       return typeof last === 'string' && last !== 'object' && PART_OF[last] && (last === kind || !isKind(kind)) ? things(here, PART_OF[last]) : null
@@ -172,6 +176,8 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
     case 'tests': {
       if (path.length === 1 && ['workflow', 'agent', 'rule', 'action'].includes(String(last))) return things(here, PART_OF[last!]!)
       if (where === 'memory.*.agent') return things(here, 'agents').filter(({ name }) => isFields(at(here.value('agents', name), ['memory'])))
+      if (/^(?:expect\.)?kept\.\*\.workflow$/.test(where)) return things(here, 'workflows').filter(({ name }) => keptIn(here.value('workflows', name)).length > 0)
+      if (/^(?:expect\.)?kept\.\*\.name$/.test(where)) return keptIn(here.value('workflows', beside('workflow') || textAt(file, ['workflow'])))
       if (where === 'expect.systems.*.read') return things(here, 'reads')
       if (where === 'expect.actions.*.action') return things(here, 'actions')
       if (where === 'faults.*.connection' || where === 'expect.other_changes.*.connection') return connections(here)

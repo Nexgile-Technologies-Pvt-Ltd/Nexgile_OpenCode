@@ -37,6 +37,7 @@ import { addKey, addPerson } from './callers.ts'
 import { changedSource } from './changed-source.ts'
 import { changedTool } from './changed-tool.ts'
 import { OWNER as BASE_OWNER } from './knowledge-base.ts'
+import { activeLetters, keep } from './letters.ts'
 import { askApproval, askQuestion, openRun, readBefore, unknownResult } from './inbox-things.ts'
 import { filesOfCase } from './files-of-case.ts'
 import { freePort } from './free-port.ts'
@@ -246,6 +247,16 @@ const appsIn = (area: string): string => {
 // and those of the knowledge bases (#1995)
 const BASE_AREAS = ['scriptorium']
 BOOKING_AREAS.push(...BASE_AREAS)
+// and those whose workflows keep something between their runs (#2084): for all tests, for a thousand values, and where nothing is kept
+const KEPT_AREAS = ['mailroom', 'archive', 'pantry']
+BOOKING_AREAS.push(...KEPT_AREAS)
+const withLetters = new Map<string, Promise<unknown>>()
+/** The example "letters". A run of "Letters of a day" also takes the number of the last letter by its name, so that its record says what it found. */
+const lettersIn = async (area: string): Promise<void> => {
+  const change = { 'workflows/letters-of-a-day.yaml': ['output:\n', 'output:\n  before: ${kept.last-letter}\n'] as [string, string] }
+  if (!withLetters.has(area)) withLetters.set(area, activeLetters(program!, { area, change }))
+  await withLetters.get(area)
+}
 // and those of the MCP servers (#2019): for one test each, one with a thousand connections, and one whose settings file alone names them. The buttons are pressed in `echo`
 const mcp = await startFakeOAuthMcp({ port: 0 })
 const MCP_AREAS = ['smithy', 'tannery', 'pottery', 'joinery', 'weavery', 'smokery', 'saddlery', 'cooperage', 'ropery']
@@ -264,7 +275,7 @@ BOOKING_AREAS.push(...HTTP_AREAS)
 const [MANY_SERVICES, WITHOUT_PAGE] = ['windmill', 'creamery']
 const servicesIn = (area: string): string => (area === MANY_SERVICES ? Array.from({ length: 999 }, (_, at) => `      service-${at + 1}: { kind: http, settings: { url: 'https://service-${at + 1}.example.com', sign_in: none } }\n`).join('') : '')
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) ? ['settings'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(APP_AREAS.includes(area) || HTTP_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
+const partsIn = (area: string): string[] => [...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(KEPT_AREAS.includes(area) ? ['memory'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) ? ['settings'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(APP_AREAS.includes(area) || HTTP_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
@@ -723,6 +734,20 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       id = done.memory
     }
     return { id, run: scope.runId }
+  },
+  /** What the workflows of the example "letters" have kept in runs before: `last-letter`, `seen`, `customers`, or `letters-of-customer` with a `key`. Gives the id. */
+  async kept({ area = 'mailroom', name, value, key = null }) {
+    await lettersIn(area)
+    await keep(program!, name, value, { key, area })
+    const { values } = await program!.runtime.kept.list(area, { text: key ?? name, package: null, workflow: null, after: null, limit: 50 })
+    return { id: values.find((one) => one.name === name && (key === null) === (one.key === null))!.id }
+  },
+  /** A thousand customers, each with a number, for `archive`. */
+  async thousandKept({ area = 'archive' }) {
+    await lettersIn(area)
+    await Promise.all(Array.from({ length: 10 }, async (_, worker) => {
+      for (let n = worker; n < 1_000; n += 10) await keep(program!, 'letters-of-customer', n, { key: `C-${String(n).padStart(4, '0')}`, area })
+    }))
   },
   async document(options) {
     return document(program!, options)

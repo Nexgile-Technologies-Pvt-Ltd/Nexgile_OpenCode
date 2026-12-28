@@ -7,7 +7,7 @@
  */
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { action, agent, agentPackage, all, any, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fieldNames, fields, fieldValues, file, integer, isMissing, judge, largest, link, list, money, not, number, object, oneOf, openapi, optional, person, policy, read, role, rule, script, skill, smallest, sql, testCase, text, time, today, uri, workflow, workingDaysBetween } from '@nexgile/adk'
+import { action, agent, agentPackage, all, any, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fieldNames, fields, fieldValues, file, integer, isMissing, judge, kept, largest, link, list, money, not, number, object, oneOf, openapi, optional, person, policy, read, role, rule, script, skill, smallest, sql, testCase, text, time, today, uri, workflow, workingDaysBetween } from '@nexgile/adk'
 import type { ActionEntry, Condition, DateExpr, DecimalExpr, ObjectExpr, Shape } from '@nexgile/adk'
 // the package of this file, for the example of build()
 import refundPackage from './doc-examples.ts'
@@ -331,6 +331,22 @@ export const refundPolicy = policy('refund', 'permit (principal == Workflow::"re
 
 // --- The workflow ----------------------------------------------------------------------------------------------------------------------------
 
+// @example kept.ts kept
+const lastLetter = kept('last-letter', { description: 'The number of the last letter that was done.', holds: 'integer', keep: '400d' })
+const lettersOfCustomer = kept('letters-of-customer', { holds: 'integer', begin: 0, key: ({ input }) => input.customer, keep: '365d' })
+// up to a million entries, of which only digests are kept
+const seen = kept('seen', { entries: text({ maxLength: 200 }), keep: '90d' })
+// @end
+export const remembering = workflow('remembering', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: 'text', customer: 'text', number: 'integer' }, kept: [lastLetter, lettersOfCustomer, seen], deadline: '1h' }, (w) => {
+  // @example workflow.ts StepBuilder.remember
+  const seenBefore = w.remember('seen-before', seen, { put: w.input.letterId })
+  w.end('done-already', { when: seenBefore.output.wasThere })
+  const now = w.remember('now', lastLetter, { look: true })
+  // only when no other run has written it meanwhile
+  w.remember('keep-last', lastLetter, { set: w.input.number, onlyIf: now.output.value })
+  // @end
+  w.end('kept', { message: `Letter ${lettersOfCustomer.value} of ${w.input.customer}.` })
+})
 // @example workflow.ts workflow
 export const refund = workflow('refund', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: 'text', letter: 'text' }, deadline: '10d' }, (w) => {
   const facts = w.agent('read-letter', reader, { letter: w.input.letter })

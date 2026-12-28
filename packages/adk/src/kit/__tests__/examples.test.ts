@@ -64,7 +64,7 @@ function compiled(): Map<string, string[][]> {
   return byName
 }
 
-const FILES = ['agent.ts', 'build.ts', 'data.ts', 'entry.ts', 'expr.ts', 'judges.ts', 'map.ts', 'package.ts', 'scripts.ts', 'tests.ts', 'workflow.ts']
+const FILES = ['agent.ts', 'build.ts', 'data.ts', 'entry.ts', 'expr.ts', 'judges.ts', 'kept.ts', 'map.ts', 'package.ts', 'scripts.ts', 'tests.ts', 'workflow.ts']
 
 describe('the examples of the functions', () => {
   const inCode = compiled()
@@ -75,10 +75,10 @@ describe('the examples of the functions', () => {
 
   const RESULTS = [...new Set([...bodyOf(source('workflow.ts'), 'ResultBuilder').matchAll(/^  ([a-z]+)[<(]/gm)].map((match) => match[1]!))]
 
-  test('the kit exports its functions, and the builder of a workflow has its fifteen kinds of step', () => {
+  test('the kit exports its functions, and the builder of a workflow has its sixteen kinds of step', () => {
     expect(exported.length).toBeGreaterThanOrEqual(39)
     for (const name of ['action', 'agent', 'agentPackage', 'build', 'money', 'not', 'testCase', 'text', 'workflow', 'DescriptionError']) expect(exported).toContain(name)
-    expect([...new Set(builder)].sort()).toEqual(['action', 'agent', 'ask', 'choose', 'code', 'data', 'each', 'end', 'parallel', 'read', 'repeat', 'rule', 'script', 'wait', 'workflow'])
+    expect([...new Set(builder)].sort()).toEqual(['action', 'agent', 'ask', 'choose', 'code', 'data', 'each', 'end', 'parallel', 'read', 'remember', 'repeat', 'rule', 'script', 'wait', 'workflow'])
   })
 
   for (const name of exported) {

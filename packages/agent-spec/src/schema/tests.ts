@@ -39,6 +39,15 @@ export const AnswerSchema = z
     if ((value.answer === undefined) === (value.value === undefined)) ctx.addIssue({ code: 'custom', message: 'Write either "answer" for an approval, or "value" for a question, or "answer: none" when nobody answers.' })
   })
 
+/** An entry of a list that a workflow keeps. */
+const KeptEntrySchema = z.union([z.int(), text({ max: PACKAGE_LIMITS.value })], { error: 'An entry of a list is a text or a whole number.' })
+const ofKept = {
+  name: IdSchema.describe('A name under "kept" of the workflow.'),
+  workflow: IdSchema.describe('The workflow that keeps it, when it is one that the tested one starts.').optional(),
+  key: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('Which one, when each key has a value of its own.').optional(),
+}
+const entriesOf = (words: string) => z.array(KeptEntrySchema).min(1).max(PACKAGE_LIMITS.expectations).describe(words).optional()
+
 export const ExpectSchema = z
   .strictObject({
     result: IdSchema.describe('The result of the "end" step that was reached.').optional(),
@@ -57,6 +66,16 @@ export const ExpectSchema = z
       .describe('What the ledger holds.')
       .optional(),
     output: list(ExpressionSchema).describe('What is true for the output: "${output.refundId} != \'\'".').optional(),
+    kept: list(
+      z
+        .strictObject({ ...ofKept, is: JsonSchema.describe('The value. null: nothing is kept.').optional(), has: entriesOf('What has to be in the list.'), has_not: entriesOf('What must not be in the list.') })
+        .superRefine((value, ctx) => {
+          const isList = value.has !== undefined || value.has_not !== undefined
+          if ((value.is !== undefined) === isList) ctx.addIssue({ code: 'custom', message: 'Write either "is" with the value, or "has" and "has_not" for a list.' })
+        }),
+    )
+      .describe('What the workflow has kept at the end. A value that the run has changed and that is not named here is a failure.')
+      .optional(),
     judge: list(text({ max: PACKAGE_LIMITS.reason })).describe('Questions for a model, each to be answered with yes. A test with nothing else gets a warning.').optional(),
     judges: list(JudgedSchema).describe('Judges of this package, and checks by a program, of what an agent wrote.').optional(),
     other_changes: list(z.strictObject({ connection: IdSchema.describe('The business system in which it happens.'), place: text({ max: PACKAGE_LIMITS.value, lines: 'one' }).describe('Where in it, such as "invoices.lastSeen".'), reason: ReasonSchema })).describe('Changes that are allowed although no action names them.').optional(),
@@ -103,6 +122,16 @@ export const TestSchema = z
       }),
     )
       .describe('What agents remember when the test begins. Without it, they remember nothing.')
+      .optional(),
+    kept: list(
+      z
+        .strictObject({ ...ofKept, is: JsonSchema.describe('The value.').optional(), has: entriesOf('What is in the list.') })
+        .superRefine((value, ctx) => {
+          if ((value.is === undefined) === (value.has === undefined)) ctx.addIssue({ code: 'custom', message: 'Write either "is" with the value, or "has" with what is in the list.' })
+          else if (value.is === null) ctx.addIssue({ code: 'custom', message: 'Without a value nothing is kept. Take the whole entry out.', path: ['is'] })
+        }),
+    )
+      .describe('What the workflow has kept from earlier runs when the test begins. Without it, this is the first run.')
       .optional(),
     input: z.record(FieldNameSchema, BroughtJsonSchema).describe('The input of what is tested. For a file that a person gave, its name and its text, as in an answer.'),
     answers: list(AnswerSchema).describe('What people answer.').optional(),

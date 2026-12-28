@@ -17,7 +17,7 @@ export const versionOf = (model: Partial<AgentPackage>): Version => ({
   broken: new Set(),
 })
 /** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, judges, people outside who answer, a step that reshapes data, steps with code, tables that agents may ask, one whose models have to be in a region, a system of the catalogue, and systems that speak XML. */
-export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/offer', 'v1/orders', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
+export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/letters', 'v1/offer', 'v1/orders', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
 
 /** Other values that fit where the first one stands. */
 const LIKE: [RegExp, string[]][] = [
@@ -153,6 +153,12 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('it waits for a day', wait({ for: '2d' }), wait({ until: '${input.a}' }))
   yield pair('another kind of step', wait({ for: '2d' }), step({ kind: 'end', result: 'x' }))
   yield pair('another kind of field', step({ kind: 'ask', deadline: '1d', form: [{ id: 'a', label: 'A', kind: 'text' }] }), step({ kind: 'ask', deadline: '1d', form: [{ id: 'a', label: 'A', kind: 'date' }] }))
+  const remember = (one: object) => step({ kind: 'remember', name: 'k', ...one })
+  yield pair('it counts instead', remember({ set: '${input.a}' }), remember({ add: '1' }))
+  yield pair('it asks whether it was there', remember({ look: true }), remember({ put: '${input.a}' }))
+  yield pair('it forgets', remember({ look: true }), remember({ forget: true }))
+  const kept = (one: object) => versionOf({ workflows: { w: { id: 'w', title: 'W', kept: { k: { keep: '9d', ...one } }, steps: [] as Step[], triggers: [] } as unknown as Workflow } })
+  yield pair('it keeps a long list', kept({ schema: { type: 'string' } }), kept({ entries: { type: 'string', maxLength: 9 } }))
   const action = (call: object) => versionOf({ actions: { a: { ...whole.actions['open-order'], call } } as unknown as AgentPackage['actions'] })
   yield pair('another way to call', action({ method: 'POST', path: '/a' }), action({ function: 'a', version: '1' }))
   yield pair('it changes a record', action({ table: 't', change: 'create', values: {} }), action({ table: 't', change: 'update', record: '${input.id}', values: {} }))

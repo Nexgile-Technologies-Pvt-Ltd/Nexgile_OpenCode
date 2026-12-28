@@ -2,6 +2,7 @@
 import { filledIn, isSameInput, lettersIn, MISFIT, ordered, type AskedOfModel, type AskedOfSystem, type RecordedCall, type RecordedRun, type Recording } from '@nexgile/agent-spec/recording'
 import type { ModelAnswer, ModelClient, ToolOutcome } from '@nexgile/agent-runtime/contracts'
 import type { FunctionResult } from '@nexgile/agent-runtime/interpreter'
+import type { KeptRefusal } from '@nexgile/agent-runtime/kept-values'
 import type { CallPlace } from './tape.ts'
 
 type Kind = RecordedCall['kind']
@@ -46,6 +47,13 @@ export class Player {
     return { kind: 'failed', code: 'no_replay', message: misfit(found), again: false }
   }
 
+  /** What runs before have kept, or what came of a change of it. The replay has a database of its own, in which nothing is kept. */
+  askKept<T extends object>(place: CallPlace, asked: AskedOfSystem, text: string): T | KeptRefusal {
+    const found = this.find(place, 'kept', asked)
+    if (typeof found !== 'string') return filledIn(found, place.own, lettersIn(text)) as unknown as T
+    return { refused: 'no_replay', says: misfit(found) }
+  }
+
   /**
    * The answer to the same question, or why there is none. The same question again gets the next answer, and after the last one that one
    * again. A step with another name may have asked it.
@@ -69,6 +77,7 @@ export class Player {
 
 const NOTHING_LIKE_IT: Record<Kind, string> = {
   model: 'no model was asked then', cost: 'no model was asked then', read: 'nothing was read then', write: 'nothing was changed then', function: 'no function was called then',
+  kept: 'nothing that is kept was read or changed then',
 }
 
 /** The one that is most like it: with the same number of messages, or the longest. */

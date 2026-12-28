@@ -1,0 +1,20 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`a test that expects something else fails, and says what is kept 1`] = `
+{
+  "another-value": [
+    "failed",
+    null,
+    [
+      ""letters-of-customer" for "C-1" keeps 7 at the end, and the test expects 8",
+    ],
+  ],
+  "still-there": [
+    "failed",
+    null,
+    [
+      ""letters-of-customer" for "C-7" keeps nothing at the end, and the test expects 6",
+    ],
+  ],
+}
+`;

@@ -4,6 +4,7 @@ import { type Evidence, evidenceOf, type GivenFiles, type Look, type OpenAsk, ty
 import { sum } from '@nexgile/agent-runtime/models'
 import { bytesTold } from '@nexgile/agent-runtime/files'
 import type { InboxClockwork } from '@nexgile/agent-runtime/people'
+import { type AskedKept, type KeptAtTheEnd, keptAtTheEnd } from '@nexgile/agent-runtime/kept-values'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
 import { type ApprovalRow, type AreaTx, FINAL_RUN_STATES, getApproval, getQuestion, getRun, type Kept, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
 import { type AgentPackage, mediaTypeOf, readPart, TestFileSchema, walkSteps } from '@nexgile/agent-spec/schema'
@@ -274,6 +275,11 @@ export class ProgramRoom implements Room {
       unasked: writes.unasked,
       costUsd: sum(runs.map(({ costUsd }) => costUsd)),
     }
+  }
+
+  kept(asked: readonly AskedKept[]): Promise<KeptAtTheEnd> {
+    const { runtime, areaId } = this.parts
+    return keptAtTheEnd({ ...runtime, keys: runtime.settings.encryptionKeys }, areaId, asked)
   }
 
   async evidence(runId: string): Promise<Evidence> {

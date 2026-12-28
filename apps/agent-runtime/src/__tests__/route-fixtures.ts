@@ -21,6 +21,7 @@ import { newBase, OWNER, PATH as BASES, sameBase } from './knowledge-base.ts'
 import { helpdeskWithoutSystems, quietConversation } from './helpdesk.ts'
 import { recordedRun } from './recorded-run.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
+import { activeLetters, keep } from './letters.ts'
 import { ordersIn } from './orders.ts'
 import { seenThere } from './made-up-channels.ts'
 import { failedTestRun } from './test-runs.ts'
@@ -244,6 +245,16 @@ async function rememberedIn({ runtime }: Program): Promise<string> {
   const value = crypto.randomUUID()
   await fillMemory({ store, clock, content, keys: settings.encryptionKeys }, 'finance', [{ package: 'refund', agent: 'letter-reader', about: { field: 'customerId', value }, text: 'Wants letters on paper.', keepMs: 86_400_000 }])
   return (await runtime.memory.list('finance', { text: value, package: null, agent: null, after: null, limit: 1 })).memories[0]!.id
+}
+
+/** What a workflow keeps for one customer, or a long list, as `/api/v1/areas/finance/kept/<id>`. */
+const keepsLetters = new WeakMap<Program, Promise<unknown>>()
+async function keptIn(program: Program, name: 'letters-of-customer' | 'seen' = 'letters-of-customer'): Promise<string> {
+  if (!keepsLetters.has(program)) keepsLetters.set(program, activeLetters(program))
+  await keepsLetters.get(program)
+  const key = name === 'seen' ? null : crypto.randomUUID()
+  await keep(program, name, key === null ? ['a1'] : 3, { key })
+  return `/api/v1/areas/finance/kept/${(await program.runtime.kept.list('finance', { text: key ?? name, package: null, workflow: null, after: null, limit: 1 })).values[0]!.id}`
 }
 
 export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
@@ -549,6 +560,12 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'knowledge_bases.withdraw': { who: 'any_role', status: 204, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${await approvedBase(program)}/withdraw`, body: { note: 'It is old.' } }) },
   'knowledge_bases.back': { who: 'any_role', status: 200, onlyFor: ['administrator'], saysNo: true, request: async (program) => ({ path: `${await changedBase(program)}/back`, body: { version: 1 } }) },
   'knowledge_bases.search': { who: 'any_role', status: 200, onlyFor: BASE_READERS, saysNo: true, request: async (program) => ({ path: `${(await sameBase(program)).path}/search`, body: { question: 'refund for a night', by: 'both', limit: 3, version: 1 } }) },
+  'kept.list': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/kept') },
+  'kept.get': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: await keptIn(program) }) },
+  'kept.look': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: `${await keptIn(program, 'seen')}/look`, body: { entry: 'a1' } }) },
+  'kept.correct': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: await keptIn(program), body: { version: 1, value: 4, reason: 'One was lost.' } }) },
+  'kept.delete_entry': { who: ['operator'], keys: false, status: 200, request: async (program) => ({ path: `${await keptIn(program, 'seen')}/entries/delete`, body: { entry: 'a1', reason: 'It has to be done once more.' } }) },
+  'kept.delete': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `${await keptIn(program)}/delete`, body: { version: 1, reason: 'It begins again.' } }) },
   'pages.list': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/pages') },
   // looking and approving is for the roles that the settings name: here for each of them
   'pages.find': { who: 'any_role', keys: false, status: 200, request: async (program, owners) => ({ path: '/api/v1/areas/finance/pages/find', body: { connection: (await document(program, { owners })).connection, question: 'returns' } }) },

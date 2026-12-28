@@ -5,7 +5,7 @@
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { deleteOldObservations } from '@nexgile/agent-runtime/observations'
-import { deleteOldAgentDays, deleteOldGroupRoles, deleteOldMemory, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
+import { deleteOldAgentDays, deleteOldGroupRoles, deleteOldKept, deleteOldMemory, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -26,6 +26,9 @@ const KEEP_EVENT_NAMES_MS = 30 * DAY
 /** The numbers of a day for Studio, which shows no older ones. */
 const KEEP_STUDIO_DAYS_MS = 400 * DAY
 
+/** What workflows have kept, after its end. */
+const KEEP_KEPT_MS = DAY
+
 export function cleaning({ settings, store, clock, log }: { settings: Settings; store: Store; clock: Clock; log: Log }): Part {
   const stopped = new AbortController()
   let loop = Promise.resolve()
@@ -36,15 +39,18 @@ export function cleaning({ settings, store, clock, log }: { settings: Settings; 
     let troubles = 0
     let eventNames = 0
     let memories = 0
+    let kept = 0
     for (const { id } of settings.areas) {
       troubles += await store.inArea(id, (tx) => deleteOldTroubles(tx, before(KEEP_TROUBLES_MS)), 'cleaning')
       memories += await store.inArea(id, (tx) => deleteOldMemory(tx, clock.now()), 'cleaning')
+      // a run that is still going on holds on to what it found when it began
+      kept += await store.inArea(id, (tx) => deleteOldKept(tx, before(KEEP_KEPT_MS)), 'cleaning')
       eventNames += await store.inArea(id, (tx) => deleteOldTriggerEvents(tx, before(KEEP_EVENT_NAMES_MS)), 'cleaning')
     }
     let observations = 0
     // also of the closed areas: what they have read has an end too
     for (const { id } of await store.asAdministrator((tx) => listAreas(tx), 'cleaning')) observations += await deleteOldObservations({ store, clock }, id)
-    return { ...done, troubles, eventNames, memories, observations }
+    return { ...done, troubles, eventNames, memories, kept, observations }
   }
 
   const run = async (): Promise<void> => {

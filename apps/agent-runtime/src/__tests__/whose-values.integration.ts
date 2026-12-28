@@ -14,7 +14,7 @@ import { answeringBoxes } from './made-up-boxes.ts'
 import { type MadeUpMicrosoft, openMicrosoft } from './made-up-microsoft.ts'
 import { ACCOUNTS, DOOR, FUNCTIONS, MadeUpValues, type Marks, SITE, WORKFLOWS } from './made-up-values.ts'
 import { activate } from './orders.ts'
-import { createInstallation, quietSignInService, type TestInstallation } from './test-program.ts'
+import { createInstallation, quietSignInService, type TestInstallation, withFeatures } from './test-program.ts'
 
 setDefaultTimeout(300_000)
 
@@ -37,7 +37,7 @@ beforeAll(async () => {
   values = new MadeUpValues(SEED, microsoft)
   const { url } = values
   boxes = await answeringBoxes((call) => values.script(call))
-  t = await createInstallation((text) => `${text.replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    features: [sealed_box]
+  t = await createInstallation((text) => `${withFeatures('memory')(text).replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    features: [sealed_box]
     connections:
       mine: { kind: http, settings: { url: "${url}", sign_in: { person: { authorize_url: "${url}/authorize", token_url: "${url}/token", client_id: agents, client_in: body } } }, secret: { env: CLIENT } }
       ours: { kind: http, settings: { url: "${url}", sign_in: bearer }, secret: { env: ACCOUNT } }

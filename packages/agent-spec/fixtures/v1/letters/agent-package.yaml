@@ -1,0 +1,7 @@
+# What a workflow keeps from one run for the next one: docs/agents/kept-values.md
+format: nexgile.agents/v1
+name: letters
+version: "1.0.0"
+title: Letters of a day
+description: Takes the letters that came after the last run, does none of them twice, and knows who writes for the first time.
+owner: role:post-room-lead

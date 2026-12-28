@@ -240,7 +240,7 @@ export async function askedAfter(tx: AreaTx, runId: string, receipts: readonly s
 
 /**
  * What in this run rests on these reads alone. `steps`: they are over, and whatever they have read is one of `own`. `before`: the number of the
- * first event that brings something which is no read (`reads` are all of the run), such as the answer of an action or of anybody but `person`, or what an agent remembers from other cases. A
+ * first event that brings something which is no read (`reads` are all of the run), such as the answer of an action or of anybody but `person`, or what an agent remembers or a workflow has kept from other cases. A
  * step says on which reads it rests, and does not name those others: the kinds of steps below bring what a system, a person, an event, a function
  * or another run has answered. Null: there is none.
  */
@@ -255,10 +255,11 @@ export async function restingOn(tx: AreaTx, runId: string, { own, reads, person 
       (select min(e.number) from run_events e where e.area_id = ${tx.area} and e.run_id = ${runId} and (
         e.type in ('approval.said', 'approval.decided', 'action.looked_for')
         or (e.type = 'memory.used' and (e.details->>'does' = 'recall' or e.details->>'refused' = 'changed') and e.details->'entries' <> '[]'::jsonb)
+        or (e.type = 'kept.found' and e.details->'found' <> '[]'::jsonb)
         or (e.type = 'question.answered' and e.details->>'person' is distinct from ${person}::text)
         or (e.type = 'action.done' and not coalesce(jsonb_exists((select ${namesOf(reads)}::text::jsonb), e.details->>'receipt'), false))
         or (e.type = 'step.finished' and e.details->>'step' in (select details->>'step' from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'step.started'
-          and details->>'kind' in ('action', 'ask', 'wait', 'code', 'workflow')))
+          and details->>'kind' in ('action', 'ask', 'wait', 'code', 'remember', 'workflow')))
       )) as before`)!
   return { steps: new Set(JSON.parse(row.steps) as string[]), before: row.before }
 }

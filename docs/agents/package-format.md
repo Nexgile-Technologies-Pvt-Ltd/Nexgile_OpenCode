@@ -473,6 +473,13 @@ decides_about:
 | `case.keep` |  | text | For this time, the same key gives the run that is there. 30 days when nothing is written. |
 | `triggers` | yes | list: fields | What starts it. An empty list for a workflow that only other workflows use. |
 | `input` | yes | [shape](#shapes-of-data) of the type `object` | What is known at the start. |
+| `kept` |  | by name: fields | What this workflow keeps from one run for the next one, by its name. A step of the kind "remember" changes it, and "${kept.last-letter}" is the value as this run has found it when it began. |
+| `kept.<name>.description` |  | text | What it is for, in a few sentences. |
+| `kept.<name>.schema` |  | [shape](#shapes-of-data) | The shape of the value. |
+| `kept.<name>.entries` |  | [shape](#shapes-of-data) | The shape of one entry of a long list, a text or a whole number. The list takes up to a million of them, keeps only a digest of each one, and answers whether something is in it. |
+| `kept.<name>.begin` |  | any value | What it is before the first run: 0. Without it there is no value then, and "is_missing(${kept.last-letter})" is true. |
+| `kept.<name>.key` |  | text | Each key has a value of its own: "${input.customerId}". Without it there is one value for all runs. |
+| `kept.<name>.keep` | yes | text | For how long, such as "400d", counted from its last change. After it, the value is gone. Of a long list each entry has its own time. |
 | `steps` | yes | list: [step](#the-kinds-of-steps) | One after the other, unless "after" says something else. |
 | `output` |  | by name: any value | What the workflow gives: { refundId: "${steps.book.output.refundId}" }. |
 | `deadline` | yes | text | After this time the case is overdue: the run ends, and "on_failure" is done. |
@@ -598,13 +605,13 @@ For `agent`, `read`, `action`, `code`:
 | `retry.errors` |  | `before_effect`, `any_error` | "before_effect": only when it is proven that nothing has happened. This holds when nothing is written. |
 | `timeout` |  | text | The longest time of one attempt. |
 
-For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `code`, `workflow`:
+For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `code`, `remember`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure` |  | `stop`, `continue` or fields | What happens when this step fails: "stop", "continue", or steps of its own and then one of the two. |
 
-For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `code`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `code`, `remember`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -758,6 +765,19 @@ For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `rep
 | `function` | yes | text | The name of a function that only reads or calculates. One that changes something is an action. |
 | `version` | yes | text | The version of the function, in quotes. |
 | `output` | yes | [shape](#shapes-of-data) | The shape of what the function gives. |
+
+**`kind: remember`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `name` | yes | text | What it works with: a name in "kept" of this workflow. |
+| `key` |  | text | Which one, when each key has a value of its own: "${item.customer}". The key that stands in "kept" when nothing is written. |
+| `set` |  | any value | The new value: "${steps.letters.output.last}". |
+| `only_if` |  | any value | For "set": only when this is still the value, such as "${kept.last-letter}". When another run has changed it meanwhile, this step fails and nothing is written over. |
+| `add` |  | any value | Adds this to a number: 1. Several runs at the same time all count. |
+| `put` |  | any value | Puts this into a list when it is not there. The step then says in "wasThere" whether it was. |
+| `look` |  | any value | true: gives the value as it is now. For a list: says whether this is in it, "${item.number}". |
+| `forget` |  | any value | true: deletes the value. For a list: takes this out of it. |
 
 **`kind: workflow`**
 
@@ -1853,6 +1873,12 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `memory[].agent` | yes | text | A file in agents/ with "memory". |
 | `memory[].about` |  | text | Whom or what it is about: the value of the field that "about" names there, such as the number of the customer. |
 | `memory[].text` | yes | text | What the agent remembers. |
+| `kept` |  | list: fields | What the workflow has kept from earlier runs when the test begins. Without it, this is the first run. |
+| `kept[].name` | yes | text | A name under "kept" of the workflow. |
+| `kept[].workflow` |  | text | The workflow that keeps it, when it is one that the tested one starts. |
+| `kept[].key` |  | text | Which one, when each key has a value of its own. |
+| `kept[].is` |  | any value | The value. |
+| `kept[].has` |  | list: whole number or text | What is in the list. |
 | `input` | yes | by name: any value | The input of what is tested. For a file that a person gave, its name and its text, as in an answer. |
 | `answers` |  | list: fields | What people answer. |
 | `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. |
@@ -1880,6 +1906,13 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `expect.actions[].times` | yes | whole number | How often it happened. 0: it must not happen. |
 | `expect.actions[].with` |  | by name: any value | Only those with this input. |
 | `expect.output` |  | list: text | What is true for the output: "${output.refundId} != ''". |
+| `expect.kept` |  | list: fields | What the workflow has kept at the end. A value that the run has changed and that is not named here is a failure. |
+| `expect.kept[].name` | yes | text | A name under "kept" of the workflow. |
+| `expect.kept[].workflow` |  | text | The workflow that keeps it, when it is one that the tested one starts. |
+| `expect.kept[].key` |  | text | Which one, when each key has a value of its own. |
+| `expect.kept[].is` |  | any value | The value. null: nothing is kept. |
+| `expect.kept[].has` |  | list: whole number or text | What has to be in the list. |
+| `expect.kept[].has_not` |  | list: whole number or text | What must not be in the list. |
 | `expect.judge` |  | list: text | Questions for a model, each to be answered with yes. A test with nothing else gets a warning. |
 | `expect.judges` |  | list: fields | Judges of this package, and checks by a program, of what an agent wrote. |
 | `expect.judges[].judge` |  | text | A file in judges/. |

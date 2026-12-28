@@ -22,6 +22,7 @@ import {
   addTurn,
   answerTurn,
   askWorkers,
+  changeKept,
   changeRunTags,
   deleteRunRecords,
   endApproval,
@@ -34,6 +35,7 @@ import {
   giveFilesToRun,
   hideValues,
   holdBudget,
+  holdKept,
   holdMemory,
   type InboxTimes,
   keepTriggerEvent,
@@ -41,6 +43,7 @@ import {
   markRecordsDeleted,
   moveRun,
   openStore,
+  putKeptEntry,
   putPerson,
   putRight, putSourceAnswer,
   putTrigger,
@@ -158,6 +161,7 @@ async function fullRun(): Promise<RunScope> {
   const scope = await w.newRun()
   const { areaId, runId, caseId } = scope
   const at = w.clock.now()
+  const until = new Date(at.getTime() + 1000 * DAY_MS)
   // a run that another one has started has a name of its own
   await w.sql`update runs set subject = ${`${ADA} ${runId}`}, search_subject = lower(${`${ADA} ${runId}`}) where id = ${runId}`
   await w.record.append(step(scope, 'read'))
@@ -207,7 +211,13 @@ async function fullRun(): Promise<RunScope> {
     await askWorkers(tx, asked, { repeatKey: ADA, timeoutMs: 1_000, beginBy: null })
     // both cases write into one memory, each an entry of its own
     const memory = await holdMemory(tx, { package: 'refunds', agent: 'reader', field: 'customer', subjects: ['c-17'], tryCase: null }, `memory-${runId}`)
-    await addMemoryEntry(tx, memory!.id, { text: `${ADA} wants letters on paper`, by: { runId, requestKey: 'remember/1' }, at, until: new Date(at.getTime() + 1000 * DAY_MS) }, null)
+    await addMemoryEntry(tx, memory!.id, { text: `${ADA} wants letters on paper`, by: { runId, requestKey: 'remember/1' }, at, until }, null)
+    // a workflow keeps one value for the next run, and which letters it has seen
+    for (const [name, value] of [['last', ADA], ['seen', null]] as const) {
+      const kept = (await holdKept(tx, { package: 'refunds', workflow: 'refund', name, keys: [''], tryCase: null }, { id: `${name}-value`, at, until }))!
+      if (value === null) await putKeptEntry(tx, kept.id, `digest of ${runId}`, { at, until, runId, requestKey: 'put/1' })
+      else await changeKept(tx, kept, { does: 'set', value, before: kept.value, after: value, by: { runId, requestKey: 'set/1' }, at, until })
+    }
     await changeRunTags(tx, runId, { add: [`call ${ADA}`], remove: [], by: 'sam', at })
   })
   await talk(scope, 1, `${ADA} asks`, `${ADA} was told`)
@@ -232,6 +242,8 @@ const TABLES: Record<string, string> = {
   asked_back: 'x.run_id = $run',
   worker_calls: 'x.run_id = $run',
   agent_memory_entries: 'x.run_id = $run',
+  kept_changes: 'x.run_id = $run',
+  kept_entries: 'x.run_id = $run',
   run_facts: 'x.run_id = $run',
   run_uses: 'x.run_id = $run',
   run_tags: 'x.run_id = $run',
@@ -369,6 +381,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'trigger_events.state': 'a word of ours',
   'starts.*': 'names of a start, of an employee and of a key; what the checks found has kinds, numbers and the names of fields',
   'record_list_runs.*': 'names of runs, and digests',
+  'kept_entries.*': 'which entries a workflow has seen, as digests: the next run needs them after this one is deleted, and they go when their time is over (docs/agents/kept-values.md)',
   'notices.*': 'who was told, and when',
   'outside_people.*': 'whom it is about stands only in the request, which goes. Here are the place in its list, times, words of ours, and digests and an encrypted secret of random numbers',
   'limit_reservations.*': 'how much of a limit was used',
@@ -397,6 +410,10 @@ describe('the personal data of a case', () => {
     expect(rows.files).toEqual([])
     expect(rows.worker_calls).toEqual([])
     expect(rows.agent_memory_entries).toEqual([])
+    // the history of a kept value no longer says what this run did. What the next run needs is still there
+    expect(rows.kept_changes).toEqual([])
+    expect(rows.kept_entries).toHaveLength(1)
+    expect([...(await w.sql`select value from kept_values where name = 'last'`)] as unknown[]).toEqual([{ value: ADA }])
     expect(rows.run_tags).toEqual([])
     expect([rows.quality_runs, rows.quality_scores, rows.run_marks]).toEqual([[], [], []])
     expect([rows.conversations, rows.conversation_turns, rows.conversation_summaries]).toEqual([[], [], []])
@@ -437,7 +454,7 @@ describe('the personal data of a case', () => {
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
     // the rows of these go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'files', 'read_pages', 'worker_calls', 'agent_memory_entries', 'run_tags', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'conversation_summaries'].includes(table))
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'files', 'read_pages', 'worker_calls', 'agent_memory_entries', 'kept_changes', 'run_tags', 'conversations', 'conversation_turns', 'quality_runs', 'quality_scores', 'run_marks', 'conversation_summaries'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>
@@ -687,7 +704,7 @@ describe('the time that records stay', () => {
 
     const rows = await rowsOf(old)
     const left = Object.entries(rows).filter(([, found]) => found.length > 0).map(([table]) => table)
-    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_entries', 'case_signs', 'cases', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'starts'])
+    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_entries', 'case_signs', 'cases', 'kept_entries', 'record_list_runs', 'run_facts', 'runs', 'source_answers', 'starts'])
     // what an agent remembers stays for the time that its package says (docs/agents/memory.md), and the texts of the others are gone
     const { agent_memory_entries: remembered, ...others } = rows
     expect(remembered).toHaveLength(1)

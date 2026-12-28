@@ -207,6 +207,19 @@ async function inDialog(page: Page, button: Locator | null, label: string, confi
   return { written, words: 'For a good reason.', button: () => dialog(page).getByRole('button', { name: confirm }) }
 }
 
+/** What a workflow keeps for one customer, or the list of what it has seen, open on the page. */
+async function kept(bench: Bench, context: BrowserContext, what: { name: 'letters-of-customer' | 'seen'; value: unknown; key?: string }) {
+  const { id } = await bench.tell('kept', what)
+  const opened = await at(bench, context, 'mailroom', `memory/values/${id}`, ['operator'])
+  await settled(opened.page)
+  /** Null: it is deleted. */
+  const now = async (): Promise<any> => {
+    const answer = await opened.page.request.get(`${bench.address}/api/v1/areas/mailroom/kept/${id}`)
+    return answer.status() === 404 ? null : answer.json()
+  }
+  return { ...opened, now }
+}
+
 /** What an agent remembers about a customer of its own: two entries, open on the page. */
 async function memory(bench: Bench, context: BrowserContext) {
   const { id } = await bench.tell('remembered', { value: unique('C'), texts: ['Wants letters on paper.', 'Pays late.'] })
@@ -1070,6 +1083,38 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, entries } = await memory(bench, context)
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Delete everything' }), 'Why?', 'Delete everything')
       return { page, ...form, shows: () => expect(page.getByLabel('A word, or the number of a customer')).toBeVisible(), count: async () => ((await entries()) === null ? 1 : 0) }
+    },
+  },
+  'a value of a workflow that is corrected': {
+    route: 'kept.correct',
+    hears: /^The value is corrected\./,
+    async open(bench, context) {
+      const { page, now } = await kept(bench, context, { name: 'letters-of-customer', value: 6, key: unique('C') })
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Correct' }), 'Why?', 'Save')
+      const written = (): Locator => dialog(page).getByLabel('New value')
+      await written().fill('4')
+      return { page, ...form, written, words: '4', shows: async () => { await expect(dialog(page)).toHaveCount(0); await expect(main(page).getByRole('figure')).toContainText('4') }, count: async () => (await now()).changes.filter((one: any) => one.by !== null).length }
+    },
+  },
+  'an entry that is taken out of a long list': {
+    route: 'kept.delete_entry',
+    hears: /^The entry is taken out\./,
+    async open(bench, context) {
+      const print = unique('paper')
+      const { page, now } = await kept(bench, context, { name: 'seen', value: [print, unique('paper')] })
+      await page.getByLabel('Is this in the list?').fill(print)
+      await page.getByRole('button', { name: 'Look' }).click()
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Take it out' }), 'Why?', 'Take it out')
+      return { page, ...form, shows: isGone(() => main(page).getByRole('button', { name: 'Take it out' })), count: async () => (await now()).changes.filter((one: any) => one.by !== null).length }
+    },
+  },
+  'a value of a workflow that is deleted': {
+    route: 'kept.delete',
+    hears: /^The value is deleted\./,
+    async open(bench, context) {
+      const { page, now } = await kept(bench, context, { name: 'letters-of-customer', value: 6, key: unique('C') })
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Delete' }), 'Why?', 'Delete it')
+      return { page, ...form, shows: () => expect(page.getByLabel('A word, or the number of a customer')).toBeVisible(), count: async () => ((await now()) === null ? 1 : 0) }
     },
   },
   'a changed source that is still right': {

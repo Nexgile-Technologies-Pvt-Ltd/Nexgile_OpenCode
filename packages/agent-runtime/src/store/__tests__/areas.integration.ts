@@ -121,6 +121,10 @@ interface Ids {
 
 /** The other rows of `sales` have these ids. */
 const PERSON = 'person-of-sales'
+const KEPT: store.KeptOwner = { package: 'refunds', workflow: 'refund', name: 'last', keys: [''], tryCase: null }
+/** What a run or a person changes. */
+const KEPT_CHANGE: Omit<store.NewKeptChange, 'by'> = { does: 'set', value: 'x', before: null, after: 'x', at: new Date('2026-12-04T10:00:00Z'), until: new Date('2030-01-01') }
+const CORRECTED = { person: 'p', reason: 'r' }
 const AGENT = { kind: 'agent', package: 'refunds', id: 'refund-agent' } as const
 const GONE = 'person-who-left'
 const ACCESS = { connection: 'service-desk', personId: PERSON }
@@ -402,6 +406,27 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   deleteMemory: { call: (tx) => store.deleteMemory(tx, 'memory-of-sales'), answer: 0 },
   deleteOldMemory: { call: (tx) => store.deleteOldMemory(tx, new Date('2031-01-01')), answer: 0 },
   forgetMemoryOf: { call: (tx, ids) => store.forgetMemoryOf(tx, ids.caseId, [ids.runId]), answer: undefined },
+  // kept-values.ts
+  holdKept: { call: (tx) => store.holdKept(tx, KEPT, null), answer: null },
+  findKept: { call: (tx) => store.findKept(tx, KEPT, [KEPT]), answer: [] },
+  countKeptKeys: { call: (tx) => store.countKeptKeys(tx, KEPT, 10), answer: 0 },
+  findKeptChangeOf: { call: (tx, ids) => store.findKeptChangeOf(tx, ids.runId, 'keep/1'), answer: null },
+  changeKept: { call: (tx) => store.changeKept(tx, { id: 'last-of-sales', version: 1 }, { ...KEPT_CHANGE, by: CORRECTED }), answer: 'refused' },
+  findKeptEntry: { call: (tx) => store.findKeptEntry(tx, 'seen-of-sales', ['a']), answer: null },
+  putKeptEntry: { call: (tx) => store.putKeptEntry(tx, 'seen-of-sales', 'b', { at, until: new Date('2030-01-01'), runId: null, requestKey: null }), answer: 'refused' },
+  dropKeptEntry: { call: (tx) => store.dropKeptEntry(tx, { id: 'seen-of-sales', version: 1 }, 'a', CORRECTED, at), answer: 'refused' },
+  dropOldKeptEntries: { call: (tx) => store.dropOldKeptEntries(tx, 'seen-of-sales', new Date('2031-01-01')), answer: 0 },
+  listKept: { call: (tx) => store.listKept(tx, at), answer: [] },
+  listKeptNames: { call: (tx) => store.listKeptNames(tx, at), answer: [] },
+  getKept: { call: (tx) => store.getKept(tx, 'last-of-sales'), answer: null },
+  listKeptChanges: { call: (tx) => store.listKeptChanges(tx, 'last-of-sales'), answer: [] },
+  listKeptOfRuns: { call: (tx) => store.listKeptOfRuns(tx), answer: [] },
+  listKeptOfTry: { call: (tx, ids) => store.listKeptOfTry(tx, ids.caseId), answer: [] },
+  copyKeptEntries: { call: (tx, { runId }) => store.copyKeptEntries(tx, { from: 'seen-of-sales', to: 'seen-of-sales', without: [], by: { runId, requestKey: 'copy' } }), answer: undefined },
+  deleteKept: { call: (tx) => store.deleteKept(tx, 'last-of-sales'), answer: undefined },
+  deleteOldKept: { call: (tx) => store.deleteOldKept(tx, new Date('2031-01-01')), answer: 0 },
+  forgetKeptChanges: { call: (tx, ids) => store.forgetKeptChanges(tx, [ids.runId]), answer: undefined },
+  forgetKeptOfTry: { call: (tx, ids) => store.forgetKeptOfTry(tx, ids.caseId), answer: undefined },
   restsOnPerson: { call: (tx, ids) => store.restsOnPerson(tx, ids, ['get-invoice'], ['seen']), answer: false },
   // events.ts
   holdRunRecord: { call: (tx, ids) => store.holdRunRecord(tx, ids.runId), answer: false },
@@ -1216,6 +1241,11 @@ beforeAll(async () => {
     await store.putSourceAnswer(tx, ANSWER)
     await store.holdMemory(tx, { package: 'refunds', agent: 'reader', field: 'customer', subjects: ['C-1'], tryCase: null }, 'memory-of-sales')
     await store.addMemoryEntry(tx, 'memory-of-sales', { text: 'Wants paper.', by: { runId, requestKey: 'remember/1' }, at, until: new Date('2030-01-01') }, null)
+    const last = await store.holdKept(tx, KEPT, { id: 'last-of-sales', at, until: new Date('2030-01-01') })
+    await store.changeKept(tx, last!, { ...KEPT_CHANGE, by: { runId, requestKey: 'keep/1' } })
+    await store.holdKept(tx, { ...KEPT, name: 'seen' }, { id: 'seen-of-sales', at, until: new Date('2030-01-01') })
+    await store.putKeptEntry(tx, 'seen-of-sales', 'a', { at, until: new Date('2030-01-01'), runId, requestKey: 'keep/2' })
+    await store.holdKept(tx, { ...KEPT, tryCase: theirCase }, { id: 'last-of-a-try', at, until: new Date('2030-01-01') })
     await store.addStop(tx, { id: 'stop-of-sales', covers: 'tool', target: 'book-refund', form: 'pause', reason: 'r', by: 'p', at })
     await store.addStop(tx, { id: 'over', covers: 'area', form: 'pause', reason: 'r', by: 'p', at })
     await store.putStoppedRun(tx, { runId, step: 'book', stopId: 'over', at })

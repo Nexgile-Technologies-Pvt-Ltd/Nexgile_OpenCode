@@ -140,6 +140,22 @@ describe('what is done once more', () => {
     expect(ends(third).slice(9)).toEqual(['refund/back-1 canceled data_changed', 'invoice/back-2 done', 'kept/back-1 done', 'way/back-2 done', 'nobody/back-2 skipped', 'refund/back-2 done'].slice(1))
   })
 
+  test('what is counted for the next run is counted once, and the run does not go back by itself over what it has kept of the old data', async () => {
+    const kept = 'kept: { rounds: { schema: { type: integer }, begin: 0, keep: 30d }, last: { schema: { type: string }, keep: 30d } }'
+    const valueOf = (workflows: MemoryWorkflows, name: string) => [...workflows.kept.values].find(([key]) => key.endsWith(`/${name}`))?.[1]
+    const count = '{ id: count, title: Count, kind: remember, after: [invoice], name: rounds, add: 1 }'
+    const look = '{ id: look, title: Look, kind: remember, after: [count], name: rounds, look: true }'
+    const same = make(new Shop([amount('A', '35.00')]), [read('invoice', 'A'), count, look, book('refund', FROM('invoice'), 'A', ', after: [look]')], kept)
+    expect((await same.run('flow')).result).toBe('done')
+    expect(valueOf(same, 'rounds')).toBe(1)
+    expect(ends(same)).toEqual(['invoice done', 'count done', 'look done', 'refund canceled data_changed', 'invoice/back-1 done', 'refund/back-1 done'])
+    // the amount of before stands there already, and the next run would go on from it
+    const last = `{ id: last, title: Last, kind: remember, name: last, set: "${FROM('invoice')}" }`
+    const other = make(new Shop([amount('A', '35.00')]), [read('invoice', 'A'), last, book('refund', FROM('invoice'), 'A', ', after: [last]')], kept)
+    expect(await other.run('flow')).toMatchObject({ result: 'failed', problem: { code: 'data_changed', message: expect.stringContaining('Since then the run has changed something with it (last)') } })
+    expect(valueOf(other, 'last')).toBe('40.00')
+  })
+
   test('what a kept result rests on is what was read last, also the answer of a person that was asked because of it', async () => {
     const shop = new Shop([amount('A', '35.00')])
     const decide = `{ id: decide, title: Decide, kind: rule, rule: refund-allowed, with: { amount: "${FROM('reader')}", status: "\${steps.invoice.output.status}" } }`

@@ -30,6 +30,8 @@ export interface ExprValues {
   /** The place of the item in the list, from 0. */
   index?: number
   steps?: Readonly<Record<string, StepResult>>
+  /** What the workflow keeps, as this run has found it. A name that is not here has no value yet. */
+  kept?: Readonly<Record<string, unknown>>
   run?: {
     id: string
     caseId: string | null
@@ -200,6 +202,12 @@ class Evaluator {
       case 'deadline': return { json: this.values.deadline?.[reference.field] }
       case 'index': return { json: this.values.index }
       case 'person': return { json: this.values.person?.[reference.field] }
+      case 'kept': {
+        const { name } = reference
+        const value = fieldOf(this.values.kept, name)
+        if (isMissing(value)) return { json: undefined, why: `Nothing is kept as "${name}" yet. Ask first with is_missing(\${kept.${name}}).` }
+        return { json: along(value, reference.path) }
+      }
       case 'steps': {
         const { step } = reference
         const result = fieldOf(this.values.steps, step) as StepResult | undefined

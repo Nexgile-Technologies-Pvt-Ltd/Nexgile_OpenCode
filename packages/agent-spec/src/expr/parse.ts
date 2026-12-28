@@ -25,11 +25,11 @@ const RUN_FIELDS: readonly RunField[] = ['id', 'caseId', 'startedAt']
 const DEADLINE_FIELDS: readonly DeadlineField[] = ['day', 'time']
 const PERSON_FIELDS: readonly PersonField[] = ['id', 'email']
 const COMPARE = new Set(['==', '!=', '<', '<=', '>', '>='])
-const ROOTS = ['steps', 'input', 'output', 'item', 'index', 'run', 'deadline']
+const ROOTS = ['steps', 'input', 'output', 'item', 'index', 'kept', 'run', 'deadline']
 const STEP_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 const FIELD = /^[\p{L}\p{N}_][\p{L}\p{M}\p{N}_-]{0,99}$/u
 
-const FORMS = '${steps.<id>.output.<field>}, ${input.<field>}, ${output.<field>}, ${item}, ${index}, ${run.id}, ${run.caseId} and ${run.startedAt}'
+const FORMS = '${steps.<id>.output.<field>}, ${input.<field>}, ${output.<field>}, ${item}, ${index}, ${kept.<name>}, ${run.id}, ${run.caseId} and ${run.startedAt}'
 
 /** What stands in `${…}` where the names of columns stand without it: the person who asks, and a column whose name is a word of the language. */
 function readInRows(written: string, wrong: (message: string) => never): Reference {
@@ -75,6 +75,11 @@ function readReference(inside: string, from: number, to: number, inRows: boolean
       const field = DEADLINE_FIELDS.find((name) => name === rest[0])
       if (!field || rest.length !== 1) return wrong('Of a deadline you can use ${deadline.day} and ${deadline.time}.')
       return { root, field }
+    }
+    case 'kept': {
+      const [name = '', ...path] = rest
+      if (!STEP_ID.test(name)) return wrong(`${shown(name)} is not the name of a value that a workflow keeps. It is \${kept.<name>}, with a name of "kept" in this workflow.`)
+      return { root, name, path: fields(path) }
     }
     case 'steps': {
       const [step = '', output, ...path] = rest

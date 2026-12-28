@@ -5,6 +5,8 @@ const REFUND = 'workflows/refund.yaml'
 const OFFER = 'workflows/offer.yaml'
 const PUBLISH = 'ontology/actions/publish-report.yaml'
 const COMPLAINT = 'workflows/complaint.yaml'
+const LETTERS_OF_A_DAY = 'workflows/letters-of-a-day.yaml'
+const ONE_LETTER = 'workflows/one-letter.yaml'
 
 const REFUND_RULE = 'ontology/rules/refund-allowed.yaml'
 const LEAD = 'agents/lead.yaml'
@@ -757,5 +759,19 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'SCRIPT_UNUSED', name: 'an-old-script', base: 'deliveries', at: { file: 'scripts/old.py' },
     changes: [copy(DAYS_LATE, 'scripts/old.py')],
+  },
+
+  // What a workflow keeps for its next run
+  {
+    code: 'KEPT_DOES_NOT_FIT', name: 'which-letter-is-forgotten', base: 'letters', at: { file: LETTERS_OF_A_DAY, path: 'steps[1].steps[0].forget' },
+    changes: [swap(LETTERS_OF_A_DAY, 'name: seen, forget: "${item}"', 'name: seen, forget: true')],
+  },
+  {
+    code: 'KEPT_WRITTEN_OVER', name: 'nobody-asks-whether-another-run-was-faster', base: 'letters', at: { file: LETTERS_OF_A_DAY, path: 'steps[7].set' },
+    changes: [swap(LETTERS_OF_A_DAY, '    only_if: ${steps.now.output.value}\n', '')],
+  },
+  {
+    code: 'KEPT_NEVER_CHANGED', name: 'nobody-writes-down-who-wrote', base: 'letters', at: { file: ONE_LETTER, path: 'kept.customers' },
+    changes: [swap(ONE_LETTER, 'name: customers, put: "${input.customer}"', 'name: customers, look: "${input.customer}"')],
   },
 ]

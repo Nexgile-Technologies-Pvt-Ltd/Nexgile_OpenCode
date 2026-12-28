@@ -1,4 +1,6 @@
 /** What the agents of the area remember, the memory that changed last first. The address has the search in it. */
+import { MemoryTabs } from '../../kept/pages/MemoryTabs.tsx'
+import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -10,7 +12,8 @@ import { KnownPart, Page } from '../../ui/Page.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { aboutText } from '../words.ts'
 
-export function MemoryList({ area }: { area: string }) {
+export function MemoryList({ area: ofPerson }: { area: AreaOfMe }) {
+  const area = ofPerson.id
   const texts = useTexts()
   const { t, language } = texts
   const { address } = useConsole()
@@ -29,6 +32,7 @@ export function MemoryList({ area }: { area: string }) {
   const agents = [...new Set([...(data?.agents.map((one) => `${one.package}/${one.agent}`) ?? []), ...(agent ? [agent] : [])])].sort()
   return (
     <Page title={t('memory.title')}>
+      <MemoryTabs area={ofPerson} />
       <p className="mb-4 max-w-prose text-secondary">{t('memory.explained')}</p>
       <ListForm values={{ search, agent }} from={after} found={data ? { count: data.memories.length, hasMore: data.next !== null, nothing } : null} send={t('runs.list.find')} onSend={go} className="max-w-3xl">
         <ListField label={t('memory.search')} className="min-w-0 flex-1 basis-64">

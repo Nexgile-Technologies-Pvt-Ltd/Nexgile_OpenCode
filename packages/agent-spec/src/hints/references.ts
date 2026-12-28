@@ -30,7 +30,7 @@ export interface Around {
 const DEEPEST = 3
 const MOST = 2_000
 
-function referencesOf({ input, output, steps, item, hasNoRun, hasDeadline }: ExprTypes): Referred[] {
+function referencesOf({ input, output, steps, kept, item, hasNoRun, hasDeadline }: ExprTypes): Referred[] {
   const found: Referred[] = []
   const add = (name: string, { type, optional = false }: ExprField, deep = 0) => {
     if (found.length >= MOST) return
@@ -44,6 +44,7 @@ function referencesOf({ input, output, steps, item, hasNoRun, hasDeadline }: Exp
   // The step right before is the one that is used most
   for (const [id, step] of Object.entries(steps ?? {}).reverse()) if (isNamed(id)) add(`steps.${id}.output`, step)
   if (output) add('output', { type: output })
+  for (const [name, one] of Object.entries(kept ?? {})) add(`kept.${name}`, one)
   // The input as a whole is a way to hand everything on, and is seldom meant
   if (input) add('input', { type: input })
   if (!hasNoRun) for (const [name, kind] of [['run.id', 'text'], ['run.caseId', 'text'], ['run.startedAt', 'time']] as const) add(name, { type: { kind } })

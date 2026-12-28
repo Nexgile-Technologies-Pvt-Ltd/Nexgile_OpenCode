@@ -155,6 +155,62 @@
           },
           "description": "What agents remember when the test begins. Without it, they remember nothing."
         },
+        "kept": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64,
+                "description": "A name under \"kept\" of the workflow."
+              },
+              "workflow": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64,
+                "description": "The workflow that keeps it, when it is one that the tested one starts."
+              },
+              "key": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Which one, when each key has a value of its own."
+              },
+              "is": {
+                "description": "The value."
+              },
+              "has": {
+                "minItems": 1,
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 1000
+                    }
+                  ]
+                },
+                "description": "What is in the list."
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "description": "What the workflow has kept from earlier runs when the test begins. Without it, this is the first run."
+        },
         "input": {
           "type": "object",
           "propertyNames": {
@@ -383,6 +439,82 @@
                 "maxLength": 2000
               },
               "description": "What is true for the output: \"${output.refundId} != ''\"."
+            },
+            "kept": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]*$",
+                    "maxLength": 64,
+                    "description": "A name under \"kept\" of the workflow."
+                  },
+                  "workflow": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9][a-z0-9-]*$",
+                    "maxLength": 64,
+                    "description": "The workflow that keeps it, when it is one that the tested one starts."
+                  },
+                  "key": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Which one, when each key has a value of its own."
+                  },
+                  "is": {
+                    "description": "The value. null: nothing is kept."
+                  },
+                  "has": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        }
+                      ]
+                    },
+                    "description": "What has to be in the list."
+                  },
+                  "has_not": {
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        }
+                      ]
+                    },
+                    "description": "What must not be in the list."
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "description": "What the workflow has kept at the end. A value that the run has changed and that is not named here is a failure."
             },
             "judge": {
               "minItems": 1,
