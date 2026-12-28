@@ -136,6 +136,8 @@ A step that cannot be done says why, and the run goes on with the next one:
 - **Watch**, later **See what was done**, opens the page of the run: what started it, each step with its time, its numbers and a sentence of the
   agent, **Ask for a change** and **Read pull request 219**. Its address can be sent to anybody who may see the item.
 - **What it costs** is shown to people who may change the project's work items. A Viewer watches the same steps without amounts.
+  A model of a server of your own has a price only when somebody entered it ([organisation-ai.md](../cloud/organisation-ai.md#the-models-of-a-server-of-your-own)).
+  Without one the run says "cost not known" instead of "$0 of $5" once something is built, because its limit stops nothing.
 - A run that was made before there were steps, one that only reads, and one of a workspace whose program is older than the steps
   have the panel below.
 - An organisation can have the steps turned off (the kill switch `specs.run_steps`).

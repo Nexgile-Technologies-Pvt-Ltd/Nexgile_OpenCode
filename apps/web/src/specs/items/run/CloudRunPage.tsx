@@ -37,7 +37,7 @@ import { NextAfterRun } from '../next/NextAfterRun'
 import { AskForChange } from './AskForChange'
 import { filmPlaceOf, withFilmPlace } from './film-model'
 import { useCloudRun } from './run-live'
-import { barWords, dollars, effortWords, hasSteps, nowWords, pullRequestNumber, pullRequestStateOf, replacedWords, showsModel, STAGE_CHIPS, stageOf, startedWords, stepNow, stepsOf } from './run-model'
+import { barWords, dollars, effortWords, hasSteps, nowWords, pullRequestNumber, pullRequestStateOf, replacedWords, showsModel, STAGE_CHIPS, stageOf, startedWords, stepNow, stepsOf, withoutPrice } from './run-model'
 import { hasLeft, RunLeftCard } from './RunLeft'
 import { shownTry } from './try-model'
 import { RunNotes, RunWays } from './RunNotes'
@@ -286,7 +286,7 @@ function About({ org, project, run }: { org: CurrentOrg; project: SpecProjectDet
         {run.seesCosts && (
           <>
             <dt>{t('specs.cloudRun.panel.cost')}</dt>
-            <dd data-run-cost="">{t('specs.cloudRun.page.costOf', { spent: dollars(run.spentUsd ?? 0, locale), limit: dollars(run.budgetUsd, locale) })}</dd>
+            <dd data-run-cost={withoutPrice(run) ? 'unknown' : ''}>{withoutPrice(run) ? t('specs.cloudRun.panel.noPrice') : t('specs.cloudRun.page.costOf', { spent: dollars(run.spentUsd ?? 0, locale), limit: dollars(run.budgetUsd, locale) })}</dd>
           </>
         )}
       </dl>

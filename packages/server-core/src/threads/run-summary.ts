@@ -4,7 +4,7 @@
  *
  * What the steps said is the work's own words: the model is told that it is text to sum up, and what it answers is only ever shown.
  */
-import { cutText } from '@nexgile/shared/threads'
+import { cutForPeople } from '@nexgile/shared/threads'
 import type { GivenRunModel, RunModel } from '@nexgile/shared/threads/run-models'
 import { nextRunModel } from '@nexgile/shared/threads/run-models'
 import { RUN_STEP_LIMITS, type RunStep } from '@nexgile/shared/threads/run-steps'
@@ -25,7 +25,7 @@ export function runSummaryQuestion(title: string, steps: ReadonlyArray<Pick<RunS
 /** The answer as one line of text; undefined when there is nothing in it. */
 export function readRunSummary(answer: string): string | undefined {
   const line = answer.replace(/<think>[\s\S]*?<\/think>/g, '').replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim().replace(/^["“](.*)["”]$/, '$1')
-  return cutText(redactSecretsInText(line), RUN_STEP_LIMITS.summaryChars) || undefined
+  return cutForPeople(redactSecretsInText(line), RUN_STEP_LIMITS.summaryChars) || undefined
 }
 
 /** Asks the named model, and once the next one where it does not answer. */

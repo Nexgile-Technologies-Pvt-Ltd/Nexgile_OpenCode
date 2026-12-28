@@ -15,6 +15,7 @@
 
 import {
   AUTO_MODE_SYSTEM_PROMPT,
+  AUTO_MODE_TIMEOUT_MAX_MS,
   AutoModeController,
   buildReviewInput,
   classifyWithModel,
@@ -42,6 +43,8 @@ export interface AutoModeHost {
   facts(): { os: string; shell?: string; sandboxed: boolean; remotes?: string[]; environmentNotes?: string; landing?: string };
   /** How long one review may take (ms); the default is the reviewer's own. */
   timeoutMs?(): number | undefined;
+  /** Nobody watches this chat (a thread of a project): a question to a person stops it for hours, so a second check may take long. */
+  unattended?(): boolean;
   log?(line: string): void;
 }
 
@@ -139,17 +142,20 @@ export async function reviewWithAutoMode(
     });
     if (reviewInput === undefined) return { outcome: 'no_verdict', why: 'too large to check automatically', tooLarge: true };
     const started = Date.now();
-    const check = () => classifyWithModel(
+    const first = resolveAutoModeTimeoutMs(host.timeoutMs?.());
+    const check = (timeoutMs: number) => classifyWithModel(
       (system, prompt, abort) => host.ask(system, prompt, abort),
       AUTO_MODE_SYSTEM_PROMPT,
       reviewInput,
-      { timeoutMs: resolveAutoModeTimeoutMs(host.timeoutMs?.()), ...(signal ? { signal } : {}) },
+      { timeoutMs, ...(signal ? { signal } : {}) },
     );
-    let result = await check();
+    let result = await check(first);
     if (result.failure === 'timeout' && !signal?.aborted) {
       // One slow answer of the model must not leave a run that nobody watches waiting for a person (#1111)
       host.log?.(`[auto-mode] ${call.toolName}: no answer after ${Date.now() - started} ms, asked once more`);
-      result = await check();
+      // A model that thinks needs more than the 15 s of the first check where an action is hard to judge: both ran out for a look at
+      // a folder of the app, with a model that had answered ten others in 2 to 8 s (#1954)
+      result = await check(host.unattended?.() ? AUTO_MODE_TIMEOUT_MAX_MS : first);
     }
     if (!result.verdict) {
       host.log?.(`[auto-mode] ${call.toolName}: no verdict (${result.failure ?? 'unknown'}) after ${Date.now() - started} ms`);

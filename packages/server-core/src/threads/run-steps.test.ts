@@ -285,6 +285,7 @@ describe('another round', () => {
     chats.spent = 1.2
     await goodRun()
     const before = thread()
+    const first = before.runSteps!.steps.find(s => s.step === 'build')!.numbers!
     const answer = await ask(2)
     expect(answer).toEqual({ ok: true, projectId: expect.any(String) as never, threadId: before.id, branch: before.branch!, round: 2 })
     expect(readThreadsIndex(root, slug()).threads).toHaveLength(1)
@@ -298,14 +299,20 @@ describe('another round', () => {
     // nothing new yet, although the branch has the changes of the first round
     expect(await agent.report('build')).toContain('nothing changed since this round began')
     await agent.edit('src/basket.ts', 'export const week = 14\n')
+    await agent.edit('src/limit.ts', 'export const least = 1\nexport const most = 9\n')
     chats.spent = 1.5
     expect(await agent.report('build')).toContain('Recorded')
+    // with what is not committed yet: the pull request still has the first round alone
+    const numbers = () => thread().runSteps!.steps.find(s => s.step === 'build')!.numbers!
+    const built = numbers()
+    expect(built.files).toBe(first.files! + 1)
     await agent.bash('bun test', PASS)
     await agent.report('tests')
     agent.commit('two weeks')
     agent.push()
     await agent.finish()
     expect(states()).toEqual({ build: 'done', tests: 'done', pull_request: 'done' })
+    expect(numbers()).toMatchObject(built)
     expect(thread().runSteps!.steps.reduce((sum, s) => sum + s.costUsd, 0)).toBeCloseTo(0.3, 5)
   })
 

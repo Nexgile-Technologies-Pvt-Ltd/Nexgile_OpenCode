@@ -598,6 +598,14 @@ describe('the run panel', () => {
     expect(textOf(hidden)).not.toContain('5.00')
   })
 
+  test('a finished run of a model without a price says that its cost is not known; an earlier one names no amount', () => {
+    const free = run({ status: 'finished', seesCosts: true, spentUsd: 0 })
+    expect(textOf(panel([free, { ...free, id: 'b' }]))).toContain(en('specs.cloudRun.panel.noPrice'))
+    expect(textOf(panel([free, { ...free, id: 'b' }]))).not.toContain('0.00')
+    // at work, nothing says yet that it stays at nothing
+    expect(textOf(panel([run({ spentUsd: 0 })]))).toContain(en('specs.cloudRun.panel.costValue', { spent: '0.00', budget: '5.00' }))
+  })
+
   test('the helpers: active run, Open thread, amounts', () => {
     expect(activeRunOf([run({ status: 'finished' }), run({ id: 'b', status: 'needs_you' })])?.id).toBe('b')
     expect(activeRunOf([run({ status: 'refused' })])).toBeNull()
