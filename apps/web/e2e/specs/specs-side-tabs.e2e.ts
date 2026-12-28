@@ -17,6 +17,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { SpecCommentThread } from '@nexgile/platform-client'
 import { SIDE_TABS, type SideTab } from '../../src/specs/editor/side-panel-places.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { gate } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { finishWith, shareConnection } from './support/chat-turns.ts'
 import { inDocumentMenu, runSelectionAction } from './support/document-actions.ts'
@@ -280,6 +281,27 @@ test.describe('the four tabs beside a document', () => {
         await question(page).fill('')
       })
     }
+    await test.step('390 pixels, and the list of the models comes late: Ask stays under the finger', async () => {
+      const late = gate()
+      await page.route('**/agent-models', async (route) => {
+        await late.promise
+        await route.continue()
+      })
+      await page.setViewportSize({ width: 390, height: 844 })
+      await openShown(page, one.team, one.url(), ready(page))
+      await showTab(page, 'agent')
+      await question(page).fill('How long do we keep a basket?')
+      await expect(send).toBeEnabled()
+      const before = await boxOf(send)
+      late.open()
+      await expect(page.locator('select[data-chat-model]')).toBeVisible({ timeout: 20_000 })
+      expect(await boxOf(send)).toEqual(before)
+      await question(page).fill('')
+      await page.unroute('**/agent-models')
+      await page.setViewportSize({ width: 320, height: 640 })
+      await openShown(page, one.team, one.url(), ready(page))
+      await showTab(page, 'agent')
+    })
     await test.step('320 × 640 under a high card: the box follows the chat and can be seen whole, without what can be typed instead', async () => {
       await clientOf(one.team).call('specs.comments.createThread', { params: { orgId: one.orgId, documentId: one.documents.requirements! }, body: { anchor: { type: 'quote', quote: { exact: QUICKLY } }, body: 'How quickly?', kind: 'unclear' } })
       await expect(page.locator('[data-document-alerts]')).toBeVisible({ timeout: 30_000 })

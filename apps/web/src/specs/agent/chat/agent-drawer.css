@@ -369,7 +369,7 @@
   grid-column: 2 / -1;
 }
 
-[data-agent-drawer] [data-chat-actions]:has(input[data-chat-plan-first-switch]):not(:has(select[data-chat-model])) [data-chat-send] {
+[data-agent-drawer] [data-chat-actions]:has(input[data-chat-plan-first-switch]):not(:has(select:is([data-chat-model], [data-chat-model-wait]))) [data-chat-send] {
   grid-row: 2;
 }
 
