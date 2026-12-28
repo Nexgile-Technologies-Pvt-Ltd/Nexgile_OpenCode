@@ -3,12 +3,13 @@
  *
  * - **Ours** has the folders, pages and files that people keep here, **Connected** a row for each connected source, with what it brought
  *   below it. A folder that has both stands in both places, each time with what belongs there. The order is the server's.
+ * - The clickable designs and slides (KNW-5) stand after the files under **Ours**, in a row of their own that nothing is moved into.
  * - A level is read when its row is opened (`tree-store.ts`), so a row can have something below it that is not there yet.
  * - Only what people keep here can be moved, and only among itself: the source keeps the order of what it brought.
  */
-import { KNOWLEDGE_FOLDER_MAX_DEPTH, type KnowledgeFile, type KnowledgeFileNeed, type KnowledgeFolder, type KnowledgeSharedSource, type KnowledgeSource, type KnowledgeTreeItem, type KnowledgeTreeMoveBody, type KnowledgeTreeRef } from '@nexgile/platform-client'
+import { KNOWLEDGE_FOLDER_MAX_DEPTH, type Drawing, type KnowledgeFile, type KnowledgeFileNeed, type KnowledgeFolder, type KnowledgeSharedSource, type KnowledgeSource, type KnowledgeTreeItem, type KnowledgeTreeMoveBody, type KnowledgeTreeRef } from '@nexgile/platform-client'
 import type { TreeArrow, TreeLine, TreePlace } from '../contents/spec-tree'
-import { knowledgeFilePath, knowledgeFolderPath, knowledgeSourcePath } from '../paths'
+import { drawingPath, drawingsPath, knowledgeFilePath, knowledgeFolderPath, knowledgeSourcePath } from '../paths'
 import { ancestorsOf, folderDepth, folderHeight } from './folders-model'
 
 /** Whose files a level has: what people keep here, or what the source with this id brought. */
@@ -50,6 +51,14 @@ export interface ItemNode extends NodeBase {
   item: KnowledgeTreeItem
   of: TreeOf
 }
+/** KNW-5: the clickable designs and slides of the project, after what people keep here, and one of them. */
+export interface DrawingsNode extends NodeBase {
+  kind: 'drawings'
+}
+export interface DrawingNode extends NodeBase {
+  kind: 'drawing'
+  drawing: Drawing
+}
 /** What stands in for files that are not read: they are on their way (`waiting`), a press reads them (`more`), or reads them again (`failed`). */
 export interface GapNode extends NodeBase {
   kind: 'more' | 'waiting' | 'failed'
@@ -57,7 +66,7 @@ export interface GapNode extends NodeBase {
   /** How many are left; null: nobody counted. */
   left: number | null
 }
-export type KnowledgeNode = GroupNode | SourceNode | ItemNode | GapNode
+export type KnowledgeNode = GroupNode | SourceNode | ItemNode | GapNode | DrawingsNode | DrawingNode
 
 export interface KnowledgeRow extends TreeLine {
   node: KnowledgeNode
@@ -68,6 +77,8 @@ export interface KnowledgeRow extends TreeLine {
 
 const itemKey = (of: TreeOf, item: Pick<KnowledgeTreeItem, 'fileId' | 'folderId'>) => `${of}/${item.folderId ? `folder:${item.folderId}` : `file:${item.fileId}`}`
 export const groupKey = (group: GroupNode['group']): string => `group:${group}`
+export const DRAWINGS_KEY = 'drawings'
+export const drawingKey = (drawingId: string): string => `drawing:${drawingId}`
 export const sourceKey = (sourceId: string): string => `source:${sourceId}`
 export const fileKey = (of: TreeOf, fileId: string): string => itemKey(of, { fileId, folderId: null })
 export const isFileKey = (key: string): boolean => key.includes('/file:')
@@ -82,7 +93,9 @@ export interface TreeParts {
   place: TreePlace
   levels: TreeLevels
   sources: readonly TreeSource[]
-  titles: Record<GroupNode['group'], string>
+  /** Null: the person has none here. */
+  drawings?: readonly Drawing[] | null
+  titles: Record<GroupNode['group'], string> & { drawings?: string }
   isOpen(key: string): boolean
 }
 
@@ -110,17 +123,24 @@ export function knowledgeRows(parts: TreeParts): { rows: KnowledgeRow[]; needed:
     if (node.kind === 'source') return !node.from.isShared && node.from.source.fileCount > 0 ? { of: node.from.source.id, folderId: null, count: null } : null
     return node.kind === 'folder' && node.item.below > 0 ? { of: node.of, folderId: node.item.folderId, count: node.item.below } : null
   }
+  const { place, drawings = null } = parts
+  const drawn: KnowledgeNode[] = drawings ? [{ kind: 'drawings', key: DRAWINGS_KEY, title: parts.titles.drawings ?? '', href: drawingsPath(place.orgSlug, place.projectKey) }] : []
+  /** What stands below a node, and the level that it was read from. */
+  const childrenOf = (node: KnowledgeNode): { nodes(): readonly KnowledgeNode[]; needs: string | null } | null => {
+    const at = below(node)
+    if (at) return { nodes: () => [...levelNodes(parts, at.of, at.folderId, at.count), ...(node.kind === 'group' ? drawn : [])], needs: levelKey(at.of, at.folderId) }
+    if (node.kind === 'group') return { nodes: () => parts.sources.map((from) => sourceNode(place, from)), needs: null }
+    return node.kind === 'drawings' && drawings!.length > 0 ? { nodes: () => drawings!.map((drawing) => drawingNode(place, drawing)), needs: null } : null
+  }
   const add = (nodes: readonly KnowledgeNode[], level: number, parentKey: string | null) => {
     nodes.forEach((node, i) => {
-      const at = below(node)
-      const sources = node.kind === 'group' && node.group === 'connected'
-      const hasChildren = at !== null || sources
-      const expanded = hasChildren && parts.isOpen(node.key)
+      const children = childrenOf(node)
+      const expanded = children !== null && parts.isOpen(node.key)
       // what a group holds stands below its name, not to the right of it
-      rows.push({ key: node.key, node, level, indent: Math.max(0, level - 2), parentKey, posinset: i + 1, setsize: nodes.length, hasChildren, expanded })
+      rows.push({ key: node.key, node, level, indent: Math.max(0, level - 2), parentKey, posinset: i + 1, setsize: nodes.length, hasChildren: children !== null, expanded })
       if (!expanded) return
-      if (at) needed.push(levelKey(at.of, at.folderId))
-      add(at ? levelNodes(parts, at.of, at.folderId, at.count) : parts.sources.map((from): SourceNode => sourceNode(parts.place, from)), level + 1, node.key)
+      if (children.needs !== null) needed.push(children.needs)
+      add(children.nodes(), level + 1, node.key)
     })
   }
   const groups: GroupNode[] = [{ kind: 'group', key: groupKey('ours'), title: parts.titles.ours, href: null, group: 'ours' }]
@@ -133,6 +153,8 @@ function sourceNode(place: TreePlace, from: TreeSource): SourceNode {
   const { id, name } = from.source
   return { kind: 'source', key: sourceKey(id), title: name, href: knowledgeSourcePath(place.orgSlug, place.projectKey, id), from }
 }
+
+const drawingNode = (place: TreePlace, drawing: Drawing): DrawingNode => ({ kind: 'drawing', key: drawingKey(drawing.id), title: drawing.title, href: drawingPath(place.orgSlug, place.projectKey, drawing.id), drawing })
 
 /** The files of a list that has no folders: what a filter or a name finds, and the files of who sees a part of the project. */
 export function flatRows(place: TreePlace, files: readonly KnowledgeFile[], hasMore: boolean): KnowledgeRow[] {
@@ -207,7 +229,9 @@ export function placeInTree(levels: TreeLevels, own: { fileId: string } | { fold
 
 /** The row of what the page shows, or null when the tree has none for it. */
 export function openAt({ levels, folders }: { levels: TreeLevels; folders: readonly KnowledgeFolder[] }, opened: { is: string; id?: string }, file: KnowledgeFile | null, projectId: string): OpenRow | null {
+  if (opened.is === 'drawings') return { key: DRAWINGS_KEY, above: [groupKey('ours')] }
   if (opened.id === undefined) return null
+  if (opened.is === 'drawing') return { key: drawingKey(opened.id), above: [groupKey('ours'), DRAWINGS_KEY] }
   if (opened.is === 'source') return { key: sourceKey(opened.id), above: [groupKey('connected')] }
   const isFile = opened.is === 'file'
   if (!isFile && opened.is !== 'folder') return null

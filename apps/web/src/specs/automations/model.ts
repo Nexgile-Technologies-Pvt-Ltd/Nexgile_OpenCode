@@ -282,6 +282,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   propose_wireframe: 'specs.automations.tool.proposeWireframe',
   propose_test_links: 'specs.automations.tool.proposeTestLinks',
   propose_test_data: 'specs.automations.tool.proposeTestData',
+  propose_drawing: 'specs.automations.tool.proposeDrawing',
   propose_parity: 'specs.automations.tool.proposeParity',
   propose_goal_links: 'specs.automations.tool.proposeGoalLinks',
   propose_difference_reasons: 'specs.automations.tool.proposeDifferenceReasons',

@@ -51,5 +51,7 @@ import '../feature-rules'
 import '../product-docs/index'
 // SSK-1: the Skill tab (description and category) of a skill
 import '../skills'
+// KNW-5: Make a clickable design, Make slides, and the ones of the document
+import '../drawings'
 // DOC-1: the Changes tab of a feature (the specs that change it)
 import '../features'

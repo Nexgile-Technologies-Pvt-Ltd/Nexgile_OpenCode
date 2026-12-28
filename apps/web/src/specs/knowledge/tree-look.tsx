@@ -1,5 +1,5 @@
 /** KNW-1: how a row of the tree of the knowledge files looks: the symbol of its kind, and one sign when it needs somebody, with its words. */
-import { AudioLines, Clock, Cloud, CloudAlert, Ellipsis, FileText, Folder, FolderOpen, Image, KeyRound, LoaderCircle, Mail, Presentation, RotateCw, Sheet, TriangleAlert, UserSearch, type LucideIcon } from 'lucide-react'
+import { AudioLines, Clock, Cloud, CloudAlert, Ellipsis, FileText, Folder, FolderOpen, Image, KeyRound, LoaderCircle, Mail, MousePointerClick, PencilLine, Presentation, RotateCw, Sheet, TriangleAlert, UserSearch, type LucideIcon } from 'lucide-react'
 import { isKnowledgeImageType, isKnowledgeRecordingType, KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES, type KnowledgeFileNeed, type KnowledgeTreeItem } from '@nexgile/platform-client'
 import type { TreeLook } from '../contents/TreeRows'
 import { serverNow } from '../../server-clock'
@@ -62,6 +62,10 @@ function iconOf(node: KnowledgeNode, expanded: boolean): LucideIcon | null {
       return node.item.fileId ? kindIcon(node.item) : expanded ? FolderOpen : Folder
     case 'item':
       return kindIcon(node.item)
+    case 'drawings':
+      return expanded ? FolderOpen : Folder
+    case 'drawing':
+      return node.drawing.kind === 'slides' ? Presentation : MousePointerClick
     case 'more':
       return Ellipsis
     case 'failed':
@@ -75,7 +79,13 @@ export function knowledgeLook(t: Translate, { node, expanded }: KnowledgeRow): T
   const icon = iconOf(node, expanded)
   switch (node.kind) {
     case 'group':
+    case 'drawings':
       return { icon }
+    case 'drawing': {
+      if (!node.drawing.isDraft) return { icon }
+      const words = t('specs.drawings.draft.short')
+      return { icon, words, mark: <Sign icon={PencilLine} words={words} tone="wait" /> }
+    }
     case 'more':
       return { icon, title: node.left === null ? t('specs.knowledge.tree.more') : t('specs.knowledge.tree.moreLeft', { count: node.left }) }
     case 'failed':

@@ -1,9 +1,9 @@
 /** KNW-1: the groups and rows of the tree of a project's knowledge, its signs, where the open file stands in it, and what a move means. */
 import { describe, expect, test } from 'bun:test'
-import type { KnowledgeFile, KnowledgeFolder, KnowledgeSource, KnowledgeTreeItem } from '@nexgile/platform-client'
+import type { Drawing, KnowledgeFile, KnowledgeFolder, KnowledgeSource, KnowledgeTreeItem } from '@nexgile/platform-client'
 import type { TreeArrow } from '../../contents/spec-tree'
 import {
-  applyMove, arrowMove, canMove, dropMove, fileKey, flatRows, folderAt, folderHere, folderKey, groupKey, knowledgeRows, levelKey, moveInto, needOf, openAt, OURS, placeInTree, sourceKey,
+  applyMove, arrowMove, canMove, drawingKey, DRAWINGS_KEY, dropMove, fileKey, flatRows, folderAt, folderHere, folderKey, groupKey, knowledgeRows, levelKey, moveInto, needOf, openAt, OURS, placeInTree, sourceKey,
   type KnowledgeRow, type MovePlan, type TreeLevel, type TreeSource,
 } from '../tree-model'
 
@@ -76,6 +76,38 @@ describe('the rows', () => {
     expect(rows.map((row) => [row.level, row.posinset, row.setsize, row.node.kind])).toEqual([[1, 1, 3, 'item'], [1, 2, 3, 'item'], [1, 3, 3, 'more']])
     expect(rows[0]!.key).toBe(fileKey(OURS, 'a'))
     expect(flatRows(place, [file], false)).toHaveLength(1)
+  })
+})
+
+describe('clickable designs and slides (KNW-5)', () => {
+  const drawings = [{ id: 'basket', title: 'Basket on the phone', kind: 'clickable' }, { id: 'board', title: 'Board of 16 January', kind: 'slides' }] as Drawing[]
+  const titles = { ours: 'Ours', connected: 'Connected', drawings: 'Clickable designs' }
+  const drawn = treeOf(everything, { drawings, titles }).rows
+  test('stand after what people keep here, below a row of their own', () => {
+    expect(lines(drawn).slice(8, 13)).toEqual(['  zeta.md', '  Clickable designs', '    Basket on the phone', '    Board of 16 January', 'Connected'])
+    expect(rowOf(DRAWINGS_KEY, drawn)).toMatchObject({ posinset: 5, setsize: 5, hasChildren: true, expanded: true })
+    expect(rowOf(DRAWINGS_KEY, drawn).node.href).toBe('/o/acme/specs/SHOP/knowledge/drawings')
+    expect(rowOf(drawingKey('board'), drawn)).toMatchObject({ level: 3, posinset: 2, setsize: 2, parentKey: DRAWINGS_KEY, hasChildren: false })
+    expect(rowOf(drawingKey('board'), drawn).node.href).toBe('/o/acme/specs/SHOP/knowledge/drawings/board')
+    // closed, and nothing is asked for them
+    const { rows, needed } = treeOf((key) => key.startsWith('group:'), { drawings, titles })
+    expect(rowOf(DRAWINGS_KEY, rows)).toMatchObject({ hasChildren: true, expanded: false })
+    expect(needed).toEqual([levelKey(OURS, null)])
+  })
+  test('none yet: a row that opens nothing for who may make one, and no row for anybody else', () => {
+    expect(rowOf(DRAWINGS_KEY, treeOf(everything, { drawings: [], titles }).rows)).toMatchObject({ hasChildren: false, expanded: false })
+    expect(all.some((row) => row.key === DRAWINGS_KEY)).toBe(false)
+  })
+  test('nothing is moved into them or out of them', () => {
+    expect(canMove(rowOf(drawingKey('board'), drawn))).toBe(false)
+    expect(canMove(rowOf(DRAWINGS_KEY, drawn))).toBe(false)
+    for (const over of [drawingKey('basket'), DRAWINGS_KEY]) expect(dropMove(drawn, folders, rowOf(prices, drawn), rowOf(over, drawn), 0.5)).toBeNull()
+    expect(dropMove(drawn, folders, rowOf(drawingKey('basket'), drawn), rowOf(folderKey(OURS, 'research'), drawn), 0.5)).toBeNull()
+  })
+  test('the open one stands in the tree, and the list of them too', () => {
+    const data = { levels, folders }
+    expect(openAt(data, { is: 'drawing', id: 'board' }, null, 'p')).toEqual({ key: drawingKey('board'), above: [groupKey('ours'), DRAWINGS_KEY] })
+    expect(openAt(data, { is: 'drawings' }, null, 'p')).toEqual({ key: DRAWINGS_KEY, above: [groupKey('ours')] })
   })
 })
 

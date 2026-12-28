@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, IndentDecrease, IndentIncrease } from 'lucide-react'
-import { KNOWLEDGE_FOLDER_MAX_DEPTH, KNOWLEDGE_NAME_MAX_CHARS, type KnowledgeFileNeed, type KnowledgePlaceState } from '@nexgile/platform-client'
+import { KNOWLEDGE_FOLDER_MAX_DEPTH, KNOWLEDGE_NAME_MAX_CHARS, type Drawing, type KnowledgeFileNeed, type KnowledgePlaceState } from '@nexgile/platform-client'
 import type { RowAction } from '../components/ListRow'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { TreeArrow } from '../contents/spec-tree'
@@ -55,6 +55,8 @@ export interface KnowledgeTreeProps {
   found: FoundFiles
   onMoreFound(): void
   onAgain(): void
+  /** KNW-5: the clickable designs and slides; null: none that this person has to do with. */
+  drawings: readonly Drawing[] | null
   /** Whether files without an owner can be told. */
   withOwners: boolean
   adds: readonly TreeAdd[]
@@ -97,10 +99,11 @@ export function KnowledgeTree(p: KnowledgeTreeProps) {
     return [...connectedSources(data.sources.sources).map((source) => ({ source, isShared: false }) as const), ...data.sources.shared.map((source) => ({ source, isShared: true }) as const)]
   }, [data.sources])
   const { orgSlug, projectKey } = place
-  const [ours, connected] = [t('specs.knowledge.tree.ours'), t('specs.knowledge.tree.connected')]
+  const [ours, connected, drawingsTitle] = [t('specs.knowledge.tree.ours'), t('specs.knowledge.tree.connected'), t('specs.drawings.title')]
+  const { drawings } = p
   const tree = useMemo(
-    () => (isList ? { rows: [], needed: [] } : knowledgeRows({ place: { orgSlug, projectKey }, levels: data.levels, sources, titles: { ours, connected }, isOpen })),
-    [isList, orgSlug, projectKey, data.levels, sources, ours, connected, isOpen],
+    () => (isList ? { rows: [], needed: [] } : knowledgeRows({ place: { orgSlug, projectKey }, levels: data.levels, sources, drawings, titles: { ours, connected, drawings: drawingsTitle }, isOpen })),
+    [isList, orgSlug, projectKey, data.levels, sources, drawings, ours, connected, drawingsTitle, isOpen],
   )
   const needed = tree.needed.join(' ')
   useEffect(() => store.need('tree', needed === '' ? [] : needed.split(' ')), [store, needed])
@@ -169,7 +172,7 @@ export function KnowledgeTree(p: KnowledgeTreeProps) {
   const reading = data.place?.reading ?? 0
   const state = isList ? found.state : data.state
   const error = isList ? (found.state === 'failed' ? found.error : null) : data.error
-  const isEmpty = state === 'ready' && (isList ? rows.length === 0 : data.levels.get(`${OURS}/`)?.items.length === 0 && sources.length === 0)
+  const isEmpty = state === 'ready' && (isList ? rows.length === 0 : data.levels.get(`${OURS}/`)?.items.length === 0 && sources.length === 0 && !drawings?.length)
   const count = found.state === 'ready' ? found.files.length : 0
   const saidFound = !isFiltered ? '' : isEmpty ? t(filter.text.trim() === '' ? 'specs.knowledge.tree.nothingFound' : 'specs.knowledge.tree.noNames') : found.state === 'ready' ? t(found.hasMore ? 'specs.knowledge.tree.foundMore' : 'specs.knowledge.tree.found', { count }) : found.state === 'loading' ? t('specs.knowledge.search.searching') : ''
   return (
