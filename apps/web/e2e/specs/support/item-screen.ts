@@ -70,8 +70,10 @@ export async function unfoldInItem(at: ItemPlace, name: string): Promise<void> {
 
 /** The history of an item, unfolded where it is folded. */
 export async function itemHistory(at: ItemPlace): Promise<Locator> {
+  const history = at.locator('[data-item-history]')
+  await expect(history).toBeAttached({ timeout: 30_000 })
   await unfoldInItem(at, 'history')
-  return at.locator('[data-item-history]')
+  return history
 }
 
 /** The same with the keyboard: to the menu, down to the entry, Enter. */
