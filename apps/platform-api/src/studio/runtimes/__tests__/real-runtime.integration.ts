@@ -5,7 +5,7 @@
  * It works a day with Studio, and a day without, on releases that people of Studio asked for, approved and signed (STU-8). Its settings have
  * nothing of Studio but the public half of the key that signs there. Everything that arrives here from it is kept and searched for what must
  * not leave the company. It also runs the tests of a draft that somebody starts in Studio (#1470), holds the rules of a unit (ORG-3) and the content rules of
- * the organisation (SAF-1), and gives a case of the company as a test (QUA-3).
+ * the organisation (SAF-1), looks at a text that somebody tries with them (SAF-2), and gives a case of the company as a test (QUA-3).
  *
  * Run by `bun run test:platform studio/runtimes/__tests__/real` with TEST_DATABASE_URL; it needs openssl.
  */
@@ -15,7 +15,8 @@ import { copyFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { refundFiles } from '@nexgile/agent-runtime/releases/testing'
 import { openStore, type Store } from '@nexgile/agent-runtime/store'
-import { StudioCaseTest, StudioCaseTests, StudioContentRulesPage, StudioRelease, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
+import { COMPANY_SECRET, companyServer } from '@nexgile/agent-runtime/testing'
+import { StudioCaseTest, StudioCaseTests, StudioContentRulesPage, StudioRelease, StudioRuleTried, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
 import { hasOpenssl, openCompany, type Company } from '../../../../../../packages/agent-runtime/src/testing/company-network.ts'
 import { DEV_LEDGERLY, startFakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
 import { addPerson, call, type TestCaller } from '../../../../../agent-runtime/src/__tests__/callers.ts'
@@ -1008,6 +1009,54 @@ test.skipIf(!hasOpenssl)('content rules of the organisation: approved in Studio,
   await until('the areas decide again', async () => JSON.stringify(await inEach()) === JSON.stringify(plain), 60_000)
   expect(there.log.filter(({ level }) => level === 'error')).toEqual([])
   expect(await there.stop()).toBe(0)
+})
+
+test.skipIf(!hasOpenssl)('a text that somebody tries in Studio is looked at in the network of the company, by its server and with its rules, and nobody on the way can read it', async () => {
+  const [before, word] = [settings, 'Quetzalcoatl']
+  const letter = `Send the plans of ${word} to DE89 3704 0044 0532 0130 00.`
+  const server = await companyServer((asked) => (JSON.stringify(asked).includes(word) ? { decision: 'ask', reason: 'It names a plan.' } : { decision: 'go_on' }), { now: () => new Date(w.clock.now) })
+  try {
+    settings = `${settings.replaceAll(/features: \[[^\]]*\]/g, 'features: [organization_rules, signs]').replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, try]\n')}checks:
+  export-control: { kind: http, name: Export control, url: "${server.url}", requireTls: false, secret: { env: CHECK_SECRET }, seconds: 5 }
+`
+    writeFileSync(settingsFile, settings)
+    t.env.CHECK_SECRET = environment.CHECK_SECRET = COMPANY_SECRET
+    await command('studio', 'leave')
+    const { id, code, shown } = await makeRuntime('Abendstern')
+    const there = await startRuntime()
+    expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })
+    await untilShown('Studio hears that it looks at texts', async () => (await shown()).areas.some(({ texts }) => texts))
+    expect((await shown()).areas.map(({ id: area, texts }) => [area, texts ?? false])).toContainEqual(['finance', false])
+    const { A } = c.members
+    const rules = { content: { own: [{ name: 'Board', words: ['Bluebird'], then: 'hide', secret: true }] }, checks: { 'export-control': { places: ['input'] } } }
+    const { newest } = StudioContentRulesPage.parse((await w.call(await r.fresh(A.admin), 'GET', `/api/v1/orgs/${c.orgA.id}/studio/content-rules`)).body)
+    const draft = await w.call(await r.fresh(A.admin), 'PUT', `/api/v1/orgs/${c.orgA.id}/studio/content-rules/draft`, { draft: null, newest: newest?.version.number ?? null, rules })
+    expect([draft.status, draft.text.slice(0, 300)]).toEqual([200, expect.any(String)])
+    const tried = async (text: string) => {
+      const answer = await w.call(await r.fresh(A.admin), 'POST', `/api/v1/orgs/${c.orgA.id}/studio/content-rules/try/runtime`, { rules: 'draft', place: 'input', projectId: project, runtimeId: id, area: 'sandbox', text })
+      expect([answer.status, answer.text.slice(0, 300)]).toEqual([200, expect.any(String)])
+      return StudioRuleTried.parse(answer.body).tried
+    }
+    arrived.length = 0
+    const found = await tried(`${letter} It is about Bluebird.`)
+    expect(found).toMatchObject({ verdict: 'ask', gaps: [] })
+    expect(found.reads.filter((part) => typeof part !== 'string')).toEqual([{ kind: 'iban', number: expect.any(String) }, { kind: 'own', number: expect.any(String) }])
+    expect(found.found).toContainEqual({ what: 'server', name: 'Export control', says: 'ask', reason: 'It names a plan.', isAway: false, places: ['input'] })
+    expect(await tried('Good morning.')).toMatchObject({ verdict: 'pass', reads: ['Good morning.'], found: [], gaps: [] })
+    // the server of the company has read it, and neither what came to Studio from there, nor its tables, nor the log has a word of it
+    expect(JSON.stringify(server.asked)).toContain(word)
+    expect(JSON.stringify(server.asked)).not.toMatch(/DE89|Bluebird/)
+    expect(arrived.filter(({ path }) => path.includes('/orders/')).length).toBeGreaterThan(0)
+    expect(arrived.filter(({ text }) => text.includes(word) || text.includes('names a plan'))).toEqual([])
+    expect(await w.t.admin`select id from studio_runtime_orders where kind = 'text'`).toHaveLength(0)
+    expect(JSON.stringify(there.log)).not.toContain(word)
+    expect(there.log.filter(({ level }) => level === 'error')).toEqual([])
+    expect(await there.stop()).toBe(0)
+  } finally {
+    settings = before
+    writeFileSync(settingsFile, settings)
+    await server.stop()
+  }
 })
 
 test.skipIf(!hasOpenssl)('a case of the company becomes a test of the project: two people agree, no word of the customer leaves, it comes once after Studio was away, and it fails with the version that made the mistake', async () => {

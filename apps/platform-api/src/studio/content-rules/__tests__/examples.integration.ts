@@ -66,7 +66,8 @@ describe('written, changed and deleted', () => {
   test('the text is encrypted in the table, and the record of the organisation says how many and not what', async () => {
     const { id } = await s.example(BIRTH)
     await send(A.admin, 'PUT', `/${id}`, { revision: 1, example: { ...FULL, ...ORDER } })
-    await send(A.admin, 'DELETE', `/${id}`)
+    // a second press deletes nothing, and the record does not say that it did
+    for (const _ of [1, 2]) expect((await send(A.admin, 'DELETE', `/${id}`)).status).toBe(200)
     await s.example(BIRTH)
     const [row] = await db()`select t::text as row from studio_rule_examples t where org_id = ${orgA()}`
     expect(row.row).not.toContain('Jonas')
@@ -195,6 +196,11 @@ describe('a run of all of them', () => {
     expect((await s.examples()).examples).toHaveLength(L.examples)
     const listMs = performance.now() - listed
     expect(await s.refused(send(A.admin, 'POST', '', { ...FULL, ...ORDER }))).toEqual([422, 'limit_reached', 'studio_rule_examples'])
+    // one of them can still be changed, and there is a limit for all texts together
+    const [one] = (await s.examples()).examples
+    expect((await send(A.admin, 'PUT', `/${one!.id}`, { revision: 1, example: { ...one!.example!, note: 'The first one.' } })).status).toBe(200)
+    await db()`update studio_rule_examples set chars = ${L.exampleChars} where org_id = ${orgA()} and id in (select id from studio_rule_examples where org_id = ${orgA()} and id <> ${one!.id} order by id limit ${L.examplesChars / L.exampleChars})`
+    expect(await s.refused(send(A.admin, 'PUT', `/${one!.id}`, { revision: 2, example: { ...one!.example!, note: 'The very first one.' } }))).toEqual([422, 'limit_reached', 'studio_rule_examples_chars'])
     const took: number[] = []
     for (const _ of [1, 2]) {
       const from = performance.now()
@@ -246,7 +252,9 @@ describe('an approval', () => {
     const away = async () => Promise.reject(new MeaningsAway('too_little_memory'))
     deps.meaningFinder = { find: away, harms: away, whyNot: async () => 'too_little_memory', close: async () => undefined }
     try {
-      expect(await s.conflict(wait({}, A.owner))).toMatchObject({ reason: 'examples_broken', examples: { of: 1, broken: 0, notRun: 1 } })
+      const said = await s.conflict(wait({}, A.owner))
+      expect(said).toMatchObject({ reason: 'examples_broken', examples: { of: 1, broken: 0, notRun: 1 } })
+      expect(said.message).toStartWith('1 of the 1 examples could not be tried')
     } finally {
       deps.meaningFinder = finder
     }
@@ -291,6 +299,23 @@ describe('an approval', () => {
     }
   })
 
+  test('whoever loses the right while the examples run approves nothing', async () => {
+    await s.example({ text: 'Hello, my name is Jonas Weber.', hidden: ['Jonas Weber'] })
+    await s.save({ content: { places: { input: { name: 'hide' } } } })
+    await s.step(A.admin, 'ask')
+    const { deps } = s.r.m.w
+    const role = (is: string) => db()`update memberships set role = ${is} where org_id = ${orgA()} and user_id = ${A.bea.userId}`
+    deps.meaningFinder = { ...finder, find: async (texts, signal) => { await role('viewer'); return finder.find(texts, signal) } }
+    try {
+      expect((await s.refused(wait({}, A.bea))).slice(0, 2)).toEqual([403, 'forbidden'])
+      expect((await s.page()).draft?.version.state).toBe('asked')
+    } finally {
+      deps.meaningFinder = finder
+      await role('admin')
+    }
+    expect((await wait({}, A.bea)).status).toBe(200)
+  })
+
   test('a second press after it was signed is no mistake', async () => {
     await s.example(BIRTH)
     await s.save(VISIT)
@@ -324,26 +349,47 @@ describe('ready beginnings', () => {
     }
   })
 
-  test('pressed twice it changes nothing, and what somebody changed or deleted stays so', async () => {
+  test('pressed twice it changes nothing: what somebody changed stays so, and one that was deleted comes back', async () => {
     await begin('bank')
-    const [first, second] = (await s.examples()).examples
-    await send(A.admin, 'PUT', `/${first!.id}`, { revision: 1, example: { ...first!.example!, note: 'Ours.' } })
+    const [first, second, third] = (await s.examples()).examples
+    await send(A.admin, 'PUT', `/${first!.id}`, { revision: 1, example: { ...FULL, ...ORDER, note: 'Ours.' } })
+    await send(A.admin, 'DELETE', `/${third!.id}`)
     const seen = await s.page()
     const page = StudioContentRulesPage.parse((await begin('bank')).body)
     expect(page.draft?.version.revision).toBe(seen.draft!.version.revision)
     expect((await s.examples()).examples.map(({ id }) => id)).toContain(second!.id)
+    const { examples } = await s.examples()
+    expect(examples).toHaveLength(20)
+    expect(examples[0]!.example).toMatchObject({ ...ORDER, note: 'Ours.' })
+    expect(examples.at(-1)!.example).toEqual(third!.example)
+    expect(examples.map(({ example }) => example!.text)).not.toContain(first!.example!.text)
+  })
+
+  test('a text that is an example already does not come twice, and rules that hold already make no new version', async () => {
+    const [, second] = RULE_BEGINNINGS[0]!.examples
+    const ours = await s.example({ ...second!, note: 'Ours.' })
+    await begin('bank')
+    const { examples } = await s.examples()
+    expect(examples).toHaveLength(20)
+    expect(examples.filter(({ example }) => example!.text === second!.text)).toEqual([ours])
+    await s.step(A.admin, 'ask')
+    expect((await wait({}, A.owner)).status).toBe(200)
+    await send(A.admin, 'DELETE', `/${examples.at(-1)!.id}`)
+    const page = StudioContentRulesPage.parse((await begin('bank')).body)
+    expect([page.newest?.version.number, page.draft]).toEqual([1, null])
     expect((await s.examples()).examples).toHaveLength(20)
-    expect((await s.examples()).examples[0]!.example!.note).toBe('Ours.')
   })
 
   test('on top of what is there nothing gets looser, and another beginning comes on top of it', async () => {
     await s.signed({ content: { places: { input: { iban: 'refuse', name: 'ask' } }, own: [{ name: 'Projects', words: ['Falcon'], then: 'refuse' }] } })
+    // what the draft has already, and no version yet, is not lost either
+    await s.save({ content: { places: { input: { iban: 'refuse', name: 'ask' } }, own: [{ name: 'Projects', words: ['Falcon'], then: 'refuse' }, { name: 'Plants', words: ['Kiel'], then: 'note' }] } })
     await begin('bank')
     await begin('health')
     const { draft } = await s.page()
     const { content } = draft!.rules as OrganizationRules
     expect(content?.places?.input).toMatchObject({ iban: 'refuse', name: 'ask' })
-    expect(content?.own?.map(({ name }) => name)).toContain('Projects')
+    expect(content?.own?.map(({ name }) => name)).toEqual(expect.arrayContaining(['Projects', 'Plants']))
     expect((await s.examples()).examples.length).toBeGreaterThan(20)
   })
 

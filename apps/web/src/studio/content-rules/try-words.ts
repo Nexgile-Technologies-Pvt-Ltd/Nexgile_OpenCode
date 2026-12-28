@@ -105,7 +105,7 @@ export const whichOf = (word: string | null, { draft, newest }: Pick<StudioConte
   if (word !== null && /^[1-9]\d{0,8}$/.test(word)) {
     const number = Number(word)
     // the same version has one name, whoever wrote the address
-    return number === newest?.version.number ? 'newest' : number === draft?.version.number ? 'draft' : newest && number < newest.version.number ? number : draft ? 'draft' : 'newest'
+    return number === newest?.version.number ? 'newest' : newest && number < newest.version.number ? number : draft ? 'draft' : 'newest'
   }
   if (word === 'newest') return 'newest'
   return draft ? 'draft' : 'newest'

@@ -13,6 +13,12 @@ describe('an example', () => {
     expect(judgeExample(example(), tried())).toEqual({ state: 'right' })
     // where the value ends is not what the example is about
     for (const words of ['Weber', 'Mr Jonas Weber'.slice(3)]) expect(judgeExample(example({ hidden: [words] }), tried())).toEqual({ state: 'right' })
+    // and also not that only a part of it is what a rule knows
+    expect(judgeExample(example(), tried({ reads: ['I am Jonas ', { kind: 'own', number: '1' }, '.  My order 4711 of\n4 May is late.'], found: [{ ...name, kind: 'own', rule: 'Our people', words: 'Weber' }] }))).toEqual({ state: 'right' })
+    // over a border between lines, as somebody copied it from the text
+    expect(judgeExample(example({ hidden: ['Jonas Weber', '4711 of\n4 May'] }), tried())).toEqual({ state: 'broken', faults: [{ what: 'readable', words: '4711 of 4 May' }] })
+    // a person decides about it first, and it is hidden all the same
+    expect(judgeExample(example({ then: 'ask', hidden: [] }), tried({ verdict: 'ask', found: [{ ...name, then: 'ask' }] }))).toEqual({ state: 'broken', faults: [{ what: 'hidden', words: 'Jonas Weber' }] })
   })
   test('is broken when more is hidden, or less: with the words', () => {
     expect(judgeExample(example(), asDate)).toEqual({ state: 'broken', faults: [{ what: 'hidden', words: '4 May' }] })
@@ -22,6 +28,8 @@ describe('an example', () => {
   test('ends as it should, and the next action waits or does not', () => {
     expect(judgeExample(example(), tried({ verdict: 'ask' }))).toEqual({ state: 'broken', faults: [{ what: 'then', is: 'ask' }] })
     expect(judgeExample(example({ then: 'refuse' }), tried())).toEqual({ state: 'broken', faults: [{ what: 'then', is: 'pass' }] })
+    // it should not go on at all: what is hidden in it is another matter
+    expect(judgeExample(example({ then: 'refuse', hidden: [] }), tried())).toEqual({ state: 'broken', faults: [{ what: 'then', is: 'pass' }] })
     // of a text that does not go on nobody reads anything
     expect(judgeExample(example({ then: 'refuse', hidden: [] }), tried({ verdict: 'refuse', raises: true, reads: [TEXT] }))).toEqual({ state: 'right' })
     expect(judgeExample(example(), tried({ raises: true }))).toEqual({ state: 'broken', faults: [{ what: 'waits', is: true }] })
@@ -40,6 +48,10 @@ describe('an example', () => {
     expect(RuleExampleSchema.safeParse(made).success).toBe(true)
     expect(judgeExample(made, cut)).toEqual({ state: 'right' })
     expect(exampleOf({ text: TEXT, place: 'input' }, tried({ verdict: 'wait' }))).toBeNull()
+    // more finds than an example can name, and one that is too short to look for
+    const found = Array.from({ length: 150 }, (_, n) => ({ ...name, words: n === 0 ? 'x' : `K-${1000 + n}` }))
+    const many = exampleOf({ text: found.map(({ words }) => words).join(' '), place: 'input' }, tried({ found }))!
+    expect([many.hidden.length, many.hidden[0], RuleExampleSchema.safeParse(many).success]).toEqual([100, 'K-1001', true])
   })
 })
 

@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { CONTENT_SHAPES } from '@nexgile/agent-spec/content'
 import { EXAMPLE_ENDS, RULE_BEGINNINGS, TRIED_GAPS, TRIED_LIMITS, EXAMPLE_LIMITS } from '@nexgile/agent-spec/content-rules'
-import { STUDIO_RULE_PLACES, STUDIO_RULE_TRY_LIMITS as L, STUDIO_RULE_TRY_REFUSALS } from '@nexgile/platform-client'
+import { STUDIO_RULE_PLACES, STUDIO_RULE_TRY_LIMITS as L, STUDIO_RULE_TRY_REFUSALS, type StudioTriedText } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import { exampleProblems, faultWords, gapLines, hiddenLines, shortText, signWords, tryProblem } from '../try-words'
+import { asksForRuntime, endWords, exampleProblems, faultWords, foundLines, gapLines, hiddenLines, shortText, signWords, tryProblem } from '../try-words'
 
 setupI18n()
 const t = i18n.t.bind(i18n)
@@ -53,6 +53,27 @@ test('the first words of a text: whole words, and no half of a character', () =>
   expect(shortText('One two three', 9)).toBe('One two…')
   expect(shortText('x'.repeat(20), 9)).toBe(`${'x'.repeat(9)}…`)
   expect(shortText(`${'x'.repeat(8)}🚢🚢`, 9)).toBe(`${'x'.repeat(8)}…`)
+})
+
+const PLACES: Array<'input'> = ['input']
+test('how strongly each find is shown: an account number and a hidden order more than a name, and what is only noted hardly', () => {
+  const value = { what: 'value' as const, rule: null, words: 'x', places: PLACES, count: 1 }
+  const tones = (found: StudioTriedText['found']) => foundLines(t, { verdict: 'pass', raises: false, reads: [], found, more: 0, gaps: [], tookMs: 1 }, 'input').map(({ tone }) => tone)
+  expect(tones([{ ...value, kind: 'name', then: 'hide' }, { ...value, kind: 'iban', then: 'hide' }, { ...value, kind: 'iban', then: 'note' }, { ...value, kind: 'name', then: 'refuse' }])).toEqual(['attention', 'stop', 'quiet', 'stop'])
+  const mark = { what: 'mark' as const, mark: 'speaks_to_model', words: 'x', places: PLACES, count: 1 }
+  expect(tones([{ ...mark, then: 'approval' }, { ...mark, then: 'note' }])).toEqual(['stop', 'quiet'])
+})
+
+test('a text that waits names the servers that are away, and not those that answered', () => {
+  const server = { what: 'server' as const, reason: null, places: PLACES }
+  const found: StudioTriedText['found'] = [{ ...server, name: 'export-control', says: 'wait', isAway: true }, { ...server, name: 'letters', says: 'note', isAway: false }]
+  expect(endWords(t, { verdict: 'wait', raises: false, reads: [], found, more: 0, gaps: [], tookMs: 1 }, 'input').map(({ text }) => text)).toEqual(['This text waits, because export-control does not answer.'])
+})
+
+test('a Runtime is offered for what only a Runtime can look for', () => {
+  expect(asksForRuntime({ gaps: [{ gap: 'names', why: 'no_memory' }, { gap: 'server', name: 'letters' }] })).toBe(false)
+  expect(asksForRuntime({ gaps: [{ gap: 'server', name: 'letters', why: 'not_here' }] })).toBe(true)
+  expect(asksForRuntime({ gaps: [{ gap: 'topic', name: 'Law', why: 'not_here' }] })).toBe(true)
 })
 
 test('gaps for the same reason are one line', () => {
