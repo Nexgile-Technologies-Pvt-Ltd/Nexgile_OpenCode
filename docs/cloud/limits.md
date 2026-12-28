@@ -2577,7 +2577,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Files attached to an Ask the agent chat that no question took yet (refused and failed ones do not count) | chat | 20 | at once | 422 `limit_reached` (`details.limit`: `attachments_per_message`) | AGT-4.2 |
 | Text of a file attached to Ask the agent, once converted | file | 2,000,000 characters | — | the file is `failed` / `too_large` | AGT-4.2 |
 | A file attached to Ask the agent that no question took | file | 7 days | — | the daily `agent_chat.attachments.sweep` deletes it (an upload never finished after 24 hours, a refused or failed file after a day) | AGT-4.2 |
-| Skills the Ask the agent's instructions list (name and description) | turn | 50 | — | the rest are counted; the agent lists them with `list_skills` | AGT-3 |
+| Skills the Ask the agent's instructions list (name and description) | turn | 60 | — | the rest are counted; the agent lists them with `list_skills` | AGT-3 |
 | Text of the skill a question chose, in the agent's prompt | turn | 60,000 characters | — | the rest is cut; the agent reads it with `read_skill` | AGT-3 |
 | Skills an Ask the agent answer records (the chosen one and each one `read_skill` read) | answer | 20 | — | the next ones are read but not recorded | AGT-3 |
 | Ask the agent chats shared on one work item | work item | 20 | at once | 422 `limit_reached` (`details.limit`: `shared_chats_per_item`): unshare one first | AGT-6 |

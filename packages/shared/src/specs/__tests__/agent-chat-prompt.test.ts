@@ -1843,13 +1843,13 @@ describe('AGT-3: skills', () => {
     }
   });
 
-  it('at most 50 skills, those with a description first, then how many more list_skills has; a description cut at 1,024 characters', () => {
-    const many = Array.from({ length: 60 }, (_, i) => skill(i, i < 5 ? { description: null } : {}));
+  it('at most 60 skills, those with a description first, then how many more list_skills has; a description cut at 1,024 characters', () => {
+    const many = Array.from({ length: 70 }, (_, i) => skill(i, i < 5 ? { description: null } : {}));
     many.push(skill(99, { description: `${'é'.repeat(1100)}` }));
     const lines = agentChatSkillListLines(many);
     const listed = lines.filter((l) => l.startsWith('- `'));
-    expect(AGENT_CHAT_PROMPT_SKILLS).toBe(50);
-    expect(listed).toHaveLength(50);
+    expect(AGENT_CHAT_PROMPT_SKILLS).toBe(60);
+    expect(listed).toHaveLength(60);
     expect(listed[0]).toContain('`skill-5`');
     expect(lines.join('\n')).not.toContain('`skill-0`');
     expect(lines.at(-1)).toBe('- (11 more: list_skills lists every skill.)');
