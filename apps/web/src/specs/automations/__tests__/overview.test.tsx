@@ -204,6 +204,8 @@ describe('the six lines', () => {
       '/o/acme-dev/settings/ai',
       null,
     ])
+    // the link says where it leads
+    expect((['repository', 'pushes', 'workspace', 'ai'] as const).map((missing) => en(missingWords({ missing }, at)!.link!.label))).toEqual(['Connect a repository', 'See the repositories', 'Make a workspace', 'Open the AI settings'])
     expect(missingWords({ missing: null }, at)).toBeNull()
     for (const missing of ['repository', 'pushes', 'workspace', 'ai', 'switched_off'] as const) {
       const html = of(lines({ lines: withLine('compare', { missing }) }), 'compare')
