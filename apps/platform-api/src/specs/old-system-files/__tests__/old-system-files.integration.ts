@@ -204,6 +204,11 @@ describe('what is in the files', () => {
     expect(before).toEqual({ rules: names.length, all: names.length, confirmed: 2, areas: 1, differences: d.differences.length, hidden: 0, figure: null })
     expect(d).toMatchObject({ system: { id: s.system, name: 'Policy administration' }, choice: { rules: 'all', areas: null }, people: 'numbered', sample: null })
 
+    // the differences stand in the order of the rules that they are about, and those about none come last
+    const nth = d.differences.map((x) => (x.rule === null ? d.rules.length : d.rules.findIndex((r) => r.id === x.rule)))
+    expect(nth).toEqual(nth.toSorted((a, b) => a - b))
+    expect(new Set(nth).size).toBeGreaterThan(5)
+
     // each rule as the feature shows it
     const rules = await rulesOf(s)
     expect(d.rules.map((r) => [r.id, r.ref, r.text, r.state])).toEqual(rules.map((r) => [r.id, r.ref, r.text, r.certainty!.state]))
@@ -334,6 +339,10 @@ describe('what is in the files', () => {
     const booking = await dataOf((await published(s, { areas: [s.feature], forms: ['json'] })).id)
     expect(all.differences.some((x) => x.area === null)).toBe(true)
     expect(booking.differences.map((x) => x.title)).toEqual(all.differences.flatMap((x) => (x.area === null ? [] : x.title)))
+    // the same areas in another order are the same choice
+    const [first, second] = [await asked(s, { areas: [claims, s.feature], forms: ['json'] }), await asked(s, { areas: [s.feature, claims], forms: ['json'] })]
+    expect(second.id).toBe(first.id)
+    await make()
     // the area of which the handbook says nothing has none of its words: also who may not open the handbook gets it
     await readByOnly(w.t.admin, { orgId: A, projectId: s.projectId, fileId: s.file, people: [P.editor.userId] })
     const open = (await view(s, clerk)).publications.filter((p) => p.mayDownload)
@@ -661,15 +670,18 @@ describe('what is asked for', () => {
     // who may read less gets their own
     await readByOnly(w.t.admin, { orgId: A, projectId: s.projectId, fileId: s.file, people: [P.editor.userId] })
     expect((await asked(s, {}, clerk)).number).toBe(4)
+    expect((await asked(s, {}, clerk)).number).toBe(4)
     expect((await asked(s, { forms: ['excel'] }, clerk)).number).toBe(5)
     await w.t.admin`update knowledge_files set readers_id = null, access_state = 'open' where id = ${s.file}`
     // and who may read all of it does not get the one that has less
     expect((await asked(s, { forms: ['excel'] })).number).toBe(6)
+    // the areas that there are now are not "all areas"
+    expect((await asked(s, { areas: [s.feature] })).number).toBe(7)
     // one after the other in one process: those that find no place queue themselves again
-    for (let i = 0; i < 15 && (await make()).length > 0; i++);
-    expect((await view(s)).publications.map((p) => [p.number, p.state])).toEqual([6, 5, 4, 3, 2, 1].map((n) => [n, 'ready']))
+    for (let i = 0; i < 20 && (await make()).length > 0; i++);
+    expect((await view(s)).publications.map((p) => [p.number, p.state])).toEqual([7, 6, 5, 4, 3, 2, 1].map((n) => [n, 'ready']))
     // a new one once it is made
-    expect((await asked(s)).number).toBe(7)
+    expect((await asked(s)).number).toBe(8)
   })
 
   test('one that never ended is told as failed after an hour, and asked for again', async () => {
@@ -718,6 +730,30 @@ describe('the job', () => {
     expect(await objects()).toBe(before + 4)
   })
 
+  test('its lock passes on when all files are stored already: they go, and who has the lock now makes them', async () => {
+    const s = await system()
+    const before = await objects()
+    const { id } = await asked(s, { forms: ['json'] })
+    const over = new AbortController()
+    env = {
+      objects: {
+        read: w.deps.objects.read.bind(w.deps.objects),
+        delete: w.deps.objects.delete.bind(w.deps.objects),
+        putFromServer: async (input) => {
+          const stored = await w.deps.objects.putFromServer(input)
+          over.abort(new Error('the lock passed on'))
+          return stored
+        },
+      },
+    }
+    expect((await make(MAKE_JOB, over.signal))[0]!.message).toBe('the lock passed on')
+    expect(await get(s, id)).toMatchObject({ state: 'working', files: [] })
+    expect(await objects()).toBe(before)
+    env = {}
+    expect(await make()).toEqual([null])
+    expect((await get(s, id)).files).toHaveLength(1)
+  })
+
   test('three times in vain: it is told as failed, to who asked', async () => {
     const s = await system()
     const { id } = await asked(s, { forms: ['excel'] })
@@ -755,6 +791,13 @@ describe('the job', () => {
     await w.t.db.withOrg(A, (tx) => removeMember(tx, sctx(), owner(), s.projectId, clerk.userId), { userId: P.owner.userId })
     expect(await make()).toEqual([null])
     expect(await get(s, left.id)).toMatchObject({ state: 'failed', failure: 'gone' })
+
+    // the only area that was chosen
+    const without = await asked(s, { areas: [s.feature], forms: ['json'] })
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${s.feature}`
+    expect(await make()).toEqual([null])
+    expect(await get(s, without.id)).toMatchObject({ state: 'failed', failure: 'gone' })
+    await w.t.admin`update spec_documents set deleted_at = null where id = ${s.feature}`
 
     const stored = await objects()
     await asked(s, { forms: ['json'] })
