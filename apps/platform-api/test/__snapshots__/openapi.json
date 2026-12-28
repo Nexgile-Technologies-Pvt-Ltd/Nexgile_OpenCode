@@ -103089,6 +103089,7 @@
     "/api/v1/orgs/{orgId}/studio/units": {
       "get": {
         "operationId": "studio.units.list",
+        "summary": "The units of the organisation that you see.",
         "security": [
           {
             "bearerAuth": [
