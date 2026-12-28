@@ -917,7 +917,8 @@ export const BUTTONS: Record<string, PressedButton> = {
     async open(bench, context) {
       const { page, soap, signIn, secret, secrets, one } = await httpService(bench, context, { isThere: true })
       await signIn.getByRole('button', { name: 'Replace the secret' }).click()
-      await secret.fill(soap.password)
+      // the one that is kept already would be no change
+      await secret.fill(`another-${soap.password}`)
       await main(page).getByRole('button', { name: 'Keep the new secret' }).click()
       const before = await secrets()
       // a second time does no harm: it counts whether there is one
