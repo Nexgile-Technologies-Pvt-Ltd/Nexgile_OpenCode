@@ -74,7 +74,7 @@ export async function codeChecksOf(tx: OrgTx, projectId: string, documentId: str
 
 /** The rules in the text of some features by what came of their check. */
 export interface CodeCheckCounts {
-  /** Those with lines of code: the others cannot be checked. */
+  /** Those with lines of code: the others cannot be checked (`noCode`). */
   withCode: number
   /** The code bears them out; of them those that an agent wrote again, and those whose new words nobody accepted yet. */
   agree: number
@@ -89,6 +89,8 @@ export interface CodeCheckCounts {
   hidden: number
   /** Nobody checked them as they are, with their code of now. */
   left: number
+  /** Those without lines of code, which are in no other number here. */
+  noCode: number
 }
 
 /** `agrees`: the code bears the rule out. `decided`: a person said something. `waits`: for a person. `hidden`: agents may not read its code. */
@@ -113,11 +115,14 @@ export async function checkedRules(tx: OrgTx, projectId: string, documentIds: re
 const COUNTED = { decided: 'decided', hidden: 'hidden', not_checked: 'left' } as const satisfies Partial<Record<CodeCheckStand, keyof CodeCheckCounts>>
 
 export async function countChecked(tx: OrgTx, projectId: string, documentIds: readonly string[]): Promise<CodeCheckCounts> {
-  const n: CodeCheckCounts = { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0 }
+  const n: CodeCheckCounts = { withCode: 0, agree: 0, again: 0, toAccept: 0, person: 0, personIn: [], decided: 0, hidden: 0, left: 0, noCode: 0 }
   const waiting: Outcome[] = []
   for (const m of await marked(tx, projectId, documentIds, false)) {
     const stand = standOf(m)
-    if (stand === null) continue
+    if (stand === null) {
+      n.noCode++
+      continue
+    }
     n.withCode++
     if (stand === 'waits') waiting.push(m.last!.row)
     else if (stand === 'agrees') {

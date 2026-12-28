@@ -106,7 +106,10 @@ export function sureWords(s: Pick<RuleSample, 'state' | 'goal' | 'graded' | 'siz
   if (s.state === 'enough') out.push({ key: 'specs.ruleSamples.sure.enough' })
   if (s.state === 'all') out.push({ key: 'specs.ruleSamples.sure.all' })
   if (s.state === 'ended') out.push({ key: 'specs.ruleSamples.sure.ended', values: { count: s.graded, number: formatNumber(s.graded, locale ? { locale } : {}) } })
-  if (s.stand !== null && s.figure !== null && s.state !== 'open') out.push({ key: STAND_KEYS[s.stand], values: { goal, to: figureWords(s.figure, locale).to } })
+  const count = (n: number) => formatNumber(n, locale ? { locale } : {})
+  // 29 of 30 are 97 % and miss a goal of 97 %: the rules themselves say it
+  if (s.stand === 'missed' && s.state === 'all' && isCertain(s.figure!)) out.push({ key: 'specs.ruleSamples.sure.missedAll', values: { goal, right: count(Math.round(s.figure!.share * s.graded)), all: count(s.graded) } })
+  else if (s.stand !== null && s.figure !== null && s.state !== 'open') out.push({ key: STAND_KEYS[s.stand], values: { goal, to: figureWords(s.figure, locale).to } })
   if (s.state === 'open') {
     out.push({ key: 'specs.ruleSamples.sure.goal', values: { goal } })
     if (s.more > 0) out.push({ key: s.moreOfMoney ? 'specs.ruleSamples.sure.moreOfMoney' : 'specs.ruleSamples.sure.more', values: { count: s.more, number } })

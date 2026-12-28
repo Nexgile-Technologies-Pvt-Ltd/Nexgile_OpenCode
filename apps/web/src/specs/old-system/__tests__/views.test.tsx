@@ -134,7 +134,8 @@ describe('the step Check', () => {
   test('has a number only for what there is', () => {
     expect(facts(rules({}))).toEqual(['agree', 'again'])
     expect(textOf(rules({}))).toStartWith('Agree with the code 8,102 of 8,420 Written again before they agreed 318')
-    expect(facts(rules({ toAccept: 1, person: 2, decided: 3, left: 4, hidden: 5 }))).toEqual(['agree', 'again', 'toAccept', 'person', 'decided', 'left', 'hidden'])
+    expect(facts(rules({ toAccept: 1, person: 2, decided: 3, left: 4, hidden: 5, noCode: 13 }))).toEqual(['agree', 'again', 'toAccept', 'person', 'decided', 'left', 'hidden', 'noCode'])
+    expect(textOf(rules({ noCode: 13 }))).toContain('Name no lines of code 13')
     // nothing is checked yet: a row of zeros says nothing
     expect(facts(rules({ agree: 0, again: 0, left: 8_420 }))).toEqual([])
     expect(textOf(rules({ agree: 0, again: 0, left: 8_420 }))).toStartWith('An agent that did not write a rule reads it')
@@ -143,7 +144,7 @@ describe('the step Check', () => {
     const personIn = [{ runId: uid(71), rules: 2 }, { runId: uid(72), rules: 1 }, { runId: uid(73), rules: 1_200 }]
     const html = rules({ person: 1_203, personIn })
     expect([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual([uid(72), uid(73)].map((id) => `/recovery?run=${id}`))
-    expect(textOf(html)).toEndWith('Decide about 1 rule of an earlier run Decide about 1,200 rules of an earlier run')
+    expect(textOf(html)).toEndWith('Decide about 1 rule Decide about 1,200 rules')
     expect(rules({ person: 2, personIn: personIn.slice(0, 1) })).not.toContain('href')
   })
   test('has the second look below, with a heading only when the rules stand above it', () => {
