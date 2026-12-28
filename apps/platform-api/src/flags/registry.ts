@@ -2608,10 +2608,9 @@ export const FLAGS = [
     description:
       'The six steps of a cloud run that builds a work item (CWK-2): plan with two agents that only read, build, a second agent checks, tests, tries it out, pull request; and Ask for a change, which gives a run that ended another round. Off: new runs work as before and have no steps, no run shows any, and a change is refused (feature_disabled); runs that work go on.',
     owner: OWNER,
-    killSwitch: false,
-    defaultOn: false,
+    killSwitch: true,
+    defaultOn: true,
     created: '2026-12-28',
-    expires: '2027-06-25',
     gates: { routes: ['specs.cloudRuns.askForChange'] },
     enforcedIn: 'handoff/ (createCloudRun, which makes the steps of a new run, changes.ts, and the answers of the cloud run routes)',
   },

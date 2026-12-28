@@ -2705,13 +2705,16 @@ platform's key (`PLATFORM_HOSTED_MODEL_API_KEY`); without the key the flag chang
 
 ### specs.run_steps
 
-Not a kill switch yet: the six steps of a cloud run and **Ask for a change** (CWK-2), off by default until the screens that show them
-are there.
+The six steps of a cloud run that builds a work item, and **Ask for a change** (CWK-2,
+[run-in-cloud.md](../specs/run-in-cloud.md#the-six-steps)).
 
-- **While it is off**: a new run works as before and has no steps, no run shows any, and a change is refused (403
-  `feature_disabled`). Runs that work go on, with their steps kept. Runbook of the runs: [handoff-cloud-runs.md](handoff-cloud-runs.md).
-- **To look at them**: for one organisation, `set specs.run_steps --enabled true --allow-org <slug>`; for everyone,
-  `set specs.run_steps --enabled true --percent 100`.
+- **When**: the plan of two agents costs too much, steps say "done" and are not, or changes go wrong. When runs themselves are the
+  trouble, turn `specs.run_in_cloud` off instead.
+- **What people see**: a new run works as before the steps: one agent, no plan, no steps. No run shows any, so the item has the panel
+  of before, and a change is refused (403 `feature_disabled`, "Run in cloud is turned off for now."). Runs that work go on, and their
+  steps are kept: they are there again when the switch is back on.
+- **Command and back on**: `kill specs.run_steps` (or `set specs.run_steps --deny-org <slug>` for one organisation), then
+  `set specs.run_steps --enabled true --percent 100`. Runbook of the runs: [handoff-cloud-runs.md](handoff-cloud-runs.md).
 
 ### specs.new_screens
 

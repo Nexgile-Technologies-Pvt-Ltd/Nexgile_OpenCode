@@ -143,7 +143,7 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   reports none). Nothing is wrong with the run; a workspace gets the new image when it starts again.
 - `handoff.change_not_taken`: the same for **Ask for a change**. The run ends `failed` / `start_failed` ("The workspace did not take the
   change."), its pull request and branch stay. Restart the workspace, then ask again.
-- Steps that say "done" and are not: turn the steps off, `set specs.run_steps --enabled false`
+- Steps that say "done" and are not: turn the steps off, `kill specs.run_steps`
   ([kill-switches.md](kill-switches.md#specsrun_steps)); the runs themselves go on. The rules of what is believed are `believed` in
   `apps/platform-api/src/handoff/steps.ts`.
 

@@ -29,7 +29,6 @@ import { randomBytes } from 'node:crypto'
 import type { Page, TestInfo } from '@playwright/test'
 import type { PlatformClient, WorkItemDetail } from '@nexgile/platform-client'
 import { allMessagesText, autoModeVerdict, lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
-import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers, TestOrg } from '../support/fixtures.ts'
 import { platformClient } from '../support/platform.ts'
@@ -355,7 +354,6 @@ test('the six steps of a run on the new screens: live in the item and on its pag
     const { projectId } = await projectWith(client, org, repo.id, [{ title: 'Keep the basket for sixty days', purpose: 'A customer finds the basket again.', acceptance: ['The basket is there after 59 days'] }])
     await addProjectMember(team, projectId, VICTOR, 'viewer')
     await setNewScreens(team, true)
-    await setFlag('specs.run_steps', '--allow-org', org.slug)
     const address = specsPaths.item(org.slug, KEY, `${KEY}-1`)
     const box = (on: Page) => on.locator('section.run-box')
     const bar = (on: Page, name: string) => box(on).locator(`[data-run-bar="${name}"]`)
