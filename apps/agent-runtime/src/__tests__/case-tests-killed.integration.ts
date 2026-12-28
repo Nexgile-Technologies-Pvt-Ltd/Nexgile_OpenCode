@@ -1,11 +1,13 @@
 /**
  * Tests out of real cases in the real program (QUA-3, #2043), as processes of their own: two people work through 50 cases while three programs share
- * the database and are killed 50 times at moments that nobody chose. Each case reaches Studio once, with the bytes that both people have seen.
+ * the database and are killed 50 times at moments that nobody chose, and then the database goes away. Each case reaches Studio once, with the bytes
+ * that both people have seen.
  */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { StudioLinkCase } from '@nexgile/agent-spec/studio-link'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
+import { type Proxy, startProxy } from '@nexgile/agent-runtime/testing'
 import { readStudioCommand, studioCommand } from '../studio-command.ts'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
@@ -26,6 +28,7 @@ const studio = new MadeUpStudio(systemClock)
 let server: ReturnType<MadeUpStudio['serve']>
 let settings = ''
 let t: TestInstallation
+let line: Proxy
 let olga: TestCaller
 let omar: TestCaller
 const runs: string[] = []
@@ -42,9 +45,14 @@ beforeAll(async () => {
   await program.stop()
   studio.codes.set('1000-BBBB-CCCC-DDDD', 'Acme GmbH')
   await studioCommand(readStudioCommand(['pair', '--code', '1000-BBBB-CCCC-DDDD'])!, t.settings(), { out: () => {}, err: (text) => { throw new Error(text) } }, t.env)
+  const database = new URL(t.env.DB_URL!)
+  line = await startProxy({ host: database.hostname, port: Number(database.port || 5432) }, Buffer.from('no statement has these words'))
+  database.host = `127.0.0.1:${line.port}`
+  t.env.DB_URL = database.href
 }, 90_000)
 afterAll(async () => {
   killAll()
+  await line?.close()
   await t?.drop()
   await Promise.all([world.stop(), server?.stop()])
 })
@@ -98,7 +106,7 @@ async function workThrough(run: string, n: number): Promise<void> {
   }
 }
 
-test(`${CASES} cases go to Studio once each, while ${PROGRAMS} programs are killed ${KILLS} times and Studio is away now and then`, async () => {
+test(`${CASES} cases go to Studio once each, while ${PROGRAMS} programs are killed ${KILLS} times, Studio is away now and then, and the database goes away`, async () => {
   // the work of a program that is gone goes to another one after a minute, and so long Studio is not asked again. Nobody waits for it here
   const aMinuteLater = async () => {
     await t.owner`update receivers set taken_until = now()`
@@ -135,6 +143,12 @@ test(`${CASES} cases go to Studio once each, while ${PROGRAMS} programs are kill
   }))
   await killing
   isOver = true
+  // now the database is away for the three that are left, while the last cases are worked on
+  const lostBefore = lost.steps
+  await line.fault('not_reachable')
+  await Bun.sleep(3_000)
+  const inBetween = left.length
+  await line.fault('none')
   await working
   studio.does = 'work'
   await aMinuteLater()
@@ -146,6 +160,8 @@ test(`${CASES} cases go to Studio once each, while ${PROGRAMS} programs are kill
 
   expect(wrong).toEqual([])
   expect(lost.steps).toBeGreaterThan(5)
+  // it was away in the middle of the work, and not after it
+  expect([inBetween > 0, lost.steps > lostBefore]).toEqual([true, true])
   expect(studio.cases.length).toBeGreaterThan(CASES)
   const rows = (await t.owner`select id::text as id, run_id as run, state from case_tests`) as Array<{ id: string; run: string; state: string }>
   expect(rows.map(({ run }) => run).sort()).toEqual(runs.toSorted())
