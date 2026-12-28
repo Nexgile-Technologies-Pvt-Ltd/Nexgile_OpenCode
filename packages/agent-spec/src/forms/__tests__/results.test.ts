@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { edit, type Command } from '../../edit/index.ts'
 import { readPackage, type PackageFiles } from '../../files/index.ts'
-import { calculateResults, resultsAtOnce } from '../../data-step/index.ts'
+import { calculateResults, resultsAtOnce, type RowsRead } from '../../data-step/index.ts'
 import { checkExpression, evaluate, type ExprValues } from '../../expr/index.ts'
 import type { DataResult, DataStep, StepPath } from '../../schema/index.ts'
 import { good } from '../../check/__tests__/helpers.ts'
@@ -140,12 +140,28 @@ describe('the rows of a file on a page', () => {
     expect(outcomes({ values: { input, steps: { order: { output: { lines: [line], prices: [price] } } } }, draft })).toMatchObject({ lines: ONLY_A_RUN, prices: [price] })
   })
 
+  const EXAMPLE = [{ part: 'P-1', pieces: 1 }]
+  const example = (rows: Partial<Record<string, RowsRead>>, asked: string[] = []): ResultsOptions['examples'] => new Map([['${input.file}', ({ sheet }, timeZone) => { asked.push(`${sheet} ${timeZone}`); return rows[String(sheet)] }]])
+
   test('are those of the file that the page has, before those of the last try', () => {
     const steps = { order: { output: { lines: [line], prices: [price] } } }
     const asked: string[] = []
-    const now = outcomes({ values: { input, steps }, rowsOf: ({ result, file, table }) => { asked.push(`${result} ${file} ${table.sheet}`); return result === 'lines' ? { ok: true, rows: [{ part: 'P-1', pieces: 1 }] } : undefined } })
-    expect(now).toMatchObject({ lines: [{ part: 'P-1', pieces: 1 }], prices: [price], without_price: 1 })
-    expect(asked.sort()).toEqual(['lines file-1 Order', 'prices file-1 2'])
+    const both: Record<string, RowsRead> = { Order: { ok: true, rows: EXAMPLE }, 2: { ok: true, rows: [{ number: 'P-1', price: '2.50' }] } }
+    const all = { lines: EXAMPLE, prices: [{ number: 'P-1', price: '2.50' }], priced: [{ ...EXAMPLE[0], number: 'P-1', price: '2.50', total: '2.50' }], total: '2.50', without_price: 0 }
+    expect(outcomes({ values: { input, steps }, examples: example(both, asked) })).toMatchObject({ ...all, priced: [{ part: 'P-1', total: '2.50' }] })
+    expect(asked.sort()).toEqual(['2 Europe/Berlin', 'Order Europe/Berlin'])
+    // also when nobody has tried it yet, and nothing names the file
+    expect(outcomes({ examples: example(both) })).toMatchObject({ total: '2.50', without_price: 0 })
+    expect(outcomes({ values: {}, examples: example(both) })).toMatchObject({ total: '2.50' })
+    // a file of another field is not theirs
+    expect(outcomes({ examples: new Map([['${input.other}', () => both.Order]]) })).toEqual({ lines: null, prices: null, priced: null, total: null, without_price: null })
+  })
+
+  test('of an example that is still on its way say nothing yet, and what is wrong with it is said where it is', () => {
+    expect(outcomes({ values: { input }, examples: example({ Order: { ok: true, rows: EXAMPLE } }) })).toEqual({ lines: EXAMPLE, prices: null, priced: null, total: null, without_price: null })
+    const wrong = example({ Order: { ok: false, code: 'wrong_value', message: 'In row 4 …' }, 2: { ok: true, rows: [price] } })
+    expect(outcomes({ examples: wrong })).toEqual({ lines: 'In row 4 …', prices: [price], priced: null, total: null, without_price: null })
+    expect(outcomes({ values: { input }, examples: wrong })).toMatchObject({ lines: 'In row 4 …', prices: [price], total: expect.any(String) })
   })
 })
 

@@ -70,15 +70,18 @@ The side page of the step shows each result in words, and below it what comes ou
 
 | Form | What is chosen | What it writes |
 | --- | --- | --- |
+| **Rows of a file** | A file, its sheet, the columns that are taken with the names of their fields and what stands in their cells | `rows_of` with `columns` |
 | **Put two lists together** | Two lists, the fields that are the same in both, and what stays without a partner | `merge(…)` |
 | **Sums for each group** | A list, the fields that make a group, and the fields that are added up | `group_sum(…)` |
 | **Write days in another way** | A list, its field with the day, how it is written and by the clock of which place | `each` with `format_date(…)` |
 
 The form offers only lists and fields that are known at this place, and shows what comes out before anything is changed. **Change** opens the same form for a result that somebody wrote by hand in this way. Everything else is written under **Write results by hand**, and there a result also gets another name.
 
+**Rows of a file** can take an example from your computer: an Excel workbook (`.xlsx`, `.xlsm`) or a table that is written as text (`.csv`, `.tsv`, `.txt`) of at most 20 MB. Its sheets, headings and kinds are proposed, and the rows show as a run would take them. A person changes what is wrong: the name of a field, its kind, which columns are taken. Results that are made of the rows show with the example too, also before anybody has tried the workflow. The browser reads the example itself. It is sent nowhere, it is not a part of the package, and it is forgotten when the side page closes. Of more than 5,000 rows, the results on the page are made of the first 5,000, and the page says so. A run also reads older workbooks (`.xls`) and those of other office programs (`.ods`).
+
 A signature with a key of the area is not shown: only a run knows the key. Values that were too long for the try to keep are not shown either, and the page says of which step they are.
 
-The kind **Data** and these forms are part of the new parts of Studio in the group `flw` ([how they are switched on](new-parts.md)). A package that has such a step works without the switch, and Studio shows the step in its general form.
+The kind **Data** and these forms are part of the new parts of Studio in the group `flw`, and **Rows of a file** needs the group `fil` too ([how they are switched on](new-parts.md)). A package that has such a step works without the switch, and Studio shows the step in its general form.
 
 ### In the kits
 

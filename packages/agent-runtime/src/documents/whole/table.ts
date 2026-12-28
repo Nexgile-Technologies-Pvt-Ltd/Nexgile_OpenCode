@@ -31,9 +31,3 @@ export function sheetOfText(text: string, sheet: string | number = 1): string | 
   if (before.trim() !== '') sheets.unshift({ name: '', text: before })
   return (typeof sheet === 'number' ? sheets[sheet - 1] : sheets.find(({ name }) => name.toLowerCase() === sheet.toLowerCase()))?.text ?? null
 }
-
-/** The names of the sheets are words of the file, so none of them is told. */
-export const noSheet = (sheet: string | number, there: number): RowsRead => ({
-  ok: false, code: 'wrong_value',
-  message: `The file has no sheet ${typeof sheet === 'number' ? `number ${sheet}` : `"${sheet}"`}.${there > 0 ? ` It shows ${there} ${there === 1 ? 'sheet' : 'sheets'}.` : ''}`,
-})

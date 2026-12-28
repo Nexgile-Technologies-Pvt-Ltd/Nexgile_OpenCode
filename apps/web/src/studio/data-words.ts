@@ -8,6 +8,7 @@ import { i18n } from '@nexgile/shared/i18n'
 import { formatLanguageName } from '../format'
 import * as v from './changes/values'
 import type { Phrase, Speaker } from './changes/values'
+import type { Column } from './reshape/recipes'
 import { expressionWords, fixedCondition, type StepTitles } from './words'
 
 /**
@@ -90,6 +91,13 @@ export function shapeLines(value: Json | undefined, say: Speaker): string[] {
 }
 
 const CELLS: Readonly<Record<string, string>> = { text: 'studio.words.cell.text', whole: 'studio.words.cell.whole', decimal: 'studio.words.cell.decimal', date: 'studio.words.cell.date', time: 'studio.words.cell.time', boolean: 'studio.words.cell.boolean' }
+function cellsOf(t: TFunction, field: string, by: 'column' | 'columnAt', from: string, type: string, isOptional: boolean): string {
+  const words = by === 'column' ? t('studio.canvas.result.column', { field, heading: from, type }) : t('studio.canvas.result.columnAt', { field, column: from, type })
+  return isOptional ? t('studio.canvas.result.mayBeEmpty', { column: words }) : words
+}
+/** One column of the form for the rows of a file. */
+export const columnWords = (t: TFunction, { field, by, from, type, optional }: Column): string => cellsOf(t, field, by === 'column' ? 'columnAt' : 'column', by === 'column' ? from.trim().toUpperCase() : from.trim(), t(CELLS[type]!), optional)
+
 /** The rows of a file: which sheet, and where each field comes from. */
 function rowsWords(result: Fields, file: string, say: Speaker): string {
   const { sheet, header, language, columns } = result
@@ -99,10 +107,8 @@ function rowsWords(result: Fields, file: string, say: Speaker): string {
     language === undefined ? '' : say.t('studio.canvas.result.language', { language: formatLanguageName(v.plain(language, say)) }),
   ]
   const lines = Object.entries(fieldsOf(columns)).map(([field, one]) => {
-    const { heading, column, type = 'text', optional } = fieldsOf(one)
-    const kind = Object.hasOwn(CELLS, String(type)) ? say.t(CELLS[String(type)]!) : v.plain(type, say)
-    const words = column === undefined ? say.t('studio.canvas.result.column', { field, heading: v.plain(heading ?? field, say), type: kind }) : say.t('studio.canvas.result.columnAt', { field, column: v.plain(column, say), type: kind })
-    return optional === true ? say.t('studio.canvas.result.mayBeEmpty', { column: words }) : words
+    const { heading = field, column, type = 'text', optional } = fieldsOf(one)
+    return cellsOf(say.t, field, column === undefined ? 'column' : 'columnAt', v.plain(column ?? heading, say), Object.hasOwn(CELLS, String(type)) ? say.t(CELLS[String(type)]!) : v.plain(type, say), optional === true)
   })
   return say.t('studio.canvas.result.rows', { file, where: where.filter((one) => one !== '').join(', '), columns: lines.join('; ') })
 }

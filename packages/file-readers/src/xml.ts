@@ -3,10 +3,12 @@
  * `packages/file-readers/`, which run in the converter's child process only (`ingest-worker.ts`).
  *
  * The parser is xmldom, the one mammoth reads the same parts with. It fetches nothing and expands no entity a file
- * declares. Its own type file pulls the whole DOM library into the type check, so it is loaded with `require` and
- * typed here with the few members the converters use.
+ * declares. Its own type file pulls the whole DOM library into the type check, so it is loaded by the name of its file, and
+ * `xmldom.d.ts` names the few members the converters use. A browser loads it too, for the tables of a workbook (FIL-3).
  */
-import { createRequire } from 'node:module'
+// Every program that reads this file needs it, also one of another package
+/// <reference path="./xmldom.d.ts" />
+import { DOMParser, XMLSerializer } from '@xmldom/xmldom/lib/index.js'
 
 export interface XmlNode {
   readonly nodeType: number
@@ -33,12 +35,6 @@ export interface XmlDocument extends XmlNode {
   createElementNS(namespace: string | null, name: string): XmlElement
   createTextNode(text: string): XmlNode
 }
-
-interface XmlDom {
-  DOMParser: new (options: { errorHandler: { warning: () => void; error: () => void; fatalError: (message: string) => never } }) => { parseFromString(text: string, type: string): XmlDocument | undefined }
-  XMLSerializer: new () => { serializeToString(node: XmlNode): string }
-}
-const { DOMParser, XMLSerializer } = createRequire(import.meta.url)('@xmldom/xmldom') as XmlDom
 
 const ELEMENT = 1
 

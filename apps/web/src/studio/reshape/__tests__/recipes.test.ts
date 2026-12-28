@@ -6,7 +6,7 @@ import { lookAt } from '@nexgile/agent-spec/files'
 import type { DataResult } from '@nexgile/agent-spec/schema'
 import { example } from '../../edit/__tests__/examples'
 import { EXAMPLES } from '../RecipeForm'
-import { DAY_PATTERNS, fieldsOf, hasNames, isDay, isNumber, NEW, openIn, RECIPE_KINDS, recipeOf, resultOf, TIME_PATTERNS, type Recipe } from '../recipes'
+import { DAY_PATTERNS, fieldsOf, hasNames, isDay, isNumber, NEW, openIn, RECIPE_KINDS, recipeOf, resultOf, TIME_PATTERNS, whatIsOpen, type Column, type Recipe, type Rows } from '../recipes'
 
 const LINES = '${steps.order.output.lines}'
 const written: [Recipe, DataResult][] = [
@@ -26,6 +26,39 @@ describe('a recipe', () => {
     }
   })
 
+  test('for the rows of a file is written with what differs from the usual, and opens again', () => {
+    const part: Column = { field: 'part', by: 'heading', from: 'part', type: 'text', optional: false }
+    const all: [Recipe, DataResult][] = [
+      [{ ...NEW.rows, file: '${input.file}', columns: [part] }, { rows_of: '${input.file}', columns: { part: {} } }],
+      [
+        { kind: 'rows', file: '${input.file}', sheetBy: 'name', sheet: 'Order 2027', header: '4', language: 'de', columns: [{ ...part, from: 'Part number' }, { field: 'pieces', by: 'column', from: 'AB', type: 'whole', optional: true }] },
+        { rows_of: '${input.file}', sheet: 'Order 2027', header: 4, language: 'de', columns: { part: { heading: 'Part number' }, pieces: { column: 'AB', type: 'whole', optional: true } } },
+      ],
+      [{ ...NEW.rows, file: 'default(${input.a}, ${input.b})', sheetBy: 'number', sheet: '2', columns: [part] }, { rows_of: 'default(${input.a}, ${input.b})', sheet: 2, columns: { part: {} } }],
+    ]
+    for (const [recipe, result] of all) {
+      expect<unknown>(resultOf(recipe)).toEqual(result)
+      expect(recipeOf(result)).toEqual(recipe)
+      expect(resultsNow(example('bulk-order'), 'workflows/take-order.yaml', ['steps', 0], { draft: { name: 'new', result: resultOf({ ...recipe, file: '${input.file}' } as Recipe)! as DataResult } }).get('new')).toMatchObject({ errors: [], type: { kind: 'list' } })
+    }
+    // spaces and small letters of somebody who types
+    expect(resultOf({ ...NEW.rows, file: '${input.file}', sheetBy: 'name', sheet: ' Order ', header: ' 3 ', columns: [{ ...part, field: ' part ', from: ' Part ' }, { ...part, field: 'b', by: 'column', from: 'c' }] })).toEqual({ rows_of: '${input.file}', sheet: 'Order', header: 3, columns: { part: { heading: 'Part' }, b: { column: 'C' } } })
+    // a name of digits is no place
+    expect(recipeOf({ rows_of: '${input.file}', sheet: '2027', columns: { part: {} } })).toMatchObject({ sheetBy: 'name', sheet: '2027' })
+  })
+
+  test('for the rows of a file says what is not right yet', () => {
+    const rows = (more: Partial<Rows>): Rows => ({ ...NEW.rows, file: '${input.file}', columns: [{ field: 'part', by: 'heading', from: 'Part', type: 'text', optional: false }], ...more })
+    const open = (more: Partial<Rows>) => [...openIn(rows(more))]
+    expect(open({})).toEqual([])
+    expect([open({ sheetBy: 'name', sheet: ' ' }), open({ sheetBy: 'number', sheet: '0' }), open({ sheetBy: 'number', sheet: '1001' }), open({ sheetBy: 'number', sheet: '1000' })]).toEqual([['sheet'], ['sheet'], ['sheet'], []])
+    expect(['0', '-1', '1.5', 'x', '1048577', '1048576', ' 7 '].map((header) => open({ header }))).toEqual([['header'], ['header'], ['header'], ['header'], ['header'], [], []])
+    const [column] = rows({}).columns
+    const what = (more: Partial<Column>, before: Column[] = []) => whatIsOpen([...before, { ...column!, ...more }], before.length)
+    expect([what({}), what({ field: '' }), what({ field: 'part number' }), what({ field: '1st' }), what({}, [column!]), what({ from: ' ' }), what({ by: 'column', from: 'A1' }), what({ by: 'column', from: 'ab' })]).toEqual([null, 'field', 'name', 'name', 'twice', 'from', 'letter', null])
+    expect(open({ columns: [column!, { ...column!, field: '' }] })).toEqual(['columns'])
+  })
+
   test('that somebody wrote by hand in another way opens too', () => {
     expect(recipeOf(` merge( ${LINES} , \${input.b} ,'part=number , plant' ) `)).toEqual({ kind: 'merge', list: LINES, other: '${input.b}', keys: [{ field: 'part', other: 'number' }, { field: 'plant', other: 'plant' }], keep: 'all' })
     expect(recipeOf({ each: 'sort(${input.a}, "day")', fields: { day: 'format_date(${item.day}, "HH:mm", "de", "Asia/Tokyo")' } })).toEqual({ kind: 'days', list: 'sort(${input.a}, "day")', field: 'day', pattern: 'HH:mm', zone: 'Asia/Tokyo', language: 'de' })
@@ -39,11 +72,13 @@ describe('a recipe', () => {
       { each: LINES, fields: { day: 'format_date(${item.delivery}, "dd.MM.yyyy")' } }, { each: LINES, fields: { delivery: 'format_date(${input.delivery}, "dd.MM.yyyy")' } }, { each: LINES, fields: { delivery: 'format_date(${item.delivery}, ${input.pattern})' } },
       { each: LINES, fields: { delivery: 'format_date(${item.delivery}, "HH:mm", "UTC", "Europe/Berlin")' } }, { each: LINES, fields: { delivery: 'format_date(${item.delivery}, "HH:mm", "de", "fr")' } },
       { value: 'parse_json("1")', schema: { type: 'integer' } }, null, 7, [], undefined,
+      { rows_of: '${input.a}', columns: { part: { type: 'colour' } } }, { rows_of: '${input.a}', columns: { part: { heading: 'A', column: 'A' } } }, { rows_of: '${input.a}', columns: { part: { width: 3 } } }, { rows_of: '${input.a}' }, { rows_of: 5, columns: {} },
+      { rows_of: '${input.a}', columns: { part: 'Part' } }, { rows_of: '${input.a}', language: 'xx', columns: {} }, { rows_of: '${input.a}', header: '3', columns: {} }, { rows_of: '${input.a}', each: '${input.b}', columns: {} },
     ]) expect([result, recipeOf(result)]).toEqual([result, null])
   })
 
   test('that is not finished writes nothing, and names what is open', () => {
-    expect(RECIPE_KINDS.map((kind) => [kind, [...openIn(NEW[kind])], resultOf(NEW[kind])])).toEqual([['merge', ['list', 'other', 'keep', 'keys'], null], ['sums', ['list', 'by', 'sums'], null], ['days', ['list', 'field', 'pattern'], null]])
+    expect(RECIPE_KINDS.map((kind) => [kind, [...openIn(NEW[kind])], resultOf(NEW[kind])])).toEqual([['rows', ['file', 'columns'], null], ['merge', ['list', 'other', 'keep', 'keys'], null], ['sums', ['list', 'by', 'sums'], null], ['days', ['list', 'field', 'pattern'], null]])
     expect([...openIn({ ...written[0]![0], keys: [{ field: 'part', other: 'number' }, { field: 'x', other: '' }] } as Recipe)]).toEqual(['keys'])
   })
 
