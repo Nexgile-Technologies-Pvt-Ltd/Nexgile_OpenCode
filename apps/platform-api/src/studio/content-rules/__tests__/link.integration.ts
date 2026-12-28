@@ -93,6 +93,8 @@ test('what a Runtime says of itself: it asks somebody first, does not want them,
   expect(await said({ takes: null })).toEqual({ ...none, reach: 'undecided' })
   expect(await said({ takes: false })).toEqual({ ...none, reach: 'not_wanted' })
   expect(await said({ problem: 'signature' })).toEqual({ ...none, reach: 'refused', problem: 'signature' })
+  // what it did not take was the version before: it has not looked at this one yet
+  expect(await said({ heard: '0'.repeat(64), problem: 'signature' })).toEqual({ ...none, reach: 'coming', problem: 'signature' })
   // it could not load it, and tries again by itself
   expect(await said({ problem: 'away' })).toEqual({ ...none, reach: 'coming', problem: 'away' })
   const notHeld = [{ what: 'sources', why: 'not_known' }, { what: 'azure-content-safety', why: 'no_server', area: 'finance' }]
@@ -140,6 +142,12 @@ test('a version that is not signed yet goes nowhere', async () => {
   expect(await runtime.news(says(NOTHING_YET))).not.toHaveProperty('contentRules')
   await s.step(s.A.admin, 'ask')
   expect(await runtime.news(says(NOTHING_YET))).not.toHaveProperty('contentRules')
+  // and while there is one before it, that one holds
+  for (const step of ['withdraw', 'discard'] as const) await s.step(s.A.admin, step)
+  const first = await s.signed(only('hide'))
+  await s.save(only('refuse'))
+  expect(await runtime.news(says(NOTHING_YET))).toMatchObject({ contentRules: { number: 1, digest: digestOf(first) } })
+  expect(await runtime.news(says({ ...NOTHING_YET, heard: digestOf(first) }))).not.toHaveProperty('contentRules')
 })
 
 describe('while the switch is off', () => {
