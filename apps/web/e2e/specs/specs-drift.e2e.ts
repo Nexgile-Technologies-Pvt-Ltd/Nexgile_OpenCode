@@ -826,12 +826,18 @@ test.describe('drift on push with runner containers', () => {
     const threadsOn = async (documentId: string) => (await client.call('specs.comments.listThreads', { params: { orgId: team.orgId, documentId }, query: { status: 'all' } })).items
     const mark = async (documentId: string) => (await threadsOn(documentId)).map(t => [t.kind, t.status, t.difference?.number, t.comments[0]!.body.split('\n')[0]])
 
-    // Add with the first run, from the page
+    // Add with the first run, from the page; on the new screens the line "Compare code and documents" is switched on, with its first run
     await page.goto(automationsPage(team.orgSlug, project.key))
-    const card = page.locator(`[data-recommended="${DRIFT}"]`)
-    await card.locator('[data-recommended-add]').click()
-    await card.locator('[data-recommended-first-run-confirm]').click()
-    await expect(page.locator('[data-recommended-added-status] [data-recommended-first-run-status="started"]')).toBeVisible()
+    if (HAS_NEW_SCREENS) {
+      await page.getByRole('switch', { name: en('specs.automations.lines.compare.name'), exact: true }).click()
+      await page.locator('[data-line-ask="compare"] [data-line-yes]').click()
+      await expect(page.locator('[data-lines-said] a')).toHaveAttribute('href', /\/automations\/runs\//)
+    } else {
+      const card = page.locator(`[data-recommended="${DRIFT}"]`)
+      await card.locator('[data-recommended-add]').click()
+      await card.locator('[data-recommended-first-run-confirm]').click()
+      await expect(page.locator('[data-recommended-added-status] [data-recommended-first-run-status="started"]')).toBeVisible()
+    }
     const automationId = (await client.call('specs.automations.list', { params: at })).items[0]!.id
     const runsOf = async () => (await client.call('specs.automations.runs', { params: { orgId: team.orgId, automationId }, query: { limit: 25 } })).items
     const startedAt = Date.now()
@@ -875,7 +881,8 @@ test.describe('drift on push with runner containers', () => {
     // the comments panel of the design: the mark, and the way to the difference
     await page.goto(`${specsPaths.project(team.orgSlug, project.key)}/design/todo`)
     await openPanel(page, 'comments')
-    await page.locator('[data-comment-thread-author]').first().click()
+    // on the new screens a mark with a kind is a card, and its words open the thread
+    await page.locator(HAS_NEW_SCREENS ? '[data-finding-open]' : '[data-comment-thread-author]').first().click()
     const thread = page.locator('[data-comment-thread-view]')
     await expect(thread).toContainText('The code says something else: 100 items.')
     await expect(thread).toContainText(`Source: commit ${commit.slice(0, 7)}, ${todo.file}`)
