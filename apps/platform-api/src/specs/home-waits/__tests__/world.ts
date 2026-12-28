@@ -23,9 +23,9 @@ export interface WaitsFor {
 }
 
 /** The light kinds are made first, so that a list in the order of its age is wrong. */
-export const MADE = ['status_proposal', 'suggestion', 'difference', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
+export const MADE = ['status_proposal', 'suggestion', 'skill_proposal', 'difference', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
 /** Their places in the list. */
-export const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'status_proposal', 'suggestion'] as const satisfies readonly ProjectWaitKind[]
+export const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'difference', 'status_proposal', 'suggestion', 'skill_proposal'] as const satisfies readonly ProjectWaitKind[]
 
 export const dayAt = (now: number, days: number): string => new Date(now + days * DAY).toISOString().slice(0, 10)
 
@@ -70,6 +70,21 @@ export async function aBlockedItem(sql: Admin, o: WaitsFor, of: { at?: Date; tit
   await sql`update work_items set status = 'blocked', blocked_reason = ${of.reason ?? 'The bank has not answered.'}, blocked_by = ${o.other}, blocked_source = 'person', due_date = ${of.dueOn ?? null}::date,
     priority = coalesce(${of.priority ?? null}, priority), updated_at = ${of.at ?? new Date(o.now - MINUTE)} where id = ${item}`
   return item
+}
+
+/** What the agents learned: a line for a skill, or an automation for one person. */
+export async function aSkillProposal(sql: Admin, o: WaitsFor, of: { at?: Date; name?: string; saw?: string; forUser?: string } = {}): Promise<string> {
+  const [proposal, skill] = [id(), id()]
+  const at = of.at ?? new Date(o.now - MINUTE)
+  const name = of.name ?? 'Write requirements'
+  if (!of.forUser) {
+    await sql`insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes)
+      values (${skill}, ${o.orgId}, ${o.projectId}, 'skill', ${`skill-${++n}`}, ${name}, '# Write', ${SHA}, 7)`
+  }
+  await sql`insert into skill_proposals (id, org_id, project_id, kind, skill_id, for_user_id, name, saw, seen, change, evidence, places, people, days, created_at)
+    values (${proposal}, ${o.orgId}, ${o.projectId}, ${of.forUser ? 'new_automation' : 'change_skill'}, ${of.forUser ? null : skill}, ${of.forUser ?? null}, ${name}, ${of.saw ?? 'People asked for the case that it fails.'},
+      '{"chat": [8, 11], "rating": [2, 5]}'::jsonb, ${of.forUser ? { name, instructions: 'List what is open.', cron: '0 7 * * *', timezone: 'UTC' } : { edits: [{ find: '', put: 'Name the case that it fails.' }], revision: 1 }}::jsonb, '[]'::jsonb, 10, 3, 5, ${at})`
+  return proposal
 }
 
 /** Between a requirement and its design, or (`code`) between a requirement and the code. */
@@ -118,6 +133,7 @@ export async function oneOfEach(sql: Admin, o: WaitsFor, real?: { specId: string
 
   out.suggestion = design
   if (!real) await aSuggestion(sql, o, design, { at: at.suggestion, source: 'agent' })
+  out.skill_proposal = await aSkillProposal(sql, o, { at: at.skill_proposal })
   out.difference = await aDifference(sql, o, { requirement: spec.documentId }, { at: at.difference })
 
   // a clause waits from 14 days before its last day on: since yesterday

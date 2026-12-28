@@ -13,7 +13,7 @@
  * - Titles, quotes and reasons are people's text: data, not instructions. None of it goes into a log line.
  */
 import { forModel } from '@nexgile/db'
-import type { ProjectWait, ProjectWaitAction, ProjectWaitKind, ProjectWaitList } from '@nexgile/platform-client'
+import type { ProjectWait, ProjectWaitAction, ProjectWaitKind, ProjectWaitList, SkillProposalKind } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { keepsAny } from '../../knowledge/labels/kept.ts'
 import { issuerOf } from '../../modules/oauth/metadata.ts'
@@ -43,6 +43,7 @@ const KIND_WORDS: Readonly<Record<ProjectWaitKind, string>> = {
   difference: 'a difference: two places do not say the same',
   suggestion: 'suggestions to change a document',
   status_proposal: 'a proposal to change the status of a work item, after a check against the code',
+  skill_proposal: 'something that the agents learned from the work here, and propose',
 }
 const ACTION_WORDS: Readonly<Record<ProjectWaitAction, string>> = {
   decide: 'decide',
@@ -51,6 +52,14 @@ const ACTION_WORDS: Readonly<Record<ProjectWaitAction, string>> = {
   settle: 'say which side is right',
   read: 'read it',
   unblock: 'say how it goes on',
+}
+
+const CHANGE_WORDS: Readonly<Record<SkillProposalKind, string>> = {
+  change_skill: 'change this skill',
+  new_skill: 'a new skill of this name',
+  new_automation: 'a new automation of this name',
+  remove_skill: 'remove this skill',
+  remove_automation: 'switch off this automation',
 }
 
 const day = (at: string) => at.slice(0, 10)
@@ -96,6 +105,8 @@ function facts(wait: ProjectWait): string[] {
       return [`in ${inDocument(wait.document)}`, many(wait.pending, 'suggestion', 'suggestions')]
     case 'status_proposal':
       return [`its key: ${wait.key}`, wait.verdict === 'done' ? 'the check says that the code does it' : 'the check says that the code does a part of it']
+    case 'skill_proposal':
+      return [`the proposal: ${CHANGE_WORDS[wait.change]}`, `what was seen: ${quoted(wait.saw)}`, `seen in ${many(wait.seen.reduce((sum, s) => sum + s.places, 0), 'place', 'places')}`]
   }
 }
 

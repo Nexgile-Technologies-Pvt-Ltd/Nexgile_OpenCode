@@ -169,7 +169,8 @@ export type SkillProposalHinder = (typeof SKILL_PROPOSAL_HINDERS)[number]
 export const ChangedLine = z.strictObject({ mark: z.enum(['added', 'taken_out']), text: z.string().max(SKILL_LEARNING_LIMITS.lineChars) })
 export type ChangedLine = z.infer<typeof ChangedLine>
 
-const Seen = z.array(z.strictObject({ kind: z.enum(LEARNING_PLACE_KINDS), places: Count, of: Count })).max(LEARNING_PLACE_KINDS.length)
+/** In how many places of each kind it was seen, and of how many that were read. */
+export const LearningSeen = z.array(z.strictObject({ kind: z.enum(LEARNING_PLACE_KINDS), places: Count, of: Count })).max(LEARNING_PLACE_KINDS.length)
 
 export const SkillProposalSummary = z.strictObject({
   id: Id,
@@ -182,7 +183,7 @@ export const SkillProposalSummary = z.strictObject({
   /** What the agent saw, in one sentence without numbers. */
   saw: z.string().max(600),
   /** The places behind it, by kind: how many of how many that were read. */
-  seen: Seen,
+  seen: LearningSeen,
   places: Count,
   people: Count,
   days: Count,
@@ -218,7 +219,7 @@ export const SkillProposalSummary = z.strictObject({
   /** Until when it goes back in one press; null when it does not (any more). */
   goBackUntil: Timestamp.nullable(),
   /** Two weeks after it was accepted: how often the same was seen again, of how many places that were read since. */
-  helped: z.strictObject({ at: Timestamp, seen: Seen }).nullable(),
+  helped: z.strictObject({ at: Timestamp, seen: LearningSeen }).nullable(),
 })
 export type SkillProposalSummary = z.infer<typeof SkillProposalSummary>
 

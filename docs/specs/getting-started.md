@@ -297,7 +297,8 @@ The order is always the same, for everybody and for the agent:
    due within 14 days.
 3. **Two things say something different**: a [difference](drift-checks.md#differences) that waits for you, and a comment in which the
    agent says what is wrong with a text.
-4. **Only a proposal**: suggestions of other people and of the agent, and what **Check against code** proposes.
+4. **Only a proposal**: suggestions of other people and of the agent, what **Check against code** proposes, and what
+   [the agents learned](skills.md#deciding-about-a-proposal) and propose for a skill or an automation, if you may accept it.
 
 Of the same weight, the one that waits longest is first.
 
@@ -307,7 +308,7 @@ Of the same weight, the one that waits longest is first.
 | **Answer** | the comment in its document, your questions, or the rules that you were asked about |
 | **Review** | the document that waits for your approval, the first suggestion in its document, or the proposal for a status |
 | **Settle** | two documents that say different things, a flag of the agent, or an urgent fix whose spec is owed |
-| **Read** | a clause of a contract, or what was made of your answers |
+| **Read** | a clause of a contract, what was made of your answers, or a proposal of what the agents learned |
 | **Unblock** | your blocked work item |
 
 - **Not today** puts a line off until your next day begins, where you are: at 23:59 that is a minute, at 00:01 the whole day. It is

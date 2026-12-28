@@ -22,6 +22,8 @@
  * approved version, people allowed `document.edit` get **Update from source**, **Merge with mine** (the differences as
  * the agent's suggestions, after a question) and **Keep mine**.
  *
+ * LRN-5: on the new screens what **Improve our skills** proposes stands above the list, as on **Automations**.
+ *
  * The list is read again when SPC-02's project event stream says something changed, and every minute. A failure
  * reading it shows the Specs sentence with Retry; a quiet read that fails keeps the list and says so under it.
  */
@@ -45,6 +47,8 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { BookOpen, CheckSquare, ClipboardList, FlaskConical, Library, MessageSquareText, Palette, Pencil, Plus, Puzzle, Share2, Sparkles, Trash2, Upload } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { ProposalsBox } from '../automations/ProposalsBox'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { librarySkillPath, skillPath, skillsLibraryPath } from '../paths'
@@ -305,6 +309,7 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const [keepProblem, setKeepProblem] = useState<{ skillId: string; problem: SpecsProblem } | null>(null)
   const [said, setSaid] = useState<string | null>(null)
   const libraryOn = useFlag('specs.skills_library', org.orgId)
+  const isNew = useNewScreens()
   const round = useRef(0)
   const mounted = useRef(true)
 
@@ -358,6 +363,7 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const base = { orgId: org.orgId, projectId: project.id, client, onClose: () => setDialog(null) }
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="skills" title={t('specs.skills.page.title')}>
+      {isNew && <ProposalsBox org={org} project={project} client={client} onDecided={() => void load(true)} className="mb-4 sm:mb-5" />}
       <SkillLists
         orgSlug={org.slug}
         projectKey={project.key}

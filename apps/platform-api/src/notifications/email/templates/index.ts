@@ -904,7 +904,7 @@ function skillProposalEmail(data: NotificationPayload<'specs.skill_proposal.for_
     subject,
     heading: subject,
     paragraphs: [{ key: `${P}.specs.skill_proposal.for_you.body`, params }],
-    action: { label: { key: `${P}.specs.skill_proposal.for_you.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/automations?proposal=${enc(data.proposalId)}` },
+    action: { label: { key: `${P}.specs.skill_proposal.for_you.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/automations?sheet=proposal:${enc(data.proposalId)}` },
     reason: reason(ctx),
   }
 }

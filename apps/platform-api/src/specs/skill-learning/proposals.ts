@@ -352,19 +352,24 @@ function linesOfChange(p: ProposalRow, now: Subjects): { lines: ChangedLine[]; f
   return { lines: p.change.edits.flatMap((e) => changedLines(e.find, e.put)), fits: false }
 }
 
+/** Whose right accepting a proposal of this kind asks for. */
+export const mayAccept = (kind: SkillProposalKind, reader: Pick<ProposalReader, 'mayEdit' | 'mayCreate' | 'mayManageAutomations'>): boolean =>
+  ({ change_skill: reader.mayEdit, remove_skill: reader.mayEdit, new_skill: reader.mayCreate, new_automation: reader.mayManageAutomations, remove_automation: reader.mayManageAutomations })[kind]
+
 function hinderOf(p: ProposalRow, now: Subjects, reader: ProposalReader, fits: boolean): SkillProposalHinder | null {
   const skill = p.skillId ? now.skills.get(p.skillId) : undefined
+  const may = mayAccept(p.kind, reader)
   switch (p.kind) {
     case 'change_skill':
-      return !skill || skill.isDeleted ? 'gone' : !fits ? 'no_longer_fits' : reader.mayEdit ? null : 'no_right'
+      return !skill || skill.isDeleted ? 'gone' : !fits ? 'no_longer_fits' : may ? null : 'no_right'
     case 'remove_skill':
-      return !skill || skill.isDeleted ? 'gone' : reader.mayEdit ? null : 'no_right'
+      return !skill || skill.isDeleted ? 'gone' : may ? null : 'no_right'
     case 'new_skill':
-      return 'markdown' in p.change && now.names.has(p.change.name) ? 'name_taken' : reader.mayCreate ? null : 'no_right'
+      return 'markdown' in p.change && now.names.has(p.change.name) ? 'name_taken' : may ? null : 'no_right'
     case 'new_automation':
-      return !reader.mayManageAutomations ? 'no_right' : p.forUserId !== null && p.forUserId !== reader.userId ? 'not_yours' : null
+      return !may ? 'no_right' : p.forUserId !== null && p.forUserId !== reader.userId ? 'not_yours' : null
     case 'remove_automation':
-      return !p.automationId || !now.automations.has(p.automationId) ? 'gone' : reader.mayManageAutomations ? null : 'no_right'
+      return !p.automationId || !now.automations.has(p.automationId) ? 'gone' : may ? null : 'no_right'
   }
 }
 
@@ -392,7 +397,7 @@ function goBackUntil(p: ProposalRow, now: Subjects, reader: ProposalReader): Dat
 /** Somebody is accepting it, or takes it back, at this moment. */
 export const isApplying = (p: Pick<ProposalRow, 'applyingAt'>, now: Date): boolean => p.applyingAt !== null && now.getTime() - p.applyingAt.getTime() < APPLYING_MS
 
-const seenJson = (seen: Counted['seen']) => LEARNING_PLACE_KINDS.flatMap((kind) => (seen[kind] ? [{ kind, places: seen[kind][0], of: seen[kind][1] }] : []))
+export const seenJson = (seen: Counted['seen']) => LEARNING_PLACE_KINDS.flatMap((kind) => (seen[kind] ? [{ kind, places: seen[kind][0], of: seen[kind][1] }] : []))
 
 function summaryJson(p: ProposalRow, now: Subjects, reader: ProposalReader): SkillProposalSummary {
   const { lines, fits } = linesOfChange(p, now)

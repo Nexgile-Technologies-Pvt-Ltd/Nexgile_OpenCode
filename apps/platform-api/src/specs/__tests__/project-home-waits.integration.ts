@@ -1,5 +1,5 @@
 /**
- * SHL-3 on PostgreSQL: "Waits for you" of a project's home. One of each of the thirteen kinds for one person: the order, the word on
+ * SHL-3 on PostgreSQL: "Waits for you" of a project's home. One of each of the fourteen kinds for one person: the order, the word on
  * the button, and that the list has exactly the things of the twelve lists of `needsAttention` and of the differences, for seven
  * people; who gets what (a Viewer, a guest, somebody with a part of the project, a deputy, another organisation); "Not today" at
  * 23:59 and 00:01 in two time zones; who did it when somebody was faster; 300 entries in pages; a kind that cannot be read; and the
@@ -10,7 +10,7 @@ import { PROJECT_WAIT_KINDS, PROJECT_WAIT_WEIGHTS, ProjectHome, ProjectWaitList,
 import { guestRows } from '../../../test/helpers/guests.ts'
 import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
-import { aBlockedItem, aCall, aComment, aDifference, anApproval, aSuggestion, dayAt, IN_ORDER, oneOfEach, type WaitsFor } from '../home-waits/__tests__/world.ts'
+import { aBlockedItem, aCall, aComment, aDifference, anApproval, aSkillProposal, aSuggestion, dayAt, IN_ORDER, oneOfEach, type WaitsFor } from '../home-waits/__tests__/world.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
 import { seedLargeProject } from '../work-items/seed-large.ts'
@@ -110,11 +110,11 @@ describe('the list', () => {
     expect(await waitsOf(P.mia, p)).toEqual({ total: 0, items: [], putOff: 0, missing: [] })
     const made = await oneOfEach(w.t.admin, forMia(p))
     const waits = await waitsOf(P.mia, p)
-    expect([waits.total, waits.putOff, waits.missing]).toEqual([13, 0, []])
+    expect([waits.total, waits.putOff, waits.missing]).toEqual([14, 0, []])
     expect(ids(waits.items)).toEqual(IN_ORDER.slice(0, 5).map((kind) => `${kind}:${made[kind]}`))
     const list = await listOf(P.mia, p)
     expect(ids(list.items)).toEqual(IN_ORDER.map((kind) => `${kind}:${made[kind]}`))
-    expect(list).toMatchObject({ total: 13, putOff: 0, nextCursor: null, missing: [], counts: PROJECT_WAIT_KINDS.map((kind) => ({ kind, count: 1 })) })
+    expect(list).toMatchObject({ total: 14, putOff: 0, nextCursor: null, missing: [], counts: PROJECT_WAIT_KINDS.map((kind) => ({ kind, count: 1 })) })
     expect(list.items.map((i) => [i.kind, i.weight, i.action])).toEqual([
       ['urgent_fix', 'urgent', 'settle'],
       ['contract_clause', 'stops_others', 'read'],
@@ -129,6 +129,7 @@ describe('the list', () => {
       ['difference', 'differs', 'decide'],
       ['status_proposal', 'proposed', 'review'],
       ['suggestion', 'proposed', 'review'],
+      ['skill_proposal', 'proposed', 'read'],
     ])
     const of = Object.fromEntries(list.items.map((i) => [i.kind, i])) as { [K in ProjectWaitKind]: Extract<ProjectWait, { kind: K }> }
     expect(of.approval).toMatchObject({ title: 'Pay by card', phase: 'requirements', byAgent: false, standsInFor: null, comments: { open: 0, settled: 0 }, document: { kind: 'requirements', specName: 'Pay by card' } })
@@ -143,6 +144,7 @@ describe('the list', () => {
     expect(of.difference).toMatchObject({ title: 'How long is a basket kept?', sides: [{ kind: 'requirement', value: '30 days' }, { kind: 'code', value: '90 days' }], document: { kind: 'requirements' }, anchor: '1.1', threadId: null })
     expect(of.suggestion).toMatchObject({ title: 'The basket', pending: 1, byAgent: true, document: { kind: 'design' } })
     expect(of.status_proposal).toMatchObject({ title: 'Keep the basket', verdict: 'done', proposalId: made.status_proposal })
+    expect(of.skill_proposal).toMatchObject({ title: 'Write requirements', change: 'change_skill', saw: 'People asked for the case that it fails.', seen: [{ kind: 'chat', places: 8, of: 11 }, { kind: 'rating', places: 2, of: 5 }], byAgent: true, person: null, proposalId: made.skill_proposal })
   })
 
   test('nothing of the twelve lists is lost, and nothing is there twice: seven people get the same things in both', async () => {
@@ -177,13 +179,15 @@ describe('the list', () => {
         expect([name, kind, now]).toEqual([name, kind, before.items.map((i) => i.waiting)])
       }
       const mine = await w.call(who, 'GET', at(p, '/differences?mine=true&limit=50'))
+      const learned = await w.call(who, 'GET', at(p, '/skill-proposals?state=waits'))
+      same('skill_proposal', learned.status === 200 ? learned.body.items.flatMap((l: { id: string; canAccept: boolean }) => (l.canAccept ? [l.id] : [])) : [])
       same('difference', mine.status === 200 ? mine.body.items.map((d: { id: string }) => d.id) : [])
       expect([name, new Set(ids(list)).size, waits!.total]).toEqual([name, list.length, list.length])
       expect(ids(waits!.items)).toEqual(ids(list).slice(0, 5))
     }
     expect(kindsOf(await allOf(P.viewer, p))).toEqual(['comment', 'comment', 'comment'])
     // nothing waits for a person whom nothing asks, and the other project has its own
-    expect((await allOf(P.mia, other)).length).toBe(13)
+    expect((await allOf(P.mia, other)).length).toBe(14)
   })
 
   test('of the same weight the one that waits longest is first; two for one document are two; a flag of the agent is no question, an item that is late is urgent', async () => {
@@ -265,7 +269,7 @@ describe('who gets what', () => {
     const before = await homeOf(P.mia, p)
     await flag('specs.new_screens', true)
     const { waits, stages, ...after } = await homeOf(P.mia, p)
-    expect([before.waits, waits?.total, stages === undefined]).toEqual([undefined, 13, false])
+    expect([before.waits, waits?.total, stages === undefined]).toEqual([undefined, 14, false])
     expect(after).toEqual(before)
   })
 
@@ -299,6 +303,36 @@ describe('who gets what', () => {
     // and asked for one by one they are not there either
     expect(await stateOf(P.stranger, p, `suggestion:${hidden}`)).toEqual({ waits: false, done: null })
     expect((await putOff(P.stranger, p, `suggestion:${hidden}`)).status).toBe(404)
+  })
+
+  test('what the agents learned waits for who may accept it: a new automation only for the person it is for; no word of it for a Commenter, a guest or somebody with a part', async () => {
+    const p = await newProject()
+    const o = forMia(p)
+    const line = await aSkillProposal(w.t.admin, o, { at: new Date(o.now - 3 * MINUTE), saw: 'Secret words of a chat.' })
+    const forMe = await aSkillProposal(w.t.admin, o, { at: new Date(o.now - 2 * MINUTE), name: 'Secret weekly list', forUser: P.mia.userId })
+    const feature = await inA<string>(async (tx) => (await createProjectDoc(tx, sctx, by(), p, { kind: 'feature', name: 'theirs', title: 'Theirs' } as never)).id)
+    await ok(w.call(P.owner, 'PUT', at(p, `/area-members/${P.stranger.userId}`), { role: 'editor', documentIds: [feature] }))
+    const guest = await w.signIn(uniqueEmail('gwen', 'partner.test'))
+    await guestRows(w.t.admin, { orgId: A, projectId: p, by: P.owner.userId, userId: guest.userId, email: guest.email, role: 'editor', now: w.clock.now })
+
+    expect(ids(await allOf(P.mia, p))).toEqual([`skill_proposal:${line}`, `skill_proposal:${forMe}`])
+    for (const who of [P.owner, P.admin, P.editor]) expect(ids(await allOf(who, p))).toEqual([`skill_proposal:${line}`])
+    for (const who of [P.commenter, P.viewer, P.stranger, guest]) {
+      const list = await w.call(who, 'GET', at(p, '/waits'))
+      const home = await w.call(who, 'GET', at(p, '/home'))
+      expect([list.status, list.body.total, home.status, (list.text + home.text).includes('Secret')]).toEqual([200, 0, 200, false])
+      expect(await stateOf(who, p, `skill_proposal:${line}`)).toEqual({ waits: false, done: null })
+      expect((await putOff(who, p, `skill_proposal:${line}`)).status).toBe(404)
+    }
+    // for the one for whom it is not, neither by its id
+    expect(await stateOf(P.editor, p, `skill_proposal:${forMe}`)).toEqual({ waits: false, done: null })
+
+    // put off by one person, rejected by another: gone for both, and the first is told who was faster
+    await ok(putOff(P.mia, p, `skill_proposal:${line}`))
+    expect(ids(await allOf(P.mia, p))).toEqual([`skill_proposal:${forMe}`])
+    await ok(w.call(P.editor, 'POST', at(p, `/skill-proposals/${line}/reject`), { reason: 'We say it already.' }))
+    expect((await waitsOf(P.owner, p)).total).toBe(0)
+    expect(await stateOf(P.mia, p, `skill_proposal:${line}`)).toMatchObject({ waits: false, done: { byMe: false } })
   })
 
   test('a difference leads to the passage whose mark is open, and without one to its first passage', async () => {
@@ -444,6 +478,7 @@ describe('somebody was faster', () => {
     await w.t.admin`update urgent_fixes set state = 'done', closed_at = now(), closed_by = ${e} where id = ${made.urgent_fix}`
     await w.t.admin`update demand_answers set accepted_on = current_date, accepted_at = now(), accepted_by = ${e}, accepted_proof = 'Protocol 7' where demand_id = ${made.contract_clause}`
     await w.t.admin`update question_sets set state = 'closed', closed_at = now(), closed_by = ${e} where id = ${made.question_set}`
+    await w.t.admin`update skill_proposals set state = 'accepted', decided_at = now(), decided_by = ${e} where id = ${made.skill_proposal}`
     await w.t.admin`update drift_differences set state = 'code_wrong', decided_at = now(), decided_by = ${e} where id = ${made.difference}`
     const [{ name }] = (await w.t.admin`select display_name as name from users where id = ${e}`) as [{ name: string }]
     for (const entry of entries) {
@@ -467,20 +502,20 @@ describe('when something is wrong', () => {
       await w.t.admin.unsafe(`revoke select on ${table} from nexgile_app`)
       try {
         const { waits, needsAttention } = await homeOf(P.mia, p)
-        expect([kind, waits!.missing, waits!.total]).toEqual([kind, [kind], 12])
+        expect([kind, waits!.missing, waits!.total]).toEqual([kind, [kind], 13])
         expect(needsAttention.comments.count).toBe(1)
         const list = await listOf(P.mia, p)
-        expect([kind, list.missing, list.items.length]).toEqual([kind, [kind], 12])
+        expect([kind, list.missing, list.items.length]).toEqual([kind, [kind], 13])
       } finally {
         await w.t.admin.unsafe(`grant select on ${table} to nexgile_app`)
       }
     }
-    expect((await waitsOf(P.mia, p)).total).toBe(13)
+    expect((await waitsOf(P.mia, p)).total).toBe(14)
     // what a person put off cannot be read: the home is there, and says that the list is not
     await w.t.admin`revoke select on spec_put_offs from nexgile_app`
     try {
       const home = await homeOf(P.mia, p)
-      expect([home.waits!.items, home.waits!.missing.length, home.stages !== undefined, home.needsAttention.comments.count]).toEqual([[], 13, true, 1])
+      expect([home.waits!.items, home.waits!.missing.length, home.stages !== undefined, home.needsAttention.comments.count]).toEqual([[], 14, true, 1])
     } finally {
       await w.t.admin`grant select on spec_put_offs to nexgile_app`
     }

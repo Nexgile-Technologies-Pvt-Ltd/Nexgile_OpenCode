@@ -87,6 +87,10 @@ many they are.
 
 ### Deciding about a proposal
 
+With the new screens on, the box **The agents learned something** stands on the page **Automations** and, above the list, on **Skills**. A
+proposal that you may accept is also a line with the word **Improve** in [Waits for you](getting-started.md#waits-for-you) on the project's home.
+Guests, and people with a role on a part of the project only, see none of it.
+
 A card shows what the proposal is about, one sentence with the numbers, and the lines that come and go, each with the word "Added" or
 "Taken out". The lines are those of the skill **as it is now**: when somebody changed the skill meanwhile, the change is worked out again on the
 new text. Where it does not fit any more, the card says so, and it can only be rejected.

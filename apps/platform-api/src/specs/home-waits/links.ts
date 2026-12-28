@@ -44,5 +44,7 @@ export function waitUrl(wait: ProjectWait, { origin, orgSlug, project, document 
       return `${at(wait.document)}?suggestion=${enc(wait.suggestionId)}`
     case 'status_proposal':
       return `${project}/items?${new URLSearchParams({ check: wait.jobId, proposal: wait.proposalId })}`
+    case 'skill_proposal':
+      return `${project}/automations?sheet=proposal:${enc(wait.proposalId)}`
   }
 }

@@ -7,6 +7,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { DocumentVersionPage, SKILL_LEARNING_LIMITS, type ChangedLine } from '@nexgile/platform-client'
 import type { Answer, Person } from '../../../../test/helpers/two-orgs.ts'
+import { VERSION_RATES } from '../../versions/store.ts'
 import { PROPOSAL_VERSION_NAME } from '../deciding.ts'
 import { decidingWorld, type DecidingWorld } from './deciding-world.ts'
 import { FOLLOW_UP, LINE, type Project } from './learning-world.ts'
@@ -271,6 +272,32 @@ describe('a change of a skill', () => {
     expect([(await x.skillOf(p)).markdown, await x.versionsOf(skill.id)]).toEqual([skill.markdown, versions])
     expect(await x.proposal(p, ids[0]!)).toMatchObject({ state: 'waits', canAccept: true })
     expect((await x.accept(p, ids[0]!)).status).toBe(200)
+  })
+
+  test('the last step fails, after the version was made: accepting and going back leave nothing behind, and work a minute later', async () => {
+    const { p, ids } = await x.withProposals(lineAdded)
+    const skill = await x.skillOf(p)
+    const versions = await x.versionsOf(skill.id)
+    // so many texts brought back within a minute that the next one is refused
+    const { limit, windowSeconds } = VERSION_RATES.restore
+    const tooMany = async () => {
+      for (let i = 0; i <= limit; i++) await x.w.deps.rateLimitStore!.hit(`specs.versions.restore:user:${x.P.editor.userId}`, limit, windowSeconds)
+    }
+    await tooMany()
+    expect((await x.accept(p, ids[0]!)).status).toBe(429)
+    expect([(await x.skillOf(p)).markdown, await x.versionsOf(skill.id)]).toEqual([skill.markdown, versions])
+    expect(await x.proposal(p, ids[0]!)).toMatchObject({ state: 'waits', canAccept: true })
+    // nobody has to wait for the one who failed
+    expect((await x.accept(p, ids[0]!, x.P.owner)).status).toBe(200)
+
+    const changed = await x.skillOf(p)
+    x.w.clock.now += 1000 * windowSeconds + 1000
+    await tooMany()
+    expect((await x.goBack(p, ids[0]!)).status).toBe(429)
+    expect((await x.skillOf(p)).markdown).toBe(changed.markdown)
+    expect(await x.proposal(p, ids[0]!)).toMatchObject({ state: 'accepted', goBackUntil: expect.any(String) })
+    expect((await x.goBack(p, ids[0]!, x.P.owner)).status).toBe(200)
+    expect((await x.skillOf(p)).markdown).toBe(skill.markdown)
   })
 
   test('going back: for 30 days, not after a later change, not what nobody accepted; the versions bring the old text back always', async () => {

@@ -1019,6 +1019,11 @@ export function automationPath(orgSlug: string, key: string, automationId: strin
   return `${automationsPath(orgSlug, key)}/${automationId === null ? 'new' : enc(automationId)}`
 }
 
+/** What **Improve our skills** proposes, opened beside the project's automations (LRN-5; the sheet of `automations/ProposalSheets.tsx`). */
+export function skillProposalPath(orgSlug: string, key: string, proposalId: string): string {
+  return `${automationsPath(orgSlug, key)}?sheet=proposal:${enc(proposalId)}`
+}
+
 /** The runs of the project's automations behind a number of a month (LRN-1): `of` which, `month` (`YYYY-MM`) without this one. */
 export function automationRunsPath(orgSlug: string, key: string, filter: { of?: string; month?: string | null; automationId?: string | null } = {}): string {
   const q = new URLSearchParams()

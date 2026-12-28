@@ -67,6 +67,7 @@ import { SpecPhaseSchema } from './specs-approvals.ts'
 import { FINDING_KINDS } from './specs-comments.ts'
 import { DIFFERENCE_PLACE_KINDS } from './specs-differences.ts'
 import { RuleCertaintyCounts } from './specs-feature-rules.ts'
+import { LearningSeen, SKILL_PROPOSAL_KINDS } from './specs-skill-proposals.ts'
 import { SourceCounts } from './specs-sources.ts'
 import { TimeZone } from './workspaces.ts'
 
@@ -357,7 +358,8 @@ export type ProjectStageRows = z.infer<typeof ProjectStageRows>
 /**
  * SHL-3: everything that waits for the person, as one list with the heaviest first. The first ten kinds and `suggestion` and
  * `status_proposal` are the twelve lists of `needsAttention`, one entry for each thing (a comment is one for each thread); a
- * `difference` is one between the code and a document, or between two documents, that waits for this person (DFT-1).
+ * `difference` is one between the code and a document, or between two documents, that waits for this person (DFT-1). A `skill_proposal` is
+ * something that the agents learned from the work of the project and propose for a skill or an automation (LRN-5), for whoever may accept it.
  */
 export const PROJECT_WAIT_KINDS = [
   'urgent_fix',
@@ -373,6 +375,7 @@ export const PROJECT_WAIT_KINDS = [
   'difference',
   'suggestion',
   'status_proposal',
+  'skill_proposal',
 ] as const
 export type ProjectWaitKind = (typeof PROJECT_WAIT_KINDS)[number]
 
@@ -454,6 +457,8 @@ export const ProjectWait = z.discriminatedUnion('kind', [
   }),
   z.strictObject({ ...WaitFields, kind: z.literal('suggestion'), document: WaitDocument, suggestionId: Id, pending: z.number().int().min(1) }),
   z.strictObject({ ...WaitFields, kind: z.literal('status_proposal'), proposalId: Id, jobId: Id, key: z.string().max(40), verdict: z.enum(['done', 'partial']) }),
+  /** `title` is the name of the skill or the automation; `saw` the one sentence about what was seen, `seen` in how many places. */
+  z.strictObject({ ...WaitFields, kind: z.literal('skill_proposal'), proposalId: Id, change: z.enum(SKILL_PROPOSAL_KINDS), saw: z.string().max(600), seen: LearningSeen }),
 ])
 export type ProjectWait = z.infer<typeof ProjectWait>
 
