@@ -2,14 +2,10 @@
  * The page bar (UIK-1): what leaves its line first for a given width, how many people and buttons it holds, and what a
  * screen reader is told. How it looks and how its menu answers to keys is in page-bar.browser.test.ts.
  */
-import { beforeAll, describe, expect, test } from 'bun:test'
-import { renderToStaticMarkup } from 'react-dom/server'
-import { initReactI18next } from 'react-i18next'
-import { setupI18n } from '@nexgile/shared/i18n'
+import { describe, expect, test } from 'bun:test'
+import { render } from '../../__tests__/fixtures'
 import { PageBar, type PageBarActions, type PageBarProps } from '../PageBar'
 import { FACT_MIN, STATE_MAX, TITLE_MIN, fitBar, type BarFit, type BarWidths } from '../page-bar-fit'
-
-beforeAll(() => void setupI18n([initReactI18next]))
 
 const WIDTHS: BarWidths = { room: 1200, gap: 8, title: 200, state: 90, fact: 300, people: 60, actions: [120, 140], menu: 28 }
 const at = (room: number, more: Partial<BarWidths> = {}, hasMenu = true) => fitBar({ ...WIDTHS, ...more, room }, hasMenu)
@@ -95,7 +91,7 @@ describe('what stands in the line', () => {
 })
 
 const nothing = () => undefined
-const bar = (props: Partial<PageBarProps>) => renderToStaticMarkup(<PageBar title="Checkout" {...props} />)
+const bar = (props: Partial<PageBarProps>) => render(<PageBar title="Checkout" {...props} />)
 const persons = (count: number) => Array.from({ length: count }, (_, index) => ({ id: `u${index}`, name: `Person ${index + 1}` }))
 const facesIn = (html: string) => html.split('data-bar-part="people"')[1]?.split('</ul>')[0]?.match(/<li/g)?.length ?? 0
 
