@@ -64,6 +64,8 @@ export interface AppService {
   readonly label: string
   /** The vendor's hosts that it answers for. */
   readonly hosts: readonly string[]
+  /** Its paths, with the host, that a pattern such as `/tasks/{task}` would take too, although they are something else: `api.todoist.com/api/v1/tasks/filter`. */
+  readonly fixed?: readonly string[]
   handle(call: AppCall): Answer | Promise<Answer>
   /** The answer of an ordered failure, in the vendor's own shape. `token_ended`: also really ends the token of the call. */
   failure(kind: 'error_500' | 'limit_429' | 'token_ended', call: AppCall, retryAfter: number): Answer
@@ -339,9 +341,11 @@ export class FaultQueue {
     return { ...order }
   }
 
-  take(way: 'call' | 'send', at: { service: ServiceName; method: string; path: string }): FaultOrder | null {
+  /** `fixed`: the paths of the service that look like one with a part that can be anything, and are not. */
+  take(way: 'call' | 'send', at: { service: ServiceName; method: string; path: string; fixed?: readonly string[] | undefined }): FaultOrder | null {
     const kinds: readonly FaultKind[] = way === 'call' ? CALL_FAULTS : SEND_FAULTS
-    const order = this.orders.find(o => kinds.includes(o.fault) && (o.service ?? at.service) === at.service && (o.method ?? at.method) === at.method && at.path.includes(o.path ?? '') && (o.pattern === undefined || partsOf(`/${at.path}`, o.pattern.replace(/\{[^{}/]*\}/g, '{part}')) !== null))
+    const isLike = (pattern: string) => (at.fixed?.includes(at.path) ? pattern === `/${at.path}` : partsOf(`/${at.path}`, pattern.replace(/\{[^{}/]*\}/g, '{part}')) !== null)
+    const order = this.orders.find(o => kinds.includes(o.fault) && (o.service ?? at.service) === at.service && (o.method ?? at.method) === at.method && at.path.includes(o.path ?? '') && (o.pattern === undefined || isLike(o.pattern)))
     if (!order) return null
     order.left--
     this.orders = this.orders.filter(o => o.left > 0)

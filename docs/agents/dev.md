@@ -121,6 +121,10 @@ connections:
   ledger: { kind: http, settings: { url: "http://127.0.0.1:8080", sign_in: bearer }, secret: { env: LEDGER_KEY } }
   # your own functions come by themselves, with a key: workers.md
   prices: { kind: worker }
+  # a system of the catalogue: ready-connections.md
+  to-do: { kind: app, settings: { app: todoist, sign_in: key }, secret: { env: TODOIST_KEY } }
+# parts that are new and off by themselves: new-parts.md
+features: [connections]
 models:
   connections:
     mine: { kind: anthropic, key: { env: ANTHROPIC_API_KEY } }
@@ -135,7 +139,7 @@ testWorkers:
   prices: { command: [bun, ../prices/worker.ts] }
 ```
 
-`connections`, `content`, `events`, `timeZone` and `models.roles` mean what they mean for an area in the [settings of a Runtime](runtime.md), and `network`, `secrets`, `models.connections` and `models.exchangeRates` what they mean at its top. `testWorkers` is for [`nexgile-agents test`](tests.md#your-own-functions), which starts your worker with this command. `dev` does not look at it. A path begins at this file. **Write no key into it:** `{ env: NAME }` names a variable, `{ file: ./key.txt }` a file.
+`connections`, `content`, `events`, `features`, `timeZone` and `models.roles` mean what they mean for an area in the [settings of a Runtime](runtime.md), and `network`, `secrets`, `models.connections` and `models.exchangeRates` what they mean at its top. `testWorkers` is for [`nexgile-agents test`](tests.md#your-own-functions), which starts your worker with this command. `dev` does not look at it. A path begins at this file. **Write no key into it:** `{ env: NAME }` names a variable, `{ file: ./key.txt }` a file.
 
 The area is called `development`. So the start `order-returned` in the example takes its [signed events](starts.md#with-a-signature) at `http://127.0.0.1:4170/api/v1/events/development.refunds.refund.order-returned`.
 

@@ -121,6 +121,14 @@ test('the settings that change what a run does go into the recording and come ba
   expect(JSON.stringify(value).match(/https?:[^"]+/g)!.every((address) => address.startsWith('http://127.0.0.1:9'))).toBe(true)
 })
 
+test('a ready connection gets settings that fit the system that the package names, and its switch', () => {
+  const pkg = (kind: object) => ({ connections: { connections: { 'to-do': kind } }, agents: {} }) as unknown as AgentPackage
+  const valueOf = (kind: object) => settingsOfReplay({ settings: { time_zone: 'UTC' } } as Recording, 'x.json', pkg(kind)).value as { features?: string[]; connections: Record<string, unknown> }
+  expect(valueOf({ kind: 'app', app: 'todoist' })).toMatchObject({ features: ['connections'], connections: { 'to-do': { kind: 'app', test: true, settings: { app: 'todoist', sign_in: 'key', made_up: 'http://127.0.0.1:9' }, secret: { env: 'NEXGILE_DEV_KEY' } } } })
+  // an older Runtime does not know the word "features", so it stands there only when it is needed
+  expect(valueOf({ kind: 'http' })).not.toHaveProperty('features')
+})
+
 describe('files that people gave with their answers', () => {
   const at = '2026-12-25T09:04:12.106Z'
   const file = (name: string, id: string, text: string) => ({ kind: 'file' as const, run: 'r1', name, id, file: `${text}.txt`, type: 'text/plain', base64: btoa(text) })

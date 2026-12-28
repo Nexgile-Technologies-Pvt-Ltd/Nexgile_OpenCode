@@ -55,7 +55,7 @@ curl -X POST http://127.0.0.1:4154/_dev/faults -H 'Content-Type: application/jso
 | `old_signature` | a message to the app | It is signed as of ten minutes ago, as one that somebody kept and sends again |
 | `sent_twice` | a message to the app | The same message arrives two times |
 
-An order holds for the next `times` calls or messages that match its `service`, `method` and `path`: a part of the address of a call, or of the kind of a message, such as `event_callback` (each may be left out). `GET /_dev/faults` shows the orders that wait, and `DELETE /_dev/faults` takes them back.
+An order holds for the next `times` calls or messages that match its `service`, `method` and `path`: a part of the address of a call, or of the kind of a message, such as `event_callback` (each may be left out). `pattern` is the whole address with `{…}` for a part that can be anything: `/api.todoist.com/api/v1/tasks/{task}`. `GET /_dev/faults` shows the orders that wait, and `DELETE /_dev/faults` takes them back.
 
 ## Time and limits
 
@@ -66,6 +66,15 @@ An order holds for the next `times` calls or messages that match its `service`, 
 ## A world for each test
 
 Tests that run side by side must not see each other. `POST /_dev/worlds` makes all services once more below an address of its own, `http://127.0.0.1:4154/_worlds/<id>`, with their own messages, faults, log, time and `/_dev`. `DELETE /_dev/worlds/<id>` takes it away. There are at most 1,000.
+
+A world can begin with something else than the services start with, where a service says that it can (Todoist does):
+
+```sh
+curl -X POST http://127.0.0.1:4154/_dev/worlds -H 'Content-Type: application/json' \
+  -d '{"start":{"todoist":{"tasks":[{"id":"t-1","person":"mia","title":"Call the supplier","due":"2027-03-31"}]}}}'
+```
+
+The answer has the address of each service in `urls`. With that, and with `POST <url>/_dev/accounts` for the access of a person, a world is what the [tests of a package](tests.md) need: `test: { worlds: "http://127.0.0.1:4154/_dev/worlds", system: todoist }`.
 
 In a test of this repository:
 

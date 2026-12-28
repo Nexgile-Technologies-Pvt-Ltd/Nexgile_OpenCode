@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { DEV_LEDGERLY, DEV_SERVICELY, type FakeBusiness, startFakeBusiness } from '../../../../../infra/dev/fake-business.ts'
+import { startFakeApps } from '../../../../../infra/dev/fake-apps.ts'
 import type { ConnectionSettings } from '../../connectors-part.ts'
 import { isShared, openSystems, without } from '../systems.ts'
 
@@ -136,6 +137,39 @@ test('a fault names the request that a call of the package makes', async () => {
   expect(await problem(tools.fault({ fault: 'slow', times: 1, call: { tool: 'find' }, delayMs: null }))).toEqual(['bad_fault', 'The test orders "slow" for one read or action of a connection of the kind "mcp". There, only an order without "tool" is possible.'])
   expect(await problem(ledgerly.fault({ fault: 'twice', times: 1, call: null, delayMs: 5 }))).toEqual(['bad_fault', 'The test orders "twice" with a "delay", and it takes none.'])
   await close()
+})
+
+describe('a system of the catalogue', () => {
+  const tasks = (url: string, settings: JsonObject = { sign_in: 'key' }): ConnectionSettings => connection('to-do', 'todoist', { kind: 'app', settings: { app: 'todoist', ...settings }, test: { worlds: `${url}/_dev/worlds`, system: 'todoist', leaveOut: [] } })
+
+  test('begins with its state, gives the access of a person, and lets one action of the package go wrong', async () => {
+    const apps = await startFakeApps({ port: 0 })
+    try {
+      const signIn = { sign_in: { person: { client_id: 'the-app' } } }
+      const made = await open([tasks(apps.url, signIn)], { 'to-do': { tasks: [{ id: 't-1', person: 'mia', title: 'Call the supplier' }] } })
+      const [system, url] = [made.systems.get('to-do')!, made.urls.get('to-do')!]
+      const { access } = (await made.accountsOf('mia')).get('to-do')!
+      const ask = (path: string) => fetch(`${url}/api.todoist.com/api/v1${path}`, { headers: { authorization: `Bearer ${access}` } })
+      await system.fault({ fault: 'error_500', times: 1, call: { action: 'read-task', version: '1' }, delayMs: null })
+      expect([(await ask('/tasks/filter?query=all')).status, (await ask('/tasks/t-1')).status, (await ask('/tasks/t-1')).status]).toEqual([200, 500, 200])
+      expect(await system.state()).toMatchObject({ tasks: [{ id: 't-1', content: 'Call the supplier' }] })
+      await made.close()
+      expect(((await (await fetch(`${apps.url}/_dev/worlds`)).json()) as { worlds: unknown[] }).worlds).toEqual([])
+    } finally {
+      await apps.stop()
+    }
+  })
+
+  test('a fault for an action without a request of its own, or that nobody knows, says what is possible', async () => {
+    const apps = await startFakeApps({ port: 0 })
+    try {
+      const { systems, close } = await open([tasks(apps.url)])
+      expect(await problem(systems.get('to-do')!.fault({ fault: 'slow', times: 1, call: { action: 'fly', version: '1' }, delayMs: null }))).toEqual(['bad_fault', 'The test orders "slow" for "fly", which makes several requests in this system. There, only an order without "tool" is possible.'])
+      await close()
+    } finally {
+      await apps.stop()
+    }
+  })
 })
 
 describe('a place for tests that does something else', () => {

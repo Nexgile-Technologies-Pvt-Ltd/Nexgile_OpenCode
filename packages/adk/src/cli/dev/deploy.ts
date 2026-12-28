@@ -25,7 +25,8 @@ const EXAMPLES: Record<string, string> = {
   sql: '{ kind: sql, settings: { system: postgresql, host: 127.0.0.1, database: orders, user: reader, tls: "off" }, secret: { env: ORDERS_PASSWORD } }',
 }
 
-function exampleFor({ kind, app }: Partial<Connection> = {}): string {
+/** A connection in its right form, in one line of YAML. */
+export function exampleFor({ kind, app }: Partial<Connection> = {}): string {
   if (kind !== 'app' || app === undefined || !Object.hasOwn(APPS, app)) return EXAMPLES[kind ?? 'http'] ?? EXAMPLES.http!
   return stringify({ kind, settings: exampleSettings(APPS[app]!), secret: { env: `${app.toUpperCase().replaceAll('-', '_')}_KEY` } }, { collectionStyle: 'flow', lineWidth: 0 }).trim()
 }

@@ -296,7 +296,8 @@ describe('a world for one test of a package', () => {
     const read = (path: string) => ask(`${url}/api.todoist.com/api/v1${path}`, 'GET', undefined, bearer(given.access_token))
     expect((await read('/tasks/filter?query=all')).body.results.map((task: any) => task.id)).toEqual(['t-1'])
     await ask(`${url}/_dev/faults`, 'POST', { system: 'todoist', fault: 'error_500', times: 1, method: 'GET', pattern: '/api.todoist.com/api/v1/tasks/{task}' })
-    expect([(await read('/user')).status, (await read('/tasks/filter?query=all')).status, (await read('/tasks/t-1')).status, (await read('/tasks/t-1')).status]).toEqual([200, 500, 200, 200])
+    // "filter" is no task
+    expect([(await read('/user')).status, (await read('/tasks/filter?query=all')).status, (await read('/tasks/t-1')).status, (await read('/tasks/t-1')).status]).toEqual([200, 200, 500, 200])
     expect((await ask(`${url}/_dev/state`)).body.todoist.tasks).toHaveLength(2)
     // not in the first one
     expect(tasksOf().map((task: any) => task.id)).not.toContain('t-1')
