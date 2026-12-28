@@ -270,13 +270,34 @@ const findNationalPhones = (text: string, out: Found): Rest =>
     if (!DATE.test(m[0]) && phoneWordBefore(text, m.index)) add(out, m)
   })
 
+// ── as one pattern each ─────────────────────────────────────────────────────
+
+/** Between two groups of a card, in one pattern. */
+const JOINED = [SAME_LINE, NEXT_LINE, NEXT_CELL].map(({ source }) => source.slice(1, -1)).join('|')
+const NO_GROUP_BEFORE = String.raw`(?<!(?:[\p{LC}\p{N}_+]|\p{N}\.|[\p{LC}\p{N}]-))`
+/** The countries by the length of an account there. */
+const COUNTRIES = new Map<number, string[]>()
+for (const [country, length] of Object.entries(IBAN_LENGTHS)) COUNTRIES.set(length, [...(COUNTRIES.get(length) ?? []), country])
+
+/**
+ * Each kind as patterns that fit at least everywhere where it can be found: whoever reads a text that is still being written looks with them for
+ * what could still become one (`settled.ts`).
+ */
+export const WIDE_SHAPES: Readonly<Record<Exclude<FirstShape, 'secret'>, readonly RegExp[]>> = {
+  card: [String.raw`\d{13,19}`, String.raw`\d(?:(?:${JOINED})\d){12,18}`, ...CARD_LAYOUTS.map((layout) => [...layout].map((size) => String.raw`\d{${size}}`).join(`(?:${JOINED})`))].map((digits) => new RegExp(NO_GROUP_BEFORE + digits, 'u')),
+  iban: [...COUNTRIES].map(([length, countries]) => new RegExp(String.raw`(?<![\p{LC}\p{N}])(?:IBAN)?(?:${countries.join('|')}) ?\d{2}(?:(?:[ -]|${LINE_BREAK.source.slice(1)})?[A-Z0-9]){${length - 4}}`, 'iu')),
+  us_ssn: [SSN],
+  email: [new RegExp(String.raw`${ANY_LOCAL_CHAR.source}{1,64}(?:@[\p{L}\p{N}.-]{0,254})?`, 'u')],
+  phone: [PHONE_WITH_COUNTRY, PHONE_AMERICAN, PHONE_NATIONAL, PHONE_CHINESE],
+}
+
 // ── all kinds ───────────────────────────────────────────────────────────────
 
 const digitsOf = (value: string) => value.replace(/\D/g, '')
 
 /** The surer kind wins where two overlap: a key that holds the digits of a card, a card that also looks like a phone number. */
-const FIRST_SHAPES = ['secret', 'iban', 'card', 'us_ssn', 'email', 'phone'] as const satisfies readonly ContentShape[]
-type FirstShape = (typeof FIRST_SHAPES)[number]
+export const FIRST_SHAPES = ['secret', 'iban', 'card', 'us_ssn', 'email', 'phone'] as const satisfies readonly ContentShape[]
+export type FirstShape = (typeof FIRST_SHAPES)[number]
 const RANK = Object.fromEntries(FIRST_SHAPES.map((kind, i) => [kind, i])) as Readonly<Record<FirstShape, number>>
 /** The same for what is looked for only where an area asks for it. */
 const MORE_RANK: readonly ContentShape[] = ['passport', 'health_id', 'national_id', 'tax_id', 'bank_code', 'driving_licence', 'birth_date', 'ip_address', 'mac_address', 'location', 'number_plate', 'user_name', 'address', 'name']

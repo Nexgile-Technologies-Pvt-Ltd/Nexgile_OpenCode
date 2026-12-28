@@ -3,7 +3,7 @@
  * step as the call, right before it. What is saved is the answer with its cost, so a restart never pays for it again.
  */
 
-import type { DurableContext, Json, ModelAnswer, ModelClient, ModelRequest, RunScope, StopQuestion, Stops } from '../contracts/index.ts'
+import type { DurableContext, Json, ModelAnswer, ModelClient, ModelRequest, ModelWatch, RunScope, StopQuestion, Stops } from '../contracts/index.ts'
 import { LONGEST_TIMER_MS } from '../engine/settings.ts'
 import { untilContinued } from '../stops/index.ts'
 import { type Budgets, type CallUse, type SharedBudget, unweighable } from './budget.ts'
@@ -58,8 +58,17 @@ type SavedCall = {
   | { kind: 'crowded' }
   /** The rules of the area hold the request back. */
   | { kind: 'held'; note: ContentNote }
-  | { kind: 'called'; answer: ModelAnswer; note: ContentNote }
+  | { kind: 'called'; answer: ModelAnswer; note: ContentNote; /** Somebody has read a part of it. */ isShown?: true }
 )
+
+export type Watch = ModelWatch & {
+  /** Somebody has read a part of the answer. */
+  hasShown(): boolean
+  /** Waits until all of it is shown that can be. */
+  ends(answer: ModelAnswer): Promise<void>
+  /** The call was cut off: nothing more is shown. */
+  drop(): void
+}
 
 export interface ModelStepInput {
   ctx: DurableContext
@@ -86,6 +95,8 @@ export interface ModelStepInput {
   waitsForRepair: readonly ToRepair[]
   /** A person waits for the answer at this moment. */
   isWatched: boolean
+  /** Shows them the words while the model writes them. It is asked for each time that a model is about to be called, and the call ends when all of it is shown. */
+  watch?(): Promise<Watch>
   /** Is changed by the call: what it used is added. */
   use: StepUse
   /** The messages whose tokens the provider has counted already. */
@@ -156,6 +167,8 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
       stopped = answer.model ? { model: answer.model.model, connection: answer.model.connection } : {}
       continue
     }
+    // they have read the beginning of an answer that broke off: another one would take it back, so they decide
+    if (saved.isShown) return { kind: 'failed', answer, triedOften: false }
     const what = waitsFor(answer.code)
     if (what === null && !RETRIED.has(answer.code)) return { kind: 'failed', answer, triedOften: false }
     if (what === null) waiting.for = null
@@ -214,13 +227,17 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
         lost.cost += most.cost
         lost.tokens += most.tokens
       }
+      let watch: Watch | undefined
       try {
-        const answer = await models.call({ ...request, ...(awaySince && { awaySince }) }, AbortSignal.any([stepSignal, timer.signal]))
+        watch = await input.watch?.()
+        const answer = await models.call({ ...request, ...(awaySince && { awaySince }) }, AbortSignal.any([stepSignal, timer.signal]), watch)
+        await watch?.ends(answer)
         if (taken.length > 0) Object.assign(taken.at(-1)!, useOf(answer))
         const kept = { answer, note } as unknown as { [key: string]: Json }
-        return { kind: 'called', ...kept, ms: since(started), lost, taken }
+        return { kind: 'called', ...kept, ms: since(started), lost, taken, ...(watch?.hasShown() && { isShown: true }) }
       } catch (error) {
         // The call was cut off, so nobody says what it cost. It counts with the most that it can have cost.
+        watch?.drop()
         countAsLost()
         if (stepSignal.aborted || !timer.signal.aborted) throw error
         return { kind: 'limit', hit: { ...outOfTime(limits) }, ms: since(started), lost, taken }

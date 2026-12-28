@@ -1,0 +1,183 @@
+/** What a person reads while a model still writes (CHT-2): nothing that an area hides shows, not for a moment and not in part, wherever the text is cut. */
+import { describe, expect, test } from 'bun:test'
+import { CONTENT_MEANINGS, CONTENT_SHAPES, type ContentShape, type ModelAnswer } from '../../contracts/index.ts'
+import { type ContentPolicy, createContentChecks, MemoryHiddenValues, parseContentPolicy, topicCheck } from '../index.ts'
+import { numberSamples } from './number-samples.ts'
+import { Maker, randomFrom, testSet } from './test-set.ts'
+import { openAt, unfinished } from '../unfinished.ts'
+
+/** `STREAMS=5000 bun test …/settled.test.ts` is the measure of CHT-2 and takes some minutes. */
+const STREAMS = Number(process.env.STREAMS ?? 160)
+const CARD = '4006 7346 9252 3202'
+const IBAN = 'DE59 6474 3673 4820 9907 88'
+
+const BY_SHAPE = CONTENT_SHAPES.filter((kind) => !(CONTENT_MEANINGS as readonly ContentShape[]).includes(kind))
+const OWN = [
+  { name: 'Code names', words: ['Project Falcon', 'Falkenhorst', 'Café Noir', '北京 项目', '秘密'] },
+  { name: 'Customer number', pattern: 'K-[0-9]{6}' },
+  { name: 'Order', pattern: 'Order [0-9]{4}( [A-Z]{2})?' },
+  { name: 'Last word', pattern: 'thanks$' },
+]
+const HIDES_ALL = { own: OWN, shownToPeople: [], places: { to_system: Object.fromEntries(BY_SHAPE.map((kind) => [kind, 'hide'])) } }
+const POLICIES = [{}, { own: OWN }, HIDES_ALL, { shownToPeople: [], places: { to_system: { email: 'hide', phone: 'hide', birth_date: 'hide', card: 'let_through' } } }].map(parseContentPolicy)
+
+function reader(policy: ContentPolicy) {
+  const checks = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => policy })
+  const read = async (value: string, isBeginning: boolean) => (await checks.check({ areaId: 'finance', caseId: 'chat-1', place: 'to_system', value, forPerson: true, isBeginning })).value
+  return { whole: (text: string) => read(text, false), async shown(text: string) {
+    const to = (await checks.settledTo!('finance', text))!
+    return read(text.slice(0, to), true)
+  } }
+}
+
+/** Every beginning of a text: what is shown of it is the beginning of what the whole one shows. */
+async function everyCut(text: string, policy: ContentPolicy): Promise<void> {
+  const { whole, shown } = reader(policy)
+  const end = await whole(text)
+  let last = ''
+  for (let cut = 1; cut <= text.length; cut++) {
+    const now = await shown(text.slice(0, cut))
+    if (now === last) continue
+    if (!end.startsWith(now)) throw new Error(`Behind ${JSON.stringify(text.slice(0, cut))} it shows ${JSON.stringify(now)}, and in the end there is ${JSON.stringify(end)}`)
+    last = now
+  }
+}
+
+describe('the end is held back while a value could begin in it', () => {
+  test.each<[string, string, string]>([
+    ['the last word', 'Hello wor', 'Hello '],
+    ['nothing behind a space', 'Hello world ', 'Hello world '],
+    ['the first part of an account', 'Pay to DE59 64', 'Pay to '],
+    ['an account whose last word is not over', `Pay to ${IBAN}`, 'Pay to '],
+    ['a whole account', `Pay to ${IBAN} today `, 'Pay to [iban 1 kfzqt] today '],
+    ['the first groups of a card', 'Card 4006 7346 ', 'Card '],
+    ['a card digit by digit', 'Card 4 0 0 6 7 ', 'Card '],
+    ['a card that goes on in the next line', 'Card 4006 7346\n', 'Card '],
+    ['numbers that are no card any more', 'In 2024 we sold 40 cars for 1,204.50 EUR ', 'In 2024 we sold 40 cars for 1,204.50 EUR '],
+    ['a key', 'Use sk-ant-', 'Use '],
+    ['what comes behind the word Bearer', 'Send Bearer ', 'Send '],
+    ['a private key until its last line', '-----BEGIN PRIVATE KEY-----\nMIIEvQ\nand so on ', ''],
+    ['half of a character', 'Hello \uD83D', 'Hello '],
+    ['a space of a page that is half written', 'Card 4006&nb', 'Card '],
+    ['a Chinese character that an accent may follow', '例子是中国', '例子是中'],
+    ['a number in a Chinese text', '卡号是4006 7346', '卡号是'],
+  ])('%s', async (_, text, wanted) => {
+    expect(await reader(POLICIES[0]!).shown(text)).toBe(wanted)
+  })
+
+  test.each<[string, string, string]>([
+    ['a word of the area that has only begun', 'About Project ', 'About '],
+    ['another word behind it', 'About Project Eagle ', 'About Project Eagle '],
+    ['the word itself', 'About Project Falcon now ', 'About [own 1 kfzqt] now '],
+    ['a pattern that can become longer', 'See Order 1234 ', 'See '],
+    ['a pattern that is over', 'See Order 1234 A of ', 'See [own 1 kfzqt] A of '],
+    ['a word that has the letters of another script', 'About Prоject ', 'About '],
+  ])('%s', async (_, text, wanted) => {
+    expect(await reader(POLICIES[1]!).shown(text)).toBe(wanted)
+  })
+
+  test.each<[string, string, string]>([
+    ['a birthday whose year is missing', 'She was born on 12 March ', 'She was '],
+    ['a date with the word behind it', '他1990年5月1日 ', '他'],
+    ['a phone number', 'Call +49 30 12', 'Call '],
+    ['a line of a table until it is whole', 'Name;Passport\nReed;C01X00T47 ', 'Name;Passport\n'],
+    ['a line of a table that is whole', 'Name;Passport\nReed;C01X00T47\nand ', 'Name;Passport\nReed;[passport 1 kfzqt]\n'],
+    ['a line behind the table', 'Name;Passport\nReed;C01X00T47\n\nand ', 'Name;Passport\nReed;[passport 1 kfzqt]\n\nand '],
+    ['an address of a computer', 'Host 192.168.', 'Host '],
+  ])('%s, where the area asks for it', async (_, text, wanted) => {
+    expect(await reader(POLICIES[2]!).shown(text)).toBe(wanted)
+  })
+})
+
+describe('cut at every place', () => {
+  test('a card in three pieces never shows, not even in part', async () => {
+    const { shown } = reader(POLICIES[0]!)
+    const text = `Your card ${CARD} was charged.`
+    for (let one = 1; one < text.length; one++) {
+      for (let two = one + 1; two < text.length; two += 3) {
+        for (const cut of [one, two, text.length]) expect(await shown(text.slice(0, cut))).not.toMatch(/\d{2}/)
+      }
+    }
+  })
+
+  test('one value of every kind and country', async () => {
+    for (const { text } of numberSamples(new Maker(randomFrom(1984)), 1)) await everyCut(`${text} Thank you, and goodbye.`, POLICIES[2]!)
+  }, 60_000)
+
+  test(`${STREAMS} made-up answers, with values beside each other and in each other`, async () => {
+    const make = new Maker(randomFrom(Number(process.env.SEED ?? 1984)))
+    const texts = testSet().map(({ text }) => text)
+    const between = ['Pay to', 'and', 'the', '\n', ' ', ' ', ', ', '. ', '|', ';', '\t', '\r\n> ', 'in 2024', 'is 20', '4 1 1 1', '12', '3.5', '-', '/', '+49', '(', ')', 'born', 'geboren am', 'May', '出生', '1990年5月1日', '在北京', '😀', '\u200b', '\u00a0', '&nbsp;', '&#160;', '\\n', '\\u00a0', 'Project', 'Falcon', 'Falkenhorst', 'Cafe\u0301', 'Noir', 'K-1234', '56', 'Order 1234', 'AB', '北京 项目', '秘密', '项', 'thanks', '[source 1]', '[', ']', 'Bearer', 'sk-ant-', '-----BEGIN PRIVATE KEY-----', '-----END PRIVATE KEY-----', 'Passport;Name', 'IP', '192.168.', '10.0.0.1', 'IBAN', 'DE', 'tel', '手机']
+    const value = () => make.pick([
+      () => make.cardWritten(), () => make.card().replace(/(.)/g, '$1 ').trim(), () => make.iban(), () => make.iban().replace(/(.{4})/g, '$1 ').trim(), () => `K-${make.digits(6)}`,
+      () => `${make.int(100, 899)}-${make.int(10, 99)}-${make.int(1000, 9999)}`, () => `+49 30 ${make.digits(7)}`, () => `0${make.digits(3)} ${make.digits(6)}`, () => `ana.${make.digits(2)}@example.org`,
+      () => `12 March 19${make.digits(2)}`, () => `sk-ant-${make.chars(40)}`, () => `eyJ${make.chars(12)}.eyJ${make.chars(20)}.${make.chars(24)}`, () => make.digits(make.int(1, 9)),
+    ])()
+    const mixed = () => Array.from({ length: make.int(2, 8) }, () => (make.random() < 0.5 ? value() : make.pick(between)) + (make.random() < 0.6 ? ' ' : '')).join('')
+    for (let n = 0; n < STREAMS; n++) await everyCut(make.random() < 0.3 ? make.pick(texts).slice(0, 400) : mixed(), POLICIES[n % POLICIES.length]!)
+  }, 20_000 + STREAMS * 200)
+})
+
+describe('what a person may read', () => {
+  const answered = { kind: 'answer', ended: 'finished', message: { role: 'assistant', text: '{"subjects": []}', toolCalls: [] }, usage: null, costUsd: '0', model: null, tries: [] } as unknown as ModelAnswer
+  function withTopic(stored: object) {
+    const policy = parseContentPolicy(stored)
+    let asked = 0
+    const checks = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => policy, outside: [topicCheck({ models: { call: async () => (asked++, answered) }, policyOf: () => policy })] })
+    return { checks, asked: () => asked }
+  }
+  const LAW = { name: 'Law', about: 'Advice about a lawsuit.' }
+
+  test('kinds that the area shows to people stay in an answer, and go to no system', async () => {
+    const { checks } = withTopic({ shownToPeople: ['email'], places: { to_system: { email: 'hide', phone: 'refuse' } } })
+    const at = { areaId: 'finance', caseId: 'chat-1', place: 'to_system', value: `ada@example.org, ${CARD}` } as const
+    expect((await checks.check({ ...at, forPerson: true })).value).toBe('ada@example.org, [card 1 kfzqt]')
+    expect((await checks.check(at)).value).toBe('[email 1 kfzqt], [card 1 kfzqt]')
+    expect(await checks.settledTo!('finance', 'ada@example.org ')).toBe(16)
+    // what is refused is refused also in an answer
+    expect(await checks.check({ ...at, value: 'Call +49 30 1234567', forPerson: true })).toMatchObject({ verdict: 'refuse', value: 'Call [phone 1 kfzqt]' })
+  })
+
+  test('nothing before the end, where the area hides names from people too', async () => {
+    const names = { places: { to_system: { name: 'hide' } } }
+    expect(await withTopic({ ...names, shownToPeople: [] }).checks.settledTo!('finance', 'Hello all ')).toBeNull()
+    expect(await withTopic({ ...names, shownToPeople: ['name'] }).checks.settledTo!('finance', 'Hello all ')).toBe(10)
+  })
+
+  test('nothing before the end, where a topic can take all of it back', async () => {
+    const refuses = { topics: [{ ...LAW, then: 'refuse' }] }
+    expect(await withTopic(refuses).checks.settledTo!('finance', 'Hello all ')).toBeNull()
+    expect(await withTopic({ topics: [{ ...LAW, then: 'refuse', places: ['input'] }] }).checks.settledTo!('finance', 'Hello all ')).toBe(10)
+    expect(await withTopic({ topics: [{ ...LAW, then: 'note' }], outsideCheckFails: 'refuse' }).checks.settledTo!('finance', 'Hello all ')).toBeNull()
+    expect(await withTopic({ topics: [{ ...LAW, then: 'approval' }] }).checks.settledTo!('finance', 'Hello all ')).toBe(10)
+  })
+
+  test('no model is asked about a beginning, and once about the whole answer', async () => {
+    const { checks, asked } = withTopic({ topics: [{ ...LAW, then: 'note' }] })
+    const at = { areaId: 'finance', caseId: 'chat-1', place: 'to_system', value: 'Hello all', forPerson: true } as const
+    await checks.check({ ...at, isBeginning: true })
+    expect(asked()).toBe(0)
+    await checks.check(at)
+    expect(asked()).toBe(1)
+  })
+})
+
+describe('a pattern whose text goes on', () => {
+  test.each<[RegExp, string, number]>([
+    [/abc/, 'xa', 1], [/abc/, 'xab', 1], [/abc/, 'xabd ', 5], [/abc/, 'xabc', 1], [/abc/, 'xabc ', 5],
+    [/a{3}b/, 'aa', 0], [/a{3}b/, 'aac ', 4], [/(?:ab|cd)+e/, 'zabc', 1], [/a(?=b{2})b+c/, 'ab', 0], [/a(?!b)./, 'ab', 0], [/(?<=x)yz/, 'xy', 1], [/(?<=x)yz/, 'ay ', 3],
+    [/(?<first>a)-\k<first>b/, 'a-', 0], [/( ?)1\1 2/, ' 1', 0], [/[\]a]b/u, ']', 0], [/\p{Lu}\d/u, 'É', 0], [/\u{1F600}!/u, '😀', 0], [/x$/, 'x', 0], [/\bcat\b/i, 'the CA', 4],
+  ])('%s in "%s"', (pattern, text, wanted) => {
+    expect(openAt(unfinished(pattern), text, 0)).toBe(wanted)
+  })
+})
+
+test('a long answer is looked at in some milliseconds, whatever stands in it', async () => {
+  const checks = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => POLICIES[2]! })
+  for (const part of ['The invoice 2024-118 from 12 March has 14 lines. ', '-eyJ1', '\\', '4 ', '4111 ', 'Bearer a', 'a@', 'born in a ', 'a|b;', '1,2\n', '-----BEGIN PRIVATE KEY-----\n', '生日1990年', '\u0301', '+49 ', 'aa://a:', '1:2:', '😀', '[source 1']) {
+    const text = part.repeat(Math.ceil(20_000 / part.length))
+    const began = performance.now()
+    for (let less = 0; less < 5; less++) await checks.settledTo!('finance', text.slice(0, text.length - less))
+    expect((performance.now() - began) / 5, part).toBeLessThan(150)
+  }
+}, 60_000)

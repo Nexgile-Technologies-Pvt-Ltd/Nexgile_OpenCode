@@ -100,8 +100,11 @@ export type ModelAnswer =
   | {
       kind: 'answer'
       message: Extract<ModelMessage, { role: 'assistant' }>
-      /** `length`: the answer is cut at `maxOutputTokens`. It must not be used as a whole one. */
-      ended: 'finished' | 'tool_calls' | 'length'
+      /**
+       * `length`: the answer is cut at `maxOutputTokens`. `enough`: whoever reads it while it comes wanted no more of it, and the message holds what
+       * had come. Neither may be used as a whole one.
+       */
+      ended: 'finished' | 'tool_calls' | 'length' | 'enough'
       model: ModelName
       usage: ModelUsage
       /** In US dollars, or null when nobody set a price for the model. */
@@ -123,6 +126,17 @@ export type ModelAnswer =
       tries: ModelTry[]
     }
 
+/**
+ * Somebody reads the words of an answer while the model writes them (CHT-2). An answer that breaks off behind its first words is a failure and is
+ * not begun anew by the client: whoever calls knows what of it was shown.
+ */
+export interface ModelWatch {
+  /** The next piece of the words, as the vendor sent it. A vendor that sends no pieces gives all of them at once. It must not throw. */
+  text(piece: string): void
+  /** Fires when the reader wants no more. The call ends at once, with what came until then and what was used for it. */
+  enough: AbortSignal
+}
+
 /** Calls a model (RTM-5). Which one, with which key and at which price, stands in the settings of the area, not in a package. */
 export interface ModelClient {
   /**
@@ -143,5 +157,5 @@ export interface ModelClient {
    * - Restart: an answer that was not kept is lost and paid.
    * - Cancel: ends the call at the vendor and rejects with the reason of `signal`.
    */
-  call(request: ModelRequest, signal?: AbortSignal): Promise<ModelAnswer>
+  call(request: ModelRequest, signal?: AbortSignal, watch?: ModelWatch): Promise<ModelAnswer>
 }
