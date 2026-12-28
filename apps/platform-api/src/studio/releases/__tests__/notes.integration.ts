@@ -39,7 +39,7 @@ test('a note makes no report old, and who only wrote notes may approve; no byte 
   expect(await r.page(id)).toMatchObject({ digest, editors: { people: [{ person: { id: A.editor.userId } }] } })
   expect(await r.missing(id)).toEqual([])
   const release = await r.ask(id)
-  expect(release.digest).toBe(digest)
+  expect(release.digest).toBe(digest!)
   await r.m.save(id, [note('who-pays', 'answers: [{ text: We do., by: Adam Admin, on: 2026-12-29 }]\n'), note('second')], [], A.admin)
   await r.m.save(id, [], ['notes/second.yaml'], A.admin)
   await r.approve(id, release.id)

@@ -17,6 +17,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { STUDIO_LOCK_LIMITS as L, STUDIO_PROJECT_LIMITS, StudioLock, StudioPerson } from './studio-projects.ts'
+import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
 
 const line = (max: number) =>
   z
@@ -63,11 +64,10 @@ const LOCKS = '/api/v1/orgs/:orgId/studio/projects/:projectId/locks'
 const LOCK = `${LOCKS}/:lockId` as const
 const ofProject = z.strictObject({ orgId: Id, projectId: Id })
 const ofLock = z.strictObject({ orgId: Id, projectId: Id, lockId: Id })
-const own = { auth: 'session', scope: 'org' } as const
 
 export const STUDIO_LOCK_ROUTES = {
-  'studio.locks.list': defineRoute({ ...own, id: 'studio.locks.list', method: 'GET', path: LOCKS, params: ofProject, response: StudioLocks }),
-  'studio.locks.lock': defineRoute({ ...own, id: 'studio.locks.lock', method: 'POST', path: LOCKS, params: ofProject, body: StudioLockNew, response: StudioLocks, status: 201, idempotency: 'supported' }),
-  'studio.locks.unlock': defineRoute({ ...own, id: 'studio.locks.unlock', method: 'POST', path: `${LOCK}/unlock`, params: ofLock, response: StudioLocks, idempotency: 'supported' }),
-  'studio.locks.ask': defineRoute({ ...own, id: 'studio.locks.ask', method: 'POST', path: `${LOCK}/asks`, params: ofLock, body: StudioUnlockAskNew, response: StudioLocks, idempotency: 'supported' }),
+  'studio.locks.list': defineRoute({ ...studioRead, id: 'studio.locks.list', method: 'GET', path: LOCKS, params: ofProject, response: StudioLocks }),
+  'studio.locks.lock': defineRoute({ ...studioPeople('unlock'), id: 'studio.locks.lock', method: 'POST', path: LOCKS, params: ofProject, body: StudioLockNew, response: StudioLocks, status: 201, idempotency: 'supported' }),
+  'studio.locks.unlock': defineRoute({ ...studioPeople('unlock'), id: 'studio.locks.unlock', method: 'POST', path: `${LOCK}/unlock`, params: ofLock, response: StudioLocks, idempotency: 'supported' }),
+  'studio.locks.ask': defineRoute({ ...studioWrite, id: 'studio.locks.ask', method: 'POST', path: `${LOCK}/asks`, params: ofLock, body: StudioUnlockAskNew, response: StudioLocks, idempotency: 'supported' }),
 } as const

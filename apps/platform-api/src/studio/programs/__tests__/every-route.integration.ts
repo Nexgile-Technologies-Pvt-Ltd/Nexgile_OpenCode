@@ -27,7 +27,7 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
   members: `
     access.get access.open access.find access.add access.change access.remove access.settings access.updateSettings access.shut access.letIn
     groups.list groups.create groups.get groups.find groups.update groups.delete groups.add groups.remove`,
-  unlock: 'tests.updateSet tests.deleteSet tests.decide tests.lock',
+  unlock: 'locks.lock locks.unlock tests.updateSet tests.deleteSet tests.decide tests.lock',
   marks: 'judges.mark',
   store: 'store.delete store.withdraw store.bringBack store.decide',
   runtimes: 'runtimes.create runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack',

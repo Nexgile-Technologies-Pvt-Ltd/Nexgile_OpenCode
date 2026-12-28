@@ -36,6 +36,7 @@ No right opens these routes, not even for the token of an Owner. They answer 401
 | Set the key that signs releases, and say how long a test report counts | Whoever has the key can sign anything |
 | Say who sees a project and who may do what in it, and change groups | A program could give itself more |
 | Lock and unlock tests, and say that a case is right | A program could take away the test that it fails |
+| [Lock and unlock a project](project-locks.md) or a part of it. A program can ask for it | Whoever locked it has a reason, such as an audit |
 | Mark an answer, to see whether a [judge](judges.md) says the same as people do | A judge is measured against people, not against a program |
 | Accept, withdraw or delete something in the app store | Everybody builds on it |
 | Connect a Runtime or a repository, and choose a side when both were changed | It opens a way to another system |

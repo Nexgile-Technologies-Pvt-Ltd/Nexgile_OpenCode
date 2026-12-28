@@ -17,7 +17,7 @@ export type StudioScope = (typeof STUDIO_SCOPES)[number]
  * - `approve_rule`: approve or refuse an entry of the business map, and say how the map is reviewed;
  * - `signing_key`: the key that signs releases, and how long a test report counts;
  * - `members`: who sees a project, who may do what in it, and the groups;
- * - `unlock`: lock and unlock the cases of the tests, and take one as right or wrong;
+ * - `unlock`: lock and unlock a project, a part of it or the cases of its tests, and take a case as right or wrong;
  * - `marks`: say how good an answer is, to see whether a judge says the same as people do;
  * - `store`: what everybody may take from the app store;
  * - `runtimes`: connect a Runtime, give it a new code, disconnect it;
