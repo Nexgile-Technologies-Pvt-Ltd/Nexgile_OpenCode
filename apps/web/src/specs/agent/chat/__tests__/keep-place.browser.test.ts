@@ -272,6 +272,39 @@ describe.skipIf(fixture.isMissing)('a chat that changes while somebody reads it'
       })
     }, 60_000)
 
+    test('a question sent there is followed: the first one, however much a new chat offers above it, and a later one while the person looks at the start', async () => {
+      await fixture.open(async (page) => {
+        await inDrawer(page)
+        await page.evaluate(() => {
+          const offers = document.createElement('div')
+          offers.style.height = '900px'
+          document.querySelector('[data-chat-messages]')!.before(offers)
+        })
+        await drawn(page)
+        const show = (...messages: AgentChatMessage[]) => page.evaluate((all) => (window as unknown as { show(m: unknown, s: unknown): void }).show(all, {}), messages)
+        const [first, second] = [asked('01a2273d-97a2-7000-9e62-0000000000e1', 'What is the basket?'), asked('01a2273d-97a2-7000-9e62-0000000000e2', 'And on the phone?')]
+        await show(first, answer())
+        await drawn(page)
+        expect((await placeOf(page)).last).toBeLessThanOrEqual(0)
+        const done = answer({ id: OLD, status: 'done', finishedAt: at(9), text: paragraphs('Old', 12) })
+        await show(first, done)
+        // back at the start of the chat, and the next question from there; one that comes from elsewhere moves nothing
+        await page.locator('textarea').blur()
+        await scroll(page, 0)
+        await drawn(page)
+        await show(first, done, second)
+        await drawn(page)
+        expect((await placeOf(page)).last).toBeGreaterThan(0)
+        await show(first, done)
+        await page.locator('textarea').focus()
+        await scroll(page, 0)
+        await drawn(page)
+        await show(first, done, second, answer({ text: 'I look at it' }))
+        await drawn(page)
+        expect((await placeOf(page)).last).toBeLessThanOrEqual(0)
+      })
+    }, 60_000)
+
     test('while the person writes there, the text above is what is kept, and the box does not move either', async () => {
       await fixture.open(async (page) => {
         await inDrawer(page)
