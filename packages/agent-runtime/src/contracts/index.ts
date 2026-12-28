@@ -8,6 +8,7 @@
 export { isNoDeeperThan, notJson, type Decimal, type Json, type JsonObject, type Time } from './json.ts'
 export type { Actor, Problem, RunScope, ToolRef } from './scope.ts'
 export type { Clock } from './clock.ts'
+export type { AppEntry, AppStartWanted, AskedForStart, AskForStart, EventFound, NotProvenEvent, SentEvent, WaitingStart } from './app-starts.ts'
 export type { AccountNeed } from './accounts.ts'
 export { BOX_LANGUAGES, BOX_LIMITS, BOX_REFUSALS, BOX_TRIAL_KINDS, BOX_WAYS, CODE_REFUSALS, type BoxCall, type Boxes, type BoxEnd, type BoxFile, type BoxLanguage, type BoxLimit, type BoxLimits, type BoxRefusal, type BoxState, type BoxTimes, type BoxTrial, type BoxTrialKind, type BoxWay, type CodeRefusal } from './boxes.ts'
 export { NothingHappened, NotNow, notNowPauseMs, RUN_STATES, RunCanceled, StepFailed, UnknownProgram, UnknownRun, type DurableContext, type DurableEngine, type RunState, type StepFailure, type StepOptions, type StepWork } from './engine.ts'

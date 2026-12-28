@@ -38,7 +38,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // names, titles, versions and references by their id
   ...all('action.connection action.object action.depends_on.value agent.model agent.skills agent.title branch.title', PLAIN),
   ...all('fact.from fact.link fact.to thing.about thing.also thing.kind thing.name', PLAIN),
-  ...all('call.action call.columns call.digest call.function call.method call.path call.resource call.table call.tool call.version check.read connection.app connection.title document.source document.title', PLAIN),
+  ...all('call.action call.columns call.digest call.function call.method call.path call.resource call.table call.tool call.version check.read connection.app connection.title document.source document.title trigger.connection trigger.start trigger.version', PLAIN),
   ...all('data.currency data.currency_field data.title data.types.value entry.title form_field.label form_field.types.value', PLAIN),
   ...all('prompt.prompt prompt.digest', PLAIN),
   ...all('link.from.object link.to.object manifest.name manifest.title manifest.version model.reserve model.tested_with object.table object_field.column', PLAIN),
@@ -76,7 +76,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // conditions, and values with references in them
   ...all('branch.when call.is_error check.expect rule.expressions step.items step.until step.when test.expect.output', { as: v.condition }),
   ...all('call.headers call.query call.record call.search call.facts call.to call.values check.times check.with prompt.values row.then step.key step.output step.with table.otherwise test.input', { as: v.any }),
-  ...all('trigger.case_key trigger.input workflow.case.key workflow.output', { as: v.any }),
+  ...all('trigger.case_key trigger.input trigger.with workflow.case.key workflow.output', { as: v.any }),
   ...all('row.when', { as: v.cell }),
   ...all('call.where', { as: v.where }),
   ...all('link.when', { as: v.linkWhen }),

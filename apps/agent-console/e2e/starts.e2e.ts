@@ -94,3 +94,31 @@ test('an area without a release says so', async ({ context, bench }) => {
   await expect(page.getByText('No active release has a workflow that something starts.')).toBeVisible()
   await expectAccessible(page)
 })
+
+test('a start that waits for a ready connection says what for, how the Runtime hears of it, and what holds it up, in both languages', async ({ context, bench }) => {
+  await bench.tell('appStarts', { area: 'bakery' })
+  await bench.signInAs(context, 'Olga', { bakery: ['operator'] })
+  // the Runtime has asked for both once: the page itself asks again only after half a minute
+  const asked = async () => (await (await context.request.get(`${bench.address}/api/v1/areas/bakery/starts`)).json()).starts.map(({ app }: { app: { askedAt: string | null; problem: { code: string } | null } }) => (app.askedAt ? 'yes' : app.problem?.code))
+  await expect.poll(asked, { timeout: 20_000 }).toEqual(['no_secret', 'yes'])
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/bakery/starts`)
+  const starts = page.getByRole('region', { name: 'Take back an order · orders' }).getByRole('listitem')
+  await expect(starts).toHaveCount(2)
+  const [works, waits] = [starts.filter({ hasText: 'with-key' }), starts.filter({ hasText: 'to-dos' })]
+  await expect(works).toContainText('Something that happens in another system starts it.')
+  await expect(works).toContainText('Todoist: A task was finished. The connection is “with-key”.')
+  await expect(works).toContainText(/The Runtime asks Todoist every 5 minutes what is new\. Last answer on \d+ \w+ \d{4} at \d+:\d+\./)
+  await expect(works.getByRole('code')).toHaveText(`${bench.address}/api/v1/connection-events/bakery.with-key`)
+  // the key of a person proves no event, and that is no fault: the Runtime asks
+  await expect(works).toContainText('The settings of the Runtime name no secret for the events of this connection')
+  await expect(waits).toContainText('No answer came yet.Nobody can ask Todoist now, because the connection has no account and no key yet. What happens until then is not lost.')
+  await expect(waits).not.toContainText('name no secret')
+  await expect(waits.getByRole('link', { name: 'Write the address down in Todoist' })).toHaveAttribute('href', 'https://app.todoist.com/app/settings/integrations/app-management')
+  await expect(starts.getByRole('button')).toHaveCount(0)
+  await expectAccessible(page)
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+  await expect(works).toContainText('Todoist: Eine Aufgabe wurde erledigt. Die Verbindung ist „with-key“.')
+  await expect(works).toContainText('Die Runtime fragt Todoist alle 5 Minuten, was es Neues gibt.')
+  await expect(waits).toContainText('Niemand kann Todoist jetzt fragen')
+})

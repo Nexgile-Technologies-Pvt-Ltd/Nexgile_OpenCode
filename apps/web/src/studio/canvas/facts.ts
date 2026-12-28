@@ -147,6 +147,7 @@ export function startWords(t: TFunction, workflow: Fields): string[] {
       trigger.kind === 'manual' ? t('studio.canvas.start.manual')
       : trigger.kind === 'api' ? t('studio.canvas.start.api')
       : trigger.kind === 'event' ? t('studio.canvas.start.event')
+      : trigger.kind === 'app' ? t('studio.canvas.start.app', { connection: textOf(trigger.connection) })
       : trigger.kind === 'schedule' ? scheduleWords(t, textOf(trigger.cron), zone)
       : textOf(trigger.kind)
     return title && title !== how ? t('studio.canvas.start.titled', { title, how }) : how

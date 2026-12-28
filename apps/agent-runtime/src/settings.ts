@@ -646,7 +646,9 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
     const places = [
       ...Object.entries(isGroup(area.connections) ? area.connections : {}).flatMap(([name, connection]) => {
         const ownSecrets = isGroup(connection) && isGroup(connection.secrets) ? Object.entries(connection.secrets) : []
-        return [{ path: ['connections', name, 'secret'], place: isGroup(connection) ? connection.secret : null }, ...ownSecrets.map(([secret, place]) => ({ path: ['connections', name, 'secrets', secret], place }))]
+        const events = isGroup(connection) && isGroup(connection.events) ? connection.events : {}
+        const ofEvents = ['secret', 'oldSecret'].map((field) => ({ path: ['connections', name, 'events', field], place: events[field] ?? null }))
+        return [{ path: ['connections', name, 'secret'], place: isGroup(connection) ? connection.secret : null }, ...ofEvents, ...ownSecrets.map(([secret, place]) => ({ path: ['connections', name, 'secrets', secret], place }))]
       }),
       ...Object.entries(isGroup(area.events) ? area.events : {}).flatMap(([trigger, event]) => ['secret', 'oldSecret'].map((field) => ({ path: ['events', trigger, field], place: isGroup(event) ? event[field] : null }))),
     ]

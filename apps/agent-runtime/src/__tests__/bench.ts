@@ -17,6 +17,7 @@ import { readPublicKey } from '@nexgile/agent-spec/release'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
 import { activateRelease, addApproval, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdSettings, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
+import { DEV_TODOIST, startFakeApps } from '../../../../infra/dev/fake-apps.ts'
 import { startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
@@ -112,14 +113,24 @@ const SETTING_AREAS: Record<string, string> = {
   salon: '',
 }
 BOOKING_AREAS.push(...Object.keys(SETTING_AREAS))
+// and those of the ready connections (#2011), with the made-up Todoist
+const APP_AREAS = ['bakery', 'brewery', 'cannery', 'dyery', 'foundry', 'glassworks', 'hatchery']
+BOOKING_AREAS.push(...APP_AREAS)
+const apps = await startFakeApps({ port: 0 })
+const APPS_ENV = { TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie') }
+const appsIn = (area: string): string => {
+  if (!APP_AREAS.includes(area)) return ''
+  const todoist = (name: string, signIn: string, secret: string) => `      ${name}: { kind: app, settings: { app: todoist, sign_in: ${signIn}, made_up: '${apps.url}' }, secret: { env: ${secret} }, test: true }\n`
+  return todoist('to-dos', `{ area: { client_id: ${DEV_TODOIST.clientId} } }`, 'TODOIST_CLIENT') + todoist('with-key', 'key', 'TODOIST_KEY')
+}
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) ? ['settings'] : [])]
+const partsIn = (area: string): string[] => [...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) ? ['settings'] : []), ...(APP_AREAS.includes(area) ? ['connections'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${SETTING_AREAS[id] ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${SETTING_AREAS[id] ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
@@ -207,7 +218,7 @@ Object.assign(installation.env, boxes.env)
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
-  program = await installation.start({ env: LEDGERLY_ENV, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), channels, consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
+  program = await installation.start({ env: { ...LEDGERLY_ENV, ...APPS_ENV }, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), channels, consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
 }
 await start()
 
@@ -461,6 +472,16 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     if (!heldSince) return
     await program!.runtime.switches.set(area, { covers: 'area', id: null, form: 'pause', reason: 'For a test' }, { kind: 'person', id: 'person-1' })
     await installation.owner`update triggers set next_at = ${new Date(heldSince)} where area_id = ${area} and kind = 'schedule'`
+  },
+  /** A release whose workflow begins with each task that is finished in the made-up Todoist, over the connection `with-key` (it works) or `to-dos` (an administrator has to connect it). */
+  async appStarts({ area, connections = ['with-key', 'to-dos'] }: { area: string; connections?: string[] }) {
+    const triggers = connections.map((name) => `- { id: ${name}-done, kind: app, connection: ${name}, start: task-finished, version: "1", input: { order: "\${output.title}" } }`).join('\n  ')
+    const files = { ...workflow({ triggers, key: '${input.order}' }), 'connections.yaml': `connections:\n${connections.map((name) => `  ${name}: { kind: app, app: todoist, title: Tasks of the team, access: itself }\n`).join('')}` }
+    await activate(program!, files, area)
+  },
+  /** A command of the made-up Todoist, such as `finish_task`. */
+  async todoist({ command, ...input }: { command: string }) {
+    return apps.do('todoist', command, input)
   },
   /** `document` and `approvedPage` of approved-page.ts: a document that nobody has approved, and one that somebody has. */
   /** What an agent has kept in runs before: `{ value, texts, field, agent }`. Gives the id of the memory. */
@@ -819,6 +840,7 @@ await installation.drop()
 await service.close()
 await collector.stop(true)
 await bookings.stop()
+await apps.stop()
 await business.stop()
 await boxes.stop()
 await scanner.close()

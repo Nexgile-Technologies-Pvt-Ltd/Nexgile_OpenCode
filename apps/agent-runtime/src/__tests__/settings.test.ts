@@ -561,12 +561,21 @@ describe('a ready connection of an area', () => {
     ['a sign-in that the system does not have', 'sign_in: key', 'sign_in: { program: { client_id: x } }', `${field}.settings.sign_in`, 'does not sign in like this'],
     ['an address that somebody writes down', 'app: todoist,', 'app: todoist, url: https://example.com,', `${field}.settings.url`, 'is not a setting'],
     ['no secret', '        secret: { env: TASKS_KEY }\n', '', `${field}.secret`, 'is missing'],
+    ['a start that the system does not have', 'sign_in: key,', 'sign_in: key, starts: [task-lost],', `${field}.settings.starts.0`, 'Todoist has no start "task-lost"'],
+    ['a bound of a start that nobody can hold', 'make-task: { project: [p-1] }', 'task-finished: { title: [x] }', `${field}.settings.only.task-finished.title`, 'Nobody can hold "title"'],
+    ['the secret of the events itself', '{ env: TASKS_KEY }\n', '{ env: TASKS_KEY }\n        events: { secret: hidden-word }\n', `${field}.events.secret`, 'is a secret'],
+    ['events without their secret', '{ env: TASKS_KEY }\n', '{ env: TASKS_KEY }\n        events: { oldSecret: { env: X } }\n', `${field}.events.secret`, 'write { env: NAME }'],
     ['the secret itself', '{ env: TASKS_KEY }', 'hidden-word', `${field}.secret`, 'is a secret'],
     ['a made-up copy that is not marked as one', 'app: todoist,', 'app: todoist, made_up: "http://127.0.0.1:4154",', `${field}.settings.made_up`, 'Write "test: true" beside "settings"'],
     ['a made-up copy without encryption on another machine', own, `{ app: todoist, sign_in: key, made_up: "http://copy.example.com" }\n        test: true`, `${field}.settings.made_up`, 'is not encrypted'],
   ])('%s', (_, from, to, at, says) => {
     expect(TASKS).toContain(from)
     expect(problems(withThem((text) => text.replace(from, to)))).toMatchObject([{ field: at, line: expect.any(Number), message: expect.stringContaining(says) }])
+  })
+
+  test('says where the secrets of its events lie, and what may start a run', () => {
+    const [found] = read(withThem((text) => text.replace('sign_in: key,', 'sign_in: key, starts: [task-finished],').replace('{ env: TASKS_KEY }\n', '{ env: TASKS_KEY }\n        events: { secret: { env: NEW }, oldSecret: { file: ./old } }\n'))).areas[0]!.connections
+    expect(found).toMatchObject({ settings: { starts: ['task-finished'] }, secret: { env: 'TASKS_KEY' }, events: { places: [{ env: 'NEW' }, { file: './old' }] } })
   })
 
   test('may lead to a made-up copy for tests, and to one that is made for each test', () => {

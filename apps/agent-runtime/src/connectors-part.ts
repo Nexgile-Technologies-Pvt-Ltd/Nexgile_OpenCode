@@ -4,9 +4,9 @@
  */
 import { z } from 'zod'
 import { connectorsOf, type Connectors, type ConnectorsParts, needsNoSecret } from '@nexgile/agent-runtime/connectors'
-import { appSettingsSchema } from '@nexgile/agent-runtime/connectors/app'
+import { AppEvents, type AppEventsDeps, appSettingsSchema } from '@nexgile/agent-runtime/connectors/app'
 import { HttpSettingsSchema } from '@nexgile/agent-runtime/connectors/http'
-import { AreaAccess, type ConsentDeps } from '@nexgile/agent-runtime/connectors/area'
+import { AreaAccess, type ConsentDeps, type ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
 import { McpSettingsSchema, programSigner } from '@nexgile/agent-runtime/connectors/mcp'
 import { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import { ServiceNowSettingsSchema } from '@nexgile/agent-runtime/connectors/servicenow'
@@ -16,8 +16,9 @@ import type { Clock, JsonObject, ToolConnector } from '@nexgile/agent-runtime/co
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
 import { AreaSecrets, keyServices, localSecrets, outerPlace, referenceOf, SECRET_PLACES, secretPlace, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
-import { deleteConnection, deleteSecret, getSecretRow, listConnectionRows, listSecrets, putConnection, putSecret, type AreaTx, type SetConnection, type SetConnections, type Store } from '@nexgile/agent-runtime/store'
+import { deleteConnection, deleteSecret, getSecretRow, listConnectionRows, listConnections, listSecrets, putConnection, putSecret, type AreaTx, type SetConnection, type SetConnections, type Store } from '@nexgile/agent-runtime/store'
 import { WORKER_SECRET, workerSecretName, WorkerSettingsSchema } from '@nexgile/agent-runtime/workers'
+import { type ConnectionEvents, connectionEventsSchema } from './event-secrets.ts'
 import { type AreaFeature, hasFeature } from './features.ts'
 import type { Log } from './log.ts'
 import type { Environment } from './models-part.ts'
@@ -50,7 +51,7 @@ export const connectionsSchema = z
         'kind',
         [
           // a system of the catalogue: its addresses and requests stand there (docs/agents/ready-connections.md)
-          z.strictObject({ kind: z.literal('app'), settings: appSettingsSchema(), secret, test: testOrWorlds }),
+          z.strictObject({ kind: z.literal('app'), settings: appSettingsSchema(), secret, events: connectionEventsSchema.optional(), test: testOrWorlds }),
           z.strictObject({ kind: z.literal('http'), settings: HttpSettingsSchema, secret, test: testOrWorlds }),
           z.strictObject({ kind: z.literal('mcp'), settings: McpSettingsSchema, secret, test: testOrWorlds }),
           z.strictObject({ kind: z.literal('servicenow'), settings: ServiceNowSettingsSchema, secret, test: testOrWorlds }),
@@ -95,6 +96,7 @@ export const connectionsSchema = z
       // a made-up copy is there for tests, also when a test gets one of its own
       const forTests = test === true || (connection.kind === 'app' && connection.settings.made_up !== undefined)
       const own = { name, kind, settings: settings as JsonObject, forTests, ...(test && { test }) }
+      if (connection.kind === 'app') return { ...own, secret: connection.secret ?? null, ...(connection.events && { events: connection.events }) }
       if (connection.kind !== 'worker') return { ...own, secret: connection.secret ?? null }
       return { ...own, secret: null, functionSecrets: Object.entries(connection.secrets).map(([secret, place]) => ({ name: workerSecretName(name, secret), field: secret, place })) }
     }),
@@ -156,6 +158,8 @@ export interface ConnectionSettings {
   secret: SecretPlace | null
   /** True: the system, or the worker, is there for tests. Else where a system is made for each test and each try. Without it, no test of a package calls it. */
   test?: true | TestWorlds
+  /** Of a ready connection: the secrets with which its system signs its events, when they have one of their own. */
+  events?: ConnectionEvents
   /** Of a worker: its secrets by the names that they have in the database, and `field` as its functions get them. */
   functionSecrets?: Array<{ name: string; field: string; place: Exclude<SecretPlace, 'stored'> }>
 }
@@ -271,6 +275,18 @@ function consentIn({ settings, store, network, secrets, clock }: Pick<Base, 'set
 
 /** The accounts of the areas themselves. */
 export const createAreaAccess = (base: Parameters<typeof consentIn>[0]): AreaAccess => new AreaAccess(consentIn(base))
+
+/** What the systems of the catalogue tell by themselves. */
+export const createAppEvents = ({ store, secrets, eventSecretsOf, readyConnections, clock }: Pick<Base, 'store' | 'clock'> & { secrets: AreaSecrets; readyConnections: Pick<ReadyConnections, 'accountId'> } & Pick<AppEventsDeps, 'eventSecretsOf'>): AppEvents =>
+  new AppEvents({
+    connectionsIn: async (areaId) => (await store.inArea(areaId, (tx) => listConnections(tx), 'app_events.connections')).filter(({ kind }) => kind === 'app'),
+    secretOf: (areaId, name) => secrets.read(areaId, name),
+    eventSecretsOf,
+    accountIdOf: (areaId, connection) => readyConnections.accountId(areaId, connection, AbortSignal.timeout(ACCOUNT_MS)),
+    now: () => clock.now(),
+  })
+/** The system that sent an event waits for the answer. */
+const ACCOUNT_MS = 5_000
 
 export function createPersonAccess({ questions, ...base }: Parameters<typeof consentIn>[0] & { questions: PostgresQuestions }): PersonAccess {
   const { origin, path } = base.settings.address

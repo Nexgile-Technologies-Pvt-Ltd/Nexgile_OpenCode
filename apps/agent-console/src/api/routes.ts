@@ -2696,7 +2696,7 @@ export interface ApiRoutes {
         workflowTitle: string | null
         name: string
         title: string | null
-        kind: "manual" | "api" | "event" | "schedule"
+        kind: "manual" | "api" | "event" | "app" | "schedule"
         openTo: Array<string>
         isForYou: boolean
         limit: {
@@ -2719,6 +2719,30 @@ export interface ApiRoutes {
           nextAt: string | null
           lastAt: string | null
         } | null
+        app: {
+          connection: string
+          app: string
+          system: string
+          start: string
+          version: string
+          what: {
+            en: string
+            de: string
+          } | null
+          everySeconds: number
+          since: string | null
+          askedAt: string | null
+          eventAt: string | null
+          problem: {
+            code: string
+            message: string
+          } | null
+          events: {
+            address: string
+            page: string
+            hasSecret: boolean
+          } | null
+        } | null
       }>
     }
   }
@@ -2732,7 +2756,7 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       id: string
-      kind: "manual" | "api" | "event" | "schedule"
+      kind: "manual" | "api" | "event" | "app" | "schedule"
       title: string | null
       package: string
       packageTitle: string
@@ -2799,6 +2823,17 @@ export interface ApiRoutes {
     answer: {
       runId: string
       isNew: boolean
+    }
+  }
+  /** Takes what a ready connection tells by itself, and starts the workflows that wait for it. One address for each connection: the area and its name. An event that no workflow waits for is taken and forgotten. The same event again gives the same run. */
+  'events.take_of_connection': {
+    params: {
+      address: string
+    }
+    query: undefined
+    body: Blob
+    answer: {
+      runs: number
     }
   }
   /** Brings an event to the runs whose step waits for it, and says how many heard it. Nobody keeps an event that no step waits for. With the header Idempotency-Key, the same request can be sent again. */
@@ -6630,6 +6665,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'runs.start': { method: 'POST', path: '/api/v1/areas/{area}/workflows/{workflow}/runs', roles: ['*'] },
   'runs.start_with_files': { method: 'POST', path: '/api/v1/areas/{area}/workflows/{workflow}/runs/with-files', roles: ['*'], file: 'multipart/form-data' },
   'events.take': { method: 'POST', path: '/api/v1/events/{address}', roles: null, file: 'application/json' },
+  'events.take_of_connection': { method: 'POST', path: '/api/v1/connection-events/{address}', roles: null, file: 'application/json' },
   'events.tell': { method: 'POST', path: '/api/v1/areas/{area}/events', roles: ['operator', 'builder'] },
   'files.begin': { method: 'POST', path: '/api/v1/areas/{area}/files', roles: ['*'], file: 'application/octet-stream' },
   'files.go_on': { method: 'PATCH', path: '/api/v1/areas/{area}/files/{file}', roles: ['*'], file: 'application/octet-stream' },

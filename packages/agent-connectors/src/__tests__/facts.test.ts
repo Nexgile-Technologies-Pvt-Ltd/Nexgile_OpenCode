@@ -11,10 +11,11 @@ const FIXTURE = resolve(import.meta.dir, '../../../agent-spec/fixtures/v1/tasks'
 const files = new Map([...new Bun.Glob('**/*').scanSync(FIXTURE)].sort().map((path) => [path.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(FIXTURE, path)))]))
 
 test('the small catalogue in the examples of the checks says what the real one says', () => {
-  for (const [id, { name, access, actions }] of Object.entries(EXAMPLE_APPS)) {
+  for (const [id, { name, access, actions, starts }] of Object.entries(EXAMPLE_APPS)) {
     const real = ALL_FACTS[id]!
     expect({ name, access }).toEqual({ name: real.name, access: real.access })
     for (const [action, versions] of Object.entries(actions)) expect({ action, versions }).toEqual({ action, versions: [...real.actions[action]!] })
+    for (const [start, versions] of Object.entries(starts)) expect({ start, versions }).toEqual({ start, versions: [...real.starts[start]!] })
   }
 })
 

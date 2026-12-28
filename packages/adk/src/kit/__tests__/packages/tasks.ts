@@ -1,4 +1,4 @@
-/** packages/agent-spec/fixtures/v1/tasks in TypeScript: a system of the catalogue of ready connections, with reads and actions. */
+/** packages/agent-spec/fixtures/v1/tasks in TypeScript: a system of the catalogue of ready connections, with reads, actions and a start. */
 import { action, agentPackage, boolean, list, not, object, optional, policy, read, role, testCase, text, workflow, type ActionEntry } from '@nexgile/adk'
 
 const LEAD = role('purchasing-lead')
@@ -126,6 +126,34 @@ const followUp = workflow(
   },
 )
 
+const afterATask = workflow(
+  'after-a-task',
+  {
+    title: 'After a task is finished',
+    timeZone: 'Europe/Berlin',
+    case: { key: ({ input }) => input.task, keep: '30d' },
+    triggers: [
+      {
+        id: 'task-done',
+        title: 'Somebody has finished a task',
+        kind: 'app',
+        connection: 'to-do',
+        start: 'task-finished',
+        version: '1',
+        with: { project: '6X2AZS7YUDKENV63' },
+        input: ({ output }) => ({ name: output.title }),
+        // a task that is opened again and finished again is a case of its own
+        caseKey: '${run.id}',
+        limit: { atOnce: 5, perHour: 200 },
+      },
+      { id: 'by-hand', kind: 'manual' },
+    ],
+    input: { task: text({ title: 'Number of the task', minLength: 1, maxLength: 100 }), name: text({ title: 'What it was about', maxLength: 500 }), finishedAt: optional('date-time') },
+    deadline: '1d',
+  },
+  (w) => w.end('noted', { title: 'Somebody has done it', message: `"${w.input.name}" is done.` }),
+)
+
 const lateOrder = testCase('late-order', {
   title: 'A late order gives one task',
   workflow: followUp,
@@ -140,6 +168,6 @@ export default agentPackage({
   description: 'When an order is late, somebody has a task to ask the supplier. One order has one task, however often it is reported.',
   owner: LEAD,
   connections: { 'to-do': { kind: 'app', app: 'todoist', title: 'The task list of purchasing', access: 'itself' } },
-  // nothing in the workflow names the read of one task: it is there for an agent
-  contents: [followUp, oneTask, rights, lateOrder],
+  // nothing in a workflow names the read of one task: it is there for an agent
+  contents: [followUp, afterATask, oneTask, rights, lateOrder],
 })

@@ -13,6 +13,8 @@ import type { AreaAccess, AreaAccount } from './access.ts'
 
 /** So long the program believes what it found out the last time. */
 const LOOK_AGAIN_MS = 24 * 60 * 60_000
+/** An event whose account nobody could look up waits this long for the next look. */
+const LOOK_AFTER_FAILURE_MS = 60_000
 /** The code of the entry for operators, one for each connection. */
 export const ACCOUNT_TROUBLE = 'connection.account'
 
@@ -78,6 +80,15 @@ export class ReadyConnections {
     return standing
   }
 
+  /** Whose account a connection has, as the system calls it. The system is asked only when nobody has looked yet. Null: nobody can say it now. */
+  async accountId(areaId: string, connection: string, signal?: AbortSignal): Promise<string | null> {
+    const found = (await this.deps.store.inArea(areaId, (tx) => this.known(tx), 'ready_connections.account')).find(({ row }) => row.name === connection)
+    const { look = null } = found?.standing ?? {}
+    // after a look that failed, one for each event would ask a system that is away again and again
+    if (look && (look.account || this.deps.clock.now().getTime() - look.at.getTime() < LOOK_AFTER_FAILURE_MS)) return look.account?.id ?? null
+    return (await this.look(areaId, connection, signal))?.look?.account?.id ?? null
+  }
+
   /** What a package does with the ready connections of the area, and what of it their accounts cannot do yet. */
   async needsIn(tx: AreaTx, pkg: AgentPackage): Promise<AccountNeed[]> {
     const used = await usedIn(tx, [pkg])
@@ -128,26 +139,39 @@ export class ReadyConnections {
 const wayOf = (signIn: unknown): SignInWay => (typeof signIn === 'object' && signIn !== null ? (['program', 'area', 'person'] as const).find((way) => way in signIn)! : 'key')
 const isSame = (a: Standing['account'], b: Standing['account']): boolean => a?.state === b?.state && a?.connectedAt?.getTime() === b?.connectedAt?.getTime()
 
-/** By the names that the connections have in the area: the actions of the catalogue that the reads and actions of these packages call. */
-async function usedIn(tx: AreaTx, packages: readonly AgentPackage[]): Promise<Map<string, Set<string>>> {
-  const used = new Map<string, Set<string>>()
+/** What of a system the packages use, by the ids of the catalogue. */
+interface Used {
+  actions: Set<string>
+  starts: Set<string>
+}
+
+/** By the names that the connections have in the area: the actions that the reads and actions of these packages call, and what their workflows wait for. */
+async function usedIn(tx: AreaTx, packages: readonly AgentPackage[]): Promise<Map<string, Used>> {
+  const used = new Map<string, Used>()
+  const usedOf = (name: string): Used => {
+    const known = used.get(name) ?? { actions: new Set(), starts: new Set() }
+    used.set(name, known)
+    return known
+  }
+  // no agent asks for what happens, so the account is always the one of the connection itself
+  for (const pkg of packages) for (const { triggers } of Object.values(pkg.workflows)) for (const trigger of triggers) if (trigger.kind === 'app') usedOf(trigger.connection).starts.add(trigger.start)
   const own = packages.flatMap((pkg) => [...Object.values(pkg.reads), ...Object.values(pkg.actions)].flatMap(({ connection, call }) => (pkg.connections?.connections[connection]?.kind === 'app' && 'action' in call ? [{ pkg: pkg.manifest.name, connection, action: String(call.action) }] : [])))
   if (own.length === 0) return used
   const identities = await listIdentities(tx)
   for (const { pkg, connection, action } of own) {
     // an agent can have an account of its own, which is another connection of the area
     const others = identities.flatMap((one) => (one.package === pkg && Object.hasOwn(one.connections, connection) ? [one.connections[connection]!] : []))
-    for (const name of others.length > 0 ? others : [connection]) used.set(name, (used.get(name) ?? new Set()).add(action))
+    for (const name of others.length > 0 ? others : [connection]) usedOf(name).actions.add(action)
   }
   return used
 }
 
-function needs(known: readonly Known[], used: ReadonlyMap<string, ReadonlySet<string>>): AccountNeed[] {
+function needs(known: readonly Known[], used: ReadonlyMap<string, Used>): AccountNeed[] {
   return known.flatMap(({ row, open, granted, standing: { account, way, look } }): AccountNeed[] => {
-    const actions = used.get(row.name)
-    if (!actions || way === 'person') return []
+    const what = used.get(row.name)
+    if (!what || way === 'person') return []
     const state = account?.state ?? STATE_OF[look?.problem?.code ?? ''] ?? 'ready'
-    const lacks = state === 'ready' ? rightsLackingIn(open, granted, { actions, starts: new Set() }) : null
+    const lacks = state === 'ready' ? rightsLackingIn(open, granted, what) : null
     return state === 'ready' && lacks === null ? [] : [{ connection: row.name, system: open.app.name, state, rights: lacks?.rights ?? [], page: open.app.rights_page }]
   })
 }

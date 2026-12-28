@@ -13,6 +13,7 @@ export { getArea, getTraceContent, setTraceContent, type AreaRow, type TraceCont
 export * from './admin.ts'
 export * from './agent-memory.ts'
 export * from './agents.ts'
+export * from './app-starts.ts'
 export * from './area-access.ts'
 export * from './area-settings.ts'
 export * from './asked.ts'

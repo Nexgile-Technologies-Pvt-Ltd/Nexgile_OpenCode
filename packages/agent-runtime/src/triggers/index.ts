@@ -1,4 +1,6 @@
 /** How runs begin (RTM-7): by a person, by a program, by an event and by the clock. docs/agents/starts.md is the page. */
+export { AppAsker, type AppAskerOptions } from './app-asker.ts'
+export { AppEventDoor, type AppEventDoorOptions, type AppEventResult } from './app-door.ts'
 export { EventDoor, type EventDoorOptions, type EventFromSender, type EventResult } from './event-door.ts'
 export type { FieldCode } from './field-code.ts'
 export { StartKeeper, type StartKeeperOptions, type StartRound } from './keeper.ts'

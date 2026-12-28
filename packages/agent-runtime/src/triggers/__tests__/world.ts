@@ -1,7 +1,7 @@
 /** Starts with the real store, releases and content checks on a PostgreSQL of this machine. The engine only notes what it gets, and the test moves the clock. */
 import { SQL } from 'bun'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, hidesInNames, storedHiddenValues, type ContentPolicy } from '../../content-checks/index.ts'
-import type { DurableEngine } from '../../contracts/index.ts'
+import type { AskedForStart, AskForStart, DurableEngine, EventFound } from '../../contracts/index.ts'
 import { BroughtFiles, type FetchFile, Files, type FileRules, USUAL_FILE_RULES } from '../../files/index.ts'
 import type { RunStart } from '../../interpreter/index.ts'
 import type { RuntimeKeys } from '../../record/index.ts'
@@ -11,7 +11,7 @@ import { StoredStops } from '../../stops/index.ts'
 import { addAccessKey, type AreaTx, getRun, listRuns, listTroubles, moveRun, type RunRow, type RunState } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock } from '../../testing/manual-clock.ts'
-import { EventDoor, type EventFromSender, type EventResult, keyOfSecret, Schedules, signatureOf, StartKeeper, Starts, type StartRequest, type StartResult, type StartsOptions } from '../index.ts'
+import { AppAsker, AppEventDoor, EventDoor, type EventFromSender, type EventResult, keyOfSecret, Schedules, signatureOf, StartKeeper, Starts, type StartRequest, type StartResult, type StartsOptions } from '../index.ts'
 import { packageOf, workflow } from '../testing/index.ts'
 
 export { workflow } from '../testing/index.ts'
@@ -23,6 +23,9 @@ export interface TestProgram {
   starts: Starts
   keeper: StartKeeper
   eventDoor: EventDoor
+  /** What asks the ready connections, and where they send events. The systems behind are those of `TestArea.system`. */
+  asker: AppAsker
+  appDoor: AppEventDoor
   /** The runs of the area that its engine got, in their order. */
   given: RunStart[]
   /** Those of other areas: a program looks after all of them. */
@@ -83,6 +86,11 @@ export class TestArea {
   fetchFile: FetchFile = () => Promise.reject(new Error('Nothing is fetched here'))
   /** By the trigger: what the settings of the area name. */
   readonly secrets = new Map<string, Array<() => Promise<string>>>([[SHOP, [() => Promise.resolve(SECRET)]]])
+  /** What a ready connection of the area answers, and what it says about an event. */
+  happened: (ask: AskForStart, signal?: AbortSignal) => Promise<AskedForStart> = () => Promise.resolve({ ok: false, code: 'no_connection', message: 'There is no such connection.' })
+  proven: (waiting: readonly { trigger: string }[]) => Promise<EventFound> = () => Promise.resolve({ kind: 'not_proven', reason: null })
+  /** The connections whose account somebody looked at, because nobody could ask with it. */
+  readonly lookedAt: string[] = []
   private versions = 0
 
   constructor(
@@ -129,9 +137,13 @@ export class TestArea {
     })
     const content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf: () => this.policy })
     const starts = new Starts({ store, releases, content, hidesInName: hidesInNames(() => this.policy), keys, clock, passesOn: () => this.passesOn, files: { isOn: () => this.fileRules !== null, whenAllLookedAt: this.files.whenAllLookedAt.bind(this.files), broughtBy: (areaId, by) => new BroughtFiles(this.files, (...args) => this.fetchFile(...args), areaId, by) }, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), isTest, onNew })
-    const schedules = new Schedules({ store, clock, starts, stops: new StoredStops({ store, clock, record: { appendIn: () => Promise.reject(new Error('Nothing is written down here')) } }), log })
+    const stops = new StoredStops({ store, clock, record: { appendIn: () => Promise.reject(new Error('Nothing is written down here')) } })
+    const schedules = new Schedules({ store, clock, starts, stops, log })
+    const asker = new AppAsker({ store, clock, starts, stops, // a program looks after all areas, also after those of the tests before
+      happened: (ask, signal) => (ask.areaId === this.id ? this.happened(ask, signal) : Promise.resolve({ ok: false, code: 'elsewhere', message: 'Another test has this area.' })), lookAtAccount: async (_area, connection) => this.lookedAt.push(connection), log })
+    const appDoor = new AppEventDoor({ store, clock, starts, asker, read: (_area, _connection, _sent, waiting) => this.proven(waiting) })
     const eventDoor = new EventDoor({ store, clock, starts, secretsOf: (_, trigger) => this.secrets.get(trigger) ?? [] })
-    return Object.assign(program, { keeper, starts, eventDoor })
+    return Object.assign(program, { keeper, starts, eventDoor, asker, appDoor })
   }
 
   /** Installs and activates a package of these files. Without a workflow of its own, it has `returns`. */

@@ -4,7 +4,7 @@ A ready connection is a system that many companies have, such as Todoist, with e
 
 The first part of this page is for whoever connects a system. The second one, from [What lies where](#what-lies-where), is for developers who add a system or change one.
 
-> **Being built** (issue #2011). A package can use a ready connection, and a Runtime works with it, in an area that has the [switch](new-parts.md) `connections`. The page that connects an account is there. The catalogue in the Console and in Studio, where somebody chooses a system and its actions, and the starts are not there yet.
+> **Being built** (issue #2011). A package can use a ready connection, and a Runtime works with it, in an area that has the [switch](new-parts.md) `connections`. The page that connects an account is there, and something that happens in the system can start a workflow. The catalogue in the Console and in Studio, where somebody chooses a system and its actions, is not there yet.
 
 ## Set one up
 
@@ -45,7 +45,8 @@ areas:
 | `app` | The system, by its id in the catalogue. The package names the same one. Otherwise nothing is called |
 | `sign_in` | `key`: with a key or a token, which is the `secret`. `{ program: { client_id } }`: the area signs in as a program, and the `secret` is the one of the program. `{ area: { client_id } }`: [an administrator agrees once for the area](#one-account-for-the-area) on a page of the system. `{ person: { client_id } }`: [each person uses their own account](person-access.md) and agrees once. For these two the `secret` is again the one of the program |
 | `actions` | The only actions that this area allows, whatever a package wants. Persons are asked for the rights of these actions and no others. Without it, all are allowed |
-| `only` | Which values a field may have, for the fields that the description names under `bounds` |
+| `starts` | The only starts that this area allows. When `actions` is there and `starts` is not, none is allowed |
+| `only` | Which values a field may have, for the fields of an action that the description names under `bounds`, and for those of a start that it names under `only` |
 | `fields` | What the system needs to know beside that, such as the name of the site |
 | `at_once`, `per_second` | How many calls it gets at the same time, and in a second. The description has a number that suits the system |
 | `made_up` | Only for tests: the address of a [made-up copy](made-up-apps.md). It needs `test` beside `settings` |
@@ -53,6 +54,8 @@ areas:
 The addresses, the way to sign in and the requests stand in the description. The settings refuse an address of your own, so a key can go nowhere else.
 
 **Two accounts of one system** are two connections with two names, each with its own secret: `support-desk` and `sales-desk`. A package says which of them an action uses. They share no token and no line.
+
+A workflow can also begin when something happens over there, such as a task that was finished: [Something that happens in a ready connection](starts.md#something-that-happens-in-a-ready-connection). That page also says how the system sends its events, and where their secret lies (`events`).
 
 ### One account for the area
 
@@ -212,12 +215,50 @@ finish-task:
 
 A workflow can begin by itself when something happens over there. `ask` asks for what is new since the last time, and `event` takes what the system tells us by itself, with its signature. Every start has `ask`, because an event can be lost.
 
-## Change an action
+```yaml
+task-finished:
+  version: "1"
+  title: { en: A task was finished, de: Eine Aufgabe wurde erledigt }
+  words: { en: [when a task is done], de: [wenn eine Aufgabe fertig ist] }
+  docs: https://developer.todoist.com/api/v1/#tag/Webhooks
+  right: data:read
+  input: { type: object, properties: { project: { type: string } } }          # what somebody can choose
+  output:                                                                     # what the workflow gets
+    type: object
+    properties: { task: { type: string }, title: { type: string }, project: { type: string }, finishedAt: { type: string, format: date-time } }
+    required: [task, title, finishedAt]
+  fields: { task: id, title: content, project: project_id, finishedAt: completed_at }
+  only: { project: project }       # the field of the input, and the one of the output that has to be the same
+  event:
+    signature: { header: X-Todoist-Hmac-SHA256, form: base64, of: "{body}", secret: client_secret }
+    page: https://app.todoist.com/app/settings/integrations/app-management    # where somebody writes our address down
+    is: { at: event_name, one_of: [item:completed] }                          # which events mean this start
+    account: user_id                                                          # whose it is
+    value: event_data                                                         # where the entry stands
+  ask:
+    every: 5m
+    id: "{task}/{finishedAt}"      # the name of an entry: the same thing never starts a second run
+    time: finishedAt
+    request: { method: GET, path: /tasks/completed/by_completion_date, query: { since: "${run.since}", until: "${run.until}" } }
+    answer: { list: items, next: { cursor: next_cursor, as: cursor }, size: { as: limit, most: 200 } }
+```
 
-A release names the version of the action that it was tested with, and keeps it. So whoever changes the input, the output or the meaning of an action:
+**The name of an entry** is the most important line. It has to be the same in the event and in the answer, whatever else the two write differently: a time counts as the same time in every spelling. It has to change when the same thing happens again. A task that is finished, opened and finished again is two entries, so its time is in the name.
 
-1. moves the action as it is into `older`,
-2. changes the one in `actions` and gives it the next `version`,
+**`${run.since}` and `${run.until}`** are the time that we ask for, to the second. When the system cannot take an end, leave `until` out: the Runtime then reads up to 10,000 entries at once in place of 1,000.
+
+**`account`** says whose an event is. One program at the system often has one address for the events of everybody who agreed to it. So the Runtime looks which of its connections has this account. Leave it out only when the system has an address for each account.
+
+**`tells_only: true`**: the event says only that something is new. The Runtime then asks at once. **`secret: own`**: the system has a secret that is only for its events. **`time`** names the header with the time that is signed too, and an event that is older than five minutes is refused.
+
+**Its tests** are the common ones, from the example in `examples.yaml`: the list has an entry, an event brings the same one with the same name, and a wrong signature, an old time, another account and something else start nothing.
+
+## Change an action or a start
+
+A release names the version of the action or the start that it was tested with, and keeps it. So whoever changes the input, the output or the meaning of one:
+
+1. moves it as it is into `older`, or `older_starts`,
+2. changes the one in `actions` or `starts` and gives it the next `version`,
 3. runs `bun run catalogue`.
 
 `bun run catalogue` stops when an action was changed and its version was not. For a repair that changes nothing for a package, such as a word in a title, it says nothing: the checksum holds only what a call depends on.

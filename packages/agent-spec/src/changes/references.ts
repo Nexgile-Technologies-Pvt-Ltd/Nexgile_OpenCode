@@ -41,6 +41,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
     agent.team?.tools?.forEach((tool, index) => add(PART_OF[toolOf(tool).kind], toolOf(tool).id, ['team', 'tools', index]))
   },
   workflows(workflow: Model['workflows'][string], add) {
+    workflow.triggers?.forEach((trigger, index) => trigger.kind === 'app' && add('connections', trigger.connection, ['triggers', index, 'connection']))
     walkSteps(workflow, (step, path) => {
       const here = { id: step.id, title: step.title }
       if (step.kind === 'agent') add('agents', step.agent, [...path, 'agent'], here)

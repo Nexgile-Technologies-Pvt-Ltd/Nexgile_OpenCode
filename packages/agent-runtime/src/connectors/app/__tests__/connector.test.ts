@@ -165,6 +165,10 @@ describe('rights', () => {
     expect(scopeOf(['read-record', 'make-record'])).toBe('offline records.write')
     expect(scopeOf()).toBe('offline mail.send records.write')
     expect(scopeOf([])).toBe('offline')
+    // what begins work is named by itself
+    const startsOf = (starts?: string[], actions?: string[]) => [...(openApp({ ...settingsAt('http://127.0.0.1:1'), ...(starts && { starts }), ...(actions && { actions }) }, { odd: ODD })!.allowed.starts ?? ['all'])]
+    expect([startsOf(), startsOf([]), startsOf(['mail-came']), startsOf(undefined, ['read-record']), startsOf(['mail-came'], [])]).toEqual([['all'], [], ['mail-came'], [], ['mail-came']])
+    expect(lackingOf('records.read', { actions: ['read-record'], starts: ['mail-came'] })?.rights.map(({ right }) => right)).toEqual(['mail.send'])
     expect(scopeOf(['read-record'], 'area')).toBe('offline records.read')
   })
 })
@@ -218,7 +222,11 @@ test('settings that are wrong say where and what is right', () => {
   expect(problem({ fields: { site: 'acme', mail: 'mia@acme.test', more: 'x' } })).toStartWith('"fields.more": Odd Records has no such field.')
   expect(problem({ actions: ['read-record', 'fly'] })).toStartWith('"actions.1": Odd Records has no action "fly".')
   expect(problem({ only: { 'send-mail': { text: ['x'] } } })).toBe('"only.send-mail.text": Nobody can hold "text" of "send-mail" to a list. That is possible for "to", "project".')
-  expect(problem({ only: { fly: {} } })).toBe('"only.fly": Odd Records has no action "fly".')
+  expect(problem({ only: { fly: {} } })).toBe('"only.fly": Odd Records has no action and no start "fly".')
+  expect(problem({ only: { 'record-changed': { state: ['open'] } } })).toBeNull()
+  expect(problem({ only: { 'record-changed': { id: ['r-1'] } } })).toBe('"only.record-changed.id": Nobody can hold "id" of "record-changed" to a list. That is possible for "state".')
+  expect(problem({ only: { 'mail-came': { id: ['r-1'] } } })).toBe('"only.mail-came.id": Nobody can hold "id" of "mail-came" to a list.')
+  expect(problem({ starts: ['record-changed', 'fly'] })).toStartWith('"starts.1": Odd Records has no start "fly".')
   expect(problem({ made_up: 'http://fakes.example.test:4154' })).toStartWith('"made_up": This address is not encrypted.')
   expect(problem({ url: 'https://evil.test' })).not.toBeNull()
   // a system that signs in in one way only says which

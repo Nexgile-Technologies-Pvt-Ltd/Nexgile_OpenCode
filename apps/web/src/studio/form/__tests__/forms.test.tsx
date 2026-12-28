@@ -48,8 +48,8 @@ test.each(['refund', 'credit', 'everything', 'offer'] as const)('the forms of "%
 })
 
 /** A form of the refund example, with these sentences of the check. */
-const htmlOf = (file: string, path: (string | number)[], problems: Record<string, string> = {}, files = example('refund')) =>
-  renderToStaticMarkup(<I18nextProvider i18n={i18n}><FieldForm field={formAt(files, file, path)!} title={file} files={files} file={file} part={partOfPath(file)!.part} disabled={false} onSet={() => {}} problemAt={(at) => problems[at.join('.')] ?? null} /></I18nextProvider>)
+const htmlOf = (file: string, path: (string | number)[], problems: Record<string, string> = {}, files = example('refund'), hasConnections = false) =>
+  renderToStaticMarkup(<I18nextProvider i18n={i18n}><FieldForm field={formAt(files, file, path)!} title={file} files={files} file={file} part={partOfPath(file)!.part} hasConnections={hasConnections} disabled={false} onSet={() => {}} problemAt={(at) => problems[at.join('.')] ?? null} /></I18nextProvider>)
 const FLOW = 'workflows/refund.yaml'
 const changed = (path: (string | number)[], value: string) => {
   const done = edit(example('refund'), { do: 'setField', file: FLOW, step: 'invoice', path, value })
@@ -119,4 +119,18 @@ test('a file in a test has its own field where files can be given, and shows as 
   const odd = new Map(files).set(FILE, new TextEncoder().encode('id: a-photo\ntitle: A photo\nagent: helper\ninput: { orderId: o-1, photo: scan.pdf }\nexpect: { state: done }\n'))
   expect(show(desk, odd)).not.toContain('data-files-field')
   expect(show(desk, odd)).toContain('scan.pdf')
+})
+
+test('what comes with the ready connections is offered only where they are switched on, and what a file has already stays', () => {
+  const offers = (html: string) => [html.includes('By what happens in another system'), html.includes('An action of a ready connection'), html.includes('As the ready connection knows it'), /<option value="app"/.test(html)]
+  const places = [[FLOW, []], ['ontology/actions/book-refund.yaml', []], ['connections.yaml', ['connections', 'ledgerly']]] as const
+  for (const isOn of [false, true]) {
+    const all = places.map(([file, path]) => offers(htmlOf(file, [...path], {}, undefined, isOn)))
+    expect([isOn, [0, 1, 2, 3].map((at) => all.some((one) => one[at]))]).toEqual([isOn, [isOn, isOn, isOn, isOn]])
+  }
+  // a start that is there already keeps its word, and its fields stay
+  const done = edit(example('refund'), { do: 'setField', file: FLOW, path: ['triggers'], value: [{ id: 'a', kind: 'app', connection: 'to-do', start: 'task-finished', version: '1' }] })
+  if (!done.ok) throw new Error(done.problem.message)
+  const html = htmlOf(FLOW, [], {}, done.files)
+  expect([html.includes('By what happens in another system'), html.includes('data-add="app"'), html.includes('data-add="event"')]).toEqual([true, false, true])
 })

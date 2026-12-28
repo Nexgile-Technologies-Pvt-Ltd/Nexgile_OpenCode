@@ -386,6 +386,97 @@
             },
             "kind": {
               "type": "string",
+              "const": "app"
+            },
+            "case_key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "The key of the case for this start, when it is another one than in \"case\"."
+            },
+            "limit": {
+              "type": "object",
+              "properties": {
+                "at_once": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000,
+                  "description": "The most runs at the same time."
+                },
+                "per_hour": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000,
+                  "description": "The most starts in an hour."
+                }
+              },
+              "additionalProperties": false,
+              "description": "Above it, starts wait in line."
+            },
+            "connection": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "A ready connection of connections.yaml, of the kind \"app\"."
+            },
+            "start": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "What has to happen over there, by its id in the catalogue: \"task-finished\"."
+            },
+            "version": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{0,3}$",
+              "description": "The version of it with which the package was tested, in quotes."
+            },
+            "with": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {},
+              "description": "What is chosen there, as fixed values: only this project. The catalogue says what can be chosen."
+            },
+            "input": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {},
+              "description": "The input of the run, made of what has happened: \"${output.title}\". A field of the input that has the same name there goes in by itself."
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "connection",
+            "start",
+            "version"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "The name of this start."
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "kind": {
+              "type": "string",
               "const": "schedule"
             },
             "case_key": {
