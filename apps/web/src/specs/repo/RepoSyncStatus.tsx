@@ -9,16 +9,24 @@
  * event stream says something changed (`refreshKey`; an export or import records its activity there), and after its
  * own dialogs. It opens no event stream of its own: the browser keeps six connections to the site, and each stream
  * holds one for as long as the page is open.
+ *
+ * On a page with the menu of a document (PGE-2) Export, Import and the downloads are entries of it, the line only says where the
+ * spec stands, and a change in a repository that nobody took over yet is a card for the people who may.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, Download, FileArchive } from 'lucide-react'
+import { ChevronDown, Download, FileArchive, FileDown, FolderInput, FolderOutput } from 'lucide-react'
 import type { SpecProjectDetail, SpecRepoStatus } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useFlag } from '../../shell/flags'
 import { DocumentFileButton } from '../doc-files'
+import { DOCUMENT_FILES_FLAG, openFileDialog } from '../doc-files/model'
+import { useDocumentAlerts } from '../editor/DocumentAlerts'
+import { useInDocumentMenu, type DocumentMenuEntry } from '../editor/document-menu'
+import type { Maybe } from '../editor/page-list'
 import { projectAllows } from '../permissions'
-import { DownloadLink } from '../restricted/DownloadLink'
+import { DownloadLink, saveDownload, type DownloadClient } from '../restricted/DownloadLink'
 import { ExportDialog } from './ExportDialog'
 import { ImportDialog } from './ImportDialog'
 import { exportRequestKeys, importsFrom, repoProblem, statusItems, type StatusItem } from './model'
@@ -36,6 +44,12 @@ export function specArchivePath(orgId: string, specId: string): string {
 export function SpecDownload({ orgId, projectId, specId }: { orgId: string; projectId: string; specId: string }) {
   const { t } = useTranslation()
   const box = useRef<HTMLDetailsElement>(null)
+  const hasFiles = useFlag(DOCUMENT_FILES_FLAG, orgId)
+  const getArchive = (tab: DownloadClient) => tab.download('specs.archives.spec', { params: { orgId, specId }, query: {} })
+  const isInMenu = useInDocumentMenu('spec-download', [
+    hasFiles && { id: 'spec-files', group: 'take', order: 110, icon: FileDown, label: t('specs.frame.menu.specFiles'), data: { 'data-document-file-button': 'spec' }, onSelect: () => openFileDialog(orgId, { of: 'spec', specId, projectId }) },
+    { id: 'spec-archive', group: 'take', order: 111, icon: FileArchive, label: t('specs.frame.menu.specZip'), data: { 'data-download-spec': '' }, onSelect: () => saveDownload(getArchive, 'spec.zip') },
+  ])
   useEffect(() => {
     const close = (event: Event) => {
       if (!box.current?.open || !(event.target instanceof Element) || box.current.contains(event.target) || event.target.closest('dialog, [role="dialog"]')) return
@@ -48,6 +62,7 @@ export function SpecDownload({ orgId, projectId, specId }: { orgId: string; proj
       document.removeEventListener('focusin', close)
     }
   }, [])
+  if (isInMenu) return null
   return (
     <details ref={box} className="relative shrink-0 text-label-sm" onKeyDown={event => {
       if (event.key !== 'Escape' || !event.currentTarget.open) return
@@ -62,7 +77,7 @@ export function SpecDownload({ orgId, projectId, specId }: { orgId: string; proj
       <div data-specs-segments="spacious" className="absolute end-0 top-full z-dropdown mt-1.5 flex w-56 max-w-[calc(100vw-4rem)] flex-col gap-1 border border-border bg-background shadow-elev-2">
         <DownloadLink
           href={specArchivePath(orgId, specId)}
-          get={tab => tab.download('specs.archives.spec', { params: { orgId, specId }, query: {} })}
+          get={getArchive}
           fallback="spec.zip"
           className="flex items-center gap-2 px-3 py-2 font-medium no-underline hover:bg-fill-hover"
           data-download-spec=""
@@ -225,12 +240,25 @@ export function RepoSyncStatus({
   const mayExport = projectAllows(project, 'repo.export')
   const mayImport = projectAllows(project, 'repo.import')
   const choices = (statuses ?? []).map(choiceOf)
+  const usable = (statuses ?? []).filter((s) => !s.removed && importsFrom(s.provider))
+  const isInMenu = useInDocumentMenu('repositories', usable.flatMap((s): Array<Maybe<DocumentMenuEntry>> => [
+    mayExport && { id: `export-${s.repositoryId}`, group: 'repository', icon: FolderOutput, label: t('specs.frame.menu.export', { repository: s.repository }), data: { 'data-repo-export': s.repository }, onSelect: () => setDialog({ kind: 'export', repositoryId: s.repositoryId }) },
+    mayImport && { id: `import-${s.repositoryId}`, group: 'repository', icon: FolderInput, label: t('specs.frame.menu.import', { repository: s.repository }), data: { 'data-repo-import': s.repository }, onSelect: () => setDialog({ kind: 'import', repositoryId: s.repositoryId, importId: null }) },
+  ]))
+  useDocumentAlerts('repositories', !mayImport ? [] : usable.flatMap((s) => statusItems(s).flatMap((item) => item.kind !== 'changedThere' ? [] : [{
+    id: `repository-${s.repositoryId}`,
+    weight: 60,
+    kind: 'warning' as const,
+    title: t('specs.frame.alert.repository.title'),
+    text: t('specs.frame.alert.repository.text', { repository: s.repository, count: item.count }),
+    main: { label: t('specs.frame.alert.repository.main'), onPress: () => setDialog({ kind: 'import', repositoryId: s.repositoryId, importId: item.importId }) },
+  }])))
   return (
     <section aria-label={t('specs.repo.status.label')} className="flex flex-col gap-1 text-label-sm empty:hidden" data-repo-sync-status={statuses ? 'ready' : failed ? 'error' : 'loading'}>
       <StatusRows
         statuses={statuses ?? []}
-        mayExport={mayExport}
-        mayImport={mayImport}
+        mayExport={mayExport && !isInMenu}
+        mayImport={mayImport && !isInMenu}
         onExport={(repositoryId) => setDialog({ kind: 'export', repositoryId })}
         onImport={(repositoryId, importId) => setDialog({ kind: 'import', repositoryId, importId })}
       />

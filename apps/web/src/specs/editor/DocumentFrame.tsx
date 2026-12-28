@@ -7,7 +7,7 @@
  *   </ProjectFrame>
  *
  * - What belongs beside the text is written where its data is, and drawn in its part: `<InFrame part="bar">` for the bar,
- *   `foot` for what has to stay in sight below the text (no connection, the review of suggestions), and `steps`, `tools`,
+ *   `phases` for the line of the phases under it, `foot` for what has to stay in sight below the text (no connection, the review of suggestions), and `steps`, `tools`,
  *   `panel` and `about`, from top to bottom, for the tab **This page**. `useDocumentFrame()` is null on the screens of before.
  * - The panel has two tabs. **Agent** shows the agent's drawer (`AgentDrawer.tsx`), which stays where it is in the page, so
  *   that a chat goes on from page to page; the frame only says where it lies (`setAgentSeat`). The tab is open exactly
@@ -28,6 +28,9 @@ import { useSession } from '../../shell/session'
 import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
 import { agentShortcutLabel, closeAgentDrawer, openAgentDrawer, setAgentSeat, showAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
 import { SpecsSearchBar } from '../search/SearchBox'
+import { DocumentAlerts, DocumentAlertsContext, type DocumentAlert } from './DocumentAlerts'
+import { DocumentMenu, DocumentMenuContext } from './document-menu'
+import { PageList } from './page-list'
 import { chooseFrame, fitFrame, onUncoverText, PANEL_WIDTH, stopAfter, TREE_WIDTH, useFrameChoice, WIDTH_STEP, type FramePart, type FrameStop, type PartPlace, type RevealedBy } from './document-frame'
 import './document-frame.css'
 
@@ -35,7 +38,7 @@ const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffe
 
 // ── what is written elsewhere and drawn here ──────────────────────────────────
 
-export type FrameSlot = 'bar' | 'foot' | 'steps' | 'tools' | 'panel' | 'about'
+export type FrameSlot = 'bar' | 'phases' | 'foot' | 'steps' | 'tools' | 'panel' | 'about'
 
 interface Frame {
   slots: Partial<Record<FrameSlot, HTMLElement | null>>
@@ -280,8 +283,10 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
   const [slots, setSlots] = useState<Frame['slots']>({})
   const slotRefs = useMemo(() => {
     const refOf = (part: FrameSlot) => (element: HTMLElement | null) => setSlots((was) => (was[part] === element ? was : { ...was, [part]: element }))
-    return { bar: refOf('bar'), foot: refOf('foot'), steps: refOf('steps'), tools: refOf('tools'), panel: refOf('panel'), about: refOf('about') }
+    return { bar: refOf('bar'), phases: refOf('phases'), foot: refOf('foot'), steps: refOf('steps'), tools: refOf('tools'), panel: refOf('panel'), about: refOf('about') }
   }, [])
+  const [menu] = useState(() => new DocumentMenu())
+  const [alerts] = useState(() => new PageList<DocumentAlert>())
   const context = useMemo<Frame>(() => ({ slots, reveal: showPage }), [slots, showPage])
 
   const tabs: Array<{ id: PanelTab; words: string; hint: string; Icon: LucideIcon }> = [
@@ -308,6 +313,8 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
 
   return (
     <FrameContext.Provider value={context}>
+    <DocumentMenuContext.Provider value={menu}>
+    <DocumentAlertsContext.Provider value={alerts}>
       <div ref={frame} className="document-frame" data-document-frame="" data-phone={isPhone ? '' : undefined} style={{ '--tree-w': `${fit.tree.width}px`, '--panel-w': `${fit.panel.width}px` } as CSSProperties}>
         <nav
           aria-label={t('specs.frame.tree')}
@@ -337,6 +344,7 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
             <div ref={slotRefs.bar} className="frame-bar-slot" />
             {isPhone && <FrameButton icon={PanelRightOpen} words={t('specs.frame.openPanel')} onClick={(from) => openPanel(tab, from)} data={{ 'data-frame-open': tab, 'data-agent-drawer-toggle': '' }} />}
           </div>
+          <div ref={slotRefs.phases} className="frame-phases" />
           <div className="frame-scroll" role="region" aria-label={label} tabIndex={0} data-frame-scroll="">
             <div className="frame-column" data-wide={isWide ? '' : undefined}>{children}</div>
           </div>
@@ -373,6 +381,7 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
             </div>
             <FrameButton icon={isPhone ? X : PanelRightClose} words={t('specs.frame.closePanel')} onClick={foldPanel} data={{ 'data-frame-close-panel': '' }} />
           </div>
+          <DocumentAlerts list={alerts} />
           <div ref={seat} role="tabpanel" id={`${id}-agent`} aria-labelledby={hasAgent ? `${id}-tab-agent` : undefined} aria-owns={isAgentShown ? AGENT_DRAWER_ID : undefined} hidden={tab !== 'agent'} className="frame-panel-body" data-frame-agent="" />
           <div role="tabpanel" id={`${id}-page`} aria-labelledby={`${id}-tab-page`} hidden={tab !== 'page'} className="frame-panel-body frame-page" data-frame-page="">
             <div ref={slotRefs.steps} />
@@ -389,6 +398,8 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
           </aside>
         )}
       </div>
+    </DocumentAlertsContext.Provider>
+    </DocumentMenuContext.Provider>
     </FrameContext.Provider>
   )
 }

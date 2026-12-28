@@ -13,6 +13,7 @@ if (typeof window !== 'undefined') {
     id: 'variants.rule',
     labelKey: 'specs.variants.rule.title',
     placement: 'toolbar',
+    place: 'slash',
     // the page draws its toolbar again when the variants are read (`SpecDocumentEditor`)
     visible: (ctx) => hasVariantTexts(ctx.kind) && ruleVariantsVisible(ctx) && projectVariantsFor(platform, ctx.orgId, ctx.projectId).variants().length > 0,
     run: (ctx) => openRuleVariants(ctx.documentId),

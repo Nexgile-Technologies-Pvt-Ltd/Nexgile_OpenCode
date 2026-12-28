@@ -125,11 +125,11 @@ export function NewItemForm({ values, features, assignees, me, part, problem, on
   )
 }
 
-export function NewWorkItemDialog({ org, project, client, features, assignees, onClose }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; features: readonly ItemFeature[]; assignees: readonly ProjectPerson[]; onClose(): void }) {
+export function NewWorkItemDialog({ org, project, client, features, assignees, start, onMade, onClose }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; features: readonly ItemFeature[]; assignees: readonly ProjectPerson[]; /** What is filled in already. */ start?: Partial<NewItemValues>; /** What follows; without it the item's page opens. */ onMade?(item: WorkItemDetail): void; onClose(): void }) {
   const { t } = useTranslation()
   const { session } = useSession()
   const part = onPartsOnly(project)
-  const [values, setValues] = useState<NewItemValues>(() => firstValues(part, features))
+  const [values, setValues] = useState<NewItemValues>(() => ({ ...firstValues(part, features), ...start }))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<WorkItemProblem | null>(null)
   const submitter = useMemo(
@@ -145,7 +145,8 @@ export function NewWorkItemDialog({ org, project, client, features, assignees, o
     const outcome = await submitter.submit(newItemBody(values))
     if (outcome.kind === 'done') {
       onClose()
-      navigateShell(workItemPath(org.slug, project.key, outcome.value.key))
+      if (onMade) onMade(outcome.value)
+      else navigateShell(workItemPath(org.slug, project.key, outcome.value.key))
     } else if (outcome.kind === 'failed') {
       setProblem(workItemProblem(outcome.error))
       setBusy(false)

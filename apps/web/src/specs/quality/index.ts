@@ -10,6 +10,7 @@ if (typeof window !== 'undefined') {
     id: 'choose-quality-targets',
     labelKey: 'specs.quality.title',
     placement: 'toolbar',
+    place: 'slash',
     visible: qualityTargetsVisible,
     run: (ctx) => openQualityTargets(ctx.documentId),
   })

@@ -50,6 +50,7 @@ if (typeof window !== 'undefined') {
     id: 'insert-ears',
     labelKey: 'specs.productDocs.insertEars.action',
     placement: 'toolbar',
+    place: 'slash',
     part: true,
     visible: insertEarsVisible,
     run: (ctx) => {
@@ -60,6 +61,7 @@ if (typeof window !== 'undefined') {
     id: 'insert-requirement',
     labelKey: 'specs.productDocs.insertRequirement.action',
     placement: 'toolbar',
+    place: 'slash',
     visible: (ctx) => {
       if (!insertEarsVisible(ctx)) return false
       warmStandard(ctx.orgId, ctx.projectId)
@@ -73,6 +75,8 @@ if (typeof window !== 'undefined') {
     id: 'insert-ears-selection',
     labelKey: 'specs.productDocs.insertEars.action',
     placement: 'selection',
+    place: 'selection',
+    isMore: true,
     part: true,
     visible: (ctx) => insertEarsVisible(ctx) && ctx.editor !== null && criteriaPlaceAt(ctx.editor.state) !== null,
     run: (ctx) => {

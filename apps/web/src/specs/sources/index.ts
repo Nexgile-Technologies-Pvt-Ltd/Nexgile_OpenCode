@@ -36,6 +36,7 @@ if (typeof window !== 'undefined') {
         id: `sources.add-${placement}`,
         labelKey: 'specs.sources.add.action',
         placement,
+        ...(placement === 'selection' ? { place: 'selection', isMore: true } : { place: 'slash' }),
         shared: true,
         visible: (ctx) => shows(ctx) && mayEditSources(ctx) && ctx.editor !== null,
         run: (ctx) => {

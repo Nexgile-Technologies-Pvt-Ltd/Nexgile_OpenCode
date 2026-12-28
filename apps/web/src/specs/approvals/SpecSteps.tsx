@@ -49,22 +49,26 @@ export function Step({ number, name, state, href, current, done, link, children,
   name: string
   /** What a screen reader hears after the name. */
   state?: string
-  href: string
+  /** Without it the name is no link: the line of the phases under the bar leads there (PGE-2). */
+  href: string | undefined
   current: boolean
   done: boolean
   /** More for the link: what it is called in a test, and the file behind it. */
   link?: Record<`data-${string}`, string> & { title?: string }
   children?: ReactNode
 } & Record<`data-${string}`, string | number | undefined>) {
+  const words = (
+    <>
+      <span aria-hidden="true">{done ? <Check /> : number}</span>
+      <b>
+        {name}
+        {state && <span className="sr-only"> {state}</span>}
+      </b>
+    </>
+  )
   return (
     <li {...attributes} data-done={done ? '' : undefined}>
-      <ShellLink href={href} aria-current={current ? 'page' : undefined} {...link}>
-        <span aria-hidden="true">{done ? <Check /> : number}</span>
-        <b>
-          {name}
-          {state && <span className="sr-only"> {state}</span>}
-        </b>
-      </ShellLink>
+      {href === undefined ? <p className="spec-step-name" data-current={current ? '' : undefined}>{words}</p> : <ShellLink href={href} aria-current={current ? 'page' : undefined} {...link}>{words}</ShellLink>}
       {children && <div className="spec-step-more">{children}</div>}
     </li>
   )

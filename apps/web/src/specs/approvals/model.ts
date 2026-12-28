@@ -212,6 +212,17 @@ export function readyToApprove(step: Pick<StepView, 'starter' | 'pendingSuggesti
   return !step.starter && step.pendingSuggestions === 0
 }
 
+/**
+ * PGE-2: whether this person's approval is waited for: they were asked (or whom they stand in for), or it is the turn of a
+ * step of theirs. Who may approve without being asked finds it in the menu.
+ */
+export function isMyTurn(approvals: Pick<SpecApprovals, 'phases'>, step: StepView, userId: string): boolean {
+  if (!step.actions.includes('approve') || !readyToApprove(step)) return false
+  if (step.steps.some((s) => s.mayApprove)) return true
+  const status = approvals.phases.find((p) => p.phase === step.phase)
+  return status !== undefined && stillAsked(status).some((person) => person.userId === userId || (step.standsInFor !== null && person.userId === step.standsInFor.userId))
+}
+
 /** The bar's status line: Quick, the file waiting for approval, or every phase approved. */
 export function statusWords(approvals: SpecApprovals): Words {
   if (!approvals.gated) return { key: 'specs.approvals.bar.noGates' }

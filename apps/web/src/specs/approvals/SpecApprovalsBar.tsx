@@ -5,27 +5,33 @@
  * lock and the banner follow). Opening Approve reads the approvals again too, and the dialog follows that read: typing
  * moves the document's revision, and no project event says so. Someone else's approval, reopen, suggestion, comment or open point (SPC-02's project
  * event stream) reads the approvals again too. The review bar's Approve, once nothing is left to review, opens the same dialog
- * (`useApproveRequest`). An approval brings the bar into sight: it says what comes next. A failed read shows its sentence with Retry above the steps; the rest of the page works without it.
+ * (`useApproveRequest`). On a page with the menu of a document (PGE-2) the actions are entries of it, and what waits for this
+ * person is a card over the panel. An approval brings the bar into sight: it says what comes next. A failed read shows its sentence with Retry above the steps; the rest of the page works without it.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatDate as formatDateIn } from '../../format'
 import { WORK_ITEM_STATUSES, type SpecPhase, type WorkItemStatus } from '@nexgile/platform-client'
 import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
+import { Settings2 } from 'lucide-react'
 import { SpecsProblemNotice } from '../components/parts'
+import { useDocumentAlerts } from '../editor/DocumentAlerts'
+import { useInDocumentMenu } from '../editor/document-menu'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { ApprovalPolicyDialog } from './ApprovalPolicyDialog'
 import { ApproveDialog, PhaseConfirmDialog, type ApprovalCallTarget } from './ApproveDialog'
-import { rehearsalOf, stepsOf, textChangeShows, type SpecItems, type StepAction, type StepView } from './model'
+import { isMyTurn, nameOf, rehearsalOf, stepsOf, textChangeShows, type SpecItems, type StepAction, type StepView } from './model'
 import { nameWords } from './name-words'
 import { alsoReopened, contractsReopened, ReopenDialog } from './ReopenDialog'
 import { RequestReviewDialog } from './RequestReviewDialog'
+import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
+import { dayWords } from '../deputies/model'
 import { SignReturn } from '../signatures/SignReturn'
 import { SendBackDialog } from './SendBackDialog'
 import { useApproveRequest, useSpecApprovals } from './store'
 import type { PlanPlace } from './SpecSteps'
-import { WorkflowBar } from './WorkflowBar'
+import { stepEntry, WorkflowBar } from './WorkflowBar'
 
 type Open = { action: StepAction; step: StepView } | { action: 'policy' } | null
 
@@ -145,6 +151,45 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
   const bar = useRef<HTMLDivElement>(null)
   const items = useSpecItems(client, { orgId, projectId, specId }, buildHref !== undefined && state?.status === 'ready' && state.value.gated && !state.value.currentPhase, refreshKey)
   const target: ApprovalCallTarget = { client, orgId, specId }
+  const formatDate = (iso: string) => formatDateIn(iso, { locale: i18n.language || 'en' })
+  const act = (action: StepAction, step: StepView) => {
+    setOpen({ action, step })
+    if (action === 'approve') void reload()
+  }
+  const steps = state?.status === 'ready' ? stepsOf(state.value, nameWords(t), userId) : []
+  const isManager = state?.status === 'ready' && state.value.gated && state.value.mayManagePolicy
+  const isInMenu = useInDocumentMenu('approvals', [
+    ...steps.flatMap((step) => step.actions.map((action) => stepEntry(action, step, step.phase === shown, t, () => act(action, step)))),
+    isManager && { id: 'approval-settings', group: 'work', order: 130, icon: Settings2, label: t('specs.approvals.policy.open'), data: { 'data-approval-policy-open': '' }, onSelect: () => setOpen({ action: 'policy' }) },
+  ])
+  const short = state?.status === 'ready' ? (state.value.shortSteps ?? []) : []
+  useDocumentAlerts('approvals', [
+    ...steps.filter((step) => state?.status === 'ready' && isMyTurn(state.value, step, userId)).map((step) => ({
+      id: `approve-${step.phase}`,
+      weight: 90,
+      kind: 'question' as const,
+      title: t('specs.frame.alert.approve.title', { file: step.file }),
+      text: step.standsInFor ? t('specs.deputies.approve.bar', { name: nameOf(step.standsInFor.displayName, t('specs.approvals.someone')), until: dayWords(step.standsInFor.until, i18n.language || 'en') }) : t('specs.frame.alert.approve.text'),
+      main: { label: t('specs.approvals.actions.approve'), onPress: () => act('approve', step) },
+      quiet: step.actions.includes('sendBack') ? { label: t('specs.approvals.actions.sendBack'), onPress: () => act('sendBack', step) } : undefined,
+    })),
+    ...steps.filter((step) => step.sentBack !== null && step.actions.includes('requestReview')).map((step) => ({
+      id: `sent-back-${step.phase}`,
+      weight: 70,
+      kind: 'warning' as const,
+      title: t('specs.frame.alert.sentBack.title', { file: step.file }),
+      text: t('specs.approvals.step.sentBack', { name: step.sentBack!.name, date: formatDate(step.sentBack!.at) }),
+      main: { label: t('specs.approvals.actions.requestReview'), onPress: () => act('requestReview', step) },
+    })),
+    isManager && short[0] && {
+      id: 'approval-short',
+      weight: 80,
+      kind: 'warning',
+      title: t('specs.frame.alert.short.title'),
+      text: t(short[0].people >= short[0].required ? 'specs.approvals.bar.stepShared' : 'specs.approvals.bar.stepShort', { file: SPEC_DOC_FILE_NAMES[short[0].phase], step: short[0].name, people: short[0].people, required: short[0].required }),
+      main: { label: t('specs.approvals.policy.open'), onPress: () => setOpen({ action: 'policy' }) },
+    },
+  ])
   if (!state || state.status === 'loading') return <>{plain}<span role="status" className="sr-only">{t('specs.approvals.bar.loading')}</span></>
   if (state.status === 'error') return <><SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void reload()} />{plain}</>
   const approvals = state.value
@@ -158,7 +203,6 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
     // the page may be far down the document that was just approved
     bar.current?.scrollIntoView({ block: 'start' })
   }
-  const formatDate = (iso: string) => formatDateIn(iso, { locale: i18n.language || 'en' })
   return (
     <div ref={bar} className="scroll-mt-4">
       <WorkflowBar
@@ -174,10 +218,8 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
         shown={shown}
         busy={open ? 'dialog' : null}
         formatDate={formatDate}
-        onAction={(action, step) => {
-          setOpen({ action, step })
-          if (action === 'approve') void reload()
-        }}
+        isInMenu={isInMenu}
+        onAction={act}
         onManagePolicy={() => setOpen({ action: 'policy' })}
       />
       {open?.action === 'approve' && <ApproveDialog target={target} at={{ projectId, orgSlug, projectKey }} step={stepsOf(approvals, nameWords(t), userId).find(s => s.phase === open.step.phase) ?? open.step} policy={approvals.policy} rehearsal={rehearsalOf(approvals, open.step.phase)} points={approvals.openPoints ? { ...approvals.openPoints, at: { orgSlug, projectKey, specId } } : null} assumptions={approvals.assumptions ? { ...approvals.assumptions, at: { orgSlug, projectKey, specId } } : null} onClose={() => setOpen(null)} onDone={approved} impactHref={impactHref} contractHref={contractHref} onStale={() => void reload()} />}

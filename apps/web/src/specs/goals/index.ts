@@ -16,6 +16,7 @@ if (typeof window !== 'undefined') {
     id: 'goals.requirement',
     labelKey: 'specs.goals.document.button',
     placement: 'toolbar',
+    place: 'slash',
     // the page draws its toolbar again when the goals are read (`SpecDocumentEditor`)
     visible: (ctx) => hasGoalMarks(ctx.kind) && mayLinkGoals(ctx) && flagsStore.isOn(ctx.orgId, GOALS_FLAG) && documentGoalsFor(platform, ctx.orgId, ctx.documentId).snapshot().goals.some((g) => !g.isGone),
     run: (ctx) => openRequirementGoals(ctx.documentId),

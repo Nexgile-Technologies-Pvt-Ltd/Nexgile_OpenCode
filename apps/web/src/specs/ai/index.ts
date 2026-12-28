@@ -10,6 +10,7 @@ if (typeof window !== 'undefined') {
     id: 'ai-behavior',
     labelKey: 'specs.ai.title',
     placement: 'toolbar',
+    place: 'slash',
     part: true,
     visible: (ctx) => aiBehaviorVisible(ctx),
     run: (ctx) => openAiBehavior(ctx.documentId),

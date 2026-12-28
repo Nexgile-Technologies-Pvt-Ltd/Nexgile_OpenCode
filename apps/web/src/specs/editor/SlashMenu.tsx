@@ -1,0 +1,157 @@
+/**
+ * What can be added at the caret (PGE-2): "/" at the start of a line or after a space opens a list of it, the actions with the
+ * place `slash`. What is typed on narrows it down, the arrows go along it, Enter or Tab takes one, Escape leaves the "/" as text.
+ * The focus stays in the text all the time, and the list says to a screen reader what is chosen.
+ *
+ * In an empty acceptance criterion "/" is what it was before: the window that writes one (`insertEarsSlashPlugin`).
+ */
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useTranslation } from 'react-i18next'
+import { X } from 'lucide-react'
+import { kindIsSource } from '@nexgile/spec-editor'
+import type { Transaction } from '@tiptap/pm/state'
+import { holdsWords } from '../../shell/find-words'
+import { useActionRuns } from './action-runs'
+import { useFlagsVersion } from './DocumentPageBar'
+import { actionsAt, useSpecDocumentActions, type SpecDocumentAction, type SpecDocumentContext } from './registries'
+import { reportEditorProblem } from './report'
+import { queryAt, slashTypedBy } from './slash-query'
+
+const report = (error: unknown, id: string) => reportEditorProblem(error, 'action', id)
+/** Room that the list wants below the line, before it stands over it. */
+const ROOM_PX = 260
+
+interface Asked {
+  /** Where the "/" stands. */
+  at: number
+  query: string
+}
+
+export function SlashMenu({ ctx, area, enabled }: { ctx: SpecDocumentContext; area: RefObject<HTMLElement | null>; enabled: boolean }) {
+  const { t } = useTranslation()
+  useFlagsVersion()
+  const id = useId()
+  const { editor } = ctx
+  const isOn = enabled && editor !== null && !kindIsSource(ctx.kind)
+  const registered = useSpecDocumentActions()
+  const { said, clear, run } = useActionRuns()
+  const [asked, setAsked] = useState<Asked | null>(null)
+  const [chosen, setChosen] = useState(0)
+  const [place, setPlace] = useState<{ left: number; top?: number; bottom?: number }>({ left: 0, top: 0 })
+  const list = useRef<HTMLUListElement>(null)
+  const nameOf = (action: SpecDocumentAction) => t(action.menuKey ?? action.labelKey)
+  const found = isOn && asked ? actionsAt(registered, 'slash', ctx, report).filter((action) => holdsWords(asked.query, nameOf(action))) : []
+  const isOpen = found.length > 0
+  const at = Math.min(chosen, found.length - 1)
+
+  useEffect(() => {
+    if (!isOn || editor.isDestroyed) return
+    const follow = ({ transaction }: { transaction: Transaction }) => {
+      const typed = slashTypedBy(transaction)
+      setAsked((was) => {
+        if (typed !== null) return { at: typed, query: '' }
+        if (!was) return was
+        const next = transaction.docChanged ? transaction.mapping.map(was.at) : was.at
+        const query = queryAt(editor.state, next)
+        if (query === null) return null
+        return next === was.at && query === was.query ? was : { at: next, query }
+      })
+    }
+    const leave = () => setAsked(null)
+    editor.on('transaction', follow)
+    editor.on('blur', leave)
+    return () => {
+      editor.off('transaction', follow)
+      editor.off('blur', leave)
+      setAsked(null)
+    }
+  }, [editor, isOn])
+  useEffect(() => setChosen(0), [asked?.at, asked?.query])
+
+  // Below the line, or over it where the page ends
+  useLayoutEffect(() => {
+    if (!isOpen || !asked || !editor || editor.isDestroyed || !area.current) return
+    const box = area.current.getBoundingClientRect()
+    const line = editor.view.coordsAtPos(asked.at)
+    const page = (area.current.closest('[data-frame-scroll]') ?? document.documentElement).getBoundingClientRect()
+    const isOver = page.bottom - line.bottom < ROOM_PX && line.top - page.top > page.bottom - line.bottom
+    const left = Math.max(0, Math.min(line.left - box.left, box.width - (list.current?.offsetWidth ?? 0)))
+    setPlace(isOver ? { left, bottom: box.bottom - line.top + 4 } : { left, top: line.bottom - box.top + 4 })
+  }, [isOpen, asked, editor, area])
+
+  const take = (action: SpecDocumentAction) => {
+    if (!editor || editor.isDestroyed || !asked) return
+    editor.chain().focus().deleteRange({ from: asked.at, to: editor.state.selection.from }).run()
+    setAsked(null)
+    void run(action.id, nameOf(action), () => action.run(ctx))
+  }
+  const press = useRef<(key: string) => boolean>(() => false)
+  press.current = (key) => {
+    const action = found[at]
+    if (!action) return false
+    if (key === 'Escape') setAsked(null)
+    else if (key === 'ArrowDown') setChosen((at + 1) % found.length)
+    else if (key === 'ArrowUp') setChosen((at - 1 + found.length) % found.length)
+    else if (key === 'Enter' || key === 'Tab') take(action)
+    else return false
+    return true
+  }
+  // before the editor: a key that was used here has its default prevented, and the editor leaves such a one alone
+  useEffect(() => {
+    const element = area.current
+    if (!element || !isOpen) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || !press.current(event.key)) return
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    element.addEventListener('keydown', onKeyDown, true)
+    return () => element.removeEventListener('keydown', onKeyDown, true)
+  }, [area, isOpen])
+
+  const activeId = isOpen ? `${id}-${found[at]!.id}` : null
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || !activeId) return
+    const text = editor.view.dom
+    text.setAttribute('aria-controls', `${id}-list`)
+    text.setAttribute('aria-activedescendant', activeId)
+    document.getElementById(activeId)?.scrollIntoView({ block: 'nearest' })
+    return () => {
+      text.removeAttribute('aria-controls')
+      text.removeAttribute('aria-activedescendant')
+    }
+  }, [editor, activeId, id])
+
+  if (said) return (
+    <p role={said.isFailure ? 'alert' : 'status'} className="slash-said" style={place} {...(said.isFailure ? { 'data-action-failure': '' } : { 'data-action-said': '' })}>
+      <span>{said.words}</span>
+      <button type="button" className="selection-button" data-icon="" aria-label={t('specs.frame.closeMessage')} title={t('specs.frame.closeMessage')} onClick={clear}><X aria-hidden="true" /></button>
+    </p>
+  )
+  return (
+    <>
+      <span role="status" className="sr-only">{isOpen && t('specs.frame.slash.found', { count: found.length })}</span>
+      {isOpen && (
+        <ul ref={list} role="listbox" id={`${id}-list`} aria-label={t('specs.frame.slash.label')} className="slash-menu" style={place} data-slash-menu="">
+          {found.map((action, index) => (
+            // eslint-disable-next-line jsx-a11y/click-events-have-key-events -- the keys are those of the text, which keeps the focus
+            <li
+              key={action.id}
+              role="option"
+              id={`${id}-${action.id}`}
+              aria-selected={index === at}
+              // the text keeps the focus
+              onMouseDown={(event) => event.preventDefault()}
+              onPointerMove={() => index !== at && setChosen(index)}
+              onClick={() => take(action)}
+              data-document-action={action.id}
+            >
+              {action.icon && <action.icon aria-hidden="true" />}
+              <span>{nameOf(action)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  )
+}

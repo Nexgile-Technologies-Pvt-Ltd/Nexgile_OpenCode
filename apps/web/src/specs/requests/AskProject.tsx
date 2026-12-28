@@ -16,6 +16,7 @@ import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { SpecsProblemNotice } from '../components/parts'
+import { useInDocumentMenu } from '../editor/document-menu'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectRequestPath } from '../paths'
 import { projectAllows } from '../permissions'
@@ -192,13 +193,19 @@ export function AskProjectButton({ org, project, client, subject, className = ''
   const { t } = useTranslation()
   const on = useFlag('specs.project_requests', org.orgId)
   const [open, setOpen] = useState(false)
-  if (!on || !projectAllows(project, 'workItem.write')) return null
+  const mayAsk = on && projectAllows(project, 'workItem.write')
+  const isInMenu = useInDocumentMenu('ask-project', [
+    mayAsk && { id: 'ask-project', group: 'work', order: 120, icon: Forward, label: t('specs.projectRequests.ask.title'), data: { 'data-request-ask': '' }, onSelect: () => setOpen(true) },
+  ])
+  if (!mayAsk) return null
   return (
     <>
-      <SecondaryButton className={`gap-2 ${className}`} onClick={() => setOpen(true)} data-request-ask="">
-        <Forward aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-        {t('specs.projectRequests.ask.title')}
-      </SecondaryButton>
+      {!isInMenu && (
+        <SecondaryButton className={`gap-2 ${className}`} onClick={() => setOpen(true)} data-request-ask="">
+          <Forward aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          {t('specs.projectRequests.ask.title')}
+        </SecondaryButton>
+      )}
       {open && (
         <AskProjectDialog
           org={org}
