@@ -673,7 +673,7 @@ restrictions allow. Every run records both, as **What this run was allowed** on 
 | Most a run may cost (USD) | 1 | Editors, Admins and Owners |
 | Most runs a day (counted per UTC day) | 24, at most 288 | Editors, Admins and Owners |
 | Most a month may cost (USD): all its runs of a calendar month (UTC) together, tests too | None; at least what one run may cost | Editors, Admins and Owners |
-| Cloud task permissions: Safe, Ask or Allow all | Safe | Allow all: Admins and Owners |
+| Cloud task permissions: Safe, Ask or Allow all. Safe: the task only reads. Ask and Allow all: it also changes code and runs commands, both under the thread approvals of the project in its workspace ([run-in-cloud.md](run-in-cloud.md)): in Auto, unless auto mode is turned off there | Safe | Allow all: Admins and Owners |
 | May change a work item's status | Off | Turning it on: Admins and Owners |
 | May open pull requests | Off | Turning it on: Admins and Owners |
 | Allowed webhook hosts | None | Admins and Owners (a webhook action is theirs only) |
