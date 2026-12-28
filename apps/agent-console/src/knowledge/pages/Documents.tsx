@@ -229,8 +229,8 @@ function Chosen({ area, base, looked, isLooking, list, at, chosen, onChosen, ref
         {documents.map((document) => (
           <Row key={document.name} data-document={document.name}>
             {may.change && (
-              <Cell className="w-10 max-sm:absolute max-sm:top-2 max-sm:end-3">
-                <label className="flex min-h-6 items-center pointer-coarse:min-h-11 pointer-coarse:min-w-6 pointer-coarse:justify-center">
+              <Cell className="w-10 max-sm:absolute max-sm:top-2 max-sm:end-2 max-sm:w-auto">
+                <label className="flex min-h-6 items-center pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:justify-center">
                   <input type="checkbox" aria-label={t('bases.documents.choose', { title: visible(document.title) })} checked={isChosen(document.name)} onChange={({ target }) => choose([document.name], target.checked)} className="size-4" />
                 </label>
               </Cell>
