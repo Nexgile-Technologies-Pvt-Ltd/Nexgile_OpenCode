@@ -17,9 +17,9 @@
 import { afterAll, beforeAll, describe, expect } from 'bun:test'
 import { spawn, spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { delimiter, dirname, join, relative, resolve } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
 import { lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, toolCallsOnPrompt, toolResultTexts, type FakeLlmServer, type FakeTurn } from '../../electron/e2e/support/fake-llm-server.ts'
 import { createFakeAzureDevOps, LOGIN_HOST, type FakeAzureDevOps, type FakeAzureRepository } from '../../platform-api/test/fakes/fake-azure-devops.ts'
 import { serveSources, type SourceServer } from '../../platform-api/test/fakes/source-server.ts'
@@ -28,6 +28,7 @@ import { connectRpc, type RpcConn } from '../src/__tests__/helpers/rpc-client.ts
 import { startFakePlatform, type FakePlatform } from '../src/__tests__/helpers/fake-platform.ts'
 import { canDropRoot, giveToChild, isRoot, NOBODY, unprivilegedBun, unprivilegedPath } from '../src/__tests__/helpers/run-as.ts'
 import { devEndpointEnv, runnerDirs, spawnRunner, type RunnerProcess, runnerEvents } from '../src/__tests__/helpers/runner-process.ts'
+import { filesHolding } from '../src/__tests__/helpers/files-holding.ts'
 import { storySteps } from '../src/__tests__/helpers/story.ts'
 import { POLICY } from '../src/azure-devops/map.ts'
 
@@ -59,16 +60,6 @@ async function until<T>(what: string, read: () => Promise<T> | T, ok: (value: T)
     if (performance.now() > end) throw new Error(`${what}: still ${JSON.stringify(value)?.slice(0, 2_000)}`)
     await Bun.sleep(100)
   }
-}
-
-/** Files under `dir` whose bytes contain any of `needles`. */
-function filesHolding(dir: string, needles: string[]): string[] {
-  const buffers = needles.map(n => Buffer.from(n))
-  return readdirSync(dir, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => join(e.parentPath, e.name)).filter(f => {
-    if (!statSync(f, { throwIfNoEntry: false })?.isFile()) return false
-    const bytes = readFileSync(f)
-    return buffers.some(b => bytes.includes(b))
-  }).map(f => relative(dir, f))
 }
 
 /** The text between `<tag>:` and the end of its line in the agent's tool results. */

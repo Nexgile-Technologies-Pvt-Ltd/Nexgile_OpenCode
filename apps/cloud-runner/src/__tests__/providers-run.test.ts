@@ -22,7 +22,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { randomBytes, randomInt, randomUUID } from 'node:crypto'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
@@ -36,6 +36,7 @@ import { connectRpc, type RpcConn } from './helpers/rpc-client.ts'
 import { startFakePlatform, type FakePlatform } from './helpers/fake-platform.ts'
 import { canDropRoot, giveToChild, isRoot } from './helpers/run-as.ts'
 import { devEndpointEnv, runnerDirs as newRunnerDirs, runnerEvents, runnerMustExit, spawnRunner, type RunnerDirs, type RunnerProcess } from './helpers/runner-process.ts'
+import { filesHolding, walk } from './helpers/files-holding.ts'
 import { storySteps } from './helpers/story.ts'
 
 // Platform mode refuses to start where it cannot make itself non-dumpable (prctl): Linux only (the runner image)
@@ -148,30 +149,6 @@ function gaugeReceiver(name: string) {
     },
   })
   return { url: `http://127.0.0.1:${server.port}`, values, stop: () => server.stop(true) }
-}
-
-function walk(dir: string, out: string[] = []): string[] {
-  for (const name of readdirSync(dir)) {
-    const path = join(dir, name)
-    const st = statSync(path, { throwIfNoEntry: false })
-    if (!st) continue
-    if (st.isDirectory()) walk(path, out)
-    else if (st.isFile()) out.push(path)
-  }
-  return out
-}
-/**
- * The files under `dir` whose bytes contain `text` (`grep -rl`). The runner goes on writing meanwhile (a `.tmp` that is
- * renamed into its place): when a file is gone before it was read, the whole search begins again.
- */
-function filesHolding(dir: string, text: string): string[] {
-  for (let left = 20; ; left--) {
-    try {
-      return walk(dir).filter(f => readFileSync(f).includes(Buffer.from(text))).map(f => relative(dir, f))
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT' || left === 0) throw err
-    }
-  }
 }
 
 /** Every piece of `secret` longer than 4 characters that `text` contains. */
@@ -305,8 +282,8 @@ describe.skipIf(!platformModeRunnable)('AI providers on a running runner (RUN-11
 
     // The key, and its middle 16 characters, are in no file under the volume (credentials.enc holds it encrypted)
     const middle = CONNECTION_KEY.slice((CONNECTION_KEY.length - 16) / 2, (CONNECTION_KEY.length + 16) / 2)
-    expect(filesHolding(dirs.root, CONNECTION_KEY)).toEqual([])
-    expect(filesHolding(dirs.root, middle)).toEqual([])
+    expect(filesHolding(dirs.root, [CONNECTION_KEY])).toEqual([])
+    expect(filesHolding(dirs.root, [middle])).toEqual([])
     expect(walk(dirs.config).map(f => relative(dirs.config, f))).toContain('credentials.enc')
     expect(runner!.output()).not.toContain(middle)
 
