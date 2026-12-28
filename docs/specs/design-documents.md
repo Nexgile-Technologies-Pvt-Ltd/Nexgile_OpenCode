@@ -654,7 +654,7 @@ several parts use, the designs of the features, the decisions, and what must not
   services"), and a press shows them. A box that differs from the code, or that somebody works on, is joined last; a group says how many
   in it differ.
 - **State, Work, Tests, Changes** (MAP-3): a switch under the picture and over the list says which of [the four](#what-each-box-says) the
-  boxes show, one at a time, and beside it what each word on the map means. Each state has a border of its own too, so that they are told
+  boxes show, one at a time, and under it what each word on the map means. Each state has a border of its own too, so that they are told
   apart without colour. It is in the address (`?show=work`), and on paper the meanings stand under the map.
 - **A sign on the corner of a box** says that somebody works on it: a press opens the item, or, of several, the page of the box with
   all of them. In the list the items stand under their row.

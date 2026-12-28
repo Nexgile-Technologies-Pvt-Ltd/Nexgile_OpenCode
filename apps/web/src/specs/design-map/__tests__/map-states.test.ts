@@ -120,7 +120,7 @@ describe('the legend', () => {
     expect(legend(system([box('A', { state: 'matches' })]))).toEqual([['matches', 'Matches the code']])
     const all = system([box('A', { state: 'matches' }), box('B', { state: 'differs' }), box('C', { state: 'decided' }), box('D'), box('E', { checkedAt: LOOKED }), box('F', { state: 'not_written' }), box('G', { state: 'unknown' }), box('H', { kind: 'store' })])
     expect(legend(all).map(([, words]) => words)).toEqual(['Difference', 'Not known', 'Being put right', 'Not checked lately', 'Not checked', 'Not written yet', 'Matches the code', 'No words'])
-    expect(legendOf(t, shownMap(all, null, { part: null, groups: [] }), null).find((e) => e.words === 'Not checked lately')!.means).toBe('nobody looked at its code in the last 30 days')
+    expect(legendOf(t, shownMap(all, null, { part: null, groups: [] }), null).find((e) => e.words === 'Not checked lately')!.means).toBe('not compared for more than 30 days')
   })
   test('the words of each show are explained by it', () => {
     const map = system([

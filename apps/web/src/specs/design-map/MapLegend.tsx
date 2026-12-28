@@ -1,5 +1,5 @@
 /**
- * What the boxes of the map say (MAP-3): the switch State, Work, Tests, Changes, one at a time, and beside it what the words that stand on the
+ * What the boxes of the map say (MAP-3): the switch State, Work, Tests, Changes, one at a time, and under it what the words that stand on the
  * map now mean. It stands under the picture and over the list, and without the switch on paper.
  */
 import type { ReactNode } from 'react'

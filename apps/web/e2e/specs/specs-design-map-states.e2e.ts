@@ -11,7 +11,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import type { DesignMap, DesignMapBox } from '@nexgile/platform-client'
-import type { Page } from '@playwright/test'
+import type { Page, Route } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { EDDIE, REQUIREMENTS, TEAM, VICTOR } from './support/connections-shop.ts'
@@ -35,12 +35,13 @@ const jobRunsLater = async (shop: DesignShop) => {
   return made!.number
 }
 
-/** The answers about the map, changed on their way. */
-const changed = (page: Page, change: (map: DesignMap) => DesignMap) =>
-  page.route(/\/spec-projects\/[^/]+\/design-map\?/, async (route) => {
-    const answer = await route.fetch()
-    await route.fulfill({ response: answer, json: change((await answer.json()) as DesignMap) })
-  })
+const MAP = /\/spec-projects\/[^/]+\/design-map(\?|$)/
+type Change = (map: DesignMap) => DesignMap
+/** An answer about the map, changed on its way. */
+const change = async (route: Route, how: Change) => {
+  const answer = await route.fetch()
+  await route.fulfill({ response: answer, json: how((await answer.json()) as DesignMap) })
+}
 
 test.describe('what differs, and what is being built, on the map', () => {
   test('a difference in a piece is on the piece, the part and the system; somebody decides it, and the map follows; its bug is the work there', async ({ page, browser, specsTeam, fakeGithub }) => {
@@ -175,7 +176,9 @@ test.describe('what differs, and what is being built, on the map', () => {
       expect(await states(page)).toEqual({})
       await client.call('specs.releases.create', { params: shop.at, body: { name: '1.4', kind: 'release', freeze: true } }, { idempotencyKey: randomUUID() })
       await seedDocuments(team, [{ document: web!, markdown: '---\ninclusion: manual\n---\n\n# Web shop\n\nPages of the shop, and of the depot.\n' }], { links: true })
-      await expect(box(page, web!)).toHaveAttribute('data-state', 'changed', { timeout: 15_000 })
+      // written past the application, so nothing tells the page; coming back to the window reads it again
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect(box(page, web!)).toHaveAttribute('data-state', 'changed')
       expect(await states(page)).toEqual({ 'Web shop': m('changes.changed') })
       expect(await legend(page)).toEqual({ [m('changes.changed')]: m('legend.changed', { release: '1.4' }), [m('legend.none')]: m('legend.noChanges', { release: '1.4' }) })
       await expect(page.locator('[data-map-since]')).toContainText('Since 1.4, frozen on')
@@ -210,10 +213,11 @@ test.describe('what differs, and what is being built, on the map', () => {
     const team = await specsTeam(browser, [])
     const shop = await designShop(team, fakeGithub, 'LAT', { hasJob: true })
     await page.setViewportSize({ width: 1440, height: 900 })
-    const answers = { afterMs: 0, isFailing: false, asked: [] as string[] }
-    await page.route(/\/spec-projects\/[^/]+\/design-map\?/, async (route) => {
+    const answers = { afterMs: 0, isFailing: false, asked: [] as string[], change: null as Change | null }
+    await page.route(MAP, async (route) => {
       answers.asked.push(new URL(route.request().url()).searchParams.get('show')!)
       if (answers.isFailing) return route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'no' } } })
+      if (answers.change) return change(route, answers.change)
       await new Promise((resolve) => setTimeout(resolve, answers.afterMs))
       await route.continue()
     })
@@ -248,8 +252,7 @@ test.describe('what differs, and what is being built, on the map', () => {
     })
     await test.step('the differences could not be read: the map is there, and claims nothing', async () => {
       await shows(page, 'state').click()
-      await page.unrouteAll({ behavior: 'wait' })
-      await changed(page, (one) => ({ ...one, failed: ['differences', 'work'], differences: [], boxes: one.boxes.map((b) => ({ ...b, state: b.documents.length > 0 ? 'unknown' : b.state })) }))
+      answers.change = (one) => ({ ...one, failed: ['differences', 'work'], differences: [], boxes: one.boxes.map((b) => ({ ...b, state: b.documents.length > 0 ? 'unknown' : b.state })) })
       await page.reload()
       await expect(page.locator('[data-map-failed]')).toHaveText(`${m('failed.differences')} ${m('failed.work')}`)
       expect(Object.values(await states(page))).toContain(m('state.unknown'))
@@ -257,7 +260,7 @@ test.describe('what differs, and what is being built, on the map', () => {
       await shows(page, 'work').click()
       expect(await states(page)).toMatchObject({ 'Web shop': m('state.unknown'), 'Checkout service': m('state.unknown') })
       expect(await faults(page)).toEqual([])
-      await page.unrouteAll({ behavior: 'wait' })
+      answers.change = null
       await shows(page, 'state').click()
       await page.locator('[data-map-again]').click()
       await expect(page.locator('[data-map-failed]')).toHaveCount(0)
@@ -285,7 +288,8 @@ test.describe('what differs, and what is being built, on the map', () => {
       'Clearing job': { state: 'differs', differences: 2, work: [works[0]!], workCount: 1 },
       'Baskets and orders': { state: 'unknown' },
     }
-    await changed(page, (one) => ({ ...one, boxes: one.boxes.map((b) => ({ ...b, ...AS[b.name] })) }))
+    const all: Change = (one) => ({ ...one, boxes: one.boxes.map((b) => ({ ...b, ...AS[b.name] })) })
+    await page.route(MAP, (route) => change(route, all))
     await page.setViewportSize({ width: 1440, height: 900 })
     await openShown(page, team, shop.url(`?part=${checkout}`), box(page, job!))
 
@@ -348,7 +352,7 @@ test.describe('what differs, and what is being built, on the map', () => {
     await test.step('on a phone: nothing sideways, and a thumb hits the switch, the items and the buttons', async () => {
       const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, storageState: await page.context().storageState() })
       const phone = await context.newPage()
-      await changed(phone, (one) => ({ ...one, boxes: one.boxes.map((b) => ({ ...b, ...AS[b.name] })) }))
+      await phone.route(MAP, (route) => change(route, all))
       for (const width of [390, 320]) {
         await phone.setViewportSize({ width, height: 844 })
         await phone.goto(shop.url(`?part=${checkout}`))

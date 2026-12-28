@@ -152,39 +152,29 @@
 /* The map fills the part in the middle to its edges, and moves by itself */
 .frame-scroll:has(> .frame-column > .map-room) { overflow: hidden; scrollbar-gutter: auto; }
 .frame-column:has(> .map-room), .document-frame[data-phone] .frame-column:has(> .map-room) { height: 100%; padding: 0; }
-.map-room { display: flex; width: 100%; height: 100%; min-height: 0; flex-direction: column; container-type: inline-size; }
-.map-stage { position: relative; min-height: 10rem; flex: 1; }
+.map-room { display: flex; width: 100%; height: 100%; min-height: 0; flex-direction: column; overflow-y: auto; container-type: inline-size; }
+/* In a low window the picture keeps its height, and what stands under it is scrolled to */
+.map-stage { position: relative; min-height: max(10rem, min(17rem, 100% - 2.5rem)); flex: 1 0 0; }
 
 /* ── what the boxes say, and what to look at first ────────────────────────── */
 
 /* Under the picture, not over it: no box is ever behind it */
 .map-foot {
   display: flex;
-  max-height: 60%;
   flex: none;
   flex-direction: column;
   gap: .625rem;
-  overflow-y: auto;
   padding: .625rem .75rem .75rem;
   border-block-start: 1px solid var(--border);
   background: var(--background);
 }
-.map-legend { display: flex; flex-wrap: wrap; align-items: start; gap: .375rem 1rem; font-size: var(--fs-label-sm); }
-.map-legend-says {
-  display: flex;
-  min-width: min(100%, 18rem);
-  flex: 1;
-  flex-wrap: wrap;
-  gap: .125rem 1rem;
-  padding-block: .25rem;
-  color: var(--text-secondary);
-}
+.map-legend { display: flex; flex-direction: column; gap: .375rem; font-size: var(--fs-label-sm); }
+.map-legend-says { color: var(--text-secondary); }
 .map-meanings {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
   gap: .125rem 1rem;
 
-  & > div { min-width: 0; }
   & dt, & dd { display: inline; }
   & dt { margin-inline-end: .375rem; color: var(--foreground); font-weight: 500; }
 }
