@@ -42,6 +42,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
+import { CODE_PATH_MAX_CHARS, CODE_REPOSITORY_MAX_CHARS, CodePath } from './code-path.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { ReleaseCoverageErrorSchema } from './specs-design-docs.ts'
 import { KnowledgeOriginalPlace } from './knowledge-originals.ts'
@@ -117,8 +118,8 @@ export const REQUIREMENT_SOURCE_LIMITS = {
   /** RUL-1: lines of code. */
   codeLines: 20,
   codeChars: 4000,
-  codePathChars: 1024,
-  codeRepositoryChars: 512,
+  codePathChars: CODE_PATH_MAX_CHARS,
+  codeRepositoryChars: CODE_REPOSITORY_MAX_CHARS,
   codeRoutineChars: 200,
   codePartChars: 80,
   /** TRC-2: a paragraph, list item or table row of a file, and the words in place of a quote. */
@@ -221,13 +222,7 @@ const SourceUrl = z
     return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname !== '' && url.username === '' && url.password === ''
   }, 'must be a web address (http or https)')
 
-/** A file of a repository: relative, with `/`, without `.` or `..`; a `./` or `/` in front is left out. */
-export const CodePath = z
-  .string()
-  .trim()
-  .max(L.codePathChars)
-  .transform((value) => value.replace(/^(?:\.?\/)+/, ''))
-  .refine((value) => value.length > 0 && !/[\p{Cc}\\]/u.test(value) && value.split('/').every((part) => part !== '' && part !== '.' && part !== '..'), 'must be the path of a file in the repository, such as src/billing/refund.ts')
+export { CodePath }
 
 const CodeLine = z.number().int().min(1).max(10_000_000)
 /** A whole commit id. */

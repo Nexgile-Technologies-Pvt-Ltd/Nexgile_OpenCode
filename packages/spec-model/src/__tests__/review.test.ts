@@ -3,7 +3,7 @@
  * the skill harness apply. SYNC-2.2: the same rule for the disagreements of Requirements and design in step.
  */
 import { describe, expect, it } from 'bun:test';
-import { inStepFindingOf, isFindingBody, REVIEW_NOTHING_BLOCKS, reviewLabelOf, sameFinding, samePassage } from '../skills/review.ts';
+import { FINDING_KINDS, inStepFindingOf, isFindingBody, KIND_OF_LABEL, kindOfLabel, placesOfMoved, REVIEW_LABELS, REVIEW_NOTHING_BLOCKS, reviewLabelOf, sameFinding, samePassage, saysTheSame } from '../skills/review.ts';
 
 describe('reviewLabelOf', () => {
   it('reads the four labels at the start, with a colon or a dash, in bold or not, in any case', () => {
@@ -118,5 +118,60 @@ describe('SYNC-2.2: the disagreements of Requirements and design in step', () =>
     expect(sameFinding({ quote: null, body: '**Not designed: requirement 3** the export history' }, whole)).toBe(true);
     expect(sameFinding({ quote: null, body: '**Not designed: requirement 4** "As an admin…"' }, whole)).toBe(false);
     expect(sameFinding({ quote: design.quote, body: '**Not designed: requirement 3** x' }, whole)).toBe(false);
+  });
+});
+
+describe('RVW-1: the kind', () => {
+  it('each label stands for a kind of its own', () => {
+    expect(REVIEW_LABELS.map((l) => KIND_OF_LABEL[l])).toEqual(['unclear', 'missing', 'contradicts', 'twice']);
+    expect(FINDING_KINDS).toEqual(['contradicts', 'missing', 'unclear', 'twice', 'differs']);
+    expect(kindOfLabel('**Gap:** no one says')).toBe('missing');
+    expect(kindOfLabel('Gaps: two')).toBeNull();
+  });
+
+  it('is compared, whether a comment has it as a field, a label, or its thread was sorted by a person', () => {
+    const quote = 'WHEN an order is a priority order';
+    const thread = { quote, bodies: ['Ambiguity: which ones?'], kind: 'missing' as const };
+    // the thread is of the kind a person gave it and of the one its text says
+    for (const kind of ['missing', 'unclear'] as const) expect(sameFinding({ quote, body: 'Say which.', kind }, thread)).toBe(true);
+    expect(sameFinding({ quote, body: 'Gap: say which.' }, thread)).toBe(true);
+    for (const kind of ['contradicts', 'twice', 'differs'] as const) expect(sameFinding({ quote, body: 'Say which.', kind }, thread)).toBe(false);
+    // the field wins over the label of the same comment; no kind at all is never the same
+    expect(sameFinding({ quote, body: 'Gap: say which.', kind: 'differs' }, thread)).toBe(false);
+    expect(sameFinding({ quote, body: 'Say which.' }, thread)).toBe(false);
+    expect(sameFinding({ quote, body: 'Say which.', kind: null }, { ...thread, kind: null, bodies: ['Hm.'] })).toBe(false);
+  });
+
+  it('two disagreements that name a criterion are the same by its number; on the whole document one that names none is another finding', () => {
+    const about = (ref: string) => ({ quote: null, bodies: [`**Not designed: criterion ${ref}:** nothing.`], kind: 'missing' as const });
+    const body = '**Not designed: criterion 1.2:** the address.';
+    expect(saysTheSame({ quote: null, body, kind: 'missing' }, about('1.2'))).toBe(true);
+    expect(saysTheSame({ quote: null, body, kind: 'missing' }, about('1.3'))).toBe(false);
+    expect(saysTheSame({ quote: null, body: 'Nothing about gift cards.', kind: 'missing' }, about('1.2'))).toBe(false);
+    expect(saysTheSame({ quote: null, body, kind: 'missing' }, { quote: null, bodies: ['Nothing about gift cards.'], kind: 'missing' })).toBe(false);
+    // on a passage the kind is enough
+    expect(saysTheSame({ quote: 'the address', body: 'Which one?', kind: 'missing' }, { ...about('1.2'), quote: 'the address' })).toBe(true);
+  });
+});
+
+describe('RVW-1: placesOfMoved', () => {
+  const pay = 'WHEN the basket is empty THE SYSTEM SHALL switch the Pay button off';
+  const blocks = ['Requirement 1: Pay', 'WHEN a guest presses Pay THE SYSTEM SHALL ask for an address', 'WHEN the basket is completely empty THE SYSTEM SHALL switch the Pay button off', 'Notes'];
+
+  it('is the block with the most of the words, when it has three quarters of them', () => {
+    expect(placesOfMoved(pay, blocks)).toEqual([2]);
+    expect(placesOfMoved('the basket is quite empty', blocks)).toEqual([2]);
+    expect(placesOfMoved('WHEN a voucher has run out THE SHOP SHALL say so', blocks)).toEqual([]);
+    expect(placesOfMoved(pay, [])).toEqual([]);
+  });
+
+  it('is nothing for a few words, for words that two blocks have equally, and for an empty quote', () => {
+    for (const quote of ['Pay', 'the Pay button', '', '   ', '...']) expect(placesOfMoved(quote, blocks)).toEqual([]);
+    expect(placesOfMoved('THE SYSTEM SHALL do', ['WHEN a THE SYSTEM SHALL do x', 'WHEN b THE SYSTEM SHALL do y'])).toEqual([]);
+  });
+
+  it('is every part of a quote over several blocks', () => {
+    const quote = `${blocks[1]}\n${pay}\nWHEN the card is refused THE SYSTEM SHALL say why`;
+    expect(placesOfMoved(quote, blocks)).toEqual([1, 2]);
   });
 });

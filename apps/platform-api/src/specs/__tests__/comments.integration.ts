@@ -814,6 +814,7 @@ describe('the personal export', () => {
     const proposed = await propose(P.chen, ' Chen proposes this.')
     expect([proposed.status, (await propose(P.ana, ' And Ana that.')).status]).toEqual([201, 201])
     const t = await newThread(P.chen, doc, kept('Chen wrote this for the export'))
+    expect((await w.call(P.chen, 'PATCH', threadPath(t.body.id), { kind: 'missing' })).status).toBe(200)
     await w.call(P.chen, 'POST', `${threadPath(t.body.id)}/read`)
     const files: Record<string, unknown> = {}
     const counts: Record<string, number> = {}
@@ -831,7 +832,7 @@ describe('the personal export', () => {
     expect(comments.find((x) => x.id === t.body.comments[0].id)).toEqual({
       id: t.body.comments[0].id,
       orgId: A,
-      thread: { id: t.body.id, projectId, documentId: doc.id },
+      thread: { id: t.body.id, projectId, documentId: doc.id, kind: 'missing' },
       authorUserId: P.chen.userId,
       source: 'person',
       sourceRef: null,

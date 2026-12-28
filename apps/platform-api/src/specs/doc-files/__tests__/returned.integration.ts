@@ -235,7 +235,8 @@ describe('a file that came back', () => {
     const env = commentsEnv(w.deps)
     const thread = await createThread(env, { userId: P.owner.userId, source: 'person' }, A, doc.id, { anchor: { type: 'quote', quote: { exact: 'cards, PayPal' } }, body: 'Cards only, for now?' })
     w.clock.now += 90_000
-    const resolved = await createThread(env, { userId: P.owner.userId, source: 'person' }, A, doc.id, { anchor: { type: 'document' }, body: 'Looks good' })
+    // with a kind (RVW-1), which the file says before the words: it is still known
+    const resolved = await createThread(env, { userId: P.owner.userId, source: 'person' }, A, doc.id, { anchor: { type: 'document' }, body: 'Looks good', kind: 'missing' })
     expect((await w.call(P.owner, 'POST', `${org()}/documents/${doc.id}/suggestions`, { kind: 'replace', anchor: { quote: { exact: '30 seconds' } }, text: '10 seconds' })).status).toBe(201)
     const word = await editorOf(doc.id, ['comments', 'suggestions'])
     const untouched = (await read(doc.id, word.save())).documents[0]!

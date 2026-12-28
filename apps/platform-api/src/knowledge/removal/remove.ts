@@ -90,6 +90,9 @@ export async function clearQuotes(tx: OrgTx, fileId: string, now: Date): Promise
       where org_id = ${tx.orgId} and proof_file_id = ${fileId} and state = 'taken_over' returning 1
     )
     select ((select count(*) from sources) + (select count(*) from sides) + (select count(*) from history))::int as n`
+  // RVW-1: a comment that says that these words contradict a document keeps what it says, without the words
+  await tx.named('knowledge.removal.comment_places')`
+    update spec_comment_threads set other = other - 'quote' where org_id = ${tx.orgId} and other ->> 'type' = 'file' and other ->> 'fileId' = ${fileId}`
   // the sections of a customer's list that were read from it: their headings are its words
   await tx.named('knowledge.removal.sections')`update demand_sections set title = '', heading_path = '{}' where org_id = ${tx.orgId} and file_id = ${fileId}`
   // IMP-9: the names that a vendor's notes gave a component. That there was one stays, as for a file that the reader cannot open

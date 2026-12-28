@@ -33,10 +33,16 @@
  *   wrote in the thread, `specs.comment.resolved` to the thread's author. One notification per person per thread per
  *   5 minutes (`dedupeKey` `comment:<threadId>:<userId>:<window>`), never about one's own comment.
  *
+ * - RVW-1 (comment-kinds.ts): a thread may have a kind (what is wrong with its passage), the change that would settle it
+ *   (`offer`) and the place it contradicts (`other`). A second finding of a kind on a passage with an open one is not
+ *   written: 409 `conflict` with `details.reason` `finding_exists` and `details.threadId`. The thread's author and
+ *   `specs.comment.moderate` set or change the kind (`setThreadKind`).
+ *
  * - GRN-4.1: `createThread` with `unlessSame` (MCP's `comment_on_document`) writes no review finding an open thread
- *   already makes (`sameOpenThread`, `sameFinding` of `@nexgile/spec-model/skills/review`): it answers that thread with
- *   `existing: true`, under the document's lock so two calls at once make one thread. SYNC-2.2: nor a disagreement of
- *   Requirements and design in step (its kind and the requirement's number) an open thread on the passage raises.
+ *   already makes, by its kind or the label of its text (`saysTheSame` of `@nexgile/spec-model/skills/review`): it answers
+ *   that thread with `existing: true`, under the document's lock so two calls at once make one thread. SYNC-2.2: nor a
+ *   disagreement of Requirements and design in step (its kind and the requirement's number) an open thread on the passage
+ *   raises.
  *
  * - Attachments (SPC-17, attachments.ts): each comment lists its ready attachments; a deleted comment lists none, and the
  *   daily attachments sweep deletes them.
@@ -48,8 +54,8 @@
  *   keeps the skills of the chat answer that wrote its first comment (AGT-3's `skill_ids`), for the Skills page's
  *   counts per skill and month (`skillRatings`).
  *
- * Activity and audit: `specs.comment.thread_created|replied|edited|deleted|resolved|reopened|audience_changed|orphaned`, with ids,
- * source and counts (a resolve: its rating), never the text. The project event stream carries them as `comment.changed`.
+ * Activity and audit: `specs.comment.thread_created|replied|edited|deleted|resolved|reopened|audience_changed|kind_changed|orphaned`,
+ * with ids, source, kind and counts (a resolve: its rating), never the text. The project event stream carries them as `comment.changed`.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import {
@@ -58,15 +64,19 @@ import {
   type CommentAgentRating,
   type CommentAnchor,
   type CommentAnchorInput,
+  type CommentOffer,
+  type CommentPlace,
+  type CommentPlaceInput,
   type CommentSource,
   type CommentThreadStatus,
+  type FindingKind,
   type SPECS_COMMENTS_ROUTES,
   type SuggestionSourceRef,
   type ThreadQuestion,
   type AttachmentSummary,
 } from '@nexgile/platform-client'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
-import { isFindingBody, sameFinding, samePassage } from '@nexgile/spec-model/skills/review'
+import { isFindingBody, kindOfLabel } from '@nexgile/spec-model/skills/review'
 import type { SpecAnchor, SpecDocumentKind } from '@nexgile/spec-editor'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
 import { guestDocument, guestsAmong, guestsReach } from '../authz/guest.ts'
@@ -84,8 +94,9 @@ import { attachmentsOfComments } from './attachments.ts'
 import { allowedSpecsActions, documentAccess, findLiveDocumentProject, specsResolver } from './authz.ts'
 import { readLiveDocument } from './collab/index.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
+import { checkedPlace, checkOfferPlace, openFindingCounts, openThreadsOn, placeOfInput, placesOf, textsOfOffer, threadThatSays, type OnlyOnce, type OpenThread, type StoredPlace } from './comment-kinds.ts'
 import { documentLink } from './document-link.ts'
-import { actorOf, OWN_AUDIT, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
+import { actorOf, OWN_AUDIT, projectResource, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
 import { questionsOfThreads } from './source-questions/store.ts'
 import { sourceRefOf, type WordWritten } from './source-ref.ts'
 import type { SpecsChangeActor } from './store.ts'
@@ -175,6 +186,10 @@ export interface ThreadRow {
   ratedAt: Date | null
   /** No guest reads it. */
   membersOnly: boolean
+  /** RVW-1: what is wrong with its passage, the change that would settle it, and the place it contradicts. */
+  kind: FindingKind | null
+  offer: CommentOffer | null
+  other: StoredPlace | null
 }
 
 export interface CommentRow {
@@ -198,7 +213,8 @@ const THREAD_COLUMNS = (tx: OrgTx) => tx.fragment`
   t.resolved_by as "resolvedBy", ur.display_name as "resolvedByName", t.resolved_at as "resolvedAt",
   t.created_by as "createdBy", uc.display_name as "createdByName", t.created_at as "createdAt", t.updated_at as "updatedAt",
   t.agent_rating as "agentRating", t.rated_by as "ratedBy", urt.display_name as "ratedByName", t.rated_at as "ratedAt",
-  t.members_only as "membersOnly"`
+  t.members_only as "membersOnly",
+  t.kind, t.offer, t.other`
 
 const COMMENT_COLUMNS = (tx: OrgTx) => tx.fragment`
   c.id, c.thread_id as "threadId", c.author_user_id as "authorUserId", u.display_name as "authorName", c.source,
@@ -277,7 +293,8 @@ export function writtenByAgent(c: Pick<CommentRow, 'source' | 'sourceRef'> | und
   return c.source === 'automation' && !!(c.sourceRef?.agentRunId || c.sourceRef?.agentChatMessageId)
 }
 
-export function threadJson(t: ThreadRow, comments: readonly CommentRow[], unread: boolean, question?: ThreadQuestion) {
+/** `place`: the thread's other place as the reader may see it (`placesOf`). */
+export function threadJson(t: ThreadRow, comments: readonly CommentRow[], unread: boolean, question?: ThreadQuestion, place?: CommentPlace) {
   return {
     id: t.id,
     projectId: t.projectId,
@@ -300,6 +317,9 @@ export function threadJson(t: ThreadRow, comments: readonly CommentRow[], unread
     unread,
     ...(t.membersOnly ? { membersOnly: true as const } : {}),
     ...(question ? { question } : {}),
+    kind: t.kind,
+    offer: t.offer,
+    other: t.other ? (place ?? { readable: false as const, type: t.other.type }) : null,
     comments: comments.map(commentJson),
   }
 }
@@ -311,7 +331,7 @@ async function threadView(tx: OrgTx, userId: string, id: string): Promise<Thread
   if (!t) throw new ApiError('not_found')
   const comments = await commentsOf(tx, [id])
   const unread = await unreadOf(tx, userId, [id])
-  return threadJson(t, comments.get(id) ?? [], unread.has(id), (await questionsOfThreads(tx, userId, [id])).get(id))
+  return threadJson(t, comments.get(id) ?? [], unread.has(id), (await questionsOfThreads(tx, userId, [id])).get(id), (await placesOf(tx, userId, [t])).get(id))
 }
 
 // ── the service ─────────────────────────────────────────────────────────────
@@ -358,16 +378,18 @@ function refuse(env: CommentsEnv, reason: RefusalReason, ids: Record<string, str
   return err
 }
 
+/** 422 `secret_in_comment`, naming the rule, for a text that looks like it holds a credential. */
+function checkSecrets(env: CommentsEnv, text: string, ids: Record<string, string>): void {
+  const first = findSecretsInContent(text)[0]
+  if (first) throw refuse(env, 'secret', ids, new ApiError('secret_in_comment', `The comment looks like it holds a credential (${first.label}); it was not posted.`, { details: { rule: first.rule } }))
+}
+
 /**
  * A body's mentions, after the checks that need no database: what looks like a credential (422 `secret_in_comment`
  * naming the rule) and more than 10 mentions (422 `too_many_mentions`).
  */
 export function checkBody(env: CommentsEnv, body: string, ids: Record<string, string>): string[] {
-  const found = findSecretsInContent(body)
-  if (found.length > 0) {
-    const first = found[0]!
-    throw refuse(env, 'secret', ids, new ApiError('secret_in_comment', `The comment looks like it holds a credential (${first.label}); it was not posted.`, { details: { rule: first.rule } }))
-  }
+  checkSecrets(env, body, ids)
   const mentions = commentMentions(body)
   if (mentions.length > COMMENT_LIMITS.mentionsPerComment) {
     throw refuse(env, 'too_many_mentions', ids, new ApiError('too_many_mentions', undefined, { details: { max: COMMENT_LIMITS.mentionsPerComment, count: mentions.length } }))
@@ -482,7 +504,7 @@ async function participants(tx: OrgTx, threadId: string): Promise<string[]> {
   return rows.map((r) => r.userId).sort()
 }
 
-type CommentVerb = 'specs.comment.thread_created' | 'specs.comment.replied' | 'specs.comment.edited' | 'specs.comment.deleted' | 'specs.comment.resolved' | 'specs.comment.reopened' | 'specs.comment.audience_changed' | 'specs.comment.orphaned'
+type CommentVerb = 'specs.comment.thread_created' | 'specs.comment.replied' | 'specs.comment.edited' | 'specs.comment.deleted' | 'specs.comment.resolved' | 'specs.comment.reopened' | 'specs.comment.audience_changed' | 'specs.comment.kind_changed' | 'specs.comment.orphaned'
 
 interface EventData {
   thread: Pick<ThreadRow, 'id' | 'projectId' | 'documentId' | 'anchor'>
@@ -493,6 +515,9 @@ interface EventData {
   rating?: CommentAgentRating
   /** Who reads the thread: said when it begins for members only, and when it changes. */
   membersOnly?: boolean
+  /** RVW-1: the kind of a new thread that has one; of a changed one its kind now and before (`none`: a normal comment). */
+  kind?: FindingKind | 'none'
+  was?: FindingKind | 'none'
 }
 
 function commentEvent(verb: CommentVerb, e: EventData) {
@@ -512,6 +537,8 @@ function commentEvent(verb: CommentVerb, e: EventData) {
       ...(e.comment ? { comment_id: e.comment.id, source: e.comment.source, body_chars: e.comment.body.length, mentions: e.comment.mentions.length } : {}),
       ...(e.rating ? { rating: e.rating } : {}),
       ...(e.membersOnly === undefined ? {} : { members_only: e.membersOnly }),
+      ...(e.kind ? { kind: e.kind } : {}),
+      ...(e.was ? { was: e.was } : {}),
     },
   } as const
 }
@@ -521,33 +548,29 @@ async function specIdOf(tx: OrgTx, documentId: string): Promise<string | null> {
   return rows[0]?.specId ?? null
 }
 
-/**
- * GRN-4.1: the open thread of the document (not orphaned, oldest first) that already makes the finding of a comment
- * `body` on `anchor`, by the review skills' no-duplicate rule (`sameFinding`: the body starts with a review label, and
- * the thread is on the same passage, or in the same `block` of the document, with a comment of that label; SYNC-2.2: or
- * a disagreement of Requirements and design in step, with a comment of the same kind and number), or null.
- */
-async function sameOpenThread(tx: OrgTx, documentId: string, anchor: CommentAnchor, block: string | null, body: string): Promise<string | null> {
-  if (!isFindingBody(body)) return null
-  const quoteOf = (a: CommentAnchor) => (a.type === 'range' ? a.quote.exact : null)
-  const quote = quoteOf(anchor)
-  const open = await tx.named('specs.comments.open_anchors')<{ id: string; anchor: CommentAnchor }>`
-    select id, anchor from spec_comment_threads
-    where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'open' and orphaned_at is null
+/** The open threads of the document, oldest first: of a new finding they are what it may say again. */
+async function openThreads(tx: OrgTx, documentId: string): Promise<OpenThread[]> {
+  return tx.named('specs.comments.open_anchors')<OpenThread>`
+    select id, anchor, kind from spec_comment_threads
+    where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'open'
     order by created_at, id`
-  const near = open.filter((t) => samePassage(quote, quoteOf(t.anchor), block))
-  if (near.length === 0) return null
-  const rows = await tx.named('specs.comments.thread_bodies')<{ threadId: string; body: string }>`
-    select thread_id as "threadId", body from spec_comments
-    where org_id = ${tx.orgId} and thread_id = any(${uuidArray(near.map((t) => t.id))}::uuid[]) and deleted_at is null
-    order by seq`
-  const same = near.find((t) => sameFinding({ quote, block, body }, { quote: quoteOf(t.anchor), bodies: rows.filter((r) => r.threadId === t.id).map((r) => r.body) }))
-  return same?.id ?? null
 }
 
 /** Until the transaction ends, nobody else begins a thread in the document. */
 export async function lockThreadsOf(tx: OrgTx, documentId: string): Promise<void> {
   await tx.named('specs.comments.document_lock')`select pg_advisory_xact_lock(hashtextextended(${`spec_comment_threads:${documentId}`}, 0))`
+}
+
+/** RVW-1: what a thread is given besides its text. */
+export interface FindingInput {
+  kind?: FindingKind | null | undefined
+  offer?: CommentOffer | null | undefined
+  other?: StoredPlace | null | undefined
+}
+
+/** The offer with the organisation's rules for personal data applied to what it writes. */
+async function enforceOffer(tx: OrgTx, offer: CommentOffer): Promise<CommentOffer> {
+  return { change: offer.change, text: await enforceText(tx, offer.text, COMMENT_LIMITS.offerChars), label: await enforceText(tx, offer.label, COMMENT_LIMITS.offerLabelChars) }
 }
 
 /**
@@ -568,24 +591,29 @@ async function audienceOf(tx: OrgTx, actor: CommentActor, doc: { projectId: stri
 /**
  * `createThread`'s writes in the caller's transaction, on a resolved anchor and a checked body (`checkBody`,
  * `checkCommentRate`): the organisation's rules for personal data (DSI-6), the limit of the document, the mentions, the
- * thread with its first comment, its event and its notifications.
+ * thread with its first comment, its event and its notifications. `once`: nothing is written when an open thread says it
+ * already, and that thread is the answer.
  */
 export async function insertThread(
   env: CommentsEnv,
   tx: OrgTx,
   actor: CommentActor,
   documentId: string,
-  input: { anchor: CommentAnchor; body: string; mentions: readonly string[]; membersOnly?: boolean | undefined; unlessSame?: { block: string | null } },
+  input: { anchor: CommentAnchor; body: string; mentions: readonly string[]; membersOnly?: boolean | undefined; once?: OnlyOnce | null } & FindingInput,
 ): Promise<ThreadView & { existing?: true }> {
   const ids = { document_id: documentId }
   const { anchor, mentions } = input
   const doc = await readDocument(tx, documentId)
   if (!doc) throw new ApiError('not_found')
   const body = await enforceText(tx, input.body, COMMENT_LIMITS.bodyChars)
+  const kind = input.kind ?? null
+  const offer = input.offer ? await enforceOffer(tx, input.offer) : null
+  const place = input.other ? await checkedPlace(tx, actor.userId, doc.projectId, input.other) : null
+  const other = place?.type === 'document' && place.offer ? { ...place, offer: await enforceOffer(tx, place.offer) } : place
   // one creation at a time per document, so the limit holds (and two calls at once cannot both make the same thread)
   await lockThreadsOf(tx, documentId)
-  if (input.unlessSame) {
-    const same = await sameOpenThread(tx, documentId, anchor, input.unlessSame.block, body)
+  if (input.once) {
+    const same = await threadThatSays(tx, await openThreads(tx, documentId), anchor, body, input.once)
     if (same) return { ...(await threadView(tx, actor.userId, same)), existing: true as const }
   }
   const count = await tx.named('specs.comments.thread_count')<{ n: number }>`
@@ -599,14 +627,15 @@ export async function insertThread(
   const threadId = Bun.randomUUIDv7()
   const commentId = Bun.randomUUIDv7()
   await tx.named('specs.comments.insert_thread')`
-    insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, status, members_only, created_by, created_at, updated_at)
-    values (${threadId}, ${tx.orgId}, ${doc.projectId}, ${documentId}, ${anchor as unknown as Record<string, unknown>}::jsonb, 'open', ${membersOnly}, ${actor.userId}, ${now}, ${now})`
+    insert into spec_comment_threads (id, org_id, project_id, document_id, anchor, status, members_only, created_by, created_at, updated_at, kind, offer, other)
+    values (${threadId}, ${tx.orgId}, ${doc.projectId}, ${documentId}, ${anchor as unknown as Record<string, unknown>}::jsonb, 'open', ${membersOnly}, ${actor.userId}, ${now}, ${now},
+      ${kind}::text, ${offer as unknown as Record<string, unknown> | null}::jsonb, ${other as unknown as Record<string, unknown> | null}::jsonb)`
   await tx.named('specs.comments.insert')`
     insert into spec_comments (id, org_id, thread_id, author_user_id, source, source_ref, body, mentions, created_at)
     values (${commentId}, ${tx.orgId}, ${threadId}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${body}, ${uuidArray(mentions)}::uuid[], ${now})`
   const thread = { id: threadId, projectId: doc.projectId, documentId, anchor, membersOnly }
   await recordSpecsEvent(tx, env.events, {
-    ...commentEvent('specs.comment.thread_created', { thread, specId: doc.specId, comment: { id: commentId, source: actor.source, body, mentions }, ...(membersOnly ? { membersOnly } : {}) }),
+    ...commentEvent('specs.comment.thread_created', { thread, specId: doc.specId, comment: { id: commentId, source: actor.source, body, mentions }, ...(membersOnly ? { membersOnly } : {}), ...(kind ? { kind } : {}) }),
     ...eventActor(actor),
     meta: actor.meta,
   })
@@ -615,30 +644,41 @@ export async function insertThread(
 }
 
 /**
- * A new thread with its first comment. With `unlessSame` (GRN-4.1, `comment_on_document`), an open thread that already
- * makes the review finding (`sameOpenThread`) is answered instead, with `existing: true`, and nothing is written: no
- * thread, no event, no notification.
+ * A new thread with its first comment. RVW-1: one with a `kind` is not made when an open thread of that kind stands on the
+ * passage: 409 `conflict` with that thread's id. With `unlessSame` (GRN-4.1, `comment_on_document`) the open thread is the
+ * answer instead, with `existing: true`; the label of the text says the kind when none is given, and another phrase of the
+ * same paragraph is the same passage. Nothing is written then: no thread, no event, no notification.
  */
 export async function createThread(
   env: CommentsEnv,
   actor: CommentActor,
   orgId: string,
   documentId: string,
-  input: { anchor: CommentAnchorInput; body: string; membersOnly?: boolean | undefined; unlessSame?: boolean },
+  input: { anchor: CommentAnchorInput; body: string; membersOnly?: boolean | undefined; unlessSame?: boolean } & Omit<FindingInput, 'other'> & { other?: CommentPlaceInput | null | undefined },
 ): Promise<ThreadView & { existing?: true }> {
   const ids = { document_id: documentId }
   const body = input.body.trim()
   const mentions = checkBody(env, body, ids)
+  for (const text of [input.offer, input.other?.type === 'document' ? input.other.offer : null].flatMap((o) => (o ? textsOfOffer(o) : []))) checkSecrets(env, text, ids)
+  if (input.offer) checkOfferPlace(input.anchor.type === 'document' ? 'document' : 'range', input.offer)
   await checkCommentRate(env, actor)
+  const read = env.readLiveDocument ?? readLiveDocument
   const { anchor, block } = await anchorOf(env, orgId, documentId, input.anchor)
-  const view = await env.db.withOrg(
-    orgId,
-    async (tx) => {
-      return insertThread(env, tx, actor, documentId, { anchor, body, mentions, membersOnly: input.membersOnly, ...(input.unlessSame ? { unlessSame: { block } } : {}) })
-    },
-    { userId: actor.userId, name: 'specs.comments.create_thread' },
-  )
+  const kind = input.kind ?? (input.unlessSame ? kindOfLabel(body) : null)
+  const other = input.other ? await placeOfInput({ db: env.db, read }, actor.userId, orgId, input.other) : null
+  let once: OnlyOnce | null = null
+  if (kind !== null || (input.unlessSame && isFindingBody(body))) {
+    const near = input.unlessSame === true
+    // where the open threads stand now, before the document is locked: one that is made meanwhile is compared by its words
+    const open = await env.db.withOrg(orgId, (tx) => openThreads(tx, documentId), { userId: actor.userId, name: 'specs.comments.open_threads' })
+    once = { kind, near, block: near ? block : null, on: await openThreadsOn(read, orgId, documentId, anchor, open, { near }) }
+  }
+  const view = await env.db.withOrg(orgId, (tx) => insertThread(env, tx, actor, documentId, { anchor, body, mentions, membersOnly: input.membersOnly, kind, offer: input.offer, other, once }), {
+    userId: actor.userId,
+    name: 'specs.comments.create_thread',
+  })
   if (!('existing' in view)) env.metrics.created.inc({ source: actor.source })
+  else if (!input.unlessSame) throw new ApiError('conflict', 'An open comment on this passage already says that.', { details: { reason: 'finding_exists', threadId: view.id } })
   return view
 }
 
@@ -863,6 +903,29 @@ export async function setThreadAudience(env: CommentsEnv, actor: CommentActor, o
   )
 }
 
+/** RVW-1: sets the kind of a thread, or takes it away (null): its author, or a moderator. The kind it has changes nothing. */
+export async function setThreadKind(env: CommentsEnv, actor: CommentActor, orgId: string, threadId: string, kind: FindingKind | null): Promise<ThreadView> {
+  return env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const t = await lockThread(tx, threadId)
+      await checkAuthorOrModerator(tx, actor, t.createdBy, t.projectId)
+      if (t.kind !== kind) {
+        const now = new Date(env.now())
+        await tx.named('specs.comments.set_kind')`
+          update spec_comment_threads set kind = ${kind}::text, kind_set_at = ${now}, updated_at = ${now} where id = ${threadId} and org_id = ${tx.orgId}`
+        await recordSpecsEvent(tx, env.events, {
+          ...commentEvent('specs.comment.kind_changed', { thread: t, specId: t.specId, kind: kind ?? 'none', was: t.kind ?? 'none' }),
+          ...eventActor(actor),
+          meta: actor.meta,
+        })
+      }
+      return threadView(tx, actor.userId, threadId)
+    },
+    { userId: actor.userId, name: 'specs.comments.set_kind' },
+  )
+}
+
 /** One more comment on a locked thread that says why the platform changes it; left out when the thread is full. */
 async function addNote(env: Pick<CommentsEnv, 'events' | 'now'>, tx: OrgTx, actor: CommentActor, thread: ThreadRow & { specId: string | null }, note: string): Promise<void> {
   const count = await tx.named('specs.comments.comment_count')<{ n: number }>`select count(*)::int as n from spec_comments where org_id = ${tx.orgId} and thread_id = ${thread.id}`
@@ -939,6 +1002,8 @@ export async function markThreadRead(env: Pick<CommentsEnv, 'now'>, tx: OrgTx, u
 
 export interface ListThreadsQuery {
   status: 'open' | 'resolved' | 'all'
+  /** RVW-1: threads of one kind only; `none`: normal comments. */
+  kind?: FindingKind | 'none' | undefined
   limit: number
   cursor?: string | undefined
 }
@@ -967,6 +1032,7 @@ export async function listThreads(tx: OrgTx, userId: string, documentId: string,
     select ${THREAD_COLUMNS(tx)}
     from spec_comment_threads t left join users ur on ur.id = t.resolved_by left join users uc on uc.id = t.created_by left join users urt on urt.id = t.rated_by
     where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and t.status = any(${statuses}::text[])
+      and (${query.kind ?? null}::text is null or coalesce(t.kind, 'none') = ${query.kind ?? null}::text)
       and (${after?.at ?? null}::timestamptz is null or (t.created_at, t.id) > (${after?.at ?? null}::timestamptz, ${after?.id ?? null}::uuid))
     order by t.created_at, t.id
     limit ${query.limit + 1}`
@@ -976,8 +1042,9 @@ export async function listThreads(tx: OrgTx, userId: string, documentId: string,
   const comments = await commentsOf(tx, threadIds)
   const unread = await unreadOf(tx, userId, threadIds)
   const questions = await questionsOfThreads(tx, userId, threadIds)
+  const places = await placesOf(tx, userId, page)
   const last = page[page.length - 1]
-  return { items: page.map((t) => threadJson(t, comments.get(t.id) ?? [], unread.has(t.id), questions.get(t.id))), nextCursor: more && last ? encodeThreadCursor(last) : null }
+  return { items: page.map((t) => threadJson(t, comments.get(t.id) ?? [], unread.has(t.id), questions.get(t.id), places.get(t.id))), nextCursor: more && last ? encodeThreadCursor(last) : null }
 }
 
 // ── orphans ─────────────────────────────────────────────────────────────────
@@ -1151,6 +1218,26 @@ export function commentHandlers(deps: AppDeps): Handlers<R> {
         const view = await setThreadAudience(env(), commentActorOf(ctx), params.orgId, params.threadId, body.membersOnly)
         traceProject(ctx, view.projectId)
         return view
+      },
+    },
+
+    'specs.comments.setKind': {
+      authz: { action: 'specs.document.comment', orgFrom: 'params.orgId', resource: threadResource, transaction: 'authz-only', guests: true },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { params, body }) {
+        const view = await setThreadKind(env(), commentActorOf(ctx), params.orgId, params.threadId, body.kind)
+        traceProject(ctx, view.projectId)
+        return view
+      },
+    },
+
+    'specs.comments.counts': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return openFindingCounts(orgScope(ctx).tx, params.projectId)
       },
     },
 

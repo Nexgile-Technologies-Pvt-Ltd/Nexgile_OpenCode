@@ -9,15 +9,19 @@
  * 5: any other is left as the plain name and named in `droppedMentions` (a person's own mention of someone outside
  * stays refused, `mention_not_member`).
  *
- * GRN-4.1: a review finding (a body that starts with `Ambiguity:`, `Gap:`, `Conflict:` or `Duplicate:`) that an open
- * thread of the document already makes (`sameFinding` of `@nexgile/spec-model/skills/review`: the same passage, and a
- * comment of the same label) is not written again: the answer is that thread with `existing: true`, and it does not
- * count against the turn's comments. SYNC-2.2: nor is a disagreement of Requirements and design in step (a body that
+ * RVW-1: a finding has a `kind` (what is wrong with the passage), and may carry the change that would settle it (`offer`)
+ * and the place it contradicts or repeats (`other`, which the person the call acts for must be able to open). The kind is
+ * read from the label of the text (`Ambiguity:`, `Gap:`, `Conflict:`, `Duplicate:`) when none is given: a project may keep
+ * its own copy of a review skill of before.
+ *
+ * GRN-4.1: a finding that an open thread of the document already makes (`saysTheSame` of
+ * `@nexgile/spec-model/skills/review`: the same kind, on the same passage) is not written again: the answer is that thread
+ * with `existing: true`, and it does not count against the turn's comments. SYNC-2.2: nor is a disagreement of Requirements and design in step (a body that
  * starts with `Contradicts`, `Not designed` or `Goes beyond` and the requirement or criterion by number) that an open
  * thread on the passage raises with the same kind and number.
  */
 import type { CommentAnchorInput } from '@nexgile/platform-client'
-import type { SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
+import { commentPlaceOf, type SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
 import { ApiError } from '../../http/errors.ts'
 import { McpToolFailure } from '../errors.ts'
 import { checkTurnWrite, withTurnWrite } from '../agent-turn.ts'
@@ -64,7 +68,7 @@ export const commentOnDocumentTool = defineSpecsTool('comment_on_document', asyn
   const mentions = turn ? keepAgentMentions(input.body, (userId) => where.members.has(userId)) : { body: input.body, dropped: [] as string[] }
   const q = input.quote
   // GRN-4.1: an open thread that already makes this review finding is answered instead (`existing`), and nothing is written
-  const start = (anchor: CommentAnchorInput) => createThread(commentsEnvOf(deps), changeActorOf(ctx), found.org.id, found.hit.id, { anchor, body: mentions.body, unlessSame: true })
+  const start = (anchor: CommentAnchorInput) => createThread(commentsEnvOf(deps), changeActorOf(ctx), found.org.id, found.hit.id, { anchor, body: mentions.body, unlessSame: true, kind: input.kind, offer: input.offer, other: input.other ? commentPlaceOf(input.other) : null })
   const thread = await withTurnWrite(
     deps,
     ctx,
@@ -79,7 +83,7 @@ export const commentOnDocumentTool = defineSpecsTool('comment_on_document', asyn
   if (thread.existing) {
     return {
       result: { thread: { id: thread.id, url }, existing: true },
-      text: `Nothing written: an open thread ${q ? 'on this passage' : 'on the whole document'} already makes this finding (the same label): ${url}. Leave it to the people discussing it; do not write it again in other words.`,
+      text: `Nothing written: an open thread ${q ? 'on this passage' : 'on the whole document'} already makes this finding (the same kind): ${url}. Leave it to the people discussing it; do not write it again in other words.`,
     }
   }
   const kept = thread.membersOnly ? ' It is for members only: a guest may open this document and does not read it, until a member shows it to them.' : ''

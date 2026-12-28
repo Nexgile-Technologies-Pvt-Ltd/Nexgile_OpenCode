@@ -184,7 +184,7 @@ describe('a document', () => {
     const picture = await aPicture(project.id, documentId)
     await edit(documentId, `# Requirements\n\n## Requirement 1: Pay\n\nThe shop takes cards, ${SECRET}.\n\n![A red point](${picture})\n\nSee [the design](design.md) and [the bank](https://bank.example/api).\n`)
     await followLinks(documentId)
-    const thread = await createThread(commentsEnv(w.deps), { userId: P.editor.userId, source: 'person' }, A, documentId, { anchor: { type: 'quote', quote: { exact: 'takes cards' } }, body: 'Which cards?' })
+    const thread = await createThread(commentsEnv(w.deps), { userId: P.editor.userId, source: 'person' }, A, documentId, { anchor: { type: 'quote', quote: { exact: 'takes cards' } }, body: 'Which cards?', kind: 'unclear' })
     expect((await w.call(P.owner, 'POST', `${org()}/comment-threads/${thread.id}/comments`, { body: 'All of them' })).status).toBe(201)
     const suggested = await w.call(P.owner, 'POST', `${org()}/documents/${documentId}/suggestions`, { kind: 'replace', anchor: { quote: { exact: 'The shop' } }, text: 'The till' })
     expect(suggested.status).toBe(201)
@@ -201,7 +201,8 @@ describe('a document', () => {
 
     const full = await made(P.viewer, await ofDocument(P.viewer, documentId, ['comments', 'suggestions', 'approvals', 'sources']))
     expect(full.word.comments).toEqual([
-      { author: expect.any(String), text: 'Which cards?', parent: null, on: 'takes cards' },
+      // RVW-1: what is wrong with the words is said before the comment
+      { author: expect.any(String), text: 'Unclear: Which cards?', parent: null, on: 'takes cards' },
       { author: expect.any(String), text: 'All of them', parent: 0, on: 'takes cards' },
     ])
     expect(full.word.inserted).toEqual(['The till'])

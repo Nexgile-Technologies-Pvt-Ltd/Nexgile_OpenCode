@@ -155,6 +155,9 @@ describe('the answer', () => {
     ratedBy: null,
     ratedByName: null,
     ratedAt: null,
+    kind: null,
+    offer: null,
+    other: null,
   }
   const comment: CommentRow = {
     id: id(6),

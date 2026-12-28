@@ -47,6 +47,7 @@ const FOR_GUESTS: Record<string, string> = {
   'specs.comments.delete': 'their own comment',
   'specs.comments.resolve': 'their own thread',
   'specs.comments.reopen': 'their own thread',
+  'specs.comments.setKind': 'their own thread',
   'specs.comments.markRead': 'what they have read, for themselves alone',
   'specs.attachments.read': 'an image or a file of one of their documents',
   'specs.attachments.info': 'the same',

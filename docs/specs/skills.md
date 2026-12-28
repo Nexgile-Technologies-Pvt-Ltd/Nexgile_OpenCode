@@ -402,11 +402,11 @@ reads it from the project's list. **Review with agent** in the document's toolba
    [figma-frames.md](figma-frames.md)) it reads them: a state that no frame shows and a field that no requirement names are Gaps.
 
 - **Never twice.** A review run again does not repeat a finding whose thread is still open. The skill reads the open
-  threads first; and `comment_on_document` itself writes no comment whose label an open thread on the same passage
-  (the same text, a quote inside the other, or another phrase of the same criterion or paragraph) already starts a
-  comment with: it answers that thread with `existing: true` and writes nothing ([mcp.md](mcp.md#comment_on_document),
-  `sameFinding` of `packages/spec-model/src/skills/review.ts`). A resolved or orphaned thread does not count, and a
-  comment without a label is always written.
+  threads first; and `comment_on_document` itself writes no comment when an open thread of the same
+  [kind](comments.md#the-kind-of-a-comment) is on the same passage (the same text, a quote inside the other, another phrase of the
+  same criterion or paragraph, or the text the thread was on where it stands now): it answers that thread with `existing: true` and writes
+  nothing ([mcp.md](mcp.md#comment_on_document), `saysTheSame` of `packages/spec-model/src/skills/review.ts`). A resolved thread does not
+  count, nor one whose text is gone, and a comment without a kind and a label is always written.
 - **Who may run it.** A review leaves comments: a Commenter or above may run it (a Commenter may also suggest). A
   Viewer's `comment_on_document` is refused, and the skill then says that their role does not allow comments and
   writes no finding. With the agent's writes off it lists the findings in its answer instead.
@@ -684,7 +684,7 @@ The agent:
    with one line per comment (label, part, link).
 
 - **Never twice**, **who may run it** and the kill switches are as for Review requirements: the same
-  `comment_on_document` rule (`sameFinding`) holds a repeated finding back, a Commenter or above may run it and a
+  `comment_on_document` rule (`saysTheSame`) holds a repeated finding back, a Commenter or above may run it and a
   Viewer may not, under `specs.agent_chat` and `specs.agent_writes`.
 - Its rubric is [`review-design.rubric.md`](../../packages/spec-model/src/skills/rubrics/review-design.rubric.md), with
   the same ten criteria and checks as Review requirements' (`reviewChecks` of `rubric-checks.ts`): on the

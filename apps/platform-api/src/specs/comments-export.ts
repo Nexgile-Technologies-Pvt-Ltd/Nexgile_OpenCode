@@ -1,7 +1,7 @@
 /**
  * A person's spec comments and suggestions in their personal export (SPC-05, OPS-07's `registerExportPart`): the part
  * `comments` writes `comments.json`, every comment the person wrote (or an agent, MCP client or API token wrote for
- * them) in each organisation they belong to, with the thread and document it is on; `comment-reads.json`, when they
+ * them) in each organisation they belong to, with the thread and document it is on and the thread's kind (RVW-1); `comment-reads.json`, when they
  * last opened each thread; and `suggestions.json`, every change they (or an agent for them) proposed in a document, with
  * what became of it. A deleted comment is listed with its time and no text, as it is kept.
  *
@@ -24,6 +24,7 @@ interface CommentRow {
   source_ref: Record<string, unknown> | null
   body: string
   mentions: string[]
+  kind: string | null
   edited_at: Date | null
   deleted_at: Date | null
   created_at: Date
@@ -75,7 +76,7 @@ export async function commentsPart(ctx: ExportPartContext): Promise<void> {
       async (tx) => {
         comments.push(
           ...(await tx.named('specs.comments.export_mine')<CommentRow>`
-            select c.id, c.org_id, c.thread_id, t.project_id, t.document_id, c.author_user_id, c.source, c.source_ref, c.body,
+            select c.id, c.org_id, c.thread_id, t.project_id, t.document_id, t.kind, c.author_user_id, c.source, c.source_ref, c.body,
               c.mentions::text[] as mentions, c.edited_at, c.deleted_at, c.created_at
             from spec_comments c join spec_comment_threads t on t.org_id = c.org_id and t.id = c.thread_id
             where c.org_id = ${tx.orgId} and c.author_user_id = ${ctx.userId}
@@ -104,7 +105,7 @@ export async function commentsPart(ctx: ExportPartContext): Promise<void> {
     comments.map((c) => ({
       id: c.id,
       orgId: c.org_id,
-      thread: { id: c.thread_id, projectId: c.project_id, documentId: c.document_id },
+      thread: { id: c.thread_id, projectId: c.project_id, documentId: c.document_id, kind: c.kind },
       authorUserId: c.author_user_id,
       source: c.source,
       sourceRef: c.source_ref,

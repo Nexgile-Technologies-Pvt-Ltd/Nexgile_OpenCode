@@ -156,6 +156,52 @@ describe('a thread for members only', () => {
   })
 })
 
+describe('a finding for members only (RVW-1)', () => {
+  test('is counted and found for members; a guest neither reads nor counts nor changes it, and saying the same does not tell them of it', async () => {
+    const doc = (await aSpec('Coupons')).docs.requirements!
+    const [customer, partner] = [await guestWith({ documentIds: [doc] }), await guestWith({ wholeProject: true, role: 'editor' })]
+    const finding = { kind: 'missing', membersOnly: true }
+    const ours = await say(s.P.whole, doc, 'Nobody says when a coupon ends', finding)
+    expect({ status: ours.status, kind: ours.body.kind, membersOnly: ours.body.membersOnly }).toEqual({ status: 201, kind: 'missing', membersOnly: true })
+    const counts = (who: Person) => call(who, 'GET', s.of('/comment-counts'))
+    const counted = async () => (await counts(s.P.lead)).body.documents.find((d: { documentId: string }) => d.documentId === doc)?.counts.missing
+    expect(await counted()).toBe(1)
+    // a partner with a role on the project counts what they read, a customer of one document nothing
+    expect((await counts(partner)).body).toEqual({ total: { contradicts: 0, missing: 0, unclear: 0, twice: 0, differs: 0 }, documents: [] })
+    expect((await counts(customer)).status).toBe(404)
+    for (const guest of [customer, partner]) {
+      for (const query of ['kind=missing', 'kind=none', 'status=all']) expect((await call(guest, 'GET', `${threadsPath(doc)}?${query}`)).body.items).toEqual([])
+      expect((await call(guest, 'PATCH', s.org(`/comment-threads/${ours.body.id}`), { kind: null })).status).toBe(404)
+    }
+    // a member hears that it is said; a guest makes a finding of their own, which everybody reads
+    expect(errorOf(await say(s.P.lead, doc, 'Nobody says when a coupon ends', finding))).toEqual({ status: 409, code: 'conflict', reason: 'finding_exists' })
+    const theirs = await say(customer, doc, 'Nobody says when a coupon ends', { kind: 'missing' })
+    expect({ status: theirs.status, text: theirs.text.includes(ours.body.id) }).toEqual({ status: 201, text: false })
+    expect(await read(partner, doc)).toEqual({ 'Nobody says when a coupon ends': 'all' })
+    expect(await counted()).toBe(2)
+    // of their own thread a guest says what is wrong, of another guest's not; an Editor of the project does, as they resolve it
+    const second = await guestWith({ documentIds: [doc] }, 'Gus Guest')
+    expect(errorOf(await call(second, 'PATCH', s.org(`/comment-threads/${theirs.body.id}`), { kind: 'twice' }))).toMatchObject({ status: 403, code: 'forbidden' })
+    expect((await call(customer, 'PATCH', s.org(`/comment-threads/${theirs.body.id}`), { kind: 'unclear' })).body.kind).toBe('unclear')
+    expect((await call(partner, 'PATCH', s.org(`/comment-threads/${theirs.body.id}`), { kind: 'twice' })).body.kind).toBe('twice')
+  })
+
+  test('an agent’s begins for members where a guest reads along, and is not made again; its other place stays unread for the guest once it is shown', async () => {
+    const [doc, secret] = [(await aSpec('Loyalty')).docs.requirements!, (await aSpec('Margins')).docs.requirements!]
+    const guest = await guestWith({ documentIds: [doc] })
+    const agent = (body: string) =>
+      createThread(commentsEnv(s.w.deps), { userId: s.P.lead.userId, source: 'agent' }, s.A, doc, { anchor: { type: 'document' }, body, kind: 'contradicts', other: { type: 'document', documentId: secret }, unlessSame: true })
+    const made = await agent('Margins says something else')
+    expect({ kind: made.kind, membersOnly: made.membersOnly, other: made.other?.readable, existing: made.existing }).toEqual({ kind: 'contradicts', membersOnly: true, other: true, existing: undefined })
+    expect(await agent('Margins does not agree')).toMatchObject({ id: made.id, existing: true })
+    expect(await read(guest, doc)).toEqual({})
+    expect((await call(s.P.lead, 'PUT', onThread(made.id, 'audience'), { membersOnly: false })).status).toBe(200)
+    const seen = await call(guest, 'GET', threadsPath(doc))
+    expect(seen.body.items.map((t: { kind: string; other: unknown }) => [t.kind, t.other])).toEqual([['contradicts', { readable: false, type: 'document' }]])
+    expect(seen.text).not.toContain(secret)
+  })
+})
+
 describe('who reads a thread', () => {
   test('its author or a moderator changes it, both ways; not somebody else, no guest, and not once a guest wrote in it', async () => {
     const doc = (await aSpec('Vouchers')).docs.requirements!

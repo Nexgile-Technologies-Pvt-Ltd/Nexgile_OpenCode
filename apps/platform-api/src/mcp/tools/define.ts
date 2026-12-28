@@ -426,7 +426,7 @@ const showsOne = (pattern: string, description: string): boolean =>
 const saidInWords = ({ pattern, description }: Record<string, unknown>): boolean =>
   typeof pattern === 'string' && typeof description === 'string' && (SAID_IN_WORDS.includes(pattern) || showsOne(pattern, description))
 
-/** The smallest `maximum` that only keeps nonsense out. */
+/** The smallest `maximum` that only keeps nonsense out, and as a negative number the largest `minimum`. */
 const OUT_OF_REACH = 1_000_000
 
 /**
@@ -441,22 +441,25 @@ export function shortDefinition<T>(value: T): T {
   if (value === null || typeof value !== 'object') return value
   const definition = value as Record<string, unknown>
   const saidTwice = (k: string) =>
-    (k === 'pattern' && (definition.format === 'uuid' || definition.format === 'date' || saidInWords(definition))) || ((k === 'minLength' || k === 'minItems') && definition[k] === 1) || (k === 'maximum' && Number(definition.maximum) >= OUT_OF_REACH)
+    (k === 'pattern' && (definition.format === 'uuid' || definition.format === 'date' || saidInWords(definition))) || ((k === 'minLength' || k === 'minItems') && definition[k] === 1) || (k === 'maximum' && Number(definition.maximum) >= OUT_OF_REACH) || (k === 'minimum' && Number(definition.minimum) <= -OUT_OF_REACH)
   return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (saidTwice(k) ? [] : [[k, shortDefinition(v)]]))) as T
 }
 
-/** The arguments without `additionalProperties: false` in the objects inside them (450 tokens in the tools of one chat): the tool's own list says it once. */
+/**
+ * The arguments without `additionalProperties: false` in the objects inside them (450 tokens in the tools of one chat): the tool's own
+ * list says it once. And without the form of an ID (250 tokens): an ID is copied from an answer, never made up.
+ */
 function closedOnce<T>(value: T, inside = false): T {
   if (Array.isArray(value)) return value.map((v) => closedOnce(v, true)) as T
   if (value === null || typeof value !== 'object') return value
-  return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (inside && k === 'additionalProperties' && v === false ? [] : [[k, closedOnce(v, true)]]))) as T
+  return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => ((inside && k === 'additionalProperties' && v === false) || (k === 'format' && v === 'uuid') ? [] : [[k, closedOnce(v, true)]]))) as T
 }
 
 /**
  * Arguments that mean the same in every tool, up to thirty times each: what they are stands in the first tool of a turn's
  * list that takes them. One that a tool describes otherwise keeps its own words.
  */
-const SAID_ONCE_A_LIST: ReadonlySet<string> = new Set(['requestId', 'project', 'cursor', 'summary', 'spec', 'document', 'item'])
+const SAID_ONCE_A_LIST: ReadonlySet<string> = new Set(['requestId', 'project', 'cursor', 'summary', 'spec', 'document', 'item', 'prefix', 'suffix', 'plan', 'theme', 'reason'])
 
 /** Arguments with a long shape that two tools take in the same way (what a text rests on): the second one keeps the shape and names the first for the words. */
 const EXPLAINED_ONCE_A_LIST: ReadonlySet<string> = new Set(['sources', 'evidence', 'states'])

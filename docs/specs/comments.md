@@ -63,7 +63,8 @@ text, and works on an approved document too.
   thread per finding, its first comment starting with the kind: **Ambiguity:**, **Gap:**, **Conflict:** or
   **Duplicate:**. Run again, it does not repeat a finding while its thread is open: the agent or a coding agent over
   MCP that comments with the same label on the same passage (or another phrase of the same criterion or paragraph)
-  is answered with the open thread, and nothing is written. Once the thread is resolved, the finding can be made again.
+  is answered with the open thread, and nothing is written. Once the thread is resolved, the finding can be made again
+  ([The kind of a comment](#the-kind-of-a-comment)).
 - A thread that says "A question about a source, to …" was made with **Ask the owner**
   ([sources.md](sources.md#ask-who-keeps-the-file)). **Use as source** at a reply makes its words a source of the requirement.
 - **Copy link** copies the address of the document with the thread (`…/<document>?thread=<id>`). Anyone who can read
@@ -84,6 +85,39 @@ text, and works on an approved document too.
 | API | a program using a person's API token |
 
 - A comment whose author's account was deleted shows "Deleted user"; the comment stays with the organisation.
+
+## The kind of a comment
+
+A comment can say what is wrong with its text. A comment without a kind is a normal comment, as before.
+
+| Kind | In the API | It says |
+|---|---|---|
+| Contradicts | `contradicts` | Two places of the specification cannot both hold |
+| Missing | `missing` | Something that has to be said is not said |
+| Unclear | `unclear` | The words can be read in more than one way |
+| Written twice | `twice` | The same thing stands in two places |
+| Differs | `differs` | The specification and the code do not agree |
+
+- The kind comes with the comment, or later: the person who started the thread and project Editors, Admins and Owners set it, change it or
+  take it away. The activity says so.
+- A comment can carry two more things. **The change that would settle it**: other words for the text, words to add after it, or that the text
+  goes, and the words on the button that takes the change. **The other place**: the passage of a document, the line of a
+  [knowledge](knowledge.md) file or the lines of code that the text contradicts, repeats or differs from; for a document also a change that
+  would settle it there instead.
+- The words of the other place are looked up when the comment is written: words that are not there are refused. Whoever reads the comment and
+  may not open that place learns only that there is one, never its name or its words. A quoted passage follows its text, as a comment does.
+- **The same thing is said once.** A comment with a kind is not made while an open thread of that kind is on the same text, or on a part of
+  it, wherever the text stands now: the answer names that thread. For the agent and for coding agents over MCP another part of the same
+  paragraph or criterion is the same text too. A comment of a person on the whole document is held back only when it says the same words.
+  After the thread is resolved, the comment can be made again.
+- Comments that were written before there were kinds and begin with a label of a review get their kind from it: **Ambiguity** is Unclear,
+  **Gap** is Missing, **Conflict** is Contradicts and **Duplicate** is Written twice. This happens in the background, in the first month
+  after the update, and only for what an agent, an automation or a coding agent wrote; a kind that a person set or took away stays so.
+- Word and PDF files with comments write the kind in front of them. The exports carry it too.
+
+The [API](../cloud/rest-api.md): `kind`, `offer` and `other` of `specs.comments.createThread`, `specs.comments.setKind`, the filter `kind` of
+`specs.comments.listThreads` (kinds, or `none`), and `specs.comments.counts`, the open comments of each kind in a project and in each
+of its documents, of those that the caller may read.
 
 ## Only for members
 
@@ -118,6 +152,8 @@ members only.
 | A comment | 4,000 characters, 10 mentions |
 | Comments in a thread | 200 |
 | Threads in a document | 2,000 |
+| The change a comment offers | 4,000 characters; 40 for the words on its button |
+| The words of the other place | 1,000 characters, one document, file or place in the code |
 | Comments a person writes | 30 a minute |
 | Editing a comment | 7 days after it was written |
 

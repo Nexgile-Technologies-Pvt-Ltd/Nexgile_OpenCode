@@ -266,6 +266,10 @@ const CommentDetails = CommentThreadDetails.extend({
   /** A thread that began for members only: no guest reads it. */
   members_only: z.literal(true).optional(),
 })
+/** RVW-1: what is wrong with the passage of a thread. */
+const FindingKind = z.enum(['contradicts', 'missing', 'unclear', 'twice', 'differs'])
+/** Of a thread that got one, or lost it: none is a normal comment. */
+const KindOfThread = z.enum([...FindingKind.options, 'none'])
 
 /** SPC-04: what every suggestion event says about it. */
 /** SPC-07: a spec's phases and the approvals a phase needs. */
@@ -3285,8 +3289,9 @@ export const AUDIT_ACTIONS = {
   // SPC-05: threaded comments (ids, source and counts; never their text).
   'specs.comment.thread_created': {
     targetType: 'spec_comment_thread',
-    details: CommentDetails,
-    description: 'A comment thread was started on a document (by a person, an agent, an MCP client or an API token).',
+    // RVW-1: what is wrong with its passage, of a finding
+    details: CommentDetails.extend({ kind: FindingKind.optional() }),
+    description: 'A comment thread was started on a document (by a person, an agent, an MCP client or an API token), with its kind when it says what is wrong.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range', comment_id: '01a2273d-97a2-7000-9e62-918f72541c93', source: 'person', body_chars: 42, mentions: 1 },
   },
   'specs.comment.replied': {
@@ -3325,6 +3330,12 @@ export const AUDIT_ACTIONS = {
     details: CommentThreadDetails.extend({ members_only: z.boolean() }),
     description: 'Somebody changed who reads a comment thread: members only, or everybody who reads the document, guests too.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range', members_only: true },
+  },
+  'specs.comment.kind_changed': {
+    targetType: 'spec_comment_thread',
+    details: CommentThreadDetails.extend({ kind: KindOfThread, was: KindOfThread }),
+    description: 'A person set, changed or took away the kind of a comment thread (what is wrong with its passage); none is a normal comment.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', document_id: '01a2273d-97a2-7000-9e62-918f72541c91', thread_id: '01a2273d-97a2-7000-9e62-918f72541c92', anchor: 'range', kind: 'missing', was: 'unclear' },
   },
   'specs.comment.orphaned': {
     targetType: 'spec_comment_thread',

@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { z } from 'zod'
 import {
+  commentPlaceOf,
   doneWorkItemsRange,
   isSpecsMcpToolName,
   SPECS_MCP_AGENT_ONLY_TOOLS,
@@ -465,6 +466,42 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(l.safeParse({ document: DOC, limit: SPECS_MCP_LIMITS.commentThreadsPageMax + 1 }).success).toBe(false)
     expect(l.safeParse({ document: DOC, cursor: '' }).success).toBe(false)
     expect(l.safeParse({ document: DOC, cursor: 'c'.repeat(513) }).success).toBe(false)
+  })
+
+  test('RVW-1: a finding of comment_on_document has a kind of the five, a change with its words, and one other place', () => {
+    const c = SPECS_MCP_TOOLS.comment_on_document.input
+    const base = VALID.comment_on_document!
+    const offer = { change: 'replace', text: 'new text', label: 'Use the new text' }
+    for (const kind of ['contradicts', 'missing', 'unclear', 'twice', 'differs']) expect(c.safeParse({ ...base, kind, offer }).success).toBe(true)
+    for (const kind of ['conflict', 'none', '', null]) expect(c.safeParse({ ...base, kind }).success).toBe(false)
+    expect(c.safeParse({ ...base, offer: { change: 'delete', text: '', label: 'Take it out' } }).success).toBe(true)
+    for (const wrong of [{ change: 'delete' }, { text: '' }, { text: ' \n' }, { text: 'x'.repeat(4001) }, { label: '' }, { label: 'x'.repeat(41) }, { label: 'two\nlines' }, { change: 'rewrite' }]) {
+      expect([wrong, c.safeParse({ ...base, offer: { ...offer, ...wrong } }).success]).toEqual([wrong, false])
+    }
+    // which of the three places it is follows from what names it
+    const places = [
+      [{ documentId: DOC, quote: 'the old text', offer }, 'document'],
+      [{ documentId: DOC, anchor: '1.2' }, 'document'],
+      [{ documentId: DOC }, 'document'],
+      [{ fileId: DOC, quote: '30 days, said Ben' }, 'file'],
+      [{ path: 'src/returns.ts', line: 12 }, 'code'],
+      [{ path: 'src/returns.ts', line: 12, endLine: 14, repository: 'acme/shop' }, 'code'],
+    ] as const
+    for (const [other, type] of places) {
+      expect([other, c.safeParse({ ...base, other }).success]).toEqual([other, true])
+      expect(commentPlaceOf(other)).toEqual({ type, ...other } as never)
+    }
+    const problems = (other: Record<string, unknown>) => c.safeParse({ ...base, other }).error?.issues.map((i) => [i.path.join('.'), i.message]) ?? []
+    for (const other of [{}, { quote: 'the old text' }, { documentId: DOC, fileId: DOC }, { documentId: DOC, path: 'a.ts', line: 1 }]) expect(problems(other)).toEqual([['other', 'must name one place: documentId, fileId or path']])
+    expect(problems({ documentId: DOC, offer })).toEqual([['other.quote', 'needs the words it changes']])
+    expect(problems({ fileId: DOC })).toEqual([['other.quote', expect.any(String)]])
+    expect(problems({ path: 'src/returns.ts' })).toEqual([['other.line', expect.any(String)]])
+    for (const other of [{ path: '../secret', line: 1 }, { path: 'a.ts', line: 0 }, { fileId: DOC, quote: 'x', anchor: '1.1' }, { documentId: DOC, line: 3 }, { documentId: 'not-an-id' }, { documentId: DOC, quote: 'x'.repeat(1001) }, { documentId: DOC, type: 'document' }]) {
+      expect([other, problems(other).length > 0]).toEqual([other, true])
+    }
+    const l = SPECS_MCP_TOOLS.list_document_comments.input
+    for (const kind of ['twice', 'none']) expect(l.safeParse({ document: DOC, kind }).success).toBe(true)
+    expect(l.safeParse({ document: DOC, kind: 'gap' }).success).toBe(false)
   })
 
   test('list_test_cases and get_test_case: a project, filters, and a case by key (with its project) or id', () => {

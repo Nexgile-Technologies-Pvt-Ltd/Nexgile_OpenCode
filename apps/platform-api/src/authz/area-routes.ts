@@ -76,6 +76,8 @@ const ROUTES = [
   'specs.comments.resolve',
   'specs.comments.reopen',
   'specs.comments.setAudience',
+  'specs.comments.setKind',
+  'specs.comments.counts',
   'specs.comments.markRead',
   // a Word file of one of these documents that came back
   'specs.returnedFiles.read',

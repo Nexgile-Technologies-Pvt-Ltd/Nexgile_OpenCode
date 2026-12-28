@@ -83,6 +83,7 @@ describe('SYSTEM_DB_USES.md', () => {
       'specs.approvals.remind',
       'specs.closing.due',
       'specs.code_owners',
+      'specs.comments.kinds_from_labels',
       'specs.controls',
       'specs.document_facts',
       'specs.figma_due',

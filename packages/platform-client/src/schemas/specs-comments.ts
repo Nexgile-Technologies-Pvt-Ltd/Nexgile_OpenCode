@@ -10,11 +10,18 @@
  *                                                                     (EDT-8: `{ rating: 'up' | 'down' }` on a thread an agent started)
  * POST   /api/v1/orgs/:orgId/comment-threads/:threadId/reopen        specs.comments.reopen         the thread's author, or specs.comment.moderate
  * PUT    /api/v1/orgs/:orgId/comment-threads/:threadId/audience      specs.comments.setAudience    the thread's author, or specs.comment.moderate; members only
+ * PATCH  /api/v1/orgs/:orgId/comment-threads/:threadId               specs.comments.setKind        the thread's author, or specs.comment.moderate
  * POST   /api/v1/orgs/:orgId/comment-threads/:threadId/read          specs.comments.markRead       specs.document.read (204)
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/comment-counts specs.comments.counts         specs.project.view: only documents the caller may read
  *
  * A thread points at a range of the document (CRDT relative positions and the quoted text, so it follows concurrent
  * edits) or at the whole document. Comments are stored outside the document. A body is Markdown; a mention is written
  * `@[Display Name](user:<uuid>)` (`commentMention`) and must name a person who can read the document.
+ *
+ * RVW-1: a thread may have a kind (`FINDING_KINDS`): what is wrong with its passage. Null is a normal comment. A thread of a
+ * kind may carry the change that would settle it (`offer`) and the place it contradicts or repeats (`other`). An open thread
+ * of the same kind on the same passage makes a second one 409 `conflict` with `details.reason` `finding_exists` and
+ * `details.threadId`.
  *
  * `source` and `sourceRef` come from the authenticated caller, never from a request body.
  *
@@ -23,10 +30,11 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { CODE_PATH_MAX_CHARS, CODE_REPOSITORY_MAX_CHARS, CodePath } from './code-path.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { ATTACHMENT_LIMITS, AttachmentSummary } from './specs-attachments.ts'
 import { ThreadQuestion } from './specs-source-question.ts'
-import { SuggestionQuote, SuggestionRelativePosition, SuggestionSourceRef, SUGGESTION_SOURCES } from './specs-suggestions.ts'
+import { SuggestionQuote, SuggestionRelativePosition, SuggestionSourceRef, SUGGESTION_KINDS, SUGGESTION_SOURCES } from './specs-suggestions.ts'
 
 export const COMMENT_SOURCES = SUGGESTION_SOURCES
 export type CommentSource = (typeof COMMENT_SOURCES)[number]
@@ -37,6 +45,13 @@ export type CommentThreadStatus = (typeof COMMENT_THREAD_STATUSES)[number]
 /** EDT-8: what the person who resolves a thread an agent started says of it: useful (`up`) or not (`down`). */
 export const COMMENT_AGENT_RATINGS = ['up', 'down'] as const
 export type CommentAgentRating = (typeof COMMENT_AGENT_RATINGS)[number]
+
+/**
+ * RVW-1: what is wrong with the passage of a comment, the heaviest first: it says the opposite of another place, something is
+ * not said, it can be read in two ways, it is written twice, or the code does something else.
+ */
+export const FINDING_KINDS = ['contradicts', 'missing', 'unclear', 'twice', 'differs'] as const
+export type FindingKind = (typeof FINDING_KINDS)[number]
 
 /** Limits of SPC-05 step 7. */
 export const COMMENT_LIMITS = {
@@ -53,6 +68,14 @@ export const COMMENT_LIMITS = {
   pageMax: 500,
   quoteExact: 4000,
   quoteContext: 64,
+  /** RVW-1: characters of the text an offer writes, and of the words on its button. */
+  offerChars: 4000,
+  offerLabelChars: 40,
+  /** RVW-1: characters of the words quoted of the other place, and of the ID of a criterion, requirement or heading there. */
+  otherQuoteChars: 1000,
+  otherAnchorChars: 200,
+  /** RVW-1: documents with open findings one answer counts. */
+  countedDocuments: 10_000,
 } as const
 
 /** A mention in a body: `@[Display Name](user:<uuid>)`. The name is what the writer saw; the id decides. */
@@ -100,6 +123,68 @@ export type CommentAnchorInput = z.input<typeof CommentAnchorInput>
 
 /** A comment body: Markdown, 1 to 4,000 characters. */
 export const CommentBody = z.string().trim().min(1).max(COMMENT_LIMITS.bodyChars)
+
+const oneLine = (value: string) => !/[\p{Cc}\u2028\u2029]/u.test(value)
+
+/**
+ * RVW-1: the change that would settle a finding: `replace` or `delete` the passage it is on, or `insert` text after it (text
+ * that begins with a line break adds lines, such as a further criterion). `label` is what its button says. It is text, or
+ * Markdown as a suggestion holds it, and becomes a suggestion only when a person presses the button.
+ */
+export const CommentOffer = z
+  .strictObject({
+    change: z.enum(SUGGESTION_KINDS),
+    text: z.string().max(COMMENT_LIMITS.offerChars),
+    label: z.string().trim().min(1).max(COMMENT_LIMITS.offerLabelChars).refine(oneLine, { message: 'must be one line' }).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }),
+  })
+  .refine((v) => v.change === 'delete' || v.text.trim().length > 0, { message: 'must have the new text', path: ['text'] })
+  .refine((v) => v.change !== 'delete' || v.text === '', { message: 'must be empty: a deletion writes nothing', path: ['text'] })
+export type CommentOffer = z.infer<typeof CommentOffer>
+
+/** RVW-1: the place a finding contradicts or repeats: words of a document, of a knowledge file or a meeting, or lines of code. */
+export const COMMENT_PLACE_TYPES = ['document', 'file', 'code'] as const
+export type CommentPlaceType = (typeof COMMENT_PLACE_TYPES)[number]
+
+const PlaceAnchor = z.string().trim().min(1).max(COMMENT_LIMITS.otherAnchorChars)
+const PlaceQuote = z.string().trim().min(1).max(COMMENT_LIMITS.otherQuoteChars)
+const PlaceLine = z.number().int().min(1).max(10_000_000)
+
+/**
+ * `document`: a document the caller may read, by the ID of a criterion or requirement (`1.2`, `REQ-MRG-001`; the server finds
+ * it when only words are quoted) and its words; `offer` changes that place instead of this one. `file`: a knowledge file, such
+ * as the notes of a meeting, by the words of the line. `code`: lines of a file of a repository of the project.
+ */
+export const CommentPlaceInput = z.discriminatedUnion('type', [
+  z
+    .strictObject({ type: z.literal('document'), documentId: Id, anchor: PlaceAnchor.optional(), quote: PlaceQuote.optional(), offer: CommentOffer.optional() })
+    .refine((v) => v.offer === undefined || v.quote !== undefined, { message: 'needs the words it changes', path: ['quote'] }),
+  z.strictObject({ type: z.literal('file'), fileId: Id, quote: PlaceQuote }),
+  z.strictObject({ type: z.literal('code'), repository: z.string().trim().min(1).max(CODE_REPOSITORY_MAX_CHARS).refine(oneLine, { message: 'must be one line' }).optional(), path: CodePath, line: PlaceLine, endLine: PlaceLine.optional() }),
+])
+export type CommentPlaceInput = z.input<typeof CommentPlaceInput>
+
+/** The other place as the reader may see it. `readable: false` (gone, or not theirs to open) says nothing but its type. */
+export const CommentPlace = z.discriminatedUnion('readable', [
+  z.strictObject({ readable: z.literal(false), type: z.enum(COMMENT_PLACE_TYPES) }),
+  z.strictObject({
+    readable: z.literal(true),
+    type: z.enum(COMMENT_PLACE_TYPES),
+    /** The document's or spec's title, or the file's name. */
+    name: z.string().max(400),
+    /** Of a document: where its page is. */
+    document: z
+      .strictObject({ id: Id, projectKey: z.string().max(20), specSlug: z.string().max(200).nullable(), kind: z.string().max(40), docName: z.string().max(400).nullable() })
+      .nullable(),
+    /** The criterion, requirement or heading, by its ID when the comment was written. */
+    anchor: z.string().max(COMMENT_LIMITS.otherAnchorChars).nullable(),
+    fileId: Id.nullable(),
+    code: z.strictObject({ repository: z.string().max(CODE_REPOSITORY_MAX_CHARS).nullable(), path: z.string().max(CODE_PATH_MAX_CHARS), line: PlaceLine, endLine: PlaceLine }).nullable(),
+    quote: z.string().max(COMMENT_LIMITS.otherQuoteChars).nullable(),
+    /** Of a document: the change that would settle it there instead. */
+    offer: CommentOffer.nullable(),
+  }),
+])
+export type CommentPlace = z.infer<typeof CommentPlace>
 
 export const SpecComment = z.strictObject({
   id: Id,
@@ -151,6 +236,12 @@ export const SpecCommentThread = z.strictObject({
   unread: z.boolean(),
   /** TRC-5: it asks about a source of a requirement. Absent for any other thread. */
   question: ThreadQuestion.optional(),
+  /** RVW-1: what is wrong with its passage; null for a normal comment. */
+  kind: z.enum(FINDING_KINDS).nullable(),
+  /** RVW-1: the change that would settle it. */
+  offer: CommentOffer.nullable(),
+  /** RVW-1: the place it contradicts or repeats. */
+  other: CommentPlace.nullable(),
   /** In the order they arrived. */
   comments: z.array(SpecComment).max(COMMENT_LIMITS.commentsPerThread),
 })
@@ -164,6 +255,8 @@ export type SpecCommentThreadList = z.infer<typeof SpecCommentThreadList>
 
 export const ListCommentThreadsQuery = z.strictObject({
   status: z.enum(['open', 'resolved', 'all']).default('open'),
+  /** RVW-1: only threads of one kind; `none`: only normal comments. */
+  kind: z.enum([...FINDING_KINDS, 'none']).optional(),
   limit: z.coerce.number().int().min(1).max(COMMENT_LIMITS.pageMax).default(COMMENT_LIMITS.pageMax),
   cursor: z.string().min(1).max(512).optional(),
 })
@@ -173,7 +266,14 @@ export const ListCommentThreadsQuery = z.strictObject({
  * for everybody who reads the document, and what an agent or another program writes is for members only while a guest may open the
  * document, unless it mentions one.
  */
-export const CreateCommentThreadBody = z.strictObject({ anchor: CommentAnchorInput, body: CommentBody, membersOnly: z.boolean().optional() })
+export const CreateCommentThreadBody = z.strictObject({
+  anchor: CommentAnchorInput,
+  body: CommentBody,
+  membersOnly: z.boolean().optional(),
+  kind: z.enum(FINDING_KINDS).nullable().optional(),
+  offer: CommentOffer.nullable().optional(),
+  other: CommentPlaceInput.nullable().optional(),
+})
 export type CreateCommentThreadBody = z.input<typeof CreateCommentThreadBody>
 
 /** A reply; a resolved thread is reopened only with `reopen: true`. */
@@ -191,11 +291,33 @@ export type ResolveCommentThreadBody = z.input<typeof ResolveCommentThreadBody>
 export const CommentAudienceBody = z.strictObject({ membersOnly: z.boolean() })
 export type CommentAudienceBody = z.input<typeof CommentAudienceBody>
 
+/** RVW-1: the kind a person gives a thread; null makes it a normal comment. */
+export const SetCommentKindBody = z.strictObject({ kind: z.enum(FINDING_KINDS).nullable() })
+export type SetCommentKindBody = z.input<typeof SetCommentKindBody>
+
+/** RVW-1: open threads of each kind; threads without a kind are not counted. */
+export const FindingCounts = z.strictObject({
+  contradicts: z.number().int().min(0),
+  missing: z.number().int().min(0),
+  unclear: z.number().int().min(0),
+  twice: z.number().int().min(0),
+  differs: z.number().int().min(0),
+})
+export type FindingCounts = z.infer<typeof FindingCounts>
+
+/** The documents of the project with an open finding that the caller may read, and all of them together. */
+export const ProjectFindingCounts = z.strictObject({
+  total: FindingCounts,
+  documents: z.array(z.strictObject({ documentId: Id, counts: FindingCounts })).max(COMMENT_LIMITS.countedDocuments),
+})
+export type ProjectFindingCounts = z.infer<typeof ProjectFindingCounts>
+
 export const EditCommentBody = z.strictObject({ body: CommentBody })
 export type EditCommentBody = z.input<typeof EditCommentBody>
 
 const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
 const ThreadParams = z.strictObject({ orgId: Id, threadId: Id })
+const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const CommentParams = z.strictObject({ orgId: Id, commentId: Id })
 
 export const SPECS_COMMENTS_ROUTES = {
@@ -278,6 +400,25 @@ export const SPECS_COMMENTS_ROUTES = {
     params: ThreadParams,
     body: CommentAudienceBody,
     response: SpecCommentThread,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.comments.setKind': defineRoute({
+    id: 'specs.comments.setKind',
+    method: 'PATCH',
+    path: '/api/v1/orgs/:orgId/comment-threads/:threadId',
+    params: ThreadParams,
+    body: SetCommentKindBody,
+    response: SpecCommentThread,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.comments.counts': defineRoute({
+    id: 'specs.comments.counts',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/comment-counts',
+    params: ProjectParams,
+    response: ProjectFindingCounts,
     auth: 'session',
     scope: 'org',
   }),

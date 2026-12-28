@@ -24,7 +24,7 @@ accepted text and nothing else.
 
 | Choice | In a Word file | In a PDF |
 |---|---|---|
-| **Open comments** | Each open thread as a Word comment on its words, with its answers | A number at the words, in the order of the text, which leads to the thread at the end of the file and back |
+| **Open comments** | Each open thread as a Word comment on its words, with its answers and, in front, [what is wrong](comments.md#the-kind-of-a-comment) | A number at the words, in the order of the text, which leads to the thread at the end of the file and back |
 | **Open suggestions** | Each open suggestion as a tracked change of the person who made it | Added text underlined, deleted text struck through; the first page says so and names who suggested |
 | **Approvals** | A table at the end: who approved each phase or step, when, and with which note | The same |
 | **Sources** | A table at the end, in the order of the text: where each requirement comes from, with its number and the quoted words | The same |

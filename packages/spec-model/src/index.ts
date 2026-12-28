@@ -82,6 +82,8 @@ export {
   resolveSourceAnchor,
   sameAnchorWords,
   sourceAnchorsOf,
+  wordOverlap,
+  wordsOf,
   writtenAnchorId,
   type RememberedAnchor,
   type SourceAnchor,

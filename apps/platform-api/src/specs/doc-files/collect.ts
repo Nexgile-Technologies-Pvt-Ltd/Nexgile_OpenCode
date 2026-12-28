@@ -23,6 +23,8 @@ import type { JSONContent } from '@tiptap/core'
 import { isGatedFlow, type SpecFlow } from '@nexgile/spec-model/flows'
 import { compareAnchorIds, kindOfAnchorId, writtenAnchorId } from '@nexgile/spec-model/source-anchors'
 import { commentAuthor } from '@nexgile/shared/specs/comment-author'
+import { commentKindLabel } from '@nexgile/shared/specs/comment-kind'
+import { kindOfLabel } from '@nexgile/spec-model/skills/review'
 import { ApiError } from '../../http/errors.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { readApprovals } from '../approvals.ts'
@@ -311,12 +313,14 @@ function commentOf(thread: ThreadView, at: { from: number; to: number } | null |
     const text = [c.body.replace(COMMENT_MENTION, '@$1'), ...c.attachments.map((a) => t('specs.docFiles.file.attached', { name: a.name }))].join('\n')
     return [{ author: commentAuthor(c, t), at: c.createdAt, when: dates.format(new Date(c.createdAt)), text }]
   })
-  const [first, ...answers] = entries
-  if (!first) return null
+  const [said, ...answers] = entries
+  if (!said) return null
+  // RVW-1: what is wrong with these words, unless the text begins with it, as an agent's of before there were kinds does
+  const first = thread.kind && kindOfLabel(said.text) === null ? { ...said, text: t('specs.docFiles.file.kind', { kind: commentKindLabel(thread.kind, t), text: said.text }) } : said
   const start = at ? placeOfPosition(blocks, at.from) : null
   const end = at && start ? (placeOfPosition(blocks, at.to) ?? start) : null
   if (start && end) {
-    return { place: start.place, from: start.offset, to: end.offset, ...(end.place > start.place ? { endPlace: end.place } : {}), entries }
+    return { place: start.place, from: start.offset, to: end.offset, ...(end.place > start.place ? { endPlace: end.place } : {}), entries: [first, ...answers] }
   }
   const words = thread.anchor.type === 'range' ? thread.anchor.quote.exact.trim() : ''
   return { place: null, from: null, to: null, entries: [words ? { ...first, text: `${t('specs.docFiles.file.wordsGone', { words })}\n${first.text}` } : first, ...answers] }

@@ -488,7 +488,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // comments.json, comment-reads.json (SPC-05's part, specs/comments-export.ts): the person's comments, each with its
     // thread and document, and when they last opened each thread
     spec_comments: ['id', 'org_id', 'thread_id', 'author_user_id', 'source', 'source_ref', 'body', 'mentions', 'edited_at', 'deleted_at', 'created_at'],
-    spec_comment_threads: ['id', 'project_id', 'document_id'],
+    spec_comment_threads: ['id', 'project_id', 'document_id', 'kind'],
     spec_comment_reads: ['org_id', 'thread_id', 'user_id', 'last_read_at'],
     // suggestions.json (the same part): the changes the person proposed in documents
     spec_suggestions: ['id', 'org_id', 'project_id', 'document_id', 'author_user_id', 'source', 'source_ref', 'kind', 'before_text', 'after_text', 'truncated', 'note', 'status', 'decided_at', 'created_at'],

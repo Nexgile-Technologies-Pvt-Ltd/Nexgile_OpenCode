@@ -330,7 +330,7 @@ describe('what the report reads', () => {
     feature_comparison_rows: 'result',
     design_standard_exceptions: 'state',
     spec_suggestions: 'source source_ref source_key kind after_sha256 status',
-    spec_comment_threads: 'status agent_rating rated_skill_ids',
+    spec_comment_threads: 'status agent_rating rated_skill_ids kind',
     spec_comments: 'source source_ref mentions',
     specs: 'slug type workflow approval_policy approval_steps',
     spec_phase_approvals: 'phase source step_id step_name contracts guest_domain signed_name',

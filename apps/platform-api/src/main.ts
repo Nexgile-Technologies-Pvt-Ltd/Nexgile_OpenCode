@@ -121,6 +121,7 @@ import { registerSharedRequirementJobs } from './specs/shared-requirements/job.t
 import { SHARED_REQUIREMENTS_FLAG } from './specs/shared-requirements/store.ts'
 import { registerEvidencePushes, registerEvidencePushJobs } from './specs/rule-evidence/pushes.ts'
 import { registerSourcesFromNotesJob } from './specs/sources-from-notes.ts'
+import { registerKindsFromLabelsJob } from './specs/comment-kinds.ts'
 import { registerWritingRulesJob } from './specs/writing-rules.ts'
 import { registerDocumentFactsJob, startDocumentFacts } from './specs/document-facts.ts'
 import { startSearchIndex } from './specs/search/index.ts'
@@ -809,6 +810,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerWritingRulesJob(registry, () => ({ audit: deps.auditSink, limits: deps.config.specs }))
     // TRC-1: the sources that notes of old suggestions name, daily
     registerSourcesFromNotesJob(registry, () => ({ events: { audit: deps.auditSink, onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }) }, flagEnabled: (orgId) => deps.flags.isEnabled('specs.requirement_sources', { orgId }) }))
+    // RVW-1: the kinds that agents wrote into the text of a comment before a comment had one, daily for a month
+    registerKindsFromLabelsJob(registry)
     // SPC-10: the write-back of a work item change to its spec's tasks.md, and specs_work_items every minute
     registerWorkItemJobs(registry)
     startWorkItemsGauge({ db, gauge: metrics.specsWorkItemsTotal, lifecycle: deps.lifecycle, logger })

@@ -2685,7 +2685,8 @@ describe('GRN-4.1: comment_on_document writes no comment an open thread already 
       const elsewhere = made(await comment(c, 'WHEN an order is a priority order', 'Ambiguity: "priority order" is not defined anywhere.', review.copy))
       expect(new Set([ambiguity, gap, dupA, dupB, elsewhere]).size).toBe(5)
       await w.t.admin`update spec_comment_threads set status = 'resolved', resolved_by = ${f.people.owner.userId}, resolved_at = now() where id = ${gap}`
-      await w.t.admin`update spec_comment_threads set orphaned_at = now() where id = ${dupA}`
+      // RVW-1: a passage that was moved or slightly changed is still the same, so an orphan is a thread on words that are gone
+      await w.t.admin`update spec_comment_threads set orphaned_at = now(), anchor = jsonb_build_object('type', 'range', 'start', null, 'end', null, 'quote', jsonb_build_object('exact', 'WHEN a voucher has run out', 'prefix', '', 'suffix', '')) where id = ${dupA}`
       const gapAgain = made(await comment(c, 'WHEN an order is a priority order', 'Gap: what is the cut-off time for the same day?'))
       const dupAgain = made(await comment(c, 'WHEN the basket is empty', 'Duplicate: criterion 3 says the same.'))
       expect([gapAgain, dupAgain].filter((id) => [gap, dupA].includes(id))).toEqual([])
@@ -2741,6 +2742,90 @@ describe('GRN-4.1: comment_on_document writes no comment an open thread already 
       expect([codeOf(res), JSON.stringify(res.structuredContent)]).toEqual(['forbidden', expect.not.stringContaining(declined)])
     })
     expect(await rowsOf(review.doc)).toEqual({ threads: before.threads + 1, comments: before.comments + 1, activity: before.activity + 1 })
+  })
+})
+
+// ── RVW-1: a finding says its kind, what would settle it and the place it contradicts ───
+
+describe('RVW-1: comment_on_document with a kind, an offer and the other place', () => {
+  const textOf = (r: ToolResult) => r.content.map((x) => x.text ?? '').join('')
+  let doc = ''
+  let shop = ''
+
+  beforeEach(() => {
+    rateLimits = new MemoryRateLimitStore({ cleanupIntervalMs: 0 })
+  })
+
+  beforeAll(async () => {
+    await f.inA(async (tx) => {
+      const make = async (name: string) => (await createSpec(tx, f.ctx, f.people.owner, f.project.id, { name, type: 'feature', markdown: { requirements: REVIEW } })).documents.find((d) => d.kind === 'requirements')!.id
+      doc = await make('Kinds checkout')
+      shop = await make('Kinds shop')
+    }, f.people.owner.userId)
+  })
+
+  test('is stored and read back by list_document_comments, which filters by kind and counts the open findings; the document and its suggestions stay', async () => {
+    await withTurn(await turnOf(f.people.editor), async (c) => {
+      const res = await call(c, 'comment_on_document', {
+        document: doc,
+        quote: { exact: '2. WHEN an order is a priority order' },
+        body: 'The shop says that every order goes the same day.',
+        kind: 'contradicts',
+        offer: { change: 'insert', text: ' of a registered shopper', label: 'Say whose order' },
+        other: { documentId: shop, quote: '5. WHEN the card is valid THE SYSTEM SHALL charge it', anchor: '1.5' },
+      })
+      expect(res.isError ? res.structuredContent : null).toBeNull()
+      await call(c, 'comment_on_document', { document: doc, quote: { exact: 'WHEN the basket is empty' }, body: 'Empty of what?', kind: 'unclear' })
+      await call(c, 'comment_on_document', { document: doc, quote: { exact: 'WHEN the card is valid' }, body: 'I read this.' })
+      const all = await call(c, 'list_document_comments', { document: doc })
+      expect(all.structuredContent.openFindings).toEqual({ contradicts: 1, missing: 0, unclear: 1, twice: 0, differs: 0 })
+      expect(all.structuredContent.threads.map((t: { kind: string | null }) => t.kind)).toEqual(['contradicts', 'unclear', null])
+      expect(all.structuredContent.threads[0]).toMatchObject({
+        id: res.structuredContent.thread.id,
+        offer: { change: 'insert', text: ' of a registered shopper', label: 'Say whose order' },
+        other: { readable: true, type: 'document', name: 'Kinds shop', anchor: '1.5', quote: 'WHEN the card is valid THE SYSTEM SHALL charge it' },
+      })
+      expect(textOf(all)).toContain('- open, contradicts on "WHEN an order is a priority order"')
+      expect(textOf(all)).toContain(`the other place: Kinds shop, 1.5 (document ${shop}): "WHEN the card is valid THE SYSTEM SHALL charge it"`)
+      expect(textOf(all)).toContain('it offers "Say whose order": insert "of a registered shopper"')
+      expect(textOf(all)).toContain('Open findings on this document: 1 contradicts, 1 unclear.')
+      const some = await call(c, 'list_document_comments', { document: doc, kind: 'unclear' })
+      expect([some.structuredContent.threads.length, some.structuredContent.openFindings.contradicts]).toEqual([1, 1])
+      expect((await call(c, 'list_document_comments', { document: doc, kind: 'none' })).structuredContent.threads).toHaveLength(1)
+    })
+    const [row] = (await w.t.admin`select markdown, (select count(*)::int from spec_suggestions s where s.document_id = d.id) as n from spec_documents d where id = ${doc}`) as Array<{ markdown: string; n: number }>
+    expect([row!.markdown.includes('registered shopper'), row!.n]).toEqual([false, 0])
+  })
+
+  test('a label in the text is read as the kind (a project with its own copy of the skill); the same kind on the passage answers the open thread', async () => {
+    await withTurn(await turnOf(f.people.editor), async (c) => {
+      const first = await call(c, 'comment_on_document', { document: shop, quote: { exact: 'WHEN a guest presses Pay' }, body: '**Gap:** nothing about the address.' })
+      const again = await call(c, 'comment_on_document', { document: shop, quote: { exact: 'take the order without sign-in' }, body: 'Where does it go?', kind: 'missing' })
+      expect([again.structuredContent.existing, again.structuredContent.thread.id]).toEqual([true, first.structuredContent.thread.id])
+      expect(textOf(again)).toContain('already makes this finding (the same kind)')
+      const listed = await call(c, 'list_document_comments', { document: shop, kind: 'missing' })
+      expect(listed.structuredContent.threads.map((t: { id: string }) => t.id)).toEqual([first.structuredContent.thread.id])
+    })
+  })
+
+  test('wrong input is refused with one sentence and writes nothing: an unknown kind, an offer that is too long or without a passage, a place that is not there', async () => {
+    const before = ((await w.t.admin`select count(*)::int as n from spec_comment_threads where document_id = ${doc}`) as Array<{ n: number }>)[0]!.n
+    const quote = { exact: 'WHEN the basket holds no items' }
+    const offer = { change: 'replace', text: 'WHEN nothing is in the basket', label: 'Say nothing' }
+    await withTurn(await turnOf(f.people.editor), async (c) => {
+      for (const [extra, code, says] of [
+        [{ kind: 'conflict' }, 'invalid_input', 'contradicts'],
+        [{ offer: { ...offer, text: 'x'.repeat(10_000) } }, 'invalid_input', '4000'],
+        [{ quote: undefined, offer }, 'invalid_input', 'on the whole document'],
+        [{ other: { documentId: Bun.randomUUIDv7(), anchor: '1.1' } }, 'invalid_input', 'is not a document you can open'],
+        [{ other: { documentId: shop, quote: 'WHEN pigs fly' } }, 'invalid_input', 'is not in that document'],
+        [{ other: { quote: 'WHEN pigs fly' } }, 'invalid_input', 'must name one place'],
+      ] as const) {
+        const res = await call(c, 'comment_on_document', { document: doc, quote, body: 'Unclear to me.', ...extra })
+        expect([extra, codeOf(res), textOf(res)]).toEqual([extra, code, expect.stringContaining(says)])
+      }
+    })
+    expect(((await w.t.admin`select count(*)::int as n from spec_comment_threads where document_id = ${doc}`) as Array<{ n: number }>)[0]!.n).toBe(before)
   })
 })
 

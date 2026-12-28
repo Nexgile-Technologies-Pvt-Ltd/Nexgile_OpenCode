@@ -379,6 +379,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.comment.resolved': 'specs.project.activity.commentResolved',
   'specs.comment.reopened': 'specs.project.activity.commentReopened',
   'specs.comment.audience_changed': 'specs.project.activity.commentAudienceChanged',
+  'specs.comment.kind_changed': 'specs.project.activity.commentKindChanged',
   'specs.comment.orphaned': 'specs.project.activity.commentOrphaned',
   // an API contract replaced by a file
   'specs.contract.replaced': 'specs.project.activity.contractReplaced',

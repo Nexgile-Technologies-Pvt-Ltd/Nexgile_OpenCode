@@ -97,7 +97,10 @@ describe('the tools clients see', () => {
 
   test('a definition says nothing twice: no pattern that a format or its description says in words, no text that is only "not empty"', async () => {
     const written = JSON.stringify((await listedTools(true, SPECS_AGENT_CLIENT_ID)).map((t) => t.inputSchema))
-    expect(written).toContain('"format":"uuid"')
+    // an ID is copied from an answer: a coding agent reads its form, a turn's list has no room for it
+    expect(JSON.stringify((await listedTools(false)).map((t) => t.inputSchema))).toContain('"format":"uuid"')
+    expect(written).not.toContain('"format":"uuid"')
+    expect(written).toContain('"format":"date"')
     expect(written).toContain('"minLength":8')
     expect(written).not.toContain('"minLength":1,')
     expect(written).not.toMatch(/"minLength":1\}/)
@@ -124,6 +127,8 @@ describe('the tools clients see', () => {
     // a largest number that nobody comes near goes, one that somebody can reach stays
     expect(shortDefinition({ type: 'integer', minimum: 1, maximum: 10_000_000 })).toEqual({ type: 'integer', minimum: 1 } as never)
     expect(shortDefinition({ type: 'integer', minimum: 1, maximum: 100 })).toEqual({ type: 'integer', minimum: 1, maximum: 100 } as never)
+    // nor the smallest whole number there is
+    expect(shortDefinition({ type: 'integer', minimum: Number.MIN_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER })).toEqual({ type: 'integer' } as never)
     expect(shortDefinition({ properties: { maximum: { type: 'integer' } } })).toEqual({ properties: { maximum: { type: 'integer' } } } as never)
     // an argument that is called pattern stays
     expect(shortDefinition({ properties: { pattern: { type: 'string', minLength: 1 } } })).toEqual({ properties: { pattern: { type: 'string' } } } as never)
@@ -145,7 +150,7 @@ describe('the tools clients see', () => {
     expect(shortList({ tools: [tool] }, true).tools[0]!.inputSchema).toEqual({ ...tool.inputSchema, properties: { one: open, many: { type: 'array', items: { anyOf: [open] } }, open: { type: 'object', additionalProperties: { type: 'string' } } } })
     expect(shortList({ tools: [tool] }).tools[0]!.inputSchema).toEqual(tool.inputSchema)
 
-    // what `requestId` is (as `project`, `cursor`, `summary`, `spec`, `document` and `item`): in the first tool that takes one; a coding agent reads it in each
+    // what `requestId` is (as the others of `SAID_ONCE_A_LIST`): in the first tool that takes one; a coding agent reads it in each
     const id = { type: 'string', minLength: 8, description: 'New for each change' }
     const writes = ['read', 'first', 'second', 'third'].map((name) => ({ name, inputSchema: { type: 'object' as const, properties: (name === 'read' ? { note: id } : { note: id, requestId: id }) as Record<string, object>, additionalProperties: false } }))
     const said = (oneOrganisation: boolean) => shortList({ tools: writes }, oneOrganisation).tools.map((t) => (t.inputSchema.properties as Record<string, { description?: string }>).requestId?.description ?? null)

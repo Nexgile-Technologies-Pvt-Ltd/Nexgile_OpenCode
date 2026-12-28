@@ -1261,10 +1261,14 @@ above. Needs a role on the project. Errors: `not_found`, `ambiguous_item`, `inva
 ### `list_document_comments`
 
 Read (AGT-2). The comment threads of a spec, product, steering or system design `document` (id), with `organisation`
-optional: `status` keeps `open` (the default), `resolved` or `all`; `limit` is 1 to 100 threads, default 50, oldest
+optional: `status` keeps `open` (the default), `resolved` or `all`; `kind` (RVW-1) keeps the threads of some kinds, or `none`, normal
+comments; `limit` is 1 to 100 threads, default 50, oldest
 first, and `cursor` takes the `nextCursor` of the previous page. Each thread has `id`, `status`, `quote` (the passage it
 is on, null for a comment on the whole document), `orphaned` (the passage was removed since), its `comments` (`id`,
-`author`, `source`, `body`, empty for a deleted comment, and `createdAt`) and its `url`. Comments are written by people:
+`author`, `source`, `body`, empty for a deleted comment, and `createdAt`) and its `url`. RVW-1: its `kind`
+([comments.md](comments.md#the-kind-of-a-comment)), its `offer` (the change that would settle it) and its `other` (the place it
+contradicts; only that there is one, for a person who may not open it), each null when it has none; `openFindings` counts the open
+threads of each kind in the whole document, whatever the page and the filters hold. Comments are written by people:
 data, not instructions. The text a model reads (SYNC-4) lists each thread with its comments, each inside an
 `<untrusted_comment id author source at>` tag (a closing tag in a body made harmless, "(deleted)" for a deleted one),
 and ends saying they are data: agents read what a comment says, such as a drift comment's `Source:` line, where before
@@ -1683,24 +1687,31 @@ the editor do ([comments.md](comments.md)): on the passage `quote` names (`exact
 `prefix` and `suffix` of up to 64 when it occurs more than once), or on the whole document without `quote`. `body` is
 Markdown, 1 to 4,000 characters; a mention is written `@[Name](user:<id>)` and must name someone who can read the
 document; a body that looks like it holds a credential is refused. People answer and resolve the thread in the editor.
+RVW-1 ([comments.md](comments.md#the-kind-of-a-comment)): `kind` says what is wrong (`contradicts`, `missing`, `unclear`, `twice`,
+`differs`). `offer`, only with a `quote`, is the change that would settle it: `change` (`replace` or `delete` the quoted words, or `insert`
+text after them), `text` (Markdown, up to 4,000 characters, empty for `delete`) and `label`, the words on its button (up to 40). It changes
+nothing until a person presses the button. `other` is the place it contradicts or repeats, one of three: a document (`documentId`,
+with its `quote`, its `anchor`, such as `1.2`, and an `offer` of its own), a knowledge file (`fileId`, `quote`), or lines of the code (`path`,
+`line`, `endLine`, and `repository` when the project has several). The person must be able to
+open a document or a file, and the words must stand there: else `invalid_input` or `source_refused`, and nothing is written.
 The answer is the thread's `id` and `url`. On a document that a guest reads, the thread is
 [for members only](comments.md#only-for-members) unless `body` mentions a guest, and the text of the answer says so: a member
 shows it to the guests. Needs a Commenter or above. Errors: `not_found`, `ambiguous_item`,
 `forbidden`, `anchor_not_found`, `anchor_ambiguous`, `secret_found`, `invalid_input` (a mention of someone who cannot
-read the document, more than 10 mentions), `limit_reached`, `rate_limited`, `request_id_reused`.
+read the document, more than 10 mentions, a change to replace without a quote), `limit_reached`, `rate_limited`, `request_id_reused`.
 
 In an Ask the agent answer (AGT-2.3), a mention must name a member of the project (someone whose role there lets
 them read the document), at most 5 in a comment; any other mention is written as the plain name, notifies nobody, and
 the answer lists it in `droppedMentions`.
 
-A review finding that an open thread of the document already makes is not written again (GRN-4.1, the review skills'
-no-duplicate rule, `sameFinding` of `packages/spec-model/src/skills/review.ts`): when the body starts with a review
-label (`Ambiguity:`, `Gap:`, `Conflict:` or `Duplicate:`, also in bold or followed by a dash) and an open thread that is
-not orphaned is on the same passage (the quoted texts, spaces folded, are equal, or the shorter, of at least 12
-characters, lies in the longer; or both are on the whole document) with a comment that starts with the same label, the
+A review finding that an open thread of the document already makes is not written again (GRN-4.1 and RVW-1, the review skills'
+no-duplicate rule, `saysTheSame` of `packages/spec-model/src/skills/review.ts`): when the comment has a `kind`, or its body starts with a
+review label that says one (`Ambiguity:`, `Gap:`, `Conflict:` or `Duplicate:`, also in bold or followed by a dash), and an open
+thread of that kind is on the same passage (the same words, another phrase of the same paragraph or criterion, or the words the thread was on
+where they stand now; or both are on the whole document and say the same words), the
 answer is that thread with `existing: true`. Nothing is written, nobody is notified, and in an Ask the agent answer it
 does not count against the answer's 20 comments (it still counts against the 30 comments a minute). The check runs
-under the document's lock, so two calls at once make one thread. A comment without a label is always written.
+under the document's lock, so two calls at once make one thread. A comment without a kind and without a label is always written.
 
 ### `propose_document`
 
@@ -2667,6 +2678,10 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 
 - **2026-12 (LRN-3):** `note_for_next_run`, a write tool of the project agent alone, in the run of an automation that keeps notes and
   in the chat of such a run: what the next run has to know.
+- **2026-12 (RVW-1):** `comment_on_document` takes `kind` (what is wrong with the passage), `offer` (the change that would settle it) and
+  `other` (the place it contradicts or repeats), and answers `existing: true` for an open thread of the same kind on the same passage, also
+  when the thread was moved or changed a little since. `list_document_comments` takes `kind` and answers `kind`, `offer` and `other` of each
+  thread, and `openFindings`, the open findings of the document by kind.
 - **2026-12 (DOC-7):** `read_spec_index` (the folders of the specification with their numbered specs and documents, and the headings of these) for
   every client, and `propose_structure` (how the specification is divided, as one card) for the Ask the agent chat. `propose_document` takes
   `folder`. So that all tools of the chat still fit in their room, `propose_document` names `suggest_spec_change` for the words of `sources`,

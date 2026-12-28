@@ -19,11 +19,26 @@
  *   requirement 3**`, `**Goes beyond requirement 1:**`, `inStepFindingOf`) is the same finding as an open thread on the
  *   same passage with a comment of the same kind about the same number. Two requirements that are not designed are two
  *   findings on the whole design; a comment of another kind or number is written.
+ * - RVW-1: a thread has a kind (`FINDING_KINDS`), and the rule compares kinds: the one a comment is given, or the one its
+ *   label says (`kindOfLabel`). An open thread is of its own kind and of every kind one of its comments has as a label, so a
+ *   review does not write anew what a person sorted differently. `placesOfMoved` says where words that are no longer in the
+ *   document as they were quoted stand now, moved and slightly changed.
  */
+import { wordsOf } from '../source-anchors.ts';
 
 /** The kinds of finding, in the order a review lists them. */
 export const REVIEW_LABELS = ['Ambiguity', 'Gap', 'Conflict', 'Duplicate'] as const;
 export type ReviewLabel = (typeof REVIEW_LABELS)[number];
+
+/**
+ * RVW-1: what is wrong with a passage, the heaviest first: it says the opposite of another place, something is not said, it can
+ * be read in two ways, it is written twice, or the code does something else.
+ */
+export const FINDING_KINDS = ['contradicts', 'missing', 'unclear', 'twice', 'differs'] as const;
+export type FindingKind = (typeof FINDING_KINDS)[number];
+
+/** The kind that each label of a review stands for. */
+export const KIND_OF_LABEL: Readonly<Record<ReviewLabel, FindingKind>> = { Ambiguity: 'unclear', Gap: 'missing', Conflict: 'contradicts', Duplicate: 'twice' };
 
 /** What a review with no finding says, word for word. */
 export const REVIEW_NOTHING_BLOCKS = 'Nothing that blocks building';
@@ -39,6 +54,12 @@ export function reviewLabelOf(body: string): ReviewLabel | null {
   if (!m) return null;
   const word = m[1]!.toLowerCase();
   return REVIEW_LABELS.find((l) => l.toLowerCase() === word) ?? null;
+}
+
+/** RVW-1: the kind a comment's label says (`Gap: …` is `missing`), or null for a body without one. */
+export function kindOfLabel(body: string): FindingKind | null {
+  const label = reviewLabelOf(body);
+  return label ? KIND_OF_LABEL[label] : null;
 }
 
 /** SYNC-2.2: the kinds of disagreement of Requirements and design in step, in the order its skill lists them. */
@@ -84,26 +105,82 @@ export function samePassage(a: string | null, b: string | null, block?: string |
   return y.length >= REVIEW_PASSAGE_MIN_CHARS && typeof block === 'string' && foldSpaces(block).includes(y) && foldSpaces(block).includes(x);
 }
 
-/** An open thread as the rule reads it: the passage it is on (null: the whole document) and its comments' bodies. */
+/** An open thread as the rule reads it: the passage it is on (null: the whole document), its kind and its comments' bodies. */
 export interface ReviewThread {
   quote: string | null;
   bodies: readonly string[];
+  kind?: FindingKind | null;
+}
+
+/** A new comment as the rule reads it: `kind` is the one it is given, otherwise its label says it. */
+export interface ReviewComment {
+  quote: string | null;
+  body: string;
+  /** The text of the block (a paragraph, a list item, a heading) the passage is in, when known. */
+  block?: string | null;
+  kind?: FindingKind | null;
+}
+
+/**
+ * Whether the thread says the same is wrong as the comment would, wherever the two are. Of two disagreements that name a
+ * requirement or criterion the kind and the number decide (SYNC-2.2); otherwise the kind: the thread's own, or the label of
+ * one of its comments. On the whole document a disagreement about one criterion is not the same as a finding that names none.
+ */
+export function saysTheSame(comment: ReviewComment, thread: ReviewThread): boolean {
+  const kind = comment.kind ?? kindOfLabel(comment.body);
+  const step = inStepFindingOf(comment.body);
+  const steps = thread.bodies.flatMap((b) => inStepFindingOf(b) ?? []);
+  if (step && steps.length > 0) return steps.some((other) => other.kind === step.kind && other.ref === step.ref);
+  if (kind === null || (comment.quote === null && (step !== null || steps.length > 0))) return false;
+  return thread.kind === kind || thread.bodies.some((b) => kindOfLabel(b) === kind);
 }
 
 /**
  * Whether the open thread `thread` already makes the finding a new comment `body` on `quote` (in `block`, when known)
- * would: the body starts with a review label, the thread is on the same passage, and one of its comments starts with
- * the same label; or (SYNC-2.2) the body starts with a disagreement's kind and number, and one of the thread's comments
- * starts with the same kind and number, on the same passage.
+ * would: it is on the same passage (`samePassage`) and `saysTheSame`.
  */
-export function sameFinding(comment: { quote: string | null; body: string; block?: string | null }, thread: ReviewThread): boolean {
-  const label = reviewLabelOf(comment.body);
-  if (label !== null) return samePassage(comment.quote, thread.quote, comment.block) && thread.bodies.some((b) => reviewLabelOf(b) === label);
-  // SYNC-2.2: a disagreement of Requirements and design in step, by its kind and number
-  const step = inStepFindingOf(comment.body);
-  if (step === null || !samePassage(comment.quote, thread.quote, comment.block)) return false;
-  return thread.bodies.some((b) => {
-    const other = inStepFindingOf(b);
-    return other !== null && other.kind === step.kind && other.ref === step.ref;
+export function sameFinding(comment: ReviewComment, thread: ReviewThread): boolean {
+  return samePassage(comment.quote, thread.quote, comment.block) && saysTheSame(comment, thread);
+}
+
+/** The share of a quote's words a block must have for the quote to have moved there, and the fewest words that say anything. */
+const MOVED_SHARE = 0.75;
+const MOVED_MIN_WORDS = 4;
+
+/**
+ * RVW-1: which of the document's `blocks` hold `quote` now, whose words are no longer in the document as they were quoted: the
+ * one with the most of its words, at least three quarters of them; of a quote over several blocks, those that have three
+ * quarters of their own words from it. None when two blocks fit equally well, or for a quote of fewer than four words: it
+ * could be any of them.
+ */
+export function placesOfMoved(quote: string, blocks: readonly string[]): number[] {
+  const wanted = wordsOf(quote);
+  if (wanted.length < MOVED_MIN_WORDS) return [];
+  const counts = new Map<string, number>();
+  for (const w of wanted) counts.set(w, (counts.get(w) ?? 0) + 1);
+  const parts: number[] = [];
+  let whole: number[] = [];
+  let best = MOVED_SHARE;
+  blocks.forEach((block, i) => {
+    const words = wordsOf(block);
+    const fewer = Math.min(words.length, wanted.length);
+    if (fewer < MOVED_MIN_WORDS) return;
+    const left = new Map(counts);
+    let shared = 0;
+    for (const w of words) {
+      const n = left.get(w) ?? 0;
+      if (n === 0) continue;
+      left.set(w, n - 1);
+      shared++;
+    }
+    const share = shared / fewer;
+    if (share < MOVED_SHARE) return;
+    // a block much shorter than the quote is one of the several that were quoted
+    if (words.length < wanted.length * MOVED_SHARE) return void parts.push(i);
+    if (share < best) return;
+    whole = share > best ? [i] : [...whole, i];
+    best = share;
   });
+  if (whole.length === 1) return whole;
+  return whole.length === 0 ? parts : [];
 }

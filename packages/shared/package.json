@@ -386,6 +386,7 @@
     "./hooks/verifier-calls": "./src/hooks/verifier-calls.ts",
     "./hooks/verifier-tools": "./src/hooks/verifier-tools.ts",
     "./specs/comment-author": "./src/specs/comment-author.ts",
+    "./specs/comment-kind": "./src/specs/comment-kind.ts",
     "./specs": "./src/specs/index.ts",
     "./personal-data": "./src/personal-data/index.ts",
     "./specs/types": "./src/specs/reexports/types.ts",
