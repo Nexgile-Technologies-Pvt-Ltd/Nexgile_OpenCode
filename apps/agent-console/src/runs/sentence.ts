@@ -250,8 +250,16 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
         if (event.failure === null) return say('plain', sentence('runs.story.modelInstead', { model, reasons }))
         return say('bad', event.model ? sentence('runs.story.modelInsteadFailed', { model, code: event.failure, reasons }) : sentence('runs.story.modelNobody', { role: words.quoted(event.role), reasons }))
       }
+      if (event.v === 3 && event.failure === null) return say('plain', sentence(`runs.story.modelLevel.${event.level}`, { model }))
       if (event.failure === null) return say('plain', sentence(asked.isOtherModel(event) ? 'runs.story.modelBack' : 'runs.story.modelAnswered', { model }))
       return say('bad', sentence('runs.story.modelFailed', { model, code: event.failure }))
+    }
+    case 'model.level': {
+      if (event.by === 'again') return say('plain', sentence('runs.story.level.again'))
+      const key = keyNamed(`runs.story.levelWhy.${event.why}`)
+      const values = { agent: 'id' in actor ? words.agent(actor.id) : '', why: key ? words.t(key) : event.why }
+      if (event.by === 'moved') return say('plain', sentence('runs.story.level.moved', values))
+      return say('plain', event.level === 'normal' ? sentence('runs.story.level.normal', values) : sentence(`runs.story.level.${event.level}`, { ...values, sure: words.percent(event.sure ?? '1') }))
     }
     case 'action.asked': {
       const tool = words.tool(event.tool)

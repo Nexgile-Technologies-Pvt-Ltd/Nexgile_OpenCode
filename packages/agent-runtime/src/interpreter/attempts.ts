@@ -37,11 +37,11 @@ export const later = (time: Date, ms: number): Date => new Date(time.getTime() +
 export const pinnedReads = ({ trial }: RunStart): Pick<ActionRequest, 'pinned'> => (trial?.pins && { pinned: trial.pins.reads }) ?? {}
 
 /** What an agent of this run works on. `key`: its place in the run. */
-export function agentRequest(run: WorkflowRun, agentId: string, key: string, input: JsonObject, rests: readonly string[]): AgentStepRequest {
+export function agentRequest(run: WorkflowRun, { id: stepId, agent: agentId }: { id: string; agent: string }, key: string, input: JsonObject, rests: readonly string[]): AgentStepRequest {
   const { services, scope, start, checked: { pkg } } = run
   const { workflow: workflowId, forPerson, startedAt, repeats, trial } = start
   return services.agents.requestFor({
     pkg, agentId, key, scope, workflowId, forPerson, input, observationIds: rests, ...run.seen(rests), startedAt,
-    ...(repeats && { origin: repeats.origin }), ...(trial && { isTrial: true as const }), ...(trial?.model !== undefined && { model: trial.model }), ...pinnedReads(start),
+    ...(repeats && { origin: repeats.origin }), ...(run.checked.isDeciding(stepId) && { decides: true as const }), ...(trial && { isTrial: true as const }), ...(trial?.model !== undefined && { model: trial.model }), ...pinnedReads(start),
   })
 }

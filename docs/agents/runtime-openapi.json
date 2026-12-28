@@ -68864,6 +68864,12 @@
                           "agents": {
                             "type": "number"
                           },
+                          "agentIds": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
                           "packages": {
                             "type": "array",
                             "items": {
@@ -69302,6 +69308,974 @@
                               "additionalProperties": false
                             }
                           },
+                          "levels": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "on": {
+                                    "type": "boolean"
+                                  },
+                                  "easy": {
+                                    "type": "object",
+                                    "properties": {
+                                      "connection": {
+                                        "type": "string"
+                                      },
+                                      "model": {
+                                        "type": "string"
+                                      },
+                                      "knownAs": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "price": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "input": {
+                                                "type": "string"
+                                              },
+                                              "output": {
+                                                "type": "string"
+                                              },
+                                              "from": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "settings",
+                                                  "list"
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "input",
+                                              "output",
+                                              "from"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "test": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "problem": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "code": {
+                                                        "type": "string"
+                                                      },
+                                                      "message": {
+                                                        "type": "string"
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "code",
+                                                      "message"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              },
+                                              "at": {
+                                                "type": "string",
+                                                "format": "date-time",
+                                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                              },
+                                              "ms": {
+                                                "type": "number"
+                                              },
+                                              "version": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "costUsd": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "by": {
+                                                "anyOf": [
+                                                  {
+                                                    "type": "object",
+                                                    "properties": {
+                                                      "id": {
+                                                        "type": "string"
+                                                      },
+                                                      "name": {
+                                                        "type": [
+                                                          "string",
+                                                          "null"
+                                                        ]
+                                                      }
+                                                    },
+                                                    "required": [
+                                                      "id",
+                                                      "name"
+                                                    ],
+                                                    "additionalProperties": false
+                                                  },
+                                                  {
+                                                    "type": "null"
+                                                  }
+                                                ]
+                                              }
+                                            },
+                                            "required": [
+                                              "problem",
+                                              "at",
+                                              "ms",
+                                              "version",
+                                              "costUsd",
+                                              "by"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "isTesting": {
+                                        "type": "boolean"
+                                      },
+                                      "stopped": {
+                                        "anyOf": [
+                                          {
+                                            "type": "object",
+                                            "properties": {
+                                              "by": {
+                                                "type": [
+                                                  "string",
+                                                  "null"
+                                                ]
+                                              },
+                                              "reason": {
+                                                "type": "string"
+                                              },
+                                              "allowsReserve": {
+                                                "type": "boolean"
+                                              }
+                                            },
+                                            "required": [
+                                              "by",
+                                              "reason",
+                                              "allowsReserve"
+                                            ],
+                                            "additionalProperties": false
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "notFor": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "object",
+                                          "properties": {
+                                            "package": {
+                                              "type": "string"
+                                            },
+                                            "agent": {
+                                              "type": [
+                                                "string",
+                                                "null"
+                                              ]
+                                            },
+                                            "why": {
+                                              "type": "string",
+                                              "enum": [
+                                                "labels",
+                                                "tests"
+                                              ]
+                                            },
+                                            "labels": {
+                                              "type": "array",
+                                              "items": {
+                                                "type": "string"
+                                              }
+                                            }
+                                          },
+                                          "required": [
+                                            "package",
+                                            "agent",
+                                            "why",
+                                            "labels"
+                                          ],
+                                          "additionalProperties": false
+                                        }
+                                      },
+                                      "moreNotFor": {
+                                        "type": "boolean"
+                                      },
+                                      "staysOut": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "no_price",
+                                              "not_allowed"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "connection",
+                                      "model",
+                                      "knownAs",
+                                      "price",
+                                      "test",
+                                      "isTesting",
+                                      "stopped",
+                                      "notFor",
+                                      "moreNotFor",
+                                      "staysOut"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "hard": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "connection": {
+                                            "type": "string"
+                                          },
+                                          "model": {
+                                            "type": "string"
+                                          },
+                                          "knownAs": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "price": {
+                                            "anyOf": [
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "input": {
+                                                    "type": "string"
+                                                  },
+                                                  "output": {
+                                                    "type": "string"
+                                                  },
+                                                  "from": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "settings",
+                                                      "list"
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "input",
+                                                  "output",
+                                                  "from"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "test": {
+                                            "anyOf": [
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "problem": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "code": {
+                                                            "type": "string"
+                                                          },
+                                                          "message": {
+                                                            "type": "string"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "code",
+                                                          "message"
+                                                        ],
+                                                        "additionalProperties": false
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "at": {
+                                                    "type": "string",
+                                                    "format": "date-time",
+                                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                                  },
+                                                  "ms": {
+                                                    "type": "number"
+                                                  },
+                                                  "version": {
+                                                    "type": [
+                                                      "string",
+                                                      "null"
+                                                    ]
+                                                  },
+                                                  "costUsd": {
+                                                    "type": [
+                                                      "string",
+                                                      "null"
+                                                    ]
+                                                  },
+                                                  "by": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "id": {
+                                                            "type": "string"
+                                                          },
+                                                          "name": {
+                                                            "type": [
+                                                              "string",
+                                                              "null"
+                                                            ]
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "id",
+                                                          "name"
+                                                        ],
+                                                        "additionalProperties": false
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "problem",
+                                                  "at",
+                                                  "ms",
+                                                  "version",
+                                                  "costUsd",
+                                                  "by"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "isTesting": {
+                                            "type": "boolean"
+                                          },
+                                          "stopped": {
+                                            "anyOf": [
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "by": {
+                                                    "type": [
+                                                      "string",
+                                                      "null"
+                                                    ]
+                                                  },
+                                                  "reason": {
+                                                    "type": "string"
+                                                  },
+                                                  "allowsReserve": {
+                                                    "type": "boolean"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "by",
+                                                  "reason",
+                                                  "allowsReserve"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "notFor": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "package": {
+                                                  "type": "string"
+                                                },
+                                                "agent": {
+                                                  "type": [
+                                                    "string",
+                                                    "null"
+                                                  ]
+                                                },
+                                                "why": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "labels",
+                                                    "tests"
+                                                  ]
+                                                },
+                                                "labels": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
+                                                }
+                                              },
+                                              "required": [
+                                                "package",
+                                                "agent",
+                                                "why",
+                                                "labels"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "moreNotFor": {
+                                            "type": "boolean"
+                                          },
+                                          "staysOut": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "no_price",
+                                                  "not_allowed"
+                                                ]
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "connection",
+                                          "model",
+                                          "knownAs",
+                                          "price",
+                                          "test",
+                                          "isTesting",
+                                          "stopped",
+                                          "notFor",
+                                          "moreNotFor",
+                                          "staysOut"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "decides": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "connection": {
+                                            "type": "string"
+                                          },
+                                          "model": {
+                                            "type": "string"
+                                          },
+                                          "knownAs": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "price": {
+                                            "anyOf": [
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "input": {
+                                                    "type": "string"
+                                                  },
+                                                  "output": {
+                                                    "type": "string"
+                                                  },
+                                                  "from": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                      "settings",
+                                                      "list"
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "input",
+                                                  "output",
+                                                  "from"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "test": {
+                                            "anyOf": [
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "problem": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "code": {
+                                                            "type": "string"
+                                                          },
+                                                          "message": {
+                                                            "type": "string"
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "code",
+                                                          "message"
+                                                        ],
+                                                        "additionalProperties": false
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  },
+                                                  "at": {
+                                                    "type": "string",
+                                                    "format": "date-time",
+                                                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                                  },
+                                                  "ms": {
+                                                    "type": "number"
+                                                  },
+                                                  "version": {
+                                                    "type": [
+                                                      "string",
+                                                      "null"
+                                                    ]
+                                                  },
+                                                  "costUsd": {
+                                                    "type": [
+                                                      "string",
+                                                      "null"
+                                                    ]
+                                                  },
+                                                  "by": {
+                                                    "anyOf": [
+                                                      {
+                                                        "type": "object",
+                                                        "properties": {
+                                                          "id": {
+                                                            "type": "string"
+                                                          },
+                                                          "name": {
+                                                            "type": [
+                                                              "string",
+                                                              "null"
+                                                            ]
+                                                          }
+                                                        },
+                                                        "required": [
+                                                          "id",
+                                                          "name"
+                                                        ],
+                                                        "additionalProperties": false
+                                                      },
+                                                      {
+                                                        "type": "null"
+                                                      }
+                                                    ]
+                                                  }
+                                                },
+                                                "required": [
+                                                  "problem",
+                                                  "at",
+                                                  "ms",
+                                                  "version",
+                                                  "costUsd",
+                                                  "by"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "isTesting": {
+                                            "type": "boolean"
+                                          },
+                                          "stopped": {
+                                            "anyOf": [
+                                              {
+                                                "type": "object",
+                                                "properties": {
+                                                  "by": {
+                                                    "type": [
+                                                      "string",
+                                                      "null"
+                                                    ]
+                                                  },
+                                                  "reason": {
+                                                    "type": "string"
+                                                  },
+                                                  "allowsReserve": {
+                                                    "type": "boolean"
+                                                  }
+                                                },
+                                                "required": [
+                                                  "by",
+                                                  "reason",
+                                                  "allowsReserve"
+                                                ],
+                                                "additionalProperties": false
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          },
+                                          "notFor": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "object",
+                                              "properties": {
+                                                "package": {
+                                                  "type": "string"
+                                                },
+                                                "agent": {
+                                                  "type": [
+                                                    "string",
+                                                    "null"
+                                                  ]
+                                                },
+                                                "why": {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "labels",
+                                                    "tests"
+                                                  ]
+                                                },
+                                                "labels": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
+                                                }
+                                              },
+                                              "required": [
+                                                "package",
+                                                "agent",
+                                                "why",
+                                                "labels"
+                                              ],
+                                              "additionalProperties": false
+                                            }
+                                          },
+                                          "moreNotFor": {
+                                            "type": "boolean"
+                                          },
+                                          "staysOut": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "no_price",
+                                                  "not_allowed"
+                                                ]
+                                              },
+                                              {
+                                                "type": "null"
+                                              }
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "connection",
+                                          "model",
+                                          "knownAs",
+                                          "price",
+                                          "test",
+                                          "isTesting",
+                                          "stopped",
+                                          "notFor",
+                                          "moreNotFor",
+                                          "staysOut"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "sureFrom": {
+                                    "type": "number"
+                                  },
+                                  "mayFall": {
+                                    "type": "number"
+                                  },
+                                  "notFor": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "month": {
+                                    "type": "object",
+                                    "properties": {
+                                      "steps": {
+                                        "type": "object",
+                                        "properties": {
+                                          "easy": {
+                                            "type": "number"
+                                          },
+                                          "normal": {
+                                            "type": "number"
+                                          },
+                                          "hard": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "easy",
+                                          "normal",
+                                          "hard"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      "usd": {
+                                        "type": "string"
+                                      },
+                                      "decidesUsd": {
+                                        "type": "string"
+                                      },
+                                      "normalUsd": {
+                                        "type": "string"
+                                      },
+                                      "savedUsd": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "steps",
+                                      "usd",
+                                      "decidesUsd",
+                                      "normalUsd",
+                                      "savedUsd"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  "needsTests": {
+                                    "type": "boolean"
+                                  },
+                                  "releases": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "package": {
+                                          "type": "string"
+                                        },
+                                        "version": {
+                                          "type": "string"
+                                        },
+                                        "why": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "not_tested",
+                                                "other_model",
+                                                "less_sure",
+                                                "nothing_easy",
+                                                "failed",
+                                                "fell"
+                                              ]
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "message": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "compared": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "without": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "tests": {
+                                                      "type": "number"
+                                                    },
+                                                    "right": {
+                                                      "type": "number"
+                                                    },
+                                                    "runs": {
+                                                      "type": "number"
+                                                    },
+                                                    "costUsd": {
+                                                      "type": [
+                                                        "number",
+                                                        "null"
+                                                      ]
+                                                    },
+                                                    "ms": {
+                                                      "type": [
+                                                        "number",
+                                                        "null"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "tests",
+                                                    "right",
+                                                    "runs",
+                                                    "costUsd",
+                                                    "ms"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "with": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "tests": {
+                                                      "type": "number"
+                                                    },
+                                                    "right": {
+                                                      "type": "number"
+                                                    },
+                                                    "runs": {
+                                                      "type": "number"
+                                                    },
+                                                    "costUsd": {
+                                                      "type": [
+                                                        "number",
+                                                        "null"
+                                                      ]
+                                                    },
+                                                    "ms": {
+                                                      "type": [
+                                                        "number",
+                                                        "null"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "tests",
+                                                    "right",
+                                                    "runs",
+                                                    "costUsd",
+                                                    "ms"
+                                                  ],
+                                                  "additionalProperties": false
+                                                },
+                                                "steps": {
+                                                  "type": "object",
+                                                  "properties": {
+                                                    "easy": {
+                                                      "type": "number"
+                                                    },
+                                                    "normal": {
+                                                      "type": "number"
+                                                    },
+                                                    "hard": {
+                                                      "type": "number"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "easy",
+                                                    "normal",
+                                                    "hard"
+                                                  ],
+                                                  "additionalProperties": false
+                                                }
+                                              },
+                                              "required": [
+                                                "without",
+                                                "with",
+                                                "steps"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "package",
+                                        "version",
+                                        "why",
+                                        "message",
+                                        "compared"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "on",
+                                  "easy",
+                                  "hard",
+                                  "decides",
+                                  "sureFrom",
+                                  "mayFall",
+                                  "notFor",
+                                  "month",
+                                  "needsTests",
+                                  "releases"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "setting": {
                             "anyOf": [
                               {
@@ -69428,6 +70402,7 @@
                           "role",
                           "writes",
                           "agents",
+                          "agentIds",
                           "packages",
                           "labels",
                           "thinking",
@@ -69437,6 +70412,7 @@
                           "agentsMaySet",
                           "slowAfter",
                           "models",
+                          "levels",
                           "setting"
                         ],
                         "additionalProperties": false

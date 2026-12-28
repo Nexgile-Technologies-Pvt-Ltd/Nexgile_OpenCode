@@ -117,10 +117,16 @@ export const ModelValuesSchema = z.strictObject({
 /** With which values a model did its work (MDL-2). */
 export type ReportValues = z.infer<typeof ModelValuesSchema>
 
+const ModelSchema = z.strictObject({
+  name: words(2_048).describe('The exact name of the model.'),
+  version: words(200).nullable().describe('The version that the vendor named, or null.'),
+  values: ModelValuesSchema.describe('With which values it worked. Left out where the area has no such values, and in older reports.').optional(),
+})
+
 const PartSchema = z.strictObject({
   reserve_for: IdSchema.nullable().describe('The role whose model could not be reached in this part, so that another one did the work: its reserve, or one of the models that step in. Null: every model was there.'),
   models: z
-    .record(IdSchema, z.strictObject({ name: words(2_048).describe('The exact name of the model.'), version: words(200).nullable().describe('The version that the vendor named, or null.'), values: ModelValuesSchema.describe('With which values it worked. Left out where the area has no such values, and in older reports.').optional() }))
+    .record(IdSchema, ModelSchema)
     .describe('The model that did the work of each role.'),
   first_run_at: z.iso.datetime(),
   last_run_at: z.iso.datetime(),
@@ -137,6 +143,7 @@ const PartSchema = z.strictObject({
 })
 export type ReportPart = z.infer<typeof PartSchema>
 
+const Requests = z.int().min(0)
 const OneAgentSchema = z.strictObject({
   outcome: z.enum(['compared', 'not_possible', 'not_compared']).describe('"not_possible": one agent cannot do this work. "not_compared": nobody let it run.'),
   message: words(2_000).nullable().describe('Why it did not run, or what else is different beside the number of agents.'),
@@ -144,6 +151,26 @@ const OneAgentSchema = z.strictObject({
 })
 /** How one agent alone does the work of the team (TMS-2). It ran with the models of the part in which every model was there. */
 export type OneAgentPart = z.infer<typeof OneAgentSchema>
+
+const LevelsSchema = z.strictObject({
+  role: IdSchema.describe('The role whose easy requests another model answered in these runs. Every other role had its own model.'),
+  models: z
+    .strictObject({
+      normal: ModelSchema.describe('The one that the role has without levels.'),
+      easy: ModelSchema,
+      hard: ModelSchema.describe('Left out: hard requests go to the normal one.').optional(),
+      decides: ModelSchema.describe('What says how hard a request is. Left out: the model for the easy ones.').optional(),
+    })
+    .describe('The model that answered the requests of each level.'),
+  sure_from: z.number().min(0.5).max(1).describe('How sure the model had to be that a request is an easy or a hard one, from 0 to 1.'),
+  requests: z.strictObject({ easy: Requests, normal: Requests, hard: Requests }).describe('How many steps of agents each model did in these runs.'),
+  first_run_at: z.iso.datetime(),
+  last_run_at: z.iso.datetime(),
+  cases: z.array(CaseSchema).max(100_000),
+  decision: DecisionSchema,
+})
+/** The same cases, with the easy requests of a role at a cheaper model (MDL-3). */
+export type LevelsPart = z.infer<typeof LevelsSchema>
 
 export const ReportSchema = z
   .strictObject({
@@ -160,19 +187,26 @@ export const ReportSchema = z
     exceptions: z.array(ExceptionSchema).max(1_000),
     parts: z.array(PartSchema).min(1).max(1_000),
     one_agent: OneAgentSchema.describe('One agent alone on the same cases. Only for a package in which several agents work on a case.').optional(),
+    levels: z.array(LevelsSchema).min(1).max(1_000).describe('The same cases, with the easy requests of a role at a cheaper model. Left out: no role had one.').optional(),
   })
   .superRefine((report, ctx) => {
-    const { parts, test_set: set, one_agent: alone } = report
+    const { parts, test_set: set, one_agent: alone, levels = [] } = report
+    if (new Set(levels.map(({ role }) => role)).size !== levels.length) ctx.addIssue({ code: 'custom', message: 'One role is there twice.', path: ['levels'] })
     if (parts.filter(({ reserve_for }) => reserve_for === null).length !== 1) ctx.addIssue({ code: 'custom', message: 'One part is needed in which every model was there, and only one.', path: ['parts'] })
-    parts.forEach(({ cases, before }, index) => {
-      const problem = (message: string) => ctx.addIssue({ code: 'custom', message, path: ['parts', index] })
-      const ids = new Set(cases.map(({ id }) => id))
-      if (ids.size !== cases.length) problem('A case is there twice.')
+    const isTheSet = (cases: readonly ReportCase[], path: Array<string | number>) => {
+      const problem = (message: string) => ctx.addIssue({ code: 'custom', message, path })
+      if (new Set(cases.map(({ id }) => id)).size !== cases.length) problem('A case is there twice.')
       if (cases.length !== set.cases || cases.filter(({ must }) => must).length !== set.must || cases.filter(({ locked }) => locked).length !== set.locked) problem('These are not the cases of the test set.')
       if (cases.some(({ id, locked, title, runs }) => locked !== LOCKED_ID.test(id) || (locked && (title !== null || runs.some(saysSomething))))) problem('Of a locked case a report holds only its number and its results.')
+    }
+    parts.forEach(({ cases, before }, index) => {
+      const problem = (message: string) => ctx.addIssue({ code: 'custom', message, path: ['parts', index] })
+      isTheSet(cases, ['parts', index])
+      const ids = new Set(cases.map(({ id }) => id))
       if (index === 0 && alone && (alone.cases.some(({ id }) => !ids.has(id)) || new Set(alone.cases.map(({ id }) => id)).size !== alone.cases.length)) problem('The one agent ran other cases.')
       if (before && (before.cases.length !== cases.length || before.cases.some(({ id }) => !ids.has(id)) || new Set(before.cases.map(({ id }) => id)).size !== cases.length)) problem('The active version ran other cases.')
     })
+    levels.forEach(({ cases }, index) => isTheSet(cases, ['levels', index]))
   })
 export type TestReportFile = z.infer<typeof ReportSchema>
 

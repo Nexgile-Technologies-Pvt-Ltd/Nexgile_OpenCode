@@ -96,7 +96,7 @@ export interface Made {
 export function makeClient(
   vendors: MadeUpVendors,
   settings: ModelSettings | (() => ModelSettings),
-  more: { reserveTested?: ModelClientParts['reserveTested']; stop?: (question: StopQuestion) => Stop | null } & Partial<Pick<ModelClientParts, 'secrets' | 'network' | 'tell' | 'stops' | 'states' | 'azure' | 'hasNewWays' | 'refuses' | 'staysAtItsAddress'>> & { clock?: ReturnType<typeof quickClock> } = {},
+  more: { reserveTested?: ModelClientParts['reserveTested']; levelsTested?: ModelClientParts['levelsTested']; stop?: (question: StopQuestion) => Stop | null } & Partial<Pick<ModelClientParts, 'secrets' | 'network' | 'tell' | 'stops' | 'states' | 'azure' | 'hasNewWays' | 'refuses' | 'staysAtItsAddress'>> & { clock?: ReturnType<typeof quickClock> } = {},
 ): Made {
   const notices: ModelNotice[] = []
   const clock = more.clock ?? quickClock()
@@ -106,6 +106,7 @@ export function makeClient(
     secrets: more.secrets ?? localSecrets(env),
     network: more.network ?? { fetch: (input, init) => fetch(input, init), secrets: [] },
     reserveTested: more.reserveTested ?? (async () => false),
+    ...(more.levelsTested && { levelsTested: more.levelsTested }),
     stops: more.stops ?? { covering: async question => more.stop?.(question) ?? null },
     tell: more.tell ?? (async notice => void notices.push(notice)),
     clock,

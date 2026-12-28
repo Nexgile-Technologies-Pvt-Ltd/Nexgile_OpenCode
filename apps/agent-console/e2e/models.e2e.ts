@@ -5,7 +5,7 @@ import { type Bench, expect, test } from './support/bench.ts'
 
 const REASON = 'Reason, for the record'
 const main = (page: Page) => page.getByRole('main')
-const role = (page: Page, name = 'main') => main(page).getByRole('region', { name: `Role “${name}”` })
+const role = (page: Page, name = 'main') => main(page).getByRole('region', { name: `Role “${name}”`, exact: true })
 const rows = (card: Locator) => card.getByRole('list', { name: /^Models of the role/ }).locator(':scope > li')
 const row = (page: Page, number: number, of = 'main') => rows(role(page, of)).nth(number - 1)
 const handle = (page: Page, number: number) => row(page, number).getByRole('button')
@@ -398,8 +398,8 @@ test('a thousand roles: the page is there within a second, and one is found by t
   await main(page).getByRole('button', { name: 'Show 980 more roles' }).waitFor()
   await main(page).getByRole('searchbox').fill('MEDIUM-777 role')
   await page.keyboard.press('Enter')
-  await expect(main(page).getByRole('region', { name: 'Role “role-0777”' })).toBeVisible()
-  await expect(main(page).getByRole('region')).toHaveCount(1)
+  await expect(role(page, 'role-0777')).toBeVisible()
+  await expect(main(page).getByRole('region', { name: /^Role/ })).toHaveCount(1)
   await expect(page).toHaveURL(/search=MEDIUM-777\+role$/)
   await main(page).getByRole('searchbox').fill('nobody has this')
   await page.keyboard.press('Enter')

@@ -59,7 +59,7 @@ export interface ModelsBase {
   azure: AzureTokens
   store: Store
   stops: Stops
-  releases: Pick<StoredReleases, 'reserveTested' | 'load'>
+  releases: Pick<StoredReleases, 'reserveTested' | 'levelsTested' | 'load'>
   /** What the units in Studio say about models (ORG-3). */
   rules?: Pick<StudioRules, 'whyNotModel' | 'whyNotModelIn'>
   /** The rules of the organisation (SAF-1). */
@@ -100,6 +100,7 @@ export async function createModels(base: ModelsBase): Promise<ModelClient> {
       },
     }),
     reserveTested: (question) => releases.reserveTested(question),
+    levelsTested: (question) => releases.levelsTested(question),
     whyNot,
     states: statesOf(base),
     stops,

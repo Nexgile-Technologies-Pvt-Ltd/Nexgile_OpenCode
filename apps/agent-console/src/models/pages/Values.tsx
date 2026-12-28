@@ -142,13 +142,26 @@ function RangeOfAgents({ name, most, value, usual, onChange }: { name: string; m
 }
 
 /** What somebody writes is taken when it is a number that is allowed. Else the field has the last one again when they leave it. */
-function NumberField({ label, value, least, most, step, onChange }: { label: string; value: number; least: number; most: number; step: number; onChange(value: number): void }) {
+export function NumberField({ label, value, least, most, step, digits, className = 'min-h-9 w-20 rounded-lg border border-control bg-paper px-2 py-1 text-label-sm pointer-coarse:min-h-11', onChange, ...rest }: {
+  /** Left out: a `label` has its id. */
+  label?: string
+  id?: string
+  value: number
+  least: number
+  most: number
+  step: number
+  /** Always so many after the point. */
+  digits?: number
+  className?: string
+  onChange(value: number): void
+}) {
+  const shown = digits === undefined ? String(value) : value.toFixed(digits)
   return (
     <input
       key={value}
       type="number"
       aria-label={label}
-      defaultValue={value}
+      defaultValue={shown}
       min={least}
       max={most}
       step={step}
@@ -156,12 +169,13 @@ function NumberField({ label, value, least, most, step, onChange }: { label: str
         const written = event.target.valueAsNumber
         if (Number.isFinite(written) && written >= least && written <= most) {
           if (written !== value) onChange(written)
-        } else event.target.value = String(value)
+        } else event.target.value = shown
       }}
       onKeyDown={(event) => {
         if (event.key === 'Enter') event.currentTarget.blur()
       }}
-      className="min-h-9 w-20 rounded-lg border border-control bg-paper px-2 py-1 text-label-sm pointer-coarse:min-h-11"
+      className={className}
+      {...rest}
     />
   )
 }

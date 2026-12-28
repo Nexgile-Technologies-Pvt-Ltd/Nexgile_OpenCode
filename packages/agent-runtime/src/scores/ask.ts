@@ -103,7 +103,7 @@ export async function askModel(key: string, { role, instructions, text, form, mo
       isWatched: false,
       use,
       counted,
-      report: (callKey, answer, note, shown) => written.call(callKey, role, answer, note, shown),
+      report: (callKey, answer, note, shown) => written.call(callKey, request, answer, note, shown),
     })
     switch (result.kind) {
       case 'limit': return { kind: 'failed', ...result.hit }

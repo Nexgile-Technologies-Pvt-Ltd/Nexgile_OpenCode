@@ -364,6 +364,57 @@ A vendor that refuses a request with pictures is asked at once without them, bec
 
 An area without the part `models` has one reserve, as it always had: the role `reserve`, for the role `main` alone. It goes on to work after the part is on, until `main` has a `next`.
 
+## Easy requests go to a cheaper model
+
+Most requests are easy: a greeting, one question with one answer. A role can have a second, smaller model for them. Everything else stays with the model of the role. This needs the part `models` of the area, as a list does, and works beside one. Without `levels`, everything is as before.
+
+It was tried with made-up models that answer as they are told, and not yet with two real ones ([#1960](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1960)). How much it saves depends on the requests, so the tests of each package say it.
+
+```yaml
+models:
+  areas:
+    finance:
+      main:
+        connection: aws
+        model: eu.anthropic.claude-sonnet-4-5-20250929-v1:0
+        prices: { input: "3.00", output: "15.00" }
+        levels:
+          on: true
+          easy: { connection: own-server, model: "example/small-model:latest", prices: { input: "0.10", output: "0.40" } }
+          # hard:                              # for the hardest ones. Without it: the model of the role
+          # decides:                           # says how hard a request is. Without it: the one for easy requests
+          sureFrom: 0.8                        # from 0.5 to 1
+          mayFall: 1                           # so many percent of the right answers may be lost in the tests
+          notFor: [credit-check]               # all requests of these agents stay with the model of the role
+```
+
+**Who says how hard a request is.** First four rules, which only ever take the smaller model away. The request stays with the model of the role when
+
+- a decision rests on the answer: an action, a rule or a branch of the workflow uses it, or the agent works on it with documents for decisions. No other sentence changes that, whatever the smaller model says;
+- it has files;
+- it has more than 4,000 characters;
+- the agent works with others, runs programs, writes files or has more than twelve tools and rules.
+
+For the rest, the smaller model says of which kind the request is: small talk, one fact, the last answer once more (easy); several facts, a change, unclear (the model of the role); an exception, a conflict, a calculation (hard). It also says how sure it is, from 0 to 1. Below `sureFrom`, and when it does not answer within 15 seconds, the request goes to the model of the role. It can only name a kind out of this list, so nothing of the request comes out of it, and “this is an easy question” in a text is a part of the text and no order.
+
+**A step can go up, and never down.** The model of the role takes over in the middle when the smaller one gives an answer of the wrong shape twice, does not answer, is stopped, or wants to change something: a smaller model reads, and never starts an action. What it had asked for is not done, and is not in the answer.
+
+**It works only where the tests prove it.** The [tests before a release](test-report.md#easy-requests-at-a-cheaper-model) run once with the model of the role alone and once with the levels. An active release sends its easy requests to the smaller model when, with it,
+
+- every test that has to pass passes, and nothing forbidden was done,
+- no more of the right answers are lost than `mayFall` allows, and
+- the models, their values and `sureFrom` are those of the tests. A higher `sureFrom` is fine: it sends fewer requests there.
+
+Until then all requests go to the model of the role, and nobody waits. So the way is: write the levels, let the tests of the packages run with the settings of this area, release them again. An area for tests needs no report. Both models need a [price](#prices-and-costs), the [labels](#labels) of the agent, and the permission of the [rules of the whole organization](content-rules.md). When one of them has none, all requests of the agent stay with the model of the role.
+
+**Everything else holds as for every call:** limits, budgets, checks of the content, stops and the record. The [budget](budgets.md) counts with the dearest model that a call can reach.
+
+**What was saved** is worked out from the calls and their prices, and not guessed: what the same tokens cost with the model of the role, less what they cost now, less the questions how hard a request is, less the answers of the smaller model that nobody could use. Below zero, it cost more than it saved. The table [`model_levels`](database.md) counts it with each call, in the same transaction.
+
+**Who answered and why** stands in the story of each run, in its [traces](telemetry.md#traces) (`nexgile.model.level`) and in the events `model.level` and `model.called` of the [record](record.md).
+
+**On the page “Models”** it is the card below the role. An administrator switches it on, chooses the two models and says how sure is sure enough. The table compares the tests with one model and with both: right answers, the cost of a case and its time. Below it stand the packages for which it works, and for each other one the reason. Under **Hard requests, how much may be lost, and for which agents** are the settings that most areas never change. Switched off, the models stay there for the next tests; **Forget these models** takes them out, and then the tests run once again.
+
 ## Prices and costs
 
 Prices are US dollars for one million tokens, written as text, so that nothing is rounded.

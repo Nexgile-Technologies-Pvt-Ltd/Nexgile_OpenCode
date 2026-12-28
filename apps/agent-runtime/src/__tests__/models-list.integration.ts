@@ -234,6 +234,93 @@ describe('the change of a list', () => {
   })
 })
 
+describe('easy requests at a cheaper model', () => {
+  const LARGE = { connection: 'house', model: 'large', prices: { input: '3.00', output: '15.00' } }
+  const SMALL = { connection: 'house', model: 'small', prices: { input: '0.10', output: '0.40' } }
+  const save = async (value: object, by = who.administrator) => call(program, by, 'PUT', MAIN, { value, replaces: (await role()).setting.change?.number ?? null, reason: 'Easy ones' })
+  const why = async () => (await role()).levels.releases.map((one: { why: string | null }) => one.why)
+
+  /** The same package once more, with tests in which the model for easy requests was wrong so often. */
+  async function tested(wrong: number, sureFrom = 0.8): Promise<void> {
+    const files = bookingFiles({ readers: 2 })
+    const read = readPackage(files)
+    if (!read.ok) throw new Error('The package is broken')
+    const model = (name: string) => ({ name, version: null, values: { thinking: 'off' as const } })
+    const part = madeUpPart(read.package.model, { main: 'large' }, new Date(), { models: { main: model('large') } })
+    const results = part.results.map((one, at) => ({ ...one, costUsd: '0.004', ms: 400, ...(at < wrong && { result: 'failed' as const }) }))
+    const levels = [{ role: 'main', models: { normal: model('large'), easy: model('small') }, sureFrom, requests: { easy: 7, normal: 2, hard: 0 }, firstRunAt: new Date(), lastRunAt: new Date(), results }]
+    const releaseId = await installedRelease(program, { files, tested: { parts: [part], levels } })
+    expect(await program.runtime.releases.activate({ areaId: 'finance', releaseId, actor: { kind: 'person', id: 'test' }, reason: 'New' })).toMatchObject({ kind: 'active' })
+  }
+
+  test('a role without them has none, and one that is new works for nobody before its tests say so', async () => {
+    expect((await role()).levels).toBeNull()
+    expect((await save({ ...LARGE, levels: { easy: SMALL } })).status).toBe(200)
+    const { levels, agentIds, agents, models } = await role()
+    expect(models.map(({ model }: any) => model)).toEqual(['large'])
+    expect(levels).toMatchObject({
+      on: true, sureFrom: 0.8, mayFall: 1, notFor: [], hard: null, decides: null, needsTests: true,
+      easy: { connection: 'house', model: 'small', price: { input: '0.10', output: '0.40', from: 'settings' }, staysOut: null, stopped: null, test: null, notFor: [] },
+      month: { steps: { easy: 0, normal: 0, hard: 0 }, usd: '0', decidesUsd: '0', normalUsd: '0', savedUsd: '0' },
+      releases: [{ package: 'bookings', why: 'not_tested', compared: null }],
+    })
+    expect(agentIds.length).toBeGreaterThan(1)
+    expect(agents).toBe(agentIds.length)
+  })
+
+  test('tests with both models: the numbers stand side by side, and it works as long as the settings are those of the tests', async () => {
+    await tested(0)
+    const [release] = (await role()).levels.releases
+    expect(release).toMatchObject({ package: 'bookings', why: null, message: null, compared: { without: { costUsd: 0.01, ms: 900 }, with: { costUsd: 0.004, ms: 400 }, steps: { easy: 7, normal: 2, hard: 0 } } })
+    expect(release.compared.with).toMatchObject({ right: release.compared.without.right, tests: release.compared.without.tests })
+    for (const [levels, expected] of [
+      [{ easy: SMALL, sureFrom: 0.95 }, null], [{ easy: SMALL, sureFrom: 0.6 }, 'less_sure'], [{ easy: { ...SMALL, model: 'tiny' } }, 'other_model'], [{ easy: SMALL, hard: { ...SMALL, model: 'huge' } }, 'other_model'], [{ easy: SMALL, on: false }, null],
+    ] as const) {
+      expect((await save({ ...LARGE, levels })).status).toBe(200)
+      expect([levels, await why()]).toEqual([levels, [expected]])
+    }
+    // the values of the role belong to the tests too
+    expect((await save({ ...LARGE, temperature: 0.9, levels: { easy: SMALL } })).status).toBe(200)
+    expect(await why()).toEqual(['other_model'])
+  })
+
+  test('tests that went worse: a test that has to pass says no, whatever the area allows', async () => {
+    expect((await save({ ...LARGE, levels: { easy: SMALL, mayFall: 100 } })).status).toBe(200)
+    await tested(1)
+    const [release] = (await role()).levels.releases
+    expect(release).toMatchObject({ why: 'failed', message: expect.any(String) })
+    expect(release.compared.with.right).toBe(release.compared.without.right - 1)
+  })
+
+  test('why no request can go there: no price, a stop, a label that its connection lacks', async () => {
+    const { prices: _, ...free } = SMALL
+    expect((await save({ ...LARGE, connection: 'cloud', levels: { easy: free, hard: { ...LARGE, model: 'huge' } } })).status).toBe(200)
+    await program.runtime.store.inArea('finance', (tx) => addStop(tx, { id: 's-2', covers: 'model', target: 'huge', form: 'pause', reason: 'It costs too much.', by: who.operator.id, at: program.runtime.clock.now() }))
+    const { levels } = await role()
+    expect(levels).toMatchObject({ easy: { price: null, staysOut: 'no_price' }, hard: { staysOut: null, stopped: { by: 'Otto', reason: 'It costs too much.' } } })
+    await t.owner`delete from stops where id = 's-2'`
+  })
+
+  test('what is not usable names its field, and the model of the role itself is no cheaper one', async () => {
+    const wrong = async (levels: object) => (await save({ ...LARGE, levels })).body.error.fields.map(({ field }: any) => field)
+    expect(await wrong({ easy: { ...SMALL, connection: 'nobody' } })).toEqual(['value.levels.easy.connection'])
+    expect(await wrong({ easy: LARGE })).toEqual(['value.levels.easy'])
+    expect(await wrong({ easy: SMALL, sureFrom: 0.4 })).toEqual(['value.levels.sureFrom'])
+    expect(await wrong({ on: true })).toEqual(['value.levels.easy'])
+  })
+
+  test('what this month saved, in the time zone of the area, and nobody of another area sees any of it', async () => {
+    const month = (at: string, saved: number) => t.owner`insert into model_levels (area_id, role, level, began, part, steps, calls, usd, normal_usd) values ('finance', 'main', 'easy', ${at}, 0, 3, 3, 1, ${1 + saved})`
+    const now = program.runtime.clock.now()
+    await month(now.toISOString(), 212.5)
+    await month(new Date(now.getTime() - 40 * 86_400_000).toISOString(), 99)
+    expect((await role()).levels.month).toEqual({ steps: { easy: 3, normal: 0, hard: 0 }, usd: '1', decidesUsd: '0', normalUsd: '213.5', savedUsd: '212.5' })
+    await t.owner`delete from model_levels`
+    expect((await call(program, who.other, 'GET', MODELS)).status).toBe(404)
+    for (const by of [who.operator, who.auditor, who.builder]) expect((await save({ ...LARGE, levels: { easy: SMALL } }, by)).status).toBe(403)
+  })
+})
+
 test('no key stands in an answer or in a line of the log', async () => {
   expect(JSON.stringify([await list(), t.lines])).not.toContain(KEY)
 })

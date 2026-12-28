@@ -11,11 +11,12 @@ import type { AroundCalls } from '@nexgile/agent-runtime/gateway'
 import { settingsAt } from '@nexgile/agent-runtime/connectors'
 import type { FollowTimes } from '@nexgile/agent-runtime/connectors/a2a'
 import { type Bench, CannotTest, givenKept, type GivenFiles, type Judge, type JudgingPrices, modelJudge, RECORDED_AS, recordedConnections, RecordedSystems, type ReleaseBench, type Room } from '@nexgile/agent-runtime/evals'
-import { connectionsIn, pricesFor, reportValuesOf } from '@nexgile/agent-runtime/models'
+import { connectionsIn, modelsOfLevels, pricesFor, reportValuesOf } from '@nexgile/agent-runtime/models'
 import type { Functions } from '@nexgile/agent-runtime/interpreter'
 import { InboxClockwork, OPERATOR_ROLE } from '@nexgile/agent-runtime/people'
 import { giveRole, putApprovedPage, putConnection, putPerson, usedBy } from '@nexgile/agent-runtime/store'
 import { functionsOf, withSystem } from '@nexgile/agent-runtime/workers'
+import type { LevelsPart } from '@nexgile/agent-spec/test-report'
 import { type AgentPackage, durationMs, type PackageTest, pathText, readPart, TestDocumentsSchema } from '@nexgile/agent-spec/schema'
 import type { ConnectionSettings } from '../connectors-part.ts'
 import { enginePart } from '../engine-part.ts'
@@ -172,7 +173,7 @@ export class ProgramBench implements Bench {
   private readonly recorded = new Map<string, RecordedSystems>()
   /** The areas whose tests are over. */
   private readonly over = new Set<string>()
-  /** What the vendors called their models, by the role that asked. */
+  /** What the vendors called their models, by the role that asked, and by its level where it has some: `main easy`. */
   private readonly versions = new Map<string, string>()
   private last: Promise<unknown> = Promise.resolve()
   /** The areas of an earlier bench stay in the database, with everything that happened in them. */
@@ -230,6 +231,16 @@ export class ProgramBench implements Bench {
     const chosen = this.settings.models.areas[this.area.id] ?? {}
     const hasValues = hasFeature(this.settings, this.area.id, 'models')
     return Object.fromEntries(roles.flatMap((role) => (Object.hasOwn(chosen, role) ? [[role, { name: chosen[role]!.model, version: this.versions.get(role) ?? null, ...(hasValues && { values: reportValuesOf(chosen[role]!) }) }]] : [])))
+  }
+
+  /** The models of the levels of a role, as a test report names them (MDL-3). */
+  levelModels(role: string): LevelsPart['models'] {
+    const { levels, ...normal } = this.settings.models.areas[this.area.id]![role]!
+    const of = (name: string, model: string) => ({ name: model, version: this.versions.get(name) ?? null, values: reportValuesOf(normal) })
+    return {
+      normal: of(role, normal.model),
+      ...(Object.fromEntries(modelsOfLevels(levels!).map(([level, { model }]) => [level, of(`${role} ${level}`, model)])) as { easy: LevelsPart['models']['easy'] }),
+    }
   }
 
   /** What a model that judges costs here. */
@@ -432,11 +443,12 @@ export class ProgramBench implements Bench {
     return {
       highestCost: (request) => client.highestCost(request),
       ...(client.takesPictures && { takesPictures: (request) => client.takesPictures!(request) }),
+      ...(client.levelsFor && { levelsFor: (request) => client.levelsFor!(request) }),
       call: async (request, signal, watch) => {
         // a run that is still open would hear so from its tools, and ask what to do now
         if (this.over.has(request.areaId)) return { kind: 'failed', code: 'bad_request', message: 'The test is over.', retryAfterMs: null, model: null, usage: null, costUsd: '0', tries: [] }
         const answer = await client.call(request, signal, watch)
-        if (answer.kind === 'answer' && answer.model.version !== null) this.versions.set(request.role, answer.model.version)
+        if (answer.kind === 'answer' && answer.model.version !== null) this.versions.set(request.level ? `${request.role} ${request.level}` : request.role, answer.model.version)
         return answer
       },
     }

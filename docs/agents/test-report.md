@@ -147,6 +147,21 @@ In an area with a [list of models](models.md#models-in-their-order) for a role, 
 
 A model can pass as the first one of a role and step in later, when somebody changes the order. Then its part counts, and nothing has to run again. The other way round it does not: what passed as a stand-in for one role says nothing about the whole package.
 
+## Easy requests at a cheaper model
+
+When a role has [levels](models.md#easy-requests-go-to-a-cheaper-model), the tests run once more with them, also while they are switched off. The report keeps these runs under `levels`: the models and their values, `sure_from`, how many steps each model did, and the same cases with their results, cost and time. They say nothing about the release itself: it is judged by the runs with its own models alone, so a smaller model that is wrong holds up no release.
+
+The Runtime reads this part when it is to send an easy request to the smaller model. It works the answer out again from the cases, and does not believe the word in the file. The answer is no when
+
+| Reason | What it means |
+| --- | --- |
+| `not_tested` | The tests did not run with levels for this role |
+| `other_model` | One of the models, or one of its values, is another one here |
+| `less_sure` | The area takes a request for easy although the model is less sure than it had to be in the tests |
+| `nothing_easy` | No request in the tests went to the smaller model, so they prove nothing about it |
+| `failed` | A case that has to pass failed with it, or something forbidden was done |
+| `fell` | More of the right answers are lost than the area allows (`mayFall`) |
+
 ## The values of a model
 
 With the part `models`, a report also says with which values each model worked (`values`): how much it thinks, temperature, top-p, and how far an agent may go. When the area gives a model other values, the report says nothing about it any more, and the release needs new tests (`another_model`). So nobody can make a tested agent wilder with one number in the settings. A report without `values`, from an area without this part, counts as before.

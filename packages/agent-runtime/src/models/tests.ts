@@ -3,9 +3,9 @@
  * when its last test was good. The program asks by itself, before anybody needs the model, and once a day after that. An administrator can ask at once.
  */
 import type { Clock, ModelAnswer, ModelFailure, ModelRequest } from '../contracts/index.ts'
-import { claimModelTest, deleteOldModelTests, leaveModelTest, listModelTests, modelFacts, type ModelTestRow, type ModelTestState, putModelTest, type Store } from '../store/index.ts'
+import { claimModelTest, deleteOldLevels, deleteOldModelTests, leaveModelTest, listModelTests, modelFacts, type ModelTestRow, type ModelTestState, putModelTest, type Store } from '../store/index.ts'
 import { type ModelClientParts, createModelClient } from './client.ts'
-import type { ModelChoice, ModelSettings, NextModel } from './settings.ts'
+import { type ModelChoice, type ModelSettings, modelsOfLevels, type NextModel } from './settings.ts'
 import { digestOfTest } from './test-of.ts'
 import type { ModelStates } from './states.ts'
 
@@ -33,6 +33,8 @@ const LOOKS_EVERY_MS = 300
 const LONGEST_MS = 10 * MINUTE
 /** Tests of models and values that no setting has had for so long are deleted. */
 const KEEP_MS = 90 * 24 * 60 * MINUTE
+/** What the levels of the models saved is kept for so long. */
+const KEEP_LEVELS_MS = 62 * 24 * 60 * MINUTE
 /** At the same time, for one area. */
 const AT_ONCE = 3
 
@@ -40,9 +42,15 @@ const AT_ONCE = 3
 const PASSES: ReadonlySet<ModelFailure> = new Set<ModelFailure>(['no_connection', 'server_error', 'rate_limited', 'broken_answer', 'stopped'])
 
 /** The models of a role in their order, each with the values of the role: as they are asked, and as they are tested. */
-export function modelsInOrder({ next = [], slowAfter: _slowAfter, ...first }: ModelChoice): ModelChoice[] {
+export function modelsInOrder({ next = [], slowAfter: _slowAfter, levels: _levels, ...first }: ModelChoice): ModelChoice[] {
   const { thinking, temperature, topP, agentsMaySet } = first
   return [first, ...next.map(({ when: _when, ...one }: NextModel): ModelChoice => ({ ...one, thinking, ...(temperature !== undefined && { temperature }), ...(topP !== undefined && { topP }), ...(agentsMaySet && { agentsMaySet }) }))]
+}
+
+/** Those, and the ones for its easy and its hard requests: each model that a call with this role can reach. */
+export function everyModel(choice: ModelChoice): ModelChoice[] {
+  const { thinking, temperature, topP, agentsMaySet, levels } = choice
+  return [...modelsInOrder(choice), ...(levels ? modelsOfLevels(levels).map(([, one]) => ({ ...one, thinking, temperature, topP, agentsMaySet })) : [])]
 }
 
 export interface ModelTestsParts {
@@ -142,6 +150,7 @@ export class ModelTests {
   async round(areaId: string, signal?: AbortSignal): Promise<void> {
     const { store, clock, settingsOf } = this.parts
     const { connections, roles } = settingsOf(areaId)
+    await store.inArea(areaId, (tx) => deleteOldLevels(tx, new Date(clock.now().getTime() - KEEP_LEVELS_MS)), 'levels.old')
     const models = new Map<string, ModelChoice>()
     // without a list nobody steps in, so nobody pays for a test
     for (const role of Object.values(roles)) if ((role.next ?? []).length > 0) for (const one of modelsInOrder(role)) {

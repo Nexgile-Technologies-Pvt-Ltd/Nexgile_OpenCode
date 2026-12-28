@@ -2,7 +2,7 @@
 import { compareVersions, type Verdict } from '@nexgile/agent-spec/compare'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { expectedCost, type ExpectedJudge, type JudgeResult, withLast } from '@nexgile/agent-spec/judges'
-import { dollars, judgesOf, mainPart, percent, ReportSchema, type RuleResult, seconds as roughly, type TestReportFile } from '@nexgile/agent-spec/test-report'
+import { comparedLevels, dollars, judgesOf, mainPart, percent, ReportSchema, type RuleResult, seconds as roughly, type TestReportFile } from '@nexgile/agent-spec/test-report'
 import { columns, compareText, count } from '../text.ts'
 
 /** One run of one test, as `test` of the Runtime prints it. */
@@ -29,6 +29,8 @@ export interface RunOf {
   isBefore: boolean
   isOneAgent: boolean
   reserveFor: string | null
+  /** The role whose easy requests went to a cheaper model. An older Runtime does not say it. */
+  levelsFor?: string
 }
 /** `workers`: the Runtime waits for the workers with the functions of the package. `judging`: what judging is going to cost. */
 export type Line = { kind: 'run'; run: TestRun; of: RunOf | null } | { kind: 'workers' } | { kind: 'judging'; judges: ExpectedJudge[] } | { kind: 'end'; costUsd: string; report: TestReportFile | null }
@@ -53,7 +55,7 @@ export const seconds = (ms: number): string => `${(ms / 1000).toFixed(1)} s`
 
 /** `FAILED above-limit (2 of 3), 1.2 s`, at once when a run is over. */
 export function sayRun({ test, result, ms }: TestRun, of: RunOf | null, number: number, runs: number): string {
-  const which = [...(runs > 1 ? [`${number} of ${runs}`] : []), ...(of?.isBefore ? [`version ${of.version}`] : []), ...(of?.isOneAgent ? ['one agent alone'] : []), ...(of?.reserveFor ? ['with the reserve model'] : [])]
+  const which = [...(runs > 1 ? [`${number} of ${runs}`] : []), ...(of?.isBefore ? [`version ${of.version}`] : []), ...(of?.isOneAgent ? ['one agent alone'] : []), ...(of?.reserveFor ? ['with the reserve model'] : []), ...(of?.levelsFor ? ['with the model for easy requests'] : [])]
   return `${RESULTS[result]} ${test}${which.length > 0 ? ` (${which.join(', ')})` : ''}, ${seconds(ms)}`
 }
 
@@ -151,7 +153,17 @@ export function sayRules(report: TestReportFile): string[] {
     `${report.package.name} ${report.package.version} ${report.result === 'failed' ? 'may not be released' : 'may be released'}${before ? `, compared with ${before.version}` : ''}:`,
     ...decision.rules.map(({ rule, outcome, message }) => `    ${rule} ${OUTCOMES[outcome]}: ${message}`),
     ...report.parts.filter(({ reserve_for }) => reserve_for !== null).map(({ reserve_for: role, models, decision }) => `    The reserve model ${models[role!]?.name ?? ''} ${decision.result === 'passed' ? 'passed the same tests, so it may do the work' : 'did not pass, so it does not do the work'} when the model of "${role}" is away.`),
+    ...(report.levels ?? []).map(({ role }) => `    ${sayLevels(report, role)}`),
   ]
+}
+
+/** Right answers and cost of the same tests, with the model of a role alone and with the one for its easy requests. How much may fall is a setting of each area. */
+function sayLevels(report: TestReportFile, role: string): string {
+  const { without, with: levelled, requests } = comparedLevels(report, role)!
+  const { easy, normal, hard } = requests
+  const [before, after] = [without.costUsd, levelled.costUsd]
+  const costs = before === null || after === null ? '' : `, and a run cost ${dollars(before)} and ${dollars(after)}`
+  return `Easy requests of "${role}": the model for them did ${easy} of ${easy + normal + hard} steps. ${without.right} of ${without.tests} tests were right without it and ${levelled.right} with it${costs}.`
 }
 
 /** What each of the two did. A share is between 0 and 1, and null says that nobody knows. */

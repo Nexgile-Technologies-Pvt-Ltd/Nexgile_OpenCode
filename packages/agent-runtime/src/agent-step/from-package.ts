@@ -78,6 +78,8 @@ export interface AgentRequestInput {
   pinned?: Readonly<Record<string, Json>>
   /** Somebody tries a draft. */
   isTrial?: true
+  /** `AgentStepRequest.decides`, for the agent and its helpers. */
+  decides?: true
 }
 
 export interface AgentRequestOptions {
@@ -120,6 +122,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
     ...(input.seenBy && { seenBy: input.seenBy }),
     ...(input.pinned && { pinned: input.pinned }),
     ...(input.isTrial && { isTrial: input.isTrial }),
+    ...(input.decides && { decides: input.decides }),
     hasDecisions: Object.values(pkg.reads).some((read) => useOf(read) === 'decide'),
     documents: [],
     files: filesOf(agent.input, input.input),

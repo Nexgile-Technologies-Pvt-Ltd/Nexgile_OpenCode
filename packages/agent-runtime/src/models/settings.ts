@@ -244,6 +244,28 @@ const temperature = z.number().min(0).max(2)
 const topP = z.number().min(0).max(1)
 const range = (value: z.ZodNumber) => z.strictObject({ from: value, to: value }).refine(({ from, to }) => from <= to, 'begins above its end')
 
+/** So sure the small model has to be that a request is easy or hard. */
+export const SURE_FROM = 0.8
+/** Of 100 tests, an agent may answer so many fewer right before its easy requests stay with the model of the role. */
+export const MAY_FALL = 1
+const LEVEL_MODELS = ['easy', 'hard', 'decides'] as const
+export type LevelModel = (typeof LEVEL_MODELS)[number]
+
+/** Requests go to a model by how hard they are (MDL-3). The model of the role itself is the one for everything that is not easy, and not hard. */
+const levelsOfRole = z.strictObject({
+  on: z.boolean().default(true),
+  easy: z.strictObject(whichModel),
+  /** For the hardest requests. Without it, they go to the model of the role. */
+  hard: z.strictObject(whichModel).optional(),
+  /** Says how hard a request is, when no rule does. Without it, the model for easy requests says it. */
+  decides: z.strictObject(whichModel).optional(),
+  sureFrom: z.number().min(0.5).max(1).default(SURE_FROM),
+  mayFall: z.number().min(0).max(100).default(MAY_FALL),
+  /** Agents whose requests all stay with the model of the role. */
+  notFor: z.array(id).min(1, 'is empty').max(1_000).refine(isWithoutTwice, 'names an agent twice').optional(),
+})
+export type RoleLevels = z.output<typeof levelsOfRole>
+
 /** Which model a role of an area has. */
 export const modelChoice = z.strictObject({
   ...whichModel,
@@ -256,6 +278,8 @@ export const modelChoice = z.strictObject({
   next: z.array(nextModel).min(1, 'is empty').max(MOST_NEXT_MODELS, `has more than ${MOST_NEXT_MODELS} models`).optional(),
   /** A model without a first word after so many seconds is too slow. */
   slowAfter: z.number().int().min(1).max(600).optional(),
+  /** The models of easy and hard requests. They get the same thinking, temperature and top-p. */
+  levels: levelsOfRole.optional(),
   /** For the role `embedding`: how many numbers a vector has. Without it, as many as the model gives by itself. */
   dimensions: z.number().int().min(64).max(3072).optional(),
 })
@@ -328,7 +352,23 @@ export function choiceProblems(role: string, connections: ModelSettings['connect
     if (seen.has(name)) problems.push({ path: ['next', index], message: 'is a model that stands before it already, so both would be down at the same time' })
     seen.add(name)
   }
-  return problems
+  return [...problems, ...levelProblems(connections, chosen, noConnection)]
+}
+
+/** Each model of the levels that is named, with its name in the settings. */
+export const modelsOfLevels = (levels: RoleLevels): Array<[LevelModel, NonNullable<RoleLevels[LevelModel]>]> =>
+  LEVEL_MODELS.flatMap(name => (levels[name] ? [[name, levels[name]] satisfies [LevelModel, NonNullable<RoleLevels[LevelModel]>]] : []))
+
+function levelProblems(connections: ModelSettings['connections'], chosen: ModelChoice, noConnection: (name: string) => string): ChoiceProblem[] {
+  const { levels } = chosen
+  if (!levels) return []
+  return modelsOfLevels(levels).flatMap(([level, one]): ChoiceProblem[] => {
+    if (!Object.hasOwn(connections, one.connection)) return [{ path: ['levels', level, 'connection'], message: noConnection(one.connection) }]
+    if (level !== 'decides' && one.connection === chosen.connection && one.model === chosen.model) return [{ path: ['levels', level], message: 'is the model of the role itself' }]
+    const wrong = writingProblem(connections[one.connection]!, { ...chosen, ...one, dimensions: undefined })
+    if (!wrong) return []
+    return [wrong.at === 'connection' ? { path: ['levels', level, 'connection'], message: wrong.message } : { path: [wrong.at], message: `${wrong.message}. The connection "${one.connection}" of "levels" is one of them` }]
+  })
 }
 
 /** Why this model cannot have this role: one that makes vectors or sorts writes no texts, and the other way round. */
@@ -336,7 +376,7 @@ export const roleProblem = (role: string, connection: ConnectionSettings, chosen
   role === EMBEDDING_ROLE ? embeddingProblem(connection, chosen) : role === SORTING_ROLE ? sortingProblem(connection, chosen) : writingProblem(connection, chosen)
 
 /** What only a model that writes has. */
-const OF_WRITING = ['temperature', 'topP', 'agentsMaySet', 'next', 'slowAfter'] as const
+const OF_WRITING = ['temperature', 'topP', 'agentsMaySet', 'next', 'slowAfter', 'levels'] as const
 
 function embeddingProblem(connection: ConnectionSettings, chosen: ModelChoice): { at: string; message: string } | null {
   const { model, dimensions } = chosen
@@ -375,8 +415,8 @@ function writingProblem(connection: ConnectionSettings, { model, dimensions, tem
 /** Claude and Amazon Bedrock take 0 to 1, the others 0 to 2. */
 export const mostTemperature = (connection: ConnectionSettings, model: string): number => (connection.kind === 'amazon-bedrock' || isClaude(connection, model) ? 1 : 2)
 
-/** What only an area with the part `models` has: a list of models, and temperature and top-p. */
-const PART_MODELS = ['next', 'slowAfter', 'temperature', 'topP', 'agentsMaySet'] as const
+/** What only an area with the part `models` has: a list of models, those of easy and hard requests, and temperature and top-p. */
+const PART_MODELS = ['next', 'slowAfter', 'temperature', 'topP', 'agentsMaySet', 'levels'] as const
 
 /**
  * The first thing of this role that came with the part `models`, for an area that has it off. `isFile`: a model of another maker at Google passed the
@@ -411,9 +451,14 @@ export const reportValuesOf = ({ thinking, temperature, topP, agentsMaySet }: Pi
 
 /** The models of a role whose connections lack a label that the area asks for. */
 export function labelProblems(connections: ModelSettings['connections'], chosen: ModelChoice, asked: readonly string[]): ChoiceProblem[] {
-  return [chosen, ...(chosen.next ?? [])].flatMap(({ connection: name }, at) => {
+  const all: Array<{ name: string; path: ChoiceProblem['path'] }> = [
+    { name: chosen.connection, path: ['connection'] },
+    ...(chosen.next ?? []).map(({ connection: name }, at) => ({ name, path: ['next', at, 'connection'] })),
+    ...(chosen.levels ? modelsOfLevels(chosen.levels).map(([level, { connection: name }]) => ({ name, path: ['levels', level, 'connection'] })) : []),
+  ]
+  return all.flatMap(({ name, path }) => {
     const lacks = Object.hasOwn(connections, name) ? lacksLabels(connections[name]!, asked) : []
-    return lacks.length === 0 ? [] : [{ path: at === 0 ? ['connection'] : ['next', at - 1, 'connection'], message: `is "${name}", which lacks ${labelsInWords(lacks)}. Each model of this area needs ${asked.length === 1 ? 'it' : 'them'} ("modelLabels")` }]
+    return lacks.length === 0 ? [] : [{ path, message: `is "${name}", which lacks ${labelsInWords(lacks)}. Each model of this area needs ${asked.length === 1 ? 'it' : 'them'} ("modelLabels")` }]
   })
 }
 

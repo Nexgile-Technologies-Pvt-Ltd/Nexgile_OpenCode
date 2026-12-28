@@ -13,13 +13,13 @@ import { missingFor } from '../identity/needs.ts'
 import { isApprovedNow } from '../knowledge-bases/approval.ts'
 import { isOpenTo } from '../knowledge-bases/rights.ts'
 import { CannotRun, type Releases } from '../interpreter/index.ts'
-import { labelsInWords, type ReserveQuestion } from '../models/index.ts'
+import { labelsInWords, type LevelsQuestion, type ModelChoice, reportValuesOf, type ReserveQuestion } from '../models/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
   activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, deleteShelfOf, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getOutsideRules, getBase, getRelease, hasTrouble, isAway, listActiveReleases, listConnections, listIdentities, listOutsideDomains, listReleases,
   listReleasesInUse, lockReleases, type ReleaseInUse, lockStops, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, wasReleaseActive, whyRetired,
 } from '../store/index.ts'
-import { type ModelHere, readReport, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
+import { type LevelsAnswer, type LevelsHere, type ModelHere, readReport, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
 import { followRelease } from '../triggers/rows.ts'
 import { asTried, draftDigest } from '../tries/draft.ts'
 import { problemsInArchive, sayProblem } from './check-archive.ts'
@@ -29,7 +29,7 @@ import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { tellReleaseKeyEnds } from './key-ends.ts'
 import { type ConnectionNeed, needsOfConnection } from './needed.ts'
 import { readArchive } from './read-archive.ts'
-import { isTestedRole, passedWith, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
+import { isTestedRole, levelsOf, passedWith, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
 import type { ActivateResult, BaseNeed, By, InstallRefusal, InstallResult, Missing, Refused, ReleasesOptions, RemoveResult, RetireResult } from './types.ts'
 
 /** Packages that a process keeps ready. */
@@ -54,6 +54,7 @@ export class StoredReleases implements Releases {
   private readonly kept = new Map<string, Promise<AgentPackage>>()
   /** By area, digest, archive and model: whether the tests passed with this model as the reserve. */
   private readonly keptReserves = new Map<string, Promise<boolean>>()
+  private readonly keptLevels = new Map<string, Promise<LevelsAnswer>>()
   /** To know a key again, whatever became of it: a release that was right when it was installed stays readable. */
   private readonly everyKey: TrustedKey[]
 
@@ -364,14 +365,38 @@ export class StoredReleases implements Releases {
     // who writes down the values of its models also asks for tests with them
     const here: ModelHere = typeof this.options.models(areaId)[role] === 'object' ? { name: model, values } : model
     const name = JSON.stringify([areaId, digest, archive, role, here, isInList])
-    let known = this.keptReserves.get(name)
-    if (!known) {
-      known = this.opened(areaId, digest).then((opened) => opened !== null && ((isInList && !isTestedRole(opened.model, role)) || passedWith({ report: opened.report, package: opened.model, digest, now: this.options.clock.now() }, role, here, isInList)))
-      this.keptReserves.set(name, known)
-      known.catch(() => this.keptReserves.delete(name))
-      if (this.keptReserves.size > MOST_KEPT_ANSWERS) this.keptReserves.delete(this.keptReserves.keys().next().value!)
+    return keep(this.keptReserves, name, async () => {
+      const opened = await this.opened(areaId, digest)
+      if (!opened) return false
+      return (isInList && !isTestedRole(opened.model, role)) || passedWith({ report: opened.report, package: opened.model, digest, now: this.options.clock.now() }, role, here, isInList)
+    })
+  }
+
+  /**
+   * Whether easy requests of a role may go to another model in this release (MDL-3): only when its tests say so. Where a release needs no report
+   * it needs none for this either: in an area for tests, and while the tests run that are to find it out.
+   */
+  async levelsTested({ areaId, releaseDigest, role, choice }: LevelsQuestion): Promise<boolean> {
+    if (this.options.inTest || this.options.isForTests(areaId)) return true
+    return (await this.levelsOf(areaId, releaseDigest, role, choice)).ok
+  }
+
+  /** What the tests of a release say about the levels that this role has now, for the page of the models. */
+  async levelsOf(areaId: string, digest: string, role: string, choice: ModelChoice): Promise<LevelsAnswer> {
+    const { levels, ...normal } = choice
+    if (!levels) throw new TypeError(`The role "${role}" has no levels.`)
+    const here = (model: string): ModelHere => ({ name: model, values: reportValuesOf(normal) })
+    const question: LevelsHere = {
+      normal: here(normal.model), easy: here(levels.easy.model), ...(levels.hard && { hard: here(levels.hard.model) }), ...(levels.decides && { decides: here(levels.decides.model) }),
+      sureFrom: levels.sureFrom, mayFall: levels.mayFall,
     }
-    return known
+    // new tests of the same files come in another archive
+    const release = await this.options.store.inArea(areaId, (tx) => findReleaseByDigest(tx, digest), 'releases.find')
+    return keep(this.keptLevels, JSON.stringify([areaId, digest, release?.archive.digest ?? null, role, question]), async () => {
+      const opened = await this.opened(areaId, digest)
+      if (!opened) return { ok: false, why: 'not_tested', message: 'There is no such release here any more.', compared: null }
+      return levelsOf({ report: opened.report, package: opened.model, digest, now: this.options.clock.now() }, role, question)
+    })
   }
 
   /**
@@ -727,6 +752,18 @@ async function allReleases(tx: AreaTx): Promise<ReleaseRow[]> {
 
 /** Whether this file takes the place of the one that is there: the signature that was made last counts, and any that is trusted when the other one is not. */
 const countsMore = ({ statement }: VerifiedRelease, { state, signedAt }: ReleaseRow): boolean => state === 'revoked' || Date.parse(statement.time) > signedAt.getTime()
+
+/** The answer that is known, or `find` finds it. A failure is not kept. */
+function keep<T>(kept: Map<string, Promise<T>>, name: string, find: () => Promise<T>): Promise<T> {
+  let known = kept.get(name)
+  if (!known) {
+    known = find()
+    kept.set(name, known)
+    known.catch(() => kept.delete(name))
+    if (kept.size > MOST_KEPT_ANSWERS) kept.delete(kept.keys().next().value!)
+  }
+  return known
+}
 
 /** As it was before nobody trusted it: one that was retired is a retired one again. */
 async function trustAgain(tx: AreaTx, releaseId: string): Promise<void> {

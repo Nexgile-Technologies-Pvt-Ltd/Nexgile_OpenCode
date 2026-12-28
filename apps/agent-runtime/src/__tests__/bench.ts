@@ -289,8 +289,12 @@ const LETTER_MODEL = "{ connection: letters, model: made-up, prices: { input: '1
 /** Where agents book refunds, so that a case has a system, an action and an approval. */
 const WITH_BOOKINGS = ['prelude']
 for (const [area, is] of Object.entries(QUALITY_AREAS)) MODEL_AREAS[area] = { is, roles: `{ main: ${WITH_BOOKINGS.includes(area) ? "{ connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } }" : LETTER_MODEL}, judge: { connection: judges, model: made-up-judge, prices: { input: '1.00', output: '2.00' } } }` }
+// and those of the easy requests at a cheaper model (#2031): begun by hand, with everything that it can say, on a phone, and where the file alone says it
+const WITH_LEVELS = MAIN_LIST.replace('temperature: 0.2,', `temperature: 0.2, levels: { easy: { connection: in-our-network, model: small, prices: { input: '0.10', output: '0.40' } } },`)
+for (const area of ['sieve', 'riddle', 'grader', 'sorter']) MODEL_AREAS[area] = { roles: `{ ${MAIN_LIST} }` }
+for (const area of ['colander', 'winnow']) MODEL_AREAS[area] = { roles: `{ ${WITH_LEVELS} }` }
 /** Where the settings file alone says the models, or what is judged. */
-const WITHOUT_SETTINGS = ['loom', 'sonata']
+const WITHOUT_SETTINGS = ['loom', 'sonata', 'colander']
 BOOKING_AREAS.push(...Object.keys(MODEL_AREAS))
 const MODEL_CONNECTIONS = (): string => `    meanings: { kind: openai-compatible, address: '${holdable.url.origin}/v1', key: { env: MEANING_KEY } }
     letters: { kind: openai-compatible, address: '${quality.writer.url}', key: none }
@@ -311,6 +315,8 @@ models.otherwise = ({ body, path, headers }) => {
   const connection = path.startsWith('/model/') ? 'bedrock' : headers['api-key'] === undefined ? 'in-our-network' : 'azure'
   const model = connection === 'bedrock' ? decodeURIComponent(path.split('/')[2]!) : String(body.model)
   const asksForTool = JSON.stringify(body.tools ?? body.toolConfig ?? []).includes('"note"')
+  // how hard a request is (#2031)
+  if (JSON.stringify(body).includes('You sort requests to an assistant by their kind.')) return troubles.get('levels') ?? { kind: 'text', text: ['{"kind":"one_fact","sure":92}'] }
   return troubles.get(`${connection}/${model}`) ?? troubles.get(connection) ?? (asksForTool ? { kind: 'tool', name: 'note', input: '{"word":"ready"}' } : { kind: 'text' })
 }
 const apps = await startFakeApps({ port: 0 })
@@ -1274,16 +1280,38 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     return { releaseId }
   },
   /** The same package in an area with other models: its tests ran with the first of them, and once more with each of the others, as if it stepped in. */
-  async testedBookings({ area, models: [first, ...others] }) {
+  async testedBookings({ area, models: [first, ...others], levels, cases = 0, wrong = 0, costUsd = '0.01' }) {
     const files = bookingFiles({ readers: 5 })
     const read = readPackage(files)
     if (!read.ok) throw new Error('The package is broken')
+    const pkg = read.package.model
     const values = { thinking: 'off' as const, temperature: 0.2 }
-    const part = (name: string, more = {}) => madeUpPart(read.package.model, { main: name }, new Date(), { models: { main: { name, version: null, values } }, ...more })
-    const releaseId = await installedRelease(program!, { files, tested: { parts: [part(first), ...others.map((name: string) => part(name, { reserveFor: 'main' }))] } }, area)
+    const [example] = Object.values(pkg.tests)
+    const locked = Array.from({ length: Math.max(0, cases - Object.keys(pkg.tests).length) }, (_, at) => ({ ...example!, id: `question-${at + 1}`, must: false }))
+    const all = { tests: { ...pkg.tests, ...Object.fromEntries(locked.map((one) => [one.id, one])) } }
+    /** The first `wrong` of the cases that may fail did. */
+    const results = (wrong: number, costUsd: string, ms: number) => {
+      const failing = new Set(locked.slice(0, wrong).map(({ id }) => id))
+      return madeUpPart(all, {}, new Date()).results.map((one) => ({ ...one, costUsd, ms, ...(failing.has(one.test) && { result: 'failed' as const }) }))
+    }
+    const model = (name: string) => ({ name, version: null, values })
+    const part = (name: string, more = {}) => madeUpPart(all, { main: name }, new Date(), { models: { main: model(name) }, results: results(wrong, costUsd, 1_300), ...more })
+    const withLevels = levels && [{
+      role: 'main', models: { normal: model(first), easy: model(levels.easy), ...(levels.hard && { hard: model(levels.hard) }) }, sureFrom: levels.sureFrom ?? 0.8, requests: { easy: 300, normal: 140, hard: 0 },
+      firstRunAt: new Date(), lastRunAt: new Date(), results: results(levels.wrong ?? 0, levels.costUsd ?? '0.004', 900),
+    }]
+    const tested = { parts: [part(first), ...others.map((name: string) => part(name, { reserveFor: 'main' }))], ...(locked.length > 0 && { locked }), ...(withLevels && { levels: withLevels }) }
+    const releaseId = await installedRelease(program!, { files, tested }, area)
     const result = await program!.runtime.releases.activate({ areaId: area, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
     if (result.kind !== 'active') throw new Error(JSON.stringify(result))
     return { releaseId }
+  },
+  /** What the levels of the role `main` did in this month: so many steps and so much money, as the trigger of the record counts it. */
+  async levelsOfMonth({ area, easy = 0, normal = 0, usd = 0, normalUsd = 0, decidesUsd = 0 }) {
+    for (const [level, steps, cost, usual] of [['easy', easy, usd, normalUsd], ['normal', normal, 0, 0], ['decides', 0, decidesUsd, 0]]) {
+      await installation.owner`insert into model_levels (area_id, role, level, began, part, steps, calls, usd, normal_usd) values (${area}, 'main', ${level}, now(), 0, ${steps}, 1, ${cost}, ${usual})
+        on conflict (area_id, role, level, began, part) do update set steps = excluded.steps, usd = excluded.usd, normal_usd = excluded.normal_usd`
+    }
   },
   /**
    * A program of another kit works as `refund-booker` of the package `bookings` through the open door (ADK-7). It gets a key as an

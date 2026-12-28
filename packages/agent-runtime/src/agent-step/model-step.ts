@@ -102,6 +102,8 @@ export interface ModelStepInput {
   isWatched: boolean
   /** The step can go on without this answer, so nobody waits until the model can be asked again. */
   isAskedOnce?: boolean
+  /** When this model gives no answer or is stopped, the step asks another one at once (MDL-3). It still waits for its budgets. */
+  goesElsewhere?: boolean
   /** Asked for each time that a model is about to be called. It shows them the words, and says when they want no more of the answer. */
   watch?(): Promise<Watch>
   /** Is changed by the call: what it used is added. */
@@ -121,7 +123,8 @@ export type ModelStepResult =
   | { kind: 'held'; note: ContentNote }
   | { kind: 'overdue' }
   | { kind: 'not_wanted' }
-  | { kind: 'failed'; answer: Failed; triedOften: boolean }
+  /** `isShown`: somebody has read the beginning of an answer that broke off. */
+  | { kind: 'failed'; answer: Failed; triedOften: boolean; isShown?: true }
 
 /** Since when a step waits, and for what: a vendor that is away, or a repair. */
 interface Waiting {
@@ -137,7 +140,7 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
   let retries = 0
   const waiting: Waiting = { for: null, since: ctx.now(), times: 0 }
   const waitsFor = (code: string): typeof waiting.for =>
-    until === null ? null : input.waitsForModel && AWAY.has(code) ? 'vendor' : input.waitsForRepair.some((one) => one === code) ? 'repair' : null
+    until === null || input.goesElsewhere ? null : input.waitsForModel && AWAY.has(code) ? 'vendor' : input.waitsForRepair.some((one) => one === code) ? 'repair' : null
   const pauseFor = (what: 'vendor' | 'repair'): number => {
     if (waiting.for !== what) Object.assign(waiting, { for: what, since: ctx.now(), times: 0 })
     return RETRY_AFTER_MS[waiting.times++] ?? awayPauseMs(ctx.now().getTime() - waiting.since.getTime())
@@ -178,14 +181,15 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
     hasWaited = false
     await report(key, answer, saved.note, saved.shown)
     if (answer.kind === 'answer') return answer.ended === 'enough' ? { kind: 'not_wanted' } : { kind: 'answered', answer: { ...answer, ended: answer.ended } }
-    if (answer.code === 'stopped') {
+    if (answer.code === 'stopped' && !input.goesElsewhere) {
       // The next question names the model and finds the stop. When it finds none, the client could not ask, and may ask again after a while
       if (stopped.model !== undefined || answer.model === null) await ctx.sleepUntil(latest(later(ctx.now(), RETRY_AFTER_MS[0]!)))
       stopped = answer.model ? { model: answer.model.model, connection: answer.model.connection } : {}
       continue
     }
     // they have read the beginning of an answer that broke off: another one would take it back, so they decide
-    if (saved.isShown) return { kind: 'failed', answer, triedOften: false }
+    if (saved.isShown) return { kind: 'failed', answer, triedOften: false, isShown: true }
+    if (input.goesElsewhere) return { kind: 'failed', answer, triedOften: false }
     const what = waitsFor(answer.code)
     if (what === null && !RETRIED.has(answer.code)) return { kind: 'failed', answer, triedOften: false }
     if (what === null) waiting.for = null

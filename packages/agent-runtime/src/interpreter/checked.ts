@@ -2,6 +2,7 @@
  * A workflow of a release, ready to run: every expression is checked once, and found by its step. Nothing here is kept over a restart,
  * because it follows from the release alone.
  */
+import { decidingSteps } from '@nexgile/agent-spec/changes'
 import { chatAgentOf } from '@nexgile/agent-spec/chats'
 import { orderOfResults } from '@nexgile/agent-spec/data-step'
 import type { CheckedExpression } from '@nexgile/agent-spec/expr'
@@ -40,6 +41,7 @@ export class CheckedWorkflow {
   private readonly rules = new Map<string, CheckedRule>()
   private readonly answered = new Set<Step>()
   private byId: Map<string, Step> | null = null
+  private deciding: ReadonlySet<string> | null = null
   /** The names of the kept values that the run has to know from its beginning. */
   readonly keptNames: ReadonlySet<string>
 
@@ -111,6 +113,12 @@ export class CheckedWorkflow {
   stepOf(id: string): Step | null {
     this.byId ??= new Map([...this.paths.keys()].map(step => [step.id, step]))
     return this.byId.get(id) ?? null
+  }
+
+  /** An action uses what this step gives, or what decides about one does. */
+  isDeciding(id: string): boolean {
+    this.deciding ??= decidingSteps(this.pkg, this.workflow)
+    return this.deciding.has(id)
   }
 
   /** The steps of the workflow itself that do not have to wait for this one, and are not it. Null: it is none of them. */

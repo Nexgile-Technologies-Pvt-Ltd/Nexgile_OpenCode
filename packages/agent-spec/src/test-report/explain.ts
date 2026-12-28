@@ -2,6 +2,7 @@
 import { withDecisions } from './check.ts'
 import { comparedWithOneAgent, dollars, percent, seconds } from './decide.ts'
 import { judgesOf } from './judges.ts'
+import { comparedLevels } from './levels.ts'
 import { type GateRules, mainPart, type ReportCase, type ReportPart, type ReportValues, type Rule, type RuleResult, START_RULES, type TestReportFile } from './report.ts'
 
 const RESULTS = { passed: 'passed its tests', failed: 'did not pass its tests', passed_with_exception: 'passed its tests with an exception' } as const
@@ -33,6 +34,7 @@ export function explainReport(given: TestReportFile): string {
     ...sayFailures(main.cases),
     ...sayJudges(main.cases),
     ...(reserves.length > 0 ? ['## When a model cannot be reached', ...reserves.map(sayReserve)] : []),
+    ...sayLevels(report),
     '## What this is about',
     table(['What', 'Which'], [
       ['Files of the package', `\`${pkg.digest}\``],
@@ -123,6 +125,30 @@ function sayReserve({ reserve_for: role, models, decision }: ReportPart): string
   const name = models[role!]?.name ?? 'another model'
   const broken = decision.rules.filter(({ outcome }) => outcome === 'broken').map(({ message }) => message)
   return broken.length === 0 ? `- ${name} passed the same tests, so it takes the place of "${role}".` : `- ${name} did not pass, so it does not take the place of "${role}": the runs wait instead. ${broken.join(' ')}`
+}
+
+/** For whoever decides whether easy requests may go to a cheaper model: the same cases with it and without it. */
+function sayLevels(report: TestReportFile): string[] {
+  const { levels = [] } = report
+  if (levels.length === 0) return []
+  return [
+    '## When easy requests go to a cheaper model',
+    ...levels.flatMap(({ role, models, sure_from: sureFrom, decision }) => {
+      const { with: after, without: before, requests } = comparedLevels(report, role)!
+      const broken = decision.rules.filter(({ outcome }) => outcome === 'broken').map(({ message }) => message)
+      const usd = (cost: number | null) => (cost === null ? 'not known' : dollars(cost))
+      const time = (ms: number | null) => (ms === null ? 'not known' : seconds(ms))
+      return [
+        `${models.easy.name} answers the easy requests of "${role}", ${models.hard ? `${models.hard.name} the hard ones, ` : ''}and ${models.normal.name} everything else. ${(models.decides ?? models.easy).name} says how hard a request is, and has to be sure from ${sureFrom} on. In these runs ${count(requests.easy, 'step')} went to the model for easy requests, ${models.hard ? `${requests.hard} to the one for hard ones ` : ''}and ${requests.normal} to the normal one.`,
+        table(['', `Only ${models.normal.name}`, 'With levels'], [
+          ['Right answers', `${before.right} of ${before.tests}`, `${after.right} of ${after.tests}`],
+          ['Cost of a run', usd(before.costUsd), usd(after.costUsd)],
+          ['Time of a run', time(before.ms), time(after.ms)],
+        ]),
+        ...(broken.length > 0 ? [`So easy requests of "${role}" do not go to ${models.easy.name}. ${broken.join(' ')}`] : []),
+      ]
+    }),
+  ]
 }
 
 const cell = (text: string): string => text.replaceAll('|', '\\|').replaceAll(/\s*\n\s*/g, ' ')

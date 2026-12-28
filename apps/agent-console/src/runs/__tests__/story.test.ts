@@ -75,6 +75,21 @@ test('when another model steps in, the story says it once with the reason, and o
   expect(tell(views([started, begin('read-letter', 'agent'), model('read-letter'), end('read-letter'), finished])).join()).not.toContain('model')
 })
 
+test('with models for easy and hard requests, the story says which one works on each step and why, and that the other one goes on', () => {
+  const level = (step: string, more: object): RunEvent => ({ type: 'model.level', v: 1, step, role: 'reasoning', level: 'easy', by: 'model', why: 'one_fact', sure: '0.92', lostUsd: null, ...more }) as RunEvent
+  const small = (step: string, of: 'easy' | 'decides', more: object = {}): RunEvent => ({ ...model(step), v: 3, level: of, normalUsd: '0.04', ...more }) as RunEvent
+  const events = views([
+    started, begin('read-letter', 'agent'), small('read-letter', 'decides'), level('read-letter', {}), small('read-letter', 'easy'), level('read-letter', { by: 'again', why: 'shape', sure: null }), small('read-letter', 'easy'),
+    level('read-letter', { level: 'normal', by: 'moved', why: 'shape', sure: null }), model('read-letter'), end('read-letter'), finished,
+  ])
+  expect(tell(events).filter((line) => line.includes('model'))).toEqual([
+    '  “refund” works with the model for easy requests, because one fact is asked for (92% sure).',
+    '  “refund” goes on with the model of its role, because the model for easy requests gave an answer of the wrong shape twice.',
+  ])
+  // every one of its calls is counted
+  expect(stepLines(events, wordsFor('en', events))[0]).toMatchObject({ modelCalls: 4 })
+})
+
 describe('a run from its start to its end', () => {
   test('is told in the order in which it happened, and nothing is told twice', () => {
     expect(tell(views(REFUND))).toEqual([

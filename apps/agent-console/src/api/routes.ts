@@ -8535,6 +8535,7 @@ export interface ApiRoutes {
         role: string
         writes: boolean
         agents: number
+        agentIds: Array<string>
         packages: Array<string>
         labels: Array<string>
         thinking: "off" | "low" | "medium" | "high"
@@ -8602,6 +8603,165 @@ export interface ApiRoutes {
           }>
           moreNotFor: boolean
         }>
+        levels: {
+          on: boolean
+          easy: {
+            connection: string
+            model: string
+            knownAs: string | null
+            price: {
+              input: string
+              output: string
+              from: "settings" | "list"
+            } | null
+            test: {
+              problem: {
+                code: string
+                message: string
+              } | null
+              at: string
+              ms: number
+              version: string | null
+              costUsd: string | null
+              by: {
+                id: string
+                name: string | null
+              } | null
+            } | null
+            isTesting: boolean
+            stopped: {
+              by: string | null
+              reason: string
+              allowsReserve: boolean
+            } | null
+            notFor: Array<{
+              package: string
+              agent: string | null
+              why: "labels" | "tests"
+              labels: Array<string>
+            }>
+            moreNotFor: boolean
+            staysOut: "no_price" | "not_allowed" | null
+          }
+          hard: {
+            connection: string
+            model: string
+            knownAs: string | null
+            price: {
+              input: string
+              output: string
+              from: "settings" | "list"
+            } | null
+            test: {
+              problem: {
+                code: string
+                message: string
+              } | null
+              at: string
+              ms: number
+              version: string | null
+              costUsd: string | null
+              by: {
+                id: string
+                name: string | null
+              } | null
+            } | null
+            isTesting: boolean
+            stopped: {
+              by: string | null
+              reason: string
+              allowsReserve: boolean
+            } | null
+            notFor: Array<{
+              package: string
+              agent: string | null
+              why: "labels" | "tests"
+              labels: Array<string>
+            }>
+            moreNotFor: boolean
+            staysOut: "no_price" | "not_allowed" | null
+          } | null
+          decides: {
+            connection: string
+            model: string
+            knownAs: string | null
+            price: {
+              input: string
+              output: string
+              from: "settings" | "list"
+            } | null
+            test: {
+              problem: {
+                code: string
+                message: string
+              } | null
+              at: string
+              ms: number
+              version: string | null
+              costUsd: string | null
+              by: {
+                id: string
+                name: string | null
+              } | null
+            } | null
+            isTesting: boolean
+            stopped: {
+              by: string | null
+              reason: string
+              allowsReserve: boolean
+            } | null
+            notFor: Array<{
+              package: string
+              agent: string | null
+              why: "labels" | "tests"
+              labels: Array<string>
+            }>
+            moreNotFor: boolean
+            staysOut: "no_price" | "not_allowed" | null
+          } | null
+          sureFrom: number
+          mayFall: number
+          notFor: Array<string>
+          month: {
+            steps: {
+              easy: number
+              normal: number
+              hard: number
+            }
+            usd: string
+            decidesUsd: string
+            normalUsd: string
+            savedUsd: string
+          }
+          needsTests: boolean
+          releases: Array<{
+            package: string
+            version: string
+            why: "not_tested" | "other_model" | "less_sure" | "nothing_easy" | "failed" | "fell" | null
+            message: string | null
+            compared: {
+              without: {
+                tests: number
+                right: number
+                runs: number
+                costUsd: number | null
+                ms: number | null
+              }
+              with: {
+                tests: number
+                right: number
+                runs: number
+                costUsd: number | null
+                ms: number | null
+              }
+              steps: {
+                easy: number
+                normal: number
+                hard: number
+              }
+            } | null
+          }>
+        } | null
         setting: {
           value: unknown
           may: "free" | "locked"

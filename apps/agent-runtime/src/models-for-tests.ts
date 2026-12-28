@@ -4,7 +4,7 @@
  * use, and the keys of these. The keys go through the pipe between the two programs, and into no file and no variable.
  */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
-import { areaConnection, connectionsIn, modelChoice, type ModelSettings, modelsInOrder, ofArea, partsToGive, writtenOf } from '@nexgile/agent-runtime/models'
+import { areaConnection, connectionsIn, everyModel, modelChoice, type ModelSettings, ofArea, partsToGive, writtenOf } from '@nexgile/agent-runtime/models'
 import type { ModelKeys } from '@nexgile/agent-runtime/secrets'
 import { z } from 'zod'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
@@ -23,7 +23,7 @@ export type ModelsForTests = z.output<typeof Sent>
 export async function modelsForTests({ settings, areaSettings, keys }: { settings: Pick<Settings, 'models'>; areaSettings: Pick<AreaSettingsNow, 'look' | 'of'>; keys: Pick<ModelKeys, 'partsOf'> }, area: string): Promise<string> {
   await areaSettings.look()
   const [roles, connections] = [areaSettings.of(area, 'models'), areaSettings.of(area, 'modelConnections')]
-  const used = [...new Set(Object.values(roles).flatMap(modelsInOrder).map(({ connection }) => connection))].filter((name) => Object.hasOwn(connections, name) && !Object.hasOwn(settings.models.connections, name))
+  const used = [...new Set(Object.values(roles).flatMap(everyModel).map(({ connection }) => connection))].filter((name) => Object.hasOwn(connections, name) && !Object.hasOwn(settings.models.connections, name))
   const withKey = used.filter((name) => partsToGive(connections[name]!).length > 0)
   return JSON.stringify({
     roles,
@@ -44,7 +44,7 @@ export function withModels(settings: Settings, area: string, { roles, connection
 /** Without Studio nobody gives a key: tests have a database of their own, and an administrator gives a key to a Runtime with real work. */
 export function assertNoStoredKeys({ models }: Settings, area: string): void {
   const connections = connectionsIn(models, area)
-  const used = new Set(Object.values(models.areas[area] ?? {}).flatMap(modelsInOrder).map(({ connection }) => connection))
+  const used = new Set(Object.values(models.areas[area] ?? {}).flatMap(everyModel).map(({ connection }) => connection))
   const stored = [...used].filter((name) => partsToGive(connections[name]!).length > 0)
   if (stored.length > 0) throw new SettingsError(stored.map((name) => ({ field: `models.areaConnections.${area}.${name}`, message: 'has a key that is "stored", and no administrator is there in a test: name a file or a variable' })))
 }

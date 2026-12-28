@@ -122,6 +122,25 @@ export function decidingParts({ agents, actions, workflows }: Pick<AgentPackage,
   return found
 }
 
+/**
+ * The steps of a workflow whose result an action uses, or what decides about one, also through others (MDL-3). What an agent does with its own
+ * actions does not count here: that is no result of its step.
+ */
+export function decidingSteps({ agents, workflows }: Pick<AgentPackage, 'agents' | 'workflows'>, workflow: Workflow): ReadonlySet<string> {
+  const sides = sidesOf([workflow], [agents])
+  const isUsed = Object.values(workflows).some((other) => startedBy(other).includes(workflow.id))
+  return reachOf(workflow, (step) => weightOf([step], sides), isUsed).feeds
+}
+
+/** The workflows that this one starts. */
+export function startedBy(workflow: Workflow): string[] {
+  const ids: string[] = []
+  walkSteps(workflow, (step) => {
+    if (step.kind === 'workflow') ids.push(step.workflow)
+  })
+  return ids
+}
+
 /** `names`: the older workflow with the ids that its steps have now. `isUsed`: another workflow gets its output. */
 export function compareSteps(out: Sink, at: At, names: RenamedSteps, after: Workflow, agents: readonly Agents[], isUsed: boolean): void {
   const before = names.workflow

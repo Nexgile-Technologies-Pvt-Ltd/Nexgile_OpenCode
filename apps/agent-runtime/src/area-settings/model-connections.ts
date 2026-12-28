@@ -14,7 +14,7 @@
 import { type KeyedKind, keyedKind, type SettingProblem } from '@nexgile/agent-runtime/area-settings'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { plainHost } from '@nexgile/agent-runtime/http'
-import { addressOf, areaConnection, choiceProblems, connectionsIn, type ConnectionSettings, isOfMachine, keysIn, labelProblems, type ModelChoice, ofArea, type WritingConnection, writtenOf } from '@nexgile/agent-runtime/models'
+import { addressOf, areaConnection, choiceProblems, connectionsIn, type ConnectionSettings, everyModel, isOfMachine, keysIn, labelProblems, type ModelChoice, ofArea, type WritingConnection, writtenOf } from '@nexgile/agent-runtime/models'
 import { removeModelKeys } from '@nexgile/agent-runtime/secrets'
 import { type AreaSettings, readValue, type Settings } from '../settings.ts'
 import type { ServerRules } from './connections.ts'
@@ -119,7 +119,7 @@ export function modelConnectionsKind({ areas, models, development }: Pick<Settin
     },
     needs(id, would, now, key) {
       const own = Object.keys(would).filter((name) => !Object.hasOwn(ofFile.get(id) ?? {}, name))
-      const roles = Object.entries(now('models') as Readonly<Record<string, ModelChoice>>).filter(([, choice]) => [choice, ...(choice.next ?? [])].some(({ connection }) => connection === key))
+      const roles = Object.entries(now('models') as Readonly<Record<string, ModelChoice>>).filter(([, choice]) => everyModel(choice).some(({ connection }) => connection === key))
       if (!Object.hasOwn(would, key)) return roles.length === 0 ? [] : [{ path: [], message: `has the models of ${roles.length === 1 ? 'the role' : 'the roles'} ${roles.map(([role]) => `"${role}"`).join(', ')}. Give ${roles.length === 1 ? 'it' : 'them'} other models first` }]
       return [
         ...(own.length > MOST_MODEL_CONNECTIONS ? [{ path: [], message: `would be connection ${MOST_MODEL_CONNECTIONS + 1} of this area, and a page can save ${MOST_MODEL_CONNECTIONS}` }] : []),

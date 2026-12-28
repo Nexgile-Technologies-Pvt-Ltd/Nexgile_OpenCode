@@ -168,6 +168,8 @@ export interface AgentStepRequest {
     modelLabels?: readonly string[]
     limits: StepLimits
   }
+  /** An action uses what this agent answers, or what decides about one does: no small model ever answers it (MDL-3). */
+  decides?: true
   /** The person in whose name the agent acts, or null. */
   forPerson: string | null
   /** The approved entries of the business map that the agent needs. */

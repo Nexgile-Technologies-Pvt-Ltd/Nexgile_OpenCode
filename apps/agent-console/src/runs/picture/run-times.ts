@@ -92,7 +92,8 @@ export function runSoFar(events: readonly RunEventView[], names: RunNames): RunS
         break
       case 'model.called':
         step.calls++
-        if (event.failure !== null && own === key) step.failures.push({ number, problem: { code: event.failure, message: '' } })
+        // when the model of a level gives no answer, the one of the role does the work
+        if (event.failure !== null && own === key && event.v !== 3) step.failures.push({ number, problem: { code: event.failure, message: '' } })
         if (event.model) step.models.add(event.model.model)
         if (event.costUsd !== null) step.units += unitsOf(event.costUsd)
         if (event.usage) {
