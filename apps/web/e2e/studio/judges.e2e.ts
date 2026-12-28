@@ -13,7 +13,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { COMPLETE, isShown, JudgeRuntime, judgesPath, line, makeJudge, markLetters, part, said, writeJudge } from './support/judges.ts'
 import { serverAway } from './support/lost-answers.ts'
-import { example, makeProject } from './support/projects.ts'
+import { example, makeProject, type TextFile } from './support/projects.ts'
 import { filesOf, releasesPath } from './support/releases.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps } from './support/studio.ts'
 import { testsPath } from './support/tests.ts'
@@ -31,6 +31,7 @@ test.afterEach(async ({ page, org }) => {
 
 const FILES = example('refund')
 const toggle = (page: Page, name: string) => page.locator(`[data-judge-switch="${name}"]`)
+const textAt = (files: readonly TextFile[], path: string): string => files.find((file) => file.path === path)!.content
 const compared = (page: Page) => part(page, 'as-people').locator('[data-measured="done"]')
 async function inBothThemes(page: Page): Promise<void> {
   for (const colorScheme of ['dark', 'light'] as const) {
@@ -65,13 +66,13 @@ test('write a judge, mark 20 letters, look at the one that differs, ask more cle
     await page.keyboard.type(COMPLETE.scale.points[1]!)
     await page.getByRole('textbox', { name: 'Point 3' }).fill(COMPLETE.scale.points[2]!)
     await part(page, 'new').getByLabel('Good from').selectOption({ label: 'At least 2 of 3' })
-    await part(page, 'new').getByLabel('How often').selectOption({ label: '2 judges, a third when they differ' })
+    await part(page, 'new').getByLabel('How often').selectOption({ label: '2, a third decides' })
     await inBothThemes(page)
     await page.locator('[data-make-judge]').dblclick()
     await expect(said(page)).toHaveText(`"${COMPLETE.title}" judges the tests of this project now.`)
     await expect(toggle(page, 'refund-letter-is-complete')).toHaveAttribute('aria-checked', 'true')
     const { files } = await filesOf(page.request, org, project)
-    expect(new TextDecoder().decode(files.get('judges/refund-letter-is-complete.yaml'))).toContain('version: 1')
+    expect(textAt(files, 'judges/refund-letter-is-complete.yaml')).toContain('version: 1')
     const { judges } = await platformClient(page.request).call('studio.judges.list', { params: { orgId: org.id } })
     expect(judges.filter(({ title }) => title === COMPLETE.title), 'pressed twice, made once').toHaveLength(1)
   })
@@ -92,9 +93,10 @@ test('write a judge, mark 20 letters, look at the one that differs, ask more cle
       await page.locator(`[data-mark="${index % 4}"]`).click()
       await page.locator('[data-save-mark]').click()
     }
-    await expect(page.getByRole('dialog').locator('[data-answer-mark-shown]')).toBeVisible()
-    await page.keyboard.press('Escape')
+    // the last one closes it, says so, and the next thing to do has the focus
     await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(said(page)).toHaveText('Every answer has a mark.')
+    await expect(people.locator('[data-measure]')).toBeFocused()
     await expect(people.locator('[data-answers-marked="20"]')).toBeVisible()
   })
 
@@ -114,14 +116,16 @@ test('write a judge, mark 20 letters, look at the one that differs, ask more cle
     await measure((index) => (index === 7 ? 1 : index % 4))
     await expect(compared(page)).toContainText('It agrees with people in 95% of the answers, 19 of 20.')
     await expect(line(page, await idOf()).locator('[data-judge-agrees]')).toHaveText('95%')
+    // the whole page on one picture
+    await page.setViewportSize({ width: 1440, height: 1900 })
+    await page.screenshot({ path: test.info().outputPath('judges.png') })
+    await page.setViewportSize({ width: 1440, height: 1000 })
     await part(page, 'as-people').locator('[data-segment="differ"]').click()
     const row = part(page, 'as-people').locator('[data-answer]')
     await expect(row).toHaveCount(1)
     await expect(row).toHaveAttribute('data-answer', 'letter-108')
     await expect(row).toContainText('Look at it')
     await inBothThemes(page)
-    await page.evaluate(() => scrollTo(0, 0))
-    await page.screenshot({ path: test.info().outputPath('judges.png'), fullPage: true })
     await row.getByRole('button', { name: 'letter-108' }).click()
     const dialog = page.getByRole('dialog')
     await expect(dialog.locator('[data-judge-said]')).toContainText('Point 2 is missing: result 1.')
@@ -223,7 +227,8 @@ test('what each role may: a viewer reads everything and changes nothing, and ano
   await isShown(page)
   await expect(part(page, 'as-people').locator('[data-answers-marked="2"]')).toBeVisible()
   await expect(toggle(page, judge.name)).toHaveAttribute('aria-disabled', 'true')
-  await toggle(page, judge.name).click()
+  await toggle(page, judge.name).click({ force: true })
+  await expect(toggle(page, judge.name), 'a press does nothing').toHaveAttribute('aria-checked', 'false')
   for (const nothing of ['[data-new-judge]', '[data-save-judge]', '[data-measure]', '[data-add-answers]', '[data-mark-next]', '[data-delete-judge]', '[data-open-judge="program"]']) await expect(page.locator(nothing), nothing).toHaveCount(0)
   await part(page, 'as-people').getByRole('button', { name: 'letter-1' }).click()
   await expect(page.getByRole('dialog').locator('[data-answer-words]')).toContainText('this is letter 1')
@@ -233,17 +238,26 @@ test('what each role may: a viewer reads everything and changes nothing, and ano
   await expect(page.locator('[data-make-judge]')).toHaveCount(0)
   for (const [email, status] of [['viewer@acme.test', 403], ['owner@globex.test', 404]] as const) {
     const { request } = await signedInRequestContext(email)
-    const base = `/api/v1/orgs/${of.orgId}/studio`
-    for (const [path, body] of [['/judges', { file: COMPLETE }], [`/judges/${of.judgeId}/versions`, { base: 1, file: COMPLETE }], [`/judges/${of.judgeId}/answers`, { answers: [{ name: 'x', text: 'x' }] }], [`/projects/${project.id}/judges/use`, { name: 'tone', on: true, base: 1 }]] as const) {
-      const answer = await request.post(`${base}${path}`, { data: body, headers: { 'idempotency-key': crypto.randomUUID() } })
-      expect([email, path, answer.status()]).toEqual([email, path, status])
-      expect(await answer.text()).not.toContain('Refund letter')
+    const client = platformClient(request)
+    for (const [what, call] of Object.entries({
+      write: () => makeJudge(request, org),
+      version: () => writeJudge(request, org, judge.id, 1, COMPLETE),
+      delete: () => client.call('studio.judges.delete', { params: of }),
+      'add answers': () => client.call('studio.judges.addAnswers', { params: of, body: { answers: [{ name: 'x', text: 'x' }] } }),
+      use: () => client.call('studio.judges.use', { params: { orgId: org.id, projectId: project.id }, body: { name: 'tone', on: true, base: 1 } }),
+    })) {
+      const refused = await call().then(() => null, (error: { status: number; message: string }) => error)
+      expect([email, what, refused?.status]).toEqual([email, what, status])
+      expect(refused!.message).not.toContain('Refund letter')
     }
+    const read = await request.get(`/api/v1/orgs/${org.id}/studio/judges/${judge.id}`)
+    expect(read.status()).toBe(status === 404 ? 404 : 200)
     await request.dispose()
   }
 })
 
-test('a project that has version 1 of a judge of which there are three: it says so, and takes the newest when somebody wants it', async ({ page, org }) => {
+test('a project that has version 1 of a judge of which there are three: it says so, and takes the newest when somebody wants it', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/status of 409/)
   const project = await makeProject(page.request, org, 'Refund a customer', FILES)
   const { judge } = await makeJudge(page.request, org)
   await platformClient(page.request).call('studio.judges.use', { params: { orgId: org.id, projectId: project.id }, body: { name: judge.name, on: true, base: 1 } })
@@ -255,7 +269,7 @@ test('a project that has version 1 of a judge of which there are three: it says 
   // what somebody changed in the project itself is not replaced without a question
   const { files, version } = await filesOf(page.request, org, project)
   const path = `judges/${judge.name}.yaml`
-  await platformClient(page.request).call('studio.versions.save', { params: { orgId: org.id, projectId: project.id }, body: { base: version, files: [{ path, content: new TextDecoder().decode(files.get(path)).replace('good_from: 2', 'good_from: 1') }], removed: [], message: 'By hand' } })
+  await platformClient(page.request).call('studio.versions.save', { params: { orgId: org.id, projectId: project.id }, body: { base: version, files: [{ path, content: textAt(files, path).replace('good_from: 2', 'good_from: 1') }], deleted: [], message: 'By hand' } })
   await page.reload()
   await expect(line(page, judge.id)).toContainText('Changed in this project.')
   await page.locator('[data-take-version="3"]').click()
@@ -385,12 +399,12 @@ test('a service that is slow or away: a waiting state, one sentence with a way t
   await page.getByRole('textbox', { name: 'Point 1' }).fill('It is still there.')
   const away = await serverAway(page, /\/studio\/judges$/)
   await page.locator('[data-make-judge]').click()
-  await expect(part(page, 'new').getByRole('alert')).toBeVisible()
+  await expect(page.locator('.web-request-error')).toBeVisible()
   await expect(part(page, 'new').getByLabel('Title')).toHaveValue('Kept over a reload')
   await page.reload()
-  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible()
   await away.back()
-  await page.getByRole('button', { name: 'Try again' }).click()
+  await page.getByRole('button', { name: 'Retry' }).click()
   await expect(part(page, 'new').getByLabel('Question to the judge')).toHaveValue('Is it kept?')
   await page.locator('[data-make-judge]').click()
   await expect(said(page)).toContainText('"Kept over a reload" judges the tests of this project now.')

@@ -82,7 +82,14 @@ export function JudgeList({ heading, orgName, library, ofProject, isProject, onT
       }
     })
   }, [t, library, ofProject, isProject, orgName])
-  const found = useMemo(() => (wanted === '' ? lines : lines.filter(({ title, about, key }) => plain(`${title} ${about} ${key}`).includes(wanted))), [lines, wanted])
+  // every word that somebody typed, in any order
+  const found = useMemo(() => {
+    const words = wanted.split(/\s+/)
+    return wanted === '' ? lines : lines.filter(({ title, about, key }) => {
+      const text = plain(`${title} ${about} ${key}`)
+      return words.every((word) => text.includes(word))
+    })
+  }, [lines, wanted])
   const [most, setMost] = useState(PAGE)
   useEffect(() => setMost(PAGE), [wanted, isProject])
   // Whoever asked for more goes on at the first new line

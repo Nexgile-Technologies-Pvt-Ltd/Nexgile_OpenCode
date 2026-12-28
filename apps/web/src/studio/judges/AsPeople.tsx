@@ -9,6 +9,7 @@ import { ENOUGH_MARKS } from '@nexgile/agent-spec/judges'
 import type { JudgeScale } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioJudgeAnswer, StudioJudgeInfo, StudioJudgeMeasurement } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { formatDateTime, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { LoadingRows } from '../../shell/LoadingState'
@@ -78,6 +79,24 @@ export function AsPeople({ client, params, orgSlug, judge, scale, mayEdit, onSay
     onSay(t('studio.judges.measure.stopped'))
     again()
   })
+  const close = (isChanged: boolean) => {
+    setDialog(null)
+    if (isChanged) { again(); onChanged() }
+  }
+  /** The last answer that waited has its mark. */
+  const didMarkLast = useRef(false)
+  const allMarked = () => {
+    didMarkLast.current = true
+    onSay(t('studio.judges.did.marked'))
+    close(true)
+  }
+  // the button that began it is gone then, and the next thing to do gets the focus
+  const isNoneWaiting = unmarked.length === 0
+  useEffect(() => {
+    if (!isNoneWaiting || !didMarkLast.current) return
+    didMarkLast.current = false
+    focusSoon(() => document.querySelector<HTMLElement>('[data-judges-part="as-people"] [data-measure]:enabled'))
+  }, [isNoneWaiting])
   const showsMarks = answers.length > 0
   return (
     <Card
@@ -146,7 +165,8 @@ export function AsPeople({ client, params, orgSlug, judge, scale, mayEdit, onSay
           // From the button, one after the other. From a line, this one alone
           nextOf={typeof dialog === 'object' && dialog && !dialog.isRow ? unmarked.filter(({ id }) => id !== row.id).map(({ id }) => id) : []}
           onNext={(id) => { again(); setDialog(id === null ? null : { answer: id, isRow: false }) }}
-          onClose={(isChanged) => { setDialog(null); if (isChanged) { again(); onChanged() } }}
+          onClose={close}
+          onMarked={() => (unmarked.some(({ id }) => id !== row.id) ? close(true) : allMarked())}
         />
       )}
     </Card>

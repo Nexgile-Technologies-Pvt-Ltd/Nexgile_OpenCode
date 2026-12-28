@@ -380,7 +380,8 @@ test('a project that is shut to somebody: they see that the judge is being measu
   // whoever deletes the judge ends what waits for it, also there
   await j.measure(secret, judge.id, runtime)
   await j.ok(A.admin, 'DELETE', `/judges/${judge.id}`, undefined, 204)
-  expect(await j.m.w.t.admin`select count(*)::int as n from studio_runtime_orders where project_id = ${secret} and state in ('waiting', 'taken')`).toEqual([{ n: 0 }])
+  const left: unknown = await j.m.w.t.admin`select count(*)::int as n from studio_runtime_orders where project_id = ${secret} and state in ('waiting', 'taken')`
+  expect(left).toEqual([{ n: 0 }])
 })
 
 test('the numbers of the page are those of the judges', () => {

@@ -28,11 +28,13 @@ interface MarkAnswerProps {
   nextOf: readonly string[]
   onNext(id: string | null): void
   onClose(isChanged: boolean): void
+  /** The mark is saved, and no other answer waits. */
+  onMarked(): void
 }
 
 const MORE = ['input', 'told', 'read', 'known'] as const
 
-export function MarkAnswer({ client, orgId, judge, scale, answer, mayEdit, nextOf, onNext, onClose }: MarkAnswerProps) {
+export function MarkAnswer({ client, orgId, judge, scale, answer, mayEdit, nextOf, onNext, onClose, onMarked }: MarkAnswerProps) {
   const { t } = useTranslation()
   const id = useId()
   const read = useCallback((signal: AbortSignal) => client.call('studio.judges.answer', { params: { orgId, judgeId: judge.id, answerId: answer.id } }, { signal }), [client, orgId, judge.id, answer.id])
@@ -54,11 +56,11 @@ export function MarkAnswer({ client, orgId, judge, scale, answer, mayEdit, nextO
   const first = useRef<HTMLHeadingElement>(null)
   useEffect(() => first.current?.focus(), [])
   const counts = { kind: kindOfScale(scale) }
-  const send = (next: number | null) => run('mark', async () => {
+  const send = (next: number) => run('mark', async () => {
     await client.call('studio.judges.mark', { params: { orgId, judgeId: judge.id, answerId: answer.id }, body: { mark: next, was: shown.mark, version: judge.version } })
     setIsChanged(true)
-    if (next !== null && nextOf.length > 0) onNext(nextOf[0]!)
-    else again()
+    if (nextOf.length > 0) onNext(nextOf[0]!)
+    else onMarked()
   })
   const remove = () => run('delete', async () => {
     await client.call('studio.judges.deleteAnswer', { params: { orgId, judgeId: judge.id, answerId: answer.id } })
@@ -99,10 +101,9 @@ export function MarkAnswer({ client, orgId, judge, scale, answer, mayEdit, nextO
                 <div dir="auto" className="mt-1 max-h-60 overflow-y-auto px-3 py-2 text-label-sm whitespace-pre-wrap wrap-anywhere">{written(value[field]!)}</div>
               </details>
             ))}
-            {mayMark ? (
-              <Marks scale={scale} value={chosen} disabled={busy !== null} onChange={setChosen} least={least} most={most} question={t('studio.judges.mark.how')} />
-            ) : (
-              <p data-answer-mark-shown="">{mark === null ? t('studio.judges.people.notMarked') : t(answer.isReady ? 'studio.judges.mark.byWriter' : 'studio.judges.mark.by', { result: resultWords(t, counts, mark), name: nameOr(t, shown.markedBy), time: shown.markedAt ? formatDateTime(shown.markedAt) : '' })}</p>
+            {mayMark && <Marks scale={scale} value={chosen} disabled={busy !== null} onChange={setChosen} least={least} most={most} question={t('studio.judges.mark.how')} />}
+            {(!mayMark || mark !== null) && (
+              <p className={mayMark ? 'text-label-sm text-secondary' : undefined} data-answer-mark-shown="">{mark === null ? t('studio.judges.people.notMarked') : t(answer.isReady ? 'studio.judges.mark.byWriter' : 'studio.judges.mark.by', { result: resultWords(t, counts, mark), name: nameOr(t, shown.markedBy), time: shown.markedAt ? formatDateTime(shown.markedAt) : '' })}</p>
             )}
             {shown.markIsOld && <p className="text-label-sm text-secondary">{t('studio.judges.mark.old')}</p>}
             <SaidHere>

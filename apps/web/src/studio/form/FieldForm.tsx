@@ -34,6 +34,8 @@ export interface FormContext {
   titles?: ReadonlyMap<string, string>
   /** Fields that the page shows in its own way. */
   isHidden?(path: StepPath): boolean
+  /** The form has a button of its own that saves. A text is taken with each sign then: a word about it that goes when the person leaves the field would move that button away from under their press. */
+  asTyped?: boolean
 }
 
 /** `depth`: how long the path to the form itself is. */
@@ -111,12 +113,14 @@ export interface FieldFormProps extends FormContext {
   last?: readonly string[]
   /** Fields that nobody has to press "+" for. */
   opened?: readonly string[]
+  /** Where the place can have several forms, the person chooses here which one. Without it, something around this form says so, such as the kind of a step. */
+  asksWay?: boolean
 }
 
-export function FieldForm({ field, title, first, last, opened, ...context }: FieldFormProps) {
+export function FieldForm({ field, title, first, last, opened, asksWay, ...context }: FieldFormProps) {
   return (
     <Context.Provider value={{ ...context, depth: field.path.length }}>
-      <Input field={field} first={first} last={last} opened={opened} label={title} isRoot />
+      <Input field={field} first={first} last={last} opened={opened} label={title} isRoot asksWay={asksWay} />
     </Context.Provider>
   )
 }
@@ -170,20 +174,21 @@ interface InputProps extends Omit<ControlProps, 'id'> {
   last?: readonly string[]
   opened?: readonly string[]
   isRoot?: boolean
+  asksWay?: boolean
 }
 
 /** The control of a field. Where it can have several forms, the person says first which one. */
-function Input({ field, label, id = '', first, last, opened, isRoot, describedBy, isWrong }: InputProps) {
+function Input({ field, label, id = '', first, last, opened, isRoot, asksWay, describedBy, isWrong }: InputProps) {
   const { t } = useTranslation()
   const { files, file, disabled, onSet } = useForm()
   const { ways, way, path, value } = field
-  if (ways.length === 0 || isRoot) return <Value field={field} label={label} id={id} first={first} last={last} opened={opened} describedBy={describedBy} isWrong={isWrong} />
+  if (ways.length === 0 || (isRoot && !asksWay)) return <Value field={field} label={label} id={id} first={first} last={last} opened={opened} describedBy={describedBy} isWrong={isWrong} />
   const ids = ways.map((one) => one.id)
   return (
     <>
       <div data-ways="">
         <ChoiceInput
-          id={id} value={way ?? null} isRequired={field.isRequired || value !== undefined} describedBy={describedBy} isWrong={isWrong} disabled={disabled}
+          id={id} label={isRoot ? label : undefined} value={way ?? null} isRequired={field.isRequired || value !== undefined} describedBy={describedBy} isWrong={isWrong} disabled={disabled}
           options={ids.map((one) => ({ value: one, label: wayWord(t, ids, one, path) }))}
           onCommit={(next) => onSet(path, next === null ? undefined : valueInWay(files, file, path, next), label)}
         />
@@ -195,10 +200,10 @@ function Input({ field, label, id = '', first, last, opened, isRoot, describedBy
 
 function Value({ field, label, id, first, last, opened, describedBy, isWrong, isInWay }: Omit<InputProps, 'id' | 'isRoot'> & { id: string; isInWay?: boolean }) {
   const { t } = useTranslation()
-  const { part, files, file, disabled, onSet, titles = NO_TITLES } = useForm()
+  const { part, files, file, disabled, onSet, titles = NO_TITLES, asTyped } = useForm()
   const { input, value, path, takes } = field
   // Below the choice of a form, and in a file that is one text, no label stands beside the control
-  const control = { id, label: isInWay || path.length === 0 ? label : undefined, describedBy, isWrong, disabled }
+  const control = { id, label: isInWay || path.length === 0 ? label : undefined, describedBy, isWrong, disabled, asTyped }
   /** An empty field is no field, except where the form of the group rests on it. */
   const set = (next: Json | undefined) => onSet(path, next === '' || next === undefined ? (field.isMark || isInWay ? '' : undefined) : next, label)
   const isReference = takes !== undefined && typeof value === 'string' && value.includes('${')

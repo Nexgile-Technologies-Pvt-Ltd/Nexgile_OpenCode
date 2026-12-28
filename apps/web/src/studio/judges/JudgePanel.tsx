@@ -29,7 +29,7 @@ import { cleaned, draftOf, isSame, NEW_DRAFTS, problemsOf, type Draft } from './
 import { JudgeFacts, readFile } from './JudgeFacts'
 import { JudgeForm } from './JudgeForm'
 import { Card, Refused, Segments } from './parts'
-import { agreementWords, judgesProblem, wrongFields } from './words'
+import { agreementWords, judgesProblem, testsWords, wrongFields } from './words'
 
 export interface PanelProps {
   client: StudioClient
@@ -305,7 +305,7 @@ function InProject({ has, newest, orgSlug, projectId, mayEdit, isTaking, onTake 
           <li key={one.name} className="flex min-w-0 flex-col items-start gap-1">
             <p className="wrap-anywhere">
               {t(isOld ? 'studio.judges.inProject.old' : 'studio.judges.inProject.newest', { version: one.of?.version ?? 1, newest: newest.version })}
-              {one.of?.changed && ` ${t('studio.judges.inProject.changed')}`} {t(one.isOn ? 'studio.judges.inProject.on' : 'studio.judges.inProject.off', { count: one.tests, number: formatNumber(one.tests) })}
+              {one.of?.changed && ` ${t('studio.judges.inProject.changed')}`} {testsWords(t, one)}
             </p>
             <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
               {isOld && mayEdit && <SecondaryButton disabled={isTaking} onClick={() => onTake(one.name, newest.version)} data-take-version={newest.version}>{t('studio.judges.inProject.take', { version: newest.version })}</SecondaryButton>}

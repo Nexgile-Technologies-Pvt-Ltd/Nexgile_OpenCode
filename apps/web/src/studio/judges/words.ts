@@ -2,7 +2,7 @@
 import type { TFunction } from 'i18next'
 import { ENOUGH_MARKS, percentOf } from '@nexgile/agent-spec/judges'
 import type { JudgeScale } from '@nexgile/agent-spec/schema'
-import type { StudioJudgeAgreement, StudioJudgeCounts } from '@nexgile/platform-client'
+import type { StudioJudgeAgreement, StudioJudgeCounts, StudioProjectJudge } from '@nexgile/platform-client'
 import { formatNumber, formatPercent } from '../../format'
 import { codeOf, detailNumber, detailsOf, detailString, reasonOf, statusOf } from '../../shell/errors'
 import { studioProblem, type StudioProblem } from '../studio-errors'
@@ -26,6 +26,13 @@ export function goodFromWords(t: TFunction, { kind, most, goodFrom }: StudioJudg
   if (kind === 'yes_no' || kind === 'program') return t('studio.judges.goodFrom.yes')
   if (kind === 'percent') return t('studio.judges.goodFrom.percent', { percent: formatPercent(goodFrom) })
   return t('studio.judges.goodFrom.of', { number: formatNumber(goodFrom), most: formatNumber(most) })
+}
+
+/** Which tests of the project it judges. */
+export function testsWords(t: TFunction, { isOn, tests }: Pick<StudioProjectJudge, 'isOn' | 'tests'>): string {
+  const count = { count: tests, number: formatNumber(tests) }
+  if (!isOn) return tests > 0 ? t('studio.judges.inProject.off', count) : t('studio.judges.inProject.offNone')
+  return [t('studio.judges.inProject.on'), ...(tests > 0 ? [t('studio.judges.has.tests', count)] : [])].join(' ')
 }
 
 /** In how many percent it finds what the people find, or why nobody can say it. Fewer than 20 answers say little. */

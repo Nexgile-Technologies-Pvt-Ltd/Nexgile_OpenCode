@@ -81,7 +81,7 @@ function Model({ id, draft, disabled, roles, problemAt, onChange }: { id: string
       </Labelled>
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
         <Labelled id={`${id}-scale`} label={t('studio.judges.form.scale')}>
-          <select id={`${id}-scale`} value={kind} disabled={disabled} onChange={(event) => onChange(withScale(draft, event.target.value as typeof kind))} className={`${FIELD} h-9 w-full`} data-judge-scale="">
+          <select id={`${id}-scale`} value={kind} disabled={disabled} onChange={(event) => onChange(withScale(draft, event.target.value as typeof kind))} className={`${FIELD} select-long-label h-9 w-full truncate`} data-judge-scale="">
             <option value="points">{kind === 'points' ? t('studio.judges.form.scales.pointsOf', { count: most, number: formatNumber(most) }) : t('studio.judges.form.scales.points')}</option>
             <option value="levels">{kind === 'levels' ? t('studio.judges.kind.levelsAlone', { least: formatNumber(least), most: formatNumber(most) }) : t('studio.judges.form.scales.levels')}</option>
             <option value="yes_no">{t('studio.judges.form.scales.yesNo')}</option>
@@ -95,7 +95,7 @@ function Model({ id, draft, disabled, roles, problemAt, onChange }: { id: string
               onChange={(event) => { const { good_from: _, ...rest } = draft; onChange(event.target.value === '' ? rest : { ...rest, good_from: Math.trunc(event.target.valueAsNumber) }) }}
             />
           ) : (
-            <select {...saidOf(`${id}-good`, false, problem.goodFrom)} value={goodFrom} disabled={disabled || kind === 'yes_no'} onChange={(event) => onChange({ ...draft, good_from: Number(event.target.value) })} className={`${FIELD} h-9 w-full`} data-judge-good-from="">
+            <select {...saidOf(`${id}-good`, false, problem.goodFrom)} value={goodFrom} disabled={disabled || kind === 'yes_no'} onChange={(event) => onChange({ ...draft, good_from: Number(event.target.value) })} className={`${FIELD} select-long-label h-9 w-full truncate`} data-judge-good-from="">
               {range(least + 1, most).map((from) => <option key={from} value={from}>{goodFromWords(t, countsOf(scale, from))}</option>)}
             </select>
           )}
@@ -110,12 +110,12 @@ function Model({ id, draft, disabled, roles, problemAt, onChange }: { id: string
       )}
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
         <Labelled id={`${id}-model`} label={t('studio.judges.form.model')} problem={problem.model}>
-          <select {...saidOf(`${id}-model`, false, problem.model)} value={role} disabled={disabled} onChange={(event) => onChange({ ...draft, model: event.target.value === JUDGE_ROLE ? undefined : event.target.value })} className={`${FIELD} h-9 w-full`} data-judge-model="">
+          <select {...saidOf(`${id}-model`, false, problem.model)} value={role} disabled={disabled} onChange={(event) => onChange({ ...draft, model: event.target.value === JUDGE_ROLE ? undefined : event.target.value })} className={`${FIELD} select-long-label h-9 w-full truncate`} data-judge-model="">
             {[...new Set([JUDGE_ROLE, ...roles, role])].map((one) => <option key={one} value={one}>{t(isOwn ? 'studio.judges.form.roleAny' : 'studio.judges.form.role', { role: one })}</option>)}
           </select>
         </Labelled>
         <Labelled id={`${id}-many`} label={t('studio.judges.form.howOften')}>
-          <select id={`${id}-many`} value={draft.judges ?? 1} disabled={disabled} onChange={(event) => onChange({ ...draft, judges: Number(event.target.value) })} className={`${FIELD} h-9 w-full`} data-judge-many="">
+          <select id={`${id}-many`} value={draft.judges ?? 1} disabled={disabled} onChange={(event) => onChange({ ...draft, judges: Number(event.target.value) })} className={`${FIELD} select-long-label h-9 w-full truncate`} data-judge-many="">
             <option value={1}>{t('studio.judges.form.one')}</option>
             <option value={2}>{t('studio.judges.form.two')}</option>
           </select>
@@ -163,7 +163,7 @@ export function ResultInput({ scale, value, onChange, ...props }: { scale: Judge
   const { least, most } = rangeOfScale(scale)
   if (scale === 'percent') return <input {...props} type="number" inputMode="numeric" min={least} max={most} value={value} onChange={(event) => { if (event.target.value !== '') onChange(Math.min(most, Math.max(least, Math.trunc(event.target.valueAsNumber)))) }} className={`${FIELD} h-9 w-full`} />
   return (
-    <select {...props} value={value} onChange={(event) => onChange(Number(event.target.value))} className={`${FIELD} h-9 w-full`}>
+    <select {...props} value={value} onChange={(event) => onChange(Number(event.target.value))} className={`${FIELD} select-long-label h-9 w-full truncate`}>
       {range(least, most).map((one) => <option key={one} value={one}>{resultWords(t, { kind: kindOfScale(scale) }, one)}</option>)}
     </select>
   )
@@ -224,7 +224,7 @@ function Program({ check, disabled, problemAt, onChange }: { check: NonNullable<
   return (
     <div className="flex min-w-0 flex-col gap-1" data-judge-program="">
       <p className="text-label-sm text-secondary">{t('studio.judges.form.programHint')}</p>
-      <FieldForm field={field} title={t('studio.judges.form.program')} files={files} file={FILE} part="judges" disabled={disabled} onSet={onSet} problemAt={problemAt} />
+      <FieldForm field={field} title={t('studio.judges.form.program')} files={files} file={FILE} part="judges" asksWay asTyped disabled={disabled} onSet={onSet} problemAt={problemAt} />
     </div>
   )
 }

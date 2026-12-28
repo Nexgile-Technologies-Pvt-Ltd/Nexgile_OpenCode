@@ -63,14 +63,14 @@ export function Measure({ client, params, orgSlug, judge, places, last, answers,
       {place ? (
         <div className="flex min-w-0 flex-col gap-3">
           <Labelled id={`${id}-place`} label={t('studio.judges.measure.where')} hint={t('studio.judges.measure.whereHint')}>
-            <select id={`${id}-place`} aria-describedby={`${id}-place-hint`} value={keyOf(place)} disabled={busy !== null} onChange={(event) => setChosen(event.target.value)} className={`${FIELD} h-9 w-full`} data-measure-place="">
+            <select id={`${id}-place`} aria-describedby={`${id}-place-hint`} value={keyOf(place)} disabled={busy !== null} onChange={(event) => setChosen(event.target.value)} className={`${FIELD} select-long-label h-9 w-full truncate`} data-measure-place="">
               {places.map((one) => <option key={keyOf(one)} value={keyOf(one)}>{nameOf(one)}</option>)}
             </select>
           </Labelled>
           {!place.isThere && <p className="text-label-sm">{t('studio.releases.run.away')}</p>}
           {place.isTooOld && <p className="text-label-sm">{t('studio.judges.refused.runtimeTooOld')}</p>}
           <Labelled id={`${id}-times`} label={t('studio.judges.measure.howOften')} hint={t('studio.judges.measure.howOftenHint')}>
-            <select id={`${id}-times`} aria-describedby={`${id}-times-hint`} value={times} disabled={busy !== null} onChange={(event) => setTimes(Number(event.target.value))} className={`${FIELD} h-9 w-full`} data-measure-times="">
+            <select id={`${id}-times`} aria-describedby={`${id}-times-hint`} value={times} disabled={busy !== null} onChange={(event) => setTimes(Number(event.target.value))} className={`${FIELD} select-long-label h-9 w-full truncate`} data-measure-times="">
               <option value={1}>{t('studio.judges.measure.once')}</option>
               <option value={STUDIO_JUDGE_LIMITS.times}>{t('studio.judges.measure.manyTimes', { times: formatNumber(STUDIO_JUDGE_LIMITS.times) })}</option>
             </select>
