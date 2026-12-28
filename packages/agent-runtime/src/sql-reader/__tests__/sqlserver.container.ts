@@ -5,7 +5,8 @@ import { EMPTY_MAP, type BusinessMap } from '@nexgile/agent-ontology/entry'
 import { ConnectionLost, SqlFailed, draftFromDatabase, emptyProgress, linkName, placeDrafts, type DatabaseReader, type DraftProgress } from '@nexgile/agent-ontology/from-sql'
 import { companyScript, draftsAndChecks } from '../../ontology-checks/__tests__/blank-company.ts'
 import { startSqlServer, type TestSqlServer } from '../../testing/sqlserver.ts'
-import { openDatabase, openSqlServer, WrongAddress, type OpenedDatabase } from '../index.ts'
+import { openSqlServer, WrongAddress, type OpenedDatabase } from '../index.ts'
+import { openDatabase } from '../../connectors/sql/index.ts'
 
 const suffix = Bun.randomUUIDv7().slice(-10).replaceAll('-', '')
 const database = `drafts_${suffix}`
@@ -355,7 +356,8 @@ describe('an address', () => {
   test('with a word that nobody knows is refused', () => {
     expect(() => openSqlServer({ url: 'sqlserver://a:b@127.0.0.1/x?trustservercertificate=true', name: 'x' })).toThrow(WrongAddress)
     expect(() => openSqlServer({ url: 'sqlserver://a:b@127.0.0.1/x?encrypt=no', name: 'x' })).toThrow('"encrypt" in the address of the database is true or false.')
-    expect(openDatabase({ url: 'mysql://a:b@127.0.0.1/x', name: 'x' })).toBeNull()
+    expect(openDatabase({ url: 'db2://a:b@127.0.0.1/x', name: 'x' })).toBeNull()
+    expect(openDatabase({ url: 'mysql://a:b@127.0.0.1/x', name: 'x' })?.reader.engine).toBe('mysql')
     expect(openDatabase({ url: 'mssql://a:b@127.0.0.1/x', name: 'x' })?.reader.engine).toBe('sqlserver')
     expect(openDatabase({ url: 'postgresql://a:b@127.0.0.1/x', name: 'x' })?.reader.engine).toBe('postgresql')
   })

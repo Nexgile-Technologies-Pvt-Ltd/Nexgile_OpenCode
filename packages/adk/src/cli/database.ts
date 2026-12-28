@@ -1,11 +1,9 @@
 /** The database that a variable of the shell names: `--from-sql ORDERS_DATABASE_URL`. */
-import { ConnectionLost, SqlFailed, WrongAddress } from '@nexgile/agent-ontology/from-sql'
+import { ADDRESSES, ConnectionLost, DATABASES, isNoLogin, SqlFailed, WrongAddress } from '@nexgile/agent-ontology/from-sql'
 import { openDatabase, type OpenedDatabase } from '../map/database.ts'
 import type { Surroundings } from './command.ts'
 import { CommandError, EXIT, wrongUse } from './exit.ts'
 import { nameOf } from './map-source.ts'
-
-const ADDRESSES = 'postgres://name:password@host/database or sqlserver://name:password@host/database'
 
 export interface NamedDatabase {
   /** What it is called in the sources of the entries. */
@@ -31,13 +29,15 @@ export function databaseFrom(variable: string, name: string | undefined, { env }
       } catch (err) {
         throw wrongUse(`${variable}: ${err instanceof WrongAddress ? err.message : 'this address cannot be read.'}`)
       }
-      if (!opened) throw wrongUse(`${variable} is the address of something else. This command reads PostgreSQL and SQL Server: ${ADDRESSES}.`)
+      if (!opened) throw wrongUse(`${variable} is the address of something else. This command reads ${DATABASES}: ${ADDRESSES}.`)
       try {
         return await work(opened)
       } catch (err) {
+        // that it is another system than the address says is only seen when it answers
+        if (err instanceof WrongAddress) throw wrongUse(`${variable}: ${err.message}`)
         // what a database says can name the account, and never the password or the address
         if (err instanceof ConnectionLost) throw new CommandError(EXIT.notReachable, 'not_reachable', `${err.message} Nothing was written.`)
-        if (err instanceof SqlFailed) throw new CommandError(/^28|^18456$/.test(err.code) ? EXIT.notAllowed : EXIT.problem, 'database', `The database says: ${err.message} (${err.code}). Nothing was written.`)
+        if (err instanceof SqlFailed) throw new CommandError(isNoLogin(err) ? EXIT.notAllowed : EXIT.problem, 'database', `The database says: ${err.message} (${err.code}). Nothing was written.`)
         throw err
       } finally {
         await opened.close().catch(() => {})

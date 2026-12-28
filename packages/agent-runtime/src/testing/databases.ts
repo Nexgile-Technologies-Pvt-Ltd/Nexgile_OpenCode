@@ -1,12 +1,12 @@
 /**
  * A MySQL, a MariaDB or an Oracle for tests: the one of `TEST_MYSQL_URL`, `TEST_MARIADB_URL` or `TEST_ORACLE_URL` on your own machine
- * (`mysql://root:…@127.0.0.1:3306`, `oracle://system:…@127.0.0.1:1521/FREEPDB1`), or a container that this file starts and stops. It needs
+ * (`mysql://root:…@127.0.0.1:3306`, with `?ca=/…/ca.pem` from `makeCertificates` for the tests of encryption; `oracle://system:…@127.0.0.1:1521/FREEPDB1`), or a container that this file starts and stops. It needs
  * Docker and a large image, so only files that end in `.container.ts` use it.
  */
 import { randomBytes } from 'node:crypto'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 export type TestSystem = 'mysql' | 'mariadb' | 'oracle'
 
@@ -17,8 +17,8 @@ export interface TestDatabase {
   password: string
   /** The service of an Oracle. A MySQL needs none. */
   service: string
-  /** The certificate of the authority that the server's own one is from, when it takes TLS at the same port. */
-  ca: string | null
+  /** The folder of `makeCertificates`, when the server takes TLS at the same port with the certificate in it. */
+  certificates: string | null
   stop(): Promise<void>
 }
 
@@ -33,7 +33,7 @@ export async function startDatabase(system: TestSystem): Promise<TestDatabase> {
   if (!given) return await startContainer(system)
   const url = new URL(given)
   const ca = url.searchParams.get('ca')
-  return { host: url.hostname, port: Number(url.port || PORTS[system]), user: decodeURIComponent(url.username), password: decodeURIComponent(url.password), service: url.pathname.slice(1), ca: ca === null ? null : await readFile(ca, 'utf8'), stop: async () => {} }
+  return { host: url.hostname, port: Number(url.port || PORTS[system]), user: decodeURIComponent(url.username), password: decodeURIComponent(url.password), service: url.pathname.slice(1), certificates: ca === null ? null : dirname(ca), stop: async () => {} }
 }
 
 async function startContainer(system: TestSystem): Promise<TestDatabase> {
@@ -49,7 +49,7 @@ async function startContainer(system: TestSystem): Promise<TestDatabase> {
   }
   try {
     const port = Number((await run('docker', ['port', id, `${PORTS[system]}/tcp`])).split('\n')[0]!.split(':').at(-1))
-    const started: TestDatabase = { host: '127.0.0.1', port, user: isOracle ? 'system' : 'root', password, service: isOracle ? 'FREEPDB1' : '', ca: folder === null ? null : await readFile(join(folder, 'ca.pem'), 'utf8'), stop }
+    const started: TestDatabase = { host: '127.0.0.1', port, user: isOracle ? 'system' : 'root', password, service: isOracle ? 'FREEPDB1' : '', certificates: folder, stop }
     // the images start their server twice, and the first one takes no connection from outside
     for (const end = Date.now() + STARTED_WITHIN_MS; ; await Bun.sleep(1_000)) {
       try {

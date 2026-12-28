@@ -62,7 +62,7 @@ const TABLES = `from information_schema.tables t where t.table_type in ('BASE TA
 const READABLE = "max(find_in_set('select', c.privileges) > 0)"
 
 /** Rights with which nothing can be changed. */
-const HARMLESS = new Set(['USAGE', 'SELECT', 'SHOW VIEW', 'SHOW DATABASES', 'SHOW CREATE ROUTINE', 'PROCESS', 'EXECUTE', 'CREATE TEMPORARY TABLES', 'LOCK TABLES', 'REPLICATION CLIENT', 'BINLOG MONITOR', 'SLAVE MONITOR', 'REPLICA MONITOR'])
+const HARMLESS = new Set(['USAGE', 'SELECT', 'SHOW VIEW', 'SHOW DATABASES', 'SHOW CREATE ROUTINE', 'PROCESS', 'EXECUTE', 'REFERENCES', 'CREATE TEMPORARY TABLES', 'LOCK TABLES', 'REPLICATION CLIENT', 'BINLOG MONITOR', 'SLAVE MONITOR', 'REPLICA MONITOR'])
 export interface Grant {
   /** `INSERT`, `ALL PRIVILEGES`. */
   right: string
@@ -82,8 +82,8 @@ export function changingGrants(lines: readonly string[]): { changes: Grant[]; ca
 
 export function mysqlReader(connection: SqlConnection, name: string, engine: 'mysql' | 'mariadb'): DatabaseReader {
   const rowCount = (rows: unknown, isView: boolean): RowCount => (isView || rows === null || rows === undefined ? { count: null, how: 'unknown' } : { count: asNumber(rows), how: 'statistics' })
-  // of a view the server writes only that it is one
-  const commentOf = (comment: unknown, isView: boolean): string | undefined => (isView && String(comment).toUpperCase() === 'VIEW' ? undefined : asText(comment))
+  /** Of a view the server writes only that it is one, or what is wrong with it. Then it tells no columns. */
+  const isBroken = (row: Record<string, unknown>): boolean => String(row.kind) === 'VIEW' && String(row.comment).toUpperCase() !== 'VIEW'
 
   const catalogue: Catalogue = {
     brokenView,
@@ -103,15 +103,16 @@ export function mysqlReader(connection: SqlConnection, name: string, engine: 'my
     async list(): Promise<TableListing[]> {
       const rows = await connection.query(
         `select t.table_schema as \`schema\`, t.table_name as name, t.table_type as kind, t.table_rows as \`rows\`, t.table_comment as comment, x.columns as columns, x.readable as readable
-        from information_schema.tables t join (select c.table_schema, c.table_name, count(*) as columns, ${READABLE} as readable from information_schema.columns c where c.table_schema not in ${OWN} group by c.table_schema, c.table_name) x on x.table_schema = t.table_schema and x.table_name = t.table_name
+        from information_schema.tables t left join (select c.table_schema, c.table_name, count(*) as columns, ${READABLE} as readable from information_schema.columns c where c.table_schema not in ${OWN} group by c.table_schema, c.table_name) x on x.table_schema = t.table_schema and x.table_name = t.table_name
         where t.table_type in ('BASE TABLE', 'SYSTEM VERSIONED', 'VIEW') and t.table_schema not in ${OWN}`,
         [],
       )
       return rows
+        .filter((row) => row.columns !== null || isBroken(row))
         .map((row): TableListing => {
           const isView = String(row.kind) === 'VIEW'
-          const comment = commentOf(row.comment, isView)
-          return { schema: String(row.schema), name: String(row.name), kind: isView ? 'view' : 'table', columns: asNumber(row.columns), rows: rowCount(row.rows, isView), readable: asNumber(row.readable) === 1, ...(comment ? { comment } : {}) }
+          const comment = isView ? undefined : asText(row.comment)
+          return { schema: String(row.schema), name: String(row.name), kind: isView ? 'view' : 'table', columns: asNumber(row.columns ?? 0), rows: rowCount(row.rows, isView), readable: isBroken(row) || asNumber(row.readable) === 1, ...(comment ? { comment } : {}) }
         })
         .sort((a, b) => (placeOf(a) < placeOf(b) ? -1 : 1))
     },
@@ -151,7 +152,7 @@ export function mysqlReader(connection: SqlConnection, name: string, engine: 'my
         const one = { schema: String(head.schema), name: String(head.name) }
         const isView = String(head.kind) === 'VIEW'
         const { checks, links } = rules.get(tableKey(one)) ?? { checks: [], links: [] }
-        const comment = commentOf(head.comment, isView)
+        const comment = isView ? undefined : asText(head.comment)
         const choices = new Map(checks.flatMap((check) => { const found = choicesInMysqlCheck(check); return found ? [[found.column.toLowerCase(), found.values] as const] : [] }))
         // MariaDB keeps JSON as a text with this check
         const json = new Set(checks.flatMap((check) => /^\(*json_valid\(`((?:[^`]|``)+)`\)\)*$/i.exec(check)?.[1]?.replaceAll('``', '`').toLowerCase() ?? []))
@@ -163,7 +164,7 @@ export function mysqlReader(connection: SqlConnection, name: string, engine: 'my
           kind: isView ? 'view' : 'table',
           ...(comment ? { comment } : {}),
           rows: rowCount(head.rows, isView),
-          readable: described.some((row) => asNumber(row.readable) > 0),
+          readable: isBroken(head) || described.some((row) => asNumber(row.readable) > 0),
           columns: described.map((row) => columnFrom(row, choices.get(String(row.name).toLowerCase()), json.has(String(row.name).toLowerCase()))),
           primaryKey: keysOf.find((key) => key.primary)?.columns ?? null,
           uniqueKeys: keysOf.filter((key) => !key.primary).map((key) => key.columns),

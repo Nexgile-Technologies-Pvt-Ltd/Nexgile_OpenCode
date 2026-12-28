@@ -50,7 +50,7 @@ export interface Session {
    * One query of the catalogue, for the readers of `@nexgile/agent-ontology/from-sql`, whose errors it throws: the watch asks with it what
    * the tables are like now. It reads no row of a table.
    */
-  catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal): Promise<Array<Record<string, unknown>>>
+  catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal, timeoutMs?: number): Promise<Array<Record<string, unknown>>>
   /** The columns that a question gives, as the database says it, without reading a row. Rejects with a `SqlFailure`. */
   describe(question: Question, signal: AbortSignal): Promise<Column[]>
   /**

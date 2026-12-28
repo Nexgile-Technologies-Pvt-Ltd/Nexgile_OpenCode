@@ -9,6 +9,7 @@ import { startDatabase, type TestDatabase, type TestSystem } from '../../../test
 import { connectorTests } from '../../../testing/index.ts'
 import { createSqlConnector, type DatabaseLook } from '../index.ts'
 import { ATTACKS } from './attacks.ts'
+import { encryptionTests } from './encrypted.ts'
 import { expectFortyReads } from './forty-reads.ts'
 import { expectFoundAgain, type TableOfAType } from './found-again.ts'
 import { startProxy } from './proxy.ts'
@@ -607,8 +608,18 @@ export function systemTests({ system, version, longest, marks, slow, working, ki
       })
     })
 
+    describe('an encrypted connection', () => {
+      encryptionTests(() => server, () => shop, async (settings, password = shop.secret) => {
+        shop.connections.encrypted = { settings: JSON.parse(JSON.stringify({ ...shop.settings, ...settings })) as JsonObject, password }
+        return await read(BY_ID, { id: 'r-1' }, { connection: 'encrypted' })
+      })
+    })
+
     more(() => shop, read)
   })
 }
 
 export { expectSameTables }
+
+/** The address of the connection as a draft of the business map takes it. */
+export const addressOf = ({ system, settings: { host, port, database, user }, secret }: SystemShop): string => `${system}://${user}:${secret}@${host}:${port}/${database}?encrypt=false`

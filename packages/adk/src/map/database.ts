@@ -6,6 +6,8 @@ import {
 } from '@nexgile/agent-ontology/from-sql'
 import { postgresRows, sqlServerRows, type RowQuestions } from '@nexgile/agent-ontology/checks'
 import { whyNoAnswer } from '../why-no-answer.ts'
+import { openMysql } from './mysql.ts'
+import { openOracle } from './oracle.ts'
 
 export interface OpenedDatabase {
   reader: DatabaseReader
@@ -23,6 +25,8 @@ export async function openDatabase(url: string, name: string): Promise<OpenedDat
   const { protocol } = new URL(url)
   if (protocol === 'postgres:' || protocol === 'postgresql:') return openPostgres(url, name)
   if (protocol === 'sqlserver:' || protocol === 'mssql:') return openSqlServer(url, name)
+  if (protocol === 'mysql:' || protocol === 'mariadb:') return openMysql(url, name, protocol === 'mysql:' ? 'mysql' : 'mariadb', TIMEOUT_MS)
+  if (protocol === 'oracle:') return openOracle(url, name, TIMEOUT_MS)
   return null
 }
 

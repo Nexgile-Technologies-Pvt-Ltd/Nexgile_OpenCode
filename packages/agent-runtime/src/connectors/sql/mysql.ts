@@ -6,10 +6,10 @@
  * Every text that a person wrote goes to the server as a prepared statement, of which there is one for each text. Only the lines of this file
  * go in the other way, several at once.
  */
-import { changingGrants, ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
+import { changingGrants, MYSQL_TIMEOUT, mysqlBegin, mysqlFailure, mysqlVersion, SqlFailed, wrongMysql } from '@nexgile/agent-ontology/from-sql'
 import type { Connection, FieldPacket } from 'mysql2'
 import { MAX_READ_MS, type AccountReport, type Column, type Question, type RawAnswer, type ReadRequest, type Session } from './driver.ts'
-import { SqlFailure } from './failure.ts'
+import { ifGoneBefore, ownCertificateFailure, SqlFailure } from './failure.ts'
 import { shortest } from './fit.ts'
 import { connectionLost, guarded, openedInTime, Rows, tooSlow } from './guard.ts'
 import { checkNames, columnsOf, queryText, tableText, type Dialect, type Made, type Place, type TableColumn } from './plain.ts'
@@ -151,14 +151,6 @@ export async function openMysql(settings: Settings, secret: DatabaseSecret, sign
   return new MysqlSession(settings, connection, (at) => connect(settings, secret, at))
 }
 
-/** `8.4.3`, or `10.6.18-MariaDB-log`. An old driver sees "5.5.5-" before the version of MariaDB. */
-export function versionOf(said: string): { isMariaDb: boolean; version: string; isOldEnough: boolean } {
-  const isMariaDb = /mariadb/i.test(said)
-  const version = /\d+\.\d+(\.\d+)?/.exec(isMariaDb ? said.replace(/^5\.5\.5-/, '') : said)?.[0] ?? said
-  const [major = 0, minor = 0] = version.split('.').map(Number)
-  return { isMariaDb, version, isOldEnough: isMariaDb ? major > 10 || (major === 10 && minor >= 6) : major >= 8 }
-}
-
 class MysqlSession implements Session {
   usable = true
   private readonly isMariaDb: boolean
@@ -206,23 +198,20 @@ class MysqlSession implements Session {
   inspect(signal: AbortSignal): Promise<AccountReport> {
     return this.guarded(signal, CONNECT_MS, async () => {
       const [[said]] = (await this.prepared({ text: 'select version()', values: [] })).rows as [[string]]
-      const { isMariaDb, version, isOldEnough } = versionOf(said)
       const { changes: [change], canExecute } = changingGrants((await this.lines('show grants')).map(([line]) => String(line)))
-      const refusal =
-        isMariaDb !== this.isMariaDb ? `This database is ${isMariaDb ? 'MariaDB' : 'MySQL'}. Write "system: ${isMariaDb ? 'mariadb' : 'mysql'}" into the settings of the connection.`
-        : !isOldEnough ? `This connection needs ${isMariaDb ? 'MariaDB 10.6' : 'MySQL 8.0'} or later.`
-        : null
-      return { version: `${this.title} ${version}`, refusal, canChange: change ? `${change.right} on ${change.on ?? 'the whole server'}` : null, warnings: canExecute ? ['The account can run stored routines (EXECUTE). No read needs it.'] : [] }
+      return { version: `${this.title} ${mysqlVersion(said).version}`, refusal: wrongMysql(said, this.settings.system), canChange: change ? `${change.right} on ${change.on ?? 'the whole server'}` : null, warnings: canExecute ? ['The account can run stored routines (EXECUTE). No read needs it.'] : [] }
     })
   }
 
-  catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal): Promise<Array<Record<string, unknown>>> {
-    return this.guarded(signal, MAX_READ_MS + LATE_MS, async () => {
-      // with "ANSI_QUOTES", the text of a table has its names in other quotes
-      await this.begin(MAX_READ_MS, undefined, MODE)
+  catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal, timeoutMs = MAX_READ_MS): Promise<Array<Record<string, unknown>>> {
+    let hasBegun = false
+    return this.guarded(signal, timeoutMs + LATE_MS, async () => {
+      // else the text of a table has its names in these quotes too
+      await this.begin(timeoutMs, undefined, false)
+      hasBegun = true
       const { fields, rows } = await this.prepared({ text, values: values.map((value) => ({ text: String(value) })) })
       return rows.map((row) => Object.fromEntries(row.map((cell, index) => [fields[index]!.name, cell])))
-    }, mysqlCatalogFailure)
+    }, (error) => ifGoneBefore(mysqlCatalogFailure(error), hasBegun))
   }
 
   describe(question: Question, signal: AbortSignal): Promise<Column[]> {
@@ -255,10 +244,8 @@ class MysqlSession implements Session {
   }
 
   /** One journey for everything that a read needs before it: how the session reads and writes, its limits, and the transaction. True on a copy. */
-  private async begin(timeoutMs: number, rows?: number, mode = `ANSI_QUOTES,${MODE}`): Promise<boolean> {
-    const time = this.isMariaDb ? `max_statement_time = ${(timeoutMs / 1000).toFixed(3)}` : `max_execution_time = ${Math.max(1, Math.ceil(timeoutMs))}`
-    const [[isCopy]] = (await this.lines(`set names utf8mb4; set session sql_mode = '${mode}', time_zone = '+00:00', lock_wait_timeout = ${Math.max(1, Math.ceil(timeoutMs / 1000))}, sql_select_limit = ${rows ?? 'default'}, ${time};
-      set session transaction isolation level repeatable read; set session transaction read only; start transaction read only; select @@global.read_only`)) as [[Cell]]
+  private async begin(timeoutMs: number, rows?: number, quotes = true): Promise<boolean> {
+    const [[isCopy]] = (await this.lines(`${mysqlBegin(this.isMariaDb ? 'mariadb' : 'mysql', timeoutMs, { quotes, rows })}; select @@global.read_only`)) as [[Cell]]
     return Number(isCopy) === 1
   }
 
@@ -395,12 +382,6 @@ class MysqlSession implements Session {
   }
 }
 
-/**
- * Whatever the settings of the server are: a name in double quotes, and no silent change of a value. Not `NO_BACKSLASH_ESCAPES`: with it MySQL
- * cannot open a table with a check or a calculated column that has a quote in a text.
- */
-const MODE = 'PIPES_AS_CONCAT,ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'
-
 function columnOfTable([name, type, whole, nullable, charset, collation, fraction]: Row): TableColumn {
   const base = String(type).toLowerCase()
   const kind = FLAGS.has(String(whole).toLowerCase()) ? 'flag' : (KINDS[base] ?? 'text')
@@ -494,6 +475,8 @@ const isLost = (error: unknown): boolean => [1053, 1077, 1079, 1080, 1152, 1153,
 /** Nothing was asked yet: whatever went wrong, no read has reached the database. */
 function connectFailure(error: unknown): Error {
   const [number, code, message] = [numberOf(error), codeOf(error), (error as { message?: string } | null)?.message ?? '']
+  const own = ownCertificateFailure(`${code} ${codeOf((error as { cause?: unknown } | null)?.cause)} ${message}`)
+  if (own) return own
   if (number === 1045 || number === 1698 || number === 3118) return refused('no_login', 'The database did not accept the account of the connection.')
   if (number === 1820 || number === 1862) return refused('no_login', 'The password of the account is over. An administrator has to give it a new one.')
   if (number === 1044) return refused('no_login', 'The account of the connection may not use this database.')
@@ -513,11 +496,7 @@ function connectFailure(error: unknown): Error {
 }
 
 /** What the readers of the catalogue know an error by. */
-export function mysqlCatalogFailure(error: unknown): unknown {
-  if (error instanceof SqlFailure) return new SqlFailed('3024', error.message)
-  if (isLost(error) || numberOf(error) === 0) return new ConnectionLost('The database does not answer any more.', { cause: error })
-  return new SqlFailed(String(numberOf(error)), (error as Error).message)
-}
+const mysqlCatalogFailure = (error: unknown): Error => (error instanceof SqlFailure ? new SqlFailed(MYSQL_TIMEOUT, error.message) : mysqlFailure(error as Error))
 
 function failureOf(error: unknown): Error {
   if (error instanceof SqlFailure) return error

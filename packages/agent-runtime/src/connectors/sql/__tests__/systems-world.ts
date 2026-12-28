@@ -50,10 +50,12 @@ export interface SystemShop extends Manner {
   settings: SqlSettings
   connections: Record<string, { settings: JsonObject; password: string }>
   connector: SqlConnector
-  /** Lets the account of the connection read a table. */
-  grant(table: string, right?: string): Promise<unknown>
+  /** Lets the account of the connection read a table, or the one that is named. */
+  grant(table: string, right?: string, account?: string): Promise<unknown>
   /** Another account, which may sign in and nothing more. */
   login(name: string): Promise<{ user: string }>
+  /** Another schema, which is dropped at the end. */
+  makeSchema(name: string): Promise<void>
   close(): Promise<void>
 }
 
@@ -69,14 +71,20 @@ export async function openSystemShop(system: TestSystem, server: TestDatabase): 
   const id = randomBytes(3).toString('hex')
   const logins: string[] = []
   const one = async (text: string) => Number(Object.values((await admin.run(text))[0]!)[0])
-  const isThere = await one(isOracle ? `select count(*) from all_users where username = 'shop'` : `select count(*) from information_schema.schemata where schema_name = 'shop'`)
-  if (isThere > 0) {
-    const isOurs = await one(isOracle ? `select count(*) from all_tables where owner = 'shop' and table_name = '${MARK}'` : `select count(*) from information_schema.tables where table_schema = 'shop' and table_name = '${MARK}'`)
-    if (isOurs === 0) throw new Error('This server has a schema "shop" that no test made. Take another server for the tests.')
-    await admin.run(isOracle ? 'drop user "shop" cascade' : 'drop database shop')
+  const schemas: string[] = []
+  const drop = (name: string) => admin.run(isOracle ? `drop user "${name}" cascade` : `drop database ${name}`)
+  const makeSchema = async (name: string) => {
+    const isThere = await one(isOracle ? `select count(*) from all_users where username = '${name}'` : `select count(*) from information_schema.schemata where schema_name = '${name}'`)
+    if (isThere > 0) {
+      const isOurs = await one(isOracle ? `select count(*) from all_tables where owner = '${name}' and table_name = '${MARK}'` : `select count(*) from information_schema.tables where table_schema = '${name}' and table_name = '${MARK}'`)
+      if (isOurs === 0) throw new Error(`This server has a schema "${name}" that no test made. Take another server for the tests.`)
+      await drop(name)
+    }
+    await admin.run(isOracle ? `create user "${name}" identified by "${secret}" quota unlimited on users` : `create database ${name} character set utf8mb4`)
+    schemas.push(name)
+    await admin.run(`create table ${t(`${name}.${MARK}`)} (${q('n')} ${types.int})`)
   }
-  await admin.run(isOracle ? `create user "shop" identified by "${secret}" quota unlimited on users` : 'create database shop character set utf8mb4')
-  await admin.run(`create table ${t(`shop.${MARK}`)} (${q('n')} ${types.int})`)
+  await makeSchema('shop')
   const login = async (name: string) => {
     const user = `${name}_${id}`
     logins.push(user)
@@ -87,7 +95,7 @@ export async function openSystemShop(system: TestSystem, server: TestDatabase): 
   }
   const { user: reader } = await login('reader')
   const to = isOracle ? reader : `'${reader}'@'%'`
-  const grant = (table: string, right = 'select') => admin.run(`grant ${right} on ${t(table)} to ${to}`)
+  const grant = (table: string, right = 'select', account = to) => admin.run(`grant ${right} on ${t(table)} to ${account}`)
   const odd = isOracle ? "Odd ]name'.x" : 'Odd `name".x'
   const columns: Array<[string, keyof Manner['types'], string?]> = [
     ['order_no', 'text', ' not null primary key'], ['code', 'text'], ['buyer_mail', 'text', ' not null'], ['country', 'short'], ['amount', 'amount'], ['price', 'amount'], ['weight', 'float'], ['placed_at', 'moment'], ['shipped_at', 'local'], ['due', 'day'],
@@ -122,6 +130,7 @@ export async function openSystemShop(system: TestSystem, server: TestDatabase): 
     connector,
     grant,
     login,
+    makeSchema,
     async close() {
       connector.close()
       // a session that is just ending still holds its user for a moment
@@ -134,7 +143,7 @@ export async function openSystemShop(system: TestSystem, server: TestDatabase): 
           await Bun.sleep(100)
         }
       }
-      await admin.run(isOracle ? 'drop user "shop" cascade' : 'drop database shop')
+      for (const name of schemas) await drop(name)
       await admin.close()
     },
   }

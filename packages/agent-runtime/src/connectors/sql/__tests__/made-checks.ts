@@ -14,6 +14,8 @@ export interface Dialect {
   textTypes: string[]
   numberTypes: string[]
   name(column: string): string
+  /** Names that the system does not take. */
+  isNoName?(column: string): boolean
   /** What a check can compare in place of the column itself. */
   madeOfText(column: string): string[]
   madeOfNumber(column: string): string[]
@@ -56,7 +58,7 @@ export async function tryMadeChecks(dialect: Dialect, reader: OpenedDatabase['re
     const random = randomFrom(seed)
     const isText = random.below(3) > 0
     const type = random.pick(isText ? dialect.textTypes : dialect.numberTypes)
-    const name = random.pick(NAMES)
+    const name = random.pick(NAMES.filter((one) => !dialect.isNoName?.(one)))
     const column = dialect.name(name)
     const made = isText ? dialect.madeOfText(column) : dialect.madeOfNumber(column)
     const checks = Array.from({ length: random.below(4) === 0 ? 2 : 1 }, () => `, check (${checkOf(random, column, isText, made)})`).join('')

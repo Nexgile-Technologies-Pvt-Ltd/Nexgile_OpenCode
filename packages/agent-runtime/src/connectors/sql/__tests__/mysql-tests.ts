@@ -4,11 +4,14 @@ import { shapeOf } from '@nexgile/agent-ontology/from-sql'
 import type { JsonObject } from '../../../contracts/index.ts'
 import { randomFrom } from '../../../testing/random.ts'
 import { comparedBy } from '../mysql.ts'
-import { codeOf, expectSameTables, idsOf, query, systemTests } from './system-tests.ts'
+import { openDatabase } from '../catalogue.ts'
+import { tryMadeChecks } from './made-checks.ts'
+import { addressOf, codeOf, expectSameTables, idsOf, query, systemTests } from './system-tests.ts'
 import type { SystemShop } from './systems-world.ts'
 import { TEXTS } from './told-before.ts'
 import { callOf, rows } from './world.ts'
 
+const numberOf = (error: unknown): number => Number((error as { errno?: number }).errno)
 const day = '2027-01-01'
 const moment = '2027-01-01T10:00:00'
 
@@ -177,6 +180,31 @@ export function mysqlTests(system: 'mysql' | 'mariadb'): void {
           expect(codeOf(await read({ table: 'shop.tickets', columns: { id: 'id' }, person: 'row_rules', limit: 5 }, {}, { forPerson: 'mia@acme.test' }))).toBe('refused no_row_rules')
         })
       })
+
+      test('the choices of a draft hold for every row that a check lets in', async () => {
+        const shop = theShop()
+        const opened = openDatabase({ url: addressOf(shop), name: 'made' })!
+        try {
+          await tryMadeChecks({
+            textTypes: ['varchar(5)', 'char(5)', 'varchar(5) collate utf8mb4_bin', 'varchar(5) collate utf8mb4_general_ci', 'tinytext', 'varchar(5) character set latin1'],
+            numberTypes: ['int', 'smallint', 'bigint', 'decimal(5,0)', 'decimal(5,1)', 'double', 'boolean'],
+            name: shop.q,
+            madeOfText: (column) => [`lower(${column})`, `upper(${column})`, `trim(${column})`, `left(${column}, 1)`, `cast(${column} as char(9))`, `concat(${column}, '')`, `coalesce(${column}, 'a')`, `${column} collate utf8mb4_bin`, `binary ${column}`],
+            madeOfNumber: (column) => [`abs(${column})`, `-${column}`, `cast(${column} as decimal(9, 1))`, `cast(cast(${column} as char(9)) as signed)`, `${column} + 1`, `${column} % 2`],
+            async createTable(table, column) {
+              await shop.run(`create table ${table} (id int auto_increment primary key, ${column})`)
+              await shop.grant(table)
+            },
+            insert: (table, column, value) => shop.run(`insert into ${table} (${column}) values (?)`, [value]),
+            // two orders of letters in one comparison
+            isNoCheck: (error) => [1253, 1267, 1270].includes(numberOf(error)),
+            // the check, a text that is no number, and one that is too long
+            isNoValue: (error) => [3819, 4025, 1366, 1265, 1406, 1264, 1292].includes(numberOf(error)),
+          }, opened.reader, shop.connector)
+        } finally {
+          await opened.close()
+        }
+      }, 90_000)
 
       test('a table that another program holds is waited for no longer than the read may take', async () => {
         const shop = theShop()

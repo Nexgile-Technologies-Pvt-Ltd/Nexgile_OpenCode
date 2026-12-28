@@ -8,8 +8,9 @@
  *     draft-map --database ORDERS_DATABASE_URL --tables 'sales.*' --out map.json
  */
 import { parseArgs } from 'node:util'
-import { ConnectionLost, SqlFailed, draftFromDatabase, emptyProgress, estimateDraft, placeDrafts, placeOf, type DraftStep, type TableListing } from '@nexgile/agent-ontology/from-sql'
-import { DraftModelFailed, WrongAddress, openDatabase, type OpenedDatabase } from '@nexgile/agent-runtime/sql-reader'
+import { ADDRESSES, ConnectionLost, DATABASES, SqlFailed, draftFromDatabase, emptyProgress, estimateDraft, placeDrafts, placeOf, type DraftStep, type TableListing } from '@nexgile/agent-ontology/from-sql'
+import { openDatabase } from '@nexgile/agent-runtime/connectors/sql'
+import { DraftModelFailed, WrongAddress, type OpenedDatabase } from '@nexgile/agent-runtime/sql-reader'
 import { draftMapFromDocuments, DOCUMENT_USAGE } from './draft-map-document.ts'
 import { count, number, openProgress, readMap, saySteps, sayReport, WrongCall, writeWhole } from './draft-map-file.ts'
 import { BOTH_NEEDED, openModel, sayCost } from './draft-map-model.ts'
@@ -17,8 +18,8 @@ import { draftMapFromOpenApi, OPENAPI_USAGE } from './draft-map-openapi.ts'
 import type { Output } from './main.ts'
 
 const USAGE = `Usage: draft-map --database <variable> [--tables <pattern>]... [--out <file>]
-  --database <variable>  The environment variable with the address, such as postgres://name:password@host/database
-                         or sqlserver://name:password@host/database
+  --database <variable>  The environment variable with the address, such as postgres://name:password@host/database.
+                         In the same way: sqlserver://, oracle:// with the service in place of the database, mysql://, mariadb://
   --tables <pattern>     sales.orders, or sales.* for all of a schema. Can stand several times. Without it, the tables are only listed
   --out <file>           The map, as JSON. When it is there, the drafts join it, and what a person wrote stays
   --name <name>          What the drafts call this database. Without it, the name in the address
@@ -137,7 +138,6 @@ function readOptions(args: string[]): Options {
   return { database, ...(name === undefined ? {} : { name }), tables: tables.flatMap((one) => one.split(',')).map((one) => one.trim()).filter((one) => one !== ''), out: out ?? '', exampleValues: values['example-values'] === true, ...(models === undefined ? {} : { models, area: area! }), yes: values.yes === true }
 }
 
-const ADDRESSES = 'postgres://name:password@host/database or sqlserver://name:password@host/database'
 
 function open(options: Options, env: Record<string, string | undefined>): OpenedDatabase {
   const url = env[options.database]?.trim()
@@ -149,7 +149,7 @@ function open(options: Options, env: Record<string, string | undefined>): Opened
     if (error instanceof WrongAddress) throw new WrongCall(`${options.database}: ${error.message}`)
     throw new WrongCall(`${options.database} holds no address, such as ${ADDRESSES}.`)
   }
-  if (!opened) throw new WrongCall(`${options.database} is the address of something else. This command reads PostgreSQL and SQL Server: ${ADDRESSES}.`)
+  if (!opened) throw new WrongCall(`${options.database} is the address of something else. This command reads ${DATABASES}: ${ADDRESSES}.`)
   return opened
 }
 

@@ -324,8 +324,8 @@ class SqlServerSession implements Session {
     })
   }
 
-  catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal): Promise<Array<Record<string, unknown>>> {
-    return this.guarded(signal, MAX_READ_MS, async () => {
+  catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal, timeoutMs = MAX_READ_MS): Promise<Array<Record<string, unknown>>> {
+    return this.guarded(signal, timeoutMs, async () => {
       await this.run('set lock_timeout 2000; begin transaction', [], true)
       return await this.run(text, values.map(String))
     }, (error) => (error instanceof SqlFailure ? new SqlFailed(SQLSERVER_TIMEOUT, error.message) : sqlServerFailure(error as Error, true)))

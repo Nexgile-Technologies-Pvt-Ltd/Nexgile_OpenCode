@@ -5,7 +5,7 @@
 import { ConnectionLost, postgresLimits, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import pg from 'pg'
 import { MAX_READ_MS, type AccountReport, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session } from './driver.ts'
-import { SqlFailure } from './failure.ts'
+import { ownCertificateFailure, SqlFailure } from './failure.ts'
 import { connectionLost, guarded, openedInTime, Rows, tooSlow } from './guard.ts'
 import type { DatabaseSecret } from './secret.ts'
 import { personSettingOf, type SettingsOf } from './settings.ts'
@@ -230,10 +230,10 @@ class PostgresSession implements Session {
     })
   }
 
-  catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal): Promise<Array<Record<string, unknown>>> {
+  catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal, timeoutMs = MAX_READ_MS): Promise<Array<Record<string, unknown>>> {
     return this.guarded(signal, async () => {
       await this.run('begin isolation level repeatable read read only')
-      await this.client.query(postgresLimits(MAX_READ_MS))
+      await this.client.query(postgresLimits(timeoutMs))
       const { rows } = await this.client.query<Record<string, unknown>>({ text, values: [...values], types: pg.types, queryMode: 'extended' } as pg.QueryConfig)
       return rows
     }, catalogFailure)
@@ -333,6 +333,8 @@ class PostgresSession implements Session {
 /** Nothing was asked yet: whatever went wrong, no read has reached the database. */
 function connectFailure(error: unknown): Error {
   const { code = '', message = '' } = (error ?? {}) as { code?: string; message?: string }
+  const own = ownCertificateFailure(`${code} ${message}`)
+  if (own) return own
   if (code === '28P01' || code === '28000') return new SqlFailure('refused', 'no_login', 'The database did not accept the account of the connection.')
   if (code === '3D000') return new SqlFailure('refused', 'no_login', 'The database of the connection does not exist.')
   if (code === '42501') return new SqlFailure('refused', 'no_login', 'The account of the connection may not use this database.')

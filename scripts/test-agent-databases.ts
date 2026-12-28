@@ -10,7 +10,7 @@ const OTHERS: Record<string, string[]> = { sqlserver: ['apps/agent-runtime/src/_
 const root = new URL('..', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')
 const files = new Map<string, string[]>()
 for (const folder of FOLDERS) {
-  for (const file of new Bun.Glob(`${folder}/**/__tests__/*.container.ts`).scanSync(root)) {
+  for (const file of new Bun.Glob(`${folder}/**/__tests__/**/*.container.ts`).scanSync(root)) {
     const path = file.replaceAll('\\', '/')
     const database = Object.keys(OTHERS).find((name) => OTHERS[name]!.includes(path)) ?? path.split('/').at(-1)!.replace('.container.ts', '')
     files.set(database, [...(files.get(database) ?? []), path])

@@ -68,11 +68,23 @@ bun run apps/agent-runtime/src/main.ts draft-map --database ORDERS_DATABASE_URL
 bun run apps/agent-runtime/src/main.ts draft-map --database ORDERS_DATABASE_URL --tables 'sales.*' --out map.json
 ```
 
-The first line lists the tables and reads nothing else. The second writes the map as JSON. When the file is there, the drafts join it, and what a person wrote stays. An address as an argument is refused, because it would stay in the history of the shell. It reads PostgreSQL from version 13 on, and SQL Server from 2016 on: `sqlserver://reader:…@db.example.com/orders`. For SQL Server, the address may end with `?instance=NAME`, or with `?trustServerCertificate=true` for a server whose certificate nobody signed; without it such a server is refused. When the connection breaks, the same command goes on from `map.json.reading`, for 24 hours.
+The first line lists the tables and reads nothing else. The second writes the map as JSON. When the file is there, the drafts join it, and what a person wrote stays. An address as an argument is refused, because it would stay in the history of the shell. It reads these databases:
+
+| Database | From version | Address |
+| --- | --- | --- |
+| PostgreSQL | 13 | `postgres://reader:…@db.example.com/orders` |
+| SQL Server | 2016 | `sqlserver://reader:…@db.example.com/orders`. It may end with `?instance=NAME`, or with `?trustServerCertificate=true` for a server whose certificate nobody signed; without it such a server is refused |
+| Oracle | 19c | `oracle://reader:…@db.example.com/ORDERS`, with the name of the service at the end. No program of Oracle is needed |
+| MySQL | 8.0 | `mysql://reader:…@db.example.com/orders` |
+| MariaDB | 10.6 | `mariadb://reader:…@db.example.com/orders` |
+
+The last three are always asked for an encrypted connection with a certificate that this machine trusts. For the certificate of your company, set `NODE_EXTRA_CA_CERTS` to its PEM file. `?encrypt=false` is only for a database on the same machine. How to make an account that can only read is in [Databases](databases.md).
+
+When the connection breaks, the same command goes on from `map.json.reading`, for 24 hours.
 
 With `--models <file> --area <id>`, a model of the customer's own connection ([models.md](models.md)) gives titles and meanings. The command first says how many tokens and how much money that is about, and sends nothing without `--yes`. `--example-values` lets it read different values of columns that look like a list of choices.
 
-In code, `@nexgile/agent-ontology/from-sql` does the work and imports no driver. `@nexgile/agent-runtime/sql-reader` opens the connection.
+In code, `@nexgile/agent-ontology/from-sql` does the work and imports no driver. `@nexgile/agent-runtime/connectors/sql` opens the connection.
 
 ```ts
 const { reader, close } = openDatabase({ url, name: 'orders database' })!
@@ -82,7 +94,7 @@ const drafts = await draftFromDatabase({ reader, tables: chosen, progress, save 
 const { map } = await placeDrafts(before, reader, drafts, { kind: 'program', name: 'from-sql' }, now)
 ```
 
-**Reading only.** Each query runs alone and is ended after 10 seconds. PostgreSQL holds its transaction to reading. SQL Server has no such transaction, so there the account decides: what it writes is taken back at the end of each query, no row is locked for others, and nothing more can be promised. For both, the reader says in sentences when the account may do more than read. The address of the database stands in no draft and in no message.
+**Reading only.** Each query runs alone and is ended after 10 seconds. PostgreSQL, Oracle, MySQL and MariaDB hold its transaction to reading. SQL Server has no such transaction, so there the account decides: what it writes is taken back at the end of each query, no row is locked for others, and nothing more can be promised. For all of them, the reader says in sentences when the account may do more than read. The address of the database stands in no draft and in no message.
 
 **No value of a row leaves the database** unless the area allows example values. To compare two columns, the database counts how many different values of one are in the other, and gives the numbers. With the setting, only columns that look like a list of choices give examples; those that look personal and free texts never do.
 
@@ -90,9 +102,9 @@ const { map } = await placeDrafts(before, reader, drafts, { kind: 'program', nam
 
 **Objects.** Each table or view becomes one, with the names, types, checks and comments of its columns. A name that a field may not have is turned into one that it may, and `column` keeps the old one. A number with more than six digits behind the point, such as a coordinate, becomes a text with every digit, because an amount cannot hold it. Tables of programs, tables whose name says that nobody keeps them (`tmp_import`) and forgotten copies are named and get no draft. A copy is a table whose name says so and that looks like its original: `orders_bak_2019` has at least half of its columns from `orders`. A table with such a name and no original, such as `reasons_old`, gets a draft and a question. Without a declared key, columns that are different in each row are proposed; when there are none, the draft asks. Of more than 200 columns, the ones of keys and links and those that are always filled are kept, and the draft says what is missing.
 
-**Choices.** When a check names every value that a column may hold (`status in ('open', 'paid')`), the field gets them as its choices, because a rule can then be tried with each. That needs a check that holds for every row and for the value itself. None come from one that compares something made of the column (`lower(status) in (…)`), that names what may not be there, or that was made without a look at the old rows (`not valid`, `with nocheck`), and none for a column of PostgreSQL that takes "Open" and "open" for one value (`citext`). SQL Server does so with its usual settings: there the draft has the choices, and [a read gives the value as they write it](databases.md#prepare-a-sql-server-database).
+**Choices.** When a check names every value that a column may hold (`status in ('open', 'paid')`), the field gets them as its choices, because a rule can then be tried with each. That needs a check that holds for every row and for the value itself. None come from one that compares something made of the column (`lower(status) in (…)`), that names what may not be there, or that was made without a look at the old rows (`not valid`, `with nocheck`), and none for a column of PostgreSQL that takes "Open" and "open" for one value (`citext`). SQL Server, MySQL and MariaDB do so with their usual settings: there the draft has the choices, and [a read gives the value as they write it](databases.md#prepare-a-sql-server-database).
 
-**Tables that the account may not read.** The catalogue still tells their columns, types, keys and foreign keys. When a foreign key ties such a table to one that the account may read, it gets a draft of what the catalogue says, with the question whether agents need it: nobody has looked at a row of it. No link is guessed from its names, because no value can speak for it. The others are named and get no draft. An account that may read fewer tables than it may not was made for a part of the database, and then only those count to which a table of this part points. SQL Server shows a table only to an account that has some right on it or on its schema.
+**Tables that the account may not read.** The catalogue still tells their columns, types, keys and foreign keys. When a foreign key ties such a table to one that the account may read, it gets a draft of what the catalogue says, with the question whether agents need it: nobody has looked at a row of it. No link is guessed from its names, because no value can speak for it. The others are named and get no draft. An account that may read fewer tables than it may not was made for a part of the database, and then only those count to which a table of this part points. SQL Server, Oracle, MySQL and MariaDB show a table only to an account that has some right on it or on its schema.
 
 **Links**, in this order:
 
@@ -115,11 +127,11 @@ Keys of several columns come together. A column that means two things (`partner_
 
 **What stays out on purpose.** Whole numbers whose name says nothing give no link, however well they fit: the six codes 10, 20, … 60 of an old list of reasons stand in 7 of the 17 whole-number keys of our test company, and only one of these is meant. And where the account sees no rows, a weak name such as `moved_by` is not enough.
 
-PostgreSQL can hide single rows from an account. Then the draft of that table says so, because what was counted is only about the rows that the account sees. SQL Server does not tell a reader about such rules.
+PostgreSQL can hide single rows from an account. Then the draft of that table says so, because what was counted is only about the rows that the account sees. So does the draft of a table of Oracle with a policy for its rows (Virtual Private Database). SQL Server does not tell a reader about such rules, and MySQL and MariaDB have none.
 
-Drafts from both databases are the same for the same tables. `bun run test:sqlserver` tries it on a real SQL Server, in a container or at `TEST_SQLSERVER_URL`.
+Drafts from all these databases have the same links for the same tables. Oracle keeps the names in capital letters when nobody put them into quotes, and so do its drafts. `bun run test:databases` tries it on real servers, in containers or at `TEST_ORACLE_URL`, `TEST_MYSQL_URL`, `TEST_MARIADB_URL` and `TEST_SQLSERVER_URL`.
 
-**Large tables.** A table with more than 200,000 rows gives a sample of its pages, and at most 50,000 rows and 1,000 different values of it are compared. Row counts come from the statistics.
+**Large tables.** A table with more than 200,000 rows gives a sample of its pages (MySQL and MariaDB cannot do so and give the newest rows, those with the last keys), and at most 50,000 rows and 1,000 different values of it are compared. Row counts come from the statistics.
 
 **A broken view.** In old databases a view breaks when a table under it changes. The reader looks at one row of each view first. A view that the database itself cannot read is left out with the reason and the code of the database, without its words, because those can quote a value. All others are drafted. A view that fails only in a later row is drafted, and its links rest on the names alone.
 

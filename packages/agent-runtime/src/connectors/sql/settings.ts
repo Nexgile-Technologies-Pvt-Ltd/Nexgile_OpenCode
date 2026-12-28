@@ -1,7 +1,7 @@
 /**
  * The settings of a connection of the kind `sql`: where the database is and how it is asked. The password is no part of them.
  *
- * Each system has fields of its own beside the ones that all have. `describeSettings` (systems.ts) makes the form of a page from the same schemas.
+ * Each system has fields of its own beside the ones that all have. `databaseForms` (forms.ts) makes the form of a page from the same schemas.
  */
 import { z } from 'zod'
 import { isTimeZone } from '@nexgile/agent-spec/schema'

@@ -14,8 +14,12 @@ on:
       - "packages/agent-ontology/src/evidence/**"
       - "packages/agent-runtime/src/connectors/sql/**"
       - "packages/agent-runtime/src/sql-reader/**"
-      - "packages/agent-runtime/src/testing/databases.ts"
-      - "packages/agent-runtime/src/testing/sqlserver.ts"
+      - "packages/agent-runtime/src/watch/**"
+      - "packages/agent-runtime/src/testing/**"
+      - "packages/adk/src/map/**"
+      - "apps/agent-runtime/src/draft-map*.ts"
+      - "apps/agent-runtime/src/__tests__/command-line-map*"
+      - "apps/agent-runtime/src/__tests__/command-line-map/**"
   push:
     branches:
       - main
@@ -26,8 +30,12 @@ on:
       - "packages/agent-ontology/src/evidence/**"
       - "packages/agent-runtime/src/connectors/sql/**"
       - "packages/agent-runtime/src/sql-reader/**"
-      - "packages/agent-runtime/src/testing/databases.ts"
-      - "packages/agent-runtime/src/testing/sqlserver.ts"
+      - "packages/agent-runtime/src/watch/**"
+      - "packages/agent-runtime/src/testing/**"
+      - "packages/adk/src/map/**"
+      - "apps/agent-runtime/src/draft-map*.ts"
+      - "apps/agent-runtime/src/__tests__/command-line-map*"
+      - "apps/agent-runtime/src/__tests__/command-line-map/**"
   schedule:
     # Monthly: a new image of a database may change what it answers
     - cron: "17 5 4 * *"

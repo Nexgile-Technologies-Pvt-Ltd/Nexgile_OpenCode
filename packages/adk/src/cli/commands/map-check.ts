@@ -58,7 +58,7 @@ export const mapCheckWith = (calls?: SystemCalls): Command => ({
   summary: 'Check the business map against real data, before a person reads it',
   words: '[folder]',
   options: {
-    'from-sql': { value: '<variable>', says: 'For objects and links: the name of the variable with the address of their database, PostgreSQL or SQL Server.' },
+    'from-sql': { value: '<variable>', says: 'For objects and links: the name of the variable with the address of their database: PostgreSQL, SQL Server, Oracle, MySQL or MariaDB.' },
     name: { value: '<name>', says: 'What the entries call this database, as in "map draft". Without it, the name of the database.' },
     cases: { value: '<file>', says: 'For rules: settled cases of the past, as CSV or JSON. A column belongs to a field when it has its name.' },
     ...calls?.options,

@@ -2,7 +2,9 @@
 import { describe, expect, test } from 'bun:test'
 import { shapeOf } from '@nexgile/agent-ontology/from-sql'
 import type { JsonObject, ToolOutcome } from '../../../contracts/index.ts'
-import { codeOf, expectSameTables, idsOf, query, systemTests } from './system-tests.ts'
+import { openDatabase } from '../catalogue.ts'
+import { tryMadeChecks } from './made-checks.ts'
+import { addressOf, codeOf, expectSameTables, idsOf, query, systemTests } from './system-tests.ts'
 import { TEXTS } from './told-before.ts'
 import { rows } from './world.ts'
 
@@ -225,5 +227,30 @@ systemTests(
       await shop.run('truncate table "shop"."fresh"')
       expect(await fresh()).toEqual([])
     }, 20_000)
+
+    test('the choices of a draft hold for every row that a check lets in', async () => {
+      const shop = theShop()
+      const opened = openDatabase({ url: addressOf(shop), name: 'made' })!
+      try {
+        await tryMadeChecks({
+        textTypes: ['varchar2(5)', 'char(5)', 'nvarchar2(5)', 'nchar(5)', 'varchar2(5 char)'],
+        numberTypes: ['number(10)', 'number(5)', 'number(19)', 'number(5,1)', 'number', 'binary_double', 'number(1)'],
+        name: shop.q,
+        isNoName: (column) => column.includes('"'),
+        madeOfText: (column) => [`lower(${column})`, `upper(${column})`, `trim(${column})`, `substr(${column}, 1, 1)`, `cast(${column} as char(9))`, `${column} || ''`, `nvl(${column}, 'a')`],
+        madeOfNumber: (column) => [`abs(${column})`, `-${column}`, `cast(${column} as number(9, 1))`, `to_number(to_char(${column}))`, `${column} + 1`, `mod(${column}, 2)`],
+        async createTable(table, column) {
+          await shop.run(`create table ${shop.t(table)} ("id" number(9) generated always as identity primary key, ${column})`)
+          await shop.grant(table)
+        },
+        insert: (table, column, value) => shop.run(`insert into ${shop.t(table)} (${column}) values (:1)`, [value]),
+        isNoCheck: () => false,
+        // the check, a text that is no number, and one that is too long
+        isNoValue: (error) => /^ORA-(?:02290|01722|12899|01438)/.test((error as Error).message),
+        }, opened.reader, shop.connector)
+      } finally {
+        await opened.close()
+      }
+    }, 90_000)
   },
 )

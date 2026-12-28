@@ -24,6 +24,8 @@ export const tooSlow = (): SqlFailure => new SqlFailure('not_known', 'timeout', 
 export const tooLarge = (): SqlFailure => new SqlFailure('refused', 'too_large', `The answer has more than ${MAX_ANSWER_BYTES / 1024 / 1024} MB. Read fewer rows or fewer columns.`)
 export const connectionLost = (): SqlFailure => new SqlFailure('not_known', 'connection_lost', 'The connection to the database ended before the answer came.', true)
 
+const UNDO_MS = 2_000
+
 export async function guarded<T>({ signal, timeoutMs, isUsable, stop, undo, drop, failure }: Guard, work: () => Promise<T>): Promise<T> {
   signal.throwIfAborted()
   const stopped = Promise.withResolvers<never>()
@@ -44,8 +46,12 @@ export async function guarded<T>({ signal, timeoutMs, isUsable, stop, undo, drop
     throw failure(error)
   } finally {
     clearTimeout(timer)
-    if (isUsable()) await Promise.race([undo(), stopped.promise]).catch(drop)
-    else drop()
+    if (isUsable()) {
+      // the answer is there, and does not wait for a server that has stopped to speak
+      const late = setTimeout(() => stopped.reject(tooSlow()), UNDO_MS)
+      await Promise.race([undo(), stopped.promise]).catch(drop)
+      clearTimeout(late)
+    } else drop()
     signal.removeEventListener('abort', abort)
   }
 }

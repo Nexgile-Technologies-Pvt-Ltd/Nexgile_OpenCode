@@ -18,6 +18,19 @@ const password = z.string().max(10_000)
 const WITH_CERTIFICATE = z.strictObject({ certificate: pem, certificate_password: password.optional(), password: password.optional() })
 const WITH_WALLET = z.strictObject({ wallet: pem, wallet_password: password.optional(), password: password.optional() })
 
+export interface SecretPart {
+  name: string
+  isRequired: boolean
+  /** Several lines, such as a certificate with its key. */
+  isLong: boolean
+}
+/** What a person has to give for each way to sign in. One part is the secret as it stands, several are JSON with these fields. */
+export function secretParts(way: string): SecretPart[] {
+  if (way === 'password') return [{ name: 'password', isRequired: true, isLong: false }]
+  const { shape } = way === 'wallet' ? WITH_WALLET : WITH_CERTIFICATE
+  return Object.entries(shape).map(([name, part]) => ({ name, isRequired: !part.isOptional(), isLong: name === way }))
+}
+
 /** Rejects with a `SqlFailure` that says which parts there have to be, and never what is there. */
 export function secretOf(settings: SqlSettings, text: string): DatabaseSecret {
   const way = 'sign_in' in settings ? settings.sign_in : undefined

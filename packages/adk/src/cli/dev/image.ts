@@ -52,6 +52,7 @@ function* groupsIn(value: unknown): Generator<Group> {
 export const variablesIn = (settings: unknown): string[] => [...new Set([...groupsIn(settings)].flatMap((group) => (Object.keys(group).length === 1 && typeof group.env === 'string' ? [group.env] : [])))]
 
 const PORTS: Record<string, number> = { 'http:': 80, 'https:': 443, 'postgres:': 5432, 'postgresql:': 5432 }
+const DATABASE_PORTS: Record<string, number> = { sqlserver: 1433, oracle: 1521, mysql: 3306, mariadb: 3306 }
 const isHere = (host: string): boolean => /^(?:127\.\d+\.\d+\.\d+|localhost|\[?::1\]?)$/i.test(host)
 
 /** The ports of 127.0.0.1 that somebody else than the Runtime answers. `own` is that of the Runtime. */
@@ -67,7 +68,7 @@ export function portsHere(settings: unknown, values: readonly (string | undefine
     for (const value of Object.values(group)) (Array.isArray(value) ? value : [value]).forEach(look)
     // a database has its host and its port apart
     const { host, port, system } = group
-    if (typeof host === 'string' && isHere(host)) ports.add(typeof port === 'number' ? port : system === 'sqlserver' ? 1433 : 5432)
+    if (typeof host === 'string' && isHere(host)) ports.add(typeof port === 'number' ? port : (DATABASE_PORTS[String(system)] ?? 5432))
   }
   values.forEach(look)
   ports.delete(own)

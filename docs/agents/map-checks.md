@@ -144,4 +144,4 @@ Of a file with past cases, the notes name the numbers of rows and what the rule 
 
 The made-up company Stockly has eight mistakes that another person planted and wrote down before (`STOCKLY_WRONG` in `infra/dev/fake-business/stockly.ts`). All eight are found, with the right numbers, and nothing else is reported. `packages/agent-runtime/src/ontology-checks/__tests__/stockly.integration.ts` holds it. `odd.integration.ts` beside it has the tables that a careless query trips over.
 
-PostgreSQL and SQL Server answer the same questions the same way. `bun run test:sqlserver` asks them on a real SQL Server.
+PostgreSQL, SQL Server, Oracle, MySQL and MariaDB answer the same questions the same way. `bun run test:databases` asks them on real servers.

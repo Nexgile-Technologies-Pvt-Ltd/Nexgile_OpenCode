@@ -71,7 +71,7 @@ export function plainRows(connection: SqlConnection, sql: PlainSql, mayRead: (ta
         const where = [...columns.map((column) => `${column.from} is not null`), ...onlyWhen(when)].join(' and ')
         return `part as (${sql.part({ columns: [...columns.map((column) => `${column.from} as ${column.as}`), ...show.map((name, index) => `${filledIn(from.table, name)} as s${index}`)].join(', '), table: from.table, where, rows: limit + 1, large })}),
           wanted as (select distinct ${own.join(', ')} from part),
-          met as (select ${own.map((name) => `w.${name}`).join(', ')}, count(${columns[0]!.to.name}) as n from wanted w left join ${tableIn(sql, to.table)} t on ${columns.map((column) => equalIn(sql, column.to, { value: `w.${column.as}`, sort: column.sort }, plain)).join(' and ')} group by ${own.map((name) => `w.${name}`).join(', ')}),
+          met as (select ${own.map((name) => `w.${name}`).join(', ')}, ${sum(`${columns[0]!.to.name} is not null`)} as n from wanted w left join ${tableIn(sql, to.table)} t on ${columns.map((column) => equalIn(sql, column.to, { value: `w.${column.as}`, sort: column.sort }, plain)).join(' and ')} group by ${own.map((name) => `w.${name}`).join(', ')}),
           seen as (select ${names.map((name) => `p.${name}, `).join('')}m.n from part p join met m on ${own.map((name) => `p.${name} = m.${name}`).join(' and ')})`
       }
       return withFewer(ROWS, (limit) => answered(async () => {

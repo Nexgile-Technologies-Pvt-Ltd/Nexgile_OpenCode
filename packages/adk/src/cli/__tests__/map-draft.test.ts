@@ -201,7 +201,7 @@ test('wrong use is said in one sentence, and an address is never repeated', asyn
     [['--from-sql', 'ORDERS'], {}, 'The variable ORDERS is empty or not set.'],
     [['--from-sql', 'ORDERS'], { ORDERS: ' ' }, 'The variable ORDERS is empty or not set.'],
     [['--from-sql', 'ORDERS'], { ORDERS: 'hidden-word' }, 'The variable ORDERS holds no address'],
-    [['--from-sql', 'ORDERS'], { ORDERS: 'mysql://mia:hidden-word@db.acme.test/orders' }, 'ORDERS is the address of something else. This command reads PostgreSQL and SQL Server'],
+    [['--from-sql', 'ORDERS'], { ORDERS: 'redis://mia:hidden-word@db.acme.test/orders' }, 'ORDERS is the address of something else. This command reads PostgreSQL, SQL Server, Oracle, MySQL or MariaDB: '],
     [['--from-sql', 'ORDERS'], { ORDERS: 'sqlserver://mia:hidden-word@db.acme.test/orders?encrypt=maybe' }, 'ORDERS: "encrypt" in the address of the database is true or false.'],
   ]
   await Promise.all(

@@ -4,10 +4,10 @@
  * refused. The second one alone is not enough here, because a statement such as `create table` ends the transaction before it runs. A query that
  * a person wrote also stands inside of ours, where only a query can stand.
  */
-import { ConnectionLost, ORACLE_TIMEOUT, rightsOf, SqlFailed } from '@nexgile/agent-ontology/from-sql'
+import { ConnectionLost, ORACLE_FORMS, ORACLE_TIMEOUT, oracleCode, oracleConnectText, oracleFailure, rightsOf, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import type { Connection, FetchTypeResponse, Metadata as MetadataOf } from 'oracledb'
 import { MAX_ANSWER_BYTES, MAX_READ_MS, type AccountReport, type Column, type Question, type RawAnswer, type ReadRequest, type Session } from './driver.ts'
-import { SqlFailure } from './failure.ts'
+import { ifGoneBefore, ownCertificateFailure, SqlFailure } from './failure.ts'
 import { shortest } from './fit.ts'
 import { connectionLost, guarded, openedInTime, Rows, tooLarge, tooSlow } from './guard.ts'
 import { columnsOf, queryText, tableText, type Dialect, type Made, type Place, type TableColumn, type Value } from './plain.ts'
@@ -148,7 +148,6 @@ async function connect(settings: Settings, { password, certificate }: DatabaseSe
   signal.throwIfAborted()
   // only who reads an Oracle loads its driver
   const { default: driver } = await import('oracledb')
-  const address = `(ADDRESS=(PROTOCOL=${isTls(settings) ? 'tcps' : 'tcp'})(HOST=${settings.host})(PORT=${settings.port ?? (isTls(settings) ? 2484 : 1521)}))`
   const wallet = [certificate?.pem, settings.ca].filter((part) => part !== undefined).join('\n')
   let isOver = false
   const opened = await openedInTime(
@@ -157,14 +156,14 @@ async function connect(settings: Settings, { password, certificate }: DatabaseSe
       const connection = await driver.getConnection({
         user: settings.user,
         password,
-        connectString: `(DESCRIPTION=(CONNECT_TIMEOUT=${CONNECT_MS / 1000})(TRANSPORT_CONNECT_TIMEOUT=${CONNECT_MS / 1000})(RETRY_COUNT=0)${address}(CONNECT_DATA=(SERVICE_NAME=${settings.database}))${isTls(settings) ? '(SECURITY=(SSL_SERVER_DN_MATCH=yes))' : ''})`,
+        connectString: oracleConnectText({ host: settings.host, port: settings.port ?? null, database: settings.database, encrypt: isTls(settings) }, CONNECT_MS / 1000),
         ...(isTls(settings) && wallet !== '' && { walletContent: wallet, ...(certificate?.password !== undefined && { walletPassword: certificate.password }) }),
       })
       if (isOver) cut(connection)
       return connection
     },
     () => { isOver = true },
-    connectFailure,
+    (error) => connectFailure(error, certificate !== undefined),
   )
   return { driver, connection: opened }
 }
@@ -187,9 +186,6 @@ export async function openOracle(settings: Settings, secret: DatabaseSecret, sig
     throw error
   }
 }
-
-/** What Oracle writes, whatever the settings of the account are. */
-const FORMS = `alter session set nls_language = 'AMERICAN' nls_territory = 'AMERICA' nls_numeric_characters = '.,' nls_comp = 'BINARY' nls_sort = 'BINARY' nls_length_semantics = 'CHAR' nls_date_format = 'YYYY-MM-DD HH24:MI:SS' nls_timestamp_format = 'YYYY-MM-DD HH24:MI:SS.FF' nls_timestamp_tz_format = 'YYYY-MM-DD HH24:MI:SS.FFTZH:TZM' time_zone = '+00:00'`
 
 interface Described extends TableColumn {
   /** Digits behind the point that each number of the column has. */
@@ -214,7 +210,7 @@ class OracleSession implements Session {
   static async of(settings: Settings, driver: Driver, connection: Connection): Promise<OracleSession> {
     connection.callTimeout = CONNECT_MS
     connection.module = 'nexgile-agent'
-    await connection.execute(FORMS)
+    await connection.execute(ORACLE_FORMS)
     const { rows } = await connection.execute<[string | null, string | null]>("select sys_context('USERENV', 'DATABASE_ROLE'), (select value from nls_database_parameters where parameter = 'NLS_CHARACTERSET') from dual")
     const [role, letters] = rows?.[0] ?? [null, null]
     return new OracleSession(settings, driver, connection, role !== null && role !== 'PRIMARY', letters === 'AL32UTF8' || letters === 'UTF8')
@@ -261,13 +257,15 @@ class OracleSession implements Session {
     })
   }
 
-  catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal): Promise<Array<Record<string, unknown>>> {
-    return this.guarded(signal, MAX_READ_MS + LATE_MS, async () => {
+  catalog(text: string, values: ReadonlyArray<string | number>, signal: AbortSignal, timeoutMs = MAX_READ_MS): Promise<Array<Record<string, unknown>>> {
+    let hasBegun = false
+    return this.guarded(signal, timeoutMs + LATE_MS, async () => {
       return await this.whenSettled(async () => {
-        await this.begin(MAX_READ_MS)
+        await this.begin(timeoutMs)
+        hasBegun = true
         return await this.rows(text, values)
       })
-    }, oracleCatalogFailure)
+    }, (error) => ifGoneBefore(oracleCatalogFailure(error), hasBegun))
   }
 
   describe(question: Question, signal: AbortSignal): Promise<Column[]> {
@@ -285,7 +283,7 @@ class OracleSession implements Session {
         await this.connection.execute(`create table ${quoted(table.toUpperCase())} (n number)`)
       } catch (error) {
         // no right to make one, no place for it, or a database that is a copy
-        if (NO_RIGHT.has(codeOf(error)) || ['ORA-01950', 'ORA-16000', 'ORA-01536'].includes(codeOf(error))) return false
+        if (NO_RIGHT.has(oracleCode(error)) || ['ORA-01950', 'ORA-16000', 'ORA-01536'].includes(oracleCode(error))) return false
         throw error
       }
       await this.connection.execute(`drop table ${quoted(table.toUpperCase())} purge`)
@@ -299,7 +297,7 @@ class OracleSession implements Session {
       try {
         return await work()
       } catch (error) {
-        if (codeOf(error) !== 'ORA-01466' || Date.now() > end) throw error
+        if (oracleCode(error) !== 'ORA-01466' || Date.now() > end) throw error
         await this.connection.rollback()
       }
     }
@@ -344,11 +342,11 @@ class OracleSession implements Session {
       found = await this.columnsOf(`select ${names.map(quoted).join(', ')} from ${question.table.map(quoted).join('.')}`)
     } catch (error) {
       const hint = 'Oracle keeps a name in capitals when it was made without quotes'
-      const small = codeOf(error) === 'ORA-00904' ? names.find((name) => name !== name.toUpperCase() && saidOf(error).includes(name)) : undefined
+      const small = oracleCode(error) === 'ORA-00904' ? names.find((name) => name !== name.toUpperCase() && saidOf(error).includes(name)) : undefined
       if (small !== undefined) throw refused('no_column', `The database has no such column: "${small}". ${hint}, so write "${small.toUpperCase()}".`)
       // an old version does not say which name it looked for
       const table = question.table.join('.')
-      if (codeOf(error) === 'ORA-00942' && table !== table.toUpperCase()) throw refused('no_table', `The database has no such table, or the account may not read it: "${table}". ${hint}. Is it "${table.toUpperCase()}"?`)
+      if (oracleCode(error) === 'ORA-00942' && table !== table.toUpperCase()) throw refused('no_table', `The database has no such table, or the account may not read it: "${table}". ${hint}. Is it "${table.toUpperCase()}"?`)
       throw error
     }
     const described = new Map(names.map((name, index) => [name, describedFrom(found[index]!, name)]))
@@ -483,19 +481,18 @@ const DOES_NOT_FIT = new Set(['ORA-01722', 'ORA-01426', 'ORA-01438', 'ORA-01460'
 /** Codes whose words name parts of the query and never a value. */
 const ABOUT_THE_TEXT = /^ORA-(?:009\d\d|01427|01747|01748|01762|01785|01789|01790|01791|01799|02000|02070|0304[89]|22848|22849|22998|24344|30483|32031|3203\d|40441|40442|40597|56900)$/
 
-const codeOf = (error: unknown): string => {
-  const { code = '', message = '' } = (error ?? {}) as { code?: string; message?: string }
-  // the driver makes one code of its own of many ends of a connection, and one of its codes can hide the reason
-  return /^(?:ORA|NJS)-\d+$/.test(code) ? code : (/\b(?:ORA|NJS)-\d+/.exec(message)?.[0] ?? code)
-}
 /** The words of the database without its code and without the address of a help page. */
 const saidOf = (error: unknown): string => (((error as { message?: string } | null)?.message ?? '').split('\n')[0] ?? '').replace(/^(?:ORA|NJS)-\d+:\s*/, '').replace(/\.$/, '')
-const isLost = (error: unknown): boolean => LOST.has(codeOf(error)) || /^(?:ECONN|EPIPE|ETIMEDOUT|ERR_STREAM)/.test(codeOf(error))
+const isLost = (error: unknown): boolean => LOST.has(oracleCode(error)) || /^(?:ECONN|EPIPE|ETIMEDOUT|ERR_STREAM)/.test(oracleCode(error))
 
-/** Nothing was asked yet: whatever went wrong, no read has reached the database. */
-function connectFailure(error: unknown): Error {
+/** Nothing was asked yet: whatever went wrong, no read has reached the database. `showsOwn`: with a certificate of its own. */
+function connectFailure(error: unknown, showsOwn = false): Error {
   if (error instanceof SqlFailure) return error
-  const [code, message] = [codeOf(error), (error as { message?: string } | null)?.message ?? '']
+  const [code, message] = [oracleCode(error), (error as { message?: string } | null)?.message ?? '']
+  const own = ownCertificateFailure(message)
+  if (own) return own
+  // a server that does not know the certificate ends the connection without a word
+  if (showsOwn && /NJS-5(?:01|21)/.test(message)) return refused('no_login', 'The database ended the connection when it saw the certificate of the wallet. Its administrator knows from which authority it has to be.')
   const certificate = /\b(?:[A-Z]+_)*(?:CERT|SELF_SIGNED|UNABLE_TO)[A-Z_]*\b/.exec(message)?.[0]
   if (code === 'ORA-01017' || code === 'ORA-01005') return refused('no_login', 'The database did not accept the account of the connection.')
   if (code === 'ORA-28000') return refused('no_login', 'The account of the connection is locked. An administrator has to open it again.')
@@ -505,7 +502,7 @@ function connectFailure(error: unknown): Error {
   if (code === 'NJS-138') return refused('too_old', 'This connection needs Oracle 19c or later.')
   if (code === 'NJS-116') return refused('no_login', 'The account has only an old form of its password (10G). An administrator has to set the password again.')
   if (code === 'NJS-533' || /ORA-12660|ORA-12650|native network encryption/i.test(message)) return new SqlFailure('not_sent', 'not_encrypted', 'The database asks for the own encryption of Oracle (native network encryption), which this connection does not know. Let it take TLS.')
-  if (code === 'NJS-507' || code === 'NJS-508') return new SqlFailure('not_sent', 'not_trusted', 'The certificate of the database is not trusted (it is for another machine). Put the certificate of your certificate authority into the settings of the connection.')
+  if (/NJS-50[78]/.test(message)) return new SqlFailure('not_sent', 'not_trusted', 'The certificate of the database is not trusted (it is for another machine). Put the certificate of your certificate authority into the settings of the connection.')
   if (certificate !== undefined || /certificate|self.signed/i.test(message)) return new SqlFailure('not_sent', 'not_trusted', `The certificate of the database is not trusted (${certificate ?? 'no authority that is known'}). Put the certificate of your certificate authority into the settings of the connection.`)
   if (code === 'NJS-505' || code === 'NJS-506') return new SqlFailure('not_sent', 'not_encrypted', 'The connection to the database could not be encrypted. The database does not offer TLS at this port, or asks for the certificate of a wallet.')
   if (['ORA-00018', 'ORA-00020', 'ORA-12516', 'ORA-12519', 'ORA-12520', 'ORA-02391', 'NJS-517'].includes(code) && !/ORA-125(?:05|14)/.test(message)) return new SqlFailure('not_sent', 'busy', 'The database takes no new connection at the moment.', true)
@@ -515,16 +512,11 @@ function connectFailure(error: unknown): Error {
 }
 
 /** What the readers of the catalogue know an error by. */
-export function oracleCatalogFailure(error: unknown): unknown {
-  if (error instanceof SqlFailed) return error
-  if (error instanceof SqlFailure || TOO_SLOW.has(codeOf(error))) return new SqlFailed(ORACLE_TIMEOUT, (error as Error).message)
-  if (isLost(error) || !/^ORA-/.test(codeOf(error))) return new ConnectionLost('The database does not answer any more.', { cause: error })
-  return new SqlFailed(codeOf(error), (error as Error).message)
-}
+const oracleCatalogFailure = (error: unknown): Error => (error instanceof SqlFailure ? new SqlFailed(ORACLE_TIMEOUT, error.message) : oracleFailure(error as Error))
 
 function failureOf(error: unknown): Error {
   if (error instanceof SqlFailure) return error
-  const code = codeOf(error)
+  const code = oracleCode(error)
   if (error instanceof ConnectionLost || isLost(error)) return connectionLost()
   if (TOO_SLOW.has(code)) return tooSlow()
   if (NO_RIGHT.has(code)) return refused('no_access', 'The account of the connection may not read this table or one of its columns.')

@@ -1,6 +1,7 @@
 /** The choices of a draft hold for every row that a check of PostgreSQL lets in. `sqlserver.container.ts` tries the same on SQL Server. */
 import { afterAll, beforeAll, test } from 'bun:test'
-import { openDatabase, type OpenedDatabase } from '../../../sql-reader/index.ts'
+import type { OpenedDatabase } from '../../../sql-reader/index.ts'
+import { openDatabase } from '../catalogue.ts'
 import { tryMadeChecks } from './made-checks.ts'
 import { openShop, type Shop } from './world.ts'
 
