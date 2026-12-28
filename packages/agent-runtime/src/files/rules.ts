@@ -9,6 +9,8 @@ export const USUAL_MOST_OF_A_FILE = 25 * 1024 * 1024
 export const MOST_UNUSED = { files: 200, bytes: 2 * 1024 * 1024 * 1024 }
 /** On their way into knowledge bases: ten changes of 200 documents at the same moment, while a file for a run that never began does not stand in the way of any. */
 export const MOST_FOR_BASES = { files: 2_000, bytes: 4 * 1024 * 1024 * 1024 }
+/** The new texts of one reading of a site or a folder, which come into the base together. */
+export const MOST_FOR_SOURCE = { files: 10_000, bytes: 10 * 1024 * 1024 * 1024 }
 
 export interface FileRules {
   /** A file goes this long after its last byte has arrived, when no run has begun with it. */

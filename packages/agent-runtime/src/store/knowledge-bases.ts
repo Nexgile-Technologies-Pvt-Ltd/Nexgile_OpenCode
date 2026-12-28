@@ -388,6 +388,8 @@ export type NewItem =
       changedOn: Date | null
       /** Of what keeps it up to date by itself. */
       source: string | null
+      /** What that knows about it beside its file. */
+      about?: SourceAbout | null
       /** Null: they stay as they are. `all`: whoever may search in the base. */
       readers: readonly string[] | 'all' | null
       /** What people or programs have said about it beside its text, as they wrote it. What its own head says comes to that. */
@@ -426,6 +428,8 @@ export interface LastSaid {
   /** When it was changed where it comes from, and what keeps it up to date by itself. */
   changedOn: Date | null
   source: string | null
+  /** What that knows about it beside its file. */
+  about: SourceAbout | null
 }
 
 /**
@@ -434,21 +438,22 @@ export interface LastSaid {
  */
 export async function lastOf(tx: AreaTx, base: Pick<BaseRow, 'id' | 'shelf'>, names: readonly string[], before: number | null = null): Promise<Map<string, LastSaid>> {
   if (names.length === 0) return new Map()
-  const rows = all(await sqlOf(tx)<Omit<LastSaid, 'fields' | 'changedOn'> & { name: string; fields: string | null; changedOn: string | null }>`
+  const rows = all(await sqlOf(tx)<Omit<LastSaid, 'fields' | 'changedOn' | 'about'> & { name: string; fields: string | null; changedOn: string | null; about: string | null }>`
     select n.name, coalesce(i.title, d.title) as title, case when i.change is null then d.address else i.address end as address, coalesce(i.fields, d.fields)::text as fields, coalesce(f.file, d.file) as file,
-      coalesce(to_jsonb(f.changed_on)#>>'{}', case when f.file is null then d.changed end) as "changedOn", coalesce(f.source, case when f.file is null then d.source end) as source
+      coalesce(to_jsonb(f.changed_on)#>>'{}', case when f.file is null then d.changed end) as "changedOn", coalesce(f.source, case when f.file is null then d.source end) as source,
+      (case when f.file is null then d.page else f.about end)::text as about
     from jsonb_array_elements_text(${JSON.stringify(names)}::text::jsonb) n (name)
     left join lateral (
       select i.change, i.title, i.address, i.fields from knowledge_items i
       where i.area_id = ${tx.area} and i.base_id = ${base.id} and i.name = n.name and i.what = 'put' and (${before}::int is null or i.change < ${before}::int) order by i.change desc limit 1) i on true
     left join lateral (
-      select i.file_id as file, i.changed_on, i.source from knowledge_items i
+      select i.file_id as file, i.changed_on, i.source, i.about from knowledge_items i
       where i.area_id = ${tx.area} and i.base_id = ${base.id} and i.name = n.name and i.state in ('waiting', 'read') and (${before}::int is null or i.change < ${before}::int) order by i.change desc limit 1) f on true
     left join lateral (
-      select d.title, d.about->>'address' as address, d.about->'set' as fields, d.about->>'file' as file, d.about->>'changedAt' as changed, d.about->>'source' as source from search_documents d
+      select d.title, d.about->>'address' as address, d.about->'set' as fields, d.about->>'file' as file, d.about->>'changedAt' as changed, d.about->>'source' as source, d.about->'page' as page from search_documents d
       where d.area_id = ${tx.area} and d.shelf_id = ${base.shelf}::uuid and d.name = n.name and not isempty(d.editions) order by upper_inf(d.editions) desc, d.id desc limit 1) d on true
     where i.change is not null or d.title is not null`)
-  return new Map(rows.map(({ name, fields, changedOn, ...said }) => [name, { ...said, changedOn: changedOn === null ? null : new Date(changedOn), fields: fields === null ? {} : (JSON.parse(fields) as WrittenFields) }]))
+  return new Map(rows.map(({ name, fields, changedOn, about, ...said }) => [name, { ...said, about: about === null ? null : (JSON.parse(about) as SourceAbout), changedOn: changedOn === null ? null : new Date(changedOn), fields: fields === null ? {} : (JSON.parse(fields) as WrittenFields) }]))
 }
 
 /**
@@ -469,13 +474,13 @@ export async function addChange(tx: AreaTx, base: string, madeBy: MadeBy, items:
   const rows = items.map((item) => {
     const row = { id: Bun.randomUUIDv7(), name: item.name, what: item.what, state: item.what === 'put' ? 'waiting' : 'remove' }
     if (item.what === 'remove') return row
-    const { title, address, source, file, readers, changedOn, fields } = item
-    return { ...row, title, address, source, file, fields, changed: changedOn?.toISOString() ?? null, says: readers !== null, readers: readers === 'all' ? null : readers }
+    const { title, address, source, file, readers, changedOn, fields, about = null } = item
+    return { ...row, title, address, source, file, fields, about, changed: changedOn?.toISOString() ?? null, says: readers !== null, readers: readers === 'all' ? null : readers }
   })
   await sql`
-    insert into knowledge_items (area_id, id, base_id, change, name, what, title, address, changed_on, source, readers, says_readers, file_id, state, beside, added_at, fields)
-    select ${tx.area}, r.id, ${base}, ${number}, r.name, r.what, r.title, r.address, r.changed, r.source, case when jsonb_typeof(r.readers) = 'array' then array(select jsonb_array_elements_text(r.readers)) end, coalesce(r.says, false), r.file, r.state, ${items.length}, ${at}, r.fields
-    from jsonb_to_recordset(${saveableJson(rows)}::text::jsonb) as r (fields jsonb, id uuid, name text, what text, state text, title text, address text, source text, file text, changed timestamptz, says boolean, readers jsonb)`
+    insert into knowledge_items (area_id, id, base_id, change, name, what, title, address, changed_on, source, readers, says_readers, file_id, state, beside, added_at, fields, about)
+    select ${tx.area}, r.id, ${base}, ${number}, r.name, r.what, r.title, r.address, r.changed, r.source, case when jsonb_typeof(r.readers) = 'array' then array(select jsonb_array_elements_text(r.readers)) end, coalesce(r.says, false), r.file, r.state, ${items.length}, ${at}, r.fields, r.about
+    from jsonb_to_recordset(${saveableJson(rows)}::text::jsonb) as r (fields jsonb, about jsonb, id uuid, name text, what text, state text, title text, address text, source text, file text, changed timestamptz, says boolean, readers jsonb)`
   return number
 }
 
@@ -512,14 +517,15 @@ export interface ItemRow {
   readers: string[] | null
   /** Null: from before documents had fields. */
   fields: WrittenFields | null
+  about: SourceAbout | null
   file: string
   /** With this one. More than one: a program has ended while it read this document. */
   tries: number
 }
-type RawItem = Omit<ItemRow, 'readers' | 'fields'> & { readers: string | null; fields: string | null }
-const toItem = ({ readers, fields, ...row }: RawItem): ItemRow => ({ ...row, fields: fields === null ? null : (JSON.parse(fields) as WrittenFields), readers: readers === null ? null : (JSON.parse(readers) as string[]) })
+type RawItem = Omit<ItemRow, 'readers' | 'fields' | 'about'> & { readers: string | null; fields: string | null; about: string | null }
+const toItem = ({ readers, fields, about, ...row }: RawItem): ItemRow => ({ ...row, about: about === null ? null : (JSON.parse(about) as SourceAbout), fields: fields === null ? null : (JSON.parse(fields) as WrittenFields), readers: readers === null ? null : (JSON.parse(readers) as string[]) })
 const itemColumns = (tx: AreaTx) => partOf(tx)`
-  i.id::text as id, i.base_id as base, i.change, i.name, i.title, i.address, i.changed_on as "changedOn", i.source, to_jsonb(i.readers)::text as readers, i.fields::text as fields, i.file_id as file, i.tries`
+  i.id::text as id, i.base_id as base, i.change, i.name, i.title, i.address, i.changed_on as "changedOn", i.source, to_jsonb(i.readers)::text as readers, i.fields::text as fields, i.about::text as about, i.file_id as file, i.tries`
 
 /** The next document that nobody has read, for `holder` until `until`: those of a small change first. What a program held when it ended comes again after that. */
 export async function takeItem(tx: AreaTx, holder: string, now: Date, until: Date): Promise<ItemRow | null> {
@@ -601,7 +607,7 @@ export async function finishChange(tx: AreaTx, base: BaseRow, at: Date): Promise
   const next = base.latest + 1
   const onShelf = partOf(tx)`area_id = ${tx.area} and shelf_id = ${base.shelf}::uuid`
 
-  const aboutIt = partOf(tx)`jsonb_build_array(d.about->'address', coalesce(d.about->'fields', '{}'), coalesce(d.about->'set', '{}'))`
+  const aboutIt = partOf(tx)`jsonb_build_array(d.about->'address', coalesce(d.about->'fields', '{}'), coalesce(d.about->'set', '{}'), d.about->'source', d.about#>'{page,mark}')`
   // each document is looked up by itself: right after thousands came, PostgreSQL believes that the shelf is empty, and would go through all of it for each one
   const items = all(await sql<ItemOnShelf>`
     select i.name, i.state, i.says_readers as "saysReaders", to_jsonb(i.readers)::text as readers, i.file_id as file, n.id::text as document, o.id::text as before,
@@ -708,7 +714,11 @@ export async function forgetUnreadable(tx: AreaTx, base: string, name: string | 
 // --- Documents --------------------------------------------------------------------------------------------------------------
 
 /** What an answer names of a document of a base, as it lies beside its parts (`search_documents.about`). */
-export interface AboutBaseDocument extends JsonObject {
+export type AboutBaseDocument = SaidOfDocument & {
+  /** Of what keeps it up to date by itself. Left out: a person or a program has brought it. */
+  page?: SourceAbout
+}
+interface SaidOfDocument extends JsonObject {
   /** Where a person finds the original. Null: nobody said it. */
   address: string | null
   /** When it was changed where it comes from. */
@@ -729,6 +739,19 @@ export interface AboutBaseDocument extends JsonObject {
   fields: Record<string, string[]>
   /** Those of them that somebody has said, and not its own head. */
   set: Record<string, string[]>
+}
+
+/** What a source knows about a document beside its file: it has made this file out of a page. */
+export interface SourceAbout extends JsonObject {
+  /** Of everything that makes the document. The next reading brings it again only when this is another one. */
+  mark: string
+  /** What of the page is not in the text, as in `AboutBaseDocument`. */
+  notes: string[]
+  noticed: Array<{ code: string; count: number }>
+  /** By the place of a part, the name in the page that leads to it (`address#name`). */
+  anchors: Record<string, string>
+  /** What looks like an order to a model (`OrderMark`). */
+  marks: string[]
 }
 
 export interface BaseDocumentRow {

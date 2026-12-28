@@ -231,6 +231,14 @@ const REBUILD: store.RebuildRow = { base: 'rules', settings: SHORT, madeBy: BY_P
 const KNOWN_ONE: Parameters<typeof store.addKnownQuestion>[2] = { question: 'What does the rule say?', state: 'known', from: 'search', madeBy: BY_PERSON }
 const MARKED: store.Mark = { name: 'rule', title: 'Rule', place: '', passage: null, isRight: true }
 const MEASURES: Parameters<typeof store.addMeasurement>[2] = { version: 1, ways: [{ tries: null, settings: SHORT }], why: 'asked', questions: 1, madeBy: BY_PERSON }
+/** A website of the base: its first reading has ended, and its second one has read one of two pages. */
+const WEBSITE = '01950000-0000-7000-8000-000000000007'
+const SITE_MESSAGE = '01950000-0000-7000-8000-000000000008'
+const [HOME_PAGE, NEXT_PAGE] = ['https://help.example.com/', 'https://help.example.com/next']
+const OTHER_ZONE = 'Pacific/Auckland'
+const SITE: store.NewSource = { id: WEBSITE, base: 'rules', kind: 'website', title: 'Help', settings: { start: [HOME_PAGE], connection: 'members' }, repeats: '0 2 * * *', timeZone: OTHER_ZONE, nextAt: at, madeBy: BY_PERSON }
+const READS: store.HeldReading = { source: WEBSITE, number: 2, holder: 'their program' }
+const PAGE_TEXT: NonNullable<store.SavedPage['text']> = { title: 'Home', canonical: null, digest: 'd', mark: 'm', etag: null, modified: null, changedOn: null, file: null, marks: [], about: {} }
 const FOUND: Omit<store.MeasuredRow, 'question'> = { way: 0, place: 1, wrongPlace: null, why: null, lacks: 'meaning: away', ms: 5, found: [{ d: RULE, n: 1, s: 0.9, is: 'right' }] }
 const comes = (name: 'rule' | 'next' | 'scan'): store.NewItem => ({ what: 'put', name, title: null, address: null, changedOn: null, source: null, readers: null, fields: {}, file: FILE[name] })
 const callOf = (runId: string, id: string): store.NewCall => ({ ...TAX, id, runId, question: id, step: id, connection: 'prices', input: SEALED, outputSchema: null, endsWithRun: true, at })
@@ -1049,6 +1057,41 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   partToAsk: { call: (tx) => store.partToAsk(tx, BASE, 'seed', 0, 1), answer: { end: true, part: null } },
   documentCalled: { call: (tx) => store.documentCalled(tx, BASE_SHELF, 'Rule', 1), answer: null },
   readersOf: { call: (tx) => store.readersOf(tx, BASE_SHELF, ['rule']), answer: new Map() },
+  // knowledge-sources.ts
+  addSource: { call: (tx) => store.addSource(tx, { ...SITE, id: BASE_MESSAGE }, at), answer: 'refused' },
+  getSource: { call: (tx) => store.getSource(tx, WEBSITE, { holds: true }), answer: null },
+  listSources: { call: (tx) => store.listSources(tx, 'rules'), answer: [] },
+  setSource: { call: (tx) => store.setSource(tx, WEBSITE, { ...SITE, title: 'Mine' }, { isOtherContent: true }, at), answer: undefined },
+  pauseSource: { call: (tx) => store.pauseSource(tx, WEBSITE, PERSON, null, at), answer: undefined },
+  deleteSource: { call: (tx) => store.deleteSource(tx, WEBSITE), answer: undefined },
+  setNextReading: { call: (tx) => store.setNextReading(tx, WEBSITE, { nextAt: null, timeZone: 'UTC' }), answer: undefined },
+  takeDueSources: { call: (tx) => store.takeDueSources(tx, new Date('2030-01-01')), answer: [] },
+  listOtherTimeZones: { call: (tx) => store.listOtherTimeZones(tx, 'UTC'), answer: [] },
+  noteSourceTold: { call: (tx) => store.noteSourceTold(tx, WEBSITE, BASE_MESSAGE), answer: undefined },
+  getSourceOfMessage: { call: (tx) => store.getSourceOfMessage(tx, SITE_MESSAGE), answer: null },
+  basesOfConnection: { call: (tx) => store.basesOfConnection(tx, 'members'), answer: [] },
+  openReading: { call: (tx) => store.openReading(tx, { id: WEBSITE, fromNew: false }, { askedBy: BY_PERSON, hosts: [] }, at), answer: null },
+  getOpenReading: { call: (tx) => store.getOpenReading(tx, WEBSITE), answer: null },
+  listReadings: { call: (tx) => store.listReadings(tx, WEBSITE), answer: [] },
+  sourcesNow: { call: (tx) => store.sourcesNow(tx, BASE), answer: [] },
+  takeReading: { call: (tx) => store.takeReading(tx, 'mine', new Date('2030-01-01'), new Date('2030-01-02')), answer: null },
+  holdReading: { call: (tx) => store.holdReading(tx, READS, new Date('2030-01-01')), answer: false },
+  letGoReadings: { call: async (tx) => [await store.letGoReadings(tx, READS.holder), await store.letGoReadings(tx, READS.holder, READS)], answer: [undefined, undefined] },
+  restReading: { call: (tx) => store.restReading(tx, READS, new Date('2030-01-01'), [HOME_PAGE]), answer: undefined },
+  endReading: { call: (tx) => store.endReading(tx, WEBSITE, 2, { state: 'done' }, at), answer: false },
+  keepReadFiles: { call: (tx) => store.keepReadFiles(tx, WEBSITE, new Date('2031-01-01')), answer: undefined },
+  pagesBesideBase: { call: (tx) => store.pagesBesideBase(tx, BASE, { id: WEBSITE, changedAt: at }), answer: [] },
+  beginPages: { call: (tx) => store.beginPages(tx, WEBSITE, 3, { starts: [], again: [{ address: HOME_PAGE, isKnown: true }] }), answer: undefined },
+  nextPages: { call: (tx) => store.nextPages(tx, WEBSITE, 2, 10), answer: [] },
+  savePage: { call: (tx) => store.savePage(tx, READS, NEXT_PAGE, { said: 'gone' }, { links: [{ address: 'https://help.example.com/mine', depth: 1 }], most: 10, until: at }), answer: false },
+  reportPages: { call: (tx) => store.reportPages(tx, WEBSITE, [{ address: HOME_PAGE, group: 'gone', why: null, sameAs: null, missed: 1, change: null, isBrought: true }], [NEXT_PAGE]), answer: undefined },
+  listPages: { call: (tx) => store.listPages(tx, WEBSITE), answer: [] },
+  countPages: { call: (tx) => store.countPages(tx, WEBSITE), answer: { groups: {}, marked: 0 } },
+  leaveRemovedOut: { call: (tx) => store.leaveRemovedOut(tx, 'rules', 3, PERSON, at), answer: undefined },
+  erasePage: { call: (tx) => store.erasePage(tx, 'rules', HOME_PAGE, PERSON, at), answer: undefined },
+  takePagesAgain: { call: (tx) => store.takePagesAgain(tx, WEBSITE, ['https://help.example.com/out']), answer: [] },
+  sourcesOfDocuments: { call: (tx) => store.sourcesOfDocuments(tx, BASE, ['rule']), answer: new Map() },
+  namesOfSource: { call: (tx) => store.namesOfSource(tx, BASE, WEBSITE), answer: [] },
   // knowledge-measurements.ts
   addMeasurement: { call: (tx) => store.addMeasurement(tx, 'rules', MEASURES, at), answer: 'refused' },
   getMeasurement: { call: (tx) => store.getMeasurement(tx, 'rules', 1), answer: null },
@@ -1563,7 +1606,7 @@ const approvalIn = (runId: string, id: string): store.NewApproval => ({ ...WAITS
 const questionIn = (runId: string, id: string): store.NewQuestion => ({ ...WAITS, id, runId, requestKey: 'ask', title: 't', request: { inline: {} }, role: 'operator', toPeople: null, standIn: null, about: null })
 const fileOf = (id: string): store.QuestionFile => ({ id, questionId: 'question', personId: PERSON, field: 'photo', name: 'a.jpg', type: 'image/jpeg', digest: 'a'.repeat(64), size: 1, told: null, addedAt: at })
 const fileNumber = (n: number) => `file-0190a1b2-0000-7000-8000-${String(n).padStart(12, '0')}`
-const FILE = { coming: fileNumber(1), waiting: fileNumber(2), ready: fileNumber(3), given: fileNumber(4), gone: fileNumber(5), new: fileNumber(6), rule: fileNumber(7), next: fileNumber(8), scan: fileNumber(9), older: fileNumber(10), made: fileNumber(11), other: fileNumber(12), letter: fileNumber(13), nextLetter: fileNumber(14) }
+const FILE = { coming: fileNumber(1), waiting: fileNumber(2), ready: fileNumber(3), given: fileNumber(4), gone: fileNumber(5), new: fileNumber(6), rule: fileNumber(7), next: fileNumber(8), scan: fileNumber(9), older: fileNumber(10), made: fileNumber(11), other: fileNumber(12), letter: fileNumber(13), nextLetter: fileNumber(14), page: fileNumber(15) }
 const givenFile = (id: string): store.NewFile => ({ id, name: 'a.jpg', type: 'image/jpeg', size: 1, digest: null, givenBy: { kind: 'person', id: PERSON }, addedAt: at, until: new Date('2030-01-01'), dataKey: SEALED })
 /** A file that a connection of the other area has answered with. */
 const CAME = { connection: 'shop', field: 'photo', name: 'a.jpg', digest: 'c'.repeat(64) }
@@ -1588,7 +1631,7 @@ const decisionOn = (approvalId: string, id: string, answer: 'yes' | 'no'): store
 async function addBaseOfSales(tx: AreaTx): Promise<Pick<Ids, 'itemId' | 'questionId' | 'draftingId' | 'measurementId'>> {
   await store.takeShelf(tx, 'base', BASE.id, { id: BASE_SHELF, at })
   await store.addBase(tx, BASE, at)
-  for (const id of [FILE.rule, FILE.next, FILE.scan]) {
+  for (const id of [FILE.rule, FILE.next, FILE.scan, FILE.page]) {
     await store.addFile(tx, givenFile(id), { files: 9, bytes: 100 })
     await store.addFilePart(tx, { id, from: 0, part: { name: 'c'.repeat(64), size: 1 }, until: new Date('2030-01-01') })
   }
@@ -1625,6 +1668,19 @@ async function addBaseOfSales(tx: AreaTx): Promise<Pick<Ids, 'itemId' | 'questio
     if (number === 1) await store.endMeasurement(tx, BASE.id, number, { state: 'done', lost: 1 }, at)
   }
   const { id: measurementId } = (await store.getMeasurement(tx, BASE.id, 1))!
+  await store.addSource(tx, SITE, at)
+  await store.noteSourceTold(tx, WEBSITE, SITE_MESSAGE)
+  const out = 'https://help.example.com/out'
+  for (const number of [1, 2]) {
+    await store.openReading(tx, { id: WEBSITE, fromNew: true }, { askedBy: BY_PERSON, hosts: ['help.example.com'] }, at)
+    await store.takeReading(tx, READS.holder, at, until)
+    await store.beginPages(tx, WEBSITE, number, { starts: [{ address: HOME_PAGE, isKnown: false }], again: [] })
+    await store.savePage(tx, { ...READS, number }, HOME_PAGE, { said: 'page', status: 200, text: { ...PAGE_TEXT, file: number === 2 ? FILE.page : null } }, { links: [NEXT_PAGE, ...(number === 1 ? [out] : [])].map((address) => ({ address, depth: 1 })), most: 10, until })
+    if (number === 2) break
+    await store.reportPages(tx, WEBSITE, [HOME_PAGE, NEXT_PAGE, out].map((address) => ({ address, group: 'new', why: null, sameAs: null, missed: 0, change: null, isBrought: false })), [])
+    await store.erasePage(tx, BASE.id, out, PERSON, at)
+    await store.endReading(tx, WEBSITE, number, { state: 'failed', why: 'no_answer' }, at)
+  }
   return { itemId: (await store.takeItem(tx, 'their program', at, until))!.id, questionId, draftingId, measurementId }
 }
 
@@ -2006,6 +2062,17 @@ describe('no function reaches a row of another area', () => {
       })
   })
 
+  test('the calls for websites are real too: in their own area each of them finds what it names', async () => {
+    await t.store.inArea('sales', async (tx) => {
+      expect([(await store.getSource(tx, WEBSITE))?.title, (await store.listSources(tx, 'rules')).length, (await store.getSourceOfMessage(tx, SITE_MESSAGE))?.id, await store.basesOfConnection(tx, 'members')]).toEqual(['Help', 1, WEBSITE, ['rules']])
+      expect([(await store.takeDueSources(tx, new Date('2030-01-01'))).length, (await store.listOtherTimeZones(tx, 'UTC')).length, (await store.getOpenReading(tx, WEBSITE))?.number, (await store.listReadings(tx, WEBSITE)).map(({ state }) => state)]).toEqual([1, 1, 2, ['open', 'failed']])
+      expect(await store.sourcesNow(tx, BASE)).toMatchObject([{ source: WEBSITE, asked: 1, known: 2, last: { number: 1 }, open: { number: 2 } }])
+      expect([(await store.pagesBesideBase(tx, BASE, { id: WEBSITE, changedAt: at })).length, (await store.nextPages(tx, WEBSITE, 2, 10)).map(({ address }) => address), (await store.listPages(tx, WEBSITE)).length, (await store.countPages(tx, WEBSITE)).groups]).toEqual([3, [NEXT_PAGE], 3, { new: 2, left_out: 1 }])
+      expect(await store.holdReading(tx, READS, new Date('2030-01-01'))).toBe(true)
+      expect((await store.getFile(tx, FILE.page))?.state).toBe('waiting')
+    })
+  })
+
   test('the calls above are real: in their own area the same ids are found', async () => {
     await t.store.inArea('sales', async (tx) => {
       expect((await store.getRun(tx, ids.runId))?.id).toBe(ids.runId)
@@ -2111,8 +2178,8 @@ describe('no function reaches a row of another area', () => {
       expect(await store.takeWebhookCalls(tx, { now: at, until: new Date('2030-01-02'), atOnce: 10, limit: 10 })).toEqual([])
       await sqlOf(tx)`update recoveries set opened_at = ${at}, opened_by = 'p', look_until = ${at}`
       expect((await store.takeWebhookCalls(tx, { now: at, until: new Date('2030-01-02'), atOnce: 10, limit: 10 })).map(({ id, address }) => [id, address])).toEqual([[WAITING_CALL.id, HOOK.address]])
-            expect(await store.listNamedObjects(tx, { after: '', limit: 20 })).toHaveLength(6 + 3 + 2 + 2)
-      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 5 }, { keyId: 'k1', use: 'file', count: 10 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'secret', count: 6 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
+            expect(await store.listNamedObjects(tx, { after: '', limit: 20 })).toHaveLength(6 + 3 + 2 + 2 + 1)
+      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 5 }, { keyId: 'k1', use: 'file', count: 11 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'secret', count: 6 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
       expect(await store.readStudioArea(tx)).toEqual({ open: 2, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       // nobody but a person can look at this server, so its age says nothing
       await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { sign_in: { person: { client_id: 'x' } } }, secret: 'desk-key', by: 'p', at })

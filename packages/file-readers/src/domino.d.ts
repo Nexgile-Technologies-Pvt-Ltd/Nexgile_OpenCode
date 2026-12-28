@@ -21,6 +21,7 @@ declare module '@mixmark-io/domino' {
     getAttribute(name: string): string | null
     hasAttribute(name: string): boolean
     setAttribute(name: string, value: string): void
+    removeAttribute(name: string): void
   }
   export interface HtmlDocument extends HtmlNode {
     readonly documentElement: HtmlElement
