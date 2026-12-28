@@ -291,6 +291,7 @@ describe('PDF', () => {
     const [one, ...more] = volumesOf(d, t)
     expect(more).toEqual([])
     expect(one!.job.items.map((i) => i.title)).toEqual(['Overview', ...d.areas.map((a) => a.title), 'Differences'])
+    expect(one!.job.head.subtitles).toEqual(['POL', '2026-12-28 14:05 UTC'])
     const large = data(RULES * 2 + 10)
     const volumes = volumesOf(large, t)
     // two and a bit of rules, and the differences
