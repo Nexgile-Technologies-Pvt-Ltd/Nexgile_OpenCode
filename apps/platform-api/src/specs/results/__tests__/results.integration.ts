@@ -506,6 +506,16 @@ describe('the rules, one by one', () => {
     expect((await rowsOf(p, 'sentBack', quarter)).items.map((i) => i.kind === 'item' && i.times)).toEqual([1, 0, 0])
   })
 
+  test('an item that came back in July and again in August is one item of each month, and one of their quarter', async () => {
+    const p = await aProject('Two months')
+    await anItem(p, [['in_review', '2026-07-02'], ['in_progress', '2026-07-03'], ['in_review', '2026-08-04'], ['in_progress', '2026-08-05'], ['done', '2026-09-01']])
+    for (let n = 0; n < 4; n++) await anItem(p, [['in_review', '2026-07-02'], ['done', '2026-08-03']])
+    for (const query of [quarter, { period: 'month', from: '2026-07' }, { period: 'month', from: '2026-08' }])
+      expect([query, (await resultsOf(p, query)).numbers.sentBack]).toMatchObject([query, { state: 'counted', value: 0.2, from: 5, part: 1 }])
+    const { total, part, items } = await rowsOf(p, 'sentBack', quarter)
+    expect([total, part, items.map((i) => i.kind === 'item' && i.times)]).toEqual([5, 1, [2, 0, 0, 0, 0]])
+  })
+
   test('a pull request that was closed, taken off the item or has no day of its merge is no merge; of several the last counts', async () => {
     const p = await aProject('Pull requests')
     const { id: spec } = await aSpec(p, 'Agreed', { begun: '2026-06-01', agreed: ['2026-07-01'] })
