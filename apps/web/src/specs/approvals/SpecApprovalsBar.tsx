@@ -22,7 +22,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem } from '../specs-errors'
 import { ApprovalPolicyDialog } from './ApprovalPolicyDialog'
 import { ApproveDialog, PhaseConfirmDialog, type ApprovalCallTarget, type PointsOfSpec } from './ApproveDialog'
-import { isMyTurn, nameOf, rehearsalOf, stepsOf, textChangeShows, type SpecItems, type StepAction, type StepView } from './model'
+import { isMyTurn, nameOf, rehearsalOf, stepsOf, textChangeShows, unwritten, type SpecItems, type StepAction, type StepView } from './model'
 import { alsoReopened, contractsReopened, ReopenDialog } from './ReopenDialog'
 import { RequestReviewDialog } from './RequestReviewDialog'
 import { dayWords } from '../deputies/model'
@@ -165,6 +165,10 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
     isManager && { id: 'approval-settings', group: 'work', order: 130, icon: Settings2, label: t('specs.approvals.policy.open'), data: { 'data-approval-policy-open': '' }, onSelect: () => setOpen({ action: 'policy' }) },
   ])
   const short = state?.status === 'ready' ? (state.value.shortSteps ?? []) : []
+  // the work items are made from the tasks a moment after the last approval; who only skipped the tasks gets none
+  const [hasApproved, setHasApproved] = useState(false)
+  const last = steps.at(-1)
+  const isAgreed = hasApproved && state?.status === 'ready' && state.value.gated && !state.value.currentPhase && last?.phase === 'tasks' && !unwritten(last)
   useDocumentAlerts('approvals', [
     ...steps.filter((step) => state?.status === 'ready' && isMyTurn(state.value, step, userId)).map((step) => ({
       id: `approve-${step.phase}`,
@@ -183,6 +187,15 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
       text: t('specs.approvals.step.sentBack', { name: step.sentBack!.name, date: formatDate(step.sentBack!.at) }),
       main: { label: t('specs.approvals.actions.requestReview'), onPress: () => act('requestReview', step) },
     })),
+    isAgreed && buildHref !== undefined && {
+      id: 'approval-last',
+      weight: 60,
+      kind: 'done',
+      title: t('specs.frame.alert.agreed.title'),
+      text: items && items.total > 0 ? t('specs.frame.alert.agreed.text', { count: items.total }) : t('specs.frame.alert.agreed.soon'),
+      main: { label: t('specs.approvals.build.open'), href: buildHref },
+      quiet: { label: t('specs.frame.alert.understood'), onPress: () => setHasApproved(false) },
+    },
     isManager && short[0] && {
       id: 'approval-short',
       weight: 80,
@@ -203,6 +216,7 @@ export function SpecApprovalsBar({ client, orgId, orgSlug, projectId, projectKey
   }
   const approved = () => {
     done()
+    setHasApproved(true)
     // the page may be far down the document that was just approved
     bar.current?.scrollIntoView({ block: 'start' })
   }

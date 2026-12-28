@@ -109,10 +109,12 @@ export function defaultDocumentKind(spec: Pick<Spec, 'workflow' | 'documents'>):
 /**
  * The document the page shows without a kind in its address, after the spec was read again: the one it opened on, so that
  * somebody else's approval does not take a person away from what they read or write. `moveOn`: they approved or reopened
- * a phase themselves, and go to what waits now.
+ * a phase themselves, and go to what waits now. After the last one no document waits: they stay, and the page says what comes next.
  */
 export function shownDocumentKind(shown: SpecDocKind | null, spec: Pick<Spec, 'workflow' | 'documents'>, moveOn: boolean): SpecDocKind | null {
-  return shown !== null && !moveOn && specDocumentKinds(spec).includes(shown) ? shown : defaultDocumentKind(spec)
+  const kinds = specDocumentKinds(spec)
+  const goes = moveOn && kinds.some(kind => kind === phaseOf(spec))
+  return shown !== null && !goes && kinds.includes(shown) ? shown : defaultDocumentKind(spec)
 }
 
 /** The `thread` of the address, when it is an id (SPC-05). */
