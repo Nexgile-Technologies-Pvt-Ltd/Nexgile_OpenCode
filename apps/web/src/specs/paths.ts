@@ -88,7 +88,8 @@
  *   '<KEY>/security/<id>'                a security finding, for the people on its list (IMP-10)
  *   '<KEY>/open-points'                  the project's open points (REG-1), `?state=…&owner=…&spec=…`
  *   '<KEY>/open-points/<OP-n>'           one of them (also `/<n>`)
- *   '<KEY>/differences/<n>'              a difference between code and documents (DFT-1), as its comments and messages link it
+ *   '<KEY>/differences'                  all differences between code and documents (DFT-6), `?show=decided&by=person` or `?found=2026-12`
+ *   '<KEY>/differences/<n>'              one of them (DFT-1), as its comments and messages link it
  *   '<KEY>/waits'                        all that waits for the person (SHL-3), `?kind=…` or `?show=put_off`
  *   '<KEY>/oddities'                     what looks wrong and somebody relies on (IMP-7), with the same filters
  *   '<KEY>/topics'                       which topics the project's documents speak of, and which are missing (SCP-12)
@@ -286,6 +287,7 @@ export type SpecsRoute =
   | { page: 'ruleCheckProgress'; key: string }
   | { page: 'expertInterview'; key: string; interviewId: string }
   | { page: 'openPoint'; key: string; number: number }
+  | { page: 'differences'; key: string }
   | { page: 'difference'; key: string; number: number }
   /** TRC-7: the requirements that nobody named a source for. */
   | { page: 'requirementsWithoutSource'; key: string }
@@ -557,7 +559,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     const number = /^(?:OP-)?([1-9][0-9]{0,8})$/i.exec(third)?.[1]
     return number && fourth === undefined ? { page: 'openPoint', key, number: Number(number) } : NOT_FOUND
   }
-  if (second === 'differences') return third !== undefined && fourth === undefined && /^[1-9][0-9]{0,8}$/.test(third) ? { page: 'difference', key, number: Number(third) } : NOT_FOUND
+  if (second === 'differences') {
+    if (third === undefined) return { page: 'differences', key }
+    return fourth === undefined && /^[1-9][0-9]{0,8}$/.test(third) ? { page: 'difference', key, number: Number(third) } : NOT_FOUND
+  }
   if (second === 'results') return third === undefined ? { page: 'results', key } : NOT_FOUND
   if (second === 'waits') return third === undefined ? { page: 'waits', key } : NOT_FOUND
   if (second === 'oddities') return third === undefined ? { page: 'oddities', key } : NOT_FOUND
@@ -1151,6 +1156,11 @@ export function ruleCheckProgressPath(orgSlug: string, key: string): string {
 /** RUL-5: the questions to one person, for who may edit the project's documents. */
 export function expertInterviewPath(orgSlug: string, key: string, interviewId: string): string {
   return `${ruleChecksPath(orgSlug, key)}/interviews/${interviewId}`
+}
+
+/** All differences between code and documents (DFT-6); `search` as `listSearchOf` writes it. */
+export function differencesPath(orgSlug: string, key: string, search = ''): string {
+  return `${projectPath(orgSlug, key)}/differences${search}`
 }
 
 /** One difference between code and documents: the same address as the server gives (`differenceUrl` of platform-api). */

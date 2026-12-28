@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { orgResultsPath, resultsPath, aiTestSetPath, aiTestSetsPath, askPath, automationPath, automationRunPath, automationsPath, cloudRunPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, differencePath, drawingPath, drawingsPath, epicsPath, featurePath, featuresPath, feedbackConnectPath, feedbackItemPath, feedbackPath, goalsPath, isDocumentId, knowledgeNotePath, knowledgePath, lostProgramPath, lostProgramsPath, matchSpecsRoute, measurementsPath, mergePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, ownDocPath, parityPath, placeHref, placesPath, platformUpgradePath, platformUpgradesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specPlanPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, testBugPath, testBugsPath, testCasePath, testDataPath, testDataSetPath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath, wordChangesPath } from '../paths'
+import { orgResultsPath, resultsPath, aiTestSetPath, aiTestSetsPath, askPath, automationPath, automationRunPath, automationsPath, cloudRunPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, differencePath, differencesPath, drawingPath, drawingsPath, epicsPath, featurePath, featuresPath, feedbackConnectPath, feedbackItemPath, feedbackPath, goalsPath, isDocumentId, knowledgeNotePath, knowledgePath, lostProgramPath, lostProgramsPath, matchSpecsRoute, measurementsPath, mergePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, ownDocPath, parityPath, placeHref, placesPath, platformUpgradePath, platformUpgradesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specPlanPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, testBugPath, testBugsPath, testCasePath, testDataPath, testDataSetPath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath, wordChangesPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -146,6 +146,7 @@ describe('matchSpecsRoute', () => {
     ['NEX/settings/security-contacts', { page: 'settings', key: 'NEX', tab: 'security-contacts' }],
     // REG-1: the open points (the filters are the query string) and one by its key
     ['NEX/open-points', { page: 'openPoints', key: 'NEX' }],
+    ['NEX/differences', { page: 'differences', key: 'NEX' }],
     ['NEX/differences/12', { page: 'difference', key: 'NEX', number: 12 }],
     ['NEX/open-points/OP-12', { page: 'openPoint', key: 'NEX', number: 12 }],
     ['NEX/open-points/op-12', { page: 'openPoint', key: 'NEX', number: 12 }],
@@ -217,7 +218,7 @@ describe('matchSpecsRoute', () => {
     'NEX/s', 'NEX/s/', 'NEX/s/Dark Mode', 'NEX/s/../x', 'NEX/s/demo/product', 'NEX/s/demo/steering', 'NEX/s/demo/tasks/x',
     'NEX/items/NC-1', 'NEX/items/NEX-', 'NEX/items/NEX-1234567', 'NEX/items/NEX-1/edit', '<script>',
       'NEX/files', 'NEX/files/1', 'NEX/files/01a2273d-97a2-7000-9e62-918f72541cb0/x',
-    'NEX/differences', 'NEX/differences/', 'NEX/differences/0', 'NEX/differences/012', 'NEX/differences/x', 'NEX/differences/1234567890', 'NEX/differences/1/x',
+    'NEX/differences/', 'NEX/differences/0', 'NEX/differences/012', 'NEX/differences/x', 'NEX/differences/1234567890', 'NEX/differences/1/x',
     'NEX/open-points/', 'NEX/open-points/0', 'NEX/open-points/TC-12', 'NEX/open-points/OP-0', 'NEX/open-points/OP-012', 'NEX/open-points/OP-1234567890', 'NEX/open-points/OP-1/x', 'nex/open-points',
     'standards/x', 'standards/', 'quality-questions/x', 'quality-questions/', 'regulations/x', 'regulations/', 'NEX/regulations', 'NEX/quality-questions', 'NEX/standards', 'NEX/security/1', 'NEX/security/new', 'NEX/security/01a2273d-97a2-7000-9e62-918f72541cb0/x', 'nex/security',
     'NEX/lost-programs/', 'NEX/lost-programs/invoices', 'NEX/lost-programs/01a2273d-97a2-7000-9e62-918f72541cb0/x', 'nex/lost-programs',
@@ -267,6 +268,7 @@ describe('paths', () => {
     expect([questionSetsPath('acme dev', 'NEX'), questionSetPath('a', 'NEX', null, '?point=3'), questionSetPath('a', 'NEX', 'x1', '?point=3'), questionAnswersPath('a', 'NEX', '?set=x1')]).toEqual(['/o/acme%20dev/specs/NEX/question-sets', '/o/a/specs/NEX/question-sets/new?point=3', '/o/a/specs/NEX/question-sets/x1', '/o/a/specs/NEX/question-sets/answers?set=x1'])
     expect(openPointsPath('acme dev', 'NEX', '?state=all')).toBe('/o/acme%20dev/specs/NEX/open-points?state=all')
     expect(differencePath('acme dev', 'NEX', 12)).toBe('/o/acme%20dev/specs/NEX/differences/12')
+    expect(differencesPath('acme dev', 'NEX', '?found=2026-12')).toBe('/o/acme%20dev/specs/NEX/differences?found=2026-12')
     expect(openPointPath('acme-dev', 'NEX', 12)).toBe('/o/acme-dev/specs/NEX/open-points/OP-12')
   })
 

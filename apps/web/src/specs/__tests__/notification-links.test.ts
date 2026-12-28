@@ -397,13 +397,13 @@ describe('handoverNotificationLink (SGN-9)', () => {
 })
 
 describe('differences between code and documents (DFT-1)', () => {
-  test("the one that waits, or the project's home; without a key that is one, Specs home", () => {
+  test("the one that waits, or the list of those that wait for the person; without a key that is one, Specs home", () => {
     const at = (payload: Record<string, unknown> | null, type = 'specs.drift.differences_waiting') => specsNotificationLink({ type, payload } as Pick<InboxItem, 'type' | 'payload'>, ORG)
-    expect(at({ projectKey: 'NEX', differences: 3, number: null })).toBe('/o/acme-dev/specs/NEX')
+    expect(at({ projectKey: 'NEX', differences: 3, number: null })).toBe('/o/acme-dev/specs/NEX/differences?show=mine')
     expect(at({ projectKey: 'NEX', differences: 1, number: 12, specSlug: 'dark-mode', documentKind: 'design' })).toBe('/o/acme-dev/specs/NEX/differences/12')
-    for (const number of ['12', 0, -1, 1.5, '../x']) expect(at({ projectKey: 'NEX', differences: 1, number })).toBe('/o/acme-dev/specs/NEX')
+    for (const number of ['12', 0, -1, 1.5, '../x']) expect(at({ projectKey: 'NEX', differences: 1, number })).toBe('/o/acme-dev/specs/NEX/differences?show=mine')
     // DFT-5: somebody who looked after some may not answer any more
-    expect(at({ projectKey: 'NEX', personName: 'Dan', differences: 2, pages: 1 }, 'specs.drift.person_left')).toBe('/o/acme-dev/specs/NEX')
+    expect(at({ projectKey: 'NEX', personName: 'Dan', differences: 2, pages: 1 }, 'specs.drift.person_left')).toBe('/o/acme-dev/specs/NEX/differences')
     for (const payload of [null, {}, { projectKey: '../x' }]) expect(at(payload)).toBe('/o/acme-dev/specs')
   })
 })

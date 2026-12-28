@@ -30,6 +30,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { contentsPath, featurePath, featuresPath, projectDocPath, designDocPath, startChangePath } from '../paths'
 import { mayChangeFeatures, projectAllows, seesNewChange } from '../permissions'
 import { documentLook } from './document-look'
+import { WaitingTreeLink } from '../differences/WaitingLinks'
 import { DeleteFolderDialog, FolderDialog, MoveDialog } from './FolderDialogs'
 import { arrowMove, dropOn, entryOf, zoneAt, type PartMove } from './model'
 import { movedWords, refusedWords, stayedWords } from './move-words'
@@ -361,6 +362,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
         <ListTree aria-hidden="true" className="size-4 shrink-0" />
         {t('specs.contents.fullIndex')}
       </ShellLink>
+      <WaitingTreeLink client={client} orgId={orgId} orgSlug={orgSlug} project={project} />
       {question}
     </div>
   )

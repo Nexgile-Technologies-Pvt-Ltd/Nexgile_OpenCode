@@ -823,7 +823,7 @@ const ADDRESSES: Record<string, string> = {
   '/knowledge': 'knowledge', '/old-specs': 'knowledge', '/skills': 'skills', '/automations': 'automations', '/automations/new': 'automations', '/ask': 'ask', '/waiting-texts': 'ask', '/open-points': 'openPoints',
   '/oddities': 'openPoints', '/question-sets': 'questionSets', '/question-sets/new': 'questionSets', '/question-sets/answers': 'questionSets', '/topics': 'topics', '/sources-to-check': 'sourcesToCheck',
   '/questions': 'sourcesToCheck', '/demands': 'demands', '/scope': 'scope', '/releases': 'releases', '/changes': 'changes', '/changes/new': 'changes', '/history': 'history', '/parity': 'parity', '/recovery': 'recovery',
-  '/settings': 'settings', '/settings/general': 'settings', '/settings/members': 'settings', '/settings/repositories': 'settings', '/settings/drift-checks': 'differences',
+  '/settings': 'settings', '/settings/general': 'settings', '/settings/members': 'settings', '/settings/repositories': 'settings', '/settings/drift-checks': 'settings', '/differences': 'differences',
   '/items/SHOP-1': 'items', '/s/pay-by-card': 'specs', '/s/pay-by-card/requirements': 'specs', '/s/pay-by-card/design': 'specs', '/s/pay-by-card/tasks': 'specs', '/s/pay-by-card/impact': 'specs', '/s/pay-by-card/plan': 'specs',
 }
 

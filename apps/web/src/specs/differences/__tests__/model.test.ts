@@ -200,7 +200,7 @@ describe('one after the other', () => {
   })
 
   test('the list of the page before is read only when it is one', () => {
-    expect(handedOn({ differences: { of: 'mine', numbers: [1, 2] } })).toEqual({ of: 'mine', numbers: [1, 2] })
+    for (const of of ['mine', 'all', 'these']) expect(handedOn({ differences: { of, numbers: [1, 2] } }) as unknown).toEqual({ of, numbers: [1, 2] })
     for (const state of [null, undefined, {}, 'x', { differences: [1] }, { differences: { of: 'some', numbers: [1] } }, { differences: { of: 'all', numbers: [0] } }, { differences: { of: 'all', numbers: ['1'] } }, { differences: { of: 'all', numbers: Array(1001).fill(1) } }]) expect(handedOn(state)).toBeNull()
   })
 })

@@ -1316,12 +1316,12 @@ function urgentFixEmail(kind: 'assigned' | 'draft_ready' | 'due' | 'overdue', da
 function differencesEmail({ projectKey, differences, number, elsewhere }: NotificationPayload<'specs.drift.differences_waiting'>, ctx: RenderContext): EmailBody {
   const params = { projectKey, count: differences }
   const subject: Msg = { key: `${P}.specs.drift.differences_waiting.subject`, params }
-  const home = `${orgPath(ctx)}/specs/${enc(projectKey)}`
+  const list = `${orgPath(ctx)}/specs/${enc(projectKey)}/differences`
   return {
     subject,
     heading: subject,
     paragraphs: [{ key: `${P}.specs.drift.differences_waiting.body`, params }, ...(elsewhere ? [{ key: `${P}.specs.drift.differences_waiting.elsewhere`, params: { count: elsewhere, projectKey } }] : [])],
-    action: number === null ? { label: { key: `${P}.specs.drift.action` }, href: home } : { label: { key: `${P}.specs.drift.actionOne` }, href: `${home}/differences/${number}` },
+    action: number === null ? { label: { key: `${P}.specs.drift.action` }, href: `${list}?show=mine` } : { label: { key: `${P}.specs.drift.actionOne` }, href: `${list}/${number}` },
     reason: reason(ctx),
   }
 }
@@ -1338,7 +1338,7 @@ function personLeftEmail({ projectKey, personName, differences, pages }: Notific
       ...(differences > 0 ? [{ key: `${P}.specs.drift.person_left.differences`, params: { count: differences } }] : []),
       ...(pages > 0 ? [{ key: `${P}.specs.drift.person_left.pages`, params: { count: pages } }] : []),
     ],
-    action: { label: { key: `${P}.specs.drift.action` }, href: `${orgPath(ctx)}/specs/${enc(projectKey)}` },
+    action: { label: { key: `${P}.specs.drift.action` }, href: `${orgPath(ctx)}/specs/${enc(projectKey)}/differences` },
     reason: reason(ctx),
   }
 }

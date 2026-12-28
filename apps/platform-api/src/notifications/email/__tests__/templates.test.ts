@@ -637,7 +637,7 @@ describe('payloads', () => {
     expect(minimal.subject).toBe(full.subject)
   })
 
-  test('DFT-5: one difference that waits opens its page, several the project, and how many wait elsewhere is said', () => {
+  test('DFT-5: one difference that waits opens its page, several the list of those that wait for the person, and how many wait elsewhere is said', () => {
     const { elsewhere: _, ...data } = SAMPLE_PAYLOADS['specs.drift.differences_waiting']
     const one = renderEmail('specs.drift.differences_waiting', { ...data, differences: 1, number: 12 }, ctxRecording().ctx)
     expect(one.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX/differences/12`)
@@ -645,7 +645,7 @@ describe('payloads', () => {
     const several = renderEmail('specs.drift.differences_waiting', { ...data, differences: 12, number: null, elsewhere: 1 }, ctxRecording().ctx)
     expect(several.subject).toBe('NEX: code and documents say different things in 12 places')
     expect(several.text).toContain('1 more place waits for you outside NEX.')
-    expect(several.text).toMatch(new RegExp(`${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX(?!/)`))
+    expect(several.text).toContain(`${SAMPLE_PUBLIC_URL}/o/acme/specs/NEX/differences?show=mine`)
   })
 
   test('a payload that does not match its type is refused before rendering', () => {

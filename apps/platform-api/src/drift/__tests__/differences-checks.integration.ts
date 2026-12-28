@@ -167,6 +167,11 @@ describe('an answer', () => {
 
 describe('what it costs', () => {
   let branches = 0
+  /** Until the hosts are asked again: what they said is kept for ten minutes. */
+  const later = () => {
+    w.clock.now += 601_000
+  }
+  beforeEach(later)
   /** A pull request that changed these files and was merged so many days ago. */
   const merged = (s: Scene, days: number, ...files: string[]) => {
     const branch = `dfo-${++branches}`
@@ -193,13 +198,18 @@ describe('what it costs', () => {
     const other = await scene()
     merged(other, 29, other.file)
     merged(other, 2, `${other.dir}/readme.txt`)
+    later()
     expect(await cost(other)).toEqual({ ...unknown, merged: 1, merges: { usd: null, perMonth: 1 }, pullRequests: { usd: 0, perMonth: 0 }, first: null })
 
     // the host is down: nothing is known, and the page still answers
     const down = await scene()
     await links(down, down.design, down.file)
+    later()
     gh.fault({ path: /graphql/, status: 503 })
     expect(await cost(down)).toEqual({ ...unknown, first: { documents: 1, usd: 0.05 } })
+    // that is not kept: it is there again, and answers at once
+    gh.clearFaults()
+    expect(await cost(down)).toMatchObject({ merged: 1 })
   })
 
   test('from the project\'s own merged pull requests, and from what its checks cost once they ran', async () => {
@@ -224,7 +234,7 @@ describe('what it costs', () => {
     // what was shown before, for as many merges, is near what these runs cost
     const forTen = (shown.merges.usd! / shown.merged) * 10
     expect(Math.abs(forTen - spent) / spent).toBeLessThan(0.5)
-    w.clock.now += 601_000
+    later()
     const now = await cost(s)
     expect(now.basis).toBe('runs')
     expect(now.merges.usd!).toBeCloseTo((spent / 10) * now.merged, 1)
@@ -257,19 +267,23 @@ describe('what it costs', () => {
       const [job] = (await w.t.admin`insert into agent_jobs (id, org_id, project_id, kind, status, base_versions, source, max_cost_usd, cost_usd, created_at, finished_at) values (${Bun.randomUUIDv7()}, ${A}, ${s.projectId}, 'drift_check', 'succeeded', '[]'::jsonb, 'person', 1, ${usd}, now(), now()) returning id`) as Array<{ id: string }>
       await w.t.admin`insert into drift_checks (id, org_id, project_id, repository_id, pr_number, head_sha, base_ref, status, repository_private, delivery_id, job_id, completed_at) values (${Bun.randomUUIDv7()}, ${A}, ${s.projectId}, ${git.github}, ${number}, ${crypto.randomUUID().replaceAll('-', '').padEnd(40, '0')}, 'main', 'completed', true, 'dft-6', ${job!.id}, now())`
     }
-    w.clock.now += 601_000
     expect((await cost(s)).pullRequests).toEqual({ usd: 0.4, perMonth: 2 })
   })
 
-  test('it is asked of the host once in ten minutes', async () => {
+  test('the hosts are asked once in ten minutes; a document that gets its first link counts at once', async () => {
     const s = await scene()
-    await links(s, s.design, s.file)
     merged(s, 1, s.file)
     const first = await Promise.all([cost(s), cost(s, P.admin)])
     expect(first[0]).toEqual(first[1]!)
+    expect(first[0]!.first).toBeNull()
     merged(s, 1, s.file)
     expect(await cost(s)).toEqual(first[0]!)
-    w.clock.now += 601_000
+    // the offer is there before the design links any code: once it does, what it says is of now
+    await links(s, s.design, s.file)
+    const linked = await cost(s)
+    expect(linked).toMatchObject({ merged: first[0]!.merged, basis: 'estimate', first: { documents: 1, usd: 0.05 } })
+    expect(linked.merges.usd!).toBeGreaterThan(0)
+    later()
     expect((await cost(s)).merged).toBe(first[0]!.merged + 1)
   })
 

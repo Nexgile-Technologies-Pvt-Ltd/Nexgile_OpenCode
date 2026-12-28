@@ -44,6 +44,7 @@ import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { NewRepository } from '../new-repository/NewRepository'
 import { CodeOwnersSetting } from '../code-owners/CodeOwnersSetting'
+import { NewChecksOffer } from '../differences/ChecksOffer'
 import { CodeAreasSetting } from './CodeAreas'
 import { CodeFolders } from './CodeFolders'
 import { CodePagesSetting } from './CodePages'
@@ -322,6 +323,8 @@ export function RepositoriesSettings({ org, project, client }: { org: CurrentOrg
           <Notice tone="info">{t('specs.project.repositories.connected', { name: connectedName })}</Notice>
         </div>
       )}
+      {/* DFT-6: whether somebody should be told when it and the documents say different things */}
+      <NewChecksOffer client={client} org={org} project={project} at="repositories" level={3} of={connected.items.map(r => r.id).join(' ')} />
       {/* SCP-9: a new repository, made from one of the organisation's templates */}
       {choices.status === 'ready' && !noInstallation && (
         <NewRepository

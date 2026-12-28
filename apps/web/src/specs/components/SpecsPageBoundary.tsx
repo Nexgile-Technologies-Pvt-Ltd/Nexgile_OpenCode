@@ -32,7 +32,7 @@ const pagePlaces: Record<ProjectPage, PlaceId | null> = {
   ask: 'ask', waitingTexts: 'ask', automations: 'automations', automation: 'automations', automationRun: 'automations', automationRuns: 'automations',
   securityFindings: 'security', securityFinding: 'security', openPoints: 'openPoints', openPoint: 'openPoints', oddities: 'openPoints',
   questionSets: 'questionSets', questionSet: 'questionSets', questionAnswers: 'questionSets', topics: 'topics',
-  sourcesToCheck: 'sourcesToCheck', sourceQuestions: 'sourcesToCheck', requirementsWithoutSource: null, stageList: 'specs', waits: 'specs', difference: 'specs', results: null,
+  sourcesToCheck: 'sourcesToCheck', sourceQuestions: 'sourcesToCheck', requirementsWithoutSource: null, stageList: 'specs', waits: 'specs', differences: 'specs', difference: 'specs', results: null,
   scope: 'scope', demands: 'demands', releases: 'releases', release: 'releases', releaseCompare: 'releases',
   changes: 'changes', change: 'changes', history: 'history', settings: 'settings',
 }
@@ -58,6 +58,7 @@ export function placeOf(route: SpecsRoute): PlaceId | null {
     case 'recovery':
     case 'parity':
       return route.page
+    case 'differences':
     case 'difference':
       return 'differences'
     case 'oldSystem':
@@ -69,8 +70,6 @@ export function placeOf(route: SpecsRoute): PlaceId | null {
       return 'knowledge'
     case 'stageList':
       return ({ requirements: 'specs', designs: 'design', tests: 'tests' } as const)[route.stage]
-    case 'settings':
-      return route.tab === 'drift-checks' ? 'differences' : 'settings'
     default:
       return pagePlaces[route.page]
   }
