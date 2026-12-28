@@ -59,6 +59,9 @@ type SavedAct =
   /** The same for a system that takes no more calls for now, or that does not answer. */
   | { kind: 'later'; ms: number }
 
+/** Something waits until a person has approved it or has answered a question, or no longer. The same again is told once. */
+export type HearsWaits = (kind: 'approval' | 'question', id: string, state: 'open' | 'over') => Promise<void>
+
 export interface ToolStepInput {
   ctx: DurableContext
   gateway: ActionGateway
@@ -72,12 +75,12 @@ export interface ToolStepInput {
   keepsOutput?: boolean
   /** When the time of the run is over: a person is not waited for any longer. */
   until?: Date | null
-  /** Hears when the call begins to wait for the approval of a person, and when it no longer does. */
-  onApproval?(id: string, state: 'open' | 'over'): Promise<void>
+  /** Hears when the call begins to wait for a person, and when it no longer does. */
+  onWait?: HearsWaits
 }
 
 export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
-  const { ctx, request, until = null, onApproval } = input
+  const { ctx, request, until = null, onWait } = input
   const key = request.requestKey
   let asked = request
   let ms = 0
@@ -108,14 +111,14 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
     }
     if (saved.kind !== 'waiting' && saved.kind !== 'needs_access') return { ...saved, ms }
     // It is still the one that we waited for: the signal was wrong, and nobody was asked again
-    const waitsFor = saved.kind === 'waiting' ? approvalSignal(saved.approvalId) : questionSignal(saved.questionId)
+    const [waitsFor, kind, id] = saved.kind === 'waiting' ? ([approvalSignal(saved.approvalId), 'approval', saved.approvalId] as const) : ([questionSignal(saved.questionId), 'question', saved.questionId] as const)
     if (waitsFor !== last) times++
     last = waitsFor
     // What the person decided is read by the gateway and not taken from the signal: only the gateway may allow.
     // Another step of the run may wait for the same approval
-    if (saved.kind === 'waiting') await onApproval?.(saved.approvalId, 'open')
+    await onWait?.(kind, id, 'open')
     const decided = await ctx.waitFor(waitsFor, { ...(until && { until }), ...(saved.kind === 'waiting' && { as: key }) })
-    if (saved.kind === 'waiting') await onApproval?.(saved.approvalId, 'over')
+    await onWait?.(kind, id, 'over')
     if (decided.kind === 'deadline') return { kind: 'told', text: 'The time of the run was over before a person decided. Nothing happened.', isError: true, receipt: null, ms }
     if (saved.kind === 'waiting') asked = { ...request, approvalId: saved.approvalId }
   }

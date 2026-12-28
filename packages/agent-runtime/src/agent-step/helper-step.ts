@@ -18,6 +18,8 @@ export interface StepHelper {
   agentId: string
   /** The name by which the model calls it. */
   name: string
+  /** As people call it. */
+  title?: string
   description: string
   /** JSON Schema of what it is given, and the same as the package writes it: it also knows amounts, which a JSON Schema cannot compare. */
   input: JsonObject

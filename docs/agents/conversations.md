@@ -60,7 +60,7 @@ Each message of the person is one run of the agent, with one step. So stops, bud
 | --- | --- |
 | `in_line` | An earlier message is answered first, or a [budget](budgets.md) of the area has nothing free: then `waitsFor` says which, and since the answer begins by itself nobody has to write again |
 | `works` | The agent is at work |
-| `waits` | A person has to approve or to answer something. The part `approval` says what, and who is asked |
+| `waits` | A person has to approve or to answer something. The parts `approval` and `question` say [what, and who is asked](#approvals-and-questions) |
 | `held` | An operator has [stopped](stops.md) the agent or the area. The answer comes when the stop is taken away |
 | `answered` | It is there |
 | `stopped` | It was ended before it was there |
@@ -92,6 +92,26 @@ A model reads only so much, and each word costs money with every answer. So the 
 **With `older: left_out`** the agent hears exactly the last messages, no model is asked, and the text says how many are left out.
 
 Each run in which not every message is heard word for word says so in its record, `conversation.heard`: from which message on it heard them, which summary it had (its number and digest), and what was left out.
+
+## Approvals and questions
+
+An action goes through [the same twelve checks](gateway.md#the-twelve-checks) as in every other run: the policies, the limits, the approval, the check of what became of it, and the record. The conversation has no way of its own to say yes. It shows what stands in the [inbox](approvals.md), and the answer is the same one, wherever it was given.
+
+| Part of an answer | Says |
+| --- | --- |
+| `tool` | One line for each thing that the agent used: what it read, a rule, a helper, a piece of know-how, or an action. With its title, how long it worked, and what became of it. What the agent read twice stands there once |
+| `approval` | What is to be approved, until when, who is asked, who has said yes or no, and what became of it. `you.may` says whether the person who reads can decide it at this moment, and `you.why` why not |
+| `question` | The same for a [question](approvals.md#questions) of a rule, of a system or of an approver |
+
+- **When the person who talks may say yes**, the card stands in the conversation, with the values that will be used. `own` in the approval of the action has to allow that: `approval: { when: always, by: role:employee, deadline: 24h, own: { reason: Whoever asks for a small refund answers for it. } }`. Without it, whoever asked is never the one who approves, whatever roles they have.
+- **When somebody else has to**, the conversation says which role or who, and nothing that is not for this person: no amount and no values. The other one finds it in the inbox. The conversation goes on when they have answered, and an open page shows it within two seconds.
+- **While something waits, the person can go on talking.** The next message is answered meanwhile. What the first answer says afterwards stands behind the later message as a message of its own: `later` says from which character on, and behind which message. The file that a person takes along has it there too.
+- **A yes counts once**, also from two windows, or from the conversation and the inbox at the same moment. The second one hears `late`.
+- **What was approved is what happens**, to the cent. When the data behind it has changed since, the action does not happen, and somebody is asked anew with what has changed.
+- **When a system does not say what became of an action**, its line stays `sent` while the Runtime looks whether it happened, and then `unknown`. The answer ends with the problem `result_unknown` and cannot be tried again, so that nothing happens twice. An [operator says](gateway.md#what-comes-back) what happened.
+- **Emails.** Whoever talks with the agent has the card before their eyes. So they get the email that something waits only when they have not answered for ten minutes. Everybody else gets it at once.
+
+`GET /conversations/<id>/tools/<tool>` gives what stands behind a line: what the agent asked, and the documents that it was given. What the system answered is there only for whoever may see it in [the run](database.md#who-reads-what-was-read) too: for data that was read with the own access of the person, and for operators and auditors in their own conversations.
 
 ## While the answer is written
 
@@ -162,6 +182,7 @@ For people who are signed in, below `/api/v1/areas/<area>`. An access key cannot
 | `PATCH /conversations/<id>` `{ title }` | Another title. The first one is made from the first message, by no model |
 | `POST /conversations/<id>/messages` `{ text, files }` | The next message, at most 100,000 characters. `files` can be left out, and `text` when there are files |
 | `GET /conversations/<id>/messages` | The newest messages with their answers, or a page `after` or `before` one |
+| `GET /conversations/<id>/tools/<tool>` | What the agent [read or did](#approvals-and-questions) for an answer. `tool` is the `id` of a part `tool` |
 | `GET /conversations/<id>/events` | What happens, [while it happens](#the-stream-of-events) |
 | `POST /conversations/<id>/stop` `{ turn }` | [Stops](#stop-an-answer) the answers that are not there yet, or only the one to the message `turn` |
 | `GET /conversations/<id>/summary?number=1` | What the agent hears of the [older messages](#a-long-conversation): the newest summary, or one before it. `summary` of the messages says whether there is one |
@@ -202,11 +223,11 @@ A message that is refused is not written down. The error has a sentence for the 
 | `turn.began` | The agent is at the message `turn` |
 | `text` | From the character `from` on, the answer is `text`. What stood there before gives way. Mostly `from` is the end of the answer |
 | `source` | What the agent has read, with the number of its sign in the text. It comes before the sign |
-| `tool.began`, `tool.ended` | A tool with its title. `call` is the same in both. `state` says whether an action was `done`, `not_done`, or nobody knows yet (`unknown`) |
-| `approval` | A person has to approve an action (`open`), or no longer (`over`) |
+| `tool.began`, `tool.ended` | A tool with its title. `call` is the same in both. `state` says whether an action was `done`, `not_done`, or nobody knows yet (`unknown`), and `ms` how long it worked, without the time for which it waited for a person |
+| `approval`, `question` | A person has to approve an action or to answer something (`open`), or no longer (`over`). `id` is its number in the inbox, `call` that of the tool that waits |
 | `turn.ended` | The answer is there (`answered`) or was `stopped`. The messages have it as it stays |
 | `turn.failed` | There is no answer, with the `problem` in one sentence and `canTryAgain` |
-| `state` | How an answer stands that is not there yet: `in_line`, `works`, `waits`, `held`. Without a number, and once more after each cut |
+| `state` | How an answer stands that is not there yet: `in_line`, `works`, `waits`, `held`. `asks` names what it waits for, and how many have said yes. It comes again when somebody has answered or somebody else is asked: then read the message again. Without a number, and once more after each cut |
 | `again` | What came before this number is not kept any more. Read the messages, and go on from here |
 | `alive` | Nothing. It comes at once and every 15 seconds, so that nothing on the way takes the connection for dead |
 
@@ -225,13 +246,14 @@ One person can have 20 streams open, and one program 2,000. Whoever wants more g
 - The tables `conversations` and `conversation_turns` are in `migrations/0077_conversations.sql`, all their SQL in `src/store/conversations.ts`. The events are in `conversation_events` (`migrations/0084_conversation_events.sql`, `src/store/conversation-events.ts`), the summaries in `conversation_summaries` (`migrations/0094_conversation_summaries.sql`, `src/store/conversation-summaries.ts`).
 - A long conversation: `window.ts` says which messages go to the model word for word, `src/agent-step/summary-step.ts` asks the model for the summary, `older-messages.ts` beside it copies the numbers and writes what the agent reads, `summaries.ts` is what the person reads and corrects, and `old-messages.ts` deletes after the days of the area. The first step of the run writes down what it hears, so that an answer that is made again hears the same.
 - From the model to the page: `src/models/client.ts` gives the pieces to whoever watches a call, `src/content-checks/settled.ts` says how much of them can be shown, `live-answer.ts` of the [agent step](agent-step.md) does so every 40 milliseconds at most, `answer-reader.ts` turns it into events and writes these down, and `live-talks.ts` (`LiveTalks`) brings them to the windows of every program: PostgreSQL tells each one with `NOTIFY` that there is something new, and one that missed it looks every 5 seconds.
+- What an agent did and asked: `steps.ts` makes the lines of the tools from the events and keeps them with the answer, `asked.ts` reads the approvals and the questions, and `src/people/sight.ts` says for the inbox and for the conversation who may decide and who sees what. `apps/agent-runtime/src/conversations/tool-view.ts` shows what stands behind a line. `conversations-asked.integration.ts` tests it over HTTP.
 - `apps/agent-runtime/src/http/event-streams.ts` (`EventStreams`) is for every route whose answer stays open: signs of life, limits, and an end when the sign-in ends.
 - `apps/agent-console/src/api/follow-talk.ts` (`followTalk`) follows a conversation in a browser, over a stream or by asking.
 - `apps/agent-runtime/scripts/measure-streams.ts` measures how many open pages one program holds
 - `apps/agent-runtime/src/__tests__/helpdesk.ts` is the example `helpdesk` for tests: a made-up model that follows a script, a made-up finance system, and `Talker`, a person who writes.
 - `conversations-killed.integration.ts` stops and kills the real program while people write. Run it after a change of what begins or ends an answer.
 
-What is not there yet: forms and questions of the agent ([#1985](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1985)) and the page for employees ([#1986](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1986)), on which they read and correct the summary.
+What is not there yet: the cards of the approvals and the questions in the Console ([#1985](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1985)) and the page for employees ([#1986](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1986)), on which they read and correct the summary.
 
 ## In code
 

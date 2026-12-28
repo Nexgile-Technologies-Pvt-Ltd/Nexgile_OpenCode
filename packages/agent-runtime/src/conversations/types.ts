@@ -6,9 +6,12 @@ import type { HarmDesk } from '../content-checks/index.ts'
 import type { Clock, ContentChecks, ContentKind, Decimal, ToolRef } from '../contracts/index.ts'
 import type { CancelRequest, RunStart } from '../interpreter/index.ts'
 import type { ForgettingEngine, RuntimeKeys } from '../record/index.ts'
-import type { AreaActor, ConversationRow, Store, TurnApproval, TurnTool } from '../store/index.ts'
+import type { MayAnswer, Seen } from '../people/index.ts'
+import type { MayNot } from '../people/who.ts'
+import type { ApprovalRowState, AreaActor, ConversationRow, QuestionRowState, Store } from '../store/index.ts'
 import type { HeadersOfStart } from '../triggers/passed-on.ts'
 import type { FilesOfPeople } from './handed.ts'
+import type { ToolPart } from './steps.ts'
 import type { SaidFile } from './texts.ts'
 
 /** A message has at most so many characters. */
@@ -144,10 +147,60 @@ export type MessagePart =
   | ({ kind: 'file' } & SaidFile)
   /** What the sign `[source 2]` in the text stands for. */
   | ({ kind: 'source' } & AnswerSource)
-  /** What the agent has read, and what it has changed or tried to change. */
-  | { kind: 'tool'; id: string; tool: ToolRef; title: string; state: TurnTool['state']; at: Date }
+  /** What the agent has used for the answer: what it has read, and what it has changed or tried to change. */
+  | ({ kind: 'tool' } & ToolPart)
   /** What a person was asked to approve. */
-  | { kind: 'approval'; id: string; action: string | null; title: string | null; role: string; state: TurnApproval['state']; at: Date; until: Date }
+  | ({ kind: 'approval' } & ApprovalPart)
+  /** What a person was asked, by the agent, one of its rules or a system, or back by whoever has to approve something. */
+  | ({ kind: 'question' } & QuestionPart)
+
+/** Whom an answer waits for, or has waited for. */
+export interface AskedPart {
+  id: string
+  /** The call for which it was asked. */
+  call: string
+  /** The role that is asked. Null: people are asked by name, and `to` has the names. */
+  role: string | null
+  to: string[]
+  /** The role that stands in and is asked too by now. */
+  standIn: string | null
+  at: Date
+  /** Until then somebody has to say something, or the stand-in is asked, or it is over. */
+  until: Date
+  endedAt: Date | null
+}
+/** The person who reads their own conversation. */
+export interface You<WhyNot> {
+  /** They may decide it, or answer it, at this moment. */
+  may: boolean
+  why: WhyNot | 'closed' | null
+  /** What the inbox shows them of it. Null: nothing. */
+  sees: Seen | null
+}
+
+export interface ApprovalPart extends AskedPart {
+  action: string | null
+  title: string | null
+  effect: 'reversible' | 'compensated' | 'final'
+  /** Null also for who may not see it. */
+  amount: { value: string; currency: string } | null
+  state: ApprovalRowState
+  peopleNeeded: number
+  /** Who has said yes or no. */
+  decisions: Array<{ person: string; isMine: boolean; answer: 'yes' | 'no'; at: Date }>
+  /** `said_yes`: a second person is needed now. Null: it is the conversation of somebody else. */
+  you: You<MayNot | 'said_yes'> | null
+}
+
+export interface QuestionPart extends AskedPart {
+  /** Null for who may not see it. */
+  title: string | null
+  state: QuestionRowState
+  /** The approval about which it was asked back. */
+  about: string | null
+  answeredBy: string | null
+  you: You<Extract<MayAnswer, { may: false }>['why']> | null
+}
 
 /**
  * - `in_line`: an earlier message is answered first, or a budget of the area has nothing free: `waitsFor`
@@ -191,6 +244,11 @@ export type MessageView = {
       tokens: number
       costUsd: Decimal
       runId: string
+      /**
+       * The person went on talking while the answer waited for somebody. From the character `from` of its text on, it came after the message of the
+       * person with the number `after`, and stands there as a message of its own. Empty for all other answers.
+       */
+      later: Array<{ from: number; after: number }>
     }
 )
 
@@ -232,6 +290,15 @@ export interface MessagesView {
   hasLater: boolean
   /** The number of the last event that these messages know of: a stream that goes on behind it leaves no hole. */
   events: number
+}
+
+/** What an answer has read, or an action that it began. */
+export interface UsedInTalk {
+  id: string
+  runId: string
+  tool: ToolRef
+  /** The text as the person of the conversation reads it: a sign stands for a value that the area hides. */
+  read(text: string): Promise<string>
 }
 
 /** What a person takes along. */

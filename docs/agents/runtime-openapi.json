@@ -42654,6 +42654,324 @@
         "x-feature": "chat"
       }
     },
+    "/api/v1/areas/{area}/conversations/{conversation}/tools/{tool}": {
+      "get": {
+        "operationId": "conversations.tool",
+        "summary": "What an agent has read or done for an answer: what it asked, the documents that it found, and what the system said, for whoever may see that.",
+        "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has \"chat\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "conversation",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "tool",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "tool": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "action"
+                          ]
+                        },
+                        "id": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "id"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "values": {
+                      "type": "string",
+                      "enum": [
+                        "shown",
+                        "no_right",
+                        "deleted",
+                        "too_large",
+                        "none"
+                      ]
+                    },
+                    "question": {},
+                    "questionFields": {
+                      "type": "object",
+                      "properties": {
+                        "titles": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "forms": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                              "format": {
+                                "type": "string",
+                                "enum": [
+                                  "decimal",
+                                  "date-time"
+                                ]
+                              },
+                              "currency": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "currencyField": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "format",
+                              "currency",
+                              "currencyField"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "titles",
+                        "forms"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "data": {},
+                    "fields": {
+                      "type": "object",
+                      "properties": {
+                        "titles": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "forms": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                              "format": {
+                                "type": "string",
+                                "enum": [
+                                  "decimal",
+                                  "date-time"
+                                ]
+                              },
+                              "currency": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "currencyField": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "format",
+                              "currency",
+                              "currencyField"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "titles",
+                        "forms"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "documents": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "title": {
+                            "type": "string"
+                          },
+                          "address": {
+                            "type": "string"
+                          },
+                          "version": {
+                            "type": "string"
+                          },
+                          "changedAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "isUsed": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "title",
+                          "address",
+                          "version",
+                          "changedAt",
+                          "isUsed"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "tool",
+                    "title",
+                    "at",
+                    "values",
+                    "question",
+                    "questionFields",
+                    "data",
+                    "fields",
+                    "documents"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-feature": "chat"
+      }
+    },
     "/api/v1/areas/{area}/conversations/{conversation}/messages": {
       "get": {
         "operationId": "conversations.messages",
@@ -42877,7 +43195,16 @@
                                           "const": "tool"
                                         },
                                         "id": {
-                                          "type": "string"
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "call": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
                                         },
                                         "tool": {
                                           "type": "object",
@@ -42886,7 +43213,11 @@
                                               "type": "string",
                                               "enum": [
                                                 "read",
-                                                "action"
+                                                "action",
+                                                "rule",
+                                                "helper",
+                                                "skill",
+                                                "memory"
                                               ]
                                             },
                                             "id": {
@@ -42903,21 +43234,45 @@
                                           "type": "string"
                                         },
                                         "state": {
-                                          "type": "string"
+                                          "type": "string",
+                                          "enum": [
+                                            "works",
+                                            "read",
+                                            "not_done",
+                                            "claimed",
+                                            "sent",
+                                            "done",
+                                            "failed",
+                                            "unknown"
+                                          ]
                                         },
                                         "at": {
                                           "type": "string",
                                           "format": "date-time",
                                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "ms": {
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
                                         "kind",
                                         "id",
+                                        "call",
                                         "tool",
                                         "title",
                                         "state",
-                                        "at"
+                                        "at",
+                                        "ms"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -42929,7 +43284,53 @@
                                           "const": "approval"
                                         },
                                         "id": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                        },
+                                        "call": {
                                           "type": "string"
+                                        },
+                                        "role": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "to": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "standIn": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "at": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "until": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "endedAt": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         },
                                         "action": {
                                           "type": [
@@ -42943,8 +43344,36 @@
                                             "null"
                                           ]
                                         },
-                                        "role": {
-                                          "type": "string"
+                                        "effect": {
+                                          "type": "string",
+                                          "enum": [
+                                            "reversible",
+                                            "compensated",
+                                            "final"
+                                          ]
+                                        },
+                                        "amount": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "value": {
+                                                  "type": "string"
+                                                },
+                                                "currency": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "value",
+                                                "currency"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         },
                                         "state": {
                                           "type": "string",
@@ -42957,6 +43386,155 @@
                                             "used"
                                           ]
                                         },
+                                        "peopleNeeded": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "decisions": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "person": {
+                                                "type": "string"
+                                              },
+                                              "isMine": {
+                                                "type": "boolean"
+                                              },
+                                              "answer": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "yes",
+                                                  "no"
+                                                ]
+                                              },
+                                              "at": {
+                                                "type": "string",
+                                                "format": "date-time",
+                                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                              }
+                                            },
+                                            "required": [
+                                              "person",
+                                              "isMine",
+                                              "answer",
+                                              "at"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "you": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "may": {
+                                                  "type": "boolean"
+                                                },
+                                                "why": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "closed",
+                                                        "not_here",
+                                                        "not_asked",
+                                                        "not_yet",
+                                                        "own",
+                                                        "wanted",
+                                                        "said_yes"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                },
+                                                "sees": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "shown",
+                                                        "not_yet",
+                                                        "no_right"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "may",
+                                                "why",
+                                                "sees"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "id",
+                                        "call",
+                                        "role",
+                                        "to",
+                                        "standIn",
+                                        "at",
+                                        "until",
+                                        "endedAt",
+                                        "action",
+                                        "title",
+                                        "effect",
+                                        "amount",
+                                        "state",
+                                        "peopleNeeded",
+                                        "decisions",
+                                        "you"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "const": "question"
+                                        },
+                                        "id": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                        },
+                                        "call": {
+                                          "type": "string"
+                                        },
+                                        "role": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "to": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "standIn": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
                                         "at": {
                                           "type": "string",
                                           "format": "date-time",
@@ -42966,17 +43544,114 @@
                                           "type": "string",
                                           "format": "date-time",
                                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "endedAt": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "title": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "state": {
+                                          "type": "string",
+                                          "enum": [
+                                            "open",
+                                            "answered",
+                                            "over",
+                                            "withdrawn"
+                                          ]
+                                        },
+                                        "about": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "answeredBy": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "you": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "may": {
+                                                  "type": "boolean"
+                                                },
+                                                "why": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "closed",
+                                                        "not_here",
+                                                        "not_asked",
+                                                        "not_yet"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                },
+                                                "sees": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "shown",
+                                                        "not_yet",
+                                                        "no_right"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "may",
+                                                "why",
+                                                "sees"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
                                         "kind",
                                         "id",
-                                        "action",
-                                        "title",
+                                        "call",
                                         "role",
-                                        "state",
+                                        "to",
+                                        "standIn",
                                         "at",
-                                        "until"
+                                        "until",
+                                        "endedAt",
+                                        "title",
+                                        "state",
+                                        "about",
+                                        "answeredBy",
+                                        "you"
                                       ],
                                       "additionalProperties": false
                                     }
@@ -43148,7 +43823,16 @@
                                           "const": "tool"
                                         },
                                         "id": {
-                                          "type": "string"
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "call": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
                                         },
                                         "tool": {
                                           "type": "object",
@@ -43157,7 +43841,11 @@
                                               "type": "string",
                                               "enum": [
                                                 "read",
-                                                "action"
+                                                "action",
+                                                "rule",
+                                                "helper",
+                                                "skill",
+                                                "memory"
                                               ]
                                             },
                                             "id": {
@@ -43174,21 +43862,45 @@
                                           "type": "string"
                                         },
                                         "state": {
-                                          "type": "string"
+                                          "type": "string",
+                                          "enum": [
+                                            "works",
+                                            "read",
+                                            "not_done",
+                                            "claimed",
+                                            "sent",
+                                            "done",
+                                            "failed",
+                                            "unknown"
+                                          ]
                                         },
                                         "at": {
                                           "type": "string",
                                           "format": "date-time",
                                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "ms": {
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
                                         "kind",
                                         "id",
+                                        "call",
                                         "tool",
                                         "title",
                                         "state",
-                                        "at"
+                                        "at",
+                                        "ms"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -43200,7 +43912,53 @@
                                           "const": "approval"
                                         },
                                         "id": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                        },
+                                        "call": {
                                           "type": "string"
+                                        },
+                                        "role": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "to": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "standIn": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "at": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "until": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "endedAt": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         },
                                         "action": {
                                           "type": [
@@ -43214,8 +43972,36 @@
                                             "null"
                                           ]
                                         },
-                                        "role": {
-                                          "type": "string"
+                                        "effect": {
+                                          "type": "string",
+                                          "enum": [
+                                            "reversible",
+                                            "compensated",
+                                            "final"
+                                          ]
+                                        },
+                                        "amount": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "value": {
+                                                  "type": "string"
+                                                },
+                                                "currency": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "value",
+                                                "currency"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         },
                                         "state": {
                                           "type": "string",
@@ -43228,6 +44014,155 @@
                                             "used"
                                           ]
                                         },
+                                        "peopleNeeded": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "decisions": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "person": {
+                                                "type": "string"
+                                              },
+                                              "isMine": {
+                                                "type": "boolean"
+                                              },
+                                              "answer": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "yes",
+                                                  "no"
+                                                ]
+                                              },
+                                              "at": {
+                                                "type": "string",
+                                                "format": "date-time",
+                                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                              }
+                                            },
+                                            "required": [
+                                              "person",
+                                              "isMine",
+                                              "answer",
+                                              "at"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "you": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "may": {
+                                                  "type": "boolean"
+                                                },
+                                                "why": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "closed",
+                                                        "not_here",
+                                                        "not_asked",
+                                                        "not_yet",
+                                                        "own",
+                                                        "wanted",
+                                                        "said_yes"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                },
+                                                "sees": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "shown",
+                                                        "not_yet",
+                                                        "no_right"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "may",
+                                                "why",
+                                                "sees"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "id",
+                                        "call",
+                                        "role",
+                                        "to",
+                                        "standIn",
+                                        "at",
+                                        "until",
+                                        "endedAt",
+                                        "action",
+                                        "title",
+                                        "effect",
+                                        "amount",
+                                        "state",
+                                        "peopleNeeded",
+                                        "decisions",
+                                        "you"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "const": "question"
+                                        },
+                                        "id": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                        },
+                                        "call": {
+                                          "type": "string"
+                                        },
+                                        "role": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "to": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "standIn": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
                                         "at": {
                                           "type": "string",
                                           "format": "date-time",
@@ -43237,17 +44172,114 @@
                                           "type": "string",
                                           "format": "date-time",
                                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "endedAt": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "title": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "state": {
+                                          "type": "string",
+                                          "enum": [
+                                            "open",
+                                            "answered",
+                                            "over",
+                                            "withdrawn"
+                                          ]
+                                        },
+                                        "about": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "answeredBy": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "you": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "may": {
+                                                  "type": "boolean"
+                                                },
+                                                "why": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "closed",
+                                                        "not_here",
+                                                        "not_asked",
+                                                        "not_yet"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                },
+                                                "sees": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "shown",
+                                                        "not_yet",
+                                                        "no_right"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "may",
+                                                "why",
+                                                "sees"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
                                         "kind",
                                         "id",
-                                        "action",
-                                        "title",
+                                        "call",
                                         "role",
-                                        "state",
+                                        "to",
+                                        "standIn",
                                         "at",
-                                        "until"
+                                        "until",
+                                        "endedAt",
+                                        "title",
+                                        "state",
+                                        "about",
+                                        "answeredBy",
+                                        "you"
                                       ],
                                       "additionalProperties": false
                                     }
@@ -43380,6 +44412,29 @@
                                 "minLength": 1,
                                 "maxLength": 200,
                                 "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              "later": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "from": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "after": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "from",
+                                    "after"
+                                  ],
+                                  "additionalProperties": false
+                                }
                               }
                             },
                             "required": [
@@ -43397,7 +44452,8 @@
                               "isNewer",
                               "tokens",
                               "costUsd",
-                              "run"
+                              "run",
+                              "later"
                             ],
                             "additionalProperties": false
                           }
@@ -44657,7 +45713,11 @@
                                     "type": "string",
                                     "enum": [
                                       "read",
-                                      "action"
+                                      "action",
+                                      "rule",
+                                      "helper",
+                                      "skill",
+                                      "memory"
                                     ]
                                   },
                                   "id": {
@@ -44711,7 +45771,11 @@
                                     "type": "string",
                                     "enum": [
                                       "read",
-                                      "action"
+                                      "action",
+                                      "rule",
+                                      "helper",
+                                      "skill",
+                                      "memory"
                                     ]
                                   },
                                   "id": {
@@ -44740,6 +45804,11 @@
                                   "string",
                                   "null"
                                 ]
+                              },
+                              "ms": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
                               }
                             },
                             "required": [
@@ -44781,7 +45850,11 @@
                                     "type": "string",
                                     "enum": [
                                       "read",
-                                      "action"
+                                      "action",
+                                      "rule",
+                                      "helper",
+                                      "skill",
+                                      "memory"
                                     ]
                                   },
                                   "id": {
@@ -44806,6 +45879,11 @@
                                   "open",
                                   "over"
                                 ]
+                              },
+                              "after": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
                               }
                             },
                             "required": [
@@ -44815,6 +45893,52 @@
                               "call",
                               "tool",
                               "title",
+                              "id",
+                              "state"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "const": "question"
+                              },
+                              "number": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "turn": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              "call": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "open",
+                                  "over"
+                                ]
+                              },
+                              "after": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "type",
+                              "number",
+                              "turn",
+                              "call",
                               "id",
                               "state"
                             ],
@@ -44919,12 +46043,53 @@
                                   "waits",
                                   "held"
                                 ]
+                              },
+                              "asks": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "approval",
+                                        "question"
+                                      ]
+                                    },
+                                    "id": {
+                                      "type": "string"
+                                    },
+                                    "role": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "said": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "isStandInAsked": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "id",
+                                    "role",
+                                    "said",
+                                    "isStandInAsked"
+                                  ],
+                                  "additionalProperties": false
+                                }
                               }
                             },
                             "required": [
                               "type",
                               "turn",
-                              "state"
+                              "state",
+                              "asks"
                             ],
                             "additionalProperties": false
                           },
@@ -45754,7 +46919,16 @@
                                           "const": "tool"
                                         },
                                         "id": {
-                                          "type": "string"
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "call": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
                                         },
                                         "tool": {
                                           "type": "object",
@@ -45763,7 +46937,11 @@
                                               "type": "string",
                                               "enum": [
                                                 "read",
-                                                "action"
+                                                "action",
+                                                "rule",
+                                                "helper",
+                                                "skill",
+                                                "memory"
                                               ]
                                             },
                                             "id": {
@@ -45780,21 +46958,45 @@
                                           "type": "string"
                                         },
                                         "state": {
-                                          "type": "string"
+                                          "type": "string",
+                                          "enum": [
+                                            "works",
+                                            "read",
+                                            "not_done",
+                                            "claimed",
+                                            "sent",
+                                            "done",
+                                            "failed",
+                                            "unknown"
+                                          ]
                                         },
                                         "at": {
                                           "type": "string",
                                           "format": "date-time",
                                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "ms": {
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
                                         "kind",
                                         "id",
+                                        "call",
                                         "tool",
                                         "title",
                                         "state",
-                                        "at"
+                                        "at",
+                                        "ms"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -45806,7 +47008,53 @@
                                           "const": "approval"
                                         },
                                         "id": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                        },
+                                        "call": {
                                           "type": "string"
+                                        },
+                                        "role": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "to": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "standIn": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "at": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "until": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "endedAt": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         },
                                         "action": {
                                           "type": [
@@ -45820,8 +47068,36 @@
                                             "null"
                                           ]
                                         },
-                                        "role": {
-                                          "type": "string"
+                                        "effect": {
+                                          "type": "string",
+                                          "enum": [
+                                            "reversible",
+                                            "compensated",
+                                            "final"
+                                          ]
+                                        },
+                                        "amount": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "value": {
+                                                  "type": "string"
+                                                },
+                                                "currency": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "value",
+                                                "currency"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         },
                                         "state": {
                                           "type": "string",
@@ -45834,6 +47110,155 @@
                                             "used"
                                           ]
                                         },
+                                        "peopleNeeded": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "decisions": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "person": {
+                                                "type": "string"
+                                              },
+                                              "isMine": {
+                                                "type": "boolean"
+                                              },
+                                              "answer": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "yes",
+                                                  "no"
+                                                ]
+                                              },
+                                              "at": {
+                                                "type": "string",
+                                                "format": "date-time",
+                                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                              }
+                                            },
+                                            "required": [
+                                              "person",
+                                              "isMine",
+                                              "answer",
+                                              "at"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "you": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "may": {
+                                                  "type": "boolean"
+                                                },
+                                                "why": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "closed",
+                                                        "not_here",
+                                                        "not_asked",
+                                                        "not_yet",
+                                                        "own",
+                                                        "wanted",
+                                                        "said_yes"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                },
+                                                "sees": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "shown",
+                                                        "not_yet",
+                                                        "no_right"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "may",
+                                                "why",
+                                                "sees"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "id",
+                                        "call",
+                                        "role",
+                                        "to",
+                                        "standIn",
+                                        "at",
+                                        "until",
+                                        "endedAt",
+                                        "action",
+                                        "title",
+                                        "effect",
+                                        "amount",
+                                        "state",
+                                        "peopleNeeded",
+                                        "decisions",
+                                        "you"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "const": "question"
+                                        },
+                                        "id": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                        },
+                                        "call": {
+                                          "type": "string"
+                                        },
+                                        "role": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "to": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "standIn": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
                                         "at": {
                                           "type": "string",
                                           "format": "date-time",
@@ -45843,17 +47268,114 @@
                                           "type": "string",
                                           "format": "date-time",
                                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "endedAt": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "title": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "state": {
+                                          "type": "string",
+                                          "enum": [
+                                            "open",
+                                            "answered",
+                                            "over",
+                                            "withdrawn"
+                                          ]
+                                        },
+                                        "about": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "answeredBy": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "you": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "may": {
+                                                  "type": "boolean"
+                                                },
+                                                "why": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "closed",
+                                                        "not_here",
+                                                        "not_asked",
+                                                        "not_yet"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                },
+                                                "sees": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "shown",
+                                                        "not_yet",
+                                                        "no_right"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "may",
+                                                "why",
+                                                "sees"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
                                         "kind",
                                         "id",
-                                        "action",
-                                        "title",
+                                        "call",
                                         "role",
-                                        "state",
+                                        "to",
+                                        "standIn",
                                         "at",
-                                        "until"
+                                        "until",
+                                        "endedAt",
+                                        "title",
+                                        "state",
+                                        "about",
+                                        "answeredBy",
+                                        "you"
                                       ],
                                       "additionalProperties": false
                                     }
@@ -46025,7 +47547,16 @@
                                           "const": "tool"
                                         },
                                         "id": {
-                                          "type": "string"
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "call": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
                                         },
                                         "tool": {
                                           "type": "object",
@@ -46034,7 +47565,11 @@
                                               "type": "string",
                                               "enum": [
                                                 "read",
-                                                "action"
+                                                "action",
+                                                "rule",
+                                                "helper",
+                                                "skill",
+                                                "memory"
                                               ]
                                             },
                                             "id": {
@@ -46051,21 +47586,45 @@
                                           "type": "string"
                                         },
                                         "state": {
-                                          "type": "string"
+                                          "type": "string",
+                                          "enum": [
+                                            "works",
+                                            "read",
+                                            "not_done",
+                                            "claimed",
+                                            "sent",
+                                            "done",
+                                            "failed",
+                                            "unknown"
+                                          ]
                                         },
                                         "at": {
                                           "type": "string",
                                           "format": "date-time",
                                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "ms": {
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
                                         "kind",
                                         "id",
+                                        "call",
                                         "tool",
                                         "title",
                                         "state",
-                                        "at"
+                                        "at",
+                                        "ms"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -46077,7 +47636,53 @@
                                           "const": "approval"
                                         },
                                         "id": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                        },
+                                        "call": {
                                           "type": "string"
+                                        },
+                                        "role": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "to": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "standIn": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "at": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "until": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "endedAt": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         },
                                         "action": {
                                           "type": [
@@ -46091,8 +47696,36 @@
                                             "null"
                                           ]
                                         },
-                                        "role": {
-                                          "type": "string"
+                                        "effect": {
+                                          "type": "string",
+                                          "enum": [
+                                            "reversible",
+                                            "compensated",
+                                            "final"
+                                          ]
+                                        },
+                                        "amount": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "value": {
+                                                  "type": "string"
+                                                },
+                                                "currency": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "value",
+                                                "currency"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         },
                                         "state": {
                                           "type": "string",
@@ -46105,6 +47738,155 @@
                                             "used"
                                           ]
                                         },
+                                        "peopleNeeded": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "decisions": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "person": {
+                                                "type": "string"
+                                              },
+                                              "isMine": {
+                                                "type": "boolean"
+                                              },
+                                              "answer": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "yes",
+                                                  "no"
+                                                ]
+                                              },
+                                              "at": {
+                                                "type": "string",
+                                                "format": "date-time",
+                                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                              }
+                                            },
+                                            "required": [
+                                              "person",
+                                              "isMine",
+                                              "answer",
+                                              "at"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "you": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "may": {
+                                                  "type": "boolean"
+                                                },
+                                                "why": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "closed",
+                                                        "not_here",
+                                                        "not_asked",
+                                                        "not_yet",
+                                                        "own",
+                                                        "wanted",
+                                                        "said_yes"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                },
+                                                "sees": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "shown",
+                                                        "not_yet",
+                                                        "no_right"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "may",
+                                                "why",
+                                                "sees"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "id",
+                                        "call",
+                                        "role",
+                                        "to",
+                                        "standIn",
+                                        "at",
+                                        "until",
+                                        "endedAt",
+                                        "action",
+                                        "title",
+                                        "effect",
+                                        "amount",
+                                        "state",
+                                        "peopleNeeded",
+                                        "decisions",
+                                        "you"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "const": "question"
+                                        },
+                                        "id": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                        },
+                                        "call": {
+                                          "type": "string"
+                                        },
+                                        "role": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "to": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "standIn": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
                                         "at": {
                                           "type": "string",
                                           "format": "date-time",
@@ -46114,17 +47896,114 @@
                                           "type": "string",
                                           "format": "date-time",
                                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "endedAt": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "title": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "state": {
+                                          "type": "string",
+                                          "enum": [
+                                            "open",
+                                            "answered",
+                                            "over",
+                                            "withdrawn"
+                                          ]
+                                        },
+                                        "about": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "answeredBy": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "you": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "may": {
+                                                  "type": "boolean"
+                                                },
+                                                "why": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "closed",
+                                                        "not_here",
+                                                        "not_asked",
+                                                        "not_yet"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                },
+                                                "sees": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "shown",
+                                                        "not_yet",
+                                                        "no_right"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "may",
+                                                "why",
+                                                "sees"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
                                         "kind",
                                         "id",
-                                        "action",
-                                        "title",
+                                        "call",
                                         "role",
-                                        "state",
+                                        "to",
+                                        "standIn",
                                         "at",
-                                        "until"
+                                        "until",
+                                        "endedAt",
+                                        "title",
+                                        "state",
+                                        "about",
+                                        "answeredBy",
+                                        "you"
                                       ],
                                       "additionalProperties": false
                                     }
@@ -46257,6 +48136,29 @@
                                 "minLength": 1,
                                 "maxLength": 200,
                                 "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              "later": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "from": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "after": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "from",
+                                    "after"
+                                  ],
+                                  "additionalProperties": false
+                                }
                               }
                             },
                             "required": [
@@ -46274,7 +48176,8 @@
                               "isNewer",
                               "tokens",
                               "costUsd",
-                              "run"
+                              "run",
+                              "later"
                             ],
                             "additionalProperties": false
                           }
@@ -47150,7 +49053,16 @@
                                           "const": "tool"
                                         },
                                         "id": {
-                                          "type": "string"
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "call": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
                                         },
                                         "tool": {
                                           "type": "object",
@@ -47159,7 +49071,11 @@
                                               "type": "string",
                                               "enum": [
                                                 "read",
-                                                "action"
+                                                "action",
+                                                "rule",
+                                                "helper",
+                                                "skill",
+                                                "memory"
                                               ]
                                             },
                                             "id": {
@@ -47176,21 +49092,45 @@
                                           "type": "string"
                                         },
                                         "state": {
-                                          "type": "string"
+                                          "type": "string",
+                                          "enum": [
+                                            "works",
+                                            "read",
+                                            "not_done",
+                                            "claimed",
+                                            "sent",
+                                            "done",
+                                            "failed",
+                                            "unknown"
+                                          ]
                                         },
                                         "at": {
                                           "type": "string",
                                           "format": "date-time",
                                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "ms": {
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
                                         "kind",
                                         "id",
+                                        "call",
                                         "tool",
                                         "title",
                                         "state",
-                                        "at"
+                                        "at",
+                                        "ms"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -47202,7 +49142,53 @@
                                           "const": "approval"
                                         },
                                         "id": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                        },
+                                        "call": {
                                           "type": "string"
+                                        },
+                                        "role": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "to": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "standIn": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "at": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "until": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "endedAt": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         },
                                         "action": {
                                           "type": [
@@ -47216,8 +49202,36 @@
                                             "null"
                                           ]
                                         },
-                                        "role": {
-                                          "type": "string"
+                                        "effect": {
+                                          "type": "string",
+                                          "enum": [
+                                            "reversible",
+                                            "compensated",
+                                            "final"
+                                          ]
+                                        },
+                                        "amount": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "value": {
+                                                  "type": "string"
+                                                },
+                                                "currency": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "value",
+                                                "currency"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         },
                                         "state": {
                                           "type": "string",
@@ -47230,6 +49244,155 @@
                                             "used"
                                           ]
                                         },
+                                        "peopleNeeded": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "decisions": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "person": {
+                                                "type": "string"
+                                              },
+                                              "isMine": {
+                                                "type": "boolean"
+                                              },
+                                              "answer": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "yes",
+                                                  "no"
+                                                ]
+                                              },
+                                              "at": {
+                                                "type": "string",
+                                                "format": "date-time",
+                                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                              }
+                                            },
+                                            "required": [
+                                              "person",
+                                              "isMine",
+                                              "answer",
+                                              "at"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "you": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "may": {
+                                                  "type": "boolean"
+                                                },
+                                                "why": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "closed",
+                                                        "not_here",
+                                                        "not_asked",
+                                                        "not_yet",
+                                                        "own",
+                                                        "wanted",
+                                                        "said_yes"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                },
+                                                "sees": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "shown",
+                                                        "not_yet",
+                                                        "no_right"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "may",
+                                                "why",
+                                                "sees"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "id",
+                                        "call",
+                                        "role",
+                                        "to",
+                                        "standIn",
+                                        "at",
+                                        "until",
+                                        "endedAt",
+                                        "action",
+                                        "title",
+                                        "effect",
+                                        "amount",
+                                        "state",
+                                        "peopleNeeded",
+                                        "decisions",
+                                        "you"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "const": "question"
+                                        },
+                                        "id": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                        },
+                                        "call": {
+                                          "type": "string"
+                                        },
+                                        "role": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "to": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "standIn": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
                                         "at": {
                                           "type": "string",
                                           "format": "date-time",
@@ -47239,17 +49402,114 @@
                                           "type": "string",
                                           "format": "date-time",
                                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "endedAt": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "title": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "state": {
+                                          "type": "string",
+                                          "enum": [
+                                            "open",
+                                            "answered",
+                                            "over",
+                                            "withdrawn"
+                                          ]
+                                        },
+                                        "about": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "answeredBy": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "you": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "may": {
+                                                  "type": "boolean"
+                                                },
+                                                "why": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "closed",
+                                                        "not_here",
+                                                        "not_asked",
+                                                        "not_yet"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                },
+                                                "sees": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "shown",
+                                                        "not_yet",
+                                                        "no_right"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "may",
+                                                "why",
+                                                "sees"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
                                         "kind",
                                         "id",
-                                        "action",
-                                        "title",
+                                        "call",
                                         "role",
-                                        "state",
+                                        "to",
+                                        "standIn",
                                         "at",
-                                        "until"
+                                        "until",
+                                        "endedAt",
+                                        "title",
+                                        "state",
+                                        "about",
+                                        "answeredBy",
+                                        "you"
                                       ],
                                       "additionalProperties": false
                                     }
@@ -47421,7 +49681,16 @@
                                           "const": "tool"
                                         },
                                         "id": {
-                                          "type": "string"
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "call": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
                                         },
                                         "tool": {
                                           "type": "object",
@@ -47430,7 +49699,11 @@
                                               "type": "string",
                                               "enum": [
                                                 "read",
-                                                "action"
+                                                "action",
+                                                "rule",
+                                                "helper",
+                                                "skill",
+                                                "memory"
                                               ]
                                             },
                                             "id": {
@@ -47447,21 +49720,45 @@
                                           "type": "string"
                                         },
                                         "state": {
-                                          "type": "string"
+                                          "type": "string",
+                                          "enum": [
+                                            "works",
+                                            "read",
+                                            "not_done",
+                                            "claimed",
+                                            "sent",
+                                            "done",
+                                            "failed",
+                                            "unknown"
+                                          ]
                                         },
                                         "at": {
                                           "type": "string",
                                           "format": "date-time",
                                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "ms": {
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": -9007199254740991,
+                                              "maximum": 9007199254740991
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
                                         "kind",
                                         "id",
+                                        "call",
                                         "tool",
                                         "title",
                                         "state",
-                                        "at"
+                                        "at",
+                                        "ms"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -47473,7 +49770,53 @@
                                           "const": "approval"
                                         },
                                         "id": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                        },
+                                        "call": {
                                           "type": "string"
+                                        },
+                                        "role": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "to": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "standIn": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "at": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "until": {
+                                          "type": "string",
+                                          "format": "date-time",
+                                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "endedAt": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         },
                                         "action": {
                                           "type": [
@@ -47487,8 +49830,36 @@
                                             "null"
                                           ]
                                         },
-                                        "role": {
-                                          "type": "string"
+                                        "effect": {
+                                          "type": "string",
+                                          "enum": [
+                                            "reversible",
+                                            "compensated",
+                                            "final"
+                                          ]
+                                        },
+                                        "amount": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "value": {
+                                                  "type": "string"
+                                                },
+                                                "currency": {
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "value",
+                                                "currency"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         },
                                         "state": {
                                           "type": "string",
@@ -47501,6 +49872,155 @@
                                             "used"
                                           ]
                                         },
+                                        "peopleNeeded": {
+                                          "type": "integer",
+                                          "minimum": -9007199254740991,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "decisions": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "object",
+                                            "properties": {
+                                              "person": {
+                                                "type": "string"
+                                              },
+                                              "isMine": {
+                                                "type": "boolean"
+                                              },
+                                              "answer": {
+                                                "type": "string",
+                                                "enum": [
+                                                  "yes",
+                                                  "no"
+                                                ]
+                                              },
+                                              "at": {
+                                                "type": "string",
+                                                "format": "date-time",
+                                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                              }
+                                            },
+                                            "required": [
+                                              "person",
+                                              "isMine",
+                                              "answer",
+                                              "at"
+                                            ],
+                                            "additionalProperties": false
+                                          }
+                                        },
+                                        "you": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "may": {
+                                                  "type": "boolean"
+                                                },
+                                                "why": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "closed",
+                                                        "not_here",
+                                                        "not_asked",
+                                                        "not_yet",
+                                                        "own",
+                                                        "wanted",
+                                                        "said_yes"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                },
+                                                "sees": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "shown",
+                                                        "not_yet",
+                                                        "no_right"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "may",
+                                                "why",
+                                                "sees"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "id",
+                                        "call",
+                                        "role",
+                                        "to",
+                                        "standIn",
+                                        "at",
+                                        "until",
+                                        "endedAt",
+                                        "action",
+                                        "title",
+                                        "effect",
+                                        "amount",
+                                        "state",
+                                        "peopleNeeded",
+                                        "decisions",
+                                        "you"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "const": "question"
+                                        },
+                                        "id": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200,
+                                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                                        },
+                                        "call": {
+                                          "type": "string"
+                                        },
+                                        "role": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "to": {
+                                          "type": "array",
+                                          "items": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "standIn": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
                                         "at": {
                                           "type": "string",
                                           "format": "date-time",
@@ -47510,17 +50030,114 @@
                                           "type": "string",
                                           "format": "date-time",
                                           "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                        },
+                                        "endedAt": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "format": "date-time",
+                                              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "title": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "state": {
+                                          "type": "string",
+                                          "enum": [
+                                            "open",
+                                            "answered",
+                                            "over",
+                                            "withdrawn"
+                                          ]
+                                        },
+                                        "about": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "answeredBy": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "you": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "may": {
+                                                  "type": "boolean"
+                                                },
+                                                "why": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "closed",
+                                                        "not_here",
+                                                        "not_asked",
+                                                        "not_yet"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                },
+                                                "sees": {
+                                                  "anyOf": [
+                                                    {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "shown",
+                                                        "not_yet",
+                                                        "no_right"
+                                                      ]
+                                                    },
+                                                    {
+                                                      "type": "null"
+                                                    }
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "may",
+                                                "why",
+                                                "sees"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
                                         "kind",
                                         "id",
-                                        "action",
-                                        "title",
+                                        "call",
                                         "role",
-                                        "state",
+                                        "to",
+                                        "standIn",
                                         "at",
-                                        "until"
+                                        "until",
+                                        "endedAt",
+                                        "title",
+                                        "state",
+                                        "about",
+                                        "answeredBy",
+                                        "you"
                                       ],
                                       "additionalProperties": false
                                     }
@@ -47653,6 +50270,29 @@
                                 "minLength": 1,
                                 "maxLength": 200,
                                 "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              "later": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "from": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    },
+                                    "after": {
+                                      "type": "integer",
+                                      "minimum": -9007199254740991,
+                                      "maximum": 9007199254740991
+                                    }
+                                  },
+                                  "required": [
+                                    "from",
+                                    "after"
+                                  ],
+                                  "additionalProperties": false
+                                }
                               }
                             },
                             "required": [
@@ -47670,7 +50310,8 @@
                               "isNewer",
                               "tokens",
                               "costUsd",
-                              "run"
+                              "run",
+                              "later"
                             ],
                             "additionalProperties": false
                           }

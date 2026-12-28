@@ -26,6 +26,7 @@ import type { ContentNote } from '../content-checks/note.ts'
 import { type InputFile, placeOf } from './input-files.ts'
 import type { ShownFile } from './pictures.ts'
 import { RECORD_OPTIONS } from './steps.ts'
+import type { HearsWaits } from './tool-step.ts'
 
 export interface CheckedRequest {
   request: ModelRequest
@@ -203,7 +204,7 @@ export const reasonsOf = (note: Pick<ContentNote, 'checks'>): string => (note.ch
  */
 export async function askPerson(
   { ctx, questions }: { ctx: DurableContext; questions: Questions },
-  { scope, key, agentId, note, until }: { scope: RunScope; key: string; agentId: string; note: ContentNote; until?: Date | null },
+  { scope, key, agentId, note, until, onWait }: { scope: RunScope; key: string; agentId: string; note: ContentNote; until?: Date | null; onWait?: HearsWaits },
 ): Promise<boolean> {
   const what = counted(note, 'ask')
   const requestKey = `${key}/content`
@@ -235,7 +236,9 @@ export async function askPerson(
     },
     RECORD_OPTIONS,
   )
+  await onWait?.('question', asked as string, 'open')
   const signal = await ctx.waitFor(questionSignal(asked as string), until ? { until } : {})
+  await onWait?.('question', asked as string, 'over')
   if (signal.kind !== 'signal') return false
   const { state, answer } = signal.value as unknown as Pick<Question, 'state' | 'answer'>
   return state === 'answered' && (answer as { letThrough?: unknown } | null)?.letThrough === true

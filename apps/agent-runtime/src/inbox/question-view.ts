@@ -1,14 +1,14 @@
 /** One question as a person reads it: the text, the form, what it is about, and whether this person may answer. */
 import type { Json } from '@nexgile/agent-runtime/contracts'
-import { askedIn, mayDecide, stepDue, whoOf } from '@nexgile/agent-runtime/people'
-import { connectionAskedFor, getApproval, getPersonInArea, getQuestion, getRunFacts, listQuestionFiles, listRuns, namesOfIds, type PersonInArea, type QuestionRow } from '@nexgile/agent-runtime/store'
+import { askedIn, stepDue } from '@nexgile/agent-runtime/people'
+import { connectionAskedFor, getApproval, getPersonInArea, getQuestion, getRunFacts, listQuestionFiles, listRuns, namesOfIds, type QuestionRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Id, Time } from '../http/fields.ts'
 import { isTalkOfOther, othersDataOf } from '../runs/others-data.ts'
 import type { Runtime } from '../runtime.ts'
 import { nameOfOutside, OutsideView, outsideView } from './outside-view.ts'
 import { RunOf, runOf } from './run-of.ts'
-import { mayCare, seesAll } from './sight.ts'
+import { mayAnswerNow, mayCare, sightOfQuestion } from './sight.ts'
 import { TrueValues, withTrueValues } from './true-values.ts'
 
 const File = z.object({ id: Id, field: z.string(), name: z.string(), type: z.string(), size: z.int(), addedAt: Time })
@@ -65,15 +65,6 @@ function asOf(row: QuestionRow, now: Date): QuestionRow {
   return due.nextAt === null ? { ...due.row, state: 'over', endedAt: due.row.endsAt } : due.row
 }
 
-/** As `PostgresQuestions` decides it when the answer comes. */
-function mayAnswer(row: QuestionRow, person: PersonInArea): { may: true; asStandIn: boolean } | { may: false; why: 'not_here' | 'not_asked' | 'not_yet' } {
-  if (!person.active) return { may: false, why: 'not_here' }
-  if (row.toPeople?.includes(person.id) && person.roles.length > 0) return { may: true, asStandIn: false }
-  const may = mayDecide({ role: whoOf(row.role ?? ''), standInRole: row.standIn, standInAsked: row.standInAskedAt !== null, excluded: [], ownAllowed: null, wantedBy: [] }, person)
-  if (may.may) return { may: true, asStandIn: may.role !== row.role }
-  return { may: false, why: may.why === 'not_yet' || may.why === 'not_here' ? may.why : 'not_asked' }
-}
-
 /** Null: there is no such question, or it is not this person's business. */
 export async function questionView(runtime: Runtime, area: string, personId: string, id: string): Promise<QuestionView | null> {
   const { store, clock } = runtime
@@ -91,8 +82,8 @@ export async function questionView(runtime: Runtime, area: string, personId: str
   }, 'inbox.question')
   if (!found) return null
   const { row, person, about, names } = found
-  const may = mayAnswer(row, person)
-  const right = seesAll(person) || may.may ? 'shown' : may.why === 'not_yet' ? 'not_yet' : row.about?.askedBy === personId ? 'shown' : row.answeredBy?.id === personId ? 'no_right' : null
+  const may = mayAnswerNow(row, person)
+  const right = sightOfQuestion(may, person, { askedBy: row.about?.askedBy ?? null, answeredBy: row.answeredBy?.id ?? null })
   if (right === null) return null
   const asked = right === 'shown' && !found.valuesDeleted ? await askedIn({ store }, area, row) : null
   // the only question that is the same in other runs is the one about two sources, and the Runtime itself writes it. The words of a system come

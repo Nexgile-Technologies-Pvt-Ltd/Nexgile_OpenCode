@@ -1,11 +1,11 @@
 /** What became of the actions in a summary (CHT-5). It is read from the ledger and the inbox, and no model says it. */
 import type { ChatSummary, KeptAct } from '../agent-step/index.ts'
 import type { AttemptState } from '../contracts/index.ts'
-import { type AreaTx, statesOfActs, type TurnApproval } from '../store/index.ts'
+import { type ApprovalRowState, type AreaTx, statesOfActs } from '../store/index.ts'
 
 const ENDED: ReadonlySet<KeptAct['state']> = new Set(['done', 'failed', 'refused', 'over', 'withdrawn'])
 
-export const stateOfAct = (state: AttemptState | TurnApproval['state']): KeptAct['state'] => {
+export const stateOfAct = (state: AttemptState | ApprovalRowState): KeptAct['state'] => {
   switch (state) {
     case 'given':
     case 'used':

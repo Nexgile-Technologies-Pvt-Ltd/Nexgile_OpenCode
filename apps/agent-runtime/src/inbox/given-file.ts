@@ -16,7 +16,7 @@ import { approvalView } from './approval-view.ts'
 import { giversOf } from './begun-with.ts'
 import { questionView } from './question-view.ts'
 import { seenInList, SeenInList } from './recognised.ts'
-import { sightOf } from './sight.ts'
+import { sightOfApproval } from './sight.ts'
 
 export const GivenFile = z.object({
   id: Id,
@@ -114,8 +114,8 @@ async function decidesWith(runtime: Runtime, area: string, personId: string, fil
   return await runtime.store.inArea(area, async (tx) => {
     const person = await getPersonInArea(tx, personId)
     return person !== null && (await listAskedWithFile(tx, file, runtime.clock.now())).some(({ role, standIn, isStandInAsked }) =>
-      // whoever cannot decide because it is their own reads the values as well (`sightOf`)
-      sightOf(mayDecide({ role, standInRole: standIn, standInAsked: isStandInAsked, excluded: [], ownAllowed: null, wantedBy: [] }, person), person, false) === 'shown')
+      // whoever cannot decide because it is their own reads the values as well (`sightOfApproval`)
+      sightOfApproval(mayDecide({ role, standInRole: standIn, standInAsked: isStandInAsked, excluded: [], ownAllowed: null, wantedBy: [] }, person), person, false) === 'shown')
   }, 'inbox.file')
 }
 

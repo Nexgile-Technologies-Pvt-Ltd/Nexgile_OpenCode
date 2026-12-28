@@ -9,6 +9,7 @@ import type { Json } from '../contracts/json.ts'
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { ToldFile } from './files.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { tellOfRun } from './conversation-events.ts'
 import { runFamily } from './run-family.ts'
 import { FINAL_RUN_STATES, type RunState } from './runs.ts'
 import { OUTSIDE, outsideIdOf } from './outside.ts'
@@ -149,6 +150,7 @@ export async function addApproval(tx: AreaTx, a: NewApproval, ended?: { state: '
       ${request.json}::text::jsonb, ${request.digest}, ${request.size}, ${a.role}, ${a.standIn},
       array(select jsonb_array_elements_text(${JSON.stringify(a.notBy)}::text::jsonb)), ${a.ownAllowed}, array(select jsonb_array_elements_text(${JSON.stringify(a.wantedBy)}::text::jsonb)),
       ${a.retries}, ${a.peopleNeeded}, ${ended?.state ?? 'open'}, ${a.askedAt}, ${a.remindAt}, ${a.deadlineAt}, ${a.remindStandInAt}, ${a.endsAt}, ${ended ? null : a.remindAt}, ${ended ? a.askedAt : null}, ${ended?.reason ?? null})`
+  await tellOfRun(tx, a.runId)
 }
 
 async function listApprovalsById(tx: AreaTx, ids: readonly string[]): Promise<ApprovalRow[]> {
@@ -213,6 +215,7 @@ export async function moveApproval(tx: AreaTx, id: string, times: InboxTimes & {
       stand_in_asked_at = ${times.standInAskedAt}, next_at = ${times.nextAt}, handed_over_by = coalesce(${times.handedOverBy ?? null}::text, handed_over_by),
       reminded_at = case when ${times.lastStep}::text in ('remind', 'remind_stand_in') then ${times.at}::timestamptz else reminded_at end
     where area_id = ${tx.area} and id = ${id} and state = 'open'`
+  await tellOfAsked(tx, 'approval', id)
 }
 
 /** Ends an approval, and with it what was asked back about it. A signal is due unless the run itself took it back. */
@@ -224,6 +227,14 @@ export async function endApproval(tx: AreaTx, id: string, end: { state: 'given' 
   await sql`
     update questions set state = 'withdrawn', ended_at = ${end.at}, ended_reason = 'The approval is closed.', next_at = null
     where area_id = ${tx.area} and about_approval = ${id} and state = 'open'`
+  await tellOfAsked(tx, 'approval', id)
+}
+
+/** The window hears it that shows the conversation for which somebody was asked. */
+export async function tellOfAsked(tx: AreaTx, kind: InboxKind, id: string): Promise<void> {
+  const part = partOf(tx)
+  const [found] = await sqlOf(tx)<{ runId: string }>`select run_id as "runId" from ${kind === 'approval' ? part`approvals` : part`questions`} where area_id = ${tx.area} and id = ${id}`
+  if (found) await tellOfRun(tx, found.runId)
 }
 
 /** Why a yes led to nothing so far. It goes when the yes is used after all. */
@@ -317,6 +328,7 @@ export async function addQuestion(tx: AreaTx, q: NewQuestion, ended?: { state: '
       ${q.about?.approvalId ?? null}, ${q.about?.askedBy ?? null}, ${ended?.state ?? 'open'}, ${q.askedAt}, ${q.remindAt}, ${q.deadlineAt}, ${q.remindStandInAt}, ${q.endsAt},
       ${ended ? null : q.remindAt}, ${ended ? q.askedAt : null}, ${ended?.reason ?? null}, ${q.sameAs ?? null})
     on conflict (area_id, run_id, request_key) do nothing returning id`
+  await tellOfRun(tx, q.runId)
   return rows.length > 0
 }
 
@@ -387,6 +399,7 @@ export async function moveQuestion(tx: AreaTx, id: string, times: InboxTimes & {
       stand_in_asked_at = ${times.standInAskedAt}, next_at = ${times.nextAt},
       reminded_at = case when ${times.lastStep}::text in ('remind', 'remind_stand_in') then ${times.at}::timestamptz else reminded_at end
     where area_id = ${tx.area} and id = ${id} and state = 'open'`
+  await tellOfAsked(tx, 'question', id)
 }
 
 /** Ends a question. The run hears of it, unless it took the question back itself, or an approver had asked. */
@@ -397,6 +410,7 @@ export async function endQuestion(tx: AreaTx, q: Pick<QuestionRow, 'id' | 'runId
     update questions set state = ${end.state}, ended_at = ${end.at}, ended_reason = ${end.reason}, answer = ${answer.json}::text::jsonb, answer_digest = ${answer.digest}, answer_size = ${answer.size}, is_looked_at = ${end.answer !== undefined},
       next_at = null, signal_due = ${end.state !== 'withdrawn' && q.about === null}
     where area_id = ${tx.area} and id = ${q.id} and state = 'open'`
+  await tellOfRun(tx, q.runId)
 }
 
 export interface QuestionFile {
@@ -502,6 +516,7 @@ export async function addDecision(tx: AreaTx, d: NewDecision): Promise<void> {
     insert into decisions (area_id, id, approval_id, question_id, person_id, outside_id, answer, reason, wanted, role, own_reason, saw, seen_digest, as_stand_in, at)
     values (${tx.area}, ${d.id}, ${d.approvalId ?? null}, ${d.questionId ?? null}, ${outsideId === null ? d.person : OUTSIDE}, ${outsideId}, ${d.answer}, ${d.reason}, ${d.wanted === null ? null : JSON.stringify(d.wanted)}::text::jsonb,
       ${d.role}, ${d.ownReason}, ${d.saw}, ${d.seenDigest}, ${d.asStandIn}, ${d.at})`
+  if (d.approvalId) await tellOfAsked(tx, 'approval', d.approvalId)
 }
 
 /** Everything that was said about an approval, in the order of time. */
@@ -509,6 +524,14 @@ export async function listDecisions(tx: AreaTx, approvalId: string): Promise<Dec
   return all(await sqlOf(tx)<DecisionRow>`
     select d.id, coalesce('outside:' || d.outside_id, d.person_id) as person, p.name as "personName", d.answer, d.reason, d.wanted, d.role, d.own_reason as "ownReason", d.saw, d.at
     from decisions d join people p on p.id = d.person_id where d.area_id = ${tx.area} and d.approval_id = ${approvalId} order by d.at, d.id`)
+}
+
+/** Who said yes and who said no to each of these approvals, in the order of time. */
+export async function listVotes(tx: AreaTx, approvalIds: readonly string[]): Promise<Array<{ approvalId: string; person: string; personName: string; answer: 'yes' | 'no'; at: Date }>> {
+  if (approvalIds.length === 0) return []
+  return all(await sqlOf(tx)<{ approvalId: string; person: string; personName: string; answer: 'yes' | 'no'; at: Date }>`
+    select d.approval_id as "approvalId", coalesce('outside:' || d.outside_id, d.person_id) as person, p.name as "personName", d.answer, d.at from decisions d join people p on p.id = d.person_id
+    where d.area_id = ${tx.area} and d.approval_id = any(array(select jsonb_array_elements_text(${JSON.stringify(approvalIds)}::text::jsonb))) and d.answer in ('yes', 'no') order by d.at, d.id`)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

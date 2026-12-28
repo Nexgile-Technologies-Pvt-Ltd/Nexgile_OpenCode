@@ -182,7 +182,7 @@ const TIMES = { repeatKey: 'k', timeoutMs: 60_000, beginBy: null }
 const TALK = { id: 'talk-of-sales', personId: PERSON, package: 'refunds', agent: 'refund-agent', title: null, beginKey: 'begun', keepMs: 1000, at }
 const TURN = { conversationId: 'talk-of-sales', body: 'digest', said: new Uint8Array([1]), at, isNewer: false }
 const SUMMARY: Omit<store.NewSummary, 'runId'> = { conversationId: TALK.id, isForAll: false, basedOn: null, upTo: 1, waiting: [], messages: 1, by: 'agent', isCorrected: false, body: new Uint8Array([3]), rests: [], at, oldestAt: at }
-const heldOf = ({ runId }: Pick<Ids, 'runId'>): store.HeldTurn => ({ conversationId: TALK.id, number: 1, runId, isNotWanted: false, isAnswered: false, isOver: false, writer: null, shown: null })
+const heldOf = ({ runId }: Pick<Ids, 'runId'>): store.HeldTurn => ({ conversationId: TALK.id, number: 1, runId, last: 1, isNotWanted: false, isAnswered: false, isOver: false, writer: null, shown: null })
 const NEW_EVENT = { at, type: 'run.started', v: 1, actor: { kind: 'system' }, releaseDigest: 'x', digest: 'a'.repeat(64) } as const
 
 /**
@@ -250,6 +250,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listTurnTools: { call: (tx, ids) => store.listTurnTools(tx, [ids.runId]), answer: [] },
   listTurnApprovals: { call: (tx, ids) => store.listTurnApprovals(tx, [ids.runId]), answer: [] },
   listTurnsNumbered: { call: (tx) => store.listTurnsNumbered(tx, TALK.id, [1, 2]), answer: [] },
+  findTurnTool: { call: (tx, ids) => store.findTurnTool(tx, TALK.id, ids.attemptId), answer: null },
+  listTurnQuestions: { call: (tx, ids) => store.listTurnQuestions(tx, [ids.runId]), answer: [] },
   statesOfActs: { call: (tx, ids) => store.statesOfActs(tx, [ids.attemptId, 'approval']), answer: [] },
   listConversationsWithOldTurns: { call: (tx) => store.listConversationsWithOldTurns(tx, new Date('2030-01-01')), answer: [] },
   listOldTurns: { call: (tx) => store.listOldTurns(tx, TALK.id, new Date('2030-01-01')), answer: [] },
@@ -272,6 +274,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   holdTurnOfRun: { call: (tx, ids) => store.holdTurnOfRun(tx, ids.runId), answer: null },
   takeWriting: { call: (tx, ids) => store.takeWriting(tx, heldOf(ids), 'me', at), answer: undefined },
   addTalkEvents: { call: (tx, ids) => store.addTalkEvents(tx, heldOf(ids), [{ type: 'turn.began', facts: {} }], at), answer: undefined },
+  tellOfRun: { call: (tx, ids) => store.tellOfRun(tx, ids.runId), answer: undefined },
+  tellOfAsked: { call: (tx) => store.tellOfAsked(tx, 'approval', 'approval'), answer: undefined },
   tellOfConversation: { call: (tx) => store.tellOfConversation(tx, TALK.id), answer: undefined },
   listTalkEvents: { call: (tx) => store.listTalkEvents(tx, TALK.id), answer: [] },
   standingsOfTalks: { call: (tx) => store.standingsOfTalks(tx, [TALK.id]), answer: [] },
@@ -915,6 +919,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listNamingFile: { call: (tx, ids) => store.listNamingFile(tx, { id: 'letter', caseId: ids.caseId, questionId: 'none' }), answer: { approvals: [], questions: [] } },
   listAskedWithFile: { call: (tx, ids) => store.listAskedWithFile(tx, { id: FILE.given, runId: ids.runId }, at), answer: [] },
   addDecision: { call: (tx) => store.addDecision(tx, decisionOn('approval', 'new', 'no')), answer: 'refused' },
+  listVotes: { call: (tx) => store.listVotes(tx, ['given']), answer: [] },
   listDecisions: { call: (tx) => store.listDecisions(tx, 'given'), answer: [] },
   listDue: { call: (tx) => store.listDue(tx, new Date('2030-01-01')), answer: [] },
   nextOfInbox: { call: (tx) => store.nextOfInbox(tx), answer: { at: null, signalDue: false } },
@@ -1475,6 +1480,7 @@ describe('no function reaches a row of another area', () => {
       expect((await store.statesOfActs(tx, [ids.attemptId, 'approval', 'x'])).map(({ state }) => state).sort()).toEqual(['open', 'sent'])
       // the first one waits for a person, so it holds up nothing; the second one has not begun
       expect([await store.listTurnTools(tx, [ids.runId]), await store.listTurnApprovals(tx, [ids.runId])].map((list) => list.length)).toEqual([2, 3])
+      expect([(await store.listTurnQuestions(tx, [ids.runId])).map(({ id }) => id), (await store.listVotes(tx, ['given'])).map(({ approvalId, person }) => [approvalId, person]), await store.findTurnTool(tx, TALK.id, ids.attemptId)]).toMatchObject([['question'], [['given', PERSON]], { id: ids.attemptId, runId: ids.runId, tool: { kind: 'action' } }])
       expect([(await store.listHiddenValues(tx, 'case-of-sales')).length, (await store.listFilesOfCase(tx, ids.caseId)).length]).toEqual([1, 1])
       expect(await store.readAreaStanding(tx, new Date(at.getTime() + 60_000))).toEqual({
         runs: { running: 2 }, approvals: { waiting: 1, oldest: 60 }, questions: { waiting: 1, oldest: 60 }, unknownActions: { open: 0, oldest: null }, troubles: { 'model.gone': 1 }, scheduleLate: 60, sinceWatch: 60,

@@ -20,6 +20,7 @@ import type { Validator } from '@earendil-works/pi-schema'
 import { fitData } from '@nexgile/agent-spec/schema'
 import {
   type Actor,
+  type ContentAbout,
   type ContentAllowed,
   type ContentRequest,
   type HarmFinding,
@@ -33,7 +34,7 @@ import {
   type Refusal,
   type RunEvent,
   type ToolRef,
-  type ContentAbout,
+  type UsedTool,
 } from '../contracts/index.ts'
 import { type Decided, repeats } from '../knowledge/compare.ts'
 import { isPassedOnInside } from '../observations/passed-on.ts'
@@ -58,7 +59,7 @@ import { SameQuestions } from './same-questions.ts'
 import { signOf, Sources } from './sources.ts'
 import { hearOlder, SUMMARY_TOKENS } from './summary-step.ts'
 import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
-import { callTool, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
+import { callTool, type HearsWaits, type ToolOutcome, type ToolStepInput } from './tool-step.ts'
 import type { AgentStepFailure, AgentStepRequest, AgentStepResult, AgentStepServices, ChatAnswer, StepTool } from './types.ts'
 
 /** How often the model may repair an answer that does not fit the output schema. */
@@ -470,7 +471,7 @@ class AgentStep {
       request,
       check: (request, signal) => this.check(request, signal),
       ask: async (callKey, note) => {
-        const isAllowed = await askPerson({ ctx, questions }, { scope, key: callKey, agentId: agent.id, note, until })
+        const isAllowed = await askPerson({ ctx, questions }, { scope, key: callKey, agentId: agent.id, note, until, ...(reader && { onWait: (_kind, id, state) => reader.tell({ type: 'question', key: callKey, id, state }) }) })
         if (isAllowed) this.allowed.push(...kindsWith(note, 'ask'))
         return isAllowed
       },
@@ -566,8 +567,24 @@ class AgentStep {
     this.tools.set(tool.name, { ...tool, check: compileSchema(tool.input) })
   }
 
-  private gatewayTool({ ref, name, description, input, documents, title }: StepTool): Omit<Offered, 'check'> {
+  /** Whoever reads the answer hears that a tool works, when it waits for a person, and how it ended. */
+  private async told(key: string, tool: UsedTool, title: string, work: (onWait?: HearsWaits) => Promise<ToolOutcome>): Promise<ToolOutcome> {
     const { reader } = this.request
+    if (!reader) return work()
+    const which = { key, tool, title }
+    await reader.tell({ type: 'tool.began', ...which })
+    // nothing begins any more when the person has stopped the answer. What has begun comes to its end
+    if (reader.enough.aborted) {
+      this.ending ??= NOT_WANTED
+      return { kind: 'told', text: 'The person who asked has stopped the answer. Nothing happened.', isError: true, receipt: null, ms: 0 }
+    }
+    const outcome = await work((kind, id, state) => reader.tell(kind === 'approval' ? { type: kind, ...which, id, state } : { type: kind, key, id, state }))
+    const ended = outcome.kind === 'unknown' ? { state: 'unknown' as const, id: outcome.attemptId } : { state: outcome.isError ? ('not_done' as const) : ('done' as const), id: outcome.receipt }
+    await reader.tell({ type: 'tool.ended', ...which, ...ended, ms: outcome.ms })
+    return outcome
+  }
+
+  private gatewayTool({ ref, name, description, input, documents, title }: StepTool): Omit<Offered, 'check'> {
     return {
       ref,
       name,
@@ -575,25 +592,13 @@ class AgentStep {
       input,
       ...(documents && { documents }),
       ...(title !== undefined && { title }),
-      call: async (requestKey, given, observationIds) => {
-        const which = { key: requestKey, tool: ref, title: title ?? ref.id }
-        await reader?.tell({ type: 'tool.began', ...which })
-        // nothing begins any more when the person has stopped the answer. What has begun comes to its end
-        if (reader?.enough.aborted) {
-          this.ending ??= NOT_WANTED
-          return { kind: 'told', text: 'The person who asked has stopped the answer. Nothing happened.', isError: true, receipt: null, ms: 0 }
-        }
-        const outcome = await this.callGateway(ref, requestKey, given, observationIds, {
-          keepsDocuments: documents !== undefined && (documents.use === 'decide' || this.sources !== null),
-          ...(reader && { onApproval: (id, state) => reader.tell({ type: 'approval', ...which, id, state }) }),
-        })
-        await reader?.tell({ type: 'tool.ended', ...which, ...(outcome.kind === 'unknown' ? { state: 'unknown', id: outcome.attemptId } : { state: outcome.isError ? 'not_done' : 'done', id: outcome.receipt }) })
-        return outcome
-      },
+      call: (requestKey, given, observationIds) => this.told(requestKey, ref, title ?? ref.id, (onWait) => this.callGateway(ref, requestKey, given, observationIds, {
+        keepsDocuments: documents !== undefined && (documents.use === 'decide' || this.sources !== null), ...(onWait && { onWait }),
+      })),
     }
   }
 
-  private callGateway(tool: ToolRef, requestKey: string, input: JsonObject, observationIds: string[], more: Pick<ToolStepInput, 'keepsDocuments' | 'keepsOutput' | 'onApproval'>): Promise<ToolOutcome> {
+  private callGateway(tool: ToolRef, requestKey: string, input: JsonObject, observationIds: string[], more: Pick<ToolStepInput, 'keepsDocuments' | 'keepsOutput' | 'onWait'>): Promise<ToolOutcome> {
     const { ctx, gateway, stops } = this.services
     const { agent, scope, workflowId, forPerson, until, calledBy, about, seenBy } = this.request
     return callTool({ ctx, gateway, stops, workflowId, until, ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }) } })
@@ -608,7 +613,7 @@ class AgentStep {
       name,
       description,
       input,
-      call: (key, given) => askRule({ ctx, questions, record, rules, scope, actor: this.actor, time, until, step, key, rule, input: given, sameQuestions: this.sameQuestions }),
+      call: (key, given) => this.told(key, { kind: 'rule', id: rule.id }, rule.title, (onWait) => askRule({ ctx, questions, record, rules, scope, actor: this.actor, time, until, step, key, rule, input: given, sameQuestions: this.sameQuestions, ...(onWait && { onWait }) })),
     }
   }
 
@@ -625,7 +630,7 @@ class AgentStep {
     const use = does === 'recall' ? recall : remember
     return {
       ref: null, name, ...memoryTools(of)[does],
-      call: (key, input, observationIds) => use({ ctx, memory, record, scope, actor: this.actor, step, key, package: packageName, agent: agent.id, of, input, observationIds }),
+      call: (key, input, observationIds) => this.told(key, { kind: 'memory', id: does }, name, () => use({ ctx, memory, record, scope, actor: this.actor, step, key, package: packageName, agent: agent.id, of, input, observationIds })),
     }
   }
 
@@ -647,7 +652,7 @@ class AgentStep {
         required: ['name'],
         additionalProperties: false,
       },
-      call: async (_key, input) => readSkill(skills, input.name),
+      call: (key, input) => this.told(key, { kind: 'skill', id: String(input.name) }, String(input.name), async () => readSkill(skills, input.name)),
     }
   }
 
@@ -759,9 +764,16 @@ class AgentStep {
     const answers: Array<HelperAnswer | undefined> = []
     const ask = async (index: number): Promise<HelperAnswer> => {
       const { tool, input, key } = batch[index]!
-      const answer = await askHelper(asking, { helper: tool.helper!, key, input, observationIds })
+      const helper = tool.helper!
+      let answer: HelperAnswer | undefined
+      const outcome = await this.told(key, { kind: 'helper', id: helper.agentId }, helper.title ?? helper.name, async () => {
+        answer = await askHelper(asking, { helper, key, input, observationIds })
+        return answer.outcome
+      })
+      // the person has stopped the answer before the helper was asked
+      answer ??= { outcome, result: null, decided: null }
       answers[index] = answer
-      outcomes[index] = answer.outcome
+      outcomes[index] = outcome
       return answer
     }
     const all = [...batch.keys()]

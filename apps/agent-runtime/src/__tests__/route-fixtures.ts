@@ -7,7 +7,7 @@
  */
 import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { settingDigest } from '@nexgile/agent-runtime/area-settings'
-import { activateRelease, addRunView, addSummary, addTrouble, beginRecoveries, getActiveRelease, getPerson, getRelease, getSettingProposal, listPeopleFor, listTurns, markRecoveryTold, putAreaAccess, putConnection, putPersonAccess, type Role, type WebhookRow } from '@nexgile/agent-runtime/store'
+import { activateRelease, addObservation, addRunView, addSummary, addTrouble, beginRecoveries, getActiveRelease, getPerson, getRelease, getSettingProposal, listPeopleFor, listTurns, markRecoveryTold, putAreaAccess, putConnection, putPersonAccess, type Role, type WebhookRow } from '@nexgile/agent-runtime/store'
 import { hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
@@ -218,6 +218,15 @@ async function withSummary(program: Program, conversationId: string): Promise<st
   })
   return conversationId
 }
+/** Its agent has read something for the first answer. The answer of the system is not kept any more. */
+async function withRead(program: Program, conversationId: string): Promise<string> {
+  const [at, id] = [program.runtime.clock.now(), `obs-${crypto.randomUUID()}`]
+  await program.runtime.store.inArea('finance', async (tx) => {
+    const [first] = await listTurns(tx, conversationId, {})
+    await addObservation(tx, { id, runId: first!.runId, tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId: 'INV-1' }, forPerson: null, at, version: null, digest: 'd', kept: { digest: 'k', size: 1, keyId: null, until: at } })
+  })
+  return `${conversationId}/tools/${id}`
+}
 const ownSummary = (body?: unknown) => async (program: Program, _: unknown, caller?: TestCaller) => ({ path: `/api/v1/areas/finance/conversations/${await withSummary(program, await conversationOf(program, caller?.id))}/summary`, ...(body === undefined ? {} : { body }) })
 
 /** What an agent remembers about somebody, by its id. */
@@ -386,6 +395,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'conversations.rename': { who: 'own', status: 204, request: ownTalk('', { title: 'An invoice' }) },
   'conversations.delete': { who: 'own', status: 204, request: ownTalk() },
   'conversations.end': { who: 'own', status: 204, request: ownTalk('/end') },
+  'conversations.tool': { who: 'own', status: 200, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/conversations/${await withRead(program, await conversationOf(program, caller?.id))}` }) },
   'conversations.messages': { who: 'own', status: 200, request: ownTalk('/messages?limit=5') },
   'conversations.send': { who: 'own', onlyFor: ['operator'], status: 201, request: ownTalk('/messages', { text: 'And INV-2?' }) },
   // as a list it ends by itself; how it stays open is tested in conversations-live.integration.ts

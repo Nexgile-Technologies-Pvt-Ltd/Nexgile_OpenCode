@@ -5211,6 +5211,51 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
+  /** What an agent has read or done for an answer: what it asked, the documents that it found, and what the system said, for whoever may see that. */
+  'conversations.tool': {
+    params: {
+      area: string
+      conversation: string
+      tool: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      tool: {
+        kind: "read" | "action"
+        id: string
+      }
+      title: string
+      at: string
+      values: "shown" | "no_right" | "deleted" | "too_large" | "none"
+      question: unknown
+      questionFields: {
+        titles: Record<string, string>
+        forms: Record<string, {
+          format: "decimal" | "date-time"
+          currency: string | null
+          currencyField: string | null
+        }>
+      }
+      data: unknown
+      fields: {
+        titles: Record<string, string>
+        forms: Record<string, {
+          format: "decimal" | "date-time"
+          currency: string | null
+          currencyField: string | null
+        }>
+      }
+      documents: Array<{
+        title: string
+        address: string
+        version: string
+        changedAt: string | null
+        isUsed: boolean
+      }>
+    }
+  }
   /** What was said, the oldest first: the newest messages, or a page before or after one of them. Each message of the person comes with its answer, or with the state of it. */
   'conversations.messages': {
     params: {
@@ -5253,23 +5298,65 @@ export interface ApiRoutes {
           } | null
         } | {
           kind: "tool"
-          id: string
+          id: string | null
+          call: string | null
           tool: {
-            kind: "read" | "action"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory"
             id: string
           }
           title: string
-          state: string
+          state: "works" | "read" | "not_done" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
+          ms: number | null
         } | {
           kind: "approval"
           id: string
-          action: string | null
-          title: string | null
-          role: string
-          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          call: string
+          role: string | null
+          to: Array<string>
+          standIn: string | null
           at: string
           until: string
+          endedAt: string | null
+          action: string | null
+          title: string | null
+          effect: "reversible" | "compensated" | "final"
+          amount: {
+            value: string
+            currency: string
+          } | null
+          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          peopleNeeded: number
+          decisions: Array<{
+            person: string
+            isMine: boolean
+            answer: "yes" | "no"
+            at: string
+          }>
+          you: {
+            may: boolean
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "said_yes" | null
+            sees: "shown" | "not_yet" | "no_right" | null
+          } | null
+        } | {
+          kind: "question"
+          id: string
+          call: string
+          role: string | null
+          to: Array<string>
+          standIn: string | null
+          at: string
+          until: string
+          endedAt: string | null
+          title: string | null
+          state: "open" | "answered" | "over" | "withdrawn"
+          about: string | null
+          answeredBy: string | null
+          you: {
+            may: boolean
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | null
+            sees: "shown" | "not_yet" | "no_right" | null
+          } | null
         }>
       } | {
         role: "agent"
@@ -5300,23 +5387,65 @@ export interface ApiRoutes {
           } | null
         } | {
           kind: "tool"
-          id: string
+          id: string | null
+          call: string | null
           tool: {
-            kind: "read" | "action"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory"
             id: string
           }
           title: string
-          state: string
+          state: "works" | "read" | "not_done" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
+          ms: number | null
         } | {
           kind: "approval"
           id: string
-          action: string | null
-          title: string | null
-          role: string
-          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          call: string
+          role: string | null
+          to: Array<string>
+          standIn: string | null
           at: string
           until: string
+          endedAt: string | null
+          action: string | null
+          title: string | null
+          effect: "reversible" | "compensated" | "final"
+          amount: {
+            value: string
+            currency: string
+          } | null
+          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          peopleNeeded: number
+          decisions: Array<{
+            person: string
+            isMine: boolean
+            answer: "yes" | "no"
+            at: string
+          }>
+          you: {
+            may: boolean
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "said_yes" | null
+            sees: "shown" | "not_yet" | "no_right" | null
+          } | null
+        } | {
+          kind: "question"
+          id: string
+          call: string
+          role: string | null
+          to: Array<string>
+          standIn: string | null
+          at: string
+          until: string
+          endedAt: string | null
+          title: string | null
+          state: "open" | "answered" | "over" | "withdrawn"
+          about: string | null
+          answeredBy: string | null
+          you: {
+            may: boolean
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | null
+            sees: "shown" | "not_yet" | "no_right" | null
+          } | null
         }>
         state: "in_line" | "works" | "waits" | "held" | "answered" | "stopped" | "failed"
         problem: {
@@ -5341,6 +5470,10 @@ export interface ApiRoutes {
         tokens: number
         costUsd: string
         run: string
+        later: Array<{
+          from: number
+          after: number
+        }>
       }>
       summary: {
         number: number
@@ -5480,7 +5613,7 @@ export interface ApiRoutes {
         turn: number
         call: string
         tool: {
-          kind: "read" | "action"
+          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory"
           id: string
         }
         title: string
@@ -5490,24 +5623,34 @@ export interface ApiRoutes {
         turn: number
         call: string
         tool: {
-          kind: "read" | "action"
+          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory"
           id: string
         }
         title: string
         state: "done" | "not_done" | "unknown"
         id: string | null
+        ms?: number
       } | {
         type: "approval"
         number: number
         turn: number
         call: string
         tool: {
-          kind: "read" | "action"
+          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory"
           id: string
         }
         title: string
         id: string
         state: "open" | "over"
+        after?: number
+      } | {
+        type: "question"
+        number: number
+        turn: number
+        call: string
+        id: string
+        state: "open" | "over"
+        after?: number
       } | {
         type: "turn.ended"
         number: number
@@ -5526,6 +5669,13 @@ export interface ApiRoutes {
         type: "state"
         turn: number
         state: "in_line" | "works" | "waits" | "held"
+        asks: Array<{
+          kind: "approval" | "question"
+          id: string
+          role: string | null
+          said: number
+          isStandInAsked: boolean
+        }>
       } | {
         type: "again"
         number: number
@@ -5628,23 +5778,65 @@ export interface ApiRoutes {
           } | null
         } | {
           kind: "tool"
-          id: string
+          id: string | null
+          call: string | null
           tool: {
-            kind: "read" | "action"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory"
             id: string
           }
           title: string
-          state: string
+          state: "works" | "read" | "not_done" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
+          ms: number | null
         } | {
           kind: "approval"
           id: string
-          action: string | null
-          title: string | null
-          role: string
-          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          call: string
+          role: string | null
+          to: Array<string>
+          standIn: string | null
           at: string
           until: string
+          endedAt: string | null
+          action: string | null
+          title: string | null
+          effect: "reversible" | "compensated" | "final"
+          amount: {
+            value: string
+            currency: string
+          } | null
+          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          peopleNeeded: number
+          decisions: Array<{
+            person: string
+            isMine: boolean
+            answer: "yes" | "no"
+            at: string
+          }>
+          you: {
+            may: boolean
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "said_yes" | null
+            sees: "shown" | "not_yet" | "no_right" | null
+          } | null
+        } | {
+          kind: "question"
+          id: string
+          call: string
+          role: string | null
+          to: Array<string>
+          standIn: string | null
+          at: string
+          until: string
+          endedAt: string | null
+          title: string | null
+          state: "open" | "answered" | "over" | "withdrawn"
+          about: string | null
+          answeredBy: string | null
+          you: {
+            may: boolean
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | null
+            sees: "shown" | "not_yet" | "no_right" | null
+          } | null
         }>
       } | {
         role: "agent"
@@ -5675,23 +5867,65 @@ export interface ApiRoutes {
           } | null
         } | {
           kind: "tool"
-          id: string
+          id: string | null
+          call: string | null
           tool: {
-            kind: "read" | "action"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory"
             id: string
           }
           title: string
-          state: string
+          state: "works" | "read" | "not_done" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
+          ms: number | null
         } | {
           kind: "approval"
           id: string
-          action: string | null
-          title: string | null
-          role: string
-          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          call: string
+          role: string | null
+          to: Array<string>
+          standIn: string | null
           at: string
           until: string
+          endedAt: string | null
+          action: string | null
+          title: string | null
+          effect: "reversible" | "compensated" | "final"
+          amount: {
+            value: string
+            currency: string
+          } | null
+          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          peopleNeeded: number
+          decisions: Array<{
+            person: string
+            isMine: boolean
+            answer: "yes" | "no"
+            at: string
+          }>
+          you: {
+            may: boolean
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "said_yes" | null
+            sees: "shown" | "not_yet" | "no_right" | null
+          } | null
+        } | {
+          kind: "question"
+          id: string
+          call: string
+          role: string | null
+          to: Array<string>
+          standIn: string | null
+          at: string
+          until: string
+          endedAt: string | null
+          title: string | null
+          state: "open" | "answered" | "over" | "withdrawn"
+          about: string | null
+          answeredBy: string | null
+          you: {
+            may: boolean
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | null
+            sees: "shown" | "not_yet" | "no_right" | null
+          } | null
         }>
         state: "in_line" | "works" | "waits" | "held" | "answered" | "stopped" | "failed"
         problem: {
@@ -5716,6 +5950,10 @@ export interface ApiRoutes {
         tokens: number
         costUsd: string
         run: string
+        later: Array<{
+          from: number
+          after: number
+        }>
       }>
       summary?: {
         number: number
@@ -5826,23 +6064,65 @@ export interface ApiRoutes {
           } | null
         } | {
           kind: "tool"
-          id: string
+          id: string | null
+          call: string | null
           tool: {
-            kind: "read" | "action"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory"
             id: string
           }
           title: string
-          state: string
+          state: "works" | "read" | "not_done" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
+          ms: number | null
         } | {
           kind: "approval"
           id: string
-          action: string | null
-          title: string | null
-          role: string
-          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          call: string
+          role: string | null
+          to: Array<string>
+          standIn: string | null
           at: string
           until: string
+          endedAt: string | null
+          action: string | null
+          title: string | null
+          effect: "reversible" | "compensated" | "final"
+          amount: {
+            value: string
+            currency: string
+          } | null
+          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          peopleNeeded: number
+          decisions: Array<{
+            person: string
+            isMine: boolean
+            answer: "yes" | "no"
+            at: string
+          }>
+          you: {
+            may: boolean
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "said_yes" | null
+            sees: "shown" | "not_yet" | "no_right" | null
+          } | null
+        } | {
+          kind: "question"
+          id: string
+          call: string
+          role: string | null
+          to: Array<string>
+          standIn: string | null
+          at: string
+          until: string
+          endedAt: string | null
+          title: string | null
+          state: "open" | "answered" | "over" | "withdrawn"
+          about: string | null
+          answeredBy: string | null
+          you: {
+            may: boolean
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | null
+            sees: "shown" | "not_yet" | "no_right" | null
+          } | null
         }>
       } | {
         role: "agent"
@@ -5873,23 +6153,65 @@ export interface ApiRoutes {
           } | null
         } | {
           kind: "tool"
-          id: string
+          id: string | null
+          call: string | null
           tool: {
-            kind: "read" | "action"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory"
             id: string
           }
           title: string
-          state: string
+          state: "works" | "read" | "not_done" | "claimed" | "sent" | "done" | "failed" | "unknown"
           at: string
+          ms: number | null
         } | {
           kind: "approval"
           id: string
-          action: string | null
-          title: string | null
-          role: string
-          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          call: string
+          role: string | null
+          to: Array<string>
+          standIn: string | null
           at: string
           until: string
+          endedAt: string | null
+          action: string | null
+          title: string | null
+          effect: "reversible" | "compensated" | "final"
+          amount: {
+            value: string
+            currency: string
+          } | null
+          state: "open" | "given" | "refused" | "over" | "withdrawn" | "used"
+          peopleNeeded: number
+          decisions: Array<{
+            person: string
+            isMine: boolean
+            answer: "yes" | "no"
+            at: string
+          }>
+          you: {
+            may: boolean
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | "own" | "wanted" | "said_yes" | null
+            sees: "shown" | "not_yet" | "no_right" | null
+          } | null
+        } | {
+          kind: "question"
+          id: string
+          call: string
+          role: string | null
+          to: Array<string>
+          standIn: string | null
+          at: string
+          until: string
+          endedAt: string | null
+          title: string | null
+          state: "open" | "answered" | "over" | "withdrawn"
+          about: string | null
+          answeredBy: string | null
+          you: {
+            may: boolean
+            why: "closed" | "not_here" | "not_asked" | "not_yet" | null
+            sees: "shown" | "not_yet" | "no_right" | null
+          } | null
         }>
         state: "in_line" | "works" | "waits" | "held" | "answered" | "stopped" | "failed"
         problem: {
@@ -5914,6 +6236,10 @@ export interface ApiRoutes {
         tokens: number
         costUsd: string
         run: string
+        later: Array<{
+          from: number
+          after: number
+        }>
       }>
       summary: {
         number: number
@@ -9340,6 +9666,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'conversations.rename': { method: 'PATCH', path: '/api/v1/areas/{area}/conversations/{conversation}', roles: null },
   'conversations.delete': { method: 'DELETE', path: '/api/v1/areas/{area}/conversations/{conversation}', roles: null },
   'conversations.end': { method: 'POST', path: '/api/v1/areas/{area}/conversations/{conversation}/end', roles: null },
+  'conversations.tool': { method: 'GET', path: '/api/v1/areas/{area}/conversations/{conversation}/tools/{tool}', roles: null },
   'conversations.messages': { method: 'GET', path: '/api/v1/areas/{area}/conversations/{conversation}/messages', roles: null },
   'conversations.send': { method: 'POST', path: '/api/v1/areas/{area}/conversations/{conversation}/messages', roles: null },
   'conversations.summary': { method: 'GET', path: '/api/v1/areas/{area}/conversations/{conversation}/summary', roles: null },

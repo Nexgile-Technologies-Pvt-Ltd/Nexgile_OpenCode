@@ -11,16 +11,17 @@ import {
   addDecision, addNotices, addQuestion, addQuestionFile, getOutside, getQuestion, listQuestionFiles, listSameQuestions, lockInboxOfRun, outsidePerson, packageBehind, settleRunState, sha256,
   type AreaTx, type OutsideRow, type PersonInArea, type QuestionFile, type QuestionRow,
 } from '../store/index.ts'
-import { askedOfQuestion, askFirst, finishQuestion, stepQuestion } from './change.ts'
+import { askFirst, finishQuestion, stepQuestion } from './change.ts'
 import { type PeopleDeps, scopeOf } from './deps.ts'
 import { addressesOf, answeredOutside, askOutside, lookedAt, noteLooked, tellNotAsked } from './outside/invite.ts'
 import { harmRefused } from './harm.ts'
 import { checkAnswer, detailsOf, FORM_LIMITS, formProblem, isFileField, takesKind, type AnswerProblem } from './form.ts'
 import { MAY_NOT, NOT_FOUND, refused, whyNotTaken, type Refused } from './refusals.ts'
+import { mayAnswerNow } from './sight.ts'
 import { askedIn, tellRun, toQuestion } from './signals.ts'
 import { personIn, TESTER_ROLE } from './testers.ts'
 import { planOf } from './times.ts'
-import { mayDecide, whoOf } from './who.ts'
+import { whoOf } from './who.ts'
 
 /** Who answers: a person of the area, or somebody outside, on the page that a code has opened. `saw`: what stood there. */
 type Who = { person: string } | { outsideId: string; saw: string }
@@ -223,11 +224,9 @@ export class PostgresQuestions implements Questions {
     }
     const personId = who.person
     const person = await personIn(tx, personId)
-    if (person === null || !person.active) return { may: false, why: 'not_here' }
-    if (row.toPeople?.includes(personId) && person.roles.length > 0) return { may: true, role: `person:${personId}`, person }
-    const may = mayDecide(askedOfQuestion(row), person)
-    if (may.may) return { may: true, role: may.role, person }
-    return { may: false, why: may.why === 'not_yet' ? 'not_yet' : 'not_asked' }
+    if (person === null) return { may: false, why: 'not_here' }
+    const may = mayAnswerNow(row, person)
+    return may.may ? { may: true, role: may.role, person } : may
   }
 }
 

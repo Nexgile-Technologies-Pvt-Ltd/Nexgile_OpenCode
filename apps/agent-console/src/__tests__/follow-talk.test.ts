@@ -66,7 +66,7 @@ async function until(is: () => boolean): Promise<void> {
 
 describe('a stream that comes through', () => {
   test('brings each event as it comes, also in pieces that are cut anywhere, and nobody asks beside it', async () => {
-    const all = [ALIVE, ...[text(1, 0, 'It is paid, '), text(2, 12, 'Zażółć 😀\n\nand '), { type: 'state', turn: 1, state: 'works' } as const, text(3, 12, 'gone.'), ended(4)].map(written)].join('')
+    const all = [ALIVE, ...[text(1, 0, 'It is paid, '), text(2, 12, 'Zażółć 😀\n\nand '), { type: 'state', turn: 1, state: 'works', asks: [] } satisfies TalkEvent, text(3, 12, 'gone.'), ended(4)].map(written)].join('')
     const bytes = new TextEncoder().encode(all)
     const { got, asked, close, text: words, heard } = setUp(() => new Response(new ReadableStream({
       async start(controller) {

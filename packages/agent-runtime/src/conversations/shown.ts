@@ -2,7 +2,8 @@
 import { type AnswerSource, type ChatAnswer, signOf } from '../agent-step/index.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import type { NewTalkEvent, TalkEventRow } from '../store/index.ts'
-import type { AnswerPiece, TalkTexts } from './texts.ts'
+import { hasSteps, NO_STEPS, withStep } from './steps.ts'
+import type { AnswerPiece, KeptAnswer, TalkTexts } from './texts.ts'
 
 export const NOTHING_SHOWN: ChatAnswer = { text: '', sources: [] }
 /** A piece lies in its row, and never in the object store. */
@@ -53,8 +54,10 @@ function inParts({ from, text }: AnswerPiece): AnswerPiece[] {
 }
 
 /** What stands in the rows of an answer that is not there yet, or never came. Events whose words nobody can read any more say nothing. */
-export async function shownOf(texts: TalkTexts, place: { areaId: string; runId: string }, caseKey: Uint8Array | null, shown: Uint8Array | null, events: readonly TalkEventRow[]): Promise<ChatAnswer> {
-  let answer = (shown && (await texts.openShown(place, caseKey, shown))) ?? NOTHING_SHOWN
+export async function shownOf(texts: TalkTexts, place: { areaId: string; runId: string }, caseKey: Uint8Array | null, shown: Uint8Array | null, events: readonly TalkEventRow[]): Promise<KeptAnswer> {
+  const kept: KeptAnswer | null = shown && (await texts.openShown(place, caseKey, shown))
+  let answer: ChatAnswer = kept ?? NOTHING_SHOWN
+  let steps = kept?.steps ?? NO_STEPS
   for (const event of events) {
     if (event.type === 'text') {
       const piece = await texts.openPiece(place, caseKey, event.body)
@@ -62,9 +65,9 @@ export async function shownOf(texts: TalkTexts, place: { areaId: string; runId: 
     } else if (event.type === 'source') {
       const source = await texts.openSource(place, caseKey, event.body)
       if (source) answer = withSource(answer, source)
-    }
+    } else steps = withStep(steps, event, answer.text.length)
   }
-  return withoutLostSources(answer)
+  return { ...withoutLostSources(answer), ...(hasSteps(steps) && { steps }) }
 }
 
 /** Another beginning of the answer may have had other sources. */
