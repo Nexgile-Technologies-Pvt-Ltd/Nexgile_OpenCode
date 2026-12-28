@@ -18,8 +18,9 @@ import { EDDIE, REQUIREMENTS, TEAM, VICTOR } from './support/connections-shop.ts
 import { box, drawn, faults, first, legend, list, map, named, outOfSight, query, row, sheet, shows, sign, states, view } from './support/design-map.ts'
 import { designShop, JOB, JOB_CODE, type DesignShop } from './support/design-shop.ts'
 import { found } from './support/differences.ts'
+import { inPanel } from './support/side-panel.ts'
 import { seedDocuments } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createSpec, expect, inPanel, openShown, reloadShown, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createSpec, expect, openShown, reloadShown, test } from './support/specs-fixtures.ts'
 
 const m = (key: string, values?: Record<string, string | number>) => en(`specs.designMap.${key}`, values)
 const QUESTION = 'When does the clearing job run?'
@@ -99,7 +100,7 @@ test.describe('what differs, and what is being built, on the map', () => {
       await expect(sheet(page).locator(`[data-box-difference="${number}"]`)).toBeVisible()
       await page.keyboard.press('Escape')
       await expect(sheet(page)).toHaveCount(0)
-      await inPanel(page, () => expect(page.locator(`[data-map-facts="differences"] [data-map-difference="${number}"]`)).toHaveText(m('facts.difference', { number, names: 'Clearing job' })))
+      await inPanel(page, 'connections', () => expect(page.locator(`[data-map-facts="differences"] [data-map-difference="${number}"]`)).toHaveText(m('facts.difference', { number, names: 'Clearing job' })))
     })
     await test.step('an editor decides it: within five seconds the map says so, without a reload', async () => {
       const editor = clientOf(team, team.people[EDDIE]!)
