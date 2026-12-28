@@ -195,6 +195,8 @@ COPY packages/core/src packages/core/src
 COPY packages/curry/src packages/curry/src
 COPY packages/db/src packages/db/src
 COPY packages/db/migrations packages/db/migrations
+COPY packages/feedback-button/src packages/feedback-button/src
+COPY packages/feedback-button/released/versions.json packages/feedback-button/released/versions.json
 COPY packages/file-readers/src packages/file-readers/src
 COPY packages/platform-client/src packages/platform-client/src
 COPY packages/protocol/src packages/protocol/src

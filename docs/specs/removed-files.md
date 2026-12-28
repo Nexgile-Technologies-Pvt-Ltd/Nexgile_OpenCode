@@ -111,7 +111,7 @@ Not looked through, because Nexgile cannot open them or keeps them only for a sh
 - what is kept for a time and then goes by itself: notifications and runs of automations (90 days), emails that were sent (30
   days), messages from and to other systems (14 days), exports of the organisation (7 days), the note of an approval that
   somebody is about to sign (1 day), answers kept so that a repeated request is not done twice (1 day), the text around a suggestion
-  that somebody just decided, so that they can undo it (1 day), and what a relay just read for us, encrypted (15 minutes). They can hold the file's name, or a sentence of it.
+  that somebody just decided, so that they can undo it (1 day), test messages of a feedback button (1 day), and what a relay just read for us, encrypted (15 minutes). They can hold the file's name, or a sentence of it.
 
 And one thing is looked through and not told: what somebody keeps [for themselves](private-area.md) under **Only you**. Nobody else learns
 that such a page or file is there, so the list does not say that the words stand in one, and its number leaves them out. A private copy that

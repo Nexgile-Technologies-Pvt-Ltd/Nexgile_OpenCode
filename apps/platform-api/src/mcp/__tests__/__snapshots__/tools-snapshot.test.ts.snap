@@ -16112,6 +16112,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "member",
                     "application",
                     "alarm",
+                    "email",
                   ],
                   "type": "string",
                 },

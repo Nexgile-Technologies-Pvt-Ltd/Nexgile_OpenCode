@@ -14,7 +14,9 @@ import type { KnowledgeActor } from '../files.ts'
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789'
 const RANDOM_LETTERS = 12
 
-const newLocalPart = (key: string): string => `${key.toLowerCase()}-${Array.from({ length: RANDOM_LETTERS }, () => LETTERS[randomInt(LETTERS.length)]).join('')}`
+/** What an address of a project ends with (also the one for its feedback, feedback/mail/address.ts). */
+export const randomLetters = (): string => Array.from({ length: RANDOM_LETTERS }, () => LETTERS[randomInt(LETTERS.length)]).join('')
+const newLocalPart = (key: string): string => `${key.toLowerCase()}-${randomLetters()}`
 
 export interface MailAddressRow {
   localPart: string

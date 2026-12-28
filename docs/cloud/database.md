@@ -1923,6 +1923,12 @@ The base tables:
   convention, with `area_limit`. `work_item_run_films`: the film of the last try of each round of a cloud run, with what was done and when, its stored video
   (`video_id`, null again once the days of the project are over) and the unguessable part of the address of the picture in a pull request.
   `work_item_run_film_pictures`: its pictures, one for each result. Both go with the run; the job `handoff.films.sweep` deletes the files. Expand only.
+- `0494_feedback_connect.sql` (BTN-3, [../specs/feedback.md](../specs/feedback.md#connect)) adds to `feedback_senders` how its button
+  looks (`look`), when its first message came (`first_heard_at`, for a sender that was heard from before the oldest message that is still
+  there), and the work item that was made of it for an agent. `feedback_tests`, on the tenant convention with `area_limit`: messages that a
+  button marked as a test, kept apart from the feedback and deleted by the hourly job `feedback.tests_sweep` a day after they came.
+  `feedback_mail_addresses`: a project's address for emails that become feedback; the emails themselves are counted in `knowledge_mails`.
+  `feedback_items` takes the source `email`. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

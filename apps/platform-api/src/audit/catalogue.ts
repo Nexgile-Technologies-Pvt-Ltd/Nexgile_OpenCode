@@ -4707,9 +4707,22 @@ export const AUDIT_ACTIONS = {
   },
   'feedback.sender_changed': {
     targetType: 'feedback_sender',
-    details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(['name', 'addresses', 'enabled'])), enabled: z.boolean() }),
-    description: 'A feedback sender got another name or other allowed addresses, or was switched on or off (BTN-1): which of them, never their values.',
+    details: z.strictObject({ project_id: Uuid, fields: z.array(z.enum(['name', 'addresses', 'look', 'work_item', 'enabled'])), enabled: z.boolean() }),
+    description: 'A feedback sender got another name, other allowed addresses or another look of its button, was switched on or off (BTN-1), or a work item was made of it for an agent (BTN-3): which of them, never their values.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', fields: ['enabled'], enabled: false },
+  },
+  // BTN-3: the address of a project for emails that become feedback (never the address).
+  'feedback.mail_address_made': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid, replaced: z.boolean() }),
+    description: 'BTN-3: a project got an address for emails that become feedback; `replaced`: it had one before, which takes no emails any more.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', replaced: false },
+  },
+  'feedback.mail_address_removed': {
+    targetType: 'spec_project',
+    details: z.strictObject({ project_id: Uuid }),
+    description: 'BTN-3: the address of a project for emails that become feedback was taken away. The messages that came stay.',
+    sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90' },
   },
   'feedback.sender_key_changed': {
     targetType: 'feedback_sender',

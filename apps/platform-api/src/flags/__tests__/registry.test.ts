@@ -246,6 +246,7 @@ describe('the registry', () => {
       'specs.knowledgeShared.projects.change': 'specs.knowledge_shared_sources',
       'specs.knowledgeShared.ask': 'specs.knowledge_shared_sources',
       'specs.knowledgeMail.make': 'specs.knowledge_mail',
+      'specs.feedbackMail.make': 'specs.knowledge_mail',
       'specs.knowledgeRemovals.preview': 'specs.knowledge_removals',
       'specs.knowledgeRemovals.create': 'specs.knowledge_removals',
       'specs.knowledgeConnections.create': 'specs.knowledge_connections',

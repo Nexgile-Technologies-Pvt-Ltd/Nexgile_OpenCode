@@ -210,6 +210,7 @@ import { alarmLookEnvOf, registerAlarmLookJob } from './feedback/alarms/look.ts'
 import { registerThemeVerdictJob, startThemeVerdicts, verdictEnvOf } from './feedback/verdict-work.ts'
 import { registerTellByItselfJob, TOLD_FLAG } from './feedback/live.ts'
 import { registerForgetEmailsJob } from './feedback/told.ts'
+import { registerFeedbackTestsJob } from './feedback/connect.ts'
 import { extractUnisolated } from './knowledge/config.ts'
 import { registerEmbedJob } from './knowledge/embed/fill.ts'
 import { extractorFor } from './knowledge/extractor.ts'
@@ -1096,6 +1097,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SAG-05: outsiders' names and emails leave feedback items after FEEDBACK_SUBMITTER_RETENTION_DAYS; feedback is part
     // of the organisation export and of the sender's personal export; a deleted person's items show "Deleted user"
     registerFeedbackJobs(registry, { retentionDays: config.feedback.submitterRetentionDays })
+    // BTN-3: the test messages of feedback buttons, a day after they came
+    registerFeedbackTestsJob(registry)
     // SAG-05: each feedback file's inspection, and the daily sweep of abandoned and refused ones
     registerFeedbackAttachmentJobs(registry, () => ({ objects: deps.objects, auditSink: deps.auditSink, metrics: createFeedbackAttachmentMetrics(metrics.registry) }))
     registerFeedbackExportParts()

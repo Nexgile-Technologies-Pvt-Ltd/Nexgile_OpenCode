@@ -105,6 +105,8 @@ import { addQuote, createFeedbackItem, createTheme, formIntake, updateForm, type
 import { makeAlarmAddress } from '../src/feedback/alarms/address.ts'
 import { countAlarms } from '../src/feedback/alarms/count.ts'
 import { readAlarms } from '../src/feedback/alarms/read.ts'
+import { keepTest } from '../src/feedback/connect.ts'
+import { makeFeedbackAddress } from '../src/feedback/mail/address.ts'
 import { createSender, makeSenderSecret } from '../src/feedback/senders.ts'
 import { insertLink } from '../src/feedback/store.ts'
 import { addTestCaseComment, createTestCase, type TestsEnv } from '../src/testing/service.ts'
@@ -2381,12 +2383,15 @@ async function aFeedback(ctx: TwoOrgContext): Promise<{ projectId: string; itemI
       // BTN-1: a sender with its public and its secret key
       const sender = await createSender(tx, env, { userId: owner }, p.projectId, { name: 'A secret sender', addresses: ['https://a-secret-shop.example'] })
       await makeSenderSecret(tx, { ...env, encryptForOrg: (t, c, v) => ctx.world.deps.keys.encryptForOrg(t, c, v) }, { userId: owner }, sender.id, null)
+      // BTN-3: a test message of its button, and an address for forwarded emails
+      await keepTest(tx, sender, { messageId: null, words: 'A secret test message', kind: null, metadata: {}, errors: null, from: null }, new Date(ctx.world.clock.now))
+      const { localPart } = await makeFeedbackAddress(tx, env.audit, { userId: owner }, p.projectId, { domain: 'in.example.com' })
       // BTN-4: an address for alarms, and an alarm that came through it
       const { secret } = await makeAlarmAddress(tx, env, { userId: owner }, p.projectId, null)
       const alarm = readAlarms({ name: 'A secret alarm', service: 'a-secret-service', text: 'A secret text of an alarm' })
       if (alarm.ok) await countAlarms(tx, env, p.projectId, [{ tool: alarm.tool, alarm: alarm.alarms[0]! }], ctx.world.clock.now)
       const ids = [
-        secret, 'A secret alarm', 'a-secret-service',
+        secret, 'A secret alarm', 'a-secret-service', 'A secret test message', localPart,
         sender.id, sender.publicKey, 'A secret sender', 'https://a-secret-shop.example',
         ...p.ids, item.id, theme.id, link.id, made.id, quote.id, verdictId, form.token, 'A secret feedback', 'A secret submitter', 'a-secret-submitter@a.test', 'A secret theme', 'A secret intro',
         answerId, 'A secret reason to wait',
@@ -6432,6 +6437,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.feedbackSenders.changeKey': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), senderId: f.senderId }, body: { key: f.senderKey } })),
   'specs.feedbackSenders.makeSecret': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), senderId: f.senderId }, body: { secretMadeAt: null } })),
   'specs.feedbackSenders.removeSecret': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), senderId: f.senderId } })),
+  // BTN-3: a work item of A's sender, the test messages of its button, and the address for emails
+  'specs.feedbackSenders.workItem': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), senderId: f.senderId } })),
+  'specs.feedbackSenders.tests': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.feedbackMail.get': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.feedbackMail.make': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: {} })),
+  'specs.feedbackMail.remove': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   // BTN-4: A's address for alarms by B's members, and the route of the address, which only sends
   'specs.feedback.alarm': { exempt: PUBLIC_FEEDBACK_ALARMS },
   'specs.feedbackAlarms.read': feedbackFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),

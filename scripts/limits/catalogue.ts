@@ -293,6 +293,7 @@ import { CHECK_MS, CHECKED_FILES_MAX } from '../../apps/platform-api/src/knowled
 import { SEARCH_RANKED_PASSAGES } from '../../apps/platform-api/src/knowledge/retrieve.ts'
 import { SOURCE_FILES_PER_HOUR } from '../../apps/platform-api/src/knowledge/sources.ts'
 import { ASKED_AT_ONCE, ASKED_FILES, ASKED_MS } from '../../apps/platform-api/src/knowledge/withdrawals/ask-source.ts'
+import { TESTS_KEPT } from '../../apps/platform-api/src/feedback/connect.ts'
 import { FORM_ITEMS_PER_DAY } from '../../apps/platform-api/src/feedback/limits.ts'
 import { TOLD_ADDRESS_DAYS } from '../../apps/platform-api/src/feedback/told.ts'
 import { EMAIL_LIMITS } from '../../apps/platform-api/src/notifications/email/sender.ts'
@@ -592,6 +593,9 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.projects.areaStep', 'RPL-4'],
   ['specs.feedback.send', 'BTN-1'],
   ['specs.feedback.sendFile', 'BTN-1'],
+  ['specs.feedbackSenders.workItem', 'BTN-3'],
+  ['specs.feedbackSenders.tests', 'BTN-3'],
+  ['specs.feedbackMail.*', 'BTN-3'],
   ['specs.feedbackSenders.*', 'BTN-1'],
   ['specs.feedback.alarm', 'BTN-4'],
   ['specs.feedback.forgetSender', 'FDB-3'],
@@ -1785,7 +1789,7 @@ function knowledgeRows(c: PlatformConfig): Limit[] {
     { what: 'Copied files whose source is asked before an answer who may read them (when that was longer ago than an hour)', key: 'answer', limit: num(CHECKED_FILES_MAX), window: duration(CHECK_MS / 1000), over: 'the others are left out and named by their source; they are asked about in the background', owner: 'SRC-6' },
     { what: 'Rows and folders of a SharePoint list with permissions of their own, in one file', key: 'file', limit: num(OWN_MAX), window: '—', over: 'nobody reads the file until an Admin chooses who does', owner: 'SRC-6' },
     { what: 'Connections to document systems', key: 'organisation', limit: num(KNOWLEDGE_CONNECTION_LIMITS.perOrg), window: '—', over: reachedAt('knowledge_connections'), owner: 'SRC-2' },
-    { what: 'Emails that one person sends to projects', key: 'person', limit: num(KNOWLEDGE_MAIL_LIMITS.perPersonDay), window: '24 hours', over: 'the email is refused, and comes back to its sender', owner: 'SRC-13' },
+    { what: 'Emails that one person sends to projects, for Knowledge and for Feedback together', key: 'person', limit: num(KNOWLEDGE_MAIL_LIMITS.perPersonDay), window: '24 hours', over: 'the email is refused, and comes back to its sender', owner: 'SRC-13' },
     { what: 'Threads that one person saves from Slack or Microsoft Teams', key: 'person', limit: num(KNOWLEDGE_THREAD_LIMITS.perPersonDay), window: '24 hours', over: 'the dialog in the chat says so, and nothing is saved', owner: 'SRC-13' },
     { what: 'Threads of one chat in a project', key: 'project', limit: num(KNOWLEDGE_THREAD_LIMITS.perSource), window: '—', over: 'the dialog in the chat says so, and nothing is saved; a thread that is there can be saved again', owner: 'SRC-13' },
     { what: 'Messages of a thread that are copied', key: 'thread', limit: num(KNOWLEDGE_THREAD_LIMITS.messages), window: '—', over: 'the first ones are copied, and the file says that there are more', owner: 'SRC-13' },
@@ -2067,6 +2071,14 @@ function feedbackRows(c: PlatformConfig): Limit[] {
       window: '—',
       over: '422 `limit_reached` (`details.limit: feedback_senders_per_project`); 400 `validation_failed` for the addresses',
       owner: 'BTN-1',
+    },
+    {
+      what: 'Test messages of a feedback button that are kept',
+      key: 'sender',
+      limit: `${num(TESTS_KEPT)}, for ${num(FEEDBACK_SENDER_LIMITS.testHours)} hours`,
+      window: '—',
+      over: 'the oldest ones go',
+      owner: 'BTN-3',
     },
     {
       what: "Messages of a customer's own application through one sender (a repeated one counts each time)",

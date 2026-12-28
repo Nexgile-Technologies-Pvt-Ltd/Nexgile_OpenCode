@@ -103,6 +103,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'feedback_attachments.created_by',
     'feedback_forms.updated_by',
     'feedback_links.created_by',
+    'feedback_mail_addresses.created_by',
     'feedback_quotes.created_by',
     'feedback_senders.created_by',
     'feedback_theme_answers.decided_by',

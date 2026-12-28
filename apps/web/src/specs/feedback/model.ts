@@ -65,6 +65,7 @@ export const SOURCE_KEYS: Readonly<Record<FeedbackSource, string>> = {
   member: 'specs.feedback.source.member',
   application: 'specs.feedback.source.application',
   alarm: 'specs.feedback.source.alarm',
+  email: 'specs.feedback.source.email',
 }
 
 export const THEME_STATUS_KEYS: Readonly<Record<ThemeStatus, string>> = {

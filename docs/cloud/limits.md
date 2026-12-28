@@ -703,13 +703,18 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.feedbackAlarms.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-alarms) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-4 |
 | `specs.feedbackLinks.create` (POST /api/v1/orgs/:orgId/feedback-links) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
 | `specs.feedbackLinks.delete` (DELETE /api/v1/orgs/:orgId/feedback-links/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-05 |
+| `specs.feedbackMail.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-mail-address) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-3 |
+| `specs.feedbackMail.make` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-mail-address) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-3 |
+| `specs.feedbackMail.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-mail-address) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-3 |
 | `specs.feedbackSenders.changeKey` (POST /api/v1/orgs/:orgId/feedback-senders/:senderId/key) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-1 |
 | `specs.feedbackSenders.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-senders) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-1 |
 | `specs.feedbackSenders.delete` (DELETE /api/v1/orgs/:orgId/feedback-senders/:senderId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-1 |
 | `specs.feedbackSenders.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-senders) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-1 |
 | `specs.feedbackSenders.makeSecret` (POST /api/v1/orgs/:orgId/feedback-senders/:senderId/secret) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-1 |
 | `specs.feedbackSenders.removeSecret` (DELETE /api/v1/orgs/:orgId/feedback-senders/:senderId/secret) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-1 |
+| `specs.feedbackSenders.tests` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-tests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-3 |
 | `specs.feedbackSenders.update` (PATCH /api/v1/orgs/:orgId/feedback-senders/:senderId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-1 |
+| `specs.feedbackSenders.workItem` (POST /api/v1/orgs/:orgId/feedback-senders/:senderId/work-item) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | BTN-3 |
 | `specs.figma.addFile` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/figma/files) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-5 |
 | `specs.figma.askFile` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/figma/files/:fileId/ask) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | DSI-5 |
 | `specs.figma.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/figma) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DSI-5 |
@@ -2637,7 +2642,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Copied files whose source is asked before an answer who may read them (when that was longer ago than an hour) | answer | 20 | 2 s | the others are left out and named by their source; they are asked about in the background | SRC-6 |
 | Rows and folders of a SharePoint list with permissions of their own, in one file | file | 100 | — | nobody reads the file until an Admin chooses who does | SRC-6 |
 | Connections to document systems | organisation | 20 | — | 422 `limit_reached` (`details.limit`: `knowledge_connections`) | SRC-2 |
-| Emails that one person sends to projects | person | 50 | 24 hours | the email is refused, and comes back to its sender | SRC-13 |
+| Emails that one person sends to projects, for Knowledge and for Feedback together | person | 50 | 24 hours | the email is refused, and comes back to its sender | SRC-13 |
 | Threads that one person saves from Slack or Microsoft Teams | person | 50 | 24 hours | the dialog in the chat says so, and nothing is saved | SRC-13 |
 | Threads of one chat in a project | project | 500 | — | the dialog in the chat says so, and nothing is saved; a thread that is there can be saved again | SRC-13 |
 | Messages of a thread that are copied | thread | 1,000 | — | the first ones are copied, and the file says that there are more | SRC-13 |
@@ -2737,6 +2742,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Files of one feedback item (screenshots, logs, PDFs; not refused) | item | 5 | — | 422 `limit_reached` (`details.limit: attachments_per_feedback_item`) | SAG-05 |
 | Adding files to feedback one sent (later: someone who triages the project) | item | 1 hour after sending it | — | 403 `forbidden` | SAG-05 |
 | Senders of a project (the places its feedback button stands in), and the addresses each may send from | spec project, sender | 20 and 10 | — | 422 `limit_reached` (`details.limit: feedback_senders_per_project`); 400 `validation_failed` for the addresses | BTN-1 |
+| Test messages of a feedback button that are kept | sender | 50, for 24 hours | — | the oldest ones go | BTN-3 |
 | Messages of a customer's own application through one sender (a repeated one counts each time) | sender | 1,000 | 1 day (UTC) | 429 `rate_limited` with `Retry-After` until midnight UTC; the other senders, the form, the API, MCP and members go on | BTN-1 |
 | The words of a customer's own application | message | 4,000 characters | — | 422 `invalid_feedback` naming the field; nothing is stored | BTN-1 |
 | What a customer's own application says besides: the page, the version, the device, its person's id, its last errors | message | 500, 100, 200 and 100 characters, 5 errors of 500 characters each | — | cut to the length; more than 5 errors answer 400 `validation_failed` | BTN-1 |

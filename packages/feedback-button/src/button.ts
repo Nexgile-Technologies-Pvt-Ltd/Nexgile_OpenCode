@@ -125,7 +125,9 @@ function start(): void {
     }
 
     private setting(name: Setting): string {
-      return this.getAttribute(name) || ''
+      const value = this.getAttribute(name)
+      // (`<nexgile-feedback test>`)
+      return value || (name === 'test' && value !== null ? 'on' : '')
     }
 
     /** (not `language`: React and Vue set an attribute as a property when the element has one of its name) */

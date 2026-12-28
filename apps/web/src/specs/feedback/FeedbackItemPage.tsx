@@ -125,7 +125,9 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
   const { t, i18n } = useTranslation()
   const { orgSlug, projectKey, item, themes, canTriage, now } = props
   const id = useId()
-  const metadata = Object.entries(item.metadata)
+  // of an email it is said in words how many of its files did not come with it
+  const filesLeftOut = item.source === 'email' ? Number(item.metadata.filesLeftOut ?? 0) : 0
+  const metadata = Object.entries(item.metadata).filter(([key]) => !(filesLeftOut > 0 && key === 'filesLeftOut'))
   const shownThemes = themes.filter((th) => th.status !== 'archived' || th.id === item.theme?.id)
   return (
     <div className="@container flex min-w-0 flex-col gap-4" data-feedback-item={item.key}>
@@ -157,6 +159,7 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
           {/* the text an outsider wrote: plain text, its line breaks kept, the quoted parts marked */}
           <QuotedBody body={item.body} quotes={item.quotes} {...(props.bodyRef ? { bodyRef: props.bodyRef } : {})} />
           <BodyDiagrams body={item.body} />
+          {filesLeftOut > 0 && <p className="text-label-sm text-foreground/70" data-feedback-files-left-out="">{t('specs.feedback.item.filesLeftOut', { count: filesLeftOut })}</p>}
           <FromApplication item={item} />
           {item.application && props.files}
 

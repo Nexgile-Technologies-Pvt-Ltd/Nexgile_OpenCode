@@ -103,6 +103,8 @@ function makeWindow(env: WindowEnv): FeedbackWindow {
       text: text.replace(CONTROLS, ' '),
       ...(email.trim() ? { email: email.trim(), agreed: true } : {}),
       ...Object.fromEntries(FACTS.filter(has).map((fact) => [fact, facts[fact]])),
+      // (React writes `test={false}` as a word)
+      ...(/^(?:|off|false)$/.test(env.setting('test')) ? {} : { test: true }),
     }
     const said = JSON.stringify(content)
     if (said !== tried.content) tried = { content: said, id: randomId() }

@@ -132,7 +132,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     ],
     routes: [
       'specs.knowledge', 'specs.knowledgeConnections', 'specs.knowledgeMail', 'specs.knowledgeShared', 'specs.sources', 'specs.sourceQuestions', 'specs.figma', 'specs.systems', 'specs.feedback',
-      'specs.feedbackLinks', 'specs.feedbackSenders', 'specs.feedbackAlarms', 'specs.themes', 'specs.themeQuotes', 'specs.themeProposals', 'specs.themeCases', 'specs.themeVerdicts', 'specs.themeAnswers', 'specs.oldSpecs', 'specs.pastVersions', 'specs.topics', 'specs.ownTopics',
+      'specs.feedbackLinks', 'specs.feedbackSenders', 'specs.feedbackAlarms', 'specs.feedbackMail', 'specs.themes', 'specs.themeQuotes', 'specs.themeProposals', 'specs.themeCases', 'specs.themeVerdicts', 'specs.themeAnswers', 'specs.oldSpecs', 'specs.pastVersions', 'specs.topics', 'specs.ownTopics',
     ],
     channels: [],
   },
