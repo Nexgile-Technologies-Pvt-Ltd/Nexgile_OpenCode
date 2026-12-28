@@ -44,6 +44,7 @@ export function job(n: number, o: Partial<AgentJob> = {}): AgentJob {
 
 /** A theme nobody looked at yet (FDB-1). */
 export const NO_LOOK: ThemeDetail['look'] = { verdict: null, pending: false, problem: null }
+export const NOT_LIVE: ThemeDetail['live'] = { now: null, back: null, told: null, tell: null }
 
 /** The last eight weeks up to `T0`, with these numbers of people in them (the oldest week first; FDB-2). */
 export function often(people: number, weeks: readonly number[] = []): ThemeOften {
