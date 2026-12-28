@@ -522,6 +522,7 @@ describe('what is refused stores nothing', () => {
       ['another state', () => post(secret, { ...SHOP, state: 'melting' }), [422, 'invalid_feedback']],
       ['1 MB and one byte', () => post(secret, null, { raw: ' '.repeat(FEEDBACK_ALARM_LIMITS.bodyBytes + 1) }), [413, 'payload_too_large']],
     ])
+    expect((await post(secret, null, { raw: '' })).text).toContain('The request has no body. Send an alarm as JSON.')
     // nearly 1 MB is taken
     await sent(secret, { ...SHOP, text: 'x'.repeat(FEEDBACK_ALARM_LIMITS.bodyBytes - 1000) })
     expect((await only(projectId)).body.length).toBeLessThanOrEqual(10_000)

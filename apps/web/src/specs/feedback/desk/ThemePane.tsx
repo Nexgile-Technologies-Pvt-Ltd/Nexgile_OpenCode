@@ -8,6 +8,7 @@ import { ChevronDown, FileText, History, Link2, ListChecks, Pencil, SquareKanban
 import { createIdempotencyKey, THEME_STATUSES, type GivenThemeAnswer, type SpecProjectDetail, type ThemeReport, type ThemeStatus, type ThemeVerdictAnswerKind, type WorkItemDetail } from '@nexgile/platform-client'
 import { Notice } from '../../../pages/page-parts'
 import { usePagedList } from '../../../settings/components/use-paged-list'
+import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { navigateShell } from '../../../shell/router'
 import { serverNow } from '../../../server-clock'
@@ -20,13 +21,13 @@ import { runWords } from '../../items/model'
 import { RunInCloudDialog } from '../../items/RunInCloudDialog'
 import { specPath, workItemPath } from '../../paths'
 import { Submitter } from '../../submission'
+import { ALARMS_REFRESH_MS } from '../alarm-model'
 import { FeedbackLinksView } from '../FeedbackLinks'
 import { feedbackProblem, THEME_STATUS_KEYS, type FeedbackProblem } from '../model'
 import { FeedbackProblemNotice, LabelledSelect, ThemeStatusBadge } from '../parts'
 import { useThemeWork, type ThemeViewProps } from '../ThemePage'
 import { ThemeDetails } from '../theme-fields'
 import { countsWords } from '../ThemesPage'
-import { useEachMinute } from '../use-each-minute'
 import { Connected } from './Connected'
 import { HowOften } from './HowOften'
 import { answerProblem, holdsMore } from './model'
@@ -149,7 +150,9 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
   }, [read, reportList])
   // a work item that was finished, a new message, a decision in another window
   useProjectEvents(org.orgId, project.id, () => void refresh())
-  useEachMinute(reports.items.some((report) => report.source === 'alarm'), () => void reportList.refresh().then(() => setNow(serverNow())))
+  usePeriodicRefresh(() => {
+    if (reports.items.some((report) => report.source === 'alarm')) void reportList.refresh().then(() => setNow(serverNow()))
+  }, ALARMS_REFRESH_MS)
   // what was moved belongs to another theme now
   const moved = useRef(moves.result)
   useEffect(() => {

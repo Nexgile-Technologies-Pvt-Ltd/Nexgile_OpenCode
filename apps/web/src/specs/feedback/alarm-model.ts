@@ -17,6 +17,8 @@ export interface Words {
 /** The tools by their own names; null: something of the customer's. */
 export const ALARM_TOOL_NAMES: Readonly<Record<AlarmTool, string | null>> = { alertmanager: 'Prometheus Alertmanager', grafana: 'Grafana', sentry: 'Sentry', datadog: 'Datadog', pagerduty: 'PagerDuty', own: null }
 
+/** Counting is no change that a page is told of, so a page that shows an alarm reads it again this often. */
+export const ALARMS_REFRESH_MS = 60_000
 const JUST_NOW_MS = 45_000
 
 /** "38 times, last 2 minutes ago"; one that came once: "12 minutes ago". */

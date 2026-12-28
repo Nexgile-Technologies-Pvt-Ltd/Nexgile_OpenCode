@@ -24,6 +24,7 @@ import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type FeedbackAttachment, type FeedbackItem, type FeedbackLink, type FeedbackStatus, type Spec, type SpecProjectDetail, type Theme } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -38,13 +39,13 @@ import { MentionedIn } from '../design-docs/MentionedIn'
 import { AddFeedbackLink, FeedbackLinksView, removeFeedbackLink, withLink } from './FeedbackLinks'
 import { findItemByKey } from './lookups'
 import { detailsOf, feedbackProblem, isFeedbackKey, mayTriage, quoteProblem, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, submitterWords, type FeedbackProblem } from './model'
+import { ALARMS_REFRESH_MS } from './alarm-model'
 import { FeedbackFiles } from './FeedbackFiles'
 import { FromApplication, KindBadge } from './FromApplication'
 import { FromProduction } from './FromProduction'
 import { mayAddFiles } from './files'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, StatusBadge } from './parts'
 import { BodyDiagrams, QuotedBody, QuoteForm, QuoteList, useBodySelection } from './quotes'
-import { useEachMinute } from './use-each-minute'
 import { useAppliedFeedback } from '../agent/chat/applied'
 import { useAgentContext } from '../agent/chat/drawer-state'
 import { serverNow } from '../../server-clock'
@@ -272,8 +273,8 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
     void read()
   }, [read])
   useAppliedFeedback(org.orgId, () => void read())
-  useEachMinute(load.status === 'ready' && load.item.alarm !== null, () => {
-    if (load.status !== 'ready') return
+  usePeriodicRefresh(() => {
+    if (load.status !== 'ready' || !load.item.alarm) return
     const seen = load.item
     client.call('specs.feedback.get', { params: { orgId: org.orgId, itemId: seen.id } }).then(
       ({ item }) => {
@@ -284,7 +285,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
       // the next minute asks again
       () => {},
     )
-  })
+  }, ALARMS_REFRESH_MS)
   const seenRound = useRef(round)
   useEffect(() => {
     if (seenRound.current === round) return

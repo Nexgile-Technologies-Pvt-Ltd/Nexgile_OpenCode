@@ -575,8 +575,9 @@ the charts, who is on duty and who is woken at night.
 
 - **The same alarm** within seven days is the same item: "38 times, last 2 minutes ago", with a small line of the last hour. The title takes
   the newest numbers. What makes two alarms the same is the mark that the tool itself gives them, or their name, service and environment,
-  without the numbers and times in them. `HTTP 503` and `HTTP 504`, or `shard 3` and `shard 4`, are two.
-- **Over**: when the tool says so, the item says "Over since 10:12". It becomes **Done** by itself only while nobody worked on it: it is still New,
+  without the numbers and times in them. `HTTP 503` and `HTTP 504`, or `Probe 7` and `Probe 8`, are two. An open page reads the numbers
+  again each minute.
+- **Over**: when the tool says so, the item says "Over" and since when. It becomes **Done** by itself only while nobody worked on it: it is still New,
   and in no theme, quoted nowhere and linked to nothing. Otherwise a person closes it.
 - **Back again** within seven days, the same item opens again, also when somebody had set it to Done. Later than that it is a new item that
   names the old one. An item that you set to Declined or Duplicate stays so, and counts on.

@@ -18,6 +18,7 @@ import type { FeedbackSummary, SpecProjectDetail, Theme } from '@nexgile/platfor
 import { Notice, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { serverNow } from '../../../server-clock'
 import { usePagedList } from '../../../settings/components/use-paged-list'
+import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../../shell/page-heading'
 import { platform } from '../../../shell/platform'
@@ -34,13 +35,13 @@ import { useSearchAndAgent } from '../../components/useSearchAndAgent'
 import { useProjectEvents, type SpecsClient } from '../../hooks/useSpecsProject'
 import { WithProject } from '../../pages/ProjectHomePage'
 import { compareCasesPath, feedbackItemPath, feedbackPath, projectSettingsPath, themePath, themesPath } from '../../paths'
+import { ALARMS_REFRESH_MS } from '../alarm-model'
 import { FeedbackItemPane } from '../FeedbackItemPage'
 import FeedbackInboxPage, { useSuggestStore } from '../FeedbackInboxPage'
 import { ALL_FEEDBACK, asksForList, feedbackProblem, mayTriage, openProposals, type FeedbackProblem } from '../model'
 import { NewFeedbackForm } from '../NewFeedbackForm'
 import { ThemeForm } from '../ThemesPage'
 import { ThemeProposalsPanel } from '../ThemeProposalsPanel'
-import { useEachMinute } from '../use-each-minute'
 import { DeskList } from './DeskList'
 import { BESIDE_FROM, growingThemes, NEW_ITEMS_PAGE, sortsNewItems } from './model'
 import { MoveDialog, MoveNotice, useMoves, type Movable } from './moves'
@@ -118,7 +119,8 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
   }, [readThemes, newsList])
   useProjectEvents(org.orgId, project.id, refresh)
   useAppliedFeedback(org.orgId, refresh)
-  useEachMinute(news.items.some((item) => item.source === 'alarm') || (themes?.some((theme) => theme.alarms) ?? false), refresh)
+  // an alarm that came again, or that closed itself or opened its message again
+  usePeriodicRefresh(refresh, ALARMS_REFRESH_MS)
 
   const isBare = themes?.length === 0 && news.status === 'ready' && news.items.length === 0
   useEffect(() => {
