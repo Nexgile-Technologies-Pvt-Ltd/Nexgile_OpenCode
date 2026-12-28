@@ -251,6 +251,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   suggestions: 'specs',
   versions: 'specs',
   views: 'specs',
+  // Specs product: the new screens (#1848). The side sheet (UIK-2)
+  sheet: 'specs',
   // Specs product: SAG epic.
   agent: 'specs',
   automations: 'specs',

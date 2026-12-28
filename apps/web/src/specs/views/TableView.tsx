@@ -10,7 +10,7 @@
  * first and last row), Page Up and Page Down move it; Enter (or F2) edits the cell's value, follows its link or opens
  * its group; Escape, or Enter after a pick, comes back to the cell; Space ticks the row's checkbox.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from '@tanstack/react-table'
 import { defaultRangeExtractor, useVirtualizer, type Range } from '@tanstack/react-virtual'
@@ -56,6 +56,8 @@ export interface TableViewProps {
   onLoadMore(sectionId: string): void
   onSelect(id: string, shift: boolean): void
   onSelectAll(): void
+  /** UIK-2: the key of the item that is open beside the table. Its row is kept in sight. */
+  shown?: string | null
   /** Tests: the region's size before the browser measures it (server rendering). */
   initialRect?: { width: number; height: number }
 }
@@ -164,6 +166,24 @@ export function TableView(props: TableViewProps) {
     regionRef.current?.querySelector<HTMLElement>(`[data-grid-cell="${tabStop}"]`)?.focus()
   }, [tabStop])
 
+  // The item beside the table: a press on a row never moves the rows; J and K, and a link to an item, bring its row into sight
+  const shown = props.shown ?? null
+  const shownAt = useMemo(() => (shown === null ? -1 : rows.findIndex((r) => r.kind === 'item' && r.item.key === shown)), [rows, shown])
+  const isListed = shownAt >= 0
+  const at = useRef(shownAt)
+  at.current = shownAt
+  const pressed = useRef<string | null>(null)
+  useEffect(() => {
+    const region = regionRef.current
+    if (!region || shown === null || !isListed) return
+    const wasPressed = pressed.current === shown
+    pressed.current = null
+    if (wasPressed) return
+    const row = region.querySelector(`[data-work-item-row="${CSS.escape(shown)}"]`)
+    if (row) row.scrollIntoView({ block: 'nearest' })
+    else region.scrollTop = Math.max(0, at.current * ROW_HEIGHT - region.clientHeight / 2)
+  }, [shown, isListed])
+
   const onGridKey = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement
     const cell = target.closest<HTMLElement>('[data-grid-cell]')
@@ -201,6 +221,9 @@ export function TableView(props: TableViewProps) {
     const cell = (event.target as HTMLElement).closest<HTMLElement>('[data-grid-cell]')
     const at = parseCellId(cell?.dataset.gridCell, pos.col)
     if (at && (at.row !== pos.row || at.col !== pos.col)) setActive(at)
+  }
+  const onRowPress = (event: MouseEvent<HTMLDivElement>) => {
+    pressed.current = (event.target as Element).closest<HTMLElement>('[data-work-item-row]')?.dataset.workItemRow ?? null
   }
   const cellProps = (row: number, col: number | '*') => {
     const id = `${row}:${col}`
@@ -288,7 +311,7 @@ export function TableView(props: TableViewProps) {
               })}
             </div>
           </div>
-          <div role="rowgroup" className="relative" style={{ height: virtualizer.getTotalSize() }} onKeyDown={onGridKey} onFocus={onGridFocus}>
+          <div role="rowgroup" className="relative" style={{ height: virtualizer.getTotalSize() }} onKeyDown={onGridKey} onFocus={onGridFocus} onClickCapture={onRowPress}>
             {virtualizer.getVirtualItems().map((v) => {
               const row = rows[v.index]!
               const style = { position: 'absolute' as const, top: 0, left: 0, width: '100%', height: ROW_HEIGHT, transform: `translateY(${v.start}px)` }
@@ -337,7 +360,7 @@ export function TableView(props: TableViewProps) {
                   role="row"
                   aria-rowindex={v.index + 2}
                   aria-selected={selection ? selected : undefined}
-                  className={`flex border-b border-border ${selected ? 'bg-accent/10' : 'hover:bg-foreground/[0.02]'}`}
+                  className={`flex border-b border-border ${item.key === shown ? 'bg-accent-tint' : selected ? 'bg-accent/10' : 'hover:bg-foreground/[0.02]'}`}
                   style={style}
                   data-work-item-row={item.key}
                   data-status={item.status}

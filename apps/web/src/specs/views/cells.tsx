@@ -6,12 +6,13 @@
  * controls are out of the Tab order: the table's grid moves between the cells, and Enter in a cell reaches its control.
  */
 import { formatDateTime } from '../../format'
-import { createContext, useContext, useRef, type KeyboardEvent } from 'react'
+import { createContext, useContext, useRef, type AnchorHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { UpdateWorkItemBody, WorkItemLabel, WorkItemListItem, WorkItemPriority, WorkItemStatusList, WorkItemType } from '@nexgile/platform-client'
 import { WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES } from '@nexgile/platform-client'
 import { nameProps, shortName } from '../../shell/display'
 import { ShellLink } from '../components/parts'
+import { SheetLink } from '../components/SideSheet'
 import { useFieldDraft } from '../hooks/useFieldDraft'
 import { assigneeWords, ITEM_TYPE_KEYS, parseLabels, PR_STATE_KEYS, PRIORITY_KEYS, setInJira } from '../items/model'
 import { statusChange, statusChoices, statusLabel, statusValue } from '../items/statuses'
@@ -49,6 +50,8 @@ export interface CellActions {
   /** Blocked was picked: the page asks for the reason. */
   /** Blocked asks why first; `statusId` is the Blocked status of the project's own that was picked (WI-4). */
   onBlock(item: WorkItemListItem, statusId?: string): void
+  /** UIK-2: the key and the title open the item beside the list (Ctrl or Cmd: its page in a new tab). */
+  opensSheet?: boolean
 }
 
 export const CellActionsContext = createContext<CellActions>({ orgSlug: '', lookups: NO_LOOKUPS, editable: new Set(), saving: new Set(), onEdit: () => {}, onBlock: () => {} })
@@ -116,6 +119,12 @@ export function Cell({ column, item }: { column: TableColumnId; item: WorkItemLi
   return editable.has(field as CellEdit) && setInJira(item, field) ? <InJira item={item}>{cell}</InJira> : cell
 }
 
+function ItemLink({ item, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { item: WorkItemListItem; children: ReactNode }) {
+  const { orgSlug, opensSheet } = useContext(CellActionsContext)
+  const page = { ...rest, href: workItemPath(orgSlug, projectKeyOf(item.key), item.key), tabIndex: -1 }
+  return opensSheet ? <SheetLink {...page} sheet={{ kind: 'item', id: item.key }} /> : <ShellLink {...page} />
+}
+
 function Value({ column, item }: { column: TableColumnId; item: WorkItemListItem }) {
   const { t, i18n } = useTranslation()
   const a = useContext(CellActionsContext)
@@ -125,16 +134,16 @@ function Value({ column, item }: { column: TableColumnId; item: WorkItemListItem
   switch (column) {
     case 'key':
       return (
-        <ShellLink href={workItemPath(a.orgSlug, projectKeyOf(item.key), item.key)} tabIndex={-1} className="font-mono underline-offset-2 hover:underline" data-work-item-link="">
+        <ItemLink item={item} className="font-mono underline-offset-2 hover:underline" data-work-item-link="">
           {item.key}
-        </ShellLink>
+        </ItemLink>
       )
     case 'title':
       // the title is what people press to open an item; cut short by its column, it is whole in the tooltip
       return (
-        <ShellLink href={workItemPath(a.orgSlug, projectKeyOf(item.key), item.key)} tabIndex={-1} className="block truncate font-medium underline-offset-2 hover:underline" title={item.title ?? undefined} data-work-item-title="">
+        <ItemLink item={item} className="block truncate font-medium underline-offset-2 hover:underline" title={item.title ?? undefined} data-work-item-title="">
           {shortName(item.title ?? '', 200)}
-        </ShellLink>
+        </ItemLink>
       )
     case 'status': {
       const status = item.status

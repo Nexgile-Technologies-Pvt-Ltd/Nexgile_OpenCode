@@ -266,8 +266,8 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
                 <button
                   type="button"
                   onClick={e => toggleAgentDrawer({ from: e.currentTarget })}
-                  aria-expanded={drawer.open}
-                  aria-controls={drawer.open ? AGENT_DRAWER_ID : undefined}
+                  aria-expanded={drawer.open && !drawer.folded}
+                  aria-controls={drawer.open && !drawer.folded ? AGENT_DRAWER_ID : undefined}
                   aria-keyshortcuts="Alt+J"
                   title={t('specs.agent.drawer.buttonHint', { keys: agentShortcutLabel(isMac) })}
                   data-agent-drawer-toggle=""

@@ -17,6 +17,7 @@ import { SpecsPageBoundary } from './components/SpecsPageBoundary'
 import { matchSpecsRoute, type SpecsRoute } from './paths'
 import { SpecsSearchBar } from './search/SearchBox'
 import { AgentDrawerHost } from './agent/chat/AgentDrawer'
+import { SideSheetHost } from './components/SideSheet'
 import SpecsHomePage from './pages/SpecsHomePage'
 import { DocumentFileDialogHost } from './doc-files/DocumentFileDialog'
 
@@ -143,6 +144,7 @@ export function SpecsArea({ params }: ShellPageProps) {
     <ScrollDialogBodyContext.Provider value={'key' in route || route.page === 'knowledgeNote' || route.page === 'sharedDocument'}>
       <div className="flex min-h-full min-w-0" data-specs-area="">
         <div className="min-w-0 flex-1">
+          <SideSheetHost />
           {!hasOwnSearch && route.page !== 'notFound' && <SpecsSearchBar />}
           <SpecsPageContext.Provider value={route.page}>
             <SpecsPageBoundary key={'key' in route ? route.key : 'organisation'} route={route}>

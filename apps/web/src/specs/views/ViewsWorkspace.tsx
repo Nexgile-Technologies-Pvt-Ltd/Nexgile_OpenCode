@@ -12,7 +12,9 @@
  *   the rows again when it is back. "My work" spans projects and has no stream: it reads again every minute and when
  *   the person comes back to the tab;
  * - the board's moves (drop or "Move to…") and the roadmap's dates (drag, keys or typed), with the same message when
- *   one fails; the views bar opens a view of another page on its own page (`/items`, `/items/board`, `/items/roadmap`).
+ *   one fails; the views bar opens a view of another page on its own page (`/items`, `/items/board`, `/items/roadmap`);
+ * - UIK-2, with the new screens: an item of a project's table opens beside it (`ItemSheet`), and the next and the previous one
+ *   are those of the rows as they are shown.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -25,8 +27,11 @@ import { usePeriodicRefresh } from '../../settings/components/use-periodic-refre
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { keepSheet, useSheet } from '../components/sheet-address'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { workItemProblem } from '../items/errors'
+import { ItemSheet, itemSheet } from '../items/ItemSheet'
 import { detailString } from '../../shell/errors'
 import { useConfirmDone } from '../items/DoneWaitsDialog'
 import { itemRights } from '../items/model'
@@ -210,14 +215,16 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     setRefused([])
   }, [])
 
+  const sheet = useSheet()
   useEffect(() => {
     if (typeof window === 'undefined' || pending) return
     // My work's default keeps the address bare (`/my-work`, as links to it read), so no filters at all there is `?view=all`
     const bare = myWork && !state.view && sameQuery(state, MY_WORK_DEFAULT) && state.group === MY_WORK_DEFAULT.group
-    const search = bare ? '' : viewSearch(state) || (myWork ? '?view=all' : '')
+    const search = keepSheet(bare ? '' : viewSearch(state) || (myWork ? '?view=all' : ''))
     const url = `${window.location.pathname}${search}${window.location.hash}`
     if (url !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', url)
-  }, [state, pending, myWork])
+    // Back and Forward, when they close or open a sheet, bring the filters of before into the address
+  }, [state, pending, myWork, sheet])
 
   // ── saved views ─────────────────────────────────────────────────────────────
   const [views, setViews] = useState<SavedView[] | null>(null)
@@ -384,6 +391,18 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const rows: TableRow[] = myWork ? withProjectRows(baseRows, state.sort, lookups.projects) : baseRows
   const order = useMemo(() => [...new Set(baseRows.flatMap((r) => (r.kind === 'item' ? [r.item.id] : [])))], [baseRows])
 
+  // ── the item beside the table ───────────────────────────────────────────────
+  const opensSheet = useNewScreens() && project !== null && kind === 'table'
+  const openKey = opensSheet && sheet?.kind === 'item' ? sheet.id : null
+  const keys = useMemo(() => [...new Set(baseRows.flatMap((r) => (r.kind === 'item' ? [r.item.key] : [])))], [baseRows])
+  const openAt = openKey === null ? -1 : keys.indexOf(openKey)
+  const openRow = openAt < 0 ? null : baseRows.find((r) => r.kind === 'item' && r.item.key === openKey)
+  // The last of the rows that were read: the next ones are read, as they are when it comes into view
+  const more = openAt >= 0 && openAt === keys.length - 1 ? snap.sections.find((s) => !s.collapsed && !s.complete && s.status === 'idle') : undefined
+  useEffect(() => {
+    if (more) void store.loadMore(more.id)
+  }, [store, more])
+
   // ── live updates ────────────────────────────────────────────────────────────
   const [paused, setPaused] = useState(false)
   const latest = useRef({ stores, onPhasesChanged: props.onPhasesChanged, onStatusesChanged: props.onStatusesChanged })
@@ -459,6 +478,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       setBlockingStatus(statusId ?? null)
       setBlocking(item)
     },
+    opensSheet,
   }
   // Done while something it waits for is open: asked first, for one item, a card's drop and a bulk edit alike
   const { confirm: confirmDone, dialog: doneDialog } = useConfirmDone()
@@ -646,6 +666,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           selection={selectable ? selection : null}
           order={order}
           headerCheck={headerState(selection, order)}
+          shown={openKey}
           actions={actions}
           onSort={(c) => {
             const key = COLUMNS[c].sort
@@ -704,6 +725,18 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       )}
       {managing && project && props.phases && (
         <PhasesDialog client={client} orgId={org.orgId} projectId={project.id} phases={props.phases} onChanged={() => props.onPhasesChanged?.()} onClose={() => setManaging(false)} />
+      )}
+      {sheet && openKey !== null && project && (
+        <ItemSheet
+          sheet={sheet}
+          org={org}
+          project={project}
+          client={client}
+          lookups={lookups}
+          row={openRow?.kind === 'item' ? openRow.item : null}
+          before={openAt > 0 ? itemSheet(keys[openAt - 1]!) : null}
+          after={openAt >= 0 && openAt < keys.length - 1 ? itemSheet(keys[openAt + 1]!) : null}
+        />
       )}
       {doneDialog}
       {blocking && (

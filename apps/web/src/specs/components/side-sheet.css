@@ -1,0 +1,30 @@
+/* The side sheet lies over the right side of the page, so nothing of the list moves. Its place in the page has no height. */
+.side-sheet-host {
+  position: sticky;
+  top: 0;
+  height: 0;
+  z-index: var(--z-panel);
+}
+
+.side-sheet {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  width: 100%;
+  height: var(--sheet-height, calc(100dvh - 3.75rem));
+
+  &[data-sheet-place="beside"] { width: max(28rem, var(--sheet-width)); }
+}
+
+@media print {
+  /* What is open is printed, not the list behind it */
+  :has(> .side-sheet-host > .side-sheet) > :not(.side-sheet-host) { display: none !important; }
+
+  .side-sheet-host,
+  .side-sheet {
+    position: static !important;
+    width: auto !important;
+    height: auto !important;
+    border: 0 !important;
+  }
+}

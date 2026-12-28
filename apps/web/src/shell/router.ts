@@ -119,9 +119,9 @@ export function currentPath(): string {
 /**
  * Moves to `path` (a path with an optional query and fragment) without reloading the page. Moving to the address already
  * shown, such as with the second click of a double click, adds no entry: Back would otherwise seem to do nothing. A page
- * with words that are not stored yet is asked first (`guardLeaving`).
+ * with words that are not stored yet is asked first (`guardLeaving`). `state` is what the new entry of the history keeps.
  */
-export function navigateShell(path: string, opts: { replace?: boolean } = {}): void {
+export function navigateShell(path: string, opts: { replace?: boolean; state?: Record<string, unknown> } = {}): void {
   path = canonicalChatUrl(path)
   if (pageAt(path) === currentPage()) move(path, opts)
   else leaving(() => move(path, opts))
@@ -190,7 +190,7 @@ export function bindAppDocument(): void {
   workspaceVisibility.rememberLocation()
 }
 
-function move(path: string, opts: { replace?: boolean }): void {
+function move(path: string, opts: { replace?: boolean; state?: Record<string, unknown> }): void {
   const { pathname, search, hash } = window.location
   const next = normalisePath(path)
   if (appPath && next !== appPath && !sharesWorkspaceDocument(appPath, next)) {
@@ -204,7 +204,7 @@ function move(path: string, opts: { replace?: boolean }): void {
   if (opts.replace || path === `${pathname}${search}${hash}`) window.history.replaceState(window.history.state, '', path)
   else {
     places?.leave()
-    window.history.pushState(null, '', path)
+    window.history.pushState(opts.state ?? null, '', path)
     places?.arrive(false)
   }
   window.dispatchEvent(new Event(PATH_CHANGE))
@@ -285,18 +285,19 @@ export function guardLeaving(ask: Ask, inQuery: readonly string[] = []): () => v
   named = inQuery
   const page = currentPage()
   let { href } = window.location
+  let { state } = window.history
   const onTab = (event: BeforeUnloadEvent) => {
     // Not when the app itself sends the page away, such as to sign-in after the session ended
     if (asking === ask && !isLeavingOnPurpose()) event.preventDefault()
   }
   const onMove = () => {
-    if (currentPage() === page) href = window.location.href
+    if (currentPage() === page) [href, state] = [window.location.href, window.history.state]
   }
   /** Back and Forward have moved before a page hears of it. The address of the page goes on top again, and from there Back leads on. */
   const back = (event: PopStateEvent) => {
     if (asking !== ask || currentPage() === page) return onMove()
     event.stopImmediatePropagation()
-    window.history.pushState(null, '', href)
+    window.history.pushState(state, '', href)
     askFirst(ask, () => window.history.back(), false)
   }
   window.addEventListener('beforeunload', onTab)

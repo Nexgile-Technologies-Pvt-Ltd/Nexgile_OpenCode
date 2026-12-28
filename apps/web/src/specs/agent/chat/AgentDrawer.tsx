@@ -93,7 +93,33 @@ export function AgentDrawerHost({ client = platform }: { client?: ChatClient }) 
   const s = useAgentDrawer()
   useAgentShortcut()
   if (!s.project || !s.open) return null
-  return <AgentDrawer key={`${s.project.orgId}:${s.project.projectId}`} project={s.project} client={client} />
+  return (
+    <>
+      {/* folded it is only hidden: what was typed in it stays */}
+      <AgentDrawer key={`${s.project.orgId}:${s.project.projectId}`} project={s.project} client={client} />
+      {s.folded && <FoldedDrawer />}
+    </>
+  )
+}
+
+/** UIK-2: the drawer's edge while a side sheet has its room. On a phone the sheet is the whole page and the edge is not there. */
+function FoldedDrawer() {
+  const { t } = useTranslation()
+  const words = t('specs.agent.drawer.buttonHint', { keys: agentShortcutLabel(isMac) })
+  return (
+    <button
+      type="button"
+      onClick={(e) => openAgentDrawer({ from: e.currentTarget })}
+      aria-label={words}
+      title={words}
+      aria-expanded={false}
+      className="hidden w-10 shrink-0 justify-center border-l border-border bg-raised pt-3 text-accent hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent md:flex"
+      data-agent-drawer-edge=""
+      data-print-hide=""
+    >
+      <Bot aria-hidden="true" className="sticky top-3 size-5" />
+    </button>
+  )
 }
 
 function ContextChip({ chip, removed }: { chip: AgentTarget | null; removed: AgentTarget | null }) {
@@ -333,6 +359,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
     <aside
       ref={aside}
       id={AGENT_DRAWER_ID}
+      hidden={s.folded}
       aria-labelledby={titleId}
       onKeyDown={onKeyDown}
       // a link that the app followed itself has its default prevented; one in a new tab or a download does not

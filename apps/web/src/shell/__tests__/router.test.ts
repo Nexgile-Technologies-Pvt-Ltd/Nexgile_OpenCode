@@ -176,11 +176,13 @@ class FakeWindow extends EventTarget {
   entries: string[] = ['/']
   history = {
     state: null as unknown,
-    pushState: (_state: unknown, _title: string, url: string) => {
+    pushState: (state: unknown, _title: string, url: string) => {
+      this.history.state = state
       this.entries.push(url)
       this.go(url)
     },
-    replaceState: (_state: unknown, _title: string, url: string) => {
+    replaceState: (state: unknown, _title: string, url: string) => {
+      this.history.state = state
       this.entries[this.entries.length - 1] = url
       this.go(url)
     },
@@ -247,6 +249,15 @@ describe('navigateShell', () => {
     navigateShell('/o/acme/studio?tab=tests')
     navigateShell('/o/acme/studio')
     expect(fake.entries).toEqual(['/', '/o/acme/studio', '/o/acme/studio?tab=tests', '/o/acme/studio'])
+  })
+
+  test('an entry can keep something of its own, which a change of its address leaves alone (UIK-2)', () => {
+    navigateShell('/o/acme/specs/SHOP/items?sheet=item:SHOP-2', { state: { sheetSteps: 1 } })
+    expect(fake.history.state).toEqual({ sheetSteps: 1 })
+    navigateShell('/o/acme/specs/SHOP/items?sheet=item:SHOP-3', { replace: true })
+    expect(fake.history.state).toEqual({ sheetSteps: 1 })
+    navigateShell('/o/acme/specs')
+    expect(fake.history.state).toBeNull()
   })
 
   test('with replace, changes the current entry instead', () => {

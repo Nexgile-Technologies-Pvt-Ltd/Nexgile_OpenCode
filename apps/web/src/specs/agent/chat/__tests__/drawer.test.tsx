@@ -22,6 +22,7 @@ import {
   closeAgentDrawer,
   DRAWER_FROM_START_MIN_PX,
   DRAWER_WIDTH,
+  foldAgentDrawer,
   framePageOf,
   isAgentShortcut,
   openAgentDrawer,
@@ -34,6 +35,7 @@ import {
   setAgentDrawerWidth,
   setAgentProject,
   toggleAgentDrawer,
+  unfoldAgentDrawer,
   type AgentProject,
   type AgentTarget,
 } from '../drawer-state'
@@ -202,6 +204,49 @@ describe('open from the start beside the specification (DOC-7)', () => {
     openAgentDrawer()
     openForPage(false, WIDE)
     expect(open()).toBe(true)
+  })
+})
+
+describe('folded while a side sheet has its room (UIK-2)', () => {
+  const now = () => {
+    const { open, folded } = agentDrawerSnapshot()
+    return { open, folded }
+  }
+
+  test('only an open drawer folds; the sheet gives it back; neither is kept as a choice of the person', () => {
+    foldAgentDrawer()
+    expect(now()).toEqual({ open: false, folded: false })
+    openAgentDrawer()
+    const keptBefore = { ...stored }
+    foldAgentDrawer()
+    expect(now()).toEqual({ open: true, folded: true })
+    expect(stored).toEqual(keptBefore)
+    unfoldAgentDrawer()
+    expect(now()).toEqual({ open: true, folded: false })
+    expect(stored).toEqual(keptBefore)
+  })
+
+  test('the edge and Alt+J open it over the sheet; closed there, it stays closed when the sheet goes', () => {
+    openAgentDrawer()
+    foldAgentDrawer()
+    const asked = agentDrawerSnapshot().focusRequest
+    toggleAgentDrawer()
+    expect(now()).toEqual({ open: true, folded: false })
+    expect(agentDrawerSnapshot().focusRequest).toBe(asked + 1)
+    toggleAgentDrawer()
+    unfoldAgentDrawer()
+    expect(now()).toEqual({ open: false, folded: false })
+  })
+
+  test('drawn: the drawer is still there, hidden, with what was typed in it; its edge has the name and the shortcut', () => {
+    setAgentProject(project, itemsPage)
+    openAgentDrawer()
+    const host = () => render(createElement(AgentDrawerHost, { client: { call: () => new Promise<never>(() => undefined) } as unknown as ChatClient }))
+    expect(host()).not.toContain('data-agent-drawer-edge')
+    foldAgentDrawer()
+    const drawn = host()
+    expect(drawn).toMatch(new RegExp(`<aside[^>]*id="${AGENT_DRAWER_ID}"[^>]*hidden=""`))
+    expect(drawn).toMatch(/<button[^>]*aria-label="[^"]*Alt\+J[^"]*"[^>]*aria-expanded="false"[^>]*data-agent-drawer-edge=""/)
   })
 })
 

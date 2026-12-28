@@ -95,3 +95,55 @@ rows once something is chosen. The page shows what can be done with the chosen o
 
 When a row goes away, the one that takes its place has the focus. A list with more than 200 rows draws only the ones in view; give `rowOf` the
 same function on every drawing (`useCallback`) then. The first page with rows is [Questions for people](question-sets.md).
+
+## The side sheet
+
+![A list of work items on the left with the row SHOP-2 marked, and the sheet of SHOP-2 over the right two thirds: key and state, buttons for the item before and after, as a page and close, the text, and the fields at the side](../ui/side-sheet.webp)
+
+`SideSheet` (UIK-2) shows one thing of a list, or what belongs to a text, beside the page. The page stays as it is: its scroll
+position, filters and ticked rows do not change, and another row can be pressed while the sheet is open.
+
+- **Use it** for what a person looks at one after the other and then goes back: a work item, a map of connections, a difference.
+- **Do not use it** for a question that has to be answered now (a dialog), for the agent (its drawer), or for a page that people work
+  in for a long time: give that a page, and let the sheet lead there with `openFull`.
+
+```tsx
+const sheet = useSheet()
+
+<SheetLink sheet={{ kind: 'item', id: item.key }} href={workItemPath(…)}>{item.title}</SheetLink>
+{sheet?.kind === 'item' && (
+  <SideSheet sheet={sheet} title={…} is={…} before={…} after={…} openFull={workItemPath(…)}>…</SideSheet>
+)}
+```
+
+**The address.** What is open is one parameter of the query: `?sheet=<kind>:<id>`, such as `?sheet=item:SHOP-2`. The kind is a word of
+small letters and dashes that says which screen draws the sheet. The id is what the screen knows the thing by, at most 200
+characters; it may hold any character, also a colon. A kind that a page does not know shows nothing. In use:
+
+| Kind | Id | Drawn by |
+| --- | --- | --- |
+| `item` | the key of a work item | `items/ItemSheet.tsx`, on the table of work items |
+
+Whoever adds a kind adds its line here. So that the address, Back and the list go together:
+
+- `SheetLink` (or `openSheet`) opens it: a new step in the browser's history, so **Back** closes it. Another row, and `before` and
+  `after`, take the place of that step. A link inside of the sheet that opens a further thing passes `{ isInside: true }`: Back then
+  leads to what the sheet showed before, and closing it still leads to the list.
+- A page that writes its own filters into the query puts them through `keepSheet(search)`, and writes them again when `useSheet()`
+  changes. Without that the sheet closes with the next filter.
+- With Ctrl or Cmd a `SheetLink` opens its `href` in a new tab, so that is the address of the thing as a page.
+
+**What it has.** `is` says whether the content is there: `'ready'`, `'loading'`, `'missing'`, or `{ problem, onRetry }` with a button
+to try again. `'missing'` is one sentence for what does not exist and for what the person may not see, without a title: a screen
+never tells the two apart. Show at once what the row already knows, and read the rest behind it.
+
+**Words that are not stored yet.** With `isUnsaved` the sheet asks once before it closes or goes to another thing. Without it, it never
+asks, so set it only while there is something to lose. `keepsText` says that the content keeps the words of each thing by itself: then only closing asks.
+
+**Widths.** Half, two thirds or all of the page. The person drags or presses the edge, or uses the arrow keys on it, and the choice is
+kept in the browser; `startWidth` counts before the first choice. Where the page has less than 900 pixels the sheet covers it, and
+under 640 it is a page with an arrow back. While the page is covered nobody can reach what is behind. The agent's drawer
+stands beside the sheet in a window from 1440 pixels on; in a smaller one it is folded to its edge until the sheet closes.
+
+**Keys.** Enter on a row opens, Escape closes, J and K go to the next and the previous thing while nobody types. The focus goes to
+the title, and back to the row when the sheet closes. A press on `before` or `after` leaves the focus there and says the new title.
