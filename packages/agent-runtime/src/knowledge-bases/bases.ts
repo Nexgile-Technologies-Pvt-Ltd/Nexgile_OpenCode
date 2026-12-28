@@ -4,6 +4,7 @@
  *
  * For whoever may not see a base it is not there, and the answer is the same as for a name that nobody has given.
  */
+import { createHash } from 'node:crypto'
 import type { Clock } from '../contracts/index.ts'
 import { formOf } from '../documents/index.ts'
 import { type FileProblem, type Files, whyRefused } from '../files/index.ts'
@@ -12,13 +13,13 @@ import { addAreaEvent } from '../record/index.ts'
 import { USUAL_SETTINGS } from '../search/index.ts'
 import {
   addBase, addChange, addRemovalOf, type AreaTx, type BaseDocumentRow, type BaseNow, type BaseRow, type BaseSettings, type ChangeRow, compareEditions, countBaseDocuments, countRoles, deleteBase, type Differences, type DocumentFilter, eraseDocument, type FileGiver, type FileRow, getArea, getBase, getBaseDocument,
-  getChange, getFile, getVersion, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, type MadeBy, makeVersionLike, type NewItem, readDocumentParts, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, withdrawApproval,
+  forgetUnreadable, getChange, getFile, getVersion, hasBaseFor, lastOf, letAnswer, listBaseDocuments, listBases, listChanges, listUnreadable, listVersions, type MadeBy, makeVersionLike, type NewItem, readDocumentParts, refuseWaiting, setBase, setReaders, type Store, type UnreadableRow, type VersionRow, withdrawApproval,
 } from '../store/index.ts'
 import { splitHead } from './head.ts'
 import { baseFor, BaseRefused, editionFor, versionFor } from './allowed.ts'
 import { actorOf, madeByOf, ofVersion } from './of-version.ts'
 import { tellBaseOwners } from './owners.ts'
-import { type Asker, type BaseRights, mayMake, NO_RIGHTS, readerOf, rightsOf } from './rights.ts'
+import { type Asker, type BaseRights, mayMake, NO_RIGHTS, readerOf, rightsOf, seesAll } from './rights.ts'
 import type { BaseUser } from './users.ts'
 
 /** So many documents come or go with one change. */
@@ -44,6 +45,8 @@ export interface BaseView extends BaseNow {
   may: BaseRights
   /** The agents and workflows that search in it: of the releases for new runs, and of those with open runs. */
   users: BaseUser[]
+  /** Names what somebody can say with `set`. Whoever sends it along changes nothing that they have not seen. */
+  seen: string
 }
 
 export interface GivenDocument {
@@ -105,6 +108,11 @@ export class KnowledgeBases {
     })
   }
 
+  /** Whether there is a base for somebody with these roles, or one can be for them: whoever sees all of them sees that there is none yet. */
+  async hasFor(areaId: string, roles: readonly string[]): Promise<boolean> {
+    return seesAll(new Set(roles)) || this.parts.store.inArea(areaId, (tx) => hasBaseFor(tx, roles), 'bases.has')
+  }
+
   async get(areaId: string, asker: Asker, id: string): Promise<BaseView> {
     const users = await this.parts.usersOf(areaId)
     return this.parts.store.inArea(areaId, async (tx) => {
@@ -136,11 +144,12 @@ export class KnowledgeBases {
     return this.get(areaId, asker, id)
   }
 
-  /** Changes what is named, and nothing else of the settings. */
-  async set(areaId: string, asker: Asker, id: string, changed: Partial<BaseSettings>): Promise<BaseView> {
+  /** Changes what is named, and nothing else of the settings. `seen`: what this one has looked at. When somebody else has changed it meanwhile, nothing is changed. */
+  async set(areaId: string, asker: Asker, id: string, changed: Partial<BaseSettings>, { seen }: { seen?: string } = {}): Promise<BaseView> {
     const { store, clock } = this.parts
     await store.inArea(areaId, async (tx) => {
       const { base, may } = await baseFor(tx, asker, id, 'set', { holds: true })
+      if (seen !== undefined && seen !== tokenOf(base)) throw new BaseRefused('changed', 'Somebody else has changed this knowledge base since you have opened it. Look at it once more, and then change it.')
       const next: BaseSettings = { ...settingsIn(base), ...changed }
       if (next.owner !== base.owner && !may.give) throw new BaseRefused('not_allowed', 'Only an administrator gives a knowledge base another owner.')
       const [before, after] = [saidOf(settingsIn(base)), saidOf(next)]
@@ -331,9 +340,17 @@ export class KnowledgeBases {
   /** What nobody could read, by its name. */
   unreadable(areaId: string, asker: Asker, id: string, { after = null, limit }: Page<string> = {}): Promise<UnreadableRow[]> {
     return this.parts.store.inArea(areaId, async (tx) => {
-      await baseFor(tx, asker, id, 'change')
-      return listUnreadable(tx, id, { after, ...(limit !== undefined && { limit }) })
+      const { base } = await baseFor(tx, asker, id, 'change')
+      return listUnreadable(tx, base, { after, ...(limit !== undefined && { limit }) })
     }, 'bases.unreadable')
+  }
+
+  /** Takes one off that list, or all of them, once somebody has seen it. No document changes by it. */
+  async forgetUnreadable(areaId: string, asker: Asker, id: string, name: string | null): Promise<void> {
+    await this.parts.store.inArea(areaId, async (tx) => {
+      await baseFor(tx, asker, id, 'change')
+      await forgetUnreadable(tx, id, name)
+    }, 'bases.forget_unreadable')
   }
 
   /** The documents of a version, by their names: for whoever changes them all of them, and for others those that they may read. */
@@ -494,12 +511,13 @@ function viewOf(row: BaseNow, may: BaseRights, users: ReadonlyMap<string, BaseUs
   const state: BaseState = row.waiting > 0 || row.openChanges > 0 ? 'reads' : row.latest > row.inUse ? 'waits' : row.unreadable > 0 ? 'unreadable' : row.inUse === row.startsAfter ? 'empty' : 'ready'
   // the numbers of a base go on after those of a deleted one with the same name, and without a version of its own it has none
   const own = (number: number): number => (number === row.startsAfter ? 0 : number)
-  return { ...row, inUse: own(row.inUse), latest: own(row.latest), state, may, users: users.get(row.id) ?? [] }
+  return { ...row, inUse: own(row.inUse), latest: own(row.latest), state, may, users: users.get(row.id) ?? [], seen: tokenOf(row) }
 }
 
 /** Whose the files are that this one hands in for a base. */
 export const giverOf = ({ kind, id }: Asker): FileGiver => ({ kind: kind === 'person' ? 'person' : 'api', id })
 const settingsIn = ({ title, about, owner, editors, searchers, agents, needsApproval, forTests, keepDays }: BaseRow): BaseSettings => ({ title, about, owner, editors, searchers, agents, needsApproval, forTests, keepDays })
+const tokenOf = (base: BaseRow): string => createHash('sha256').update(JSON.stringify(settingsIn(base))).digest('hex').slice(0, 24)
 /** For the record: who may do what. What people have written about the base stays out of it. */
 const saidOf = ({ owner, editors, searchers, agents, needsApproval, forTests, keepDays }: BaseSettings) => ({ owner, editors: [...editors], searchers: [...searchers], agents: [...agents], needsApproval, forTests, keepDays })
 const namesOf = (users: readonly BaseUser[]): string => {

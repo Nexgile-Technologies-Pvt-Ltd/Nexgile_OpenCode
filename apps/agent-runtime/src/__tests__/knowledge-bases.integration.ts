@@ -240,6 +240,11 @@ describe('with the switch on', () => {
     }
     expect((await as('nora', 'GET', `${BASES}/${base}`)).status).toBe(404)
     expect((await good(as('nora', 'GET', other))).bases).toEqual([])
+    // the navigation shows the page to whoever has a base there, or sees which there are
+    const seen = async (who: keyof typeof people) => (await good(as(who, 'GET', '/api/v1/me'))).areas.map(({ id, sees }: any) => [id, sees.bases])
+    const stranger = await addPerson(program!, 'Stefan', { finance: ['stranger'] })
+    expect([await seen('sven'), await seen('nora'), await seen('ada')]).toEqual([[['finance', true]], [['sales', true]], [['finance', true], ['sales', true]]])
+    expect((await call(program!, stranger, 'GET', '/api/v1/me')).body.areas).toMatchObject([{ id: 'finance', sees: { bases: false } }])
     // a base with the same name over there is another one
     await good(as('nora', 'POST', other, { id: base, title: 'Rules of Sales', owner: 'operator', searchers: ['operator'] }), 201)
     expect((await good(as('nora', 'POST', `${other}/${base}/search`, { question: 'refund' }))).parts).toEqual([])
@@ -288,6 +293,11 @@ describe('with the switch on', () => {
     expect(await good(as('eddie', 'PUT', `${BASES}/${base}/documents?name=broken&file=broken.pdf`, bytes('%PDF-1.7 nothing')))).toMatchObject({ unreadable: 1, version: null })
     expect(await good(put(`digest=${'0'.repeat(64)}`, bytes('y')))).toMatchObject({ unreadable: 1, version: null })
     expect(await good(as('eddie', 'GET', `${BASES}/${base}/unreadable`))).toMatchObject({ documents: [{ name: 'broken', message: expect.stringMatching(/\.$/) }, { name: 'x', why: 'changed', message: expect.stringMatching(/\.$/) }] })
+    // whoever has seen it takes it off the list
+    expect((await as('eddie', 'DELETE', `${BASES}/${base}/unreadable?name=broken`)).status).toBe(204)
+    expect(((await good(as('eddie', 'GET', `${BASES}/${base}/unreadable`))) as { documents: Array<{ name: string }> }).documents.map(({ name }) => name)).toEqual(['x'])
+    expect((await as('eddie', 'DELETE', `${BASES}/${base}/unreadable`)).status).toBe(204)
+    expect(await good(as('eddie', 'GET', `${BASES}/${base}/unreadable`))).toEqual({ documents: [] })
   })
 
   test('whoever makes a base chooses from the roles and the packages of the area, and nobody else reads which there are (KBS-3)', async () => {
@@ -349,6 +359,25 @@ describe('with the switch on', () => {
     expect((await as('eddie', 'GET', `${BASES}/${base}/document/file?name=long`)).body).toBe('The refund is 80 euros.')
   })
 
+  test('two people who change who may do what do not overwrite each other, and a document says who its readers are by their names (KBS-3)', async () => {
+    const base = await newBase()
+    const { seen } = await good(as('olga', 'GET', `${BASES}/${base}`))
+    const next = await good(as('ada', 'PATCH', `${BASES}/${base}`, { searchers: ['clerk', 'support'], seen }))
+    expect([next.searchers, next.seen === seen]).toEqual([['clerk', 'support'], false])
+    const late = await as('olga', 'PATCH', `${BASES}/${base}`, { searchers: [], seen })
+    expect(late).toMatchObject({ status: 409, body: { error: { reason: 'changed', message: expect.stringContaining('Somebody else has changed this knowledge base') } } })
+    expect((await as('olga', 'PATCH', `${BASES}/${base}`, { seen })).status).toBe(400)
+    // documents that come are nothing that somebody has to look at again
+    await good(send(base, 'limits', 'The refund is 80 euros.'))
+    expect((await good(as('olga', 'PATCH', `${BASES}/${base}`, { searchers: ['clerk'], seen: next.seen }))).searchers).toEqual(['clerk'])
+
+    const { id } = await good(as('sven', 'GET', '/api/v1/me'))
+    expect((await as('eddie', 'PUT', `${BASES}/${base}/document/readers?name=limits`, { readers: ['role:editors', `person:${id}`, 'person:nobody'] })).status).toBe(204)
+    const document = `${BASES}/${base}/document?name=limits`
+    expect((await good(as('eddie', 'GET', document))).people).toEqual([{ id, name: 'Sven' }, { id: 'nobody', name: null }])
+    expect(await good(as('sven', 'GET', document))).not.toHaveProperty('people')
+  })
+
   test('a name with an umlaut is one document, whichever machine wrote it, and so is its text for the search', async () => {
     const base = await newBase()
     // as macOS writes the name of a file, and some programs the text of a PDF: the letter, and then its two points
@@ -394,6 +423,7 @@ describe('with the switch off', () => {
     const { version } = (await ask('refund')).documents[0]
     expect(version).toBe('1')
     await startWith([])
+    expect((await good(as('ada', 'GET', '/api/v1/me'))).areas[0].sees).toEqual({ starts: true, runs: true })
     for (const [method, path] of [['GET', BASES], ['GET', `${BASES}/${base}`], ['GET', `${BASES}/${base}/documents`]] as const) expect((await as('ada', method, path)).status).toBe(404)
     const { release, missingFeatures } = await install({ base })
     expect(missingFeatures).toEqual(['knowledge'])

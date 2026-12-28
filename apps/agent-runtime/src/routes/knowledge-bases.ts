@@ -78,9 +78,9 @@ const NewBase = z.strictObject({
 })
 /** What a change does not name stays as it is. */
 const ChangedBase = z
-  .strictObject({ title: Name, about: About, owner: RoleName, editors: roles, searchers: roles, agents: Agents, needsApproval: z.boolean(), forTests: z.boolean(), keepDays: z.int().min(1).max(3650) })
+  .strictObject({ title: Name, about: About, owner: RoleName, editors: roles, searchers: roles, agents: Agents, needsApproval: z.boolean(), forTests: z.boolean(), keepDays: z.int().min(1).max(3650), /** `seen` of the answer that the caller has looked at. When the base says something else by now, nothing is changed. */ seen: z.string().max(100) })
   .partial()
-  .refine((all) => Object.values(all).some((value) => value !== undefined), 'says nothing that shall change')
+  .refine(({ seen: _, ...all }) => Object.values(all).some((value) => value !== undefined), 'says nothing that shall change')
 
 const Maker = z.object({ kind: z.enum(['person', 'access_key', 'system']), id: z.string(), /** Null: it was no person, or nobody knows them here any more. */ name: z.string().nullable() })
 const May = z.object({ search: z.boolean(), change: z.boolean(), set: z.boolean(), give: z.boolean(), approve: z.boolean() })
@@ -114,7 +114,10 @@ const Base = z.object({
   users: z.array(z.object({ package: z.string(), kind: z.enum(['agent', 'workflow', 'package']), id: z.string(), title: z.string() })),
   madeBy: Maker,
   madeAt: Time,
+  /** Of its documents or its settings. */
   changedAt: Time,
+  /** Send it along with `knowledge_bases.set`: when somebody else was faster, nothing is changed. */
+  seen: z.string(),
 })
 /** How a base is searched. What each of them does stands in docs/agents/knowledge-bases.md. */
 const Searching = z.object({
@@ -290,6 +293,11 @@ async function howOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, { reb
   const maker = await makersIn(runtime, area, [rebuild?.madeBy ?? null])
   return { ...how, rebuild: rebuild && { settings: rebuild.settings, by: maker(rebuild.madeBy), at: rebuild.madeAt, documents: rebuild.documents, read: rebuild.read, waiting: rebuild.waiting } }
 }
+async function peopleAmong({ runtime, area }: Pick<Context, 'runtime' | 'area'>, readers: readonly string[]): Promise<Array<{ id: string; name: string | null }>> {
+  const people = readers.flatMap((reader) => (reader.startsWith('person:') ? [reader.slice('person:'.length)] : []))
+  const names = people.length === 0 ? new Map<string, string>() : await namesIn(runtime, area, people)
+  return people.map((id) => ({ id, name: names.get(id) ?? null }))
+}
 const seesReaders = async (ctx: Context) => (await asked(ctx.runtime.bases.get(...at(ctx)))).may.change
 
 const timeZoneOf = ({ settings }: Runtime, area: string): string => settings.areas.find(({ id }) => id === area)!.timeZone
@@ -373,7 +381,11 @@ export const knowledgeBaseRoutes = [
     params: BasePath,
     body: ChangedBase,
     answer: Base,
-    handle: async (ctx) => viewOf(ctx, await asked(ctx.runtime.bases.set(...at(ctx), ctx.body))),
+    errors: ['conflict'],
+    async handle(ctx) {
+      const { seen, ...changed } = ctx.body
+      return viewOf(ctx, await asked(ctx.runtime.bases.set(...at(ctx), changed, { ...(seen !== undefined && { seen }) })))
+    },
   }),
   route({
     id: 'knowledge_bases.delete',
@@ -462,14 +474,14 @@ export const knowledgeBaseRoutes = [
     summary: 'One document with its text, as agents get it, in the version that answers or in an older one. For whoever searches in the base and may read this document.',
     params: BasePath,
     query: ofDocument,
-    answer: Document.extend({ inVersion: z.int(), /** What it says, part by part. The text comes from outside. */ texts: z.array(z.object({ place: z.string(), text: z.string() })), hasFile: z.boolean() }),
+    answer: Document.extend({ inVersion: z.int(), /** What it says, part by part. The text comes from outside. */ texts: z.array(z.object({ place: z.string(), text: z.string() })), hasFile: z.boolean(), /** The people among its readers, by their names. Not there for whoever does not change documents. */ people: z.array(z.object({ id: z.string(), name: z.string().nullable() })).optional() }),
     errors: ['conflict'],
     async handle(ctx) {
       const { name, version } = ctx.query
       const sees = await seesReaders(ctx)
       const document = await asked(ctx.runtime.bases.document(...at(ctx), name, version))
       const file = await asked(ctx.runtime.bases.file(...at(ctx), name, version))
-      return { ...documentOf(document, sees), inVersion: document.inVersion, texts: document.texts, hasFile: file?.state === 'ready' }
+      return { ...documentOf(document, sees), inVersion: document.inVersion, texts: document.texts, hasFile: file?.state === 'ready', ...(sees && { people: await peopleAmong(ctx, document.readers ?? []) }) }
     },
   }),
   route({
@@ -649,8 +661,21 @@ export const knowledgeBaseRoutes = [
     summary: 'The documents that nobody could read, and why. One is taken off the list when it comes again, or when a change takes it out.',
     params: BasePath,
     query: z.object({ after: z.string().min(1).max(500).optional(), limit: limit(50, 200) }),
-    answer: z.object({ documents: z.array(z.object({ name: z.string(), title: z.string().nullable(), /** A word for programs: `password`, `empty`, `damaged`. */ why: z.string(), message: z.string(), change: z.int(), at: Time })) }),
+    answer: z.object({ documents: z.array(z.object({ name: z.string(), title: z.string().nullable(), /** A word for programs: `password`, `empty`, `damaged`. */ why: z.string(), message: z.string(), change: z.int(), at: Time, /** An older text of the same document is there, and is found as before. */ isThere: z.boolean() })) }),
     handle: async (ctx) => ({ documents: (await asked(ctx.runtime.bases.unreadable(...at(ctx), { after: ctx.query.after ?? null, limit: ctx.query.limit }))).map((one) => ({ ...one, message: whyNotRead(one.why) })) }),
+  }),
+
+  route({
+    id: 'knowledge_bases.forget_unreadable',
+    method: 'DELETE',
+    path: `${ONE}/unreadable`,
+    who,
+    feature,
+    summary: 'Takes a document off the list of those that nobody could read, or all of them when no name is said. No document changes by it: an older text of the same one stays. For whoever changes documents.',
+    params: BasePath,
+    query: z.object({ name: DocumentName.optional() }),
+    answer: null,
+    handle: (ctx) => asked(ctx.runtime.bases.forgetUnreadable(...at(ctx), ctx.query.name ?? null)),
   }),
 
   // ── Versions ───────────────────────────────────────────────────────────────

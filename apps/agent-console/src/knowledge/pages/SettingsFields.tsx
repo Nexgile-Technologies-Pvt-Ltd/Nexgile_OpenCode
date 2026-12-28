@@ -1,0 +1,209 @@
+/** The fields of a knowledge base: its name, who answers for it, and who may do what. For a new one and for one that is there. */
+import { useId, useState, type ReactNode } from 'react'
+import type { Answer } from '../../api/client.ts'
+import type { TextKey } from '../../i18n/index.ts'
+import { useAnswer, useTexts } from '../../state/console.tsx'
+import { Button } from '../../ui/Button.tsx'
+import { FIELD } from '../../ui/field.ts'
+import { visible } from '../../ui/outside.ts'
+import { Choices, Field } from '../../ui/PageField.tsx'
+import { Switch } from '../../ui/Switch.tsx'
+import { isRole, type Written, type Wrong } from '../settings.ts'
+
+type Choice = Answer<'knowledge_bases.choices'>
+const WRONG: Record<NonNullable<Wrong[keyof Wrong]>, TextKey> = { missing: 'bases.form.missing', role: 'bases.form.badRole', days: 'bases.form.badDays', id: 'bases.form.badId', taken: 'bases.form.taken' }
+export const wrongText = (t: ReturnType<typeof useTexts>['t'], wrong: Wrong[keyof Wrong]): string | null => (wrong ? t(WRONG[wrong]) : null)
+
+/** What somebody chooses from. Nothing of it is needed: a role can be written too. */
+export const useChoices = (area: string): Choice => useAnswer('knowledge_bases.choices', { params: { area } }).data ?? { roles: [], packages: [] }
+
+export interface SettingsFieldsProps {
+  written: Written
+  wrong: Wrong
+  choices: Choice
+  onChange(more: Partial<Written>): void
+}
+
+export function NameFields({ written: { title, about }, wrong, onChange }: SettingsFieldsProps) {
+  const { t } = useTexts()
+  return (
+    <>
+      <Field field="title" label={t('bases.form.title')} error={wrongText(t, wrong.title)}>
+        {(shared) => <input {...shared} value={title} maxLength={200} onChange={(event) => onChange({ title: event.target.value })} />}
+      </Field>
+      <Field field="about" label={t('bases.form.about')} hint={t('bases.form.about.more')} error={null}>
+        {(shared) => <textarea {...shared} rows={2} value={about} maxLength={2000} onChange={(event) => onChange({ about: event.target.value })} />}
+      </Field>
+    </>
+  )
+}
+
+/** On the last line of the list of roles. No role is called like this. */
+const OTHER = '+'
+
+export function OwnerField({ written: { owner }, wrong, choices: { roles }, onChange, hint, isOff = false }: SettingsFieldsProps & { hint?: string; isOff?: boolean }) {
+  const { t } = useTexts()
+  const [isOther, setOther] = useState(false)
+  // the answer comes a moment after the form, and a role that nobody has stays what it is
+  const known = owner === '' || roles.some(({ role }) => role === owner) ? roles : [{ role: owner, people: null }, ...roles]
+  return (
+    <Field field="owner" label={t('bases.form.owner')} hint={hint ?? t('bases.form.owner.more')} error={wrongText(t, wrong.owner)}>
+      {(shared) => (
+        <>
+          <select
+            {...shared}
+            disabled={isOff}
+            value={isOther ? OTHER : owner}
+            onChange={({ target: { value } }) => {
+              setOther(value === OTHER)
+              onChange({ owner: value === OTHER ? '' : value })
+            }}
+          >
+            {owner === '' && !isOther && <option value="">{t('bases.form.choose')}</option>}
+            {known.map(({ role, people }) => (
+              <option key={role} value={role}>
+                {people === null ? role : t('bases.form.role', { role, count: people })}
+              </option>
+            ))}
+            <option value={OTHER}>{t('bases.form.otherRole')}</option>
+          </select>
+          {isOther && <input aria-label={t('bases.form.otherRole.name')} value={owner} maxLength={64} spellCheck={false} autoCapitalize="none" onChange={(event) => onChange({ owner: event.target.value.trim() })} className={`mt-2 ${FIELD}`} />}
+        </>
+      )}
+    </Field>
+  )
+}
+
+const BOX = 'max-h-48 divide-y divide-subtle overflow-y-auto rounded-lg border border-control bg-paper'
+const LINE = 'flex min-h-9 items-center gap-2 px-3 py-1 text-label pointer-coarse:min-h-11'
+
+export function RolesField({ field, label, hint, chosen, without, choices: { roles }, onChoose }: { field: string; label: string; hint: string; chosen: readonly string[]; without: string; choices: { roles: ReadonlyArray<{ role: string; /** Null: nobody has said it. */ people: number | null }> }; onChoose(roles: string[]): void }) {
+  const { t } = useTexts()
+  const id = useId()
+  const [other, setOther] = useState('')
+  const [isWrong, setWrong] = useState(false)
+  const known = [...roles, ...chosen.filter((role) => !roles.some((one) => one.role === role)).map((role) => ({ role, people: 0 }))].filter(({ role }) => role !== without)
+  const add = (): void => {
+    const role = other.trim()
+    if (role === '') return
+    if (!isRole(role)) return setWrong(true)
+    setWrong(false)
+    setOther('')
+    if (!chosen.includes(role)) onChoose([...chosen, role])
+  }
+  return (
+    <Choices field={field} label={label} hint={hint} error={null}>
+      {known.length > 0 && (
+        <ul className={BOX}>
+          {known.map(({ role, people }) => (
+            <li key={role}>
+              <label className={LINE}>
+                <input type="checkbox" checked={chosen.includes(role)} onChange={({ target: { checked } }) => onChoose(checked ? [...chosen, role] : chosen.filter((one) => one !== role))} className="size-4 shrink-0" />
+                <span className="min-w-0 wrap-anywhere">{people === null ? role : t('bases.form.role', { role, count: people })}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-2 flex flex-wrap items-end gap-2">
+        <label className="min-w-0 flex-1 basis-40 text-label">
+          <span className="sr-only">{t('bases.form.addRole', { list: label })}</span>
+          <input
+            value={other}
+            maxLength={64}
+            spellCheck={false}
+            autoCapitalize="none"
+            placeholder={t('bases.form.otherRole.name')}
+            aria-invalid={isWrong}
+            aria-describedby={isWrong ? id : undefined}
+            onChange={(event) => setOther(event.target.value)}
+            onKeyDown={(event) => {
+              // it adds the role, and does not send the form
+              if (event.key !== 'Enter' || other.trim() === '') return
+              event.preventDefault()
+              add()
+            }}
+            className={FIELD}
+          />
+        </label>
+        <Button aria-label={t('bases.form.add.to', { list: label })} onClick={add}>
+          {t('bases.form.add')}
+        </Button>
+      </div>
+      {isWrong && (
+        <p id={id} role="alert" className="mt-1 text-label font-medium text-destructive">
+          {t('bases.form.badRole')}
+        </p>
+      )}
+    </Choices>
+  )
+}
+
+export function AccessFields({ written, choices, onChange }: SettingsFieldsProps) {
+  const { t } = useTexts()
+  const { owner, editors, searchers, isForAll, packages } = written
+  const all = [...choices.packages, ...packages.filter((name) => !choices.packages.some((one) => one.name === name)).map((name) => ({ name, title: name }))]
+  return (
+    <>
+      <RolesField field="editors" label={t('bases.form.editors')} hint={t('bases.form.editors.more')} chosen={editors} without={owner} choices={choices} onChoose={(roles) => onChange({ editors: roles })} />
+      <RolesField field="searchers" label={t('bases.form.searchers')} hint={t('bases.form.searchers.more')} chosen={searchers} without={owner} choices={choices} onChoose={(roles) => onChange({ searchers: roles })} />
+      <Choices field="agents" label={t('bases.form.agents')} hint={t('bases.form.agents.more')} error={null}>
+        <div className="space-y-1">
+          {([true, false] as const).map((every) => (
+            <label key={String(every)} className="flex min-h-8 items-center gap-2 text-label pointer-coarse:min-h-11">
+              <input type="radio" name="agents" checked={isForAll === every} onChange={() => onChange({ isForAll: every })} className="size-4 shrink-0" />
+              {t(every ? 'bases.form.agents.all' : 'bases.form.agents.some')}
+            </label>
+          ))}
+        </div>
+        {!isForAll && (
+          <ul aria-label={t('bases.form.agents.some')} className={`mt-1 ${all.length > 0 ? BOX : ''}`}>
+            {all.map(({ name, title }) => (
+              <li key={name}>
+                <label className={LINE}>
+                  <input type="checkbox" checked={packages.includes(name)} onChange={({ target: { checked } }) => onChange({ packages: checked ? [...packages, name] : packages.filter((one) => one !== name) })} className="size-4 shrink-0" />
+                  <span className="min-w-0 wrap-anywhere">
+                    {visible(title)} {title !== name && <span className="text-secondary">{name}</span>}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        )}
+        {!isForAll && all.length === 0 && <p className="text-label text-secondary">{t('bases.form.agents.none')}</p>}
+      </Choices>
+    </>
+  )
+}
+
+export function RuleFields({ written: { forTests, keepDays }, wrong, onChange }: SettingsFieldsProps) {
+  const { t } = useTexts()
+  return (
+    <>
+      <OnOff isOn={forTests} name={t('bases.form.forTests')} more={t('bases.form.forTests.more')} onTurn={(isOn) => onChange({ forTests: isOn })} />
+      <Field field="keepDays" label={t('bases.form.keepDays')} hint={t('bases.form.keepDays.more')} error={wrongText(t, wrong.keepDays)}>
+        {({ className, ...shared }) => <input {...shared} inputMode="numeric" value={keepDays} maxLength={4} onChange={(event) => onChange({ keepDays: event.target.value })} className={`${className} max-w-28`} />}
+      </Field>
+    </>
+  )
+}
+
+export const ApprovalField = ({ written: { needsApproval }, onChange }: SettingsFieldsProps) => {
+  const { t } = useTexts()
+  return <OnOff isOn={needsApproval} name={t('bases.form.needsApproval')} more={t('bases.form.needsApproval.more')} onTurn={(isOn) => onChange({ needsApproval: isOn })} />
+}
+
+function OnOff({ isOn, name, more, onTurn }: { isOn: boolean; name: string; more: ReactNode; onTurn(isOn: boolean): void }) {
+  const id = useId()
+  return (
+    <div>
+      <label className="flex min-h-9 items-center gap-3 text-label font-medium pointer-coarse:min-h-11">
+        <Switch isOn={isOn} onTurn={onTurn} aria-describedby={id} />
+        <span className="min-w-0">{name}</span>
+      </label>
+      <p id={id} className="ps-12 text-label text-secondary">
+        {more}
+      </p>
+    </div>
+  )
+}

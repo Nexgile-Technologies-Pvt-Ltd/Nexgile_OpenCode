@@ -1,0 +1,76 @@
+/** What a person writes when they make a knowledge base or say who may do what with it: how it begins, what is missing in it, and what of it is sent. */
+import type { Base } from './words.ts'
+import { EVERY_AGENT } from './words.ts'
+
+export interface Written {
+  title: string
+  about: string
+  owner: string
+  editors: readonly string[]
+  searchers: readonly string[]
+  /** All packages of the area, or those of `packages`. */
+  isForAll: boolean
+  packages: readonly string[]
+  needsApproval: boolean
+  forTests: boolean
+  keepDays: string
+}
+export type FieldOfBase = 'title' | 'owner' | 'keepDays' | 'id'
+/** What is wrong, by the field. */
+export type Wrong = Partial<Record<FieldOfBase, 'missing' | 'role' | 'days' | 'id' | 'taken'>>
+
+/** The name under which packages know a base, as the Runtime takes it. */
+const ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/
+const MOST_OF_AN_ID = 63
+/** A role as an identity provider and a package write it. */
+const ROLE = /^[a-z][a-z0-9-]{0,63}$/
+export const isRole = (text: string): boolean => ROLE.test(text)
+
+/** `rules-for-refunds` for "Rules for refunds!": what stands there until somebody writes another one. Empty: nothing in the title can stand in it. */
+export function idOf(title: string): string {
+  const letters: Readonly<Record<string, string>> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss', æ: 'ae', ø: 'o', å: 'a', œ: 'oe', ł: 'l', đ: 'd' }
+  const plain = title.normalize('NFC').toLowerCase().replace(/[äöüßæøåœłđ]/g, (letter) => letters[letter]!).normalize('NFD').replace(/\p{M}/gu, '')
+  return plain.replace(/[^a-z0-9]+/g, '-').replace(/^[^a-z]+/, '').slice(0, MOST_OF_AN_ID).replace(/-+$/, '')
+}
+
+/** `own`: the roles of the person. One of them that is no role of the Runtime is most likely the one that answers for what they bring. */
+export function firstWritten(own: readonly string[]): Written {
+  const RUNTIME = ['administrator', 'approver', 'auditor', 'builder', 'operator']
+  return { title: '', about: '', owner: own.find((role) => !RUNTIME.includes(role)) ?? '', editors: [], searchers: [], isForAll: true, packages: [], needsApproval: false, forTests: false, keepDays: '365' }
+}
+
+export function writtenOf({ title, about, owner, editors, searchers, agents, needsApproval, forTests, keepDays }: Base): Written {
+  const isForAll = agents.includes(EVERY_AGENT)
+  return { title, about, owner, editors, searchers, isForAll, packages: isForAll ? [] : agents, needsApproval, forTests, keepDays: String(keepDays) }
+}
+
+/** Whole days, as the Runtime takes them. */
+const daysOf = (text: string): number | null => (/^\d{1,4}$/.test(text.trim()) && Number(text) >= 1 && Number(text) <= 3650 ? Number(text) : null)
+
+/** `id` only for a new one. */
+export function wrongIn({ title, owner, keepDays }: Written, id?: string): Wrong {
+  return {
+    ...(title.trim() === '' && { title: 'missing' }),
+    ...(id !== undefined && (id.length > MOST_OF_AN_ID || !ID.test(id)) && { id: 'id' }),
+    ...(owner === '' ? { owner: 'missing' } : !isRole(owner) && { owner: 'role' }),
+    ...(daysOf(keepDays) === null && { keepDays: 'days' }),
+  }
+}
+
+type Settings = Pick<Base, 'title' | 'about' | 'owner' | 'editors' | 'searchers' | 'agents' | 'needsApproval' | 'forTests' | 'keepDays'>
+export const settingsOf = ({ title, about, isForAll, packages, editors, searchers, keepDays, ...rest }: Written): Settings => ({
+  ...rest, title: title.trim(), about: about.trim(), editors: [...editors], searchers: [...searchers], agents: isForAll ? [EVERY_AGENT] : [...packages], keepDays: daysOf(keepDays) ?? 365,
+})
+
+const isSame = (one: unknown, other: unknown): boolean => (Array.isArray(one) && Array.isArray(other) ? JSON.stringify(one.toSorted()) === JSON.stringify(other.toSorted()) : one === other)
+const NAMES = ['title', 'about', 'owner', 'editors', 'searchers', 'agents', 'needsApproval', 'forTests', 'keepDays'] as const satisfies ReadonlyArray<keyof Settings>
+export type SettingName = (typeof NAMES)[number]
+/** Which of the settings are other ones in the second. */
+export const differentIn = (one: Settings, other: Settings): SettingName[] => NAMES.filter((name) => !isSame(one[name], other[name]))
+
+/** Only what the person has changed, so that what somebody else changed in the meantime stays. Null: nothing. */
+export function changedIn(before: Settings, written: Written): Partial<Settings> | null {
+  const now = settingsOf(written)
+  const names = differentIn(before, now)
+  return names.length === 0 ? null : (Object.fromEntries(names.map((name) => [name, now[name]])) as Partial<Settings>)
+}

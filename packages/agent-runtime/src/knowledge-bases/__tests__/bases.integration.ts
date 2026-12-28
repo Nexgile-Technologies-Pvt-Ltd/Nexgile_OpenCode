@@ -71,7 +71,7 @@ describe('A knowledge base', () => {
     const asked = { question: 'refund', by: 'both' as const }
     const all: Array<(by: Asker, id: string) => Promise<unknown>> = [
       (by, id) => w.bases.get(AREA, by, id), (by, id) => w.bases.set(AREA, by, id, { title: 'x' }), (by, id) => w.bases.remove(AREA, by, id), (by, id) => w.bases.change(AREA, by, id, { put: [text('a', 'b')] }),
-      (by, id) => w.bases.put(AREA, by, id, { key: 'a' }, { name: 'a.md', size: 1, bytes: byThemselves(new Uint8Array([65])) }), (by, id) => w.bases.changes(AREA, by, id), (by, id) => w.bases.getChange(AREA, by, id, 1), (by, id) => w.bases.unreadable(AREA, by, id),
+      (by, id) => w.bases.put(AREA, by, id, { key: 'a' }, { name: 'a.md', size: 1, bytes: byThemselves(new Uint8Array([65])) }), (by, id) => w.bases.changes(AREA, by, id), (by, id) => w.bases.getChange(AREA, by, id, 1), (by, id) => w.bases.unreadable(AREA, by, id), (by, id) => w.bases.forgetUnreadable(AREA, by, id, null),
       (by, id) => w.bases.documents(AREA, by, id), (by, id) => w.bases.document(AREA, by, id, 'rules'), (by, id) => w.bases.file(AREA, by, id, 'rules'), (by, id) => w.bases.setReaders(AREA, by, id, 'rules', null), (by, id) => w.bases.erase(AREA, by, id, 'rules'),
       (by, id) => w.bases.versions(AREA, by, id), (by, id) => w.bases.approve(AREA, by, id, 1, { until: '2099-01-01', note: null }), (by, id) => w.bases.withdraw(AREA, by, id, null), (by, id) => w.bases.refuse(AREA, by, id, 'no'), (by, id) => w.bases.back(AREA, by, id, 1),
       (by, id) => w.searching.search(AREA, by, id, asked),
@@ -329,6 +329,21 @@ describe('Documents', () => {
     expect(await w.bases.unreadable(AREA, EDDIE, base)).toEqual([])
     expect(await names()).toEqual(['limits', 'locked'])
     expect((await w.bases.get(AREA, EDDIE, base)).state).toBe('ready')
+  }, 30_000)
+
+  test('that nobody can read leave the list when somebody has seen it, and no document goes with them', async () => {
+    await make()
+    await change([text('locked', 'We refund 80 euros.')])
+    await w.bases.change(AREA, EDDIE, base, { put: [text('empty', ' '), text('bare', ' ')] })
+    await send('locked', 'locked.pdf', pdfFile([{ lines: ['Nobody reads this.'] }], { password: 'x' }))
+    await w.read()
+    expect((await w.bases.unreadable(AREA, EDDIE, base)).map(({ name, isThere }) => [name, isThere])).toEqual([['bare', false], ['empty', false], ['locked', true]])
+    await w.bases.forgetUnreadable(AREA, EDDIE, base, 'locked')
+    expect((await w.bases.unreadable(AREA, EDDIE, base)).map(({ name }) => name)).toEqual(['bare', 'empty'])
+    expect(await names()).toEqual(['locked'])
+    await expect(w.bases.forgetUnreadable(AREA, SVEN, base, null)).rejects.toMatchObject({ code: 'not_allowed' })
+    await w.bases.forgetUnreadable(AREA, EDDIE, base, null)
+    expect(await w.bases.get(AREA, EDDIE, base)).toMatchObject({ state: 'ready', unreadable: 0, documents: 1, latest: 1 })
   }, 30_000)
 
   test('that were there before stay as they are when the next text cannot be read', async () => {

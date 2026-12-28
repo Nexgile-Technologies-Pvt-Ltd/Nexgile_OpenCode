@@ -3,7 +3,7 @@
  * a line that breaks costs one piece: the Runtime says how much is there, and the file goes on behind it by itself. What a field does not take is not sent at all.
  */
 import { kindOfFile, takesType } from '@nexgile/agent-spec/file-kinds'
-import { ApiError, type Answer, type Client } from '../api/client.ts'
+import { ApiError, type Answer, type CallOptions, type Client } from '../api/client.ts'
 import type { Connection } from '../state/connection.ts'
 
 /** What a field takes. */
@@ -52,10 +52,32 @@ interface Known extends SentFile {
   goOn: (() => void) | null
 }
 
+type OnServer = Answer<'files.get'>
+
+/** The four questions to the Runtime that a file on its way needs. */
+export interface FileWays {
+  begin(file: { name: string; size: number; type?: string }): Promise<OnServer>
+  goOn(id: string, from: number, bytes: Blob, options: CallOptions): Promise<OnServer>
+  get(id: string, options: CallOptions): Promise<OnServer>
+  drop(id: string): Promise<unknown>
+}
+
+/** For the input of a run. */
+const forRun = (client: Client, area: string): FileWays => ({
+  begin: (query) => client('files.begin', { params: { area }, query, body: new Blob([]) }),
+  goOn: (file, from, body, options) => client('files.go_on', { params: { area, file }, query: { from }, body }, options),
+  get: (file, options) => client('files.get', { params: { area, file } }, options),
+  drop: (file) => client('files.drop', { params: { area, file } }),
+})
+
 export interface FilesOnTheirWayOptions {
   client: Client
   connection: Pick<Connection, 'get' | 'onBack'>
   area: string
+  /** Where they go, when it is not into the input of a run. */
+  ways?: FileWays
+  /** Whoever takes them waits by itself for the look into them, so one is ready as soon as all of it is there. */
+  isReadyWhenWhole?: boolean
   /** What a test does not wait for. */
   pause?(ms: number, signal: AbortSignal): Promise<void>
   now?(): number
@@ -81,7 +103,7 @@ export class FilesOnTheirWay {
   private readonly options: Required<FilesOnTheirWayOptions>
 
   constructor(options: FilesOnTheirWayOptions) {
-    this.options = { pause, now: () => performance.now(), ...options }
+    this.options = { pause, now: () => performance.now(), ways: forRun(options.client, options.area), isReadyWhenWhole: false, ...options }
   }
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -109,7 +131,7 @@ export class FilesOnTheirWay {
     this.files = others
     this.tell()
     // one that a run has begun with stays: the Runtime says so. One that nobody deletes goes by itself after a day
-    if (file.id !== null && file.state !== 'refused') this.options.client('files.drop', { params: { area: this.options.area, file: file.id } }).catch(() => {})
+    if (file.id !== null && file.state !== 'refused') this.options.ways.drop(file.id).catch(() => {})
     this.next()
   }
 
@@ -118,9 +140,11 @@ export class FilesOnTheirWay {
     for (const key of this.files.keys()) this.remove(key)
   }
 
-  /** A run has begun with them, so they belong to it now. */
-  handOver(): void {
-    this.files = new Map()
+  /** A run has begun with them, so they belong to it now. `keys`: only these. */
+  handOver(keys: Iterable<string> = this.files.keys()): void {
+    const others = new Map(this.files)
+    for (const key of keys) others.delete(key)
+    this.files = others
     this.tell()
   }
 
@@ -163,7 +187,7 @@ export class FilesOnTheirWay {
 
   /** To its end, however often the line breaks. */
   private async send(key: string): Promise<void> {
-    const { area, client, now } = this.options
+    const { ways, now } = this.options
     const { file, gone: { signal } } = this.files.get(key)!
     let piece = PIECE.first
     let wait = FIRST_WAIT_MS
@@ -174,9 +198,9 @@ export class FilesOnTheirWay {
       const { id, sent, state } = this.files.get(key)!
       try {
         if (id === null) {
-          const begun = await client('files.begin', { params: { area }, query: { name: file.name, size: file.size, ...(file.type !== '' && { type: file.type }) }, body: new Blob([]) })
+          const begun = await ways.begin({ name: file.name, size: file.size, ...(file.type !== '' && { type: file.type }) })
           // it was taken out meanwhile
-          if (signal.aborted) return void client('files.drop', { params: { area, file: begun.id } }).catch(() => {})
+          if (signal.aborted) return void ways.drop(begun.id).catch(() => {})
           this.heard(key, begun)
         } else if (state === 'looks') {
           if (!this.isAsking) {
@@ -190,7 +214,7 @@ export class FilesOnTheirWay {
           const bytes = await bytesOf(file, sent, Math.min(file.size, sent + piece)).catch(() => null)
           if (bytes === null) return this.end(key, 'unreadable')
           const begun = now()
-          this.heard(key, await client('files.go_on', { params: { area, file: id }, query: { from: sent }, body: new Blob([bytes as Uint8Array<ArrayBuffer>]) }, { signal, timeoutMs: PIECE_MS }))
+          this.heard(key, await ways.goOn(id, sent, new Blob([bytes as Uint8Array<ArrayBuffer>]), { signal, timeoutMs: PIECE_MS }))
           const took = now() - begun
           if (took < QUICK_MS) piece = Math.min(piece * 2, PIECE.most)
           if (took > SLOW_MS) piece = Math.max(piece / 2, PIECE.least)
@@ -228,7 +252,7 @@ export class FilesOnTheirWay {
   }
 
   private async ask(key: string, id: string, signal: AbortSignal): Promise<void> {
-    this.heard(key, await this.options.client('files.get', { params: { area: this.options.area, file: id } }, { signal, timeoutMs: PIECE_MS }))
+    this.heard(key, await this.options.ways.get(id, { signal, timeoutMs: PIECE_MS }))
   }
 
   /** Until the Runtime answers again and the person is signed in, or somebody presses the button. */
@@ -249,9 +273,10 @@ export class FilesOnTheirWay {
     this.change(key, { goOn: null })
   }
 
-  private heard(key: string, { id, state, received, type, hasPassword, lookedBy, problem }: Answer<'files.get'>): void {
+  private heard(key: string, { id, state: said, received, type, hasPassword, lookedBy, problem }: OnServer): void {
     const file = this.files.get(key)
     if (!file) return
+    const state = said === 'waiting' && this.options.isReadyWhenWhole ? 'ready' : said
     if (state === 'refused') return this.end(key, WHY[problem?.code ?? ''] ?? 'other')
     if (state === 'ready' && !takesType(file.limits.types, type)) return this.end(key, 'kind')
     // it goes on without this page, which can send the next one

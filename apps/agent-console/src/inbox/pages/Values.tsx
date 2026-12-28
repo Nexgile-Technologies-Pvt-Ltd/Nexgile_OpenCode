@@ -133,6 +133,15 @@ function LookAlikes({ text }: { text: string }) {
   return letters.length > 0 && <span className="font-medium text-destructive">{t('inbox.values.lookAlike', { letters: letters.map((letter) => `${letter} (${nameOfSign(letter)})`).join(', ') })}</span>
 }
 
+/** The whole of a text from outside, for a place that has room for it. */
+export const OutsideText = ({ text }: { text: string }) => (
+  <>
+    <Signs text={text} />
+    {lookAlikes(text).length > 0 && ' '}
+    <LookAlikes text={text} />
+  </>
+)
+
 const MOST_MARKS = 1000
 const SPACES = { ' ': ['␣', 'space'], '\n': ['↵', 'line'], '\t': ['⇥', 'tab'] } as const
 

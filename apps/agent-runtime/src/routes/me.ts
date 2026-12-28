@@ -1,12 +1,12 @@
 /** Who the caller is, and what they may do where. The first request of the console, and of a program that tests its key. */
-import { getArea, listRuns, rolesInAreas, ROLES, type Store } from '@nexgile/agent-runtime/store'
+import { getArea, listRuns, rolesInAreas, ROLES } from '@nexgile/agent-runtime/store'
 import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
 import { asksForHarm, asksForMeanings, CONTENT_CHECK_LIMITS, DEFAULT_HARM_POLICY, HARM_ANSWERS, textsOf, TOPIC_RULES } from '@nexgile/agent-runtime/content-checks'
 import { AWAY_RULES, CLOUD_KINDS, FOUND_RULES, isCloudKind, USUAL_FOUND } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { linesOf } from '@nexgile/agent-runtime/organization-rules'
 import { z } from 'zod'
-import { AREA_FEATURES, type AreaFeature } from '../features.ts'
+import { AREA_FEATURES, type AreaFeature, hasFeature } from '../features.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, RoleName } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
@@ -27,17 +27,18 @@ const Area = z.object({
   name: z.string(),
   roles: z.array(RoleName),
   /** `starts`: there are starts that they see. `runs`: there are runs that they may see, or that they can start. Somebody whose roles only a package names may have neither. */
-  sees: z.object({ starts: z.boolean(), runs: z.boolean() }),
+  sees: z.object({ starts: z.boolean(), runs: z.boolean(), /** Knowledge bases, in an area with this part: for whoever sees which there are, and for whoever has a role that one of them names. */ bases: z.boolean().optional() }),
   features: Features,
 })
 type Area = z.output<typeof Area>
 
 /** Whoever has a role of the Runtime sees them all. */
-async function whatTheySee(store: Store, area: string, roles: readonly string[], personId: string): Promise<Area['sees']> {
-  if (ROLES.some((role) => roles.includes(role))) return { starts: true, runs: true }
+async function whatTheySee({ store, bases, settings }: Runtime, area: string, roles: readonly string[], personId: string): Promise<Area['sees']> {
+  const ofBases = hasFeature(settings, area, 'knowledge') ? { bases: await bases.hasFor(area, roles) } : {}
+  if (ROLES.some((role) => roles.includes(role))) return { starts: true, runs: true, ...ofBases }
   return store.inArea(area, async (tx) => {
     const starts = await hasOpenStart(tx, roles)
-    return { starts, runs: starts || (await listRuns(tx, { forPerson: personId, limit: 1 })).length > 0 }
+    return { starts, runs: starts || (await listRuns(tx, { forPerson: personId, limit: 1 })).length > 0, ...ofBases }
   }, 'me.sees')
 }
 
@@ -143,7 +144,7 @@ export const meRoutes = [
         entry.roles.push(role)
         areas.set(area, entry)
       }
-      return { kind: 'person' as const, id: caller.id, name: caller.name, email: caller.email, areas: await Promise.all([...areas.values()].map(async (one) => ({ ...one, sees: await whatTheySee(store, one.id, one.roles, caller.id), ...featuresOf(runtime, one.id) }))), version, development }
+      return { kind: 'person' as const, id: caller.id, name: caller.name, email: caller.email, areas: await Promise.all([...areas.values()].map(async (one) => ({ ...one, sees: await whatTheySee(runtime, one.id, one.roles, caller.id), ...featuresOf(runtime, one.id) }))), version, development }
     },
   }),
   route({
