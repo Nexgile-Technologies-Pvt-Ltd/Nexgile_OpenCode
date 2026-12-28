@@ -35,6 +35,7 @@ import { approvedPage, document, documents, HANDBOOK, refusedTo, sourceAnswer } 
 import { activeBookings, bookingFiles, startOutsideOfBookings } from './agent-things.ts'
 import { readStopsCommand, stopsCommand } from '../stops-command.ts'
 import { addKey, addPerson } from './callers.ts'
+import { caseOut, manyCaseTests, wayOfCase } from './cases-out.ts'
 import { changedSource } from './changed-source.ts'
 import { changedTool } from './changed-tool.ts'
 import { OWNER as BASE_OWNER } from './knowledge-base.ts'
@@ -250,11 +251,15 @@ const judgedBy = (agent: string, name = 'service') => ({ package: name, agent, j
 const ALL_JUDGED = `    quality: ${JSON.stringify({ refunds: judgedBy('refunds'), 'help-desk': judgedBy('help-desk'), goodwill: judgedBy('goodwill') })}\n`
 const QUALITY_AREAS: Record<string, string> = {
   overture: '', chorus: '', refrain: '', quartet: ALL_JUDGED, sextet: ALL_JUDGED, duet: ALL_JUDGED, solo: ALL_JUDGED, sonata: ALL_JUDGED,
+  // tests out of real cases (#2043): of the target picture, a refund with everything that a case can have, what the buttons do, a thousand of them, and where the file allows none
+  toccata: ALL_JUDGED, fugue: ALL_JUDGED, rhapsody: ALL_JUDGED, prelude: ALL_JUDGED, nocturne: `    testsFromCases: false\n${ALL_JUDGED}`,
   ballad: '    twoPeople: [quality]\n', opera: `    locked: [quality]\n${ALL_JUDGED}`,
   symphony: `    quality: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`agent-${i + 1}`, judgedBy(`agent-${String(i + 1).padStart(4, '0')}`)])))}\n`,
 }
 const LETTER_MODEL = "{ connection: letters, model: made-up, prices: { input: '1.00', output: '2.00' } }"
-for (const [area, is] of Object.entries(QUALITY_AREAS)) MODEL_AREAS[area] = { is, roles: `{ main: ${LETTER_MODEL}, judge: { connection: judges, model: made-up-judge, prices: { input: '1.00', output: '2.00' } } }` }
+/** Where agents book refunds, so that a case has a system, an action and an approval. */
+const WITH_BOOKINGS = ['prelude']
+for (const [area, is] of Object.entries(QUALITY_AREAS)) MODEL_AREAS[area] = { is, roles: `{ main: ${WITH_BOOKINGS.includes(area) ? "{ connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } }" : LETTER_MODEL}, judge: { connection: judges, model: made-up-judge, prices: { input: '1.00', output: '2.00' } } }` }
 /** Where the settings file alone says the models, or what is judged. */
 const WITHOUT_SETTINGS = ['loom', 'sonata']
 BOOKING_AREAS.push(...Object.keys(MODEL_AREAS))
@@ -1244,6 +1249,27 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** Real runs that ended on such a day, and what the judges said of them: `{ area, runs: RunOfScene[] }`. */
   async judged({ area, runs }) {
     return { runs: await runsOf(program!, installation.owner, area, runs) }
+  },
+  /** A refund of the example "refund" that is over, in one of QUALITY_AREAS: `RecordedOptions`. */
+  async refundCase({ area, ...options }) {
+    const { releaseId } = (await drawnOnce(`refund ${area}`, async () => ({ releaseId: await installedRelease(program!, {}, area) }))) as { releaseId: string }
+    return { id: await recordedRun(program!, { area, release: { id: releaseId, package: 'refund' }, ...options }) }
+  },
+  /** A test out of a run of one of QUALITY_AREAS, by somebody else: `isAsked` for a second look, and `isAgreed` by a third person. */
+  async caseTest({ area, run, isAsked = false, isAgreed = false }) {
+    const { id, revision } = await caseOut(program!, isAgreed ? 'agreed' : isAsked ? 'asked' : 'draft', run, area)
+    return { id, revision }
+  },
+  /** This person has asked for the second look at it. */
+  async caseTestIsOf({ area, id, person }) {
+    await installation.owner`update case_tests set asked_by = ${person} where area_id = ${area} and id = ${id}`
+  },
+  /** What came of a test on its way to Studio: `{ area, id }` is there, and with `problem` it waits. */
+  async wayOfCase({ area, id, problem = null }) {
+    await wayOfCase(program!, area, id, problem)
+  },
+  async manyCaseTests({ area, ...options }) {
+    await manyCaseTests(installation.owner, area, options)
   },
   async manyLow({ area, ...options }) {
     await manyLow(installation.owner, area, options)

@@ -6,6 +6,8 @@ import { visible } from '../ui/outside.ts'
 import { shortDayIn, weekdayIn } from '../ui/time.ts'
 
 export type AgentScore = Answer<'quality.list'>['agents'][number]
+/** Whether a test can be made out of a run in this area. */
+export type CaseTestsAre = Answer<'quality.list'>['caseTests']
 export type Warning = AgentScore['warnings'][number]
 export type ScoreDays = Answer<'quality.days'>
 export type ScoreDay = ScoreDays['days'][number]

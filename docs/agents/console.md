@@ -57,7 +57,7 @@ One run (`runs/<run>`) has these depths, each with an address of its own:
 - **Check the record** reads every event again and says whether it is as it was written ([record.md](record.md)). **Save as a file** gives the whole record as JSON with this check. **For paper or PDF** opens everything on one page, checks the record, and prints.
 - **Stop**: for operators, while the run is open. It holds or ends this one run; its workflow and the whole area are in the same list. What holds the run now stands above everything. It works as [on the pages about agents](#agents).
 - **Decision record**: a run that decided about a person has a link to a page for that person, in English and in German ([telemetry.md](telemetry.md#the-decision-record)). It shows for whoever may read it.
-- **How good was it?** With the part [`quality`](quality.md), the page of a run that is over asks everybody who sees it: a thumb up or down, and one line why. What the judges said about the run stands beside it.
+- **How good was it?** With the part [`quality`](quality.md), the page of a run that is over asks everybody who sees it: a thumb up or down, and one line why. What the judges said about the run stands beside it. An operator [makes a test of the case](case-tests.md#in-the-console) there.
 - **Times** are those of the person's own time zone. Where a page is about what holds in an area, such as the last day of a certificate or a change of its settings, they are those of the area. When the clocks change during a run, each time says how far it is from UTC.
 - A long run shows its first 200 entries and its last 20, and more on request.
 
@@ -343,7 +343,7 @@ The page **Models** (`areas/<area>/models`) is there when the area has the part 
 
 ## Quality
 
-The page **Quality** (`areas/<area>/quality`) is there when the area has the part [`quality`](quality.md). Administrators, operators, builders and auditors see [how good the real work of each agent is](quality.md#the-page-quality), day by day, with the releases and the runs that a judge did not find good. **What is judged** (`quality/judged`) says whose work it is, by which judges and for how much money. With the part `settings`, administrators change it there, each time with a reason. More than twelve agents have a search.
+The page **Quality** (`areas/<area>/quality`) is there when the area has the part [`quality`](quality.md). Administrators, operators, builders and auditors see [how good the real work of each agent is](quality.md#the-page-quality), day by day, with the releases and the runs that a judge did not find good. **What is judged** (`quality/judged`) says whose work it is, by which judges and for how much money. With the part `settings`, administrators change it there, each time with a reason. More than twelve agents have a search. **Tests from real cases** (`quality/tests`) lists every [test that was made of a case](case-tests.md#in-the-console), for operators and auditors, 50 at a time and with a search.
 
 ## Channels
 

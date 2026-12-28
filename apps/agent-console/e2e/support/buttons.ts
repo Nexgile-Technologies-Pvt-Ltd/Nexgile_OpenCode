@@ -464,10 +464,91 @@ async function runToMark(bench: Bench, context: BrowserContext, line?: string) {
   await expect(place.getByRole('button', { name: 'Good', exact: true })).toBeVisible()
   await settled(opened.page)
   const mine = async (): Promise<any> => (await opened.get(`runs/${run}/quality`)).marks.find((one: any) => one.isMine)
-  return { ...opened, place, mine, thumb: (name: string) => place.getByRole('button', { name, exact: true }) }
+  return { ...opened, run, place, mine, thumb: (name: string) => place.getByRole('button', { name, exact: true }) }
+}
+
+/** A test out of a real case, open on its page. Somebody else has made it. `mine`: this person has sent it for the second look, `theirs`: that somebody has, and `agreed`: a third person has agreed. */
+async function caseTest(bench: Bench, context: BrowserContext, is: 'draft' | 'mine' | 'theirs' | 'agreed') {
+  const [area, agent] = ['rhapsody', 'help-desk']
+  await bench.tell('service', { area })
+  const { runs: [run] } = await bench.tell('judged', { area, runs: [{ agent, number: unique('ticket'), question: 'Nobody finds the key to room 214.' }] })
+  const { id, revision } = await bench.tell('caseTest', { area, run, isAsked: is !== 'draft', isAgreed: is === 'agreed' })
+  const opened = await at(bench, context, area, 'overview', ['operator'])
+  if (is === 'mine') await bench.tell('caseTestIsOf', { area, id, person: opened.id })
+  await opened.page.goto(`${bench.address}/areas/${area}/quality/tests/${id}`)
+  await expect(main(opened.page).getByRole('region', { name: 'What goes into the test' })).toBeVisible()
+  await settled(opened.page)
+  const now = async (): Promise<any> => (await opened.get('case-tests')).tests.find((one: any) => one.id === id)
+  return { ...opened, area, run, id, revision, now, view: (): Promise<any> => opened.get(`case-tests/${id}`), button: (name: string) => () => main(opened.page).getByRole('button', { name, exact: true }) }
 }
 
 export const BUTTONS: Record<string, PressedButton> = {
+  'a test out of a real case': {
+    route: 'case_tests.make',
+    // the page of the test comes
+    hears: null,
+    async open(bench, context) {
+      const { page, get, run } = await runToMark(bench, context)
+      return { page, button: () => main(page).getByRole('button', { name: /^Make a test from ticket-/ }), shows: () => expect(page.getByRole('heading', { level: 1, name: /^Make a test from ticket-/ })).toBeFocused(), count: async () => ((await get(`runs/${run}/quality`)).caseTest ? 1 : 0) }
+    },
+  },
+  'something of a person in a test out of a case': {
+    route: 'case_tests.replace',
+    hears: /^It is replaced everywhere\./,
+    async open(bench, context) {
+      const { page, view, button } = await caseTest(bench, context, 'draft')
+      const written = (): Locator => main(page).getByLabel('Is something of a real person still in it?')
+      await written().fill('room 214')
+      const look = main(page).getByRole('region', { name: 'What goes into the test' })
+      return { page, button: button('Replace it everywhere'), written, words: 'room 214', shows: async () => (await expect(look).not.toContainText('214'), await expect(written()).toHaveValue('')), count: async () => ((await view()).revision - 1) }
+    },
+  },
+  'the second look at a test out of a case': {
+    route: 'case_tests.ask',
+    hears: /^You sent it for a second look on /,
+    async open(bench, context) {
+      const { page, now, button } = await caseTest(bench, context, 'draft')
+      const written = (): Locator => main(page).getByLabel('What would have been right', { exact: true })
+      await written().fill(KEEPS)
+      return { page, button: button('Send for a second look'), written, words: KEEPS, shows: () => expect(button('Take it back')()).toBeVisible(), count: async () => ((await now()).state === 'asked' ? 1 : 0) }
+    },
+  },
+  'a test out of a case that is taken back': {
+    route: 'case_tests.return',
+    hears: /^Personal data is replaced by made-up data\./,
+    async open(bench, context) {
+      const { page, now, button } = await caseTest(bench, context, 'mine')
+      await button('Take it back')().click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Take it back' }), shows: () => expect(button('Send for a second look')()).toBeVisible(), count: async () => ((await now()).state === 'draft' ? 1 : 0) }
+    },
+  },
+  'no to a test out of a case': {
+    route: 'case_tests.return',
+    hears: /^Personal data is replaced by made-up data\./,
+    async open(bench, context) {
+      const { page, now, button } = await caseTest(bench, context, 'theirs')
+      const form = await inDialog(page, button('Send it back')(), 'What is not right yet', 'Send it back')
+      return { page, ...form, shows: () => expect(main(page).getByText(/ sent it back on /)).toBeVisible(), count: async () => ((await now()).state === 'draft' ? 1 : 0) }
+    },
+  },
+  'yes to a test out of a case': {
+    route: 'case_tests.agree',
+    hears: /made it, and Pia-\w+ agreed on /,
+    async open(bench, context) {
+      const { page, now, button } = await caseTest(bench, context, 'theirs')
+      await button('Agree')().click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Agree, and send it' }), shows: says(page, /It goes to Studio by itself\./), count: async () => ((await now()).state === 'agreed' ? 1 : 0) }
+    },
+  },
+  'a test out of a case that is deleted': {
+    route: 'case_tests.withdraw',
+    hears: /^The test is deleted\./,
+    async open(bench, context) {
+      const { page, now, button } = await caseTest(bench, context, 'agreed')
+      await button('Delete the test')().click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Delete it' }), shows: () => expect(page.getByRole('heading', { level: 1, name: 'Tests from real cases' })).toBeVisible(), count: async () => ((await now()) ? 0 : 1) }
+    },
+  },
   'an agent whose work is judged': {
     route: 'settings.set',
     hears: /^It is on\. Its runs of yesterday are judged now/,

@@ -6,6 +6,7 @@ import type { ContentFinding, HarmFinding, Json, LeftOut, RunEvent } from '@nexg
 import { holdsText, kindName, noticedTexts, whyText } from '../files/words.ts'
 import { keyNamed, type TextKey } from '../i18n/index.ts'
 import { sizeOf } from '../ui/FormField.tsx'
+import { replacedText } from './replaced.ts'
 import { goesBack } from './run-index.ts'
 import type { RunEventView } from './types.ts'
 import { nameIn } from './types.ts'
@@ -440,10 +441,6 @@ function heardSentence({ from, summary, leftOut, noSummary }: EventOf<'conversat
 }
 
 /** What the check of the content found: by kind and number, never a value. One event can say several things. */
-/** `2 names and 1 postal address`: what made-up data took the place of. */
-export const replacedText = (replaced: ReadonlyArray<{ kind: string; count: number }>, words: Pick<Words, 't' | 'list'>): string =>
-  words.list(replaced.map(({ kind, count }) => words.t(kind === 'own' ? 'runs.content.kind.ownWord' : (`runs.content.kind.${kind}` as 'runs.content.kind.name'), { count })))
-
 function contentSentence(event: EventOf<'content.checked'>, words: Words): Sentence {
   const { sentence } = bound(words)
   const counted = (found: readonly ContentFinding[]): string => words.list(found.map(({ kind, by, count }) => (kind === 'own' ? words.t('runs.content.kind.own', { count, name: by ?? '' }) : words.t(`runs.content.kind.${kind}`, { count }))))
