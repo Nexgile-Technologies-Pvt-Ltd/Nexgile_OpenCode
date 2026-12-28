@@ -207,7 +207,7 @@ describe('the dialog', () => {
   })
 
   test('CWK-7: the model: first what the item says, sent only when somebody chose one here, and no choice where all words mean the same', () => {
-    const now = (model: string) => ({ model, connectionName: 'Key', insteadOf: null })
+    const now = (model: string) => ({ model, insteadOf: null })
     const modelWords: ProjectModelWords = { canChoose: true, isSet: true, words: { recommended: now('gpt-5.5'), strong: now('gpt-5.5-pro'), quick: now('gpt-5.5-mini') } }
     const chosen = (html: string) => /data-model-word-choice="([^"]*)"/.exec(html)?.[1]
     expect(chosen(form({ modelWords }))).toBe('recommended')

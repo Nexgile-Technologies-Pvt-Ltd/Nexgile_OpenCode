@@ -793,7 +793,7 @@ describe('the editor form', () => {
   })
 
   test('CWK-7: how hard its work is: kept, sent only when it says something, and first what a skill or an item says', () => {
-    const now = (model: string) => ({ model, connectionName: 'Key', insteadOf: null })
+    const now = (model: string) => ({ model, insteadOf: null })
     const modelWords = { canChoose: true, isSet: true, words: { recommended: now('gpt-5.5'), strong: now('gpt-5.5-pro'), quick: now('gpt-5.5-mini') } }
     const d: AutomationDraft = { ...draftOf(null, ANN, 'UTC'), name: 'x', triggerType: 'work_item_status', statusTo: ['ready'], actionType: 'cloud_task', prompt: 'Build it.', useTriggerWorkItem: false }
     const sent = (draft: AutomationDraft) => { const body = bodyOf(draft); return body.ok ? (body.body.action as { model?: string }).model : body.fields }

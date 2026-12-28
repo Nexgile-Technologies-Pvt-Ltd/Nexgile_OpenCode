@@ -12,9 +12,9 @@ export const WORDS: ProjectModelWords = {
   canChoose: true,
   isSet: true,
   words: {
-    recommended: { model: 'gpt-5.5', connectionName: 'Team key', insteadOf: null },
-    strong: { model: 'gpt-5.5-pro', connectionName: 'Team key', insteadOf: null },
-    quick: { model: 'gpt-5.5-mini', connectionName: 'Team key', insteadOf: 'gpt-5-nano' },
+    recommended: { model: 'gpt-5.5', insteadOf: null },
+    strong: { model: 'gpt-5.5-pro', insteadOf: null },
+    quick: { model: 'gpt-5.5-mini', insteadOf: 'gpt-5-nano' },
   },
 }
 
