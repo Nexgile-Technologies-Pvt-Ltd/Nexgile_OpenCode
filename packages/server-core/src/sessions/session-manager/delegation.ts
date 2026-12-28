@@ -73,6 +73,7 @@ import { applyDelegatedModeSettings } from './mode-profiles'
 import { sessionLog } from './runtime'
 import type { SessionManager } from '../SessionManager'
 import type { SessionCompletionEvent } from './turn-helpers'
+import { actsForOf, setWorksFor, worksForOf } from './turn-persons'
 
 /** How long after a turn's completion a child is checked again (a mode switch or a queued message may start a new turn). */
 const SETTLE_MS = 300
@@ -377,7 +378,7 @@ async function startChild(
     // The parent's level: an Ask chat's sub-task asks for its own edits too
     permissionMode: clampPermissionMode(undefined, getPermissionMode(parent.id)),
     unattended: !isAttendedSession(parent) || undefined,
-  })
+  }, { worksFor: worksForOf(parent) })
   const childId = session.id
   childRecords.set(childId, { parentId: parent.id, modeSlug: mode.slug, mode, task: task.message, background, status: 'running' })
   // The mode's model:, the profile it remembers and its effort: (Coding Agent G6, #363)
@@ -833,7 +834,7 @@ export async function delegateMessageTask(
   // A background sub-agent still working: the message reaches it at its next step
   if (background && record?.status === 'running') {
     const text = backgroundDeliveryTexts([{ kind: 'message', fromId: parentId, text: input.message }])[0]!
-    await this.sendMessage(childId, text, undefined, undefined, { sender: 'app' })
+    await this.sendMessage(childId, text, undefined, undefined, { sender: 'app', actsFor: actsForOf(parent) })
     return { ok: true, text: messageDeliveredToBackground(childId) }
   }
 
@@ -843,6 +844,8 @@ export async function delegateMessageTask(
   if (!resolved.ok) return { ok: false, error: `Sub-agent ${childId}'s mode "${modeSlug}" is no longer available, so nothing was sent.` }
   const mode = resolved.mode
   if (!record) childRecords.set(childId, { parentId, modeSlug: mode.slug, task: childSession.name ?? '', background: false, status: 'completed' })
+  // What it is asked now is asked for the person whose request its parent works on
+  setWorksFor(childSession, worksForOf(parent))
   sessionLog.info(`Session ${parentId}: message_task to ${childId}${background ? ' (background)' : ''}`)
 
   if (background) {

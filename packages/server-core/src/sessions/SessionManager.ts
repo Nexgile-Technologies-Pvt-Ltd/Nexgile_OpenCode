@@ -66,6 +66,9 @@ import * as decisionLayer from './session-manager/decision-layer'
 import * as autoModel from './session-manager/auto-model'
 import * as miniCompletion from './session-manager/mini-completion'
 import * as reactions from './session-manager/reactions'
+import * as coworkSpecs from './session-manager/cowork-specs'
+import { actsForOf } from './session-manager/turn-persons'
+import type { CoworkSpecsHost } from '@nexgile/shared/specs/cowork-specs'
 import * as idleAgents from './session-manager/idle-agents'
 import * as automations from './session-manager/automations'
 import * as tasks from './session-manager/tasks'
@@ -269,6 +272,8 @@ export class SessionManager implements ISessionManager {
   /** Desktop screen capture + input (Electron main only); null where computer use is unavailable. */
   computerUseHost: ComputerUseHost | null = null
   devServerHost: DevServerHost | null = null
+  /** Where the specs of a Cowork workspace's repositories come from (CWK-1): the cloud runner sets it. */
+  coworkSpecsHost: CoworkSpecsHost | null = null
   /** Per-session computer use controllers (they hold the session's per-app answers). */
   computerUseControllers = new Map<string, ComputerUseController>()
   private stopRevokingComputerUseGrants: (() => void) | null = null
@@ -461,6 +466,24 @@ export class SessionManager implements ISessionManager {
   /** Dev servers in named terminals (issue #30): the desktop app hosts the processes. */
   setDevServerHost(host: DevServerHost | null): void {
     this.devServerHost = host
+  }
+
+  /** The specs of this Cowork workspace's repositories (CWK-1): every chat's turn has them for the person it works for. */
+  setCoworkSpecsHost(host: CoworkSpecsHost | null): void {
+    this.coworkSpecsHost = host
+  }
+
+  personsOf(sessionId: string): readonly string[] {
+    const managed = this.sessions.get(sessionId)
+    return managed ? actsForOf(managed) : []
+  }
+
+  connectCoworkSpecs(managed: ManagedSession): Promise<void> {
+    return coworkSpecs.connectCoworkSpecs.call(this, managed)
+  }
+
+  takeCoworkSpecsNote(managed: ManagedSession, authRetry?: boolean): Promise<string | null> {
+    return coworkSpecs.takeCoworkSpecsNote(managed, authRetry)
   }
 
   /** Binds the dev server host to a session for the `dev_server` tool. */
@@ -874,7 +897,7 @@ export class SessionManager implements ISessionManager {
     // pass `{ emitCreatedEvent: false }`: the `sessions:create` RPC tells every client but the
     // caller, which adds the session from the return value. `startedBy` is the RPC caller's
     // token `sub` on a cloud runner (RUN-06), never taken from the client's options.
-    internal?: { emitCreatedEvent?: boolean; startedBy?: string },
+    internal?: { emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string },
   ): Promise<Session> {
     return createSessionModule.createSession.call(this, workspaceId, options, internal)
   }

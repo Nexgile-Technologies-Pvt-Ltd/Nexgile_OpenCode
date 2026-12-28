@@ -41,6 +41,7 @@ import { isAutoModel, withoutAutoModel } from '@nexgile/shared/agent/model-route
 import { getManagedSettings, isModelAllowed, modelNotAllowedMessage } from '@nexgile/shared/managed-settings'
 import { normalizeAdditionalDirectories } from '@nexgile/shared/protocol'
 import { sourcesOnForSession, sourceSlugsOnForSession } from './project-tools'
+import { forgetTurnPersons } from './turn-persons'
 import { setTurnFromOwner } from '@nexgile/shared/agent/owner-settings-guard'
 
 export async function flagSession(this: SessionManager, sessionId: string): Promise<void> {
@@ -709,6 +710,7 @@ export async function deleteSession(this: SessionManager, sessionId: string): Pr
   managed.autoRetryPending = undefined
 
   this.sessions.delete(sessionId)
+  forgetTurnPersons(sessionId)
 
   // Clean up session metadata in AutomationSystem (prevents memory leak)
   const automationSystem = this.automationSystems.get(workspaceRootPath)

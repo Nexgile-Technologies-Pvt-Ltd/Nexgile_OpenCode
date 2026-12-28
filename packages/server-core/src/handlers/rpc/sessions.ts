@@ -12,7 +12,7 @@ import { getManagedSettings, permissionModeNotAllowedMessage } from '@nexgile/sh
 const VALID_THINKING_LEVELS_LIST = THINKING_LEVEL_IDS.map(id => `'${id}'`).join(', ')
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
-import { authorOf, withAuthor } from '../message-author'
+import { authorOf, personBehind, withAuthor } from '../message-author'
 import { setTransferableHandler } from './transfer'
 import { rememberSessionChoice } from './session-choice'
 import { getThreadsService, threadsServiceStarted } from '../../threads/service'
@@ -358,7 +358,7 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
     const end = perf.start('rpc.createSession', { workspaceId })
     // On a cloud runner the caller's token names the member who started it (RUN-06: their own browser
     // profile); the desktop has none.
-    const session = await sessionManager.createSession(workspaceId, options, { emitCreatedEvent: false, ...(ctx.principal?.sub ? { startedBy: ctx.principal.sub } : {}) })
+    const session = await sessionManager.createSession(workspaceId, options, { emitCreatedEvent: false, ...(ctx.principal?.sub ? { startedBy: ctx.principal.sub, worksFor: personBehind(ctx.principal) } : {}) })
     // The caller adds the session from this return value (App.tsx handleCreateSession), so it skips
     // the announcement and its hydrate round-trip; every other client of the workspace (another
     // window, Crafty, another device on this server) needs it to list the session.

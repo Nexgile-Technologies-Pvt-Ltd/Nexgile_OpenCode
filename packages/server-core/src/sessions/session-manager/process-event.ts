@@ -529,6 +529,8 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
           statusType: 'compaction_complete',
         }
         managed.messages.push(compactionMessage)
+        // The compaction may have dropped what the agent was told of the specs (CWK-1): the next turn says it again
+        managed.specsNote = undefined
 
         if (isManualCompactionComplete) {
           if (managed.pendingPlanExecution) managed.pendingPlanExecution.awaitingCompaction = false

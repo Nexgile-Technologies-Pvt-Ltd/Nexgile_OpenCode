@@ -70,6 +70,7 @@ import { artifactQuickstartTurnNote } from '@nexgile/shared/artifacts/quickstart
 import { expandPromptCommand, promptCommandWithoutFolder } from './prompt-commands'
 import { personReactionsTurnNote, wantsAgentReactionTo } from './reactions'
 import { noteSteerAuthor, noteTurnAuthors } from './turn-authors'
+import { actsForOf, noteMessagePersons } from './turn-persons'
 
 /**
  * A person's reply to an earlier message: the checked reference stored on their message (never on
@@ -374,6 +375,7 @@ export async function sendAdmittedMessage(
       ...(options?.author ? { author: options.author } : {}),
     }
     managed.messages.push(userMessage)
+    noteMessagePersons(managed, userMessage, options)
 
     const agent = managed.agent
     // Redirect is text-only. Any semantic options/attachments use the normal
@@ -468,6 +470,7 @@ export async function sendAdmittedMessage(
       ...(options?.author ? { author: options.author } : {}),
     }
     managed.messages.push(userMessage)
+    noteMessagePersons(managed, userMessage, options)
 
     // Update lastMessageRole for badge display. Skip for hidden messages so the
     // session-list preview isn't briefly driven by an invisible system nudge.
@@ -923,6 +926,8 @@ export async function sendAdmittedMessage(
     // A /compact turn takes no context: text around it would become compaction instructions (a
     // task's spec then goes with the next turn).
     const sessionContext = isCompactCommand ? null : this.takeTaskSessionContext(managed, _isAuthRetry)
+    const specsNote = isCompactCommand ? null : await this.takeCoworkSpecsNote(managed, _isAuthRetry)
+    if (specsNote) turnContext.push(specsNote)
     // The agent's emoji reaction to the person's messages this turn takes (in the background), once
     // its prompt has passed the hooks that may refuse it: a prompt a hook refused reaches no model,
     // not even the one picking the emoji (#561). Not again for a resend of the same turn.
@@ -1220,7 +1225,7 @@ export async function deliverAgentMessage(
   // steered it into the running one), never after the target's turn: the sender's own turn
   // must not wait for it (craft-agents-oss#1132). An unknown session rejects, which
   // propagates to the tool handler's catch.
-  const { outcome } = await this.admitMessage(sessionId, message, fileAttachments)
+  const { outcome } = await this.admitMessage(sessionId, message, fileAttachments, undefined, { actsFor: actsForOf(sender) })
   return { delivery: outcome }
 }
 
@@ -1293,6 +1298,8 @@ export async function setUpTurnAgent(this: SessionManager, managed: ManagedSessi
     }
     sendSpan.mark('servers.applied')
   }
+  // The specs of a Cowork workspace's repositories, for the person this turn works for (CWK-1)
+  await this.connectCoworkSpecs(managed)
 
   // Continued from another session: the summary this first turn carries may still be generating
   // (the agent above was set up meanwhile)

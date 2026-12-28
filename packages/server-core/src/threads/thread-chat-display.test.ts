@@ -164,7 +164,7 @@ describe('a thread\'s chat', () => {
     await settle()
     const messages = (th: ThreadRecord) => sessions.all(get(project.slug, th.id).sessionId!)
     expect(messages(fe)[0]!.options).toEqual({ hidden: true, shownAs: 'Please create a calculator.', author: erin })
-    expect(messages(be)[0]!.options).toEqual({ hidden: true })
+    expect(messages(be)[0]!.options).toEqual({ hidden: true, actsFor: [erin.id] })
     const eli = { id: 'user-eli', name: 'Eli' }
     await runner.sendFromPerson('ws', project.slug, fe.id, 'With a history', { author: eli })
     await settle()

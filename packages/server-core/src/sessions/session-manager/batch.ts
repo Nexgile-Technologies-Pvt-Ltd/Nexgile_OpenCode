@@ -31,6 +31,7 @@ import { spawnedSessionOptions } from '../spawn-options'
 import { deliverToParent } from './delegation'
 import { isAttendedSession, type ManagedSession } from './managed-session'
 import { sessionLog } from './runtime'
+import { worksForOf } from './turn-persons'
 import type { SessionManager } from '../SessionManager'
 import type { SessionCompletionEvent } from './turn-helpers'
 
@@ -193,7 +194,7 @@ export async function startBatchWorkers(
         // This chat's level at most: an Ask chat's workers ask for their own edits too
         permissionMode: clampPermissionMode(undefined, getPermissionMode(parent.id)),
         unattended: !isAttendedSession(parent) || undefined,
-      })
+      }, { worksFor: worksForOf(parent) })
       rows.push({ index, title: unit.title, branch: worktree.branch, state: 'running' })
       batchWorkers.set(session.id, { parentId: parent.id, index, total, title: unit.title, branch: worktree.branch, units: rows })
       started.push({ unit: index, title: unit.title, branch: worktree.branch, worktree: worktree.path, sessionId: session.id })

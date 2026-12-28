@@ -13,6 +13,7 @@ import { sessionPersistenceQueue } from '@nexgile/shared/sessions'
 import { getUtilityModel, getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { getDefaultSummarizationModel } from '@nexgile/shared/config/models'
 import { sessionLog, buildBackendHostRuntimeContext } from './runtime'
+import { worksForOf } from './turn-persons'
 import type { AgentInstance, ManagedSession } from './managed-session'
 import type { SessionManager } from '../SessionManager'
 
@@ -44,7 +45,7 @@ export async function continueSessionInNewSession(this: SessionManager, sessionI
     codingMode,
     agentId: managed.agentId,
     modeSlug: managed.modeSlug,
-  })
+  }, { worksFor: worksForOf(managed) })
 
   const created = this.sessions.get(session.id)
   if (created) {

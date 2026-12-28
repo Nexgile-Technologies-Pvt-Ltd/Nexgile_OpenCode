@@ -98,6 +98,7 @@ import { runSpecCheckpoint } from './spec-checkpoint'
 import { checkAttemptCompletion, completeTopLevelTask } from './attempt-completion'
 import { windowsVisibleTo } from './browser-window-scope'
 import { sourceIsOn, toolsAvailable } from './source-activation'
+import { worksForOf } from './turn-persons'
 
 /** What the tools of a workstream answer in a session outside one. Told only "not bound", an agent searched the disk for a way in. */
 const NO_WORKSTREAM = 'This session is in no workstream (project). Tell the person: they can put it into one from the session\'s menu, under Workstreams, and ask again. Do not write to the workstream\'s own files instead.'
@@ -205,6 +206,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
     managed.mcpPool.callGuard = (slug) => {
       // A server a skill started (MCP-11): the skills policy or Enable MCP Servers may have turned it off since
       if (managed.mcpPool?.isSkillServer(slug)) return skillMcpRefusal()
+      // A server of the app itself (the specs of a Cowork workspace, CWK-1): no source
+      if (managed.mcpPool?.isOwnServer(slug)) return isMcpServersEnabled() ? null : MCP_SERVERS_DISABLED_MESSAGE
       const sourceConfig = loadSourceConfig(managed.workspace.rootPath, slug)
       // Enable MCP Servers off (MCP-04): a call that reaches the pool anyway is refused
       if (sourceConfig?.type === 'mcp' && !isMcpServersEnabled()) return MCP_SERVERS_DISABLED_MESSAGE
@@ -1283,7 +1286,7 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         permissionMode,
         // Nobody watches a session an automation, task or CLI run spawns either.
         unattended: !isAttendedSession(managed) || undefined,
-      })
+      }, { worksFor: worksForOf(managed) })
 
       // Build FileAttachment[] from paths (if any)
       let fileAttachments: FileAttachment[] | undefined

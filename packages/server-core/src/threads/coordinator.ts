@@ -174,7 +174,7 @@ export class ThreadStartRefusal extends Error {}
 const REACTION_SESSION_WAIT_MS = 10_000
 
 /** What the coordinator needs of the session manager. */
-export type CoordinatorSessions = Pick<ISessionManager, 'createSession' | 'getSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity'>
+export type CoordinatorSessions = Pick<ISessionManager, 'createSession' | 'getSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity'> & Partial<Pick<ISessionManager, 'personsOf'>>
   // The coordinator's emoji reaction to the person's message: one small request to its utility model
   & Partial<Pick<ISessionManager, 'runSessionMiniCompletion' | 'sessionHasPromptHooks'>>
   // THR-21: Coordinator effort on each turn, and Restart coordinator. A prompt in its hidden chat
@@ -199,7 +199,7 @@ export interface CoordinatorHost {
    * THR-08: the person's choice on a Decision card a thread asked for goes to that thread; and the
    * coordinator's `message_thread` (`runStopped` false: a thread the person stopped only keeps it).
    */
-  messageThread?(workspaceId: string, project: LoadedProject, threadId: string, text: string, options?: { runStopped?: boolean; sender?: 'coordinator'; holdIfIdle?: boolean; personWords?: string }): FollowUpDelivery | void
+  messageThread?(workspaceId: string, project: LoadedProject, threadId: string, text: string, options?: { runStopped?: boolean; sender?: 'coordinator'; holdIfIdle?: boolean; personWords?: string; actsFor?: readonly string[] }): FollowUpDelivery | void
   /** `stop_thread`: the coordinator stops a thread, saying why. */
   stopThread?(workspaceId: string, project: LoadedProject, threadId: string, why: string): Promise<void>
   /** `resolve_thread`: the coordinator resolves a thread. */
@@ -252,6 +252,8 @@ interface Binding {
   replyTo?: string
   /** The workspace's owner wrote every message the current turn answers. */
   fromOwner?: boolean
+  /** For whom it answers, by user id: who wrote the messages, and whom the threads that reported work for. Undefined: unknown. */
+  actsFor?: readonly string[]
 }
 
 const DEFAULT_IDLE_MS = 15 * 60_000
@@ -962,6 +964,23 @@ export class ProjectCoordinator {
     return files
   }
 
+  /** The people behind what woke the coordinator, or undefined when one of them is not known (always on the desktop). */
+  private personsBehind(project: LoadedProject, events: readonly CoordinatorWakeEvent[]): string[] | undefined {
+    const threads = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads
+    const persons = new Set<string>()
+    for (const event of events) {
+      if (event.kind === 'system') continue
+      const sessionId = event.kind === 'thread' ? threads.find(t => t.id === event.threadId)?.sessionId : undefined
+      const behind = event.kind === 'person' ? [event.entry.author?.id] : sessionId ? this.host.sessions.personsOf?.(sessionId) ?? [] : []
+      if (behind.length === 0) return undefined
+      for (const person of behind) {
+        if (!person) return undefined
+        persons.add(person)
+      }
+    }
+    return persons.size > 0 ? [...persons] : undefined
+  }
+
   private async turn(workspaceId: string, projectId: string, events: CoordinatorWakeEvent[]): Promise<void> {
     let project: LoadedProject
     try {
@@ -989,7 +1008,7 @@ export class ProjectCoordinator {
       if (turn.restarted || turn.stopped) throw new Error('restarted')
       const authors = persons.map(event => event.entry.author?.id)
       const fromOwner = authors.length > 0 && authors.every(id => !!id && isWorkspaceOwner(id))
-      this.bindings.set(sessionId, { workspaceId, projectId: config.id, replyTo, fromOwner })
+      this.bindings.set(sessionId, { workspaceId, projectId: config.id, replyTo, fromOwner, actsFor: this.personsBehind(project, events) })
       const folder = config.workingDirectory?.trim() ? expandPath(config.workingDirectory.trim()) : null
       const settings = this.host.settings()
       const chat = readProjectChat(root, config.slug)
@@ -1287,7 +1306,9 @@ export class ProjectCoordinator {
       try {
         const title = String(input.title ?? '').replace(/\s+/g, ' ').trim()
         // A working thread reads it at its next step; one whose turn ended finds it at its next turn.
-        this.host.messageThread(binding.workspaceId, project, asking.id, threadTookWorkNote({ id: result.threadId, title }), { sender: 'coordinator', holdIfIdle: true })
+        // It answers what that thread asked, so it is for whom the thread works.
+        const actsFor = asking.sessionId ? this.host.sessions.personsOf?.(asking.sessionId) : undefined
+        this.host.messageThread(binding.workspaceId, project, asking.id, threadTookWorkNote({ id: result.threadId, title }), { sender: 'coordinator', holdIfIdle: true, ...(actsFor?.length ? { actsFor } : {}) })
       } catch (error) {
         this.host.log?.warn(`[threads] ${config.slug}: could not tell thread ${asking.id} of thread ${result.threadId}: ${error instanceof Error ? error.message : String(error)}`)
       }
@@ -1346,7 +1367,8 @@ export class ProjectCoordinator {
       ...(personWords ? { personMessage: personWords } : {}),
       ...(relayedFrom ? { relayedFrom } : {}),
     })
-    const delivery = this.host.messageThread(binding.workspaceId, project, thread.id, text, { runStopped: !!binding.replyTo && !relayedFrom, sender: 'coordinator', ...(personWords ? { personWords } : {}) }) ?? 'ran'
+    const actsFor = personWords && person?.kind === 'user_message' && person.author ? [person.author.id] : binding.actsFor
+    const delivery = this.host.messageThread(binding.workspaceId, project, thread.id, text, { runStopped: !!binding.replyTo && !relayedFrom, sender: 'coordinator', ...(personWords ? { personWords } : {}), ...(actsFor ? { actsFor } : {}) }) ?? 'ran'
     this.followUps.set(key, [...sent, { threadId: thread.id, message, at: now }].slice(-100))
     // Its row in the thread table says what you last told it (your own words, not a relayed thread's).
     if (!relayedFrom) {

@@ -110,8 +110,11 @@ export interface ISessionManager {
   createSession(
     workspaceId: string,
     options?: CreateSessionOptions,
-    internal?: { emitCreatedEvent?: boolean },
+    internal?: { emitCreatedEvent?: boolean; worksFor?: string },
   ): Promise<Session>
+  /** For whom this session works now, by user id (turn-persons.ts): one person, or nobody when it is unclear. What it
+   *  has the app write to another session is sent for them (`SendMessageOptions.actsFor`). */
+  personsOf?(sessionId: string): readonly string[]
   /** Announce a session to the workspace's clients (`session_created`), except `exclude` (a client id). */
   notifySessionCreated(workspaceId: string, sessionId: string, options?: { exclude?: string }): void
   /** One completion outside any session, on the connection's mini model (Crafty's Rewrite and Translate). */

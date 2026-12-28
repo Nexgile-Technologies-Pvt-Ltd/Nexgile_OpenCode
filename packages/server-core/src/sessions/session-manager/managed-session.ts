@@ -28,6 +28,7 @@ import type { Message, StoredAttachment, TurnModelRoute } from '@nexgile/core/ty
 import { type ThinkingLevel, normalizeThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
 import type { SuggestionTrace } from '../../decisions/suggestions'
 import type { DecisionResult } from '@nexgile/shared/decisions'
+import type { CoworkSpecs } from '@nexgile/shared/specs/cowork-specs'
 import type { IntentDetection } from '@nexgile/shared/agent/intent'
 import type { HookChat } from './hook-chats'
 import { sessionLog } from './runtime'
@@ -193,6 +194,8 @@ export interface ManagedSession {
   computerUseAllowed?: boolean
   /** Cloud runner (RUN-06): the member who created the session over RPC (their token's `sub`). */
   startedBy?: string
+  /** For whom the session works while nobody wrote to it: who made it, or the person whose request had an agent make it (turn-persons.ts). */
+  worksFor?: string
   // Working directory for this session (used by agent for bash commands)
   workingDirectory?: string
   /** More folders the session works in besides workingDirectory (multi-root, E2-10) */
@@ -451,6 +454,14 @@ export interface ManagedSession {
   turnReadByApp?: boolean
   /** Who wrote the current request, by user id; null for a message no known person wrote (turn-authors.ts). */
   turnAuthors?: Set<string | null>
+  /** For whom the agent works now, by user id; null for words that nobody known is behind (turn-persons.ts). */
+  turnPersons?: Set<string | null>
+  /** What the person of the current turn knows of Specs in a Cowork workspace (cowork-specs.ts). */
+  turnSpecs?: CoworkSpecs | { state: 'several' }
+  /** What the agent was last told about it; undefined after a compaction, which may have dropped it. */
+  specsNote?: string
+  /** The part of it that the current turn carries, for a retry of the turn. */
+  turnSpecsNote?: string | null
   /** Smart intent detection's read of the current request; a retry keeps it (turn-intent.ts). */
   turnIntent?: IntentDetection | null
   /** Suggestion hint sent with the current request; an auth retry sends it again. */

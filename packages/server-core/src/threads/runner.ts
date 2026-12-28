@@ -185,7 +185,7 @@ import {
 export type ThreadRunnerSessions = Pick<
   ISessionManager,
   'createSession' | 'sendMessage' | 'onSessionComplete' | 'onSessionActivity' | 'cancelProcessing' | 'isWaitingForPerson'
-> & Partial<Pick<ISessionManager, 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal'>>
+> & Partial<Pick<ISessionManager, 'personsOf' | 'lockSessionMode' | 'setSessionAdditionalDirectories' | 'releaseSessionAgent' | 'askSessionModel' | 'getSessionSnapshot' | 'getProjectUsage' | 'pendingPermissionAsks' | 'respondToPermission' | 'listSessionCheckpoints' | 'restoreCheckpoint' | 'canUndoCheckpointRestore' | 'undoCheckpointRestore' | 'dropCheckpointRestoreUndo' | 'setSessionGoal'>>
 
 /** THR-06: the project's checks of a finishing thread (Project settings > General). */
 /** ART-49: what an Ask to change adds to the person's message to a thread. */
@@ -906,7 +906,7 @@ export class ThreadRunner {
    * whose turn runs reads it at its next step; one that waits runs again with it; a Queued one
    * that never started finds it at the end of its task.
    */
-  messageThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, options: { runStopped?: boolean; sender?: 'coordinator'; holdIfIdle?: boolean; personWords?: string } = {}): FollowUpDelivery {
+  messageThread(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string, options: { runStopped?: boolean; sender?: 'coordinator'; holdIfIdle?: boolean; personWords?: string; actsFor?: readonly string[] } = {}): FollowUpDelivery {
     const project = this.resolve(workspaceId, projectIdOrSlug)
     const thread = this.threadOf(project, threadId)
     if (thread.resolvedAt) throw new Error(`"${thread.title}" is resolved: reopen it first.`)
@@ -934,7 +934,7 @@ export class ThreadRunner {
     }
     const sessionId = thread.sessionId
     // `sender`: the coordinator's words, which the thread's chat does not show (its model reads them)
-    const from: SendMessageOptions | undefined = options.sender ? { sender: options.sender } : undefined
+    const from: SendMessageOptions | undefined = options.sender ? { sender: options.sender, ...(options.actsFor ? { actsFor: options.actsFor } : {}) } : undefined
     if (thread.running) {
       void Promise.resolve().then(() => from ? this.host.sessions.sendMessage(sessionId, text, undefined, undefined, from) : this.host.sessions.sendMessage(sessionId, text)).catch((error: unknown) => {
         this.host.log?.warn(`[threads] could not message thread ${threadId}: ${error instanceof Error ? error.message : String(error)}`)
@@ -1330,9 +1330,10 @@ export class ThreadRunner {
     const at = new Date().toISOString()
     if (thread.running && thread.sessionId && this.bySession.has(thread.sessionId)) {
       const target = thread.sessionId
-      const titles = new Map([[from, readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(t => t.id === from)?.title ?? from]])
+      const other = readThreadsIndex(project.workspaceRootPath, project.config.slug).threads.find(t => t.id === from)
+      const titles = new Map([[from, other?.title ?? from]])
       // The coordinator's or another thread's words: the model reads them, the thread's chat does not show them
-      const sender: SendMessageOptions = { sender: from === 'coordinator' ? 'coordinator' : 'thread' }
+      const sender: SendMessageOptions = { sender: from === 'coordinator' ? 'coordinator' : 'thread', ...(other ? this.sentFor(other) : {}) }
       void Promise.resolve().then(() => this.host.sessions.sendMessage(target, inboxText([{ from, text, at }], titles).join(''), undefined, undefined, sender)).catch((error: unknown) => {
         this.host.log?.warn(`[threads] could not tell thread ${thread.id}: ${error instanceof Error ? error.message : String(error)}`)
       })
@@ -1506,7 +1507,7 @@ export class ThreadRunner {
     if (allowance.verdict === 'full') throw new Error(`You wrote to "${recipient.title}" ${MESSAGE_LIMITS.perHour} times this hour. Wait, or write to the coordinator.`)
     const words = threadMessageText(sender.title, sender.id, text)
     // Another thread's words: the recipient's model reads them, its chat does not show them
-    const fromThread: SendMessageOptions = { sender: 'thread' }
+    const fromThread: SendMessageOptions = { sender: 'thread', ...this.sentFor(sender) }
 
     let delivery: 'steered' | 'ran' | 'held'
     let heldWhy: 'budget' | 'paused' | 'runs' | 'not_started' | 'not_running' = 'not_running'
@@ -1951,6 +1952,20 @@ export class ThreadRunner {
     this.settingUp.set(key, run)
   }
 
+  /** For whom a new thread works, where several people share the workspace: whose message it was started for, or whose the thread that asked for it. */
+  private personBehind(root: string, slug: string, thread: ThreadRecord): string | undefined {
+    const entry = thread.fromEntryId ? readProjectChat(root, slug).find(e => e.id === thread.fromEntryId) : undefined
+    if (entry?.kind === 'user_message') return entry.author?.id
+    const asking = thread.askedBy && readThreadsIndex(root, slug).threads.find(t => t.id === thread.askedBy!.threadId)
+    return asking ? this.sentFor(asking).actsFor?.[0] : undefined
+  }
+
+  /** Words of a thread are sent for the person it works for. */
+  private sentFor(thread: ThreadRecord): Pick<SendMessageOptions, 'actsFor'> {
+    const persons = thread.sessionId ? this.host.sessions.personsOf?.(thread.sessionId) : undefined
+    return persons?.length ? { actsFor: persons } : {}
+  }
+
   /** Starts a thread. False: it cannot start now, and nothing after it should either. */
   private async launch(workspaceId: string, project: LoadedProject, thread: ThreadRecord, folder: string): Promise<boolean> {
     const { workspaceRootPath: root, config } = project
@@ -1966,6 +1981,7 @@ export class ThreadRunner {
     }
     // THR-21: Thread profile and effort, and Threads run in auto mode, as they are when it starts.
     const settings = projectThreadSettings(config)
+    const person = this.personBehind(root, config.slug, thread)
     let sessionId: string
     try {
       const session = await this.host.sessions.createSession(workspaceId, {
@@ -1985,7 +2001,7 @@ export class ThreadRunner {
         ...(threadsRunInAutoMode(settings.approvals) ? { permissionMode: 'guarded' as const } : {}),
         // HND-02: an automation's cloud task uses only the sources its restrictions allow
         ...(thread.sources ? { enabledSourceSlugs: [...thread.sources] } : {}),
-      })
+      }, person ? { worksFor: person } : undefined)
       sessionId = session.id
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error)
@@ -2079,7 +2095,7 @@ export class ThreadRunner {
     const shownAs = personMessage?.kind === 'user_message' && firstThreadFor(all, thread) ? personMessage.text.trim() : (passedOn ?? '')
     const shownAuthor = personMessage?.kind === 'user_message' ? personMessage.author : undefined
     void Promise.resolve()
-      .then(() => this.host.sessions.sendMessage(sessionId, message, [], [], { hidden: true, ...(shownAs ? { shownAs } : {}), ...(shownAs && shownAuthor ? { author: shownAuthor } : {}) }))
+      .then(() => this.host.sessions.sendMessage(sessionId, message, [], [], { hidden: true, ...(shownAs ? { shownAs } : {}), ...(shownAs && shownAuthor ? { author: shownAuthor } : person ? { actsFor: [person] } : {}) }))
       .catch((error: unknown) => {
         if (!this.bySession.has(sessionId)) return
         this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })

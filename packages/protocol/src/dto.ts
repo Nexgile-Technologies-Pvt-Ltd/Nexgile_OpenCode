@@ -793,6 +793,11 @@ export interface SendMessageOptions {
    * The server sets it from the connection; one that a client sends is dropped.
    */
   author?: import('@nexgile/core').MessageAuthor
+  /**
+   * For whom a message without an `author` is sent (user ids): another session's agent writes it, or the app does. What
+   * the turn reads in somebody's name is read in theirs (server-core `turn-persons.ts`). One that a client sends is dropped.
+   */
+  actsFor?: readonly string[]
 }
 
 // ---------------------------------------------------------------------------

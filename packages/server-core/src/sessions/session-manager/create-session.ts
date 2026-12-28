@@ -38,6 +38,7 @@ import { isAutoModel } from '@nexgile/shared/agent/model-router'
 import { rememberedEffortFor } from '@nexgile/shared/agent/thinking-levels'
 import { getAllowedConnectionModel as getUtilityModelFallback } from '@nexgile/shared/config'
 import { sourceSlugsOnForSession } from './project-tools'
+import { setWorksFor, worksForOf } from './turn-persons'
 import { getLlmConnection } from '@nexgile/shared/config'
 import { getLastSessionChoice, type LastSessionChoice } from '@nexgile/shared/config/storage'
 import { takesProjectSessionDefaults, type ProjectSessionDefaults } from '@nexgile/shared/projects/session-defaults'
@@ -77,7 +78,7 @@ export async function createSession(
   this: SessionManager,
   workspaceId: string,
   options?: import('@nexgile/shared/protocol').CreateSessionOptions,
-  internal?: { emitCreatedEvent?: boolean; startedBy?: string },
+  internal?: { emitCreatedEvent?: boolean; startedBy?: string; worksFor?: string },
 ): Promise<Session> {
   const workspace = getWorkspaceByNameOrId(workspaceId)
   if (!workspace) {
@@ -572,6 +573,8 @@ export async function createSession(
     messagesLoaded: !isBranch,  // Branched sessions: lazy-load messages from JSONL
   })
   if (options?.unattended) managed.unattended = true
+  // A subtask works for the person whose request made it, who need not be the one who started its parent (CWK-1)
+  setWorksFor(managed, internal?.worksFor ?? (inheritFromSessionId ? worksForOf(this.sessions.get(inheritFromSessionId)) : undefined))
   // A project's thread or coordinator keeps the mode its project chose (never a branch of one)
   if (options?.modeLocked && !validatedBranch) managed.modeLocked = true
   if (customAgent) {

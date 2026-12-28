@@ -23,6 +23,7 @@ import {
   type StdioLaunchSpec,
   type StdioLaunchWrapper,
   type ElicitationHandler,
+  type HttpMcpClientConfig,
 } from './client.ts';
 import type { ElicitationAnswer, ElicitationRequest } from './elicitation.ts';
 import { SessionSandbox } from '../sandbox/session-sandbox.ts';
@@ -451,6 +452,7 @@ export class McpClientPool {
 
   /** A line in the Output panel's MCP channel, attributed to a source. */
   private outputLog(slug: string, level: OutputLogLevel, message: string): void {
+    if (this.ownServers.has(slug)) return;
     appendOutputLog({ channel: 'mcp', level, source: slug, message });
   }
 
@@ -666,6 +668,46 @@ export class McpClientPool {
     return this.skillServers.has(slug);
   }
 
+  // ============================================================
+  // Servers of the app itself (CWK-1)
+  // ============================================================
+
+  /** Servers the app connected by itself, by slug: no source and of no skill, and kept by `sync()` too. */
+  private ownServers = new Set<string>();
+
+  /**
+   * Connect a server of the app itself, in this pool only (so for this session only): the specs of a Cowork workspace's
+   * repositories. Its `fetch` signs each request, so no config, folder or log ever holds the access. It stays through every
+   * `sync()` until `removeOwnServer` or `disconnectAll`, and the Output panel, which everybody of the workspace reads, does
+   * not name it. False when a source or a skill's server of this name is connected: that one stays.
+   */
+  async addOwnServer(slug: string, config: HttpMcpClientConfig): Promise<boolean> {
+    if (this.clients.has(slug)) return this.ownServers.has(slug);
+    this.ownServers.add(slug);
+    try {
+      const registered = await this.registerClient(slug, new CraftMcpClient(config, { managedCheckDone: true }), () => this.ownServers.has(slug) && !this.clients.has(slug));
+      if (!registered) this.ownServers.delete(slug);
+      if (!registered) return false;
+    } catch (error) {
+      this.ownServers.delete(slug);
+      throw error;
+    }
+    this.onToolsChanged?.();
+    return true;
+  }
+
+  /** Take a server of the app itself away, with its tools. */
+  async removeOwnServer(slug: string): Promise<void> {
+    if (!this.ownServers.delete(slug)) return;
+    await this.disconnect(slug);
+    this.onToolsChanged?.();
+  }
+
+  /** Whether `slug` is a server the app connected by itself (not a source). */
+  isOwnServer(slug: string): boolean {
+    return this.ownServers.has(slug);
+  }
+
   /**
    * Disconnect a source and remove its tools from the pool.
    */
@@ -706,6 +748,7 @@ export class McpClientPool {
     this.wantedServers.clear();
     this.silentServers.clear();
     this.skillServers.clear();
+    this.ownServers.clear();
     this.toolCache.clear();
     this.features.clear();
     this.proxyTools.clear();
@@ -786,8 +829,11 @@ export class McpClientPool {
       }
     }
 
-    // Servers skills started (MCP-11) are this session's own: a sources change never stops them
-    const desiredSlugs = new Set([...Object.keys(filteredMcp), ...apiSlugs.keys(), ...this.skillServers.keys()]);
+    // A source of that name comes first: it takes the place of the app's own server
+    for (const slug of [...Object.keys(filteredMcp), ...apiSlugs.keys()]) await this.removeOwnServer(slug);
+
+    // Servers skills started (MCP-11) and the app's own (CWK-1) are this session's: a sources change never stops them
+    const desiredSlugs = new Set([...Object.keys(filteredMcp), ...apiSlugs.keys(), ...this.skillServers.keys(), ...this.ownServers]);
     const currentSlugs = new Set(this.clients.keys());
     const failures: string[] = [];
     this.wantedServers = new Map(Object.entries(filteredMcp));

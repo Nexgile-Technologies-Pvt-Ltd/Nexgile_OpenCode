@@ -17,13 +17,17 @@ export function authorOf(principal: Principal | undefined): MessageAuthor | unde
   return { id: principal.sub, name: principal.name.trim() || principal.sub }
 }
 
-/** The options of a message as a client sent them, with its real author in place of any it names. */
+/** The options of a message as a client sent them, with its real author (or the person the platform sends it for) in place of any it names. */
 export function withAuthor(options: SendMessageOptions | undefined, principal: Principal | undefined): SendMessageOptions | undefined {
   const author = authorOf(principal)
-  if (!author && !options?.author) return options
-  const { author: _claimed, ...rest } = options ?? {}
-  return author ? { ...rest, author } : rest
+  const actsFor = principal?.kind === 'platform' && principal.actingFor ? [principal.actingFor.sub] : undefined
+  if (!author && !actsFor && !options?.author && !options?.actsFor) return options
+  const { author: _claimed, actsFor: _named, ...rest } = options ?? {}
+  return { ...rest, ...(author ? { author } : actsFor ? { actsFor } : {}) }
 }
+
+/** Whom what this connection asks for is done for: the person, or the one a service of the platform calls for. */
+export const personBehind = (principal: Principal | undefined): string | undefined => (principal?.kind === 'person' ? principal.sub : principal?.actingFor?.sub)
 
 /** Whether a person is the owner of this workspace, by their latest call. False for somebody who made none. */
 export function isWorkspaceOwner(personId: string): boolean {

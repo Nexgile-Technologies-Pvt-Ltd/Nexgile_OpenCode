@@ -2800,14 +2800,14 @@ ${formattedMessages}
 
   /**
    * The MCP servers whose tools this session may call: its active sources, and the servers
-   * skills it loaded started in its pool (MCP-11), which are no sources.
+   * skills it loaded started in its pool (MCP-11) or the app connected by itself (CWK-1), which are no sources.
    */
   activeToolServerSlugs(): string[] {
     const pool = this.config.mcpPool;
-    const skillServers = pool && typeof pool.isSkillServer === 'function'
-      ? pool.getConnectedSlugs().filter(slug => pool.isSkillServer(slug))
+    const others = pool && typeof pool.isSkillServer === 'function'
+      ? pool.getConnectedSlugs().filter(slug => pool.isSkillServer(slug) || pool.isOwnServer?.(slug))
       : [];
-    return [...this.sourceManager.getActiveSlugs(), ...skillServers];
+    return [...this.sourceManager.getActiveSlugs(), ...others];
   }
 
   /** The sources last given to setSourceServers, before claimed servers were left out (MCP-11). */

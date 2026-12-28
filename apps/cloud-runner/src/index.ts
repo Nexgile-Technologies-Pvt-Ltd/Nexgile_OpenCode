@@ -503,7 +503,7 @@ if (orgPolicyFile) {
 // 7. The engine, loaded only now so CONFIG_DIR is the runner's.
 const [
   { bootstrapServer },
-  { SessionManager, setSessionPlatform, setSessionRuntimeHooks, setTurnTimeLimit, watchIdleAgents },
+  { SessionManager, keepTurnPersonsIn, setSessionPlatform, setSessionRuntimeHooks, setTurnTimeLimit, watchIdleAgents },
   { initModelRefreshService, setFetcherPlatform, getModelRefreshService },
   { setSearchPlatform, setImageProcessor },
   { getCredentialManager },
@@ -545,6 +545,7 @@ const [
   { refreshManagedSettings },
   { createRunnerLibrarySkills },
   { createRunnerWebReader },
+  { createSpecsConnection, turnPersonsStore },
 ] = await Promise.all([
   import('@nexgile/server-core/bootstrap'),
   import('@nexgile/server-core/sessions'),
@@ -589,8 +590,14 @@ const [
   import('@nexgile/shared/managed-settings'),
   import('./library-skills.ts'),
   import('./web-reader.ts'),
+  import('./specs-connection.ts'),
 ])
 const SESSION_EVENT_CHANNEL = RPC_CHANNELS.sessions.EVENT
+// CWK-1: the specs of the workspace's repositories in its chats (none without a platform). A turn waits for the answer, so
+// this helper gives up sooner than the others.
+const specsConnection = platformApi && session
+  ? createSpecsConnection({ api: createPlatformApi({ baseUrl: platformApi.baseUrl, retries: 1, timeoutMs: 3_000, backoffMs: 250 * cfg.timeScale }), token: session.token, configDir: cfg.configDir })
+  : null
 setDiskFullSource(() => disk.state().full)
 // OPS-13: a turn longer than NEXGILE_RUNNER_MAX_TURN_MINUTES is stopped, with the `cloud.task.durationLimit` notice
 setTurnTimeLimit(cfg.maxTurnMinutes * 60_000)
@@ -1416,6 +1423,9 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     }
     // ACC-5: a turn on Nexgile's own model is the platform's usage
     usage.connectionKindOf = (sessionId) => (sessionManager.sessions.get(sessionId)?.llmConnection === HOSTED_RUNNER_CONNECTION_SLUG ? 'platform' : 'byok')
+    // CWK-1: for whom each chat works, and the specs of the workspace's repositories for that person
+    keepTurnPersonsIn(turnPersonsStore(cfg.configDir))
+    if (specsConnection) sessionManager.setCoworkSpecsHost(specsConnection)
     await sessionManager.initialize()
     // RUN-12: a turn that ended in the moment of a crash is counted if its session was saved with it
     void sessionManager.waitForSessionsLoaded()
@@ -1490,6 +1500,7 @@ const shutdown = createShutdown({
         releaseIndexes?.dispose()
         await codeGraph?.dispose()
         librarySkills?.stop()
+        specsConnection?.stop()
         await github?.stop()
         // RUN-05: a last send of the events outbox while the session token is still good
         await eventsFlusher?.stop()

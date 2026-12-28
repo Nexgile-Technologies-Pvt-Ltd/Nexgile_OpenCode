@@ -412,6 +412,7 @@
     "./specs/lost-program-prompt": "./src/specs/lost-program-prompt.ts",
     "./specs/program-picture": "./src/specs/program-picture.ts",
     "./specs/agent-web": "./src/specs/agent-web.ts",
+    "./specs/cowork-specs": "./src/specs/cowork-specs.ts",
     "./agents": "./src/agents/index.ts",
     "./agents/builtin": "./src/agents/builtin.ts",
     "./agents/prompt": "./src/agents/prompt.ts",
