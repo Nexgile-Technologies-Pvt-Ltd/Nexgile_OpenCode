@@ -188,7 +188,7 @@ describe('words that are not stored yet', () => {
   test('closing and going to another thing wait for the answer; a filter of the list does not', async () => {
     openSheet(item(2))
     const asked: { go(): void; isPassing: boolean }[] = []
-    const stop = guardLeaving((go) => asked.push({ go, isPassing: isPassingOn() }), [SHEET_PARAM])
+    const stop = guardLeaving((go, _signsOut, to) => asked.push({ go, isPassing: isPassingOn(to) }), [SHEET_PARAM])
     navigateShell(`${page.address}&priority=high`, { replace: true })
     expect(asked).toHaveLength(0)
     passTo(item(3))
@@ -197,6 +197,10 @@ describe('words that are not stored yet', () => {
     await arrived()
     // A sheet that keeps the words of each thing lets the first two go by itself
     expect(asked.map(({ isPassing }) => isPassing)).toEqual([true, true, false])
+    openSheet(item(5), { isInside: true })
+    openSheet({ kind: 'note', id: '7' })
+    navigateShell(`${LIST.split('?')[0]}/board?sheet=item:SHOP-3`)
+    expect(asked.splice(3).map(({ isPassing }) => isPassing)).toEqual([true, false, false])
     expect([sheetOf(page.location.search), page.went]).toEqual([item(2), []])
     asked[2]!.go()
     await arrived()

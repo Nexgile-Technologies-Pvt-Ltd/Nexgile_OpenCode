@@ -124,7 +124,7 @@ export function currentPath(): string {
 export function navigateShell(path: string, opts: { replace?: boolean; state?: Record<string, unknown> } = {}): void {
   path = canonicalChatUrl(path)
   if (pageAt(path) === currentPage()) move(path, opts)
-  else leaving(() => move(path, opts))
+  else leaving(() => move(path, opts), { to: path })
 }
 
 // One workspace host per document. The first page and the two sibling products can share its
@@ -231,8 +231,8 @@ export function keepPlaces(keeper: Places): () => void {
 // Leaving a page with words that are not stored yet
 // ---------------------------------------------------------------------------
 
-/** `go` leaves without asking again; who does not call it stays. `signsOut`: what this browser keeps of the person goes too. */
-type Ask = (go: () => void, signsOut: boolean) => void
+/** `go` leaves without asking again; who does not call it stays. `signsOut`: what this browser keeps of the person goes too. `to`: where it goes, when that is known. */
+type Ask = (go: () => void, signsOut: boolean, to: string | undefined) => void
 let asking: Ask | null = null
 /** The parts of the query that the page which asks has named: with another value of one of them it is another page. */
 let named: readonly string[] = []
@@ -261,17 +261,17 @@ if (typeof window !== 'undefined') {
   })
 }
 
-const askFirst = (ask: Ask, go: () => void, signsOut: boolean): void => ask(() => {
+const askFirst = (ask: Ask, go: () => void, signsOut: boolean, to?: string): void => ask(() => {
   stopAsking(ask)
   go()
-}, signsOut)
+}, signsOut, to)
 const stopAsking = (ask: Ask): void => {
   if (asking === ask) [asking, named] = [null, []]
 }
 
 /** Does something that takes the page away, after the page was asked. */
-export function leaving(go: () => void, { signsOut = false }: { signsOut?: boolean } = {}): void {
-  if (asking) askFirst(asking, go, signsOut)
+export function leaving(go: () => void, { signsOut = false, to }: { signsOut?: boolean; to?: string } = {}): void {
+  if (asking) askFirst(asking, go, signsOut, to)
   else go()
 }
 
@@ -297,8 +297,9 @@ export function guardLeaving(ask: Ask, inQuery: readonly string[] = []): () => v
   const back = (event: PopStateEvent) => {
     if (asking !== ask || currentPage() === page) return onMove()
     event.stopImmediatePropagation()
+    const to = window.location.href
     window.history.pushState(state, '', href)
-    askFirst(ask, () => window.history.back(), false)
+    askFirst(ask, () => window.history.back(), false, to)
   }
   window.addEventListener('beforeunload', onTab)
   window.addEventListener(PATH_CHANGE, onMove)

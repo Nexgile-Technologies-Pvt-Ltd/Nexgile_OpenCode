@@ -18,9 +18,9 @@
  *   read-only. **Start agent chat** beside **Work on this** opens the agent drawer on a new chat about the item.
  * - **Urgent fix** (IMP-5, `urgent/RecordUrgentFix.tsx`): records that the item went live before its spec.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { SpecProjectDetail, WorkItemComment, WorkItemDetail, WorkItemEvent } from '@nexgile/platform-client'
+import type { SpecProjectDetail, WorkItemComment, WorkItemDetail, WorkItemEvent, WorkItemListItem } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -29,8 +29,8 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useSession } from '../../shell/session'
 import { useFlag } from '../../shell/flags'
 import { ShellLink } from '../components/parts'
-import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
-import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { toAnswer, useDrawnAnew } from '../hooks/save-turns'
+import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { seesLess } from '../permissions'
 import { connectAgentPath, specPath, workItemPath } from '../paths'
 import { RunInCloudButton } from './RunInCloudButton'
@@ -46,12 +46,11 @@ import { ItemAttachments } from './ItemAttachments'
 import { MentionedIn } from '../design-docs/MentionedIn'
 import { ItemContext } from './ItemContext'
 import { startAgentChat, useAgentContext } from '../agent/chat/drawer-state'
-import { useProjectPeople } from '../project-people'
 import { ItemSharedChats } from './ItemSharedChats'
 import { forgetRecentHref, useRecordOpened } from '../home/recent'
 import { MakeTicket } from './MakeTicket'
-import { useProjectStatuses } from './use-statuses'
-import { usePhases } from '../views/use-phases'
+import { ItemMemoryContext, useMemoryNow, type ItemMemory } from './item-memory'
+import type { ItemLookups } from './use-item-lookups'
 import { serverNow } from '../../server-clock'
 import { itemRights, reapply, runWords, type ItemChange } from './model'
 import { WorkItemView } from './WorkItemView'
@@ -82,29 +81,41 @@ export interface WorkItemContentProps {
   project: SpecProjectDetail
   itemKey: string
   client: SpecsClient
+  lookups: ItemLookups
+  /** What the person began in it: it outlives this component where the item is drawn anew. */
+  memory: ItemMemory
+  /** The item's row in the list beside it. */
+  row?: WorkItemListItem | null
+  /** It was read, or a change of it is stored; also when that comes after another item took its place. */
+  onRead?(item: WorkItemDetail): void
+  /** Something of the project changed (its event stream says so). */
+  onProjectChanged?(): void
   /** It was deleted for good. */
   onDeleted(): void
   children(parts: ItemParts): ReactNode
 }
 
+/** What a row has of an item and what can be changed there. */
+const ROW_FIELDS = ['title', 'status', 'statusId', 'statusName', 'priority', 'type', 'assigneeId', 'assigneeName', 'assigneeFormer', 'phaseId', 'startDate', 'dueDate', 'labels', 'blockedReason'] as const
+
+/** What was changed in the list a moment ago shows in the item too. It keeps its version: what the row does not have can be older. */
+export function withRow(item: WorkItemDetail, row: WorkItemListItem | null | undefined): WorkItemDetail {
+  if (!row || row.version < item.version) return item
+  return { ...item, ...Object.fromEntries(ROW_FIELDS.flatMap((field) => (row[field] === undefined ? [] : [[field, row[field]]]))) }
+}
+
 /** An item and everything a person can do with it: reads, saves with the version, and the conflict's "apply again". */
-export function WorkItemContent({ org, project, itemKey, client, onDeleted, children }: WorkItemContentProps) {
+export function WorkItemContent({ org, project, itemKey, client, lookups, memory, row = null, onRead, onProjectChanged, onDeleted, children }: WorkItemContentProps) {
   const { t, i18n } = useTranslation()
   const { session } = useSession()
   const [state, setState] = useState<ItemState>({ status: 'loading', item: null, error: null })
-  const [saving, setSaving] = useState(false)
-  const turns = useSaveTurns<ItemChange, WorkItemProblem>([['status', 'statusId', 'blockedReason']])
-  const [problem, setProblem] = useState<WorkItemProblem | null>(null)
-  /** What failed and sets no field, such as a link: Retry does it again. */
-  const [failed, setFailed] = useState<(() => Promise<unknown>) | null>(null)
-  /** What the change that failed asked to be told once it is stored. */
-  const [told, setTold] = useState<(() => void) | null>(null)
+  const { turns } = memory
+  const { isSaving: saving, problem, failed, told } = useMemoryNow(memory)
   const [drawn, drawAnew] = useDrawnAnew('[data-item-field="title"]')
   const params = { orgId: org.orgId, key: itemKey }
   const [events, eventList] = usePagedList<WorkItemEvent>(`work-item-events:${org.orgId}:${itemKey}`, cursor => client.call('specs.workItems.events', { params, query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
   const [comments, commentList] = usePagedList<WorkItemComment>(`work-item-comments:${org.orgId}:${itemKey}`, cursor => client.call('specs.workItems.comments', { params, query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
-  const { people, assignees } = useProjectPeople(client, org.orgId, project)
-  const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
+  const { people, assignees, specs, statuses, phases } = lookups
   // SGN-7: the code, tickets, urgent fixes and other projects are for people with a role on the whole project
   const part = seesLess(project)
   const cloudRuns = useCloudRuns(client, org.orgId, itemKey, !part)
@@ -128,10 +139,13 @@ export function WorkItemContent({ org, project, itemKey, client, onDeleted, chil
     window.history.replaceState(window.history.state, '', url.toString())
   }, [])
 
+  const tell = useRef(onRead)
+  tell.current = onRead
   const load = useCallback(async () => {
     try {
       const item = await client.call('specs.workItems.get', { params: { orgId: org.orgId, key: itemKey } })
       setState({ status: 'ready', item, error: null })
+      tell.current?.(item)
       return item
     } catch (error) {
       const p = workItemProblem(error)
@@ -146,11 +160,9 @@ export function WorkItemContent({ org, project, itemKey, client, onDeleted, chil
 
   // WI-3: the Context section reads its links again when this changes
   const [contextTick, setContextTick] = useState(0)
-  // WI-4: the project's statuses (read again with everything else: a rename shows at once)
-  const [statuses, reloadStatuses] = useProjectStatuses(client, org.orgId, project.id)
-  const [phases] = usePhases(client, org.orgId, project.id)
   const refreshAll = () => {
-    reloadStatuses()
+    // WI-4: the project's statuses are read again with everything else, so a new name shows at once
+    onProjectChanged?.()
     void load()
     setContextTick(n => n + 1)
     void eventList.refresh()
@@ -158,6 +170,11 @@ export function WorkItemContent({ org, project, itemKey, client, onDeleted, chil
     void cloudRuns.reload()
   }
   useProjectEvents(org.orgId, project.id, refreshAll)
+  // Its row is newer: somebody changed it there, or the list heard of it first
+  const newer = state.item && row && row.version > state.item.version ? row.version : null
+  useEffect(() => {
+    if (newer !== null) void load()
+  }, [newer, load])
   // checks and reviews of a linked pull request change it without an activity event: read again while one is open
   const following = state.item?.links.some(l => l.kind === 'pull_request' && (l.ref.state === null || l.ref.state === 'open' || l.ref.state === 'draft')) ?? false
   useEffect(() => {
@@ -170,45 +187,39 @@ export function WorkItemContent({ org, project, itemKey, client, onDeleted, chil
 
   /** Each `op` in its turn. `change`: the fields that it sets, kept (`turns.unstored`) when they are not stored. */
   const run = async (op: () => Promise<WorkItemDetail | unknown>, change: { fields: ItemChange; version: number } | null = null, saved: (() => void) | null = null) => {
-    if (!turns.busy && !turns.unstored) setProblem(null)
-    setSaving(true)
+    memory.set({ isSaving: true, ...(!turns.busy && !turns.unstored ? { problem: null } : {}) })
     await turns.take(async () => {
       try {
         const out = await op()
         if (out && typeof out === 'object' && 'key' in out && 'version' in out) {
           // IMP-10: a change's answer does not name the finding; the read did
           setState(s => ({ status: 'ready', item: { ...(s.item?.securityFinding ? { securityFinding: s.item.securityFinding } : {}), ...(out as WorkItemDetail) }, error: null }))
+          tell.current?.(out as WorkItemDetail)
         }
         if (change) turns.settled(change.fields)
         if (!turns.failed && !turns.unstored) nothingFailed()
-        else if (!turns.failed) {
-          setProblem(toAnswer(turns.reasons))
-          setFailed(null)
-        }
+        else if (!turns.failed) memory.set({ problem: toAnswer(turns.reasons), failed: null })
         saved?.()
         void eventList.refresh()
         return true
       } catch (error) {
         const refused = workItemProblem(error)
         const isSecond = turns.failed || turns.unstored !== null
+        const before = memory.now()
         // a conflict before it is still to be answered, and its answer sends this one too
-        setProblem(before => (change && isSecond && before?.conflict ? before : refused))
+        const problem = change && isSecond && before.problem?.conflict ? before.problem : refused
         // what somebody else wrote is shown beside the person's own words, before they decide
         if (refused.conflict) void load()
         if (change) {
           turns.refused(change.fields, change.version, refused)
-          setTold((before: (() => void) | null) => (isSecond && before && before !== saved ? () => { before(); saved?.() } : saved))
-        } else setFailed((before: (() => Promise<unknown>) | null) => (isSecond && before ? async () => { await before(); return op() } : op))
+          memory.set({ problem, told: isSecond && before.told && before.told !== saved ? () => { before.told?.(); saved?.() } : saved })
+        } else memory.set({ problem, failed: isSecond && before.failed ? async () => { await before.failed?.(); return op() } : op })
         return false
       }
     })
-    if (!turns.busy) setSaving(false)
+    if (!turns.busy) memory.set({ isSaving: false })
   }
-  const nothingFailed = () => {
-    setProblem(null)
-    setFailed(null)
-    setTold(null)
-  }
+  const nothingFailed = () => memory.set({ problem: null, failed: null, told: null })
   const send = (fields: ItemChange, version: number, saved: (() => void) | null = null) =>
     run(async () => {
       const named = turns.version(version)
@@ -217,17 +228,17 @@ export function WorkItemContent({ org, project, itemKey, client, onDeleted, chil
       return stored
     }, { fields, version }, saved)
 
-  const item = state.item
+  const item = useMemo(() => state.item && withRow(state.item, row), [state.item, row])
   const { confirm: confirmDone, dialog: doneDialog } = useConfirmDone()
   const [deleting, setDeleting] = useState(false)
   /** A change of fields; Done is asked first while something the item waits for is open. */
   const change = async (now: WorkItemDetail, fields: ItemChange, version = now.version, saved: (() => void) | null = null) => {
     const toDone = fields.status === 'done' || (!!fields.statusId && !!statuses?.items.some(s => s.id === fields.statusId && s.category === 'done'))
     if (toDone && now.status !== 'done') {
-      setSaving(true)
+      memory.set({ isSaving: true })
       const openRequests = now.requests?.asked.filter(r => r.state === 'sent' || r.state === 'accepted').length ?? 0
       const waits = await readOpenWaits(client, { orgId: org.orgId, projectId: project.id }, [{ id: now.id, key: now.key, waitsFor: now.waitsFor, openRequests }], AbortSignal.timeout(10_000))
-      if (!turns.busy) setSaving(false)
+      if (!turns.busy) memory.set({ isSaving: false })
       if (waits.length > 0 && !(await confirmDone(waits))) return
     }
     await send(fields, version, saved)
@@ -247,7 +258,7 @@ export function WorkItemContent({ org, project, itemKey, client, onDeleted, chil
     // the scope's parts say when it changed
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gone, recentScope?.userId, recentScope?.orgId, recentScope?.projectId])
-  const slug = item?.specId ? specs.items.find(s => s.id === item.specId)?.slug : undefined
+  const slug = item?.specId ? specs.get(item.specId)?.slug : undefined
   const tasksHref = item?.taskRef && slug ? specPath(org.slug, project.key, slug, 'tasks') : null
   const activeRun = activeRunOf(cloudRuns.runs)
   const startedRun = started ? cloudRuns.runs.find(r => r.id === started) : undefined
@@ -289,7 +300,7 @@ export function WorkItemContent({ org, project, itemKey, client, onDeleted, chil
     </div>
   )
   const body = (
-    <>
+    <ItemMemoryContext.Provider value={memory}>
       {/* a link can open it for a person or an item whose button is off: the button says why then */}
       {item && runDialog && !part && !buttonState?.disabled && (
         <RunInCloudDialog
@@ -399,25 +410,23 @@ export function WorkItemContent({ org, project, itemKey, client, onDeleted, chil
           onChange={(fields, version, saved) => void change(item, fields, version, saved)}
           onRetry={() => {
             const open = turns.unstored
-            setProblem(null)
-            setFailed(null)
+            memory.set({ problem: null, failed: null })
             if (failed) void run(failed)
             if (open) void send(open.change, open.version, told)
           }}
           onReloadAndApply={() => {
             const open = turns.unstored
-            setProblem(null)
+            memory.set({ problem: null })
             void (async () => {
               const fresh = await load()
               if (!open) return
-              if (!fresh) return setProblem(problem)
+              if (!fresh) return memory.set({ problem })
               const { version, ...fields } = reapply(open.change, fresh)
               await send(fields, version, told)
             })()
           }}
           onDiscard={turns.unstored ? () => {
-            turns.forget()
-            nothingFailed()
+            memory.giveUp()
             drawAnew()
           } : undefined}
           onCancel={children => void run(() => client.call('specs.workItems.cancel', { params, body: { version: item.version, ...(children ? { children: true } : {}) } }))}
@@ -468,7 +477,7 @@ export function WorkItemContent({ org, project, itemKey, client, onDeleted, chil
           })}
         />
       )}
-    </>
+    </ItemMemoryContext.Provider>
   )
   let is: ItemParts['is'] = 'ready'
   if (gone) is = 'missing'

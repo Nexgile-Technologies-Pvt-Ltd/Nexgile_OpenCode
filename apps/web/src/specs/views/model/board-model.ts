@@ -96,6 +96,12 @@ export function boardColumns(field: BoardField, sections: readonly Section[], ph
   }
 }
 
+/** The cards as they stand on the board, column by column, and with swimlanes lane by lane: what the next and the previous one are. */
+export function cardsInOrder(columns: readonly BoardColumn[], lanes: Lanes | null, laneList: readonly Lane[], isFolded: (column: BoardColumn) => boolean): WorkItemListItem[] {
+  const open = columns.filter((c) => c.section && !isFolded(c)).map((c) => c.section!.items)
+  return lanes === null ? open.flat() : laneList.flatMap((lane) => open.flatMap((items) => items.filter((i) => (valueOf(i, lanes) ?? NONE) === lane.id)))
+}
+
 /** The move's field change for a card dropped into a column (nothing when the column holds its value already). */
 export function fieldChange(field: BoardField, value: string | null): Partial<MoveWorkItemBody> {
   switch (field) {

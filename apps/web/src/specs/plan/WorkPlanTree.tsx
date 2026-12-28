@@ -8,11 +8,10 @@ import { Bot, ChevronDown, Circle, CircleCheck, CircleDot, CirclePause, CircleSl
 import type { SpecWorkPlan, WorkItemStatus, WorkPlanItem, WorkPlanRun, WorkPlanStory, WorkPlanTask } from '@nexgile/platform-client'
 import { formatList } from '../../format'
 import { nameProps } from '../../shell/display'
-import { ShellLink } from '../components/parts'
+import { ItemLink } from '../items/ItemLink'
 import { initialsOf } from '../items/model'
 import { statusLabel } from '../items/statuses'
 import { TicketLink } from '../items/ticket'
-import { workItemPath } from '../paths'
 import { leftOf, nobodyBuilds, runOf, runWord, waitsForReview } from './build-model'
 import { openAtFirst, storyProgress, type Progress } from './model'
 import type { TicketAt } from './tickets-model'
@@ -61,7 +60,7 @@ function Task({ task, place, ticketsOf }: { task: WorkPlanTask; place: PlanPlace
       <div>
         <p>
           <span className="plan-kind">{t('specs.plan.task')}</span>{' '}
-          {item ? <ShellLink href={workItemPath(place.orgSlug, place.projectKey, item.key)}><span {...nameProps(item.title, 300)} /></ShellLink> : <span {...nameProps(task.title, 300)} />}
+          {item ? <ItemLink orgSlug={place.orgSlug} projectKey={place.projectKey} itemKey={item.key}><span {...nameProps(item.title, 300)} /></ItemLink> : <span {...nameProps(task.title, 300)} />}
         </p>
         {notes.length > 0 && <small>{notes.join(' · ')}</small>}
       </div>
@@ -101,7 +100,7 @@ function StoryNow({ story, run, alone, place }: { story: WorkPlanStory; run: Wor
     <>
       <p className="plan-run" data-plan-run={word}>
         <Icon aria-hidden="true" size={16} strokeWidth={1.7} />
-        {key ? <ShellLink href={workItemPath(place.orgSlug, place.projectKey, key)}>{words}</ShellLink> : words}
+        {key ? <ItemLink orgSlug={place.orgSlug} projectKey={place.projectKey} itemKey={key}>{words}</ItemLink> : words}
       </p>
       {/* #1834: what it waits for belongs to no story and nobody builds it, so the agent would never start */}
       {word === 'waits' && alone.length > 0 && (
@@ -109,7 +108,7 @@ function StoryNow({ story, run, alone, place }: { story: WorkPlanStory; run: Wor
           {/* one piece of text: the line is a row of pieces, and the keys would stand beside the sentence */}
           <span>
             {t('specs.plan.run.nobody', { count: alone.length })}{' '}
-            {alone.slice(0, 5).map((task, n) => <span key={task.key}>{n > 0 && ', '}<ShellLink href={workItemPath(place.orgSlug, place.projectKey, task.key)}>{task.key}</ShellLink></span>)}
+            {alone.slice(0, 5).map((task, n) => <span key={task.key}>{n > 0 && ', '}<ItemLink orgSlug={place.orgSlug} projectKey={place.projectKey} itemKey={task.key}>{task.key}</ItemLink></span>)}
           </span>
         </p>
       )}

@@ -34,6 +34,8 @@
 .plan-tasks li[data-status='blocked'] > svg { color: var(--destructive-text); }
 .plan-tasks li > div { display: grid; min-width: 0; flex: 1 1 14rem; gap: .125rem; font-size: var(--fs-label); line-height: 1.5rem; overflow-wrap: anywhere; }
 .plan-tasks a { font-weight: 500; }
+/* the one that is open beside the epics */
+.plan-tasks li:has(a[aria-current='true']) { border-radius: .5rem; background: var(--accent-tint); }
 .plan-tasks a:hover { text-decoration: underline; text-underline-offset: 2px; }
 .plan-tasks li > div .plan-kind { margin-inline-end: .25rem; }
 .plan-facts { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .125rem .75rem; color: var(--text-secondary); font-size: var(--fs-label-sm); line-height: 1.5rem; }

@@ -78,8 +78,8 @@ function useRoom(column: HTMLElement | null): Room | null {
 
 // ── the link that opens it ────────────────────────────────────────────────────
 
-/** `href` is where a new tab goes; without one it is this page with the sheet. */
-export function SheetLink({ sheet, href, onClick, ...rest }: Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> & { sheet: SheetRef; href?: string; children: ReactNode }) {
+/** `href` is where a new tab goes; without one it is this page with the sheet. `isInside`: it stands in a sheet, and Back leads to what that one shows now. */
+export function SheetLink({ sheet, href, isInside = false, onClick, ...rest }: Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'href'> & { sheet: SheetRef; href?: string; isInside?: boolean; children: ReactNode }) {
   const search = useShellSearch()
   const name = sheetName(sheet)
   const open = sheetOf(search)
@@ -91,10 +91,10 @@ export function SheetLink({ sheet, href, onClick, ...rest }: Omit<AnchorHTMLAttr
         onClick?.(event)
         if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
         event.preventDefault()
-        openSheet(sheet)
+        openSheet(sheet, { isInside })
       }}
       aria-current={open && sheetName(open) === name ? 'true' : undefined}
-      data-sheet-link={name}
+      {...(isInside ? { 'data-sheet-inside': name } : { 'data-sheet-link': name })}
     />
   )
 }
@@ -257,7 +257,7 @@ function Sheet({ sheet, title, actions, before, after, openFull, is = 'ready', i
   const [leave, setLeave] = useState<{ go(): void } | null>(null)
   useEffect(() => {
     if (!isUnsaved) return
-    return guardLeaving((go) => (latest.current.keepsText && isPassingOn() ? go() : setLeave({ go })), [SHEET_PARAM])
+    return guardLeaving((go, _signsOut, to) => (latest.current.keepsText && isPassingOn(to) ? go() : setLeave({ go })), [SHEET_PARAM])
   }, [isUnsaved, name])
 
   const Close = place === 'page' ? ArrowLeft : X

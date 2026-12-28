@@ -9,7 +9,7 @@ import type { ProjectEvent, ProjectEventsStatus } from '@nexgile/spec-editor/col
 import { en, ORG_ID, PROJECT_ID, project, render, textOf } from '../../__tests__/fixtures'
 import { matchSpecsRoute, myWorkPath } from '../../paths'
 import { onProjectEvent } from '../../versions/store'
-import { CardFace } from '../BoardCard'
+import { BoardCard, CardFace } from '../BoardCard'
 import { BoardColumnBox } from '../BoardColumn'
 import { bulkSetOf, EMPTY_BULK } from '../BulkBar'
 import { exportProblem } from '../ExportCsv'
@@ -102,6 +102,28 @@ describe('a card of the board', () => {
     expect(card({ assigneeId: OTHER, assigneeName: null, assigneeFormer: true })).not.toContain(en('specs.workItems.unassigned'))
     expect(card({ assigneeId: ME, assigneeName: 'Dana Owner', assigneeFormer: false })).toContain('Dana Owner')
     expect(card({ assigneeId: null, assigneeName: null })).toContain(en('specs.workItems.unassigned'))
+  })
+})
+
+describe('a card and a bar with the new screens (WRK-1)', () => {
+  const card = (more: Partial<Parameters<typeof BoardCard>[0]> = {}) => render(<BoardCard item={item(1)} orgSlug="acme-dev" movable saving={false} dragging={false} onMoveTo={noop} opensSheet isShown={false} {...more} />)
+
+  test('the whole card is a link that opens the item beside the board; Move to… lies above it', () => {
+    const html = card()
+    expect(html).toMatch(/<a[^>]*class="[^"]*after:absolute after:inset-0[^"]*"[^>]*draggable="false"/)
+    expect(html).toContain('data-sheet-link="item:NEX-1"')
+    expect(html).toContain('href="/o/acme-dev/specs/NEX/items/NEX-1"')
+    expect(/<button[^>]*class="([^"]*)"[^>]*data-move-to="NEX-1"/.exec(html)?.[1]).toMatch(/(^| )relative /)
+    expect(card({ isShown: true })).toContain('border-accent bg-accent-tint')
+    // Its copy under the pointer lies in the page beside it: a second link to the item would take the focus back
+    expect(render(<CardFace item={item(1)} orgSlug="acme-dev" />)).not.toContain('data-sheet-link')
+  })
+
+  test('without them the key is the link to the page, as before', () => {
+    const html = card({ opensSheet: false })
+    expect(html).toContain('href="/o/acme-dev/specs/NEX/items/NEX-1"')
+    expect(html).not.toContain('data-sheet-link')
+    expect(html).not.toContain('after:inset-0')
   })
 })
 
@@ -533,6 +555,20 @@ describe('the roadmap of a project with thousands of items', () => {
     const all = textOf(roadmap({ unscheduled: withPage(emptySection(), [item(1), item(2)], null, () => true) }))
     expect(all).toContain('2 items')
     expect(all).not.toContain('More than')
+  })
+
+  test('with the new screens a bar and an item of Unscheduled are links that open it beside the roadmap; without them a bar is a button', () => {
+    const items = [item(1, { startDate: '2026-12-01', dueDate: '2026-12-05' })]
+    const unscheduled = withPage(emptySection(), [item(2)], null, () => true)
+    const html = roadmap({ items, unscheduled, opensSheet: true, orgSlug: 'acme-dev', shown: 'NEX-1' })
+    expect(html).toMatch(/<a [^>]*data-sheet-link="item:NEX-1"[^>]*data-roadmap-bar="NEX-1"/)
+    expect(html).toMatch(/<a [^>]*href="\/o\/acme-dev\/specs\/NEX\/items\/NEX-1"[^>]*aria-current="true"/)
+    expect(html).toContain('data-sheet-link="item:NEX-2"')
+    // The dates of an item without any are still typed in there
+    expect(html).toContain('data-schedule="NEX-2"')
+    const before = roadmap({ items, unscheduled })
+    expect(before).toMatch(/<button [^>]*type="button"[^>]*data-roadmap-bar="NEX-1"/)
+    expect(before).not.toContain('data-sheet-link')
   })
 
   test('says when the period has more dated items than it shows', () => {

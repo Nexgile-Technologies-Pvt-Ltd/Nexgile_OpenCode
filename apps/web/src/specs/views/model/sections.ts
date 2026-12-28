@@ -175,6 +175,47 @@ export function mergeChanged(section: Section, named: ReadonlySet<string>, fresh
   return { ...section, items }
 }
 
+/** Why a held item stands where its values no longer put it: it does not match the filters, or its place is another one. */
+export type Stray = 'filter' | 'place'
+
+/**
+ * WRK-1: the item that is open beside the list stays in the row where the person opened it, whatever they change in it: the next one
+ * is then still the next one. `after` is what the change makes of `before`. `keepsPlace` false (the board): it goes to its new
+ * column at once, also to one that is folded, and stays only when the filters leave it out. `isMatch`: whether they let it in, where
+ * the caller knows; without it, it is out when every row was read and it is not among them.
+ */
+export function holdItem(before: readonly Section[], after: readonly Section[], id: string, { keepsPlace = true, isMatch }: { keepsPlace?: boolean; isMatch?: boolean } = {}): { sections: Section[]; stray: Stray | null } {
+  const was = new Map(before.flatMap((s) => {
+    const at = s.items.findIndex((i) => i.id === id)
+    return at < 0 ? [] : [[s.id, { at, item: s.items[at]!, above: s.items[at - 1]?.id, below: s.items[at + 1]?.id }] as const]
+  }))
+  const now = after.filter((s) => s.items.some((i) => i.id === id))
+  const same = { sections: [...after], stray: null }
+  const isIn = isMatch ?? (now.length > 0 || after.some((s) => s.collapsed || !s.complete))
+  if (was.size === 0 || (isIn && !keepsPlace)) return same
+  const isWhereItWas = (s: Section) => {
+    const place = was.get(s.id)
+    const at = s.items.findIndex((i) => i.id === id)
+    if (!place || at < 0) return !place && at < 0
+    // Rows that came or went around it did not move it
+    return s.items[at - 1]?.id === place.above || s.items[at + 1]?.id === place.below
+  }
+  if (after.every(isWhereItWas)) return same
+  const item = now[0]?.items.find((i) => i.id === id)
+  let isKept = false
+  const sections = after.map((s) => {
+    const items = s.items.filter((i) => i.id !== id)
+    const place = was.get(s.id)
+    if (!place) return items.length === s.items.length ? s : { ...s, items }
+    isKept = true
+    const [above, below] = [place.above, place.below].map((other) => items.findIndex((i) => i.id === other)) as [number, number]
+    const at = above >= 0 ? above + 1 : below >= 0 ? below : Math.min(place.at, items.length)
+    return { ...s, items: [...items.slice(0, at), item ?? place.item, ...items.slice(at)] }
+  })
+  // Its group is gone with it: there is no row to stay in
+  return isKept ? { sections, stray: isIn ? 'place' : 'filter' } : same
+}
+
 /** The item with these changes, in every section (an edit shown before the server answers). */
 export function patchItems(sections: readonly Section[], id: string, patch: Partial<WorkItemListItem>): Section[] {
   return sections.map((s) => (s.items.some((i) => i.id === id) ? { ...s, items: s.items.map((i) => (i.id === id ? { ...i, ...patch } : i)) } : s))

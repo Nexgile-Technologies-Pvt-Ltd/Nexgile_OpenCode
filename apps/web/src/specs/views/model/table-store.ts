@@ -13,6 +13,8 @@
  * - a bulk edit (at most 200 items, all or none) is sent with an `Idempotency-Key` that a **Try again** reuses, so a
  *   retry after a lost answer replays the first answer instead of failing on the versions it changed;
  * - before an item is set to Done while something it waits for is open, the page asks (`confirmDone`); a No puts it back.
+ * - the item that is open beside the list (`hold`) stays in its row until the person goes on, and what is changed there shows in
+ *   the row at once (`show`).
  *
  * "My work" (no project) reads `specs.workItems.myWork` and is never grouped by the groups route.
  *
@@ -28,6 +30,7 @@ import {
   type MoveWorkItemBody,
   type PlatformClient,
   type UpdateWorkItemBody,
+  type WorkItemDetail,
   type WorkItemGroupField,
   type WorkItemListItem,
   type WorkItemQueryField,
@@ -40,7 +43,7 @@ import { neighboursAt } from './board-model'
 import { GROUP_FIELDS } from './columns'
 import { LIVE_MAX_IDS } from './live'
 import { listQuery, viewSearch, withTimeZone, type ViewFilters } from './query-url'
-import { emptySection, findItem, groupFilter, keptInSection, memberOf, mergeChanged, patchItems, sectionsOfGroups, withPage, type Section } from './sections'
+import { emptySection, findItem, groupFilter, holdItem, keptInSection, memberOf, mergeChanged, patchItems, sectionsOfGroups, withPage, type Section, type Stray } from './sections'
 
 export type TableClient = Pick<PlatformClient, 'call'>
 
@@ -74,6 +77,8 @@ export interface TableStoreOptions {
   firstSections?: number
   /** Read every page of the open sections, not only the first (the roadmap's window; at most `READ_ALL_PAGES`). */
   readAll?: boolean
+  /** Whether the held item keeps its place while its values belong elsewhere (yes; a card of the board goes to its new column). */
+  keepsPlace?: boolean
 }
 
 /** The most pages `readAll` reads of one section (10,000 items of 200). */
@@ -116,9 +121,11 @@ export interface TableSnapshot {
   failure: WriteFailure | null
   /** A bulk edit is on its way. */
   bulkBusy: boolean
+  /** Why the held item stands where its values no longer put it; null while it is in its own place. */
+  stray: Stray | null
 }
 
-const INITIAL: TableSnapshot = { status: 'loading', error: null, sections: [], total: null, truncated: false, cutOff: false, saving: new Set(), failure: null, bulkBusy: false }
+const INITIAL: TableSnapshot = { status: 'loading', error: null, sections: [], total: null, truncated: false, cutOff: false, saving: new Set(), failure: null, bulkBusy: false, stray: null }
 
 /** Which kind of failure an error of a write is. */
 export function failureKind(error: unknown): WriteFailure['kind'] {
@@ -156,6 +163,7 @@ export class TableStore {
   private round = 0
   private query: TableQuery | null = null
   private collapsed: ReadonlySet<string> = new Set()
+  private held: string | null = null
   /** The page's question before Done (none: nothing is asked). */
   confirmDone: ConfirmDone | null = null
 
@@ -181,6 +189,31 @@ export class TableStore {
     this.set({ sections: change(this.state.sections) })
   }
 
+  /** Sections that were read again; the held item stays in the row it is in. */
+  private readAgain(sections: readonly Section[], isMatch?: boolean): Pick<TableSnapshot, 'sections' | 'stray'> {
+    if (this.held === null) return { sections, stray: null }
+    return holdItem(this.state.sections, sections, this.held, { ...(this.opts.keepsPlace === undefined ? {} : { keepsPlace: this.opts.keepsPlace }), ...(isMatch === undefined ? {} : { isMatch }) })
+  }
+
+  /** The item that is open beside the list, or none. The one before goes where it belongs now. */
+  hold(id: string | null): void {
+    if (this.held === id) return
+    const [before, { stray }] = [this.held, this.state]
+    this.held = id
+    if (before === null || stray === null) return
+    this.set({ stray: null })
+    void this.recheck(new Set([before]))
+  }
+
+  /** An item that was read or changed beside the list: its row shows it, and is read again when it was behind. Answers whether it was. */
+  show(item: WorkItemDetail): boolean {
+    const row = findItem(this.state.sections, item.id)
+    if (!row || row.version >= item.version || this.state.saving.has(item.id)) return false
+    this.setSections((all) => patchItems(all, item.id, sameFields(row, item as unknown as Record<string, unknown>)))
+    void this.recheck(new Set([item.id]))
+    return true
+  }
+
   private updateSection(id: string, change: (s: Section) => Section): void {
     this.setSections((all) => all.map((s) => (s.id === id ? change(s) : s)))
   }
@@ -201,7 +234,7 @@ export class TableStore {
     }
     this.query = query
     this.round++
-    this.set({ status: 'loading', error: null, sections: [], total: null, truncated: false, cutOff: false, failure: null })
+    this.set({ status: 'loading', error: null, sections: [], total: null, truncated: false, cutOff: false, failure: null, stray: null })
     void this.refresh()
   }
 
@@ -238,7 +271,7 @@ export class TableStore {
         const now = s.collapsed === folded.has(s.id) ? s : { ...s, collapsed: folded.has(s.id) }
         return page ? withPage(now, page.items, page.nextCursor, (item) => keptInSection(item, q.filters, q.group, now)) : now
       })
-      this.set({ status: 'ready', error: null, sections, total, truncated, cutOff: false })
+      this.set({ status: 'ready', error: null, ...this.readAgain(sections), total, truncated, cutOff: false })
       if (this.opts.readAll) await this.readRest(mine)
     } catch (error) {
       if (mine !== this.round) return
@@ -268,7 +301,9 @@ export class TableStore {
     try {
       const page = await this.list(q, section, section.cursor)
       if (mine !== this.round) return
-      this.updateSection(sectionId, (s) => withPage(s, page.items, page.nextCursor, (item) => keptInSection(item, q.filters, q.group, s)))
+      // The held item that stands somewhere else goes there when the person goes on
+      const isElsewhere = (item: WorkItemListItem) => this.state.stray !== null && item.id === this.held
+      this.updateSection(sectionId, (s) => withPage(s, page.items, page.nextCursor, (item) => keptInSection(item, q.filters, q.group, s) && !isElsewhere(item)))
     } catch (error) {
       if (mine !== this.round) return
       this.updateSection(sectionId, (s) => ({ ...s, status: 'error', error }))
@@ -299,10 +334,11 @@ export class TableStore {
       if (q.sort.includes('order') && page.items.some((i) => named.has(i.id) && i.orderKey) && this.state.sections.some((s) => s.items.some((i) => !named.has(i.id) && !i.orderKey))) {
         return this.refresh()
       }
-      this.setSections((all) => {
-        const base = groups ? sectionsOfGroups(groups.groups, all, this.collapsed) : all
-        return base.map((s) => mergeChanged(s, named, page.items.filter((i) => memberOf(i, q.group, s) && keptInSection(i, q.filters, q.group, s)), q.sort))
-      })
+      const all = this.state.sections
+      const base = groups ? sectionsOfGroups(groups.groups, all, this.collapsed) : all
+      const { held } = this
+      const isMatch = held !== null && named.has(held) ? page.items.some((i) => i.id === held) : undefined
+      this.set(this.readAgain(base.map((s) => mergeChanged(s, named, page.items.filter((i) => memberOf(i, q.group, s) && keptInSection(i, q.filters, q.group, s)), q.sort)), isMatch))
       if (groups) this.set({ total: groups.total, truncated: groups.truncated })
     } catch {
       // the next event, the next minute or a reload reads them again

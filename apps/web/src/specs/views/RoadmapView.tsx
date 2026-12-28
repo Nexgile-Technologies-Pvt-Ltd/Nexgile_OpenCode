@@ -9,13 +9,19 @@
  * **Earlier**, **Today** and **Later** to move it; only the bars in the visible part of the region are drawn, so 5,000
  * dated items stay smooth. The chart scrolls inside its own region, never the page.
  */
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type MutableRefObject, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { WorkItemListItem } from '@nexgile/platform-client'
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
 import { dateTimeFormat } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { openSheet } from '../components/sheet-address'
+import { SheetLink } from '../components/SideSheet'
+import { swallowClick } from '../components/swallow-click'
+import { itemSheet } from '../items/ItemLink'
+import { workItemPath } from '../paths'
+import { projectKeyOf } from './cells'
 import { DependencyLines } from './DependencyLines'
 import { LANE_KEYS } from './model/board-model'
 import { dependencyLines, type DependencyLine } from './model/dependency-lines'
@@ -109,6 +115,10 @@ export interface RoadmapViewProps {
   onLoadMoreUnscheduled(sectionId: string): void
   /** Opens the phases (create, rename, reorder, dates); absent without the right to change them. */
   onManagePhases?: () => void
+  /** WRK-1: a bar and an item of "Unscheduled" open the item beside the roadmap; `shown` is the key of the one that is open. */
+  opensSheet?: boolean
+  orgSlug?: string
+  shown?: string | null
   /** Tests: the region's size before the browser measures it. */
   initialRect?: { width: number; height: number }
 }
@@ -313,13 +323,36 @@ export function RoadmapView(props: RoadmapViewProps) {
 
   // ── dates typed in ──────────────────────────────────────────────────────────
   const [dialog, setDialog] = useState<{ item: WorkItemListItem; from: 'chart' | 'unscheduled' } | null>(null)
-  const onOpen = useCallback((item: WorkItemListItem) => {
+  const { opensSheet = false, orgSlug = '', shown = null } = props
+  const onOpen = useCallback((item: WorkItemListItem, event: ReactMouseEvent) => {
     if (dragged.current) {
       dragged.current = false
+      event.preventDefault()
       return
     }
-    setDialog({ item, from: 'chart' })
-  }, [])
+    if (!opensSheet) return setDialog({ item, from: 'chart' })
+    // A new tab or window: the browser's own way with a link
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    pressed.current = item.key
+    openSheet(itemSheet(item.key))
+  }, [opensSheet])
+  // The bar of the open item comes into sight, unless it was pressed there: then nothing moves
+  const pressed = useRef<string | null>(null)
+  const shownBox = shown === null ? undefined : layout.bars.find((b) => b.item.key === shown)
+  const latestBox = useRef(shownBox)
+  latestBox.current = shownBox
+  const isInChart = shownBox !== undefined
+  useEffect(() => {
+    const [el, box] = [region.current, latestBox.current]
+    const wasPressed = pressed.current === shown
+    pressed.current = null
+    if (!el || shown === null || wasPressed) return
+    if (!box) return el.closest('[data-roadmap]')?.querySelector(`[data-unscheduled="${CSS.escape(shown)}"]`)?.scrollIntoView({ block: 'nearest' })
+    const [width, height] = [el.clientWidth - LABEL_PX, el.clientHeight - AXIS_PX]
+    if (box.x < el.scrollLeft || box.x + Math.min(box.width, width) > el.scrollLeft + width) el.scrollLeft = Math.max(0, box.x - ROW_PX)
+    if (box.y < el.scrollTop || box.y + BAR_PX > el.scrollTop + height) el.scrollTop = Math.max(0, box.y - height / 2)
+  }, [shown, isInChart])
 
   // ── "Unscheduled" dragged onto the chart ────────────────────────────────────
   const [ghost, setGhost] = useState<{ item: WorkItemListItem; x: number; y: number } | null>(null)
@@ -338,6 +371,7 @@ export function RoadmapView(props: RoadmapViewProps) {
       window.removeEventListener('pointerup', up)
       setGhost(null)
       if (!moving) return
+      swallowClick()
       const box = canvas.current?.getBoundingClientRect()
       const seen = region.current?.getBoundingClientRect()
       if (!box || !seen || ev.clientX < seen.left + LABEL_PX || ev.clientX > seen.right || ev.clientY < seen.top + AXIS_PX || ev.clientY > seen.bottom) return
@@ -358,8 +392,8 @@ export function RoadmapView(props: RoadmapViewProps) {
 
   // ── what is drawn ───────────────────────────────────────────────────────────
   const tiles = useMemo(() => tileBars(layout.bars), [layout.bars])
-  // the bars that must stay drawn: the one with the focus and the one being moved
-  const keepIds = useMemo(() => [focused, preview?.id].filter((x): x is string => !!x), [focused, preview?.id])
+  // the bars that must stay drawn: the one with the focus, the one being moved and the one that is open beside the roadmap
+  const keepIds = useMemo(() => [focused, preview?.id, shownBox?.item.id].filter((x): x is string => !!x), [focused, preview?.id, shownBox?.item.id])
   const placeOf = useCallback(
     (b: RoadmapBarBox, p: Preview) => {
       const lane = layout.lanes.find((l) => l.id === p.laneId) ?? null
@@ -452,12 +486,18 @@ export function RoadmapView(props: RoadmapViewProps) {
           <li
             key={item.id}
             onPointerDown={(e) => ghostRef.current(item, e)}
-            className={`flex items-center justify-between gap-2 rounded-md border border-border bg-background px-2.5 py-2 text-label-sm ${editable && !setInJira(item, 'dueDate') ? 'cursor-grab touch-none' : ''}`}
+            className={`flex items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-label-sm ${item.key === shown ? 'border-accent bg-accent-tint' : 'border-border bg-background'} ${editable && !setInJira(item, 'dueDate') ? 'cursor-grab touch-none' : ''}`}
             data-unscheduled={item.key}
           >
-            <span className="min-w-0 truncate">
-              <span className="font-mono text-foreground/70">{item.key}</span> {item.title}
-            </span>
+            {opensSheet ? (
+              <SheetLink sheet={itemSheet(item.key)} href={workItemPath(orgSlug, projectKeyOf(item.key), item.key)} draggable={false} className="min-w-0 truncate rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                <span className="font-mono text-foreground/70">{item.key}</span> {item.title}
+              </SheetLink>
+            ) : (
+              <span className="min-w-0 truncate">
+                <span className="font-mono text-foreground/70">{item.key}</span> {item.title}
+              </span>
+            )}
             {editable && (
               <button
                 type="button"
@@ -475,7 +515,7 @@ export function RoadmapView(props: RoadmapViewProps) {
         ))}
       </ul>
     ),
-    [unscheduledItems, editable, props.saving, t],
+    [unscheduledItems, editable, props.saving, t, opensSheet, orgSlug, shown],
   )
   // a bar's words, made once per item and span (bars come and go as the chart scrolls), again in another language
   const barLabel = useMemo(() => {
@@ -492,7 +532,8 @@ export function RoadmapView(props: RoadmapViewProps) {
       return words
     }
   }, [t])
-  const barProps = { editable, saving: props.saving, labelOf: barLabel, placeOf, onPointerDown: onBarPointerDown, onKeyMove, onOpen, refocus }
+  const hrefOf = useMemo(() => (opensSheet ? (item: WorkItemListItem) => workItemPath(orgSlug, projectKeyOf(item.key), item.key) : null), [opensSheet, orgSlug])
+  const barProps = { editable, saving: props.saving, labelOf: barLabel, placeOf, onPointerDown: onBarPointerDown, onKeyMove, onOpen, refocus, hrefOf, shown: isInChart ? shown : null }
   const height = Math.min(layout.height + AXIS_PX + 2, 640)
   const unscheduled = props.unscheduled
   const unscheduledEmpty = unscheduled?.complete && unscheduled.items.length === 0
@@ -727,6 +768,9 @@ interface BarTileProps {
   onKeyMove: RoadmapBarProps['onKeyMove']
   onOpen: RoadmapBarProps['onOpen']
   refocus: NonNullable<RoadmapBarProps['refocus']>
+  /** WRK-1: a bar is a link to its item's page, and `shown` is the key of the one that is open beside the roadmap. */
+  hrefOf: ((item: WorkItemListItem) => string) | null
+  shown: string | null
 }
 
 interface ScrolledBarsProps extends Omit<BarTileProps, 'tile' | 'bars' | 'preview'> {
@@ -901,6 +945,7 @@ const BarTile = memo(function BarTile(props: BarTileProps) {
       onKeyMove: props.onKeyMove,
       onOpen: props.onOpen,
       refocus: props.refocus,
+      ...(props.hrefOf ? { href: props.hrefOf(b.item), isShown: b.item.key === props.shown } : {}),
     })
   })
   if (!props.tile) return <>{bars}</>

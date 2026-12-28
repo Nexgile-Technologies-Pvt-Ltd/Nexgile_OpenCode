@@ -3,10 +3,14 @@
  * dates) or one of its edges (one date), and in phase lanes up or down into another phase; a click opens its dates.
  * With the keyboard: the bar takes the focus, Alt+Left and Alt+Right move it by a day (Shift+Alt by a week), Enter
  * opens the dates to type them.
+ * WRK-1: with the new screens the bar is a link (`href`), and a click or Enter opens the item beside the roadmap, where its dates
+ * are too.
  */
-import type { KeyboardEvent, PointerEvent, ReactElement } from 'react'
+import type { KeyboardEvent, MouseEvent, PointerEvent, ReactElement } from 'react'
 import type { WorkItemListItem } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { sheetName } from '../components/sheet-address'
+import { itemSheet } from '../items/ItemLink'
 import { setInJira } from '../items/model'
 import { partAt, type BarPart } from './model/roadmap-layout'
 
@@ -27,7 +31,11 @@ export interface RoadmapBarProps {
   moving: boolean
   onPointerDown(item: WorkItemListItem, part: BarPart, event: PointerEvent<HTMLElement>): void
   onKeyMove(item: WorkItemListItem, days: number): void
-  onOpen(item: WorkItemListItem): void
+  onOpen(item: WorkItemListItem, event: MouseEvent): void
+  /** The item's page: the bar is a link that opens it beside the roadmap. Without it, it is a button that opens the dates. */
+  href?: string
+  /** It is the one that is open. */
+  isShown?: boolean
   /**
    * The item whose bar had the focus when the keys moved it (the chart sets it). A move can carry the bar into another
    * tile, which draws a new element for it and drops the focused one; the new one takes the focus back, so the next
@@ -42,24 +50,28 @@ export function roadmapBar(props: RoadmapBarProps): ReactElement {
   const { item } = props
   // JSY-2: a move changes both dates, and Jira sets one of them; the start can be typed in
   const editable = props.editable && !setInJira(item, 'dueDate')
-  const partOf = (e: PointerEvent<HTMLButtonElement>) => {
+  const partOf = (e: PointerEvent<HTMLElement>) => {
     const box = e.currentTarget.getBoundingClientRect()
     return partAt(e.clientX - box.left, box.width)
   }
+  const Bar = props.href === undefined ? 'button' : 'a'
   return (
-    <button
+    <Bar
       key={item.id}
-      type="button"
+      {...(props.href === undefined
+        ? { type: 'button' as const }
+        : // The browser's own dragging of links would take the place of the chart's
+          { href: props.href, draggable: false, 'data-sheet-link': sheetName(itemSheet(item.key)), 'aria-current': props.isShown ? ('true' as const) : undefined })}
       className={`pointer-events-auto absolute h-[24px] overflow-hidden text-ellipsis whitespace-nowrap rounded-sm border px-2 text-left text-caption leading-[22px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-1 ${
         item.status === 'done' || item.status === 'canceled' ? 'border-border bg-foreground/10 text-foreground' : 'border-accent-solid bg-accent-solid text-on-accent'
-      } ${props.moving ? 'opacity-80 shadow-elev-2' : ''} ${editable ? 'cursor-grab touch-none' : ''}`}
+      } ${props.isShown ? 'ring-2 ring-accent ring-offset-1 ring-offset-background' : ''} ${props.moving ? 'opacity-80 shadow-elev-2' : ''} ${editable ? 'cursor-grab touch-none' : ''}`}
       style={{ left: props.x, top: props.y, width: Math.max(props.width, 6) }}
       aria-label={props.label}
       aria-keyshortcuts={editable ? 'Alt+ArrowLeft Alt+ArrowRight Shift+Alt+ArrowLeft Shift+Alt+ArrowRight' : undefined}
       aria-busy={props.saving || undefined}
       ref={
         props.refocus
-          ? (el: HTMLButtonElement | null) => {
+          ? (el: HTMLElement | null) => {
               // only while the focus is nowhere (its old element was just dropped): never taken from another control
               if (el && props.refocus?.current === item.id && isFocusLost()) el.focus({ preventScroll: true })
             }
@@ -84,20 +96,20 @@ export function roadmapBar(props: RoadmapBarProps): ReactElement {
       }
       onKeyDown={
         editable
-          ? (e: KeyboardEvent<HTMLButtonElement>) => {
+          ? (e: KeyboardEvent<HTMLElement>) => {
               if (!e.altKey || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
               e.preventDefault()
               props.onKeyMove(item, (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 7 : 1))
             }
           : undefined
       }
-      onClick={() => props.onOpen(item)}
+      onClick={(e: MouseEvent) => props.onOpen(item, e)}
       data-roadmap-bar={item.key}
       data-start={props.start}
       data-end={props.end}
       data-status={item.status}
     >
       {`${item.key} ${item.title ?? ''}`}
-    </button>
+    </Bar>
   )
 }

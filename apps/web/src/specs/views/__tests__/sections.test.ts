@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { WorkItemListItem } from '@nexgile/platform-client'
 import { createLiveBatcher, eventKind, LIVE_MAX_IDS, type LiveBatch } from '../model/live'
-import { emptySection, findItem, groupFilter, keptInSection, loadedItems, mergeChanged, NONE, patchItems, rowsOf, sectionsOfGroups, withPage } from '../model/sections'
+import { emptySection, findItem, groupFilter, holdItem, keptInSection, loadedItems, mergeChanged, NONE, patchItems, rowsOf, sectionsOfGroups, withPage } from '../model/sections'
 import { clickRow, headerState, NO_SELECTION, selectedInOrder, toggleAll } from '../model/selection'
 
 const item = (n: number, more: Partial<WorkItemListItem> = {}): WorkItemListItem => ({
@@ -40,6 +40,69 @@ describe('sections', () => {
     // not grouped: no header, and a "more" row while pages are left
     const one = withPage(emptySection(), [item(1)], 'cursor-2')
     expect(rowsOf([one], false).map((r) => r.kind)).toEqual(['item', 'more'])
+  })
+
+  describe('the item that is open beside the list', () => {
+    const shown = (sections: readonly { id: string; items: readonly WorkItemListItem[] }[]) => sections.map((s) => `${s.id}: ${keys(s.items).join(' ')}`)
+    const section = (id: string, items: WorkItemListItem[], cursor: string | null = null) => withPage(emptySection(id, id, null, items.length), items, cursor)
+    const before = [section('ready', [item(1), item(2), item(3)]), section('done', [item(4), item(5)])]
+    const changed = item(2, { status: 'done', version: 2 })
+
+    test('stays in its row, with what was changed in it, when it now belongs to another group', () => {
+      const held = holdItem(before, [section('ready', [item(1), item(3)]), section('done', [changed, item(4), item(5)])], 'id-2')
+      expect(shown(held.sections)).toEqual(['ready: NEX-1 NEX-2 NEX-3', 'done: NEX-4 NEX-5'])
+      expect(held.sections[0]!.items[1]).toBe(changed)
+      expect(held.stray).toBe('place')
+    })
+
+    test('stays when the filters leave it out, also as the first, the last and the only one', () => {
+      const out = (all: WorkItemListItem[], id: string) => {
+        const held = holdItem([section('', all)], [section('', all.filter((i) => i.id !== id))], id)
+        return [...shown(held.sections), held.stray]
+      }
+      expect(out([item(1), item(2), item(3)], 'id-1')).toEqual([': NEX-1 NEX-2 NEX-3', 'filter'])
+      expect(out([item(1), item(2), item(3)], 'id-3')).toEqual([': NEX-1 NEX-2 NEX-3', 'filter'])
+      expect(out([item(1)], 'id-1')).toEqual([': NEX-1', 'filter'])
+    })
+
+    test('is found by its neighbours: rows that came or went around it do not make it stray', () => {
+      const held = holdItem(before, [section('ready', [item(7), item(8), item(2), item(3)]), before[1]!], 'id-2')
+      expect(shown(held.sections)[0]).toBe('ready: NEX-7 NEX-8 NEX-2 NEX-3')
+      expect(held.stray).toBeNull()
+      // Its neighbour above went, and it is left out now: it stands before the one below it
+      const left = holdItem(before, [section('ready', [item(9), item(3)]), before[1]!], 'id-2')
+      expect(shown(left.sections)[0]).toBe('ready: NEX-9 NEX-2 NEX-3')
+    })
+
+    test('a list with more rows to read may have it further down: it is not said to be left out', () => {
+      expect(holdItem([section('', [item(1), item(2)], 'more')], [section('', [item(1), item(3)], 'more')], 'id-2').stray).toBe('place')
+      expect(holdItem([section('', [item(1), item(2)], 'more')], [section('', [item(1), item(3)], 'more')], 'id-2', { isMatch: false }).stray).toBe('filter')
+    })
+
+    test('on the board it goes to its new column at once, also to a folded one, and stays only when it is left out', () => {
+      const moved = holdItem(before, [section('ready', [item(1), item(3)]), section('done', [changed, item(4), item(5)])], 'id-2', { keepsPlace: false })
+      expect(shown(moved.sections)).toEqual(['ready: NEX-1 NEX-3', 'done: NEX-2 NEX-4 NEX-5'])
+      expect(moved.stray).toBeNull()
+      const folded = { ...emptySection('done', 'done', null, 6), collapsed: true }
+      expect(shown(holdItem(before, [section('ready', [item(1), item(3)]), folded], 'id-2', { keepsPlace: false, isMatch: true }).sections)).toEqual(['ready: NEX-1 NEX-3', 'done: '])
+      const out = holdItem(before, [section('ready', [item(1), item(3)]), before[1]!], 'id-2', { keepsPlace: false, isMatch: false })
+      expect(shown(out.sections)[0]).toBe('ready: NEX-1 NEX-2 NEX-3')
+      expect(out.stray).toBe('filter')
+    })
+
+    test('in several groups of labels it stays in each that it was in; one that was not in the list is not put there', () => {
+      const two = [section('ui', [item(1), item(2)]), section('api', [item(2)])]
+      const held = holdItem(two, [section('ui', [item(1), item(2)]), section('api', []), section('new', [item(2)])], 'id-2')
+      expect(shown(held.sections)).toEqual(['ui: NEX-1 NEX-2', 'api: NEX-2', 'new: '])
+      const other = [section('ready', [item(1)])]
+      expect(holdItem(other, other, 'id-2')).toEqual({ sections: other, stray: null })
+    })
+
+    test('when its group is gone there is no row to stay in', () => {
+      const held = holdItem(before, [section('done', [changed, item(4), item(5)])], 'id-2')
+      expect(shown(held.sections)).toEqual(['done: NEX-2 NEX-4 NEX-5'])
+      expect(held.stray).toBeNull()
+    })
   })
 
   test('each group adds its value to the filters; "none" groups ask for none', () => {

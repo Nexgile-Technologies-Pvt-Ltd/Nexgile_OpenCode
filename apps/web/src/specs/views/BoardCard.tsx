@@ -2,12 +2,15 @@
  * A card of the board (SPC-11 step 4): the item's key (a link to its page), title, priority, assignee, labels, its pull
  * requests' state, a "waits for 2" badge and, when Blocked, the reason. Every colour comes with its words. A pointer
  * drags the card (`@dnd-kit/core`); the keyboard moves it with **Move to…**, so no change needs a drag.
+ * WRK-1: with the new screens a press anywhere on the card opens the item beside the board (`opensSheet`).
  */
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { useTranslation } from 'react-i18next'
 import type { WorkItemListItem } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
 import { ShellLink } from '../components/parts'
+import { SheetLink } from '../components/SideSheet'
+import { itemSheet } from '../items/ItemLink'
 import { assigneeWords, PR_STATE_KEYS, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
 import { workItemPath } from '../paths'
 import { projectKeyOf } from './cells'
@@ -23,22 +26,31 @@ export interface BoardCardProps {
   /** The card being dragged (drawn faded; its copy follows the pointer). */
   dragging: boolean
   onMoveTo(item: WorkItemListItem): void
+  /** The card opens the item beside the board. */
+  opensSheet: boolean
+  /** It is the one that is open. */
+  isShown: boolean
 }
 
+const CARD_KEY = 'shrink-0 font-mono text-label-sm text-foreground/70 underline-offset-2 hover:underline'
 const PRIORITY_MARK: Record<string, string> = { urgent: '!!', high: '!', medium: '–', low: '·', none: '' }
 
 /** The card's face, also drawn under the pointer while it is dragged. */
-export function CardFace({ item, orgSlug }: { item: WorkItemListItem; orgSlug: string }) {
+export function CardFace({ item, orgSlug, opensSheet = false }: { item: WorkItemListItem; orgSlug: string; opensSheet?: boolean }) {
   const { t } = useTranslation()
   const waits = waitingOn(item)
   const pr = prStateOf(item)
   const assignee = assigneeWords(item, t)
+  const link = { href: workItemPath(orgSlug, projectKeyOf(item.key), item.key), 'data-card-link': '', children: item.key }
   return (
     <>
       <div className="flex min-w-0 items-baseline justify-between gap-2">
-        <ShellLink href={workItemPath(orgSlug, projectKeyOf(item.key), item.key)} className="shrink-0 font-mono text-label-sm text-foreground/70 underline-offset-2 hover:underline" data-card-link="">
-          {item.key}
-        </ShellLink>
+        {opensSheet ? (
+          // The link reaches over the whole card. The browser's own dragging of links would take the card's place
+          <SheetLink {...link} sheet={itemSheet(item.key)} draggable={false} className={`${CARD_KEY} after:absolute after:inset-0 after:rounded-md focus-visible:!ring-0 focus-visible:after:ring-2 focus-visible:after:ring-accent`} />
+        ) : (
+          <ShellLink {...link} className={CARD_KEY} />
+        )}
         {item.priority && item.priority !== 'none' && (
           <span className="shrink-0 rounded-sm border border-border px-1.5 text-caption" data-card-priority={item.priority}>
             <span aria-hidden="true">{PRIORITY_MARK[item.priority]} </span>
@@ -74,7 +86,7 @@ export function CardFace({ item, orgSlug }: { item: WorkItemListItem; orgSlug: s
   )
 }
 
-export function BoardCard({ item, orgSlug, movable, saving, dragging, onMoveTo }: BoardCardProps) {
+export function BoardCard({ item, orgSlug, movable, saving, dragging, onMoveTo, opensSheet, isShown }: BoardCardProps) {
   const { t } = useTranslation()
   const drag = useDraggable({ id: `card:${item.id}`, data: { itemId: item.id }, disabled: !movable || saving })
   const drop = useDroppable({ id: `over:${item.id}`, data: { itemId: item.id }, disabled: !movable })
@@ -89,12 +101,12 @@ export function BoardCard({ item, orgSlug, movable, saving, dragging, onMoveTo }
       // WI-4: the name of a project's own status comes with `status` (`statusName`)
       aria-label={t('specs.views.board.cardLabel', { key: item.key, status: item.status ? statusLabel(t, { ...item, status: item.status }) : '' })}
       aria-busy={saving || undefined}
-      className={`flex touch-none flex-col gap-1.5 rounded-md border border-border bg-background p-2.5 shadow-elev-1 ${movable ? 'cursor-grab' : ''} ${dragging ? 'opacity-40' : ''}`}
+      className={`relative flex touch-none flex-col gap-1.5 rounded-md border p-2.5 shadow-elev-1 ${isShown ? 'border-accent bg-accent-tint' : `border-border bg-background ${opensSheet ? 'hover:border-foreground/30' : ''}`} ${movable ? 'cursor-grab' : ''} ${dragging ? 'opacity-40' : ''}`}
       data-board-card={item.key}
       data-status={item.status}
       data-version={item.version}
     >
-      <CardFace item={item} orgSlug={orgSlug} />
+      <CardFace item={item} orgSlug={orgSlug} opensSheet={opensSheet} />
       {movable && (
         <button
           type="button"
@@ -105,7 +117,7 @@ export function BoardCard({ item, orgSlug, movable, saving, dragging, onMoveTo }
           onPointerDown={(e) => e.stopPropagation()}
           aria-disabled={saving || undefined}
           aria-label={t('specs.views.board.moveToLabel', { key: item.key })}
-          className={`self-start rounded-sm px-1 text-caption text-foreground/70 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${saving ? 'opacity-50' : ''}`}
+          className={`relative self-start rounded-sm px-1 text-caption text-foreground/70 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${saving ? 'opacity-50' : ''}`}
           data-move-to={item.key}
         >
           {t('specs.views.board.moveTo')}

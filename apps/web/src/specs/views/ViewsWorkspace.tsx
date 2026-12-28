@@ -13,13 +13,14 @@
  *   the person comes back to the tab;
  * - the board's moves (drop or "Move to…") and the roadmap's dates (drag, keys or typed), with the same message when
  *   one fails; the views bar opens a view of another page on its own page (`/items`, `/items/board`, `/items/roadmap`);
- * - UIK-2, with the new screens: an item of a project's table opens beside it (`ItemSheet`), and the next and the previous one
- *   are those of the rows as they are shown.
+ * - WRK-1, with the new screens: an item opens beside the table, the board, the roadmap or "My work" (`ItemSheet`). The next and the
+ *   previous one are those of the list as it is shown; what is changed there shows in its row at once, and the row stays where it
+ *   is until the person goes on (`TableStore.hold`).
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ListTodo, ScanLine } from 'lucide-react'
-import type { MoveWorkItemBody, SavedView, SpecProjectDetail, WorkItemListItem, WorkItemPhase } from '@nexgile/platform-client'
+import type { MoveWorkItemBody, SavedView, SpecProjectDetail, WorkItemDetail, WorkItemListItem, WorkItemPhase } from '@nexgile/platform-client'
 import { subscribeProjectEvents } from '@nexgile/spec-editor/collab/events'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -31,7 +32,9 @@ import { keepSheet, useSheet } from '../components/sheet-address'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { workItemProblem } from '../items/errors'
-import { ItemSheet, itemSheet } from '../items/ItemSheet'
+import { itemSheet } from '../items/ItemLink'
+import { ItemSheet } from '../items/ItemSheet'
+import type { ItemLookups } from '../items/use-item-lookups'
 import { detailString } from '../../shell/errors'
 import { useConfirmDone } from '../items/DoneWaitsDialog'
 import { itemRights } from '../items/model'
@@ -47,13 +50,13 @@ import { addToChat, addToChatShown } from '../agent/chat/add-to-chat'
 import { refOfItem } from '../agent/chat/references'
 import type { CellActions, ItemChange, TableLookups } from './cells'
 import { FiltersBar, type ContextTargetsSource } from './FiltersBar'
-import { BOARD_FOLDED, BOARD_PAGE, boardField, CARD_FIELDS, foldedColumns } from './model/board-model'
+import { BOARD_FOLDED, BOARD_PAGE, boardColumns, boardField, CARD_FIELDS, cardsInOrder, foldedColumns, lanesOf } from './model/board-model'
 import { createLiveBatcher, eventKind } from './model/live'
 import { COLUMNS, DEFAULT_COLUMNS, fieldsFor, MY_WORK_CHOICES, MY_WORK_COLUMNS, nextSort, TABLE_COLUMNS, toggleColumn, type CellEdit, type ColumnChoice } from './model/columns'
 import { BUILT_IN_KINDS, builtInState, DEFAULT_BUILT_IN, EMPTY_VIEW_STATE, isBuiltIn, MY_WORK_DEFAULT, readViewSearch, sameQuery, savedQueryOf, unscheduledFilters, viewSearch, type ViewKind, type ViewState } from './model/query-url'
-import { shiftAnchor, todayOf, windowFilter, windowOf } from './model/roadmap-layout'
+import { layoutRoadmap, shiftAnchor, todayOf, windowFilter, windowOf } from './model/roadmap-layout'
 import { hasOwnQuery, layoutOf, openSaved, viewChanged } from './model/saved-views'
-import { rowsOf, withProjectRows } from './model/sections'
+import { rowsOf, withProjectRows, type Section, type Stray } from './model/sections'
 import { clickRow, headerState, NO_SELECTION, selectedInOrder, toggleAll, type Selection } from './model/selection'
 import { TableStore, type MoveTarget, type TableClient, type TableSnapshot } from './model/table-store'
 import { PhasesDialog } from './PhasesDialog'
@@ -61,6 +64,7 @@ import { RoadmapView, type ScheduleChange } from './RoadmapView'
 import { TableView, type TableRow } from './TableView'
 import { KindsNav } from './KindsNav'
 import { ViewsBar } from './ViewsBar'
+import { useNeighbours } from './use-neighbours'
 import { pickerKinds } from '../items/context-model'
 import { isStatusId, statusChange, statusChoices } from '../items/statuses'
 
@@ -86,14 +90,14 @@ export interface ViewsStores {
 }
 
 export function storesFor(client: TableClient, scope: { orgId: string; projectId: string | null }, kind: ViewKind): ViewsStores {
-  if (kind === 'board') return { main: new TableStore(client, scope, { pageSize: BOARD_PAGE, firstSections: BOARD_FIRST_COLUMNS }), unscheduled: null }
-  if (kind === 'roadmap') return { main: new TableStore(client, scope, { readAll: true }), unscheduled: new TableStore(client, scope, { pageSize: UNSCHEDULED_PAGE }) }
+  if (kind === 'board') return { main: new TableStore(client, scope, { pageSize: BOARD_PAGE, firstSections: BOARD_FIRST_COLUMNS, keepsPlace: false }), unscheduled: null }
+  if (kind === 'roadmap') return { main: new TableStore(client, scope, { readAll: true, keepsPlace: false }), unscheduled: new TableStore(client, scope, { pageSize: UNSCHEDULED_PAGE, keepsPlace: false }) }
   return { main: new TableStore(client, scope), unscheduled: null }
 }
 
 /** The tab and the heading of each kind of view. */
 const KIND_TITLES: Readonly<Record<ViewKind, string>> = { table: 'specs.workItems.list.title', board: 'specs.views.kinds.board', roadmap: 'specs.views.kinds.roadmap' }
-const NO_SNAPSHOT: TableSnapshot = { status: 'ready', error: null, sections: [], total: null, truncated: false, cutOff: false, saving: new Set(), failure: null, bulkBusy: false }
+const NO_SNAPSHOT: TableSnapshot = { status: 'ready', error: null, sections: [], total: null, truncated: false, cutOff: false, saving: new Set(), failure: null, bulkBusy: false, stray: null }
 const noSubscribe = () => () => {}
 const noSnapshot = () => NO_SNAPSHOT
 
@@ -391,17 +395,42 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
   const rows: TableRow[] = myWork ? withProjectRows(baseRows, state.sort, lookups.projects) : baseRows
   const order = useMemo(() => [...new Set(baseRows.flatMap((r) => (r.kind === 'item' ? [r.item.id] : [])))], [baseRows])
 
-  // ── the item beside the table ───────────────────────────────────────────────
-  const opensSheet = useNewScreens() && project !== null && kind === 'table'
+  // ── the item beside the list ────────────────────────────────────────────────
+  const opensSheet = useNewScreens()
   const openKey = opensSheet && sheet?.kind === 'item' ? sheet.id : null
-  const keys = useMemo(() => [...new Set(baseRows.flatMap((r) => (r.kind === 'item' ? [r.item.key] : [])))], [baseRows])
-  const openAt = openKey === null ? -1 : keys.indexOf(openKey)
-  const openRow = openAt < 0 ? null : baseRows.find((r) => r.kind === 'item' && r.item.key === openKey)
-  // The last of the rows that were read: the next ones are read, as they are when it comes into view
-  const more = openAt >= 0 && openAt === keys.length - 1 ? snap.sections.find((s) => !s.collapsed && !s.complete && s.status === 'idle') : undefined
+  const { chart, waiting: unscheduled, stray } = useMemo(() => chartAndRest(snap, sideSnap, openKey), [snap, sideSnap, openKey])
+  const phases = props.phases ?? lookups.phases
+  const shownItems = useMemo((): readonly WorkItemListItem[] => {
+    if (openKey === null) return []
+    if (kind === 'table') return baseRows.flatMap((r) => (r.kind === 'item' ? [r.item] : []))
+    if (kind === 'board') {
+      const read = snap.sections.flatMap((s) => (s.collapsed ? [] : s.items))
+      return cardsInOrder(boardColumns(field, snap.sections, lookups.phases, statusChoiceList), lanes, lanes ? lanesOf(read, lanes, lookups) : [], (c) => c.section?.collapsed ?? collapsed.has(c.id))
+    }
+    return [...layoutRoadmap(chart, { lanes: roadLanes, zoom, window: roadWindow, phases, specs: lookups.specs }).bars.map((b) => b.item), ...(unscheduled?.items ?? [])]
+  }, [openKey, kind, baseRows, snap.sections, field, lookups, statusChoiceList, lanes, collapsed, chart, unscheduled, roadLanes, zoom, roadWindow, phases])
+  const keys = useMemo(() => [...new Set(shownItems.map((i) => i.key))], [shownItems])
+  const openRow = shownItems.find((i) => i.key === openKey) ?? null
+  const openId = openRow?.id ?? null
   useEffect(() => {
-    if (more) void store.loadMore(more.id)
-  }, [store, more])
+    store.hold(openId)
+    side?.hold(openId)
+  }, [store, side, openId])
+  const neighbours = useNeighbours(keys, openKey)
+  // The last one of those that were read: the next ones are read, as they are when it comes into view
+  const isLast = openRow !== null && neighbours?.after === null
+  const more = isLast ? [...snap.sections, ...(side ? sideSnap.sections : [])].find((s) => !s.collapsed && !s.complete && s.status === 'idle') : undefined
+  useEffect(() => {
+    if (more) void (side && sideSnap.sections.includes(more) ? side : store).loadMore(more.id)
+    // `sideSnap` belongs to `more`
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [store, side, more])
+  const onReadBeside = (item: WorkItemDetail) => {
+    const isNews = [store, side].map((s) => s?.show(item) ?? false)
+    // It can have moved between the chart and "Unscheduled"
+    if (side && isNews.includes(true)) for (const s of [store, side]) void s.recheck(new Set([item.id]))
+  }
+  const itemLookups = useMemo((): ItemLookups | null => project && { people: lookups.people, assignees: lookups.assignees ?? lookups.people, specs: lookups.specs, statuses: lookups.statuses ?? null, phases: lookups.phases }, [project, lookups])
 
   // ── live updates ────────────────────────────────────────────────────────────
   const [paused, setPaused] = useState(false)
@@ -615,6 +644,23 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           <SecondaryButton onClick={() => failing?.dismissFailure()} data-views-dismiss="">{t('specs.views.dismiss')}</SecondaryButton>
         </div>
       )}
+      {opensSheet && (
+        <ItemSheet
+          itemKey={openKey}
+          org={org}
+          project={project}
+          client={client}
+          lookups={itemLookups}
+          row={openRow}
+          before={neighbours?.before ? itemSheet(neighbours.before) : null}
+          after={neighbours?.after ? itemSheet(neighbours.after) : null}
+          stray={openRow ? stray : null}
+          onRead={onReadBeside}
+          onGone={() => {
+            if (openId !== null) for (const s of [store, side]) void s?.recheck(new Set([openId]))
+          }}
+        />
+      )}
       {bulkDone !== null && selectedIds.length === 0 && <div data-bulk-done=""><Notice tone="info">{t('specs.views.bulk.done', { count: bulkDone })}</Notice></div>}
       {selectable && selectedIds.length > 0 && (
         <BulkBar
@@ -690,6 +736,8 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
           lookups={lookups}
           movable={canEdit}
           saving={snap.saving}
+          opensSheet={opensSheet}
+          shown={openKey}
           folded={collapsed}
           onToggleColumn={(columnId) => setCollapsed((s) => toggled(s, columnId))}
           onLoadMore={(sectionId) => void store.loadMore(sectionId)}
@@ -704,11 +752,11 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
             lanes={roadLanes}
             window={roadWindow}
             today={today}
-            items={snap.sections.flatMap((s) => s.items)}
+            items={chart}
             loading={snap.status === 'loading'}
             cutOff={snap.cutOff}
-            unscheduled={sideSnap.sections[0] ?? null}
-            phases={props.phases ?? lookups.phases}
+            unscheduled={unscheduled}
+            phases={phases}
             specs={lookups.specs}
             people={lookups.people}
             editable={canEdit}
@@ -717,6 +765,9 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
             onLanes={(l) => setState({ ...state, lanes: l })}
             onShift={(dir) => setAnchor((a) => (dir === 0 ? today : shiftAnchor(zoom, a, dir)))}
             onSchedule={onSchedule}
+            orgSlug={org.slug}
+            opensSheet={opensSheet}
+            shown={openKey}
             onLoadMoreUnscheduled={(sectionId) => void side?.loadMore(sectionId)}
             {...(canEdit && project && props.phases && !seesLess(project) ? { onManagePhases: () => setManaging(true) } : {})}
             {...(props.initialRect ? { initialRect: props.initialRect } : {})}
@@ -725,18 +776,6 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       )}
       {managing && project && props.phases && (
         <PhasesDialog client={client} orgId={org.orgId} projectId={project.id} phases={props.phases} onChanged={() => props.onPhasesChanged?.()} onClose={() => setManaging(false)} />
-      )}
-      {sheet && openKey !== null && project && (
-        <ItemSheet
-          sheet={sheet}
-          org={org}
-          project={project}
-          client={client}
-          lookups={lookups}
-          row={openRow?.kind === 'item' ? openRow.item : null}
-          before={openAt > 0 ? itemSheet(keys[openAt - 1]!) : null}
-          after={openAt >= 0 && openAt < keys.length - 1 ? itemSheet(keys[openAt + 1]!) : null}
-        />
       )}
       {doneDialog}
       {blocking && (
@@ -769,6 +808,18 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       )}
     </section>
   )
+}
+
+/**
+ * The roadmap's chart and its "Unscheduled" list. The item that is open beside it can be in both while it is held: it shows where it
+ * belongs, and strays only when that is nowhere.
+ */
+function chartAndRest(main: TableSnapshot, side: TableSnapshot, open: string | null): { chart: readonly WorkItemListItem[]; waiting: Section | null; stray: Stray | null } {
+  const [items, rest] = [main.sections.flatMap((s) => s.items), side.sections[0] ?? null]
+  const [inChart, inRest] = [items, rest?.items ?? []].map((all) => all.some((i) => i.key === open)) as [boolean, boolean]
+  if (!inRest) return { chart: items, waiting: rest, stray: main.stray }
+  if (!inChart) return { chart: items, waiting: rest, stray: side.stray }
+  return main.stray ? { chart: items.filter((i) => i.key !== open), waiting: rest, stray: side.stray } : { chart: items, waiting: rest && { ...rest, items: rest.items.filter((i) => i.key !== open) }, stray: null }
 }
 
 /** A set with one id added, or taken out when it was there (a folded group or column). */

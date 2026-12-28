@@ -62,9 +62,13 @@ function sheetSteps(): number {
 let opener: Element | null = null
 export const sheetOpener = (): Element | null => opener
 
-let isPassing = false
-/** Whether the sheet only goes to another thing now: a sheet that keeps the words of each (`keepsText`) is not asked then. */
-export const isPassingOn = (): boolean => isPassing
+/** Whether `to` is this list with another thing of the same kind in its sheet: a sheet that keeps the words of each (`keepsText`) does not ask then. */
+export function isPassingOn(to: string | undefined): boolean {
+  const open = sheetOf(window.location.search)
+  if (to === undefined || !open) return false
+  const { pathname, search } = new URL(to, window.location.href)
+  return normalisePath(pathname) === normalisePath(window.location.pathname) && sheetOf(search)?.kind === open.kind
+}
 
 /**
  * Opens a sheet. When one is open, the new one takes its place. With `isInside` it is a further step instead, for a
@@ -80,12 +84,7 @@ export function openSheet(sheet: SheetRef, { isInside = false }: { isInside?: bo
 
 /** The open sheet shows another thing, such as the neighbour in the list, without a new step in the history. */
 export function passTo(sheet: SheetRef): void {
-  isPassing = true
-  try {
-    navigateShell(addressOf(sheet), { replace: true })
-  } finally {
-    isPassing = false
-  }
+  navigateShell(addressOf(sheet), { replace: true })
 }
 
 /** A browser that has no such step (it forgot the history of the tab) says nothing at all. */

@@ -30,6 +30,8 @@ import type { MoveWorkItemBody, WorkItemListItem } from '@nexgile/platform-clien
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { BoardPointerSensor } from '../components/board-pointer'
+import { sheetName } from '../components/sheet-address'
+import { itemSheet } from '../items/ItemLink'
 import { ITEM_TYPE_KEYS, PRIORITY_KEYS, setInJira, STATUS_KEYS } from '../items/model'
 import { CardFace } from './BoardCard'
 import { BoardColumnBox, MoreCards } from './BoardColumn'
@@ -55,6 +57,7 @@ import type { MoveTarget } from './model/table-store'
 import { isStatusId, statusChoices } from '../items/statuses'
 import { SetInJira } from '../items/ticket'
 import type { ProjectPerson } from '../project-people'
+import { useShownInSight } from './use-shown-in-sight'
 
 export interface BoardViewProps {
   label: string
@@ -71,6 +74,9 @@ export interface BoardViewProps {
   onLoadMore(sectionId: string): void
   /** `item.version` is the version the person saw: at the pickup of a drag, or when "Move to…" opened. */
   onMove(item: WorkItemListItem, to: MoveTarget, change: Partial<MoveWorkItemBody>, shown: Partial<WorkItemListItem>): void
+  /** WRK-1: a card opens its item beside the board; `shown` is the key of the one that is open. */
+  opensSheet?: boolean
+  shown?: string | null
 }
 
 /** The words of a column's value (a person's or phase's name, or the fixed values' own words). */
@@ -115,7 +121,7 @@ interface Pending {
 export function BoardView(props: BoardViewProps) {
   const { t } = useTranslation()
   const id = useId()
-  const { field, lanes, sections, lookups } = props
+  const { field, lanes, sections, lookups, opensSheet = false, shown = null } = props
   const nameOf = useColumnName(field, lookups.people)
   const statusList = lookups.statuses
   const statuses = useMemo(() => statusChoices(statusList, t, { order: 'board' }), [statusList, t])
@@ -149,6 +155,7 @@ export function BoardView(props: BoardViewProps) {
     found.focus()
     setFollow(null)
   }, [follow, pending, props.sections, props.saving])
+  useShownInSight(regionRef, shown === null ? null : sheetName(itemSheet(shown)), allItems.some((i) => i.key === shown))
   const sensors = useSensors(useSensor(BoardPointerSensor, { activationConstraint: { distance: 5 } }))
 
   const target = (column: BoardColumn, index: number): MoveTarget => ({ sectionId: column.id, value: column.value, name: column.name, index })
@@ -271,6 +278,8 @@ export function BoardView(props: BoardViewProps) {
                     onToggle={props.onToggleColumn}
                     onMoveTo={setMoving}
                     onLoadMore={props.onLoadMore}
+                    opensSheet={opensSheet}
+                    shown={shown}
                   />
                 ))}
               </div>

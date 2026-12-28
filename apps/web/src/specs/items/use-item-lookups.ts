@@ -1,0 +1,26 @@
+/** What a work item shows of its project: the people, the specs, the statuses and the phases (`WorkItemContent`). */
+import { useMemo } from 'react'
+import type { SpecProjectDetail, WorkItemPhase, WorkItemStatusList } from '@nexgile/platform-client'
+import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { useProjectPeople, type ProjectPerson } from '../project-people'
+import { usePhases } from '../views/use-phases'
+import { useProjectStatuses } from './use-statuses'
+
+export interface ItemLookups {
+  people: readonly ProjectPerson[]
+  /** Those of them who can be given an item. */
+  assignees: readonly ProjectPerson[]
+  specs: ReadonlyMap<string, { slug: string }>
+  /** Null until they are read. */
+  statuses: WorkItemStatusList | null
+  phases: readonly Pick<WorkItemPhase, 'id' | 'name'>[]
+}
+
+/** They are read once for the project, not again for each of its items. `reload`: something of the project changed. */
+export function useItemLookups(client: SpecsClient, orgId: string, project: Pick<SpecProjectDetail, 'id' | 'guest'>): { lookups: ItemLookups; reload(): void } {
+  const { people, assignees } = useProjectPeople(client, orgId, project)
+  const { snapshot: specs } = useProjectSpecs(orgId, project.id, client)
+  const [statuses, reload] = useProjectStatuses(client, orgId, project.id)
+  const [phases] = usePhases(client, orgId, project.id)
+  return { lookups: useMemo(() => ({ people, assignees, specs: new Map(specs.items.map((s) => [s.id, s])), statuses, phases }), [people, assignees, specs.items, statuses, phases]), reload }
+}

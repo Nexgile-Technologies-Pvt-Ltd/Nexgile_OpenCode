@@ -21,7 +21,7 @@
  * - **Made from a security finding** (IMP-10), a link above the fields, only for the people who may see that finding:
  *   the API leaves it out for anyone else.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { FileText, GitBranch, History, Link2, ListChecks, ListTree, MessageSquare } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { EXTERNAL_URL_MAX, ExternalUrl, externalUrlHost, type SpecProjectDetail, type WorkItemComment, type WorkItemDetail, type WorkItemEvent, type WorkItemLink, type WorkItemPhase, type WorkItemStatus, type WorkItemStatusList, type WorkItemTicketField } from '@nexgile/platform-client'
@@ -33,12 +33,13 @@ import { hostNameKey } from '../../shell/git-host-name'
 import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink } from '../components/parts'
 import { SPECS_AREA, SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LABEL as label, SPECS_LIST, SPECS_PANEL, SPECS_SECTION } from '../components/specs-styles'
-import { useTextVersion } from '../hooks/useTextVersion'
 import { pullRequestLinks, pullRequestSource } from '../prs/model'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { PullRequestList } from '../prs/PullRequestList'
-import { securityFindingPath, workItemPath } from '../paths'
+import { securityFindingPath } from '../paths'
 import type { WorkItemProblem } from './errors'
+import { useKept } from './item-memory'
+import { ItemLink } from './ItemLink'
 import { DiagramArea } from '../design-docs/DiagramArea'
 import { statusChange, statusChoices, statusLabel, statusValue } from './statuses'
 import { SetInJira, TicketNotice } from './ticket'
@@ -153,12 +154,21 @@ function StatusBadge({ status, name = null }: { status: WorkItemStatus; name?: s
 function ItemRef({ orgSlug, projectKey, item }: { orgSlug: string; projectKey: string; item: { key: string; title: string; status: WorkItemStatus; statusName?: string | null } }) {
   return (
     <span className="inline-flex min-w-0 flex-wrap items-center gap-1.5">
-      <ShellLink href={workItemPath(orgSlug, projectKey, item.key)} className="font-mono text-label-sm underline-offset-2 hover:underline" data-item-ref={item.key}>{item.key}</ShellLink>
+      <ItemLink orgSlug={orgSlug} projectKey={projectKey} itemKey={item.key} className="font-mono text-label-sm underline-offset-2 hover:underline" data-item-ref={item.key}>{item.key}</ItemLink>
       <span className="min-w-0 break-words text-label-sm" {...nameProps(item.title, 120)} />
       <StatusBadge status={item.status} name={item.statusName ?? null} />
     </span>
   )
 }
+
+/** A section that is being edited. */
+interface SectionEdit {
+  draft: string
+  /** The text that this edit began with, and its version. */
+  began: string
+  version: number
+}
+const isWritten = (edit: SectionEdit | null) => edit !== null && edit.draft !== edit.began
 
 /**
  * One description section: drawn, with Edit for people who may change it. The form stays open until its words are stored:
@@ -166,36 +176,31 @@ function ItemRef({ orgSlug, projectKey, item }: { orgSlug: string; projectKey: s
  */
 function Section({ id, title, value, version, rights, saving, onSave, lines = false, note }: { id: string; title: string; value: string; version: number; rights: ItemRights; saving: boolean; onSave(next: string, version: number, saved: () => void): void; lines?: boolean; note?: ReactNode }) {
   const { t } = useTranslation()
-  const [editing, setEditing] = useState(false)
-  const textVersion = useTextVersion(value, version, editing)
-  const [draft, setDraft] = useState(value)
-  const typed = useRef(draft)
-  typed.current = draft
-  /** The text that this edit began with. */
-  const [began, setBegan] = useState(value)
+  // The version of a save is the one that the person's words began from (`useTextVersion` says why). It is kept with them.
+  const [edit, setEdit] = useKept<SectionEdit | null>(id, null, isWritten)
+  const isAsBefore = edit?.began === value
   useEffect(() => {
-    if (!editing) setDraft(value)
-  }, [editing, value])
+    if (isAsBefore) setEdit(now => now && { ...now, version })
+  }, [isAsBefore, version, setEdit])
+  const write = (draft: string) => setEdit(now => now && { ...now, draft })
   return (
     <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-2" data-item-section={id}>
       <div className="flex min-h-8 items-center justify-between gap-2">
         <h3 id={`${id}-heading`} className="text-label font-semibold">{title}</h3>
-        {rights.edit && !editing && <SecondaryButton className="!px-3 text-label-sm" onClick={() => {
-          setBegan(value)
-          setEditing(true)
-        }} aria-label={t('specs.workItems.page.editSection', { section: title })}>{t('specs.workItems.page.edit')}</SecondaryButton>}
+        {rights.edit && !edit && <SecondaryButton className="!px-3 text-label-sm" onClick={() => setEdit({ draft: value, began: value, version })} aria-label={t('specs.workItems.page.editSection', { section: title })}>{t('specs.workItems.page.edit')}</SecondaryButton>}
       </div>
       {note}
-      {editing && rights.edit ? (
+      {edit && rights.edit ? (
         <form
           className="flex flex-col gap-2"
           onSubmit={(event) => {
             event.preventDefault()
             // what is typed after this press is not stored by it
-            onSave(draft, textVersion, () => (typed.current === draft ? setEditing(false) : setBegan(draft)))
+            const { draft } = edit
+            onSave(draft, isAsBefore ? version : edit.version, () => setEdit(now => now && (now.draft === draft ? null : { ...now, began: draft })))
           }}
         >
-          {value !== began && (
+          {!isAsBefore && (
             <div className="flex flex-col gap-1 rounded-md border border-border bg-foreground/[0.03] p-2 text-label-sm" role="status" data-item-section-now="">
               <p className="font-medium">{t('specs.workItems.page.sectionChanged')}</p>
               {value.trim() === '' ? <p className="text-foreground/70">{t('specs.workItems.page.empty')}</p> : <CommentMarkdown body={value} mentionLabel={name => name} />}
@@ -204,13 +209,13 @@ function Section({ id, title, value, version, rights, saving, onSave, lines = fa
           <label htmlFor={`${id}-input`} className="sr-only">{title}</label>
           {lines ? (
             <>
-              <textarea id={`${id}-input`} className={`${SPECS_AREA} min-h-32 font-mono`} value={draft} onChange={event => setDraft(event.target.value)} />
+              <textarea id={`${id}-input`} className={`${SPECS_AREA} min-h-32 font-mono`} value={edit.draft} onChange={event => write(event.target.value)} />
               <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.acceptanceHint')}</p>
             </>
-          ) : <DiagramArea id={`${id}-input`} className={`${SPECS_AREA} min-h-32 font-mono`} value={draft} onText={setDraft} />}
+          ) : <DiagramArea id={`${id}-input`} className={`${SPECS_AREA} min-h-32 font-mono`} value={edit.draft} onText={write} />}
           <div className="flex gap-2">
             <PrimaryButton type="submit" disabled={saving}>{t('specs.workItems.page.save')}</PrimaryButton>
-            <SecondaryButton onClick={() => setEditing(false)}>{t('specs.workItems.page.discard')}</SecondaryButton>
+            <SecondaryButton onClick={() => setEdit(null)}>{t('specs.workItems.page.discard')}</SecondaryButton>
           </div>
         </form>
       ) : value.trim() === '' ? (
@@ -268,19 +273,17 @@ export function WorkItemView(props: WorkItemViewProps) {
   const owned = taskOwned(item)
   const canceled = item.status === 'canceled'
   const edit = rights.edit && !canceled
-  const [blocking, setBlocking] = useState(false)
-  // WI-4: the Blocked status of the project's own that was picked (null: the category's first, or a built-in one)
-  const [blockingId, setBlockingId] = useState<string | null>(null)
+  /** The reason is asked for. WI-4: `status` is the Blocked status of the project's own that was picked (null: the category's first, or a built-in one). */
+  const [blocking, setBlocking] = useKept<{ status: string | null; reason: string } | null>('blocked', null)
   const statusInJira = setInJira(item, 'status')
   const statusOptions = useMemo(() => statusChoices(props.statuses, t, { canceled: false }).filter(c => !statusInJira || c.category === item.status), [item.status, props.statuses, statusInJira, t])
-  const [reason, setReason] = useState(item.blockedReason ?? '')
-  const [dependency, setDependency] = useState('')
-  const [prUrl, setPrUrl] = useState('')
-  const [linkUrl, setLinkUrl] = useState('')
+  const [dependency, setDependency] = useKept('dependency', '')
+  const [prUrl, setPrUrl] = useKept('pullRequest', '')
+  const [linkUrl, setLinkUrl] = useKept('link', '')
   /** Adding was tried with an address that is refused; the form says why from then on. */
   const [linkTried, setLinkTried] = useState(false)
-  const [linkTitle, setLinkTitle] = useState('')
-  const [comment, setComment] = useState('')
+  const [linkTitle, setLinkTitle] = useKept('linkTitle', '')
+  const [comment, setComment] = useKept('comment', '')
   const locale = i18n.language || 'en'
   const names = useMemo(() => new Map(people.map(p => [p.userId, p.displayName])), [people])
   // null only for somebody who is not of the project any more: a member whose account has no name yet is said so
@@ -299,18 +302,18 @@ export function WorkItemView(props: WorkItemViewProps) {
     const choice = statusOptions.find(c => c.value === value)
     if (!choice || value === statusValue(item, statusOptions)) return
     if (choice.category === 'blocked' && item.status !== 'blocked') {
-      setBlockingId(choice.id)
-      setBlocking(true)
+      setBlocking({ status: choice.id, reason: item.blockedReason ?? '' })
       return
     }
-    setBlocking(false)
+    setBlocking(null)
     props.onChange(statusChange(choice).change)
   }
   const submitReason = (event: FormEvent) => {
     event.preventDefault()
-    if (!reason.trim()) return
-    props.onChange({ ...(blockingId ? { statusId: blockingId } : { status: 'blocked' as const }), blockedReason: reason.trim() })
-    setBlocking(false)
+    const why = blocking?.reason.trim()
+    if (!why) return
+    props.onChange({ ...(blocking?.status ? { statusId: blocking.status } : { status: 'blocked' as const }), blockedReason: why })
+    setBlocking(null)
   }
 
   return (
@@ -362,7 +365,7 @@ export function WorkItemView(props: WorkItemViewProps) {
             <select
               id={id('status')}
               className={field}
-              value={blocking ? (blockingId ?? statusOptions.find(c => c.category === 'blocked')?.value ?? 'blocked') : statusValue(item, statusOptions)}
+              value={blocking ? (blocking.status ?? statusOptions.find(c => c.category === 'blocked')?.value ?? 'blocked') : statusValue(item, statusOptions)}
               disabled={!edit || (statusInJira && statusOptions.length < 2)}
               onChange={event => setStatus(event.target.value)}
               data-item-field="status"
@@ -376,10 +379,10 @@ export function WorkItemView(props: WorkItemViewProps) {
         {blocking && (
           <form onSubmit={submitReason} className="col-span-full flex flex-col gap-2 rounded-lg bg-sunken p-4" data-item-blocked-form="">
             <label htmlFor={id('reason')} className={label}>{t('specs.workItems.page.blockedReason')}</label>
-            <textarea id={id('reason')} className={`${SPECS_AREA} min-h-20`} value={reason} onChange={event => setReason(event.target.value)} required />
+            <textarea id={id('reason')} className={`${SPECS_AREA} min-h-20`} value={blocking.reason} onChange={event => setBlocking({ ...blocking, reason: event.target.value })} required />
             <div className="flex gap-2">
-              <PrimaryButton type="submit" disabled={!reason.trim() || saving}>{t('specs.workItems.page.setBlocked')}</PrimaryButton>
-              <SecondaryButton onClick={() => setBlocking(false)}>{t('specs.workItems.page.discard')}</SecondaryButton>
+              <PrimaryButton type="submit" disabled={!blocking.reason.trim() || saving}>{t('specs.workItems.page.setBlocked')}</PrimaryButton>
+              <SecondaryButton onClick={() => setBlocking(null)}>{t('specs.workItems.page.discard')}</SecondaryButton>
             </div>
           </form>
         )}
@@ -436,7 +439,7 @@ export function WorkItemView(props: WorkItemViewProps) {
         <Row id={id('parent')} name={t('specs.workItems.field.parent')}>
           {owned || !edit ? (
             <p id={id('parent')} className={readValue} data-item-parent={item.parentKey ?? ''}>
-              {item.parentKey ? <ShellLink href={workItemPath(orgSlug, project.key, item.parentKey)} className="font-mono underline-offset-2 hover:underline">{item.parentKey}</ShellLink> : t('specs.workItems.page.none')}
+              {item.parentKey ? <ItemLink orgSlug={orgSlug} projectKey={project.key} itemKey={item.parentKey} className="font-mono underline-offset-2 hover:underline">{item.parentKey}</ItemLink> : t('specs.workItems.page.none')}
             </p>
           ) : (
             <TextSave id={id('parent')} className={field} value={item.parentKey ?? ''} version={item.version} onSave={(value, version) => props.onChange({ parent: value ? value.toUpperCase() : null }, version)} data-item-field="parent" />

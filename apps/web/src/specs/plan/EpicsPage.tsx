@@ -1,25 +1,34 @@
 /**
  * A project's work items by epic, `/o/:orgSlug/specs/:projectKey/items/epics` (docs/specs/work-items.md, "Epic, story and
  * task"): each spec with how much of it is done, those with open work first. An epic opens to its stories, which are read
- * when it is opened first.
+ * when it is opened first. With the new screens an item opens beside the list (WRK-1), and the next one is the next that the
+ * open epics show.
  */
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown } from 'lucide-react'
-import type { SpecProjectDetail, WorkEpics } from '@nexgile/platform-client'
+import type { SpecProjectDetail, WorkEpics, WorkItemDetail } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { sheetName, useSheet } from '../components/sheet-address'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { ItemLinksContext, itemSheet } from '../items/ItemLink'
+import { ItemSheet } from '../items/ItemSheet'
+import { useItemLookups } from '../items/use-item-lookups'
 import { WithProject } from '../pages/ProjectHomePage'
 import { specPlanPath, specStartPath } from '../paths'
 import { TYPE_KEYS } from '../phase'
 import { specsProblem } from '../specs-errors'
 import { KindsNav } from '../views/KindsNav'
+import { useNeighbours } from '../views/use-neighbours'
+import { useShownInSight } from '../views/use-shown-in-sight'
 import { countsProgress, SHOWN_EPICS, type Progress } from './model'
+import { useItemsShown } from './use-items-shown'
 import { useWorkPlan } from './use-work-plan'
 import { PlanProgressBar, WorkPlanTree, type PlanPlace } from './WorkPlanTree'
 import './plan.css'
@@ -59,6 +68,37 @@ export function EpicRow({ epic, place, open, onToggle, children }: { epic: Epic;
   )
 }
 
+/** The item that is open beside the epics; `list` holds the links to all of them. */
+function ItemBeside({ org, project, client, list, onChanged }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; list: RefObject<HTMLElement | null>; onChanged(): void }) {
+  const sheet = useSheet()
+  const open = sheet?.kind === 'item' ? sheet.id : null
+  const { lookups, reload } = useItemLookups(client, org.orgId, project)
+  const keys = useItemsShown(list, open !== null)
+  const neighbours = useNeighbours(keys, open)
+  useShownInSight(list, open === null ? null : sheetName(itemSheet(open)), open !== null && keys.includes(open))
+  const versions = useRef(new Map<string, number>())
+  const onRead = (item: WorkItemDetail) => {
+    const before = versions.current.get(item.key)
+    versions.current.set(item.key, item.version)
+    if (before !== undefined && before < item.version) onChanged()
+  }
+  return (
+    <ItemSheet
+      itemKey={open}
+      org={org}
+      project={project}
+      client={client}
+      lookups={lookups}
+      row={null}
+      before={neighbours?.before ? itemSheet(neighbours.before) : null}
+      after={neighbours?.after ? itemSheet(neighbours.after) : null}
+      onRead={onRead}
+      onProjectChanged={reload}
+      onGone={onChanged}
+    />
+  )
+}
+
 function Epics({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
   const id = useId()
@@ -80,10 +120,13 @@ function Epics({ org, project, client }: { org: CurrentOrg; project: SpecProject
   useEffect(() => {
     void load(false)
   }, [load])
-  useProjectEvents(org.orgId, project.id, () => {
+  const reread = () => {
     void load(true)
     setSeen(n => n + 1)
-  })
+  }
+  useProjectEvents(org.orgId, project.id, reread)
+  const list = useRef<HTMLElement>(null)
+  const opensSheet = useNewScreens()
   const toggle = (specId: string) => setOpen(now => {
     const next = new Set(now)
     if (!next.delete(specId)) next.add(specId)
@@ -92,7 +135,7 @@ function Epics({ org, project, client }: { org: CurrentOrg; project: SpecProject
   const epics = state.status === 'ready' ? state.value.epics.slice(0, SHOWN_EPICS) : []
   const alone = state.status === 'ready' ? countsProgress(state.value.withoutSpec) : null
   return (
-    <section aria-labelledby={`${id}-heading`} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-6`} data-work-epics="">
+    <section ref={list} aria-labelledby={`${id}-heading`} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-6`} data-work-epics="">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 id={`${id}-heading`} className="text-lg font-semibold tracking-tight">{t('specs.plan.epics.title')}</h2>
@@ -100,19 +143,22 @@ function Epics({ org, project, client }: { org: CurrentOrg; project: SpecProject
         </div>
         <KindsNav orgSlug={org.slug} projectKey={project.key} current="epics" />
       </div>
+      {opensSheet && <ItemBeside org={org} project={project} client={client} list={list} onChanged={reread} />}
       {state.status === 'loading' && <SkeletonRows rows={5} label={t('specs.plan.epics.loading')} />}
       {state.status === 'error' && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}
       {state.status === 'ready' && epics.length === 0 && (
         <p className="text-label text-secondary" data-epics-empty="">{t('specs.plan.epics.empty')} <ShellLink href={specStartPath(org.slug)} className="font-medium underline underline-offset-2">{t('specs.plan.epics.emptyLink')}</ShellLink></p>
       )}
       {epics.length > 0 && (
-        <ul className="plan-epics">
-          {epics.map(epic => (
-            <EpicRow key={epic.specId} epic={epic} place={place} open={open.has(epic.specId)} onToggle={() => toggle(epic.specId)}>
-              <Stories client={client} orgId={org.orgId} epic={epic} place={place} refreshKey={seen} />
-            </EpicRow>
-          ))}
-        </ul>
+        <ItemLinksContext.Provider value={opensSheet ? 'list' : 'page'}>
+          <ul className="plan-epics">
+            {epics.map(epic => (
+              <EpicRow key={epic.specId} epic={epic} place={place} open={open.has(epic.specId)} onToggle={() => toggle(epic.specId)}>
+                <Stories client={client} orgId={org.orgId} epic={epic} place={place} refreshKey={seen} />
+              </EpicRow>
+            ))}
+          </ul>
+        </ItemLinksContext.Provider>
       )}
       {state.status === 'ready' && state.value.epics.length > SHOWN_EPICS && <p className="text-label-sm text-secondary">{t('specs.plan.epics.first', { count: SHOWN_EPICS })}</p>}
       {alone && (

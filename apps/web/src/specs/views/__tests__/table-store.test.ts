@@ -4,8 +4,8 @@
  * a write with no answer in time, and bulk edits with their idempotency key.
  */
 import { describe, expect, test } from 'bun:test'
-import { PlatformApiError, type WorkItemListItem } from '@nexgile/platform-client'
-import { failureKind, READ_ALL_PAGES, staleKeys, TableStore, TABLE_PAGE, type TableClient, type TableQuery } from '../model/table-store'
+import { PlatformApiError, type WorkItemDetail, type WorkItemListItem } from '@nexgile/platform-client'
+import { failureKind, READ_ALL_PAGES, staleKeys, TableStore, TABLE_PAGE, type TableClient, type TableQuery, type TableStoreOptions } from '../model/table-store'
 import { NONE } from '../model/sections'
 import { viewerTimeZone } from '../model/query-url'
 
@@ -684,5 +684,132 @@ describe('Done while something it waits for is open', () => {
     await flush()
     expect(await pair.store.bulk(['id-1', 'id-2'], { status: 'done' })).toBe(true)
     expect(pair.asked).toEqual([])
+  })
+})
+
+describe('the item that is open beside the list (WRK-1)', () => {
+  /** A project of three items, read with the filters of the query; `change` is what somebody does to one of them. */
+  function shop(query: TableQuery = { ...Q, filters: { status: ['ready'] } }, options: TableStoreOptions = {}) {
+    let all = [item(1), item(2), item(3)]
+    const { client, calls } = fakeClient(({ input }) => {
+      const { id, status } = (input.query ?? {}) as { id?: string[]; status?: string[] }
+      return { items: all.filter((i) => (!id || id.includes(i.id)) && (!status || status.includes(i.status!))), nextCursor: null }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT }, options)
+    store.setQuery(query, new Set())
+    const change = (n: number, more: Partial<WorkItemListItem>) => {
+      all = all.map((i) => (i.number === n ? { ...i, ...more, version: i.version + 1 } : i))
+      return all.find((i) => i.number === n) as unknown as WorkItemDetail
+    }
+    return { store, calls, change, remove: (n: number) => (all = all.filter((i) => i.number !== n)) }
+  }
+
+  test('its row shows a change at once and stays when the filters leave it out, until the person goes on', async () => {
+    const { store, change } = shop()
+    await flush()
+    store.hold('id-2')
+    expect(store.show(change(2, { status: 'done', title: 'Paid' }))).toBe(true)
+    // Before the server is asked again
+    expect(store.getSnapshot().sections[0]!.items[1]).toMatchObject({ status: 'done', title: 'Paid', version: 2 })
+    await flush()
+    expect(keys(store)).toEqual(['NEX-1', 'NEX-2', 'NEX-3'])
+    expect(store.getSnapshot().stray).toBe('filter')
+    // An event of the project, and all rows read again, leave it there
+    await store.recheck(new Set(['id-2']))
+    await store.refresh()
+    expect(keys(store)).toEqual(['NEX-1', 'NEX-2', 'NEX-3'])
+    expect(store.getSnapshot().stray).toBe('filter')
+    store.hold('id-3')
+    await flush()
+    expect(keys(store)).toEqual(['NEX-1', 'NEX-3'])
+    expect(store.getSnapshot().stray).toBeNull()
+  })
+
+  test('back inside the filters it is no stray, and closing it then reads nothing', async () => {
+    const { store, calls, change } = shop()
+    await flush()
+    store.hold('id-2')
+    store.show(change(2, { status: 'done' }))
+    await flush()
+    store.show(change(2, { status: 'ready' }))
+    await flush()
+    expect(store.getSnapshot().stray).toBeNull()
+    const read = calls.length
+    store.hold(null)
+    await flush()
+    expect(calls).toHaveLength(read)
+    expect(keys(store)).toEqual(['NEX-1', 'NEX-2', 'NEX-3'])
+  })
+
+  test('an older answer, one that is known, and an item that is not in the list change nothing', async () => {
+    const { store, calls, change } = shop()
+    await flush()
+    const older = change(2, { title: 'First' })
+    store.show(change(2, { title: 'Second' }))
+    await flush()
+    const read = calls.length
+    expect(store.show(older)).toBe(false)
+    expect(store.show({ ...item(9), version: 5 } as unknown as WorkItemDetail)).toBe(false)
+    expect(store.getSnapshot().sections[0]!.items[1]!.title).toBe('Second')
+    expect(calls).toHaveLength(read)
+  })
+
+  test('deleted by somebody while it is open: its row is given up as soon as nothing holds it', async () => {
+    const { store, remove } = shop()
+    await flush()
+    store.hold('id-2')
+    remove(2)
+    await store.recheck(new Set(['id-2']))
+    store.hold(null)
+    await flush()
+    expect(keys(store)).toEqual(['NEX-1', 'NEX-3'])
+  })
+
+  test('other filters let it go: the rows are those of the new filters', async () => {
+    const { store, change } = shop()
+    await flush()
+    store.hold('id-2')
+    store.show(change(2, { status: 'done' }))
+    await flush()
+    store.setQuery({ ...Q, filters: { status: ['done'] } }, new Set())
+    expect(store.getSnapshot().stray).toBeNull()
+    await flush()
+    expect(keys(store)).toEqual(['NEX-2'])
+    expect(store.getSnapshot().stray).toBeNull()
+  })
+
+  test('a page that is read further down does not show it a second time', async () => {
+    let isMoved = false
+    const { client } = fakeClient(({ input }) => {
+      if (input.query?.id) return { items: [item(2, { version: 2, status: 'done' })], nextCursor: null }
+      return input.query?.cursor ? { items: [item(3), ...(isMoved ? [item(2, { version: 2, status: 'done' })] : [])], nextCursor: null } : { items: [item(1), item(2)], nextCursor: 'c2' }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT })
+    store.setQuery({ ...Q, sort: ['status'] }, new Set())
+    await flush()
+    store.hold('id-2')
+    isMoved = true
+    await store.recheck(new Set(['id-2']))
+    await store.loadMore('')
+    expect(keys(store)!.filter((key) => key === 'NEX-2')).toEqual(['NEX-2'])
+  })
+
+  test("the board's card goes to its new column at once", async () => {
+    let now = item(1, { status: 'ready' })
+    const { client } = fakeClient(({ id, input }) => {
+      if (id === 'specs.workItems.groups') return { groupBy: 'status', total: 1, truncated: false, groups: ['ready', 'done'].map((value) => ({ value, name: null, count: value === now.status ? 1 : 0 })) }
+      const status = input.query?.status as string[] | undefined
+      return { items: !status || status.includes(now.status!) ? [now] : [], nextCursor: null }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT }, { keepsPlace: false })
+    store.setQuery({ ...Q, sort: ['order'], group: 'status' }, new Set())
+    await flush()
+    await flush()
+    store.hold('id-1')
+    now = item(1, { status: 'done', version: 2 })
+    await store.recheck(new Set(['id-1']))
+    expect(keys(store, 'ready')).toEqual([])
+    expect(keys(store, 'done')).toEqual(['NEX-1'])
+    expect(store.getSnapshot().stray).toBeNull()
   })
 })

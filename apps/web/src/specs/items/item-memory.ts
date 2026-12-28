@@ -1,0 +1,156 @@
+/**
+ * What a person began in a work item and what is not stored of it (WRK-1). Beside a list the item is drawn anew whenever another one
+ * takes its place, so its half-written comment, the text that is being edited and a change that was refused are kept here, outside of
+ * what is drawn: they are there again when the person comes back to the item. The page of one item has a memory of its own.
+ *
+ * - `useKept(name, start)` is `useState` for such a text. Its setter works on, also after another item came: a comment that is
+ *   stored a moment later is taken out of its box all the same.
+ * - `ItemMemories` has one memory for each item of a list. It says whether anything would be lost when the sheet closes, and
+ *   which changes failed after the person had gone on.
+ */
+import { createContext, useCallback, useContext, useState, useSyncExternalStore } from 'react'
+import { SaveTurns } from '../hooks/save-turns'
+import type { WorkItemProblem } from './errors'
+import type { ItemChange } from './model'
+
+interface Kept {
+  value: unknown
+  /** The person wrote something in it: it would be lost. An edit that was only opened is no loss. */
+  isWritten: boolean
+}
+
+interface MemoryState {
+  kept: ReadonlyMap<string, Kept>
+  /** A change is on its way. */
+  isSaving: boolean
+  /** Why the last change was not stored. */
+  problem: WorkItemProblem | null
+  /** What failed and sets no field, such as a link: Retry does it again. */
+  failed: (() => Promise<unknown>) | null
+  /** What the change that failed asked to be told once it is stored. */
+  told: (() => void) | null
+}
+
+const NOTHING: MemoryState = { kept: new Map(), isSaving: false, problem: null, failed: null, told: null }
+
+export class ItemMemory {
+  /** The changes of the fields, one after the other, and those of them that were refused. */
+  readonly turns = new SaveTurns<ItemChange, WorkItemProblem>([['status', 'statusId', 'blockedReason']])
+  private state = NOTHING
+  private readonly listeners = new Set<() => void>()
+
+  constructor(private readonly onChange: () => void = () => {}) {}
+
+  now = (): MemoryState => this.state
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  set(next: Partial<MemoryState>): void {
+    this.state = { ...this.state, ...next }
+    for (const listener of [...this.listeners]) listener()
+    this.onChange()
+  }
+
+  read<V>(name: string, start: V): V {
+    const kept = this.state.kept.get(name)
+    return kept ? (kept.value as V) : start
+  }
+
+  keep(name: string, value: unknown, start: unknown, isWritten: boolean): void {
+    if (Object.is(this.read(name, start), value)) return
+    const kept = new Map(this.state.kept)
+    if (Object.is(value, start)) kept.delete(name)
+    else kept.set(name, { value, isWritten })
+    this.set({ kept })
+  }
+
+  /** The fields and texts that were not stored are given up, and what else the person began stays. */
+  giveUp(): void {
+    const texts = Object.keys(this.turns.unstored?.change.description ?? {})
+    this.turns.forget()
+    this.set({ problem: null, failed: null, told: null, kept: new Map([...this.state.kept].filter(([name]) => !texts.includes(name))) })
+  }
+
+  /** Everything that was begun goes, except a change that is on its way: when that one is refused, it is said. */
+  forget(): void {
+    this.turns.forget()
+    this.set({ ...NOTHING, isSaving: this.turns.busy })
+  }
+
+  /** Something would be lost. */
+  get isBegun(): boolean {
+    return this.turns.unstored !== null || [...this.state.kept.values()].some((kept) => kept.isWritten)
+  }
+}
+
+export interface LeftBehind {
+  key: string
+  problem: WorkItemProblem
+}
+
+interface MemoriesState {
+  isBegun: boolean
+  /** The items with a change that was not stored. */
+  refused: readonly LeftBehind[]
+}
+
+export class ItemMemories {
+  private readonly all = new Map<string, ItemMemory>()
+  private readonly listeners = new Set<() => void>()
+  private state: MemoriesState = { isBegun: false, refused: [] }
+
+  now = (): MemoriesState => this.state
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  of(key: string): ItemMemory {
+    let memory = this.all.get(key)
+    if (!memory) this.all.set(key, (memory = new ItemMemory(() => this.changed())))
+    return memory
+  }
+
+  /** The sheet closed, and the person knows that what was begun is lost. */
+  forget(): void {
+    for (const memory of this.all.values()) memory.forget()
+  }
+
+  private changed(): void {
+    const all = [...this.all]
+    this.state = {
+      isBegun: all.some(([, memory]) => memory.isBegun),
+      refused: all.flatMap(([key, memory]) => (memory.now().problem ? [{ key, problem: memory.now().problem! }] : [])),
+    }
+    for (const listener of [...this.listeners]) listener()
+  }
+}
+
+/** The memories of a list, for as long as the list is there. */
+export function useItemMemories(): ItemMemories {
+  return useState(() => new ItemMemories())[0]
+}
+
+export const useMemoriesNow = (memories: ItemMemories): MemoriesState => useSyncExternalStore(memories.subscribe, memories.now, memories.now)
+export const useMemoryNow = (memory: ItemMemory): MemoryState => useSyncExternalStore(memory.subscribe, memory.now, memory.now)
+
+/** The memory of the item that is drawn. */
+export const ItemMemoryContext = createContext<ItemMemory | null>(null)
+
+/** `useState` for what a person begins in an item; `isWritten` says when it would be a loss (always, without it). */
+export function useKept<V>(name: string, start: V, isWritten: (value: V) => boolean = () => true): [V, (next: V | ((now: V) => V)) => void] {
+  const [own] = useState(() => new ItemMemory())
+  const memory = useContext(ItemMemoryContext) ?? own
+  const kept = useMemoryNow(memory).kept.get(name)
+  const set = useCallback((next: V | ((now: V) => V)) => {
+    const value = typeof next === 'function' ? (next as (now: V) => V)(memory.read(name, start)) : next
+    memory.keep(name, value, start, isWritten(value))
+    // `start` and `isWritten` are the same for as long as the name is
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memory, name])
+  return [kept ? (kept.value as V) : start, set]
+}
