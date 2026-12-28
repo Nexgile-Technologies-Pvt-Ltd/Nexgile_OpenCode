@@ -9,7 +9,7 @@ const BERLIN = 'Europe/Berlin'
 
 const part = (more: Partial<Part> = {}): Part => ({ subject: null, limit: '20', used: '0', guessed: '0', held: '0', isFull: false, hasNothingFree: false, warnedAt: null, stoppedAt: null, waiting: 0, waitingSince: null, given: [], ...more })
 const budget = (more: Partial<Budget> = {}): Budget => ({
-  id: 'help-desk-day', for: 'agent', package: 'desk', packageTitle: 'Service', agent: 'clerk', agentTitle: 'Help desk', per: 'day', what: 'money', limit: '20.00', atEnd: 'wait', locked: false, twoPeople: false,
+  id: 'help-desk-day', for: 'agent', unit: null, package: 'desk', packageTitle: 'Service', agent: 'clerk', agentTitle: 'Help desk', per: 'day', what: 'money', limit: '20.00', atEnd: 'wait', locked: false, twoPeople: false,
   start: '2026-12-27T23:00:00.000Z', end: '2026-12-28T23:00:00.000Z', all: part(), each: null, ...more,
 })
 const ofPeople = (parts: Part[], more: Partial<Budget> = {}): Budget => budget({ for: 'person', package: null, packageTitle: null, agent: null, agentTitle: null, all: null, each: { count: parts.length, limit: '5', those: parts }, ...more })
@@ -27,6 +27,7 @@ test('each kind of budget has a name, with the id where no release in use has th
   expect(nameOf(en, budget({ agentTitle: null }), 'Finance')).toBe('Agent clerk')
   expect(nameOf(en, budget({ for: 'package', packageTitle: null }), 'Finance')).toBe('Package desk')
   expect((['area', 'other_packages', 'person', 'access_key'] as const).map((whom) => nameOf(de, budget({ ...none, for: whom }), 'Finanzen'))).toEqual(['Bereich Finanzen', 'Alle anderen Pakete zusammen', 'Jede Person', 'Jeder Zugangsschlüssel'])
+  expect((['Europe', null] as const).flatMap((unit) => [en, de].map((texts) => nameOf(texts, budget({ ...none, for: 'unit', unit }), 'Finance')))).toEqual(['Unit Europe, from Studio', 'Einheit Europe, aus Studio', 'The whole organisation, from Studio', 'Die ganze Organisation, aus Studio'])
   // what a package or a person calls itself cannot turn the line around
   expect(nameOf(en, budget({ agentTitle: 'Help\u202Eksed <b>' }), 'Finance')).not.toContain('\u202E')
 })
@@ -70,6 +71,8 @@ test('the card says what happens to whoever comes, and who can end it', () => {
   expect(say(budget({ all: part(full) }))).toBe('New runs wait. They begin by themselves at 00:00, or when you give more.')
   expect(say(budget({ all: part(full), atEnd: 'refuse' }))).toBe('New runs are not started. That ends at 00:00, or when you give more.')
   expect(say(budget({ all: part({ used: '18', held: '2', hasNothingFree: true, waiting: 2 }) }))).toBe('What is left is set aside for runs at work, and is free again when they need less. 2 runs wait. They begin by themselves at 00:00, or when you give more.')
+  // nobody here gives more of a budget from Studio, also no administrator
+  expect(say(budget({ for: 'unit', unit: 'Europe', all: part({ ...full, waiting: 2 }) }))).toBe('2 runs wait. They begin by themselves at 00:00, or when the budget is raised in Studio.')
   // one that only warns holds nobody back, and one with something free neither, unless a run waits that needs more than that
   expect(stoppedParts(budget({ all: part(full), atEnd: 'warn' }))).toEqual([])
   expect(stoppedParts(budget({ all: part({ used: '19' }) }))).toEqual([])

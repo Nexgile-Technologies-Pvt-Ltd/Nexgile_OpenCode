@@ -265,7 +265,7 @@ export const runRoutes = [
       names: PackageNames,
       /** Only in an area with the part `runs`. Null for a run from before an update that is not counted yet. */
       facts: Facts.nullable().optional(),
-      /** Only in an area with the part `budgets`: the budget for which the run waits before it begins. Null: for none. */
+      /** Only in an area with the part `budgets`, or with budgets from Studio: the budget for which the run waits before it begins. Null: for none. */
       budget: BudgetStop.nullable().optional(),
     }),
     handle: async ({ runtime, area, caller, params }) => {
@@ -276,7 +276,7 @@ export const runRoutes = [
         const facts = run && (await getRunFacts(tx, run.id))
         if (!facts) return null
         const known = isFound ? (await factsOfRuns(tx, [run.id])).get(run.id) : undefined
-        const waits = hasFeature(runtime.settings, area, 'budgets') && run.state === 'queued' ? await budgetWaitOf(tx, run.id) : null
+        const waits = runtime.budgets.isOn(area) && run.state === 'queued' ? await budgetWaitOf(tx, run.id) : null
         return { run, facts, stop: waits?.budget == null ? null : (waits.said as unknown as BudgetStopOfRun), more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area)))[0]! }
       }, 'runs.get')
       if (!found) throw noSuchRun()
@@ -295,7 +295,7 @@ export const runRoutes = [
         values: facts.valuesDeleted ? ('deleted' as const) : await valuesFor(runtime, area, run.id, caller),
         recordDeleted: facts.recordDeleted,
         hasDecisionRecord: await hasDecisionRecord(runtime, pack, run, facts, caller, area),
-        ...(hasFeature(runtime.settings, area, 'budgets') && { budget: stop && toldOfBudget(stop, { timeZone: (await runtime.budgets.ready(area))!.timeZone, does: 'waits', isTheirs: caller.kind === 'person' && stop.subject === caller.id }) }),
+        ...(runtime.budgets.isOn(area) && { budget: stop && toldOfBudget(stop, { timeZone: (await runtime.budgets.ready(area))!.timeZone, does: 'waits', isTheirs: caller.kind === 'person' && stop.subject === caller.id }) }),
         names: pack ? namesOfPackage(pack, run.workflow) : NO_NAMES,
       }
     },

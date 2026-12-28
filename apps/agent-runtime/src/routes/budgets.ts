@@ -2,7 +2,7 @@
  * The budgets of an area as they stand now, and more for the time that runs (ORG-2). docs/agents/budgets.md is the page. A budget itself is a
  * setting of the area, `budgets.<id>`: it is made, changed and taken away with the routes of the settings (area-settings.ts).
  */
-import { BUDGET_END, BUDGET_FOR, BUDGET_ID, BUDGET_PER, BUDGET_WHAT, type BudgetSeen, budgetSchema, isForEach, limitOfBudget, type WhyNotMore, whatOf } from '@nexgile/agent-runtime/budgets'
+import { BUDGET_END, BUDGET_FOR_ALL, BUDGET_ID, BUDGET_PER, BUDGET_WHAT, type BudgetSeen, budgetSchema, isForEach, limitOfBudget, OF_STUDIO, type WhyNotMore, whatOf } from '@nexgile/agent-runtime/budgets'
 import { namesOfIds, sha256 } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
@@ -17,7 +17,7 @@ const READS = { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'admini
 const GIVES = { kind: 'roles', roles: ['administrator'], people: true } as const
 /** In the unit of the budget: US dollars such as `20.5`, or a number of tokens or runs. */
 const Amount = z.string()
-const BudgetId = z.string().regex(BUDGET_ID, 'is not the name of a budget such as help-desk-day')
+const BudgetId = z.string().refine((id) => BUDGET_ID.test(id.startsWith(OF_STUDIO) ? id.slice(OF_STUDIO.length) : id), 'is not the name of a budget such as help-desk-day')
 
 const Part = z.object({
   /** Of a budget for each person or each access key: whose part this is. Null: the budget is one for all. */
@@ -48,6 +48,7 @@ const REFUSED: Record<WhyNotMore, [HttpErrorCode, string]> = {
   no_such_subject: ['not_found', 'Nobody of this name has used something of this budget now, or waits for it.'],
   over: ['conflict', 'The day, the week or the month that you have seen is over, and a new one runs. Look at the budget again.'],
   changed: ['conflict', 'This budget has another limit now than the one that you have seen: somebody gave more, or changed it. Look at it again.'],
+  of_unit: ['forbidden', 'This budget comes from Studio. Whoever manages the unit there gives it more.'],
 }
 
 export const budgetRoutes = [
@@ -65,7 +66,10 @@ export const budgetRoutes = [
       twoPeople: z.boolean(),
       budgets: z.array(z.object({
         id: z.string(),
-        for: z.enum(BUDGET_FOR),
+        /** `unit`: of a unit of the organisation in Studio, or of the organisation itself. It counts what they use in all areas and all Runtimes. */
+        for: z.enum(BUDGET_FOR_ALL),
+        /** The name of the unit. Null: the organisation itself, or no budget from Studio. */
+        unit: z.string().nullable(),
         /** Of a budget for a package, or for one agent of it. The titles are null when no release in use has it. */
         package: z.string().nullable(),
         packageTitle: z.string().nullable(),
@@ -77,7 +81,7 @@ export const budgetRoutes = [
         limit: Amount,
         /** `warn`: nothing is held back. `wait`: new runs wait. `refuse`: they are refused with a sentence. */
         atEnd: z.enum(BUDGET_END),
-        /** The settings file locks this one: no page changes it or gives more. */
+        /** The settings file locks this one, or it comes from Studio: no page here changes it or gives more. */
         locked: z.boolean(),
         /** Another administrator has to agree to a change, and nobody gives more alone. */
         twoPeople: z.boolean(),
@@ -101,6 +105,7 @@ export const budgetRoutes = [
       const subjectsOf = (kind: 'person' | 'access_key') => all.flatMap(({ budget, each }) => (budget.for === kind ? (each?.those ?? []).map(({ subject }) => subject) : []))
       const names = await store.inArea(area, (tx) => namesOfIds(tx, { people: subjectsOf('person'), keys: subjectsOf('access_key') }), 'budgets.names')
       const rulesOf = (id: string) => {
+        if (id.startsWith(OF_STUDIO)) return { locked: true, twoPeople: false }
         const { isLocked, second } = settingsDesk.one(area, `budgets.${id}`)
         return { locked: isLocked, twoPeople: second !== 'never' }
       }
@@ -114,7 +119,7 @@ export const budgetRoutes = [
             given: given.map(({ id, amount, reason: why, by, byName, at, subject: whose }) => ({ id, amount, reason: why, by: { id: by, name: byName }, at, forAll: isForEach(budget) && whose === '' })),
           })
           return {
-            id, for: budget.for, package: pkg, packageTitle: pkg && titles.package(pkg), agent, agentTitle: pkg && agent && titles.agent(pkg, agent), per, what, limit: limitOfBudget(budget), atEnd, ...rulesOf(id), start: window.start, end: window.end,
+            id, for: budget.for, unit: budget.for === 'unit' ? budget.unit : null, package: pkg, packageTitle: pkg && titles.package(pkg), agent, agentTitle: pkg && agent && titles.agent(pkg, agent), per, what, limit: limitOfBudget(budget), atEnd, ...rulesOf(id), start: window.start, end: window.end,
             all: whole && part(whole), each: each && { ...each, those: each.those.map(part) },
           }
         }),
@@ -142,6 +147,8 @@ export const budgetRoutes = [
     answer: z.object({ /** False: the same request came before. */ isNew: z.boolean() }),
     async handle({ runtime, request, area, caller, params: { budget: id }, body: { subject, amount, reason: why, limit, until } }) {
       const by = personOf(caller)
+      const refused = (why: WhyNotMore) => new HttpError(...REFUSED[why], { reason: why })
+      if (id.startsWith(OF_STUDIO)) throw refused('of_unit')
       const { isLocked, second } = runtime.settingsDesk.one(area, `budgets.${id}`)
       if (isLocked) throw new HttpError('forbidden', 'The settings file locks the budgets of this area, so nobody gives more here.', { reason: 'locked' })
       if (second !== 'never') throw new HttpError('forbidden', 'In this area another administrator has to agree to a change of a budget, so nobody gives more alone. Change the budget itself.', { reason: 'two_people' })
@@ -154,10 +161,7 @@ export const budgetRoutes = [
       }
       const key = idempotencyKey(request)
       const result = await runtime.budgets.giveMore(area, { id: key === undefined ? Bun.randomUUIDv7() : sha256(JSON.stringify([by.id, id, key])), budget: id, subject, amount, reason: why, by, seen: { until: new Date(until), limit } })
-      if (result.kind === 'refused') {
-        const [code, message] = REFUSED[result.why]
-        throw new HttpError(code, message, { reason: result.why })
-      }
+      if (result.kind === 'refused') throw refused(result.why)
       if (result.isNew) runtime.log.info('budget_given', { area, budget: id, amount, by: by.id })
       return { isNew: result.isNew }
     },

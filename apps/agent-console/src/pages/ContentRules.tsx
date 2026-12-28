@@ -33,6 +33,7 @@ export function ContentRules({ area, me, content, refresh }: Props) {
         {t('content.title')}
       </h2>
       <p className="mb-3 max-w-3xl text-secondary">{t('content.intro')}</p>
+      {content.fromStudio && <p className="mb-3 max-w-3xl text-secondary">{t('content.fromStudio')}</p>}
       <PersonalData {...content} />
       {(readable.length > 0 || all.some((place) => NEEDS_READABLE.some((kind) => places[place][kind] !== 'let_through'))) && <StaysReadable readable={readable} />}
       <HarmfulContent area={area} me={me} harm={content.harm} words={content.harmWords} refresh={refresh} />

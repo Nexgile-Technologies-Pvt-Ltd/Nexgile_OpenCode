@@ -26,6 +26,10 @@ export interface ReleaseFacts {
   isPersonal: boolean
   /** How many people may approve a release and changed nothing in this one. */
   others: number
+  /** The ready connections of the package that the rules of its unit do not allow, by their names (ORG-3). Null: no rule is about one of them. */
+  connections: { refused: readonly string[]; total: number } | null
+  /** The unit of which somebody has to approve it, by a rule. `name` null: the reader does not see it. */
+  approverOf: { name: string | null } | null
   /** Only some people see the project (ORG-1): others with the right to release are no help until they are among them. */
   isOfSome: boolean
   /** A second person has approved exactly these files. It stays so when they leave or lose the right: it is about what they saw. */
@@ -44,8 +48,8 @@ export function compareNumbers(a: string, b: string): number {
 
 /** In the order in which a page shows them. */
 export function needsFor(facts: ReleaseFacts, forTests: boolean): StudioReleaseNeed[] {
-  if (forTests) return [checkNeed(facts, true), numberNeed(facts, true), keyNeed(facts)]
-  return [checkNeed(facts, false), mapNeed(facts), ...knownNeed(facts), testsNeed(facts), numberNeed(facts, false), ...ownersNeed(facts), personNeed(facts), keyNeed(facts)]
+  if (forTests) return [checkNeed(facts, true), numberNeed(facts, true), ...connectionsNeed(facts), keyNeed(facts)]
+  return [checkNeed(facts, false), mapNeed(facts), ...knownNeed(facts), testsNeed(facts), numberNeed(facts, false), ...ownersNeed(facts), ...connectionsNeed(facts), personNeed(facts), keyNeed(facts)]
 }
 
 /** A request needs everything but the key, which only the signature needs. */
@@ -104,18 +108,29 @@ function ownersNeed({ owners }: ReleaseFacts): StudioReleaseNeed[] {
   return [{ code: 'owners', ok: nobody.length === 0, message, waiting: nobody.slice(0, L.entries), left: nobody.length, total }]
 }
 
+/** Also for tests: a connection that nobody may use is not to be tried either. */
+function connectionsNeed({ connections }: ReleaseFacts): StudioReleaseNeed[] {
+  if (!connections) return []
+  const { refused, total } = connections
+  const message = refused.length === 0 ? '' : `The rules of the organisation or of the unit do not allow ${refused.length === 1 ? 'the ready connection' : 'the ready connections'} ${refused.slice(0, 5).join(', ')}${refused.length > 5 ? ' and others' : ''}. Take ${refused.length === 1 ? 'it' : 'them'} out of "connections.yaml", or ask whoever manages the unit.`
+  return [{ code: 'connections', ok: refused.length === 0, message, refused: refused.slice(0, L.entries), total }]
+}
+
 const NOBODY = 'Nobody can approve this: everybody with the right to release has changed something in it.'
-function personNeed({ isPersonal, others, isApproved, isOfSome }: ReleaseFacts): StudioReleaseNeed {
+function personNeed({ isPersonal, others, isApproved, isOfSome, approverOf }: ReleaseFacts): StudioReleaseNeed {
+  const of = approverOf && !isApproved ? { of: approverOf.name } : {}
   if (isApproved) return { code: 'second_person', ok: true, message: '', people: 0 }
   const ok = !isPersonal && others > 0
   const message = ok
     ? ''
     : isPersonal
       ? 'You are alone in your personal space, and a release for the real work needs a second person. Make the project in an organisation, or release it for tests only.'
+      : approverOf
+        ? `Nobody can approve this: a rule wants somebody of ${approverOf.name ? `"${approverOf.name}"` : 'the unit of this project'}, and nobody there has the right to release and changed nothing in it. Give somebody of the unit that right, or release it for tests only.`
       : isOfSome
         ? `${NOBODY} Only some people see this project. Give somebody else the right to approve its releases (the project's page Members), or release it for tests only.`
         : `${NOBODY} Invite another Owner or Admin, make a member a Studio approver (Settings, Members), or release it for tests only.`
-  return { code: 'second_person', ok, message, people: isPersonal ? 0 : others }
+  return { code: 'second_person', ok, message, people: isPersonal ? 0 : others, ...of }
 }
 
 const keyNeed = ({ hasKey }: ReleaseFacts): StudioReleaseNeed => ({ code: 'key', ok: hasKey, message: hasKey ? '' : 'The organisation has no key to sign with yet. An Owner or Admin makes one.' })

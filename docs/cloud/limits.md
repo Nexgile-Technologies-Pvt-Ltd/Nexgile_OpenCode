@@ -1772,6 +1772,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.units.placeText` (PUT /api/v1/orgs/:orgId/studio/texts/:textId/unit) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
 | `studio.units.removePerson` (DELETE /api/v1/orgs/:orgId/studio/units/:unitId/people/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
 | `studio.units.rename` (PATCH /api/v1/orgs/:orgId/studio/units/:unitId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
+| `studio.units.rules` (GET /api/v1/orgs/:orgId/studio/units/:place/rules) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
+| `studio.units.setRules` (PUT /api/v1/orgs/:orgId/studio/units/:place/rules) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
 | `studio.units.sight` (GET /api/v1/orgs/:orgId/studio/units/sight) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
 | `studio.versions.compare` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/compare) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.download` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version/download) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
@@ -3004,6 +3006,9 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | People and groups that a unit names | unit | 1,000 | — | 422 `limit_reached` (`details.limit`: `org_unit_people`) | ORG-3 |
 | Characters of the name of a unit | request | 200 | — | 400 `validation_failed` | ORG-3 |
 | People and groups of a unit on one page of the list, those that a search answers with, and people whom a preview calls by name | answer | 100, 20 and 10 | — | the answer says how many there are | ORG-3 |
+| Models, ready connections and kinds of data that the rules of a unit or of the organisation name | request | 200, 500 and 200 | — | 400 `validation_failed` | ORG-3 |
+| Budget of a unit for a month | request | US$9,999,999 | — | 400 `validation_failed` | ORG-3 |
+| Older sets of the rules of one place that are kept | place | 1,000 | — | the oldest ones go | ORG-3 |
 | Models that work on the same input side by side | request | 4 | — | 400 `validation_failed` | STU-10 |
 | Tries in the list | project | 50 | — | the newest ones are there, and the page says that there are more | STU-10 |
 | What people say to a try while it runs, and one answer | try | 100 and 1 MiB | — | 422 `limit_reached` (`details.limit`: `studio_try_answers` or `studio_try_answer_bytes`) | STU-10 |

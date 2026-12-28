@@ -16,7 +16,7 @@ areas:
       each-person: { for: person, per: day, runs: 50, atEnd: refuse }
 ```
 
-Without it nothing here holds: nothing waits, nothing is counted, and its page and routes are not there.
+Without it nothing here holds: nothing waits, nothing is counted, and its page and routes are not there. Only [a budget of a unit](#what-a-budget-says) holds in every area.
 
 ## What a budget says
 
@@ -37,6 +37,9 @@ Whose budget a run uses:
 - **An agent of another kit** at the [open door](open-door.md): its case counts as a run. The Runtime does not see its model, so there is no money and no tokens.
 
 A package that is installed under another name has another budget. When it matters, write one for the area or for `other_packages`, which hold for every name.
+
+**A budget of a unit** comes from Studio, where a [unit of the organisation](units.md#in-a-runtime) or the whole organisation may cost so much in a month. A Runtime whose settings take `rules` holds it beside its own, by the
+same rules, and with what other Runtimes of the unit have used. New runs wait at its end. It has the name `studio:<unit>` and the word `unit` for `for`, and nobody changes it or gives more here: that is done in Studio (403 `of_unit`).
 
 ## When a run may begin
 

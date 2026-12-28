@@ -70689,7 +70689,7 @@
                       ]
                     },
                     "needs": {
-                      "maxItems": 8,
+                      "maxItems": 9,
                       "type": "array",
                       "items": {
                         "oneOf": [
@@ -71134,6 +71134,41 @@
                             "properties": {
                               "code": {
                                 "type": "string",
+                                "const": "connections"
+                              },
+                              "ok": {
+                                "type": "boolean"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "refused": {
+                                "maxItems": 100,
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "total": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "ok",
+                              "message",
+                              "refused",
+                              "total"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
                                 "const": "second_person"
                               },
                               "ok": {
@@ -71146,6 +71181,12 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 9007199254740991
+                              },
+                              "of": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -71181,7 +71222,7 @@
                       }
                     },
                     "needsForTests": {
-                      "maxItems": 8,
+                      "maxItems": 9,
                       "type": "array",
                       "items": {
                         "oneOf": [
@@ -71626,6 +71667,41 @@
                             "properties": {
                               "code": {
                                 "type": "string",
+                                "const": "connections"
+                              },
+                              "ok": {
+                                "type": "boolean"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "refused": {
+                                "maxItems": 100,
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "total": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "ok",
+                              "message",
+                              "refused",
+                              "total"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
                                 "const": "second_person"
                               },
                               "ok": {
@@ -71638,6 +71714,12 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 9007199254740991
+                              },
+                              "of": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -74718,7 +74800,7 @@
                       "additionalProperties": false
                     },
                     "needs": {
-                      "maxItems": 8,
+                      "maxItems": 9,
                       "type": "array",
                       "items": {
                         "oneOf": [
@@ -75163,6 +75245,41 @@
                             "properties": {
                               "code": {
                                 "type": "string",
+                                "const": "connections"
+                              },
+                              "ok": {
+                                "type": "boolean"
+                              },
+                              "message": {
+                                "type": "string"
+                              },
+                              "refused": {
+                                "maxItems": 100,
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "total": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 9007199254740991
+                              }
+                            },
+                            "required": [
+                              "code",
+                              "ok",
+                              "message",
+                              "refused",
+                              "total"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "code": {
+                                "type": "string",
                                 "const": "second_person"
                               },
                               "ok": {
@@ -75175,6 +75292,12 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "maximum": 9007199254740991
+                              },
+                              "of": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
                               }
                             },
                             "required": [
@@ -76016,6 +76139,7 @@
                           "type": "string",
                           "enum": [
                             "role",
+                            "other_unit",
                             "edited_by_you",
                             "asked_by_you",
                             "personal_space",
@@ -94894,7 +95018,7 @@
                             ]
                           },
                           "takes": {
-                            "maxItems": 4,
+                            "maxItems": 5,
                             "type": "array",
                             "items": {
                               "type": "string",
@@ -94902,7 +95026,8 @@
                                 "releases",
                                 "try",
                                 "tests",
-                                "tables"
+                                "tables",
+                                "rules"
                               ]
                             }
                           },
@@ -95125,7 +95250,7 @@
                               ]
                             },
                             "takes": {
-                              "maxItems": 4,
+                              "maxItems": 5,
                               "type": "array",
                               "items": {
                                 "type": "string",
@@ -95133,7 +95258,8 @@
                                   "releases",
                                   "try",
                                   "tests",
-                                  "tables"
+                                  "tables",
+                                  "rules"
                                 ]
                               }
                             },
@@ -95500,7 +95626,7 @@
                       ]
                     },
                     "takes": {
-                      "maxItems": 4,
+                      "maxItems": 5,
                       "type": "array",
                       "items": {
                         "type": "string",
@@ -95508,7 +95634,8 @@
                           "releases",
                           "try",
                           "tests",
-                          "tables"
+                          "tables",
+                          "rules"
                         ]
                       }
                     },

@@ -96,7 +96,7 @@ export interface Made {
 export function makeClient(
   vendors: MadeUpVendors,
   settings: ModelSettings | (() => ModelSettings),
-  more: { reserveTested?: ModelClientParts['reserveTested']; stop?: (question: StopQuestion) => Stop | null } & Partial<Pick<ModelClientParts, 'secrets' | 'network' | 'tell' | 'stops' | 'states' | 'azure' | 'hasNewWays'>> & { clock?: ReturnType<typeof quickClock> } = {},
+  more: { reserveTested?: ModelClientParts['reserveTested']; stop?: (question: StopQuestion) => Stop | null } & Partial<Pick<ModelClientParts, 'secrets' | 'network' | 'tell' | 'stops' | 'states' | 'azure' | 'hasNewWays' | 'refuses'>> & { clock?: ReturnType<typeof quickClock> } = {},
 ): Made {
   const notices: ModelNotice[] = []
   const clock = more.clock ?? quickClock()
@@ -113,6 +113,7 @@ export function makeClient(
     ...(more.states && { states: more.states }),
     ...(more.azure && { azure: more.azure }),
     ...(more.hasNewWays && { hasNewWays: more.hasNewWays }),
+    ...(more.refuses && { refuses: more.refuses }),
   })
   return { client, notices, clock, env }
 }

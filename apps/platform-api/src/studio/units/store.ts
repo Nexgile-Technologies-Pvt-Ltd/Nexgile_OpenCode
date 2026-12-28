@@ -165,19 +165,27 @@ export async function countProjectsIn(tx: OrgTx, id: string, all: boolean): Prom
   return row!.n
 }
 
+/** A package belongs to the project from which it was released last, first to one that was released for real work. */
+const packages = (tx: OrgTx) => tx.fragment`
+  select distinct on (r.package) r.package, p.unit_id from studio_releases r join studio_projects p on p.org_id = r.org_id and p.id = r.project_id and p.deleted_at is null
+  where r.org_id = ${tx.orgId} and r.state in ('published', 'taken_back') order by r.package, r.for_tests, r.published_at desc, r.id desc`
+
+/** The unit of each released package that belongs to one, by its name. All of them, for whoever asks without a reader. */
+export async function packagesOfUnits(tx: OrgTx): Promise<Map<string, string>> {
+  const rows = await tx.named('studio.units.packages')<{ package: string; unitId: string }>`select p.package, p.unit_id as "unitId" from (${packages(tx)}) p where p.unit_id is not null`
+  return new Map(rows.map((row) => [row.package, row.unitId]))
+}
+
 /**
- * What the Runtimes of a unit and below it cost since `from`, with what the packages of its projects cost in other Runtimes. A package belongs
- * to the project from which it was released last.
+ * What the Runtimes of a unit and below it cost since `from`, with what the packages of its projects cost in other Runtimes. Null: all Runtimes
+ * of the organisation. What is told to the Runtimes counts in the same way (for-runtimes.ts).
  */
-export async function costOf(tx: OrgTx, id: string, from: string): Promise<string> {
-  const units = within(tx, id, true)
+export async function costOf(tx: OrgTx, id: UnitId, from: string): Promise<string> {
+  const units = id === null ? null : within(tx, id, true)
   const [row] = await forNobody(tx, () => tx.named('studio.units.cost')<{ usd: string }>`
-    with packages as (
-      select distinct on (r.package) r.package, p.unit_id from studio_releases r join studio_projects p on p.org_id = r.org_id and p.id = r.project_id and p.deleted_at is null
-      where r.org_id = ${tx.orgId} and r.state in ('published', 'taken_back') order by r.package, r.for_tests, r.published_at desc, r.id desc)
     select trim_scale(coalesce(sum(n.cost_usd), 0))::text as usd from studio_runtime_numbers n join studio_runtimes t on t.org_id = n.org_id and t.id = n.runtime_id
     where n.org_id = ${tx.orgId} and n.day >= ${from}::date
-      and (t.unit_id in ${units} or (t.unit_id is null and n.package in (select package from packages where unit_id in ${units})))`)
+      and ${units ? tx.fragment`(t.unit_id in ${units} or n.package in (select p.package from (${packages(tx)}) p where p.unit_id in ${units}))` : tx.fragment`true`}`)
   return row!.usd
 }
 

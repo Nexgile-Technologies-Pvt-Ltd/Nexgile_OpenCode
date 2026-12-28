@@ -45,7 +45,7 @@ export function record<A extends AuditAction>(env: Pick<StudioEnv, 'audit'>, tx:
 }
 
 /** Whether the person runs the organisation: all of its units, and what belongs to the whole of it. */
-const runsAll = (by: UnitsActor): boolean => roleAllows(by.role, 'studio.people.manage')
+export const runsAll = (by: UnitsActor): boolean => roleAllows(by.role, 'studio.people.manage')
 
 /** The unit when the person sees it: 404 else. */
 export async function openUnit(tx: OrgTx, by: UnitsActor, id: string): Promise<UnitRow> {

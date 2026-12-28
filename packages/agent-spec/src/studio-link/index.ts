@@ -16,9 +16,10 @@
  * **Every request but the first is signed** (`STUDIO_LINK_HEADERS`) with the Runtime's own key (Ed25519), over `studioLinkSignedText`: the
  * method, the path, the time, a word that is used once and the SHA-256 of the body. So a recorded request cannot be sent again or changed.
  *
- * **There are four orders and one list, and nothing else** (`StudioLinkOrder`, `StudioLinkReleases`). Studio cannot approve, stop, activate
- * or read anything in a Runtime: there is no message for it. The list says which releases exist; what is installed and activated, the
- * operators of the Runtime decide. An order names a test area, and the Runtime's own settings decide whether it takes orders at all. While a
+ * **There are four orders, one list and one set of rules, and nothing else** (`StudioLinkOrder`, `StudioLinkReleases`, `StudioLinkRules`).
+ * Studio cannot approve, stop, activate or read anything in a Runtime: there is no message for it. The list says which releases exist; what is
+ * installed and activated, the operators of the Runtime decide. The rules can only take something away: a Runtime whose settings take them
+ * holds them beside its own settings, and the stricter of the two counts. An order names a test area, and the Runtime's own settings decide whether it takes orders at all. While a
  * try runs, the person who started it answers what it asks (`said`): that reaches the made-up people of this one try, and nobody else.
  *
  * **What a Runtime tells** is `StudioLinkAsk`, `StudioLinkNumbers` and `StudioLinkAgents`: its version, whether it is ready, the ids of its
@@ -32,10 +33,12 @@
  */
 import { z } from 'zod'
 import { ID_PATTERN } from '../schema/text.ts'
+import { StudioLinkRules } from './rules.ts'
 import { TablesWork } from './tables.ts'
 import { StudioLinkFile, TRY_LIMITS } from './tries.ts'
 
 export { type FileAt, type PlaceOfFile, putFilesIn, takeFilesOut } from './files.ts'
+export * from './rules.ts'
 export * from './tables.ts'
 export * from './tries.ts'
 
@@ -132,7 +135,7 @@ export type StudioLinkPaired = z.infer<typeof StudioLinkPaired>
 // ── what a Runtime tells ─────────────────────────────────────────────────────
 
 /** What a Runtime takes, as its settings say. */
-export const STUDIO_LINK_TAKES = ['releases', 'try', 'tests', 'tables'] as const
+export const STUDIO_LINK_TAKES = ['releases', 'try', 'tests', 'tables', 'rules'] as const
 export type StudioLinkTakes = (typeof STUDIO_LINK_TAKES)[number]
 
 export const StudioLinkArea = z.object({
@@ -167,6 +170,8 @@ export const StudioLinkAsk = z.object({
   areas: z.array(StudioLinkArea).max(L.areas),
   /** The digest of the list of releases that the Runtime has; null: none yet, or its settings do not take releases. */
   releases: Digest.nullable(),
+  /** The same for what the units say (`StudioLinkRules`). Left out: the settings do not take rules, or the program is older than they are. */
+  rules: Digest.nullable().optional(),
   /** How far the clock of the Runtime's server is behind Studio's, in milliseconds. The Runtime signs with Studio's time then. */
   clockBehindMs: z.int().default(0),
   /** The orders that this program works on. Nobody else gets them meanwhile. */
@@ -320,6 +325,8 @@ export const StudioLinkNews = z.object({
   said: z.array(z.object({ order: Uuid, number: z.int().min(1), what: z.unknown() })).max(L.atOnce * TRY_LIMITS.said).optional(),
   /** The newest list, when the Runtime has another one; else null. */
   releases: StudioLinkReleases.nullable(),
+  /** What the units say, when the Runtime takes rules and has others. */
+  rules: StudioLinkRules.optional(),
 })
 export type StudioLinkNews = z.infer<typeof StudioLinkNews>
 

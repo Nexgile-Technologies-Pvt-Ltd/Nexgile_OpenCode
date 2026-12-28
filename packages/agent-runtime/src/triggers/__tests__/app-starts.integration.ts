@@ -170,6 +170,22 @@ describe('when something goes wrong', () => {
     expect([await orders(), await troubles(), (await row()).failed]).toEqual([['A-1'], [], 0])
   })
 
+  test('a system that the rules above the package do not allow is not asked, and what happened meanwhile starts when they do', async () => {
+    await area.activate(waits())
+    await round()
+    const before = system.asked.length
+    const about: string[][] = []
+    area.whyNotApp = (...both) => (about.push(both), 'The rules of "Europe" in Studio do not allow the ready connection "todoist".')
+    system.happens('A-1')
+    for (let count = 0; count < 3; count++) await later(5 * MINUTE)
+    expect([system.asked.length - before, await orders(), (await row()).problem?.code]).toEqual([0, [], 'not_allowed'])
+    expect(about[0]).toEqual(['orders', 'todoist'])
+    expect(await area.troubles()).toMatchObject([{ code: 'start.not_asked', about: { trigger: TRIGGER }, message: expect.stringContaining('The rules of "Europe" in Studio do not allow the ready connection "todoist".') }])
+    area.whyNotApp = () => null
+    await later(5 * MINUTE)
+    expect([await orders(), await troubles(), (await row()).problem]).toEqual([['A-1'], [], null])
+  })
+
   test('what the operators read about the account already, they do not read twice', async () => {
     await area.activate(waits())
     system.problem = { code: 'sign_in_needed', message: 'Sign in.' }

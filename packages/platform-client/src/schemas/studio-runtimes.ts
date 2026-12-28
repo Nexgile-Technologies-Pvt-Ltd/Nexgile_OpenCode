@@ -83,8 +83,8 @@ export const StudioRuntimeArea = z.strictObject({
 })
 export type StudioRuntimeArea = z.infer<typeof StudioRuntimeArea>
 
-/** What a Runtime takes from Studio, as its own settings say: the list of releases, a try of a draft, the tests of a draft, and what is in a test database. */
-export const STUDIO_RUNTIME_TAKES = ['releases', 'try', 'tests', 'tables'] as const
+/** What a Runtime takes from Studio, as its own settings say: the list of releases, a try of a draft, the tests of a draft, what is in a test database, and what the units of the organisation say. */
+export const STUDIO_RUNTIME_TAKES = ['releases', 'try', 'tests', 'tables', 'rules'] as const
 
 export const StudioRuntime = z.strictObject({
   id: Id,

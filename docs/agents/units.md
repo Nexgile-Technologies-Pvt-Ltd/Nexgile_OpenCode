@@ -70,13 +70,59 @@ Before something moves, `GET …/units/sight`, `…/move` and `…/close` say wh
 - Whoever moves or closes a unit manages it and the unit above. At the top that is an Owner or an Admin.
 - A change says what the person saw before (`was`, `saw`). When somebody else was faster, the answer is 409 `changed_meanwhile`.
 
+## Rules from above
+
+What must hold for the agents of a unit is written once, at the unit, and holds in it and in every unit below. The whole organisation has such rules too: Owners and Admins write them.
+
+| Rule | What it says |
+| --- | --- |
+| Models | which models agents may use, by their names. No list: every model |
+| Ready connections | the only [ready connections](ready-connections.md) that a package may have, or all but these |
+| Budget | what the models may cost in a month |
+| Who approves a release | somebody with a place in this unit or below it, not only [a second person](releases.md). Not for the whole organisation, to which everybody belongs |
+| Content | what the [content checks](content-checks.md) do at least with a kind of data on one way. Not for the whole organisation |
+
+- **Never looser than above.** The rules of a line are joined from the top down, and the strictest value holds. Of two lists of models only what is in both is left, of two budgets the smaller one
+  counts, and connections that one place forbids stay forbidden. A looser value is refused (400 `looser`, with the names). When something above becomes stricter later, that holds below at once.
+- **Two sets in each unit.** `given` is what those above say about the unit, `own` what it says itself. So nobody changes what their unit was given. Whoever manages the unit above writes `given`, and at
+  the top Owners and Admins do. Whoever manages only the unit writes `own`. Whoever looks after its people writes the budget and nothing else.
+- **A budget of a unit is for all of it**: what its Runtimes and those below it cost, and its packages in other Runtimes. A unit below has its own budget inside that one.
+- Each change is a new set with a number, the last 1,000 are kept, and a change says which one the person saw (`was`). Else the answer is 409 `changed_meanwhile`.
+
+Studio holds the releases of a project against the rules of its unit. A connection that is not allowed stops the request, the approval and the signature, also of a release for tests
+(`connections` in what a release needs). When a unit wants somebody of its own, everybody else gets 403 `other_unit` for an approval or an exception from the tests, Owners and Admins too, as
+long as they have no place there.
+
+## In a Runtime
+
+A connected Runtime hears the rules that concern it and holds them beside its own settings, when its settings name `rules` in [`studio.orders`](connect-studio.md#what-the-administrator-of-the-runtime-decides).
+Nothing gets looser by them: what the settings of the Runtime refuse stays refused. Studio says at each unit how many of its Runtimes take rules.
+
+A run follows two lines, that of the Runtime's unit and that of the package's unit, and of both the stricter value.
+
+| Rule | What the Runtime does |
+| --- | --- |
+| Models | An agent does not ask a model that is not in the list. The run fails with `not_for_agent`, the operators read which unit says so, and no model steps in that is not allowed either. The name counts that the settings of the Runtime write, or the one of the model behind it |
+| Ready connections | A call of one that is not allowed is refused before anybody is asked for an approval, and a start on events of such an app does not ask the app |
+| Budget | A [budget](budgets.md) for each month, `studio:<unit>`. New runs wait at its end. The Console shows it with the name of the unit, and more is given in Studio alone. It holds in an area without the part `budgets` too, which then has no page for it |
+| Content | The [content checks](content-checks.md) do at least this in every area where a package of the unit is active, for all of the area. The Console shows that something comes from Studio, and a page cannot make it looser. What `readable` of the settings file names is still never hidden |
+
+- **When.** A change arrives within seconds. What the other Runtimes of the unit have used is told about every half minute, and they tell their numbers every few minutes. So a unit with several Runtimes can pass its
+  budget by what they use in these minutes. When this has to be impossible, give each Runtime a budget in its own settings.
+- **When Studio is away,** what it said last goes on, also after a restart.
+- **When it ends.** A Runtime that leaves Studio, or whose settings do not name `rules` any more, has no rules of units from then on. Only who runs the Runtime can do that.
+- **A model for a whole area,** such as the one for the [search by meaning](search.md) or the judge of a topic, has to be allowed by the rules of every package in the area.
+- **Something in a rule that the Runtime does not know** (a kind of data of a newer Studio) is not held. The log has `studio_rule_unknown` with its name; bring the Runtime up to date.
+- **A try of a draft** follows the rules of the package that it is a draft of.
+
 ## What a unit costs
 
-A unit shows what the models cost since the first of the month: everything in its Runtimes and those of the units below, and its packages in Runtimes of the whole organisation.
+A unit shows what the models cost since the first of the month: everything in its Runtimes and those of the units below, and what its packages cost in all other Runtimes. Each run counts once.
 
 ## The routes
 
-All of them are below `/api/v1/orgs/:orgId/studio`, need a session and the switch. `packages/platform-client/src/schemas/studio-units.ts` has every one with its body.
+All of them are below `/api/v1/orgs/:orgId/studio`, need a session and the switch. `packages/platform-client/src/schemas/studio-units.ts` has every one with its body, and
+`studio-unit-rules.ts` beside it those of the rules.
 
 | Route | Who | What it does |
 | --- | --- | --- |
@@ -88,14 +134,16 @@ All of them are below `/api/v1/orgs/:orgId/studio`, need a session and the switc
 | `GET`, `POST /units/:unitId/close` | the same | what closing would do; closes it |
 | `GET /units/:unitId/people` | who sees the unit | its administrators, or everybody else with a place in it, 100 at a time, with those of the units above and below |
 | `GET /units/:unitId/find`, `POST`, `PATCH`, `DELETE …/people` | who looks after its people | finds people and groups, gives a right, changes it, takes it away |
+| `GET /units/:place/rules` | who sees the unit; for `company` everybody | what holds there, what comes from above, and which set the person writes |
+| `PUT /units/:place/rules` | [see above](#rules-from-above) | writes that set |
 | `PUT /projects/:projectId/unit` | who manages the project and may change things in the new unit | the project belongs somewhere else |
 | `PUT /runtimes/:runtimeId/unit` | Owner, Admin | the same for a Runtime |
 | `PUT /texts/:textId/unit` | who may change things in both units | the same for a shared text |
 | `PUT /store/:entryId/unit` | who may approve in both units | the same for an entry of the store |
 
-Limits: 1,000 units, four levels, 1,000 people and groups in one unit ([limits](../cloud/limits.md)).
+Limits: 1,000 units, four levels, 1,000 people and groups in one unit, and in the rules of one place 200 models, 500 connections and 200 kinds of data ([limits](../cloud/limits.md)).
 
-Audit: `studio.unit.created`, `.renamed`, `.moved`, `.closed`, `.given`, `.taken_away`, and `studio.project.placed`, `studio.runtime.placed`, `studio.text.placed`, `studio.store.placed`
+Audit: `studio.unit.created`, `.renamed`, `.moved`, `.closed`, `.given`, `.taken_away`, `.rules_written`, `studio.company.rules_written`, and `studio.project.placed`, `studio.runtime.placed`, `studio.text.placed`, `studio.store.placed`
 ([audit log](../cloud/audit-log.md)).
 
 ## For developers
@@ -111,5 +159,11 @@ The rule holds in the database, as that of [private projects](project-members.md
 - **A new route** stands in a list of `studio/access/__tests__/routes-by-right.ts`. The tests then ask it from another unit too.
 - **An error** that names something of another unit gives it away. Say `not_found`, exactly as for an id that never was.
 
+- **A new rule** gets a field in `StudioUnitRuleSet`, a line in `joined` and in `looserThan` of `studio/units/rules-store.ts`, and is asked for where it holds.
+- **What a Runtime hears** is `StudioLinkRules` of `packages/agent-spec/src/studio-link/rules.ts`, put together by `rulesIn` of `studio/units/for-runtimes.ts`. There `StudioRules`
+  (`packages/agent-runtime/src/studio-link/rules.ts`) answers each part: the model client, the gateway, the starts, the search, the content checks and the budgets. Only the area
+  settings and `apps/agent-runtime/src/studio-part.ts` know where it comes from.
+
 Tests: `apps/platform-api/src/studio/units/__tests__`. `every-route` asks each route of Studio from another unit and with each right in the unit, `units` has the tree, the people, moving and closing,
-`things` has Runtimes, texts, the store, releases and tries.
+`things` has Runtimes, texts, the store, releases and tries, `rules` the rules from above, `for-runtimes` what a Runtime hears of them, and `studio/releases/__tests__/unit-rules` what they do to a release.
+`apps/agent-runtime/src/__tests__/studio-rules.integration.ts` has the running program with them, and `studio/runtimes/__tests__/real-runtime` both together.

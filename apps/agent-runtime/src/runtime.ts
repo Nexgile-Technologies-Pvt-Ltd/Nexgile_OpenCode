@@ -31,7 +31,7 @@ import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
 import type { AppAsker, AppEventDoor, EventDoor, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
-import type { StudioLink } from '@nexgile/agent-runtime/studio-link'
+import type { StudioLink, StudioRules } from '@nexgile/agent-runtime/studio-link'
 import type { WorkerExchange } from '@nexgile/agent-runtime/workers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import type { FileDesk } from './files-part.ts'
@@ -154,6 +154,8 @@ export interface Runtime {
   readonly bases: KnowledgeBases
   /** The connection with Nexgile Studio. Null: the settings name none. */
   readonly studio: StudioLink | null
+  /** What the units there say about the agents here. Undefined: this Runtime takes no rules (`studio.orders`). */
+  readonly studioRules: StudioRules | undefined
   /** The company's sign-in service, and the part that asks it again about people who are signed in. Null in development, which has none. */
   readonly signIn: { readonly service: SignInService; readonly checks: SessionChecks } | null
   /** In development: what is written down or played while runs work. `clock`: only when something is played. */

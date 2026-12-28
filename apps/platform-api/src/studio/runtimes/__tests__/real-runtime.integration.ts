@@ -4,7 +4,7 @@
  *
  * It works a day with Studio, and a day without, on releases that people of Studio asked for, approved and signed (STU-8). Its settings have
  * nothing of Studio but the public half of the key that signs there. Everything that arrives here from it is kept and searched for what must
- * not leave the company. It also runs the tests of a draft that somebody starts in Studio (#1470).
+ * not leave the company. It also runs the tests of a draft that somebody starts in Studio (#1470), and holds the rules of a unit (ORG-3).
  *
  * Run by `bun run test:platform studio/runtimes/__tests__/real` with TEST_DATABASE_URL; it needs openssl.
  */
@@ -26,11 +26,12 @@ import { objectsOf } from '../../../../../agent-runtime/src/objects-part.ts'
 import type { Program } from '../../../../../agent-runtime/src/program.ts'
 import type { OrgsWorld, Person, TwoOrgContext, WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
-import { studioEnv } from '../../env.ts'
+import { orgRulesHold, studioEnv } from '../../env.ts'
 import { releasesWorld, type ReleasesWorld } from '../../releases/__tests__/releases-world.ts'
 import { RELEASES } from '../../releases/list.ts'
 import { measurementKeeper } from '../../judges/measure.ts'
 import { reportKeeper } from '../../releases/test-runs.ts'
+import { rulesForRuntimes } from '../../units/for-runtimes.ts'
 import { StudioLinkService, type StudioLinkDeps } from '../link-service.ts'
 
 setDefaultTimeout(180_000)
@@ -329,7 +330,7 @@ beforeAll(async () => {
   }
   link = new StudioLinkService({
     db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, objects: () => w.deps.objects, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, enabled: () => true,
-    releases: RELEASES, keepers: { tests: reportKeeper(keeping), judge: measurementKeeper({ ...keeping, ...keys }) }, ...keys,
+    releases: RELEASES, rules: rulesForRuntimes(orgRulesHold(w.deps.flags)), keepers: { tests: reportKeeper(keeping), judge: measurementKeeper({ ...keeping, ...keys }) }, ...keys,
   })
   app = w.app({ deps: { studioLink: link } })
   openStudio()
@@ -750,4 +751,55 @@ test.skipIf(!hasOpenssl)('a judge looks at the answers that people marked, also 
   } finally {
     await model.stop()
   }
+})
+
+test.skipIf(!hasOpenssl)('the rules of a unit arrive in the network of the company, hold there while Studio is away and after a restart, and end when they are taken back', async () => {
+  // the tests before this one may have written another list
+  settings = settings.replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases, rules]\n').replace('features: [signs]', 'features: [budgets, signs]')
+  writeFileSync(settingsFile, settings)
+  await command('studio', 'leave')
+  const { A } = c.members
+  const studio = async (method: string, rest: string, body?: unknown) => {
+    const answer = await w.call(await r.fresh(A.owner), method, `/api/v1/orgs/${c.orgA.id}/studio${rest}`, body)
+    expect([rest, answer.status < 300, answer.text.slice(0, 400)]).toEqual([rest, true, expect.any(String)])
+    return answer.body
+  }
+  const { unit: europe } = await studio('POST', '/units', { name: 'Europa Nord', parentId: null })
+  const { id, code } = await makeRuntime('Nordlicht')
+  await studio('PUT', `/runtimes/${id}/unit`, { unitId: europe.id, was: null })
+  let there = await startRuntime()
+  const ada = await addPerson(there.program, 'Ada Personenname', { finance: ['administrator'] }, { endsAt: new Date(w.clock.now + 2 * DAY) })
+  const get = async (rest = '') => (await call(there.program, ada, 'GET', `/api/v1/areas/finance${rest}`)).body
+  const plain = (await get()).content
+  expect(plain).toMatchObject({ fromStudio: false })
+  expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })
+  await untilShown('Studio hears what it takes', async () => (await page(`/${id}`, A.owner)).takes.includes('rules'))
+  expect((await studio('GET', `/units/${europe.id}/rules`)).runtimes).toEqual({ all: 1, take: 1 })
+
+  // ── written in Studio, and it holds within seconds
+  const nothing = { models: null, connections: null, monthUsd: null, approverOfUnit: false, content: [] }
+  const write = (rules: object, was: number) => studio('PUT', `/units/${europe.id}/rules`, { rules: { ...nothing, ...rules }, was })
+  await write({ monthUsd: '250', content: [{ kind: 'phone', place: 'to_model', rule: 'refuse' }] }, 0)
+  const holds = async () => {
+    const [{ content }, { budgets }] = [await get(), await get('/budgets')]
+    return [content.fromStudio, content.places.to_model.phone, budgets.map((budget: Record<string, unknown>) => [budget.id, budget.unit, budget.limit])]
+  }
+  const all = [true, 'refuse', [[`studio:${europe.id}`, 'Europa Nord', '250']]]
+  await until('the rules hold', async () => (await get()).content.fromStudio)
+  expect(await holds()).toEqual(all)
+
+  // ── nobody answers in Studio, and the program is killed: what was said last holds from its start on
+  await closeStudio()
+  expect(await there.stop('SIGKILL')).not.toBe(0)
+  there = await startRuntime()
+  expect(await holds()).toEqual(all)
+
+  // ── the line is back, and the rules are taken back
+  openStudio()
+  await write({}, 1)
+  await until('they do not hold any more', async () => !(await get()).content.fromStudio, 60_000)
+  expect((await get()).content).toEqual(plain)
+  expect((await get('/budgets')).budgets).toEqual([])
+  expect(there.log.filter(({ level }) => level === 'error')).toEqual([])
+  expect(await there.stop()).toBe(0)
 })

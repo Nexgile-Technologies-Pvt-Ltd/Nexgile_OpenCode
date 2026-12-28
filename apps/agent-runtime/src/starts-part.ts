@@ -26,7 +26,7 @@ export interface StartsBase {
   files: FileDesk
   secretsOf: EventDoorOptions['secretsOf']
   /** What the ready connections tell, when they are asked and by themselves. */
-  apps: Pick<AppAskerOptions, 'happened' | 'lookAtAccount'> & Pick<AppEventDoorOptions, 'read'>
+  apps: Pick<AppAskerOptions, 'happened' | 'lookAtAccount' | 'whyNotApp'> & Pick<AppEventDoorOptions, 'read'>
   /** Nobody asks a system in the tests of a package, where a test says what begins, and while a recording is played. */
   asks: boolean
   budgets: BudgetDesk
@@ -64,7 +64,7 @@ export function createStarts({ settings, connectionsNow, store, releases, conten
     onNew,
   })
   const schedules = new Schedules({ store, clock, starts, stops, log })
-  const appAsker = new AppAsker({ store, clock, starts, stops, happened: apps.happened, lookAtAccount: apps.lookAtAccount, log })
+  const appAsker = new AppAsker({ store, clock, starts, stops, happened: apps.happened, lookAtAccount: apps.lookAtAccount, ...(apps.whyNotApp && { whyNotApp: apps.whyNotApp }), log })
   return {
     starts,
     appAsker,

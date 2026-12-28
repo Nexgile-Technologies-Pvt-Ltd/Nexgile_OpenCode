@@ -5,7 +5,7 @@ import { compareNumbers, missingFor, needsFor, type ReleaseFacts } from '../need
 const digest = 'a'.repeat(64)
 const finding = (file: string) => ({ code: 'WRITE_NOT_APPROVED', severity: 'error' as const, file, path: ['state'], message: 'This action is a draft.', fix: 'Let its owner approve it.' })
 const READY: ReleaseFacts = {
-  digest, package: { name: 'refund', version: '1.4.0' }, errors: 0, findings: [], warnings: 0, warned: [], notApproved: [], map: { approved: ['ontology/rules/one.yaml'], notApproved: [] }, known: { wrong: [], unchecked: 0, total: 1, at: '2026-12-28T07:00:00.000Z' }, reasons: [], numbers: [], owners: { nobody: [], total: 2 }, isOfSome: false, isPersonal: false, others: 1, isApproved: false, hasKey: true,
+  digest, package: { name: 'refund', version: '1.4.0' }, errors: 0, findings: [], warnings: 0, warned: [], notApproved: [], map: { approved: ['ontology/rules/one.yaml'], notApproved: [] }, known: { wrong: [], unchecked: 0, total: 1, at: '2026-12-28T07:00:00.000Z' }, reasons: [], numbers: [], owners: { nobody: [], total: 2 }, connections: { refused: [], total: 1 }, approverOf: null, isOfSome: false, isPersonal: false, others: 1, isApproved: false, hasKey: true,
 }
 const needs = (change: Partial<ReleaseFacts> = {}, forTests = false) => needsFor({ ...READY, ...change }, forTests)
 const missing = (change: Partial<ReleaseFacts>, forTests = false) => needs(change, forTests).filter(({ ok }) => !ok).map((need) => (StudioReleaseNeed.parse(need), expect(need.message).toMatch(/\.$/), need.code))
@@ -24,7 +24,7 @@ const number = (...asked: Parameters<typeof numberNeed>) => {
 describe('what a release needs', () => {
   test('nothing is missing, and nothing is said', () => {
     expect(needs().map(({ code, ok, message }) => [code, ok, message])).toEqual(STUDIO_RELEASE_NEEDS.map((code) => [code, true, '']))
-    expect(needs({}, true).map(({ code }) => code)).toEqual(['check', 'number', 'key'])
+    expect(needs({}, true).map(({ code }) => code)).toEqual(['check', 'number', 'connections', 'key'])
   })
 
   test('each condition alone, with a sentence', () => {
@@ -50,6 +50,28 @@ describe('what a release needs', () => {
     const need = known({ wrong: wrong(1_000), unchecked: 0, total: 1_000, at: null })!
     expect(StudioReleaseNeed.parse(need)).toMatchObject({ ok: false, left: 1_000, total: 1_000 })
     expect(need.message.length).toBeLessThan(1_000)
+  })
+
+  test('a ready connection that a rule does not allow stops each release, also one for tests', () => {
+    const connections = (of: ReleaseFacts['connections'], forTests = false) => needs({ connections: of }, forTests).find(({ code }) => code === 'connections')
+    expect([connections(null), connections(null, true)]).toEqual([undefined, undefined])
+    expect(connections({ refused: [], total: 2 })).toEqual({ code: 'connections', ok: true, message: '', refused: [], total: 2 })
+    for (const forTests of [false, true]) expect(connections({ refused: ['Todoist'], total: 2 }, forTests)).toMatchObject({ ok: false, refused: ['Todoist'], total: 2, message: expect.stringContaining('do not allow the ready connection Todoist. Take it out') })
+    expect(missing({ connections: { refused: ['Todoist'], total: 2 } })).toEqual(['connections'])
+    const many = connections({ refused: Array.from({ length: 500 }, (_, n) => `System ${n}`), total: 500 })!
+    expect(many.message).toContain('System 4 and others. Take them out')
+    expect(StudioReleaseNeed.parse(many)).toEqual(many)
+  })
+
+  test('a rule that wants somebody of a unit is named in what is missing, and not once it is approved', () => {
+    const person = (facts: Partial<ReleaseFacts>) => needs(facts).find(({ code }) => code === 'second_person')!
+    expect(person({})).not.toHaveProperty('of')
+    expect(person({ approverOf: { name: 'Europe' }, others: 2 })).toEqual({ code: 'second_person', ok: true, message: '', people: 2, of: 'Europe' })
+    expect(person({ approverOf: { name: 'Europe' }, others: 0 })).toMatchObject({ ok: false, of: 'Europe', message: expect.stringContaining('somebody of "Europe"') })
+    const shut = person({ approverOf: { name: null }, others: 0, isOfSome: true })
+    expect(shut).toMatchObject({ ok: false, of: null, message: expect.stringContaining('the unit of this project') })
+    expect(person({ approverOf: { name: 'Europe' }, others: 0, isApproved: true })).toEqual({ code: 'second_person', ok: true, message: '', people: 0 })
+    expect(person({ approverOf: { name: 'Europe' }, isPersonal: true }).message).toContain('personal space')
   })
 
   test('somebody has to answer for each agent only where the organisation wants it', () => {

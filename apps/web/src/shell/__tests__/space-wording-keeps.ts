@@ -153,6 +153,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // The releases of a project: what somebody below admin is told, and the second person that a personal space never has
   'studio.releases.ask.notForRole': 'team',
   'studio.releases.key.noneView': 'team',
+  'studio.releases.need.connections.missing_one': 'team',
+  'studio.releases.need.connections.missing_other': 'team',
   'studio.releases.need.person.alone': 'organisations',
   'studio.releases.need.person.missing': 'team',
   'studio.releases.need.place.none': 'team',

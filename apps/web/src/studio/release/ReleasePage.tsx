@@ -33,7 +33,7 @@ import { elsewhereWords, nameOf, nameOr } from './words'
 /** The person who asked waits for somebody else here. */
 const LOOK_AGAIN_MS = 15_000
 const NOT: Readonly<Record<Exclude<StudioReviewRefusal, 'not_open'>, string>> = {
-  role: 'studio.releases.review.not.role', edited_by_you: 'studio.releases.review.not.editedByYou', asked_by_you: 'studio.releases.review.not.askedByYou', personal_space: 'studio.releases.review.not.personalSpace',
+  role: 'studio.releases.review.not.role', other_unit: 'studio.releases.review.not.otherUnit', edited_by_you: 'studio.releases.review.not.editedByYou', asked_by_you: 'studio.releases.review.not.askedByYou', personal_space: 'studio.releases.review.not.personalSpace',
 }
 
 interface ReleasePageProps extends ReleasesProps {

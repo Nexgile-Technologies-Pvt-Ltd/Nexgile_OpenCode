@@ -574,13 +574,16 @@ export class Gateway implements ActionGateway {
   /**
    * A connection that the settings of the area do not have now, or have as another kind. An administrator repairs that, so the run waits,
    * before anybody is asked and before the key is taken: a changed file must not end the cases that are open. What an administrator has not
-   * opened of a system is refused, and nobody is asked to approve it. In a test the call says both.
+   * opened of a system is refused, and so is a ready connection that the rules above the agent do not allow: nobody is asked to approve it. In
+   * a test the call says both.
    */
   private async connected(p: Passage, tool: PreparedTool): Promise<void> {
     if (this.parts.isTest) return
     const used = tool.kind === 'action' ? [tool, tool.check.read] : [tool]
     // mostly the check of an action uses the same connection
     for (const connection of new Map(used.map((one) => [one.connection.name, one.connection])).values()) {
+      const forbidden = connection.app === undefined ? null : (this.parts.whyNotApp?.(p.release.name, connection.app) ?? null)
+      if (forbidden !== null) throw new Refused('no_access', forbidden, { connection: connection.name })
       if (p.release.ownConnections.includes(connection.name) || (p.run.isTry && p.release.hasStandIn(connection.name))) continue
       const why = await this.systems.whyNot(this.asking(p), connection, used.filter((one) => one.connection.name === connection.name).map(({ operation }) => operation))
       if (why?.isThere === false) throw notNow(why.message)

@@ -6,6 +6,7 @@ import { NetworkProblem, openNetwork, type Network } from '@nexgile/agent-runtim
 import { askOne, type AzureTokens, createModelClient, localSecrets, ModelTests, SecretMissing, tellOperators, statesInStore, type KeyPlace, type ModelStates, type SecretSource } from '@nexgile/agent-runtime/models'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
+import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import type { Log } from './log.ts'
@@ -56,7 +57,9 @@ interface ModelsBase {
   azure: AzureTokens
   store: Store
   stops: Stops
-  releases: Pick<StoredReleases, 'reserveTested'>
+  releases: Pick<StoredReleases, 'reserveTested' | 'load'>
+  /** What the units in Studio say about models (ORG-3). */
+  rules?: Pick<StudioRules, 'whyNotModel' | 'whyNotModelIn'>
   clock: Clock
   /** For the signatures that a vendor checks. */
   machineClock: Clock
@@ -67,7 +70,7 @@ const statesOf = ({ store, log }: Pick<ModelsBase, 'store' | 'log'>): ModelState
   statesInStore({ store, say: (error) => log.warn('model_states_failed', { error: (error as Error).message, says: 'What is known of models that are away could not be read or written. This copy of the program remembers for itself until it can.' }) })
 
 export async function createModels(base: ModelsBase): Promise<ModelClient> {
-  const { settings, areaSettings, env, network, azure, store, stops, releases, clock, machineClock, log } = base
+  const { settings, areaSettings, env, network, azure, store, stops, releases, rules, clock, machineClock, log } = base
   const secrets = localSecrets(env, settings.folder)
   await warnOfMissing(settings, secrets, log)
   return createModelClient({
@@ -75,6 +78,13 @@ export async function createModels(base: ModelsBase): Promise<ModelClient> {
     secrets,
     network,
     azure,
+    ...(rules && {
+      async refuses({ areaId, releaseDigest }, names) {
+        const pkg = releaseDigest === '' ? null : await releases.load(areaId, releaseDigest)
+        // the check of a topic works for all packages of the area, and reads what any of them writes
+        return pkg ? rules.whyNotModel(pkg.manifest.name, names) : rules.whyNotModelIn(areaId, names)
+      },
+    }),
     reserveTested: (question) => releases.reserveTested(question),
     states: statesOf(base),
     stops,
@@ -85,7 +95,7 @@ export async function createModels(base: ModelsBase): Promise<ModelClient> {
 }
 
 /** The tests of the models of a list: by the program itself, and when an administrator asks for one. */
-export function createModelTests(base: Omit<ModelsBase, 'releases'>): ModelTests {
+export function createModelTests(base: Omit<ModelsBase, 'releases' | 'rules'>): ModelTests {
   const { settings, areaSettings, env, network, azure, store, stops, clock, machineClock } = base
   const { connections } = settings.models
   return new ModelTests({

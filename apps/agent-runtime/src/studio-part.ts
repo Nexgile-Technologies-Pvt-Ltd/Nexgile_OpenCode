@@ -7,16 +7,39 @@ import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
-import { type OrderRunners, StudioLink } from '@nexgile/agent-runtime/studio-link'
+import { type OrderRunners, StudioLink, StudioRules } from '@nexgile/agent-runtime/studio-link'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { errorWords, type Log } from './log.ts'
-import type { Part } from './parts.ts'
+import { lookingPart, type Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 import { testDatabases } from './studio-tables.ts'
 import type { TelemetryPart } from './telemetry-part.ts'
 import { hasFeature } from './features.ts'
 import { modelsIn } from './tries-part.ts'
 import { VERSION } from './version.ts'
+
+/** Each copy of the Runtime looks for changed rules so often. */
+const RULES_EVERY_MS = 2_000
+
+/** What the units in Studio say, for a Runtime that takes their rules (ORG-3, docs/agents/units.md#in-a-runtime). Null: it takes none. */
+export async function createStudioRules({ settings, store, clock, log }: { settings: Pick<Settings, 'studio' | 'areas'>; store: Store; clock: Clock; log: Log }, everyMs = RULES_EVERY_MS): Promise<{ studioRules: StudioRules; part: Part } | null> {
+  if (!settings.studio?.orders.includes('rules')) return null
+  const studioRules = new StudioRules({ store, clock, areas: settings.areas.map(({ id }) => id), onUnknown: (content) => log.warn('studio_rule_unknown', { ...content, says: 'A unit in Studio asks for a content check that this version does not know. Update the Runtime.' }) })
+  // before anything asks for them: a run that goes on right after the start follows them too
+  await studioRules.look()
+  let isAway = false
+  const look = async (): Promise<void> => {
+    try {
+      await studioRules.look()
+      isAway = false
+    } catch (err) {
+      // what was heard last holds, and the log says it once
+      if (!isAway) log.warn('studio_rules_not_read', errorWords(err))
+      isAway = true
+    }
+  }
+  return { studioRules, part: lookingPart('studio-rules', look, everyMs) }
+}
 
 /** Null: the settings name no Studio, and the program calls none. */
 export function createStudio({ settings, areaSettings, store, network, releases, runners, code, clock, log, health }: { settings: Settings; areaSettings: AreaSettingsNow; store: Store; network: Network; releases: Pick<StoredReleases, 'takeBack' | 'inUse'>; runners: OrderRunners; code: Pick<CodeDesk, 'whyOff'>; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {

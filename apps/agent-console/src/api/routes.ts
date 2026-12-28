@@ -94,6 +94,7 @@ export interface ApiRoutes {
       name: string
       timeZone: string
       content: {
+        fromStudio: boolean
         places: {
           input: {
             card: "let_through" | "note" | "hide" | "ask" | "refuse"
@@ -1853,7 +1854,8 @@ export interface ApiRoutes {
       twoPeople: boolean
       budgets: Array<{
         id: string
-        for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+        for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+        unit: string | null
         package: string | null
         packageTitle: string | null
         agent: string | null
@@ -4999,9 +5001,10 @@ export interface ApiRoutes {
       runId: string
       isNew: boolean
       waitsFor?: {
-        for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+        for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
         package?: string
         agent?: string
+        unit?: string | null
         per: "day" | "week" | "month"
         until: string
         isHeld: boolean
@@ -5022,9 +5025,10 @@ export interface ApiRoutes {
       runId: string
       isNew: boolean
       waitsFor?: {
-        for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+        for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
         package?: string
         agent?: string
+        unit?: string | null
         per: "day" | "week" | "month"
         until: string
         isHeld: boolean
@@ -5044,9 +5048,10 @@ export interface ApiRoutes {
       runId: string
       isNew: boolean
       waitsFor?: {
-        for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+        for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
         package?: string
         agent?: string
+        unit?: string | null
         per: "day" | "week" | "month"
         until: string
         isHeld: boolean
@@ -5820,9 +5825,10 @@ export interface ApiRoutes {
           message: string
         } | null
         waitsFor: {
-          for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+          for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
           package?: string
           agent?: string
+          unit?: string | null
           per: "day" | "week" | "month"
           until: string
           isHeld: boolean
@@ -6304,9 +6310,10 @@ export interface ApiRoutes {
           message: string
         } | null
         waitsFor: {
-          for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+          for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
           package?: string
           agent?: string
+          unit?: string | null
           per: "day" | "week" | "month"
           until: string
           isHeld: boolean
@@ -6594,9 +6601,10 @@ export interface ApiRoutes {
           message: string
         } | null
         waitsFor: {
-          for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+          for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
           package?: string
           agent?: string
+          unit?: string | null
           per: "day" | "week" | "month"
           until: string
           isHeld: boolean
@@ -6852,9 +6860,10 @@ export interface ApiRoutes {
         tags: Array<string>
       } | null
       budget?: {
-        for: "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
+        for: "unit" | "area" | "package" | "other_packages" | "agent" | "person" | "access_key"
         package?: string
         agent?: string
+        unit?: string | null
         per: "day" | "week" | "month"
         until: string
         isHeld: boolean

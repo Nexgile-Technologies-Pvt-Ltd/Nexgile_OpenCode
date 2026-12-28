@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { type BudgetDraft, draftOf, EMPTY_DRAFT, newName, valueOf } from '../form.ts'
-import { AT_END, type Budget, FOR, PER, WHAT } from '../words.ts'
+import { AT_END, FOR, type OwnBudget, PER, WHAT } from '../words.ts'
 
 /** As the Runtime takes it (docs/agents/budgets.md). `e2e/budgets.e2e.ts` sends every kind to it. */
 const BUDGET_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
@@ -41,6 +41,6 @@ test('a new budget gets a name that says what it is, and never one that a budget
 })
 
 test('to change a budget, the form begins with what holds', () => {
-  const budget = { for: 'agent', package: 'desk', agent: 'clerk', what: 'tokens', per: 'week', atEnd: 'refuse' } as Budget
+  const budget = { for: 'agent', package: 'desk', agent: 'clerk', what: 'tokens', per: 'week', atEnd: 'refuse' } as OwnBudget
   expect(valueOf(draftOf(budget, '30000'))).toEqual({ value: { for: 'agent', package: 'desk', agent: 'clerk', per: 'week', tokens: 30_000, atEnd: 'refuse' } })
 })

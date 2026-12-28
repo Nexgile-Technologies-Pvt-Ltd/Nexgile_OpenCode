@@ -33,5 +33,5 @@ export const OF_THE_ORGANISATION = idsOf(`
   registry.list registry.csv registry.agent registry.note registry.makeFolder registry.renameFolder registry.deleteFolder registry.addOutside registry.outside registry.changeOutside registry.deleteOutside
   registry.readCard registry.views registry.keepView registry.deleteView registry.settings
   units.list units.create units.sight units.get units.rename units.lookAtMove units.move units.lookAtClose units.close units.people units.find units.addPerson units.changePerson units.removePerson
-  units.placeRuntime units.placeText units.placeEntry
+  units.rules units.setRules units.placeRuntime units.placeText units.placeEntry
   runtimes.list runtimes.create runtimes.get runtimes.rename runtimes.delete runtimes.newCode runtimes.takeBack runtimes.numbers signing.get signing.setKey signing.update`)

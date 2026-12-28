@@ -50,6 +50,7 @@ import { STUDIO_ROUTES } from './schemas/studio.ts'
 import { STUDIO_ACCESS_ROUTES } from './schemas/studio-access.ts'
 import { STUDIO_LOCK_ROUTES } from './schemas/studio-locks.ts'
 import { STUDIO_UNIT_ROUTES } from './schemas/studio-units.ts'
+import { STUDIO_UNIT_RULE_ROUTES } from './schemas/studio-unit-rules.ts'
 import { STUDIO_NOTE_ROUTES } from './schemas/studio-notes.ts'
 import { STUDIO_ASSISTANT_ROUTES } from './schemas/studio-assistant.ts'
 import { STUDIO_DOCUMENT_ROUTES } from './schemas/studio-documents.ts'
@@ -388,6 +389,7 @@ export const ROUTES = {
   ...STUDIO_ACCESS_ROUTES,
   ...STUDIO_LOCK_ROUTES,
   ...STUDIO_UNIT_ROUTES,
+  ...STUDIO_UNIT_RULE_ROUTES,
   ...STUDIO_PIPELINE_ROUTES,
   ...STUDIO_NOTE_ROUTES,
   ...STUDIO_ASSISTANT_ROUTES,

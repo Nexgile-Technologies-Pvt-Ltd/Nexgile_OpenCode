@@ -687,6 +687,9 @@
   "org_unit_people": {
     "optional": true
   },
+  "org_unit_rules": {
+    "optional": true
+  },
   "org_units": {
     "optional": true
   },

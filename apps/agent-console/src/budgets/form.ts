@@ -1,17 +1,17 @@
 /** What a person writes for a budget, and the setting `budgets.<name>` that becomes of it (docs/agents/budgets.md). */
 import type { TextKey } from '../i18n/index.ts'
-import type { Budget, What } from './words.ts'
+import type { OwnBudget, What } from './words.ts'
 import { readAmount } from './words.ts'
 
 export interface BudgetDraft {
-  for: Budget['for']
+  for: OwnBudget['for']
   package: string
   /** `package/agent` */
   agent: string
   amount: string
   what: What
-  per: Budget['per']
-  atEnd: Budget['atEnd']
+  per: OwnBudget['per']
+  atEnd: OwnBudget['atEnd']
 }
 export type DraftField = 'package' | 'agent' | 'amount'
 export type Problems = Partial<Record<DraftField, TextKey>>
@@ -19,10 +19,10 @@ export type Problems = Partial<Record<DraftField, TextKey>>
 export const EMPTY_DRAFT: BudgetDraft = { for: 'area', package: '', agent: '', amount: '', what: 'money', per: 'day', atEnd: 'wait' }
 
 /** `amount`: the limit as the person writes numbers. */
-export const draftOf = ({ for: whom, package: pkg, agent, what, per, atEnd }: Budget, amount: string): BudgetDraft => ({ for: whom, package: pkg ?? '', agent: agent === null ? '' : `${pkg}/${agent}`, amount, what, per, atEnd })
+export const draftOf = ({ for: whom, package: pkg, agent, what, per, atEnd }: OwnBudget, amount: string): BudgetDraft => ({ for: whom, package: pkg ?? '', agent: agent === null ? '' : `${pkg}/${agent}`, amount, what, per, atEnd })
 
 /** As the settings file writes it. */
-export type BudgetValue = Pick<Budget, 'for' | 'per' | 'atEnd'> & { package?: string; agent?: string; money?: string; tokens?: number; runs?: number }
+export type BudgetValue = Pick<OwnBudget, 'for' | 'per' | 'atEnd'> & { package?: string; agent?: string; money?: string; tokens?: number; runs?: number }
 
 export function valueOf(draft: BudgetDraft): { value: BudgetValue } | { problems: Problems } {
   const problems: Problems = {}

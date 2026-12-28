@@ -586,6 +586,9 @@
                     "content": {
                       "type": "object",
                       "properties": {
+                        "fromStudio": {
+                          "type": "boolean"
+                        },
                         "places": {
                           "type": "object",
                           "properties": {
@@ -2591,6 +2594,7 @@
                         }
                       },
                       "required": [
+                        "fromStudio",
                         "places",
                         "marks",
                         "own",
@@ -14651,12 +14655,19 @@
                           "for": {
                             "type": "string",
                             "enum": [
+                              "unit",
                               "area",
                               "package",
                               "other_packages",
                               "agent",
                               "person",
                               "access_key"
+                            ]
+                          },
+                          "unit": {
+                            "type": [
+                              "string",
+                              "null"
                             ]
                           },
                           "package": {
@@ -15088,6 +15099,7 @@
                         "required": [
                           "id",
                           "for",
+                          "unit",
                           "package",
                           "packageTitle",
                           "agent",
@@ -15205,8 +15217,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string",
-              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+              "type": "string"
             }
           }
         ],
@@ -40345,6 +40356,7 @@
                         "for": {
                           "type": "string",
                           "enum": [
+                            "unit",
                             "area",
                             "package",
                             "other_packages",
@@ -40358,6 +40370,12 @@
                         },
                         "agent": {
                           "type": "string"
+                        },
+                        "unit": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "per": {
                           "type": "string",
@@ -40423,6 +40441,7 @@
                         "for": {
                           "type": "string",
                           "enum": [
+                            "unit",
                             "area",
                             "package",
                             "other_packages",
@@ -40436,6 +40455,12 @@
                         },
                         "agent": {
                           "type": "string"
+                        },
+                        "unit": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "per": {
                           "type": "string",
@@ -40649,6 +40674,7 @@
                         "for": {
                           "type": "string",
                           "enum": [
+                            "unit",
                             "area",
                             "package",
                             "other_packages",
@@ -40662,6 +40688,12 @@
                         },
                         "agent": {
                           "type": "string"
+                        },
+                        "unit": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "per": {
                           "type": "string",
@@ -40727,6 +40759,7 @@
                         "for": {
                           "type": "string",
                           "enum": [
+                            "unit",
                             "area",
                             "package",
                             "other_packages",
@@ -40740,6 +40773,12 @@
                         },
                         "agent": {
                           "type": "string"
+                        },
+                        "unit": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "per": {
                           "type": "string",
@@ -40943,6 +40982,7 @@
                         "for": {
                           "type": "string",
                           "enum": [
+                            "unit",
                             "area",
                             "package",
                             "other_packages",
@@ -40956,6 +40996,12 @@
                         },
                         "agent": {
                           "type": "string"
+                        },
+                        "unit": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         },
                         "per": {
                           "type": "string",
@@ -47396,6 +47442,7 @@
                                       "for": {
                                         "type": "string",
                                         "enum": [
+                                          "unit",
                                           "area",
                                           "package",
                                           "other_packages",
@@ -47409,6 +47456,12 @@
                                       },
                                       "agent": {
                                         "type": "string"
+                                      },
+                                      "unit": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
                                       },
                                       "per": {
                                         "type": "string",
@@ -51149,6 +51202,7 @@
                                       "for": {
                                         "type": "string",
                                         "enum": [
+                                          "unit",
                                           "area",
                                           "package",
                                           "other_packages",
@@ -51162,6 +51216,12 @@
                                       },
                                       "agent": {
                                         "type": "string"
+                                      },
+                                      "unit": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
                                       },
                                       "per": {
                                         "type": "string",
@@ -53312,6 +53372,7 @@
                                       "for": {
                                         "type": "string",
                                         "enum": [
+                                          "unit",
                                           "area",
                                           "package",
                                           "other_packages",
@@ -53325,6 +53386,12 @@
                                       },
                                       "agent": {
                                         "type": "string"
+                                      },
+                                      "unit": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
                                       },
                                       "per": {
                                         "type": "string",
@@ -55318,6 +55385,7 @@
                             "for": {
                               "type": "string",
                               "enum": [
+                                "unit",
                                 "area",
                                 "package",
                                 "other_packages",
@@ -55331,6 +55399,12 @@
                             },
                             "agent": {
                               "type": "string"
+                            },
+                            "unit": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
                             },
                             "per": {
                               "type": "string",
@@ -79769,6 +79843,7 @@
                   "for": {
                     "type": "string",
                     "enum": [
+                      "unit",
                       "area",
                       "package",
                       "other_packages",
@@ -79782,6 +79857,12 @@
                   },
                   "agent": {
                     "type": "string"
+                  },
+                  "unit": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   },
                   "per": {
                     "type": "string",
@@ -79901,6 +79982,7 @@
                       "for": {
                         "type": "string",
                         "enum": [
+                          "unit",
                           "area",
                           "package",
                           "other_packages",
@@ -79914,6 +79996,12 @@
                       },
                       "agent": {
                         "type": "string"
+                      },
+                      "unit": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
                       },
                       "per": {
                         "type": "string",

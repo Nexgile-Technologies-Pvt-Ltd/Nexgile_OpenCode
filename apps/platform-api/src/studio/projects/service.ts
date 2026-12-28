@@ -45,8 +45,8 @@ export interface StudioEnv {
   now: () => number
   /** A new version of a project that is connected to a repository is written there by a job (`../git`). */
   queue: JobQueue
-  /** Whether what somebody locked is refused in this organisation (`../locks`). */
-  locksHold: LocksEnv['locksHold']
+  /** Whether what somebody locked is refused in this organisation, and what is not allowed in a unit (`../locks`, `../units`). */
+  orgRulesHold: LocksEnv['orgRulesHold']
 }
 
 export interface Change {

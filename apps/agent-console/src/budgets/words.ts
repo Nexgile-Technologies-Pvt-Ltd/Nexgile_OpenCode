@@ -8,11 +8,16 @@ import { clockIn } from '../ui/time.ts'
 import { visible } from '../ui/outside.ts'
 
 export type Budget = Answer<'budgets.list'>['budgets'][number]
+/** One that is a setting of the area, and no budget from Studio. */
+export type OwnBudget = Budget & { for: (typeof FOR)[number] }
+export const isOwn = (budget: Budget): budget is OwnBudget => budget.for !== 'unit'
 export type Part = NonNullable<Budget['all']>
 export type What = Budget['what']
 
-/** In the order in which the page shows them. */
+/** Those that somebody makes here, in the order in which the page shows them. */
 export const FOR = ['area', 'package', 'other_packages', 'agent', 'person', 'access_key'] as const satisfies ReadonlyArray<Budget['for']>
+/** What comes from Studio stands first. */
+export const ORDER: ReadonlyArray<Budget['for']> = ['unit', ...FOR]
 export const PER = ['day', 'week', 'month'] as const satisfies ReadonlyArray<Budget['per']>
 export const WHAT = ['money', 'tokens', 'runs'] as const satisfies readonly What[]
 export const AT_END = ['wait', 'refuse', 'warn'] as const satisfies ReadonlyArray<Budget['atEnd']>
@@ -24,7 +29,8 @@ export const amountIn = ({ t, language }: Texts, what: What, amount: string): st
 export const limitIn = (texts: Texts, { what, per }: Pick<Budget, 'what' | 'per'>, limit: string): string => texts.t(`budgets.per.${per}`, { amount: amountIn(texts, what, limit) })
 
 /** `Agent Help desk`, `Each person`. The id stands there when no release in use has the package or the agent. */
-export function nameOf({ t }: Pick<Texts, 't'>, { for: whom, package: pkg, packageTitle, agent, agentTitle }: Pick<Budget, 'for' | 'package' | 'packageTitle' | 'agent' | 'agentTitle'>, area: string): string {
+export function nameOf({ t }: Pick<Texts, 't'>, { for: whom, unit, package: pkg, packageTitle, agent, agentTitle }: Pick<Budget, 'for' | 'unit' | 'package' | 'packageTitle' | 'agent' | 'agentTitle'>, area: string): string {
+  if (whom === 'unit') return unit === null ? t('budgets.for.company') : t('budgets.for.unit', { name: visible(unit) })
   const name = whom === 'area' ? area : whom === 'agent' ? (agentTitle ?? agent) : (packageTitle ?? pkg)
   return t(`budgets.for.${whom}`, { name: visible(name ?? '') })
 }
@@ -83,7 +89,7 @@ export function stopSentences(texts: Texts, budget: Budget, parts: readonly Part
   const { t } = texts
   const when = whenNext(texts, budget, timeZone)
   const waiting = parts.reduce((sum, part) => sum + part.waiting, 0)
-  const more = t(isYours ? 'budgets.stop.you' : 'budgets.stop.administrator')
+  const more = t(budget.for === 'unit' ? 'budgets.stop.unit' : isYours ? 'budgets.stop.you' : 'budgets.stop.administrator')
   return [
     ...(parts.every(({ isFull }) => isFull) ? [] : [t('budgets.stop.held')]),
     ...(budget.atEnd === 'refuse' && waiting === 0

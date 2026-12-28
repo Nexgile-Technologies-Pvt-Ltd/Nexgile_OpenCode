@@ -143,7 +143,7 @@ import {
   STUDIO_KEY_HOLDERS,
   STUDIO_LOCK_LIMITS,
   STUDIO_LOCK_PARTS,
-  STUDIO_UNIT_RIGHTS,
+  STUDIO_UNIT_RIGHTS, STUDIO_UNIT_RULE_FIELDS, STUDIO_UNIT_RULE_LAYERS,
   STUDIO_REPORT_SOURCES,
   STUDIO_TEST_RULES,
   STUDIO_WHO_WAS_RIGHT,
@@ -6684,6 +6684,18 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ kind: z.enum(STUDIO_ACCESS_KINDS), whoId: Uuid, was: z.enum(STUDIO_UNIT_RIGHTS) }),
     description: 'A person or a group was taken out of a unit.',
     sample: { kind: 'group', whoId: '0192f0c1-1111-7000-8000-000000000008', was: 'change' },
+  },
+  'studio.unit.rules_written': {
+    targetType: 'org_unit',
+    details: z.strictObject({ layer: z.enum(STUDIO_UNIT_RULE_LAYERS), number: Count, changed: z.array(z.enum(STUDIO_UNIT_RULE_FIELDS)).max(STUDIO_UNIT_RULE_FIELDS.length) }),
+    description: 'A person wrote what holds in a unit and below it. `given`: as somebody who looks after the unit above it, `own`: as somebody who looks after the unit itself. `changed` names the rules, and the set of rules with this number has them.',
+    sample: { layer: 'given', number: 3, changed: ['monthUsd', 'connections'] },
+  },
+  'studio.company.rules_written': {
+    targetType: 'organization',
+    details: z.strictObject({ number: Count, changed: z.array(z.enum(STUDIO_UNIT_RULE_FIELDS)).max(STUDIO_UNIT_RULE_FIELDS.length) }),
+    description: 'An owner or admin wrote what holds for the agents of the whole organisation and in all of its units. `changed` names the rules, and the set of rules with this number has them.',
+    sample: { number: 1, changed: ['models'] },
   },
   'studio.group.created': {
     targetType: 'org_group',

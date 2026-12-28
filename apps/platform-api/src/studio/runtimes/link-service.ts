@@ -8,7 +8,7 @@
  * - **Every other request is signed** (`signedIn`): the key is looked up by the Runtime's id, the signature is checked, and the word in it
  *   is written down, so that the same request is refused the second time. Only then is a body read.
  * - **A question** (`ask`) stays open until there is something new: an order, an order that was stopped, something that a person said to a
- *   try, or another list of releases. Each look reads the key again, so a key that is taken back ends a question that is open.
+ *   try, another list of releases, or other rules of the units. Each look reads the key again, so a key that is taken back ends a question that is open.
  * - **Numbers** take the place of those of the same day, so a Runtime that was away for days sends all of them, as often as it likes. Those of
  *   each agent too, and the list of an area's agents takes the place of the one before (agents.ts).
  *
@@ -20,7 +20,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_TAKEN_AS, StudioLinkOrder, studioLinkSignedText, takesOrder,
-  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkNews, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkTold, type TryProgress,
+  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkNews, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkRules, type StudioLinkTold, type TryProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RUNTIME_LIMITS, STUDIO_TRY_LIMITS } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -38,6 +38,7 @@ import type { PackagePlaces } from '../reading/places.ts'
 import { isKept } from '../tries/files.ts'
 import { isFileOfTry } from '../tries/service.ts'
 import { endTry, saidTo, storeProgress } from '../tries/told.ts'
+import { NO_RULES, type RulesForRuntimes } from '../units/for-runtimes.ts'
 import { storeAgentDays, storeAgents } from './agents.ts'
 import { failLent, homeOf, keepLent, lentOrders, takeLent, type LentOrder } from './ours.ts'
 import { ANSWER_LABEL, failOpenOrders, LEASE_MS, ORDER_LABEL, STUDIO_LINK_CHANNEL, tellRuntime, tellWaiting, TRIES, type OrderKeepers } from './orders.ts'
@@ -61,8 +62,10 @@ const isOfRuntime = (now: number) => {
   const [first, last] = [day(now - STUDIO_RUNTIME_LIMITS.numberDays * DAY_MS), day(now + DAY_MS)]
   return (line: { day: string }): boolean => line.day >= first && line.day <= last
 }
-/** Organisations of whose list of releases the digest is remembered. */
+/** Runtimes of whose list of releases, and of whose rules, the digest is remembered. */
 const MOST_LISTS = 10_000
+/** What the others have used of a budget changes all the time, and so can the unit of a project. A question looks at that no more often than this. */
+const RULES_AGAIN_MS = 30_000
 
 export interface StudioLinkDeps {
   db: Db
@@ -76,6 +79,8 @@ export interface StudioLinkDeps {
   /** Where the files lie that people handed in for a try. */
   objects(): Pick<ObjectsService, 'read'>
   releases?: ReleaseList
+  /** What the units of the organisation say. Left out: nobody says anything. */
+  rules?: RulesForRuntimes
   /** What becomes of the answers to each kind of order. Those of a kind that is left out are stored as they came. */
   keepers: OrderKeepers
   metrics?: { asked(result: 'news' | 'nothing'): void; refused(reason: string): void; answered(kind: string, result: string): void }
@@ -100,6 +105,8 @@ export class StudioLinkService {
   private readonly releases: ReleaseList
   /** The digest of an organisation's list and the mark that it had then: as long as nothing was released, nobody reads the list again. */
   private readonly lists = new Map<string, { mark: string; digest: string }>()
+  /** The same for the rules of a Runtime, and when they were put together. */
+  private readonly rules = new Map<string, { mark: string; digest: string; at: number }>()
 
   constructor(private readonly deps: StudioLinkDeps) {
     this.signals = new LinkSignals(deps, [STUDIO_LINK_CHANNEL])
@@ -237,7 +244,7 @@ export class StudioLinkService {
         woken.cancel()
         throw err
       })
-      const isNew = news.orders.length + news.stopped.length + (news.said?.length ?? 0) > 0 || news.releases !== null
+      const isNew = news.orders.length + news.stopped.length + (news.said?.length ?? 0) > 0 || news.releases !== null || news.rules !== undefined
       if (isNew || signal.aborted || this.signals.isClosed || performance.now() >= until) {
         woken.cancel()
         this.deps.metrics?.asked(isNew ? 'news' : 'nothing')
@@ -281,7 +288,8 @@ export class StudioLinkService {
                 select id::text from unnest(${textArray(ask.busy)}::uuid[]) as id
                 where not exists (select 1 from studio_runtime_orders o where o.org_id = ${tx.orgId} and o.runtime_id = ${me.runtimeId} and o.id = id.id and o.state = 'taken')`
         // the first programs do not say what they have heard, and would be told the same again and again
-        return { orders: await this.take(tx, me, ask), stopped: stopped.map(({ id }) => id), ...(ask.heard && { said: await saidTo(this.deps, tx, me.runtimeId, ask) }), releases: await this.newList(tx, me, ask) }
+        const rules = await this.newRules(tx, me, ask)
+        return { orders: await this.take(tx, me, ask), stopped: stopped.map(({ id }) => id), ...(ask.heard && { said: await saidTo(this.deps, tx, me.runtimeId, ask) }), releases: await this.newList(tx, me, ask), ...(rules && { rules }) }
       },
       { name: 'studio.link.look' },
     )
@@ -369,6 +377,19 @@ export class StudioLinkService {
     if (this.lists.size >= MOST_LISTS) this.lists.clear()
     this.lists.set(runtimeId, { mark, digest })
     return digest === ask.releases || (ask.releases === null && releases.length === 0) ? null : { digest, releases }
+  }
+
+  /** What the units say, when the Runtime takes it and has something else. One that never heard of a rule hears nothing as long as there is none. */
+  private async newRules(tx: OrgTx, { runtimeId }: SignedIn, ask: StudioLinkAsk): Promise<StudioLinkRules | null> {
+    if (!this.deps.rules || !ask.takes.includes('rules')) return null
+    const has = ask.rules ?? NO_RULES.digest
+    const [mark, now, known] = [await this.deps.rules.mark(tx), this.deps.now(), this.rules.get(runtimeId)]
+    if (mark === '' && has === NO_RULES.digest) return null
+    if (known?.mark === mark && known.digest === has && now >= known.at && now - known.at < RULES_AGAIN_MS) return null
+    const rules = await this.deps.rules.of(tx, runtimeId, now)
+    if (this.rules.size >= MOST_LISTS) this.rules.clear()
+    this.rules.set(runtimeId, { mark, digest: rules.digest, at: now })
+    return rules.digest === has ? null : rules
   }
 
   // ── numbers ────────────────────────────────────────────────────────────────

@@ -44,16 +44,17 @@ export async function readEntry(tx: OrgTx, id: string): Promise<StudioUnitEntry>
   return entryJson(row!)
 }
 
-/** How many people have a place in a unit or below it, by themselves or through a group. */
+/** The ids of the people with a place in a unit or below it, by themselves or through a group: a query in brackets. */
+export const peopleOf = (tx: OrgTx, unitId: string) => tx.fragment`(
+  with places as (select e.user_id, e.group_id, e.directory_group_id from org_unit_people e join org_units u on u.org_id = e.org_id and u.id = e.unit_id where e.org_id = ${tx.orgId} and ${unitId} = any(u.path))
+  select p.user_id as id from places p where p.user_id is not null
+  union select g.user_id from places p join org_group_members g on g.org_id = ${tx.orgId} and g.group_id = p.group_id
+  union select d.user_id from places p join org_directory_members dm on dm.org_id = ${tx.orgId} and dm.group_id = p.directory_group_id
+    join org_directory_people d on d.org_id = ${tx.orgId} and d.id = dm.person_id and d.active where d.user_id is not null)`
+
 export async function countPeopleIn(tx: OrgTx, id: string): Promise<number> {
   const [row] = await tx.named('studio.units.count_people')<{ n: number }>`
-    with places as (select e.user_id, e.group_id, e.directory_group_id from org_unit_people e join org_units u on u.org_id = e.org_id and u.id = e.unit_id where e.org_id = ${tx.orgId} and ${id} = any(u.path)),
-    people as (
-      select p.user_id as id from places p where p.user_id is not null
-      union select g.user_id from places p join org_group_members g on g.org_id = ${tx.orgId} and g.group_id = p.group_id
-      union select d.user_id from places p join org_directory_members dm on dm.org_id = ${tx.orgId} and dm.group_id = p.directory_group_id
-        join org_directory_people d on d.org_id = ${tx.orgId} and d.id = dm.person_id and d.active)
-    select count(*)::int as n from people join memberships m on m.org_id = ${tx.orgId} and m.user_id = people.id and (m.ends_at is null or m.ends_at > now())`
+    select count(*)::int as n from ${peopleOf(tx, id)} people join memberships m on m.org_id = ${tx.orgId} and m.user_id = people.id and (m.ends_at is null or m.ends_at > now())`
   return row!.n
 }
 

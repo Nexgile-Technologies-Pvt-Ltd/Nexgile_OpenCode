@@ -4,9 +4,10 @@ import { keyedKind, oneKind, type LiveSettings, type OneKind, type SettingKind }
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { type Budget, BUDGET_ID, budgetSchema } from '@nexgile/agent-runtime/budgets'
-import { type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, writeContentPolicy } from '@nexgile/agent-runtime/content-checks'
+import { type ContentPolicy, DEFAULT_CONTENT_POLICY, joinPolicies, looserPlaces, withAtLeast, writeContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { choiceProblems, isSameReserve, labelProblems, type ModelChoice, modelChoice, partOfRole, SAME_RESERVE } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
+import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import { type Quality, QUALITY_ID, qualitySchema } from '@nexgile/agent-runtime/quality'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
 import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, problemsOfChecks, readValue, type Settings, withoutPlaces } from '../settings.ts'
@@ -21,12 +22,24 @@ const WITHOUT_AREA: OfArea = {
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
-export function areaSettingKinds({ areas, checks, models, development, signIn }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn'>, clock: Pick<Clock, 'now'> = systemClock, rules?: ServerRules) {
+export function areaSettingKinds({ areas, checks, models, development, signIn }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn'>, clock: Pick<Clock, 'now'> = systemClock, rules?: ServerRules, studio?: Pick<StudioRules, 'contentOf'>) {
   const kindOfCheck = (id: string): string | null => checks.find((server) => server.id === id)?.kind ?? null
   const byId = new Map(areas.map((area) => [area.id, area]))
   /** An area that the settings do not name any more is closed: for what is still read of it, the values without any setting hold. */
   const ofFile = <Name extends keyof OfArea>(name: Name) => (id: string): OfArea[Name] => byId.get(id)?.[name] ?? WITHOUT_AREA[name]
   const isInFile = (name: string) => (id: string): boolean => byId.get(id)?.written.includes(name) ?? false
+
+  /** What the units say in Studio stands beside the file: a page can be stricter than both, and looser than none of them. */
+  const joined = new Map<string, { rules: ReturnType<StudioRules['contentOf']>; content: ContentPolicy }>()
+  const contentOf = (id: string): ContentPolicy => {
+    const [file, rules] = [ofFile('content')(id), studio?.contentOf(id) ?? []]
+    if (rules.length === 0) return file
+    const known = joined.get(id)
+    if (known?.rules === rules) return known.content
+    const content = withAtLeast(file, rules)
+    joined.set(id, { rules, content })
+    return content
+  }
 
   /** A number where less is stricter: what the file says is the most that a page can set. */
   const most = (name: 'doorRequestsPerMinute' | 'observationDays'): OneKind<number> =>
@@ -83,7 +96,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn }:
       looser: looserPlaces,
       second: 'looser',
       forRuns: 'at_once',
-      ofFile: ofFile('content'),
+      ofFile: contentOf,
       isInFile: isInFile('content'),
       read: (_id, value) => readValue(contentSchema, value),
       write: writeContentPolicy,

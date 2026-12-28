@@ -3,12 +3,13 @@
  * and the part that says from time to time what was reached. docs/agents/budgets.md is the page.
  */
 import { agentRequests } from '@nexgile/agent-runtime/agent-step'
-import { BudgetDesk } from '@nexgile/agent-runtime/budgets'
+import { BudgetDesk, type Budgets, OF_STUDIO } from '@nexgile/agent-runtime/budgets'
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { dearestOf, dollarsFor, EMBEDDING_ROLE, modelsInOrder, type ModelsOfArea, mostTokensOf, pricesFor } from '@nexgile/agent-runtime/models'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
+import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
@@ -24,12 +25,24 @@ export interface BudgetsBase {
   releases: Pick<StoredReleases, 'load'>
   clock: Clock
   log: Log
+  /** What the units in Studio may use (ORG-3). A Runtime that takes no rules has none. */
+  studioRules?: Pick<StudioRules, 'budgets' | 'usedElsewhere' | 'onChange'>
   /** There may be something free now. */
   onMore(): void
 }
 
-export async function createBudgets({ settings, areaSettings, store, releases, clock, log, onMore }: BudgetsBase, everyMs = ROUND_EVERY_MS): Promise<{ budgets: BudgetDesk; part: Part }> {
-  const on = settings.areas.map(({ id }) => id).filter((id) => hasFeature(settings, id, 'budgets'))
+const budgetsOfUnits = (rules: NonNullable<BudgetsBase['studioRules']>, area: string): Budgets =>
+  Object.fromEntries(rules.budgets.map((one) => [
+    `${OF_STUDIO}${one.id}`,
+    { for: 'unit' as const, unit: one.unit, packages: one.packages, per: 'month' as const, money: one.monthUsd, atEnd: 'wait' as const, elsewhere: (month: string) => rules.usedElsewhere(area, one, month) },
+  ]))
+
+export async function createBudgets({ settings, areaSettings, store, releases, clock, log, studioRules, onMore }: BudgetsBase, everyMs = ROUND_EVERY_MS): Promise<{ budgets: BudgetDesk; part: Part }> {
+  const hasOwn = new Set(settings.areas.map(({ id }) => id).filter((id) => hasFeature(settings, id, 'budgets')))
+  // a unit in Studio can get a budget at any time, so such a Runtime counts in all its areas from the start
+  const on = settings.areas.map(({ id }) => id).filter((id) => studioRules !== undefined || hasOwn.has(id))
+  /** Those of Studio stand last: an administrator here gives no other budget their name. */
+  const budgetsOf = (area: string): Budgets => ({ ...(hasOwn.has(area) && areaSettings.of(area, 'budgets')), ...(studioRules && budgetsOfUnits(studioRules, area)) })
   const { budgetOf } = agentRequests({ dollarsFor: dollarsFor(settings.models) })
   const models = new Map<string, ModelsOfArea>()
   const lookAtModels = async (area: string): Promise<void> => {
@@ -49,10 +62,11 @@ export async function createBudgets({ settings, areaSettings, store, releases, c
     // one that was made larger may let somebody in
     if (on.includes(areaId) && names.some((name) => name.split('.')[0] === 'budgets')) onMore()
   })
+  const forgetRules = studioRules?.onChange(({ what }) => void (what === 'budgets' && onMore()))
 
   const budgets = new BudgetDesk({
     store, releases, clock, onMore,
-    budgetsOf: (area) => (on.includes(area) ? areaSettings.of(area, 'budgets') : null),
+    budgetsOf: (area) => (on.includes(area) ? budgetsOf(area) : null),
     limitsOf: (area) => ({ budgetOf, mostTokens: (agent, usd) => mostTokensOf(models.get(area)!, agent.model, usd, agent.max_model_calls) }),
     dearestOf: (area) => dearestOf(models.get(area)!),
   })
@@ -81,6 +95,7 @@ export async function createBudgets({ settings, areaSettings, store, releases, c
       },
       stop: async () => {
         forget()
+        forgetRules?.()
         stopped.abort()
         await loop
       },

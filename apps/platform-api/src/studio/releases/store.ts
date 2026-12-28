@@ -9,6 +9,7 @@ import { STUDIO_RELEASE_LIMITS as L, type OrgRole, type StudioRelease, type Stud
 import { uuidList } from '../lists.ts'
 import { filesOf, person, type ProjectRow } from '../projects/store.ts'
 import { approvesIn } from '../rights.ts'
+import { peopleOf } from '../units/people-store.ts'
 import type { CameBack, ChangedBy } from './editors.ts'
 
 // ── releases ─────────────────────────────────────────────────────────────────
@@ -285,18 +286,21 @@ export async function namesOf(tx: OrgTx, ids: readonly string[]): Promise<Map<st
   return new Map(rows.map(({ id, name }) => [id, name]))
 }
 
-/** Who may approve a release of the project and is none of `without`. */
-export async function othersOf(tx: OrgTx, projectId: string, without: readonly string[]): Promise<string[]> {
+/** The rule of a unit that somebody of it approves (ORG-3): those with a place in it or below it. */
+const andOf = (tx: OrgTx, unitId: string | null) => (unitId === null ? tx.fragment`` : tx.fragment`and m.user_id in ${peopleOf(tx, unitId)}`)
+
+/** Who may approve a release of the project and is none of `without`. `of`: the unit of which it has to be somebody. */
+export async function othersOf(tx: OrgTx, projectId: string, without: readonly string[], of: string | null): Promise<string[]> {
   const rows = await tx.named('studio.releases.others')<{ id: string }>`
-    select m.user_id as id from memberships m where m.org_id = ${tx.orgId} and ${approvesIn(tx, projectId, 'studio.release.approve')}
+    select m.user_id as id from memberships m where m.org_id = ${tx.orgId} and ${approvesIn(tx, projectId, 'studio.release.approve')} ${andOf(tx, of)}
       and m.user_id <> all(${uuidList(tx, without)})`
   return rows.map(({ id }) => id)
 }
 
 /** Who may approve a release of the project, by name. Those of `last` come behind all others. */
-export function approversByName(tx: OrgTx, projectId: string, last: readonly string[], limit: number): Promise<Array<{ id: string; name: string | null; role: OrgRole }>> {
+export function approversByName(tx: OrgTx, projectId: string, last: readonly string[], of: string | null, limit: number): Promise<Array<{ id: string; name: string | null; role: OrgRole }>> {
   return tx.named('studio.releases.approvers')<{ id: string; name: string | null; role: OrgRole }>`
-    select m.user_id as id, u.display_name as name, m.role from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and ${approvesIn(tx, projectId, 'studio.release.approve')}
+    select m.user_id as id, u.display_name as name, m.role from memberships m join users u on u.id = m.user_id where m.org_id = ${tx.orgId} and ${approvesIn(tx, projectId, 'studio.release.approve')} ${andOf(tx, of)}
     order by m.user_id = any(${uuidList(tx, last)}), lower(u.display_name), m.user_id limit ${limit}`
 }
 

@@ -1917,6 +1917,8 @@ The base tables:
   left nothing of the lines of an oddity, and `drift_differences.open_point_id`, the oddity that somebody made of a difference with "it must
   stay". The history of an open point takes the words `code_changed` and `code_gone`. Expand only.
 - `0491_do_not_touch_index.sql` builds the index of that foreign key and the one of what stays until a date, `concurrently`.
+- `0492_org_unit_rules.sql` (ORG-3, [rules from above](../agents/units.md#rules-from-above)) adds `org_unit_rules`: what holds in a unit and below it, or in the whole
+  organisation, each time somebody wrote it. The newest set of a place and a layer holds. Whoever sees the unit reads it. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

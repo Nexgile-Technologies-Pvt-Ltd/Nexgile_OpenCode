@@ -8,7 +8,7 @@ import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
-import { addTrouble, getStudioLink, getStudioReleases, listAgentSigns, listUntoldAgentDays, listUntoldDays, markAgentDaysTold, markDaysTold, noteStudioAnswer, putStudioReleases, readStudioArea, sha256, type Store, type StudioLinkRow } from '../store/index.ts'
+import { addTrouble, getStudioLink, getStudioReleases, listAgentSigns, listUntoldAgentDays, listUntoldDays, markAgentDaysTold, markDaysTold, noteStudioAnswer, putStudioReleases, putStudioRules, readStudioArea, sha256, type Store, type StudioLinkRow } from '../store/index.ts'
 import { StudioAway, type StudioClient, StudioRefused } from './client.ts'
 import { acceptedOrder, answerWith, failure, HeardTalk, OrderFailed, OrderLeft, type OrderRunners, takesOf } from './orders.ts'
 import { clientOf } from './pairing.ts'
@@ -21,6 +21,7 @@ export type StudioSaying =
   | { event: 'studio_refused'; code: string }
   | { event: 'studio_clock_wrong'; behindSeconds: number }
   | { event: 'studio_releases'; releases: number }
+  | { event: 'studio_rules'; sets: number; budgets: number }
   | { event: 'studio_numbers_left_out'; lines: number; mostOfDay: number }
   | { event: 'studio_order_taken'; order: string; kind: string; area: string }
   | { event: 'studio_order_answered'; order: string; answer: string }
@@ -211,13 +212,13 @@ export class StudioLink {
     return StudioLinkAsk.parse({
       link: STUDIO_LINK_VERSION, version, takes: takesOf({ takes, runners }),
       health: { ready, parts: parts.filter((part) => WORD.test(part)).slice(0, 50), troubles: [...troubles].filter(([code]) => WORD.test(code)).slice(0, 100).map(([code, count]) => ({ code, count })) },
-      areas: said, releases: takes.includes('releases') ? row.releasesDigest : null, clockBehindMs: client.clockBehindMs,
+      areas: said, releases: takes.includes('releases') ? row.releasesDigest : null, ...(takes.includes('rules') && { rules: row.rulesDigest }), clockBehindMs: client.clockBehindMs,
       busy: [...this.working.keys()], free: L.atOnce - this.working.size, wait,
       heard: [...this.working].flatMap(([order, { said: { heard: number } }]) => (number > 0 ? [{ order, number }] : [])),
     } satisfies StudioLinkAsk)
   }
 
-  private async take({ row, client }: { row: StudioLinkRow; client: StudioClient }, { orders, stopped, said = [], releases }: StudioLinkNews): Promise<void> {
+  private async take({ row, client }: { row: StudioLinkRow; client: StudioClient }, { orders, stopped, said = [], releases, rules }: StudioLinkNews): Promise<void> {
     for (const id of stopped) {
       if (this.working.has(id)) this.options.say({ event: 'studio_order_stopped', order: id })
       this.working.get(id)?.stopped.abort()
@@ -230,6 +231,11 @@ export class StudioLink {
       if (since.length > 0) await this.options.onTakenBack?.(since)
       await this.options.store.asAdministrator((tx) => putStudioReleases(tx, row.publicKey, { digest: releases.digest, releases: releases.releases as unknown as Json }), 'studio.releases')
       this.options.say({ event: 'studio_releases', releases: releases.releases.length })
+    }
+    // whoever takes no rules has not asked for them
+    if (rules && this.options.takes.includes('rules')) {
+      await this.options.store.asAdministrator((tx) => putStudioRules(tx, row.publicKey, rules), 'studio.rules')
+      this.options.say({ event: 'studio_rules', sets: rules.sets.length, budgets: rules.budgets.length })
     }
   }
 

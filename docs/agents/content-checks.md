@@ -63,6 +63,8 @@ areas:
 
 [personal-data.md](personal-data.md) explains `readable` and `shownToPeople`.
 
+A [unit of the organisation](units.md#in-a-runtime) can say in Studio what the checks do at least. Of its rule and the one of the area the stricter counts, in the order `let_through`, `note`, `hide`, `ask`, `refuse`.
+
 Everybody with a role in the area sees on the first page of the Console what holds there.
 
 ## Words, patterns and topics of the area

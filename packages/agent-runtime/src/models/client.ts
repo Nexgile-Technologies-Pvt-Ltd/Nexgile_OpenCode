@@ -58,6 +58,8 @@ export interface ModelClientParts {
   settings(request: Pick<ModelRequest, 'areaId' | 'runId'>): ModelSettings | Promise<ModelSettings>
   secrets: SecretSource
   network: Network
+  /** Why this release may not use this model, whatever the settings say, or null. `names`: what the settings call it, and the model that it is. */
+  refuses?(request: Pick<ModelRequest, 'areaId' | 'releaseDigest'>, names: readonly string[]): Promise<string | null>
   /** Has this release passed its tests with this model in the place of the one that the role has (EVL-3)? */
   reserveTested(question: ReserveQuestion): Promise<boolean>
   /** What all copies of the program know of the models that do not answer. Without it, no model of a list has a test, and so none steps in. */
@@ -152,7 +154,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
 
   async function highestCost(request: ModelRequest): ReturnType<ModelClient['highestCost']> {
     const main = await chosenFor(request, request.role)
-    if (!main || lacksLabels(main.connection, request.labels).length > 0) return { kind: 'cost', usd: '0' }
+    if (!main || lacksLabels(main.connection, request.labels).length > 0 || (await refusedFor(request, main)) !== null) return { kind: 'cost', usd: '0' }
     if (!main.prices) {
       const about = placeOf(main)
       // each agent has a limit for its money, so none can ask this model
@@ -192,6 +194,12 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       await tell({ areaId: request.areaId, code: 'not_for_agent', about: placeOf(main), message: answer.message })
       return answer
     }
+    const refused = await refusedFor(request, main)
+    if (refused !== null) {
+      const answer = failed('not_for_agent', main, `${refused} Give this agent another model, or ask in Studio.`, [])
+      await tell({ areaId: request.areaId, code: 'not_for_agent', about: placeOf(main), message: answer.message })
+      return answer
+    }
     const next = await nextOf(request, main)
     if (next.length > 0) return inTurn(request, main, next, signal, reader)
     const tries: ModelTry[] = []
@@ -214,7 +222,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
 
   /** Why `one` cannot step in for `main` now, or null. Nothing here asks a vendor. */
   async function whyNot(request: ModelRequest, main: Chosen, one: NextChosen, isTested: (digest: string) => boolean): Promise<PassedOverReason | null> {
-    if (lacksLabels(one.connection, request.labels).length > 0) return 'not_for_agent'
+    if (lacksLabels(one.connection, request.labels).length > 0 || (await refusedFor(request, one)) !== null) return 'not_for_agent'
     // An agent with a limit of money has checked a price: a model without one must not answer in its place
     if (main.prices && !one.prices) return 'price_unknown'
     const room = one.choice.contextTokens ?? one.listed?.contextTokens ?? null
@@ -556,6 +564,11 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     return { connectionId: choice.connection, connection, choice, listed, prices, values: valuesOf(choice, connection, request) }
   }
 
+  /** Why the rules above this release do not let it use this model, or null. */
+  async function refusedFor({ areaId, releaseDigest }: ModelRequest, { choice: { model, knownAs } }: Chosen): Promise<string | null> {
+    return (await parts.refuses?.({ areaId, releaseDigest }, knownAs === undefined ? [model] : [model, knownAs])) ?? null
+  }
+
   /** The reserve model of the area, when this release may use it in place of `main`. */
   async function reserveFor(request: ModelRequest, main: Chosen): Promise<Chosen | null> {
     if (request.role !== 'main') return null
@@ -563,7 +576,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     if (!reserve) return null
     // An agent with a limit of money has checked a price: a model without one must not answer in its place
     if (main.prices && !reserve.prices) return null
-    if (lacksLabels(reserve.connection, request.labels).length > 0) return null
+    if (lacksLabels(reserve.connection, request.labels).length > 0 || (await refusedFor(request, reserve)) !== null) return null
     return (await isReserveTested(request, reserve, false)) ? reserve : null
   }
 

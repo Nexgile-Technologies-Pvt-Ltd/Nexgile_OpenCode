@@ -13,6 +13,7 @@ import { deputiesNow } from '../../specs/deputies/store.ts'
 import { approvalsFor, automationCallsFor, commentsFor, questionSetsFor } from '../../specs/home-lists.ts'
 import { questionSetsOn } from '../../specs/question-sets/flag.ts'
 import { uuidArray } from '../../specs/work-items/rules.ts'
+import { orgRulesHold } from '../../studio/env.ts'
 import { mayApproveVersion } from '../../studio/releases/service.ts'
 import { openRequests } from '../join-requests/store.ts'
 import { openRoleRequests } from '../role-requests/store.ts'
@@ -42,7 +43,7 @@ const iso = (at: Date | string): string => new Date(at).toISOString()
 export async function waitingFor(tx: OrgTx, deps: HomeDeps, person: HomePerson): Promise<{ total: number; items: Entry[] }> {
   const now = new Date(deps.now())
   const lists = [await inProjects(tx, deps, person, now), await runsAndPullRequests(tx, person, now), await chats(tx, person, now)]
-  if (deps.flags.isEnabled('studio.enabled', { orgId: tx.orgId, userId: person.userId })) lists.push(await releases(tx, person))
+  if (deps.flags.isEnabled('studio.enabled', { orgId: tx.orgId, userId: person.userId })) lists.push(await releases(tx, deps, person))
   if (roleAllows(person.role, 'member.invite')) lists.push(await joinRequests(tx, now))
   if (roleAllows(person.role, 'member.role.update')) lists.push(await roleRequests(tx, now))
   const entries = lists.flatMap(({ items }) => items).sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || (a.at < b.at ? 1 : -1))
@@ -227,7 +228,7 @@ interface ReleaseWaits {
 }
 
 /** Studio releases: those the person may approve as the second person, and approved ones that they may sign. */
-async function releases(tx: OrgTx, person: HomePerson) {
+async function releases(tx: OrgTx, { flags }: Pick<HomeDeps, 'flags'>, person: HomePerson) {
   const maySign = roleAllows(person.role, 'studio.runtime.manage')
   if (!memberAllows(person, 'studio.release.approve') && !maySign) return { total: 0, items: [] as Entry[] }
   const rows = await tx.named('home.releases')<ReleaseWaits>`
@@ -244,7 +245,7 @@ async function releases(tx: OrgTx, person: HomePerson) {
   for (const { id, projectId, askedByName, state, name, version, at, ...row } of rows) {
     // the role allows it, and in a project of some people their right on it has to as well
     const here = { ...person, studioProject: await studioProjectGrant(tx, projectId, person.userId, person.role) }
-    if (!(state === 'asked' ? await mayApproveVersion(tx, here, projectId, row) : allowsInProject(here, 'studio.runtime.manage'))) continue
+    if (!(state === 'asked' ? await mayApproveVersion({ orgRulesHold: orgRulesHold(flags) }, tx, here, projectId, row) : allowsInProject(here, 'studio.runtime.manage'))) continue
     items.push({ kind: 'release', at: iso(at), step: state === 'asked' ? 'approve' : 'sign', studioProjectId: projectId, releaseId: id, name, version, askedBy: askedByName })
   }
   return { total: items.length, items }

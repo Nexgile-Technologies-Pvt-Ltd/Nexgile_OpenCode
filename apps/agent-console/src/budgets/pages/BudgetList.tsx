@@ -9,7 +9,7 @@ import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { useHeard } from '../../ui/Voice.tsx'
-import { amountIn, type Budget, FOR, highestOf, limitIn, nameOf, type Part, partsOf, stateOf, subjectName } from '../words.ts'
+import { amountIn, type Budget, highestOf, isOwn, limitIn, nameOf, ORDER, type Part, partsOf, stateOf, subjectName } from '../words.ts'
 import { Bar } from './Bar.tsx'
 import { type BudgetSettings, ChangeBudget, settingOf, TakeAway } from './BudgetDialogs.tsx'
 
@@ -38,7 +38,7 @@ export function BudgetList({ area, budgets, timeZone, settings, onPick }: Budget
   const named = budgets.map((budget) => ({ budget, name: nameOf(texts, budget, area.name) }))
   const found = named
     .filter(({ budget, name }) => words === '' || `${name} ${budget.packageTitle ?? ''} ${budget.id}`.toLocaleLowerCase(language).includes(words))
-    .toSorted((a, b) => FOR.indexOf(a.budget.for) - FOR.indexOf(b.budget.for) || a.name.localeCompare(b.name, language) || a.budget.id.localeCompare(b.budget.id))
+    .toSorted((a, b) => ORDER.indexOf(a.budget.for) - ORDER.indexOf(b.budget.for) || a.name.localeCompare(b.name, language) || a.budget.id.localeCompare(b.budget.id))
   const shown = isAll ? found : found.slice(0, FIRST_ROWS)
   useHeard(() => (words === '' ? '' : t('budgets.found', { count: found.length })), { when: words })
   return (
@@ -149,7 +149,7 @@ function Depth({ area, budget, timeZone, settings, onPick }: { budget: Budget } 
         <Given key={part.subject?.id ?? ''} budget={budget} part={part} timeZone={timeZone} />
       ))}
       {guessed.length > 0 && <p>{t('budgets.guessed', { amount: guessed.map((part) => (part.subject === null ? amount(part.guessed) : t('budgets.highest.of', { name: subjectName(texts, part), amount: amount(part.guessed) }))).join(', ') })}</p>}
-      {budget.locked && <p className="text-secondary">{t('budgets.locked')}</p>}
+      {budget.locked && <p className="text-secondary">{t(budget.for === 'unit' ? 'budgets.locked.unit' : 'budgets.locked')}</p>}
       {!budget.locked && setting?.from === 'file' && <p className="text-secondary">{t('budgets.ofFile')}</p>}
       {waits && settings && (
         <p id={waitsId(settingOf(budget.id))}>
@@ -165,8 +165,8 @@ function Depth({ area, budget, timeZone, settings, onPick }: { budget: Budget } 
             {t('budgets.give')}
           </Button>
         )}
-        {settings && setting && !budget.locked && <ChangeBudget area={area} budget={budget} setting={setting} rest={settings} />}
-        {settings && setting?.from === 'console' && !budget.locked && <TakeAway area={area} budget={budget} setting={setting} rest={settings} />}
+        {settings && setting && isOwn(budget) && !budget.locked && <ChangeBudget area={area} budget={budget} setting={setting} rest={settings} />}
+        {settings && setting?.from === 'console' && isOwn(budget) && !budget.locked && <TakeAway area={area} budget={budget} setting={setting} rest={settings} />}
       </div>
     </div>
   )

@@ -1,5 +1,5 @@
 /** Fields that several routes have. */
-import { BUDGET_FOR, BUDGET_PER } from '@nexgile/agent-runtime/budgets'
+import { BUDGET_FOR_ALL, BUDGET_PER } from '@nexgile/agent-runtime/budgets'
 import { z } from 'zod'
 import { ROLE } from '../settings.ts'
 
@@ -44,10 +44,12 @@ export const Name = z.string().trim().min(1).max(200).regex(/^[^\p{Cc}\p{Cf}\p{C
  * amount: how large a budget is and what is left of it is for those who look after the area.
  */
 export const BudgetStop = z.object({
-  /** Whose budget it is. `other_packages`: the one that all packages without a budget of their own share. */
-  for: z.enum(BUDGET_FOR),
+  /** Whose budget it is. `other_packages`: the one that all packages without a budget of their own share. `unit`: it comes from Studio. */
+  for: z.enum(BUDGET_FOR_ALL),
   package: z.string().optional(),
   agent: z.string().optional(),
+  /** Of a unit of the organisation in Studio: its name. Null: the organisation itself. */
+  unit: z.string().nullable().optional(),
   per: z.enum(BUDGET_PER),
   /** Then the next day, week or month begins. */
   until: z.iso.datetime(),

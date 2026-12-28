@@ -111,6 +111,8 @@ export interface BudgetAsked {
   subject: string
   /** Of the budget for all other packages: those that have one of their own. */
   without?: readonly string[]
+  /** Of the budget of a unit in Studio: the packages that belong to it. */
+  those?: readonly string[]
   what: BudgetWhat
   /** The first and the last day of its window, and the name of the window. */
   from: string
@@ -150,15 +152,16 @@ export async function readBudgets(tx: AreaTx, asked: readonly BudgetAsked[], now
   return all(await sqlOf(tx)<BudgetNumbers>`
     select b.id, b.subject, trim_scale(u.used)::text as used, trim_scale(u.guessed)::text as guessed, trim_scale(h.held)::text as held, trim_scale(x.more)::text as more,
       coalesce((select true from budget_runs w where w.area_id = ${tx.area} and w.waits_budget = b.id and w.waits_subject = b.subject limit 1), false) as "hasLine"
-    from jsonb_to_recordset(${JSON.stringify(asked.map((one, place) => ({ ...one, place })))}::text::jsonb) as b (id text, kind text, subject text, without jsonb, what text, "from" date, "to" date, "window" text, place int)
+    from jsonb_to_recordset(${JSON.stringify(asked.map((one, place) => ({ ...one, place })))}::text::jsonb) as b (id text, kind text, subject text, without jsonb, those jsonb, what text, "from" date, "to" date, "window" text, place int)
       cross join lateral (select coalesce(sum(used), 0) as used, coalesce(sum(guessed), 0) as guessed from (
-        select ${counted(tx)} from budget_days d where b.without is null and d.area_id = ${tx.area} and d.kind = b.kind and d.subject = b.subject and d.day between b."from" and b."to"
+        select ${counted(tx)} from budget_days d where b.without is null and b.those is null and d.area_id = ${tx.area} and d.kind = b.kind and d.subject = b.subject and d.day between b."from" and b."to"
         union all select ${counted(tx)} from budget_days d where b.without is not null and d.area_id = ${tx.area} and d.kind = b.kind and not b.without ? d.subject and d.day between b."from" and b."to"
+        union all select ${counted(tx)} from budget_days d where b.those is not null and d.area_id = ${tx.area} and d.kind = b.kind and b.those ? d.subject and d.day between b."from" and b."to"
       ) one) u
       cross join lateral (select coalesce(sum(${left(tx)}), 0) as held from budget_runs r where b.what <> 'runs' and r.area_id = ${tx.area} and r.working > 0 and (r.until is null or r.until > ${now})
         and case b.kind when 'area' then true when 'person' then r.person_id = b.subject when 'key' then r.access_key = b.subject
           when 'agent' then r.package = split_part(b.subject, '/', 1) and r.agents ? split_part(b.subject, '/', 2)
-          else case when b.without is null then r.package = b.subject else not b.without ? r.package end end) h
+          else case when b.those is not null then b.those ? r.package when b.without is null then r.package = b.subject else not b.without ? r.package end end) h
       cross join lateral (select coalesce(sum(e.amount), 0) as more from budget_extras e where e.area_id = ${tx.area} and e.budget = b.id and e."window" = b."window" and e.what = b.what and e.subject in ('', b.subject)) x
     order by b.place`)
 }

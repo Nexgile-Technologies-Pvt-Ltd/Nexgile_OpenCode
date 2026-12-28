@@ -12,6 +12,7 @@ import { isByMeaning, type StoredReleases } from '@nexgile/agent-runtime/release
 import { createVectorModels, DocumentSearch, type ReleaseIndex, type SearchedRelease, SearchIndexer, type VectorModel, type VectorModels, type VectorModelsParts, VectorProblem } from '@nexgile/agent-runtime/search'
 import { localSecrets } from '@nexgile/agent-runtime/secrets'
 import { addEventCounts, listReleasesToSearch, type Store } from '@nexgile/agent-runtime/store'
+import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import { AI, LABELS, NUMBERS } from '@nexgile/agent-runtime/telemetry'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
@@ -34,6 +35,8 @@ interface Base {
   /** Finds the names and addresses that an area hides. */
   meanings: MeaningFinder
   labelsOf: LabelsOfAgents
+  /** What the units in Studio say about models (ORG-3). */
+  rules?: Pick<StudioRules, 'whyNotModelIn'>
   /** The servers of the company, which look at what goes to any model. */
   outside: readonly OutsideCheck[]
   clock: Clock
@@ -62,14 +65,16 @@ export interface SearchInProgram {
   part: Part | null
 }
 
-export function createSearch({ settings, areaSettings, env, network, azure, store, releases, stops, policyOf, meanings, labelsOf, outside, clock, machineClock, log }: Base, { models: given, here, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
+export function createSearch({ settings, areaSettings, env, network, azure, store, releases, stops, policyOf, meanings, labelsOf, rules, outside, clock, machineClock, log }: Base, { models: given, here, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
   const areas = settings.areas.map(({ id }) => id).filter(isOn)
   const models = given ?? createVectorModels({ connections: settings.models.connections, choiceOf: (area) => areaSettings.of(area, 'models')[EMBEDDING_ROLE], secrets: localSecrets(env, settings.folder), network, azure, clock: machineClock, ...(here && { here }) })
   const checks = createContentChecks({ values: forgottenValues, policyOf, meanings, outside })
 
   /** A text of the index belongs to no case. What the rules of the area hide from a model is hidden from this one too, and nothing of it is kept. */
-  const forVendor = async (areaId: string, text: string, model: Pick<VectorModel, 'labels'>): Promise<string | null> => {
+  const forVendor = async (areaId: string, text: string, model: Pick<VectorModel, 'labels' | 'called'>): Promise<string | null> => {
+    const no = rules?.whyNotModelIn(areaId, model.called) ?? null
+    if (no !== null) throw new VectorProblem('not_allowed', `The model for the search is "${model.called[0]}". ${no} So nothing is sent to it, and the documents are found by their words.`)
     const lacks = (await labelsOf(areaId)).filter((label) => !model.labels.includes(label))
     if (lacks.length > 0) throw new VectorProblem('not_allowed', `The connection of the model for the search lacks ${labelsInWords(lacks)}, which an agent of this area asks for. So nothing is sent to it, and the documents are found by their words.`)
     try {
