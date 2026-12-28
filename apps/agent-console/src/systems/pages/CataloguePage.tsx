@@ -2,14 +2,11 @@
 import { SUMMARIES } from '@nexgile/agent-connectors/catalogue'
 import { type Group, GROUPS } from '@nexgile/agent-connectors/schema'
 import { memo, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { databasePath } from '../../databases/address.ts'
-import { httpPath, mayConnect } from '../../http-services/address.ts'
-import { OwnConnections } from '../../http-services/pages/OwnConnections.tsx'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
-import { Link, LinkButton } from '../../ui/Link.tsx'
+import { Link } from '../../ui/Link.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { useHeard } from '../../ui/Voice.tsx'
@@ -23,7 +20,6 @@ import { SystemPanel } from './SystemPanel.tsx'
 const WRITTEN_MS = 400
 const catalogue = new Catalogue(SUMMARIES)
 const NONE: readonly Connected[] = []
-const NO_CONNECTIONS: readonly never[] = []
 
 interface Asked {
   find: string
@@ -71,19 +67,7 @@ export function CataloguePage({ area, above }: { area: AreaOfMe; above?: ReactNo
       title={t('connections.ready')}
       above={above}
       known={known}
-      actions={
-        <div className="flex flex-wrap gap-3">
-          <AskForSystem suggested={cards.length === 0 ? text : ''} />
-          {mayConnect(area) && (
-            <>
-              <LinkButton to={databasePath(area.id, null)}>{t('connect.newDatabase')}</LinkButton>
-              <LinkButton look="main" to={httpPath(area.id, null)}>
-                {t('connect.new')}
-              </LinkButton>
-            </>
-          )}
-        </div>
-      }
+      actions={<AskForSystem suggested={cards.length === 0 ? text : ''} />}
     >
       <p className="-mt-3 mb-4 max-w-prose text-secondary sm:-mt-5">{t('connections.about')}</p>
       <div className="mb-4 flex flex-wrap items-end gap-x-4 gap-y-3">
@@ -100,7 +84,6 @@ export function CataloguePage({ area, above }: { area: AreaOfMe; above?: ReactNo
         </div>
         <p className="ms-auto pb-2 text-label text-secondary">{count}</p>
       </div>
-      {group === null && <OwnConnections area={area} connections={known.data?.connections ?? NO_CONNECTIONS} find={text} />}
       {cards.length === 0 ? (
         <div className="space-y-3 rounded-lg border border-subtle bg-paper px-4 py-4">
           <p className="font-medium">{t('connections.find.none')}</p>

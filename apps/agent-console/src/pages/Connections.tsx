@@ -1,15 +1,15 @@
 /**
- * `areas/<area>/connections`: the systems outside this Runtime with which agents work, in up to three lists.
- * - The catalogue of ready connections, and `connections/ready/<system>`: all that one of them can do (docs/agents/ready-connections.md).
- * - A database, `connections/database/<name>`, and `connections/new-database`: a further one (docs/agents/databases.md).
- * - A service with an HTTP interface, `connections/http/<name>`, and `connections/new-http`: a further one (docs/agents/sign-ins.md).
+ * `areas/<area>/connections`: the systems outside this Runtime with which agents work, in up to four lists.
+ * - All connections of the area, and `connections/all/<name>`: one of them, whatever its kind. `connections/new-connection` adds one (docs/agents/connections.md).
+ * - The catalogue of ready connections, in `connections?list=ready`, and `connections/ready/<system>`: all that one of them can do (docs/agents/ready-connections.md).
  * - The agents of other platforms, in `connections?list=agents`, `connections/new-a2a`: add one, and `connections/a2a/<name>`: one of them
  *   (docs/agents/other-agents.md).
  * - The MCP servers, in `connections?list=mcp`, `connections/new-mcp`: add one, and `connections/<name>`: one of them (docs/agents/mcp.md).
  */
+import { connectionsPath } from '../connections/address.ts'
+import { withLateTexts } from '../i18n/index.ts'
 import { serversPath } from '../mcp/address.ts'
 import { agentsPath } from '../other-agents/address.ts'
-import { withLateTexts } from '../i18n/index.ts'
 import { OpenPage } from '../shell/OpenPage.tsx'
 import { useConsole, usePlace, useTexts } from '../state/console.tsx'
 import { cataloguePath } from '../systems/address.ts'
@@ -17,39 +17,47 @@ import { Tabs } from '../ui/Tabs.tsx'
 import { type ConsolePageProps, isHere } from './index.ts'
 
 /** Loaded when somebody opens them: each of these pages is large, and nobody waits for the code of the others. */
+const ALL = { path: 'connections/all', load: async () => (await withLateTexts(import('../connections/pages/AllConnections.tsx'), 'changes', 'connect', 'connections', 'database', 'setting')).AllConnections }
+const ADD = { path: 'connections/new', load: async () => (await withLateTexts(import('../connections/pages/AddConnection.tsx'), 'changes', 'connect', 'connections', 'database', 'setting')).AddConnection }
 const CATALOGUE = { path: 'connections/catalogue', load: async () => (await import('../systems/pages/CataloguePage.tsx')).CataloguePage }
 const SYSTEM = { path: 'connections/system', load: async () => (await import('../systems/pages/SystemPage.tsx')).SystemPage }
 const AGENTS = { path: 'connections/a2a', load: async () => (await import('../other-agents/pages/OtherAgents.tsx')).OtherAgents }
 const SERVERS = { path: 'connections/mcp', load: async () => (await import('../mcp/pages/Servers.tsx')).Servers }
-const HTTP = { path: 'connections/http', load: async () => (await import('../http-services/pages/HttpConnection.tsx')).HttpConnection }
-const DATABASE = { path: 'connections/database', load: async () => (await withLateTexts(import('../databases/pages/Database.tsx'), 'changes', 'connect', 'connections', 'database', 'setting')).Database }
+
+/** Each of them stands in the address before the name of a connection. `http` and `database` are from before all kinds had one page. */
+const ONE = ['all', 'http', 'database']
+const NEW = ['new-connection', 'new-http', 'new-database']
 
 export function Connections(props: ConsolePageProps) {
-  const { area, rest } = props
+  const { area, me, rest } = props
   const { address } = useConsole()
   usePlace()
-  const [hasReady, hasAgents, hasServers] = [isHere({ feature: 'connections' }, area), isHere({ feature: 'a2a' }, area), isHere({ feature: 'mcp' }, area)]
-  const [part, app, tab = ''] = rest
-  if (hasReady && part === 'ready' && app !== undefined) return <OpenPage key={app} page={SYSTEM} area={area} app={app} tab={tab} />
-  if (hasReady && (part === 'new-http' || (part === 'http' && app !== undefined))) return <OpenPage key={rest.join('/')} page={HTTP} {...props} />
-  if (hasReady && (part === 'new-database' || (part === 'database' && app !== undefined))) return <OpenPage key={rest.join('/')} page={DATABASE} {...props} />
-  if (hasAgents && (part === 'new-a2a' || (part === 'a2a' && app !== undefined))) return <OpenPage key={rest.join('/')} page={AGENTS} {...props} />
-  const has = { ready: hasReady, agents: hasAgents, mcp: hasServers }
-  const asked = address.query().get('list')
+  const [hasAll, hasAgents, hasServers] = [isHere({ feature: 'connections' }, area), isHere({ feature: 'a2a' }, area), isHere({ feature: 'mcp' }, area)]
+  const [part, name, tab = ''] = rest
+  if (hasAll && part === 'ready' && name !== undefined) return <OpenPage key={name} page={SYSTEM} area={area} app={name} tab={tab} />
+  if (hasAll && part !== undefined && NEW.includes(part)) return <OpenPage key={part} page={ADD} {...props} />
+  if (hasAgents && (part === 'new-a2a' || (part === 'a2a' && name !== undefined))) return <OpenPage key={rest.join('/')} page={AGENTS} {...props} />
+  const isOne = hasAll && part !== undefined && ONE.includes(part) && name !== undefined
+  const has = { all: hasAll, ready: hasAll, agents: hasAgents, mcp: hasServers }
+  const query = address.query()
+  // links of before the list of all connections: they lead to the catalogue
+  const asked = query.get('list') ?? (query.has('group') || query.has('system') ? 'ready' : null)
   // the name behind the address is one of a server
-  const list = part !== undefined && hasServers ? 'mcp' : (LISTS.find((one) => one === asked && has[one]) ?? LISTS.find((one) => has[one])!)
+  const list = part !== undefined && !isOne && hasServers ? 'mcp' : isOne ? 'all' : (LISTS.find((one) => one === asked && has[one]) ?? LISTS.find((one) => has[one])!)
   const shown = LISTS.filter((one) => has[one])
-  const lists = part === undefined && shown.length > 1 ? <Lists area={area.id} shown={shown} list={list} /> : undefined
+  const lists = (part === undefined || isOne) && shown.length > 1 ? <Lists area={area.id} shown={shown} list={list} /> : undefined
+  if (list === 'all') return <OpenPage key={ALL.path} page={ALL} area={area} me={me} name={isOne ? name : null} lists={lists} />
   if (list === 'agents') return <OpenPage key={AGENTS.path} page={AGENTS} {...props} rest={[]} lists={lists} />
   return list === 'mcp' ? <OpenPage key={SERVERS.path} page={SERVERS} area={area} name={part} above={lists} /> : <OpenPage key={CATALOGUE.path} page={CATALOGUE} area={area} above={lists} />
 }
 
-const LISTS = ['ready', 'agents', 'mcp'] as const
+const LISTS = ['all', 'ready', 'agents', 'mcp'] as const
 type List = (typeof LISTS)[number]
 
 function Lists({ area, shown, list }: { area: string; shown: readonly List[]; list: List }) {
   const { t } = useTexts()
   const tabs = {
+    all: { to: connectionsPath(area), name: t('connect.list.all') },
     ready: { to: cataloguePath(area), name: t('connections.ready') },
     agents: { to: agentsPath(area), name: t('a2a.agents') },
     mcp: { to: serversPath(area), name: t('mcp.servers') },

@@ -1,12 +1,18 @@
 /** The words for each way to sign in, each field and each part of a secret. A test holds them beside the schema of the settings (`scripts/__tests__/http-service-page.test.ts`). */
-import type { TextKey } from '../i18n/index.ts'
+import type { TextKey, Texts } from '../i18n/index.ts'
+import { visible } from '../ui/outside.ts'
 
 /** `text`: null where only the settings have a name for it, because the Runtime is newer than these words. */
 export interface Words {
   label: TextKey | null
   hint: TextKey | null
+  /** Where the words come with the description of a system, in the language of the person. They stand in the place of `label` and `hint`. */
+  said?: { label: string; hint: string | null }
 }
-const NONE: Words = { label: null, hint: null }
+/** The words themselves. `name`: how the settings call it, for whatever these words do not know. */
+export const labelIn = (t: Texts['t'], { label, said }: Words, name: string): string => said?.label ?? (label ? t(label) : visible(name))
+export const hintIn = (t: Texts['t'], { hint, said }: Words): string | undefined => (said ? said.hint ?? undefined : hint ? t(hint) : undefined)
+export const NO_WORDS: Words = { label: null, hint: null }
 const words = (label: TextKey, hint: TextKey | null = null): Words => ({ label, hint })
 
 const WAYS: Readonly<Record<string, Words>> = {
@@ -24,7 +30,7 @@ const WAYS: Readonly<Record<string, Words>> = {
   soap_header: words('connect.way.soap_header', 'connect.way.soap_header.more'),
   none: words('connect.way.none', 'connect.way.none.more'),
 }
-export const wayWords = (way: string): Words => WAYS[way] ?? NONE
+export const wayWords = (way: string): Words => WAYS[way] ?? NO_WORDS
 
 /** By the name of the field. Where it means something else in one way, by its place. */
 const FIELDS: Readonly<Record<string, Words>> = {
@@ -84,7 +90,7 @@ const OF_CONNECTION: Readonly<Record<string, Words>> = {
   call_back: words('connect.field.call_back', 'connect.field.call_back.hint'),
 }
 const lastOf = (place: string): string => place.slice(place.lastIndexOf('.') + 1)
-export const fieldWords = (place: string): Words => OF_CONNECTION[place] ?? FIELDS[place] ?? FIELDS[lastOf(place)] ?? NONE
+export const fieldWords = (place: string): Words => OF_CONNECTION[place] ?? FIELDS[place] ?? FIELDS[lastOf(place)] ?? NO_WORDS
 
 /** `null`: it is called the same everywhere, such as RS256. */
 const CHOICES: Readonly<Record<string, Readonly<Record<string, TextKey | null>>>> = {
@@ -117,7 +123,7 @@ const PARTS: Readonly<Record<string, Words>> = {
   session_token: words('connect.part.session_token', 'connect.part.session_token.hint'),
 }
 const PRIVATE_KEY = words('connect.part.private_key', 'connect.part.private_key.hint')
-export const partWords = ({ name, isLong }: { name: string; isLong: boolean }): Words => (name === 'key' && isLong ? PRIVATE_KEY : (PARTS[name] ?? NONE))
+export const partWords = ({ name, isLong }: { name: string; isLong: boolean }): Words => (name === 'key' && isLong ? PRIVATE_KEY : (PARTS[name] ?? NO_WORDS))
 
 /** The words of one form. A page for something that is no service has its own for some of them. */
 export interface FormWords {

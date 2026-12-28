@@ -4,12 +4,15 @@
  * The page for agents of other platforms (`../other-agents`) has a form of the same kind, and so has the one for a database (`../databases`). There the
  * way to sign in is one word, and what it asks stands beside the other fields.
  */
-import { partsFor, partsOfKind, wayOfDatabase } from '@nexgile/agent-connectors/secrets'
+import { partsOfKind, wayOfDatabase } from '@nexgile/agent-connectors/secrets'
 import type { Answer } from '../api/client.ts'
 
 type Forms = Answer<'connections.forms'>
 export type Kind = Forms['forms'][number]['kind']
-export type Form = Forms['forms'][number] & Pick<Forms, 'entra'>
+export type Form = Forms['forms'][number] & Pick<Forms, 'entra'> & {
+  /** What has to be given as the secret, where the settings alone do not say it: of a ready system, its description does. */
+  secretsOf?(way: string): SecretPart[]
+}
 export type FormField = Form['fields'][number]
 type Settings = Answer<'connections.get'>['settings']
 export type SecretPart = Answer<'connections.get'>['parts'][number]
@@ -25,12 +28,18 @@ export interface Pair {
   name: string
   value: string
 }
+/** One of those that a person names, such as a function: its name and its own fields. */
+export interface Entry {
+  name: string
+  values: Readonly<Record<string, string>>
+}
 export interface Draft {
   /** The tab. What was typed into another one stays until the page is left. */
   way: string
   /** By the place of a field: `url`, `aws.region`, `oauth.signed.algorithm`. A field that is there or not has `yes`. */
   values: Readonly<Record<string, string>>
   pairs: Readonly<Record<string, readonly Pair[]>>
+  entries?: Readonly<Record<string, readonly Entry[]>>
   /** Tests of packages and drafts may reach it. */
   test: boolean
   /** Settings that are none of the fields: they have a place of their own on the page, such as the skills of an agent. */
@@ -44,10 +53,15 @@ const IN_ORDER = ['basic', ENTRA, CERTIFICATE, 'signed_token', 'aws', 'bearer', 
 export const SHOWS_CERTIFICATE = 'client_certificate'
 export const YES = 'yes'
 
+/** Whether the line itself can show a certificate, beside every way to sign in. */
+export const canShowCertificate = ({ fields }: Pick<Form, 'fields'>): boolean => fields.some(({ name }) => name === SHOWS_CERTIFICATE)
+
 /** The tabs, with what a newer Runtime knows behind them. */
-export function waysOf({ signIn, system }: Form): string[] {
-  if (system) return signIn.map(({ way }) => way)
-  const known = [ENTRA, CERTIFICATE, ...signIn.map(({ way }) => way)]
+export function waysOf({ signIn, system, fields }: Form): string[] {
+  const own = signIn.map(({ way }) => way)
+  if (system) return own
+  // a token of Entra needs what OAuth asks, and a certificate is no way of its own where the kind does not know it
+  const known = [...(own.includes('oauth') ? [ENTRA] : []), ...(canShowCertificate({ fields }) ? [CERTIFICATE] : []), ...own]
   return [...IN_ORDER.filter((way) => known.includes(way)), ...known.filter((way) => !IN_ORDER.includes(way))]
 }
 
@@ -88,11 +102,23 @@ function valueOf(field: FormField, place: string, draft: Draft): unknown {
     const pairs = (draft.pairs[place] ?? []).filter(({ name, value }) => name.trim() !== '' || value !== '')
     return pairs.length === 0 ? undefined : Object.fromEntries(pairs.map(({ name, value }) => [name.trim(), field.name === CLAIMS ? claimOf(value) : value]))
   }
+  if (field.type === 'entries') {
+    const entries = namedIn(draft, place)
+    return entries.length === 0 ? undefined : Object.fromEntries(entries.map(({ name, values }) => [name.trim(), objectOf(below(field), '', { ...draft, values })]))
+  }
+  if (field.type === 'list') {
+    const lines = linesOf(text)
+    return lines.length === 0 ? undefined : lines
+  }
   if (field.type === 'choice') return chosenOf(field, text) || undefined
   if (text === undefined || text.trim() === '') return undefined
   if (field.type === 'number') return /^\s*\d{1,9}\s*$/.test(text) ? Number(text) : text
   return field.type === 'long_text' ? text : text.trim()
 }
+/** Those that somebody has begun to fill in. */
+const namedIn = ({ entries }: Draft, place: string): Entry[] => (entries?.[place] ?? []).filter(({ name, values }) => name.trim() !== '' || Object.values(values).some((one) => one.trim() !== ''))
+/** A list is typed with one on each line. */
+export const linesOf = (text: string | undefined): string[] => (text ?? '').split('\n').map((line) => line.trim()).filter((line) => line !== '')
 const objectOf = (fields: readonly FormField[], place: string, draft: Draft): Settings =>
   Object.fromEntries(fields.map((field): [string, unknown] => [field.name, valueOf(field, place === '' ? field.name : `${place}.${field.name}`, draft)]).filter(([, value]) => value !== undefined))
 
@@ -106,7 +132,8 @@ export function settingsOf(form: Form, draft: Draft): Settings {
   return {
     ...more,
     ...objectOf(fieldsOfPlace(form), '', draft),
-    sign_in: signInOf(form, draft),
+    // a kind to which nobody signs in has no such setting
+    ...(form.signIn.length > 0 && { sign_in: signInOf(form, draft) }),
     ...((way === CERTIFICATE || isShown(draft, SHOWS_CERTIFICATE)) && { [SHOWS_CERTIFICATE]: true }),
   }
 }
@@ -127,13 +154,14 @@ function signInOf(form: Form, draft: Draft): unknown {
 export const inOrder = (value: unknown): string => JSON.stringify(value, (_, one: unknown) => (isObject(one) ? Object.fromEntries(Object.entries(one).sort(([a], [b]) => (a < b ? -1 : 1))) : one))
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-export const emptyDraft = (form?: Form): Draft => ({ way: form?.system ? usualOf(form) : IN_ORDER[0]!, values: {}, pairs: {}, test: false })
+export const emptyDraft = (form?: Form): Draft => ({ way: form?.system ? usualOf(form) : ((form && waysOf(form)[0]) ?? IN_ORDER[0]!), values: {}, pairs: {}, test: false })
 const usualOf = ({ signIn }: Form): string => (signIn.find(({ isUsual }) => isUsual) ?? signIn[0])?.way ?? 'none'
 
 /** What the page shows of settings that hold. */
 export function draftOf(form: Form, settings: Settings, test: boolean): Draft {
   const values: Record<string, string> = {}
   const pairs: Record<string, Pair[]> = {}
+  const entries: Record<string, Entry[]> = {}
   const put = (fields: readonly FormField[], from: Record<string, unknown>, place: string): void => {
     for (const field of fields) {
       const value = from[field.name]
@@ -143,7 +171,8 @@ export function draftOf(form: Form, settings: Settings, test: boolean): Draft {
         values[here] = YES
         put(below(field), value as Record<string, unknown>, here)
       } else if (field.type === 'words') pairs[here] = Object.entries(value as Record<string, unknown>).map(([name, one]) => ({ name, value: field.name === CLAIMS ? claimText(one) : String(one) }))
-      else values[here] = value === true ? YES : String(value)
+      else if (field.type === 'entries') entries[here] = Object.entries(value as Record<string, Settings>).map(([name, one]) => ({ name, values: draftOf({ ...form, fields: below(field) as Form['fields'], signIn: [], account: [], system: null }, one, false).values }))
+      else values[here] = Array.isArray(value) ? value.join('\n') : value === true ? YES : String(value)
     }
   }
   put(form.fields, settings, '')
@@ -154,7 +183,7 @@ export function draftOf(form: Form, settings: Settings, test: boolean): Draft {
   }
   const known = form.fields.map(({ name }) => name)
   const more = Object.fromEntries(Object.entries(others).filter(([name]) => !known.includes(name)))
-  const rest = { pairs, test, ...(Object.keys(more).length > 0 && { more }) }
+  const rest = { pairs, test, ...(Object.keys(entries).length > 0 && { entries }), ...(Object.keys(more).length > 0 && { more }) }
   const [way, given] = isObject(signIn) ? Object.entries(signIn)[0]! : [String(signIn ?? 'none'), {}]
   const own = form.signIn.find((one) => one.way === way)
   put(own?.fields ?? [], own?.isOne ? { [own.fields[0]!.name]: given } : isObject(given) ? given : {}, way)
@@ -178,18 +207,20 @@ function entraIn({ entra }: Form, { token_url: url, client_id, scope, signed, ..
 
 /** What has to be given as its secret. */
 export function partsIn(form: Form, draft: Draft): SecretPart[] {
-  const settings = settingsOf(form, draft)
-  return form.system ? partsOfKind(form.kind, settings) : partsFor(settings as Parameters<typeof partsFor>[0])
+  return form.secretsOf?.(draft.way) ?? partsOfKind(form.kind, settingsOf(form, draft))
 }
 
 /** Where a secret goes, and how that is protected. When one of these is another one, the Runtime forgets the secret that was given for the one before. */
-const WAY_OUT = ['url', 'agent_at', 'sign_in', 'tls', 'ca', SHOWS_CERTIFICATE] as const
+const WAY_OUT = ['url', 'agent_at', 'app', 'fields', 'made_up', 'sign_in', 'tls', 'ca', SHOWS_CERTIFICATE] as const
+/** Whoever writes down what holds anyway changes nothing. */
+const USUALLY: Readonly<Record<string, unknown>> = { tls: 'verify', fields: {}, [SHOWS_CERTIFICATE]: false }
 export function leadsElsewhere(before: Settings, after: Settings): boolean {
   if (before.system !== undefined) return inOrder(wayOfDatabase(before)) !== inOrder(wayOfDatabase(after))
-  return WAY_OUT.some((name) => inOrder(before[name] ?? null) !== inOrder(after[name] ?? null))
+  const at = (settings: Settings, name: string): string => inOrder(settings[name] ?? USUALLY[name] ?? null)
+  return WAY_OUT.some((name) => at(before, name) !== at(after, name))
 }
 
-export type Problem = { kind: 'missing' | 'noNumber' | 'twice' | 'noName' | 'noTenant' } | { kind: 'outside'; least: number; most: number }
+export type Problem = { kind: 'missing' | 'onlyNames' | 'noNumber' | 'twice' | 'noName' | 'noTenant' } | { kind: 'outside'; least: number; most: number }
 
 /** What the page can say by itself before it asks the Runtime, by the place of the field. */
 export function problemsOf(form: Form, draft: Draft): Map<string, Problem> {
@@ -204,6 +235,14 @@ export function problemsOf(form: Form, draft: Draft): Map<string, Problem> {
         const names = (draft.pairs[here] ?? []).filter(({ name, value: one }) => name.trim() !== '' || one !== '').map(({ name }) => name.trim())
         if (names.includes('')) problems.set(here, { kind: 'noName' })
         else if (new Set(names).size < names.length) problems.set(here, { kind: 'twice' })
+      } else if (field.type === 'entries') {
+        const all = namedIn(draft, here)
+        const names = all.map(({ name }) => name.trim())
+        const lacks = below(field).filter(({ isRequired }) => isRequired)
+        if (all.length === 0 && field.isRequired) problems.set(here, { kind: 'missing' })
+        else if (names.includes('')) problems.set(here, { kind: 'noName' })
+        else if (new Set(names).size < names.length) problems.set(here, { kind: 'twice' })
+        else if (all.some(({ values }) => lacks.some(({ name }) => (values[name] ?? '').trim() === ''))) problems.set(here, { kind: 'onlyNames' })
       } else if (value === undefined) {
         if (field.isRequired) problems.set(here, { kind: 'missing' })
       } else if (field.type === 'number') {

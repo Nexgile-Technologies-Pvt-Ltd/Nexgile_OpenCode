@@ -4148,6 +4148,16 @@
                                   "code": {
                                     "type": "string"
                                   },
+                                  "question": {
+                                    "type": "string",
+                                    "enum": [
+                                      "reached",
+                                      "certificate",
+                                      "sign_in",
+                                      "can_read",
+                                      "no_write"
+                                    ]
+                                  },
                                   "at": {
                                     "type": "string",
                                     "format": "date-time",
