@@ -5,14 +5,15 @@
  * - While it moves nothing is drawn again: only the layer with the boxes gets another place.
  * - Every box is a button in the order in which the map is read. Tab, and the arrow keys, go from one to the next; right and left to the nearest
  *   beside. A box that gets the focus comes into view.
+ * - The sign of the work on a box is a link beside it: Tab leads from the box to it, the arrow keys from there to the next box.
  * - When a part opens or closes, the box that was pressed stays where it was, unless the picture fits, which it then does again.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Maximize, Minus, Plus } from 'lucide-react'
 import { swallowClick } from '../components/swallow-click'
 import { writtenSpot, ZOOM, type MapSpot } from './map-address'
-import { ArrowDrawing, BoxButton } from './MapDrawing'
+import { ArrowDrawing, BoxButton, WorkMark, type WorkSign } from './MapDrawing'
 import { isMapKey, nextBox, type Scene } from './map-scene'
 
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
@@ -51,6 +52,8 @@ export interface MapPictureProps {
   onSpot(spot: MapSpot | null): void
   /** What a box says to somebody who hears it. */
   saysOf(id: string): string
+  /** The sign of the work on a box; null where nobody works. */
+  workOf(id: string): WorkSign | null
   /** Whether the pieces of a part, or the boxes of a group, are shown; null for a box that has none. */
   isOpen(id: string): boolean | null
   /** The box whose page is open. */
@@ -60,7 +63,7 @@ export interface MapPictureProps {
   onPress(id: string, from: Element): void
 }
 
-export function MapPicture({ scene, label, spot, onSpot, saysOf, isOpen, current, focus, onPress }: MapPictureProps) {
+export function MapPicture({ scene, label, spot, onSpot, saysOf, workOf, isOpen, current, focus, onPress }: MapPictureProps) {
   const { t } = useTranslation()
   const id = useId()
   const svg = useRef<SVGSVGElement>(null)
@@ -219,7 +222,8 @@ export function MapPicture({ scene, label, spot, onSpot, saysOf, isOpen, current
   }
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
-    const box = (event.target as Element).closest<SVGGElement>('[data-map-box]')?.dataset.mapBox
+    const { mapBox, mapSign } = (event.target as Element).closest<SVGElement>('[data-map-box], [data-map-sign]')?.dataset ?? {}
+    const box = mapBox ?? mapSign
     if (event.key === '+' || event.key === '=') larger(STEP)
     else if (event.key === '-') larger(1 / STEP)
     else if (event.key === '0') fitAgain()
@@ -240,9 +244,15 @@ export function MapPicture({ scene, label, spot, onSpot, saysOf, isOpen, current
     if (box !== null && svg.current?.querySelector(':focus-visible')?.getAttribute('data-map-box') === box) reveal(box)
   }, [reveal])
 
-  const boxes = useMemo(() => scene.boxes.map((box) => (
-    <BoxButton key={box.id} box={box} label={saysOf(box.id)} isOpen={isOpen(box.id)} isCurrent={current === box.id} onPress={press} onNear={onNear} />
-  )), [scene, saysOf, isOpen, current, press, onNear])
+  const boxes = useMemo(() => scene.boxes.map((box) => {
+    const work = workOf(box.id)
+    return (
+      <Fragment key={box.id}>
+        <BoxButton box={box} label={saysOf(box.id)} isOpen={isOpen(box.id)} isCurrent={current === box.id} onPress={press} onNear={onNear} />
+        {work && <WorkMark box={box} sign={work} />}
+      </Fragment>
+    )
+  }), [scene, saysOf, workOf, isOpen, current, press, onNear])
   const arrows = useMemo(() => scene.arrows.map((arrow) => <ArrowDrawing key={`${arrow.from}>${arrow.to}`} arrow={arrow} isNear={near === arrow.from || near === arrow.to} />), [scene, near])
   return (
     <div className="map-picture" role="group" aria-label={label} aria-describedby={`${id}-keys`} onKeyDown={onKeyDown} data-design-map="" data-map-zoom={zoom} data-print-hide="">

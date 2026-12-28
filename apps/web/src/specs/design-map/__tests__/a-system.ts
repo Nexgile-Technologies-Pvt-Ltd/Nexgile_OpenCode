@@ -12,7 +12,13 @@ export const box = (name: string, more: Partial<DesignMapBox> & { at?: [column: 
     parent: null,
     state: 'not_checked',
     differences: 0,
+    missing: 0,
+    decided: 0,
     checkedAt: null,
+    work: [],
+    workCount: 0,
+    tests: null,
+    since: null,
     pieces: 0,
     usedBy: 0,
     documents: [],
@@ -24,7 +30,7 @@ export const box = (name: string, more: Partial<DesignMapBox> & { at?: [column: 
   }
 }
 export const arrow = (from: string, to: string, word: string | null = null): DesignMapArrow => ({ from: `name:${from}`, to: `name:${to}`, word })
-export const system = (boxes: DesignMapBox[], arrows: DesignMapArrow[] = [], more: Partial<DesignMap> = {}): DesignMap => ({ level: 'system', documents: [], boxes, arrows, decisions: [], marks: [], features: [], others: [], truncated: false, ...more })
+export const system = (boxes: DesignMapBox[], arrows: DesignMapArrow[] = [], more: Partial<DesignMap> = {}): DesignMap => ({ level: 'system', documents: [], boxes, arrows, decisions: [], marks: [], features: [], others: [], differences: [], shows: ['state', 'work', 'tests', 'changes'], release: null, failed: [], truncated: false, ...more })
 
 const piece = (name: string, row: number, more: Partial<DesignMapBox> = {}) => box(name, { kind: 'piece', level: 'piece', parent: 'name:checkoutservice', at: [0, 'middle', row], ...more })
 export const SHOP = system(

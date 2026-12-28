@@ -7,6 +7,7 @@
  */
 import { IN_PART, layoutMap, type LayoutArrow, type LayoutItem, type Point, type Rect } from './map-layout'
 import type { ShownArrow, ShownItem, ShownMap } from './map-model'
+import type { BoxSign } from './map-states'
 import { isRightToLeft, linesOf, type Font, type Measure } from './map-text'
 
 export const NAME: Font = { size: 14, weight: 600 }
@@ -28,7 +29,7 @@ const WORD_LINES = 2
 export interface BoxWords {
   name: string
   line: string | null
-  state: { words: string; is: 'matches' | 'differs' } | null
+  state: BoxSign | null
 }
 
 export type BoxShape = 'person' | 'part' | 'store' | 'outside' | 'group' | 'open'

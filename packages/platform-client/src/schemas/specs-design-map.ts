@@ -1,7 +1,7 @@
 /**
  * The map of a project's system (MAP-1): which boxes, inside which box, joined by which arrows, with which words.
  *
- * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/design-map?level=system|<part>   specs.designMap.get        specs.document.read
+ * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/design-map?level=system|<part>&show=…   specs.designMap.get specs.document.read
  * POST /api/v1/orgs/:orgId/spec-projects/:projectId/design-map/from-code             specs.designMap.fromCode   specs.document.suggest
  * POST /api/v1/orgs/:orgId/spec-projects/:projectId/design-map/changes               specs.designMap.change     specs.document.suggest
  * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/design-map/marks?documentId=…    specs.designMap.marks      specs.document.read
@@ -15,6 +15,10 @@
  *   own and is `not_written`.
  * - **`id`** of a box is its document's id, or `name:<its name without spaces and signs>` for one without a document of its own. It
  *   stays while the name in the block or the document does.
+ * - **What is known of a box** (MAP-3) is what the pages of these things say: `state` from the links into the code and the project's
+ *   differences (DFT-1), `work` from its items and their runs. `show=tests` adds how many of the criteria that have to do with a box are
+ *   proved, `show=changes` what became of it since the newest frozen release. A source that cannot be read is named in `failed`: what
+ *   rests on it is not known, and the rest of the map is there.
  * - **`place`** is where the box stands, the same for the same boxes and arrows: of a piece, inside its part.
  * - `from-code` reads the connected repositories (start files, services of compose files and manifests, what a package
  *   depends on) and suggests each part and arrow that the map does not have, one suggestion for each part, in the overview
@@ -28,18 +32,38 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { CLOUD_RUN_ACTIVE_STATUSES } from './handoff.ts'
 import { LinksElsewhere } from './specs-design-docs.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
+import { WORK_ITEM_STATUSES } from './specs-work-items.ts'
 
 export const DESIGN_MAP_KINDS = ['person', 'application', 'service', 'job', 'store', 'outside', 'piece'] as const
 export type DesignMapKind = (typeof DESIGN_MAP_KINDS)[number]
 
 /**
- * What is known of a box and the code: every place its document names is there (`matches`), some are not (`differs`), nobody
- * looked yet or it names none (`not_checked`), or it has no document (`not_written`). Of a part, also what its pieces have.
+ * What is known of a box and the code:
+ *
+ * - `differs`: a difference between it and the code, or another document, waits for an answer, or a place in the code that its
+ *   document names is not there;
+ * - `unknown`: the project's differences could not be read, so nobody can say that it matches;
+ * - `decided`: somebody said which side is right, and the other one still has to be put right;
+ * - `not_checked`: nobody looked, or its document names no place in the code; with `checkedAt`, the last look is longer ago than
+ *   `DESIGN_MAP_LIMITS.checkedDays`;
+ * - `not_written`: no document describes it;
+ * - `matches`: every place is there, and no difference is known.
+ *
+ * Of a part it is the worst of what it has itself and what its pieces have, in this order. A piece that names no place in the code, or that
+ * nobody described, does not count: there is nothing of it that could be looked at.
  */
-export const DESIGN_MAP_STATES = ['matches', 'differs', 'not_checked', 'not_written'] as const
+export const DESIGN_MAP_STATES = ['differs', 'unknown', 'decided', 'not_checked', 'not_written', 'matches'] as const
 export type DesignMapState = (typeof DESIGN_MAP_STATES)[number]
+
+/** What the boxes of the map say, one at a time: `state` and `work` are always there, the other two only when they are asked for. */
+export const DESIGN_MAP_SHOWS = ['state', 'work', 'tests', 'changes'] as const
+export type DesignMapShow = (typeof DESIGN_MAP_SHOWS)[number]
+/** What the map takes from elsewhere, and what may fail without the map. */
+export const DESIGN_MAP_FACTS = ['differences', 'work', 'tests', 'changes'] as const
+export type DesignMapFact = (typeof DESIGN_MAP_FACTS)[number]
 
 export const DESIGN_MAP_LIMITS = {
   boxes: 1000,
@@ -56,6 +80,12 @@ export const DESIGN_MAP_LIMITS = {
   nameChars: 80,
   lineChars: 160,
   wordChars: 80,
+  /** A look at the code that is longer ago does not say that it still matches. */
+  checkedDays: 30,
+  /** Items that a box names; `workCount` counts all of them. */
+  work: 5,
+  /** Differences of one level. */
+  differences: 500,
   /** What "Update from the code" suggests in one request; `more` says that there is more. */
   proposed: 40,
   fromCodePerMinute: 6,
@@ -80,6 +110,19 @@ export type DesignMapDocument = z.infer<typeof DesignMapDocument>
 export const DesignMapPlace = z.strictObject({ column: z.number().int().min(0), band: z.enum(['top', 'middle', 'bottom']), row: z.number().int().min(0) })
 export type DesignMapPlace = z.infer<typeof DesignMapPlace>
 
+/** An item that is being worked on: it is in progress or in review, or an agent has it. */
+export const DesignMapWork = z.strictObject({
+  id: Id,
+  key: z.string().max(32),
+  title: z.string().max(300),
+  status: z.enum(WORK_ITEM_STATUSES),
+  /** The run of the agent that has it now; `needs_you`: it waits for a person. */
+  run: z.enum(CLOUD_RUN_ACTIVE_STATUSES).nullable(),
+})
+export type DesignMapWork = z.infer<typeof DesignMapWork>
+
+const Count = z.number().int().min(0)
+
 export const DesignMapBox = z.strictObject({
   id: BoxId,
   kind: z.enum(DESIGN_MAP_KINDS),
@@ -90,13 +133,24 @@ export const DesignMapBox = z.strictObject({
   /** The part a piece is in; null for a part, and for a piece that several share or that nobody placed. */
   parent: BoxId.nullable(),
   state: z.enum(DESIGN_MAP_STATES),
-  /** Places in the code that its document names and that are not there. */
-  differences: z.number().int().min(0),
+  /** Differences that wait for an answer, and places in the code that are not there; of a part with those of its pieces, each once. */
+  differences: Count,
+  /** How many of them are places in the code that its document names and that are not there. */
+  missing: Count,
+  /** Differences that somebody decided and whose sides do not agree yet. */
+  decided: Count,
   /** When the places in the code were looked up, the longest ago. */
   checkedAt: Timestamp.nullable(),
+  /** The items that people or agents work on now and that have to do with this box, those of an agent first. */
+  work: z.array(DesignMapWork).max(DESIGN_MAP_LIMITS.work),
+  workCount: Count,
+  /** `show=tests`: the criteria of the specs whose design names this box, or that its document links; null where there are none. */
+  tests: z.strictObject({ criteria: z.number().int().min(1), proved: Count, failed: Count }).nullable(),
+  /** `show=changes`: whether its text is new or another one since the release, and how many of its items were finished since. */
+  since: z.strictObject({ text: z.enum(['new', 'changed']).nullable(), done: Count }).nullable(),
   /** How many pieces a part has, and how many boxes use this one. */
-  pieces: z.number().int().min(0),
-  usedBy: z.number().int().min(0),
+  pieces: Count,
+  usedBy: Count,
   /** The documents that say something about it, its own first; none when a document or the code only names it. */
   documents: z.array(DesignMapDocument).max(DESIGN_MAP_LIMITS.documents),
   /** Its name in the project's registry of components, for its page; null without one. */
@@ -146,7 +200,23 @@ export type DesignMapMark = z.infer<typeof DesignMapMark>
 export const DesignMapFeature = z.strictObject({ document: DesignMapDocument, feature: z.string().max(200), boxes: Boxes })
 export type DesignMapFeature = z.infer<typeof DesignMapFeature>
 
-export const DesignMapQuery = z.strictObject({ level: z.string().trim().min(1).max(DESIGN_MAP_LIMITS.levelChars).default('system') })
+/** A difference between the code and a document, or between two (DFT-1): its page has the rest, for whoever may see it. */
+export const DesignMapDifference = z.strictObject({
+  /** Its number in the project, which its address has. */
+  number: z.number().int().min(1),
+  /** `waits`: somebody has to say which side is right. `decided`: somebody did, and the sides do not agree yet. */
+  state: z.enum(['waits', 'decided']),
+  /** It waits for the reader, or for somebody they stand in for. */
+  isMine: z.boolean(),
+  /** The boxes that its places are in; none when it is about no single box. */
+  boxes: Boxes,
+})
+export type DesignMapDifference = z.infer<typeof DesignMapDifference>
+
+export const DesignMapQuery = z.strictObject({
+  level: z.string().trim().min(1).max(DESIGN_MAP_LIMITS.levelChars).default('system'),
+  show: z.enum(DESIGN_MAP_SHOWS).default('state'),
+})
 export type DesignMapQuery = z.input<typeof DesignMapQuery>
 
 export const DesignMap = z.strictObject({
@@ -162,6 +232,14 @@ export const DesignMap = z.strictObject({
   features: z.array(DesignMapFeature).max(DESIGN_MAP_LIMITS.entries),
   /** Designs of the project's own categories; on the system's level only. */
   others: z.array(DesignMapDocument).max(DESIGN_MAP_LIMITS.entries),
+  /** The differences of this level: those that wait first, the reader's own before others, then the newest. The system's level has also those of no box. */
+  differences: z.array(DesignMapDifference).max(DESIGN_MAP_LIMITS.differences),
+  /** What the map can show of this project: without the Tests module there are no tests. */
+  shows: z.array(z.enum(DESIGN_MAP_SHOWS)).max(DESIGN_MAP_SHOWS.length),
+  /** `show=changes`: the release that the boxes are compared with; null when none of the whole project is frozen. */
+  release: z.strictObject({ id: Id, name: z.string().max(100), at: Timestamp }).nullable(),
+  /** What could not be read: what the boxes say of it is not known. */
+  failed: z.array(z.enum(DESIGN_MAP_FACTS)).max(DESIGN_MAP_FACTS.length),
   /** There is more than a map holds: what is left out is in the documents. */
   truncated: z.boolean(),
 })
@@ -182,7 +260,6 @@ export const DesignMapSuggested = z.strictObject({
 })
 export type DesignMapSuggested = z.infer<typeof DesignMapSuggested>
 
-const Count = z.number().int().min(0)
 export const DesignMapFromCode = z.strictObject({
   /** The overview the new boxes are suggested in; null when there is nothing to suggest and no overview. */
   document: DesignMapDocument.nullable(),

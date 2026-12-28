@@ -4,7 +4,7 @@
  * keeps what is shown.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { DesignMap } from '@nexgile/platform-client'
+import { DESIGN_MAP_SHOWS, type DesignMap, type DesignMapShow } from '@nexgile/platform-client'
 import { LINKS_REBUILD_MS, useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -22,6 +22,8 @@ function keep(key: string, map: DesignMap): void {
 
 export interface ReadMap {
   map: DesignMap | null
+  /** `map` was read for something else that the boxes can say, and what is asked for is on its way. */
+  isOther: boolean
   /** Why there is none. */
   problem: SpecsProblem | null
   isReading: boolean
@@ -30,9 +32,15 @@ export interface ReadMap {
 
 type State = { key: string; map: DesignMap | null; problem: SpecsProblem | null; isReading: boolean }
 
-/** One level; null reads nothing. */
-export function useMapLevel(client: Pick<SpecsClient, 'call'>, orgId: string, projectId: string, level: string | null): ReadMap {
-  const key = `${orgId}/${projectId}/${level ?? ''}`
+/** The state and the work come with every map; the tests and what changed only with one that is asked for them. */
+const askedFor = (show: DesignMapShow): DesignMapShow => (show === 'work' ? 'state' : show)
+const keyOf = (of: string, show: DesignMapShow): string => `${of}\n${show}`
+
+/** One level; null reads nothing. While another of the four is read, the same level stays as it was read last. */
+export function useMapLevel(client: Pick<SpecsClient, 'call'>, orgId: string, projectId: string, level: string | null, shown: DesignMapShow = 'state'): ReadMap {
+  const show = askedFor(shown)
+  const of = `${orgId}/${projectId}/${level ?? ''}`
+  const key = keyOf(of, show)
   const [state, setState] = useState<State | null>(null)
   const round = useRef(0)
   const reload = useCallback(async () => {
@@ -41,17 +49,17 @@ export function useMapLevel(client: Pick<SpecsClient, 'call'>, orgId: string, pr
     setState((was) => (was?.key === key ? { ...was, isReading: true } : { key, map: kept.get(key) ?? null, problem: null, isReading: true }))
     let next: Partial<State>
     try {
-      const map = await client.call('specs.designMap.get', { params: { orgId, projectId }, query: { level } })
+      const map = await client.call('specs.designMap.get', { params: { orgId, projectId }, query: { level, show } })
       keep(key, map)
       next = { map, problem: null }
     } catch (error) {
       const problem = specsProblem(error)
-      if (problem.gone) kept.delete(key)
+      if (problem.gone || problem.notAllowed) for (const one of DESIGN_MAP_SHOWS) kept.delete(keyOf(of, one))
       // what was read stays, unless it is not there any more or not for this person
       next = problem.gone || problem.notAllowed ? { map: null, problem } : { problem }
     }
     if (round.current === mine) setState((was) => ({ key, map: null, problem: null, ...was, ...next, isReading: false }))
-  }, [client, orgId, projectId, level, key])
+  }, [client, orgId, projectId, level, show, of, key])
   useEffect(() => {
     void reload()
     const reads = round
@@ -73,5 +81,7 @@ export function useMapLevel(client: Pick<SpecsClient, 'call'>, orgId: string, pr
     return () => window.removeEventListener('focus', back)
   }, [reload])
   const now = state?.key === key ? state : { map: kept.get(key) ?? null, problem: null, isReading: level !== null }
-  return useMemo(() => ({ map: now.map, problem: now.map ? null : now.problem, isReading: now.isReading, reload }), [now.map, now.problem, now.isReading, reload])
+  const isGone = now.problem !== null && (now.problem.gone || now.problem.notAllowed)
+  const other = now.map || isGone ? null : ([...kept].findLast(([one]) => one.startsWith(`${of}\n`))?.[1] ?? null)
+  return useMemo(() => ({ map: now.map ?? other, isOther: other !== null, problem: now.map ? null : now.problem, isReading: now.isReading, reload }), [now.map, other, now.problem, now.isReading, reload])
 }

@@ -248,7 +248,7 @@ describe('the map', () => {
 
   test('a project without a design has an empty map, and one part of it is not there', async () => {
     const p = await x.project()
-    expect(await mapOf(p)).toEqual({ level: 'system', documents: [], boxes: [], arrows: [], decisions: [], marks: [], features: [], others: [], truncated: false })
+    expect(await mapOf(p)).toEqual({ level: 'system', documents: [], boxes: [], arrows: [], decisions: [], marks: [], features: [], others: [], truncated: false, differences: [], shows: ['state', 'work', 'tests', 'changes'], release: null, failed: [] })
     expect((await x.w.call(P.viewer, 'GET', mapPath(p, 'name:checkout'))).status).toBe(404)
   })
 

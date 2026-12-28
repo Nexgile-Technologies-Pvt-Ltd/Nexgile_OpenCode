@@ -23,9 +23,10 @@ import { SideSheet, type SheetContent } from '../components/SideSheet'
 import { openSheet, type SheetRef } from '../components/sheet-address'
 import { useDocumentLinks } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { designComponentPath } from '../paths'
+import { designComponentPath, differencePath, workItemPath } from '../paths'
 import { boxSheet, type BoxTab } from './map-address'
 import { namesOf, readableDesign } from './map-reading'
+import { workWords } from './map-states'
 import { boxWords, KIND_KEYS } from './map-words'
 import { documentHref } from './MapTree'
 import { useMapLevel } from './useDesignMap'
@@ -55,6 +56,9 @@ export function BoxSheet({ org, project, client, system, sheet, box: id, tab: as
   const at = { orgSlug: org.slug, projectKey: project.key }
   const [document] = box?.documents ?? []
   if (!box) return <SideSheet sheet={sheet} title="" is={isReading ? 'loading' : 'missing'} />
+  // those of its pieces are its own too
+  const own = new Set([box.id, ...system.boxes.flatMap((b) => (b.parent === box.id ? [b.id] : []))])
+  const differences = system.differences.filter((d) => d.boxes.some((one) => own.has(one)))
   const { state } = boxWords(t, { is: 'box', id: box.id, box, place: box.place, inside: null })
   const href = (document && documentHref(at, document)) ?? (box.component ? designComponentPath(org.slug, project.key, box.component) : null)
   return (
@@ -67,6 +71,11 @@ export function BoxSheet({ org, project, client, system, sheet, box: id, tab: as
             {box.checkedAt && <span>{t('specs.designMap.box.checked', { date: formatDate(box.checkedAt) })}</span>}
           </p>
           {box.line && <p dir="auto" className="wrap-anywhere" data-box-line="">{box.line}</p>}
+          {differences.length > 0 && (
+            <ul className="flex flex-wrap gap-2" aria-label={t('specs.designMap.facts.differences')} data-print-hide="">
+              {differences.map((d) => <li key={d.number}><ShellLink href={differencePath(at.orgSlug, at.projectKey, d.number)} className="connections-action" data-box-difference={d.number}>{t('specs.designMap.facts.differenceNowhere', { number: d.number })}: {t(d.state === 'decided' ? 'specs.designMap.state.decided' : d.isMine ? 'specs.designMap.facts.waitsForYou' : 'specs.designMap.facts.waits')}</ShellLink></li>)}
+            </ul>
+          )}
           {(onChangeWords || onNewArrow) && (
             <div className="flex flex-wrap gap-2 pointer-coarse:[&>button]:min-h-11" data-print-hide="">
               {onChangeWords && box.changes.length > 0 && <SecondaryButton onClick={() => onChangeWords(box)} data-box-change-words=""><Pencil aria-hidden="true" className="me-1.5 inline size-3.5" />{t(box.changes.includes('name') ? 'specs.designMap.box.changeWords' : 'specs.designMap.box.changeLine')}</SecondaryButton>}
@@ -79,7 +88,7 @@ export function BoxSheet({ org, project, client, system, sheet, box: id, tab: as
         </div>
         {tab === 'text' && <BoxText org={org} at={at} system={system} documents={box.documents} />}
         {tab === 'code' && <Code org={org} project={project} client={client} box={box} />}
-        {tab === 'work' && <Work org={org} project={project} client={client} document={document ?? null} />}
+        {tab === 'work' && <Work org={org} project={project} client={client} box={box} document={document ?? null} />}
         {tab === 'arrows' && <Arrows org={org} project={project} client={client} system={system} box={box} />}
       </div>
     </SideSheet>
@@ -153,10 +162,34 @@ function Linked({ org, project, client, documentId, children }: { org: CurrentOr
 }
 
 const IS_WORK = new Set<OpenConnectionNode['kind']>(['work_item', 'pull_request', 'test'])
-function Work({ org, project, client, document }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; document: DesignMapDocument | null }) {
+/** What somebody works on now, as the map counts it, before everything that is connected to its text. */
+function Work({ org, project, client, box, document }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; box: DesignMapBox; document: DesignMapDocument | null }) {
   const { t } = useTranslation()
-  if (!document) return <Nothing>{t('specs.designMap.box.noWork')}</Nothing>
-  return <Connected org={org} project={project} client={client} document={document} />
+  const connected = document ? <Connected org={org} project={project} client={client} document={document} /> : <Nothing>{t('specs.designMap.box.noWork')}</Nothing>
+  if (box.workCount === 0) return connected
+  const more = box.workCount - box.work.length
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      <section className="flex flex-col gap-1.5" data-box-work-now={box.workCount}>
+        <h3 className="font-semibold">{t('specs.designMap.work.now')}</h3>
+        <ul className="flex flex-col gap-1.5">
+          {box.work.map((w) => (
+            <li key={w.id}>
+              <ShellLink href={workItemPath(org.slug, project.key, w.key)} className="connections-row" data-box-work-key={w.key}>
+                <CONNECTION_ICONS.work_item aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                <span className="flex min-w-0 flex-col">
+                  <span className="connections-row-line">{w.key}, {workWords(t, w)}</span>
+                  <span className="wrap-anywhere" dir="auto">{w.title}</span>
+                </span>
+              </ShellLink>
+            </li>
+          ))}
+          {more > 0 && <li className="text-muted-foreground">{t('specs.designMap.work.more', { count: more })}</li>}
+        </ul>
+      </section>
+      {document && <section className="flex flex-col gap-1.5"><h3 className="font-semibold">{t('specs.designMap.work.connected')}</h3>{connected}</section>}
+    </div>
+  )
 }
 
 /** The items, pull requests and tests that hang on its document, and the map of everything connected to it. */

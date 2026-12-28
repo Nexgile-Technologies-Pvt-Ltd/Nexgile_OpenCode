@@ -3,7 +3,7 @@
  * piece is in, names that are one, circles, what is not written yet, states, decisions and marks, and one level of it.
  */
 import { describe, expect, test } from 'bun:test'
-import { COMPONENT_PART_KINDS, DESIGN_MAP_LIMITS, DesignMap } from '@nexgile/platform-client'
+import { COMPONENT_PART_KINDS, DESIGN_MAP_LIMITS, DESIGN_MAP_SHOWS, DesignMap } from '@nexgile/platform-client'
 import { PART_KINDS } from '@nexgile/spec-model/design-blocks'
 import { buildMap, kindOfWords, levelOf, marksBeside, nameKey, placeOfText, type MapPoint, type PointPlace } from '../build.ts'
 import { documentId, inputOf } from './shop.ts'
@@ -104,7 +104,7 @@ describe('the shop of the picture', () => {
 
 describe('what is written becomes a box', () => {
   test('0 designs: nothing', () => {
-    expect(system([])).toEqual({ level: 'system', documents: [], boxes: [], arrows: [], decisions: [], marks: [], features: [], others: [], truncated: false })
+    expect(system([])).toEqual({ level: 'system', documents: [], boxes: [], arrows: [], decisions: [], marks: [], features: [], others: [], differences: [], release: null, shows: [...DESIGN_MAP_SHOWS], failed: [], truncated: false })
   })
   test('names are compared by their letters: a block in the overview is the document of that name', () => {
     expect(nameKey('Checkout-Service')).toBe(nameKey('CheckoutService'))
