@@ -703,6 +703,8 @@ test.describe('a work item beside its list', () => {
 
     // The first has nothing before it, the last nothing after it, and the keys do nothing there
     const neighbour = (side: 'before' | 'after') => sheet(page).locator(`[data-sheet-neighbour="${side}"]`)
+    // The item can be there before its list: until then it has no neighbours
+    await expect(neighbour('before').and(page.locator(':not([aria-disabled="true"])'))).toBeVisible()
     await sheet(page).locator('[data-sheet-title]').focus()
     await page.keyboard.press('k')
     await expect(ready(page, 'SHOP-1')).toBeVisible()
