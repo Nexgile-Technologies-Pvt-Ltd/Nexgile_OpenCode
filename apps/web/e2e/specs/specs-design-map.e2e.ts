@@ -356,8 +356,10 @@ test.describe('the map of a system', () => {
       expect(await focused()).toBe('Basket merge')
     })
     await test.step('plus, minus and 0; a box that gets the focus comes into sight', async () => {
+      // the picture is a little higher when no part is open any more, because fewer words are explained under it
+      const before = await steady(() => zoom(page), 300)
       for (let i = 0; i < 4; i++) await page.keyboard.press('+')
-      expect(await zoom(page)).toBeGreaterThan(200)
+      expect(await zoom(page) / before).toBeCloseTo(1.25 ** 4, 1)
       await page.keyboard.press('End')
       expect(await focused()).toBe('CardProvider')
       // the outline without its line: the browser counts more to that than it draws
