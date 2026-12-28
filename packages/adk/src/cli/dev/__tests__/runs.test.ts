@@ -176,7 +176,7 @@ test('the files that a test gives in its input are handed in first, and their nu
   const file = { name: 'letter.md', text: 'Grüße.' }
   const text = { type: 'string', format: 'file' }
   const pkg = {
-    manifest: { name: 'post' }, connections: {}, actions: {},
+    manifest: { name: 'post' }, connections: {}, reads: {}, actions: {},
     workflows: { post: { id: 'post', input: { type: 'object', properties: { letter: text, papers: { type: 'array', items: text }, order: { type: 'string' } } }, steps: [] } },
     tests: {
       given: { id: 'given', workflow: 'post', input: { order: 'A', letter: file, papers: [{ name: 'a.txt', text: 'a' }, { name: 'b.txt', text: '' }] } },

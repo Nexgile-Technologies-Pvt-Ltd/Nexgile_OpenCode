@@ -4,7 +4,7 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import { type AnsweredBack, type ApprovedVersion, type AskedBack, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, NotNow, placeOfFile, type ReadUse, type RunScope, type SentFile, type ToolCall, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
+import { type AnsweredBack, type ApprovedVersion, type AskedBack, type AskedDatabase, type ContentAbout, type ContentAnswer, type Exchange, type FoundDocument, type FoundWrite, isBusy, type Json, type JsonObject, NotNow, placeOfFile, type ReadUse, type RunScope, type SentFile, type ToolCall, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS } from '../contracts/index.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import { NoRoom } from '../engine/large.ts'
 import { fieldOf, filePlaces } from '../files/index.ts'
@@ -62,6 +62,8 @@ export interface Asking {
   mayWait?: true
   /** As in `ActionRequest`. */
   retries?: number
+  /** For a question in plain language: writes down the query that has gone to the database. */
+  asked?(asked: AskedDatabase): Promise<void>
 }
 
 /** For a system that can ask something back before it does the work. */
@@ -303,6 +305,8 @@ export class Systems {
     this.noteUse(asking, to.call, outcome)
     await this.tellIfRefused(asking, to.call, outcome)
     await this.exchanged(asking, tool, outcome.exchange)
+    const { asked } = outcome
+    if (asked) await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, async () => asking.asked?.(asked))
     if (outcome.kind !== 'done' || !outcome.files) return outcome
     const kept = await this.withFiles(asking, tool, outcome, to.call)
     // a change has happened, with the file or without it

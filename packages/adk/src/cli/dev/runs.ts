@@ -294,6 +294,10 @@ export class Runs {
         const { found, values } = event as unknown as { found: string[]; values: Record<string, unknown> }
         return found.length === 0 ? 'nothing is kept from earlier runs yet' : `earlier runs have kept ${found.map((name) => `${name}: ${valueText(values[name])}`).join(', ')}`
       }
+      case 'database.asked': {
+        const { connection, sql, values } = event as unknown as { connection: string; sql: string; values: string[] }
+        return `asks the database ${connection}: ${sql}${values.length === 0 ? '' : `, with ${values.join(', ')}`}`
+      }
       case 'other_agent.told': {
         const { agent, host, text, data } = event as unknown as { agent: string; host: string; text: string | null; data: unknown }
         return `tells ${agent} at ${host}: ${text ?? valueText(data)}`

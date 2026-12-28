@@ -1,5 +1,6 @@
 /** What an agent step gets and gives back (RTM-4). */
 
+import type { Askable } from '@nexgile/agent-spec/asked'
 import type { DocumentUse, ObjectData } from '@nexgile/agent-spec/schema'
 import type {
   ActionGateway,
@@ -57,6 +58,8 @@ export interface StepTool {
   answersQuestions?: true
   /** As people call it. */
   title?: string
+  /** For a question about tables: what it can be about. The model writes a query over it. */
+  asks?: Askable
 }
 
 /** What an agent works on in a conversation (CHT-1): it answers the person in words, and not in the shape of `output`. */

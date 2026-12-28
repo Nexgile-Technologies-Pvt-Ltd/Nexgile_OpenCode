@@ -95,6 +95,7 @@ async function run(args: string[], output: Output, env: Record<string, string | 
   const { what, reads, refuses, own, timeoutMs = TIMEOUT_MS, forPerson = null, connector, look } = triedIn(options, output, env, signal)
   try {
     const read = options.read === undefined ? null : readIn(options.read)
+    if (read && 'question' in read.call) throw new WrongCall(`${options.read} answers questions, and what one may ask stands in the whole package. Ask it in a conversation: "nexgile-agents dev", or "Try it" in Studio.`)
     if (read && !reads(read)) throw new WrongCall(`${options.read} does not read from ${what}.`)
     const input = inputFor(read, options.input)
     const why = (read && refuses?.(read)) ?? null

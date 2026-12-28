@@ -463,6 +463,7 @@
                                 "outside_index",
                                 "programs",
                                 "quality",
+                                "questions",
                                 "runs",
                                 "sealed_box",
                                 "settings",
@@ -3661,6 +3662,7 @@
                           "outside_index",
                           "programs",
                           "quality",
+                          "questions",
                           "runs",
                           "sealed_box",
                           "settings",
@@ -69683,6 +69685,25 @@
                               }
                             },
                             "limits": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "questions": {
                               "type": "array",
                               "items": {
                                 "type": "object",

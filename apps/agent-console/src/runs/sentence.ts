@@ -100,6 +100,11 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & 
       const { connection, name, mediaType, size } = event
       return say('plain', sentence('runs.story.fileSent', { connection: words.quoted(connection), kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }), fact('runs.fact.file', name || null))
     }
+    case 'database.asked': {
+      const { connection, person, sql, values, tables, limits } = event
+      const about = [fact('runs.fact.query', sql), fact('runs.fact.values', values.length > 0 ? values : null), fact('runs.fact.tables', tables)]
+      return say('plain', sentence('runs.story.databaseAsked', { connection: words.quoted(connection), who: words.person(person) }), ...about, fact('runs.fact.mostRead', limits.bytes === null ? null : sizeOf(words.texts.language, limits.bytes)))
+    }
     case 'other_agent.told': {
       const values = { agent: words.quoted(event.agent), host: event.host, skill: words.quoted(event.skill) }
       return say('waiting', sentence(event.turn === 1 ? 'runs.story.otherAgentTold' : 'runs.story.otherAgentToldMore', values), fact('runs.fact.told', event.text || null), fact('runs.fact.data', event.data), cutFact(event, words))

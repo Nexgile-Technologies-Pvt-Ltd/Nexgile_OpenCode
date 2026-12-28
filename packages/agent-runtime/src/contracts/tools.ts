@@ -2,6 +2,7 @@ import type { ConnectionTest, TestAsked } from './connection-test.ts'
 import type { ContentShape } from './content.ts'
 import type { ApprovedVersion, FoundDocument } from './documents.ts'
 import type { Json, JsonObject, Time } from './json.ts'
+import type { AskedDatabase } from './questions.ts'
 
 /** What a system asks before it does the work: each question under a name of the system, and a text that only the system can read. */
 export interface AskedBack {
@@ -237,6 +238,8 @@ export type ToolOutcome = (
 ) & {
   /** Only from an agent of another platform. */
   exchange?: Exchange
+  /** Only for a question in plain language: the query that has gone to the database, also when no answer came. */
+  asked?: AskedDatabase
 }
 
 /**

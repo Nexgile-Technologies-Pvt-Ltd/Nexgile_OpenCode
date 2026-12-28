@@ -79,7 +79,7 @@ export interface ApiRoutes {
           runs: boolean
           bases?: boolean
         }
-        features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs" | "usage">
+        features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "usage">
       }>
       version: string
       development: boolean
@@ -459,7 +459,7 @@ export interface ApiRoutes {
         }> | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs" | "usage">
+      features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "usage">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -8670,6 +8670,10 @@ export interface ApiRoutes {
           title: string
         }>
         limits: Array<{
+          id: string
+          title: string
+        }>
+        questions?: Array<{
           id: string
           title: string
         }>

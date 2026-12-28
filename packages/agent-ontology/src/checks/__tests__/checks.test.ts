@@ -92,10 +92,11 @@ describe('a draft that is not complete', () => {
 })
 
 test('the database is asked once for all tables, and only for those that are needed', async () => {
-  const reader = memoryDatabase(SHOP)
-  const only = async (key: string) => { reader.asked.length = 0; await checkMap({ map: mapOf(order, customer, link()), databases: new Map([['shop', { reader, rows: rowsThat({}) }]]), today: TODAY, only: (one) => one.content.id === key }); return reader.asked.map(({ method, about }) => `${method} ${(JSON.parse(about) as ({ name: string } | string[])[] | null)?.map((one) => (Array.isArray(one) ? one.join('.') : one.name)).join() ?? ''}`.trim()) }
-  expect(await only('customer-of-order')).toEqual(['list', 'find public.orders,public.customers', 'describe orders,customers'])
-  expect(await only('order')).toEqual(['list', 'find public.orders', 'describe orders'])
+  const only = async (key: string, reader = memoryDatabase(SHOP)) => { await checkMap({ map: mapOf(order, customer, link()), databases: new Map([['shop', { reader, rows: rowsThat({}) }]]), today: TODAY, only: (one) => one.content.id === key }); return reader.asked.map(({ method, about }) => `${method} ${(JSON.parse(about) as ({ name: string } | string[])[] | null)?.map((one) => (Array.isArray(one) ? one.join('.') : one.name)).join() ?? ''}`.trim()) }
+  expect(await only('customer-of-order')).toEqual(['find public.orders,public.customers', 'describe orders,customers'])
+  expect(await only('order')).toEqual(['find public.orders', 'describe orders'])
+  // the list of all tables is long in a warehouse, so only a name that leads nowhere is looked for in it
+  expect(await only('order', memoryDatabase([]))).toEqual(['find public.orders', 'list'])
 })
 
 describe('many entries', () => {

@@ -162,7 +162,7 @@ describe('conditions', () => {
     // without a column it is the day of the number that is asked for
     expect(read(asked("select turnover where during('yesterday')").where)).toBe('((t0.order_day == 2027-05-31) and (t0.state != "cancelled"))')
     expect(said("select count(*) from order where during('yesterday')")[0]).toStartWith('wrong_arguments: Say which column holds the day')
-    expect(asked("select turnover where during('last month')").used.periods).toEqual([{ words: 'last month', from: '2027-05-01', to: '2027-05-31' }])
+    expect(asked("select turnover where during('last month')").used.periods).toEqual([{ words: 'last month', field: 't0.order_day', from: '2027-05-01', to: '2027-05-31' }])
   })
 })
 
@@ -176,7 +176,7 @@ describe('numbers', () => {
     expect(formulas('select turnover, count(*) from order')).toEqual(['sum(t0.net_amount, (t0.state != "cancelled"))', 'count()'])
     expect(read(asked('select turnover, count(*) from order').where)).toBe('-')
     expect(formulas('select orders_on_time, turnover from order')).toEqual(['((100 * count(((t0.state == "shipped") and (t0.shipped_day <= t0.promised_day)))) / count((t0.state == "shipped")))', 'sum(t0.net_amount, (t0.state != "cancelled"))'])
-    expect(columns('select turnover, orders_on_time from order')).toEqual([['Turnover', 'number', 'EUR', null], ['Orders on time', 'number', '%', null]])
+    expect(columns('select turnover, orders_on_time from order')).toEqual([['Turnover', 'number', 'EUR', 'sum'], ['Orders on time', 'number', '%', null]])
   })
 
   test('are added up, counted and averaged with FILTER and CASE', () => {
@@ -184,14 +184,15 @@ describe('numbers', () => {
       ...Array.from({ length: 3 }, () => 'sum(t0.net_amount, (t0.state == "open"))'), ...Array.from({ length: 4 }, () => 'count((t0.state == "open"))'),
     ])
     expect(formulas('select count(shipped_day), count(distinct customer), avg(net_amount), sum(net_amount) / count(*) from order')).toEqual(['count(not is_missing(t0.shipped_day))', 'count_different(t0.customer)', 'average(t0.net_amount)', '(sum(t0.net_amount) / count())'])
-    expect(columns('select sum(net_amount), avg(net_amount) as a, count(*), round(avg(net_amount), 0), max(order_day), sum(net_amount) / count(*) from order').map(([title, kind, unit, how]) => [title, kind, unit, how])).toEqual([['Net amount', 'number', 'EUR', 'sum'], ['a', 'number', 'EUR', null], ['Orders', 'whole', null, 'count'], ['Net amount', 'number', 'EUR', 'average'], ['Order day', 'day', null, 'max'], [expect.any(String), 'number', 'EUR', null]])
+    expect(columns('select sum(net_amount), avg(net_amount) as a, count(*), round(avg(net_amount), 0), max(order_day), sum(net_amount) / count(*) from order').map(([title, kind, unit, how]) => [title, kind, unit, how])).toEqual([['Net amount', 'number', 'EUR', 'sum'], ['a', 'number', 'EUR', 'average'], ['Orders', 'whole', null, 'count'], ['Net amount', 'number', 'EUR', 'average'], ['Order day', 'day', null, 'max'], [expect.any(String), 'number', 'EUR', null]])
     expect(asked('select round(avg(net_amount), 1) from order').columns[0]!.digits).toBe(1)
   })
 
   test('two currencies are never added up, and one is when the question names it', () => {
     expect(said('select sum(amount) from invoice')[0]).toStartWith('wrong_currency: These amounts are in the currency that "currency" names in each row')
     expect(columns("select sum(amount) from invoice where currency = 'CHF'")).toEqual([['Invoice amount', 'number', 'CHF', 'sum']])
-    expect(said('select currency, sum(amount) from invoice group by currency')).toEqual([])
+    // nobody may add the lines of this one up
+    expect(columns('select currency, sum(amount) from invoice group by currency')[1]).toEqual(['Invoice amount', 'number', null, null])
     expect(said("select sum(amount) from invoice where currency in ('CHF', 'EUR')")[0]).toStartWith('wrong_currency:')
     expect(said("select sum(amount) from invoice where currency = 'CHF' or paid_day is null")[0]).toStartWith('wrong_currency:')
     expect(said('select count(*) from invoice where amount > 100')[0]).toStartWith('wrong_currency:')

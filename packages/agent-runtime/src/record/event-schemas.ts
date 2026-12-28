@@ -569,6 +569,23 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   'outside.opened': { 1: z.strictObject({ type: z.literal('outside.opened'), v: v1, outsideId: name, codeSentAt: time }) },
   'outside.answered': { 1: z.strictObject({ type: z.literal('outside.answered'), v: v1, outsideId: name, address: personal(words), openedAt: time, saw: personal(z.string()) }) },
   'outside.ended': { 1: z.strictObject({ type: z.literal('outside.ended'), v: v1, outsideId: name, result: z.enum(['not_needed', 'taken_back', 'over', 'closed', 'not_delivered', 'not_allowed']), by: name.nullable() }) },
+  'database.asked': {
+    1: z.strictObject({
+      type: z.literal('database.asked'),
+      v: v1,
+      requestKey: name,
+      connection: name,
+      system: name,
+      sql: personal(longText),
+      values: personal(z.array(z.string()).max(10_000)),
+      tables: z.array(name).max(1_000),
+      links: z.array(name).max(1_000),
+      numbers: z.array(name).max(1_000),
+      person: name,
+      today: name,
+      limits: z.strictObject({ rows: count, bytes: count.nullable() }),
+    }),
+  },
   'other_agent.told': {
     1: z.strictObject({
       type: z.literal('other_agent.told'),

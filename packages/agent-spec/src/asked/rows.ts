@@ -53,6 +53,8 @@ export const typeOf = (field: ObjectField, used: { as: string }): RowType | null
 
 export interface PeriodUsed extends Days {
   words: string
+  /** The column with the day, such as `t0.order_day`. */
+  field: string
 }
 
 export class Rows {
@@ -123,7 +125,7 @@ export class Rows {
     return either(spans.map((span) => {
       if (span.kind !== 'text') return this.fail('wrong_arguments', `Days stand in quotes. There are ${PERIOD_HELP}`, span)
       const days = periodOf(span.value, this.today()) ?? this.fail('bad_date', `Nobody knows which days "${span.value.slice(0, 60)}" are. There are ${PERIOD_HELP}`, span)
-      if (!this.periods.some(({ words }) => words === span.value)) this.periods.push({ words: span.value, ...days })
+      if (!this.periods.some(({ words, field }) => words === span.value && field === column.path)) this.periods.push({ words: span.value, field: column.path, ...days })
       return this.within(column, days, span)
     }))
   }

@@ -56,15 +56,19 @@ const personSetting = z.string().max(100).regex(/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za
 /** `certificate`: the account shows a certificate of its own. Then the secret of the connection has several parts (secret.ts). */
 const byCertificate = z.enum(['password', 'certificate']).optional()
 
+/** For the questions that a model asks (DAT-5). These databases say how they would go through their tables, and not to a byte. */
+const megabytesOfQuestions = { most_megabytes: mostMegabytes }
+
 const PostgresSettings = z.strictObject({
   system: z.literal('postgresql'),
   ...onMachine,
+  ...megabytesOfQuestions,
   person_setting: personSetting.refine((name) => name === undefined || name.includes('.'), 'On PostgreSQL the name of an own setting has a point in it, such as "app.person".'),
   sign_in: byCertificate,
 })
 const SqlServerSettings = z.strictObject({ system: z.literal('sqlserver'), ...onMachine, person_setting: personSetting })
-const MysqlSettings = z.strictObject({ system: z.literal('mysql'), ...onMachine, sign_in: byCertificate })
-const MariaDbSettings = z.strictObject({ system: z.literal('mariadb'), ...onMachine, sign_in: byCertificate })
+const MysqlSettings = z.strictObject({ system: z.literal('mysql'), ...onMachine, ...megabytesOfQuestions, sign_in: byCertificate })
+const MariaDbSettings = z.strictObject({ system: z.literal('mariadb'), ...onMachine, ...megabytesOfQuestions, sign_in: byCertificate })
 const OracleSettings = z.strictObject({
   system: z.literal('oracle'),
   ...onMachine,

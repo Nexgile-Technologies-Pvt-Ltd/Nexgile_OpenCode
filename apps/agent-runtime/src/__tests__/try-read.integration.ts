@@ -124,6 +124,7 @@ test('a wrong file or argument ends with 2, and says what to repair', async () =
   expect(await wrong('--connection', warehouse, '--read', warehouse)).toContain('is no read of a package')
   write('order.yaml', read().replace('input.orderNos', 'input.orderNumbers'))
   expect(await wrong('--connection', warehouse, '--read', order, '--input', '{"orderNos":[]}')).toContain('orderNumbers')
+  expect(await wrong('--connection', warehouse, '--read', join(import.meta.dir, '../../../../packages/agent-spec/fixtures/v1/figures/ontology/reads/ask-figures.yaml'))).toContain('answers questions')
   write('order.yaml', read().replace(/call:[\s\S]*?limit: 2/, 'call: { method: GET, path: /orders }'))
   expect(await wrong('--connection', warehouse, '--read', order, '--input', '{"orderNos":[]}')).toContain('does not read from a database')
   // somebody writes the password into the file: it is not repeated

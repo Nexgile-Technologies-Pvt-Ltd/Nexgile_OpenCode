@@ -65,6 +65,8 @@ export interface PromptParts {
   /** The name of the tool that starts a program of a skill, or null when none has one. */
   programTool?: string | null
   writtenNames: readonly WrittenName[]
+  /** How it asks tables, and what stands in them: `tablesText`. */
+  tables?: string
   /** The names of the tools of its memory, whose memory it is, and what it keeps. */
   remembers?: { recall: string; remember: string; about: string | null; what: string }
   /** The name of the tool that runs its programs. */
@@ -135,6 +137,7 @@ export function buildInstructions(parts: PromptParts): string {
   if (objects.length > 0) sections.push(entries('Business objects', objects))
   if (rules.length > 0) sections.push(entries('Business rules that hold', rules))
   if (parts.withheld.length > 0) sections.push(withheldEntries(parts.withheld))
+  if (parts.tables !== undefined) sections.push(parts.tables)
   if (parts.skills.length > 0) sections.push(knowHow(parts.skills, parts.skillTool, parts.programTool ?? null))
   if (parts.remembers) sections.push(memoryRules(parts.remembers))
   if (parts.calculates !== undefined) sections.push(calculateRules(parts.calculates, parts.isChat ?? false))

@@ -60,6 +60,7 @@ export type RunEvent =
   | OutsideAnswered
   | OutsideEnded
   | ContentChecked
+  | DatabaseAsked
   | OtherAgentTold
   | OtherAgentAnswered
   | ConversationHeard
@@ -871,7 +872,34 @@ interface OutsideEnded {
   by: string | null
 }
 
-/** A check of the content found something, or could not look at a part (SHP-3). Without either there is no event. */
+/**
+ * A question in plain language has gone to a database (DAT-5), one event for each query. It is the text that the program wrote, never the one of the
+ * model: that one stands in the input of the same request.
+ */
+interface DatabaseAsked {
+  type: 'database.asked'
+  v: 1
+  requestKey: string
+  /** Of the package. */
+  connection: string
+  /** `postgresql`, `snowflake`, … */
+  system: string
+  /** With a sign such as `$1` in the place of each value. */
+  sql: string
+  /** As texts. What the area hides stands here as a sign, and the address of the person who asks as "person.email". */
+  values: string[]
+  /** The business objects, links and numbers of the map that it rests on. */
+  tables: string[]
+  links: string[]
+  numbers: string[]
+  /** Whose rows it reads. */
+  person: string
+  /** Year-month-day: what "today" was in it. */
+  today: string
+  /** The most lines of the answer, and what the database may read for it by its own word. Null: it does not say that. */
+  limits: { rows: number; bytes: number | null }
+}
+
 /** A text of ours has gone to an agent of another platform (OPN-3), one event for each. With signs in place of what the area hides, and of what the other agent is not told. */
 interface OtherAgentTold {
   type: 'other_agent.told'
@@ -912,6 +940,7 @@ interface OtherAgentAnswered {
   isCut?: true
 }
 
+/** A check of the content found something, or could not look at a part (SHP-3). Without either there is no event. */
 interface ContentChecked {
   type: 'content.checked'
   v: 1
@@ -1072,6 +1101,7 @@ export const RUN_EVENTS = {
   'outside.answered': [1],
   'outside.ended': [1],
   'content.checked': [1],
+  'database.asked': [1],
   'other_agent.told': [1],
   'other_agent.answered': [1],
   'conversation.heard': [1],

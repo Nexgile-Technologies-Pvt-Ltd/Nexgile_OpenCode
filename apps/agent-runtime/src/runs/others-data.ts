@@ -74,6 +74,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'action.refused':
     case 'action.failed':
     case 'action.unknown':
+    case 'database.asked':
     case 'other_agent.told':
     case 'other_agent.answered':
       return reads.has(event.requestKey)

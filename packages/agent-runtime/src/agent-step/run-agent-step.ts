@@ -24,6 +24,7 @@ import { CALCULATE, CALCULATED, type FolderFile } from '../calculations/index.ts
 import { type Decided, repeats } from '../knowledge/compare.ts'
 import { isPassedOnInside } from '../observations/passed-on.ts'
 import { compileSchema, readAnswer, schemaErrors } from './answer.ts'
+import { answerText, LOOK_UP, lookUpTables, MOST_CORRECTIONS, NO_MORE_CORRECTIONS, tablesOf, tablesText } from './asked-step.ts'
 import type { SharedBudget } from './budget.ts'
 import { Decision } from './decision.ts'
 import { heldHarms } from '../content-checks/harm/held.ts'
@@ -93,6 +94,8 @@ interface Offered {
   ref: ToolRef | null
   helper?: StepHelper
   documents?: StepTool['documents']
+  /** It answers a query that the model writes. */
+  asks?: true
   calculates?: true
   /** It gives the text of a file that another tool has brought. */
   opensFiles?: true
@@ -188,6 +191,9 @@ class AgentStep {
   private readonly known = new Set<string>()
   private readonly again = new Map<string, number>()
 
+  /** How often in a row a query of a tool could not be asked. */
+  private readonly wrongQueries = new Map<string, number>()
+
   /** What lies in the folder of its programs now. */
   private folder: FolderFile[] = []
   /** The answers of reads that lie there. */
@@ -216,6 +222,9 @@ class AgentStep {
         : null
     for (const tool of agent.tools) this.offer(this.gatewayTool(tool))
     for (const rule of agent.rules) this.offer(this.ruleTool(rule))
+    const tables = tablesOf(agent.tools, request)
+    const lookUp = tables.some(({ onlyNamed }) => onlyNamed.length > 0) ? this.freeName('look-up-tables', '-by-name') : null
+    if (lookUp !== null) this.offer({ ref: null, name: lookUp, ...LOOK_UP, call: (_key, input) => Promise.resolve(lookUpTables(agent.tools, input.tables as string[])) })
     for (const helper of team?.helpers ?? []) this.offer(this.helperTool(helper))
     const memoryNames = agent.memory && { recall: this.freeName('recall', '-memory'), remember: this.freeName('remember', '-memory') }
     if (memoryNames) for (const does of ['recall', 'remember'] as const) this.offer(this.memoryTool(memoryNames[does], does, agent.memory!))
@@ -228,7 +237,7 @@ class AgentStep {
     const programTool = programs && this.freeName(PROGRAM_TOOL, '-of-text')
     if (agent.skills.length > 0) this.offer(this.skillTool(skillTool, programTool))
     if (programs && programTool) this.offer(this.programTool(programTool, programs))
-    this.parts = { ...agent, ...request, skillTool, programTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(calculates !== undefined && { calculates }), ...(writing && { writing }), ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
+    this.parts = { ...agent, ...request, skillTool, programTool, hasHelpers: team !== undefined, isChat: chat !== undefined, ...(tables.length > 0 && { tables: tablesText(tables, { lookUp, isChat: chat !== undefined }) }), ...(calculates !== undefined && { calculates }), ...(writing && { writing }), ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
   }
 
   /** The first messages, with the text of the files that the input names. */
@@ -655,25 +664,26 @@ class AgentStep {
     return outcome
   }
 
-  private gatewayTool({ ref, name, description, input, documents, title, answersQuestions }: StepTool): Omit<Offered, 'check'> {
+  private gatewayTool({ ref, name, description, input, documents, title, answersQuestions, asks }: StepTool): Omit<Offered, 'check'> {
     return {
       ref,
       name,
       description,
       input,
       ...(documents && { documents }),
+      ...(asks && { asks: true as const }),
       ...(title !== undefined && { title }),
-      call: (requestKey, given, observationIds) => this.told(requestKey, ref, title ?? ref.id, (onWait) => {
+      call: (requestKey, given, observationIds) => asks && (this.wrongQueries.get(name) ?? 0) > MOST_CORRECTIONS ? Promise.resolve(NO_MORE_CORRECTIONS) : this.told(requestKey, ref, title ?? ref.id, (onWait) => {
         const { [ANSWERS_QUESTION]: answer, ...rest } = given
         const answersQuestion = answersQuestions ? questionIn(answer) : undefined
         return this.callGateway(ref, requestKey, answersQuestions ? rest : given, observationIds, {
-          ...(answersQuestion && { answersQuestion }), keepsDocuments: documents !== undefined && (documents.use === 'decide' || this.sources !== null), ...(this.calculates && ref.kind === 'read' && { keepsFile: (output: Json) => answerFile(this.services.calculations!, this.request.scope, output) }), ...(onWait && { onWait }),
+          ...(answersQuestion && { answersQuestion }), ...(asks && { tells: answerText }), keepsDocuments: documents !== undefined && (documents.use === 'decide' || this.sources !== null), ...(this.calculates && ref.kind === 'read' && { keepsFile: (output: Json) => answerFile(this.services.calculations!, this.request.scope, output) }), ...(onWait && { onWait }),
         })
       }),
     }
   }
 
-  private callGateway(tool: ToolRef, requestKey: string, input: JsonObject, observationIds: string[], { answersQuestion, ...more }: Pick<ToolStepInput, 'keepsDocuments' | 'keepsOutput' | 'keepsFile' | 'onWait'> & Partial<Pick<ActionRequest, 'answersQuestion'>>): Promise<ToolOutcome> {
+  private callGateway(tool: ToolRef, requestKey: string, input: JsonObject, observationIds: string[], { answersQuestion, ...more }: Pick<ToolStepInput, 'keepsDocuments' | 'keepsOutput' | 'keepsFile' | 'tells' | 'onWait'> & Partial<Pick<ActionRequest, 'answersQuestion'>>): Promise<ToolOutcome> {
     const { ctx, gateway, stops } = this.services
     const { agent, scope, workflowId, forPerson, until, calledBy, about, seenBy, pinned } = this.request
     return callTool({ ctx, gateway, stops, workflowId, until, ...more, request: { scope, requestKey, tool, input, agentId: agent.id, ...(calledBy !== undefined && { calledBy }), forPerson, observationIds, ...(seenBy && { seenBy }), ...(about && { about }), ...(answersQuestion && { answersQuestion }), ...(pinned && { pinned }) } })
@@ -876,6 +886,7 @@ class AgentStep {
     if (branches.length === 1 && first) await first()
     else await ctx.all(branches, { atOnce: READS_AT_ONCE })
     this.use.activeMs += atWork(timesOf(), READS_AT_ONCE)
+    this.countWrong(batch, outcomes)
     this.lookForUnknown(outcomes)
     return outcomes
   }
@@ -894,6 +905,14 @@ class AgentStep {
     return {
       branches: [...others.map((index) => () => call(index)), ...(inOrder.length > 0 ? [oneAfterTheOther] : [])],
       timesOf: () => [...others.map((index) => outcomes[index]!.ms), ...(inOrder.length > 0 ? [inOrder.reduce((sum, index) => sum + outcomes[index]!.ms, 0)] : [])],
+    }
+  }
+
+  /** Several queries of one answer count as one try: the model has heard of none of them before it wrote the others. */
+  private countWrong(batch: ReadonlyArray<{ tool: Offered }>, outcomes: readonly ToolOutcome[]): void {
+    for (const name of new Set(batch.flatMap(({ tool }) => (tool.asks ? [tool.name] : [])))) {
+      const isWrong = batch.some(({ tool }, index) => tool.name === name && outcomes[index]!.kind === 'told' && (outcomes[index] as { isError: boolean }).isError)
+      this.wrongQueries.set(name, isWrong ? (this.wrongQueries.get(name) ?? 0) + 1 : 0)
     }
   }
 
@@ -970,6 +989,7 @@ class AgentStep {
       for (const name of result.models) this.models.add(name)
       if (result.kind === 'failed' && result.code === 'overdue') this.ending = { kind: 'failed', code: 'overdue', message: result.message, attemptId: null }
     }
+    this.countWrong(batch, outcomes)
     this.lookForUnknown(outcomes)
     return outcomes
   }

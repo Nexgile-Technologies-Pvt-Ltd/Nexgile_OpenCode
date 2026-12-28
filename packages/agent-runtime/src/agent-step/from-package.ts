@@ -36,6 +36,7 @@ import { whoOf } from '../people/who.ts'
 import { holdsFile } from './file-step.ts'
 import type { StepHelper } from './helper-step.ts'
 import { filesOf } from './input-files.ts'
+import { askableAtStart, QUERY_INPUT } from './asked-step.ts'
 import { asMoney, type LimitHit, moneyToBillionths, type StepLimits } from './limits.ts'
 import type { StepMemory } from './memory-step.ts'
 import type { RuleStanding, RunTime, StepRule } from './own-tools.ts'
@@ -341,8 +342,10 @@ function toolsOf(pkg: AgentPackage, agent: Agent, names: ReadonlyMap<string, str
     const use = kind === 'read' ? useOf(pkg.reads[id]!) : null
     const answersQuestions = kind === 'read' && pkg.connections?.connections[entry.connection]?.kind === 'a2a' && answeredBy({ kind, input: entry.input, call: entry.call }) === 'agent'
     const input = jsonSchemaOf(entry.input)
+    const asks = kind === 'read' ? askableAtStart(pkg, pkg.reads[id]!, day) : null
+    if (asks) input.properties = { ...(input.properties as JsonObject), query: { ...((input.properties as JsonObject).query as JsonObject), description: QUERY_INPUT } }
     if (answersQuestions) input.properties = { ...(input.properties as JsonObject), [ANSWERS_QUESTION]: ANSWERS_QUESTION_SCHEMA }
-    tools.push({ ref: { kind, id }, name, title: entry.title, description: sentences(entry.title, entry.description, does), input, ...(answersQuestions && { answersQuestions }), ...(use && { documents: { use, connection: entry.connection } }) })
+    tools.push({ ref: { kind, id }, name, title: entry.title, description: sentences(entry.title, entry.description, does), input, ...(answersQuestions && { answersQuestions }), ...(use && { documents: { use, connection: entry.connection } }), ...(asks && { asks }) })
   }
   return { tools, rules }
 }

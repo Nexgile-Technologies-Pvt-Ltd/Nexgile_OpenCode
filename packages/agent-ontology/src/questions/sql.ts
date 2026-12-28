@@ -49,6 +49,8 @@ export interface QuestionSql {
   fixedTime(time: string, sort: ColumnSort): string
   /** The time of an `instant` column by the clock of UTC. */
   inUtc(name: string): string
+  /** A time by the clock of a zone, for a database that surely knows each zone of the world by its name. `isInstant`: else it is a time of UTC without a zone. */
+  inZone?(name: string, isInstant: boolean, zone: string): string
   later(time: string, minutes: string): string
   dayOf(time: string): string
   daysBetween(from: string, to: string): string
@@ -84,6 +86,7 @@ const postgres: QuestionSql = {
   fixedDay: (day) => `date '${day}'`,
   fixedTime: (time, sort) => (postgres.timeSort(sort) === 'instant' ? `timestamptz '${time}+00'` : `timestamp '${time}'`),
   inUtc: (name) => `(${name} at time zone 'UTC')`,
+  inZone: (name, isInstant, zone) => `(${isInstant ? name : `${name} at time zone 'UTC'`} at time zone '${zone}')`,
   later: (time, minutes) => `(${time} + ${minutes} * interval '1 minute')`,
   dayOf: (time) => `(${time})::date`,
   daysBetween: (from, to) => `(${to} - ${from})`,

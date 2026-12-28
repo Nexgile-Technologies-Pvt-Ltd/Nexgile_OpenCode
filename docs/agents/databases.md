@@ -280,6 +280,21 @@ user: nexgile_reader
 - `SUPER` comes as JSON. Tables of files (Spectrum) can be read in a query, and the Console and the business map do not list them.
 - What a question did read comes from the list of its questions (`sys_query_history`), where the area, the agent and the run stand in `query_label`.
 
+## What a question may read
+
+A [question in plain language](questions.md#how-a-question-runs) is a query that no person has looked at, so it has a limit that the reads of a package do not have. Before it runs, the database plans it,
+and what it would read is compared with `most_megabytes` of the connection:
+
+```yaml
+kind: postgresql               # also mysql and mariadb, and the warehouses above
+most_megabytes: 500            # without it, 500
+```
+
+- PostgreSQL, MySQL and MariaDB say how they would go through their tables, and the Runtime makes bytes of it with the sizes of these tables. It is what the planner expects and no
+  measurement, and a table that `analyze` never saw is guessed. So the time holds beside it: the database ends a question after five seconds.
+- SQL Server, Oracle, Redshift and Databricks have no such number, and there the time alone is the limit.
+- A limit that is too small shows quickly: the answer is `too_expensive`, with both numbers. An index on the day of a large table makes most questions small.
+
 ## Reads in the name of a person
 
 When an agent answers a person, it must see only what this person may see. The database decides this, not the model. A read says in the package how, and without it such a read is refused:

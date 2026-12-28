@@ -40,6 +40,13 @@ describe('what a workflow needs a person for', () => {
     action.limit = [{ sum_of: '${input.amount}', currency: 'EUR', max: '5000.00', per: 'day', for: 'agent' }, { count_of: 'actions', max: 3, per: 'day', for: 'person' }]
     expect(personNeedOf(pkg, 'refund')).toEqual({ connections: [], limits: [{ id: 'book-refund', title: action.title }] })
   })
+  test('a question about tables, because whoever asks sees their own rows', () => {
+    const pkg = packageOf('refund')
+    pkg.reads['get-invoice']!.call = { question: ['invoice'], limit: 10 } as never
+    const { title } = pkg.reads['get-invoice']!
+    expect(personNeedOf(pkg, 'refund')).toEqual({ connections: [], limits: [], questions: [{ id: 'get-invoice', title }] })
+    expect([toolNeedsPerson(pkg, { kind: 'read', id: 'get-invoice' }), toolNeedsPerson(packageOf('refund'), { kind: 'read', id: 'get-invoice' })]).toEqual([true, false])
+  })
   test('two workflows that start each other come to an end, and each connection is there once', () => {
     const pkg = withOwn('complaints', (pkg) => {
       for (const read of Object.values(pkg.reads)) read.connection = 'own'

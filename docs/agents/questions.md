@@ -214,6 +214,39 @@ What is refused, each time with a sentence that says what to write instead:
 - a sum of a column without `add_up`, and a sum over several currencies;
 - a table of which the person sees no row.
 
+### How a question runs
+
+1. **Before the model writes**, it is told the tables that it may ask: what they and their columns are called and mean, which numbers there are, along which
+   links they are joined, and the language above. In a company with hundreds of tables these are the ones that fit the words of the question; the others stand
+   there by their names, and the agent has a tool, `look-up-tables`, to be told about one of them. No value of a row is in it.
+2. **The query is held against the map** as it is on this day, with the roles that the person has now. What does not fit is refused with a sentence, and the
+   model may put it right twice. A third time nothing is asked, and the agent says what it could not find out.
+3. **The database says what the question would read** before it runs, and one that would read more than the connection allows is not run (`too_expensive`).
+   PostgreSQL, MySQL, MariaDB, Snowflake and BigQuery say it: `most_megabytes` in the [settings of the connection](databases.md#what-a-question-may-read), 500
+   when nothing stands there. For SQL Server, Oracle, Redshift and Databricks the time is the limit.
+4. **The query runs with the login that can only read.** After five seconds, or after `most_seconds` in a warehouse, the database ends it, and the model hears
+   what would make the question smaller: a shorter time, fewer tables, one group of rows.
+5. **The model gets the lines and the sentences beside them.** A program works out what people ask next: the sum of all lines, the highest and the lowest, and
+   for two times the difference and the percentage. A model that adds up numbers itself makes mistakes. Of an answer with many lines the model reads the first
+   100, and the person sees them all.
+
+**The [record](record.md#what-is-in-it) holds the query that ran**, as the program wrote it, with its values beside it, and what the model wrote. What the
+[content checks](content-checks.md) hide from the model stands there as a sign too.
+
+| Code | It means |
+| --- | --- |
+| `bad_query` | The query does not fit the map, or the database cannot do it. The sentence says what to write |
+| `no_person` | Nobody is named for whom it is asked. An agent that starts by a clock has no rows to see, so a question needs a person |
+| `too_expensive` | It would read more than the connection allows |
+| `timeout` | The database needed longer than it may |
+| `map_outdated` | A table is not as the map describes it. [Compare with the database](#compare-with-the-database) says what is different |
+
+Questions belong to the part `questions` of the Runtime. Whoever runs it [switches it on](runtime.md#new-parts-of-an-area) for an area: `features: [questions]`. Until then, a
+release with such a read is not active there.
+
+In a [test of the package](tests.md) a question goes the same way: the map and the rows of the person of the test hold there too. The person needs a role:
+`person: { account: mia, roles: [role:sales-de] }`. In a [test made from a real case](tests.md#from-a-real-case) the answer comes from the test, and the query is still held against the map.
+
 ## In Studio
 
 The step **Rules** of a project has two lists: all entries by their risk, and **Tables and numbers**. A project that holds nothing else opens with

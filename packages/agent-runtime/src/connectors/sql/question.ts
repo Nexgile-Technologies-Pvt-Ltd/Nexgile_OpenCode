@@ -6,6 +6,7 @@ import type { z } from 'zod'
 import type { JsonObject, ToolCall } from '../../contracts/index.ts'
 import type { Condition, Question, ReadRequest, Scalar } from './driver.ts'
 import { SqlFailure } from './failure.ts'
+import type { AskedOperation } from './operation.ts'
 
 type TableCall = z.infer<typeof TableReadCallSchema>
 type QueryCall = z.infer<typeof QueryReadCallSchema>
@@ -79,7 +80,7 @@ export function questionOf(operation: Operation, { input, forPerson }: Pick<Tool
   }
 }
 
-function personOf(operation: Operation, forPerson: string | null): ReadRequest['person'] {
+export function personOf(operation: Operation | Pick<AskedOperation, 'person'>, forPerson: string | null): ReadRequest['person'] {
   if (forPerson === null) {
     if (operation.person !== undefined) throw refused('no_person', 'This read gives only the rows of a person, and nobody is named.')
     return null

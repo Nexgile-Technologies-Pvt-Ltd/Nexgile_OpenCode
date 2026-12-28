@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path'
 import { askableOf, checkQuestion, rowsFor } from '@nexgile/agent-spec/asked'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { DATABASE_ENGINES, type DatabaseEngine, type TableDescription } from '../../from-sql/index.ts'
+import { daysLeft } from '../days-left.ts'
 import { partRead, QUESTION_SQL, writeQuestion, type QuestionTable, type WrittenQuestion } from '../index.ts'
 
 const FOLDER = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/figures')
@@ -27,12 +28,12 @@ const described = (id: string): TableDescription => {
   }
   return { schema, name, kind: 'table', columns: Object.keys(fields).map(column), key: null, unique: [], references: [] } as unknown as TableDescription
 }
-const write = (text: string, { engine = 'postgresql' as DatabaseEngine, roles = ['finance-lead'], limit = 1000 } = {}): WrittenQuestion => {
+const write = (text: string, { engine = 'postgresql' as DatabaseEngine, roles = ['finance-lead'], limit = 1000, clock = null as string | null } = {}): WrittenQuestion => {
   const found = checkQuestion(text, ASKABLE, { today: TODAY, limit })
   if (!found.ok) throw new Error(found.problems[0]!.message)
   const tables = found.question.tables.map(({ as, id }): [string, QuestionTable] => {
     const { fields, zone } = ASKABLE.tables.find((one) => one.id === id)!
-    return [as, { alias: as, fields, table: described(id), clocks: { from: 'UTC', to: zone ?? 'UTC' }, seen: rowsFor(FIGURES.objects[id]!, roles)!.where }]
+    return [as, { alias: as, fields, table: described(id), clocks: { from: 'UTC', to: clock ?? zone ?? 'UTC' }, seen: rowsFor(FIGURES.objects[id]!, roles)!.where }]
   })
   return writeQuestion(QUESTION_SQL[engine], found.question, new Map(tables), { today: TODAY, person: { id: 'u-7', email: 'mia@acme.test' } })
 }
@@ -48,6 +49,23 @@ describe('the query of a question', () => {
     ].join('\n'))
     expect(written.values).toEqual(['mia@acme.test', 'FR', 'cancelled'])
     expect(written.names).toEqual(['region', 'sum_net_amount'])
+  })
+
+  test('stays short: the clock of a zone by its name, or only its changes between the days of the question', () => {
+    const query = "select date_trunc('month', order_day), turnover from order where during('this year', 'last year') group by 1"
+    expect(textOf(write(query))).toContain(`(t0."ord_ts" at time zone 'Europe/Berlin')`)
+    for (const engine of DATABASE_ENGINES) expect([engine, textOf(write(query, { engine })).length < 2_500]).toEqual([engine, true])
+    // nobody can write another word where the zone stands
+    expect(textOf(write(query, { clock: 'America/New_York' }))).toContain("at time zone 'America/New_York')")
+    expect(() => write(query, { clock: "Europe/Berlin' or 1 = 1 --" })).toThrow()
+  })
+
+  test('the days that a condition lets through', () => {
+    const left = (where: string) => { const found = checkQuestion(`select count(*) from order where ${where}`, ASKABLE, { today: TODAY, limit: 9 }); if (!found.ok) throw new Error(where); const { first, last } = daysLeft(found.question.where, 't0.order_day'); return `${first}..${last}` }
+    expect([left("order_day >= '2026-01-01' and order_day < '2026-02-01'"), left("'2026-01-01' <= order_day and region = 'DE'"), left("order_day in ('2026-01-01', '2026-03-01')"), left("during(order_day, 'last month')")]).toEqual(['2026-01-01..2026-02-01', '2026-01-01..9999-12-31', '2026-01-01..2026-03-01', '2027-05-01..2027-05-31'])
+    // what says nothing about the days lets every one of them through, and so does "or" beside it and "not"
+    for (const open of ["region = 'DE'", "order_day = '2026-01-01' or region = 'DE'", "not order_day = '2026-01-01'", "order_day <> '2026-01-01'", "shipped_day = '2026-01-01'", 'order_day is null']) expect([open, left(open)]).toEqual([open, '0001-01-01..9999-12-31'])
+    expect(left("(order_day > '2027-01-01' and order_day < '2026-01-01') or order_day = '2025-05-05'")).toBe('2025-05-05..2025-05-05')
   })
 
   test('is one SELECT in the words of each database, and holds no text of the question', () => {
