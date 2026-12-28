@@ -149,6 +149,13 @@ describe('workItemTriedEvent (CWK-4)', () => {
     expect(event.data).toEqual((({ workspaceId: _w, projectId: _p, ...rest }) => rest)(tried()) as never)
   })
 
+  it('its film stays out of the event, which only says how long it is (CWK-5)', () => {
+    const film = { folder: '/workspace/try-outs/thr_1', width: 1280, height: 720, video: { file: 'film.webm', seconds: 60, bytes: 9 }, pictures: [], steps: [{ second: 1, did: 'open' as const }] }
+    const event = workItemTriedEvent(tried({ film }), () => NOW)!
+    expect(event.data).toEqual(workItemTriedEvent(tried(), () => NOW)!.data)
+    expect(event.data).toMatchObject({ recordingSeconds: 60 })
+  })
+
   it('twenty long lines fit into an event, also in letters of four bytes: the texts are cut, the results and seconds stay', () => {
     const lines = Array.from({ length: 20 }, (_, i) => ({ line: i + 1, text: '🧺'.repeat(250), result: i % 2 ? 'holds' as const : 'does_not_hold' as const, sentence: '🧺'.repeat(150), second: i }))
     const event = workItemTriedEvent(tried({ lines, extras: Array.from({ length: 3 }, () => ({ what: 'x'.repeat(500), result: 'holds' as const, sentence: 'y'.repeat(300) })) }), () => NOW)!
