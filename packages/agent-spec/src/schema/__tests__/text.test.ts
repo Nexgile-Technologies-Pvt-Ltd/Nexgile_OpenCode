@@ -113,6 +113,7 @@ describe('the shape of data', () => {
         fee: { type: 'string', format: 'decimal', currency: 'EUR' },
         count: { type: 'integer', minimum: 0, maximum: 10, enum: [1, 2], nullable: true },
         paid: { type: 'boolean', description: 'Whether it is paid.' },
+        scan: { type: 'string', format: 'file', types: ['application/pdf', 'image/*'], max_bytes: 10_000_000 },
         lines: { type: 'array', minItems: 0, maxItems: 50, items: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } },
       },
       required: ['id', 'amount'],
@@ -136,6 +137,14 @@ describe('the shape of data', () => {
     expect(places(ObjectDataSchema, field({ type: 'integer', minimum: 2, maximum: 1 }))).toEqual(['properties.a.minimum wrong_value'])
     expect(places(ObjectDataSchema, field({ type: 'string', enum: ['x', 'x'] }))).toEqual(['properties.a.enum[1] wrong_value'])
     expect(places(ObjectDataSchema, field({ type: 'array' }))).toEqual(['properties.a.items missing'])
+  })
+
+  test('what may be said about a file stands beside "format: file" only', () => {
+    expect(places(ObjectDataSchema, field({ type: 'string', types: ['image/*'], max_bytes: 5 }))).toEqual(['properties.a.types wrong_value', 'properties.a.max_bytes wrong_value'])
+    expect(onlyProblem(ObjectDataSchema, field({ type: 'string', format: 'uri', max_bytes: 5 }), 'properties.a.max_bytes')).toBe('"max_bytes" belongs to a file. Add "format: file", or take "max_bytes" out.')
+    const file = (more: object) => places(ObjectDataSchema, field({ type: 'string', format: 'file', ...more }))
+    expect([file({ types: [] }), file({ types: ['pdf'] }), file({ max_bytes: 0 }), file({ max_bytes: 50 * 1024 * 1024 + 1 }), file({ currency: 'EUR' })].map((found) => found.length)).toEqual([1, 1, 1, 1, 1])
+    expect(file({ max_bytes: 50 * 1024 * 1024 })).toEqual([])
   })
 })
 

@@ -7,7 +7,7 @@ import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
 import type { Action, Limit } from '@nexgile/agent-spec/schema'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
-import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatList } from '../../format'
+import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatList, numberFormat } from '../../format'
 import { amountWords, approvalWords, conditionWords, dayWords, durationWords, fixedCondition, limitWords, numberWords, templateWords, type StepTitles } from '../words'
 
 /** The language, and what a reference such as `${input.amount}` means where the change is. */
@@ -38,7 +38,13 @@ export const bound: Phrase = (value) => {
   return /^\d{4}-\d\d-\d\dT/.test(text) ? formatDateTime(text) || text : numberWords(text)
 }
 export const duration: Phrase = (value, say) => (typeof value === 'string' ? durationWords(say.t, value) : raw(value))
-export const bytes: Phrase = (value) => (typeof value === 'number' ? formatBytes(value) : raw(value))
+/** Two sizes never read the same: a rounded one names its bytes too. */
+export const bytes: Phrase = (value) => {
+  if (typeof value !== 'number') return raw(value)
+  const unit = value >= 1024 ** 2 ? 1024 ** 2 : 1024
+  const isRounded = value > 1024 && !Number.isInteger((value / unit) * 10)
+  return isRounded ? `${formatBytes(value)} (${numberFormat(activeLanguage(), { style: 'unit', unit: 'byte', unitDisplay: 'long' }).format(value)})` : formatBytes(value)
+}
 export const yesNo: Phrase = (value, say) => (value === true ? say.t('studio.changes.value.yes') : value === false ? say.t('studio.changes.value.no') : raw(value))
 export const moment: Phrase = (value) => (typeof value === 'string' ? formatDateTime(value) || value : raw(value))
 export const money: Phrase = (value) => {

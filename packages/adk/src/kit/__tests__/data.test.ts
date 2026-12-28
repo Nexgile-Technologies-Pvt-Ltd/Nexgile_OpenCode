@@ -27,6 +27,7 @@ describe('one field', () => {
     ['an address for email', email({ maxLength: 200 }), { type: 'string', format: 'email', maxLength: 200 }],
     ['an address of the web', uri(), { type: 'string', format: 'uri' }],
     ['a file', file({ title: 'Receipt' }), { type: 'string', title: 'Receipt', format: 'file' }],
+    ['a file of some kinds', file({ types: ['application/pdf', 'image/*'], maxBytes: 5_000_000 }), { type: 'string', format: 'file', types: ['application/pdf', 'image/*'], max_bytes: 5_000_000 }],
     ['a list of words', list('text', { minItems: 1, maxItems: 5, title: 'Tags' }), { type: 'array', title: 'Tags', items: { type: 'string' }, minItems: 1, maxItems: 5 }],
     ['a list of objects', list({ id: 'text', total: optional('decimal') }), { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, total: { type: 'string', format: 'decimal' } }, required: ['id'] } }],
     ['fields inside', { id: 'text', when: 'date' }, { type: 'object', properties: { id: { type: 'string' }, when: { type: 'string', format: 'date' } }, required: ['id', 'when'] }],
@@ -69,7 +70,7 @@ describe('an option that a word does not know', () => {
     const words: [string, (given: never) => unknown][] = [['text', text], ['decimal', decimal], ['integer', integer], ['boolean', boolean], ['date', date], ['dateTime', dateTime], ['time', time], ['email', email], ['uri', uri], ['file', file], ['list', (given) => list('text', given)], ['fields', (given) => fields({}, given)]]
     for (const [word, make] of words) expect(message(() => make(options({ strange: 1 })))).toStartWith(`${word}() has no field "strange". Its fields are: `)
     // a file has no length, and a day no values
-    expect(message(() => file(options({ maxLength: 5 })))).toBe('file() has no field "maxLength". Its fields are: title, description, nullable.')
+    expect(message(() => file(options({ maxLength: 5 })))).toBe('file() has no field "maxLength". Its fields are: types, maxBytes, title, description, nullable.')
     expect(message(() => date(options({ oneOf: ['2027-01-01'] })))).toBe('date() has no field "oneOf". Its fields are: title, description, nullable.')
   })
 

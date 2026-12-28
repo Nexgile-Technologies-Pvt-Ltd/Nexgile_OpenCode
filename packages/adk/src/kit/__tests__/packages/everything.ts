@@ -4,7 +4,7 @@
  * Two things differ from the YAML on purpose, and the test that compares both names them: the kit takes an entry where the format takes a
  * name, so the object "person" that the link names is here although the YAML does not have it, and what the types rightly refuse is marked.
  */
-import { action, agent, agentPackage, boolean, decimal, document, facts, fields, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, skill, testCase, text, uri, workflow, type ActionEntry, type WorkflowEntry } from '@nexgile/adk'
+import { action, agent, agentPackage, boolean, decimal, document, facts, fields, file, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, skill, testCase, text, uri, workflow, type ActionEntry, type WorkflowEntry } from '@nexgile/adk'
 
 const DIGEST = 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 const [LEAD, HEAD, MIA] = [role('shop-lead'), role('shop-head'), person('mia@acme.test')] as const
@@ -28,11 +28,12 @@ export const order = object('order', {
     line: integer({ title: 'Line', description: 'Its place.', nullable: false, oneOf: [1, 2], minimum: 1, maximum: 2 }),
     open: boolean({ title: 'Open', description: 'Still open.', nullable: false }),
     tags: list('text', { title: 'Tags', description: 'Words.', nullable: true, minItems: 0, maxItems: 5 }),
+    scan: file({ title: 'Scan', description: 'On paper.', nullable: true, types: ['application/pdf', 'image/*'], maxBytes: 5_000_000 }),
     buyer: fields({ name: 'text' }, { title: 'Buyer', description: 'Who ordered.', nullable: true }),
   },
-  columns: { orderId: 'ORDER_NO', line: 'LINE_NO', open: 'OPEN', tags: 'TAGS', buyer: 'BUYER' },
-  personal: { orderId: false, line: false, open: false, tags: false, buyer: true },
-  ignoreChanges: { orderId: false, line: false, open: true, tags: true, buyer: false },
+  columns: { orderId: 'ORDER_NO', line: 'LINE_NO', open: 'OPEN', tags: 'TAGS', scan: 'SCAN', buyer: 'BUYER' },
+  personal: { orderId: false, line: false, open: false, tags: false, scan: true, buyer: true },
+  ignoreChanges: { orderId: false, line: false, open: true, tags: true, scan: false, buyer: false },
   ...OF_2028,
   source: [
     { kind: 'document', ref: 'handbook.pdf', place: 'page 4', quote: 'An order has a number.', digest: DIGEST, readAt: '2027-01-31T14:30:00+01:00', foundBy: { method: 'model', model: 'maker/model-large-1', prompt: 'v3' } },
@@ -256,7 +257,13 @@ export const helper = agent('helper', {
   knows: [order, mayClose],
   skills: [tidyDesk],
   memory: { about: 'orderId', what: 'How the order is packed.', keep: '90d' },
-  input: fields({ orderId: text({ title: 'Number', description: 'The number of the order.', minLength: 1, maxLength: 20 }) }, { title: 'What it gets', description: 'One order.' }),
+  input: fields(
+    {
+      orderId: text({ title: 'Number', description: 'The number of the order.', minLength: 1, maxLength: 20 }),
+      photo: optional(file({ title: 'Photo', description: 'Of the order.', nullable: true, types: ['application/pdf', 'image/*'], maxBytes: 5_000_000 })),
+    },
+    { title: 'What it gets', description: 'One order.' },
+  ),
   output: fields(
     {
       text: text({ nullable: true }),

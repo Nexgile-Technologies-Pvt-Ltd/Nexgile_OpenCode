@@ -12,7 +12,7 @@ import { PACKAGE_LIMITS } from './limits.ts'
 import { DescriptionSchema, FieldNameSchema, TitleSchema, text } from './text.ts'
 import { CurrencySchema, DECIMAL_PATTERN, DecimalSchema } from './values.ts'
 
-/** What a text holds. `decimal` is an exact number, `file` is a file that a person gave as an answer. */
+/** What a text holds. `decimal` is an exact number, `file` is a file of the case: one with which a run begins, or one that a person gave as an answer. */
 export const TEXT_FORMATS = ['decimal', 'date', 'date-time', 'time', 'email', 'uri', 'file'] as const
 export type TextFormat = (typeof TEXT_FORMATS)[number]
 
@@ -39,6 +39,10 @@ export interface TextData extends DataBase {
   currency_field?: string
   /** For a decimal: the business system wants and gives a JSON number. Inside a run it stays a text. */
   sent_as?: 'number'
+  /** For a file: the kinds that are taken, as media types such as `application/pdf` and `image/*`. Without them, every kind that is no program. */
+  types?: string[]
+  /** For a file: the largest one, in bytes. */
+  max_bytes?: number
 }
 
 export interface IntegerData extends DataBase {
@@ -76,6 +80,17 @@ const base = {
 const length = z.int().min(0).max(PACKAGE_LIMITS.fileBytes)
 const whole = z.int()
 
+/** The same two fields say in the form of a question which files a person may give. */
+export const FILE_FIELDS = {
+  max_bytes: z.int().min(1).max(PACKAGE_LIMITS.answerFileBytes).describe('The largest file, in bytes.').optional(),
+  types: z
+    .array(z.string().regex(/^[a-z0-9.+-]{1,60}\/[a-z0-9.+*-]{1,80}$/, { error: 'Write a kind of file as its media type, such as "application/pdf" or "image/*".' }))
+    .min(1)
+    .max(PACKAGE_LIMITS.conditions)
+    .describe('The kinds of files that are possible.')
+    .optional(),
+}
+
 const textData = {
   type: z.literal('string'),
   ...base,
@@ -88,6 +103,7 @@ const textData = {
   currency: CurrencySchema.optional(),
   currency_field: FieldNameSchema.describe('The field beside this one that names the currency.').optional(),
   sent_as: z.literal('number').describe('The business system wants and gives this amount as a JSON number.').optional(),
+  ...FILE_FIELDS,
 }
 
 const integerData = {
@@ -147,6 +163,9 @@ function textDataProblems(value: TextData, ctx: Report): void {
     if (value[field] !== undefined && value.format !== 'decimal') ctx.addIssue({ code: 'custom', message: `"${field}" belongs to an amount. Add "format: decimal", or take "${field}" out.`, path: [field] })
   }
   for (const field of ['minimum', 'maximum', 'currency', 'currency_field', 'sent_as'] as const) only(field)
+  for (const field of ['types', 'max_bytes'] as const) {
+    if (value[field] !== undefined && value.format !== 'file') ctx.addIssue({ code: 'custom', message: `"${field}" belongs to a file. Add "format: file", or take "${field}" out.`, path: [field] })
+  }
   if (value.currency !== undefined && value.currency_field !== undefined) {
     ctx.addIssue({ code: 'custom', message: 'Say either the currency or the field that holds it, not both.', path: ['currency_field'] })
   }

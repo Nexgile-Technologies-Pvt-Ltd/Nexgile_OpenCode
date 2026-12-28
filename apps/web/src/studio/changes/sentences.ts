@@ -39,7 +39,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('action.connection action.object action.depends_on.value agent.model agent.skills agent.title branch.title', PLAIN),
   ...all('fact.from fact.link fact.to thing.about thing.also thing.kind thing.name', PLAIN),
   ...all('call.columns call.digest call.function call.method call.path call.table call.tool call.version check.read connection.title document.source document.title', PLAIN),
-  ...all('data.currency data.currency_field data.title entry.title form_field.label form_field.types.value', PLAIN),
+  ...all('data.currency data.currency_field data.title data.types.value entry.title form_field.label form_field.types.value', PLAIN),
   ...all('link.from.object link.to.object manifest.name manifest.title manifest.version model.reserve model.tested_with object.table object_field.column', PLAIN),
   ...all('read.connection read.object step.action step.agent step.connection step.event step.function step.read step.result step.rule step.title', PLAIN),
   ...all('step.version step.workflow test.action test.agent test.expect.judge test.expect.result test.rule test.title test.workflow trigger.time_zone trigger.title', PLAIN),
@@ -64,7 +64,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('approval.people', { as: v.count('people') }),
   ...all('agent.team.at_once call.steps step.at_once', { as: v.number }),
   ...all('data.maximum data.minimum form_field.max form_field.min', { as: v.bound }),
-  ...all('form_field.max_bytes', { as: v.bytes }),
+  ...all('data.max_bytes form_field.max_bytes', { as: v.bytes }),
   ...all('agent.memory.keep agent.timeout approval.deadline approval.give_up call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline', { as: v.duration }),
   ...all('document.date entry.valid.from', { as: v.day }),
   ...all('entry.valid.until', { as: v.lastDay }),
@@ -79,7 +79,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('link.when', { as: v.linkWhen }),
   // people and lists
   ...all('approval.by approval.stand_in entry.owner manifest.owner rule.decided_by step.stand_in step.to trigger.open_to', { as: v.who }),
-  ...all('action.depends_on data.enum form_field.types link.from.fields link.to.fields object.key', { as: v.names }),
+  ...all('action.depends_on data.enum data.types form_field.types link.from.fields link.to.fields object.key', { as: v.names }),
   ...all('agent.knows agent.team.tools agent.tools', { as: v.named }),
   // words of the format
   ...all('action.effect', { as: v.word('effect') }),

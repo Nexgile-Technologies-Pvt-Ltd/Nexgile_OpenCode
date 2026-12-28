@@ -53,13 +53,13 @@ export function fieldsOf(form: Record<string, unknown>, details: Readonly<Record
   return Object.entries(properties).map(([name, schema]) => {
     const kind = kindOf(schema)
     const options = schema.type === 'array' ? (schema.items.type === 'string' ? (schema.items.enum ?? []) : []) : kind === 'choice' && 'enum' in schema ? (schema.enum ?? []).map(String) : []
-    const { minimum, maximum, minLength, maxLength, minItems, maxItems, currency } = schema as unknown as Record<string, unknown>
+    const { minimum, maximum, minLength, maxLength, minItems, maxItems, currency, types, max_bytes: maxBytes } = schema as unknown as Record<string, unknown>
     const text = (value: unknown): string | null => (value === undefined ? null : String(value))
     const more: FieldDetails = Object.hasOwn(details, name) ? details[name]! : {}
     return {
       name, kind, options, title: schema.title ?? name, description: schema.description ?? null, isRequired: required.includes(name), isNumber: schema.type === 'integer',
       currency: typeof currency === 'string' ? currency : null, least: text(more.min ?? minimum ?? minLength ?? minItems), most: text(more.max ?? maximum ?? maxLength ?? maxItems),
-      words: new Map(Object.entries(more.options ?? {})), types: more.types ?? null, maxBytes: more.maxBytes ?? null,
+      words: new Map(Object.entries(more.options ?? {})), types: more.types ?? (types as string[] | undefined) ?? null, maxBytes: more.maxBytes ?? (maxBytes as number | undefined) ?? null,
     }
   })
 }

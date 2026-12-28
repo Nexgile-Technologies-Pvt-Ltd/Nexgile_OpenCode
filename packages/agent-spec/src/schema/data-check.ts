@@ -168,7 +168,7 @@ export function jsonSchemaOf(schema: DataSchema): { [key: string]: Json } {
   const { nullable, ...rest } = schema
   const result: { [key: string]: Json } = { ...(rest as unknown as { [key: string]: Json }), type: nullable ? [schema.type, 'null'] : schema.type }
   if (schema.type === 'string') {
-    for (const ours of ['currency', 'currency_field', 'sent_as', 'minimum', 'maximum', 'format']) delete result[ours]
+    for (const ours of ['currency', 'currency_field', 'sent_as', 'minimum', 'maximum', 'format', 'types', 'max_bytes']) delete result[ours]
     if (schema.format === 'decimal') result.pattern = DECIMAL_PATTERN.source
     // the format "time" of JSON Schema wants a time zone, and a time of day in a package has none
     else if (schema.format === 'time') result.pattern = TIME_PATTERN.source

@@ -158,7 +158,7 @@ export const fieldExamples = [
   },
   {
     // @example data.ts file
-    input: { proof: file({ title: 'A photo of the damage' }) },
+    input: { invoice: file({ title: 'Invoice', types: ['application/pdf', 'image/*'], maxBytes: 10_000_000 }) },
     // @end
   },
   {

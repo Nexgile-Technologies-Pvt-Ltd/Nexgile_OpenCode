@@ -5,7 +5,7 @@
  * A number is given back as the text of a decimal number, like money, so that 0.1 stays 0.1.
  */
 import { z } from 'zod'
-import { compareDecimals, type DataSchema, type ObjectData } from './data.ts'
+import { compareDecimals, FILE_FIELDS, type DataSchema, type ObjectData } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { FieldNameSchema, text } from './text.ts'
 import { DateSchema, DecimalSchema, isRealDate } from './values.ts'
@@ -44,13 +44,7 @@ export const FormFieldSchema = z
       z.strictObject({ ...head('text'), max_length: z.int().min(1).max(PACKAGE_LIMITS.template).describe('The most characters.').optional() }),
       z.strictObject({
         ...head('file'),
-        max_bytes: z.int().min(1).max(PACKAGE_LIMITS.answerFileBytes).describe('The largest file, in bytes.').optional(),
-        types: z
-          .array(z.string().regex(/^[a-z0-9.+-]{1,60}\/[a-z0-9.+*-]{1,80}$/, { error: 'Write a kind of file as its media type, such as "application/pdf" or "image/*".' }))
-          .min(1)
-          .max(PACKAGE_LIMITS.conditions)
-          .describe('The kinds of files that are possible.')
-          .optional(),
+        ...FILE_FIELDS,
       }),
     ],
     { error: (issue) => (issue.code === 'invalid_union' && (issue.input as { kind?: unknown } | null)?.kind !== undefined ? 'The kind of a field is one of "choice", "number", "date", "text" and "file".' : undefined) },

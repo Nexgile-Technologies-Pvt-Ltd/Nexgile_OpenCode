@@ -11,7 +11,7 @@ in an input and left out of an output. There is no ``float``: it loses digits, s
 from __future__ import annotations
 
 import builtins
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import TypeAlias
 
@@ -147,9 +147,20 @@ def uri(
     return _shape("string", optional, title, description, nullable, format="uri", maxLength=max)
 
 
-def file(*, optional: bool = False, nullable: bool | None = None, title: str | None = None, description: str | None = None) -> Shape:
-    """A file that a person gave as an answer."""
-    return _shape("string", optional, title, description, nullable, format="file")
+def file(
+    *,
+    types: Sequence[str] | None = None,
+    max_bytes: int | None = None,
+    optional: bool = False,
+    nullable: bool | None = None,
+    title: str | None = None,
+    description: str | None = None,
+) -> Shape:
+    """A file of the case: one with which a run begins, or one that a person gave as an answer.
+
+    ``types`` are media types such as ``application/pdf`` and ``image/*``, and ``max_bytes`` is the size of the largest one.
+    """
+    return _shape("string", optional, title, description, nullable, format="file", max_bytes=max_bytes, types=types)
 
 
 def list(

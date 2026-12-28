@@ -71,8 +71,8 @@ test('each small change to a step changes the picture or its side page', () => {
     const [id, was] = Object.entries(before.model.workflows)[0]!
     const is = after.model.workflows[id]!
     tried++
-    // ids are names for the file. There, a second attempt never comes, so the wait before it is none. One byte more or less is the same size in words
-    if (said(was) === said(is)) unseen.push(...meaningOf(before, after, ['step.renamed', 'branch.renamed', 'form_field.renamed']).map((key) => `${key}: ${what}`).filter((one) => !/steps\.12\.retry\.wait |max_bytes = (1000001|999999)$/.test(one)))
+    // ids are names for the file. There, a second attempt never comes, so the wait before it is none
+    if (said(was) === said(is)) unseen.push(...meaningOf(before, after, ['step.renamed', 'branch.renamed', 'form_field.renamed']).map((key) => `${key}: ${what}`).filter((one) => !/steps\.12\.retry\.wait /.test(one)))
   }
   expect(unseen).toEqual([])
   expect(tried).toBeGreaterThan(1_000)
@@ -122,7 +122,7 @@ describe('the words for data', () => {
       'How many: a number. At least 0. At most 9.5.',
       'Since when: a day. Not before Jan 31, 2027.',
       'Why: a text. At most 1,000 characters.',
-      'The letter: a file. At most 976.6 kB. Kinds of files: application/pdf and image/*.',
+      'The letter: a file. At most 976.6 kB (1,000,000 bytes). Kinds of files: application/pdf and image/*.',
     ])
   })
 })

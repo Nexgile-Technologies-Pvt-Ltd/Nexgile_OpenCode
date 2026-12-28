@@ -90,6 +90,10 @@ order = business_object(
         "tags": data.field(
             data.list(data.text(), min=0, max=5, title="Tags", description="Words.", nullable=True), column="TAGS", personal=False, ignore_changes=True
         ),
+        "scan": data.field(
+            data.file(types=["application/pdf", "image/*"], max_bytes=5_000_000, title="Scan", description="On paper.", nullable=True),
+            column="SCAN", personal=True, ignore_changes=False,
+        ),
         "buyer": data.field(
             data.object({"name": data.text()}, title="Buyer", description="Who ordered.", nullable=True), column="BUYER", personal=True, ignore_changes=False
         ),
@@ -278,7 +282,17 @@ helper = agent(
     skills=[skill("tidy-desk", "How to keep a desk tidy.", "Put things back.\n")],
     memory=memory("How the order is packed.", about="orderId", keep="90d"),
     input=data.object(
-        {"orderId": data.text(title="Number", description="The number of the order.", min=1, max=20)},
+        {
+            "orderId": data.text(title="Number", description="The number of the order.", min=1, max=20),
+            "photo": data.file(
+                types=["application/pdf", "image/*"],
+                max_bytes=5_000_000,
+                title="Photo",
+                description="Of the order.",
+                nullable=True,
+                optional=True,
+            ),
+        },
         title="What it gets",
         description="One order.",
     ),

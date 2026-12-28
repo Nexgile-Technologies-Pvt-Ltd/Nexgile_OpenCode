@@ -84,6 +84,12 @@ export interface IntegerOptions extends Common {
   minimum?: number
   maximum?: number
 }
+export interface FileOptions extends Common {
+  /** The kinds that are taken, as media types such as `application/pdf` and `image/*`. Without them, every kind that is no program. */
+  types?: readonly string[]
+  /** The largest file, in bytes. */
+  maxBytes?: number
+}
 export interface ListOptions extends Common {
   minItems?: number
   maxItems?: number
@@ -113,6 +119,7 @@ const COMMON = ['title', 'description', 'nullable'] as const satisfies readonly 
 const TEXT = ['oneOf', 'minLength', 'maxLength', ...COMMON] as const satisfies readonly (keyof TextOptions)[]
 const DECIMAL = ['currency', 'currencyField', 'minimum', 'maximum', 'sentAs', ...COMMON] as const satisfies readonly (keyof DecimalOptions)[]
 const INTEGER = ['oneOf', 'minimum', 'maximum', ...COMMON] as const satisfies readonly (keyof IntegerOptions)[]
+const FILE = ['types', 'maxBytes', ...COMMON] as const satisfies readonly (keyof FileOptions)[]
 const LIST = ['minItems', 'maxItems', ...COMMON] as const satisfies readonly (keyof ListOptions)[]
 
 /**
@@ -127,7 +134,7 @@ function common(word: string, options: Common, names: readonly string[], example
 }
 
 function textWith<Value extends string, IsNullable extends boolean = false>(word: string, format: Extract<DataSchema, { type: 'string' }>['format'], options: Said<TextOptions<Value>, IsNullable> = {}): Field<{ kind: 'text'; of: Value } & OrNull<IsNullable>, false> {
-  return made(said({ type: 'string' as const, ...common(word, options, word === 'file' ? COMMON : TEXT, word === 'file' ? "file({ title: 'A photo of the damage' })" : `${word}({ maxLength: 80 })`), format, enum: options.oneOf && [...options.oneOf], minLength: options.minLength, maxLength: options.maxLength }))
+  return made(said({ type: 'string' as const, ...common(word, options, TEXT, `${word}({ maxLength: 80 })`), format, enum: options.oneOf && [...options.oneOf], minLength: options.minLength, maxLength: options.maxLength }))
 }
 
 /**
@@ -232,13 +239,13 @@ export function uri<const IsNullable extends boolean = false>(options: Said<Text
   return textWith('uri', 'uri', options)
 }
 /**
- * A file that a person gave as an answer. For expressions it is a text.
+ * A file of the case: one with which a run begins, or one that a person gave as an answer. For expressions it is a text.
  *
  * @example
- * input: { proof: file({ title: 'A photo of the damage' }) }
+ * input: { invoice: file({ title: 'Invoice', types: ['application/pdf', 'image/*'], maxBytes: 10_000_000 }) }
  */
-export function file<const IsNullable extends boolean = false>(options: Said<Common, IsNullable> = {}): Field<{ kind: 'text'; of: string; file: true } & OrNull<IsNullable>, false> {
-  return textWith('file', 'file', options) as Field<{ kind: 'text'; of: string; file: true } & OrNull<IsNullable>, false>
+export function file<const IsNullable extends boolean = false>(options: Said<FileOptions, IsNullable> = {}): Field<{ kind: 'text'; of: string; file: true } & OrNull<IsNullable>, false> {
+  return made(said({ type: 'string' as const, ...common('file', options, FILE, "file({ title: 'A photo of the damage' })"), format: 'file' as const, types: options.types && [...options.types], max_bytes: options.maxBytes }))
 }
 
 /**

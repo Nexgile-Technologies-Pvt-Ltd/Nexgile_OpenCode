@@ -76,5 +76,9 @@ test('the words of the form for its choices, its days and its files stand in the
   const [address, from, letter, odd] = fieldsOf(form, { address: { options: { old: 'The one of last year' } }, from: { min: '2027-01-01' }, letter: { types: ['image/*'], maxBytes: 10 } })
   expect([wordsOf(address!, 'old'), wordsOf(address!, 'constructor')]).toEqual(['The one of last year', 'constructor'])
   expect([from!.least, from!.most, letter!.types, letter!.maxBytes, odd!.types, odd!.least]).toEqual(['2027-01-01', null, ['image/*'], 10, null, null])
+  // the input of a workflow says it in the schema itself, and what the form says counts more
+  const invoice = { properties: { invoice: { type: 'string', format: 'file', types: ['application/pdf'], max_bytes: 5 } } }
+  expect(fieldsOf(invoice)[0]).toMatchObject({ kind: 'file', types: ['application/pdf'], maxBytes: 5 })
+  expect(fieldsOf(invoice, { invoice: { maxBytes: 3 } })[0]).toMatchObject({ types: ['application/pdf'], maxBytes: 3 })
   expect(readAnswer([address!, odd!], { address: 'old', toString: 'old' }, [], String)).toEqual({ address: 'The one of last year', toString: 'old' } as never)
 })

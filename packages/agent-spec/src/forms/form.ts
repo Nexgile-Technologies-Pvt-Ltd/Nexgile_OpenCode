@@ -126,8 +126,9 @@ const has = (value: Readonly<Record<string, unknown>>, name: string) => value[na
 /** The fields that the format refuses beside others that are there. */
 function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, unknown>>): string[] {
   if (value.type === 'string') {
-    if (value.format !== 'decimal') return ['minimum', 'maximum', 'currency', 'currency_field', 'sent_as']
-    return has(value, 'currency') ? ['currency_field'] : has(value, 'currency_field') ? ['currency'] : []
+    const ofFile = value.format === 'file' ? [] : ['types', 'max_bytes']
+    if (value.format !== 'decimal') return ['minimum', 'maximum', 'currency', 'currency_field', 'sent_as', ...ofFile]
+    return [...(has(value, 'currency') ? ['currency_field'] : has(value, 'currency_field') ? ['currency'] : []), ...ofFile]
   }
   if (value.kind === 'wait') {
     const ways = ['for', 'until', 'event']
