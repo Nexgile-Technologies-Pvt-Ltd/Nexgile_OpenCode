@@ -921,7 +921,7 @@
       @media (width < 40rem) { flex-basis: 100%; }
     }
     & dd { min-width: min(100%, 14rem); flex: 1 1 14rem; margin: 0; overflow-wrap: anywhere; }
-    & dd a { display: inline-block; max-width: 100%; padding-block: .25rem; }
+    & dd a { display: inline-block; max-width: 100%; min-height: 1.5rem; }
   }
 }
 /* Nobody reads that something is read while it takes no time */
