@@ -4,7 +4,7 @@
  * - Every tour from its offer to its end, on a wide window and in German on a phone: each step has its place on the page, and the card hides none of it.
  * - By doing what it says, left at step 3 and gone on with from Help in another browser, a reload, back and forward, a window that changes its size.
  * - It never comes a second time, over a dialog, over words that somebody writes, or when the Runtime cannot keep that it was offered.
- * - What each role is offered, an area where nothing is there yet, one with 1,000 knowledge bases, and one without the part.
+ * - What each role is offered, an area where nothing is there yet, one with 500 knowledge bases, and one without the part.
  * - The keyboard, what is read out, axe in both themes, 390 and 320 pixels.
  *
  * What the Runtime keeps, for whom, is in apps/agent-runtime/src/__tests__/tours.integration.ts, and each rule of the guide in
@@ -173,7 +173,7 @@ test('somebody new does what it says, leaves at step 3, reads something else, an
   // by themselves instead of with "Next"
   await place(page).getByRole('link').click()
   await at(page, 'documents', 2, 6)
-  await page.getByRole('main').getByRole('link', { name: 'How it is searched' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'How it searches' }).click()
   await at(page, 'how', 3, 6)
 
   // a page that is not on the way
@@ -217,7 +217,7 @@ test('the chat of an employee who asks something in the middle: the answer is sh
   const { page } = await open(bench, context, 'compass', { path: 'work/compass/chat', name: 'Mia Member', roles: ['employee'] })
   await press(page, 'start')
   await at(page, 'agents', 1, 7)
-  await place(page).getByRole('link', { name: 'Refunds' }).click()
+  await page.getByRole('main').getByRole('link', { name: 'Refunds' }).click()
   await at(page, 'ask', 2, 7)
   const field = page.getByRole('textbox', { name: /^Write to/ })
   await field.fill('Tell me slowly what happens.')
@@ -231,7 +231,7 @@ test('the chat of an employee who asks something in the middle: the answer is sh
   await expect(page.getByRole('main')).toContainText('the money is on its way')
   await expect(card(page)).toContainText(en['tour.chat.answer']!)
   await expect(place(page)).toContainText('the money is on its way')
-  await looksRight(page)
+  await fits(page)
   for (const [i, step] of (['talks', 'forms', 'cases', 'about_me'] as const).entries()) {
     await press(page, 'next')
     await at(page, step, i + 4, 7)
@@ -251,8 +251,11 @@ test('one agent only, and none: the tour of the chat begins with the question, o
 
   const other = await browser.newContext()
   const { page: nothing } = await open(bench, other, 'gnomon', { path: 'work/gnomon/chat', roles: ['employee'] })
-  await expect(card(nothing, 'offer')).toBeVisible()
-  await press(nothing, 'start')
+  // it is offered when there is something to show, and stands under Help before
+  await expect(nothing.locator('[data-tour-at="no-agents"]')).toBeVisible()
+  await nothing.waitForLoadState('networkidle')
+  await expect(card(nothing)).toHaveCount(0)
+  await take(nothing, 'chat')
   await expect(card(nothing)).toContainText(en['tour.chat.noAgents']!)
   await at(nothing, 'agents', 1, 1)
   await press(nothing, 'done')
@@ -262,7 +265,7 @@ test('one agent only, and none: the tour of the chat begins with the question, o
 
 test('an area where nothing is there yet: each tour says what comes first', async ({ context, bench }) => {
   const { page } = await open(bench, context, 'gnomon', { path: 'knowledge-bases' })
-  await press(page, 'start')
+  await take(page, 'knowledge')
   await at(page, 'list', 1, 1)
   await expect(card(page)).toContainText(en['tour.knowledge.first']!)
   await looksRight(page)
@@ -397,6 +400,7 @@ test('never over a dialog or over what somebody writes, and it is there again af
   await press(page, 'close')
 
   // a tour that is new to them does not come while they write
+  await bench.tell('helpDesk', { area: 'astrolabe' })
   const mia = await context.browser()!.newContext()
   const { page: chat } = await open(bench, mia, 'astrolabe', { path: 'work/astrolabe/cases', roles: ['employee'] })
   await expect(help(chat)).toBeVisible()
@@ -555,9 +559,8 @@ test('nothing of a tour comes from the address, and another area has its own pag
   await expect(card(page)).toContainText(en['tour.knowledge.first']!)
 })
 
-test('1,000 knowledge bases: the tour is there within a second after the page', async ({ context, bench }) => {
-  test.setTimeout(120_000)
-  await bench.tell('bases', { area: 'quadrant', count: 1000 })
+test('500 knowledge bases, more than which an area cannot have: the tour is there within a second after the page', async ({ context, bench }) => {
+  await bench.tell('bases', { area: 'quadrant', count: 500 })
   const { page } = await open(bench, context, 'quadrant', { path: 'knowledge-bases' })
   await expect(baseCards(page).first()).toBeVisible()
   const before = Date.now()
