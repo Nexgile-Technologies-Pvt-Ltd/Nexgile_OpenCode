@@ -12,7 +12,7 @@
  * What somebody says to an agent in a conversation is for them alone, not even for an auditor (docs/agents/conversations.md). So of its runs
  * nobody else reads what was asked, read, thought and answered. What an action was called with stays to be seen there too.
  */
-import { neverEvent, type RunEvent, type ToolRef } from '@nexgile/agent-runtime/contracts'
+import { neverEvent, type RunEvent, type SeenThrough } from '@nexgile/agent-runtime/contracts'
 import { changedData, mayQuoteSystem } from '@nexgile/agent-runtime/gateway'
 import { askedAfter, failedRequests, findConversationOfRun, getRunFacts, madeFor, readForOthers, readRequests, restingOn, rulesWithout } from '@nexgile/agent-runtime/store'
 import { checkTemplate, type ExprReference } from '@nexgile/agent-spec/expr'
@@ -55,14 +55,14 @@ export async function wordsFor(runtime: Runtime, area: string, runId: string, ca
   return (await othersDataOf(runtime, area, runId, readerOf(caller, area))).isThere ? 'others_data' : 'shown'
 }
 
-/** Whose message the run answers, or the one that has started it. Null: it belongs to no conversation. */
-export async function talkerOf({ store }: Pick<Runtime, 'store'>, area: string, runId: string): Promise<string | null> {
-  return (await store.inArea(area, (tx) => findConversationOfRun(tx, runId), 'runs.talk'))?.personId ?? null
+/** The conversation to whose message the run answers, or in which it was started, and whose it is. Null: it belongs to none. */
+export async function talkOf({ store }: Pick<Runtime, 'store'>, area: string, runId: string): Promise<{ id: string; personId: string } | null> {
+  return store.inArea(area, (tx) => findConversationOfRun(tx, runId), 'runs.talk')
 }
 
 export async function isTalkOfOther(runtime: Pick<Runtime, 'store'>, area: string, runId: string, person: string | null): Promise<boolean> {
-  const talker = await talkerOf(runtime, area, runId)
-  return talker !== null && talker !== person
+  const talk = await talkOf(runtime, area, runId)
+  return talk !== null && talk.personId !== person
 }
 
 /** `reads`: the keys of what was looked for. */
@@ -86,10 +86,12 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'outside.answered':
     case 'file.given':
     case 'file.came':
+    case 'file.sent':
     case 'file.corrected':
     case 'helper.asked':
     case 'code.asked':
     case 'code.ended':
+    case 'file.made':
     case 'step.finished':
     case 'rule.decided':
     case 'memory.used':
@@ -108,6 +110,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'step.started':
     case 'step.retried':
     case 'steps.taken':
+    case 'code.kept':
     case 'model.called':
     case 'action.looked_for':
     case 'approval.asked':
@@ -136,7 +139,7 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
   if (all.read.length + failedForOther.length === 0) return NOTHING
   const facts = await store.inArea(area, (tx) => getRunFacts(tx, runId), 'runs.others_data')
   const pack = facts && (await packageOf(runtime, area, facts.release.digest))
-  const isOwn = ({ tool }: { tool: ToolRef }) => accessOf(pack, tool.id) !== 'itself'
+  const isOwn = ({ tool }: { tool: SeenThrough }) => accessOf(pack, tool.id) !== 'itself'
   const [own, failed] = [all.read.filter(isOwn), failedForOther.filter(({ tool }) => tool.kind === 'read').filter(isOwn)]
   // nobody has heard these words, neither a step nor an agent, so nothing rests on them
   const looked = new Set(failedForOther.flatMap(({ runId: id, requestKey, tool }) => (id === runId && tool.kind === 'action' && looksAs(pack, tool.id) !== 'itself' ? [requestKey] : [])))
@@ -181,9 +184,10 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
         case 'rule.decided':
         // what an agent wanted to keep can hold what it has read
         case 'memory.used':
-        // and so can a program with its files, and what it says about them
+        // and so can a program with its files, what it says about them, and what it writes
         case 'code.asked':
         case 'code.ended':
+        case 'file.made':
           return isAll(number) || (number > begun && !free.has(event.step))
         // the documents that the person may read, and what they say
         case 'sources.compared':
@@ -194,6 +198,7 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
         case 'run.started':
         case 'file.given':
         case 'file.came':
+        case 'file.sent':
         case 'file.corrected':
           return isShared
         default:
@@ -217,7 +222,7 @@ export interface OwnData {
 
 /**
  * What somebody without a role for the values may see all the same, because the run works in their name (#1561): what they have started it with
- * and answered in it, what was read with their own access, whatever rests on nothing else, and the sentence with which the run ends, when it
+ * and answered in it, what was read with their own access, whatever rests on nothing else, a program with what came out of it as well, and the sentence with which the run ends, when it
  * holds no value that rests on something else. Null: the run is not for them.
  *
  * What a system answered to an account of the application, and what another person said, is not theirs. A step names the reads on which it
@@ -233,19 +238,24 @@ export async function ownDataOf(runtime: Runtime, area: string, runId: string, p
   const pack = await packageOf(runtime, area, run.releaseDigest)
   const reads = run.reads.map(({ receipt }) => receipt)
   const own = run.reads.flatMap(({ receipt, read, isForThem }) => (isForThem && accessOf(pack, read) === 'person' ? [receipt] : []))
-  const { steps, before, failed } = await store.inArea(area, async (tx) => ({ ...(await restingOn(tx, runId, { own, reads, person })), failed: await failedRequests(tx, runId) }), 'runs.own_data')
   const receipts = new Set(own)
   const sentences = pack ? openSentences(pack, run) : new Set<string>()
   // what an agent has heard of a system that refused it stands in no list of reads
-  const heard = failed.find((one) => one.runId === runId && one.isOfAgent && !(one.tool.kind === 'read' && one.forPerson === person && accessOf(pack, one.tool.id) === 'person'))?.number
+  const { steps, before, foreign, heard } = await store.inArea(area, async (tx) => {
+    const failed = await failedRequests(tx, runId)
+    const first = failed.find((one) => one.runId === runId && one.isOfAgent && !(one.tool.kind === 'read' && one.forPerson === person && accessOf(pack, one.tool.id) === 'person'))?.number
+    return { ...(await restingOn(tx, runId, { own, reads, person, until: first })), heard: first }
+  }, 'runs.own_data')
   const isBefore = (number: number) => !run.isInner && number < Math.min(before ?? Infinity, heard ?? Infinity)
   return {
     isIn(event, number) {
-      if (event.type === 'run.started' || event.type === 'file.given' || event.type === 'file.came' || event.type === 'file.corrected') return !run.isInner
+      if (event.type === 'run.started' || event.type === 'file.given' || event.type === 'file.came' || event.type === 'file.sent' || event.type === 'file.corrected') return !run.isInner
       if (event.type === 'action.done') return receipts.has(event.receipt)
       if (event.type === 'question.answered') return event.person === person
       if (event.type === 'step.finished') return event.problem === null && ((isBefore(number) && steps.has(event.step)) || sentences.has(event.step.split('/')[0]!))
       if (event.type === 'rule.decided' || event.type === 'sources.compared') return isBefore(number) && steps.has(event.step)
+      // a program names nothing on which it rests: it is theirs as long as nothing else has come into the run
+      if (event.type === 'code.asked' || event.type === 'code.ended' || event.type === 'code.kept' || event.type === 'file.made') return isBefore(number) && number < (foreign ?? Infinity)
       // the end of a run does not name the reads on which it rests
       return event.type === 'run.finished' && event.problem === null && isBefore(number) && own.length === reads.length
     },

@@ -4,7 +4,7 @@
  * happens in the accounts of the others too, so every connection of the same system is asked whether the event is its own.
  */
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { accountIn, entryInEvent, isMeant, signedBytes, startIn } from '@nexgile/agent-connectors/calls'
+import { accountIn, entryInEvent, isMeant, signedBytes, startIn, timeFrom } from '@nexgile/agent-connectors/calls'
 import type { AppEvent, StartDescription } from '@nexgile/agent-connectors/schema'
 import { APPS } from '@nexgile/agent-connectors/all'
 import type { AppEntry, EventFound, Json, JsonObject, NotProvenEvent, SentEvent, WaitingStart } from '../../contracts/index.ts'
@@ -69,7 +69,7 @@ export class AppEvents {
       const { name, open } = known
       if (open.app.id !== addressed.open.app.id) continue
       const mine = waiting.flatMap((one): Array<[WaitingStart, StartDescription]> => {
-        const start = one.connection === name && one.app === open.app.id && (open.allowed.starts?.has(one.start) ?? true) ? startIn(open.app, one) : null
+        const start = one.connection === name && one.app === open.app.id && (open.allowed.starts?.has(one.start) ?? true) ? startIn(open.app, one, open.fields) : null
         return start?.event && isMeant(start.event, event) && choiceProblem(open, one) === null ? [[one, start]] : []
       })
       if (mine.length === 0) continue
@@ -159,6 +159,14 @@ function held(signature: AppEvent['signature'], key: Uint8Array, { headerOf, bod
   const said = Buffer.from(given.slice(before.length), form)
   if (said.byteLength !== wanted.byteLength || !timingSafeEqual(said, wanted)) return 'wrong_signature'
   if (time === undefined) return null
-  const seconds = Number(headerOf(time))
-  return Number.isFinite(seconds) && Math.abs(now.getTime() - seconds * 1000) <= MOST_AGE_MS ? null : 'old_time'
+  const at = timeSaid(headerOf(time))
+  return at !== null && Math.abs(now.getTime() - at) <= MOST_AGE_MS ? null : 'old_time'
+}
+
+/** The time of a signature, in thousandths of a second. Systems write it as seconds, as thousandths, or as we do. */
+function timeSaid(text: string | null): number | null {
+  if (text === null || text.trim() === '') return null
+  const at = timeFrom(/^\d+(?:\.\d+)?$/.test(text) ? Number(text) : text)
+  const ms = typeof at === 'string' && /^\d{4}-\d\d-\d\dT/.test(at) ? Date.parse(at) : NaN
+  return Number.isNaN(ms) ? null : ms
 }

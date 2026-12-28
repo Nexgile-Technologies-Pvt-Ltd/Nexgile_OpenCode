@@ -11,7 +11,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import { keepFocus } from '../suggestions/change-card'
-import { firstHeadingOf } from './presence'
+import { firstHeadingOf, textStartOf } from './presence'
 
 interface UnderTitleState {
   isInText: boolean
@@ -21,8 +21,11 @@ interface UnderTitleState {
 export const underTitleKey = new PluginKey<UnderTitleState>('specUnderTitle')
 
 /** After the heading that is the name, which somebody may take away while they write; else before the text. */
-export const placeUnderTitle = (doc: ProseMirrorNode, isInText: boolean): number =>
-  isInText && typeof firstHeadingOf(doc) === 'string' ? doc.firstChild!.nodeSize : 0
+export function placeUnderTitle(doc: ProseMirrorNode, isInText: boolean): number {
+  if (!isInText || typeof firstHeadingOf(doc) !== 'string') return 0
+  const { pos, node } = textStartOf(doc)
+  return pos + node!.nodeSize
+}
 
 const decorationsOf = (doc: ProseMirrorNode, isInText: boolean, host: HTMLElement): DecorationSet =>
   DecorationSet.create(doc, [Decoration.widget(placeUnderTitle(doc, isInText), host, { key: 'spec-under-title', side: -1, marks: [], ignoreSelection: true, stopEvent: () => true })])

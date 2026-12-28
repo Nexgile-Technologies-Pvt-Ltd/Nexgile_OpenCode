@@ -1,6 +1,7 @@
 /** What a system answered, in the words of a description: its list, its fields, its next page, and a refusal behind a good status. */
 import { isObject, type Json, type JsonObject } from '../json.ts'
-import { type AppAnswer, type Fields, type ActionDescription, type Next, type Place, type RunName, type SaysNo, type Source, stepsOf } from '../schema/index.ts'
+import { fieldNameOf } from '../names.ts'
+import { type AppAnswer, type Fields, type ActionDescription, type Next, type OwnFields, type Place, type RunName, type SaysNo, type Source, stepsOf } from '../schema/index.ts'
 import { filledLine } from './fill.ts'
 import type { PageAsk } from './request.ts'
 
@@ -26,8 +27,21 @@ export function valueAt(value: Json | undefined, place: Place, run: Run = {}): J
   return at
 }
 
+/** Seconds since 1970 have ten digits for the next 260 years, and thousandths of a second thirteen. */
+const LAST_SECOND = 9_999_999_999
+/** A time as we write it: `2027-03-30T10:39:38Z`. What is no time stays as it is, so that the check of the answer finds it. */
+export function timeFrom(value: Json | undefined): Json | undefined {
+  if (typeof value === 'number') {
+    const at = new Date(Math.abs(value) > LAST_SECOND ? value : value * 1_000)
+    return Number.isNaN(at.getTime()) ? value : at.toISOString().replace('.000Z', 'Z')
+  }
+  // ISO 8601 allows a zone without a colon, and RFC 3339 does not
+  return typeof value === 'string' ? value.replace(/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?)([+-]\d\d)(\d\d)$/, '$1$2:$3').replace(/[+-]00:00$/, 'Z') : value
+}
+
 function from(source: Source, entry: Json, run: Run): Json | undefined {
   if (typeof source === 'string' || Array.isArray(source)) return valueAt(entry, source, run)
+  if ('time' in source) return timeFrom(valueAt(entry, source.time, run))
   if ('text' in source) {
     let isWhole = true
     const made = filledLine(source.text, { run }).replace(/\{([^{}]+)\}/g, (_, place: string) => {
@@ -60,6 +74,21 @@ export function entryFrom(entry: Json, { fields = {}, codes = {} }: { fields?: F
   return own
 }
 
+/**
+ * The fields of the company in an entry, by their names for packages. `names`: those that the package wants. One that the system
+ * does not give is missing, and is never empty: that is how it says that the account may not see it.
+ */
+export function ownFieldsIn(entry: Json, { at, named }: OwnFields, names: readonly string[], run: Run = {}): JsonObject {
+  const inside = at === undefined ? entry : valueAt(entry, at, run)
+  const all: Array<[string, Json]> = named
+    ? (Array.isArray(inside) ? inside : []).flatMap((one): Array<[string, Json]> => {
+        const [name, value] = [valueAt(one, named.name, run), valueAt(one, named.value, run)]
+        return (typeof name === 'string' || typeof name === 'number') && value !== undefined ? [[fieldNameOf(name), value]] : []
+      })
+    : isObject(inside) ? Object.entries(inside).map(([name, value]): [string, Json] => [fieldNameOf(name), value]) : []
+  return Object.fromEntries(all.filter(([name]) => names.includes(name)))
+}
+
 /** A page of a list: its entries as they came. Undefined: the list is not where the description says. */
 export function listIn(answer: Json | undefined, { list }: AppAnswer, run: Run = {}): Json[] | undefined {
   const found = list === undefined ? answer : valueAt(answer, list, run)
@@ -82,6 +111,8 @@ export interface SeenPage {
 /** How the page after this one is asked for. Null: this was the last one. `link`: its whole address. */
 export function nextPage(next: Next | undefined, { answer, link, page, count, had, size }: SeenPage): { link: string } | PageAsk | null {
   if (next === undefined) return null
+  if ('while' in next && next.while !== undefined && valueAt(answer, next.while) !== true) return null
+  if ('until' in next && next.until !== undefined && valueAt(answer, next.until) !== false) return null
   if ('link_header' in next) {
     const found = /<([^<>]+)>\s*;[^,]*\brel="?next"?/i.exec(link ?? '')
     return found ? { link: found[1]! } : null

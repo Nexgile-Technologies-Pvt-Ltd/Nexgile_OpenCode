@@ -32,6 +32,8 @@ export async function setItemField(at: ItemPlace, name: string, value: string | 
     if ((await itemField(at, name).count()) > 0) return void (await itemField(at, name).selectOption(value))
     await addToItem(at, name)
     const entry = typeof value === 'string' ? page.locator(`[data-item-add-value="${value}"]`) : page.locator('[data-item-add-value]').filter({ hasText: value.label })
+    // The list beside the menu is there before it has its place: a pointer that goes to it too early closes it
+    await expect(entry).toBeInViewport()
     await entry.click()
     return
   }
@@ -43,8 +45,30 @@ export async function setItemField(at: ItemPlace, name: string, value: string | 
   await itemField(at, name).press('Enter')
 }
 
-/** Chooses something in the menu of the line above the item. */
+/**
+ * The box in which something is written, on the screens of before and on the new ones: there it was always open, here it comes with its
+ * field, or with **Add a field**.
+ */
+export async function itemBox(at: ItemPlace, what: string, box = `[data-item-field="${what}"]`): Promise<Locator> {
+  const found = at.locator(box)
+  if ((await found.count()) > 0) return found
+  const open = at.locator(`[data-item-field-open="${what}"]`)
+  if ((await open.count()) > 0) await open.click()
+  else await addToItem(at, what)
+  await expect(found.first()).toBeVisible()
+  return found
+}
+
+/** The history of an item, unfolded where it is folded. */
+export async function itemHistory(at: ItemPlace): Promise<Locator> {
+  const fold = at.locator('[data-item-fold="history"]:not([data-open])').getByRole('button').first()
+  if ((await fold.count()) > 0) await fold.click()
+  return at.locator('[data-item-history]')
+}
+
+/** Chooses something in the menu of the line above the item; on the screens of before it is a button of the page. */
 export async function inItemMenu(at: ItemPlace, entry: string): Promise<void> {
+  if ((await at.locator('[data-item-menu], [data-page-bar-menu]').count()) === 0) return void (await at.locator(entry).click())
   await at.locator('[data-item-menu], [data-page-bar-menu]').click()
   await pageOf(at).locator(`[data-page-bar-entries] ${entry}`).click()
 }

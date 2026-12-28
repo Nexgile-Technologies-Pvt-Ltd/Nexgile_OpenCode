@@ -60,10 +60,15 @@ export function lastUserMessageContent(messages: Message[]): string {
 
 /** The error row under the last message of a person: why the turn that just ended failed. */
 export function lastErrorText(messages: Message[]): string | undefined {
+  return lastError(messages)?.content?.trim() || undefined
+}
+
+/** The error row of the turn that ended last. */
+export function lastError(messages: Message[]): Message | undefined {
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i]
     if (m.role === 'user') return undefined
-    if (m.role === 'error') return m.content?.trim() || undefined
+    if (m.role === 'error') return m
   }
   return undefined
 }
@@ -132,6 +137,8 @@ export interface SessionCompletionEvent {
    * (the time limit of one turn). A turn that a person stopped has none.
    */
   errorText?: string
+  /** With `reason` `error`: what kind of error it was, as its row names it. */
+  errorCode?: string
   /**
    * Background agents and Workflows the session launched that are still running after the turn.
    * Their completion wakes the session for another turn, so the work is not finished yet.

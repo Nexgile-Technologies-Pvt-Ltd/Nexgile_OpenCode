@@ -7,9 +7,11 @@
  * that organisation as well.
  */
 import type { OrgTx } from '@nexgile/db'
-import { workItemKey, type CloudRun, type CloudRunHeldBy, type CloudRunLeft, type CloudRunMode, type CloudRunStatus, type CloudRunStepName, type CloudRunStepNumbers, type CloudRunStepReason, type CloudRunStepState, type CloudRunTry, type RunVideoSettings, type WorkItemStatus } from '@nexgile/platform-client'
+import { workItemKey, type CloudRun, type CloudRunHeldBy, type CloudRunLeft, type CloudRunMode, type CloudRunStatus, type CloudRunStepModel, type CloudRunStepName, type CloudRunStepNumbers, type CloudRunStepReason, type CloudRunStepState, type CloudRunTry, type ModelWord, type RunVideoSettings, type WorkItemStatus } from '@nexgile/platform-client'
 import { filmNote, filmOfTry, type TryFilmRow } from './films/store.ts'
 import { runVideoSettingsOf } from './films/settings.ts'
+import type { RunModels } from '../modules/ai-settings/model-words.ts'
+import { replacedIn } from './models.ts'
 import { shownSteps } from './steps-shown.ts'
 
 /** A step of a round (CWK-2), as `work_item_run_steps` has it. Times are Postgres's JSON of a timestamp. */
@@ -25,6 +27,8 @@ export interface StepRow {
   summary: string | null
   numbers: CloudRunStepNumbers
   costUsd: number
+  /** CWK-7: which model did it, with what each cost. */
+  models: StepModel[]
   /** The plan is on the item as a comment. */
   posted: boolean
   /** CWK-3, of the step of the second agent: what its checks left for the person, once the thread has reported. */
@@ -32,6 +36,9 @@ export interface StepRow {
   /** Which of it, for which pull request, that pull request says. */
   toldKey: string | null
 }
+
+/** A model that did a part of a step, as `work_item_run_steps.models` has it. */
+export type StepModel = Omit<CloudRunStepModel, 'costUsd'> & { costUsd: number }
 
 /** The last try of a round in the running application (CWK-4), as `work_item_run_tries` has it. */
 export interface TryRow extends Omit<CloudRunTry, 'film'> {
@@ -92,6 +99,9 @@ export interface RunRow {
   automationRunId: string | null
   budgetUsd: number
   mode: CloudRunMode
+  /** CWK-7: the word it works by, and what that stood for when its round began (null: it names no model). */
+  model: ModelWord
+  models: RunModels | null
   openPullRequest: boolean
   forcedWaits: string[]
   status: CloudRunStatus
@@ -157,7 +167,7 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   r.repository_id as "repositoryId", case when g.removed_at is null then g.full_name else null end as repository,
   coalesce(not g.private, true) as "isRepositoryPublic", p.settings as "projectSettings", g.default_branch as "repositoryDefaultBranch", r.base_branch as "baseBranch",
   r.requested_by as "requestedBy", u.display_name as "requestedByName", r.source, r.automation_run_id as "automationRunId",
-  r.budget_usd::float8 as "budgetUsd", r.mode, r.open_pull_request as "openPullRequest", r.forced_waits as "forcedWaits", r.status,
+  r.budget_usd::float8 as "budgetUsd", r.mode, r.model_word as model, r.models, r.open_pull_request as "openPullRequest", r.forced_waits as "forcedWaits", r.status,
   r.status_sync as "statusSync", r.thread_state as "threadState", r.thread_id as "threadId", r.runner_project_id as "runnerProjectId",
   r.branch, r.pr_url as "prUrl", r.spent_usd::float8 as "spentUsd", r.last_event_at as "lastEventAt", r.sync_key as "syncKey",
   r.error_code as "errorCode", r.error_message as "errorMessage", r.created_at as "createdAt", r.started_at as "startedAt",
@@ -169,7 +179,7 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
    where l.org_id = r.org_id and l.run_id = r.automation_run_id limit 1) as "startedByLabel",
   w.status as "itemStatus", r.round, r.steps_at as "stepsAt",
   (select coalesce(json_agg(json_build_object('round', s.round, 'step', s.step, 'state', s.state, 'reason', s.reason, 'startedAt', s.started_at, 'endedAt', s.ended_at,
-      'activeSince', s.active_since, 'seconds', s.seconds, 'summary', s.summary, 'numbers', s.numbers, 'costUsd', s.cost_usd::float8, 'posted', s.posted_at is not null, 'left', s.left_over, 'toldKey', s.told_key)
+      'activeSince', s.active_since, 'seconds', s.seconds, 'summary', s.summary, 'numbers', s.numbers, 'costUsd', s.cost_usd::float8, 'models', s.models, 'posted', s.posted_at is not null, 'left', s.left_over, 'toldKey', s.told_key)
       order by s.round, array_position(array['plan', 'build', 'check', 'tests', 'try', 'pull_request'], s.step)), '[]'::json)
    from work_item_run_steps s where s.org_id = r.org_id and s.run_id = r.id) as steps,
   (select coalesce(json_agg(json_build_object('round', t.round, 'time', t.time, 'state', t.state, 'kind', t.kind, 'why', t.why, 'lines', t.lines, 'extras', t.extras, 'phone', t.phone,
@@ -316,6 +326,8 @@ export function runJson(r: RunRow, view: RunView): CloudRun {
     startedByLabel: r.startedByLabel,
     budgetUsd: r.budgetUsd,
     mode: r.mode,
+    model: r.model,
+    replacedModels: replacedIn(r.models),
     status: r.status,
     statusSync: r.statusSync,
     threadState: r.threadState,

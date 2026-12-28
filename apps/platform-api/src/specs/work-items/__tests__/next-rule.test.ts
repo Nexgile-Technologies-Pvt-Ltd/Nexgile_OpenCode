@@ -48,6 +48,8 @@ describe('the next one', () => {
     ['no phase is of today: the first one with something left', [row(1, { phaseId: 'payments' }), row(2, { phaseId: null })], 'SHOP-1 first', { today: '2026-12-01' }],
     ['two phases of today: the more urgent one of both', [row(1), row(2, { phaseId: 'payments', priority: 'high' })], 'SHOP-2 first', { phases: [BASKETS, { ...PAYMENTS, startDate: '2026-12-20' }] }],
     ['two phases of today, the same priority: the earlier phase', [row(2, { phaseId: 'payments' }), row(1)], 'SHOP-1 first', { phases: [BASKETS, { ...PAYMENTS, startDate: '2026-12-20' }] }],
+    ['a phase that is over does not come before the one of today, even with something left', [row(1, { phaseId: 'foundation', priority: 'urgent' }), row(2)], 'SHOP-2 first'],
+    ['a phase with only one date is not of today', [row(1), row(2, { phaseId: 'payments' })], 'SHOP-1 first', { phases: [{ ...BASKETS, startDate: '2027-01-02' }, { ...PAYMENTS, startDate: '2026-12-20', targetDate: null }] }],
     ['the phase that is asked for, and no other', [row(1), row(2, { phaseId: 'payments' })], 'SHOP-2 first', { phaseId: 'payments' }],
     ['what waits for another project is passed over', [row(1, { elsewhere: ['PAY-R1'] }), row(2)], 'SHOP-2 free'],
   ]
@@ -69,6 +71,7 @@ describe('nothing can start', () => {
     ['only a line is missing', [row(1, { assigneeId: MIA }), row(2)], 'none: criteria SHOP-2 holds 0', { silent: ['i2'] }],
     ['what it waits for stands in a later phase and can start', [row(1, { before: ['i9'] }), row(9, { phaseId: 'payments' })], 'none: free SHOP-9 holds 1, all'],
     ['the one that holds up most', [row(1, { assigneeId: MIA }), row(2, { assigneeId: MIA }), row(3, { before: ['i2'] })], 'none: person SHOP-2 holds 1'],
+    ['two that hold up as many: the first of the list', [row(1, { before: ['i3'] }), row(2, { assigneeId: MIA }), row(3, { assigneeId: MIA }), row(4, { before: ['i2'] })], 'none: person SHOP-2 holds 1'],
     ['blocked', [row(1, { status: 'blocked' }), row(2, { before: ['i1'] })], 'none: blocked SHOP-1 holds 1, all'],
     ['built now', [row(1, { status: 'in_progress', isRunning: true }), row(2, { before: ['i1'] })], 'none: running SHOP-1 holds 1, all'],
     ['somebody works on it', [row(1, { status: 'in_progress', assigneeId: MIA })], 'none: started SHOP-1 holds 0'],

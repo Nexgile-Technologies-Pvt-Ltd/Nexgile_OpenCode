@@ -17,7 +17,7 @@ import { codeOf, idsOf, query } from './system-tests.ts'
 import type { WarehouseShop } from './warehouses-world.ts'
 import { callOf, rows } from './world.ts'
 
-/** What the four made-up warehouses can be asked by a test. */
+/** What the made-up warehouses can be asked by a test. */
 export interface FakeWarehouse {
   run(text: string, values?: ReadonlyArray<string | number | null>): Promise<Array<Record<string, unknown>>>
   questions(): AskedQuestion[]
@@ -53,8 +53,10 @@ export interface WarehouseSpecial {
   lookPath: string
   /** The way of a call that begins a question. */
   askPath: string
-  /** The way of the call for the second part of a large answer. */
+  /** The way of the call for the second part of a large answer. Of a warehouse with a line of its own, the one of the question. */
   pagePath: string
+  /** It is asked over a line of its own, and nobody can ask a second time for the rest of an answer that broke off. */
+  hasLine?: true
   faults: readonly Fault[]
   /** So many calls it takes until the first question of a program works. */
   callsUntilAsked: number
@@ -152,11 +154,11 @@ export function warehouseTests(special: WarehouseSpecial, theShop: () => AnyWare
       expect(valuesOf(cut)).toEqual(upTo(1000))
     })
 
-    test('a part that is lost is asked for again, and an answer with a hole in it is none', async () => {
+    test(`a part that is lost ${special.hasLine ? 'is told' : 'is asked for again'}, and an answer with a hole in it is none`, async () => {
       const { fake } = theShop()
       try {
         fake.order({ fault: 'lost_page', times: 1, path: special.pagePath })
-        expect(valuesOf(await read(query(numbers(900), { limit: 1000 }), {}, NATURAL))).toEqual(upTo(900))
+        expect(valuesOf(await read(query(numbers(900), { limit: 1000 }), {}, NATURAL))).toEqual(special.hasLine ? 'not_known connection_lost' : upTo(900))
         fake.order({ fault: 'lost_page', times: 1000, path: special.pagePath })
         expect(valuesOf(await read(query(numbers(900), { limit: 1000 }), {}, { ...NATURAL, timeoutMs: 4_000 }))).toMatch(/^not_known (connection_lost|timeout)$/)
       } finally {

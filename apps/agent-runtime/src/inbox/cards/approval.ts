@@ -26,7 +26,8 @@ export async function lookAtApproval(runtime: Runtime, { areaId, personId, id }:
   const link = inboxLink(`${runtime.settings.address.origin}${runtime.settings.address.path}`, areaId, id)
   if (view.state !== 'open') return over(view, writer, link)
   const hasSaidYes = view.you.why === 'said_yes'
-  if ((!view.you.may && !hasSaidYes) || !maySayYesThere(there, view)) return { kind: 'none' }
+  if (!view.you.may && !hasSaidYes) return { kind: 'none' }
+  if (!maySayYesThere(there, view)) return { kind: 'none', link }
 
   const person = looksAgain && !hasSaidYes ? await runtime.store.inArea(areaId, (tx) => getPersonInArea(tx, personId), 'inbox.person') : null
   const now = person && (await whatIsNow(runtime, areaId, { id, runId: view.run.id }, person, { keepsSigns: true }))

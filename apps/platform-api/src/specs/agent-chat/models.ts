@@ -19,11 +19,12 @@
  * Nothing here reads a key: the names, slugs and model ids only.
  */
 import type { ModelReader, OrgTx } from '@nexgile/db'
-import { ORG_CONNECTION_SLUG_PREFIX, type AgentChatModelChoice, type AgentModelOption, type AgentModels } from '@nexgile/platform-client'
+import { MODEL_KIND_OF_WORK, ORG_CONNECTION_SLUG_PREFIX, type AgentChatModelChoice, type AgentModelOption, type AgentModels, type ModelWord, type ModelWork } from '@nexgile/platform-client'
 import { isModelAllowed } from '@nexgile/shared/managed-settings/match'
 import { ApiError } from '../../http/errors.ts'
 import { modelOfConnection } from '../../knowledge/labels/model.ts'
 import { HOSTED_RUNNER_SLUG, type HostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
+import { modelForWork } from '../../modules/ai-settings/model-words.ts'
 import { readAiPolicy } from '../../modules/ai-settings/service.ts'
 import { agentReadiness, agentWorkspaceOf } from '../agent-jobs/readiness.ts'
 
@@ -81,14 +82,45 @@ export function pickQuickModel(list: AgentModels): AgentChatModelChoice | null {
   return model ? { connection: by.connection, model } : null
 }
 
+/** A model as a request names it to the runner. */
+export interface NamedModel {
+  llmConnection: string
+  model: string
+}
+const named = (choice: AgentChatModelChoice): NamedModel => ({ llmConnection: `${ORG_CONNECTION_SLUG_PREFIX}${choice.connection}`, model: choice.model })
+
 /**
- * FDB-1: the quick model that short, frequent work runs on (sorting feedback, saying what a theme is), as a request names it
- * to the runner: a small model of the project's default connection that the organisation allows. Null when it has none, or no
- * connection: the turn then runs on the default.
+ * FDB-1: the quick model that short, frequent work runs on (sorting feedback, saying what a theme is): the one that the organisation
+ * put behind **Quick** (CWK-7, `wordsOn`: `specs.model_words`), else a small model of the project's default connection that it allows.
+ * Null when it has none, or no connection: the turn then runs on the default.
  */
-export async function quickModelOf(tx: OrgTx, projectId: string): Promise<{ llmConnection: string; model: string } | null> {
-  const quick = pickQuickModel(await agentModelsOf(tx, projectId))
-  return quick ? { llmConnection: `${ORG_CONNECTION_SLUG_PREFIX}${quick.connection}`, model: quick.model } : null
+export async function quickModelOf(tx: OrgTx, projectId: string, wordsOn: boolean): Promise<NamedModel | null> {
+  const chosen = wordsOn ? await modelForWork(tx, await agentWorkspaceOf(tx, projectId), 'recommended', 'summary') : null
+  const quick = chosen ?? pickQuickModel(await agentModelsOf(tx, projectId))
+  return quick ? named(quick) : null
+}
+
+/** CWK-7: how hard a piece of work is: the word that a person chose for it, and what it is where the word leaves that open. */
+export interface WordedWork {
+  word: ModelWord
+  work: ModelWork
+}
+
+/**
+ * The model that a chat names for an automation's run: by its word, else, for short work that comes often (FDB-1), a small one of the default
+ * connection. Null: the default. Only one that a chat may name (`agentModelsOf`), so that a person who goes on with the chat finds it in the list.
+ */
+export async function modelOfAutomation(tx: OrgTx, projectId: string, { word, work }: WordedWork, wordsOn: boolean): Promise<AgentChatModelChoice | null> {
+  const list = await agentModelsOf(tx, projectId)
+  const byWord = wordsOn ? await modelForWork(tx, await agentWorkspaceOf(tx, projectId), word, work, (model) => offersModel(list, model)) : null
+  if (byWord) return { connection: byWord.connection, model: byWord.model }
+  return MODEL_KIND_OF_WORK[work] === 'quick' ? pickQuickModel(list) : null
+}
+
+/** The model of a job that an automation started, or of an answer that follows a skill, by its word; null: the default. */
+export async function modelByWord(tx: OrgTx, projectId: string, { word, work }: WordedWork): Promise<NamedModel | null> {
+  const model = await modelForWork(tx, await agentWorkspaceOf(tx, projectId), word, work)
+  return model ? named(model) : null
 }
 
 /** Whether `choice` is one of the listed models. */

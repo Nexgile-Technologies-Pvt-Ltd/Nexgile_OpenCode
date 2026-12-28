@@ -3,7 +3,7 @@ import { useId, type ReactNode } from 'react'
 import { areaPath } from '../../state/address.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { isHeard } from '../../state/lost.ts'
-import { nameOfRun } from '../../runs/name.ts'
+import { caseInWords } from '../../runs/name.ts'
 import { PartOf } from '../../runs/pages/PartOf.tsx'
 import type { Times } from '../../runs/times.ts'
 import { API_ROUTES } from '../../api/routes.ts'
@@ -51,7 +51,7 @@ export function Section({ title, children }: { title: string; children: ReactNod
 /** The case, with the way to its run for whoever may open it. */
 export function CaseLine({ area, run }: Pick<InboxPlace, 'area'> & { run: Approval['run'] }) {
   const { t } = useTexts()
-  const key = <bdi className="font-medium break-words">{visible(nameOfRun(run))}</bdi>
+  const key = <bdi className="font-medium break-words">{visible(caseInWords(t, run, run.workflow.startsWith('chat:')))}</bdi>
   return (
     <p className="break-words">
       {t('inbox.case')}{' '}
@@ -118,7 +118,7 @@ export function Ways({ place, id }: { place: InboxPlace; id: string }) {
   return (
     <div className="flex flex-wrap items-center gap-3 border-t border-subtle pt-4">
       <Button onClick={() => void place.goOn('', [id])}>{t('inbox.openNext')}</Button>
-      <Button onClick={() => address.go(areaPath(place.area.id, 'inbox') + place.search)}>{t('inbox.toList')}</Button>
+      <Button onClick={() => address.go(areaPath(place.area.id, 'inbox') + place.search)}>{t(address.get().kind === 'work' ? 'inbox.toAll' : 'inbox.toList')}</Button>
     </div>
   )
 }

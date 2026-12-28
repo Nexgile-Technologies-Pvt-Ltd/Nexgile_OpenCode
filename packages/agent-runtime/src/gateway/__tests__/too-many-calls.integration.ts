@@ -51,10 +51,22 @@ test('an action is proven not to have happened, and the same request may be made
   expect(w.finance.writes).toHaveLength(5)
 })
 
-test('a read has failed and was not refused', async () => {
-  w.finance.readsFail = FULL
-  const request = read('inv-full')
-  expect(await w.gateway.act(request)).toEqual({ ...FULL, kind: 'failed' })
+test('a day whose calls are used up is the same, and the record says each of the two once', async () => {
+  const request = book(scope, { invoiceId: 'inv-day', amount: '20.00' })
+  w.finance.next = ['is_full', 'day_is_over', 'day_is_over', 'is_full']
+  const codes: unknown[] = []
+  for (let time = 0; time < 5; time++) {
+    const result = await w.gateway.act(request)
+    codes.push('code' in result ? [result.kind, result.code] : result.kind)
+  }
+  expect(codes).toEqual([['failed', 'too_many_calls'], ['failed', 'day_used_up'], ['failed', 'day_used_up'], ['failed', 'too_many_calls'], 'done'])
+  expect(await endsOf(request)).toEqual(['action.failed', 'action.failed', 'action.done'])
+})
+
+test.each([FULL, { ...FULL, code: 'day_used_up' }])('a read has failed and was not refused: $code', async (full) => {
+  w.finance.readsFail = full
+  const request = read(`inv-${full.code}`)
+  expect(await w.gateway.act(request)).toEqual({ ...full, kind: 'failed' })
   expect(await endsOf(request)).toEqual(['action.failed'])
 })
 

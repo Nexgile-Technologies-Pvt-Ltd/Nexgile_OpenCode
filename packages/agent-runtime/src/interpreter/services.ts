@@ -4,6 +4,7 @@ import type { StepResult } from '@nexgile/agent-spec/expr'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
 import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CaseFiles, CasePictures, RulesInUse } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
+import type { Calculations } from '../calculations/index.ts'
 import type { SourceAnswers } from '../knowledge/index.ts'
 import type { CodeDesk } from '../code/index.ts'
 import type { HarmDesk } from '../content-checks/harm/desk.ts'
@@ -295,6 +296,8 @@ export interface InterpreterServices {
   functions: Functions
   /** The sealed boxes, for the scripts of a package. Left out: there are none here, and a script is refused. */
   code?: CodeDesk
+  /** For agents that calculate with code. Left out: no program of an agent runs, and the agent goes on without. */
+  calculations?: Calculations
   /** Left out: no area has one. */
   hashKeys?: HashKeys
   questions: Questions

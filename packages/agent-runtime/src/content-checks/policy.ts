@@ -77,6 +77,14 @@ export const asksForMeanings = ({ places }: ContentPolicy): boolean => CONTENT_P
 export const keepsFromModels = ({ places, own, topics, harm }: ContentPolicy): boolean =>
   CONTENT_SHAPES.some((kind) => changes(places.to_model[kind])) || own.some((rule) => changes(rule.places.to_model)) || topics.some((topic) => topic.places.includes('to_model')) ||
   (harm !== null && Object.values(harm.places.to_model).some((levels) => Object.values(levels).some(changes)))
+/**
+ * Whether the area holds something back from a system, or lets a person decide about it. Then a file that nobody can read needs a person too. What is
+ * only hidden goes to a system as it is, and stands as a sign in the record.
+ */
+export const holdsBackFromSystems = ({ places, own, topics, harm }: ContentPolicy): boolean =>
+  CONTENT_SHAPES.some((kind) => holdsBack(places.to_system[kind])) || own.some((rule) => holdsBack(rule.places.to_system)) || topics.some((topic) => topic.places.includes('to_system')) ||
+  (harm !== null && Object.values(harm.places.to_system).some((levels) => Object.values(levels).some(holdsBack)))
+const holdsBack = (rule: ContentRule | HarmRule): boolean => rule === 'ask' || rule === 'refuse'
 const changes = (rule: ContentRule | HarmRule): boolean => rule !== 'let_through' && rule !== 'note'
 
 const record = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {})

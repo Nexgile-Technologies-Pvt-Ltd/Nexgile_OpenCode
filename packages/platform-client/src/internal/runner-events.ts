@@ -15,6 +15,7 @@ import { z } from 'zod'
 import { AI_CONNECTION_ERROR_CODES } from '../schemas/ai-settings.ts'
 import { CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEP_REASONS, CLOUD_RUN_STEP_STATES, CLOUD_RUN_STEPS, CloudRunLeft, CloudRunStepNumbers } from '../schemas/cloud-run-steps.ts'
 import { CLOUD_RUN_TRY_LIMITS, CloudRunTry } from '../schemas/cloud-run-try.ts'
+import { CLOUD_RUN_STEP_MODELS_MAX, MODEL_KINDS, MODEL_REPLACED_WHY, ModelNameSaid, RUN_MODEL_ROLES } from '../schemas/model-words.ts'
 import { OrgConnectionWorkspaceSlug } from './ai-settings.ts'
 
 /** The most `data` may hold, as UTF-8 JSON. */
@@ -228,6 +229,19 @@ export const WorkItemThreadStepsData = z.strictObject({
         summary: z.string().min(1).max(CLOUD_RUN_STEP_LIMITS.summaryChars).optional(),
         numbers: CloudRunStepNumbers.optional(),
         costUsd: z.number().min(0).finite(),
+        /** CWK-7: which model did it, of a run whose request named models (`models`). */
+        models: z
+          .array(
+            z.strictObject({
+              role: z.enum(RUN_MODEL_ROLES),
+              kind: z.enum(MODEL_KINDS).optional(),
+              model: ModelNameSaid,
+              costUsd: z.number().min(0).finite(),
+              insteadOf: z.strictObject({ model: ModelNameSaid, why: z.enum(MODEL_REPLACED_WHY) }).optional(),
+            }),
+          )
+          .max(CLOUD_RUN_STEP_MODELS_MAX)
+          .optional(),
       }),
     )
     .min(1)

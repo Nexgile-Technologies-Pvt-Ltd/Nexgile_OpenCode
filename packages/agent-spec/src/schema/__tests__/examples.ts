@@ -65,6 +65,7 @@ export const largestAgent: Agent = {
     time_zone: 'America/Argentina/ComodRivadavia', keep: `${L.days}d`, max_turns: L.chatTurns,
     budget: { money: { amount: `${'9'.repeat(18)}.999999`, currency: 'EUR' }, tokens: L.tokens },
     history: { last: L.chatHistory, older: 'summary', model: 'main' },
+    examples: Array.from({ length: L.chatExamples }, (_, index) => `${index}${'x'.repeat(L.chatExample - 1)}`),
   },
 }
 

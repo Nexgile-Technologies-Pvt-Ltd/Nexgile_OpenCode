@@ -44,6 +44,7 @@ import { createSlack } from './fake-apps/slack.ts'
 import { createTeams } from './fake-apps/teams.ts'
 import { createTelegram } from './fake-apps/telegram.ts'
 import { createTodoist } from './fake-apps/todoist.ts'
+import { createZendesk } from './fake-apps/zendesk.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
 
 export { BadCommand, BadOrder, FAULT_KINDS, FAULTS, madeUpAddress, PEOPLE, SERVICE_NAMES, type Entry, type FaultKind, type FaultOrder, type ServiceName } from './fake-apps/core.ts'
@@ -55,6 +56,7 @@ export { DEV_SLACK_APP, slackSignature, slackUser } from './fake-apps/slack.ts'
 export { cardProblem, DEV_TEAMS_BOT, teamsUser } from './fake-apps/teams.ts'
 export { DEV_TELEGRAM_BOT, telegramUser } from './fake-apps/telegram.ts'
 export { DEV_TODOIST, todoistSignature, todoistUser } from './fake-apps/todoist.ts'
+export { DEV_ZENDESK, zendeskField, zendeskMacro, zendeskSignature } from './fake-apps/zendesk.ts'
 
 export const FAKE_APPS_PORT = 4154
 export const FAKE_APPS_PORT_VARIABLE = 'NEXGILE_DEV_APPS_PORT'
@@ -66,7 +68,7 @@ const LARGEST_BODY = 256 * 1024 * 1024
 const LARGEST_ANSWER = 1024 * 1024
 export const MOST_WORLDS = 1000
 
-const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist }
+const CREATE: Record<ServiceName, (around: Around) => AppService> = { sign_in: createSignIn, slack: createSlack, telegram: createTelegram, teams: createTeams, microsoft: createMicrosoft, google: createGoogle, a2a: createA2a, todoist: createTodoist, zendesk: createZendesk }
 
 /** What a test does with the services in its own process. */
 export interface Apps {
@@ -419,7 +421,7 @@ ${sections.join('\n')}
             const { system, account, ...rest } = await read()
             if (typeof system !== 'string' || typeof account !== 'string' || Object.keys(rest).length > 0) throw new BadCommand('the body is { "system": "todoist", "account": "mia" }')
             const service = services.get(system as ServiceName)
-            if (!service?.account) throw new BadCommand(`${JSON.stringify(system.slice(0, 40))} gives no account here: ${[...services.values()].filter(one => one.account).map(({ name }) => name).join(', ')} does`)
+            if (!service?.account) throw new BadCommand(`${JSON.stringify(system.slice(0, 40))} gives no account here. These do: ${[...services.values()].filter(one => one.account).map(({ name }) => name).join(', ')}`)
             return { status: 200, headers: { 'cache-control': 'no-store' }, body: service.account(personOf(account)) }
           })
         case '/_dev/clock':
@@ -592,7 +594,7 @@ export async function startFakeApps(options: FakeAppsOptions = {}): Promise<Fake
       ...set.apps,
       id,
       url,
-      urls: Object.fromEntries([...set.services.keys()].map(name => [name, url])),
+      urls: Object.fromEntries([...set.services].map(([name, { leadsTo }]) => [name, leadsTo === undefined ? url : `${url}/${leadsTo}`])),
       close() {
         // What waits for its time is not done any more
         set.apps.reset()

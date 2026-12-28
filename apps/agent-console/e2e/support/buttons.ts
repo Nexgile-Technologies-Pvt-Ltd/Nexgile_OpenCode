@@ -6,7 +6,8 @@ import { expect, type BrowserContext, type Locator, type Page } from '@playwrigh
 import { API_ROUTES, type RouteId } from '../../src/api/routes.ts'
 import type { Bench } from './bench.ts'
 import { settled } from './settled.ts'
-import { answerOf, invoice, read, talking } from './talk.ts'
+import { answerOf, invoice, read, summed, talking } from './talk.ts'
+import { atWork } from './work.ts'
 
 export interface Opened {
   page: Page
@@ -720,6 +721,51 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page: talk.page, written, words: 'One corner.', button: () => card.getByRole('button', { name: 'Send the answer' }), shows: says(talk.page, 'Answered'), count: async () => (await answerOf(talk, 1)).parts.filter((part: { kind: string; state: string }) => part.kind === 'question' && part.state === 'answered').length }
     },
   },
+  'the first message of a conversation': {
+    route: 'conversations.begin',
+    hears: /^Your message was sent\./,
+    isToldBySecond: true,
+    async open(bench, context) {
+      const { page, get } = await atWork(bench, context, { name: unique('Mia'), path: 'chat' })
+      const written = (): Locator => page.getByRole('textbox', { name: /^Write to/ })
+      await written().fill('When do you open?')
+      return { page, written, words: 'When do you open?', button: () => page.getByRole('button', { name: 'Send', exact: true }), shows: () => expect(page.getByRole('list', { name: 'Messages' }).getByText('When do you open?')).toBeVisible(), count: async () => (await get('conversations')).conversations.length }
+    },
+  },
+  'another name for a conversation': {
+    route: 'conversations.rename',
+    hears: /^The conversation has another name now\./,
+    async open(bench, context) {
+      const talk = await talking(bench, context, 'Hello')
+      await main(talk.page).getByRole('button', { name: 'Rename', exact: true }).click()
+      const written = (): Locator => dialog(talk.page).getByLabel('Name')
+      await written().fill('The lamp from Porto')
+      return { page: talk.page, written, words: 'The lamp from Porto', button: () => dialog(talk.page).getByRole('button', { name: 'Rename it' }), shows: () => expect(talk.page.getByRole('heading', { level: 1, name: 'The lamp from Porto' })).toBeVisible(), count: async () => ((await talk.get(`conversations/${talk.conversation}`)).title === 'The lamp from Porto' ? 1 : 0) }
+    },
+  },
+  'a conversation that is deleted': {
+    route: 'conversations.delete',
+    hears: /^The conversation is deleted\./,
+    async open(bench, context) {
+      const talk = await talking(bench, context, 'Hello', { name: unique('Mia') })
+      await says(talk.page, 'We are open until six.')()
+      await main(talk.page).getByRole('button', { name: 'Delete', exact: true }).click()
+      return { page: talk.page, button: () => dialog(talk.page).getByRole('button', { name: 'Delete it for ever' }), shows: () => expect(talk.page).toHaveURL(/\/work\/talk-one\/chat$/), count: async () => 1 - (await talk.get('conversations')).conversations.length }
+    },
+  },
+  'a summary that is corrected': {
+    route: 'conversations.correct_summary',
+    hears: /^The summary is corrected\./,
+    async open(bench, context) {
+      const talk = await talking(bench, context, 'Hello')
+      await summed(bench, context, talk)
+      await main(talk.page).getByRole('button', { name: 'Show the summary' }).click()
+      await dialog(talk.page).getByRole('button', { name: 'Correct it' }).click()
+      const written = (): Locator => dialog(talk.page).getByRole('textbox', { name: /^What the agent shall know/ })
+      await written().fill('- The lamp is from Porto')
+      return { page: talk.page, written, words: '- The lamp is from Porto', button: () => dialog(talk.page).getByRole('button', { name: 'Save it' }), shows: () => expect(main(talk.page).getByText('were put into a summary. You corrected it.')).toBeVisible(), count: async () => ((await talk.get(`conversations/${talk.conversation}/summary`)).by === 'person' ? 1 : 0) }
+    },
+  },
   'a message in a conversation': {
     route: 'conversations.send',
     hears: /^Your message was sent\./,
@@ -795,6 +841,25 @@ export const BUTTONS: Record<string, PressedButton> = {
       const form = await inDialog(page, main(page).getByRole('button', { name: 'Try the step again' }), 'Why?', 'Try again now')
       const again = async (): Promise<number> => (await get(`runs/${runId}/events`)).events.filter(({ event }: { event: { type: string } }) => event.type === 'step.retried').length
       return { page, ...form, shows: says(page, / let .* try again\./), count: again }
+    },
+  },
+  'a run that is repeated': {
+    route: 'runs.repeat',
+    isToldBySecond: true,
+    hears: /^The new run has begun\./,
+    async open(bench, context) {
+      const area = 'hacksaw'
+      const { runId, invoiceId } = await bench.tell('repair', { area, refuses: true })
+      const { page, get } = await at(bench, context, area, `runs/${runId}/repeat?step=book`, ['operator', 'auditor'])
+      const written = (): Locator => page.getByLabel('Why?')
+      const words = 'It takes refunds again'
+      await written().fill(words)
+      await settled(page)
+      const shows = async (): Promise<void> => {
+        await expect(page.getByRole('heading', { level: 1, name: invoiceId, exact: true })).toBeVisible()
+        await expect(main(page).getByText('Repeats', { exact: true })).toBeVisible()
+      }
+      return { page, written, words, button: () => page.getByRole('button', { name: 'Repeat from “Book the refund”' }), shows, count: async () => (await get(`runs/${runId}`)).repeatedBy.length }
     },
   },
   'many runs that go on together': {

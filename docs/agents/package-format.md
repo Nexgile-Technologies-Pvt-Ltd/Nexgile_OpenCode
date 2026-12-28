@@ -239,6 +239,9 @@ timeout: 5m
 | `memory.about` |  | text | The field of the input that says whom or what the memory is about, such as "customer_id". Each customer then has a memory of their own, and the model cannot ask for that of another one. Without it, all cases of the area share one memory. |
 | `memory.what` | yes | text | What the agent keeps, and what it does not: "How the customer wants to get invoices. No amounts and no complaints." |
 | `memory.keep` | yes | text | For how long, such as "180d". The time begins again when it is written anew. After it, the entry is deleted with its history. |
+| `calculate` |  | fields | The agent may calculate with code: it writes small programs in Python, and a sealed box without a network runs them. It gets the tool "calculate" for it. The files of its input are inside, and charts and tables that a program writes become files of the case. |
+| `calculate.seconds` | yes | whole number | The longest time of one program, such as 60. A program that needs longer is ended, and the agent hears why. |
+| `calculate.memory_mb` |  | whole number | The most memory of one program, in MB. When nothing is written, what the server of the boxes allows: 512 as a rule. |
 | `input` |  | [shape](#shapes-of-data) of the type `object` | What a step gives to the agent. Without it, the agent gets only its instructions. |
 | `output` | yes | [shape](#shapes-of-data) of the type `object` | The shape of the answer. An answer of another shape is refused. |
 | `chat` |  | fields | Only for an agent that people talk with: who may do it, how long a conversation is kept, and what it may cost. An action that it can use there needs a limit or an approval. |
@@ -255,6 +258,7 @@ timeout: 5m
 | `chat.history.last` |  | whole number | So many of the last messages of the person, with their answers, the model reads word for word. 8 when nothing is written. |
 | `chat.history.older` |  | `summary`, `left_out` | What becomes of the older ones. "summary": a model puts them into a summary, which the person can read and correct. "left_out": the agent hears nothing of them. A summary when nothing is written. |
 | `chat.history.model` |  | text | The role of the model that writes the summary, such as "small". Without it, the model of the agent does. |
+| `chat.examples` |  | list: text | Questions with which people can begin, such as "How do I send a chair back?". The page for employees offers them beside the name of the agent, and the person can change one before it is sent. |
 | `team` |  | fields | Only for an agent that asks others: its helpers, and what they may do. |
 | `team.helpers` | yes | list: fields | The agents that this one can ask. |
 | `team.helpers[].agent` | yes | text | Another agent of the package. What it is for stands in its own file: the title, the description and the input. |

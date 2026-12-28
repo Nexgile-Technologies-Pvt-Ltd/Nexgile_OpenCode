@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_GAPS_GROUPS, STUDIO_NOTE_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TRY_FILE_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
+import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_NOTE_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TRY_FILE_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -81,7 +81,11 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
     enforcedIn: 'studio/tries/routes.ts (the files of a try)',
   },
   mdl: { about: 'More models: more makers of models, and what an agent does when one fails.', routes: [] },
-  saf: { about: 'Safe content: rules for texts that hold for everybody.', routes: [] },
+  saf: {
+    about: 'Safe content: rules for texts that hold for everybody. While it is off, nobody writes content rules for the organisation, no Runtime hears of a new version, and each one keeps the version that it has.',
+    routes: Object.keys(STUDIO_CONTENT_RULES_ROUTES),
+    enforcedIn: 'studio/content-rules/for-runtimes.ts (what a connected Runtime hears)',
+  },
   qua: {
     about: 'Quality: judges, marks and samples, before and after a release.',
     routes: [
@@ -2701,6 +2705,17 @@ export const FLAGS = [
     created: '2026-12-28',
     gates: {},
     enforcedIn: 'handoff/steps.ts (makeSteps, for each round of a run); the workspace is told with the start request',
+  },
+  {
+    key: 'specs.model_words',
+    description:
+      'Three words in place of the names of models (CWK-7): Recommended, Strong and Quick, at an item, for a cloud run and in automations, and in the settings which model stands behind each. Off: nobody is asked for a word, what was chosen has no effect, and every run, job and answer takes the model that it took before the words; runs that work go on with theirs.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.modelWords.get'] },
+    enforcedIn: 'handoff/models.ts (when a round of a run starts), automations/actions/run.ts and specs/agent-chat/models.ts (the models of jobs and answers); the web app shows no choice',
   },
   {
     key: 'specs.new_screens',

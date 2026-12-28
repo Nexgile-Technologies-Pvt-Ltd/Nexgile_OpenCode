@@ -14,11 +14,14 @@ type Place = Pick<TestDatabase, 'host' | 'port' | 'certificates'>
 /** How an account shows its certificate. A warehouse knows no such way. */
 const WAYS: Partial<Record<SystemName, 'wallet' | 'certificate'>> = { oracle: 'wallet', mysql: 'certificate', mariadb: 'certificate' }
 
-/** Another address of the same server. The Oracle for tests and the made-up warehouses have no TLS, so there the door is what decrypts. */
-async function openDoor(server: Place, host: string, folder: string | null, asksForOne = false): Promise<{ port: number; close(): Promise<void> }> {
+/**
+ * Another address of the same server. The Oracle for tests and the made-up warehouses have no TLS, so there the door is what decrypts. `isAsked`:
+ * the client asks in the open whether the server can encrypt, as PostgreSQL has it, and begins after the answer "S".
+ */
+async function openDoor(server: Place, host: string, folder: string | null, { asksForOne = false, isAsked = false } = {}): Promise<{ port: number; close(): Promise<void> }> {
   const sockets = new Set<Socket>()
-  const pass = (near: Socket) => {
-    const far = connect({ host: server.host, port: server.port, noDelay: true })
+  const pass = (near: Socket, to: { host: string; port: number } = server) => {
+    const far = connect({ host: to.host, port: to.port, noDelay: true })
     for (const one of [near, far]) {
       sockets.add(one)
       one.on('error', () => { near.destroy(); far.destroy() })
@@ -28,16 +31,25 @@ async function openDoor(server: Place, host: string, folder: string | null, asks
     far.pipe(near)
   }
   const file = (name: string) => readFileSync(join(folder!, name), 'utf8')
-  const door: Server = folder === null ? createServer(pass) : createTlsServer({ cert: file('server.pem'), key: file('server.key'), ca: file('ca.pem'), requestCert: asksForOne, rejectUnauthorized: asksForOne }, pass)
-  await new Promise<void>((resolve) => door.listen(0, host, resolve))
+  const portOf = (door: Server) => (door.address() as { port: number }).port
+  const door: Server = folder === null ? createServer((near) => pass(near)) : createTlsServer({ cert: file('server.pem'), key: file('server.key'), ca: file('ca.pem'), requestCert: asksForOne, rejectUnauthorized: asksForOne }, (near) => pass(near))
+  const front = isAsked ? createServer((near) => near.once('data', (asked: Uint8Array) => {
+    if (Buffer.compare(asked, SSL_REQUEST) !== 0) return void near.destroy()
+    near.write('S')
+    pass(near, { host, port: portOf(door) })
+  })) : null
+  for (const one of [door, front]) if (one) await new Promise<void>((resolve) => one.listen(0, host, resolve))
   return {
-    port: (door.address() as { port: number }).port,
+    port: portOf(front ?? door),
     close: async () => {
       for (const one of sockets) one.destroy()
-      await new Promise((resolve) => door.close(resolve))
+      for (const one of [front, door]) if (one) await new Promise((resolve) => one.close(resolve))
     },
   }
 }
+
+/** https://www.postgresql.org/docs/current/protocol-message-formats.html, "SSLRequest" */
+const SSL_REQUEST = Buffer.from([0, 0, 0, 8, 4, 210, 22, 47])
 
 export function encryptionTests(system: SystemName, theServer: () => Place, theShop: () => SystemShop, attempt: (settings: JsonObject, password?: string) => Promise<ToolOutcome>): void {
   let [folder, other] = ['', '']
@@ -57,7 +69,8 @@ export function encryptionTests(system: SystemName, theServer: () => Place, theS
     if (server.certificates === null && encryptsItself) throw new Error('The address of the server for tests needs "?ca=" with the certificate of its authority.')
     ;[folder, other] = await Promise.all([server.certificates ?? makeCertificates(), makeCertificates()])
     const own = encryptsItself ? null : folder
-    const [near, elsewhere, asking] = await Promise.all([openDoor(server, '127.0.0.1', own), openDoor(server, '127.0.0.2', own), openDoor(server, '127.0.0.1', own, true)])
+    const isAsked = system === 'redshift'
+    const [near, elsewhere, asking] = await Promise.all([openDoor(server, '127.0.0.1', own, { isAsked }), openDoor(server, '127.0.0.2', own, { isAsked }), openDoor(server, '127.0.0.1', own, { asksForOne: true, isAsked })])
     doors = { right: near, elsewhere, asking }
   }, 30_000)
   afterAll(async () => {

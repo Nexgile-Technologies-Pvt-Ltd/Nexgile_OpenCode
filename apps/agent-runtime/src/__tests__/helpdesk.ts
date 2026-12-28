@@ -146,7 +146,7 @@ owner: role:finance-head
 valid: { from: 2026-01-01, until: null }
 `
 /** The agent asks a person about the parcel too. */
-export const withDamage = (): Parameters<typeof installedRelease>[1] => ({
+export const withDamage = (): NonNullable<Parameters<typeof installedRelease>[1]> => ({
   files: new Map([...helpdeskFiles(), ['ontology/rules/damage.yaml', new TextEncoder().encode(DAMAGE)]]),
   change: { 'agents/refunds.yaml': ['tools: [read:get-invoice,', 'tools: [rule:damage, read:get-invoice,'] },
 })

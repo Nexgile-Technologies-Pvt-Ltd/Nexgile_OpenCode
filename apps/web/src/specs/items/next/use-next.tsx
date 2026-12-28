@@ -88,8 +88,10 @@ export function useNextRun({ client, org, project, onStarted }: { client: SpecsC
         client={client}
         orgId={org.orgId}
         orgSlug={org.slug}
+        projectId={project.id}
         projectKey={project.key}
         itemKey={item.key}
+        model={item.model}
         about={runWords(item)}
         lead={<span data-next-why=""><strong className="font-semibold">{item.title}</strong>{'. '}{whyWords(next, t, i18n.language || 'en')}</span>}
         assumptions={item.assumptions}

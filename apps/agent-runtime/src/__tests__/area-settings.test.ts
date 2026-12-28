@@ -60,12 +60,17 @@ describe('the settings file', () => {
   })
 })
 
+/** One white point. */
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=='
+
 describe('the kinds', () => {
   const samples: Record<keyof typeof SETTINGS_OF_PAGES, Json[]> = {
     budgets: [{ for: 'area', per: 'day', money: '20.00', atEnd: 'wait' }, { for: 'agent', package: 'help-desk', agent: 'clerk', per: 'month', tokens: 1_000_000, atEnd: 'refuse' }, { for: 'person', per: 'week', runs: 1, atEnd: 'warn' }],
     channels: [
       { appId: '0f1e2d3c-4b5a-4968-8776-655443322110', tenant: 'acme.onmicrosoft.com', name: 'Finance agents', agents: ['help-desk.clerk'] },
-      { appId: '0f1e2d3c-4b5a-4968-8776-655443322110', tenant: '99887766-5544-4332-8110-ffeeddccbbaa', name: 'Finanz-Agenten', agents: ['help-desk.clerk', 'refunds.helpdesk'], inChannels: true, company: 'Acme', colour: '#123abc' },
+      { appId: '0f1e2d3c-4b5a-4968-8776-655443322110', tenant: '99887766-5544-4332-8110-ffeeddccbbaa', name: 'Finanz-Agenten', agents: ['help-desk.clerk', 'refunds.helpdesk'], inChannels: true, company: 'Acme', colour: '#123abc', approvals: 'all', alsoForGood: true },
+      // a bot that only asks people
+      { appId: '0f1e2d3c-4b5a-4968-8776-655443322110', tenant: 'acme.onmicrosoft.com', name: 'Approvals', agents: [], approvals: { upTo: { value: '500.00', currency: 'EUR' } }, questions: true },
     ],
     checks: [{}, { 'export-control': null, prices: { away: 'ask' } }, { 'export-control': { places: ['to_system', 'input'], away: 'go_on' } }],
     confirmWithinDays: [1, 365],
@@ -85,6 +90,7 @@ describe('the kinds', () => {
     pageOwners: [[], ['finance-lead', 'it']],
     quality: [{ package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }, { ready: 'tone', version: 1 }], percent: 5, atLeast: 20, atMost: 200, money: '1.00', warnUnder: 4 }, { package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }], percent: 100, atMost: 1, money: '0.01' }],
     testsFromCases: [true, false],
+    work: [{}, { name: 'Acme agents', colour: '#123abc', sign: 'AG', about: { en: 'The IT team runs this.', any: 'Das macht die IT.' }, contact: 'it-help@acme.test' }, { sign: PNG }],
   }
   test('what is written is read again as the same, for each of them', () => {
     const all = kinds()

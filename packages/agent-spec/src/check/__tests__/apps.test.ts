@@ -1,7 +1,7 @@
 /** What a package says about ready connections, held against a catalogue: `EXAMPLE_APPS`, with a few actions of Todoist. */
 import { describe, expect, test } from 'bun:test'
-import { appOf, inputFrom, startOf, valuesFor } from '../../apps/index.ts'
-import { PACKAGE_LIMITS } from '../../schema/index.ts'
+import { type AppCatalogue, appOf, inputFrom, startOf, valuesFor } from '../../apps/index.ts'
+import { type ObjectData, PACKAGE_LIMITS } from '../../schema/index.ts'
 import { EXAMPLE_APPS, filesWith, swap, write, type Change } from '../examples/index.ts'
 import { checkPackage } from '../index.ts'
 import { changed, codes, found, good, short } from './helpers.ts'
@@ -179,6 +179,52 @@ describe('a start', () => {
     expect(said(swap(CONNECTIONS, 'access: itself', 'access: person')).filter((line) => line.includes(AFTER))).toMatchObject([
       expect.stringContaining(`${AFTER} triggers[0].connection: The connection "to-do" works with the account of the person who starts a run, and here nobody does. Name one with "access: itself".`),
     ])
+  })
+})
+
+describe('fields that a company has added', () => {
+  const { actions, ...rest } = EXAMPLE_APPS.todoist!
+  const own = { type: 'object', title: 'Fields of your company', properties: {} } as const
+  const withGroup = (one: ObjectData): ObjectData => ({ ...one, properties: { ...one.properties, own } })
+  const [read] = actions['read-task']!, [find] = actions['find-tasks']!, [make] = actions['make-task']!
+  const apps: AppCatalogue = {
+    todoist: {
+      ...rest,
+      actions: {
+        ...actions,
+        'read-task': [{ ...read!, output: withGroup(read!.output as ObjectData), own: { of: { kind: 'task' }, output: 'own' } }],
+        'find-tasks': [{ ...find!, output: { type: 'array', items: withGroup((find!.output as { items: ObjectData }).items) }, own: { of: { kind: 'task' }, output: 'own' } }],
+        'make-task': [{ ...make!, input: { ...withGroup(make!.input), required: ['title', 'own'] }, own: { of: { kind: 'task' }, input: 'own' } }],
+      },
+    },
+  }
+  const findings = (...changes: [Change, ...Change[]]) => checkPackage(filesWith(good('tasks'), { code: 'a', name: 'test' }, changes), { apps }).findings
+  const asks = (group: string): Change => swap(ONE, '    title: { type: string }', `    title: { type: string }\n    own: ${group}`)
+  const gives = (group: string): Change => swap(ADD, 'priority: high', `priority: high, own: ${group}`)
+  const fine = gives('{ Level__c: "${input.order}", Size__c: 3, Empty__c: null }')
+
+  test('the package names them, with the kind of value that it needs, and nobody here says that there are none', () => {
+    expect(findings(fine, asks('{ type: object, properties: { Level__c: { type: string, nullable: true }, Size__c: { type: string, format: decimal, sent_as: number }, Colours__c: { type: array, items: { type: string } } } }'))).toEqual([])
+    expect(findings(fine, swap(OPEN, '      title: { type: string }', '      title: { type: string }\n      own: { type: object, properties: { Level__c: { type: string } } }'))).toEqual([])
+  })
+  test('one that has to be there would refuse every answer on the day when somebody takes it away', () => {
+    const [one, ...others] = findings(fine, asks('{ type: object, properties: { Level__c: { type: string } }, required: [Level__c] }'))
+    expect([others, one && `${one.severity} ${short(one)}`]).toEqual([[], `warning may_be_missing ${ONE} output.properties.own.properties.Level__c`])
+    expect(one!.message).toContain("only the company's own system knows")
+  })
+  test('a group that names none gives none', () => {
+    expect(findings(fine, asks('{ type: object, properties: {} }')).map(short)).toEqual([`never_filled ${ONE} output.properties.own`])
+    expect(findings(fine, asks('{ type: string }')).map(short)).toEqual([`wrong_type ${ONE} output`])
+  })
+  test('what goes in is a group of fields with their values, and one that is needed is asked for', () => {
+    expect(findings(gives('gold')).map(short)).toEqual([`wrong_type ${ADD} call.values.own`])
+    expect(findings(gives('"${input.title}"')).map(short)).toEqual([`wrong_type ${ADD} call.values.own`])
+    expect(findings(gives('{ Level__c: "${input.nothing}" }')).map(short)).toEqual([`unknown_field ${ADD} call.values.own.Level__c`])
+    expect(findings(swap(ADD, 'priority: high', 'priority: normal')).map(short)).toEqual([`missing ${ADD} call`])
+  })
+  test('they go in as one group of the input too', () => {
+    const group = swap(ADD, '  required: [order, title]', '    own: { type: object, properties: { Level__c: { type: string, maxLength: 20 } } }\n  required: [order, title, own]')
+    expect(findings(group).filter(({ file }) => file === ADD)).toEqual([])
   })
 })
 

@@ -19,18 +19,19 @@
  *   WI-2's `work_item_changes` sets phases and cancels or merges items (`applyItemChanges`).
  */
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTarget, type AgentChatTargetType, type SpecStarterTemplate } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, criterionRef, TEST_LIMITS, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatProposedTestCase, type AgentChatTarget, type AgentChatTargetType, type KnowledgeTreeRef, type SpecStarterTemplate } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { agentChatDocumentSections, type AgentChatPastProposal } from '@nexgile/shared/specs/agent-chat-prompt'
 import { MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
+import { isNearlySameName } from '@nexgile/spec-model/new-change'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
 import { designStartFor, projectDocNameOf } from '@nexgile/spec-model/project-docs'
 import { starterTitleOnly } from '@nexgile/spec-model/starter-documents'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import { ApiError } from '../../http/errors.ts'
-import { createNote, updateFile, type KnowledgeContext } from '../../knowledge/files.ts'
-import { updateFolder } from '../../knowledge/folders.ts'
+import { createNote, lockKnowledge, type KnowledgeContext } from '../../knowledge/files.ts'
+import { moveInTree } from '../../knowledge/tree/place.ts'
 import { knowledgeActionsAt } from '../../knowledge/authz.ts'
 import { isFolderShown } from '../../knowledge/readers/folders.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
@@ -61,9 +62,9 @@ import { uuidArray } from '../work-items/rules.ts'
 import { planItems, projectPhases } from '../work-items/planning.ts'
 import { findItem, keyOf, readItem } from '../work-items/records.ts'
 import { addComment, cancelWorkItem, deleteWorkItem, updateWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
-import { openChange } from './new-change.ts'
+import { isAboutNewChange, openChange } from './new-change.ts'
 import { eachSpecOnce, inFolders } from './planned-specs.ts'
-import { readMessage } from './store.ts'
+import { readMessage, readMessages, type AgentChatMessageRow } from './store.ts'
 
 /** A proposal as a tool makes it: the answer gives it its id, and it is not applied yet. */
 export type NewAgentChatProposal = AgentChatProposal extends infer P ? (P extends AgentChatProposal ? Omit<P, 'id' | 'applied'> : never) : never
@@ -100,8 +101,21 @@ export const nextProposalNumber = (proposals: readonly Pick<AgentChatProposal, '
 const isSameDocument = (a: NewAgentChatProposal, b: NewAgentChatProposal): boolean =>
   a.kind === 'document' && b.kind === 'document' && a.documentType === b.documentType && a.documentType !== 'spec' && (a.name ?? a.title) === (b.name ?? b.title)
 
-/** HLP-2: an answer has one card for a new change: the one that comes later is the corrected one. */
-const isSameChange = (a: NewAgentChatProposal, b: NewAgentChatProposal): boolean => a.kind === 'document' && b.kind === 'document' && a.change !== undefined && b.change !== undefined
+/**
+ * HLP-2: the answer to a new change has one card for it: the one that comes later is the corrected one. Any other answer may
+ * propose several pages, such as one for each part of the files that a person brought: there only one of nearly the same name, or
+ * of the same page that is there, takes the place of the earlier one.
+ */
+const isSameChange = (a: NewAgentChatProposal, b: NewAgentChatProposal, oneCard: boolean): boolean =>
+  a.kind === 'document' && b.kind === 'document' && a.change !== undefined && b.change !== undefined &&
+  (oneCard || (a.change.existing || b.change.existing ? a.change.existing?.specId === b.change.existing?.specId : isNearlySameName(a.title, b.title)))
+
+/** Whether a streaming answer is the one to a new change, or to what the agent asked about it. */
+async function isAnswerToNewChange(tx: OrgTx, answer: Pick<AgentChatMessageRow, 'id' | 'chatId'>): Promise<boolean> {
+  const messages = await readMessages(tx, answer.chatId)
+  const question = messages.slice(0, messages.findIndex((m) => m.id === answer.id)).findLast((m) => m.role === 'person')
+  return question !== undefined && isAboutNewChange(messages, question)
+}
 
 /** DOC-7: an answer proposes one structure: one it proposes again is the corrected one. */
 const isSameStructure = (a: NewAgentChatProposal, b: NewAgentChatProposal): boolean => a.kind === 'structure' && b.kind === 'structure'
@@ -117,7 +131,8 @@ export async function addTurnProposal(tx: OrgTx, messageId: string, proposal: Ne
   const message = await readMessage(tx, messageId, { lock: true })
   if (!message || message.role !== 'agent' || message.status !== 'streaming') throw new ApiError('forbidden', 'This answer has ended; nothing more can be proposed from it.')
   const max = AGENT_CHAT_LIMITS.proposalsPerMessage
-  const kept = message.proposals.filter((p) => !isSameDocument(p, proposal) && !isSameChange(p, proposal) && !isSameStructure(p, proposal))
+  const oneCard = proposal.kind === 'document' && proposal.change !== undefined && message.proposals.length > 0 && (await isAnswerToNewChange(tx, message))
+  const kept = message.proposals.filter((p) => !isSameDocument(p, proposal) && !isSameChange(p, proposal, oneCard) && !isSameStructure(p, proposal))
   if (kept.length >= max) {
     throw new ApiError('limit_reached', `An answer carries at most ${max} proposals: say what else you would change in the answer instead.`, { details: { limit: 'proposals_per_message', max } })
   }
@@ -239,6 +254,9 @@ export async function findProposalTarget(tx: OrgTx, projectId: string, userId: s
     }
   }
 }
+
+/** KNW-2: how the tree of the project's knowledge names it. */
+export const knowledgeRef = ({ type, id }: Pick<AgentChatTarget, 'type' | 'id'>): KnowledgeTreeRef => (type === 'knowledge_folder' ? { folderId: id } : { fileId: id })
 
 /** KB-2: a knowledge file or folder, which a proposal only moves (with `knowledge.manage`, not a Specs right). */
 export const isKnowledgeTarget = (target: Pick<AgentChatTarget, 'type'>): target is AgentChatTarget & { type: 'knowledge_file' | 'knowledge_folder' } =>
@@ -610,7 +628,7 @@ export async function applyTargetChange(tx: OrgTx, s: ProposalServices, person: 
  * KB-2: a knowledge file or folder of the project into a knowledge folder of the project (or out of every folder), as
  * the person with `knowledge.manage` there, through the routes' own services (the lock, the checks and the activity
  * event). 403 while `specs.knowledge_folders` is off; 404 when the file, the folder or where it goes is gone; 409
- * `tree_invalid` for a folder that would go into itself or past five levels.
+ * `tree_invalid` for one that would go into itself or past five levels, `conflict` (`connected`) for what a connected source keeps.
  */
 async function applyKnowledgeMove(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor & SpecsActor, projectId: string, proposal: TargetProposal): Promise<void> {
   const named = proposal.target
@@ -624,10 +642,10 @@ async function applyKnowledgeMove(tx: OrgTx, s: ProposalServices, person: SpecsC
   if (!(await mayManageKnowledge(tx, person.userId, projectId))) throw new ApiError('forbidden', 'Your role does not allow moving knowledge files in this project.')
   const target = await findProposalTarget(tx, projectId, person.userId, { type: named.type, id: named.id })
   if (!target) throw new ApiError('not_found', 'The knowledge file or folder this proposal names is gone.')
-  const folderId = proposal.to?.id ?? null
   const actor = { userId: person.userId, ...(person.meta ? { meta: person.meta } : {}) }
-  if (target.type === 'knowledge_file') await updateFile(tx, s.knowledge.context, actor, target.id, { folderId })
-  else await updateFolder(tx, s.knowledge.context, actor, target.id, { parentId: folderId })
+  await lockKnowledge(tx)
+  // KNW-2: a page goes with everything below it
+  await moveInTree(tx, s.knowledge.context, actor, projectId, { item: knowledgeRef(target), under: proposal.to ? { folderId: proposal.to.id } : null })
 }
 
 /**

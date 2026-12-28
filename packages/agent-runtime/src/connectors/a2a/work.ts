@@ -11,11 +11,11 @@ import { type OpenSystem, saidBy } from '../http/index.ts'
 import { isObject } from '../mcp/wire.ts'
 import { numbersFor } from '../numbers.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
-import { dataIn, outputOf, partsOf, type Said, speaksOfApproval, textIn, wantsSecret, withHidden } from './answer.ts'
+import { dataIn, inWholeTexts, outputOf, partsOf, type Said, speaksOfApproval, textIn, wantsSecret, withHidden } from './answer.ts'
 import type { TalkBook } from './book.ts'
 import { addressOf, type SeenCard } from './cards.ts'
 import { checkedAddress, Line, NOT_SUPPORTED, TASK_GONE } from './line.ts'
-import { type CallBack, isAtWork, isOver, type Sent, type Task } from './protocol.ts'
+import { type CallBack, isOver, isStillAtWork, type Sent, type Task } from './protocol.ts'
 import { type A2aSettings, USUAL_DAYS, USUAL_SECONDS } from './settings.ts'
 
 /** No text of this work has ever left. */
@@ -75,7 +75,7 @@ export class Work {
     const sent = this.sentWith()
     const seen = await this.parts.approved(kind === 'write')
     const address = addressOf(seen.card, this.parts.system.settings, this.parts.system.name)
-    if (answered) return this.answer(answered, seen, address)
+    if (answered) return this.answer(answered, seen)
     return this.begin(sent, seen, address)
   }
 
@@ -103,7 +103,7 @@ export class Work {
     const id = randomUUID()
     const back = this.callBack(id, card.canCallBack)
     const talk: KeptTalk = {
-      id, connection: call.connection, skill: operation.skill, agent: card.name, runId: call.from?.runId ?? '', work: this.isKept ? workOf(call) : '', state: 'sending', turn: 1, messageId: randomUUID(), taskId: null, contextId: null, isGivenUp: false, address,
+      id, connection: call.connection, skill: operation.skill, agent: card.name, runId: call.from?.runId ?? '', work: this.isKept ? workOf(call) : '', state: 'sending', turn: 1, messageId: randomUUID(), taskId: null, contextId: null, question: null, isGivenUp: false, address,
       endsAt: new Date(this.parts.now().getTime() + (settings.days ?? USUAL_DAYS) * 86_400_000),
     }
     if (this.isKept) {
@@ -115,7 +115,7 @@ export class Work {
   }
 
   /** What a person or an agent of ours says to a question of the other one. */
-  private async answer({ state, responses }: AskedAnswer, { card }: SeenCard, address: TalkAddress): Promise<ToolOutcome> {
+  private async answer({ state, responses }: AskedAnswer, { card }: SeenCard): Promise<ToolOutcome> {
     const { call, talks } = this.parts
     const wait = state ?? ''
     const said = responses[ANSWER]
@@ -126,12 +126,11 @@ export class Work {
       await this.giveUp(talk)
       return this.with(talk, null, { kind: 'refused', code: ASKS_BACK, message: `${this.parts.system.name} asked something before it did this, and nobody wanted to answer. The task was given up.` })
     }
-    // it is the same task, so it stays at the address that has taken it
-    void address
     await this.mayTell().catch(async (error: unknown) => {
       await talks.became(call.areaId, talk, { state: 'asks', taskId: talk.taskId, contextId: talk.contextId })
       throw error
     })
+    // it is the same task, so it stays at the address that has taken it
     return this.tell(talk, { text, data: null }, card.canStream, null)
   }
 
@@ -158,7 +157,7 @@ export class Work {
     const timer = setTimeout(() => enough.abort(), Math.max(0, this.line.until - performance.now()))
     try {
       if (!canStream) return await this.followed(talk, sent, line, await line.tell(message, back))
-      const heard = await line.tellAndListen(message, back, { enough: enough.signal, onTask: (task) => this.isKept ? talks.became(call.areaId, talk, { state: 'at_work', taskId: task.id, contextId: task.contextId, lookInMs: call.timeoutMs + LOOK_IN_MS }) : Promise.resolve() })
+      const heard = await line.tellAndListen(message, back, { enough: enough.signal, goesOn: (task) => isStillAtWork(task, talk), onTask: (task) => this.isKept ? talks.became(call.areaId, talk, { state: 'at_work', taskId: task.id, contextId: task.contextId, lookInMs: call.timeoutMs + LOOK_IN_MS }) : Promise.resolve() })
       if (heard === null) throw new CallFailure('not_known', 'connection_lost', `The line to ${system.name} ended before it said anything.`, true)
       return await this.followed(talk, sent, line, heard.said, heard.isWhole)
     } catch (error) {
@@ -251,9 +250,9 @@ export class Work {
     }
     let { task } = first
     const known: KeptTalk = { ...talk, taskId: task.id, contextId: task.contextId }
-    let isSure = isWhole || !isAtWork(task.state)
+    let isSure = isWhole || !isStillAtWork(task, talk)
     for (let pause = POLL.first; ; pause = Math.min(pause * 2, POLL.most)) {
-      if (!isAtWork(task.state) && isSure) break
+      if (!isStillAtWork(task, talk) && isSure) break
       if (performance.now() + pause >= this.line.until) return this.waits(known, sent)
       await new Promise<void>((resolve, reject) => {
         const timer = setTimeout(resolve, isSure ? pause : 0)
@@ -279,9 +278,9 @@ export class Work {
     return this.with(talk, sent, { kind: 'not_known', code: AT_WORK, message: `${system.name} works on it. The run goes on when it is done.`, waitsFor: waitOf(talk), waitsUntil: talk.endsAt.toISOString() })
   }
 
-  /** With the values that were not told to it. */
+  /** Its texts as wholes, with the values that were not told to it. */
   private heard<S extends Said>(said: S): S {
-    return withHidden(said, this.parts.call.hidden ?? []) as S
+    return withHidden(inWholeTexts(said), this.parts.call.hidden ?? []) as S
   }
 
   private async ended(talk: KeptTalk, sent: Exchange['sent'], line: Line, raw: Task): Promise<ToolOutcome> {
@@ -312,7 +311,7 @@ export class Work {
     if (wantsSecret(text)) return no('wants_secret', `${name} asks for a password, a key or another secret. Nobody here is asked for that, so the task was given up.${words}`)
     if (!this.isKept || operation.asks_back === 'nobody') return no(ASKS_BACK, `${name} asks something back before it goes on, and here nobody answers it. The task was given up.${words}`)
     if (talk.turn >= MOST_TURNS) return no(ASKS_BACK, `${name} has asked ${MOST_TURNS} times something back, and did not do the work. The task was given up.${words}`)
-    await talks.became(call.areaId, talk, { state: 'asks', taskId: task.id, contextId: task.contextId })
+    await talks.became(call.areaId, talk, { state: 'asks', taskId: task.id, contextId: task.contextId, question: task.mark })
     return this.with(talk, sent, { kind: 'refused', code: ASKS_BACK, message: `${name} asks something back before it goes on.${words}`, asks: askedWith(text, waitOf(talk)) }, said)
   }
 

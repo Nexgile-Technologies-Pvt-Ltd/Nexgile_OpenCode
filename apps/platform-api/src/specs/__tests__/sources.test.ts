@@ -197,6 +197,8 @@ describe('the specs module sources', () => {
       ...Object.keys(SPECS_DIFFERENCE_ROUTES),
       // SHL-5: the six numbers of a project and of an organisation
       ...Object.keys(SPECS_RESULT_ROUTES),
+      // CWK-7: what Recommended, Strong and Quick stand for (the other two routes are of the organisation's settings)
+      'specs.modelWords.get',
     ]
     expect(Object.keys(handlers).sort()).toEqual(jsonRoutes.sort())
     // Git on a runner signs in with a token for one workspace, which the handler reads: no person, so no action of one
@@ -345,6 +347,7 @@ describe('the specs module sources', () => {
       'specs.members.list specs.project.view spec_project',
         'specs.members.put specs.members.manage spec_project',
         'specs.members.remove specs.members.manage spec_project',
+        'specs.modelWords.get specs.project.view spec_project',
         'specs.orgTemplates.get org.read -',
         'specs.orgTemplates.list org.read -',
         'specs.orgTemplates.put org.update -',

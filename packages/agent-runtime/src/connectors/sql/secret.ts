@@ -4,6 +4,8 @@
  * (`partsOfKind`).
  */
 import { z } from 'zod'
+import { type Parts, partsIn } from '../http/sign-ins/secret.ts'
+import { CallFailure } from '../failure.ts'
 import { addressSchema } from '../settings.ts'
 import { SqlFailure } from './failure.ts'
 import { type SqlSettings, wayOf } from './settings.ts'
@@ -15,6 +17,8 @@ export interface DatabaseSecret {
   certificate?: { pem: string; password?: string }
   /** What the program signs with: a private key as PEM, or the file of a service account that holds one. */
   key?: { pem: string; password?: string }
+  /** An access key of AWS, with which a password for a while is asked for. */
+  access?: Parts
 }
 
 const pem = z.string().max(100_000).refine((text) => text.includes('-----BEGIN CERTIFICATE-----') && /-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(text))
@@ -31,6 +35,13 @@ export function secretOf(settings: SqlSettings, text: string): DatabaseSecret {
   const way = wayOf(settings)
   if (way === 'password' || way === 'oauth') return { password: text }
   if (way === 'machine') return { password: '' }
+  if (way === 'access_key') {
+    try {
+      return { password: '', access: partsIn({ sign_in: { aws: {} } }, text, 'Redshift') }
+    } catch (error) {
+      throw error instanceof CallFailure ? new SqlFailure('not_sent', 'bad_connection', error.message) : error
+    }
+  }
   const given = jsonOf(text)
   if (way === 'key') {
     const { success, data } = KEY_FILE.safeParse(given)
@@ -64,4 +75,4 @@ function jsonOf(text: string): unknown {
 }
 
 /** Each part that must stand in no message. */
-export const secretsIn = (text: string, { password, certificate, key }: DatabaseSecret): string[] => [text, password, certificate?.pem ?? '', certificate?.password ?? '', key?.pem ?? '', key?.password ?? '', (jsonOf(key?.pem ?? '') as { private_key?: string } | undefined)?.private_key ?? ''].filter((part) => part !== '')
+export const secretsIn = (text: string, { password, certificate, key, access = {} }: DatabaseSecret): string[] => [text, password, ...Object.values(access), certificate?.pem ?? '', certificate?.password ?? '', key?.pem ?? '', key?.password ?? '', (jsonOf(key?.pem ?? '') as { private_key?: string } | undefined)?.private_key ?? ''].filter((part) => part !== '')

@@ -54,7 +54,7 @@ triggers:
 
 Whoever has only such a role
 
-- finds on the page **Starts** the starts that are open to them. Every other one, and every other workflow, answers as if it were not there.
+- finds on the page **Starts**, or under **Forms** on the [pages for employees](work.md), the starts that are open to them. Every other one, and every other workflow, answers as if it were not there.
 - always starts in their own name, whether they say `inMyName` or not. What the run may do for them, their roles and their own accounts decide.
 - sees the runs in their name, with those that these have started, and in them the values that [are theirs](database.md#who-reads-what-was-read). The list, the search and the address of a run show no other one.
 - hears `case_taken` when the case had a run before that is not in their name. Nobody tells them which run that is.
@@ -215,7 +215,7 @@ It needs the [switch](new-parts.md) `connections` of the area. **The Runtime ask
 - **Nothing is lost.** The Runtime notes how far it has asked only when everything before has its run. When a program stops in the middle, the next one asks for the same time again. Each look also goes ten minutes behind the last one, because some systems show a change late. When a program was off for weeks, it asks for one week after the other.
 - **What was there before starts nothing.** The start begins when the release is activated. A new release with the same start goes on without a gap. With another `with`, another connection or another start, it begins anew.
 - **While a [stop](stops.md) holds** the workflow, the release, the connection or the area, nobody asks. When it is lifted, everything that happened meanwhile starts its run.
-- **When nobody can ask**, the Runtime tries again after a rest that doubles each time, up to an hour. After the second time, the operators have the entry `start.not_asked`. When the reason is the account, they have `connection.account` in its place. As soon as an administrator has connected the account, the Runtime asks at once.
+- **When nobody can ask**, the Runtime tries again after a rest that doubles each time, up to an hour. After the second time, the operators have the entry `start.not_asked`. When the reason is the account, they have `connection.account` in its place, and when the system takes no more calls today, `connection.day_used_up`. As soon as an administrator has connected the account, the Runtime asks at once.
 - **An entry that cannot start a run**, because it does not fit the workflow, is told once (`start.refused`), and the others go on.
 - **A change that nobody sees.** Some systems tell only the last state. What was changed twice between two looks is then one entry, unless the system sends events.
 

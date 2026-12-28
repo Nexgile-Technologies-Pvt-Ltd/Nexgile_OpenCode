@@ -3,7 +3,7 @@
  * be handed over, what a run says about its story, the limits to choose from, and what is kept while the person confirms
  * the repository of a new workspace. `BuildCard` and `WorkPlanTree` draw it.
  */
-import type { CreateStoryRunsBody, SpecWorkPlan, StoryRunOptions, WorkPlanItem, WorkPlanRun, WorkPlanStory } from '@nexgile/platform-client'
+import type { CreateStoryRunsBody, ModelWord, SpecWorkPlan, StoryRunOptions, WorkPlanItem, WorkPlanRun, WorkPlanStory } from '@nexgile/platform-client'
 import { workspacesFor } from '../items/cloud-run-model'
 import { specPlanPath } from '../paths'
 
@@ -102,6 +102,8 @@ export interface CloudChoice {
   workspaceId: string
   baseBranch: string
   budgetUsd: number
+  /** CWK-7: one word for all of them; without it each story goes by what its tasks say. */
+  model?: ModelWord | null
 }
 
 /** The first choice: where the spec's work went so far, else the repository of a workspace that is there, else the first. */
@@ -125,6 +127,7 @@ export function storyRunsBody(stories: readonly Pick<WorkPlanStory, 'id'>[], cho
     repositoryId: choice.repositoryId,
     ...(base ? { baseBranch: base } : {}),
     budgetUsd: choice.budgetUsd,
+    ...(choice.model ? { model: choice.model } : {}),
     ...(takeOver ? { takeOver: true } : {}),
   }
 }

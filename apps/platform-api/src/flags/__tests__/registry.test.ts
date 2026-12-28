@@ -61,6 +61,8 @@ describe('the registry', () => {
       'specs.agentChats.send': 'specs.agent_chat',
       // AGT-7: the list of models a chat may name (a chat's model is refused in the route; turns use the default)
       'specs.agentModels.list': 'specs.agent_chat_models',
+      // CWK-7: what the words for models stand for (what was chosen by them is read by each kind of work itself)
+      'specs.modelWords.get': 'specs.model_words',
       'specs.exports.create': 'specs.repo_sync',
       'specs.imports.create': 'specs.repo_sync',
       'specs.imports.apply': 'specs.repo_sync',

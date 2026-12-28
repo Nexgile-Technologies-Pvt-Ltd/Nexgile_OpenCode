@@ -14,6 +14,7 @@
  *   texts                          the shared texts (#1771)
  *   texts/new                      the form for a new one
  *   texts/:textId                  one of them
+ *   content-rules                  the content rules of the whole organisation (SAF-1), of which `?version=` opens an older one
  *   programs                       what a program may do with a token, and examples for a build server (OPN-1), of which `?rights=` and `?example=` name what is chosen
  *   access                         who sees new projects, the groups, and the projects that are shut to an Owner or Admin (ORG-1)
  *   access/groups/:groupId         the people of a group
@@ -30,7 +31,7 @@
 export const PROJECT_VIEWS = ['picture', 'code', 'map', 'documents', 'tables', 'assistant', 'try', 'tests', 'versions', 'releases', 'git', 'members'] as const
 export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
-export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'programs' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
+export type StudioRoute = { page: 'home' } | { page: 'start' } | { page: 'runtimes' } | { page: 'programs' } | { page: 'contentRules' } | { page: 'agents' } | { page: 'agent'; projectId: string; agent: string } | { page: 'newOutsideAgent' } | { page: 'outsideAgent'; outsideId: string } | { page: 'store' } | { page: 'ready'; readyId: string } | { page: 'storeEntry'; entryId: string } | { page: 'texts' } | { page: 'newText' } | { page: 'text'; textId: string } | { page: 'access' } | { page: 'group'; groupId: string } | { page: 'units'; unitId: string | null } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 export const isId = (text: string): boolean => UUID.test(text)
@@ -43,6 +44,7 @@ export function matchStudioRoute(rest: string): StudioRoute {
   if (parts.length === 0) return { page: 'home' }
   if (rest === 'start' || rest === 'start/') return { page: 'start' }
   if (rest === 'runtimes' || rest === 'runtimes/') return { page: 'runtimes' }
+  if (rest === 'content-rules' || rest === 'content-rules/') return { page: 'contentRules' }
   if (rest === 'programs' || rest === 'programs/') return { page: 'programs' }
   if (parts[0] === 'agents') {
     const [, first, second] = parts
@@ -96,6 +98,8 @@ const queryOf = (place: Place): string => {
   const query = new URLSearchParams(Object.entries(place).filter((entry): entry is [string, string] => Boolean(entry[1]))).toString()
   return query && `?${query}`
 }
+/** `place`: the older version that is open. */
+export const studioContentRulesPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/content-rules${queryOf(place)}`
 /** `place`: what is searched there. */
 export const studioAgentsPath = (orgSlug: string, place: Place = {}): string => `${studioPath(orgSlug)}/agents${queryOf(place)}`
 export const studioAgentPath = (orgSlug: string, projectId: string, agent: string): string => `${studioAgentsPath(orgSlug)}/${projectId}/${encodeURIComponent(agent)}`

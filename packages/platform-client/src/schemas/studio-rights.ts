@@ -13,7 +13,8 @@ export type StudioScope = (typeof STUDIO_SCOPES)[number]
 /**
  * What no right for a program opens, because somebody has to answer for it:
  *
- * - `approve_release`: approve, refuse or sign a release, allow an exception from the rules of its tests, or take it back;
+ * - `approve_release`: approve, refuse or sign a release, allow an exception from the rules of its tests, or take it back, and the same with the content rules of the
+ *   organisation;
  * - `approve_rule`: approve or refuse an entry of the business map, and say how the map is reviewed;
  * - `signing_key`: the key that signs releases, and how long a test report counts;
  * - `members`: who sees a project, who may do what in it, and the groups;

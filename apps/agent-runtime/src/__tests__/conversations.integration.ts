@@ -64,7 +64,7 @@ describe('a conversation', () => {
       return answers.length === 0 ? { tool: 'get-invoice', input: { invoiceId: 'INV-2' } } : 'INV-2 is still open [source 3].'
     }
     const { body: agents } = await mia.ask('GET', '/chat-agents')
-    expect(agents.agents).toEqual([{ package: 'helpdesk', agent: 'refunds', title: 'Refunds', description: 'Answers questions about invoices and returns, and books refunds.' }])
+    expect(agents.agents).toEqual([{ package: 'helpdesk', agent: 'refunds', title: 'Refunds', description: 'Answers questions about invoices and returns, and books refunds.', examples: expect.any(Array), keepMs: 30 * 86_400_000 }])
     const first = await mia.begin('Is INV-1 paid, and can the lamp go back?')
     const answer = await mia.answer(first)
     expect(wordsOf(answer)).toBe('INV-1 is paid [source 1]. A lamp can be returned within 30 days [source 2]. Nobody said this.')
@@ -85,6 +85,8 @@ describe('a conversation', () => {
     const { body: messages } = await mia.ask('GET', `/conversations/${first.conversation}/messages`)
     expect(messages.messages.map(({ number, role }: { number: number; role: string }) => [number, role])).toEqual([[1, 'person'], [2, 'agent'], [3, 'person'], [4, 'agent']])
     expect(messages).toMatchObject({ hasEarlier: false, hasLater: false })
+    // this area asks nobody what they think of an answer
+    expect(messages.messages.filter((one: object) => 'mark' in one)).toEqual([])
   })
 
   test('what the agent reads twice stands in the answer once', async () => {

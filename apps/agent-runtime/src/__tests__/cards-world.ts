@@ -7,11 +7,12 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { linkChannelPerson } from '@nexgile/agent-runtime/store'
 import { openConnections } from '@nexgile/agent-runtime/store/testing'
-import { DEV_ENTRA, DEV_SLACK_APP, type FakeApps, PEOPLE, slackUser, startFakeApps, type World } from '../../../../infra/dev/fake-apps.ts'
+import { DEV_ENTRA, DEV_SLACK_APP, type FakeApps, PEOPLE, startFakeApps, type World } from '../../../../infra/dev/fake-apps.ts'
 import { type FakeBusiness, startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import type { Program, ProgramOptions } from '../program.ts'
 import type { Settings } from '../settings.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
+import { type Chat, pressIn, type Shown, shownIn } from './cards-there.ts'
 import { installedRelease } from './installed-release.ts'
 import { SLACK, TEAMS } from './made-up-channels.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
@@ -54,16 +55,6 @@ deadline: 5d
 `
 /** Many refunds on one day. What a limit does is tested where the limits are. */
 const LIMIT = 'limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: area }'
-
-export type Chat = 'slack' | 'teams'
-/** One message of the bot as it stands there now. */
-export interface Shown {
-  id: string
-  /** Everything that somebody reads on it. */
-  words: string
-  /** The names of its buttons, without those that open a page. */
-  buttons: string[]
-}
 
 export class CardsWorld {
   t!: TestInstallation
@@ -137,17 +128,7 @@ export class CardsWorld {
   }
 
   /** What the bot says to this person, the oldest first. */
-  shown(chat: Chat, key: string): Shown[] {
-    const person = PEOPLE.find((one) => one.key === key)!
-    if (chat === 'slack') {
-      const all = this.world.state('slack').channels as Array<{ type: string; members: string[]; messages: Array<{ ts: string; bot: boolean; deleted: boolean; text: string; blocks: Block[] | null }> }>
-      const messages = all.find(({ type, members }) => type === 'im' && members.includes(slackUser(person)))?.messages ?? []
-      return messages.filter(({ bot, deleted }) => bot && !deleted).map(({ ts, text, blocks }) => ({ id: ts, words: [text, ...textsIn(blocks)].join('\n'), buttons: buttonsOfSlack(blocks ?? []).map((one) => one.text!.text) }))
-    }
-    const all = this.world.state('teams').conversations as Array<{ person: string | null; messages: Array<{ id: string; from: string; deleted?: boolean; text: string; attachments?: Array<{ content: Card }> }> }>
-    const messages = all.find((one) => one.person === key)?.messages ?? []
-    return messages.filter(({ from, deleted }) => from === 'bot' && !deleted).map(({ id, text, attachments = [] }) => ({ id, words: [text, ...textsIn(attachments)].join('\n'), buttons: attachments.flatMap(({ content }) => buttonsOfTeams(content)) }))
-  }
+  shown = (chat: Chat, key: string): Shown[] => shownIn(this.world, chat, key)
 
   /** The newest message to them with these words. */
   async card(chat: Chat, key: string, words: string, is: (one: Shown) => boolean = () => true, ms = 20_000): Promise<Shown> {
@@ -158,15 +139,7 @@ export class CardsWorld {
     return found!
   }
 
-  /** Presses the button with this name, after filling in the fields by their names on the card. What the chat program heard from the Runtime. */
-  async press(chat: Chat, key: string, { id }: Pick<Shown, 'id'>, button: string, fields: Record<string, string> = {}): Promise<{ sent: boolean; status?: number }> {
-    if (chat === 'teams') return this.world.do('teams', 'press', { person: key, id, button, inputs: fields }) as never
-    const channel = (this.world.state('slack').channels as Array<{ messages: Array<{ ts: string; blocks: Block[] | null }> }>).find(({ messages }) => messages.some(({ ts }) => ts === id))!
-    const blocks = channel.messages.find(({ ts }) => ts === id)!.blocks ?? []
-    const pressed = buttonsOfSlack(blocks).find((one) => one.text!.text === button)
-    if (!pressed) throw new Error(`There is no button "${button}"`)
-    return this.world.do('slack', 'press', { person: key, ts: id, action_id: pressed.action_id, ...(Object.keys(fields).length > 0 && { inputs: fields }) }) as never
-  }
+  press = (chat: Chat, key: string, card: Pick<Shown, 'id'>, button: string, fields: Record<string, string> = {}): Promise<{ sent: boolean; status?: number }> => pressIn(this.world, chat, key, card, button, fields)
 
   /** What the made-up chat programs have refused, because the real ones would. */
   refused = (): unknown[] => [...((this.world.state('slack').problems as unknown[]) ?? []), ...((this.world.state('teams').problems as unknown[]) ?? [])]
@@ -176,21 +149,4 @@ export class CardsWorld {
     await this.apps?.stop()
     await this.business?.stop()
   }
-}
-
-interface Block { type: string; text?: { text: string }; elements?: Block[]; action_id?: string; url?: string; [name: string]: unknown }
-interface Card { actions?: Array<{ type: string; title: string }>; body?: unknown[]; [name: string]: unknown }
-
-const buttonsOfSlack = (blocks: Block[]): Block[] => blocks.flatMap(({ type, elements = [] }) => (type === 'actions' ? elements.filter((one) => one.type === 'button' && !one.url) : []))
-function buttonsOfTeams(card: unknown): string[] {
-  if (Array.isArray(card)) return card.flatMap(buttonsOfTeams)
-  if (typeof card !== 'object' || card === null) return []
-  const { type, title } = card as { type?: string; title?: string }
-  return [...(type === 'Action.Execute' || type === 'Action.Submit' ? [title!] : []), ...Object.values(card).flatMap(buttonsOfTeams)]
-}
-/** Every text, wherever it stands. */
-function textsIn(value: unknown): string[] {
-  if (Array.isArray(value)) return value.flatMap(textsIn)
-  if (typeof value !== 'object' || value === null) return []
-  return Object.entries(value).flatMap(([name, one]) => (typeof one === 'string' ? (['text', 'title', 'value', 'label', 'placeholder'].includes(name) ? [one] : []) : textsIn(one)))
 }

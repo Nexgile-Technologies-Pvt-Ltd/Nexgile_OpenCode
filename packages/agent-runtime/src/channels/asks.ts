@@ -18,8 +18,8 @@ export interface AskedHere {
 export type AskAnswer = 'yes' | 'no' | 'answer'
 
 export type AskNow =
-  /** It does not wait for this person any more, or the settings do not let them answer it there. */
-  | { kind: 'none' }
+  /** It does not wait for this person any more. `link`: it does, but the settings do not let them answer it there. */
+  | { kind: 'none'; link?: string }
   /** `said`: who said what, and when, in one sentence. `isOwn`: this person has. */
   | { kind: 'over'; card: AskCard; said: string; isOwn: boolean; link: string }
   | {

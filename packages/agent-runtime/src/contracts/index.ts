@@ -6,7 +6,7 @@
  * restart and on a cancel. Change this folder only in a commit of its own that repairs every use, and say it in a comment on #1356.
  */
 export { isNoDeeperThan, notJson, type Decimal, type Json, type JsonObject, type Time } from './json.ts'
-export type { Actor, Problem, RunScope, ToolRef, UsedTool } from './scope.ts'
+export type { Actor, Problem, RunScope, SeenThrough, ToolRef, UsedTool } from './scope.ts'
 export type { Clock } from './clock.ts'
 export type { AppEntry, AppStartWanted, AskedForStart, AskForStart, EventFound, NotProvenEvent, SentEvent, WaitingStart } from './app-starts.ts'
 export type { AccountNeed } from './accounts.ts'
@@ -15,12 +15,12 @@ export { BOX_LANGUAGES, BOX_LIMITS, BOX_REFUSALS, BOX_TRIAL_KINDS, BOX_WAYS, COD
 export { NothingHappened, NotNow, notNowPauseMs, RUN_STATES, RunCanceled, StepFailed, UnknownProgram, UnknownRun, type DurableContext, type DurableEngine, type RunState, type StepFailure, type StepOptions, type StepWork } from './engine.ts'
 export { approvalSignal, isUndoKey, questionSignal, REFUSALS, type ActionGateway, type ActionRequest, type ActionResult, type Refusal, type SeenBy, undoKey, workerSignal } from './gateway.ts'
 export { LEFT_OUT, type ApprovedVersion, type DocumentApproval, type DocumentPart, type FoundDocument, type LeftOut, type SeenPage, type SourceDocument } from './documents.ts'
-export { type AnsweredBack, type AskedBack, ASKS_BACK, AT_WORK, busyPauseMs, type CameAlong, type DocumentCall, type DocumentOutcome, type Exchange, EXCHANGE_MARKS, type ExchangeMark, type FoundWrite, isHeaderValue, LONGEST_BUSY_MS, NOBODY_ANSWERED, placeOfFile, type ReadUse, SYSTEM_AWAY, TOO_MANY_CALLS, type ToolCall, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS, type WorkerNeed } from './tools.ts'
+export { type AnsweredBack, type AskedBack, ASKS_BACK, AT_WORK, busyPauseMs, type CameAlong, type DocumentCall, type DocumentOutcome, type Exchange, EXCHANGE_MARKS, type ExchangeMark, type FoundWrite, isBusy, isHeaderValue, LONGEST_BUSY_MS, longestBusyMs, DAY_USED_UP, NOBODY_ANSWERED, placeOfFile, type ReadUse, SYSTEM_AWAY, TOO_MANY_CALLS, type SentFile, type ToolCall, type ToolConnector, type ToolOutcome, WAKE_WITHIN_MS, type WorkerNeed } from './tools.ts'
 export { ATTEMPT_STATES, LedgerRefused, type Attempt, type AttemptState, type Claim, type ClaimResult, type Ledger, type LimitUse, type Settlement } from './ledger.ts'
 export type { PolicyAnswer, PolicyDecider, PolicyQuestion, Principal } from './policy.ts'
 export type { Approval, ApprovalDecision, ApprovalRequest, Approvals, ApprovalState, AskedMail, AskedOutside, AskedPeople, OutsidePerson, Question, QuestionFieldDetails, QuestionRequest, Questions } from './approvals.ts'
 export { continueSignal, type Stop, type StopPlace, type StopQuestion, type Stops } from './stops.ts'
-export { MOST_OBSERVATIONS, type Change, type Comparison, type Counts, type Observation, type Observations } from './observations.ts'
+export { type AskedObservation, MOST_OBSERVATIONS, type Change, type Comparison, type Counts, type Observation, type Observations } from './observations.ts'
 export {
   CONTENT_GAPS,
   CHECK_SAYS,

@@ -785,7 +785,8 @@ export async function takeNotices(tx: AreaTx, now: Date, quietSince: Date, lease
   const part = partOf(tx)
   // a card that comes in a moment is no reason for an email
   const isDue = part`n.area_id = ${tx.area} and n.next_at <= ${now} and not (n.about in ('approval', 'question') and exists (
-    select 1 from channel_cards c left join channel_messages m on m.area_id = c.area_id and m.key = 'card:' || c.id || ':' || c.round
+    select 1 from channel_cards c join channels h on h.area_id = c.area_id and h.kind = c.kind and h.asks and h.gone_at is null
+      left join channel_messages m on m.area_id = c.area_id and m.key = 'card:' || c.id || ':' || c.round
     where c.area_id = n.area_id and c.about_id = n.about_id and c.person_id = n.person_id and c.state = 'open' and c.asked_at > ${new Date(now.getTime() - CARD_COMES_MS)}
       and (c.wanted > c.round or (m.outside_id is null and m.state in ('waits', 'sending')))))`
   const [next] = await sql<{ person: string }>`

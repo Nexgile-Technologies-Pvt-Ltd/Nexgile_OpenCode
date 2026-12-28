@@ -6,6 +6,8 @@ export interface CallValues {
   input: Readonly<Record<string, Json>>
   run?: Partial<Record<RunName, string | null>>
   settings?: Readonly<Record<string, string>>
+  /** What the function in `prepare` has made. */
+  made?: Readonly<Record<string, Json>>
 }
 
 /** Why a request cannot be made from this input. It names the field and never its value. */
@@ -15,9 +17,9 @@ const MISSING = Symbol('missing')
 const ONE = /^\$\{([^{}]*)\}$/
 const EACH = /\$\{([^{}]*)\}/g
 
-function valueOf(reference: string, { input, run = {}, settings = {} }: CallValues): Json | typeof MISSING {
+function valueOf(reference: string, { input, run = {}, settings = {}, made = {} }: CallValues): Json | typeof MISSING {
   const [root, ...path] = reference.split('.')
-  let at: unknown = root === 'input' ? input : root === 'run' ? run : root === 'settings' ? settings : null
+  let at: unknown = root === 'input' ? input : root === 'run' ? run : root === 'settings' ? settings : root === 'made' ? made : null
   for (const name of path) at = typeof at === 'object' && at !== null && Object.hasOwn(at, name) ? (at as Record<string, unknown>)[name] : undefined
   return at === undefined || at === null ? MISSING : (at as Json)
 }
@@ -58,6 +60,16 @@ export function filled(value: Json, values: CallValues): Json | undefined {
   }
   const made = at(value)
   return made === MISSING ? undefined : made
+}
+
+/**
+ * A part of a description with the settings of the company in its texts, so that the link to a ticket names the site of the company. What is
+ * not filled in stays as it is: whoever reads the settings has said that it is missing.
+ */
+export function withSettings<T>(part: T, settings: Readonly<Record<string, string>>): T {
+  if (typeof part === 'string') return part.replaceAll(/\$\{settings\.(\w+)\}/g, (all, name: string) => (Object.hasOwn(settings, name) ? settings[name]! : all)) as T
+  if (Array.isArray(part)) return part.map((one: unknown) => withSettings(one, settings)) as T
+  return typeof part === 'object' && part !== null ? (Object.fromEntries(Object.entries(part).map(([name, one]) => [name, withSettings(one, settings)])) as T) : part
 }
 
 /** A text of a description in which only `${settings.…}` and `${run.…}` stand: an address, a name in an answer. */

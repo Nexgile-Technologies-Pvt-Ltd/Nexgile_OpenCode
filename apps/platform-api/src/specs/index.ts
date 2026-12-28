@@ -5,6 +5,7 @@
  */
 import type {
   CODE_REPOSITORIES_ROUTES,
+  MODEL_WORDS_ROUTES,
   SPECS_AGENT_CHAT_ROUTES,
   SPECS_AGENT_JOB_ROUTES,
   SPECS_APPROVAL_ROUTES,
@@ -261,6 +262,7 @@ export function specsHandlers(
     typeof SPECS_AGENT_JOB_ROUTES &
     typeof SPECS_STATUS_PROPOSAL_ROUTES &
     typeof SPECS_AGENT_CHAT_ROUTES &
+    Pick<typeof MODEL_WORDS_ROUTES, 'specs.modelWords.get'> &
     typeof SPECS_CHECKS_ROUTES &
     typeof SPECS_APPROVAL_ROUTES &
     typeof SPECS_APPROVAL_TEMPLATE_ROUTES &

@@ -57,6 +57,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, ExternalLinkTitle, ExternalUrl, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 import { PULL_REQUEST_HOSTS } from './git.ts'
+import { ModelWordChoice } from './model-words.ts'
 import { PROJECT_REQUEST_KEY_PATTERN, PROJECT_REQUEST_STATES, PROJECT_REQUEST_WARNINGS } from './project-request-codes.ts'
 import { COMMENT_LIMITS } from './specs-comments.ts'
 import { RULE_VERDICTS } from './specs-open-point-kinds.ts'
@@ -147,6 +148,8 @@ export const WORK_ITEM_FIELDS = [
   'order',
   // WRK-3: a line of Done when that a person ticked, or took the tick off
   'ticked',
+  // CWK-7: the word that names its model
+  'model',
 ] as const
 export type WorkItemField = (typeof WORK_ITEM_FIELDS)[number]
 
@@ -394,6 +397,8 @@ export const WorkItem = z.strictObject({
   pendingLink: z.boolean(),
   /** JSY-2: absent for an item without a ticket that it is kept in step with. */
   ticket: WorkItemTicket.optional(),
+  /** CWK-7: which model works on it, as a word; absent while nobody chose one (Recommended). */
+  model: ModelWordChoice.optional(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -1048,6 +1053,8 @@ const fields = {
   requirementIds: RequirementIds,
   /** Required with status `blocked` (422 `blocked_reason_required` without one). */
   blockedReason: BlockedReason.nullable(),
+  /** CWK-7: which model works on it; `recommended` takes the choice away. */
+  model: ModelWordChoice,
 }
 
 /** `POST …/work-items`: a backlog item of the project, or (with `specId`) an item of one of its specs. */
@@ -1069,6 +1076,7 @@ export const CreateWorkItemBody = z.strictObject({
   description: fields.description.optional(),
   requirementIds: fields.requirementIds.optional(),
   blockedReason: fields.blockedReason.optional(),
+  model: fields.model.optional(),
 })
 export type CreateWorkItemBody = z.infer<typeof CreateWorkItemBody>
 
@@ -1091,6 +1099,7 @@ export const UpdateWorkItemBody = z
     description: fields.description.optional(),
     requirementIds: fields.requirementIds.optional(),
     blockedReason: fields.blockedReason.optional(),
+    model: fields.model.optional(),
     /** An agent setting In progress on an item assigned to someone else takes it over (SPC-10 step 6's claims). */
     takeOver: z.boolean().optional(),
   })

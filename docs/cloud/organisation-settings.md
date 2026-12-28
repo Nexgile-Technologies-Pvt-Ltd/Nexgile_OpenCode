@@ -78,6 +78,8 @@ organisation's data: settings, members, workspaces and their sessions, Specs, us
 
 - in `specs/<project key>/repository/`, the documents of every project, archived ones too, as the Markdown files a
   connected repository gets. The folder `nexgile` in it is `.nexgile` in a repository;
+- in `specs/<project key>/repository/nexgile/knowledge/`, the pages of the project's Knowledge that you may open, in
+  [the folders of their tree](../specs/knowledge.md#knowledge-in-an-export), and in `specs/organisation/knowledge/` those of the organisation;
 - in `tables/`, one file each with a JSON object per line: the documents with their versions, suggestions and comments,
   the sources of requirements, work items, approvals and signatures, open points, change requests, releases, guests and
   the activity;

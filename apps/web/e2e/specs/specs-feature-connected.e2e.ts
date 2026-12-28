@@ -17,7 +17,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { editorContent, seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { openPanel } from './support/side-panel.ts'
+import { isNewPage, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -166,7 +166,7 @@ test('DOC-6: the Checkout feature’s Connected tab lists its two specs, their d
   // 320 px: the tab fits
   await viewer.setViewportSize({ width: 320, height: 800 })
   await expect(panel(viewer).or(tab(viewer))).not.toHaveCount(0)
-  if (await tab(viewer).isVisible()) await openPanel(viewer, 'feature-connected')
+  if ((await isNewPage(viewer)) || (await tab(viewer).isVisible())) await openPanel(viewer, 'feature-connected')
   await expect(panel(viewer)).toBeVisible()
   expect(await viewer.evaluate(() => document.documentElement.scrollWidth <= 320)).toBe(true)
   await panel(viewer).screenshot({ path: test.info().outputPath('connected-320.png') })
@@ -190,7 +190,7 @@ test('DOC-6: the Checkout feature’s Connected tab lists its two specs, their d
   await client.call('specs.shares.put', { params: { orgId: team.orgId, documentId: checkout.id, userId: team.people[MIA]!.userId }, body: { role: 'viewer' } })
   await mia.goto(`${specsPaths.home(team.orgSlug)}/shared/${checkout.id}`)
   await expect(mia.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-  await expect(mia.locator('[data-side-panel-tab]').first()).toBeVisible()
+  await expect(mia.locator('[data-side-panel-tab], [data-frame-tab]').first()).toBeVisible()
   await expect(tab(mia)).toHaveCount(0)
 
   // "Everything connected" (LNK-2, with the new screens on) holds what the tab holds, takes its place while it is open, and gives it back

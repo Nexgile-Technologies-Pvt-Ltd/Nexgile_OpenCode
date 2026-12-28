@@ -42,6 +42,7 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'check.away': 'studio.runtimes.trouble.check.away',
   'connection.account': 'studio.runtimes.trouble.connection.account',
   'connection.certificate_ends': 'studio.runtimes.trouble.connection.certificate_ends',
+  'connection.day_used_up': 'studio.runtimes.trouble.connection.day_used_up',
   'connection.refused': 'studio.runtimes.trouble.connection.refused',
   'connection.secret_ends': 'studio.runtimes.trouble.connection.secret_ends',
   'content.harm': 'studio.runtimes.trouble.content.harm',

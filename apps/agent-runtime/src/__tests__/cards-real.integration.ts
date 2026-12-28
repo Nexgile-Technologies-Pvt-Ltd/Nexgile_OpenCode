@@ -7,7 +7,8 @@ import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import type { Actor, RunEvent } from '@nexgile/agent-runtime/contracts'
 import type { PartsBase, Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
-import { CardsWorld, type Chat, type Shown } from './cards-world.ts'
+import type { Chat, Shown } from './cards-there.ts'
+import { CardsWorld } from './cards-world.ts'
 import { until } from './test-runs.ts'
 
 setDefaultTimeout(120_000)

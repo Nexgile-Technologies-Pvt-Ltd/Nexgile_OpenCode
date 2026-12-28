@@ -79,7 +79,7 @@ places, and each one reads the entry itself, so all of them say the same:
 
 | Where | How | What the form knows already |
 | --- | --- | --- |
-| A passage of a design | Select the text, then **More**, **Mark as do not touch** | The passage is the name. The files that its links name are the places |
+| A passage of a design | Select the text, then **Mark as do not touch** in the small bar at it (under **More** where the bar is short) | The passage is the name. The files that its links name are the places |
 | A file or lines of code | **Mark as do not touch** beside the file: on the page of a box of the map, in the Sources of a rule, at the place of a difference | The file and its lines. A folder waits for the name of its file |
 | A [difference](drift-checks.md#a-difference) | **It is not a difference**, then **The code must stay as it is: do not touch** | The reason of the answer, and the lines of the difference |
 
@@ -90,7 +90,8 @@ decided yet", and somebody who may edit decides.
 **Where it belongs.** On the [map](design-documents.md#the-map-of-the-system) and in a design document it stands at the smallest piece
 that has the file: the piece that names the file, or the folder nearest above it, in its `code`. One with files in two pieces stands
 at both. What is in no piece belongs to the whole system. Nothing is written into the document: decide that it is to be fixed, or
-dismiss it, and it is gone there.
+dismiss it, and it is gone there. On the new page of a design the entries of the document are one of the facts
+[in the line under its name](editing.md#what-there-is-to-know-of-a-document-in-one-line), which a press opens; those of a component are in its card.
 
 **A difference that must stay.** When a [drift check](drift-checks.md#a-difference) finds that the code does something else than the
 documents, and it has to, the answer "It is not a difference" can say that **it must stay**, with a name and, when they are known, who relies

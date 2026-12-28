@@ -1,6 +1,7 @@
 /** How the pages name a setting of an area, and how they write its value. A setting that a page can change has a line here (docs/agents/area-settings.md). */
 import type { Answer } from '../api/client.ts'
 import type { TextKey, Texts } from '../i18n/index.ts'
+import { sizeOf } from '../ui/FormField.tsx'
 import { visible } from '../ui/outside.ts'
 
 export type Setting = Answer<'settings.list'>['settings'][number]
@@ -23,6 +24,7 @@ const NAMES: Readonly<Record<string, TextKey>> = {
   pageOwners: 'setting.pageOwners',
   quality: 'setting.quality',
   testsFromCases: 'setting.testsFromCases',
+  work: 'setting.work',
 }
 const isNamed = (name: string): boolean => Object.hasOwn(NAMES, name.split('.')[0]!)
 
@@ -42,7 +44,8 @@ export function shortValue(texts: Texts, name: string, value: unknown): string |
   const { t, language } = texts
   if (value === null || value === undefined) return t('changes.value.nothing')
   if (typeof value === 'number') return new Intl.NumberFormat(language).format(value)
-  if (typeof value === 'boolean' && isNamed(name)) return t(value ? 'answer.yes' : 'answer.no')
+  if (typeof value === 'boolean' && isNamed(name)) return t(value ? 'changes.value.yes' : 'changes.value.no')
+  if (isPicture(value)) return t('changes.value.picture', { size: sizeOf(language, sizeOfPicture(value)) })
   if (isPlain(value)) return visible(String(value)) || '“”'
   if (isPlainList(value)) return value.length === 0 ? t('changes.value.emptyList') : value.length <= 5 ? value.map((one) => visible(String(one))).join(', ') : t('changes.value.list', { count: value.length })
   if (name.startsWith('models.')) {
@@ -60,6 +63,12 @@ export function shortValue(texts: Texts, name: string, value: unknown): string |
     const place = [address ?? region ?? project, address === undefined ? location : undefined].filter((part) => typeof part === 'string')
     if (place.length > 0) return place.map((part) => visible(part as string)).join(', ')
   }
+  if (name === 'work') {
+    const { name: ofCompany, colour } = value as Partial<Record<string, unknown>>
+    const said = [ofCompany, colour].filter((part) => typeof part === 'string')
+    if (said.length > 0) return said.map((part) => visible(part as string)).join(', ')
+    if (Object.keys(value).length === 0) return t('changes.value.look.nothing')
+  }
   if (name.startsWith('connections.')) {
     const { url } = (value as { settings?: { url?: unknown } }).settings ?? {}
     if (typeof url === 'string') return visible(url)
@@ -67,8 +76,13 @@ export function shortValue(texts: Texts, name: string, value: unknown): string |
   return null
 }
 
-/** As the settings file could have it: over several lines, for whoever reads or changes it. */
+/** As the settings file could have it: over several lines, for whoever changes it. */
 export const writtenValue = (value: unknown): string => JSON.stringify(value, null, 2)
+/** The same for whoever only reads it: thousands of letters that are a picture say nothing. */
+export const readableValue = (value: unknown): string => JSON.stringify(value, (_key, part: unknown) => (isPicture(part) ? `${part.slice(0, part.indexOf(',') + 1)}…` : part), 2)
+
+const isPicture = (value: unknown): value is string => typeof value === 'string' && /^data:image\/[a-z]+;base64,/.test(value)
+const sizeOfPicture = (text: string): number => Math.floor(((text.length - text.indexOf(',') - 1) * 3) / 4)
 
 /** What went out of a list and what came into it. Null: it is no list of plain values, or only their order is another one. */
 export function listChanges({ before, after }: Pick<Difference, 'before' | 'after'>): { added: string[]; removed: string[] } | null {

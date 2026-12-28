@@ -4,7 +4,8 @@
  *
  * It works a day with Studio, and a day without, on releases that people of Studio asked for, approved and signed (STU-8). Its settings have
  * nothing of Studio but the public half of the key that signs there. Everything that arrives here from it is kept and searched for what must
- * not leave the company. It also runs the tests of a draft that somebody starts in Studio (#1470), and holds the rules of a unit (ORG-3).
+ * not leave the company. It also runs the tests of a draft that somebody starts in Studio (#1470), and holds the rules of a unit (ORG-3) and the content rules of
+ * the organisation (SAF-1).
  *
  * Run by `bun run test:platform studio/runtimes/__tests__/real` with TEST_DATABASE_URL; it needs openssl.
  */
@@ -14,7 +15,7 @@ import { copyFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { refundFiles } from '@nexgile/agent-runtime/releases/testing'
 import { openStore, type Store } from '@nexgile/agent-runtime/store'
-import { StudioRelease, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
+import { StudioContentRulesPage, StudioRelease, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
 import { hasOpenssl, openCompany, type Company } from '../../../../../../packages/agent-runtime/src/testing/company-network.ts'
 import { DEV_LEDGERLY, startFakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
 import { addPerson, call, type TestCaller } from '../../../../../agent-runtime/src/__tests__/callers.ts'
@@ -26,6 +27,7 @@ import { objectsOf } from '../../../../../agent-runtime/src/objects-part.ts'
 import type { Program } from '../../../../../agent-runtime/src/program.ts'
 import type { OrgsWorld, Person, TwoOrgContext, WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
+import { contentRulesForRuntimes } from '../../content-rules/for-runtimes.ts'
 import { orgRulesHold, studioEnv } from '../../env.ts'
 import { releasesWorld, type ReleasesWorld } from '../../releases/__tests__/releases-world.ts'
 import { RELEASES } from '../../releases/list.ts'
@@ -330,7 +332,7 @@ beforeAll(async () => {
   }
   link = new StudioLinkService({
     db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, objects: () => w.deps.objects, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, enabled: () => true,
-    releases: RELEASES, rules: rulesForRuntimes(orgRulesHold(w.deps.flags)), keepers: { tests: reportKeeper(keeping), judge: measurementKeeper({ ...keeping, ...keys }) }, ...keys,
+    releases: RELEASES, rules: rulesForRuntimes(orgRulesHold(w.deps.flags)), contentRules: contentRulesForRuntimes({ decryptForOrg: keys.decryptForOrg, isOn: () => true }), keepers: { tests: reportKeeper(keeping), judge: measurementKeeper({ ...keeping, ...keys }) }, ...keys,
   })
   app = w.app({ deps: { studioLink: link } })
   openStudio()
@@ -800,6 +802,69 @@ test.skipIf(!hasOpenssl)('the rules of a unit arrive in the network of the compa
   await until('they do not hold any more', async () => !(await get()).content.fromStudio, 60_000)
   expect((await get()).content).toEqual(plain)
   expect((await get('/budgets')).budgets).toEqual([])
+  expect(there.log.filter(({ level }) => level === 'error')).toEqual([])
+  expect(await there.stop()).toBe(0)
+})
+
+test.skipIf(!hasOpenssl)('content rules of the organisation: approved in Studio, they hold in every area of the Runtime within a minute, also while Studio is away', async () => {
+  settings = settings.replaceAll(/features: \[[^\]]*\]/g, 'features: [organization_rules, signs]').replace(/( {2}address: https:.*\n)(?: {2}orders: .*\n)?/, '$1  orders: [releases]\n')
+  writeFileSync(settingsFile, settings)
+  await command('studio', 'leave')
+  const { A } = c.members
+  const rules = async (who: Person, method: string, rest = '', body?: object) => {
+    const answer = await w.call(await r.fresh(who), method, `/api/v1/orgs/${c.orgA.id}/studio/content-rules${rest}`, body)
+    expect([rest, answer.status, answer.text.slice(0, 400)]).toEqual([rest, 200, expect.any(String)])
+    return StudioContentRulesPage.parse(answer.body)
+  }
+  /** The Admin writes a version, and the Owner approves it. */
+  const signed = async (iban: 'hide' | 'refuse' | 'let_through') => {
+    const { newest } = await rules(A.admin, 'GET')
+    const { draft } = await rules(A.admin, 'PUT', '/draft', { draft: null, newest: newest?.version.number ?? null, rules: { content: { places: { to_model: { iban } } } } })
+    const seen = { id: draft!.version.id, revision: draft!.version.revision, words: 'Because of the bank.' }
+    await rules(A.admin, 'POST', '/draft/ask', seen)
+    return (await rules(A.owner, 'POST', '/draft/approve', seen)).newest!.version
+  }
+  const { id, code } = await makeRuntime('Polarstern')
+  let there = await startRuntime()
+  const areas = [...settings.matchAll(/^ {2}([a-z-]+):\n {4}name:/gm)].map(([, area]) => area!)
+  expect(areas.length).toBeGreaterThanOrEqual(2)
+  const ada = await addPerson(there.program, 'Ada Personenname', Object.fromEntries(areas.map((area) => [area, ['administrator']])), { endsAt: new Date(w.clock.now + 2 * DAY) })
+  const inEach = async () => Promise.all(areas.map(async (area) => (await call(there.program, ada, 'GET', `/api/v1/areas/${area}`)).body.content.places.to_model.iban as string))
+  const reach = async () => (await rules(A.viewer, 'GET')).runtimes.find((one) => one.id === id)
+  const plain = await inEach()
+  const first = await signed('refuse')
+  expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })
+
+  // ── nobody in the company has said yet that it takes them
+  await untilShown('Studio hears that nobody has decided', async () => (await reach())?.reach === 'undecided')
+  expect(await inEach()).toEqual(plain)
+  const yes = await call(there.program, ada, 'PUT', `/api/v1/areas/finance/organization-rules/from-studio`, { takes: true, reason: 'We follow the rules of the company' })
+  expect([yes.status, yes.body.error]).toEqual([200, undefined])
+  await until('the first version holds', async () => (await inEach()).every((rule) => rule === 'refuse'), 40_000)
+  await untilShown('the page says so', async () => (await reach())?.reach === 'holds')
+  expect(await reach()).toMatchObject({ number: first.number, areas: expect.arrayContaining(areas), notHeld: [], problem: null })
+
+  // ── the next one, from the press of the second person on
+  const pressed = performance.now()
+  const second = await signed('hide')
+  await until('the second version holds', async () => (await inEach()).every((rule) => rule === 'hide'), 60_000)
+  expect(performance.now() - pressed).toBeLessThan(60_000)
+  await untilShown('the page says so', async () => (await reach())?.number === second.number)
+
+  // ── nobody answers in Studio, a new version waits there, and the program is killed
+  await closeStudio()
+  const third = await signed('refuse')
+  expect(await there.stop('SIGKILL')).not.toBe(0)
+  there = await startRuntime()
+  await pass(DAY)
+  expect(await inEach()).toEqual(areas.map(() => 'hide'))
+  openStudio()
+  await until('the newest version holds', async () => (await inEach()).every((rule) => rule === 'refuse'), 60_000)
+  await untilShown('the page says so', async () => (await reach())?.number === third.number)
+
+  // ── taking the rules away is a version too: the areas are as they were
+  await signed('let_through')
+  await until('the areas decide again', async () => JSON.stringify(await inEach()) === JSON.stringify(plain), 60_000)
   expect(there.log.filter(({ level }) => level === 'error')).toEqual([])
   expect(await there.stop()).toBe(0)
 })

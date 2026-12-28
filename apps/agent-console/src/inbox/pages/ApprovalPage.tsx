@@ -14,7 +14,7 @@ import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Said } from '../../ui/Voice.tsx'
 import { oftenFor } from '../often.ts'
-import { limitWords, roleName, toolName, type Approval } from '../words.ts'
+import { limitWords, roleName, titleOfFiles, toolName, type Approval } from '../words.ts'
 import { AskedOutside } from './AskedOutside.tsx'
 import { Before as DidBefore } from './Before.tsx'
 import { Changes } from './Changes.tsx'
@@ -132,9 +132,9 @@ function Basis({ place, view, times }: { place: InboxPlace; view: Approval; time
         </OutsideBox>
       </Section>
       {view.files.length > 0 && (
-        <Section title={t('inbox.files')}>
+        <Section title={titleOfFiles(texts, view.files)}>
           <p className="mb-2 text-label text-secondary">{t('inbox.files.note')}</p>
-          <FilesBehind area={place.area.id} files={view.files} {...(place.area.features?.includes('files') && { action: view })} />
+          <FilesBehind area={place.area.id} files={view.files} agents={view.names.agents} {...(place.area.features?.includes('files') && { action: view })} />
         </Section>
       )}
       <Section title={t('inbox.data')}>

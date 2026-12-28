@@ -319,14 +319,24 @@ export class MadeUpValues {
     return { text: this.mark(whose), yes: this.random.below(2) === 0, list: Array.from({ length: this.random.below(3) }, () => ({ text: this.mark(whose) })) }
   }
 
-  /** A script prints what it got and hands it on. One in five ends with an error that says it. */
-  script({ files }: BoxCall): BoxEnd {
+  /** A script prints what it got and hands it on, and so does a program that an agent has written, with a table of it. One in five ends with an error that says it. */
+  script({ files, program }: BoxCall): BoxEnd {
+    const said = this.marksIn(program).join(' and ')
+    if (said !== '') return this.calculates(said)
     const { text = '' } = JSON.parse(new TextDecoder().decode(files[0]!.bytes)) as { text?: string }
     const fails = this.random.below(5) === 0
     const result = { text, yes: this.random.below(2) === 0, list: [{ text }] }
     return {
       kind: 'ended', code: fails ? 1 : 0, signal: null, output: `It got ${text}.`, errors: fails ? `ValueError: ${text}` : '', times: { waitedMs: 0, startMs: 0, tookMs: 1 },
       files: fails ? [] : [{ name: 'result.json', bytes: new TextEncoder().encode(JSON.stringify({ result })) }],
+    }
+  }
+
+  private calculates(said: string): BoxEnd {
+    const fails = this.random.below(5) === 0
+    return {
+      kind: 'ended', code: fails ? 1 : 0, signal: null, output: `It is ${said}.\n`, errors: fails ? `ValueError: ${said}\n` : '', times: { waitedMs: 0, startMs: 0, tookMs: 1 },
+      files: fails ? [] : [{ name: `table-${this.random.below(3)}.csv`, bytes: new TextEncoder().encode(`text\n${said}\n`) }],
     }
   }
 
@@ -360,9 +370,11 @@ export class MadeUpValues {
     // it guesses, until it hears what the approved documents say
     const days = [...said.matchAll(/- days: (\d+), because/g)].at(-1)?.[1] ?? 7
     const isDone = tools.length === 0 || asked >= 5 || (isDecider ? asked > 0 && random.below(2) === 0 : random.below(4) === 0)
+    // of so many tools it would seldom calculate
+    if (names.includes('calculate') && random.below(3) === 0) names.splice(0, names.length, 'calculate')
     if (isDecider && asked === 0) names.splice(0, names.length, ...names.filter((name) => name.includes('find-approved')))
     const delta = isDone ? { content: JSON.stringify({ text, ...(isDecider && { days: Number(days) }) }) } : { tool_calls: [{ index: 0, id: `call_${++this.calls}`, type: 'function', function: { name: random.pick(names), arguments: '' } }] }
-    for (const call of delta.tool_calls ?? []) call.function.arguments = JSON.stringify({ text, ...(call.function.name.startsWith('act-') && { n: `a${this.calls}` }) })
+    for (const call of delta.tool_calls ?? []) call.function.arguments = JSON.stringify(call.function.name === 'calculate' ? { code: `print(${JSON.stringify(text)})` } : { text, ...(call.function.name.startsWith('act-') && { n: `a${this.calls}` }) })
     return answerOf(delta, isDone ? 'stop' : 'tool_calls')
   }
 
@@ -409,6 +421,7 @@ input: { type: object, properties: { text: ${TEXT} }, required: [text] }
 output: { type: object, properties: { text: ${TEXT} }, required: [text] }
 budget: { money: { amount: "5.00", currency: EUR } }
 max_model_calls: 20
+calculate: { seconds: 5 }
 `
     /** What a call says of the system of this connection: a path, or a function of the worker with the same name. */
     const callOf = (connection: string, name: string, method: string) => connection === 'far' ? `{ function: ${name}, version: "1" }` : `{ method: ${method}, path: /${name}${method === 'POST' ? ', body: { text: "${input.text}" }' : ''} }`

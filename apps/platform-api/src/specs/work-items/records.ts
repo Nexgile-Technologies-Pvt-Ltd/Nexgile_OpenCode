@@ -139,6 +139,8 @@ export interface WorkItemRow {
   pendingLink: boolean
   /** JSY-2: the ticket it is kept in step with, while its project there is and the item links the ticket. */
   ticket: { trackerId: string; kind: string; key: string; address: string; state: string; owners: Record<string, unknown>; sending: boolean; problems: WorkItemTicket['problems']; sendProblems: WorkItemTicket['problems'] } | null
+  /** CWK-7: the word that names its model; null while nobody chose one. */
+  model?: 'strong' | 'quick' | null
   createdBy: string | null
   createdAt: Date
   updatedAt: Date
@@ -166,7 +168,7 @@ const ITEM_COLUMNS = (tx: OrgTx) => tx.fragment`
   w.order_key as "orderKey", w.detached_at as "detachedAt", w.pending_link as "pendingLink",
   (select json_build_object('trackerId', tl.tracker_id, 'kind', tp.kind, 'key', tl.key, 'address', tp.address, 'state', tl.state, 'owners', ts.owners, 'sending', ts.sending = 'on', 'problems', tl.problems, 'sendProblems', tl.send_problems)
    from ${pairsNow(tx)} where tl.org_id = w.org_id and tl.item_id = w.id) as ticket,
-  w.created_by as "createdBy",
+  w.model_word as model, w.created_by as "createdBy",
   w.created_at as "createdAt", w.updated_at as "updatedAt", w.version`
 
 const ITEM_FROM = (tx: OrgTx) => tx.fragment`
@@ -258,6 +260,7 @@ export function itemJson(r: WorkItemRow): WorkItem {
     detachedAt: iso(r.detachedAt),
     pendingLink: r.pendingLink,
     ...(ticket ? { ticket } : {}),
+    ...(r.model ? { model: r.model } : {}),
     createdBy: r.createdBy,
     createdAt: r.createdAt.toISOString(),
     updatedAt: r.updatedAt.toISOString(),

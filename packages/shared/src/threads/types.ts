@@ -25,6 +25,7 @@ import { projectModelChoiceSchema } from './project-settings.ts'
 import { THINKING_LEVEL_IDS } from '../agent/thinking-levels.ts'
 import { REPLY_QUOTE_MAX } from '../sessions/reply-to.ts'
 import type { RequestsBy } from './pull-requests.ts'
+import { runModelsSchema } from './run-models.ts'
 import { threadRunStepsSchema } from './run-steps.ts'
 
 /** The version of `threads.json`; a newer one is refused, never half-read or overwritten. */
@@ -635,6 +636,8 @@ export const threadRecordSchema = z.object({
    * platform as `work_item_thread.steps`. One that cannot be read is dropped: the thread goes on, and its run shows the last it heard.
    */
   runSteps: threadRunStepsSchema.optional().catch(undefined),
+  /** CWK-7: which model each agent of its run works with, as the platform named them; empty: the ones they always took. */
+  runModels: runModelsSchema.optional().catch(undefined),
   /**
    * HND-02: the branch its cloud run asked to start from (**Base branch** of Run in cloud). Absent: the project's
    * Base branch, else the repository's default branch.

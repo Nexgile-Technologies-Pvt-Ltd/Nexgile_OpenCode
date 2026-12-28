@@ -1,0 +1,307 @@
+/** Files of a case go to a system with a call, and files come back with an answer (CNX-5). The system is a made-up archive that keeps papers in folders. */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { filePlaces } from '../../files/index.ts'
+import type { Action, AgentPackage, DataSchema, Read } from '@nexgile/agent-spec/schema'
+import { DEFAULT_CONTENT_POLICY, type ContentPolicy } from '../../content-checks/index.ts'
+import { type ActionRequest, type ActionResult, type CameAlong, type JsonObject, placeOfFile, type RunScope, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
+import { Files, StoredCameAlong, USUAL_FILE_RULES } from '../../files/index.ts'
+import { StoredCaseFiles, StoredFilesToSend } from '../../people/index.ts'
+import { MOST_TO_LOOK_THROUGH } from '../../people/files-to-send.ts'
+import { reasonQuestion } from '../../people/__tests__/world.ts'
+import { giveFilesToRun, sha256 } from '../../store/index.ts'
+import { openConnections } from '../../store/testing/index.ts'
+import { refundsPackage } from './package.ts'
+import { codeOf, type GatewayWorld, gatewayWorld } from './world.ts'
+
+const words = { type: 'string', minLength: 1, maxLength: 200 } as const
+const paper = { type: 'string', format: 'file' } as const
+const papers = { type: 'array', items: paper, maxItems: 10 } as const
+const PUT: DataSchema = { type: 'object', properties: { folder: words, paper, more: papers }, required: ['folder', 'paper'] } as unknown as DataSchema
+
+/** Keeps papers under their folder. */
+class MadeUpArchive implements ToolConnector {
+  readonly kind = 'http'
+  readonly kept = new Map<string, Array<{ name: string; type: string; digest: string }>>()
+  readonly calls: ToolCall[] = []
+  /** What it answers to a read: the output, with the places of its files, and those files. */
+  answer: { output: JsonObject; files: CameAlong[] } = { output: {}, files: [] }
+  /** While the bytes leave. */
+  onRead: () => Promise<void> = async () => {}
+  opens: ToolConnector['opens'] = ({ input }) => filePlaces(PUT, input).map(({ id }) => String(id))
+
+  async read(call: ToolCall): Promise<ToolOutcome> {
+    this.calls.push(call)
+    if (call.operation.path !== '/papers') return this.done({ count: this.kept.has(String(call.input.folder)) ? 1 : 0 })
+    return { ...this.done(this.answer.output), files: this.answer.files }
+  }
+
+  async write(call: ToolCall): Promise<ToolOutcome> {
+    this.calls.push(call)
+    const all = []
+    for (const file of call.files?.values() ?? []) {
+      const hash = new Bun.CryptoHasher('sha256')
+      for await (const bytes of file.read()) hash.update(bytes)
+      await this.onRead()
+      all.push({ name: file.name, type: file.mediaType, digest: hash.digest('hex') })
+    }
+    this.kept.set(String(call.input.folder), all)
+    return { ...this.done(call.operation.path === '/scan' ? { copy: placeOfFile(0) } : { number: 'A-1' }), ...(call.operation.path === '/scan' && { files: [{ name: 'copy.txt', mediaType: 'text/plain', bytes: utf8('a copy') }] }) }
+  }
+
+  private done(output: JsonObject): Extract<ToolOutcome, { kind: 'done' }> {
+    return { kind: 'done', output, at: '2027-01-04T09:00:00.000Z', version: null, more: false, notes: [] }
+  }
+}
+const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text)
+
+function archivePackage(change: { output?: unknown; scan?: unknown } = {}): AgentPackage {
+  const pkg = refundsPackage()
+  const { state, source, owner, valid } = pkg.reads['get-invoice'] as unknown as Record<string, unknown>
+  const stands = { state, source, owner, valid }
+  const usual = { type: 'object', properties: { title: words, whole: paper, pages: papers, entries: { type: 'array', items: { type: 'object', properties: { of: words, paper }, required: ['of', 'paper'] } }, note: words }, required: ['title'] }
+  const reads = {
+    'get-papers': { id: 'get-papers', title: 'Get the papers', connection: 'archive', call: { method: 'GET', path: '/papers' }, input: { type: 'object', properties: { folder: words }, required: ['folder'] }, output: change.output ?? usual, ...stands },
+    'compare-paper': { id: 'compare-paper', title: 'Look for a paper', connection: 'archive', call: { method: 'POST', path: '/compare' }, input: PUT, output: { type: 'object', properties: { count: { type: 'integer' } }, required: ['count'] }, ...stands },
+    'count-papers': { id: 'count-papers', title: 'Count the papers', connection: 'archive', call: { method: 'GET', path: '/count' }, input: { type: 'object', properties: { folder: words }, required: ['folder'] }, output: { type: 'object', properties: { count: { type: 'integer' } }, required: ['count'] }, ...stands },
+  }
+  const put = {
+    id: 'put-paper', title: 'Put a paper into a folder', object: 'invoice', connection: 'archive', call: { method: 'POST', path: '/papers' }, input: PUT, output: { type: 'object', properties: { number: words }, required: ['number'] }, effect: 'final', undo: null,
+    key: ['${input.folder}'], key_sent_as: 'none', check: { read: 'count-papers', expect: '${output.count} > 0', late: '4s' }, limit: { count_of: 'actions', max: 50, per: 'day', for: 'area' }, approval: { when: 'never', reason: 'A test.' }, ...stands,
+  }
+  const scan = { ...put, id: 'scan-paper', title: 'Scan a paper', call: { method: 'POST', path: '/scan' }, key: ['scan', '${input.folder}'], output: change.scan ?? { type: 'object', properties: { copy: paper }, required: ['copy'] } }
+  Object.assign(pkg.reads, reads as unknown as Record<string, Read>)
+  Object.assign(pkg.actions, { 'put-paper': put, 'scan-paper': scan } as unknown as Record<string, Action>)
+  pkg.connections!.connections.archive = { kind: 'http', access: 'itself' }
+  pkg.agents['refund-agent']!.tools.push('read:get-papers', 'read:compare-paper', 'read:count-papers', 'action:put-paper', 'action:scan-paper')
+  return pkg
+}
+
+let w: GatewayWorld
+let files: Files
+let archive: MadeUpArchive
+let scope: RunScope
+let mustBeRead: () => boolean
+beforeAll(async () => {
+  w = await gatewayWorld()
+  await w.people.give('otto', 'operator')
+  const { store } = w.people.t
+  const { of } = w.parts.connectors
+  w.parts.connectors = { of: async (area, name) => (name === 'archive' ? archive : of(area, name)) }
+  files = new Files({ store, keys: w.keys, clock: w.people.clock, rulesOf: () => USUAL_FILE_RULES, onError: (error) => { throw error } })
+  w.parts.cameAlong = new StoredCameAlong({ store, files, clock: w.parts.clock, record: w.record })
+  w.parts.filesToSend = new StoredFilesToSend({ store, keys: w.keys, texts: new StoredCaseFiles({ store, keys: w.keys }), mustBeRead: () => mustBeRead() })
+}, 30_000)
+afterAll(async () => {
+  await files?.stop()
+  await w?.drop()
+})
+
+const DAY_MS = 86_400_000
+async function begin(change: Parameters<typeof archivePackage>[0] & { content?: ContentPolicy } = {}): Promise<void> {
+  archive = new MadeUpArchive()
+  mustBeRead = () => change.content !== undefined
+  Object.assign(w, { package: archivePackage(change), content: change.content ?? DEFAULT_CONTENT_POLICY })
+  w.broken.clear()
+  await openConnections(w.people.t.store, 'finance', w.package)
+  w.people.clock.forward(8 * DAY_MS)
+  w.restart()
+  scope = await w.newRun()
+}
+
+/** A file with which a run began. */
+async function fileIn(of: RunScope, name: string, bytes: Uint8Array | string): Promise<string> {
+  const by = { kind: 'person' as const, id: 'sam' }
+  const all = typeof bytes === 'string' ? utf8(bytes) : bytes
+  const begun = await files.begin({ areaId: 'finance', by, name, size: all.length })
+  if (begun.kind === 'refused') throw new Error(begun.message)
+  const { id } = begun.file
+  await files.receive({ areaId: 'finance', id, by, from: 0, bytes: (async function* () { yield all })() })
+  await files.whenLookedAt('finance', (await files.get('finance', id, by))!, 5_000)
+  await w.people.t.store.inArea('finance', (tx) => giveFilesToRun(tx, [{ id, field: 'paper' }], { runId: of.runId, caseId: of.caseId }))
+  return id
+}
+const put = (folder: string, input: JsonObject, change: Partial<ActionRequest> = {}): ActionRequest => ({ scope, requestKey: `work/${folder}`, tool: { kind: 'action', id: 'put-paper' }, input: { folder, ...input }, agentId: 'refund-agent', forPerson: null, observationIds: [], ...change })
+const get = (id: string, input: JsonObject, requestKey = `work/${id}`): ActionRequest => ({ scope, requestKey, tool: { kind: 'read', id }, input, agentId: 'refund-agent', forPerson: null, observationIds: [] })
+const act = (request: ActionRequest): Promise<ActionResult> => w.gateway.act(request)
+const eventsOf = async (type: string) => (await w.events(scope.runId)).filter((event) => event.type === type) as unknown as Array<Record<string, unknown>>
+
+describe('a file of the case goes to a system', () => {
+  test('with its name, its kind and its very bytes, and the record says so before it leaves', async () => {
+    await begin()
+    // larger than one part in the object store
+    const large = new Uint8Array(3_000_000).map((_, at) => 97 + (at % 25))
+    const [one, two] = [await fileIn(scope, 'Invoice 4711.txt', large), await fileIn(scope, 'note.txt', 'Müller called.')]
+    let sentBefore = -1
+    archive.onRead = async () => void (sentBefore = (await eventsOf('file.sent')).length)
+    expect(await act(put('march', { paper: one, more: [two, one] }))).toMatchObject({ kind: 'done', output: { number: 'A-1' } })
+    expect(archive.kept.get('march')).toEqual([{ name: 'Invoice 4711.txt', type: 'text/plain', digest: sha256(large) }, { name: 'note.txt', type: 'text/plain', digest: sha256(utf8('Müller called.')) }])
+    expect(sentBefore).toBe(2)
+    expect(await eventsOf('file.sent')).toEqual([
+      { type: 'file.sent', v: 1, requestKey: 'work/march', connection: 'archive', file: one, name: 'Invoice 4711.txt', mediaType: 'text/plain', size: 3_000_000, digest: sha256(large) },
+      { type: 'file.sent', v: 1, requestKey: 'work/march', connection: 'archive', file: two, name: 'note.txt', mediaType: 'text/plain', size: 15, digest: sha256(utf8('Müller called.')) },
+    ])
+    // the numbers alone stand in the input
+    expect(archive.calls[0]!.input).toEqual({ folder: 'march', paper: one, more: [two, one] })
+    // the same request once more, as after a crash
+    w.restart()
+    expect(await act(put('march', { paper: one, more: [two, one] }))).toMatchObject({ kind: 'done' })
+    expect(archive.calls.filter(({ operation }) => operation.path === '/papers')).toHaveLength(1)
+    expect(await eventsOf('file.sent')).toHaveLength(2)
+  })
+
+  test('also one that a person gave with an answer', async () => {
+    await begin()
+    const { questionId } = await w.people.questions.ask(reasonQuestion(w.people, scope.runId))
+    const added = await w.people.questions.addFile({ areaId: 'finance', questionId, person: 'sam', field: 'photo', name: 'letter.txt', type: 'image/png', bytes: utf8('We have moved.') })
+    if (added.kind !== 'taken') throw new Error('not taken')
+    expect(await act(put('answers', { paper: added.file.id }))).toMatchObject({ kind: 'done' })
+    // by its content, whatever the browser said
+    expect(archive.kept.get('answers')).toEqual([{ name: 'letter.txt', type: 'text/plain', digest: sha256(utf8('We have moved.')) }])
+  })
+
+  test('not one of another case, not one that is not there, and not one that was refused', async () => {
+    await begin()
+    const other = await fileIn(await w.newRun(), 'theirs.txt', 'theirs')
+    const mine = await fileIn(scope, 'mine.txt', 'mine')
+    for (const [folder, input, field] of [['a', { paper: other }, 'paper'], ['b', { paper: mine, more: [mine, other] }, 'more.2'], ['c', { paper: `file-${crypto.randomUUID()}` }, 'paper']] as const) {
+      const refused = await act(put(folder, input as unknown as JsonObject))
+      expect(refused).toMatchObject({ kind: 'refused', code: 'bad_input' })
+      expect(refused).toHaveProperty('message', `The input does not fit. ${field}: This case has no such file. Name a file with its number, as it stands in the input of the case or in an answer.`)
+    }
+    expect(archive.calls).toEqual([])
+    expect(await eventsOf('file.sent')).toEqual([])
+  })
+
+  test('a connector that opens none gets the number as a text, as before', async () => {
+    await begin()
+    archive.opens = undefined
+    const other = await fileIn(await w.newRun(), 'theirs.txt', 'theirs')
+    expect(await act(put('texts', { paper: other }))).toMatchObject({ kind: 'done' })
+    expect(archive.calls[0]!.files).toBeUndefined()
+    expect(await eventsOf('file.sent')).toEqual([])
+  })
+
+  test('nothing leaves while the record cannot be written', async () => {
+    await begin()
+    const id = await fileIn(scope, 'mine.txt', 'mine')
+    const append = w.parts.record.append.bind(w.parts.record)
+    const { record } = w.parts
+    w.parts.record = new Proxy(record, { get: (target, name) => (name === 'append' ? (entry: Parameters<typeof append>[0]) => (entry.event.type === 'file.sent' ? Promise.reject(new Error('The record does not answer')) : append(entry)) : (Reflect.get(target, name, target) as unknown)) })
+    w.restart()
+    try {
+      await act(put('unwritten', { paper: id })).catch(() => {})
+      expect(archive.calls.filter(({ operation }) => operation.path === '/papers')).toEqual([])
+    } finally {
+      w.parts.record = record
+    }
+  })
+})
+
+describe('what stands in a file leaves with it', () => {
+  const holds = (then: 'refuse' | 'ask'): ContentPolicy => ({ ...DEFAULT_CONTENT_POLICY, own: [{ name: 'Projects', words: ['Falcon'], pattern: null, places: { input: 'let_through', from_outside: 'let_through', to_model: 'let_through', to_system: then } }] })
+
+  test('a word that must not leave is found in it, for an action and for a read', async () => {
+    await begin({ content: holds('refuse') })
+    const [bad, good] = [await fileIn(scope, 'plan.txt', 'The plan of Falcon.'), await fileIn(scope, 'other.txt', 'The plan of nobody.')]
+    expect(await act(put('bad', { paper: good, more: [bad] }))).toMatchObject({ kind: 'refused', code: 'content', message: 'The file in "more.1" holds something that must not leave.' })
+    expect(await act(get('compare-paper', { folder: 'x', paper: bad }))).toMatchObject({ kind: 'refused', code: 'content' })
+    expect(archive.calls).toEqual([])
+    const [checked] = await eventsOf('content.checked')
+    expect(checked).toMatchObject({ verdict: 'refuse', place: 'to_system', found: [{ count: 1, by: 'Projects', paths: ['/more.1/1'] }] })
+    expect(JSON.stringify(checked)).not.toContain('Falcon')
+    expect(await act(put('good', { paper: good }))).toMatchObject({ kind: 'done' })
+    // the name goes with it too
+    expect(await act(put('named', { paper: await fileIn(scope, 'Falcon.txt', 'Nothing.') }))).toMatchObject({ kind: 'refused', code: 'content' })
+  })
+
+  test('where a person decides, the action waits for one, and a read is refused', async () => {
+    await begin({ content: holds('ask') })
+    const id = await fileIn(scope, 'plan.txt', 'The plan of Falcon.')
+    const waits = await act(put('asks', { paper: id }))
+    expect(waits).toMatchObject({ kind: 'waiting' })
+    expect(codeOf(await act(get('compare-paper', { folder: 'x', paper: id })))).toBe('refused content')
+    expect(archive.calls).toEqual([])
+  })
+
+  test('one that nobody can read, or that is too long to be looked through, needs a person too', async () => {
+    await begin({ content: holds('refuse') })
+    const [picture, long] = [await fileIn(scope, 'photo.png', new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82])), await fileIn(scope, 'long.txt', 'a line of it\n'.repeat(MOST_TO_LOOK_THROUGH / 12))]
+    expect(await act(put('photo', { paper: picture }))).toMatchObject({ kind: 'waiting' })
+    expect(await act(put('long', { paper: long }))).toMatchObject({ kind: 'waiting' })
+    expect(codeOf(await act(get('compare-paper', { folder: 'x', paper: picture })))).toBe('refused content')
+    expect((await eventsOf('content.checked')).map(({ verdict, gaps }) => [verdict, gaps])).toEqual([['ask', [{ kind: 'file', count: 1, paths: ['/paper'] }]], ['ask', [{ kind: 'file', count: 1, paths: ['/paper'] }]], ['ask', [{ kind: 'file', count: 1, paths: ['/paper'] }]]])
+    expect(archive.calls).toEqual([])
+    // the rules hold nothing back, so nobody is asked
+    await begin()
+    expect(await act(put('free', { paper: await fileIn(scope, 'photo.png', new Uint8Array([0x89, 0x50, 0x4e, 0x47])) }))).toMatchObject({ kind: 'done' })
+  })
+})
+
+describe('a file comes with an answer', () => {
+  const pdf = utf8('%PDF-1.4\n%made up\n')
+  const file = (name: string, bytes: Uint8Array | string = `the paper ${name}`): CameAlong => ({ name, mediaType: 'text/plain', bytes: typeof bytes === 'string' ? utf8(bytes) : bytes })
+
+  test('wherever the package says that one stands, and nowhere else', async () => {
+    await begin()
+    archive.answer = { output: { title: 'March', whole: placeOfFile(0), pages: [placeOfFile(1), placeOfFile(2)], entries: [{ of: 'April', paper: placeOfFile(3) }], note: placeOfFile(4) }, files: ['a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt'].map((name) => file(name)) }
+    const done = await act(get('get-papers', { folder: 'march' }))
+    expect(structuredClone(done)).toMatchObject({ kind: 'done', output: { title: 'March', whole: expect.stringMatching(/^file-/), pages: [expect.stringMatching(/^file-/), expect.stringMatching(/^file-/)], entries: [{ of: 'April', paper: expect.stringMatching(/^file-/) }], note: 'came-along:4' } })
+    expect((await eventsOf('file.came')).map(({ field, name }) => [field, name])).toEqual([['get-papers.whole', 'a.txt'], ['get-papers.pages.1', 'b.txt'], ['get-papers.pages.2', 'c.txt'], ['get-papers.entries.1.paper', 'd.txt']])
+    if (done.kind !== 'done') return
+    // and from there it can go on to the next system
+    const { whole } = done.output as { whole: string }
+    expect(await act(put('copied', { paper: whole }))).toMatchObject({ kind: 'done' })
+    expect(archive.kept.get('copied')).toEqual([{ name: 'a.txt', type: 'text/plain', digest: sha256(utf8('the paper a.txt')) }])
+  })
+
+  test('the same read gives it the same number while it is the same file', async () => {
+    await begin()
+    const ask = async (requestKey: string) => {
+      const done = await act(get('get-papers', { folder: 'march' }, requestKey))
+      return done.kind === 'done' ? (done.output as { whole: string }).whole : codeOf(done)
+    }
+    archive.answer = { output: { title: 'March', whole: placeOfFile(0) }, files: [file('a.txt')] }
+    const first = await ask('one')
+    expect(first).toStartWith('file-')
+    expect(await ask('two')).toBe(first)
+    expect(await eventsOf('file.came')).toHaveLength(1)
+    archive.answer.files = [file('a.txt', 'another paper')]
+    expect(await ask('three')).not.toBe(first)
+  })
+
+  test('one that nobody takes is missing where it may be missing, and else the read says why', async () => {
+    await begin()
+    const program = file('setup.exe', new Uint8Array([0x4d, 0x5a, 0x90, 0, 3, 0, 0, 0, 4, 0, 0, 0, 0xff, 0xff]))
+    archive.answer = { output: { title: 'March', whole: placeOfFile(0), pages: [placeOfFile(0), placeOfFile(1)], entries: [{ of: 'April', paper: placeOfFile(0) }, { of: 'May', paper: placeOfFile(1) }] }, files: [program, file('b.txt')] }
+    const done = await act(get('get-papers', { folder: 'march' }))
+    expect(structuredClone(done)).toMatchObject({ kind: 'done', output: { title: 'March', pages: [expect.stringMatching(/^file-/)], entries: [{ of: 'May' }] } })
+    if (done.kind === 'done') {
+      expect(done.output).not.toHaveProperty('whole')
+      expect(done.notes).toEqual(['A file was left out. It holds a program, and none is taken here.'])
+    }
+    await begin({ output: { type: 'object', properties: { title: words, whole: paper }, required: ['title', 'whole'] } })
+    archive.answer = { output: { title: 'March', whole: placeOfFile(0) }, files: [program] }
+    expect(await act(get('get-papers', { folder: 'march' }))).toMatchObject({ kind: 'refused', code: 'file_not_kept', message: 'The answer is a file, and it cannot be taken here. A file was left out. It holds a program, and none is taken here.' })
+    await begin({ output: { type: 'object', properties: { title: words, whole: { ...paper, nullable: true } }, required: ['title', 'whole'] } })
+    archive.answer = { output: { title: 'March', whole: placeOfFile(0) }, files: [program] }
+    expect(await act(get('get-papers', { folder: 'march' }))).toMatchObject({ kind: 'done', output: { title: 'March', whole: null } })
+  })
+
+  test('that something has happened is not lost with a file that came of it', async () => {
+    await begin()
+    const request = { ...put('scans', { paper: await fileIn(scope, 'paper.pdf', pdf) }), tool: { kind: 'action' as const, id: 'scan-paper' } }
+    const done = await act(request)
+    expect(structuredClone(done)).toMatchObject({ kind: 'done', output: { copy: expect.stringMatching(/^file-/) } })
+    await begin()
+    const { cameAlong } = w.parts
+    w.parts.cameAlong = { keep: async (_scope, _from, all) => all.map(() => ({ why: 'Files are switched off in this area.' })) }
+    w.restart()
+    try {
+      const without = await act({ ...put('no copies', { paper: await fileIn(scope, 'paper.pdf', pdf) }), tool: { kind: 'action' as const, id: 'scan-paper' } })
+      expect(without).toMatchObject({ kind: 'done' })
+      expect(JSON.stringify(without)).toContain('Files are switched off in this area.')
+    } finally {
+      w.parts.cameAlong = cameAlong
+    }
+  })
+})

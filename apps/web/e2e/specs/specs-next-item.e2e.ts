@@ -7,14 +7,22 @@
  * - What a Viewer sees; nothing can start, with the way out; no phase; two phases of today; everything done.
  * - Somebody takes the item meanwhile; slow answers and two presses; an answer that fails; a start that is refused.
  * - The page of a run, before and after its merge, and from there to the next run.
+ * - A person's coding agent takes the next one: the button, the route and the tool name the same item, and the open list goes on.
+ * - "Start the next one" said to the agent panel, with runner containers and a scripted model: which one, why, and an address that asks.
  * - The keyboard alone; 1440 to 320 pixels and the zoom of 200 %, light and dark, a thumb; axe finds nothing serious.
  */
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { Page } from '@playwright/test'
 import type { CloudRunOptions, CreateWorkItemBody, WorkItemDetail, WorkItemPhase } from '@nexgile/platform-client'
+import { allMessagesText, lastMessageRole, offeredToolName } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
+import { stack } from '../support/stack.ts'
+import { shareConnection } from './support/chat-turns.ts'
 import { answerCloudRuns, cloudRunAnswer, readyRun, type RunAnswers, type RunPlace } from './support/cloud-run-answers.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, apiTokenOf, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDDIE = 'editor@acme.test'
 const VICTOR = 'viewer@acme.test'
@@ -282,7 +290,14 @@ test('the page of a run: while it goes nothing, then the one that would be next,
   const at: RunPlace = { orgSlug: all.team.orgSlug, projectId: all.project.id, itemKey: 'SHOP-2', userId: me }
   runs.runs = [cloudRunAnswer(at)]
   const path = `${specsPaths.item(all.team.orgSlug, 'SHOP', 'SHOP-2')}/runs/${runs.runs[0]!.id}`
+  let asked = 0
+  page.on('request', (request) => { if (/\/work-items\/next(\?|$)/.test(request.url())) asked++ })
   await openShown(page, all.team, path, page.locator('[data-run-did]'))
+  // A change of the item is seen, and the page of a run that goes on asks for no next one
+  const seen = page.waitForResponse((response) => /\/work-items\/SHOP-2(\?|$)/.test(response.url()) && response.request().method() === 'GET')
+  await all.change('SHOP-2', { priority: 'high' })
+  await seen
+  expect(asked).toBe(0)
   await expect(page.locator('.run-next')).toHaveCount(0)
 
   // The run is over, and its pull request waits for a person: the next one waits for it, and the page says so
@@ -310,6 +325,79 @@ test('the page of a run: while it goes nothing, then the one that would be next,
   await expect(page).toHaveURL(/\/items\/SHOP-3\/runs\//)
   await expect(page.locator('[data-run-item]')).toHaveText('SHOP-3')
   expect(runs.started).toEqual(['SHOP-3'])
+})
+
+test('a coding agent and the list name the same item; the agent takes it, and the open list goes on to the one after it', async ({ browser, page, specsTeam }) => {
+  const all = await twoPhases(await specsTeam(browser, [{ email: EDDIE, orgRole: 'editor' }]))
+  const token = await apiTokenOf(all.team, EDDIE, ['specs:read', 'specs:write'])
+  const agent = new Client({ name: 'CWK-8', version: '1.0.0' })
+  await agent.connect(new StreamableHTTPClientTransport(new URL('/mcp', stack.web), { requestInit: { headers: { authorization: `Bearer ${token}` } } }))
+  const call = async (name: string) => {
+    const { isError, structuredContent, content } = (await agent.callTool({ name, arguments: { organisation: all.team.orgSlug, project: 'SHOP' } })) as { isError?: boolean; structuredContent?: { item: { key: string } | null }; content: Array<{ text?: string }> }
+    const text = content.map((part) => part.text ?? '').join('\n')
+    expect(isError ?? false, text).toBe(false)
+    return { key: structuredContent?.item?.key ?? null, text }
+  }
+  try {
+    await openShown(page, all.team, all.path, build(page, all.baskets.id))
+    await expect(build(page, all.baskets.id)).toHaveAttribute('data-next-item', 'SHOP-1')
+    const asked = await call('get_next_work_item')
+    expect([asked.key, await all.next()]).toEqual(['SHOP-1', 'SHOP-1'])
+    expect(asked.text).toContain('Why: it is the first of Saved baskets.')
+    // The address that it gives a person asks before anything runs
+    expect(asked.text).toContain('/items/SHOP-1?runInCloud=1')
+    expect((await all.get('SHOP-1')).status).toBe('ready')
+
+    const [one, two] = await Promise.all([call('start_next_work_item'), call('start_next_work_item')])
+    expect([one.key, two.key].sort()).toEqual(['SHOP-1', 'SHOP-2'])
+    for (const key of ['SHOP-1', 'SHOP-2']) expect(await all.get(key)).toMatchObject({ status: 'in_progress', assigneeId: userIdOf(all.team, EDDIE) })
+    await expect(heading(page, all.baskets.id).locator('[data-next-way]')).toHaveText('Nothing can start: SHOP-2 is in progress')
+    const none = await call('start_next_work_item')
+    expect(none.key).toBeNull()
+    expect(none.text).toContain('Nothing was changed.')
+  } finally {
+    await agent.close()
+  }
+})
+
+test('"start the next one" said to the agent panel: it names the item and why, starts nothing, and its link asks before it costs anything', async ({ browser, page, specsTeam, scriptedModel, consoleGuard }, testInfo) => {
+  test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
+  test.setTimeout(420_000)
+  consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+  const requests: string[] = []
+  const model = await scriptedModel(
+    (body) => {
+      const said = allMessagesText(body)
+      if (!said.includes('Start the next one, please.')) return undefined
+      requests.push(said)
+      if (lastMessageRole(body) === 'user') return { toolCalls: [{ name: offeredToolName(body, /get_next_work_item$/)!, arguments: { project: 'SHOP' } }] }
+      const [, key, why] = /Next in SHOP: \*\*(SHOP-\d+)\*\* .*? Why: (.*?)\./.exec(said)!
+      return { content: `${key} is next: ${why}. [Build ${key}](${/https?:\S+runInCloud=1/.exec(said)![0]}) says what it may cost and asks you.` }
+    },
+    { reply: 'ok' },
+  )
+  const all = await twoPhases(await specsTeam(browser, []))
+  await shareConnection(all.team, model)
+  const runs = await answerStarts(page, all, all.team.owner.userId)
+  await openShown(page, all.team, all.path, build(page, all.baskets.id))
+  await page.getByRole('button', { name: en('specs.agent.drawer.button') }).first().click()
+  const chat = page.locator('[data-agent-chat]')
+  await chat.locator('[data-chat-question]').fill('Start the next one, please.')
+  await chat.locator('[data-chat-send]').click()
+  const answer = chat.locator('[data-chat-message="agent"]').last()
+  await expect(answer).toHaveAttribute('data-answer-status', 'done', { timeout: 300_000 })
+  await expect(answer).toContainText('SHOP-1 is next: it is the first of Saved baskets.')
+  // The panel has no tool that takes an item, and the text it works by says what to do with these words
+  expect(requests.join('\n')).toContain('get_next_work_item')
+  expect((await all.get('SHOP-1')).status).toBe('ready')
+  expect(runs.started).toEqual([])
+  await answer.screenshot({ path: testInfo.outputPath('answer.png') })
+  // A link of an answer opens beside the chat, in a tab of its own
+  const opened = page.context().waitForEvent('page')
+  await answer.getByRole('link', { name: 'Build SHOP-1' }).click()
+  await expect(dialog(await opened)).toContainText('SHOP-1', { timeout: 30_000 })
+  await expect((await opened).locator('[data-run-start]')).toBeVisible()
+  expect(runs.started).toEqual([])
 })
 
 test('the keyboard alone: from the heading to the button, into the question and back', async ({ browser, page, specsTeam }) => {

@@ -172,8 +172,10 @@ describe('the filter for people with a role on a part of a project', () => {
     const rows = (await w.t.admin`
       select tablename as name, permissive, cmd, roles::text as roles, qual from pg_policies where schemaname = 'public' and policyname = 'area_limit' order by 1`) as Array<{ name: string; permissive: string; cmd: string; roles: string; qual: string }>
     expect(rows.length).toBeGreaterThan(150)
+    // A row that is shown with its drawing or not at all may also ask first whether a private area is shut to the reader (0497)
+    const lets = /^\(+ SELECT area_open\(\) AS area_open\)(?: AND \( SELECT private_areas_open\(\) AS private_areas_open\)\))? OR /
     for (const { name, permissive, cmd, roles, qual } of rows) {
-      expect({ name, permissive, cmd, roles, open: /^\(+ SELECT area_open\(\) AS area_open\) OR /.test(qual) }).toEqual({ name, permissive: 'RESTRICTIVE', cmd: 'SELECT', roles: '{nexgile_app}', open: true })
+      expect({ name, permissive, cmd, roles, open: lets.test(qual) }).toEqual({ name, permissive: 'RESTRICTIVE', cmd: 'SELECT', roles: '{nexgile_app}', open: true })
     }
   })
 

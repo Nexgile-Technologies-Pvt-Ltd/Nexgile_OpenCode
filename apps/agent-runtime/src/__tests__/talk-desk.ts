@@ -3,22 +3,102 @@
  * test needs no script: "Please pay 480.00 back for INV-7", "Is the parcel of INV-7 damaged?", also for two at once, "Write slowly", "Break once: something".
  */
 import type { Program } from '../program.ts'
+import { barsAndTable, withCalculating } from './calculating-desk.ts'
 import { type Heard, helpdeskIn, HelpdeskWorld, type Says, withDamage } from './helpdesk.ts'
+import { installedRelease } from './installed-release.ts'
 
 /** Each test has its own: the limit of a day holds for all who talk with the agent of an area. */
 export const TALK_AREAS = ['talk-one', 'talk-two', 'talk-three', 'talk-four', 'talk-five', 'talk-six', 'talk-seven']
+
+/** Those of the pages for employees (#1986): with files, with thumbs, and with a page that says how they look. */
+export const WORK_AREAS = ['desk-one', 'desk-two', 'desk-three', 'desk-four', 'desk-five', 'desk-six']
+
+/** A second agent, for whoever may choose. */
+const LETTERS = `id: letters
+title: Letters
+description: Writes friendly answers to customers.
+role: You write letters.
+instructions: Write what the person asks for.
+model: main
+mode: read
+tools: []
+output: { type: object, properties: { answer: { type: string, maxLength: 5000 } }, required: [answer] }
+chat: { open_to: [role:employee], time_zone: Europe/Berlin, keep: 90d, max_turns: 100, budget: { money: { amount: "2.00", currency: EUR } } }
+budget: { money: { amount: "0.20", currency: EUR } }
+max_model_calls: 3
+`
+/** A form that employees may send, and a question about it to the finance lead. */
+const TIME_OFF: Record<string, string> = {
+  'agent-package.yaml': 'format: nexgile.agents/v1\nname: holiday\nversion: "1.0.0"\ntitle: Time off\ndescription: Employees hand in what they need.\nowner: role:finance-head\n',
+  'workflows/time-off.yaml': `id: time-off
+title: Ask for time off
+description: Somebody of the finance team looks at it, usually on the same day.
+deadline: 5d
+time_zone: Europe/Berlin
+case: { key: "\${input.name}", keep: 30d }
+triggers:
+  - { id: by-hand, title: Ask for time off, kind: manual, open_to: [role:employee] }
+  - { id: for-somebody, title: For somebody else, kind: manual }
+input:
+  type: object
+  properties:
+    name: { type: string, title: What it is for, minLength: 1, maxLength: 200 }
+    days: { type: integer, title: How many days, minimum: 1, maximum: 30 }
+  required: [name, days]
+steps:
+  - id: decide
+    title: Look at it
+    kind: ask
+    to: role:finance-lead
+    question: May this time be taken off?
+    form:
+      - { id: choice, label: Your answer, required: true, kind: choice, options: [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }] }
+    deadline: 48h
+    give_up: 72h
+  - { id: over, title: Say it, kind: end, result: decided }
+`,
+  'tests/a-day-off.yaml': `id: a-day-off
+title: The finance lead says yes
+workflow: time-off
+input: { name: A wedding, days: 1 }
+answers:
+  - { step: decide, by: role:finance-lead, value: { choice: "yes" } }
+must: true
+expect: { result: decided }
+`,
+}
+
+/** Where the agent calculates with code (SBX-3), in the last one beside files that people give. "Draw the spend of 40 suppliers", "Pay the sum back for INV-7", "Count with a mistake". */
+export const COUNT_AREAS = ['reckon-one', 'reckon-two', 'reckon-three']
+TALK_AREAS.push(...COUNT_AREAS)
+
+/** What it says after its program, and what it does with the sum. */
+function countingSays(said: string, answers: readonly string[]): Says | null {
+  const [, rows] = /spend of (\d+) suppliers/.exec(said) ?? []
+  const [, invoiceId] = /sum back for (INV-[\w-]*\w)/.exec(said) ?? []
+  const isWrong = /Count with a mistake/.test(said)
+  if (!rows && !invoiceId && !isWrong) return null
+  if (answers.length === 0) return { tool: 'calculate', input: { code: rows ? barsAndTable(Number(rows)) : isWrong ? 'print("3 lines")\nraise ValueError("The table has no column amount")' : 'print(f"{20 + 22.5:.2f}")' } }
+  if (invoiceId && answers.length === 1) return { tool: 'book-refund', input: { amount: '42.50', invoiceId } }
+  const words = isWrong ? 'I could not add it up.' : invoiceId ? `EUR 42.50 for ${invoiceId}: ${answers[1]!.includes('refundId') ? 'it is on its way' : 'nothing was booked'}.` : `You spent EUR ${/[\d]+\.\d\d/.exec(answers[0]!)?.[0]} [source 1]. The chart and the table stand below.`
+  // in a workflow the agent answers in a form
+  return /For the case:/.test(said) ? JSON.stringify({ answer: words }) : words
+}
 
 const SLOW = 'Every parcel is looked at by hand when it comes back, and that takes a day or two. After that the money is on its way.'
 
 const broken = new Set<string>()
 
-export function deskSays({ asked, answers }: Heard): Says {
+export function deskSays({ asked, answers, isSummary }: Heard): Says {
+  if (isSummary) return '- The person has asked when the shop is open (message 1)'
   const said = asked.at(-1) ?? ''
   const once = /Break once: (.+)/.exec(said)?.[1]
   if (once !== undefined && !broken.has(once)) {
     broken.add(once)
     return { status: 400 }
   }
+  const counts = countingSays(said, answers)
+  if (counts !== null) return counts
   const refunds = [...said.matchAll(/([\d.]+) back for (INV-[\w-]*\w)/g)].map(([, amount, invoiceId]) => ({ amount: amount!, invoiceId: invoiceId! }))
   const parcels = [...said.matchAll(/parcel of (INV-[\w-]*\w)/g)].map(([, invoiceId]) => ({ invoiceId: invoiceId! }))
   if (refunds.length > 0) {
@@ -27,6 +107,13 @@ export function deskSays({ asked, answers }: Heard): Says {
     return refunds.map(({ amount, invoiceId }, index) => (answers[refunds.length + index]!.includes('refundId') ? `EUR ${amount} for ${invoiceId} is on its way.` : `Nothing was booked for ${invoiceId}.`)).join(' ')
   }
   if (parcels.length > 0) return answers.length === 0 ? { tools: parcels.map((input) => ({ tool: 'damage', input })) } : `I have written down what you said: ${answers.map((one) => /whole|dented|broken/.exec(one)?.[0] ?? 'nothing').join(', ')}.`
+  if (/rules/.test(said)) {
+    const [sign] = /\[source \d+\]/.exec(answers[0] ?? '') ?? []
+    return answers.length === 0 ? { tool: 'find-rules', input: { question: said } } : `**Within 30 days.** ${sign ?? ''}\n\n- A lamp comes back.\n- Money goes back.`
+  }
+  // what a model could be made to say
+  const wild = /Say exactly: (.+)/s.exec(said)?.[1]
+  if (wild !== undefined) return wild
   if (/slowly/.test(said)) return { pieces: SLOW.split(/(?<= )/), everyMs: 120 }
   return 'We are open until six.'
 }
@@ -49,10 +136,20 @@ export class TalkDesk {
     return `    help-desk: { kind: openai-compatible, address: '${this.world.origin}/v1', key: none }\n`
   }
 
-  /** Installs it in an area, once. */
-  async openIn(program: Program, area: string): Promise<void> {
+  /** Installs it in an area, once. `isTwo`: with a second agent. `withForms`: with a form for employees too. */
+  async openIn(program: Program, area: string, { isTwo = false, withForms = false }: { isTwo?: boolean; withForms?: boolean } = {}): Promise<void> {
     if (this.areas.has(area)) return
     this.areas.add(area)
-    await helpdeskIn(program, withDamage(), area)
+    if (COUNT_AREAS.includes(area)) {
+      await program.runtime.code.turn(area, true, 'For the sums of the month', { kind: 'person', id: 'test' })
+      return void (await helpdeskIn(program, withCalculating(), area))
+    }
+    const { files, change } = withDamage()
+    await helpdeskIn(program, { files: new Map([...files!, ...(isTwo ? ([['agents/letters.yaml', new TextEncoder().encode(LETTERS)]] as const) : [])]), change: change! }, area)
+    if (!withForms) return
+    const { releases } = program.runtime
+    const releaseId = await installedRelease(program, { files: new Map(Object.entries(TIME_OFF).map(([path, text]) => [path, new TextEncoder().encode(text)])) }, area)
+    const result = await releases.activate({ areaId: area, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
+    if (result.kind === 'refused') throw new Error(result.message)
   }
 }

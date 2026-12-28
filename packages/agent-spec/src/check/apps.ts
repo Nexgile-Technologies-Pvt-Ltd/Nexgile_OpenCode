@@ -3,12 +3,12 @@
  * start and such a version, whether what goes in and what comes out fits, and whether a read really changes nothing. This package knows no system by
  * itself. Whoever checks hands in the catalogue, and without it no ready connection is known, so nothing slips through unchecked.
  */
-import { appOf, inputFrom, sharedFields, startOf, valuesFor, type AppActionFacts, type AppFacts, type AppStartFacts } from '../apps/index.ts'
+import { appOf, inputFrom, ownIn, sharedFields, startOf, valuesFor, withOwn, type AppActionFacts, type AppFacts, type AppStartFacts } from '../apps/index.ts'
 import { checkValue, typeOfData } from '../expr/index.ts'
 import type { ExprProblem } from '../expr/index.ts'
 import { closest } from '../expr/problem.ts'
 import type { PackageExprProblem, PlacePath } from '../places/index.ts'
-import { filePath, isAppCall, type Action, type AppCall, type AppTrigger, type DataSchema, type Read, type Workflow } from '../schema/index.ts'
+import { filePath, isAppCall, type Action, type AppCall, type AppTrigger, type DataSchema, type ObjectData, type Read, type Workflow } from '../schema/index.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
@@ -85,12 +85,19 @@ export function checkApps(known: Known, add: Add): PackageExprProblem[] {
     const types = { input: typeOfData(one.input), hasNoRun: true }
     // a reference that leads nowhere is found with all other places
     if (checkValue(call.values ?? {}, types).errors.length > 0) return
-    const { errors, warnings } = checkValue(valuesFor(call, Object.keys(one.input.properties), facts), types, facts.input)
     const at = (path: ExprPath): PlacePath => {
       const [name] = path
       if (name === undefined) return ['call']
       return Object.hasOwn(call.values ?? {}, String(name)) ? ['call', 'values', ...path] : ['input', 'properties', ...path]
     }
+    const values = valuesFor(call, Object.keys(one.input.properties), facts)
+    const group = facts.own?.input
+    if (group !== undefined && Object.hasOwn(values, group)) {
+      // which fields there are, only the company's own system knows: it says so before anything is changed
+      if (checkValue(values[group]!, types).type.kind !== 'object') say(file, at([group]), 'wrong_type', `"${group}" takes fields of ${app.name} with their values: { Contract_Level__c: "\${input.level}" }.`)
+      values[group] = {}
+    }
+    const { errors, warnings } = checkValue(values, types, facts.input)
     for (const { path, code, message } of errors) {
       const needed = code === 'missing' && path.length === 0 ? /^The field "([^"]+)" is needed here/.exec(message)?.[1] : undefined
       say(file, at(path), code, needed === undefined ? message : `"${call.action}" of ${app.name} needs "${needed}", and nothing gives it. Add a field "${needed}" to "input", or write it into "values" of "call".`)
@@ -104,6 +111,8 @@ export function checkApps(known: Known, add: Add): PackageExprProblem[] {
     if (isMany !== facts.isList) return void say(file, ['output', 'type'], 'wrong_type', facts.isList ? `"${action}" of ${app.name} gives a list. Write "type: array", with the fields of one entry under "items".` : `"${action}" of ${app.name} gives one entry, not a list. Write "type: object" with its fields.`)
     const [wanted, there] = [isMany ? output.items : output, facts.output.type === 'array' ? facts.output.items : facts.output]
     const path = isMany ? ['output', 'items'] : ['output']
+    const group = facts.own?.output
+    if (group !== undefined && wanted.type === 'object') ownGiven(file, [...path, 'properties', group], wanted.properties[group], app, action)
     if (wanted.type === 'object' && there.type === 'object') {
       for (const name of Object.keys(wanted.properties)) {
         if (Object.hasOwn(there.properties, name)) continue
@@ -113,10 +122,18 @@ export function checkApps(known: Known, add: Add): PackageExprProblem[] {
         else say(file, [...path, 'properties', name], 'never_filled', `"${action}" of ${app.name} never gives "${name}", so it is never there, and nobody hears why.${guess || ' Take the field out.'}`, 'warning')
       }
     }
-    const [asked, known] = [sharedFields(output, facts.output), sharedFields(facts.output, output)]
+    const whole = withOwn(facts.output, group, ownIn(output, group))
+    const [asked, known] = [sharedFields(withOwnMaybe(output, group), whole), sharedFields(whole, output)]
     const { errors, warnings } = checkValue('${output}', { output: typeOfData(known), hasNoRun: true }, asked)
     for (const { code, message } of errors) say(file, ['output'], code, `What "${action}" of ${app.name} gives does not fit. ${message}`)
     for (const { code, message } of warnings) say(file, ['output'], code, message, 'warning')
+  }
+
+  /** The company's own fields. Whether there are such, only its system knows, and one that the account may not see is never there. */
+  function ownGiven(file: string, path: PlacePath, group: DataSchema | undefined, app: AppFacts, action: string): void {
+    if (group?.type !== 'object') return
+    if (Object.keys(group.properties).length === 0) return void say(file, path, 'never_filled', `"${path.at(-1)}" names no field, so "${action}" of ${app.name} gives none. Name those that you need under "properties", as they are called there.`, 'warning')
+    for (const name of group.required ?? []) say(file, [...path, 'properties', name], 'may_be_missing', `Whether ${app.name} gives "${name}", only the company's own system knows: when somebody takes the field or the right to see it away, every answer is refused. Take it out of "required", and look with "is_missing" whether it is there.`, 'warning')
   }
 
   /** Whether what the package says about taking it back is true. */
@@ -190,6 +207,14 @@ export function checkApps(known: Known, add: Add): PackageExprProblem[] {
   for (const [id, read] of Object.entries(pkg.reads)) entry(filePath('reads', id), read, false)
   for (const [id, action] of Object.entries(pkg.actions)) entry(filePath('actions', id), action, true)
   return problems
+}
+
+/** What the package wants, where none of the company's own fields has to be there: `ownGiven` has said it with better words. */
+function withOwnMaybe<Schema extends DataSchema>(schema: Schema, group: string | undefined): Schema {
+  if (group === undefined) return schema
+  if (schema.type === 'array') return { ...schema, items: withOwnMaybe(schema.items, group) }
+  const own = schema.type === 'object' ? schema.properties[group] : undefined
+  return own?.type === 'object' ? { ...schema, properties: { ...(schema as ObjectData).properties, [group]: { ...own, required: [] } } } : schema
 }
 
 type ExprPath = ReadonlyArray<string | number>

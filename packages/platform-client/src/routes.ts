@@ -6,6 +6,7 @@ import { ACTIVITY_ROUTES } from './schemas/activity.ts'
 import { AGENT_LIMITS_ROUTES } from './schemas/agent-limits.ts'
 import { DIRECTORY_ROUTES } from './schemas/directory.ts'
 import { AI_SETTINGS_ROUTES } from './schemas/ai-settings.ts'
+import { MODEL_WORDS_ROUTES } from './schemas/model-words.ts'
 import { API_TOKEN_ROUTES } from './schemas/api-tokens.ts'
 import { OPENAPI_ROUTES } from './schemas/openapi.ts'
 import { AUDIT_ROUTES } from './schemas/audit.ts'
@@ -59,6 +60,7 @@ import { STUDIO_REGISTRY_ROUTES } from './schemas/studio-registry.ts'
 import { STUDIO_PIPELINE_ROUTES } from './schemas/studio-pipeline.ts'
 import { STUDIO_PROGRESS_ROUTES } from './schemas/studio-progress.ts'
 import { STUDIO_STORE_ROUTES } from './schemas/studio-store.ts'
+import { STUDIO_CONTENT_RULES_ROUTES } from './schemas/studio-content-rules.ts'
 import { STUDIO_JUDGE_ROUTES } from './schemas/studio-judges.ts'
 import { STUDIO_TABLES_ROUTES } from './schemas/studio-tables.ts'
 import { STUDIO_TEXT_ROUTES } from './schemas/studio-texts.ts'
@@ -395,6 +397,7 @@ export const ROUTES = {
   ...MCP_ROUTES,
   ...LEGAL_ROUTES,
   ...AI_SETTINGS_ROUTES,
+  ...MODEL_WORDS_ROUTES,
   ...AGENT_LIMITS_ROUTES,
   ...DIRECTORY_ROUTES,
   ...STUDIO_ROUTES,
@@ -413,6 +416,7 @@ export const ROUTES = {
   ...STUDIO_PROGRESS_ROUTES,
   ...STUDIO_GIT_ROUTES,
   ...STUDIO_JUDGE_ROUTES,
+  ...STUDIO_CONTENT_RULES_ROUTES,
   ...STUDIO_TABLES_ROUTES,
   ...STUDIO_MAP_ROUTES,
   ...STUDIO_PROJECT_ROUTES,

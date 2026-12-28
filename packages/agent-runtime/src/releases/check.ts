@@ -73,8 +73,9 @@ export function labelsMissing(pkg: AgentPackage, lacks: (role: string, asked: re
   })
 }
 
-/** Whether it brings code that runs in a sealed box. The area has to allow that before such a release is installed. */
-export const bringsCode = ({ python, javascript }: AgentPackage): boolean => Object.keys(python).length + Object.keys(javascript).length > 0
+/** What of it runs in a sealed box: its scripts, or programs that its agents write (docs/agents/calculate.md). The area has to allow that before such a release is installed. */
+export const codeOf = ({ python, javascript, agents }: Pick<AgentPackage, 'python' | 'javascript' | 'agents'>): 'scripts' | 'agents' | null =>
+  Object.keys(python).length + Object.keys(javascript).length > 0 ? 'scripts' : Object.values(agents).some(({ calculate }) => calculate !== undefined) ? 'agents' : null
 
 /**
  * The parts of the Runtime that a package uses and that an area can have switched off, by their names in the settings (`areas.<id>.features`).
@@ -89,7 +90,7 @@ const NEEDS_FEATURE: Readonly<Record<string, (pkg: AgentPackage) => boolean>> = 
   memory: ({ workflows }) => Object.values(workflows).some(({ kept }) => kept !== undefined),
   // without it nobody has said which connection has a label, or how far an agent may go
   models: ({ agents }) => Object.values(agents).some((agent) => agent.model_labels !== undefined || agent.temperature !== undefined || agent.top_p !== undefined),
-  sealed_box: bringsCode,
+  sealed_box: (pkg) => codeOf(pkg) !== null,
 }
 export const featuresOf = (pkg: AgentPackage): string[] => Object.entries(NEEDS_FEATURE).flatMap(([name, needs]) => (needs(pkg) ? [name] : []))
 

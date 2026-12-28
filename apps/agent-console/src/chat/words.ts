@@ -16,10 +16,14 @@ export function usedInWords({ t, language }: Texts, answer: Pick<AnswerMessage, 
     read: tools.filter(({ id, tool, state }) => tool.kind === 'read' && state === 'read' && !inDocuments.has(id ?? '')).length,
     documents: new Set(cited.map(({ document }) => document!.address || document!.page)).size,
     done: tools.filter(({ tool, state }) => tool.kind === 'action' && state === 'done').length,
+    code: tools.filter(({ tool, state }) => tool.kind === 'code' && state === 'read').length,
   }
-  const words = (['read', 'documents', 'done'] as const).flatMap((name) => (counts[name] === 0 ? [] : [t(`chat.used.${name}`, { count: counts[name] })]))
+  const words = (['read', 'documents', 'code', 'done'] as const).flatMap((name) => (counts[name] === 0 ? [] : [t(`chat.used.${name}`, { count: counts[name] })]))
   return words.length === 0 ? t('chat.used.steps', { count: tools.length }) : new Intl.ListFormat(language, { type: 'unit', style: 'long' }).format(words)
 }
+
+/** What stands beside the number of a source. The Runtime has English words for what no system has said. */
+export const sourceTitle = ({ t }: Texts, { tool, title }: Pick<Part<'source'>, 'tool' | 'title'>): string => (tool === 'code:calculate' ? t('chat.source.code') : visible(title))
 
 type Asked = Part<'approval'> | Part<'question'>
 

@@ -102,6 +102,8 @@ finance.connections.stockly.settings.database = warehouse.name
 finance.forTests = false
 // two people lead the finance team, so that both can decide at the same moment
 finance.roles['finance-lead'] = { people: ['owner@acme.test', 'editor@acme.test'] }
+// Mia writes packages here, beside her work
+finance.roles.builder = { people: ['editor@acme.test', 'member@acme.test'] }
 
 /** Where the tests of a draft get their databases. */
 const TESTS_DATABASE = 'AGENTS_TEST_DATABASE_URL', TESTS_DATABASE_OWNER = 'AGENTS_TEST_DATABASE_OWNER_URL'

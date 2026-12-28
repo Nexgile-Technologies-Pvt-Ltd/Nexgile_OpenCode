@@ -67,7 +67,7 @@ export const themeVerdictKind: AgentJobKind = {
     return { specId: null, documentId: null, target: null, baseVersions: [], result: { kind: THEME_VERDICT_KIND, themeId: theme.id, counts: { items: 0, requirements: 0, workItems: 0 } } }
   },
 
-  async buildRequest(tx, job) {
+  async buildRequest(tx, job, build) {
     const theme = await readTheme(tx, String(job.result?.themeId ?? ''))
     if (!theme || theme.projectId !== job.projectId) throw new AgentJobTargetGone('theme_gone')
     const now = configuredAgentJobsEnv()?.now() ?? Date.now()
@@ -96,7 +96,7 @@ export const themeVerdictKind: AgentJobKind = {
       requirements: requirements.map((r) => [r.ref, { kind: 'requirement', documentId: r.documentId, anchor: r.anchor }]),
       workItems: found.workItems.map((w) => [w.key.toUpperCase(), { id: w.id, status: w.status, priority: w.priority, type: w.type }]),
     }
-    const model = await quickModelOf(tx, theme.projectId)
+    const model = await quickModelOf(tx, theme.projectId, build.modelWords)
     return { prompt, context, noFiles: true, ...(model ? { model } : {}) }
   },
 

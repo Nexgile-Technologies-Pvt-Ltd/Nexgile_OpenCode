@@ -202,6 +202,8 @@ const StudioReleasePayload = z.strictObject({
   version: z.string().min(1).max(60),
   actorName: Display.nullable(),
 })
+/** SAF-1 (#2033): a version of the organisation's content rules, by its number. */
+const StudioRulesPayload = z.strictObject({ number: z.number().int().positive(), actorName: Display.nullable() })
 /** ORG-1: a project of Studio, for the people who may see it: checked when the notice is made, and again before its email is sent. */
 const ofStudioProject = { action: 'studio.project.view' as const, of: (p: { projectId: string }, orgId: string): ResourceRef => ({ type: 'studio_project', id: p.projectId, orgId }) }
 /** No document at all: somebody who is no member is not told. */
@@ -1589,6 +1591,22 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     batch: true,
     resource: ofStudioProject,
+  },
+  // SAF-1 (#2033): a version of the organisation's content rules waits: to everybody who may approve it and wrote nothing in it. Never a word of a rule.
+  'studio.rules.waits': {
+    category: 'agents',
+    owner: 'SAF-1',
+    payload: StudioRulesPayload,
+    defaults: { inApp: true, email: true },
+  },
+  // SAF-1 (#2033): what became of it: to everybody who wrote in it, to whoever asked for the approval, and to whoever gave it. Batched: the approval and
+  // the signature often come within a minute.
+  'studio.rules.decided': {
+    category: 'agents',
+    owner: 'SAF-1',
+    payload: StudioRulesPayload.extend({ what: z.enum(['approved', 'refused', 'signed']) }),
+    defaults: { inApp: true, email: true },
+    batch: true,
   },
   // LIB-1 (#2076): somebody who answered for agents left: to the Owners and Admins, once. How many agents, never which ones.
   'studio.agents.nobody': {

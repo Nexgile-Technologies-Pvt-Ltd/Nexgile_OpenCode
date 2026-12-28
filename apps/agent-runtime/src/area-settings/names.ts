@@ -16,6 +16,7 @@ export const SETTINGS_OF_PAGES = {
   pageOwners: 'one',
   quality: 'many',
   testsFromCases: 'one',
+  work: 'one',
 } as const satisfies Record<string, 'one' | 'many'>
 export type SettingOfPages = keyof typeof SETTINGS_OF_PAGES
 

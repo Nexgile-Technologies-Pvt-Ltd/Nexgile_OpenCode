@@ -20,6 +20,9 @@
  *   tries it out (CWK-4), the pull request opens and says what is left. Olivia follows it on the run's page and Victor, a Viewer, in the item: each step
  *   is on the screen within 5 seconds, the same after a reload, and its numbers are those of the pull request and of the API.
  *   **Ask for a change** begins a second round on the same branch, and **Stop** ends it.
+ * - CWK-7: the models of a run. An admin puts a model behind Strong, Recommended and Quick; one item says Quick, one Strong and one nothing. Each agent
+ *   of the three runs works with the model that its word names, seen in the requests, in what is stored of the run and on its page, and Recommended
+ *   costs at least a quarter less than all Strong. A model that is overloaded, and one that is no longer offered, is replaced once, and the page says so.
  * - `@nightly`: the same first half with a real model (`realModel`, DeepSeek by default; skipped without
  *   `NEXGILE_E2E_MODEL_API_KEY`): the model's own pull request takes the item to In review, and the merge to Done.
  *
@@ -28,15 +31,16 @@
  */
 import { randomBytes } from 'node:crypto'
 import type { Page, TestInfo } from '@playwright/test'
-import type { PlatformClient, WorkItemDetail } from '@nexgile/platform-client'
-import { allMessagesText, autoModeVerdict, lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
+import type { CloudRun, PlatformClient, WorkItemDetail } from '@nexgile/platform-client'
+import { allMessagesText, autoModeVerdict, lastMessageRole, lastUserText, offeredToolName, toolResultTexts, type FakeTurn } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import type { FakeGithubHelpers, TestOrg } from '../support/fixtures.ts'
+import type { FakeGithubHelpers, ScriptedModel, TestOrg } from '../support/fixtures.ts'
 import { platformClient } from '../support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { askedBy, gate, lastToolCallName, startThreadsWithoutAsking, threadCard } from '../support/scripted.ts'
-import { createReadyWorkspace, deleteWorkspaces, type ModelEndpoint } from '../support/workspace.ts'
-import { addProjectMember, clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
+import { en } from '../support/session-checks.ts'
+import { createReadyWorkspace, deleteWorkspaces, runnerCall, shareModels, type ModelEndpoint } from '../support/workspace.ts'
+import { addProjectMember, clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { firstUserText, projectWith, stepOf } from './support/run-thread.ts'
 
 test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
@@ -560,6 +564,248 @@ test('the six steps of a run on the new screens: live in the item and on its pag
     checkerSaw.open()
     testsFailed.open()
     secondBuild.open()
+    await page.close()
+    await deleteWorkspaces(org)
+  }
+})
+
+/** Who asks: an agent of the run, or something else of the workspace (its title, its coordinator, the reviewer of Auto mode). */
+type RunAgent = 'builder' | 'checker' | 'readers' | 'tester' | 'summary'
+interface AskedModel { at: string; who: RunAgent; model: string }
+
+/** US dollars for a million tokens, as a large, a middle and a small model of today cost; what the model has in its cache costs a tenth. */
+const PRICES = {
+  strong: { inputPrice: 5, cachedInputPrice: 0.5, outputPrice: 25 },
+  middle: { inputPrice: 3, cachedInputPrice: 0.3, outputPrice: 15 },
+  quick: { inputPrice: 1, cachedInputPrice: 0.1, outputPrice: 5 },
+}
+/**
+ * What the requests are worth: what was really sent and answered, four letters to a token. What a request begins with in the same way as the one
+ * before it, of the same agent and model in the same run, is in the cache: no run gains from the one before it.
+ */
+function meter() {
+  const before = new Map<string, string>()
+  return (who: string, body: unknown, answer: FakeTurn): NonNullable<FakeTurn['usage']> => {
+    const { model, tools, messages } = body as { model: string; tools?: unknown; messages: unknown }
+    const sent = JSON.stringify([tools, messages])
+    const last = before.get(`${who} ${model}`) ?? ''
+    let same = 0
+    while (same < last.length && last[same] === sent[same]) same++
+    before.set(`${who} ${model}`, sent)
+    return { prompt_tokens: Math.ceil(sent.length / 4), completion_tokens: Math.ceil(JSON.stringify(answer).length / 4), prompt_tokens_details: { cached_tokens: Math.floor(same / 4) } }
+  }
+}
+
+/**
+ * The model of a run through all six steps, whatever its item: two agents read, one file is written with its test, checked, tried out and
+ * proposed. `asked` hears who asked which model, under the name that `at()` gives the run; `silent` says who gets no answer.
+ */
+function wordedRun(asked: AskedModel[], at: () => string, silent: (who: RunAgent, model: string) => boolean = () => false) {
+  const answer = (body: unknown): { who?: RunAgent; turn: FakeTurn | undefined } => {
+    const text = allMessagesText(body)
+    if (askedBy(body) === 'reviewer') return { turn: { content: autoModeVerdict('allow') } }
+    if (askedBy(body) === 'coordinator') return { turn: { content: 'NO_REPLY' } }
+    if (text.startsWith('You check a change to a program')) return { who: 'checker', turn: { content: JSON.stringify({ tool: 'verdict', findings: [] }) } }
+    if (text.startsWith('You write one line on a page')) return { who: 'summary', turn: { content: 'The shop keeps a note of every order.' } }
+    const did = toolResultTexts(body).length
+    const tried = offeredToolName(body, /try_result$/)
+    if (tried) {
+      if (did === 0) return { who: 'tester', turn: { toolCalls: [{ name: offeredToolName(body, /try_command$/)!, arguments: { command: 'cat note.mjs' } }] } }
+      if (did === 1) return { who: 'tester', turn: { toolCalls: [{ name: tried, arguments: { line: 1, result: 'holds', sentence: 'Asked for the note: it was there.' } }] } }
+      return { who: 'tester', turn: { content: 'Tried.' } }
+    }
+    if (askedBy(body) !== 'thread') {
+      const done = offeredToolName(body, /attempt_completion$/)
+      if (!done) return { turn: undefined }
+      if (!did) return { who: 'readers', turn: { toolCalls: [{ name: offeredToolName(body, /(^|_)read$/i)!, arguments: { path: 'README.md' } }] } }
+      if (lastToolCallName(body) === done) return { who: 'readers', turn: { content: 'Done.' } }
+      return { who: 'readers', turn: { toolCalls: [{ name: done, arguments: { result: 'Nothing contradicts itself.' } }] } }
+    }
+    const task = firstUserText(body)
+    const key = new RegExp(`${KEY}-\\d+`).exec(task)?.[0] ?? ''
+    const branch = /on the branch `([^`]+)`/.exec(task)?.[1]
+    const bash = offeredToolName(body, /(^|_)bash$/)!
+    const step = offeredToolName(body, /report_step$/)!
+    const TEST = ["import test from 'node:test'", "import assert from 'node:assert/strict'", "import { note } from './note.mjs'", '', "test('there is a note', () => assert.ok(note))", ''].join('\n')
+    const turns: FakeTurn[] = [
+      { toolCalls: [{ name: offeredToolName(body, /new_parallel_tasks$/)!, arguments: { tasks: [{ mode: 'explore', message: 'Read what is wanted.' }, { mode: 'explore', message: 'Read the code.' }] } }] },
+      { toolCalls: [{ name: step, arguments: { step: 'plan', state: 'done', summary: 'A note of every order is missing.', plan: '## Plan\n\nWrite it down.' } }] },
+      { toolCalls: [{ name: bash, arguments: { command: `${write('note.mjs', `export const note = '${key}'\n`)} && ${write('note.test.mjs', TEST)}` } }] },
+      { toolCalls: [{ name: step, arguments: { step: 'build', state: 'done', summary: 'The note is written.' } }] },
+      { toolCalls: [{ name: bash, arguments: { command: 'node --test note.test.mjs' } }] },
+      { toolCalls: [{ name: step, arguments: { step: 'tests', state: 'done', summary: 'The new test passes.' } }] },
+      { toolCalls: [{ name: offeredToolName(body, /try_it_out$/)!, arguments: { kind: 'command', look_at: 'Ask note.mjs for its note.' } }] },
+      { toolCalls: [{ name: bash, arguments: { command: `git add note.mjs note.test.mjs && git commit -qm '${key}: keep a note of every order'` } }] },
+      { toolCalls: [{ name: bash, arguments: { command: `git push -u origin ${branch}` } }] },
+      { toolCalls: [{ name: bash, arguments: { command: `printf 'Closes ${key}\\n' | gh pr create --base main --head ${branch} --title '${key}: Keep a note of every order' --body-file -` } }] },
+      { toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: { outcome: 'finished', summary: 'Every order has its note.', did: 'Built, tested, opened the PR.' } }] },
+    ]
+    return { who: 'builder', turn: turns[did] ?? { content: 'Reported.' } }
+  }
+  const usageOf = meter()
+  return (body: unknown): FakeTurn | undefined => {
+    const { who, turn } = answer(body)
+    const model = String((body as { model?: unknown }).model)
+    if (who) asked.push({ at: at(), who, model })
+    if (who && silent(who, model)) return { error: { status: 529, message: 'Overloaded' } }
+    return turn && { ...turn, usage: usageOf(`${at()} ${who ?? 'other'}`, body, turn) }
+  }
+}
+
+/** The organisation's three models behind the three words, and a running workspace that has them. */
+async function wordedWorkspace(page: Page, team: SpecsTeam, fakeGithub: FakeGithubHelpers, model: ScriptedModel) {
+  const { org } = team
+  const [strong, middle, quick] = model.models as [string, string, string]
+  const { workspace, installed, route } = await createReadyWorkspace(page, org, { fakeGithub, model })
+  await startThreadsWithoutAsking(page, route)
+  await shareModels(org, model, { [strong]: PRICES.strong, [middle]: PRICES.middle, [quick]: PRICES.quick }, middle)
+  const client = clientOf(team)
+  const params = { orgId: org.id }
+  const { version } = await client.call('ai.modelWords.get', { params })
+  const behind = (name: string) => ({ connection: 'house', model: name })
+  await client.call('ai.modelWords.put', { params, body: { expectedVersion: version, models: { strong: behind(strong), recommended: behind(middle), quick: behind(quick) } } })
+  // the workspace hears of the connection within a minute
+  await expect.poll(async () => {
+    const outcome = await runnerCall(page, { orgId: org.id, workspaceId: workspace.id }, 'LLM_Connection:list')
+    return outcome.kind === 'result' && (outcome.result as Array<{ slug: string }>).some(one => one.slug === 'org-house')
+  }, { timeout: 90_000, intervals: [2_000] }).toBe(true)
+  return { workspace, repo: installed.repositories[0]!, client, names: { strong, middle, quick } }
+}
+
+const modelField = (page: Page) => page.locator('[data-item-field="model"]')
+const runEnds = async (client: PlatformClient, org: TestOrg, runId: string): Promise<CloudRun> => {
+  let run: CloudRun | null = null
+  await expect.poll(async () => {
+    ({ run } = await client.call('specs.cloudRuns.get', { params: { orgId: org.id, runId } }))
+    return ['finished', 'failed', 'stopped', 'needs_you'].includes(run.status) && run.steps.every(step => step.state !== 'running') ? run.status : 'at work'
+  }, { timeout: 240_000, intervals: [2_000] }).toBe('finished')
+  return run!
+}
+/** What is stored of a run: which model each agent worked with, in the order of the steps. */
+const modelsStored = (run: CloudRun) => run.steps.flatMap(step => step.models.map(({ role, kind, model }) => ({ step: step.step, role, kind, model })))
+
+test('the word chosen at an item is the model that works: Quick at one, Strong at another, by the work at a third (CWK-7)', async ({ page, browser, specsTeam, fakeGithub, scriptedModel }, testInfo) => {
+  test.setTimeout(900_000)
+  const asked: AskedModel[] = []
+  let at = ''
+  const model = await scriptedModel(wordedRun(asked, () => at), { reply: 'OK.', aliases: 2 })
+  const team = await specsTeam(browser, [])
+  const { org } = team
+  try {
+    const { workspace, repo, client, names } = await wordedWorkspace(page, team, fakeGithub, model)
+    await projectWith(client, org, repo.id, KEY, ['Quick', 'Strong', 'Recommended'].map(word => ({ title: `Keep a note of every order: ${word}`, purpose: 'Somebody finds an order again.', acceptance: ['There is a note'] })))
+    await setNewScreens(team, true)
+
+    const ends: Record<string, CloudRun> = {}
+    for (const [n, word] of (['quick', 'strong', 'recommended'] as const).entries()) {
+      at = word
+      const key = `${KEY}-${n + 1}`
+      await openShown(page, team, specsPaths.item(org.slug, KEY, key), page.locator('[data-item-title]'))
+      await expect(modelField(page)).toHaveValue('recommended')
+      if (word !== 'recommended') {
+        await modelField(page).selectOption(word)
+        await expect.poll(async () => (await itemOf(client, org, key)).model).toBe(word)
+        await reloadShown(page, team, page.locator('[data-item-title]'))
+        await expect(modelField(page)).toHaveValue(word)
+      }
+      await page.locator('[data-run-in-cloud="run"]').click()
+      // the window begins with what the item says
+      await expect(dialog(page).locator('[data-run-field="model"] select')).toHaveValue(word)
+      await runFromDialog(page, workspace.id, '50')
+      await page.locator('section.run-box [data-run-watch]').click()
+      await expect(page).toHaveURL(/\/runs\/[0-9a-f-]{36}$/)
+      ends[word] = await runEnds(client, org, page.url().split('/').at(-1)!)
+      expect(ends[word]).toMatchObject({ model: word, replacedModels: [] })
+    }
+
+    // which model each agent asked: 5 of 5 of each run, and none asked another
+    const wanted: Record<string, Record<RunAgent, string>> = {
+      quick: { builder: names.quick, checker: names.quick, readers: names.quick, tester: names.quick, summary: names.quick },
+      strong: { builder: names.strong, checker: names.strong, readers: names.strong, tester: names.strong, summary: names.strong },
+      recommended: { builder: names.strong, checker: names.strong, readers: names.middle, tester: names.middle, summary: names.quick },
+    }
+    for (const [word, agents] of Object.entries(wanted)) {
+      for (const [who, name] of Object.entries(agents)) expect([...new Set(asked.filter(one => one.at === word && one.who === who).map(one => one.model))], `${who} of ${word}`).toEqual([name])
+      // the same in what is stored of the run, with what each cost
+      const stored = ends[word]!
+      for (const { role, kind, model: name } of modelsStored(stored)) expect({ role, name, kind }).toEqual({ role, name: agents[role], kind: Object.keys(names).find(k => names[k as keyof typeof names] === agents[role]) })
+      expect(new Set(modelsStored(stored).map(one => one.role))).toEqual(new Set(['builder', 'checker', 'readers', 'tester', 'summary']))
+      const parts = stored.steps.flatMap(step => step.models).reduce((sum, one) => sum + (one.costUsd ?? 0), 0)
+      expect(parts).toBeGreaterThan(0)
+      expect(Math.abs(parts - stored.spentUsd!), `the parts of ${word} are the whole`).toBeLessThan(0.01)
+      testInfo.annotations.push({ type: `cost, ${word}`, description: JSON.stringify({ spentUsd: stored.spentUsd, steps: stored.steps.map(step => [step.step, step.models.map(one => [one.role, one.kind, one.costUsd])]) }) })
+    }
+
+    // the page of the last run: the word, and the name of the model in the tooltip only
+    await reloadShown(page, team, page.locator('[data-run-did]'))
+    await expect(page.locator('[data-run-model]')).toHaveText('Recommended')
+    const readers = page.locator('[data-run-did] > .run-steps [data-run-step="plan"] [data-run-step-models]')
+    await expect(readers).toContainText('Recommended')
+    await expect(readers.locator(`[title*="${names.middle}"]`)).not.toHaveCount(0)
+    for (const name of model.models) await expect(page.locator('main')).not.toContainText(name)
+    await expect(page.locator('[data-run-replaced], [data-run-step-replaced]')).toHaveCount(0)
+    await expectNoSeriousViolations(page)
+    await testInfo.attach('models.png', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
+
+    const [less, all] = [ends.recommended!.spentUsd!, ends.strong!.spentUsd!]
+    testInfo.annotations.push({ type: 'cost', description: `Recommended $${less}, all Strong $${all}: ${Math.round((1 - less / all) * 100)} % less` })
+    expect(less).toBeLessThan(all)
+  } finally {
+    await page.close()
+    await deleteWorkspaces(org)
+  }
+})
+
+test('a model that is overloaded, and one that is no longer offered: the next one does the work, once, and the page says it (CWK-7)', async ({ page, browser, specsTeam, fakeGithub, scriptedModel }, testInfo) => {
+  test.setTimeout(900_000)
+  const asked: AskedModel[] = []
+  let at = 'overloaded'
+  let strong = ''
+  const model = await scriptedModel(wordedRun(asked, () => at, (who, name) => at === 'overloaded' && who === 'builder' && name === strong), { reply: 'OK.', aliases: 2 })
+  strong = model.models[0]!
+  const team = await specsTeam(browser, [])
+  const { org } = team
+  try {
+    const { workspace, repo, client, names } = await wordedWorkspace(page, team, fakeGithub, model)
+    await projectWith(client, org, repo.id, KEY, ['overloaded', 'gone'].map(what => ({ title: `Keep a note of every order: ${what}`, purpose: 'Somebody finds an order again.', acceptance: ['There is a note'] })))
+    await setNewScreens(team, true)
+    const start = async (key: string): Promise<CloudRun> => {
+      const { run } = await client.call('specs.cloudRuns.create', { params: { orgId: org.id, key }, body: { workspaceId: workspace.id, repositoryId: repo.id, budgetUsd: 50, model: 'strong' } })
+      return runEnds(client, org, run.id)
+    }
+
+    const first = await start(`${KEY}-1`)
+    const built = first.steps.find(step => step.step === 'build')!.models.filter(one => one.role === 'builder')
+    expect(built).toHaveLength(1)
+    expect(built[0]!.insteadOf).toEqual({ model: names.strong, why: 'no_answer' })
+    const instead = built[0]!.model
+    expect([names.middle, names.quick]).toContain(instead)
+    // the first one was asked, then the next one for all the rest: nothing goes back to it
+    const order = asked.filter(one => one.at === 'overloaded' && one.who === 'builder').map(one => one.model)
+    expect(order[0]).toBe(names.strong)
+    expect(order.slice(order.indexOf(instead)).every(name => name === instead)).toBe(true)
+    // the others still work with what was chosen: that one was silent for the builder only
+    expect([...new Set(asked.filter(one => one.at === 'overloaded' && one.who === 'checker').map(one => one.model))]).toEqual([names.strong])
+    await openShown(page, team, `${specsPaths.item(org.slug, KEY, `${KEY}-1`)}/runs/${first.id}`, page.locator('[data-run-did]'))
+    await expect(page.locator('[data-run-step="build"] [data-run-step-replaced]')).toHaveText(en('specs.cloudRun.models.noAnswer'))
+    await expect(page.locator('[data-run-replaced]')).toHaveCount(0)
+    await testInfo.attach('no-answer.png', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
+
+    // An admin takes the strong model away: the words still name it, so the next one that fits works, from the first request on
+    at = 'gone'
+    const { items: [house] } = await client.call('ai.connections.list', { params: { orgId: org.id } })
+    await client.call('ai.connections.update', { params: { orgId: org.id, connectionId: house!.id }, body: { expectedVersion: house!.version, models: [names.middle, names.quick], modelDetails: { [names.middle]: PRICES.middle, [names.quick]: PRICES.quick } } })
+    expect((await client.call('ai.modelWords.get', { params: { orgId: org.id } })).gone).toEqual(['strong'])
+    const second = await start(`${KEY}-2`)
+    expect(second.replacedModels).toEqual([{ model: expect.any(String), insteadOf: names.strong }])
+    expect(asked.filter(one => one.at === 'gone' && one.model === names.strong)).toEqual([])
+    expect([...new Set(asked.filter(one => one.at === 'gone').map(one => one.model))]).toEqual([second.replacedModels[0]!.model])
+    await openShown(page, team, `${specsPaths.item(org.slug, KEY, `${KEY}-2`)}/runs/${second.id}`, page.locator('[data-run-did]'))
+    await expect(page.locator('[data-run-replaced]')).toHaveText(en('specs.cloudRun.models.notOffered'))
+    await expect(page.locator('[data-run-replaced]')).toHaveAttribute('title', new RegExp(names.strong))
+    await expectNoSeriousViolations(page)
+    await testInfo.attach('not-offered.png', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
+  } finally {
     await page.close()
     await deleteWorkspaces(org)
   }

@@ -482,7 +482,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
           <DocumentFrame label={name ?? t('specs.project.tabs.knowledge')} tree={tree} treeOf="files" isTreeFirst={isStart}>
             {isDropping && <p className="knowledge-drop" data-knowledge-drop="">{t(here === null ? 'specs.knowledge.drop.top' : 'specs.knowledge.drop.folder', { folder: data.folders.find((f) => f.id === here)?.name })}</p>}
             <p role="status" className="sr-only" data-knowledge-said="">{announcement}</p>
-            {fileId === null && drawingId === null && (
+            {fileId === null && !drawingId && (
               <>
                 <InFrame part="about">
                   <ProjectNotes orgSlug={orgSlug} project={project} />

@@ -24,5 +24,9 @@ chat:
   keep: 30d
   max_turns: 100
   budget: { money: { amount: "2.00", currency: EUR }, tokens: 400000 }
+  examples:
+    - Has the invoice inv-1001 been paid?
+    - A customer sends something back. What are the rules?
+    - Please refund 24.80 EUR for the invoice inv-1001.
 budget: { money: { amount: "0.20", currency: EUR } }
 max_model_calls: 12

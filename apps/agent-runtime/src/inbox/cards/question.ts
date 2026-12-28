@@ -35,7 +35,8 @@ export async function lookAtQuestion(runtime: Runtime, { areaId, personId, id }:
     const text = view.state === 'answered' ? say('over_answered', { who: written(view.answeredBy ?? '') || say('somebody'), at: view.endedAt ? writer.time(view.endedAt) : '' }) : say(view.state === 'over' ? 'over_nobody' : 'over_not_needed')
     return { kind: 'over', card: fitted({ title: written(view.title), asked: null, text, rows, notes: [], fields: [] }).card, said: text, isOwn: who === personId, link }
   }
-  if (!view.you.may || !there.questions) return { kind: 'none' }
+  if (!view.you.may) return { kind: 'none' }
+  if (!there.questions) return { kind: 'none', link }
 
   const fields = fieldsOf(view.form, view.details)
   const inputs = fields.flatMap((field) => fieldsOnCard(field, writer))

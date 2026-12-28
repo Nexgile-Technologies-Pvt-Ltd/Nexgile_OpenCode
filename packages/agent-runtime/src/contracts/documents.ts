@@ -35,6 +35,8 @@ export interface FoundDocument {
   why: LeftOut | null
   /** What of it fits the question best. Only in a read for a decision; otherwise empty. */
   parts: DocumentPart[]
+  /** Where in it the texts stand that are in the answer: "Returns > Exceptions", "Page 4". Whoever opens the document begins to read there. It is not in the record. */
+  places?: readonly string[]
   /** Its own system says that its owner has approved it for decisions, such as a knowledge base whose versions need that. Then no approval of a page counts for it. */
   approved?: Pick<DocumentApproval, 'owner' | 'until'>
 }

@@ -13,7 +13,7 @@ import { sessionStore } from '../../../shell/session'
 import { wordingOfSpace } from '../../../shell/space-wording'
 import { jobProblem } from '../../agent/model'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../../components/parts'
-import { clockOf } from '../../clock'
+import { clockOf } from '@nexgile/file-readers/transcript-text'
 import { LINK, MeetingCard, MinuteButton, Said } from './MeetingCard'
 import { canMove, canTake, decisionsIn, outcomeWords, resultHref, talkedAbout, todosIn, toSuggest, type PageAddress } from './model'
 import type { MeetingAt, MeetingClient, MeetingProblem } from './store'
@@ -80,7 +80,7 @@ export function MeetingHint({ open: { store, state }, isTranscript, onShow }: { 
 function Frame({ children, busy = false, reading }: { children: ReactNode; busy?: boolean; reading?: MeetingReading['state'] }) {
   const { t } = useTranslation()
   return (
-    <section aria-label={t('specs.knowledge.meeting.title')} aria-busy={busy || undefined} className="flex min-w-0 flex-col gap-3 border-b border-border p-3 text-sm" data-meeting="" data-meeting-reading={reading}>
+    <section aria-label={t('specs.knowledge.meeting.title')} aria-busy={busy || undefined} className="meeting-panel flex min-w-0 flex-col gap-3 border-b border-border p-3 text-sm" data-meeting="" data-meeting-reading={reading}>
       <h2 className="text-label-sm font-medium text-foreground/70">{t('specs.knowledge.meeting.title')}</h2>
       {children}
     </section>

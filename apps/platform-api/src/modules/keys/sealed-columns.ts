@@ -199,6 +199,24 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update studio_judge_measurements set reasons_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and reasons_encrypted = ${r.value}`,
   },
   {
+    name: 'studio_content_rules.rules_encrypted',
+    label: 'studio-content-rules',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_content_rules_read')<SealedRow>`
+      select id::text as id, rules_encrypted as value from studio_content_rules
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(rules_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_content_rules_write')`
+      update studio_content_rules set rules_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and rules_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_content_rules.file_encrypted',
+    label: 'studio-content-rules-file',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_content_rules_file_read')<SealedRow>`
+      select id::text as id, file_encrypted as value from studio_content_rules
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(file_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_content_rules_file_write')`
+      update studio_content_rules set file_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and file_encrypted = ${r.value}`,
+  },
+  {
     name: 'studio_runtime_orders.order_encrypted',
     label: 'studio-order',
     read: (tx, before, after, limit) => tx.named('keys.sealed_order_read')<SealedRow>`

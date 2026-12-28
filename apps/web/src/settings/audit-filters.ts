@@ -61,6 +61,7 @@ export const AUDIT_ACTION_FAMILIES = [
   'browser_secret',
   'browser_project_file',
   'ai_connection',
+  'ai_model_words',
   'ai_policy',
   'ai_hosted_model',
   'agent_limits',

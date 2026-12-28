@@ -1962,6 +1962,15 @@ The base tables:
   `area_limit`, `private_area` and `own_only`: what people said to an alert beside a page ("Not now" with its reason, for themselves or for everybody, or
   whom they told), with the ids of what it was about. The alerts themselves are stored nowhere. `spec_documents.text_changed_at` is when a text was last
   written, null for one of before. Expand only.
+- `0503_model_words.sql` (CWK-7, [organisation-ai.md](organisation-ai.md#models-for-hard-and-for-simple-work)) adds what stands behind the
+  words Recommended, Strong and Quick (`org_ai_policies.model_words`, with a version of its own), the word of a work item, of a cloud run
+  and of an automation's agent job (`model_word`), the models that a run was started with (`work_item_runs.models`) and those that did
+  each of its steps, with what each cost (`work_item_run_steps.models`). Expand only.
+- `0504_spec_export_knowledge.sql` (KNW-2, [../specs/knowledge.md](../specs/knowledge.md#knowledge-in-an-export)) adds `include_knowledge` to
+  `spec_exports`: whether the pages of Knowledge go with an export to a repository. False for every export of before. Expand only.
+- `0505_studio_content_rules.sql` (SAF-1, [content-rules.md](../agents/content-rules.md#in-studio)) adds
+  `studio_content_rules`, on the tenant convention: one row for each version of the content rules of an organisation, with who wrote, asked for,
+  approved and signed it. The rules and the signed file are encrypted with the organisation's key. At most one version is open. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

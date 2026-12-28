@@ -42,6 +42,8 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
             return wrong === null ? { body: one.ask.answer } : { status: 400, body: { message: wrong } }
           })
           const found = await good(connector.happened(ask({ chosen: one.input as JsonObject })))
+          // whoever asks again for a shorter time has to know whether that gives fewer
+          expect(found.hasUntil).toBe(start.ask.open_end !== true && (start.ask.prepare !== undefined || JSON.stringify(start.ask.request).includes('${run.until}')))
           expect([found.entries[0]?.output, found.unread, found.more, found.system]).toEqual([one.output as JsonObject, 0, false, app.name])
         }
       })
@@ -87,7 +89,8 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
       /** As the system signs it. `change` is what somebody on the way does to it. */
       const signed = (text: string, { secret = EVENT_SECRET, seconds = NOW.getTime() / 1000 } = {}): SentEvent & { headers: Record<string, string> } => {
         const { header, form, before = '', time } = event.signature
-        const headers: Record<string, string> = { ...Object.fromEntries(Object.entries(sample.event!.headers ?? {}).map(([name, value]) => [name.toLowerCase(), value])), ...(time && { [time.toLowerCase()]: String(seconds) }) }
+        const headers: Record<string, string> = Object.fromEntries(Object.entries(sample.event!.headers ?? {}).map(([name, value]) => [name.toLowerCase(), value]))
+        if (time) headers[time.toLowerCase()] = asWritten(headers[time.toLowerCase()], seconds)
         const headerOf = (name: string) => headers[name.toLowerCase()] ?? null
         const bytes = new TextEncoder().encode(text)
         headers[header.toLowerCase()] = `${before}${createHmac('sha256', secret).update(signedBytes(event.signature, headerOf, bytes)!).digest(form)}`
@@ -173,7 +176,14 @@ const withoutNext = (answer: Json, { ask: { answer: how } }: StartDescription): 
 
 /** The entry as the system would write it when it had happened at this time. */
 function withTime(start: StartDescription, entry: Json, time: string): Json {
-  const source = start.ask.answer.fields?.[start.ask.time] ?? start.fields?.[start.ask.time] ?? [start.ask.time]
+  const named = start.ask.answer.fields?.[start.ask.time] ?? start.fields?.[start.ask.time] ?? [start.ask.time]
+  const source = typeof named === 'object' && 'time' in named ? named.time : named
   if (typeof source !== 'string' && !Array.isArray(source)) throw new Error('A time that is made of other things needs a test of its own.')
   return withAt(entry, source, time)
+}
+
+/** A time in the way in which the example has one: as seconds, as thousandths of a second, or as a day with its hour. */
+function asWritten(example: string | undefined, seconds: number): string {
+  if (example !== undefined && Number.isNaN(Number(example))) return new Date(seconds * 1000).toISOString()
+  return String(example !== undefined && example.length > 10 ? seconds * 1000 : seconds)
 }

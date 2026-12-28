@@ -35,7 +35,8 @@ export class AsksOfWorld implements Asks {
           return over(last ? `${await nameOf(last.person)} said ${last.answer}` : `It is ${row.state}`, votes.some((one) => one.person === personId))
         }
         const hasSaid = votes.some((one) => one.person === personId)
-        if (!hasSaid && (!mayDecide(askedOf(row), person).may || !this.allows(asked))) return { kind: 'none' }
+        if (!hasSaid && !mayDecide(askedOf(row), person).may) return { kind: 'none' }
+        if (!hasSaid && !this.allows(asked)) return { kind: 'none', link }
         const data = looksAgain ? (this.dataNow.get(id) ?? null) : null
         const card: AskCard = {
           title: row.title, asked: `${row.role} is asked`, rows: [{ name: 'Amount', value: `${row.amount?.currency} ${row.amount?.value}` }, ...(data === null ? [] : [{ name: 'Different now', value: data }])],
@@ -44,7 +45,8 @@ export class AsksOfWorld implements Asks {
         return { kind: 'open', card, link, about: JSON.stringify([row.title, row.amount, data]), answers: hasSaid ? [] : [{ answer: 'yes', label: 'Yes, once', isMain: true }, { answer: 'no', label: 'No' }], saw: JSON.stringify(card) }
       }
       if (row.state !== 'open') return over(row.answeredBy ? `${await nameOf(row.answeredBy.id)} has answered` : `It is ${row.state}`, row.answeredBy?.id === personId)
-      if (!(row.toPeople?.includes(personId) || mayDecide(askedOfQuestion(row), person).may) || !this.allows(asked)) return { kind: 'none' }
+      if (!row.toPeople?.includes(personId) && !mayDecide(askedOfQuestion(row), person).may) return { kind: 'none' }
+      if (!this.allows(asked)) return { kind: 'none', link }
       const card: AskCard = { title: row.title, asked: null, text: 'What do you know?', rows: [], notes: [], fields: [{ name: 'reason', kind: 'text', label: 'The reason', longest: 100, isRequired: true }] }
       return { kind: 'open', card, link, about: row.title, answers: [{ answer: 'answer', label: 'Send', isMain: true }], saw: JSON.stringify(card) }
     })

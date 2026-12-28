@@ -5,8 +5,9 @@
  * What makes it safe: the message, its run and what the run begins with are written in ONE transaction, and only then somebody gets an answer.
  */
 import { type ChatAgent, chatWorkflowId } from '@nexgile/agent-spec/chats'
-import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, durationMs } from '@nexgile/agent-spec/schema'
 import { type BudgetStop, OverBudget, toldOf } from '../budgets/index.ts'
+import { CALCULATED } from '../calculations/index.ts'
 import { harmDesk } from '../content-checks/harm/desk.ts'
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
 import { signsIn } from '../content-checks/signs.ts'
@@ -21,8 +22,8 @@ import { sizeOfPrivate } from '../record/private-part.ts'
 import { unwrapUnlessLost } from '../record/run-record.ts'
 import {
   addConversation, addRun, addStart, addTurn, type AreaActor, type AreaTx, type ConversationFilter, type ConversationRow, countTurns, emptyConversation, endConversation, findBegun, findTurnTool, foldTurn, forgetHiddenValues, getConversation, getTurn,
-  giveFilesToRun, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isNothingLeft, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTurns, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
-  renameConversation, setCaseKey, sha256, standingsOfTalks, stopTurns, takeCase, type TalkEventRow, type TurnRow,
+  giveFilesToRun, holdConversation, holdRelease, holdTurnOfRun, isAnswering, isNothingLeft, listCaseKeys, listChatAgents, listConversations, listConversationsToDelete, listMadeFiles, type ListedConversation, listOpenRunsOfCase, listSaid, listTalkEvents, listTalkWords, listTurns, listTurnsToCancel, listTurnsToFold, listTurnTools, type ReadyChatAgent, releaseForNewRun,
+  renameConversation, setCaseKey, sha256, standingsOfTalks, stopTurns, takeCase, type TalkEventRow, type TalkWords, type TurnRow,
 } from '../store/index.ts'
 import { checkedStart } from '../triggers/checked-start.ts'
 import { headersOfStart, hiddenHeader, isEmpty, type PassedOn } from '../triggers/passed-on.ts'
@@ -30,6 +31,7 @@ import { runStart } from '../triggers/starts.ts'
 import { digestOf, type Handed, handedIn, placesOf, saidFiles } from './handed.ts'
 import { approvalPart, askedOfTurns, questionPart } from './asked.ts'
 import { Eyes, wordsOf } from './eyes.ts'
+import { FIND_AT_ONCE, FIND_FOR_MS, foundIn, wordsOfSearch } from './find.ts'
 import { problemOfAnswer, STOPPED } from './sentences.ts'
 import { shownOf } from './shown.ts'
 import { mayTryAgain, stateOf } from './states.ts'
@@ -93,7 +95,13 @@ export class Conversations {
   /** Those with which this person may talk. Null: all with which somebody may. */
   async agents(areaId: string, person: Talker | null): Promise<TalkAgentView[]> {
     const all = await this.options.store.inArea(areaId, (tx) => listChatAgents(tx), 'conversations.agents')
-    return all.filter((one) => one.releaseState === 'installed' && (person === null || isOpenTo(one, person))).map(({ package: name, agent, title, description }) => ({ package: name, agent, title, description }))
+    const open = all.filter((one) => one.releaseState === 'installed' && (person === null || isOpenTo(one, person)))
+    const { recordDays } = this.options.settingsOf(areaId)
+    return Promise.all(open.map(async ({ package: name, agent, title, description, releaseDigest }) => {
+      const chat = (await this.options.releases.load(areaId, releaseDigest))?.agents[agent]?.chat
+      const keepMs = chat ? Math.min(durationMs(chat.keep)!, recordDays === null ? Infinity : recordDays * DAY_MS) : null
+      return { package: name, agent, title, description, examples: chat?.examples ?? [], keepMs }
+    }))
   }
 
   // --- Messages ---------------------------------------------------------------------------------------------------------------------------
@@ -395,6 +403,55 @@ export class Conversations {
     return this.viewsOf(areaId, await this.options.store.inArea(areaId, (tx) => listConversations(tx, { ...filter, personId }), 'conversations.mine'), true)
   }
 
+  /**
+   * Those of the person in which all these words stand, in the title or in what was said, the one with the newest message first. `next`: where
+   * a next question goes on. Null: there are no older ones.
+   */
+  async find(areaId: string, personId: string, search: string, { limit = PAGE, before, ...filter }: Pick<ConversationFilter, 'package' | 'agent' | 'before' | 'limit'> = {}, forMs = FIND_FOR_MS): Promise<{ found: Array<ConversationView & { excerpt: string | null }>; next: { lastAt: Date; id: string } | null }> {
+    const { store, keys } = this.options
+    const words = wordsOfSearch(search)
+    const began = performance.now()
+    const excerpts = new Map<string, string | null>()
+    let next = before
+    for (let isMore = true; isMore && excerpts.size < limit; ) {
+      if (next !== before && performance.now() - began >= forMs) break
+      const from = next
+      const { rows, caseKeys } = await store.inArea(areaId, async (tx) => {
+        const talks = await listTalkWords(tx, { ...filter, personId, before: from, limit: FIND_AT_ONCE })
+        return { rows: talks, caseKeys: await listCaseKeys(tx, talks.map(({ caseId }) => caseId)) }
+      }, 'conversations.find')
+      isMore = rows.length === FIND_AT_ONCE
+      for (const row of rows) {
+        const wrapped = caseKeys.get(row.caseId)
+        const key = wrapped ? unwrapUnlessLost(keys, { areaId, caseId: row.caseId }, wrapped) : null
+        const excerpt = await this.excerptOf(areaId, row, key, words)
+        next = { lastAt: row.lastAt, id: row.id }
+        if (excerpt !== undefined) excerpts.set(row.id, excerpt)
+        if (excerpts.size === limit) break
+      }
+      if (!isMore && excerpts.size < limit) next = undefined
+    }
+    const views = excerpts.size === 0 ? [] : await this.mine(areaId, personId, { ids: [...excerpts.keys()], limit: excerpts.size })
+    return { found: views.map((view) => ({ ...view, excerpt: excerpts.get(view.id) ?? null })), next: next ?? null }
+  }
+
+  /** As `foundIn`. The person looks for the words as they read them, so what they see in the place of a sign counts. */
+  private async excerptOf(areaId: string, row: TalkWords, key: Uint8Array | null, words: readonly string[]): Promise<string | null | undefined> {
+    const title = await this.texts.openTitle({ areaId, runId: row.firstRunId }, key, row.title)
+    const shown = title && (await this.revealed(areaId, row.caseId, title))
+    if (foundIn(words, shown, []) === null) return null
+    const eyes = this.eyesOf(row, key, areaId)
+    const texts: string[] = []
+    for (const { runId, said, answered } of row.turns) {
+      const place = { areaId, runId }
+      const answer = answered && (await this.texts.openAnswer(place, key, answered))
+      if (answer) texts.push(await eyes.read(answer.text))
+      const mine = await this.texts.openSaid(place, key, said)
+      if (mine) texts.push(await this.revealed(areaId, row.caseId, mine.text), ...(await Promise.all((mine.files ?? []).map(({ name }) => this.revealed(areaId, row.caseId, name)))))
+    }
+    return foundIn(words, shown, texts)
+  }
+
   async get(areaId: string, personId: string, id: string): Promise<ConversationView | null> {
     return (await this.viewsOf(areaId, await this.options.store.inArea(areaId, (tx) => listConversations(tx, { personId, id }), 'conversations.get'), true))[0] ?? null
   }
@@ -521,14 +578,14 @@ export class Conversations {
   private async read(areaId: string, row: ConversationRow, page: MessagesPage, isOwn: boolean): Promise<MessagesView> {
     const { store, keys, releases } = this.options
     const { caseId } = row
-    const { key, turns, tools, asked, events, came, summary, there } = await store.inArea(areaId, async (tx) => {
+    const { key, turns, tools, made, asked, events, came, summary, there } = await store.inArea(areaId, async (tx) => {
       // first how far the events are: what comes while this reads, the window hears once more
       const [standing] = await standingsOfTalks(tx, [row.id])
       const found = await listTurns(tx, row.id, page)
       const runIds = found.map(({ runId }) => runId)
       const pieces: TalkEventRow[] = []
       for (const { number, answered } of found) if (answered === null) pieces.push(...(await listTalkEvents(tx, row.id, { turn: number, upTo: standing?.events ?? 0, limit: null })))
-      return { key: await readCaseKey(keys, tx, { areaId, caseId }), turns: found, tools: await listTurnTools(tx, runIds), asked: await askedOfTurns(tx, runIds, isOwn ? row.personId : null), events: standing?.events ?? 0, came: pieces, summary: await this.summaries.newest(tx, row.id), there: await countTurns(tx, row.id) }
+      return { key: await readCaseKey(keys, tx, { areaId, caseId }), turns: found, tools: await listTurnTools(tx, runIds), made: await listMadeFiles(tx, found.flatMap(({ runId, answered }) => (answered === null ? [] : [runId]))), asked: await askedOfTurns(tx, runIds, isOwn ? row.personId : null), events: standing?.events ?? 0, came: pieces, summary: await this.summaries.newest(tx, row.id), there: await countTurns(tx, row.id) }
     }, 'conversations.messages')
     const eyes = this.eyesOf(row, key, areaId)
     const timeZone = turns.some((turn) => turn.waitsForBudget) ? (await this.options.budgets?.ready(areaId))?.timeZone : undefined
@@ -550,7 +607,7 @@ export class Conversations {
       const placeOf = async (from: number): Promise<number> => (isOwn && from > 0 ? (await eyes.read(answer!.text.slice(0, from))).length : from)
       const placeOfAsked = (id: string): Promise<number> => placeOf(steps.asked?.find((one) => one.id === id)?.from ?? 0)
       const did = [
-        ...toolParts(steps, tools.filter(({ runId }) => runId === turn.runId), ({ kind, id }) => (kind === 'read' ? pkg?.reads[id] : kind === 'action' ? pkg?.actions[id] : undefined)?.title ?? id, turn.endedAt !== null || state === 'stopped' || state === 'answered')
+        ...toolParts(steps, tools.filter(({ runId }) => runId === turn.runId), ({ kind, id }) => (kind === 'read' ? pkg?.reads[id] : kind === 'action' ? pkg?.actions[id] : undefined)?.title ?? (kind === 'code' ? CALCULATED : id), turn.endedAt !== null || state === 'stopped' || state === 'answered')
           .map((part) => ({ kind: 'tool' as const, ...part })),
         ...(await Promise.all(asked.approvals.filter(({ runId }) => runId === turn.runId).map(async (one) => ({ kind: 'approval' as const, ...approvalPart(one, asked, pkg), from: await placeOfAsked(one.id) })))),
         ...(await Promise.all(asked.questions.filter(({ runId }) => runId === turn.runId).map(async (one) => ({ kind: 'question' as const, ...questionPart(one, asked), from: await placeOfAsked(one.id) })))),
@@ -564,6 +621,7 @@ export class Conversations {
         parts: [
           ...did,
           ...(written ? [{ kind: 'text' as const, text: written.text }, ...(await Promise.all(written.sources.map(async (source): Promise<MessagePart> => ({ kind: 'source', ...source, title: isOwn ? await eyes.read(source.title) : source.title }))))] : []),
+          ...(await Promise.all(made.filter(({ runId }) => runId === turn.runId).map(async ({ id, name, type, size }): Promise<MessagePart> => ({ kind: 'file', id, name: await shown(name), type, size })))),
         ],
       })
     }
@@ -571,7 +629,7 @@ export class Conversations {
     return { messages, summary, deleted: there.first === null ? row.turns : there.first - 1, hasEarlier: first !== undefined && first > there.first!, hasLater: last !== undefined && last < row.turns, events }
   }
 
-  private eyesOf({ id, caseId }: ConversationRow, key: Uint8Array | null, areaId: string): Eyes {
+  private eyesOf({ id, caseId }: Pick<ConversationRow, 'id' | 'caseId'>, key: Uint8Array | null, areaId: string): Eyes {
     const { store, content, settingsOf } = this.options
     return new Eyes({
       content, place: { areaId, caseId }, shownToPeople: () => settingsOf(areaId).shownToPeople,

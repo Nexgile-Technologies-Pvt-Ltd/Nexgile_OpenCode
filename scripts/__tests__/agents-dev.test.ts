@@ -873,7 +873,10 @@ describe('the settings that the Runtime gets', () => {
       expect(new Set([...(area.roles.approver?.people ?? []), ...(area.roles.operator?.people ?? [])]).size).toBeGreaterThan(0)
     }
     expect([...peopleOf('finance')].filter(person => peopleOf('support').has(person))).toEqual([])
-    expect(settings.areas.find(area => area.id === 'finance')?.roles['finance-lead']?.people).toEqual(['owner@acme.test'])
+    const finance = Object.entries(settings.areas.find(area => area.id === 'finance')?.roles ?? {})
+    expect(finance.find(([role]) => role === 'finance-lead')?.[1].people).toEqual(['owner@acme.test'])
+    // as nearly everybody in a company: she lands on the pages for employees
+    expect(finance.flatMap(([role, { people }]) => (people.includes('member@acme.test') ? [role] : []))).toEqual(['employee'])
   })
 })
 

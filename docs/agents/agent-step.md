@@ -46,7 +46,7 @@ The model gets exactly the tools of the list `tools`, under the id of their file
 | `read:` and `action:` | The call goes to the gateway, which checks it and does it. Reads of one answer run side by side, up to 8 at a time. Actions run one after the other |
 | `rule:` | Code decides by the table or the expressions of the rule, and the record keeps which row decided. A rule with `decided_by` is a question to that role: the run waits for up to 4 days, and holds no process meanwhile. A rule that does not hold on the day of the question decides nothing, and nobody is asked. The model is told why |
 
-An agent with `memory` has two more tools, `recall` and `remember`, which stand in no list: [What agents remember](memory.md).
+An agent with `memory` has two more tools, `recall` and `remember`, which stand in no list: [What agents remember](memory.md). One with `calculate` has the tool `calculate`: it writes a program in Python, and a sealed box runs it ([An agent that calculates with code](calculate.md)). Its programs run one after the other, because they share a folder.
 
 - A call of a tool that is not in the list is refused, and the attempt is in the record.
 - An input of the wrong shape is refused and never converted: `"12"` is not `12`. The model hears what is wrong and may write it again.

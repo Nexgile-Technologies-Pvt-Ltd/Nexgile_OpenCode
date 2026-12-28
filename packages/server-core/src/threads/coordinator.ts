@@ -1469,6 +1469,8 @@ export class ProjectCoordinator {
       sources?: readonly string[]
       /** CWK-2: its run has steps, which begin with the thread. */
       runSteps?: ThreadRecord['runSteps']
+      /** CWK-7: the models of its agents. */
+      runModels?: ThreadRecord['runModels']
       /** The display name of the person who asked for the run. */
       requestedBy: string
     },
@@ -1514,6 +1516,8 @@ export class ProjectCoordinator {
       opensPullRequest?: boolean
       sources?: readonly string[]
       runSteps?: ThreadRecord['runSteps']
+      /** CWK-7: the models of its agents. */
+      runModels?: ThreadRecord['runModels']
     },
     fromEntryId?: string,
   ): StartThreadToolResult {
@@ -1574,6 +1578,7 @@ export class ProjectCoordinator {
       ...(fields.opensPullRequest ? { opensPullRequest: true as const } : {}),
       ...(fields.sources ? { sources: [...fields.sources] } : {}),
       ...(fields.runSteps ? { runSteps: fields.runSteps } : {}),
+      ...(fields.runModels ? { runModels: fields.runModels } : {}),
     }
     const refused = waitRefusal(record, waitsFor, readThreadsIndex(root, config.slug).threads)
     if (refused) throw new Error(refused)

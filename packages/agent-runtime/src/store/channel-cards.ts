@@ -45,7 +45,7 @@ export async function setAskingChannels(tx: AreaTx, kinds: readonly string[], at
   const changed = all(await sqlOf(tx)<{ kind: string; asks: boolean }>`
     update channels set asks = not asks where area_id = ${tx.area} and asks <> (kind = any(array(select jsonb_array_elements_text(${JSON.stringify(kinds)}::text::jsonb)))) returning kind, asks`)
   await touchAllCards(tx)
-  for (const { kind, asks } of changed) if (asks) await wantWaitingCards(tx, { kind }, at)
+  for (const { kind, asks } of changed) await (asks ? wantWaitingCards(tx, { kind }, at) : mailInstead(tx, { kind }, at))
 }
 
 /** Cards for what waits already, once people may answer there, or once somebody has shown who they are. It looks at everything that is open. */
@@ -66,6 +66,18 @@ export async function wantWaitingCards(tx: AreaTx, of: { kind: string } | { chan
     on conflict (area_id, about_id, channel_person_id) do update
       set wanted = channel_cards.round + 1, person_id = excluded.person_id, state = 'open', result = null, ended_at = null, look_at = excluded.look_at, touches = channel_cards.touches + 1, tries = 0
       where channel_cards.state = 'closed'`
+}
+
+/** Whoever had a card there, and has no other one, gets the email after all. Whether somebody still waits for them is looked up when it is sent. */
+export async function mailInstead(tx: AreaTx, of: { kind: string } | { cardId: string }, at: Date): Promise<void> {
+  const [kind, card] = 'kind' in of ? [of.kind, null] : [null, of.cardId]
+  await sqlOf(tx)`
+    update notices n set ended_at = null, result = null, next_at = ${at}, tries = 0
+    from channel_cards c
+    where n.area_id = ${tx.area} and n.result = 'in_chat' and c.area_id = n.area_id and c.about_id = n.about_id and c.person_id = n.person_id
+      and (${kind}::text is null or c.kind = ${kind}) and (${card}::text is null or c.id = ${card})
+      and not exists (select 1 from channel_cards o join channels h on h.area_id = o.area_id and h.kind = o.kind and h.asks and h.gone_at is null
+        where o.area_id = n.area_id and o.about_id = n.about_id and o.person_id = n.person_id and o.id <> c.id and o.state = 'open')`
 }
 
 /** Those who are asked get a card in each chat program in which they have shown who they are, and one that they have already comes anew. */
@@ -152,7 +164,8 @@ export async function countCardsSince(tx: AreaTx, channelPersonId: string, since
 export async function listInChat(tx: AreaTx, personId: string, aboutIds: readonly string[]): Promise<Set<string>> {
   if (aboutIds.length === 0) return new Set()
   const rows = all(await sqlOf(tx)<{ aboutId: string }>`
-    select distinct c.about_id as "aboutId" from channel_cards c join channel_messages m on m.area_id = c.area_id and m.key = 'card:' || c.id || ':' || c.round
+    select distinct c.about_id as "aboutId" from channel_cards c join channels h on h.area_id = c.area_id and h.kind = c.kind and h.asks and h.gone_at is null
+      join channel_messages m on m.area_id = c.area_id and m.key = 'card:' || c.id || ':' || c.round
     where c.area_id = ${tx.area} and c.person_id = ${personId} and c.state = 'open' and c.wanted = c.round and m.outside_id is not null and m.state <> 'ended'
       and c.about_id = any(array(select jsonb_array_elements_text(${JSON.stringify(aboutIds)}::text::jsonb)))`)
   return new Set(rows.map(({ aboutId }) => aboutId))

@@ -4,6 +4,7 @@
  * matter with `readSkillFrontMatter` and written with `setSkillFrontMatterFields`, so other keys, their order and
  * comments stay. The category is written when it is chosen, the description when it loses focus. Each write is one
  * edit of the shared document, a whole line at a time (`writeFrontMatterText`): the others see it, Ctrl+Z undoes it.
+ * CWK-7: how hard its work is (Recommended, Strong or Quick) is a line of its own, `model_word`, and no line for Recommended.
  * The skill's name is its folder in a repository: it changes with Rename on the Skills tab, never here.
  *
  * Front matter that is not YAML, or too large or complex to edit, is said and stays as it is until the person presses
@@ -23,13 +24,16 @@ import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
 import { frontMatterOfDoc } from '@nexgile/spec-editor'
 import { SKILL_RULE_ACTIONS, type SkillRuleActionName } from '@nexgile/platform-client'
-import { MAX_SKILL_DESCRIPTION_CHARS, readSkillFrontMatter, setSkillFrontMatterFields, setSkillFrontMatterName, setSkillFrontMatterRules, SKILL_CATEGORIES, skillFrontMatterText, SkillFrontMatterInvalid, skillIssues, type SkillCategory } from '@nexgile/spec-model/skills'
+import { MAX_SKILL_DESCRIPTION_CHARS, readSkillFrontMatter, setSkillFrontMatterFields, setSkillFrontMatterModel, setSkillFrontMatterName, setSkillFrontMatterRules, SKILL_CATEGORIES, skillFrontMatterText, SkillFrontMatterInvalid, skillIssues, type SkillCategory, type SkillModelWord } from '@nexgile/spec-model/skills'
 import { formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { platform } from '../../shell/platform'
 import type { SpecDocumentContext } from '../editor/registries'
 import { reportEditorProblem } from '../editor/report'
+import { mayChooseModel } from '../model-words/model-words'
+import { ModelWordSelect } from '../model-words/ModelWordSelect'
+import { useModelWords } from '../model-words/use-model-words'
 import { writeFrontMatterText } from '../product-docs/front-matter-guard'
 import { ACCESS_KEYS, panelAccess } from '../product-docs/panel-model'
 import { rulesInOrder, rulesToWrite, SKILL_CATEGORY_KEYS, SKILL_RULE_KEYS } from './skills-model'
@@ -108,6 +112,8 @@ export function SkillPanel({ ctx }: { ctx: SpecDocumentContext }) {
 
   const access = panelAccess(ctx.mode, ctx.allowed, ctx.locked ?? false)
   const editable = fm.problem === null
+  // the words are of a project: a document that is only shared with the person has none for them
+  const modelWords = useModelWords(platform, ctx.orgId, ctx.shared ? null : ctx.projectId)
   const canEdit = access === 'edit' && editor !== null && editable
 
   // whether the change was written (a failure is said in the panel, and in the Writing rules dialog while it is open)
@@ -117,6 +123,7 @@ export function SkillPanel({ ctx }: { ctx: SpecDocumentContext }) {
         | { description: string; category: SkillCategory }
         | { name: string }
         | { rules: SkillRuleActionName[] }
+        | { model: SkillModelWord | null }
         | { replace: { name: string; description: string; category: SkillCategory; rules: readonly SkillRuleActionName[] | null } },
     ): boolean => {
       if (!editor || editor.isDestroyed) return false
@@ -134,7 +141,9 @@ export function SkillPanel({ ctx }: { ctx: SpecDocumentContext }) {
               ? setSkillFrontMatterName(raw, next.name)
               : 'rules' in next
                 ? setSkillFrontMatterRules(raw, next.rules)
-                : setSkillFrontMatterFields(raw, next),
+                : 'model' in next
+                  ? setSkillFrontMatterModel(raw, next.model)
+                  : setSkillFrontMatterFields(raw, next),
         )
         setFailure(null)
         return true
@@ -218,6 +227,19 @@ export function SkillPanel({ ctx }: { ctx: SpecDocumentContext }) {
           </select>
           <p id={`${id}-category-hint`} className="text-foreground/65">{t(SKILL_CATEGORY_KEYS[fm.category].hint)}</p>
         </div>
+        {mayChooseModel(modelWords) && (
+          <div className="flex flex-col gap-1" data-skill-field="model">
+            <ModelWordSelect
+              id={`${id}-model`}
+              value={fm.model ?? 'recommended'}
+              words={modelWords}
+              labelClass="font-medium"
+              selectClass={`${FIELD} border-border`}
+              hintClass="text-foreground/65"
+              onChange={word => write({ model: word === 'recommended' ? null : word })}
+            />
+          </div>
+        )}
         <div className="flex flex-col gap-1">
           <label htmlFor={`${id}-description`} className="font-medium">{t('specs.skills.fields.description')}</label>
           <textarea

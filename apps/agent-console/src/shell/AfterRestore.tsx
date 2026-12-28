@@ -27,8 +27,8 @@ export function AfterRestore({ area }: { area: { id: string; roles: readonly str
   const { recovery, waiting, otherRuns } = data ?? { recovery: null, waiting: null, otherRuns: 'no' }
   const isWaiting = recovery !== null && recovery.openedAt === null
   return (
-    <div className="px-4 not-empty:pt-3 print:hidden">
-      <Said>{isSent && recovery !== null && !isWaiting && <Notice kind="good">{t('restore.opened')}</Notice>}</Said>
+    <div className="px-4 has-[>*>*]:pt-3 print:hidden">
+      <Said className="empty:hidden">{isSent && recovery !== null && !isWaiting && <Notice kind="good">{t('restore.opened')}</Notice>}</Said>
       {isWaiting && (
         <section aria-labelledby="after-restore">
           <Notice kind="bad">

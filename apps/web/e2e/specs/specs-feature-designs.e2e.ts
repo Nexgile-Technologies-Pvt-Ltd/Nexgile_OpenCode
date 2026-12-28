@@ -25,6 +25,7 @@ import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { signInAs } from '../support/people.ts'
 import { shareConnection } from './support/chat-turns.ts'
+import { openFacts } from './support/facts.ts'
 import { openPanel } from './support/side-panel.ts'
 import { seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -85,11 +86,14 @@ async function finish(team: SpecsTeam, shop: Shop, spec: Spec): Promise<void> {
 }
 const IN_DATABASE = '# Design\n\n## Decisions\n\nThe basket is kept in the database, because it has to survive a restart.\n'
 
-const openFeature = (page: Page, team: SpecsTeam, shop: Shop, name: string) => openShown(page, team, shop.url(`/features/${name}`), line(page))
-async function openDesign(page: Page, team: SpecsTeam, shop: Shop, name: string): Promise<void> {
-  await openShown(page, team, shop.url(`/design/${name}`), line(page))
-  await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+/** The page with its facts open, where the design is one of them (PGE-5). */
+async function openWithFacts(page: Page, team: SpecsTeam, path: string): Promise<void> {
+  await openShown(page, team, path, page.locator('[data-editor-ready="true"]'))
+  await openFacts(page)
+  await expect(line(page)).toBeVisible()
 }
+const openFeature = (page: Page, team: SpecsTeam, shop: Shop, name: string) => openWithFacts(page, team, shop.url(`/features/${name}`))
+const openDesign = (page: Page, team: SpecsTeam, shop: Shop, name: string) => openWithFacts(page, team, shop.url(`/design/${name}`))
 async function openList(page: Page, team: SpecsTeam, shop: Shop): Promise<void> {
   await openShown(page, team, shop.url('/features'), page.locator('[data-feature-designs-open]'))
   await page.locator('[data-feature-designs-open]').click()
@@ -128,9 +132,9 @@ test('MAP-4: a feature without a design: the person writes it; it names its feat
   await dialog.locator('[data-create-design-doc]').dblclick()
 
   await expect(editor).toHaveURL(/\/design\/saved-basket$/)
+  await openFacts(editor)
   await expect(line(editor)).toHaveAttribute('data-feature-design', 'empty')
   await expect(editor.locator('[data-editor-ready="true"]')).toContainText('How it works', { timeout: 30_000 })
-  await expect(line(editor)).toContainText(m('ofFeature'))
   await expect(line(editor).locator('[data-feature-design-feature]')).toHaveText('Saved basket')
   expect((await shop.designs()).map((d) => [d.featureName, d.state])).toEqual([['gift-cards', 'none'], ['saved-basket', 'empty']])
 
@@ -144,6 +148,7 @@ test('MAP-4: a feature without a design: the person writes it; it names its feat
   await expect(said(editor)).toHaveText(m('state.upToDate'))
   await line(editor).locator('[data-feature-design-feature]').click()
   await expect(editor).toHaveURL(/\/features\/saved-basket$/)
+  await openFacts(editor)
   await line(editor).locator('[data-feature-design-link]').click()
   await expect(editor).toHaveURL(/\/design\/saved-basket$/)
 
@@ -221,10 +226,15 @@ test('MAP-4: no AI connection, a server that is away, a double click: the reason
   const card = editor.locator('[data-alert-card="warning"]').filter({ hasText: m('behindTitle') })
   await expect(card).toContainText('Baskets are kept for a year')
   await expect(card).not.toContainText('Shorter words')
-  await expect(card).toContainText(/AI/)
+  // why the agent did not do it by itself, and then why it did not begin when it was asked
+  const notBegun = editor.locator('[data-document-alert="feature-design-not-begun"]')
+  await expect(notBegun).toContainText(/AI/)
   await expectNoSeriousViolations(editor, { include: '[data-feature-design]' })
+  const asked = editor.waitForResponse((res) => /\/feature-designs$/.test(res.url()) && res.request().method() === 'POST')
   await card.getByRole('button', { name: m('update') }).click()
+  expect((await asked).status()).toBe(409)
   await expect(line(editor).getByRole('alert')).toContainText(/AI/)
+  await expect(notBegun).toContainText(/AI/)
   await expect(line(editor)).toHaveAttribute('data-feature-design', 'behind')
 
   // who only reads sees what it is older than, and has nothing to press
@@ -417,6 +427,7 @@ test.describe('MAP-4 with runner containers', () => {
     await expect(line(viewer)).toHaveAttribute('data-feature-design', 'suggested', { timeout: 300_000 })
     await list(editor).getByRole('link').first().click()
     await expect(editor).toHaveURL(/\/design\/saved-basket$/)
+    await openFacts(editor)
     const design = (await shop.designs()).find((d) => d.featureId === basket.id)!.design!
     const pending = async (documentId: string): Promise<Suggestion[]> => (await clientOf(team).call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'pending' } })).items
     const acceptAll = async (documentId: string) => {

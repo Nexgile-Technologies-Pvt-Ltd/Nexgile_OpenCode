@@ -174,6 +174,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.pageOwners` | no | The roles that may say which documents agents may decide with, such as `[support-lead]` ([knowledge.md](knowledge.md#who-approves-a-page)). Without it, nobody may |
 | `areas.<id>.testsFromCases` | no | `false`: no [test of a real case](case-tests.md) of this area goes to Studio, and no page can allow it. Without it, two people of the area can agree to one |
 | `areas.<id>.confirmWithinDays` | no | For so many days an entry of the business map stays in use while its owner is asked whether it is still right: 1 to 365, 14 without it ([map-watch.md](map-watch.md#what-a-change-means)) |
+| `areas.<id>.work` | no | The name, the colour and the sign of the company on the [pages for employees](work.md#name-colour-and-sign), a text about the data, and whom to ask. A page of the Console can change it too |
 | `areas.<id>.locked` | no | Settings of the area that no page of the Console changes, such as `[content, models.main]` ([area-settings.md](area-settings.md)) |
 | `areas.<id>.twoPeople` | no | Settings for which a change in the Console always needs a second administrator, with the same names |
 | `areas.<id>.doorRequestsPerMinute` | no | So many requests may one access key of an [agent of another kit](open-door.md#too-many-requests) send through the open door in a minute: 1 to 100000, 300 without it. Each process of the Runtime counts for itself |
@@ -219,7 +220,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `a2a` | Agents ask [agents of other platforms](other-agents.md): suppliers, customers, other departments |
 | `budgets` | [Budgets for a day, a week and a month](budgets.md): what an area, a package, an agent, a person or an access key may use, and what waits or is refused at its end |
 | `channels` | [People talk with agents](channels.md) in the chat program that they use anyway |
-| `chat` | [Conversations with agents](conversations.md) |
+| `chat` | [Conversations with agents](conversations.md), and the [pages for employees](work.md) at `/work` |
 | `connections` | Connections to more business systems, set up in the Console: [more databases](databases.md), [more ways to sign in](sign-ins.md), and [XML, SOAP, tables and texts](xml.md) |
 | `files` | [Runs that begin with a file](files.md), and files that agents write |
 | `flows` | Emails in the words of the package, and [people outside the company who answer](outside-answers.md). [Repeating a run](repeat.md) from one of its steps. Schedules and addresses for events on a page |

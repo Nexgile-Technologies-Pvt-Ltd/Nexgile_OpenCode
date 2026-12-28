@@ -12,6 +12,7 @@ tools: [read:one-order, action:close-order, rule:may-close]
 knows: [object:order, rule:may-close]
 skills: [tidy-desk]
 memory: { about: orderId, what: How the order is packed., keep: 90d }
+calculate: { seconds: 60, memory_mb: 512 }
 input:
   type: object
   title: What it gets

@@ -31,6 +31,7 @@ back from **Create a workspace** uses it).
 | Workspace | Your workspaces (you are their owner or an editor) that hold the repository. The first choice is where you ran last, else the one you used last. A stopped workspace starts for the run. None of them holds it: **Create a workspace** opens the new workspace page with the repository chosen; the new workspace's page then starts it and asks you to trust the repository, and comes back to this dialog with the new workspace chosen. |
 | Base branch | The branch the thread starts from, as it is on the Git host now, and its pull request goes into. Empty: the base branch of the workspace's project, else the repository's default branch. A branch the repository does not have fails the run and says so. |
 | Budget (USD) | The thread stops when it has spent this much and asks in the thread whether it may spend as much again: **Approve** lets it go on, with the budget raised here too; after **Deny** the run is Stopped ("Stopped at its budget."). The default is `HND_CLOUD_RUN_DEFAULT_BUDGET_USD` (5 USD), at most `HND_CLOUD_RUN_MAX_BUDGET_USD` (50 USD). |
+| Model | **Recommended**, **Strong** or **Quick** ([which model does what](#which-model-does-what)). It begins with what the item says; another one here is for this run alone. Not there while the organisation has one model or none. |
 | Mode | **Code**: the thread changes files, runs commands and commits. **Read only**: it reads the code and answers, and changes nothing (the thread's `chat` mode). Its answer comes to the item [as a comment](#a-run-that-only-reads). It reads the base branch too, in a checkout of its own, not the workspace's checkout, which may be old or hold unfinished edits. |
 | Open a pull request when done | On by default: the thread opens one, also where the workspace's project has another **How threads land their work**. Of **My own landing prompt** the thread keeps the rest (one commit, labels), not a sentence that says to push nothing or to open none. Off: the thread commits on its branch and opens none; its task says so. Not offered with **Read only**. |
 
@@ -138,6 +139,32 @@ A step that cannot be done says why, and the run goes on with the next one:
 - A run that was made before there were steps, one that only reads, and one of a workspace whose program is older than the steps
   have the panel below.
 - An organisation can have the steps turned off (the kill switch `specs.run_steps`).
+
+### Which model does what
+
+A run says how hard its work is with one of three words, and never with the name of a model. The word comes from the window of the run, else from
+the item's field **Model**; a story takes **Strong** when one of its tasks says so, and **Quick** when all of them do. What stands behind the words
+is the organisation's choice ([Models for hard and for simple
+work](../cloud/organisation-ai.md#models-for-hard-and-for-simple-work)).
+
+| Agent | Recommended | Strong | Quick |
+|---|---|---|---|
+| The one that builds, and the second agent that checks | the strong model | the strong model | the quick model |
+| The two that read first, and the one that tries it out | the model between | the strong model | the quick model |
+| The sentence on the pull request | the quick model | the strong model | the quick model |
+
+- **While nobody chose the models**, a run with **Recommended** works with one model, the default one of its workspace, as it always did.
+- **The page of the run** shows at each step which kind of model did it and, to people who may see costs, what it cost. The name of the model is in
+  the tooltip. "The workspace's own model" is one that no word stands for.
+- **The models are looked up when a round starts**, so **Ask for a change** works with what the organisation has chosen by then. A chat that cannot go
+  on with a model of another kind of connection keeps the one it has.
+- **A model that is no longer offered**: the next one that fits does the work, and the page of the run says so.
+- **A model that does not answer** because it is overloaded, unknown or refuses: the next one that fits goes on where the first one stopped, once,
+  and the step says so. When that one does not answer either, the run waits and tries again as every thread does. A key that is wrong or an
+  account without money is not the model's fault: no other one is asked.
+- **A run that only reads** has one agent, which takes the model between.
+
+With the kill switch `specs.model_words` off, a run names no model and says none.
 
 ### The second agent checks
 

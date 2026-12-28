@@ -3,7 +3,7 @@
  *
  * Every page, file and folder has the id it had, and everything goes back to where it was. When that folder is gone, takes nothing any more
  * or would hold more than five levels, it goes to the top; a name that something else got meanwhile gets a number. What was below a page
- * that only some people may open is put at the top only when the person said that everybody may open it there.
+ * that only some people may open, and would not be when it is back, comes back only when the person said that others may open it.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeTreeRef, KnowledgeTreeRestored } from '@nexgile/platform-client'
@@ -15,6 +15,7 @@ import { readersMayDiffer } from '../readers/moved.ts'
 import { freeName } from '../sources.ts'
 import { sourcesDue } from '../version-texts.ts'
 import { deletionJson, recordTogether, requireDeletion, said, type DeletionRow } from './deletions.ts'
+import { pagesAbove, wouldOpen } from './limited.ts'
 import { freeFolderName, renameFolderOf } from './page-folder.ts'
 import { checkFolders, keyIn, ORDERED_MAX, refuse } from './place.ts'
 import { placeTree, readItem, setPositions, standing } from './store.ts'
@@ -40,11 +41,11 @@ async function roomFor(tx: OrgTx, tree: Awaited<ReturnType<typeof placeTree>>, g
   const own = new KnowledgeTree(folders.map((f) => ({ id: f.id, parentId: f === root ? null : f.parentId, hasPage: f.pageId !== null, leaves: files.filter((o) => o.folderId === f.id && o.id !== f.pageId).length })))
   const there = tree.get(parentId)
   const fits = root ? tree.level(parentId) + own.height(root.id) <= KNOWLEDGE_TREE_LEVELS : tree.refusesLeaf(parentId) === null
-  if (there && !there.connected && fits) return parentId
-  const [above] = await tx.named('knowledge.tree.limited_above')<{ limited: boolean }>`
-    select exists (select 1 from demand_lists where org_id = ${tx.orgId} and is_limited and file_ids && ${uuids(gone.above)}::uuid[]) as limited`
-  if (above?.limited && !openToAll) throw refuse('would_open', 'It was below a page that only some people may open, and cannot go back there. At the top, everybody here could open it.')
-  return null
+  const into = there && !there.connected && fits ? parentId : null
+  if (!openToAll && (await wouldOpen(tx, gone.above, pagesAbove(tree, into)))) {
+    throw refuse('would_open', 'It was below a page that only some people may open, and is not there when it is back. Others could open it then.')
+  }
+  return into
 }
 
 /** The folders, the first one under `into`. Its page is still deleted: `filesBack` comes next. */

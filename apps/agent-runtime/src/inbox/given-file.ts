@@ -1,19 +1,21 @@
 /**
- * A file of a case: one with which its run began (FIL-1), or one that a person gave with an answer. Whoever may see the input or the answer that
+ * A file of a case: one with which its run began (FIL-1), one that a person gave with an answer, or one that a program of an agent has written
+ * (SBX-3). Whoever may see the input or the answer that
  * names it can open it, and so can whoever is asked something that names it: to approve what is done with it, or a question about it. Whoever decides
  * about an action of the run can open all with which it began, because the action rests on them as it does on what the run has read. Before a run
- * begins with it, it is only for whoever gave it. Everybody else is not told that it exists.
+ * begins with it, it is only for whoever gave it. What an agent has written is for whoever may see what its program printed, and in a conversation
+ * for the person who talks. Everybody else is not told that it exists.
  */
 import { eventOfFile, whyRefused } from '@nexgile/agent-runtime/files'
 import { mayDecide } from '@nexgile/agent-runtime/people'
-import { type FileRow, getFile, getPersonInArea, getQuestionFile, listAskedWithFile, listGivenFilesOfCase, listNamingFile, listQuestionFilesOfCase } from '@nexgile/agent-runtime/store'
+import { type FileRow, getFile, getPersonInArea, getQuestionFile, isMadeForTalkOf, listAskedWithFile, listGivenFilesOfCase, listNamingFile, listQuestionFilesOfCase, placeOfMadeFile } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { Id, Time } from '../http/fields.ts'
 import { maySeeValuesOf } from '../runs/others-data.ts'
 import type { Runtime } from '../runtime.ts'
 import { approvalView } from './approval-view.ts'
-import { giversOf } from './begun-with.ts'
+import { giversOf, MadeBy, makerOf } from './begun-with.ts'
 import { questionView } from './question-view.ts'
 import { seenInList, SeenInList } from './recognised.ts'
 import { sightOfApproval } from './sight.ts'
@@ -25,8 +27,9 @@ export const GivenFile = z.object({
   /** Of a file with an answer, what the browser of the person said. Of every other one, what a look into it found. */
   type: z.string(),
   size: z.int(),
-  /** The name of the person or of the access key; the start, when an event brought it. */
+  /** The name of the person or of the access key; the start, when an event brought it. Null for one that an agent has made. */
   givenBy: z.string().nullable(),
+  madeBy: MadeBy.nullable(),
   addedAt: Time,
   /** The question to which it is an answer. */
   question: Id.nullable(),
@@ -96,7 +99,12 @@ async function mayOpen(runtime: Runtime, area: string, caller: Caller, found: Fo
   const { id, runId, caseId, givenBy } = found.file
   if (runId === null) return caller.kind !== 'nobody' && givenBy.id === caller.id && givenBy.kind === (caller.kind === 'person' ? 'person' : 'api')
   // it belongs to its case now, and not to who gave it
-  if (await once(`run ${runId}`, () => maySeeValuesOf(runtime, area, runId, { event: eventOfFile(found.file), number: 1 }, caller))) return true
+  if (found.file.step !== null) {
+    if (personId !== null && (await once(`talk ${runId}`, () => runtime.store.inArea(area, (tx) => isMadeForTalkOf(tx, { runId, personId }), 'inbox.file')))) return true
+    // until the record says that it was made, it counts as one that rests on all that the run has seen
+    const number = (await runtime.store.inArea(area, (tx) => placeOfMadeFile(tx, { id, runId }), 'inbox.file')) ?? Number.MAX_SAFE_INTEGER
+    if (await maySeeValuesOf(runtime, area, runId, { event: eventOfFile(found.file), number }, caller)) return true
+  } else if (await once(`run ${runId}`, () => maySeeValuesOf(runtime, area, runId, { event: eventOfFile(found.file), number: 1 }, caller))) return true
   return personId !== null && (await isAskedWith(runtime, area, personId, { id, runId, caseId: caseId! }))
 }
 
@@ -142,10 +150,10 @@ async function viewsOfFiles(runtime: Runtime, area: string, all: readonly Found[
   return all.map(({ kind, file }) => {
     const { id, name, type, size, digest, addedAt, runId } = file
     const both = { id, name, type, size, addedAt, run: runId, ...seen(file) }
-    if (kind === 'answer') return { ...both, givenBy: file.givenBy, question: file.questionId, state: 'ready', received: size, digest, problem: null, hasPassword: false, lookedBy: null, until: null }
+    if (kind === 'answer') return { ...both, givenBy: file.givenBy, madeBy: null, question: file.questionId, state: 'ready', received: size, digest, problem: null, hasPassword: false, lookedBy: null, until: null }
     const { state, received, why, hasPassword, lookedBy, until } = file
     return {
-      ...both, received, hasPassword, lookedBy, until, question: null, state: state === 'gone' ? 'refused' : state, givenBy: giver(file),
+      ...both, received, hasPassword, lookedBy, until, question: null, state: state === 'gone' ? 'refused' : state, givenBy: giver(file), madeBy: makerOf(file),
       // until somebody has looked, it is only what the sender said
       digest: state === 'ready' ? digest : null,
       problem: why && { code: why, message: whyRefused(file) },

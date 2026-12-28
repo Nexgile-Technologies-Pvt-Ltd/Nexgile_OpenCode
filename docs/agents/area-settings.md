@@ -31,6 +31,7 @@ Without it nothing here holds: its pages and routes are not there, and the file 
 | `pageOwners` | The roles that say [which documents agents may decide with](knowledge.md#who-approves-a-page) | Any value | Always | Gets the new value |
 | `quality.<name>` | Whose work is [judged after it is over](quality.md): by which judges, how much of it, for how much money, and when somebody is warned. Only with the switch `quality` | Any value | No | Does not notice it. A run that waits for its judges gets the new value |
 | `testsFromCases` | Whether [tests made of real cases](case-tests.md) may go to Studio, with made-up data and after two people have agreed. `true` without it. Only with the switch `quality` | `false` where the file says yes or nothing. Never `true` where it says no | To allow it again | Does not notice it. A test on its way waits until it is allowed again |
+| `work` | How the [pages for employees](work.md#name-colour-and-sign) look: the name of the company, its colour, its sign, a text about the data, and whom to ask. Only with the switch `chat` | Any value | No | Does not notice it |
 
 Everything else stands in the file alone: who has which role, the place of a secret, folders, the switches of new parts, and the keys of the installation. A page cannot change it, and its route answers 403 `only_in_file`.
 

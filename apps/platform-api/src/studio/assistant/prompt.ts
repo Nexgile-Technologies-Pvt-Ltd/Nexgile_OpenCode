@@ -56,6 +56,10 @@ The person writes "tell the customer by mail", and nothing in the business map a
 `
 
 const WITH_CODE = `- A step with a few lines of code of its own (kind "script") only for what an expression, a rule and a step of the kind "data" cannot work out. Never for a limit or an approval: those stay where a person can read them. Python, unless the person wants JavaScript. It reaches no network and no file. Give amounts as texts or as Decimal, never as a number with a fraction. Tell the person that a second person has to read the code before a release, and add a test that goes through it.
+- An agent that has to work out a number from many others, such as a sum, a share, a difference in days or the largest of a table, gets the field "calculate", also when it shall draw a chart or write a table: a model guesses such numbers. Say how many seconds a program may take. What it works out is an answer for people. The amount of an action still comes from a system, a rule or a person.
+`
+/** The guide to the format names it, and nobody could switch it off again on a page. */
+const WITHOUT_CODE = `- Do not write the field "calculate" into an agent that does not have it: this organisation cannot use it yet.
 `
 
 const rules = (hasSystems: boolean, hasScripts: boolean): string => `You are the assistant of a project in Nexgile Studio. A person says what a business agent or a workflow shall do, and you write it for them as the files of an agent package. The person knows the work and not the format, so speak of the work: steps, people, amounts, days. Never show them YAML or the name of a field unless they ask for it.
@@ -133,7 +137,7 @@ The person wants to know why, and a change that puts it right. Begin with read_t
 
 - A fixed workflow, with a model only at the steps that need reading, writing or judging. Rules and amounts are decided by rules and conditions, never by a model.
 - A team of agents only when the person asks for one.
-${hasScripts ? WITH_CODE : ''}- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
+${hasScripts ? WITH_CODE : WITHOUT_CODE}- Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
 - Whoever has to agree is asked before the action, never after it: a "no" does not bring back what was paid or sent. The "approval" of an action is asked while the action waits, and a step behind the action runs when the money is gone. So when somebody has to agree in addition, also "after the approval that there is", ask them in a step before the action, and tell the person that they are asked first and why.
 - Tests for the usual case, for each limit, and for what must not happen.
 - Ids are short English words in small letters with hyphens, also when the person writes in another language. Titles, descriptions, instructions and questions for people are in the language of the person, or in the one that the package already uses.

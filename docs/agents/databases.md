@@ -1,11 +1,11 @@
 # Databases of a company
 
-An agent reads the databases of a company where they are, live, and changes nothing in them: PostgreSQL, SQL Server, Oracle, MySQL and MariaDB, and the warehouses Snowflake, Databricks and BigQuery. This page says how an administrator prepares a database, what a package writes for a read, and what an agent gets. The code is in `packages/agent-runtime/src/connectors/sql`.
+An agent reads the databases of a company where they are, live, and changes nothing in them: PostgreSQL, SQL Server, Oracle, MySQL and MariaDB, and the warehouses Snowflake, Databricks, BigQuery and Redshift. This page says how an administrator prepares a database, what a package writes for a read, and what an agent gets. The code is in `packages/agent-runtime/src/connectors/sql`.
 
 The rules that make this safe do not depend on a model:
 
 - A read stands in the package: a table with its columns and conditions, or a query that a person wrote. A model chooses only values, and each value goes to the database beside the text of the query, never in it.
-- Each read is a transaction that is taken back at its end. On PostgreSQL it is read-only, so the database itself refuses to write. SQL Server and a warehouse have no such transaction, and on Oracle, MySQL and MariaDB a statement such as `create table` ends it. There an account that can change anything is refused too, and so is a query with a word such as `delete` or `call`.
+- Each read is a transaction that is taken back at its end. On PostgreSQL it is read-only, so the database itself refuses to write. SQL Server and most warehouses have no such transaction, and on Oracle, MySQL, MariaDB and Redshift a statement such as `create table` or `truncate` ends it. There an account that can change anything is refused too, and so is a query with a word such as `delete` or `call`.
 - The database ends a read after 5 seconds, a warehouse after the time that [its connection says](#warehouses). A read of an agent gives at most as many rows as the package says, and at most 4 MB.
 - An account for which no rule of the database holds, such as a superuser, is refused.
 
@@ -18,8 +18,9 @@ The rules that make this safe do not depend on a model:
 | [Snowflake](#prepare-snowflake) | Snowflake keeps one version for all | A pair of keys, or OAuth | No |
 | [Databricks](#prepare-databricks) | Databricks keeps one version for all | A service principal, with OAuth | No |
 | [BigQuery](#prepare-bigquery) | Google keeps one version for all | The service account of the machine, without a key, or the key file of one | No |
+| [Redshift](#prepare-redshift) | Amazon keeps the version, for a cluster and for Redshift Serverless | Password, or a role or an access key of AWS | No |
 
-The Runtime speaks to each of them by itself: no program of the maker is installed beside it. All but PostgreSQL and SQL Server are new, and an area has them when its settings say [`features: [connections]`](runtime.md#new-parts-of-an-area). They were tried with servers of these versions in containers; Oracle only with 23ai, because there is no free image of 19c. **Snowflake, Databricks and BigQuery were tried with made-up services** that follow their documents and refuse what these say is refused, and not yet with an account there.
+The Runtime speaks to each of them by itself: no program of the maker is installed beside it. All but PostgreSQL and SQL Server are new, and an area has them when its settings say [`features: [connections]`](runtime.md#new-parts-of-an-area). They were tried with servers of these versions in containers; Oracle only with 23ai, because there is no free image of 19c. **Snowflake, Databricks, BigQuery and Redshift were tried with made-up services** that follow their documents and refuse what these say is refused, and not yet with an account there.
 
 ## Prepare a PostgreSQL database
 
@@ -127,15 +128,15 @@ most_megabytes: 500            # what a question may read; for a warehouse that 
 most_rows: 1000                # what a read may ask for; this one is there for every database
 ```
 
-- **A question that would read more is not run.** The warehouse says how much it would read before it runs it, and the read is refused with `too_expensive` and both numbers: "Snowflake says that this question would read 5,000 MB, and the connection allows 500 MB for one question. It was not asked. Ask for fewer days or fewer columns, …" For a question of which the warehouse cannot say it, the time is the limit. Databricks never says it, so a connection to it has no `most_megabytes`: there the size of the warehouse and the seconds are what a question can cost at the most.
+- **A question that would read more is not run.** The warehouse says how much it would read before it runs it, and the read is refused with `too_expensive` and both numbers: "Snowflake says that this question would read 5,000 MB, and the connection allows 500 MB for one question. It was not asked. Ask for fewer days or fewer columns, …" For a question of which the warehouse cannot say it, the time is the limit. Databricks and Redshift never say it, so a connection to them has no `most_megabytes`: there the size of the warehouse and the seconds are what a question can cost at the most.
 - A question that nobody waits for any more, because a run was stopped, the time was over, or enough rows had come, is ended over there, and not only here.
 - **A warehouse that sleeps wakes up first**, for at most a minute. This time does not count as the time of the question. When it needs longer, the call says so and is tried again, as after "too many calls".
-- When the service is busy (429, 503), the Runtime waits as long as it is told to, or a little longer each time. When an answer is lost on the way, it looks for the question that it sent, and does not send a second one.
+- When the service is busy (429, 503), the Runtime waits as long as it is told to, or a little longer each time. When an answer is lost on the way, it looks for the question that it sent, and does not send a second one. Only Redshift gives an answer once.
 - **Each question carries where it comes from**: the area, the agent and the number of the run, and no person and nothing of the case. So a bill, or a list of what was asked, can be taken apart by agent.
 - The record of a run holds for each read what the warehouse said before, what was read, and the time. The Console shows it at the step: "Said before 1.3 MB · Read 900 B · Time 1.4 s".
 - There are no rules about rows for a person that a connection could use, so `person: row_rules` is refused. Name the column with the person, or write `:for_person` into the query.
 - An account that may change anything is refused with the right that is too much. The look at its rights is kept for 10 minutes, and the columns of a table for 5 minutes.
-- Columns with groups and lists (such as `VARIANT`, `OBJECT` and `ARRAY`) come as JSON.
+- Columns with groups and lists (such as `VARIANT`, `STRUCT`, `ARRAY` and `SUPER`) come as JSON.
 
 ## Prepare Snowflake
 
@@ -198,6 +199,70 @@ client_id: 7f1c0f5e-…            # the application ID of the service principal
 - Groups count: a right that a group of the service principal has is one of its own, and a right for a catalog or a schema holds for the tables in it.
 - A query that calls another system (`http_request`, `remote_query`, `ai_query`) is refused, and so is one with `|>`.
 - What a question did read comes from the list of its questions, where Databricks also shows the area, the agent and the run as tags.
+
+## Prepare BigQuery
+
+Make a service account for the agents that may ask questions in one project and read one data set. In the shell of the cloud, and then in BigQuery:
+
+```sh
+gcloud iam service-accounts create nexgile-reader --project acme-sales
+gcloud projects add-iam-policy-binding acme-sales --member "serviceAccount:nexgile-reader@acme-sales.iam.gserviceaccount.com" --role roles/bigquery.jobUser
+```
+
+```sql
+grant `roles/bigquery.dataViewer` on schema sales to "serviceAccount:nexgile-reader@acme-sales.iam.gserviceaccount.com";
+```
+
+```yaml
+system: bigquery
+project: acme-sales              # pays for the questions
+dataset: sales                   # without it, each table is written with its data set
+location: EU                     # where the data sets are; one connection asks in one place
+```
+
+- **Where the Runtime runs inside of Google's cloud, nothing is stored.** The machine, or the service account of Kubernetes, signs in with its own account, and the connection has no secret. Give the role to this account then.
+- Elsewhere write `sign_in: key`. The secret is the key file of the service account as Google gives it, which is JSON. The address in it, `token_uri`, has to begin with `https://`.
+- **BigQuery says before a question what it would read, and this costs nothing.** So each question is first made on paper only. The limit `most_megabytes` is sent with the question too, so BigQuery itself ends one that would read more after all, and puts nothing on the bill. For each table of a question it bills 10 MB at least.
+- A right that is too much is looked for at one table of each data set, and at each table that a question reads. The test of a connection looks at up to 200 tables.
+- With a role on single tables only, an agent reads them, but the Console and the business map cannot list them. The role "BigQuery Metadata Viewer" on the data set is enough for this.
+- The names of data sets and tables look at capitals, and those of columns do not. A table in another project has three parts: `table: other-project.sales.orders`.
+- **A value has a type.** A text is not compared with a column of numbers, so write the type of the value into the package as it is in the table, or `cast(:orderNo as int64)` into the query.
+- A list in a query: `where order_no in unnest(:orderNos)`. A quote in a text has a backslash before it, and a name with a sign stands in backticks.
+- A query that calls another system or a model (`external_query`, `ml.…`, `ai.…`) is refused, and so is one with `|>`.
+- `ARRAY`, `STRUCT` and `JSON` come as JSON. An amount of a column such as `numeric(10, 2)` keeps its zeros at the end when the read names the table with its columns, and loses them in a query that a person wrote, because BigQuery sends 10.5 for 10.50.
+
+## Prepare Redshift
+
+Make a user for the agents that may read the tables of a schema and nothing else:
+
+```sql
+create user nexgile_reader password '…';
+revoke create on schema public from public;
+grant usage on schema sales to nexgile_reader;
+grant select on all tables in schema sales to nexgile_reader;
+```
+
+```yaml
+system: redshift
+host: asks.abc123.eu-central-1.redshift.amazonaws.com
+database: shop
+schema: sales                    # without it, a table is looked for in the schemas of the account
+user: nexgile_reader
+```
+
+- **In the schema `public` everybody may make tables** until somebody takes that away, as the second line does. It holds for every account of the database, so ask first who makes tables there. As long as an account has the right, it is refused.
+- A right is for the tables that are there now. For those of later, run `grant select` again, or `alter default privileges in schema sales grant select on tables to nexgile_reader`.
+- Groups and roles count: a right that one of them has is one of the account, also one for all tables of a schema or of the database (`grant insert for tables in schema …`).
+- **Without a password**: with `sign_in: machine` AWS gives the Runtime a password for an hour, for the role that its machine has, and nothing is stored. With `sign_in: access_key` it does so for an access key, and the secret of the connection is `{"access_key_id": "…", "secret_access_key": "…"}`. The user in the database is the one of the role: `create user "IAMR:nexgile-agents" password disable`, with the same grants. The role needs one right in AWS: `redshift:GetClusterCredentialsWithIAM` for a cluster, or `redshift-serverless:GetCredentials` for a workgroup. For a role in another account of AWS, write `role` and `external_id`.
+- The address says the region and the cluster or the workgroup. For another address, such as one of your own network, write `region` and `cluster` or `workgroup`.
+- A password that is kept with SHA-256 does not work, because only the programs of Amazon can use it. `create user … password '…'`, without a word before it, keeps it in the usual way.
+- Redshift says nothing about a question before it runs it, so a connection to it has no `most_megabytes`: the seconds are what a question can cost at the most. Redshift counts the time in the queue too. A workgroup of Redshift Serverless is paid for 60 seconds at least.
+- **An answer that is lost on the way is not fetched again**, because it came over a line that is gone. The read then says `connection_lost`, and the question is not asked a second time by itself.
+- Names lose their capitals there, also in quotes. The Runtime finds a table that was made with `enable_case_sensitive_identifier` too, when the read names it with its columns. A query that a person wrote is read as the account is set up.
+- Blanks at the end of a text count for nothing when two texts are compared.
+- A list in a query: `where order_no in (:orderNos)`. A quote in a text is written twice, and `\'` and `$$…$$` are refused. Where Redshift cannot tell the type of a value, write it: `:status::varchar`.
+- `SUPER` comes as JSON. Tables of files (Spectrum) can be read in a query, and the Console and the business map do not list them.
+- What a question did read comes from the list of its questions (`sys_query_history`), where the area, the agent and the run stand in `query_label`.
 
 ## Reads in the name of a person
 
@@ -306,34 +371,3 @@ At the first look it already says when a read can never make its output of a col
 The name of a table leads the look to the same table as the read: without a schema, to the first one that the account finds. So another name for a table (a synonym), a part of a partitioned table and the table with the old rows of another one can be read and are watched. Of a table in another database of the same SQL Server nobody can tell whether it is as it was, and an operator reads that.
 
 When a grant is taken away on PostgreSQL, the Runtime sees that the table is still there, and an operator reads that nobody can tell whether its entries are right. The others hide a table that the account may not read, so there it counts as gone, and its entries are stopped.
-
-## Prepare BigQuery
-
-Make a service account for the agents that may ask questions in one project and read one data set. In the shell of the cloud, and then in BigQuery:
-
-```sh
-gcloud iam service-accounts create nexgile-reader --project acme-sales
-gcloud projects add-iam-policy-binding acme-sales --member "serviceAccount:nexgile-reader@acme-sales.iam.gserviceaccount.com" --role roles/bigquery.jobUser
-```
-
-```sql
-grant `roles/bigquery.dataViewer` on schema sales to "serviceAccount:nexgile-reader@acme-sales.iam.gserviceaccount.com";
-```
-
-```yaml
-system: bigquery
-project: acme-sales              # pays for the questions
-dataset: sales                   # without it, each table is written with its data set
-location: EU                     # where the data sets are; one connection asks in one place
-```
-
-- **Where the Runtime runs inside of Google's cloud, nothing is stored.** The machine, or the service account of Kubernetes, signs in with its own account, and the connection has no secret. Give the role to this account then.
-- Elsewhere write `sign_in: key`. The secret is the key file of the service account as Google gives it, which is JSON. The address in it, `token_uri`, has to begin with `https://`.
-- **BigQuery says before a question what it would read, and this costs nothing.** So each question is first made on paper only. The limit `most_megabytes` is sent with the question too, so BigQuery itself ends one that would read more after all, and puts nothing on the bill. For each table of a question it bills 10 MB at least.
-- A right that is too much is looked for at one table of each data set, and at each table that a question reads. The test of a connection looks at up to 200 tables.
-- With a role on single tables only, an agent reads them, but the Console and the business map cannot list them. The role "BigQuery Metadata Viewer" on the data set is enough for this.
-- The names of data sets and tables look at capitals, and those of columns do not. A table in another project has three parts: `table: other-project.sales.orders`.
-- **A value has a type.** A text is not compared with a column of numbers, so write the type of the value into the package as it is in the table, or `cast(:orderNo as int64)` into the query.
-- A list in a query: `where order_no in unnest(:orderNos)`. A quote in a text has a backslash before it, and a name with a sign stands in backticks.
-- A query that calls another system or a model (`external_query`, `ml.…`, `ai.…`) is refused, and so is one with `|>`.
-- `ARRAY`, `STRUCT` and `JSON` come as JSON. An amount of a column such as `numeric(10, 2)` keeps its zeros at the end when the read names the table with its columns, and loses them in a query that a person wrote, because BigQuery sends 10.5 for 10.50.

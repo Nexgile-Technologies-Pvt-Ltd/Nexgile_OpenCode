@@ -1,6 +1,7 @@
 /** The second depth: every step with its state, its time and what its models cost. What stands inside of another step is set in. */
 import type { Language, TextKey } from '../../i18n/index.ts'
 import { useTexts } from '../../state/console.tsx'
+import { Link } from '../../ui/Link.tsx'
 import type { StepLine } from '../steps.ts'
 import type { Tone } from '../sentence.ts'
 import type { Times } from '../times.ts'
@@ -16,9 +17,18 @@ const CELL = 'px-3 py-2 align-top'
 /** What models cost is often less than a cent. */
 export const moneyIn = (language: Language): Intl.NumberFormat => new Intl.NumberFormat(language === 'en' ? 'en-GB' : 'de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 6 })
 
-export function StepsView({ steps, times, now }: { steps: readonly StepLine[]; times: Times; now: number }) {
+/** `repeat`: the address from which the run is repeated from a step. Null: nobody can from there. Without it, this person repeats none. */
+export function StepsView({ steps, times, now, repeat }: { steps: readonly StepLine[]; times: Times; now: number; repeat?: ((step: StepLine) => string | null) | undefined }) {
   const { t, language } = useTexts()
   const cost = moneyIn(language)
+  const to = (step: StepLine) => {
+    const path = repeat?.(step)
+    return path && (
+      <Link to={path} aria-label={`${t('runs.steps.repeat')}: ${step.title}${step.place ? ` ${t('runs.steps.place', { place: step.place })}` : ''}`} className="font-medium underline underline-offset-2">
+        {t('runs.steps.repeat')}
+      </Link>
+    )
+  }
   return (
     // a table of numbers may be wider than a phone: it moves by itself, and the page does not
     <div className="max-w-5xl overflow-x-auto rounded-lg border bg-paper" tabIndex={0} role="region" aria-label={t('runs.depth.steps')}>
@@ -30,9 +40,14 @@ export function StepsView({ steps, times, now }: { steps: readonly StepLine[]; t
                 {t(`runs.steps.${name}` as TextKey)}
               </th>
             ))}
+            {repeat && (
+              <th scope="col" className={CELL}>
+                <span className="sr-only">{t('runs.steps.repeat')}</span>
+              </th>
+            )}
           </tr>
         </thead>
-        <LongRows items={steps} columns={6}>
+        <LongRows items={steps} columns={repeat ? 7 : 6}>
           {(step) => (
             <tr key={step.key} className="border-b border-subtle last:border-0">
               <th scope="row" className={`${CELL} min-w-48 font-normal`}>
@@ -54,6 +69,7 @@ export function StepsView({ steps, times, now }: { steps: readonly StepLine[]; t
               <td className={`${CELL} whitespace-nowrap tabular-nums`}>{step.endedAt === null && step.state !== 'open' ? '' : lasted(language, (step.endedAt === null ? now : Date.parse(step.endedAt)) - Date.parse(step.startedAt))}</td>
               <td className={`${CELL} tabular-nums`}>{step.modelCalls || ''}</td>
               <td className={`${CELL} tabular-nums`}>{step.modelCalls > 0 ? cost.format(Number(step.costUsd)) : ''}</td>
+              {repeat && <td className={`${CELL} whitespace-nowrap`}>{to(step)}</td>}
             </tr>
           )}
         </LongRows>

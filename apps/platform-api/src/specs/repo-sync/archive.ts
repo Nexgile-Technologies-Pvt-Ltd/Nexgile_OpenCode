@@ -7,7 +7,8 @@
  * The secret check applies as for an export (422 `secret_in_export`, naming the file and line), an archive holds at
  * most 2,000 files and 50 MB (422 `limit_reached`), and every download is recorded (`specs.repo.downloaded`, with
  * counts and bytes, never the text). The zip's entries carry a fixed time, so the same documents give the same bytes.
- * A spec's document images are in its `assets/` folder, as an export writes them (SPC-17).
+ * A spec's document images are in its `assets/` folder, as an export writes them (SPC-17). The project's holds the pages of Knowledge too when
+ * they are asked for (KNW-2).
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { importsLastSql } from '../design-docs/link-repository.ts'
@@ -59,7 +60,7 @@ export interface Archive {
 }
 
 /** One spec's archive (`<slug>.zip`), or the whole project's (`<project key>.zip`); 404 for a deleted spec or archived project. */
-export async function buildArchive(env: ArchiveEnv, orgId: string, actor: SpecsChangeActor, of: { specId: string } | { projectId: string }): Promise<Archive> {
+export async function buildArchive(env: ArchiveEnv, orgId: string, actor: SpecsChangeActor, of: { specId: string } | { projectId: string; knowledge?: boolean }): Promise<Archive> {
   return env.db.withOrg(
     orgId,
     async (tx) => {
@@ -73,15 +74,15 @@ export async function buildArchive(env: ArchiveEnv, orgId: string, actor: SpecsC
         specIds = [of.specId]
       } else projectId = of.projectId
       const roots = await rootsOf(tx, projectId)
-      const sel = await loadSelection(tx, projectId, { specIds, projectDocuments: specIds === null, repositoryId: roots.id, ...(env.terms ? { terms: env.terms } : {}), ...(env.sources ? { sources: env.sources } : {}) })
+      const sel = await loadSelection(tx, projectId, { specIds, projectDocuments: specIds === null, knowledge: 'projectId' in of && of.knowledge === true, repositoryId: roots.id, ...(env.terms ? { terms: env.terms } : {}), ...(env.sources ? { sources: env.sources } : {}) })
       const images = env.objects ? await exportImages(tx, projectId, sel) : undefined
       const files = exportFiles(roots, sel, images)
-      const assets = images ? assetFiles(roots, sel.specs, files, images) : []
+      const assets = images ? assetFiles(roots, sel, files, images) : []
       assertNoSecrets(files)
       const imageBytes = env.objects && assets.length > 0 ? await assetBytes(env.objects, orgId, assets) : []
       const bytes = zipFiles([...files, ...assets.map((a, i) => ({ path: a.path, content: imageBytes[i]! }))])
       if (bytes.byteLength > REPO_SYNC_LIMITS.archiveBytes) {
-        throw new ApiError('limit_reached', 'The archive is larger than 50 MB: download the specs one at a time.', { details: { limit: 'archive_bytes', max: REPO_SYNC_LIMITS.archiveBytes } })
+        throw new ApiError('limit_reached', 'The archive is larger than 50 MB: download the specs one at a time, or leave out Knowledge.', { details: { limit: 'archive_bytes', max: REPO_SYNC_LIMITS.archiveBytes } })
       }
       await recordSpecsEvent(tx, env.events, {
         projectId,

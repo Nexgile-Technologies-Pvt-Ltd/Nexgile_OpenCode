@@ -1,5 +1,5 @@
 /** Approvals and questions as cards in a chat program (CHN-5): one answer counts wherever it is given, and no card says what does not hold any more. */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import type { ApprovalRequest, QuestionRequest } from '../../contracts/index.ts'
 import { InboxClockwork, type Mail } from '../../people/index.ts'
 import { HOUR, MINUTE, reasonQuestion, refundRequest } from '../../people/__tests__/world.ts'
@@ -113,7 +113,7 @@ describe('who gets a card', () => {
     expect(at('ada').filter(({ message }) => message.card).map(({ message }) => message.buttons!.at(-1))).toEqual([{ label: 'Open in the Console', link: expect.stringContaining(open) }])
     await setAsking([])
     await rounds()
-    expect(last('ada')).toMatchObject({ text: 'This does not wait for you any more.' })
+    expect(last('ada')).toEqual({ text: 'This cannot be answered here any more. It still waits for you in the Console.', buttons: [{ label: 'Open in the Console', link: `https://agents.acme.test/areas/finance/inbox/${open}` }], isOnlyThere: true })
     await setAsking(['chat'])
     await rounds()
     await setAsking(['chat'])
@@ -398,7 +398,89 @@ describe('who may', () => {
     await press('ada', adas)
     await rounds()
     expect(await state(id)).toBe('open')
-    expect(last('ada').text).toBe('This does not wait for you any more.')
+    expect(last('ada').text).toBe('This cannot be answered here any more. It still waits for you in the Console.')
+  })
+
+  test('a card that goes while somebody is still asked is an email after all: other settings, no link any more, no chat program any more; and nobody gets one for nothing', async () => {
+    const results = async (id: string): Promise<string[]> => [...(await w.sql`select result from notices where about_id = ${id} and person_id = 'ada' order by created_at`)].map(({ result }) => result)
+    const hadCard = async (): Promise<string> => {
+      const id = await asked()
+      await rounds()
+      await clockwork.round()
+      expect(await results(id)).toEqual(['in_chat'])
+      mails.splice(0)
+      w.clock.forward(20 * MINUTE)
+      return id
+    }
+    const toAda = (): string[] => mails.filter(({ to }) => to === 'ada@acme.test').map(({ text }) => text)
+    await linked('ada')
+    const ways: Array<[how: string, goes: (id: string) => Promise<unknown>]> = [
+      ['the settings', async () => {
+        await setAsking([])
+        await rounds()
+      }],
+      ['the settings, and no program looks after the cards', () => setAsking([])],
+      ['the link', async () => {
+        await desk.links.undo('finance', 'chat-ada', 'ada')
+        await rounds()
+      }],
+    ]
+    for (const [how, goes] of ways) {
+      await setAsking(['chat'])
+      await w.sql`delete from channel_people`
+      await linked('ada')
+      const id = await hadCard()
+      await goes(id)
+      await clockwork.round()
+      expect([how, toAda().length, toAda()[0]?.includes(id), await results(id)]).toEqual([how, 1, true, ['sent']])
+      // and once is enough
+      w.clock.forward(20 * MINUTE)
+      await setAsking([])
+      await rounds()
+      await clockwork.round()
+      expect([how, toAda().length]).toEqual([how, 1])
+      await w.approvals.decide({ areaId: 'finance', approvalId: id, person: 'ben', answer: 'yes', reason: null })
+    }
+    // whoever has the other card still, or is not asked any more, needs none
+    await setAsking(['chat', 'other'])
+    await w.sql`delete from channel_people`
+    await linked('ada')
+    await linked('ada', w.other)
+    const both = await hadCard()
+    await setAsking(['other'])
+    await rounds()
+    await clockwork.round()
+    expect([toAda(), await results(both)]).toEqual([[], ['in_chat']])
+    await w.take('ada', 'finance-lead')
+    try {
+      await clockwork.round()
+      await rounds()
+      await clockwork.round()
+      expect([toAda(), await results(both)]).toEqual([[], ['not_needed']])
+    } finally {
+      await w.give('ada', 'finance-lead')
+    }
+  })
+
+  test('a card that has gone is written once, however often it is looked at again', async () => {
+    await linked('ada')
+    await asked()
+    await rounds()
+    await setAsking([])
+    await rounds()
+    const change = spyOn(w.chat, 'change')
+    try {
+      for (let n = 0; n < 3; n++) {
+        await setAsking([])
+        await rounds()
+      }
+      expect(change).not.toHaveBeenCalled()
+      await setAsking(['chat'])
+      await rounds()
+      expect(change).toHaveBeenCalledTimes(1)
+    } finally {
+      change.mockRestore()
+    }
   })
 })
 

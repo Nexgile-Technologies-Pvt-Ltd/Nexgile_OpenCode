@@ -1761,6 +1761,30 @@ A script takes a package or a file that is not in the sealed box. Nothing can be
 
 <!-- end -->
 
+## Agents that calculate with code
+
+An agent with [`calculate`](calculate.md) writes programs while it works, so no check can read them. What it can see is where a number of
+such an agent becomes money.
+
+<!-- codes: calculations -->
+
+### ACTS_ON_CALCULATION
+
+**A warning.** An agent calculates with code, and an amount of money for an action can come from there. An amount for an action comes from a rule or from a system. When neither of them says it, the action waits for a person every time.
+
+`agents/letter-reader.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   required: [invoiceId, letter]
+-calculate: { seconds: 60 }
+ output:
+```
+
+- **The check says:** "amount" of the step "book" is what the agent "letter-reader" has said, and that one calculates with code. When no rule and no system says the same amount, a person is asked every time.
+- **Repair:** Take the amount from a rule or a read in line 59 of workflows/refund.yaml: "${steps.&lt;step>.output…}". Or leave it so, when a person shall look at such an amount.
+
+<!-- end -->
+
 ## Emails, and answers from outside
 
 An email [in your own words](outside-answers.md#an-email-in-your-own-words) can hold days, whole numbers, choices and the number of a thing. An amount,

@@ -59,6 +59,11 @@ export interface ToolCall {
   hidden?: ReadonlyArray<{ sign: string; value: string }>
   /** Headers from the start of the run, for a connection whose settings take them. The connector sends those that its settings name, and no other one. */
   passOn?: Readonly<Record<string, string>>
+  /**
+   * The files that `ToolConnector.opens` has named for this call, by their numbers. Each belongs to the case, somebody has looked into it, and the
+   * rules for the content let it leave. In `input` stand only the numbers.
+   */
+  files?: ReadonlyMap<string, SentFile>
   /** For the whole call, the repeats of a read included. When it is over, the outcome is `not_known` with the code `timeout`, or `not_sent` when nothing left. */
   timeoutMs: number
   /** For so much longer the caller waits when the system was asleep and has to wake up first, such as a warehouse in the cloud. */
@@ -78,17 +83,27 @@ export const isHeaderValue = (text: string): boolean => /^[\x21-\x7e]([\x20-\x7e
 export const ASKS_BACK = 'asks_back'
 /** The code of an outcome when the system takes no more calls for now, or this one did not come to its turn. It has looked at nothing. */
 export const TOO_MANY_CALLS = 'too_many_calls'
+/** The code when the system takes no more calls until its next day begins, such as 100,000 calls in 24 hours for the whole company. It has looked at nothing. */
+export const DAY_USED_UP = 'day_used_up'
+/** Whether the system has done nothing with this call because there were too many before it. The case waits then, and that is no failed attempt. */
+export const isBusy = (code: string): boolean => code === TOO_MANY_CALLS || code === DAY_USED_UP
 /** For so long a case waits for a system that takes no more calls. Then this work has failed, and the package says what comes next. */
 export const LONGEST_BUSY_MS = 3_600_000
+/** A day, and a little more: many systems count the last 24 hours, and others begin a new day at some time of their own. */
+export const LONGEST_DAY_MS = 26 * 3_600_000
+/** For so long a case waits after this code. */
+export const longestBusyMs = (code: string): number => (code === DAY_USED_UP ? LONGEST_DAY_MS : LONGEST_BUSY_MS)
 const BUSY_PAUSE_MS = { first: 10_000, most: 60_000 }
+const DAY_PAUSE_MS = 15 * 60_000
 /**
  * The pause after a system has not taken a call `times` times in a row: at most 10 seconds, then 20, 40 and 60. `name` is the one of the call.
  * It says how much of that it waits, half of it at the least: those that were sent away together would be sent away again together.
+ * When the day of the system is used up, up to a quarter of an hour.
  */
-export function busyPauseMs(times: number, name: string): number {
+export function busyPauseMs(times: number, name: string, code: string = TOO_MANY_CALLS): number {
   let hash = 2_166_136_261
   for (const sign of `${name}#${times}`) hash = Math.imul(hash ^ sign.codePointAt(0)!, 16_777_619)
-  const most = Math.min(BUSY_PAUSE_MS.first * 2 ** Math.min(times - 1, 10), BUSY_PAUSE_MS.most)
+  const most = code === DAY_USED_UP ? DAY_PAUSE_MS : Math.min(BUSY_PAUSE_MS.first * 2 ** Math.min(times - 1, 10), BUSY_PAUSE_MS.most)
   return Math.round(most * (0.5 + ((hash >>> 0) % 1_000) / 2_000))
 }
 
@@ -100,13 +115,35 @@ export const NOBODY_ANSWERED: ReadonlySet<string> = new Set([SYSTEM_AWAY, 'not_r
 /** The code of an outcome while another agent still works on it (`waitsFor`). */
 export const AT_WORK = 'at_work'
 
+/** A file of the case that goes to a system with a call. */
+export interface SentFile {
+  id: string
+  name: string
+  /** By its content: `application/pdf`. */
+  mediaType: string
+  size: number
+  /** SHA-256, as hexadecimal digits. */
+  digest: string
+  /**
+   * Its bytes, one part after the other. Rejects with `FileLost` when they are gone.
+   *
+   * - Repeat: the same bytes, from the beginning.
+   * - Restart: call again.
+   * - Cancel: ends when `signal` is aborted.
+   */
+  read(signal?: AbortSignal): AsyncIterable<Uint8Array>
+}
+
 /** A file that came with an answer. */
 export interface CameAlong {
   name: string | null
   mediaType: string | null
   bytes: Uint8Array
 }
-/** What stands in the field `files` of an output until the gateway has kept the file with this place in `CameAlong[]`. */
+/**
+ * What stands in the place of a file in an output, until the gateway has kept the file with this place in `CameAlong[]`. A place of a file is where
+ * the schema of the package says `format: file`; anywhere else, this is a text as any other one.
+ */
 export const placeOfFile = (at: number): string => `came-along:${at}`
 
 /** What was said to an agent of another platform and what it said, for the record. The same `talk` and `turn` can come more than once. */
@@ -286,6 +323,18 @@ export interface ToolConnector {
    * - Cancel: does not concern it.
    */
   notAllowed?(operation: ToolCall['operation'], way: 'read' | 'write'): string | null
+
+  /**
+   * The files of the case that a call opens, by the numbers that stand in its input. The gateway looks whether the case has them and whether they
+   * may leave, before it asks anybody for an approval, and hands them over in `ToolCall.files`. For a connector without this method, the number of a file is a text.
+   *
+   * It only looks at the call and asks no system.
+   *
+   * - Repeat: the same answer.
+   * - Restart: call again.
+   * - Cancel: does not concern it.
+   */
+  opens?(call: Pick<ToolCall, 'operation' | 'input'>): string[]
 
   /**
    * Looks for what a write has done, by the number of the attempt (`attemptId`) that the connector left beside the record. It gets the same

@@ -1,6 +1,6 @@
 /** The lines that whoever looks after the Runtime writes into its settings file for another connection to this system, and what comes before and after them. */
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
-import { settingsText, type SignInWay, waysOf } from '@nexgile/agent-connectors/settings'
+import { setUpPage, settingsText, type SignInWay, waysOf } from '@nexgile/agent-connectors/settings'
 import { useId, useState } from 'react'
 import { useConsole, useTexts } from '../../state/console.tsx'
 import { CopyText } from '../../ui/CopyText.tsx'
@@ -13,7 +13,7 @@ export function SetUp({ app, taken }: { app: AppDescription; taken: readonly str
   const ways = waysOf(app)
   const [way, setWay] = useState<SignInWay>(ways[0]!)
   const name = nameFor(app.id, taken)
-  const link = way === 'key' ? app.sign_in.key!.from : app.rights_page
+  const page = setUpPage(app, way)
   return (
     <section aria-labelledby={id} className="space-y-4 rounded-lg border bg-paper px-4 py-4">
       <h2 id={id} className="text-title">
@@ -32,9 +32,13 @@ export function SetUp({ app, taken }: { app: AppDescription; taken: readonly str
         <li className="space-y-2">
           <p className="break-words">
             {t(way === 'key' ? 'connections.setUp.makeKey' : way === 'program' ? 'connections.setUp.program.register' : 'connections.setUp.back', { system: app.name, ...(way === 'key' && { key: app.sign_in.key!.title[language] }) })}{' '}
-            <a href={link.replaceAll('{client}', '')} target="_blank" rel="noreferrer" className="underline underline-offset-2">
-              {t('connections.setUp.page', { system: app.name })}
-            </a>
+            {page.isExample ? (
+              t('connections.setUp.ownPage', { system: app.name, address: page.address })
+            ) : (
+              <a href={page.address} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+                {t('connections.setUp.page', { system: app.name })}
+              </a>
+            )}
           </p>
           {(way === 'area' || way === 'person') && <code className="block rounded-md border px-3 py-2 font-mono text-mono-ui break-all select-all">{`${location.origin}${address.base}connect/callback`}</code>}
         </li>

@@ -688,6 +688,10 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
 `)],
   },
   {
+    code: 'ACTS_ON_CALCULATION', name: 'the-agent-works-out-the-refund', base: 'refund', at: { file: REFUND, path: 'steps[3].branches[0].steps[0].with.amount' },
+    changes: [swap(READER, 'output:\n', 'calculate: { seconds: 60 }\noutput:\n')],
+  },
+  {
     code: 'PROMPT_DOES_NOT_FIT', name: 'a-value-that-is-missing', base: 'servers', at: { file: 'agents/answers.yaml', path: 'prompts[0]' },
     changes: [swap('agents/answers.yaml', '{ read: house-style, with: { language: "${input.language}" } }', '{ read: house-style }')],
   },

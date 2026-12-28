@@ -8,7 +8,7 @@ import { Play, TextSearch } from 'lucide-react'
 import type { MeetingPoint, MeetingPointProblem } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../../pages/page-parts'
 import { ShellLink } from '../../components/parts'
-import { clockOf } from '../../clock'
+import { clockOf } from '@nexgile/file-readers/transcript-text'
 import { canMove, canTake, changeWords, outcomeWords, pageHref, placeWords, resultHref, timeWords, titleOfPlace, type PageAddress } from './model'
 
 const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-accent'

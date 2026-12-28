@@ -5,6 +5,7 @@ import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
 import type { CaseTestDesk } from '@nexgile/agent-runtime/case-tests'
 import type { ChannelDesk } from '@nexgile/agent-runtime/channels'
+import type { StoredCalculations } from '@nexgile/agent-runtime/calculations'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { CompanyChecks } from '@nexgile/agent-runtime/company-checks'
 import type { AppEvents } from '@nexgile/agent-runtime/connectors/app'
@@ -90,6 +91,8 @@ export interface Runtime {
   readonly kept: KeptDesk
   /** Whether code may run in an area, and the only way for it to run: in a sealed box. */
   readonly code: CodeDesk
+  /** What is kept of the programs that agents have written. */
+  readonly calculations: Pick<StoredCalculations, 'again'>
   /** The accounts of people in these systems, for what is done in their name. */
   readonly personAccess: PersonAccess
   /** The accounts to which an administrator agreed for a whole area. */

@@ -329,6 +329,7 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
           client={client}
           orgId={org.orgId}
           orgSlug={org.slug}
+          projectId={project.id}
           projectKey={project.key}
           itemKey={run.key}
           about={runWords(run)}

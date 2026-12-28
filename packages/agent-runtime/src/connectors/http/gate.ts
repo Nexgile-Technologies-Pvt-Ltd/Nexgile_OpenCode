@@ -1,4 +1,5 @@
 /** How much one system is asked: so many calls at the same time, so many in a second, and none while it asks for a pause. Whoever comes first goes first. */
+import { DAY_USED_UP, TOO_MANY_CALLS } from '../../contracts/index.ts'
 import { inWords } from '../deadline.ts'
 import { CallFailure } from '../failure.ts'
 
@@ -22,14 +23,16 @@ export class Gate {
   /** When the calls of the last second began. */
   private begun: number[] = []
   private pausedUntil = 0
+  private why = TOO_MANY_CALLS
   private waiting: Waiting[] = []
   private timer: ReturnType<typeof setTimeout> | null = null
 
   constructor(private readonly system: string) {}
 
-  /** The system asks for a pause, for everybody. */
-  pause(ms: number): void {
-    this.pausedUntil = Math.max(this.pausedUntil, performance.now() + ms)
+  /** The system asks for a pause, for everybody. `code`: why, which everybody hears who comes meanwhile. */
+  pause(ms: number, code: string = TOO_MANY_CALLS): void {
+    const until = performance.now() + ms
+    if (until >= this.pausedUntil) [this.pausedUntil, this.why] = [until, code]
     const tooLong = this.tooLong()
     if (tooLong === null) return
     for (const { fail } of this.waiting.splice(0)) fail(tooLong)
@@ -38,7 +41,9 @@ export class Gate {
   private tooLong(): CallFailure | null {
     const pause = this.pausedUntil - performance.now()
     if (pause <= MOST_WAIT_MS) return null
-    return new CallFailure('not_sent', 'too_many_calls', `${this.system} has asked for a pause that lasts ${Math.ceil(pause / 1000)} more seconds, so it was not called.`)
+    const minutes = Math.ceil(pause / 60_000)
+    if (this.why === DAY_USED_UP) return new CallFailure('not_sent', DAY_USED_UP, `${this.system} takes no more calls today, so it was not called. It is asked again in ${minutes === 1 ? 'a minute' : `${minutes} minutes`}.`)
+    return new CallFailure('not_sent', TOO_MANY_CALLS, `${this.system} has asked for a pause that lasts ${Math.ceil(pause / 1000)} more seconds, so it was not called.`)
   }
 
   /** Waits until a call may begin, for at most `mayWaitMs`. Gives what has to be called at its end. */

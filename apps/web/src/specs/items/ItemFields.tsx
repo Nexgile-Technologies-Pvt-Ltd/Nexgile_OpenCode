@@ -10,12 +10,13 @@ import { useCallback, useId, useRef, useState, type KeyboardEvent, type ReactNod
 import * as Menu from '@radix-ui/react-dropdown-menu'
 import { ChevronRight, ExternalLink, Pencil, Plus, X, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { WorkItemDependency, WorkItemDetail, WorkItemPhase } from '@nexgile/platform-client'
+import { MODEL_WORDS, type ModelWord, type ProjectModelWords, type WorkItemDependency, type WorkItemDetail, type WorkItemPhase } from '@nexgile/platform-client'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatDay } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { TextSave } from '../components/TextSave'
+import { MODEL_WORD_NAMES, mayChooseModel, modelWordTip } from '../model-words/model-words'
 import { fieldsToAdd, ITEM_FIELDS, shownFields, type ItemField } from './item-fields'
 import { useKept } from './item-memory'
 import { ItemLink } from './ItemLink'
@@ -34,6 +35,8 @@ export interface ItemFieldsProps {
   saving: boolean
   people: readonly Person[]
   phases: readonly Pick<WorkItemPhase, 'id' | 'name'>[]
+  /** CWK-7: what stands behind Recommended, Strong and Quick; null: no choice here. */
+  modelWords: ProjectModelWords | null
   me: string
   onChange(change: ItemChange, version?: number): void
   onAddDependency(key: string, done: () => void): void
@@ -55,6 +58,7 @@ export const ITEM_FIELD_NAMES: Readonly<Record<ItemField, string>> = {
   assignee: 'specs.workItems.fields.person',
   priority: 'specs.workItems.field.priority',
   phase: 'specs.workItems.field.phase',
+  model: 'specs.modelWord.label',
   waitsFor: 'specs.workItems.page.waitsFor',
   blocks: 'specs.workItems.page.blocks',
   startDate: 'specs.workItems.fields.start',
@@ -94,15 +98,15 @@ export interface PickOption {
   label: string
 }
 
-/** A field that is chosen from a list, as text until it is pressed. */
-export function PickField({ id, field, name, value, words, options, canChange, onPick, note }: { id: string; field: string; name: string; value: string; words: string; options: readonly PickOption[]; canChange: boolean; onPick(value: string): void; note?: ReactNode }) {
+/** A field that is chosen from a list, as text until it is pressed. `tip`: more than its words says a tooltip. */
+export function PickField({ id, field, name, value, words, tip, options, canChange, onPick, note }: { id: string; field: string; name: string; value: string; words: string; tip?: string; options: readonly PickOption[]; canChange: boolean; onPick(value: string): void; note?: ReactNode }) {
   return (
     <Row field={field} name={name} forId={canChange ? id : null}>
       {canChange ? (
-        <select id={id} className="item-value" value={value} title={words} onChange={event => onPick(event.target.value)} onKeyDown={openOnEnter} data-item-field={field}>
+        <select id={id} className="item-value" value={value} title={tip || words} onChange={event => onPick(event.target.value)} onKeyDown={openOnEnter} data-item-field={field}>
           {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
-      ) : <span className="item-value-text" data-item-field-text={field} {...nameProps(words, 200)} />}
+      ) : <span className="item-value-text" data-item-field-text={field} {...nameProps(words, 200)} {...(tip ? { title: tip } : {})} />}
       {note}
     </Row>
   )
@@ -184,10 +188,12 @@ function Dependencies({ items, orgSlug, projectKey, canRemove, saving, onRemove,
     <ul aria-label={name} className="flex min-w-0 flex-col">
       {shown.map(one => (
         <li key={one.id} className="item-dependency">
-          <span className="min-w-0 wrap-anywhere" title={one.title}>
+          {/* one that the plan sets has no cross: it says where to change it */}
+          <span className="min-w-0 wrap-anywhere" title={one.origin === 'tasks' ? `${one.title}, ${t('specs.workItems.page.fromTasks')}` : one.title}>
             <ItemLink orgSlug={orgSlug} projectKey={projectKey} itemKey={one.key} className="underline-offset-2 hover:underline" data-item-ref={one.key}>{one.key}</ItemLink>
             <span className="sr-only"> {one.title}</span>
             <span className="text-secondary" data-item-status={one.status}>, {statusLabel(t, { status: one.status, statusName: one.statusName ?? null })}</span>
+            {one.origin === 'tasks' && <span className="sr-only">, {t('specs.workItems.page.fromTasks')}</span>}
           </span>
           {canRemove && one.origin !== 'tasks' && onRemove && (
             <button type="button" className="item-small" disabled={saving} onClick={() => onRemove(one.key)} aria-label={t('specs.workItems.page.removeDependency', { key: one.key })} title={t('specs.workItems.page.removeDependency', { key: one.key })}><X aria-hidden="true" /></button>
@@ -200,7 +206,7 @@ function Dependencies({ items, orgSlug, projectKey, canRemove, saving, onRemove,
 }
 
 export function ItemFields(props: ItemFieldsProps) {
-  const { orgSlug, projectKey, item, canChange, saving, people, phases, me, onChange } = props
+  const { orgSlug, projectKey, item, canChange, saving, people, phases, modelWords, me, onChange } = props
   const { t, i18n } = useTranslation()
   const uid = useId()
   const locale = i18n.language || 'en'
@@ -211,7 +217,7 @@ export function ItemFields(props: ItemFieldsProps) {
   /** What was chosen from the menu, until the menu is gone. */
   const next = useRef<(() => void) | null>(null)
   const isOwned = taskOwned(item)
-  const shown = shownFields(item)
+  const shown = shownFields(item, { mayChooseModel: mayChooseModel(modelWords) })
   const missing = canChange ? fieldsToAdd(item) : []
   const may = (field: ItemField) => canChange && !setInJira(item, field) && !(isOwned && (field === 'parent' || field === 'requirementIds'))
   const name = (field: ItemField) => t(ITEM_FIELD_NAMES[field])
@@ -286,6 +292,23 @@ export function ItemFields(props: ItemFieldsProps) {
     priority: () => choiceRow('priority', item.priority, t(PRIORITY_KEYS[item.priority])),
     phase: () => choiceRow('phase', item.phaseId ?? '', phases.find(phase => phase.id === item.phaseId)?.name ?? t('specs.workItems.page.phaseSet')),
     type: () => choiceRow('type', item.type, t(ITEM_TYPE_KEYS[item.type])),
+    model: () => {
+      const word = item.model ?? 'recommended'
+      return (
+        <PickField
+          key="model"
+          id={`${uid}-model`}
+          field="model"
+          name={name('model')}
+          value={word}
+          words={t(MODEL_WORD_NAMES[word])}
+          tip={modelWordTip(word, modelWords, t)}
+          options={MODEL_WORDS.map(value => ({ value, label: t(MODEL_WORD_NAMES[value]) }))}
+          canChange={may('model')}
+          onPick={chosen => onChange({ model: chosen as ModelWord })}
+        />
+      )
+    },
     waitsFor: () => (
       <Row key="waitsFor" field="waitsFor" name={name('waitsFor')}>
         {item.waitsFor.length > 0 && <div data-item-waits-for=""><Dependencies items={item.waitsFor} orgSlug={orgSlug} projectKey={projectKey} canRemove={canChange} saving={saving} onRemove={key => { props.onRemoveDependency(key); rescue() }} name={name('waitsFor')} /></div>}

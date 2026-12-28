@@ -16,7 +16,7 @@ import { inviteOutside, openedBy } from './asked-outside.ts'
 import { caseOut, refundThatWas } from './cases-out.ts'
 import { changedSource, CONFIRMED } from './changed-source.ts'
 import { changedTool, NEW_TOOL } from './changed-tool.ts'
-import { fileOfRun, handedIn, photoOfRun } from './handed-in.ts'
+import { fileOfRun, handedIn, handIn, photoOfRun, runWith } from './handed-in.ts'
 import { askApproval, askQuestion, letterGiven, unknownResult } from './inbox-things.ts'
 import { newBase, OWNER, PATH as BASES, sameBase } from './knowledge-base.ts'
 import { helpdeskWithoutSystems, quietConversation } from './helpdesk.ts'
@@ -263,9 +263,10 @@ async function rememberedIn({ runtime }: Program): Promise<string> {
   return (await runtime.memory.list('finance', { text: value, package: null, agent: null, after: null, limit: 1 })).memories[0]!.id
 }
 
-/** What a workflow keeps for one customer, or a long list, as `/api/v1/areas/finance/kept/<id>`. */
+/** What a workflow keeps for one customer, or a long list, as `/api/v1/areas/finance/kept/<id>`. An area without this part takes no such package: there the address stands for none. */
 const keepsLetters = new WeakMap<Program, Promise<unknown>>()
 async function keptIn(program: Program, name: 'letters-of-customer' | 'seen' = 'letters-of-customer'): Promise<string> {
+  if (!program.runtime.settings.areas.some(({ id, features }) => id === 'finance' && features?.includes('memory'))) return '/api/v1/areas/finance/kept/none'
   if (!keepsLetters.has(program)) keepsLetters.set(program, activeLetters(program))
   await keepsLetters.get(program)
   const key = name === 'seen' ? null : crypto.randomUUID()
@@ -467,6 +468,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'events.take_of_connection': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/connection-events/nowhere.to-dos', body: { event_name: 'item:completed' } }) },
   // an agent of another platform calls with the word of its task: other-agents.integration.ts
   'other_agents.called': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/agent-calls/finance.00000000-0000-4000-8000-000000000000', body: {} }) },
+  'work.get': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/work') },
   'conversations.agents': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/chat-agents') },
   // which roles talk with an agent stands in its file
   'conversations.begin': { who: 'any_role', keys: false, onlyFor: ['operator'], status: 201, request: async (program) => (await talksFor(program), { path: '/api/v1/areas/finance/conversations', body: { package: 'helpdesk', agent: 'refunds', text: 'Is INV-1 paid?' } }) },
@@ -692,11 +694,14 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'files.drop': { who: 'any_role', status: 204, onlyFor: ['operator', 'builder'], saysNo: true, request: async (program, _, caller) => ({ path: `/api/v1/areas/finance/files/${(await handedIn(program, caller)).id}` }) },
   'files.get': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${await fileOfRun(program)}` }) },
   'files.content': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${await fileOfRun(program)}/content` }) },
+  // that a program runs again, and for whom, is tested in calculate.integration.ts: here is no box
+  'runs.program_again': { who: 'any_role', keys: false, status: 404, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/programs/1/again` }) },
   'runs.files': { who: 'any_role', status: 200, onlyFor: EVERY_ROLE, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${(await photoOfRun(program)).run}/files` }) },
   'files.pages': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await photoOfRun(program)).file}/pages` }) },
   'files.page': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await photoOfRun(program)).file}/pages/1` }) },
   'files.page_picture': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await photoOfRun(program)).file}/pages/1/picture` }) },
   // an auditor looks at the page, and hears that they do not work on the case
+  'files.table': { who: 'any_role', status: 200, onlyFor: ['operator', 'auditor'], request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await runWith(program, await handIn(program, 'amounts.csv', new TextEncoder().encode('a;1\n')))).file}/table` }) },
   'files.correct_word': { who: 'any_role', keys: false, status: 200, onlyFor: ['operator'], saysNo: 'to_auditor', request: async (program) => ({ path: `/api/v1/areas/finance/files/${(await photoOfRun(program)).file}/pages/1/words/2`, body: { was: 'l2', now: '12' } }) },
   'worker.next': { who: 'worker', status: 200, request: async () => ({ path: '/api/v1/worker/next', body: { worker: 'w-1', connection: WORKER_CONNECTION, functions: [OFFERED], waitSeconds: 0 } }) },
   // a worker whose ticket nobody knows hears so in the answer: it goes on with its work

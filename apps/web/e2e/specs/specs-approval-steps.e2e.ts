@@ -18,7 +18,7 @@ import { en } from '../support/session-checks.ts'
 import { approvedNotice, focusInDocumentMenu, focusStep, inDocumentMenu, pressStep, stepAction, stepsOffered } from './support/document-actions.ts'
 import { clientOf, createSpec, expect, guardOf, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
-import { inPanel, openPanel } from './support/side-panel.ts'
+import { inPanel, openPanel, showTab } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const LEGAL = 'member@acme.test'
@@ -226,6 +226,7 @@ test('SGN-1.2: Legal, Security and Business set up with the keyboard; each appro
   await untilStored(team, documentId, (md) => md.includes('who left are kept for five.'), 'the changed text')
   await expect.poll(async () => (await notices(team, LEGAL, 'specs.phase.approval_outdated')).length, { timeout: 30_000 }).toBe(1)
   await expect.poll(() => groupStates(legal), { timeout: 15_000 }).toEqual(['Legal: 0 of 1 [open]', 'Security: waiting [waiting]', 'Business: waiting [waiting]'])
+  await showTab(legal, 'history')
   await expect(phase(legal, 'requirements').locator('[data-step-outdated]')).toBeVisible()
   const again = await stepAction(legal, 'requirements', 'approve')
   await expect(again).toContainText(en('specs.approvals.actions.approveAgain'))

@@ -38,6 +38,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { entryOf, RECOMMENDED_AUTOMATIONS } from '@nexgile/spec-model/automations/recommended'
+import { readSkillFrontMatter, type SkillModelWord } from '@nexgile/spec-model/skills'
 import { bodyOfMarkdown } from '@nexgile/spec-editor/front-matter'
 import { AGENT_JOB_TARGETS, AUTOMATION_PERMISSION_MODES, AUTOMATION_SPEC_DOCUMENT_KINDS as SPEC_TARGETS, type AgentChatContext, type AgentJobTarget, type AgentPromptToolPolicy, type AutomationEffectivePermissions, type AutomationPermissionMode, type AutomationSkipReason } from '@nexgile/platform-client'
 import type { StartCloudTaskInput } from '../../handoff/start-cloud-task.ts'
@@ -198,7 +199,7 @@ async function firedWork(tx: OrgTx, automation: AutomationRow, run: RunRow): Pro
 export async function agentJobInput(tx: OrgTx, automation: AutomationRow, run: RunRow, p: AutomationEffectivePermissions): Promise<CreateAgentJobInput> {
   const a = automation.action
   if (a.type !== 'agent_job' || !p.runAsUserId) throw new Error('automations: not an agent job run')
-  const base = { projectId: automation.projectId, kind: a.kind, requestedBy: p.runAsUserId, source: 'automation' as const, automationId: automation.id, maxCostUsd: p.maxCostUsd }
+  const base = { projectId: automation.projectId, kind: a.kind, requestedBy: p.runAsUserId, source: 'automation' as const, automationId: automation.id, maxCostUsd: p.maxCostUsd, model: a.model ?? ('recommended' as const) }
   const work: JobWork = a.documentId ? await documentWork(tx, a.documentId) : a.specId ? { specId: a.specId } : await firedWork(tx, automation, run)
   const specId = a.specId ?? work.specId
   if (a.kind !== 'refine') return { ...base, ...(specId ? { specId } : {}) }
@@ -228,6 +229,7 @@ export function cloudTaskInput(orgId: string, automation: AutomationRow, run: Ru
     runAs: p.runAsUserId,
     automationRunId: run.id,
     enabledSourceSlugs: [...p.allowedSourceSlugs],
+    ...(a.model ? { model: a.model } : {}),
     ...(item && str(run.triggerSummary.labelStartId) ? { byLabel: true } : {}),
   }
 }
@@ -260,7 +262,7 @@ export function triggerContextOf(summary: RunRow['triggerSummary']): AgentChatCo
  * deleted and added back is found too: the deleted copy keeps its name for 30 days, so the new copy is `decision-log-2`
  * while the automation still names `decision-log`. The project's own skill of exactly that name comes first.
  */
-export async function projectSkillNamed(tx: OrgTx, projectId: string, name: string): Promise<{ id: string; body: string } | null> {
+export async function projectSkillNamed(tx: OrgTx, projectId: string, name: string): Promise<{ id: string; body: string; model?: SkillModelWord } | null> {
   const source = shippedSkills().find((s) => s.name === name)?.source ?? null
   const [doc] = await tx.named('automations.skill_text')<{ id: string; markdown: string }>`
     select id, markdown from spec_documents
@@ -268,7 +270,9 @@ export async function projectSkillNamed(tx: OrgTx, projectId: string, name: stri
       and (name = ${name} or (skill_source = ${source}::text and name = any(${`{${copyNames(name).join(',')}}`}::text[])))
     order by (name = ${name}) desc
     limit 1`
-  return doc ? { id: doc.id, body: bodyOfMarkdown(doc.markdown) } : null
+  if (!doc) return null
+  const { model } = readSkillFrontMatter(doc.markdown)
+  return { id: doc.id, body: bodyOfMarkdown(doc.markdown), ...(model ? { model } : {}) }
 }
 
 /** The text alone. */
@@ -313,7 +317,10 @@ async function agentTurnInput(tx: OrgTx, env: AutomationsEnv, automation: Automa
     context: triggerContextOf(run.triggerSummary),
     // LRN-4: its second answer needs something too
     maxCostUsd: learnsSkills(automation) ? Math.round(p.maxCostUsd * READING_SHARE * 10_000) / 10_000 : p.maxCostUsd,
-    quickModel: automation.recommendedId !== null && entryOf(RECOMMENDED_AUTOMATIONS, automation.recommendedId)?.model === 'quick',
+    model: {
+      word: a.model ?? skill?.model ?? ('recommended' as const),
+      work: automation.recommendedId !== null && entryOf(RECOMMENDED_AUTOMATIONS, automation.recommendedId)?.model === 'quick' ? ('sort' as const) : ('other' as const),
+    },
   }
   return { input, skillId: skill?.id ?? null }
 }

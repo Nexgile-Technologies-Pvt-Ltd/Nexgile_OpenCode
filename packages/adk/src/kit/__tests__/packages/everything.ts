@@ -274,7 +274,7 @@ export const helper = agent('helper', {
   tools: [oneOrder, closeOrder, mayClose],
   knows: [order, mayClose],
   skills: [tidyDesk],
-  memory: { about: 'orderId', what: 'How the order is packed.', keep: '90d' },
+  memory: { about: 'orderId', what: 'How the order is packed.', keep: '90d' }, calculate: { seconds: 60, memoryMb: 512 },
   input: fields(
     {
       orderId: text({ title: 'Number', description: 'The number of the order.', minLength: 1, maxLength: 20 }),

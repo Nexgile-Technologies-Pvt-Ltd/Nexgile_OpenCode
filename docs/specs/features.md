@@ -161,8 +161,8 @@ the design of the feature says how the feature works after all of them. A featur
 other: edited together, commented, with a history and an export. (MAP-4, `apps/platform-api/src/specs/feature-designs/`,
 `apps/web/src/specs/feature-designs/`; on the new screens.)
 
-**Where it is.** The page of a feature has a line **How it works inside** that leads to it, and the page of the design names its
-feature. In the tree beside a design, on the map of the system and in the lists of the Design page the designs of the features
+**Where it is.** The [line under the name](editing.md#what-there-is-to-know-of-a-document-in-one-line) of a feature says how it stands with
+its design; a press opens **How it works inside** with the way to it, and the design names its feature there. In the tree beside a design, on the map of the system and in the lists of the Design page the designs of the features
 stand together under **By feature**. The map also names the designs of specs there, but no more once a spec is finished and what it decided stands
 in the design of each feature that it changed. **How features work inside** above the feature tree lists every feature with how new its design is.
 

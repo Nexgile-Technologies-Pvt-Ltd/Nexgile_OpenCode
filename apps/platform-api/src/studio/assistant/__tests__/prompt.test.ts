@@ -31,11 +31,13 @@ describe('what a new session of the assistant is told', () => {
     const has = (project: PromptProject) => {
       const prompt = assistantPrompt(project, [person('Work out the days late.')])
       expect(prompt.includes('  - scripts: ')).toBe(prompt.includes('(kind "script")'))
+      // the same for the agents that write their own
+      expect(prompt.includes('gets the field "calculate"')).toBe(prompt.includes('(kind "script")'))
       return prompt.includes('(kind "script")')
     }
     const off = { ...PROJECT, hasScripts: false }
     expect([has(PROJECT), has(off), has({ ...off, files: [...PROJECT.files, 'scripts/days-late.py'] })]).toEqual([true, false, true])
-    expect(assistantPrompt(off, [person('Hi')])).toContain('only when the person asks for one.\n- Each action')
+    expect(assistantPrompt(off, [person('Hi')])).toContain('only when the person asks for one.\n- Do not write the field "calculate" into an agent that does not have it: this organisation cannot use it yet.\n- Each action')
   })
 
   test('what it showed on a card stands in the conversation, so that "the first one" means something', () => {

@@ -231,6 +231,13 @@ describe('on the page', () => {
       [{ ...TEAMS, name: 'x'.repeat(31) }, 'settings.name', /30/], [{ ...TEAMS, name: 'Fi\u200Bnance' }, 'settings.name', /nobody can see/], [{ ...TEAMS, agents: [] }, 'settings.agents', /no agent/], [{ ...TEAMS, agents: ['refunds'] }, 'settings.agents.0', /package/],
       [{ ...TEAMS, agents: ['a.b', 'a.b'] }, 'settings.agents', /twice/], [{ ...TEAMS, colour: 'red' }, 'settings.colour', /colour/], [{ ...TEAMS, size: 'x' }, 'settings.size', /not a setting/], [{ ...TEAMS, agents: undefined }, 'settings.agents', /missing/],
       [{ ...TEAMS, inChannels: 'yes' }, 'settings.inChannels', /true or false/],
+      // a bot without an agent is for what people are asked there, and `alsoForGood` alone lets nobody answer anything
+      [{ ...TEAMS, agents: [], approvals: 'none', alsoForGood: true }, 'settings.agents', /answer no approval and no question/],
+      ...['some', true, null, {}, { upTo: '500.00' }, { upTo: { value: '500.00' } }, { upTo: { value: 500, currency: 'EUR' } }].map((approvals): [object, string, RegExp] => [{ ...TEAMS, approvals }, 'settings.approvals', /"none", "all" or the most/]),
+      ...['0', '0.00', '-1', '1,5', '', '1e3'].map((value): [object, string, RegExp] => [{ ...TEAMS, approvals: { upTo: { value, currency: 'EUR' } } }, 'settings.approvals.upTo.value', /more than zero|"5000\.00"/]),
+      [{ ...TEAMS, approvals: { upTo: { value: '5', currency: 'EUR', more: 1 } } }, 'settings.approvals.upTo.more', /not a setting/],
+      ...['euro', 'eur', ''].map((currency): [object, string, RegExp] => [{ ...TEAMS, approvals: { upTo: { value: '5', currency } } }, 'settings.approvals.upTo.currency', /EUR/]),
+      [{ ...TEAMS, alsoForGood: 'yes' }, 'settings.alsoForGood', /true or false/], [{ ...TEAMS, questions: 1 }, 'settings.questions', /true or false/],
     ]
     for (const [settings, field, says] of wrong) expect([field, await save(settings, { secret: SECRET })]).toMatchObject([field, { status: 400, fields: expect.arrayContaining([{ field, message: expect.stringMatching(says) }]) }])
     // whoever is no administrator of the machine names no place on it
@@ -249,6 +256,21 @@ describe('on the page', () => {
     for (const body of [{}, { settings: TEAMS, reason: 'x' }, { settings: TEAMS, replaces: null, reason: '' }, { settings: TEAMS, replaces: null, reason: 'We need it', more: 1 }, { settings: [], replaces: null, reason: 'We need it' }, []]) expect([body, (await ask('PUT', '/teams', body)).status]).toEqual([body, 400])
     expect((await listed()).channels).toEqual([])
     expect((await channel()).secrets.map(({ state }: { state: string }) => state)).toEqual(['missing', 'missing'])
+  })
+
+  test('what people may answer there is kept as it was saved, also for a bot without an agent, and is nothing as long as nobody says it', async () => {
+    await takeAway()
+    expect(await save()).toMatchObject({ status: 200 })
+    expect((await channel()).settings).toEqual(TEAMS)
+    // without what goes without saying
+    for (const answers of [{ approvals: { upTo: { value: '500.00', currency: 'EUR' } }, questions: true }, { approvals: 'all', alsoForGood: true }, { questions: true, knowsPeople: true }]) {
+      expect(await save({ ...TEAMS, agents: [], approvals: 'none', alsoForGood: false, questions: false, ...answers })).toMatchObject({ status: 200 })
+      expect((await channel()).settings).toEqual({ ...TEAMS, agents: [], ...answers })
+    }
+    // nobody can talk with such a bot, and it says so instead of nothing
+    expect((await ask('PUT', '/teams/secrets/secret', { value: SECRET })).status).toBe(204)
+    await teams.do('teams', 'say', { person: 'mia', text: 'Hello' })
+    await hears('There is no agent here that you may talk to.')
   })
 
   test('two people at the same moment, and the same request twice', async () => {

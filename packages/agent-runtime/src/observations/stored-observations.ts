@@ -4,7 +4,7 @@
  * values of its run. Before that it goes after the days that the area sets.
  */
 import { Turns } from '../clock/index.ts'
-import type { Clock, Comparison, Json, JsonObject, Observation, Observations, RunScope } from '../contracts/index.ts'
+import type { AskedObservation, Clock, Comparison, Json, JsonObject, Observation, Observations, RunScope } from '../contracts/index.ts'
 import { canonicalJson, inputDigest, largeDigest } from '../ledger/key.ts'
 import { decrypt, encrypt, openCaseKey, readCaseKey, type RuntimeKeys, unwrapCaseKey } from '../record/index.ts'
 import { addObservation, forgetObservation, getArea, getObservations, type ObservationRow, overdueObservations, ownChanges, sha256, type Store } from '../store/index.ts'
@@ -38,10 +38,10 @@ const sealOf = ({ areaId, runId, id }: Place): string => `observation ${canonica
 export class StoredObservations implements Observations {
   constructor(private readonly options: StoredObservationsOptions) {}
 
-  async keep({ output, ...seen }: Parameters<Observations['keep']>[0]): Promise<Observation> {
+  async keep({ output, observationId, ...seen }: Parameters<Observations['keep']>[0]): Promise<Observation> {
     const { store, keys } = this.options
     const { scope: { areaId, runId }, at } = seen
-    const place = { areaId, runId, id: `obs-${Bun.randomUUIDv7()}` }
+    const place = { areaId, runId, id: observationId ?? `obs-${Bun.randomUUIDv7()}` }
     const { key, days } = await store.inArea(areaId, async (tx) => ({ key: await openCaseKey(keys, tx, seen.scope, unwrapCaseKey), days: this.options.daysOf?.(areaId) ?? observationDaysOf((await getArea(tx))?.settings ?? null) }), 'observations.key')
     if (key === null) throw new Error('The personal data of this case was deleted, so nothing new is kept for it.')
     const turns = new Turns()
@@ -65,11 +65,12 @@ export class StoredObservations implements Observations {
     const lost = [...new Set(observationIds)].filter((id) => !there.has(id))
     if (lost.length > 0) return { kind: 'changed', changes: lost.map((observationId) => ({ observationId, record: null, field: null, isGone: true })) }
 
-    const counted = rows.map((row) => ({ row, observation: asObservation(scope, row) })).map((one) => ({ ...one, counts: countsOf(one.observation) })).filter(({ counts }) => counts.length > 0)
+    // nobody can ask a program again whether its answer still holds: what it has read is among these reads itself
+    const counted = rows.flatMap((row) => (row.tool.kind === 'code' ? [] : [{ row, observation: { ...asObservation(scope, row), tool: row.tool } }])).map((one) => ({ ...one, counts: countsOf(one.observation) })).filter(({ counts }) => counts.length > 0)
     const seen = await eachOf(counted, async ({ row, ...one }): Promise<Seen> => ({ ...one, answer: await this.answerOf(row, scope.areaId, key) }))
     // two steps may have asked the same: that is one question now
     const asked = new Map<string, ReturnType<typeof readAgain>>()
-    const askOnce = (observation: Observation) => {
+    const askOnce = (observation: AskedObservation) => {
       const question = questionOf(observation)
       if (!asked.has(question)) asked.set(question, readAgain(observation))
       return asked.get(question)!
@@ -83,6 +84,19 @@ export class StoredObservations implements Observations {
     })
     const changes = rests.flatMap((rest) => rest.changes)
     return changes.length > 0 ? { kind: 'changed', changes } : { kind: 'same', ...versionFor(rests, about.object) }
+  }
+
+  async answers(scope: RunScope, observationIds: readonly string[]): ReturnType<Observations['answers']> {
+    const { store, keys } = this.options
+    const { rows, key } = await store.inArea(scope.areaId, async (tx) => ({ rows: await getObservations(tx, scope.runId, observationIds), key: await readCaseKey(keys, tx, scope) }), 'observations.answers')
+    const byId = new Map(rows.map((row) => [row.id, row]))
+    const answers: Awaited<ReturnType<Observations['answers']>> = []
+    for (const id of observationIds) {
+      const row = byId.get(id)
+      const output = row && (await this.answerOf(row, scope.areaId, key))
+      answers.push(row === undefined || output === undefined ? null : { tool: row.tool, output })
+    }
+    return answers
   }
 
   /** Undefined: it is not kept any more. */

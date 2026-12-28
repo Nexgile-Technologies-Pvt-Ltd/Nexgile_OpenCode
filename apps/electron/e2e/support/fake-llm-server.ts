@@ -52,7 +52,7 @@ export interface FakeTurn {
   /** Drop the connection without answering, as a network failure does (TLS handshake, reset). */
   drop?: boolean
   /** The usage the answer reports (default 10 prompt and 5 completion tokens), e.g. to check metering (RUN-12). */
-  usage?: { prompt_tokens: number; completion_tokens: number; total_tokens?: number }
+  usage?: { prompt_tokens: number; completion_tokens: number; total_tokens?: number; prompt_tokens_details?: { cached_tokens: number } }
 }
 
 export interface FakeLlmOptions {

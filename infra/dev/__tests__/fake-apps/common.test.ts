@@ -218,16 +218,18 @@ describe('what the tests of a package ask a world for (docs/agents/tests.md)', (
     const wrong: unknown[] = [{ start: { slack: {} } }, { start: { nothing: {} } }, { start: { toString: {} } }, { start: [] }, { start: { todoist: { tasks: 'x' } } }, { other: 1 }, []]
     for (const body of wrong) expect((await ask(`${apps.url}/_dev/worlds`, 'POST', body)).status, JSON.stringify(body)).toBe(400)
     expect((await ask(`${apps.url}/_dev/worlds`)).body.worlds).toEqual([])
-    expect(() => apps.openWorld({ slack: {} })).toThrow('nobody can say with what "slack" begins: that is possible for todoist')
+    expect(() => apps.openWorld({ slack: {} })).toThrow('nobody can say with what "slack" begins: that is possible for a2a, todoist, zendesk')
   })
 
   it('the address of each service, and the access of a person where a service can give one', async () => {
     const { url, urls, id } = (await ask(`${apps.url}/_dev/worlds`, 'POST', {})).body
-    expect(new Set(Object.values(urls))).toEqual(new Set([url]))
+    // the settings of an agent name its card, which lies at a host. Every other connection reaches all hosts of a vendor below one address
+    const { a2a, ...others } = urls
+    expect([a2a, ...new Set(Object.values(others))]).toEqual([`${url}/freight.partner.test`, url])
     expect(Object.keys(urls)).toContain('todoist')
     const accounts = (body: unknown) => ask(`${url}/_dev/accounts`, 'POST', body)
     expect((await accounts({ system: 'todoist', account: 'mia' })).body).toMatchObject({ access_token: expect.any(String), refresh_token: expect.any(String), expires_in: 3600 })
-    for (const [body, says] of [[{ system: 'slack', account: 'mia' }, 'gives no account here: todoist does'], [{ system: 'todoist', account: 'nobody' }, 'nobody'], [{ system: 'todoist' }, 'the body is'], [{ system: 'todoist', account: 'mia', more: 1 }, 'the body is']] as const) {
+    for (const [body, says] of [[{ system: 'slack', account: 'mia' }, 'gives no account here. These do: todoist'], [{ system: 'todoist', account: 'nobody' }, 'nobody'], [{ system: 'todoist' }, 'the body is'], [{ system: 'todoist', account: 'mia', more: 1 }, 'the body is']] as const) {
       const { status, body: { error } } = await accounts(body)
       expect([status, error]).toEqual([400, expect.stringContaining(says)])
     }

@@ -7,8 +7,15 @@ import { SYSTEMS } from '../systems.ts'
 const PEM = '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----'
 const FILLED: Record<string, unknown> = { host: 'db.acme.test', port: 5000, database: 'orders', user: 'reads', tls: 'verify', ca: PEM, time_zone: 'Europe/Berlin', at_once: 3, person_setting: 'app.person', most_rows: 200, most_seconds: 20, most_megabytes: 500,
   account: 'ACME-EU1', warehouse: 'AGENTS', schema: 'SALES', role: 'NEXGILE_READER', token_url: 'https://login.acme.test/oauth2/token', client_id: 'agents', scope: 'session:role:READER', warehouse_id: '4b9b953939869799', catalog: 'shop', project: 'acme-sales', dataset: 'shop', location: 'EU' }
+/** What has another meaning there, or a place of its own. */
+const OWN: Record<string, Record<string, unknown>> = {
+  redshift: {
+    host: 'asks.abc123.eu-central-1.redshift.amazonaws.com', region: 'eu-central-1', cluster: 'asks', workgroup: 'asks', role: 'arn:aws:iam::123456789012:role/reads', external_id: 'x-1',
+    credentials_url: 'https://redshift.eu-central-1.amazonaws.com', sts_url: 'https://sts.eu-central-1.amazonaws.com',
+  },
+}
 /** What a secret opens the door with, where it is not a password. */
-const KEYS = { client_secret: 'secret', private_key: 'key', private_key_password: 'key', key: 'key' } as Record<string, string>
+const KEYS = { access_key_id: 'access', client_secret: 'secret', private_key: 'key', private_key_password: 'key', key: 'key' } as Record<string, string>
 
 test('there is a form for every system, and one that is filled in is right', () => {
   const forms = databaseForms()
@@ -16,14 +23,16 @@ test('there is a form for every system, and one that is filled in is right', () 
   for (const { system, title, fields, signIn } of forms) {
     expect(title).toBe(SYSTEMS[system].title)
     for (const [at, { way, secret, fields: own }] of signIn.entries()) {
-      const filled = (some: typeof fields) => Object.fromEntries(some.map(({ name }) => [name, FILLED[name]]))
+      const valueOf = (name: string) => OWN[system]?.[name] ?? FILLED[name]
+      // of a cluster and a workgroup there is only one
+      const filled = (some: typeof fields) => Object.fromEntries(some.filter(({ name }) => name !== 'workgroup').map(({ name }) => [name, valueOf(name)]))
       const settings = { system, ...(at > 0 && { sign_in: way }), ...filled(fields), ...filled(own) }
       expect({ system, way, problem: settingsProblem(settings) }).toEqual({ system, way, problem: null })
       const least = { system, ...(at > 0 && { sign_in: way }), ...filled([...fields, ...own].filter(({ isRequired }) => isRequired)) }
       expect({ system, way, problem: settingsProblem(least) }).toEqual({ system, way, problem: null })
       // nothing that is asked for can be left out, and a field of another way is refused
       for (const { name } of [...fields, ...own].filter(({ isRequired }) => isRequired)) expect(settingsProblem({ ...least, [name]: undefined })).toContain(name)
-      for (const { name } of signIn.filter((other) => other.way !== way).flatMap((other) => other.fields).filter(({ name }) => !own.some((mine) => mine.name === name))) expect(settingsProblem({ ...settings, [name]: FILLED[name] })).toContain(name)
+      for (const { name } of signIn.filter((other) => other.way !== way).flatMap((other) => other.fields).filter(({ name }) => !own.some((mine) => mine.name === name))) expect(settingsProblem({ ...settings, [name]: valueOf(name) })).toContain(name)
       if (secret.length === 0 || secret.some(({ name }) => KEYS[name])) continue
       const given = secret.length === 1 ? 'a password' : JSON.stringify(Object.fromEntries(secret.map(({ name, isLong }) => [name, isLong ? PEM : 'x'])))
       expect(secretOf(SqlSettingsSchema.parse(settings), given).password).toBe(secret.length === 1 ? 'a password' : 'x')
@@ -53,6 +62,16 @@ test('the form of BigQuery asks for no secret where the machine has an account o
   expect([port, ...fields.map(({ name, isRequired }) => `${name}${isRequired ? ' !' : ''}`)]).toEqual([443, 'project !', 'dataset', 'location !', 'most_seconds', 'most_megabytes', 'most_rows', 'host', 'port', 'tls', 'ca', 'time_zone', 'at_once'])
   expect(signIn).toEqual([{ way: 'machine', secret: [], fields: [] }, { way: 'key', secret: [{ name: 'key', isRequired: true, isLong: true }], fields: [] }])
   expect(fields.find(({ name }) => name === 'host')).toMatchObject({ usual: 'bigquery.googleapis.com' })
+})
+
+test('the form of Redshift asks for an account only where there is a password, and for the cluster only where the address does not say it', () => {
+  const { port, fields, signIn } = databaseForms().find(({ system }) => system === 'redshift')!
+  const written = (some: typeof fields) => some.map(({ name, isRequired }) => `${name}${isRequired ? ' !' : ''}`)
+  expect([port, ...written(fields)]).toEqual([5439, 'host !', 'port', 'database !', 'schema', 'most_seconds', 'most_rows', 'tls', 'ca', 'time_zone', 'at_once'])
+  const ofAws = ['region', 'cluster', 'workgroup', 'role', 'external_id', 'credentials_url', 'sts_url']
+  expect(signIn.map(({ way, secret, fields: own }) => [way, secret.map(({ name }) => name), written(own)])).toEqual([
+    ['password', ['password'], ['user !']], ['machine', [], ofAws], ['access_key', ['access_key_id', 'secret_access_key', 'session_token'], ofAws],
+  ])
 })
 
 test('the form of Snowflake asks for each way to sign in what belongs to it, and offers the limits that hold when nobody writes one', () => {

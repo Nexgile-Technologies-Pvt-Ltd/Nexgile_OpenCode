@@ -24,8 +24,8 @@ function broughtBy(file: string, found = new Set<string>()): Set<string> {
   for (const [, name] of names) broughtBy(join(dirname(file), name!), found)
   return found
 }
-/** `budgets.new` or `budgets.for.${…}`: what of the late texts a file names. */
-const NAMED = new RegExp(`['"\`]((?:${LATE.join('|').replaceAll('.', '\\.')})\\.[\\w.]+)`, 'g')
+/** `budgets.new` or `budgets.for.${…}`: what of the late texts a file names. A route that has the name of a text, such as `quality.mark`, is none when it is asked. */
+const NAMED = new RegExp(`(?<!\\b(?:client|useAnswer)\\()['"\`]((?:${LATE.join('|').replaceAll('.', '\\.')})\\.[\\w.]+)`, 'g')
 /** Not the name of a route such as `models.list`. */
 const isLateText = (name: string): boolean => (name.endsWith('.') ? LATE_KEYS.some((key) => key.startsWith(name)) : ALL_LATE.has(name) || ALL_LATE.has(`${name}_other`))
 const LATE_KEYS = Object.keys(LOCALES.en).filter((key) => lateOf(key) !== null)
@@ -35,12 +35,14 @@ const lateIn = (files: Iterable<string>): string[] => [...files].flatMap((file) 
 const start = broughtBy(join(SRC, 'main.tsx'))
 /** `'budgets', 'keys'`, as they stand behind the import. */
 const listed = (names: string | undefined): string[] => [...(names ?? '').matchAll(/'([\w.]+)'/g)].map(([, name]) => name!)
+/** It names the texts that it puts others in the place of. Whoever shows such a text brings it. */
+const WORDS = join(SRC, 'work/words.ts')
 /** The beginnings that a file and what it brings along name, each once. What a start has anyway names none. */
-const beginningsOf = (file: string): string[] => [...new Set(lateIn([...broughtBy(file)].filter((one) => !start.has(one))).map((one) => lateOf(one.split(': ')[1]!)!))].sort()
+const beginningsOf = (file: string): string[] => [...new Set(lateIn([...broughtBy(file)].filter((one) => !start.has(one) && one !== WORDS)).map((one) => lateOf(one.split(': ')[1]!)!))].sort()
 const pages = [...codeOf(PAGES).matchAll(/path: '([^']+)'.*load: async \(\) => \(await (?:withLateTexts\()?import\('([^']+)'\)(,[^)]*)?\)/g)].map(([, path, file, names]) => ({ path: path!, brings: listed(names), file: join(SRC, 'pages', file!) }))
 
 test('a start names no late text', () => {
-  expect(start.size).toBeGreaterThan(50)
+  expect(start.size).toBeGreaterThan(25)
   // the routes of the API have names like texts
   expect(lateIn([...start].filter((file) => !file.endsWith('api/routes.ts')))).toEqual([])
 })

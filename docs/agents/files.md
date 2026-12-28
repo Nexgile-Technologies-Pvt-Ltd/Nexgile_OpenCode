@@ -358,6 +358,20 @@ A stamp, a ticked box, a drawing or the form of a table says something that no t
 
 When the area has this part on, a file that a person gives [with an answer](approvals.md#questions) is looked into in the same way: its kind by its content, and viruses. `file_refused` and `file_not_looked_at` say that it was not taken.
 
+## Files that go to a system, and that come from one
+
+A read or an action can hand a file of the case to its system, and get files back. In the package, both are fields of the `format: file`. In the input of a call and in its answer stand only the numbers of the files; the Runtime moves the bytes.
+
+- **It goes out** when the connection opens files: the guide of each kind of connection says whether it does. Any file of the case can go: one with which the run began, one that a person gave with an answer, one that an agent made, and one that came from another system. The number of a file that this case does not have is refused with `bad_input`, before anybody is asked.
+- **What stands in a file leaves with it.** So where the [content checks](content-checks.md) of an area hold something back from systems, they look at the name and the text of the file too. When they refuse something in it, the call is refused. When they ask, a person decides about the action, and a read is refused. The same holds for a file that nobody can read as a whole, such as a photo, and for a text of more than 2,000,000 characters. In an area whose checks only hide values, a file goes out as it is, as every value does.
+- **It comes in** as every other file: its kind by its content, and viruses. It belongs to the case then, and later steps, agents and systems get it by its number. One that cannot be taken is left out of a list, and the answer says why. A field that may be empty stays empty. A read whose answer cannot be without the file ends with `file_not_kept`.
+- **The same file has the same number.** When a read brings the same bytes again in the same run, nothing is kept twice, and the check whether something has changed since sees that nothing has.
+- **The record** has `file.sent` for each file before it leaves, with the connection, the name, the size and the SHA-256, and `file.came` for each one that came.
+
+## Files that agents make
+
+An agent that [calculates with code](calculate.md#charts-and-tables) can draw a chart and write a table. Such a file belongs to the case like one that somebody gave to it, after the same look into it. Where the pages name who gave a file, they say "made by a program of the agent". Its first rows, when it is a table, come from `GET /api/v1/areas/<area>/files/<file>/table`.
+
 ## Who can open a file
 
 - Until a run begins with it: who handed it in.
@@ -365,7 +379,7 @@ When the area has this part on, a file that a person gives [with an answer](appr
 
 An action rests on the files as it rests on what the run has read. So the page of an approval has a list **The files it began with**, and a stand-in sees it once they are asked. The decision keeps the name and the SHA-256 of each. When an approver must not see a file, let the workflow start another one for the part that they decide about, and leave the file out of its input: a run that another one has started shows only the files that its own input names. An input of more than 64 KB names none.
 
-The record of the run has `file.given` for each file, behind its beginning: the field, the name, the kind, the size, the SHA-256 and the program that looked for viruses. So it can be shown later that the file in your archive is the one with which the run began.
+The record of the run has `file.made` for each file of an agent, and `file.given` for each one that somebody gave, behind its beginning: the field, the name, the kind, the size, the SHA-256 and the program that looked for viruses. So it can be shown later that the file in your archive is the one with which the run began.
 
 ## Where the bytes lie, and how long
 

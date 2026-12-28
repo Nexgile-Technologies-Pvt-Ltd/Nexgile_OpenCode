@@ -1,13 +1,13 @@
 import type { SeenBy } from './gateway.ts'
 import type { Json, JsonObject, Time } from './json.ts'
 import type { SeenPage } from './documents.ts'
-import type { RunScope, ToolRef } from './scope.ts'
+import type { RunScope, SeenThrough, ToolRef } from './scope.ts'
 
 /** What was read, for whom and when. A decision rests on observations, and before a write they are compared with what is there now. */
 export interface Observation {
   observationId: string
   scope: RunScope
-  tool: ToolRef
+  tool: SeenThrough
   input: JsonObject
   forPerson: string | null
   at: Time
@@ -62,6 +62,9 @@ export type Comparison =
   /** At least one change. The values in it are what was read, so they go to nobody who may not read them. */
   | { kind: 'changed'; changes: Change[] }
 
+/** One that a system can be asked again. What a program of an agent gave (SBX-3) is not: it holds as long as the reads on which it rests. */
+export type AskedObservation = Omit<Observation, 'tool'> & { tool: ToolRef }
+
 /** Keeps what was seen, and says whether it is still so (KDL-4). */
 export interface Observations {
   /**
@@ -71,7 +74,17 @@ export interface Observations {
    * - Restart: one that was answered is there, until the area's time to keep it is over.
    * - Cancel: stays for the record.
    */
-  keep(input: { scope: RunScope; tool: ToolRef; input: JsonObject; forPerson: string | null; at: Time; version: string | null; output: Json; documents?: SeenPage[] }): Promise<Observation>
+  keep(input: { /** Without it a new number. With it, the same observation again is the one that is there. */ observationId?: string; scope: RunScope; tool: SeenThrough; input: JsonObject; forPerson: string | null; at: Time; version: string | null; output: Json; documents?: SeenPage[] }): Promise<Observation>
+
+  /**
+   * The answers themselves, for each number that this run or one that belongs together with it has. Null: it is not kept any more, or there is
+   * no such one.
+   *
+   * - Repeat: the same, until the area's time to keep it is over.
+   * - Restart: call it again.
+   * - Cancel: it only reads.
+   */
+  answers(scope: RunScope, observationIds: readonly string[]): Promise<Array<{ tool: SeenThrough; output: Json } | null>>
 
   /**
    * Compares what a run has read with what `readAgain` gives now. An observation of another run counts as gone.
@@ -94,7 +107,7 @@ export interface Observations {
     observationIds: string[]
     seenBy?: SeenBy
     about: { object: string; input: JsonObject }
-    countsOf: (observation: Observation) => readonly Counts[]
-    readAgain: (observation: Observation) => Promise<{ output: Json; version: string | null } | null>
+    countsOf: (observation: AskedObservation) => readonly Counts[]
+    readAgain: (observation: AskedObservation) => Promise<{ output: Json; version: string | null } | null>
   }): Promise<Comparison>
 }

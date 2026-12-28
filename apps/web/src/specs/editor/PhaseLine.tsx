@@ -1,7 +1,8 @@
 /**
  * The documents of a spec in the order they are written, as one thin line under the bar (PGE-2): Requirements, Design, Tasks.
  * The one on the screen is strong, and pressing another one opens it. What each of them waits for stands in the panel
- * (`WorkflowBar`). A page that belongs to no spec has no such line.
+ * (`WorkflowBar`). A page that belongs to no spec has the way back to its list there (`PlaceLine`, PGE-5), of the same height, so that
+ * the text of every document begins at the same line.
  *
  * An API contract is approved with the design of its spec, so its page says Design / orders.yaml. The way to a contract, and to
  * Build, is an entry of the menu and a link in the panel: there is room for a few controls over the text, and no more.
@@ -58,6 +59,19 @@ export function PhaseLine({ phases, isLoading }: { phases: readonly Phase[]; isL
             </li>
           )
         })}
+      </ol>
+    </nav>
+  )
+}
+
+/** Which list a feature, a design, a product page or a skill belongs to, and what kind of it this is: Designs / Service. */
+export function PlaceLine({ list, kind }: { list: { name: string; href: string }; kind?: string | null }) {
+  const { t } = useTranslation()
+  return (
+    <nav aria-label={t('specs.frame.place')} data-place-line="">
+      <ol>
+        <li><ShellLink href={list.href}>{list.name}</ShellLink></li>
+        {kind && <li data-part=""><span title={kind}>{kind}</span></li>}
       </ol>
     </nav>
   )

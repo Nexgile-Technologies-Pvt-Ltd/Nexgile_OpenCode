@@ -48,6 +48,7 @@ import type { ItemLookups } from '../items/use-item-lookups'
 import { detailString } from '../../shell/errors'
 import { useConfirmDone } from '../items/DoneWaitsDialog'
 import { itemRights } from '../items/model'
+import { useModelWords } from '../model-words/use-model-words'
 import { seesLess } from '../permissions'
 import { checkOf, cloudRunPath, epicsPath, workItemsPath, withCheck } from '../paths'
 import type { ItemFeature } from '../items/NewWorkItem'
@@ -576,7 +577,8 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     // It can have moved between the chart and "Unscheduled"
     if (side && isNews.includes(true)) for (const s of [store, side]) void s.recheck(new Set([item.id]))
   }
-  const itemLookups = useMemo((): ItemLookups | null => project && { people: lookups.people, assignees: lookups.assignees ?? lookups.people, specs: lookups.specs, statuses: lookups.statuses ?? null, phases: lookups.phases }, [project, lookups])
+  const modelWords = useModelWords(client, org.orgId, opensSheet ? project?.id ?? null : null)
+  const itemLookups = useMemo((): ItemLookups | null => project && { people: lookups.people, assignees: lookups.assignees ?? lookups.people, specs: lookups.specs, statuses: lookups.statuses ?? null, phases: lookups.phases, modelWords }, [project, lookups, modelWords])
 
   // ── live updates ────────────────────────────────────────────────────────────
   const [paused, setPaused] = useState(false)

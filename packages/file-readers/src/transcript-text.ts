@@ -37,6 +37,13 @@ export function clock(seconds: number): string {
   return [Math.floor(whole / 3600), Math.floor(whole / 60) % 60, whole % 60].map((n) => String(n).padStart(2, '0')).join(':')
 }
 
+/** A time of a recording as a person reads it: `12:36`, and `1:02:03` after the first hour. */
+export function clockOf(second: number): string {
+  const [hours, minutes, seconds] = [Math.floor(second / 3600), Math.floor((second % 3600) / 60), second % 60]
+  const two = (n: number) => String(n).padStart(2, '0')
+  return hours > 0 ? `${hours}:${two(minutes)}:${two(seconds)}` : `${minutes}:${two(seconds)}`
+}
+
 /** A name as one short line without the signs that mean something in Markdown; empty when nothing is left. */
 export function speakerName(name: string): string {
   const line = name.replace(/[*_`<>#|[\]\\]/g, '').replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').trim()

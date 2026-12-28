@@ -6,12 +6,14 @@
  * looks after the area sees that there are conversations and what they cost, and their words only where the settings say so.
  */
 import { conversationAsMarkdown, type ConversationView, EXPORT_LANGUAGES, type Follow, type MessagesPage, type MessagesView, type MessageTaken, type TalkFrame, type TalkRefusal, type TalkRefused } from '@nexgile/agent-runtime/conversations'
-import { namesOfIds } from '@nexgile/agent-runtime/store'
+import { USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
+import { listOwnMarks, namesOfIds } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
+import { hasFeature } from '../features.ts'
 import { type Caller, noSuchArea } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode, overBudget } from '../http/errors.ts'
 import type { StreamEvent } from '../http/event-streams.ts'
-import { BudgetStop, Cursor, cursorOf, Id, Time } from '../http/fields.ts'
+import { BudgetStop, Cursor, cursorOf, Id, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 import { ToolView, toolView } from '../conversations/tool-view.ts'
@@ -96,10 +98,14 @@ const Titled = Conversation.extend({
 
 const Source = z.object({
   kind: z.literal('source'), number: z.int(), title: z.string(), tool: z.string(), receipt: z.string(),
-  document: z.object({ page: z.string(), address: z.string(), version: z.string(), changedAt: z.string().nullable() }).nullable(),
+  document: z.object({
+    page: z.string(), address: z.string(), version: z.string(), changedAt: z.string().nullable(),
+    /** Where in it the texts stand that the agent has read, as `Returns > Exceptions` or `Page 4`: a page opens it there. */
+    places: z.array(z.string()).optional(),
+  }).nullable(),
 })
-/** `read`, `action`: of the package. The others run inside of the agent: a rule, another agent that helps, a piece of know-how, and its memory. */
-const Tool = z.object({ kind: z.enum(['read', 'action', 'rule', 'helper', 'skill', 'memory']), id: z.string() })
+/** `read`, `action`: of the package. The others run inside of the agent: a rule, another agent that helps, a piece of know-how, its memory, and code that it has written. */
+const Tool = z.object({ kind: z.enum(['read', 'action', 'rule', 'helper', 'skill', 'memory', 'code']), id: z.string() })
 const WHY_NOT = ['closed', 'not_here', 'not_asked', 'not_yet'] as const
 /** What the inbox shows the caller of it. Null: nothing. */
 const Sees = z.enum(['shown', 'not_yet', 'no_right'])
@@ -218,8 +224,10 @@ const Message = z.discriminatedUnion('role', [
     isNewer: z.boolean(),
     tokens: z.int(),
     costUsd: z.string(),
-    /** The run that makes the answer. */
+    /** The run that makes the answer. `quality.mark` takes what the person thinks of it, once it is over. */
     run: Id,
+    /** What the caller has said about it so far. Not there where the area asks nobody (the feature `quality`), and on the pages for others. */
+    mark: z.enum(['good', 'bad']).nullable().optional(),
     /**
      * The person went on talking while the answer waited for somebody. From the character `from` of its text on, it came after the message of the
      * person with the `turn` `after`, and stands behind that one as a message of its own. Empty for all other answers.
@@ -412,9 +420,20 @@ export const conversationRoutes = [
     who: PEOPLE,
     ...FEATURE,
     summary: 'The agents with which the caller can talk: those whose file has "chat" and opens it to a role of theirs.',
-    answer: z.object({ agents: z.array(z.object({ package: z.string(), agent: z.string(), title: z.string(), description: z.string().nullable() })) }),
-    example: { answer: { agents: [{ package: 'helpdesk', agent: 'helper', title: 'Help desk', description: 'Answers questions about orders and devices.' }] } },
-    handle: async ({ runtime, area, caller }) => ({ agents: await runtime.conversations.agents(area, talkerOf(caller, area)) }),
+    answer: z.object({ agents: z.array(z.object({ package: z.string(), agent: z.string(), title: z.string(), description: z.string().nullable(),
+      /** Questions with which people can begin, as its file has them, at most three. */
+      examples: z.array(z.string()),
+      /** How long a conversation with it is kept after its last message, in milliseconds. Null: its release cannot be read. */
+      keepMs: z.int().nullable(),
+    })),
+      /** How a message takes files along (`files` of a message, handed in with `files.begin`). `most`: the largest one, in bytes. `lookedBy`: the program that looks for viruses in them, or null when nobody does. Null: the area takes none. */
+      files: z.object({ most: z.int(), lookedBy: z.string().nullable() }).nullable(),
+    }),
+    example: { answer: { agents: [{ package: 'helpdesk', agent: 'helper', title: 'Help desk', description: 'Answers questions about orders and devices.', examples: ['Where is my new laptop?'], keepMs: 2_592_000_000 }], files: { most: 26_214_400, lookedBy: null } } },
+    handle: async ({ runtime, area, caller }) => ({
+      agents: (await runtime.conversations.agents(area, talkerOf(caller, area))).map((one) => ({ ...one, examples: [...one.examples] })),
+      files: runtime.files.isOn(area) ? { most: USUAL_MOST_OF_A_FILE, lookedBy: runtime.files.lookedBy(area) } : null,
+    }),
   }),
   route({
     id: 'conversations.begin',
@@ -439,11 +458,16 @@ export const conversationRoutes = [
     path: '/api/v1/areas/:area/conversations',
     who: OWN,
     ...FEATURE,
-    summary: 'The conversations of the caller, the one with the newest message first.',
-    query: z.object(LIST),
-    answer: z.object({ conversations: z.array(Titled), next: z.string().nullable() }),
+    summary: 'The conversations of the caller, the one with the newest message first. With "search", those in which all of its words stand, in the title or in what was said. Such an answer can have few or none and still a "next": there are older ones in which nobody has looked yet.',
+    query: z.object({ ...LIST, /** Words in any order, in small or capital letters, with or without their accents. */ search: Search.optional() }),
+    answer: z.object({ conversations: z.array(Titled.extend({ /** With "search": some words around the first place. Null: the title has them all. */ excerpt: z.string().nullable().optional() })), next: z.string().nullable() }),
     example: { answer: { conversations: [EXAMPLE_CONVERSATION], next: null } },
-    async handle({ runtime, area, caller, query }) {
+    async handle({ runtime, area, caller, query: { search, ...query } }) {
+      if (search !== undefined) {
+        const { found, next } = await runtime.conversations.find(area, personOf(caller).id, search, query)
+        if (found.length === 0) await mineOf(runtime, area, caller, { limit: 1 })
+        return { conversations: found, next: next && cursorOf(next.lastAt, next.id) }
+      }
       const conversations = await mineOf(runtime, area, caller, query)
       return { conversations, next: nextOf(conversations, query.limit) }
     },
@@ -540,7 +564,10 @@ export const conversationRoutes = [
     async handle({ runtime, area, caller, params, query }) {
       const found = await runtime.conversations.messages(area, personOf(caller).id, params.conversation, pageOf(query))
       if (!found) throw noSuchConversation(caller, area)
-      return messagesOf(found)
+      const { messages, ...page } = messagesOf(found)
+      if (!hasFeature(runtime.settings, area, 'quality')) return { messages, ...page }
+      const marks = await runtime.store.inArea(area, (tx) => listOwnMarks(tx, personOf(caller).id, messages.flatMap((one) => (one.role === 'agent' ? [one.run] : []))), 'conversations.messages')
+      return { ...page, messages: messages.map((one) => (one.role === 'agent' ? { ...one, mark: marks.get(one.run) ?? null } : one)) }
     },
   }),
   route({

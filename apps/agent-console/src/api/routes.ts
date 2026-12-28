@@ -4805,6 +4805,10 @@ export interface ApiRoutes {
       type: string
       size: number
       givenBy: string | null
+      madeBy: {
+        agent: string
+        step: string
+      } | null
       addedAt: string
       question: string | null
       state: "coming" | "waiting" | "ready" | "refused"
@@ -4855,6 +4859,10 @@ export interface ApiRoutes {
       type: string
       size: number
       givenBy: string | null
+      madeBy: {
+        agent: string
+        step: string
+      } | null
       addedAt: string
       question: string | null
       state: "coming" | "waiting" | "ready" | "refused"
@@ -6002,6 +6010,35 @@ export interface ApiRoutes {
       }>
     }
   }
+  /** Runs a program that an agent has written once more in a sealed box, with the same files, and says whether the same comes out. The run and its record stay as they are. For whoever may see what the program printed; who did it stands in the record of the area. */
+  'runs.program_again': {
+    params: {
+      area: string
+      run: string
+      number: number
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      isSame: boolean
+      output: {
+        text: string
+        isSame: boolean
+      }
+      errors: {
+        text: string
+        isSame: boolean
+      }
+      exit: number | null
+      brokeOff: string | null
+      files: Array<{
+        name: string
+        bytes: number
+        is: "same" | "other" | "new" | "missing"
+      }>
+      tookMs: number
+    }
+  }
   /** The settings of the area that a page can change: what holds, whether it comes from the settings file or from here, the newest change of each, and what waits for another administrator. Never a secret. */
   'settings.list': {
     params: {
@@ -6828,6 +6865,10 @@ export interface ApiRoutes {
       type: string
       size: number
       givenBy: string | null
+      madeBy: {
+        agent: string
+        step: string
+      } | null
       addedAt: string
       question: string | null
       state: "coming" | "waiting" | "ready" | "refused"
@@ -6877,6 +6918,10 @@ export interface ApiRoutes {
       type: string
       size: number
       givenBy: string | null
+      madeBy: {
+        agent: string
+        step: string
+      } | null
       addedAt: string
       question: string | null
       state: "coming" | "waiting" | "ready" | "refused"
@@ -6934,6 +6979,10 @@ export interface ApiRoutes {
       type: string
       size: number
       givenBy: string | null
+      madeBy: {
+        agent: string
+        step: string
+      } | null
       addedAt: string
       question: string | null
       state: "coming" | "waiting" | "ready" | "refused"
@@ -6977,7 +7026,7 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
-  /** The files of the case to which a run belongs: those with which it began, and those that people gave with an answer. Only those that the caller may open. */
+  /** The files of the case to which a run belongs: those with which it began, those that people gave with an answer, and those that agents have made. Only those that the caller may open. */
   'runs.files': {
     params: {
       area: string
@@ -6992,6 +7041,10 @@ export interface ApiRoutes {
         type: string
         size: number
         givenBy: string | null
+        madeBy: {
+          agent: string
+          step: string
+        } | null
         addedAt: string
         question: string | null
         state: "coming" | "waiting" | "ready" | "refused"
@@ -7097,6 +7150,27 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
+  /** The first rows of a workbook or of a table that is written as text, as they are shown to somebody who opens the file. For whoever may open the file. */
+  'files.table': {
+    params: {
+      area: string
+      file: string
+    }
+    query: {
+      sheet?: number
+    }
+    body: undefined
+    answer: {
+      sheets: Array<string>
+      sheet: number
+      rows: Array<{
+        number: number
+        cells: Array<string | null>
+      }>
+      count: number
+      columns: number
+    }
+  }
   /** A person has looked at a word of a scan or a photo, and says what stands there. Agents read it so from then on, and the record of the run says who has said it. For an operator, and for whoever is asked something that names the file. */
   'files.correct_word': {
     params: {
@@ -7149,7 +7223,13 @@ export interface ApiRoutes {
         agent: string
         title: string
         description: string | null
+        examples: Array<string>
+        keepMs: number | null
       }>
+      files: {
+        most: number
+        lookedBy: string | null
+      } | null
     }
   }
   /** Begins a conversation with its first message, and answers before the agent does. With the header Idempotency-Key, the same request can be sent again and is one message. */
@@ -7171,7 +7251,7 @@ export interface ApiRoutes {
       isNew: boolean
     }
   }
-  /** The conversations of the caller, the one with the newest message first. */
+  /** The conversations of the caller, the one with the newest message first. With "search", those in which all of its words stand, in the title or in what was said. Such an answer can have few or none and still a "next": there are older ones in which nobody has looked yet. */
   'conversations.list': {
     params: {
       area: string
@@ -7181,6 +7261,7 @@ export interface ApiRoutes {
       agent?: string
       before?: string
       limit?: number
+      search?: string
     }
     body: undefined
     answer: {
@@ -7206,6 +7287,7 @@ export interface ApiRoutes {
         until: string
         title: string | null
         titleBy: "program" | "person"
+        excerpt?: string | null
       }>
       next: string | null
     }
@@ -7286,7 +7368,7 @@ export interface ApiRoutes {
     answer: {
       id: string
       tool: {
-        kind: "read" | "action"
+        kind: "read" | "action" | "code"
         id: string
       }
       title: string
@@ -7316,6 +7398,10 @@ export interface ApiRoutes {
         version: string
         changedAt: string | null
         isUsed: boolean
+        texts: Array<{
+          place: string
+          text: string
+        }>
       }>
     }
   }
@@ -7365,13 +7451,14 @@ export interface ApiRoutes {
             address: string
             version: string
             changedAt: string | null
+            places?: Array<string>
           } | null
         } | {
           kind: "tool"
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code"
             id: string
           }
           title: string
@@ -7463,13 +7550,14 @@ export interface ApiRoutes {
             address: string
             version: string
             changedAt: string | null
+            places?: Array<string>
           } | null
         } | {
           kind: "tool"
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code"
             id: string
           }
           title: string
@@ -7552,6 +7640,7 @@ export interface ApiRoutes {
         tokens: number
         costUsd: string
         run: string
+        mark?: "good" | "bad" | null
         later: Array<{
           from: number
           after: number
@@ -7687,6 +7776,7 @@ export interface ApiRoutes {
             address: string
             version: string
             changedAt: string | null
+            places?: Array<string>
           } | null
         }
       } | {
@@ -7695,7 +7785,7 @@ export interface ApiRoutes {
         turn: number
         call: string
         tool: {
-          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory"
+          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code"
           id: string
         }
         title: string
@@ -7705,7 +7795,7 @@ export interface ApiRoutes {
         turn: number
         call: string
         tool: {
-          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory"
+          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code"
           id: string
         }
         title: string
@@ -7718,7 +7808,7 @@ export interface ApiRoutes {
         turn: number
         call: string
         tool: {
-          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory"
+          kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code"
           id: string
         }
         title: string
@@ -7864,13 +7954,14 @@ export interface ApiRoutes {
             address: string
             version: string
             changedAt: string | null
+            places?: Array<string>
           } | null
         } | {
           kind: "tool"
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code"
             id: string
           }
           title: string
@@ -7962,13 +8053,14 @@ export interface ApiRoutes {
             address: string
             version: string
             changedAt: string | null
+            places?: Array<string>
           } | null
         } | {
           kind: "tool"
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code"
             id: string
           }
           title: string
@@ -8051,6 +8143,7 @@ export interface ApiRoutes {
         tokens: number
         costUsd: string
         run: string
+        mark?: "good" | "bad" | null
         later: Array<{
           from: number
           after: number
@@ -8169,13 +8262,14 @@ export interface ApiRoutes {
             address: string
             version: string
             changedAt: string | null
+            places?: Array<string>
           } | null
         } | {
           kind: "tool"
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code"
             id: string
           }
           title: string
@@ -8267,13 +8361,14 @@ export interface ApiRoutes {
             address: string
             version: string
             changedAt: string | null
+            places?: Array<string>
           } | null
         } | {
           kind: "tool"
           id: string | null
           call: string | null
           tool: {
-            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory"
+            kind: "read" | "action" | "rule" | "helper" | "skill" | "memory" | "code"
             id: string
           }
           title: string
@@ -8356,6 +8451,7 @@ export interface ApiRoutes {
         tokens: number
         costUsd: string
         run: string
+        mark?: "good" | "bad" | null
         later: Array<{
           from: number
           after: number
@@ -8417,7 +8513,23 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. */
+  /** How the pages for employees look in the area: the name of the company, its colour and its sign, the text about the data, and who may read conversations. */
+  'work.get': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      name: string | null
+      colour: string | null
+      sign: string | null
+      about: Record<string, string> | null
+      contact: string | null
+      textsFor: Array<"builder" | "approver" | "operator" | "auditor" | "administrator">
+    }
+  }
+  /** The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. `own=cases` gives the cases of the caller alone. */
   'runs.list': {
     params: {
       area: string
@@ -8441,6 +8553,7 @@ export interface ApiRoutes {
       dearerThanUsd?: string
       error?: string
       tag?: string
+      own?: "cases"
       before?: string
       limit?: number
       with?: "facts"
@@ -8575,6 +8688,7 @@ export interface ApiRoutes {
       events: number
       lastEventAt: string | null
       values: "shown" | "own" | "own_conversation" | "hidden" | "conversation" | "deleted"
+      conversation: string | null
       recordDeleted: boolean
       hasDecisionRecord: boolean
       names: {
@@ -9006,6 +9120,7 @@ export interface ApiRoutes {
         run: string
         output: unknown
       } | null
+      action: string | null
     }
   }
   /** One action by its receipt: what was sent and answered, whether it can be taken back and with which values, and who has done so already. */
@@ -9262,6 +9377,7 @@ export interface ApiRoutes {
         caseKey: string
         subject: string | null
         isTest: boolean
+        isTalk: boolean
       }>
       next: string | null
       roles: Array<string>
@@ -9321,7 +9437,7 @@ export interface ApiRoutes {
       seen: Array<{
         receipt: string
         source: {
-          kind: "read" | "action" | "unknown"
+          kind: "read" | "action" | "code" | "unknown"
           id: string
         }
         at: string | null
@@ -9353,6 +9469,10 @@ export interface ApiRoutes {
         type: string
         size: number
         givenBy: string | null
+        madeBy: {
+          agent: string
+          step: string
+        } | null
         lookedBy: string | null
         read: {
           why: string | null
@@ -9381,6 +9501,7 @@ export interface ApiRoutes {
         isAway: boolean
       }>
       hasOpenDocuments: boolean
+      isCalculated: boolean
       takenBack: {
         person: string | null
         at: string
@@ -9598,7 +9719,7 @@ export interface ApiRoutes {
         seen: Array<{
           receipt: string
           source: {
-            kind: "read" | "action" | "unknown"
+            kind: "read" | "action" | "code" | "unknown"
             id: string
           }
           at: string | null
@@ -9630,6 +9751,10 @@ export interface ApiRoutes {
           type: string
           size: number
           givenBy: string | null
+          madeBy: {
+            agent: string
+            step: string
+          } | null
           lookedBy: string | null
           read: {
             why: string | null
@@ -9658,6 +9783,7 @@ export interface ApiRoutes {
           isAway: boolean
         }>
         hasOpenDocuments: boolean
+        isCalculated: boolean
         takenBack: {
           person: string | null
           at: string
@@ -9850,7 +9976,7 @@ export interface ApiRoutes {
         seen: Array<{
           receipt: string
           source: {
-            kind: "read" | "action" | "unknown"
+            kind: "read" | "action" | "code" | "unknown"
             id: string
           }
           at: string | null
@@ -9882,6 +10008,10 @@ export interface ApiRoutes {
           type: string
           size: number
           givenBy: string | null
+          madeBy: {
+            agent: string
+            step: string
+          } | null
           lookedBy: string | null
           read: {
             why: string | null
@@ -9910,6 +10040,7 @@ export interface ApiRoutes {
           isAway: boolean
         }>
         hasOpenDocuments: boolean
+        isCalculated: boolean
         takenBack: {
           person: string | null
           at: string
@@ -10100,7 +10231,7 @@ export interface ApiRoutes {
         seen: Array<{
           receipt: string
           source: {
-            kind: "read" | "action" | "unknown"
+            kind: "read" | "action" | "code" | "unknown"
             id: string
           }
           at: string | null
@@ -10132,6 +10263,10 @@ export interface ApiRoutes {
           type: string
           size: number
           givenBy: string | null
+          madeBy: {
+            agent: string
+            step: string
+          } | null
           lookedBy: string | null
           read: {
             why: string | null
@@ -10160,6 +10295,7 @@ export interface ApiRoutes {
           isAway: boolean
         }>
         hasOpenDocuments: boolean
+        isCalculated: boolean
         takenBack: {
           person: string | null
           at: string
@@ -10360,6 +10496,10 @@ export interface ApiRoutes {
           type: string
           size: number
           givenBy: string | null
+          madeBy: {
+            agent: string
+            step: string
+          } | null
           lookedBy: string | null
           read: {
             why: string | null
@@ -11868,6 +12008,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'kept.delete': { method: 'POST', path: '/api/v1/areas/{area}/kept/{kept}/delete', roles: ['operator'] },
   'box.get': { method: 'GET', path: '/api/v1/areas/{area}/box', roles: ['administrator', 'operator', 'auditor'] },
   'box.set': { method: 'PUT', path: '/api/v1/areas/{area}/box', roles: ['administrator'] },
+  'runs.program_again': { method: 'POST', path: '/api/v1/areas/{area}/runs/{run}/programs/{number}/again', roles: ['*'] },
   'settings.list': { method: 'GET', path: '/api/v1/areas/{area}/settings', roles: ['administrator', 'auditor'] },
   'settings.changes': { method: 'GET', path: '/api/v1/areas/{area}/settings/changes', roles: ['administrator', 'auditor'] },
   'settings.get_change': { method: 'GET', path: '/api/v1/areas/{area}/settings/changes/{number}', roles: ['administrator', 'auditor'] },
@@ -11902,6 +12043,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'files.pages': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}/pages', roles: ['*'] },
   'files.page': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}/pages/{page}', roles: ['*'] },
   'files.page_picture': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}/pages/{page}/picture', roles: ['*'] },
+  'files.table': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}/table', roles: ['*'] },
   'files.correct_word': { method: 'POST', path: '/api/v1/areas/{area}/files/{file}/pages/{page}/words/{word}', roles: ['*'] },
   'conversations.agents': { method: 'GET', path: '/api/v1/areas/{area}/chat-agents', roles: ['*'] },
   'conversations.begin': { method: 'POST', path: '/api/v1/areas/{area}/conversations', roles: ['*'] },
@@ -11922,6 +12064,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'conversations.all': { method: 'GET', path: '/api/v1/areas/{area}/all-conversations', roles: ['operator', 'auditor'] },
   'conversations.read': { method: 'GET', path: '/api/v1/areas/{area}/all-conversations/{conversation}/messages', roles: ['*'] },
   'conversations.read_summary': { method: 'GET', path: '/api/v1/areas/{area}/all-conversations/{conversation}/summary', roles: ['*'] },
+  'work.get': { method: 'GET', path: '/api/v1/areas/{area}/work', roles: ['*'] },
   'runs.list': { method: 'GET', path: '/api/v1/areas/{area}/runs', roles: ['*'] },
   'runs.get': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}', roles: ['*'] },
   'runs.events': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/events', roles: ['*'] },

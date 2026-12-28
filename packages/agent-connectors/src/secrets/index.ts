@@ -65,6 +65,8 @@ const ofDatabase = (way: string): SecretPart[] =>
   // the machine has a name of its own, and nothing is stored
   way === 'machine'
     ? []
+    : way === 'access_key'
+    ? ofWay({ aws: {} })
     : way === 'key'
     ? [{ name: 'key', isRequired: true, isLong: true }]
     : way === 'password'

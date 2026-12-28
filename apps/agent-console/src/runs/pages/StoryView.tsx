@@ -1,6 +1,8 @@
 /** The first depth: what happened, in sentences, with the values beside them. */
 import { useState } from 'react'
+import { withLateTexts } from '../../i18n/index.ts'
 import { GivenFiles } from '../../inbox/pages/GivenFiles.tsx'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { useTexts } from '../../state/console.tsx'
 import type { StoryGroup, StoryItem, StoryLine } from '../story.ts'
 import type { Times } from '../times.ts'
@@ -10,6 +12,9 @@ import { sizeOf } from '../../ui/FormField.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { LongList } from './LongList.tsx'
 import { Dot } from './StateMark.tsx'
+
+/** Few runs have a program that an agent has written. */
+const AGAIN = { path: 'runs/program-again', load: async () => (await withLateTexts(import('./ProgramAgain.tsx'), 'made')).ProgramAgain }
 
 /** Groups with so many entries stand open. */
 const SMALL = 6
@@ -22,6 +27,10 @@ interface Shown {
   actionPath?: (receipt: string) => string
   /** The way to the page with every event, for whoever may open the run. */
   eventsPath?: string
+  /** The way to a file of the run, where files are shown. */
+  filePath?: (file: string) => string
+  /** Where a program of an agent can run once more. */
+  runsAgain?: { area: string; run: string }
 }
 
 export function StoryView({ items, ...shown }: Shown & { items: readonly StoryItem[] }) {
@@ -47,12 +56,12 @@ function Item({ item, ...shown }: Shown & { item: StoryItem }) {
       <time dateTime={item.at} className="text-label whitespace-nowrap text-secondary tabular-nums">
         {shown.times.time(item.at)}
       </time>
-      {item.kind === 'line' ? <Line line={item} {...(!shown.isWhole && { actionPath: shown.actionPath, eventsPath: shown.eventsPath })} /> : <Group group={item} {...shown} />}
+      {item.kind === 'line' ? <Line line={item} {...(!shown.isWhole && { actionPath: shown.actionPath, eventsPath: shown.eventsPath, filePath: shown.filePath, runsAgain: shown.runsAgain })} /> : <Group group={item} {...shown} />}
     </li>
   )
 }
 
-function Line({ line, actionPath, eventsPath }: { line: StoryLine } & Pick<Shown, 'actionPath' | 'eventsPath'>) {
+function Line({ line, actionPath, eventsPath, filePath, runsAgain }: { line: StoryLine } & Pick<Shown, 'actionPath' | 'eventsPath' | 'filePath' | 'runsAgain'>) {
   const { t } = useTexts()
   return (
     <div className="min-w-0">
@@ -75,6 +84,14 @@ function Line({ line, actionPath, eventsPath }: { line: StoryLine } & Pick<Shown
           </Link>
         </p>
       )}
+      {line.file !== undefined && filePath && (
+        <p className="mt-1 ml-4 text-label">
+          <Link to={filePath(line.file)} className="underline underline-offset-2">
+            {t('runs.file.look')}
+          </Link>
+        </p>
+      )}
+      {line.program !== undefined && runsAgain && <OpenPage page={AGAIN} {...runsAgain} number={line.program} />}
     </div>
   )
 }

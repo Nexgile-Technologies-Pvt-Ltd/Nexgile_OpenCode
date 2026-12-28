@@ -471,7 +471,7 @@ export function setSessionAdditionalDirectories(this: SessionManager, sessionId:
  * Pass null to clear the session-specific model (will use global config)
  * @param connection - Optional LLM connection slug (only applied if not already locked)
  */
-export async function updateSessionModel(this: SessionManager, sessionId: string, workspaceId: string, model: string | null, connection?: string): Promise<void> {
+export async function updateSessionModel(this: SessionManager, sessionId: string, workspaceId: string, model: string | null, connection?: string, { remember = true }: { remember?: boolean } = {}): Promise<void> {
   sessionLog.info(`[updateSessionModel] sessionId=${sessionId}, model=${model}, connection=${connection}`)
   // Managed settings (issue #79): a model the organization's allow-list excludes cannot be picked.
   const managedSettings = getManagedSettings()
@@ -495,7 +495,7 @@ export async function updateSessionModel(this: SessionManager, sessionId: string
     // A chat that started moves to another provider's model in place, keeping its conversation
     // (between Pi connections; connection-switch.ts)
     if (connection && managed.connectionLocked && !recovering && managed.llmConnection && connection !== managed.llmConnection) {
-      await switchSessionConnection.call(this, managed, connection, model)
+      await switchSessionConnection.call(this, managed, connection, model, remember)
       return
     }
     if (connection && (recovering || !managed.connectionLocked)) {
@@ -525,7 +525,7 @@ export async function updateSessionModel(this: SessionManager, sessionId: string
         managed.branchSeedApplied = undefined
         managed.llmConnection = connection
         managed.model = model ?? target.defaultModel
-        rememberModeProfile.call(this, managed, connection)
+        if (remember) rememberModeProfile.call(this, managed, connection)
         this.setMetadataWriteGuard(managed)
         this.persistSession(managed)
         await this.flushSession(sessionId)
@@ -546,7 +546,7 @@ export async function updateSessionModel(this: SessionManager, sessionId: string
       managed.llmConnection = connection
     }
     // Picking a model of the session's profile binds that profile to the session's mode (MSH-04)
-    if (connection && managed.llmConnection === connection) {
+    if (remember && connection && managed.llmConnection === connection) {
       rememberModeProfile.call(this, managed, connection)
     }
     // Persist to disk (include connection if it was updated)
@@ -582,7 +582,7 @@ export async function updateSessionModel(this: SessionManager, sessionId: string
  * process on the new connection, which reloads the same conversation from the chat's folder. A
  * notice in the chat says which model answers from here.
  */
-async function switchSessionConnection(this: SessionManager, managed: ManagedSession, connection: string, model: string | null): Promise<void> {
+async function switchSessionConnection(this: SessionManager, managed: ManagedSession, connection: string, model: string | null, remember: boolean): Promise<void> {
   const target = getLlmConnection(connection)
   if (!target) throw new Error(`LLM connection "${connection}" not found`)
   assertAllowedInEdition(target, model ?? target.defaultModel)
@@ -610,7 +610,7 @@ async function switchSessionConnection(this: SessionManager, managed: ManagedSes
   const from = managed.llmConnection
   managed.llmConnection = connection
   managed.model = model ?? target.defaultModel
-  rememberModeProfile.call(this, managed, connection)
+  if (remember) rememberModeProfile.call(this, managed, connection)
 
   // Which model answers from here, in the chat, named as the model chip names it
   // (useModelPickerState): its listed name, a bare id as written, else the catalog's name

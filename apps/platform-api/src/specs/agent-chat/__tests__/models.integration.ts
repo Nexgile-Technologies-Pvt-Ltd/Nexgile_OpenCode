@@ -17,6 +17,8 @@
  * - The kill switch `specs.agent_chat_models`: the list and a model on create or update answer 403
  *   `feature_disabled`, starting without one and renaming go on, and every turn uses the default without a note.
  * - The personal export carries the chat's model and the answers' fallback mark.
+ * - CWK-7: what an admin put behind Recommended, Strong and Quick is the model of short work, of an automation's chat and of an answer
+ *   that follows a skill, each only where nobody chose a model; with nothing set, or `specs.model_words` off, all is as before.
  *
  * Run by `bun run test:platform models` with TEST_DATABASE_URL.
  */
@@ -32,7 +34,7 @@ import { changeFlag } from '../../../flags/store.ts'
 import type { ExportPartContext } from '../../../privacy/export-job.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { agentChatEnvOf, configureAgentChat } from '../env.ts'
-import { MODEL_NOT_ALLOWED } from '../models.ts'
+import { MODEL_NOT_ALLOWED, modelByWord, modelOfAutomation, quickModelOf } from '../models.ts'
 import { agentChatsPersonalPart } from '../privacy.ts'
 import type { AgentChatEnv } from '../service.ts'
 import { agentChatTurns, agentChatTurnsIdle, type AgentChatTurnsDeps } from '../turns.ts'
@@ -213,17 +215,17 @@ async function policy(allowedModels: string[] | null): Promise<void> {
   if (res.status !== 200) throw new Error(`saving the policy answered ${res.status} ${res.text}`)
 }
 
-async function setFlag(on: boolean): Promise<void> {
+async function setFlag(on: boolean, flag: 'specs.agent_chat_models' | 'specs.model_words' = FLAG): Promise<void> {
   await changeFlag(
     w.t.db,
-    FLAG,
+    flag,
     (before) => {
       const { denyOrgs, ...rest } = before ?? { enabled: true }
       const deny = (denyOrgs ?? []).filter((id) => id !== A)
       if (!on) deny.push(A)
       return deny.length > 0 ? { ...rest, denyOrgs: deny } : rest
     },
-    { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: `AGT-7 test: ${FLAG} ${on ? 'on' : 'off'}` },
+    { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: `AGT-7 test: ${flag} ${on ? 'on' : 'off'}` },
   )
   await w.deps.flags.refresh()
 }
@@ -520,5 +522,88 @@ describe('the personal export', () => {
       ['deepseek-reasoner', false],
       ['claude-main', true],
     ])
+  })
+})
+
+// ── CWK-7: the words ────────────────────────────────────────────────────────
+
+describe('what stands behind Recommended, Strong and Quick', () => {
+  const STRONG = choice(MAIN, 'claude-main')
+  const MIDDLE = choice(FAST, 'deepseek-reasoner')
+  const QUICK = choice(FAST, 'deepseek-chat')
+  const onRunner = (one: AgentChatModelChoice) => ({ llmConnection: `org-${one.connection}`, model: one.model })
+  const inA = <T>(work: (tx: Parameters<typeof quickModelOf>[0]) => Promise<T>) => w.t.db.withOrg(A, work, { userId: P.editor.userId })
+
+  async function setWords(models: { strong: AgentChatModelChoice; recommended: AgentChatModelChoice; quick: AgentChatModelChoice } | null): Promise<void> {
+    const path = `/api/v1/orgs/${A}/ai-model-words`
+    const { version } = (await api.call(P.owner, 'GET', path)).body
+    const res = await api.call(P.owner, 'PUT', path, { expectedVersion: version, models })
+    if (res.status !== 200) throw new Error(`saving the words answered ${res.status} ${res.text}`)
+  }
+  const automation = (word: 'recommended' | 'strong' | 'quick', work: 'sort' | 'other', wordsOn = true) => inA((tx) => modelOfAutomation(tx, projectId, { word, work }, wordsOn))
+
+  beforeEach(() => setWords({ strong: STRONG, recommended: MIDDLE, quick: QUICK }))
+  afterAll(() => setWords(null))
+
+  test('short work takes Quick; an automation takes its word, and by its work where it says Recommended', async () => {
+    expect(await inA((tx) => quickModelOf(tx, projectId, true))).toEqual(onRunner(QUICK))
+    expect([await automation('strong', 'other'), await automation('quick', 'other'), await automation('recommended', 'other'), await automation('recommended', 'sort'), await automation('strong', 'sort')]).toEqual([STRONG, QUICK, MIDDLE, QUICK, STRONG])
+    expect(await inA((tx) => modelByWord(tx, projectId, { word: 'recommended', work: 'check' }))).toEqual(onRunner(STRONG))
+  })
+
+  test('nothing set: Recommended names no model, short work takes a small one of the default connection as before, Strong and Quick take what fits', async () => {
+    await setWords(null)
+    expect(await automation('recommended', 'other')).toBeNull()
+    expect(await inA((tx) => modelByWord(tx, projectId, { word: 'recommended', work: 'build' }))).toBeNull()
+    const before = await inA((tx) => quickModelOf(tx, projectId, false))
+    expect(await inA((tx) => quickModelOf(tx, projectId, true))).toEqual(before)
+    expect(await automation('recommended', 'sort')).toEqual(before && { connection: before.llmConnection.slice('org-'.length), model: before.model })
+    for (const word of ['strong', 'quick'] as const) expect((await models(P.editor)).models).toContainEqual(expect.objectContaining((await automation(word, 'other'))!))
+  })
+
+  test('with the switch off no word names a model', async () => {
+    expect([await automation('strong', 'other', false), await automation('quick', 'other', false)]).toEqual([null, null])
+  })
+
+  test('a model that is no longer allowed: the next one that fits, and only one that the chat may name', async () => {
+    await policy(['claude-*'])
+    const job = (word: 'recommended' | 'strong' | 'quick') => inA((tx) => modelByWord(tx, projectId, { word, work: 'other' }))
+    for (const word of ['strong', 'quick', 'recommended'] as const) {
+      expect((await automation(word, 'other'))!.connection).toBe(MAIN)
+      expect((await job(word))!.model).toStartWith('claude-')
+    }
+    // a connection that does not reach the project's agent is never named
+    await policy(['nowhere-1'])
+    expect(await automation('strong', 'other')).toBeNull()
+    expect(await job('strong')).toBeNull()
+  })
+
+  test("an answer that follows a skill takes the skill's word; a chat whose person chose a model keeps it; with the switch off it is the default", async () => {
+    const markdown = '---\nname: sort-feedback\ndescription: Use when feedback has to be sorted.\nmodel_word: quick\n---\n\n# Sort feedback\n\nSay in one line what each one wants.\n'
+    const made = await api.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${projectId}/documents`, { kind: 'skill', name: 'sort-feedback', title: 'Sort feedback', markdown })
+    expect([made.status, made.text]).toEqual([201, made.text])
+    const skillId = (made.body.document?.id ?? made.body.id) as string
+    const ask = async (chatId: string, withSkill: boolean) => {
+      const before = requests.length
+      const res = await api.call(P.editor, 'POST', `${chatPath(chatId)}/messages`, { text: 'What came in?', ...(withSkill ? { skillId } : {}) })
+      expect([res.status, res.text]).toEqual([202, res.text])
+      const { messageId } = SentAgentChatMessage.parse(res.body)
+      await until(() => detail(P.editor, chatId), (d) => d.messages.find((m) => m.id === messageId)?.status === 'done', 10_000, 'the answer to end')
+      const { llmConnection, model } = requests[before]!
+      return { llmConnection: llmConnection ?? null, model: model ?? null }
+    }
+    const nothing = { llmConnection: null, model: null }
+    const chat = await newChat(P.editor)
+    expect(await ask(chat.id, true)).toEqual(onRunner(QUICK))
+    // the next question without it is the chat's own again
+    expect(await ask(chat.id, false)).toEqual(nothing)
+    const chosen = await newChat(P.editor, STRONG)
+    expect(await ask(chosen.id, true)).toEqual(onRunner(STRONG))
+    await setFlag(false, 'specs.model_words')
+    try {
+      expect(await ask((await newChat(P.editor)).id, true)).toEqual(nothing)
+    } finally {
+      await setFlag(true, 'specs.model_words')
+    }
   })
 })

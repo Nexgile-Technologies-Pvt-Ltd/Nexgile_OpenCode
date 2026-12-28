@@ -159,6 +159,18 @@ describe('the cloud', () => {
     expect(storyRunsBody([{ id: '2' }], { ...choice, baseBranch: ' ' }, true)).toEqual({ stories: ['2'], workspaceId: 'w2', repositoryId: 'r1', budgetUsd: 2, takeOver: true })
   })
 
+  test('CWK-7: one word for the model of all stories, or what each task says', () => {
+    const now = (model: string) => ({ model, connectionName: 'Key', insteadOf: null })
+    const modelWords = { canChoose: true, isSet: true, words: { recommended: now('gpt-5.5'), strong: now('gpt-5.5-pro'), quick: now('gpt-5.5-mini') } }
+    const fields = (over: Partial<Parameters<typeof CloudFields>[0]>) => html(<CloudFields place={{ orgSlug: 'acme-dev', projectKey: 'NEX' }} load={{ status: 'ready', value: options() }} choice={choice} stories={[story('3', [item(4)])]} busy={false} onChange={() => {}} onRetry={() => {}} {...over} />)
+    expect(fields({ modelWords })).toMatch(/data-model-word-choice=""><option value="" selected="">What each task says</)
+    expect(fields({ modelWords, choice: { ...choice, model: 'quick' } })).toContain('<option value="quick" selected="">')
+    for (const none of [null, { ...modelWords, canChoose: false }]) expect(fields({ modelWords: none })).not.toContain('data-build-field="model"')
+    expect(storyRunsBody([story('3', [])], choice, false)).not.toHaveProperty('model')
+    expect(storyRunsBody([story('3', [])], { ...choice, model: null }, false)).not.toHaveProperty('model')
+    expect(storyRunsBody([story('3', [])], { ...choice, model: 'strong' }, false)).toMatchObject({ model: 'strong' })
+  })
+
   test('says what all of them cost at most, what they wait for, and that a workspace is made', () => {
     const fields = (over: Partial<Parameters<typeof CloudFields>[0]>) => html(<CloudFields place={{ orgSlug: 'acme-dev', projectKey: 'NEX' }} load={{ status: 'ready', value: options() }} choice={choice} stories={[story('2', [item(3, { waitsFor: ['NEX-2'] })]), story('3', [item(4)])]} busy={false} onChange={() => {}} onRetry={() => {}} {...over} />)
     const two = fields({})

@@ -14,6 +14,7 @@ import type { Paper } from './whole/papers.ts'
 import { filesInside, papersIn, readInside } from './whole/read-inside.ts'
 import type { WholeFile } from './whole/read-whole.ts'
 import { notRead, type RowsOrder } from './whole/table.ts'
+import type { TableBegin, TableBeginOrder } from './whole/table-begin.ts'
 
 /** So many files are read at the same time by one program. The others wait. */
 const AT_ONCE = 3
@@ -48,6 +49,8 @@ export interface DocumentReader {
   papers(type: string, bytes: Uint8Array, signal?: AbortSignal): Promise<Paper[]>
   /** The rows of a table as data, or which cell is not what its column says. `type` is one with tables (`isTable`). */
   rows(type: string, bytes: Uint8Array, order: RowsOrder, signal?: AbortSignal): Promise<RowsRead>
+  /** The first rows of a table, as they are shown to a person who opens the file. `type` is one with tables (`isTable`). */
+  begin(type: string, bytes: Uint8Array, order: TableBeginOrder, signal?: AbortSignal): Promise<TableBegin>
 }
 
 const lengthsOf = (cutting: Cutting | undefined): string[] => (cutting ? [String(cutting.length), String(cutting.shared)] : [])
@@ -83,6 +86,10 @@ export function createDocumentReader({ mostMs, mostMemory, child = CHILD, office
     async rows(type, bytes, order, signal) {
       const answer = await ofAll.run(bytes, { args: ['rows', type, JSON.stringify(order)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })
       return answer.ok ? (JSON.parse(answer.said) as RowsRead) : notRead(answer.why === 'broken' ? 'damaged' : 'too_much')
+    },
+    async begin(type, bytes, order, signal) {
+      const answer = await ofAll.run(bytes, { args: ['begin', type, JSON.stringify(order)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })
+      return answer.ok ? (JSON.parse(answer.said) as TableBegin) : { ok: false, why: answer.why === 'broken' ? 'damaged' : 'too_much' }
     },
   }
 }

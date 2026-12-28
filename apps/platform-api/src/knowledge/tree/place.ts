@@ -20,6 +20,7 @@ import { recordFiled, requireFile, updateFile, type FileRow, type KnowledgeActor
 import { hiddenFolders } from '../readers/folders.ts'
 import { unchecked } from '../readers/fresh.ts'
 import { API_SOURCE } from '../source-kind.ts'
+import { pagesAbove, wouldOpen } from './limited.ts'
 import { folderOfPage, freeFolderName, renameFolderOf } from './page-folder.ts'
 import { allowed, treeRefusal } from './refusals.ts'
 import { placeTree, setPositions, standing, type PlaceFolder, type Standing } from './store.ts'
@@ -102,11 +103,8 @@ async function lookUnder(tx: OrgTx, projectId: string | null, tree: Tree, under:
   return { folderId: file.folderId, page: file }
 }
 
-/** The folder for what goes below `under`: a page that has none gets it now. */
-async function folderUnder(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, projectId: string | null, tree: Tree, under: KnowledgeTreeRef | null, fits: Fits): Promise<string | null> {
-  const { folderId, page } = await lookUnder(tx, projectId, tree, under, fits)
-  return page ? giveFolder(tx, ctx, actor, tree, page) : folderId
-}
+/** The folder for what goes there: a page that has none gets it now. */
+const folderFor = (tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, tree: Tree, { folderId, page }: Under): Promise<string | null> => (page ? giveFolder(tx, ctx, actor, tree, page) : Promise.resolve(folderId))
 
 /** Whether something new that takes `height` levels fits; 0: a page or a file that holds nothing. */
 const newOne = (tree: Tree, height: number): Fits => {
@@ -151,20 +149,43 @@ export async function keyIn(tx: OrgTx, projectId: string | null, folderId: strin
 
 const idOf = (node: Node): string => (node.kind === 'folder' ? node.folder.id : node.file.id)
 
-/** Moves something with everything below it, and answers the folder it is in now. */
-export async function moveInTree(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, projectId: string | null, move: { item: KnowledgeTreeRef; under: KnowledgeTreeRef | null; after?: KnowledgeTreeRef | null | undefined }): Promise<{ folderId: string | null }> {
+interface Move {
+  item: KnowledgeTreeRef
+  under: KnowledgeTreeRef | null
+  /** It may leave a page that only some people may open. */
+  openToAll?: boolean
+}
+
+/** What moves, from which folder and to where, once it may. Nothing is changed yet. */
+async function lookAtMove(tx: OrgTx, projectId: string | null, move: Move, opts?: { lock: boolean }): Promise<{ tree: Tree; node: Node; from: string | null; to: Under }> {
   const tree = await placeTree(tx, projectId)
-  const node = await find(tx, projectId, tree, move.item)
+  const node = await find(tx, projectId, tree, move.item, opts)
   if (node.kind === 'folder' ? node.folder.connected : isFromSource(node.file)) throw isConnected()
   const from = node.kind === 'folder' ? node.folder.parentId : node.file.folderId
-  const into = await folderUnder(tx, ctx, actor, projectId, tree, move.under, {
+  const fits: Fits = {
     into: (folderId) => (folderId === from ? null : node.kind === 'folder' ? tree.refusesFolder(node.folder.id, folderId) : tree.refusesLeaf(folderId)),
     below: (page) =>
       node.kind === 'file' ? (page.id === node.file.id ? 'cycle' : tree.refusesFirstBelow(page.folderId))
       : page.folderId !== null && tree.path(page.folderId).some((f) => f.id === node.folder.id) ? 'cycle'
       : tree.level(page.folderId) + 1 + tree.height(node.folder.id) > KNOWLEDGE_TREE_LEVELS ? 'too_deep'
       : null,
-  })
+  }
+  const to = await lookUnder(tx, projectId, tree, move.under, fits, opts)
+  // a page that gets its first one below now was above nothing before
+  if (!move.openToAll && (await wouldOpen(tx, pagesAbove(tree, from), pagesAbove(tree, to.folderId)))) throw refuse('would_open', 'It is below a page that only some people may open. Where it goes, others could open it too.')
+  return { tree, node, from, to }
+}
+
+/** Whether a move would be done, for an agent that proposes it: throws what `moveInTree` would. `moves` is false when it is there already. */
+export async function checkMove(tx: OrgTx, projectId: string | null, move: Move): Promise<{ moves: boolean }> {
+  const { from, to } = await lookAtMove(tx, projectId, move, { lock: false })
+  return { moves: to.page !== null || to.folderId !== from }
+}
+
+/** Moves something with everything below it, and answers the folder it is in now. */
+export async function moveInTree(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, projectId: string | null, move: Move & { after?: KnowledgeTreeRef | null | undefined }): Promise<{ folderId: string | null }> {
+  const { tree, node, from, to } = await lookAtMove(tx, projectId, move)
+  const into = await folderFor(tx, ctx, actor, tree, to)
   const after = move.after == null ? move.after : { id: idOf(await find(tx, projectId, await placeTree(tx, projectId), move.after)) }
   if (after?.id === idOf(node)) return { folderId: into }
   const position = await keyIn(tx, projectId, into, idOf(node), after)
@@ -190,7 +211,7 @@ export async function moveInTree(tx: OrgTx, ctx: KnowledgeContext, actor: Knowle
 /** Where something new that takes `height` levels goes: the folder, made when the page above it holds nothing yet, and its key there. */
 export async function roomFor(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, projectId: string | null, at: { under: KnowledgeTreeRef | null; after?: KnowledgeTreeRef | null | undefined }, height = 0): Promise<{ folderId: string | null; position: string | null }> {
   const tree = await placeTree(tx, projectId)
-  const folderId = await folderUnder(tx, ctx, actor, projectId, tree, at.under, newOne(tree, height))
+  const folderId = await folderFor(tx, ctx, actor, tree, await lookUnder(tx, projectId, tree, at.under, newOne(tree, height)))
   const after = at.after == null ? at.after : { id: idOf(await find(tx, projectId, await placeTree(tx, projectId), at.after)) }
   return { folderId, position: await keyIn(tx, projectId, folderId, null, after) }
 }

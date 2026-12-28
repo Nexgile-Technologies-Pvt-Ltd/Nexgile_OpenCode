@@ -204,6 +204,8 @@ export function DifferenceView(props: DifferenceViewProps) {
           orgSlug={org.slug}
           projectKey={project.key}
           itemKey={cowork.item.key}
+          projectId={project.id}
+          model={cowork.item.model}
           about={runWords(cowork.item)}
           assumptions={cowork.item.assumptions}
           oddities={cowork.item.oddities}

@@ -154,6 +154,18 @@ test.describe('the four tabs beside a document', () => {
     for (const id of ['comments', 'suggestions', 'history']) await openPanel(page, id)
     await showTab(page, 'connections')
     await expect(page.locator('[data-knowledge-about]')).toBeVisible()
+
+    // and where Knowledge has no file open, each tab says why it is empty or what this is
+    const { folder } = await clientOf(team).call('specs.knowledge.project.folders.create', { params: { orgId: team.orgId, projectId }, body: { name: 'Meetings', parentId: null } })
+    for (const at of ['', `?folder=${folder.id}`, '?q=basket', '?source=new', '/drawings']) {
+      await openShown(page, team, `${specsPaths.project(team.orgSlug, 'SHOP')}/knowledge${at}`, page.locator('.document-frame'))
+      await showTab(page, 'connections')
+      await expect(page.locator('[data-knowledge-about]'), at).toBeVisible()
+      await showTab(page, 'comments')
+      await expect(page.locator('[data-frame-page="comments"]'), at).toHaveText(en('specs.frame.noText'))
+      await showTab(page, 'history')
+      await expect(page.locator('[data-frame-page="history"]'), at).toHaveText(en('specs.knowledge.page.noHistory'))
+    }
   })
 
   test('the tabs say what is new without a reload: comments, suggestions, versions and an answer of the agent', async ({ page, browser, specsTeam, scriptedModel }) => {
@@ -297,6 +309,8 @@ test.describe('the four tabs beside a document', () => {
     await openShown(page, team, one.url(), ready(page))
     await expect(tab(page, 'agent')).toHaveAttribute('aria-selected', 'true')
     const wraps = () => editorContent(page).evaluate((element) => [element.clientWidth, element.clientHeight])
+    // what stands behind each criterion is read after the text, and may take a line of its own
+    await expect(editorContent(page).getByText(en('specs.tests.criterion.none'))).toHaveCount(4)
 
     // One press: the comment with its answer, at the height of its words. The open tab stays, the text keeps its lines
     await mark(page, price.id).click()

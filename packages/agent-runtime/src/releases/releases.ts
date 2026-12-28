@@ -24,7 +24,7 @@ import { followRelease } from '../triggers/rows.ts'
 import { asTried, draftDigest } from '../tries/draft.ts'
 import { problemsInArchive, sayProblem } from './check-archive.ts'
 import { compareArchives, type Comparison } from './compare.ts'
-import { asksOf, basesOf, bringsCode, connectionsOf, featuresOf, labelsMissing, modelsOf } from './check.ts'
+import { asksOf, basesOf, codeOf, connectionsOf, featuresOf, labelsMissing, modelsOf } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { tellReleaseKeyEnds } from './key-ends.ts'
 import { readArchive } from './read-archive.ts'
@@ -614,10 +614,11 @@ export class StoredReleases implements Releases {
     return lacking
   }
 
-  /** Null: it brings no code, or the area lets it run. */
+  /** Null: nothing of it runs in a sealed box, or the area lets it run. */
   private async noCodeIn(areaId: string, pkg: AgentPackage): Promise<string | null> {
-    const why = bringsCode(pkg) ? ((await this.options.whyNoCode?.(areaId)) ?? null) : null
-    return why && `This release has scripts, which run in a sealed box. ${why}`
+    const code = codeOf(pkg)
+    const why = code && ((await this.options.whyNoCode?.(areaId)) ?? null)
+    return why && `${code === 'scripts' ? 'This release has scripts, which run in a sealed box.' : 'An agent of this release calculates with programs that it writes itself, and they run in a sealed box.'} ${why}`
   }
 
   private featuresOff(areaId: string, pkg: AgentPackage): string[] {

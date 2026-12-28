@@ -25,7 +25,7 @@ import { stack } from '../support/stack.ts'
 import { inDocumentMenu, isInDocumentMenu } from './support/document-actions.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { openPanel } from './support/side-panel.ts'
+import { openPanel, showTab } from './support/side-panel.ts'
 
 const FLAG = 'cloud.azure_devops'
 const VIEWER = 'viewer@azure-code.test'
@@ -283,7 +283,9 @@ test('a spec goes to Azure DevOps and back: one pull request, a second export up
   const row = page.locator(`[data-repo-row="${repo.fullName}"]`)
   const exporting = dialog(page, 'spec-export')
   const done = exporting.locator('[data-export-done]')
-  await openShown(page, team, `${path}/requirements`, row)
+  await openShown(page, team, `${path}/requirements`, ready(page))
+  await showTab(page, 'history')
+  await expect(row).toBeVisible()
   await expect(row.locator('[data-repo-status="neverSynced"]')).toHaveText(en('specs.repo.status.neverSynced'))
 
   // a connection that only reads: no commit, no pull request, and which permission is missing
@@ -330,7 +332,9 @@ test('a spec goes to Azure DevOps and back: one pull request, a second export up
 
   // a Viewer has no Export
   const viewer = team.people[VIEWER]!.page
-  await openShown(viewer, team, `${path}/requirements`, viewer.locator(`[data-repo-row="${repo.fullName}"]`))
+  await openShown(viewer, team, `${path}/requirements`, ready(viewer))
+  await showTab(viewer, 'history')
+  await expect(viewer.locator(`[data-repo-row="${repo.fullName}"]`)).toBeVisible()
   expect(await isInDocumentMenu(viewer, '[data-repo-export], [data-repo-import]')).toBe(false)
 
   // the merge, and a tick on main that comes back

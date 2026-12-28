@@ -12,7 +12,7 @@ import { unitColumns, unitJoin, unitOfThing, type InUnit, type UnitId } from '..
 const CLOCK_SHOWN_MS = 60_000
 
 /** What a Runtime said of itself, as it stands in `said`. */
-export type Said = Pick<StudioLinkAsk, 'takes' | 'health' | 'areas' | 'releases'>
+export type Said = Pick<StudioLinkAsk, 'takes' | 'health' | 'areas' | 'releases' | 'contentRules'>
 
 export interface RuntimeRow extends InUnit {
   id: string
@@ -128,7 +128,7 @@ export async function countRuntimes(tx: OrgTx): Promise<number> {
 
 /** What the Runtime says of itself, at the moment it was heard. */
 export async function storeSaid(tx: OrgTx, id: string, ask: StudioLinkAsk, at: Date): Promise<void> {
-  const said: Said = { takes: ask.takes, health: ask.health, areas: ask.areas, releases: ask.releases }
+  const said: Said = { takes: ask.takes, health: ask.health, areas: ask.areas, releases: ask.releases, ...(ask.contentRules && { contentRules: ask.contentRules }) }
   await tx.named('studio.runtimes.said')`
     update studio_runtimes set last_seen_at = ${at}, version = ${ask.version}, link = ${ask.link}, said = ${JSON.stringify(said)}::text::jsonb, clock_behind_ms = ${ask.clockBehindMs}, clock_wrong_at = null
     where org_id = ${tx.orgId} and id = ${id}`

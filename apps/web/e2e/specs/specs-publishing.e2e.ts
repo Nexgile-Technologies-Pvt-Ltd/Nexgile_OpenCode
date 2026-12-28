@@ -22,7 +22,7 @@ import { browserStorageText, en } from '../support/session-checks.ts'
 import { approvedNotice, chooseMode, closeDocumentMenu, inDocumentMenu, isInDocumentMenu, isNewPage, pressStep } from './support/document-actions.ts'
 import { chosenPlace, ownPlace, sharePointFolder, type Place } from './support/own-place.ts'
 import { caretAtEndOf, editorSpec, seedDocument, SPEC_NAME, untilStored, type EditorSpec } from './support/spec-editor.ts'
-import { openPanel } from './support/side-panel.ts'
+import { openPanel, showTab } from './support/side-panel.ts'
 import { clientOf, expect, openShown, openSpec, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -86,6 +86,12 @@ async function approve(team: SpecsTeam, target: EditorSpec): Promise<number> {
 }
 
 const publicationOf = (team: SpecsTeam, target: EditorSpec) => clientOf(team).call('specs.publication.get', { params: { orgId: team.orgId, specId: target.spec.id } })
+/** Loads the page of the spec again, and shows what it says of the published page. */
+async function reloadLine(page: Page, team: SpecsTeam, shown = line(page)): Promise<void> {
+  await reloadShown(page, team, page.locator('[data-spec-page]'))
+  await showTab(page, 'history')
+  await expect(shown).toBeVisible({ timeout: PUBLISH_MS })
+}
 async function published(page: Page): Promise<void> {
   await expect(line(page)).toHaveAttribute('data-publication', 'published', { timeout: PUBLISH_MS })
 }
@@ -193,6 +199,7 @@ test('an Owner adds a space, the requirements are approved, and their page is th
   await test.step('reopened: the page stays, and says that a newer version is being worked on', async () => {
     const client = clientOf(team)
     await client.call('specs.phases.reopen', { params: { orgId: team.orgId, specId: target.spec.id, phase: 'requirements' }, body: { reason: 'The limit changes' } })
+    await showTab(page, 'history')
     await expect(line(page).locator('[data-publication-newer]')).toBeVisible({ timeout: PUBLISH_MS })
     await expect.poll(async () => (await place.page(first))!.body, { timeout: PUBLISH_MS, intervals: [1_000] }).toContain(p('page.newer'))
     expect((await place.page(first))!.body).toContain('500 euros')
@@ -281,7 +288,7 @@ test('a page that was deleted there, an account that was switched off, chosen sp
     await expect(other.locator('[data-publish-notice]')).toHaveText(en('web.settings.connections.checkedOk', { name: `Wiki ${place.key}` }))
     await other.close()
     await expect.poll(async () => (await place.page(url))!.body, { timeout: PUBLISH_MS, intervals: [1_000] }).toContain('Cards of all countries.')
-    await reloadShown(page, team, line(page))
+    await reloadLine(page, team)
     await published(page)
   })
 
@@ -295,13 +302,13 @@ test('a page that was deleted there, an account that was switched off, chosen sp
       await expect(page.locator('[data-page-bar-menu]')).toBeFocused()
       // the focus stays at the line, not at the top of the page
     } else expect(await page.evaluate(() => document.activeElement?.closest('[data-publication]') !== null || document.activeElement?.querySelector('[data-publication]') !== null)).toBe(true)
-    await reloadShown(page, team, line(page))
+    await reloadLine(page, team)
     await expect(line(page)).toHaveAttribute('data-publication', 'off')
   })
 
   await test.step('with the kill switch off nothing can be published; the place can still be removed, and the page stays', async () => {
     await setFlag('specs.publishing', '--deny-org', team.orgSlug)
-    await reloadShown(page, team, line(page).locator('[data-publication-off]'))
+    await reloadLine(page, team, line(page).locator('[data-publication-off]'))
     await expectNoAct(page, 'publish')
     await openShown(page, team, `${specsPaths.project(team.orgSlug, 'PUB')}/settings/general`, page.locator('[data-settings-tab="members"]'))
     await expect(page.locator('[data-settings-tab="publishing"]')).toHaveCount(0)
@@ -316,6 +323,7 @@ test('a page that was deleted there, an account that was switched off, chosen sp
     await expect(card(page)).toHaveCount(0)
     expect((await place.page(url))!.body).toContain('Cards of all countries.')
     await openSpec(page, team, 'PUB', target.spec.slug, 'requirements')
+    await showTab(page, 'history')
     await expect(step(page, 'requirements')).toBeVisible()
     await expect(line(page)).toHaveCount(0)
   })
@@ -345,6 +353,7 @@ test('somebody changes a number in the page there: a comment, then a suggestion;
     await (await act(page, 'publish')).press('Enter')
     await expect(line(page)).toHaveAttribute('data-publication', 'edited', { timeout: PUBLISH_MS })
     await expect(line(page)).toContainText(p('state.edited', { place: 'Approved specs' }))
+    await showTab(page, 'history')
     await expect(line(page).locator('[data-publication-edits="1"]')).toBeVisible()
     await expectNoAct(page, 'publish')
     await openPanel(page, 'comments')

@@ -25,6 +25,8 @@ export * from './made-up-vectors.ts'
 export * from './machine-clock.ts'
 export * from './manual-clock.ts'
 export * from './memory-connector.ts'
+/** For a test that writes a long conversation without having it. */
+export { TalkTexts } from '../conversations/texts.ts'
 export * from './memory-engine.ts'
 export * from './memory-gateway-rig.ts'
 export * from './memory-gateway.ts'

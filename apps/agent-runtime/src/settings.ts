@@ -35,6 +35,7 @@ import { eventsSchema, type EventSecrets } from './event-secrets.ts'
 import { hashKeysSchema, type HashKeySetting } from './hash-keys.ts'
 import { isFeature, notAFeature, type AreaFeature } from './features.ts'
 import { filesSchema, type FilesSettings, fromProblems } from './files-settings.ts'
+import { type WorkLook, workSchema } from './work-look.ts'
 
 export const DEFAULT_PORT = 4150
 /** Two weeks: longer than most holidays of an owner, and short enough that a wrong limit is not used for a quarter. */
@@ -108,6 +109,8 @@ export interface AreaSettings {
    * the conversation.
    */
   conversations: { textsFor: Role[]; releaseDays: number; messageDays: number | null; summaryDays: number | null }
+  /** How the pages for employees look. They are there where the feature `chat` is on. */
+  work: WorkLook
   /** An area for trying things out: it also takes a release without a test report, and drafts from Studio when `studio.orders` has them. */
   forTests: boolean
   /** The new parts that are on here. */
@@ -389,6 +392,7 @@ export const AREA_VALUES = {
   quality: z.record(z.string().regex(QUALITY_ID, 'is not a name: small letters, digits and "-", at most 64'), qualitySchema).superRefine((all, ctx) => {
     for (const { key, other } of twiceIn(all)) ctx.addIssue({ code: 'custom', message: `is about the same agent as "${other}"`, path: [key] })
   }),
+  work: workSchema,
   checks: z
     .record(
       z.string().regex(CHECK_ID, NO_CHECK_ID),
@@ -577,6 +581,7 @@ function schemas({ folder, env }: SettingsSource) {
     budgets: AREA_VALUES.budgets.nullish().transform((v) => v ?? {}),
     quality: AREA_VALUES.quality.nullish().transform((v) => v ?? {}),
     testsFromCases: AREA_VALUES.testsFromCases.nullish().transform((v) => v ?? true),
+    work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
     conversations: z
       .strictObject({
         textsFor: z.array(z.enum(ROLES, { error: `is not one of ${ROLES.join(', ')}` })).nullish().transform((v): Role[] => ROLES.filter((role) => v?.includes(role))),

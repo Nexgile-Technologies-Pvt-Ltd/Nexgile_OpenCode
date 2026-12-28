@@ -750,6 +750,15 @@ describe('the faults of every service', () => {
     expect(tasks.filter((t: any) => t.history.some((m: any) => m.messageId === lost.messageId))).toHaveLength(1)
   })
 
+  it('begin a world with what somebody says, and lead a connection to the agent in it', async () => {
+    const world = apps.openWorld({ a2a: { card: { sign_in: 'key' }, shipments: [{ number: '90001', place: 'Graz' }], next: [{ way: 'asks' }] } })
+    expect(world.urls.a2a).toBe(world.at(FREIGHT_HOST))
+    const { agent } = world.state('a2a') as { agent: { card: { sign_in: string }; orders: number; shipments: Array<{ number: string; place: string }> } }
+    expect([agent.card.sign_in, agent.orders, agent.shipments.find(({ number }) => number === '90001')?.place]).toEqual(['key', 1, 'Graz'])
+    world.close()
+    for (const start of [[], { card: 'key' }, { shipments: {} }, { shipments: [{ number: '1' }] }, { next: [{ way: 'sings' }] }, { tasks: [] }]) expect(() => apps.openWorld({ a2a: start })).toThrow()
+  })
+
   it('keep worlds apart', async () => {
     const world = apps.openWorld()
     const theirs = freightOf(() => ({ ...apps, at: world.at }) as unknown as FakeApps)

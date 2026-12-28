@@ -111,7 +111,7 @@ export function createKnowledgeConnector({ store, clock, search, drafts, address
         const found = fromIndex(chosen, !isHeld && answer !== null && (answer.more || answer.parts.length > chosen.length), schema, about)
         const partsOf = new Map(Map.groupBy(answer?.parts ?? [], ({ of }) => about(of).page).entries().map(([page, parts]) => [page, parts.map(({ place, text }): DocumentPart => ({ place, text }))]))
         const why = isHeld ? whyNotApproved(here) : 'no_room'
-        const said = (one: ReadDocument, why: FoundDocument['why']): FoundDocument => ({ ...foundOf(one, why, isForDecision && !isHeld ? (partsOf.get(one.page) ?? []) : []), ...(approved && { approved }) })
+        const said = (one: ReadDocument, why: FoundDocument['why']): FoundDocument => ({ ...foundOf(one, why, isForDecision && !isHeld ? (partsOf.get(one.page) ?? []) : [], found), ...(approved && { approved }) })
         return {
           kind: 'done', at, version: `${base.id} ${version.number}`, output: fitted(schema, found.output, system), more: found.more,
           notes: [

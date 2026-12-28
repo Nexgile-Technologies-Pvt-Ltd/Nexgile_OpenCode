@@ -8,7 +8,7 @@
  * - **Every other request is signed** (`signedIn`): the key is looked up by the Runtime's id, the signature is checked, and the word in it
  *   is written down, so that the same request is refused the second time. Only then is a body read.
  * - **A question** (`ask`) stays open until there is something new: an order, an order that was stopped, something that a person said to a
- *   try, another list of releases, or other rules of the units. Each look reads the key again, so a key that is taken back ends a question that is open.
+ *   try, another list of releases, other rules of the units, or a new version of the organisation's content rules. Each look reads the key again, so a key that is taken back ends a question that is open.
  * - **Numbers** take the place of those of the same day, so a Runtime that was away for days sends all of them, as often as it likes. Those of
  *   each agent too, and the list of an area's agents takes the place of the one before (agents.ts).
  *
@@ -33,6 +33,7 @@ import { hashOfCode } from '../../signed-link/pairing.ts'
 import { isPublicKey, problemOf, signedBy } from '../../signed-link/signatures.ts'
 import { LinkSignals } from '../../signed-link/signals.ts'
 import { readFiles } from '../projects/store.ts'
+import type { ContentRulesForRuntimes } from '../content-rules/for-runtimes.ts'
 import { packageReading } from '../reading/index.ts'
 import type { PackagePlaces } from '../reading/places.ts'
 import { isKept } from '../tries/files.ts'
@@ -81,6 +82,8 @@ export interface StudioLinkDeps {
   releases?: ReleaseList
   /** What the units of the organisation say. Left out: nobody says anything. */
   rules?: RulesForRuntimes
+  /** The versions of the organisation's content rules. Left out: there are none. */
+  contentRules?: ContentRulesForRuntimes
   /** What becomes of the answers to each kind of order. Those of a kind that is left out are stored as they came. */
   keepers: OrderKeepers
   metrics?: { asked(result: 'news' | 'nothing'): void; refused(reason: string): void; answered(kind: string, result: string): void }
@@ -244,7 +247,7 @@ export class StudioLinkService {
         woken.cancel()
         throw err
       })
-      const isNew = news.orders.length + news.stopped.length + (news.said?.length ?? 0) > 0 || news.releases !== null || news.rules !== undefined
+      const isNew = news.orders.length + news.stopped.length + (news.said?.length ?? 0) > 0 || news.releases !== null || news.rules !== undefined || news.contentRules !== undefined
       if (isNew || signal.aborted || this.signals.isClosed || performance.now() >= until) {
         woken.cancel()
         this.deps.metrics?.asked(isNew ? 'news' : 'nothing')
@@ -288,8 +291,8 @@ export class StudioLinkService {
                 select id::text from unnest(${textArray(ask.busy)}::uuid[]) as id
                 where not exists (select 1 from studio_runtime_orders o where o.org_id = ${tx.orgId} and o.runtime_id = ${me.runtimeId} and o.id = id.id and o.state = 'taken')`
         // the first programs do not say what they have heard, and would be told the same again and again
-        const rules = await this.newRules(tx, me, ask)
-        return { orders: await this.take(tx, me, ask), stopped: stopped.map(({ id }) => id), ...(ask.heard && { said: await saidTo(this.deps, tx, me.runtimeId, ask) }), releases: await this.newList(tx, me, ask), ...(rules && { rules }) }
+        const [rules, contentRules] = [await this.newRules(tx, me, ask), await this.deps.contentRules?.news(tx, ask)]
+        return { orders: await this.take(tx, me, ask), stopped: stopped.map(({ id }) => id), ...(ask.heard && { said: await saidTo(this.deps, tx, me.runtimeId, ask) }), releases: await this.newList(tx, me, ask), ...(rules && { rules }), ...(contentRules !== undefined && { contentRules }) }
       },
       { name: 'studio.link.look' },
     )
@@ -458,6 +461,20 @@ export class StudioLinkService {
       { name: 'studio.link.release' },
     )
     if (!file) throw new ApiError('not_found', 'There is no such release.')
+    return file
+  }
+
+  /** A signed version of the organisation's content rules. Every Runtime of the organisation may take it. */
+  async contentRules(me: SignedIn, digest: string): Promise<Uint8Array> {
+    const file = await this.deps.db.withOrg(
+      me.orgId,
+      async (tx) => {
+        await this.requireKey(tx, me)
+        return (await this.deps.contentRules?.file(tx, digest)) ?? null
+      },
+      { name: 'studio.link.content_rules' },
+    )
+    if (!file) throw new ApiError('not_found', 'There is no such version of the rules.')
     return file
   }
 

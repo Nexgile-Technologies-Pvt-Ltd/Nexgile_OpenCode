@@ -21,7 +21,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { createJobQueue, sqlState } from '@nexgile/db'
-import { AGENT_JOB_LIMITS, type AgentJobErrorCode, type AgentJobSource, type AgentJobStatus, type AgentJobTarget } from '@nexgile/platform-client'
+import { AGENT_JOB_LIMITS, type AgentJobErrorCode, type AgentJobSource, type AgentJobStatus, type AgentJobTarget, type ModelWord, type ModelWork } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import type { SpecAgentCheckoutRequest, SpecAgentCodeSnippet, SpecAgentJobPromptInput, SpecAgentJobResult, SpecAgentJobTools, SpecAgentSource } from '@nexgile/spec-model'
 import type { Term } from '@nexgile/spec-model/terms'
@@ -89,7 +89,7 @@ export interface AgentJobsEnv {
    * REG-1's `specs.open_points` is `openPoints`' own.
    */
   flagEnabled: (
-    key: 'specs.agent_drafting' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.knowledge_outline' | 'specs.knowledge_chapters' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository' | 'specs.rule_why' | 'specs.compare_systems' | 'specs.restricted_sources' | 'specs.connected_systems' | 'specs.knowledge_connections',
+    key: 'specs.agent_drafting' | 'specs.model_words' | 'specs.agent_job_tools' | 'specs.mcp' | 'specs.knowledge' | 'specs.knowledge_drawings' | 'specs.knowledge_outline' | 'specs.knowledge_chapters' | 'specs.agent_job_sources' | 'specs.agent_job_guesses' | 'specs.skill_rules' | 'specs.requirement_sources' | 'specs.terms' | 'specs.rule_states' | 'specs.past_versions' | 'specs.rule_evidence' | 'specs.rule_certainty' | 'specs.open_repository' | 'specs.rule_why' | 'specs.compare_systems' | 'specs.restricted_sources' | 'specs.connected_systems' | 'specs.knowledge_connections',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /**
@@ -218,6 +218,8 @@ export interface CreateAgentJobInput {
   sources?: readonly AgentJobSource[]
   /** TRC-9: the same work again without some files: the sources as the first job had them, and the files that its person left out (held-reply.ts). */
   again?: { sources: readonly StoredReference[]; leftOutFiles: readonly string[] }
+  /** CWK-7: how hard the person who made the automation said it is; absent: nobody was asked, and the job runs on the default model. */
+  model?: ModelWord
   /** At most `SPECS_AGENT_JOB_MAX_COST_USD`; that cap when absent. */
   maxCostUsd?: number
   /** The request, for the audit row. */
@@ -295,6 +297,8 @@ export interface AgentJobRequestPlan {
 export interface AgentJobBuildContext {
   /** Whether the project's agent workspace has a checkout of a connected repository. */
   repositoryAvailable: boolean
+  /** CWK-7: `specs.model_words` is on, so short work takes the model behind Quick. */
+  modelWords: boolean
   /** RPO-5.1: a job's own checkout may be of a repository the workspace opens on demand (absent: only of a main one). */
   openOnDemand?: boolean
   /**
@@ -362,6 +366,8 @@ export interface AgentJobKind {
    * and SAG-08's `analyze_requirements` and `check_against_code` are; a kind that needs a person's selection is not.
    */
   automatable?: boolean
+  /** CWK-7: what its work is, for the model of an automation's job (absent: `other`). */
+  work?: ModelWork
   /** GRN-6.1: the kind takes the person's `sources` (draft and refine); another kind answers 400 for them. */
   takesSources?: boolean
   /** TRC-9: the texts that `onResult` would show to the project; with it, an answer that rests on a restricted file waits for its person first. */
@@ -537,11 +543,11 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
   try {
     await tx.named('specs.agent_jobs.insert')`
       insert into agent_jobs (id, org_id, project_id, spec_id, document_id, kind, target, source, requested_by, automation_id, status,
-                              instruction, selection, base_versions, max_cost_usd, created_at, result, sources, left_out_files)
+                              instruction, selection, base_versions, max_cost_usd, created_at, result, sources, left_out_files, model_word)
       values (${id}, ${tx.orgId}, ${input.projectId}, ${target.specId}, ${target.documentId}, ${kind.kind}, ${target.target}, ${input.source},
               ${input.requestedBy}, ${input.automationId ?? null}, 'queued', ${input.instruction ?? null},
               ${(input.selection ?? null) as Record<string, unknown> | null}::jsonb, ${target.baseVersions as unknown as Record<string, unknown>[]}::jsonb,
-              ${cap}, ${at}, ${(target.result ?? null) as Record<string, unknown> | null}::jsonb, ${(sources as unknown as Record<string, unknown>[] | null) ?? null}::jsonb, ${textArray(leftOut)}::uuid[])`
+              ${cap}, ${at}, ${(target.result ?? null) as Record<string, unknown> | null}::jsonb, ${(sources as unknown as Record<string, unknown>[] | null) ?? null}::jsonb, ${textArray(leftOut)}::uuid[], ${input.model ?? null})`
   } catch (err) {
     // The unique index (one job not final per document). The organisation's lock above orders requests, so only a job
     // inserted outside this function can get here; the transaction is aborted, so the refusal names nobody.

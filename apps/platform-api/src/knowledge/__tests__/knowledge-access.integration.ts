@@ -293,12 +293,16 @@ const TOOLS: Record<string, Entry<Args>> = {
   check_platform_upgrade: { about: 'plan', ask: (t) => ({ findings: [{ component: place.component, verdict: 'touched', reason: 'It reads the old address', fileId: t.id, quote: SAID }], requestId: requestId() }), reader: 'needs_person' },
   // LNK-1: with a page in `of`, the file is a source without a name for who may not open it (specs/__tests__/connections.integration.ts)
   get_connections: { about: 'plan', ask: (t) => ({ organisation: place.slug, project: 'SYN', of: `knowledge:${t.id}`, depth: 3 }), reader: 'ok', names: true },
-  propose_move: { about: 'plan', ask: (t) => ({ knowledgeFile: t.id, parent: null, summary: 'Out of the folder', requestId: requestId() }), reader: 'ok' },
+  // a source keeps the file: a reader is told so, and nobody else learns that it is there
+  propose_move: { about: 'plan', ask: (t) => ({ knowledgeFile: t.id, parent: null, summary: 'Out of the folder', requestId: requestId() }), reader: 'invalid_input' },
 
   whoami: { none: NO_KNOWLEDGE },
   list_projects: { none: NO_KNOWLEDGE },
   list_work_items: { none: 'an item in a list has no linked files: get_work_item has them' },
   list_done_work_items: { none: 'an item in a list has no linked files: get_work_item has them' },
+  // CWK-8: the item by its key and title, and why it is next
+  get_next_work_item: { none: 'an item in a list has no linked files: get_work_item has them' },
+  start_next_work_item: { none: 'an item in a list has no linked files: get_work_item has them' },
   list_spec_documents: { none: NO_KNOWLEDGE },
   read_spec_document: { rests: () => ({ organisation: place.slug, document: place.requirements }) },
   read_programme_state: { none: 'the numbers of the projects of a programme' },

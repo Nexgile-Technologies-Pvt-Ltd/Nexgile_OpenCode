@@ -792,6 +792,32 @@ describe('the editor form', () => {
     expect(form({ draft: { ...d, bodyTemplate: ' ' } })).not.toContain('data-automation-body-no-json')
   })
 
+  test('CWK-7: how hard its work is: kept, sent only when it says something, and first what a skill or an item says', () => {
+    const now = (model: string) => ({ model, connectionName: 'Key', insteadOf: null })
+    const modelWords = { canChoose: true, isSet: true, words: { recommended: now('gpt-5.5'), strong: now('gpt-5.5-pro'), quick: now('gpt-5.5-mini') } }
+    const d: AutomationDraft = { ...draftOf(null, ANN, 'UTC'), name: 'x', triggerType: 'work_item_status', statusTo: ['ready'], actionType: 'cloud_task', prompt: 'Build it.', useTriggerWorkItem: false }
+    const sent = (draft: AutomationDraft) => { const body = bodyOf(draft); return body.ok ? (body.body.action as { model?: string }).model : body.fields }
+    const chosen = (draft: AutomationDraft) => /data-model-word-choice="([^"]*)"/.exec(form({ draft, modelWords }))?.[1]
+    // Nothing else says one: Recommended needs no word
+    expect([chosen(d), sent(d), sent({ ...d, modelWord: 'recommended' }), sent({ ...d, modelWord: 'quick' })]).toEqual(['recommended', undefined, undefined, 'quick'])
+    expect(form({ draft: d, modelWords })).not.toContain('What the work item says')
+    // It builds the item: the item says it, until somebody says something else here
+    const ofItem = { ...d, useTriggerWorkItem: true }
+    expect([chosen(ofItem), sent(ofItem), sent({ ...ofItem, modelWord: 'recommended' })]).toEqual(['', undefined, 'recommended'])
+    expect(textOf(form({ draft: ofItem, modelWords }))).toContain('Each run takes the choice that was made at its work item.')
+    const prompt: AutomationDraft = { ...d, actionType: 'agent_prompt', agentInstructions: 'Sort it.', agentSkill: 'triage' }
+    expect([chosen(prompt), sent(prompt), sent({ ...prompt, modelWord: 'strong' }), sent({ ...prompt, agentSkill: '', modelWord: 'recommended' })]).toEqual(['', undefined, 'strong', undefined])
+    expect(textOf(form({ draft: prompt, modelWords }))).toContain('What the skill says')
+    // A job of the agent, and a webhook, which has no model
+    const job: AutomationDraft = { ...draftOf(null, ANN, 'UTC'), name: 'x', triggerType: 'document_created', jobKind: 'check' }
+    expect(sent({ ...job, modelWord: 'strong' })).toBe('strong')
+    expect(form({ draft: { ...d, actionType: 'webhook' }, modelWords })).not.toContain('data-automation-field="modelWord"')
+    for (const none of [null, { ...modelWords, canChoose: false }]) expect(form({ draft: d, modelWords: none })).not.toContain('data-automation-field="modelWord"')
+    // It is read back as it was stored
+    expect(draftOf(automation({ action: { type: 'cloud_task', prompt: 'x', useTriggerWorkItem: false, model: 'strong' } }), ANN, 'UTC').modelWord).toBe('strong')
+    expect(draftOf(automation({ action: { type: 'cloud_task', prompt: 'x', useTriggerWorkItem: false } }), ANN, 'UTC').modelWord).toBe('')
+  })
+
   test('an address in a secret: the draft keeps its name, a name that is none is refused, and a host must be allowed', () => {
     const d: AutomationDraft = { ...draftOf(null, ANN, 'UTC'), name: 'Channel', triggerType: 'phase_approved', actionType: 'webhook', urlSecret: true, url: ' SLACK_CHANNEL ', webhookAllowedHosts: 'hooks.slack.com' }
     const ok = bodyOf(d)

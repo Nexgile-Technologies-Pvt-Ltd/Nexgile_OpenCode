@@ -38655,6 +38655,29 @@
                         "null"
                       ]
                     },
+                    "madeBy": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "agent": {
+                              "type": "string"
+                            },
+                            "step": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "agent",
+                            "step"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "addedAt": {
                       "type": "string",
                       "format": "date-time",
@@ -38865,6 +38888,7 @@
                     "type",
                     "size",
                     "givenBy",
+                    "madeBy",
                     "addedAt",
                     "question",
                     "state",
@@ -39071,6 +39095,29 @@
                         "null"
                       ]
                     },
+                    "madeBy": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "agent": {
+                              "type": "string"
+                            },
+                            "step": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "agent",
+                            "step"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "addedAt": {
                       "type": "string",
                       "format": "date-time",
@@ -39281,6 +39328,7 @@
                     "type",
                     "size",
                     "givenBy",
+                    "madeBy",
                     "addedAt",
                     "question",
                     "state",
@@ -48125,6 +48173,234 @@
         "x-feature": "sealed_box"
       }
     },
+    "/api/v1/areas/{area}/runs/{run}/programs/{number}/again": {
+      "post": {
+        "operationId": "runs.program_again",
+        "summary": "Runs a program that an agent has written once more in a sealed box, with the same files, and says whether the same comes out. The run and its record stay as they are. For whoever may see what the program printed; who did it stands in the record of the area.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has \"sealed_box\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "isSame": {
+                      "type": "boolean"
+                    },
+                    "output": {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string"
+                        },
+                        "isSame": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "isSame"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "errors": {
+                      "type": "object",
+                      "properties": {
+                        "text": {
+                          "type": "string"
+                        },
+                        "isSame": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "isSame"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "exit": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "brokeOff": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "files": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "bytes": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "is": {
+                            "type": "string",
+                            "enum": [
+                              "same",
+                              "other",
+                              "new",
+                              "missing"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "bytes",
+                          "is"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "tookMs": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "isSame",
+                    "output",
+                    "errors",
+                    "exit",
+                    "brokeOff",
+                    "files",
+                    "tookMs"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "sealed_box"
+      }
+    },
     "/api/v1/areas/{area}/settings": {
       "get": {
         "operationId": "settings.list",
@@ -54950,6 +55226,29 @@
                         "null"
                       ]
                     },
+                    "madeBy": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "agent": {
+                              "type": "string"
+                            },
+                            "step": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "agent",
+                            "step"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "addedAt": {
                       "type": "string",
                       "format": "date-time",
@@ -55160,6 +55459,7 @@
                     "type",
                     "size",
                     "givenBy",
+                    "madeBy",
                     "addedAt",
                     "question",
                     "state",
@@ -55358,6 +55658,29 @@
                         "null"
                       ]
                     },
+                    "madeBy": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "agent": {
+                              "type": "string"
+                            },
+                            "step": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "agent",
+                            "step"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "addedAt": {
                       "type": "string",
                       "format": "date-time",
@@ -55568,6 +55891,7 @@
                     "type",
                     "size",
                     "givenBy",
+                    "madeBy",
                     "addedAt",
                     "question",
                     "state",
@@ -55860,6 +56184,29 @@
                         "null"
                       ]
                     },
+                    "madeBy": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "agent": {
+                              "type": "string"
+                            },
+                            "step": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "agent",
+                            "step"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "addedAt": {
                       "type": "string",
                       "format": "date-time",
@@ -56070,6 +56417,7 @@
                     "type",
                     "size",
                     "givenBy",
+                    "madeBy",
                     "addedAt",
                     "question",
                     "state",
@@ -56280,8 +56628,8 @@
     "/api/v1/areas/{area}/runs/{run}/files": {
       "get": {
         "operationId": "runs.files",
-        "summary": "The files of the case to which a run belongs: those with which it began, and those that people gave with an answer. Only those that the caller may open.",
-        "description": "Needs a role in the area, also one that only a package names. Only where the area has \"files\" under its features; else there is nothing at this address (404).",
+        "summary": "The files of the case to which a run belongs: those with which it began, those that people gave with an answer, and those that agents have made. Only those that the caller may open.",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has \"files\" or \"sealed_box\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -56337,6 +56685,29 @@
                             "type": [
                               "string",
                               "null"
+                            ]
+                          },
+                          "madeBy": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "agent": {
+                                    "type": "string"
+                                  },
+                                  "step": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "agent",
+                                  "step"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           },
                           "addedAt": {
@@ -56549,6 +56920,7 @@
                           "type",
                           "size",
                           "givenBy",
+                          "madeBy",
                           "addedAt",
                           "question",
                           "state",
@@ -56653,14 +57025,17 @@
         "x-roles": [
           "*"
         ],
-        "x-feature": "files"
+        "x-feature": [
+          "files",
+          "sealed_box"
+        ]
       }
     },
     "/api/v1/areas/{area}/files/{file}/pages": {
       "get": {
         "operationId": "files.pages",
         "summary": "The pages of a file that are pictures and that a program has read for an agent: how many words, and how many of them a person has to look at; and how many pages the file has. For whoever may open the file.",
-        "description": "Needs a role in the area, also one that only a package names. Only where the area has \"files\" under its features; else there is nothing at this address (404).",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has \"files\" or \"sealed_box\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -56851,7 +57226,10 @@
         "x-roles": [
           "*"
         ],
-        "x-feature": "files"
+        "x-feature": [
+          "files",
+          "sealed_box"
+        ]
       }
     },
     "/api/v1/areas/{area}/files/{file}/pages/{page}": {
@@ -57110,7 +57488,7 @@
       "get": {
         "operationId": "files.page_picture",
         "summary": "One page of a photo, a scan or a PDF as a picture. It is drawn anew: nothing of the file goes along but what is to be seen.",
-        "description": "Needs a role in the area, also one that only a package names. Only where the area has \"files\" under its features; else there is nothing at this address (404).",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has \"files\" or \"sealed_box\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
             "name": "area",
@@ -57239,7 +57617,194 @@
         "x-roles": [
           "*"
         ],
-        "x-feature": "files"
+        "x-feature": [
+          "files",
+          "sealed_box"
+        ]
+      }
+    },
+    "/api/v1/areas/{area}/files/{file}/table": {
+      "get": {
+        "operationId": "files.table",
+        "summary": "The first rows of a workbook or of a table that is written as text, as they are shown to somebody who opens the file. For whoever may open the file.",
+        "description": "Needs a role in the area, also one that only a package names. Only where the area has \"files\" or \"sealed_box\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "sheet",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "sheets": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "sheet": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "number": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "cells": {
+                            "type": "array",
+                            "items": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "number",
+                          "cells"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "count": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "columns": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "sheets",
+                    "sheet",
+                    "rows",
+                    "count",
+                    "columns"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": [
+          "files",
+          "sealed_box"
+        ]
       }
     },
     "/api/v1/areas/{area}/files/{file}/pages/{page}/words/{word}": {
@@ -57608,20 +58173,69 @@
                               "string",
                               "null"
                             ]
+                          },
+                          "examples": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "keepMs": {
+                            "anyOf": [
+                              {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
                           "package",
                           "agent",
                           "title",
-                          "description"
+                          "description",
+                          "examples",
+                          "keepMs"
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "files": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "most": {
+                              "type": "integer",
+                              "minimum": -9007199254740991,
+                              "maximum": 9007199254740991
+                            },
+                            "lookedBy": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "most",
+                            "lookedBy"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
-                    "agents"
+                    "agents",
+                    "files"
                   ],
                   "additionalProperties": false
                 },
@@ -57631,9 +58245,17 @@
                       "package": "helpdesk",
                       "agent": "helper",
                       "title": "Help desk",
-                      "description": "Answers questions about orders and devices."
+                      "description": "Answers questions about orders and devices.",
+                      "examples": [
+                        "Where is my new laptop?"
+                      ],
+                      "keepMs": 2592000000
                     }
-                  ]
+                  ],
+                  "files": {
+                    "most": 26214400,
+                    "lookedBy": null
+                  }
                 }
               }
             }
@@ -57966,7 +58588,7 @@
       },
       "get": {
         "operationId": "conversations.list",
-        "summary": "The conversations of the caller, the one with the newest message first.",
+        "summary": "The conversations of the caller, the one with the newest message first. With \"search\", those in which all of its words stand, in the title or in what was said. Such an answer can have few or none and still a \"next\": there are older ones in which nobody has looked yet.",
         "description": "For everybody who is signed in, also without a role in the area any more, and only for what is theirs. Not with an access key. Only where the area has \"chat\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -58017,6 +58639,17 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 100
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
             }
           }
         ],
@@ -58144,6 +58777,12 @@
                             "enum": [
                               "program",
                               "person"
+                            ]
+                          },
+                          "excerpt": {
+                            "type": [
+                              "string",
+                              "null"
                             ]
                           }
                         },
@@ -58935,7 +59574,8 @@
                           "type": "string",
                           "enum": [
                             "read",
-                            "action"
+                            "action",
+                            "code"
                           ]
                         },
                         "id": {
@@ -59100,6 +59740,25 @@
                           },
                           "isUsed": {
                             "type": "boolean"
+                          },
+                          "texts": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "place": {
+                                  "type": "string"
+                                },
+                                "text": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "place",
+                                "text"
+                              ],
+                              "additionalProperties": false
+                            }
                           }
                         },
                         "required": [
@@ -59107,7 +59766,8 @@
                           "address",
                           "version",
                           "changedAt",
-                          "isUsed"
+                          "isUsed",
+                          "texts"
                         ],
                         "additionalProperties": false
                       }
@@ -59460,6 +60120,12 @@
                                                     "string",
                                                     "null"
                                                   ]
+                                                },
+                                                "places": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
                                                 }
                                               },
                                               "required": [
@@ -59516,7 +60182,8 @@
                                                 "rule",
                                                 "helper",
                                                 "skill",
-                                                "memory"
+                                                "memory",
+                                                "code"
                                               ]
                                             },
                                             "id": {
@@ -60140,6 +60807,12 @@
                                                     "string",
                                                     "null"
                                                   ]
+                                                },
+                                                "places": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
                                                 }
                                               },
                                               "required": [
@@ -60196,7 +60869,8 @@
                                                 "rule",
                                                 "helper",
                                                 "skill",
-                                                "memory"
+                                                "memory",
+                                                "code"
                                               ]
                                             },
                                             "id": {
@@ -60783,6 +61457,20 @@
                                 "minLength": 1,
                                 "maxLength": 200,
                                 "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              "mark": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "good",
+                                      "bad"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               },
                               "later": {
                                 "type": "array",
@@ -62026,6 +62714,12 @@
                                               "string",
                                               "null"
                                             ]
+                                          },
+                                          "places": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string"
+                                            }
                                           }
                                         },
                                         "required": [
@@ -62091,7 +62785,8 @@
                                       "rule",
                                       "helper",
                                       "skill",
-                                      "memory"
+                                      "memory",
+                                      "code"
                                     ]
                                   },
                                   "id": {
@@ -62149,7 +62844,8 @@
                                       "rule",
                                       "helper",
                                       "skill",
-                                      "memory"
+                                      "memory",
+                                      "code"
                                     ]
                                   },
                                   "id": {
@@ -62228,7 +62924,8 @@
                                       "rule",
                                       "helper",
                                       "skill",
-                                      "memory"
+                                      "memory",
+                                      "code"
                                     ]
                                   },
                                   "id": {
@@ -63298,6 +63995,12 @@
                                                     "string",
                                                     "null"
                                                   ]
+                                                },
+                                                "places": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
                                                 }
                                               },
                                               "required": [
@@ -63354,7 +64057,8 @@
                                                 "rule",
                                                 "helper",
                                                 "skill",
-                                                "memory"
+                                                "memory",
+                                                "code"
                                               ]
                                             },
                                             "id": {
@@ -63978,6 +64682,12 @@
                                                     "string",
                                                     "null"
                                                   ]
+                                                },
+                                                "places": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
                                                 }
                                               },
                                               "required": [
@@ -64034,7 +64744,8 @@
                                                 "rule",
                                                 "helper",
                                                 "skill",
-                                                "memory"
+                                                "memory",
+                                                "code"
                                               ]
                                             },
                                             "id": {
@@ -64621,6 +65332,20 @@
                                 "minLength": 1,
                                 "maxLength": 200,
                                 "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              "mark": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "good",
+                                      "bad"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               },
                               "later": {
                                 "type": "array",
@@ -65546,6 +66271,12 @@
                                                     "string",
                                                     "null"
                                                   ]
+                                                },
+                                                "places": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
                                                 }
                                               },
                                               "required": [
@@ -65602,7 +66333,8 @@
                                                 "rule",
                                                 "helper",
                                                 "skill",
-                                                "memory"
+                                                "memory",
+                                                "code"
                                               ]
                                             },
                                             "id": {
@@ -66226,6 +66958,12 @@
                                                     "string",
                                                     "null"
                                                   ]
+                                                },
+                                                "places": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "string"
+                                                  }
                                                 }
                                               },
                                               "required": [
@@ -66282,7 +67020,8 @@
                                                 "rule",
                                                 "helper",
                                                 "skill",
-                                                "memory"
+                                                "memory",
+                                                "code"
                                               ]
                                             },
                                             "id": {
@@ -66869,6 +67608,20 @@
                                 "minLength": 1,
                                 "maxLength": 200,
                                 "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                              },
+                              "mark": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "good",
+                                      "bad"
+                                    ]
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               },
                               "later": {
                                 "type": "array",
@@ -67479,10 +68232,170 @@
         "x-feature": "chat"
       }
     },
+    "/api/v1/areas/{area}/work": {
+      "get": {
+        "operationId": "work.get",
+        "summary": "How the pages for employees look in the area: the name of the company, its colour and its sign, the text about the data, and who may read conversations.",
+        "description": "Needs a role in the area, also one that only a package names. Not with an access key. Only where the area has \"chat\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "colour": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sign": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "about": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "contact": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "textsFor": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "builder",
+                          "approver",
+                          "operator",
+                          "auditor",
+                          "administrator"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "colour",
+                    "sign",
+                    "about",
+                    "contact",
+                    "textsFor"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "name": "Acme agents",
+                  "colour": "#00857a",
+                  "sign": "A",
+                  "about": null,
+                  "contact": "it-help@acme.test",
+                  "textsFor": []
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "x-roles": [
+          "*"
+        ],
+        "x-feature": "chat"
+      }
+    },
     "/api/v1/areas/{area}/runs": {
       "get": {
         "operationId": "runs.list",
-        "summary": "The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run.",
+        "summary": "The runs of the area, the newest first. Whoever has only a role that a package names gets the runs that work in their name. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. `own=cases` gives the cases of the caller alone.",
         "description": "Needs a role in the area, also one that only a package names.",
         "parameters": [
           {
@@ -67700,6 +68613,15 @@
               "minLength": 1,
               "maxLength": 50,
               "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Cs}]*$"
+            }
+          },
+          {
+            "name": "own",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "const": "cases"
             }
           },
           {
@@ -68670,6 +69592,19 @@
                         "deleted"
                       ]
                     },
+                    "conversation": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "recordDeleted": {
                       "type": "boolean"
                     },
@@ -68957,6 +69892,7 @@
                     "events",
                     "lastEventAt",
                     "values",
+                    "conversation",
                     "recordDeleted",
                     "hasDecisionRecord",
                     "names"
@@ -72331,12 +73267,26 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "action": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
                     "input",
                     "values",
-                    "taken"
+                    "taken",
+                    "action"
                   ],
                   "additionalProperties": false
                 }
@@ -74262,6 +75212,9 @@
                           },
                           "isTest": {
                             "type": "boolean"
+                          },
+                          "isTalk": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -74279,7 +75232,8 @@
                           "run",
                           "caseKey",
                           "subject",
-                          "isTest"
+                          "isTest",
+                          "isTalk"
                         ],
                         "additionalProperties": false
                       }
@@ -74739,6 +75693,7 @@
                                 "enum": [
                                   "read",
                                   "action",
+                                  "code",
                                   "unknown"
                                 ]
                               },
@@ -74942,6 +75897,29 @@
                               "null"
                             ]
                           },
+                          "madeBy": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "agent": {
+                                    "type": "string"
+                                  },
+                                  "step": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "agent",
+                                  "step"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "lookedBy": {
                             "type": [
                               "string",
@@ -75063,6 +76041,7 @@
                           "type",
                           "size",
                           "givenBy",
+                          "madeBy",
                           "lookedBy",
                           "read",
                           "recognised",
@@ -75106,6 +76085,9 @@
                       }
                     },
                     "hasOpenDocuments": {
+                      "type": "boolean"
+                    },
+                    "isCalculated": {
                       "type": "boolean"
                     },
                     "takenBack": {
@@ -76022,6 +77004,7 @@
                     "askedBy",
                     "checks",
                     "hasOpenDocuments",
+                    "isCalculated",
                     "takenBack",
                     "because",
                     "ownAllowed",
@@ -76717,6 +77700,7 @@
                                     "enum": [
                                       "read",
                                       "action",
+                                      "code",
                                       "unknown"
                                     ]
                                   },
@@ -76920,6 +77904,29 @@
                                   "null"
                                 ]
                               },
+                              "madeBy": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "agent": {
+                                        "type": "string"
+                                      },
+                                      "step": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "agent",
+                                      "step"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "lookedBy": {
                                 "type": [
                                   "string",
@@ -77041,6 +78048,7 @@
                               "type",
                               "size",
                               "givenBy",
+                              "madeBy",
                               "lookedBy",
                               "read",
                               "recognised",
@@ -77084,6 +78092,9 @@
                           }
                         },
                         "hasOpenDocuments": {
+                          "type": "boolean"
+                        },
+                        "isCalculated": {
                           "type": "boolean"
                         },
                         "takenBack": {
@@ -78000,6 +79011,7 @@
                         "askedBy",
                         "checks",
                         "hasOpenDocuments",
+                        "isCalculated",
                         "takenBack",
                         "because",
                         "ownAllowed",
@@ -78494,6 +79506,7 @@
                                     "enum": [
                                       "read",
                                       "action",
+                                      "code",
                                       "unknown"
                                     ]
                                   },
@@ -78697,6 +79710,29 @@
                                   "null"
                                 ]
                               },
+                              "madeBy": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "agent": {
+                                        "type": "string"
+                                      },
+                                      "step": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "agent",
+                                      "step"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "lookedBy": {
                                 "type": [
                                   "string",
@@ -78818,6 +79854,7 @@
                               "type",
                               "size",
                               "givenBy",
+                              "madeBy",
                               "lookedBy",
                               "read",
                               "recognised",
@@ -78861,6 +79898,9 @@
                           }
                         },
                         "hasOpenDocuments": {
+                          "type": "boolean"
+                        },
+                        "isCalculated": {
                           "type": "boolean"
                         },
                         "takenBack": {
@@ -79777,6 +80817,7 @@
                         "askedBy",
                         "checks",
                         "hasOpenDocuments",
+                        "isCalculated",
                         "takenBack",
                         "because",
                         "ownAllowed",
@@ -80252,6 +81293,7 @@
                                     "enum": [
                                       "read",
                                       "action",
+                                      "code",
                                       "unknown"
                                     ]
                                   },
@@ -80455,6 +81497,29 @@
                                   "null"
                                 ]
                               },
+                              "madeBy": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "agent": {
+                                        "type": "string"
+                                      },
+                                      "step": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "agent",
+                                      "step"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
                               "lookedBy": {
                                 "type": [
                                   "string",
@@ -80576,6 +81641,7 @@
                               "type",
                               "size",
                               "givenBy",
+                              "madeBy",
                               "lookedBy",
                               "read",
                               "recognised",
@@ -80619,6 +81685,9 @@
                           }
                         },
                         "hasOpenDocuments": {
+                          "type": "boolean"
+                        },
+                        "isCalculated": {
                           "type": "boolean"
                         },
                         "takenBack": {
@@ -81535,6 +82604,7 @@
                         "askedBy",
                         "checks",
                         "hasOpenDocuments",
+                        "isCalculated",
                         "takenBack",
                         "because",
                         "ownAllowed",
@@ -82037,6 +83107,29 @@
                                     "null"
                                   ]
                                 },
+                                "madeBy": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "agent": {
+                                          "type": "string"
+                                        },
+                                        "step": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "agent",
+                                        "step"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "lookedBy": {
                                   "type": [
                                     "string",
@@ -82158,6 +83251,7 @@
                                 "type",
                                 "size",
                                 "givenBy",
+                                "madeBy",
                                 "lookedBy",
                                 "read",
                                 "recognised",

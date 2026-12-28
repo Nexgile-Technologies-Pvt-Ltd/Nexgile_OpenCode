@@ -62,7 +62,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // numbers, times and money
   ...all('agent.budget.money agent.chat.budget.money workflow.budget.money', { as: v.money }),
   ...all('agent.budget.tokens agent.chat.budget.tokens agent.max_answer_tokens workflow.budget.tokens', { as: v.count('tokens') }),
-  ...all('agent.chat.history.model agent.chat.time_zone agent.memory.about', PLAIN),
+  ...all('agent.chat.examples agent.chat.history.model agent.chat.time_zone agent.memory.about', PLAIN),
   ...all('agent.max_model_calls agent.max_tool_calls step.max step.retry.attempts', { as: v.count('times') }),
   ...all('data.maxItems data.minItems', { as: v.count('items') }),
   ...all('data.maxLength data.minLength form_field.max_length', { as: v.count('characters') }),
@@ -138,6 +138,9 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['call.person', { as: v.callPerson }],
   // agents, connections and the business map
   ['agent', { facts: { mode: inside('mode', v.word('mode')), tools: v.toolsOfTeam, money: (value, say) => v.money(of(of(value, 'budget'), 'money'), say) } }],
+  ['agent.calculate', { as: v.calculates }],
+  ['agent.calculate.memory_mb', { as: v.megabytes }],
+  ['agent.calculate.seconds', { as: v.seconds }],
   ['agent.chat', { as: v.chat }],
   ['agent.chat.history', { as: v.history }],
   ['agent.chat.history.older', { as: v.word('older') }],

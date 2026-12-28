@@ -524,7 +524,7 @@ describe('the first text, and what an older design lacks', () => {
     expect(job).toMatchObject({ source: 'person', requestedBy: P.editor.userId, result: { specIds: [], isFirst: true } })
     // the first text reads the code of that repository; without a checkout there is nothing to read, and an update never reads any
     const plan = (jobId: string, repositoryAvailable = true) =>
-      w.t.db.withOrg(A, async (tx) => designUpdateKind.buildRequest(tx, (await readJob(tx, jobId))!, { repositoryAvailable }), { userId: P.editor.userId })
+      w.t.db.withOrg(A, async (tx) => designUpdateKind.buildRequest(tx, (await readJob(tx, jobId))!, { repositoryAvailable, modelWords: true }), { userId: P.editor.userId })
     const first = await plan(job!.id)
     expect([first.noFiles, first.prompt.includes('`shop-org/shop`')]).toEqual([undefined, true])
     await expect(plan(job!.id, false)).rejects.toMatchObject({ code: 'no_repository' })

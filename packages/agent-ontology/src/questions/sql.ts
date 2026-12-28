@@ -246,4 +246,32 @@ const bigquery: QuestionSql = {
   written: (number) => `cast(${number} as string)`,
 }
 
-export const QUESTION_SQL: Readonly<Record<DatabaseEngine, QuestionSql>> = { postgresql: postgres, sqlserver, oracle, mysql, mariadb: mysql, snowflake, databricks, bigquery }
+const redshift: QuestionSql = {
+  quoted: postgres.quoted,
+  place: postgres.place,
+  // it makes no text of a yes or no by itself, and one of a JSON that is not there says "null"
+  text: (name, { kind, type }) =>
+    /^character(?! varying)/i.test(type) ? `rtrim(${name})` : kind === 'text' ? name : kind === 'json' ? `case when ${name} is not null then json_serialize(${name}) end` : kind === 'boolean' ? `case when ${name} then 'true' when not ${name} then 'false' end` : `cast(${name} as varchar)`,
+  hasValue: (name, { kind }) => (kind === 'text' ? `trim(${name}) <> ''` : `${name} is not null`),
+  same: (name, sort, text) => `${redshift.text(name, sort)} = ${text()}`,
+  // a column can be one whose capitals do not count, and two different ones cannot be compared
+  sameColumns: (left, right) => `collate(${left}, 'cs') = collate(${right}, 'cs')`,
+  sameAddress: (name, sort, text) => `lower(${redshift.text(name, sort)}) = lower(${text()})`,
+  // blanks at the end say nothing when it compares two texts
+  apart: (text) => `rtrim(${text})`,
+  position: (whole, part) => `strpos(${whole}, ${part})`,
+  number: (name, { kind, type }) => (/^(?:real|double)/i.test(type) ? `cast(${name} as decimal(38, 10))` : kind === 'boolean' ? `case when ${name} then 1 when not ${name} then 0 end` : /int/i.test(type) ? `cast(${name} as decimal(19, 0))` : name),
+  count: (what) => `count(${what})`,
+  divided: (left, right) => `cast(${left} as decimal(38, 12)) / nullif(${right}, 0)`,
+  yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
+  timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /with time zone|^timestamptz/i.test(type) ? 'instant' : 'local'),
+  fixedDay: (day) => `cast('${day}' as date)`,
+  fixedTime: (time, sort) => (redshift.timeSort(sort) === 'instant' ? `cast('${time}+00' as timestamptz)` : `cast('${time}' as timestamp)`),
+  inUtc: (name) => `(${name} at time zone 'UTC')`,
+  later: (time, minutes) => `dateadd(minute, cast(${minutes} as integer), ${time})`,
+  dayOf: (time) => `cast(${time} as date)`,
+  daysBetween: (from, to) => `datediff(day, ${from}, ${to})`,
+  written: (number) => `cast(${number} as varchar)`,
+}
+
+export const QUESTION_SQL: Readonly<Record<DatabaseEngine, QuestionSql>> = { postgresql: postgres, sqlserver, oracle, mysql, mariadb: mysql, snowflake, databricks, bigquery, redshift }

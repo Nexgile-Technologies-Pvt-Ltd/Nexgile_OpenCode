@@ -1,6 +1,7 @@
 /**
  * What the boxes of the map say (MAP-3): the switch State, Work, Tests, Changes, one at a time, and under it what the words that stand on the
- * map now mean. It stands under the picture and over the list, and without the switch on paper.
+ * map now mean. It stands under the picture and over the list, and without the switch on paper. On a phone the list begins at the top:
+ * the switch is in the foot of the page (`MapSwitch`), and what the words mean stands under the list.
  */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -22,9 +23,20 @@ export interface MapLegendProps {
   waits: 'reading' | 'failed' | null
   onRetry(): void
   releases: string
+  /** The switch stands somewhere else. */
+  isBare?: boolean
 }
 
-export function MapLegend({ map, shows, onShow, release, waits, onRetry, releases }: MapLegendProps) {
+export function MapSwitch({ show, shows, onShow }: { show: DesignMapShow } & Pick<MapLegendProps, 'shows' | 'onShow'>) {
+  const { t } = useTranslation()
+  return (
+    <div className="map-switch" role="group" aria-label={t('specs.designMap.show.label')} data-print-hide="">
+      {DESIGN_MAP_SHOWS.filter((one) => shows.includes(one)).map((one) => <button key={one} type="button" aria-pressed={show === one} onClick={() => one !== show && onShow(one)} data-map-show={one}>{t(SHOW_KEYS[one])}</button>)}
+    </div>
+  )
+}
+
+export function MapLegend({ map, shows, onShow, release, waits, onRetry, releases, isBare = false }: MapLegendProps) {
   const { t } = useTranslation()
   const { show } = map.about
   let says: ReactNode
@@ -40,9 +52,7 @@ export function MapLegend({ map, shows, onShow, release, waits, onRetry, release
   )
   return (
     <section className="map-legend" aria-label={t('specs.designMap.show.label')} data-map-legend={show} data-print-hide="">
-      <div className="map-switch" role="group" aria-label={t('specs.designMap.show.label')}>
-        {DESIGN_MAP_SHOWS.filter((one) => shows.includes(one)).map((one) => <button key={one} type="button" aria-pressed={show === one} onClick={() => one !== show && onShow(one)} data-map-show={one}>{t(SHOW_KEYS[one])}</button>)}
-      </div>
+      {!isBare && <MapSwitch show={show} shows={shows} onShow={onShow} />}
       <div className="map-legend-says">{says}</div>
     </section>
   )

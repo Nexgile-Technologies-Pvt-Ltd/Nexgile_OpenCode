@@ -1731,5 +1731,8 @@
   },
   "studio_judge_measurements": {
     "optional": true
+  },
+  "studio_content_rules": {
+    "optional": true
   }
 }

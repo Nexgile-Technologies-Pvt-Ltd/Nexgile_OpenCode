@@ -13,7 +13,7 @@ import type { FollowTimes } from '@nexgile/agent-runtime/connectors/a2a'
 import { type Bench, CannotTest, givenKept, type GivenFiles, type Judge, type JudgingPrices, modelJudge, RECORDED_AS, recordedConnections, RecordedSystems, type ReleaseBench, type Room } from '@nexgile/agent-runtime/evals'
 import { connectionsIn, pricesFor, reportValuesOf } from '@nexgile/agent-runtime/models'
 import type { Functions } from '@nexgile/agent-runtime/interpreter'
-import { InboxClockwork } from '@nexgile/agent-runtime/people'
+import { InboxClockwork, OPERATOR_ROLE } from '@nexgile/agent-runtime/people'
 import { giveRole, putApprovedPage, putConnection, putPerson, usedBy } from '@nexgile/agent-runtime/store'
 import { functionsOf, withSystem } from '@nexgile/agent-runtime/workers'
 import { type AgentPackage, durationMs, type PackageTest, pathText, readPart, TestDocumentsSchema } from '@nexgile/agent-spec/schema'
@@ -83,10 +83,11 @@ function rolesIn(value: unknown, found = new Set<string>()): Set<string> {
 
 /** Of packages: each test asks for them, and a large one has a million values. */
 const rolesOf = new WeakMap<AgentPackage, ReadonlySet<string>>()
+/** The roles that a package names, and the operators, whom every area has: they are asked what a business system asks back. */
 function rolesFor(pkg: AgentPackage, start: unknown): string[] {
   const roles = rolesOf.get(pkg) ?? rolesIn(pkg)
   rolesOf.set(pkg, roles)
-  return [...roles.union(rolesIn(start))].sort()
+  return [...roles.union(rolesIn(start)).add(OPERATOR_ROLE)].sort()
 }
 
 /** Whether each person has an account of their own there. */

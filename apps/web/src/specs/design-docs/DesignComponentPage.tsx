@@ -5,7 +5,8 @@
  * the project defines the name) and the components that use it, and "Mentioned in": the documents whose `#Name` links
  * name it. A name no live document defines says so, and still lists its mentions (a link written before the block was
  * removed). **In the code** says what uses code of that name (DBR-4), not on the sheet of an outside system, which the
- * repositories do not hold. Read again on the project's events, as the registry is rebuilt after each revision.
+ * repositories do not hold. On the new screens (PGE-5) it has the frame of every document: what defines the name is in the middle, what
+ * uses it and names it stands under Connections. Read again on the project's events, as the registry is rebuilt after each revision.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -16,8 +17,14 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { UsesPanel } from '../code-uses/UsesPanel'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { ProjectFrame } from '../components/ProjectFrame'
+import { ProjectFrame, ProjectNotes } from '../components/ProjectFrame'
 import { SPECS_SECTION } from '../components/specs-styles'
+import { DocumentTree } from '../contents/DocumentTree'
+import { CopyLinkEntry } from '../editor/CopyLinkEntry'
+import { DocumentFrame, InFrame } from '../editor/DocumentFrame'
+import { DocumentName } from '../editor/DocumentName'
+import { DocumentPageBar } from '../editor/DocumentPageBar'
+import { PlaceLine } from '../editor/PhaseLine'
 import { MarksBeside } from '../do-not-touch/MarksBeside'
 import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -221,37 +228,73 @@ function ComponentView({ org, project, name, client }: { org: CurrentOrg; projec
   const registry = useDesignRegistry(org.orgId, project.id, client)
   const usesOn = useFlag('cloud.code_graph', org.orgId)
   const defined = useMemo(() => new Set((registry ?? []).map(e => designBlockNameKey(e.name))), [registry])
+  const definedBy = (
+    <>
+      {state.status === 'loading' && <SkeletonRows rows={2} label={t('specs.designDocs.component.loading')} />}
+      {state.status === 'error' && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}
+      {state.status === 'ready' && definitions.length === 0 && (
+        <p className="text-label-sm" data-component-none="">{t('specs.designDocs.component.none')}</p>
+      )}
+      {definitions.length > 1 && (
+        <p className="text-label-sm" role="status" data-component-duplicate="">{t('specs.designDocs.component.duplicate', { count: definitions.length })}</p>
+      )}
+      {definitions.length > 0 && (
+        <ul className="flex flex-col gap-2">
+          {definitions.map(d => (
+            <DefinitionCard key={`${d.documentId}:${d.position}`} d={d} orgSlug={org.slug} projectKey={project.key} defined={defined} />
+          ))}
+        </ul>
+      )}
+    </>
+  )
+  const hasUses = usesOn && definitions.some(d => d.kind !== 'integration')
+  const uses = <UsesPanel place={{ orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key }} client={client} name={name} repository={null} heading="h3" />
+  const mentioned = <MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="component" itemRef={name} client={client} />
+  if (isNew) return (
+    <ProjectFrame orgSlug={org.slug} project={project} current="design" title={name} whole>
+      <DocumentFrame label={name} tree={<DocumentTree client={client} orgId={org.orgId} orgSlug={org.slug} project={project} />}>
+        <InFrame part="phases"><PlaceLine list={{ name: t('specs.tree.designs'), href: designTextPath(org.slug, project.key) }} kind={definitions[0] && t(BLOCK_KIND_KEYS[definitions[0].kind])} /></InFrame>
+        <InFrame part="bar"><DocumentPageBar bar={{ title: name, fact: null, actions: [] }} /></InFrame>
+        <CopyLinkEntry />
+        <InFrame part="comments"><p className="text-label-sm text-muted-foreground">{t('specs.frame.noText')}</p></InFrame>
+        <InFrame part="connections">
+          {hasUses && (
+            <section className="side-section" aria-labelledby="component-uses" data-component-uses="">
+              <h2 id="component-uses">{t('specs.codeUses.inTheCode')}</h2>
+              {uses}
+            </section>
+          )}
+          {mentioned}
+        </InFrame>
+        <InFrame part="about"><ProjectNotes orgSlug={org.slug} project={project} /></InFrame>
+        <InFrame part="history"><p className="text-label-sm text-muted-foreground">{t('specs.designDocs.component.noHistory')}</p></InFrame>
+        <DocumentName title={name} isInText={false} />
+        {/* MAP-5: what must not be touched in its code */}
+        {!onPartsOnly(project) && <MarksBeside client={client} orgId={org.orgId} orgSlug={org.slug} project={project} of={{ component: name }} />}
+        <section aria-labelledby="component-definitions" className="flex min-w-0 flex-col gap-3" data-component-page={name}>
+          <h2 id="component-definitions" className="text-label-lg font-semibold">{t('specs.designDocs.component.definedIn')}</h2>
+          {definedBy}
+        </section>
+      </DocumentFrame>
+    </ProjectFrame>
+  )
+  // the screen of before; it goes with the switch (#1883)
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="design" title={name}>
       <ShellLink href={designTextPath(org.slug, project.key)} className="self-start text-label-sm hover:text-accent">
         {t('specs.designDocs.component.back')}
       </ShellLink>
-      {isNew && !onPartsOnly(project) && <MarksBeside client={client} orgId={org.orgId} orgSlug={org.slug} project={project} of={{ component: name }} />}
       <section aria-labelledby="component-definitions" className={SPECS_SECTION} data-component-page={name}>
         <h2 id="component-definitions" className="text-label-lg font-semibold">{t('specs.designDocs.component.definedIn')}</h2>
-        {state.status === 'loading' && <SkeletonRows rows={2} label={t('specs.designDocs.component.loading')} />}
-        {state.status === 'error' && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}
-        {state.status === 'ready' && definitions.length === 0 && (
-          <p className="text-label-sm" data-component-none="">{t('specs.designDocs.component.none')}</p>
-        )}
-        {definitions.length > 1 && (
-          <p className="text-label-sm" role="status" data-component-duplicate="">{t('specs.designDocs.component.duplicate', { count: definitions.length })}</p>
-        )}
-        {definitions.length > 0 && (
-          <ul className="flex flex-col gap-2">
-            {definitions.map(d => (
-              <DefinitionCard key={`${d.documentId}:${d.position}`} d={d} orgSlug={org.slug} projectKey={project.key} defined={defined} />
-            ))}
-          </ul>
-        )}
+        {definedBy}
       </section>
-      {usesOn && definitions.some(d => d.kind !== 'integration') && (
+      {hasUses && (
         <section aria-labelledby="component-uses" className={SPECS_SECTION} data-component-uses="">
           <h2 id="component-uses" className="text-label-lg font-semibold">{t('specs.codeUses.inTheCode')}</h2>
-          <UsesPanel place={{ orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key }} client={client} name={name} repository={null} heading="h3" />
+          {uses}
         </section>
       )}
-      <MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="component" itemRef={name} client={client} />
+      {mentioned}
     </ProjectFrame>
   )
 }

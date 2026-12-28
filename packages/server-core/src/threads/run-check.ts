@@ -19,14 +19,15 @@ import {
   checkParts, isBuildersNote, linesToTheChecker, mergeRunFindings, parseRunFindings, runCheckQuestion, RUN_CHECK_SYSTEM,
   type CheckParts, type RunCheckResult, type RunClaim, type RunFinding,
 } from '@nexgile/shared/threads/run-check'
+import type { RunModel } from '@nexgile/shared/threads/run-models'
 import { folderChanges, lookThenAnswer, reviewTimeoutMs, type ThreadCheckAsk } from './verify'
 
 export type { RunCheckResult }
 
-/** Which model a check asks: another than the builder's where the connection has one, or the builder's own. */
-export type CheckModel = 'other' | 'own'
-/** Asks a model for a check; `onCost` hears what the request cost. */
-export type RunCheckAsk = (request: Parameters<ThreadCheckAsk>[0] & { model: CheckModel; onCost: (usd: number) => void }) => Promise<string>
+/** Which model a check asks: another than the builder's where the connection has one, the builder's own, or the one that the run names (CWK-7). */
+export type CheckModel = 'other' | 'own' | RunModel
+/** Asks a model for a check; `onCost` hears what the request cost, and of which model. */
+export type RunCheckAsk = (request: Parameters<ThreadCheckAsk>[0] & { model: CheckModel; onCost: (usd: number, model?: string) => void }) => Promise<string>
 
 /** What the check of a run knows of what is wanted. */
 export interface RunCheckWanted {
@@ -38,6 +39,8 @@ export interface RunCheckWanted {
 
 export interface RunCheckRequest {
   ask: RunCheckAsk
+  /** The first one to ask, and the one after it where that has no verdict. Absent: another than the builder's, then the builder's. */
+  models?: readonly [CheckModel, CheckModel]
   folder: string
   /** The branch the work started from. */
   base: string
@@ -91,7 +94,7 @@ async function checkPart(request: RunCheckRequest, part: CheckParts['parts'][num
   })
   const ignored = ignoredIn(folder)
   let note = 'the check reached no verdict'
-  for (const model of ['other', 'own'] as const) {
+  for (const model of request.models ?? (['other', 'own'] as const)) {
     const start = room()
     if (start !== undefined && start <= 0) return 'budget'
     let spent = 0

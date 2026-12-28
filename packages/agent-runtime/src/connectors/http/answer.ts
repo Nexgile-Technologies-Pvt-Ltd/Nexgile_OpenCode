@@ -2,7 +2,7 @@
 import { answerOf, type DataSchema, type HttpAnswer } from '@nexgile/agent-spec/schema'
 import { readingXml, readXml, valueOfXml, type XmlElement } from '@nexgile/agent-spec/xml'
 import { inTurns, Turns } from '../../clock/index.ts'
-import { type Json, SYSTEM_AWAY, TOO_MANY_CALLS } from '../../contracts/index.ts'
+import { DAY_USED_UP, type Json, SYSTEM_AWAY, TOO_MANY_CALLS } from '../../contracts/index.ts'
 import { LARGE_BYTES, roomForLarge } from '../../engine/large.ts'
 import { retryAfterOf } from '../../models/failures.ts'
 import { withoutSecrets } from '../../secrets/without.ts'
@@ -20,8 +20,17 @@ const MOST_BYTES = 10_000_000
 const MOST_FAILURE_BYTES = 100_000
 const MOST_WORDS = 300
 
+/** For a system whose answer says more than its status: the status that its code really means. Null: the status says it all. */
+export type Means = (answer: Json | undefined) => number | typeof DAY_USED_UP | null
+
+/** So long a system is left alone whose calls of a day are used up, by everybody here. */
+const DAY_PAUSE_MS = 10 * 60_000
+/** The limit of a day is reached. Nothing was looked at, and it works again when the next day begins over there. */
+export const usedUp = (system: string, words: string): CallFailure =>
+  new CallFailure('refused', DAY_USED_UP, `${system} takes no more calls today: the company has used all calls that it has for a day over there. It goes on by itself when there are some again.${words}`, false, DAY_PAUSE_MS)
+
 /** What stands in the way of using this answer, or null when the system says that it did it. */
-export async function failureIn(response: Response, system: string, now: Date, secrets: readonly string[]): Promise<CallFailure | null> {
+export async function failureIn(response: Response, system: string, now: Date, secrets: readonly string[], means?: Means): Promise<CallFailure | null> {
   const { status, headers } = response
   if (status >= 200 && status < 300) return null
   // the person would look for a right in the system, while the company's proxy does not know the address
@@ -30,6 +39,9 @@ export async function failureIn(response: Response, system: string, now: Date, s
   const fault = root && faultOf(root)
   const json = root ? undefined : readJson(text)
   const words = (fault ? quoted(fault.words, secrets) : root ? quoted(saidInXml(root), secrets) : saidBy(json, secrets)) || (isPage(headers) ? ' The answer is a page: a proxy or a firewall on the way may have sent it.' : '')
+  const meant = means?.(json) ?? null
+  if (meant === DAY_USED_UP) return usedUp(system, words)
+  if (meant !== null) return failureOf(meant, { system, headers, now, words, said: `(HTTP ${status})` })
   // SOAP sends each of its errors with 500, also when only our message was wrong. The other numbers come from what stands in front of it
   if (fault && (status === 500 || status === 400)) return failureOfFault(fault, words, system)
   // AWS has no 401: it names the key in place of the right

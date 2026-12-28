@@ -176,7 +176,7 @@ describe('the steps go on', () => {
     const res = await h.get(h.P.dana, run.id)
     const steps = res.body.run.steps as CloudRunStep[]
     expect(states(steps)).toEqual({ plan: 'done', build: 'done', check: 'not_possible', tests: 'done', try: 'not_possible', pull_request: 'done' })
-    expect(of(steps, 'build')).toEqual({ round: 1, step: 'build', state: 'done', reason: null, startedAt: at0(240), endedAt: at0(1500), activeSince: null, seconds: 1260, summary: 'A form on the order, and the mail.', numbers: { files: 6, added: 200, removed: 12 }, costUsd: 1.5 })
+    expect(of(steps, 'build')).toEqual({ round: 1, step: 'build', state: 'done', reason: null, startedAt: at0(240), endedAt: at0(1500), activeSince: null, seconds: 1260, summary: 'A form on the order, and the mail.', numbers: { files: 6, added: 200, removed: 12 }, costUsd: 1.5, models: [] })
     expect(of(steps, 'plan').numbers).toEqual(READ)
     expect(Math.round(steps.reduce((sum, s) => sum + s.costUsd!, 0) * 10_000) / 10_000).toBe(res.body.run.spentUsd)
     expect(res.body.run.spentUsd).toBe(2.6)

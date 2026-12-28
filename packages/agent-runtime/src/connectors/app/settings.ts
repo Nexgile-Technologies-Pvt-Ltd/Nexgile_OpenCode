@@ -12,7 +12,7 @@ import { z } from 'zod'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { fieldProblems } from '@nexgile/agent-connectors/settings'
 import { type Chosen, missingRights, rightsIn, rightsNeeded } from '@nexgile/agent-connectors/rights'
-import { addressesOf, filledLine } from '@nexgile/agent-connectors/calls'
+import { addressesOf, filledLine, withSettings } from '@nexgile/agent-connectors/calls'
 import type { ActionDescription, AppDescription, Words } from '@nexgile/agent-connectors/schema'
 import type { HttpSettings } from '../http/settings.ts'
 import { addressSchema, type AppConsentSignIn, encryptionProblem, line, problemIn, TlsSchema } from '../settings.ts'
@@ -83,7 +83,8 @@ export interface OpenApp extends Pick<HttpSettings, 'url' | 'at_once' | 'per_sec
 const placed = (address: string, madeUp: string | undefined): string => (madeUp === undefined ? address : `${madeUp.replace(/\/+$/, '')}/${address.replace(/^https?:\/\//, '')}`)
 
 function opened(apps: Apps, { app: id, sign_in, fields = {}, actions, starts, only = {}, at_once, per_second, made_up }: AppSettings): OpenApp {
-  const app = apps[id]!
+  // the page where rights are given is one of the company's own at some systems
+  const app = { ...apps[id]!, rights_page: withSettings(apps[id]!.rights_page, fields) }
   const at = (address: string): string => placed(filledLine(address, { settings: fields }), made_up)
   const real = Object.entries(addressesOf(app.addresses, fields))
   const addresses = Object.fromEntries(real.map(([name, address]) => [name, placed(address, made_up)]))
@@ -101,11 +102,12 @@ function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: 
     return typeof as === 'object' && 'basic' in as ? { basic: { user: filledLine(as.basic, { settings: fields }) } } : as
   }
   if ('program' in signIn) {
-    const { token_url, client_in, scope, audience } = app.sign_in.program!
-    return { oauth: { token_url: at(token_url), client_id: signIn.program.client_id, ...(client_in && { client_in }), ...(scope !== undefined && { scope }), ...(audience !== undefined && { audience }) } }
+    const { token_url, client_in, scope: given, asks_rights, audience } = app.sign_in.program!
+    const scope = [...new Set([...(given === undefined ? [] : [given]), ...(asks_rights ? rightsNeeded(app, allowed) : [])])].join(' ')
+    return { oauth: { token_url: at(token_url), client_id: signIn.program.client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(audience !== undefined && { audience }) } }
   }
   const { authorize_url, token_url, client_in, between_rights = ' ', always = [], extra, told_in } = app.sign_in.consent!
-  const scope = [...always, ...rightsNeeded(app, allowed)].join(between_rights)
+  const scope = [...new Set([...always, ...rightsNeeded(app, allowed)])].join(between_rights)
   const { client_id } = 'area' in signIn ? signIn.area : signIn.person
   const consent = { authorize_url: at(authorize_url), token_url: at(token_url), client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(extra && { extra }), ...(told_in === 'nowhere' && { saysNoRights: true as const }) }
   return 'area' in signIn ? { area: consent } : { person: consent }
@@ -145,10 +147,13 @@ export function requestLineOf(settings: unknown, { action: id, version }: { acti
   return { method: request.method, path: `/${host}${pathname.replace(/\/$/, '')}${request.path}` }
 }
 
-/** The action in the version that a package was tested with. */
-export function actionIn(app: AppDescription, { action, version }: { action: string; version: string }): ActionDescription | null {
+/** The action in the version that a package was tested with. `settings`: what the links in its answer need of them. */
+export function actionIn(app: AppDescription, { action, version }: { action: string; version: string }, settings: Readonly<Record<string, string>> = {}): ActionDescription | null {
   const all = Object.hasOwn(app.actions, action) ? [app.actions[action]!, ...(Object.hasOwn(app.older ?? {}, action) ? app.older![action]! : [])] : []
-  return all.find((one) => one.version === version) ?? null
+  const found = all.find((one) => one.version === version)
+  if (!found) return null
+  const { answer, look } = found
+  return { ...found, ...(answer && { answer: withSettings(answer, settings) }), ...(look && { look: { ...look, answer: withSettings(look.answer, settings) } }) }
 }
 
 /** What a person has to repair in the settings, or null. */

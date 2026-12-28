@@ -20,6 +20,7 @@ export const TROUBLES = [
   'check.away',
   'connection.account',
   'connection.certificate_ends',
+  'connection.day_used_up',
   'connection.refused',
   'connection.secret_ends',
   'content.harm',

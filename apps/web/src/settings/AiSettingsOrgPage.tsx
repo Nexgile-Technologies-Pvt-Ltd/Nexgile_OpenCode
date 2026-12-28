@@ -55,6 +55,7 @@ import { reportSettingsProblem } from './settings-crash'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
 import { CoworkSpecsPanel } from './CoworkSpecsPanel'
 import { DescribePicturesPanel } from './DescribePicturesPanel'
+import { ModelWordsPanel } from './ModelWordsPanel'
 import { SpecsWebSearchPanel } from './SpecsWebSearchPanel'
 import {
   connectionChoiceName,
@@ -268,6 +269,8 @@ function AiSettings() {
       <SettingsCard icon={ShieldCheck} id="settings-ai-policies" title={t('web.settings.ai.policiesTitle')}>
         <PoliciesPanel connections={connections} canEdit={controls.editPolicy} reads={policyReads} onStored={() => setHostedReads(n => n + 1)} />
       </SettingsCard>
+
+      <ModelWordsPanel reads={hostedReads + policyReads} />
 
       {controls.editPolicy && <AgentLimitsPanel />}
 

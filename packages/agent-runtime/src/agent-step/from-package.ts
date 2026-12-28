@@ -123,6 +123,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       ...toolsOf(pkg, agent, names, day),
       skills,
       ...(agent.memory && { memory: memoryOf(pkg, agent.id, agent.memory, about) }),
+      ...(agent.calculate && { calculate: { seconds: agent.calculate.seconds, ...(agent.calculate.memory_mb !== undefined && { memoryMb: agent.calculate.memory_mb }) } }),
       ...(agent.team && {
         team: {
           helpers: helpers.map(({ agent: id, hands_over, ref }) => helperOf(pkg.agents[id]!, names.get(ref)!, hands_over ?? [], (call) => requestFor({ ...input, about, ...call, agentId: id, modelLabels }, dollarsFor))),

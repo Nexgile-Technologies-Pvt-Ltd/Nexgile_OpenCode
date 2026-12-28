@@ -7,7 +7,7 @@
  * lists earlier runs.
  */
 import { describe, expect, test } from 'bun:test'
-import { CLOUD_RUN_WAITING_LIMIT_KEY, type CloudRun, type CloudRunOptions, type WorkItemAssumption, type WorkItemOddity } from '@nexgile/platform-client'
+import { CLOUD_RUN_WAITING_LIMIT_KEY, type CloudRun, type CloudRunOptions, type ModelWord, type ProjectModelWords, type WorkItemAssumption, type WorkItemOddity } from '@nexgile/platform-client'
 import { ALLOWED, en, render, textOf } from '../../__tests__/fixtures'
 import { afterCreatePath, newWorkspaceRequest, requestedRepository } from '../../../cloud/agents/new-workspace'
 import { returnToFromQuery } from '../../../shell/return-to'
@@ -92,6 +92,8 @@ function run(overrides: Partial<CloudRun> = {}): CloudRun {
     prUrl: null,
     spentUsd: 0.42,
     seesCosts: true,
+    model: 'recommended',
+    replacedModels: [],
     startedByLabel: null,
     round: 1, steps: [], tries: [], left: null, changes: [], mayAskForChange: false,
     errorCode: null,
@@ -112,7 +114,7 @@ function labelled(html: string): { unlabelled: string[]; dangling: string[] } {
   return { unlabelled: controls.filter(id => !fors.has(id)), dangling: [...fors].filter(id => !ids.has(id)) }
 }
 
-function form(overrides: { options?: CloudRunOptions; values?: Partial<RunFields>; budgetProblem?: { key: string; values?: Record<string, string | number> } | null; assumptions?: WorkItemAssumption[]; oddities?: WorkItemOddity[] } = {}): string {
+function form(overrides: { options?: CloudRunOptions; values?: Partial<RunFields>; budgetProblem?: { key: string; values?: Record<string, string | number> } | null; assumptions?: WorkItemAssumption[]; oddities?: WorkItemOddity[]; itemModel?: ModelWord; modelWords?: ProjectModelWords | null } = {}): string {
   const opts = overrides.options ?? options()
   return render(
     <RunInCloudForm
@@ -125,6 +127,8 @@ function form(overrides: { options?: CloudRunOptions; values?: Partial<RunFields
       busy={false}
       {...(overrides.assumptions ? { assumptions: overrides.assumptions } : {})}
       {...(overrides.oddities ? { oddities: overrides.oddities } : {})}
+      {...(overrides.itemModel ? { itemModel: overrides.itemModel } : {})}
+      {...(overrides.modelWords ? { modelWords: overrides.modelWords } : {})}
       onChange={noop}
     />,
   )
@@ -200,6 +204,22 @@ describe('the dialog', () => {
     expect(parseBudget(' 2,5 ', 50)).toEqual({ value: 2.5 })
     expect(parseBudget('50', 50)).toEqual({ value: 50 })
     expect(parseBudget('1.234', 50)).toEqual({ value: 1.23 })
+  })
+
+  test('CWK-7: the model: first what the item says, sent only when somebody chose one here, and no choice where all words mean the same', () => {
+    const now = (model: string) => ({ model, connectionName: 'Key', insteadOf: null })
+    const modelWords: ProjectModelWords = { canChoose: true, isSet: true, words: { recommended: now('gpt-5.5'), strong: now('gpt-5.5-pro'), quick: now('gpt-5.5-mini') } }
+    const chosen = (html: string) => /data-model-word-choice="([^"]*)"/.exec(html)?.[1]
+    expect(chosen(form({ modelWords }))).toBe('recommended')
+    expect(chosen(form({ modelWords, itemModel: 'quick' }))).toBe('quick')
+    const html = form({ modelWords, itemModel: 'quick', values: { model: 'strong' } })
+    expect(chosen(html)).toBe('strong')
+    expect(textOf(html)).toContain('For hard work: thinks longest and costs most.')
+    expect(textOf(html)).not.toContain('gpt')
+    expect(labelled(html)).toEqual({ unlabelled: [], dangling: [] })
+    for (const none of [null, { ...modelWords, canChoose: false }]) expect(form({ modelWords: none })).not.toContain('data-run-field="model"')
+    expect(createBody(initialFields(options()), 5)).not.toHaveProperty('model')
+    expect(createBody({ ...initialFields(options()), model: 'recommended' }, 5)).toMatchObject({ model: 'recommended' })
   })
 
   test('the body leaves an empty base branch out and carries Take over and Start anyway when agreed', () => {

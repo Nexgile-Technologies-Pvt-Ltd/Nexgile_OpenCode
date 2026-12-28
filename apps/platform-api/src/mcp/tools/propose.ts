@@ -110,6 +110,7 @@ import {
   findProposalTarget,
   isFeatureDocument,
   knowledgeNameTaken,
+  knowledgeRef,
   mayManageKnowledge,
   phaseNamed,
   proposalSources,
@@ -124,7 +125,7 @@ import {
 } from '../../specs/agent-chat/proposals.ts'
 import { planFeatureMove } from '../../specs/feature-tree.ts'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
-import { planFolderMove } from '../../knowledge/folders.ts'
+import { checkMove } from '../../knowledge/tree/place.ts'
 import { isFolderOfItself } from '../../specs/agent-chat/planned-specs.ts'
 import { pathInProject } from '../../specs/folders/for-agent.ts'
 import { FOLDERS_FLAG } from '../../specs/folders/service.ts'
@@ -834,10 +835,19 @@ async function proposeFeatureMove(deps: McpToolDeps, ctx: McpToolContext, tx: Or
   return { kind: 'move', summary: input.summary, target, to, ...(before ? { before } : {}), ...(after ? { after } : {}) }
 }
 
+/** Why the tree refuses a move, for the agent that proposes it. */
+const MOVE_REFUSED: Partial<Record<string, string>> = {
+  cycle: 'parent: that folder is the one to move, or is below it; it cannot go into itself.',
+  too_deep: 'parent: there it would be more than 5 levels deep, with what is below it.',
+  connected: 'A connected source keeps this, or the folder it should go to, as it is there, so nothing of it is moved and nothing is put in it here.',
+  would_open: 'It is below a page that only some people may open, and others could open it where it would go. Only a person moves it there, in Knowledge.',
+}
+
 /**
  * KB-2: a knowledge file or folder of the chat's project into a knowledge folder of the project, or out of every folder
- * (`parent: null`). Both must be the project's now, the move must hold in the folder tree as it is (no cycle, at most
- * five levels), and the person must have `knowledge.manage`; applying checks it all again.
+ * (`parent: null`). KNW-2: a page that has others below it goes with them. Both must be the project's now, the move must hold in the tree
+ * as it is (no cycle, at most five levels, nothing of a connected source), and the person must have `knowledge.manage`; applying checks it
+ * all again.
  */
 async function proposeKnowledgeMove(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, place: TurnPlace, input: { knowledgeFile?: string | undefined; knowledgeFolder?: string | undefined; parent: string | null; summary: string }): Promise<NewAgentChatProposal> {
   if (!deps.app.flags.isEnabled('specs.knowledge_folders', { orgId: tx.orgId, userId: ctx.principal.userId })) {
@@ -855,26 +865,12 @@ async function proposeKnowledgeMove(deps: McpToolDeps, ctx: McpToolContext, tx: 
   if (!target) throw notInProject(what)
   const to = input.parent === null ? null : await findProposalTarget(tx, place.projectId, ctx.principal.userId, { type: 'knowledge_folder', id: input.parent })
   if (input.parent !== null && !to) throw notInProject(`parent: the knowledge folder ${input.parent}`)
-  const rows = isFile
-    ? await tx.named('mcp.propose.knowledge_file_folder')<{ at: string | null }>`select folder_id as at from knowledge_files where id = ${target.id} and org_id = ${tx.orgId}`
-    : await tx.named('mcp.propose.knowledge_folder_parent')<{ at: string | null }>`select parent_id as at from knowledge_folders where id = ${target.id} and org_id = ${tx.orgId}`
-  if ((rows[0]?.at ?? null) === (to?.id ?? null)) {
-    throw new McpToolFailure('invalid_input', `parent: ${target.label} is ${to ? `in the folder ${to.label}` : 'in no folder'} already; nothing would move.`)
-  }
-  if (!isFile) {
-    try {
-      await planFolderMove(tx, target.id, to?.id ?? null)
-    } catch (err) {
-      if (err instanceof ApiError && err.code === 'tree_invalid') {
-        const reason = (err.details as { reason?: string } | undefined)?.reason
-        throw new McpToolFailure(
-          'invalid_input',
-          reason === 'cycle' ? `parent: ${input.parent} is ${id} itself or one of its own folders; a folder cannot go into itself.` : 'parent: there the folder and its folders would be more than 5 levels deep.',
-        )
-      }
-      throw err
-    }
-  }
+  const { moves } = await checkMove(tx, place.projectId, { item: knowledgeRef(target), under: to ? { folderId: to.id } : null }).catch((err: unknown) => {
+    const { reason } = (err instanceof ApiError && (err.details as { reason?: string } | undefined)) || {}
+    const why = reason === undefined ? undefined : MOVE_REFUSED[reason]
+    throw why === undefined ? err : new McpToolFailure('invalid_input', why)
+  })
+  if (!moves) throw new McpToolFailure('invalid_input', `parent: ${target.label} is ${to ? `in the folder ${to.label}` : 'in no folder'} already; nothing would move.`)
   return { kind: 'move', summary: input.summary, target, to }
 }
 

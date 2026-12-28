@@ -33,6 +33,7 @@ import {
   WORK_ITEM_REF_PATTERN,
   type AddWorkItemLinkBody,
   type CreateWorkItemBody,
+  type ModelWord,
   type PullRequestHost,
   type TrackerConnectionKind,
   type UpdateWorkItemBody,
@@ -397,17 +398,17 @@ export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, by: WorkIte
   await tx.named('specs.work_items.insert')`
     insert into work_items (id, org_id, project_id, spec_id, number, title, status, status_id, priority, type, assignee_user_id, parent_id, phase_id,
                             start_date, due_date, purpose, acceptance, out_of_scope, requirement_ids, blocked_reason, blocked_by, blocked_source,
-                            task_ref, pending_link, created_by, created_at, updated_at)
+                            task_ref, pending_link, model_word, created_by, created_at, updated_at)
     values (${id}, ${tx.orgId}, ${projectId}, ${body.specId ?? null}::uuid, ${number}, ${body.title}, ${status}, ${statusId}::uuid, ${body.priority ?? 'none'}, ${type},
             ${body.assigneeId ?? null}::uuid, ${parentId}::uuid, ${body.phaseId ?? null}::uuid, ${body.startDate ?? null}::date, ${body.dueDate ?? null}::date,
             ${d.purpose ?? ''}, ${JSON.stringify(d.acceptance ?? [])}::text::jsonb, ${d.outOfScope ?? ''}, ${textArray(body.requirementIds ?? [])}::text[],
             ${blockedReason}, ${status === 'blocked' ? by.userId : null}::uuid, ${status === 'blocked' ? (actor?.source ?? 'system') : null},
-            ${opts.taskRef ? JSON.stringify(opts.taskRef) : null}::text::jsonb, ${opts.pendingLink ?? false}, ${by.userId}::uuid, ${at}, ${at})`
+            ${opts.taskRef ? JSON.stringify(opts.taskRef) : null}::text::jsonb, ${opts.pendingLink ?? false}, ${storedWord(body.model)}, ${by.userId}::uuid, ${at}, ${at})`
   if (body.labels?.length) await setLabels(tx, id, await labelIds(tx, c, by, projectId, body.labels))
   const row = await readItem(tx, id)
   // SGN-7: an item of no spec, or of one that is not theirs, is one that somebody with a role on a part would not see again
   if (!row) throw outsideArea('specs.workItem.write')
-  const set = (Object.keys(body) as Array<keyof CreateWorkItemBody>).filter((k) => k !== 'title' && body[k] !== undefined && body[k] !== null && !(k === 'statusId' && body.status !== undefined))
+  const set = (Object.keys(body) as Array<keyof CreateWorkItemBody>).filter((k) => k !== 'title' && body[k] !== undefined && body[k] !== null && !(k === 'statusId' && body.status !== undefined) && !(k === 'model' && body.model === 'recommended'))
   const fields = set.flatMap((k): WorkItemField[] => {
     if (k === 'specId') return ['spec']
     if (k === 'statusId') return ['status']
@@ -440,6 +441,9 @@ export interface UpdateOptions {
 
 type ItemPatch = Omit<UpdateWorkItemBody, 'version' | 'takeOver'> & { version?: number; takeOver?: boolean; detached?: boolean }
 
+/** CWK-7: a word as an item keeps it: Recommended is no choice. */
+const storedWord = (word: ModelWord | undefined) => (word === undefined || word === 'recommended' ? null : word)
+
 /** The fields a patch changes, with their old and new values as stored. */
 function diff(row: WorkItemRow, patch: ItemPatch, resolved: { parentId?: string | null; labels?: Array<{ id: string; name: string }> }): Change[] {
   const out: Change[] = []
@@ -464,6 +468,7 @@ function diff(row: WorkItemRow, patch: ItemPatch, resolved: { parentId?: string 
   if (patch.description?.acceptance !== undefined) add('acceptance', row.acceptance, patch.description.acceptance)
   if (patch.description?.outOfScope !== undefined) add('outOfScope', row.outOfScope, patch.description.outOfScope)
   if (patch.requirementIds !== undefined) add('requirementIds', row.requirementIds, patch.requirementIds)
+  if (patch.model !== undefined) add('model', row.model ?? null, storedWord(patch.model))
   if (patch.detached !== undefined) add('detached', row.detachedAt !== null, patch.detached)
   return out
 }
@@ -554,6 +559,7 @@ export async function updateWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
       acceptance = ${JSON.stringify(d.acceptance ?? row.acceptance)}::text::jsonb,
       out_of_scope = ${d.outOfScope ?? row.outOfScope},
       requirement_ids = ${textArray(patch.requirementIds ?? row.requirementIds)}::text[],
+      model_word = ${patch.model !== undefined ? storedWord(patch.model) : (row.model ?? null)},
       blocked_reason = ${blockedReason},
       blocked_by = ${blockedBy}::uuid,
       blocked_source = ${blockedSource},

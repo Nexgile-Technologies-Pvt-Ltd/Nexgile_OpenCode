@@ -583,7 +583,7 @@ describe('poisoned feedback and answers that do not fit', () => {
     // the same answer again while the job still runs (a second push of the result): the proposals of the first stay
     await w.t.admin`update agent_jobs set status = 'running', finished_at = null where id = ${jobId}`
     const job = (await jobRow(jobId))!
-    const plan = await w.t.db.withOrg(A, (tx) => groupFeedbackKind.buildRequest(tx, job, { repositoryAvailable: false }))
+    const plan = await w.t.db.withOrg(A, (tx) => groupFeedbackKind.buildRequest(tx, job, { repositoryAvailable: false, modelWords: true }))
     const again = await groupFeedbackKind.onResult(env, job, { ...result(jobId, { reply: fenced(answer) }), reply: fenced(answer) }, plan.context)
     expect(again).toEqual({ suggestionCount: 2, skippedCount: 0 })
     expect(await proposalsOf(jobId)).toHaveLength(2)

@@ -83,7 +83,7 @@ export const CONTENT_MARKS = [...ORDER_MARKS, 'topic'] as const
 export type ContentMarkKind = (typeof CONTENT_MARKS)[number]
 
 /** What was not looked at. The record says so, so that nobody takes silence for "nothing there". */
-export const CONTENT_GAPS = ['picture', 'outside_check_failed', 'own_check_failed', 'harm_not_checked', 'too_deep'] as const
+export const CONTENT_GAPS = ['picture', 'file', 'outside_check_failed', 'own_check_failed', 'harm_not_checked', 'too_deep'] as const
 export type ContentGapKind = (typeof CONTENT_GAPS)[number]
 
 /** What was found, how many and where, never the value itself: it goes into the record. */

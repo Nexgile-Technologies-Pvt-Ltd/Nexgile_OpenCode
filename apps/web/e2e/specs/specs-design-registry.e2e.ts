@@ -24,6 +24,7 @@ import { signedInRequestContext } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
+import { showTab } from './support/side-panel.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
@@ -159,6 +160,7 @@ test('components: cards with errors as typed, # mentions across documents, the c
     await expect(page).toHaveURL(new RegExp(`/design/components/BillingService$`))
     await expect(page.locator(`[data-component-definition="${billing}"]`)).toContainText('Billing service')
     await expect(page.locator(`[data-component-definition="${billing}"]`)).toContainText('Charges cards and keeps invoices')
+    await showTab(page, 'connections')
     await expect(page.locator(`[data-mentioned-in-section="component"] [data-mentioned-in="${overview}"]`)).toBeVisible({ timeout: 30_000 })
     await expectNoSeriousViolations(page)
     // back, then reload: the chip again

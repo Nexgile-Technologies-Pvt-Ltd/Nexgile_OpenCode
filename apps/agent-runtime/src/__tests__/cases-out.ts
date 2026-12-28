@@ -1,5 +1,6 @@
 /** Tests out of real cases, as far as somebody has brought them (QUA-3). */
 import type { CaseTestDone, CaseTestProblem, Right } from '@nexgile/agent-runtime/case-tests'
+import { hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { noteCaseTestLeaves, noteCaseTestSent, noteCaseTestWaits } from '@nexgile/agent-runtime/store'
 import type { SQL } from 'bun'
@@ -28,11 +29,12 @@ export interface CaseOut {
   /** Who has made it and asked for the second look. */
   by: string
 }
-/** One of a case of its own. `state`: how far it is. */
+/** One of a case of its own. `state`: how far it is. In an area without this part nobody can make one: there it is the name of none. */
 export async function caseOut(program: Program, state: 'draft' | 'asked' | 'agreed' = 'draft', run?: string, area = 'finance'): Promise<CaseOut> {
   const { caseTests } = program.runtime
   const [maker, other] = [await addPerson(program, 'Olga', { [area]: ['operator'] }), await addPerson(program, 'Omar', { [area]: ['operator'] })]
   const runId = run ?? (await refundThatWas(program))
+  if (!hasFeature(program.runtime.settings, area, 'quality')) return { id: 'none', revision: 1, run: runId, path: `/api/v1/areas/${area}/case-tests/none`, by: maker.id }
   const signal = new AbortController().signal
   let one = doneOr(await caseTests.make(area, { runId, by: maker.id }, signal))
   if (state !== 'draft') one = doneOr(await caseTests.ask(area, one, { right: AS_IT_WAS, by: maker.id }, signal))

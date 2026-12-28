@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Ban, FileText, GitPullRequest, Globe, Library, ListChecks, Paperclip, Pencil, Sparkles, Ticket } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import type { WorkItemComment, WorkItemDetail, WorkItemLine } from '@nexgile/platform-client'
+import type { ProjectModelWords, WorkItemComment, WorkItemDetail, WorkItemLine } from '@nexgile/platform-client'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatNumber } from '../../format'
@@ -28,6 +28,7 @@ import { ReadOn } from '../components/ReadOn'
 import { SPECS_AREA } from '../components/specs-styles'
 import { TextSave } from '../components/TextSave'
 import { offerLinking } from '../connections/pressed-place'
+import { MODEL_WORD_NAMES } from '../model-words/model-words'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { AssumptionList } from './ItemAssumptions'
 import { ItemCode } from './ItemCode'
@@ -56,6 +57,8 @@ export interface ItemScreenProps extends Omit<WorkItemViewProps, 'attachments' |
   tasksHref: string | null
   spec: { title: string; href: string } | null
   contextLinks: ItemContextState
+  /** CWK-7: what stands behind Recommended, Strong and Quick; null: no choice of a model here. */
+  modelWords: ProjectModelWords | null
   /** The runs of the item. */
   run: ReactNode
   /** The button that starts one. An item that says nothing yet has none. */
@@ -122,6 +125,7 @@ export function refusedWords(change: ItemChange, item: WorkItemDetail, known: Pa
     labels: () => wanted.labels.map((label) => label.name).join(', ') || none,
     parent: () => wanted.parentKey ?? none,
     requirementIds: () => wanted.requirementIds.join(', ') || none,
+    model: () => t(MODEL_WORD_NAMES[wanted.model ?? 'recommended']),
   }
   const names: Record<string, string> = { ...ITEM_FIELD_NAMES, assigneeId: ITEM_FIELD_NAMES.assignee, phaseId: ITEM_FIELD_NAMES.phase, acceptance: 'specs.workItems.fields.doneWhen', outOfScope: 'specs.workItems.fields.notPart' }
   const { description, statusId, blockedReason: _reason, takeOver: _over, ...fields } = change
@@ -347,6 +351,7 @@ export function ItemScreen(props: ItemScreenProps) {
               saving={saving}
               people={assignees}
               phases={phases}
+              modelWords={props.modelWords}
               me={me}
               onChange={props.onChange}
               onAddDependency={props.onAddDependency}
@@ -415,16 +420,30 @@ function Talk({ comments, person, now, locale, canComment, saving, onComment }: 
   const { t } = useTranslation()
   const id = useId()
   const [comment, setComment] = useKept('comment', '')
+  const list = useRef<HTMLOListElement>(null)
+  /** Only its own comment stops the button: another change that is on its way takes neither the button nor the next Tab from the person. */
+  const [isSending, setSending] = useState(false)
+  useEffect(() => {
+    if (!saving) setSending(false)
+  }, [saving])
+  /** How many comments there were when this person sent one that is not in the list yet. */
+  const sentAfter = useRef<number | null>(null)
+  // The button goes with the text that was sent, and the focus with the button: it goes on to the new comment
+  useEffect(() => {
+    if (sentAfter.current === null || comments.length <= sentAfter.current) return
+    sentAfter.current = null
+    if (isFocusLost()) (list.current?.lastElementChild as HTMLElement | null)?.focus()
+  }, [comments.length])
   if (comments.length === 0 && !canComment) return null
   return (
     <section aria-labelledby={`${id}-h`} className="flex min-w-0 flex-col gap-2.5" data-item-discussion="">
       <SectionHeading id={`${id}-h`}>{t('specs.workItems.fields.talk')}</SectionHeading>
-      <ol className="flex min-w-0 flex-col gap-3 empty:hidden">
+      <ol ref={list} className="flex min-w-0 flex-col gap-3 empty:hidden">
         {comments.map((one) => {
           const name = one.authorName ?? (one.authorUserId ? person(one.authorUserId) : null) ?? t('specs.workItems.formerMember')
           const source = sourceWords(one)
           return (
-            <li key={one.id} className="flex min-w-0 items-start gap-2.5" data-item-comment={one.id}>
+            <li key={one.id} tabIndex={-1} className="flex min-w-0 items-start gap-2.5" data-item-comment={one.id}>
               <span aria-hidden="true" className="item-face">{initialsOf(name)}</span>
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <p className="flex flex-wrap items-baseline gap-x-1.5 text-label-sm text-secondary">
@@ -443,14 +462,16 @@ function Talk({ comments, person, now, locale, canComment, saving, onComment }: 
           className="flex min-w-0 flex-col gap-2"
           onSubmit={(event) => {
             event.preventDefault()
-            if (saving || !comment.trim()) return
+            if (isSending || !comment.trim()) return
+            setSending(true)
+            sentAfter.current = comments.length
             onComment(comment.trim(), () => setComment(emptied(comment)))
           }}
         >
           <label htmlFor={`${id}-comment`} className="sr-only">{t('specs.workItems.page.addComment')}</label>
           <textarea id={`${id}-comment`} rows={1} className={`${SPECS_AREA} field-sizing-content max-h-80 resize-none`} value={comment} placeholder={t('specs.workItems.fields.comment')} onChange={(event) => setComment(event.target.value)} data-item-comment-input="" />
           <PersonalDataHint text={comment} onHide={setComment} />
-          {comment.trim() !== '' && <div><PrimaryButton type="submit" className="h-8 !px-3 text-label-sm" disabled={saving}>{t('specs.workItems.page.postComment')}</PrimaryButton></div>}
+          {comment.trim() !== '' && <div><PrimaryButton type="submit" className="h-8 !px-3 text-label-sm" aria-disabled={isSending || undefined}>{t('specs.workItems.page.postComment')}</PrimaryButton></div>}
         </form>
       )}
     </section>

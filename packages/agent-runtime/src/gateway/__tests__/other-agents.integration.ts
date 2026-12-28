@@ -1,18 +1,22 @@
 /** Our agents ask an agent of another platform (OPN-3): with the real connector, the tasks in the database, and the made-up freight agent of another company. */
+import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { ActionRequest, ActionResult, RunScope } from '../../contracts/index.ts'
-import { listOpenTalks, listTroubles } from '../../store/index.ts'
+import { answerTalk, listOpenTalks, listTroubles, talkBecame, waitForTalk } from '../../store/index.ts'
 import { ask, DAY_MS, dayAhead, type FreightWorld, freightWorld, look, move, waitIn } from './freight.ts'
 import { codeOf, type GatewayWorld, STOP } from './world.ts'
 
 let f: FreightWorld
 let w: GatewayWorld
+let owner: SQL
 let scope: RunScope
 beforeAll(async () => {
   f = await freightWorld()
   w = f.w
+  owner = new SQL(w.people.t.ownerUrl, { max: 2 })
 })
 afterAll(async () => {
+  await owner?.close()
   await f.drop()
 })
 /** `toMatchObject` of Bun puts the matchers into the value that it looks at. */
@@ -209,6 +213,38 @@ describe('a task that takes days', () => {
     expect(f.tasks()).toHaveLength(1)
   })
 
+  test('whose agent shows its old question while it works with our answer: nobody is asked twice, and the run waits for the end', async () => {
+    scope = await f.begin(SHORT)
+    await f.next('asks')
+    const asked = await act(ask(scope, 'Where is 88213?'))
+    const [talk] = await openTalks()
+    expect([codeOf(asked), talk!.state]).toEqual(['refused asks_back', 'asks'])
+    // the number of a question is worth nothing to another run
+    const { store } = w.people.t
+    const of = { id: talk!.id, turn: 1 }
+    expect(await store.inArea('finance', (tx) => answerTalk(tx, of, { runId: crypto.randomUUID(), work: 'other', messageId: 'other' }, w.people.clock.now()))).toBeNull()
+    await f.apps.do('a2a', 'habits', { question_stays: true, pace_ms: 80_000_000 })
+    try {
+      const answer = ask(scope, 'Austria', { requestKey: 'answer', answersQuestion: { question: `${talk!.id}.1`, text: 'Austria' } })
+      const waitId = waitIn(await act(answer))
+      const follower = f.follower()
+      for (let round = 0; round < 3; round++) {
+        w.people.clock.forward(DAY_MS / 24)
+        await follower.round()
+        expect([told(), (await openTalks())[0]!.state]).toEqual([[], 'at_work'])
+      }
+      expect(f.tasks()[0]!.state).toBe('TASK_STATE_INPUT_REQUIRED')
+      await f.apps.do('a2a', 'go_on', { state: 'completed', text: 'In Linz.' })
+      w.people.clock.forward(DAY_MS)
+      await follower.round()
+      expect(told()).toEqual([`worker:${waitId}`])
+      expect(await act(answer)).toMatchObject({ kind: 'done', output: { text: expect.stringContaining('In Linz.') } })
+      expect(f.tasks().map(({ asked }) => asked.length)).toEqual([2])
+    } finally {
+      await f.apps.do('a2a', 'habits', { question_stays: false, pace_ms: 0 })
+    }
+  })
+
   test('longer than the connection waits: it is given up, over there too, and the run hears it', async () => {
     scope = await f.begin({ settings: { seconds: 5, days: 2 } })
     await f.next('never_finished')
@@ -254,6 +290,32 @@ describe('a task that takes days', () => {
     expect(told()).toHaveLength(1)
     expect((await act(request)).kind).toBe('done')
   })
+})
+
+test('whoever begins to wait in the moment in which the task ends is told', async () => {
+  scope = await f.begin(SHORT)
+  await f.next('never_finished')
+  waitIn(await act(ask(scope, 'Where is 88213?')))
+  const { store } = w.people.t
+  const [talk] = await openTalks()
+  const [{ request_key: requestKey }] = await owner`delete from a2a_waits where talk_id = ${talk!.id} returning request_key`
+  const of = { id: talk!.id, turn: 1 }
+  const now = w.people.clock.now()
+  const [begun, held] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  const waits = store.inArea('finance', async (tx) => {
+    expect(await waitForTalk(tx, of, { runId: scope.runId, requestKey }, 'the-late-one')).toBe('the-late-one')
+    begun.resolve()
+    await held.promise
+  })
+  await begun.promise
+  const ends = store.inArea('finance', (tx) => talkBecame(tx, of, { state: 'over', taskId: 'T', contextId: null }, now))
+  // it stands before the row that the other one holds
+  while ((await owner`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(5)
+  held.resolve()
+  await waits
+  expect(await ends).toBe(true)
+  await f.follower().round()
+  expect(told()).toEqual(['worker:the-late-one'])
 })
 
 describe('an action', () => {
@@ -311,6 +373,46 @@ describe('an action', () => {
     expect(told()).toEqual([`worker:${waitId}`])
     expect(await act(request)).toMatchObject({ kind: 'done', output: { text: expect.stringContaining('Moved.') } })
     expect(f.tasks().filter(({ asked }) => asked[0]!.words.includes('Please deliver'))).toHaveLength(1)
+  })
+
+  test('goes on when the program that saw its end was gone before it could say so', async () => {
+    scope = await f.begin(SHORT)
+    await f.next('never_finished')
+    const request = move(scope, '88213', dayAhead(9))
+    // the program ends before the run has its number, and the next one has seen the end of the task and ends before it told anybody
+    waitIn(await act(request))
+    const { store } = w.people.t
+    const [talk] = await openTalks()
+    await owner`delete from a2a_waits where talk_id = ${talk!.id}`
+    await f.apps.do('a2a', 'shipment', { number: '88213', day: dayAhead(9) })
+    await f.apps.do('a2a', 'go_on', { state: 'completed', text: 'Moved.' })
+    const { id } = f.tasks()[0]!
+    await store.inArea('finance', (tx) => talkBecame(tx, { id: talk!.id, turn: 1 }, { state: 'over', taskId: id, contextId: null }, w.people.clock.now()))
+    // it stands in the line of those who look for what is over, although no run waits
+    expect((await owner`select look_at from a2a_talks where id = ${talk!.id}`)[0].look_at).toEqual(w.people.clock.now())
+    // and the run does not go round in circles until somebody has looked
+    expect(await act(request)).toMatchObject({ kind: 'done', output: { text: expect.stringContaining('Moved.') } })
+    expect(f.tasks().filter(({ asked }) => asked[0]!.words.includes('Please deliver'))).toHaveLength(1)
+  })
+
+  test('that is asked back about after hours: a person gets the question, and the same task goes on with the answer', async () => {
+    scope = await f.begin(SHORT)
+    await f.next('never_finished')
+    const request = move(scope, '88213', dayAhead(9))
+    waitIn(await act(request))
+    await f.apps.do('a2a', 'go_on', { state: 'input_required', text: 'To which country does it go?' })
+    w.people.clock.forward(DAY_MS)
+    await f.follower().round()
+    const asked = await act(request)
+    expect(copy(asked)).toMatchObject({ kind: 'needs_access', isAsked: true })
+    if (asked.kind !== 'needs_access') return
+    // the run comes again before the answer: nobody is asked twice
+    expect(await act(request)).toEqual(asked)
+    expect((await w.attempts(scope)).map(({ state }) => state)).toEqual(['failed'])
+    expect((await w.people.questions.answer({ areaId: 'finance', questionId: asked.questionId, person: 'otto', answer: { answer: 'Austria' } })).kind).toBe('taken')
+    expect((await act(request)).kind).toBe('done')
+    expect(f.tasks().filter(({ asked: [first] }) => first!.words.startsWith('Please deliver')).map(({ asked }) => asked.length)).toEqual([2])
+    expect(f.shipment('88213').changes).toBe(1)
   })
 
   test('that says it is done, and is not: the look of the package finds that nothing happened', async () => {

@@ -112,8 +112,12 @@ describe('what stands on a card', () => {
     expect(await kinds({ approvals: 'all', alsoForGood: true })).toBe('111111')
     expect(await kinds({ approvals: { upTo } })).toBe('100000')
     expect(await kinds({ approvals: { upTo }, alsoForGood: true })).toBe('100011')
+    // whoever is asked is led to the Console, and nobody else hears of it
+    const there = { ...NOTHING_THERE, approvals: { upTo } }
+    expect(await look(mia, large, { there })).toEqual({ kind: 'none', link: expect.stringMatching(new RegExp(`^https://.*/finance/inbox/${large}$`)) })
+    expect(await look(await addPerson(program, 'Nils', { finance: [newRole()] }), large, { there })).toEqual({ kind: 'none' })
     const question = await askQuestion(program, { role, form: { type: 'object', properties: { note: { type: 'string' } } } })
-    expect((await look(mia, question, { about: 'question', there: { ...NOTHING_THERE, approvals: 'all' } })).kind).toBe('none')
+    expect(await look(mia, question, { about: 'question', there: { ...NOTHING_THERE, approvals: 'all' } })).toEqual({ kind: 'none', link: expect.stringContaining(question) })
     expect((await look(mia, question, { about: 'question', there: { ...NOTHING_THERE, questions: true } })).kind).toBe('open')
   })
 

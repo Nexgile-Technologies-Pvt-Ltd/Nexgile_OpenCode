@@ -31,7 +31,7 @@ export async function testConnection(settings: SqlSettings, secret: DatabaseSecr
 
   const testMs = TEST_MS + (system.inCloud ? WAKE_WITHIN_MS : 0)
   const signal = AbortSignal.timeout(testMs)
-  const reached = await (system.inCloud ? reachOverHttp(system.inCloud.addressOf(settings), around.fetch) : reach(settings.host!, system.portOf(settings)))
+  const reached = await (system.inCloud?.addressOf ? reachOverHttp(system.inCloud.addressOf(settings), around.fetch) : reach(settings.host!, system.portOf(settings)))
   if (typeof reached === 'string') {
     set('reached', 'no', `The server does not answer (${reached}).`, 'not_reachable')
     return result()

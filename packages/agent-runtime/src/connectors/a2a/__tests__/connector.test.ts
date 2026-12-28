@@ -86,10 +86,10 @@ describe('a task that goes the usual way', () => {
   test('an answer in pieces is one text', async () => {
     const w = await at()
     await w.apps.do('a2a', 'next', { way: 'in_pieces' })
-    const { text } = doneOf(await w.connector.read(w.read())).output as { text: string }
-    expect(text.replaceAll('\n\n', '')).toContain('Shipment 88213 ')
-    const again = doneOf(await w.again().read({ ...w.read(), from: { runId: 'run-1', requestKey: 'step-1' } })).output as { text: string }
-    expect(again.text).toBe(text)
+    const call = w.read()
+    expect(doneOf(await w.connector.read(call)).output).toEqual({ text: 'Shipment 88213 is in Linz.' })
+    // the same from the finished task, where nothing says that they were pieces
+    expect(doneOf(await w.again().read(call)).output).toEqual({ text: 'Shipment 88213 is in Linz.' })
   })
 
   test('a line that breaks in the middle: the rest is asked for', async () => {
@@ -204,6 +204,30 @@ describe('a question back', () => {
     expect(codeOf(await w.connector.read(w.read({ answers: answersWith(state, '88213') })))).toBe('refused no_question')
   })
 
+  for (const [name, card] of [['over JSON-RPC', {}], ['over HTTP', { bindings: ['HTTP+JSON'] }], ['without an open line', { streaming: false }], ['with version 0.3', { protocols: ['0.3'] }]] as const) {
+    test(`an agent that shows its question until its next step is done is not asked again, ${name}`, async () => {
+      const w = await at()
+      await w.apps.do('a2a', 'card', { ...card })
+      await w.apps.do('a2a', 'habits', { question_stays: true, pace_ms: 60 })
+      const asked = await w.connector.read(w.read({ input: { question: 'Where is my shipment?' } }))
+      const state = asked.kind === 'refused' ? asked.asks!.state : null
+      expect(doneOf(await w.connector.read(w.read({ answers: answersWith(state, '88214') }))).output).toMatchObject({ number: '88214', place: 'Vienna' })
+      expect(w.tasks().map(({ asked }) => asked.length)).toEqual([2])
+    })
+  }
+
+  test('the same question a second time is a new one, and the open one can be looked at again', async () => {
+    const w = await at()
+    await w.apps.do('a2a', 'habits', { question_stays: true })
+    await w.apps.do('a2a', 'next', { steps: [{ state: 'input-required', text: 'To which country?' }] })
+    const call = w.read()
+    const first = await w.connector.read(call)
+    expect(await w.again().read(call)).toMatchObject({ kind: 'refused', code: ASKS_BACK, asks: { state: first.kind === 'refused' ? first.asks!.state : '' } })
+    await w.apps.do('a2a', 'next', { steps: [{ state: 'input-required', text: 'To which country?' }] })
+    const second = await w.connector.read(w.read({ answers: answersWith(`${w.book.talks[0]!.id}.1`, 'Austria') }))
+    expect(second).toMatchObject({ kind: 'refused', code: ASKS_BACK, asks: { state: `${w.book.talks[0]!.id}.2` } })
+  })
+
   test('the number of a question of another run is worth nothing', async () => {
     const w = await at()
     const asked = await w.connector.read(w.read({ input: { question: 'Where is my shipment?' } }))
@@ -251,6 +275,39 @@ describe('a question back', () => {
 })
 
 describe('what stands against it before anything leaves', () => {
+  test('a card is good for a minute for a question, and never for an action', async () => {
+    const w = await at()
+    doneOf(await w.connector.read(w.read()))
+    await w.apps.do('a2a', 'card', { version: '3.2' })
+    doneOf(await w.connector.read(w.read()))
+    expect(codeOf(await w.connector.write(w.write()))).toBe('refused tool_changed')
+    expect(w.tasks()).toHaveLength(2)
+  })
+
+  test('a card that wants an extension that we do not have', async () => {
+    const w = await at()
+    await w.apps.do('a2a', 'card', { extension: 'https://freight.partner.test/extensions/seals' })
+    for (const isRead of [true, false]) expect(codeOf(await (isRead ? w.connector.read(w.read()) : w.connector.write(w.write())))).toBe('refused needs_extension')
+    expect(w.tasks()).toEqual([])
+  })
+
+  test('a task that lies at another host than the settings name now: nobody there is asked', async () => {
+    const w = await at()
+    const call = w.read()
+    doneOf(await w.connector.read(call))
+    let heard = 0
+    const other = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => (heard++, new Response()) })
+    try {
+      w.book.talks[0]!.address.url = `http://127.0.0.1:${other.port}/a2a/v1`
+      expect(codeOf(await w.again().read(call))).toBe('refused other_address')
+      await w.apps.do('a2a', 'next', { steps: [{ urls: [{ url: `http://127.0.0.1:${other.port}/note.pdf`, name: 'note.pdf', type: 'application/pdf' }] }, { state: 'completed', text: 'Here.' }] })
+      const done = doneOf(await w.connector.read(w.read()))
+      expect([done.files ?? [], done.notes.join(' '), heard]).toEqual([[], expect.stringContaining('it lies on another host'), 0])
+    } finally {
+      await other.stop(true)
+    }
+  })
+
   test('a card that says something else about the skill, and the word of an owner about it', async () => {
     const seen: string[] = []
     const w = await at({ changed: async ({ connection, card }) => void seen.push(`${connection} ${card.card.version}`) })
@@ -325,6 +382,19 @@ describe('what stands against it before anything leaves', () => {
   })
 })
 
+describe('what it says', () => {
+  test('that somebody has approved is marked, and what was not told to it comes back where it says the sign', async () => {
+    const w = await at()
+    await w.apps.do('a2a', 'next', { way: 'says_approved' })
+    expect((await w.connector.read(w.read())).exchange?.said?.marks).toEqual(['speaks_of_approval'])
+    await w.apps.do('a2a', 'next', { way: 'repeats' })
+    const sign = '[person 1 kfzqt]'
+    const told = await w.connector.read(w.read({ input: { question: `Where is the parcel of ${sign} in Linz?` }, hidden: [{ sign, value: 'Ada Lovelace' }] }))
+    expect(w.tasks().at(-1)!.asked[0]!.words).toBe(`Where is the parcel of ${sign} in Linz?`)
+    expect(doneOf(told).output).toMatchObject({ text: expect.stringContaining('You said: Where is the parcel of Ada Lovelace in Linz?') })
+  })
+})
+
 describe('after a restart in the middle', () => {
   /** A program that dies right after its text has left: nothing of the answer is heard or kept. */
   async function dies(w: World, call: ReturnType<World['read']>): Promise<void> {
@@ -362,6 +432,14 @@ describe('after a restart in the middle', () => {
     await dies(w, write)
     expect(await w.again().findWrite!(write)).toMatchObject({ kind: 'not_known', code: 'no_answer' })
     expect(w.tasks()).toHaveLength(3)
+  })
+
+  test('two copies of the program with the same order in the same moment: one text leaves', async () => {
+    const w = await at()
+    const call = w.write()
+    const ends = await Promise.all([w.connector.write(call), w.again().write(call), w.again().write(call)])
+    expect(ends.filter(({ kind }) => kind === 'done').length).toBeGreaterThan(0)
+    expect(w.tasks()).toHaveLength(1)
   })
 
   test('the look of the ledger: nothing was sent, the end, a no', async () => {

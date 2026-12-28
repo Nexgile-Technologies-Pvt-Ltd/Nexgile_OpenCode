@@ -9,7 +9,7 @@ import { startIn } from '@nexgile/agent-connectors/calls'
 import { APPS } from '@nexgile/agent-connectors/all'
 import { lengthOf } from '../interpreter/index.ts'
 import { pause } from '../clock/index.ts'
-import type { AppEntry, AppStartWanted, AskedForStart, AskForStart, Clock } from '../contracts/index.ts'
+import { type AppEntry, type AppStartWanted, type AskedForStart, type AskForStart, type Clock, DAY_USED_UP } from '../contracts/index.ts'
 import { addTrouble, type AppStartRow, dueAppStarts, endAppAsk, findTriggers, holdAppStart, hurryAppStarts, listAppStarts, listTriggers, type NewTrouble, type ReadyTrigger, settleTroubles, type Store, takeAppStart } from '../store/index.ts'
 import { coveringStop, type StoredStops } from '../stops/index.ts'
 import { nameOfError } from './keeper.ts'
@@ -36,6 +36,8 @@ const USUAL_EVERY_MS = 5 * 60_000
 const TELL_AFTER = 2
 /** What is wrong with the account of a connection, the operators read there (`connectors/area/ready.ts`). */
 const OF_THE_ACCOUNT = new Set(['no_secret', 'sign_in_needed', 'right_missing'])
+/** The operators read these at the connection: what is wrong with its account, and that its system takes no more calls today (`connectors/area/day-limit.ts`). */
+const TOLD_THERE = new Set([...OF_THE_ACCOUNT, DAY_USED_UP])
 /** The entry for operators, one for each start. */
 export const ASK_TROUBLE = 'start.not_asked'
 
@@ -220,7 +222,7 @@ export class AppAsker {
   private async tell(areaId: string): Promise<void> {
     const { store, clock } = this.options
     await store.inArea(areaId, async (tx) => {
-      const bad = (await listAppStarts(tx)).filter(({ problem, failed }) => problem !== null && failed >= TELL_AFTER && !OF_THE_ACCOUNT.has(problem.code))
+      const bad = (await listAppStarts(tx)).filter(({ problem, failed }) => problem !== null && failed >= TELL_AFTER && !TOLD_THERE.has(problem.code))
       await settleTroubles(tx, ASK_TROUBLE, bad.map(({ triggerId, problem }) => ({ about: { trigger: triggerId }, message: `"${triggerId}" starts no runs now, because nobody can ask what is new. ${problem!.message} What happens until then is not lost: it starts its runs as soon as this works again.` })), clock.now())
     }, 'app_starts.tell')
   }

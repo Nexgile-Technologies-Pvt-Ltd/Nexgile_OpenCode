@@ -122,6 +122,11 @@ one action:book-large-refund. Never promise a refund that is not booked.
         budget=money("2.00", "EUR"),
         budget_tokens=400_000,
         history=history(last=8, older="summary", model=main),
+        examples=[
+            "Has the invoice inv-1001 been paid?",
+            "A customer sends something back. What are the rules?",
+            "Please refund 24.80 EUR for the invoice inv-1001.",
+        ],
     ),
     budget=money("0.20", "EUR"),
     max_model_calls=12,

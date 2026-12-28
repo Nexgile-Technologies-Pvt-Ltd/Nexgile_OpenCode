@@ -1,0 +1,212 @@
+/**
+ * What every ready connection for customers and tickets has to do (CNX-8), against the made-up copy of its system, which refuses what the real
+ * one refuses. `app-tests.ts` plays the examples; here a record is really there afterwards, once, and a customer really got a text, or did not.
+ */
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { APPS } from '@nexgile/agent-connectors/all'
+import { rightsOf } from '@nexgile/agent-connectors/schema'
+import { withOwn } from '@nexgile/agent-spec/apps'
+import { type FakeApps, startFakeApps } from '../../../../../../../infra/dev/fake-apps.ts'
+import type { ServiceName } from '../../../../../../../infra/dev/fake-apps/core.ts'
+import type { Json, JsonObject, ToolCall, ToolOutcome } from '../../../../contracts/index.ts'
+import { type AppConnector, createAppConnector } from '../../index.ts'
+
+/** An action with its input. */
+type Asked = [action: string, input: JsonObject]
+type OwnFields = Record<string, JsonObject>
+
+export interface DeskSystem {
+  app: string
+  /** Its name among the made-up services. */
+  service: ServiceName
+  fields?: Record<string, string>
+  /** The key of a person with every right, and one that may only read. */
+  secret: string
+  readsOnly?: (apps: FakeApps) => Promise<string>
+  /** Whose account the first one is. */
+  account: string
+  /** After so long the search knows what is new. */
+  searchKnowsMs: number
+  /** Looks for records with this text in them, and what they are called. */
+  find: (words: string) => Asked
+  named: (record: JsonObject) => string
+  /** Makes a record with this title. */
+  make: (title: string) => Asked
+  /** The field of its output with the number of what was made. */
+  number: string
+  /** How many records have this title over there. */
+  count: (state: any, title: string) => number
+  /** A record that is there from the start: how it is read, and how it is changed. */
+  read: (state: any) => Asked
+  change: (state: any) => Asked
+  /** Somebody else changes the same record over there. */
+  meddle: (apps: FakeApps) => Promise<unknown>
+  /** Whether a change with the version of what was read is refused when somebody was faster. */
+  holdsVersion: boolean
+  answer: (state: any, text: string) => Asked
+  note: (state: any, text: string) => Asked
+  /** Every text that went out to a customer. */
+  sentOut: (state: any) => string[]
+  /** Every text that only colleagues see. */
+  inside: (state: any) => string[]
+  /** Fields of the company in what `read` gives: those that are there with their values, and one that this account cannot see. */
+  own: { fields: OwnFields; values: JsonObject; group: string; hidden?: string }
+  /** Texts that a search could take for a command, and that stand in no record. */
+  tricky?: readonly string[]
+}
+
+export function deskTests(system: DeskSystem): void {
+  const { app: id, service } = system
+  const app = APPS[id]!
+  let apps: FakeApps
+  const START = new Date('2027-03-31T09:00:00Z')
+  let time = START
+  let secret: string
+  let connector: AppConnector
+  const state = () => apps.state(service)
+  const callOf = ([action, input]: Asked, more: Partial<ToolCall> = {}): ToolCall => ({
+    areaId: 'office', connection: 'mine', operation: { app: id, action, version: app.actions[action]!.version }, input, outputSchema: null, forPerson: null,
+    attemptId: app.actions[action]!.changes ? 'attempt-1' : null, key: app.actions[action]!.repeat === 'key' ? 'run-1/one' : null, expectVersion: null, timeoutMs: 20_000, ...more,
+  })
+  const ask = (asked: Asked, more: Partial<ToolCall> = {}): Promise<ToolOutcome> => (app.actions[asked[0]]!.changes ? connector.write(callOf(asked, more)) : connector.read(callOf(asked, more)))
+  const good = async (asked: Asked, more: Partial<ToolCall> = {}) => {
+    const outcome = await ask(asked, more)
+    if (outcome.kind !== 'done') throw new Error(`"${asked[0]}" should be done: ${JSON.stringify(outcome)}`)
+    return outcome
+  }
+
+  beforeAll(async () => {
+    apps = await startFakeApps({ port: 0, now: () => time })
+  })
+  afterAll(() => apps.stop())
+  beforeEach(() => {
+    time = START
+    secret = system.secret
+    apps.reset()
+    connector = createAppConnector({ connectionOf: async () => ({ settings: { app: id, sign_in: 'key', made_up: apps.url, ...(system.fields && { fields: system.fields }) }, secret }) })
+  })
+
+  test('the connection says whose account it is', async () => {
+    expect(await connector.account('office', 'mine', null)).toMatchObject({ ok: true, name: system.account })
+  })
+
+  describe('one case, however often it goes wrong', () => {
+    test('an answer that is lost: the record is found by our mark, and is there once', async () => {
+      const wants = callOf(system.make('One case'))
+      apps.fault({ fault: 'lost_answer', service, method: 'POST' })
+      const first = await connector.write(wants)
+      if (app.actions[system.make('x')[0]]!.repeat === 'look') {
+        expect(first.kind).toBe('not_known')
+        const found = await connector.findWrite!(wants)
+        expect(found).toMatchObject({ kind: 'found', times: 1 })
+        expect((found as { output: JsonObject }).output[system.number]).toBeString()
+      } else expect(await connector.write(wants)).toMatchObject({ kind: 'done' })
+      expect(system.count(state(), 'One case')).toBe(1)
+    })
+    test('a server that failed did nothing, and we hear that nothing is there', async () => {
+      const wants = callOf(system.make('One case'))
+      if (app.actions[system.make('x')[0]]!.repeat !== 'look') return
+      apps.fault({ fault: 'error_500', service, method: 'POST' })
+      expect((await connector.write(wants)).kind).toBe('not_known')
+      expect(await connector.findWrite!(wants)).toMatchObject({ kind: 'not_found' })
+      expect(await connector.write(wants)).toMatchObject({ kind: 'done' })
+      expect(system.count(state(), 'One case')).toBe(1)
+    })
+    test('another attempt is another case, and is not taken for this one', async () => {
+      await good(system.make('One case'), { attemptId: 'attempt-0', key: 'run-1/zero' })
+      if (app.actions[system.make('x')[0]]!.repeat === 'look') expect(await connector.findWrite!(callOf(system.make('One case')))).toMatchObject({ kind: 'not_found' })
+      await good(system.make('One case'))
+      expect(system.count(state(), 'One case')).toBe(2)
+    })
+  })
+
+  describe('an answer to the customer and a note for colleagues are two actions', () => {
+    const SECRET_WORDS = 'She is annoyed, be careful. <b>&amp; "quotes"</b>'
+    test('a note never goes out', async () => {
+      await good(system.note(state(), SECRET_WORDS))
+      expect(system.sentOut(state()).join()).not.toContain('annoyed')
+      expect(system.inside(state()).filter((text) => text.includes('annoyed'))).toHaveLength(1)
+    })
+    test('an answer goes out once, with its line breaks and signs', async () => {
+      const text = 'Guten Tag,\n\nwir prüfen das & melden uns. 🙂 1 < 2'
+      await good(system.answer(state(), text))
+      expect(system.sentOut(state())).toEqual([text])
+    })
+    test('when nobody knows whether it went out, it is looked for and not sent again', async () => {
+      for (const [index, asked] of [system.answer(state(), 'Only once'), system.note(state(), 'Only once inside')].entries()) {
+        const wants = callOf(asked, { attemptId: `attempt-${index}` })
+        const { method } = app.actions[asked[0]]!.request!
+        apps.fault({ fault: 'lost_answer', service, method })
+        expect((await connector.write(wants)).kind).toBe('not_known')
+        expect(await connector.findWrite!(wants)).toMatchObject({ kind: 'found', times: 1 })
+      }
+      expect(system.sentOut(state())).toEqual(['Only once'])
+      expect(system.inside(state()).filter((text) => text.includes('Only once inside'))).toHaveLength(1)
+    })
+  })
+
+  describe('a value stays a value', () => {
+    test('what somebody writes into a search finds only what has it in it', async () => {
+      const titles = ["O'Neill \"late\" order", '100% sure_thing', 'Größe 数量', 'back\\slash here']
+      for (const [index, title] of titles.entries()) await good(system.make(title), { attemptId: `a-${index}`, key: `run/${index}` })
+      time = new Date(time.getTime() + system.searchKnowsMs)
+      for (const title of titles) expect({ title, found: ((await good(system.find(title))).output as JsonObject[]).map(system.named) }).toEqual({ title, found: [title] })
+      for (const words of system.tricky ?? []) expect({ words, found: ((await good(system.find(words))).output as JsonObject[]).map(system.named) }).toEqual({ words, found: [] })
+    }, 20_000)
+  })
+
+  describe('a record that somebody else changes too', () => {
+    test('is not changed with an old version', async () => {
+      if (!system.holdsVersion) return
+      const { version } = await good(system.read(state()))
+      expect(version).toBeString()
+      await system.meddle(apps)
+      const before = JSON.stringify(state())
+      expect(await ask(system.change(state()), { expectVersion: version! })).toMatchObject({ kind: 'refused', code: 'version_changed' })
+      expect(JSON.stringify(state())).toBe(before)
+      const now = await good(system.read(state()))
+      await good(system.change(state()), { expectVersion: now.version! })
+      expect(JSON.stringify(state())).not.toBe(before)
+    })
+  })
+
+  describe('the fields of this company', () => {
+    const { fields, values, group, hidden } = system.own
+    const wanted = (more: OwnFields = {}) => withOwn(app.actions[system.read(state())[0]]!.output, group, { ...fields, ...more } as never) as unknown as JsonObject
+    test('come back by their names, with their values', async () => {
+      const { output, notes } = await good(system.read(state()), { outputSchema: wanted() })
+      expect((output as Record<string, Json>)[group]).toEqual(values)
+      expect(notes).toEqual([])
+    })
+    test('one that the account may not see, or that nobody has, is missing with a word about it, and is never empty', async () => {
+      for (const name of ['No_such_field', ...(hidden ? [hidden] : [])]) {
+        const { output, notes } = await good(system.read(state()), { outputSchema: wanted({ [name]: { type: 'string', nullable: true } }) })
+        expect((output as Record<string, Json>)[group]).toEqual(values)
+        expect(notes!.join()).toContain(`"${name}"`)
+        expect(notes!.join()).toContain('This does not mean that it is empty.')
+      }
+    })
+  })
+
+  test('a right that is missing has its name', async () => {
+    if (!system.readsOnly) return
+    secret = await system.readsOnly(apps)
+    await good(system.read(state()))
+    const [action, input] = system.make('Not allowed')
+    const refused = await ask([action, input])
+    expect(refused).toMatchObject({ kind: 'refused', code: 'not_allowed' })
+    for (const right of rightsOf(app.actions[action]!)) expect((refused as { message: string }).message).toContain(app.rights[right]!.title.en)
+    expect(system.count(state(), 'Not allowed')).toBe(0)
+  })
+
+  test('a record that is not there, and a number that is none, are refused and change nothing', async () => {
+    const [action, input] = system.read(state())
+    const [name] = Object.keys(input)
+    const before = JSON.stringify(state())
+    for (const wrong of ['999999999999', '../users/me', 'x?y=1', '0']) {
+      const outcome = await ask([action, { ...input, [name!]: wrong }])
+      expect({ wrong, kind: outcome.kind === 'done' ? 'done' : 'not done' }).toEqual({ wrong, kind: 'not done' })
+    }
+    expect(JSON.stringify(state())).toBe(before)
+  })
+}

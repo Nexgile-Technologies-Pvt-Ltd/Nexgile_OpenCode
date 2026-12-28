@@ -44,7 +44,7 @@ import { runDocumentAction } from './support/document-actions.ts'
 import { expectOpenTab, goToProjectTab } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, editorContent, editorMarkdown, editorSpec, openDocument, p95, seedDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
-import { openPanel } from './support/side-panel.ts'
+import { openPanel, SIDE_PANEL } from './support/side-panel.ts'
 
 const COMMENTER = 'member@acme.test'
 
@@ -61,6 +61,8 @@ async function openProjectDoc(page: Page, team: SpecsTeam, key: string, name: st
   await page.goto(`${specsPaths.project(team.orgSlug, key)}/product/${name}`)
   await expect(page.locator(`[data-project-doc="${name}"]`)).toBeVisible()
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
+  // the pages of before open with it
+  await openPanel(page, 'front-matter')
 }
 
 const panel = (page: Page) => page.locator('[data-front-matter-panel]')
@@ -93,7 +95,7 @@ test('the Front matter tab: File match keeps unknown keys and comments; Auto nee
   expect(stored.endsWith('\n# Technology\n\nUse Bun for everything.\n')).toBe(true)
   const read = parseSteeringContent(stored)
   expect({ inclusion: read.inclusion, patterns: read.fileMatchPattern }).toEqual({ inclusion: 'fileMatch', patterns: ['src/**/*.ts'] })
-  await expectNoSeriousViolations(page, { include: '[data-side-panel]' })
+  await expectNoSeriousViolations(page, { include: SIDE_PANEL })
 
   // Auto without a description: the error, and the Checks tab's warning; a description clears both
   await field(page, 'inclusion').selectOption('auto')
@@ -394,7 +396,7 @@ test('checks while typing: not EARS and a vague word within 1 s, cleared by an E
   if (browserName === 'chromium') expect(p95(samples), 'input to paint p95 with the checks running (ms)').toBeLessThan(50)
   // the caret's findings, for a keyboard
   await expect(page.locator('[data-check-at-caret]')).toContainText('EARS005')
-  await expectNoSeriousViolations(page, { include: '[data-side-panel]' })
+  await expectNoSeriousViolations(page, { include: SIDE_PANEL })
 
   // rewritten in EARS: both go
   await selectText(page, 'the system should respond fast')
@@ -501,7 +503,7 @@ test('traceability: 12 of 14 criteria covered, the two others with SPEC104 and s
   await expect(trace.locator('[data-trace-uncovered="1.5"]')).toContainText('SPEC104')
   await expect(trace.locator('[data-trace-uncovered="2.7"]')).toContainText('SPEC104')
   await expect(page.locator('[data-checks-panel] [data-check-code="SPEC104"]')).toHaveCount(2)
-  await expectNoSeriousViolations(page, { include: '[data-side-panel]' })
+  await expectNoSeriousViolations(page, { include: SIDE_PANEL })
   // choosing one selects its criterion
   await trace.locator('[data-trace-uncovered="1.5"] button').click()
   await expect.poll(() => page.evaluate(() => window.getSelection()?.toString() ?? '')).toContain('show page 15')

@@ -18,6 +18,7 @@ import type { Places } from '@nexgile/platform-client'
 import { platformScript, setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { openFacts } from './support/facts.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedDocument } from './support/spec-editor.ts'
 
@@ -249,7 +250,9 @@ test('RPL-7: for one place: a step that is over proposes the state, the feature 
 
   // the feature: live in France, and for Spain the old one, which opens
   const doc = (n: number) => `${specsPaths.project(team.orgSlug, KEY)}/features/f-${n}`
-  await openShown(ana, team, doc(0), ana.locator('[data-feature-places="1"]'))
+  await openShown(ana, team, doc(0), ana.locator('[data-editor-ready="true"]'))
+  await openFacts(ana)
+  await expect(ana.locator('[data-feature-places="1"]')).toBeVisible()
   await expect(ana.locator('[data-feature-places-line]')).toHaveText('Live in 1 of 2 countries')
   await ana.locator('[data-feature-show-for]').selectOption(france)
   await expect(ana.locator('[data-feature-shown-for="live"]')).toContainText('This feature is live in France since')
@@ -272,12 +275,15 @@ test('RPL-7: for one place: a step that is over proposes the state, the feature 
   expect(ana.url()).not.toContain(france)
   // and back on the feature it is France; the old one opens from Spain
   await openShown(ana, team, doc(0), ana.locator('[data-feature-shown-for="live"]'))
+  await openFacts(ana)
   await ana.locator('[data-feature-show-for]').selectOption(spain)
   await ana.locator('[data-feature-old] a').click()
   await expect(ana).toHaveURL(new RegExp(`/specs/${OLD}/features/f-0$`))
   // a place that is deleted is chosen no more
   await client.call('specs.places.delete', { params: { ...params, placeId: spain } })
-  await openShown(ana, team, doc(0), ana.locator('[data-feature-places="1"]'))
+  await openShown(ana, team, doc(0), ana.locator('[data-editor-ready="true"]'))
+  await openFacts(ana)
+  await expect(ana.locator('[data-feature-places="1"]')).toBeVisible()
   await expect(ana.locator('[data-feature-show-for]')).toHaveValue('')
   await openShown(ana, team, home, grid(ana))
 })

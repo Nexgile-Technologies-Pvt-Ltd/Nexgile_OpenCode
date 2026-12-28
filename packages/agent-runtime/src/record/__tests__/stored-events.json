@@ -1544,9 +1544,111 @@
         "kind": "agent",
         "id": "refund-agent"
       },
+      "type": "file.sent",
+      "v": 1,
+      "previousDigest": "13731687685c1ce6a85ba5ee78337266d3798f2ae24ec92e03571e1f2a05e19b",
+      "details": {
+        "type": "file.sent",
+        "v": 1,
+        "requestKey": "work/2",
+        "connection": "drive",
+        "file": "file-1",
+        "mediaType": "application/pdf",
+        "size": 1234
+      },
+      "private": "AAHdRxo5QE3u/py6EQyumdEmyV3dgRNMwpEaoGYG5H2fNt+rbZfKgkX0iPj2qnTj7eVFKQbe3jDGNnFs0VIo9Uedys9S/ukI+R7pBLyQBVu2LO8tRHDskLKorY8=",
+      "digest": "f711bd19819ade6993f3a00d0fe4c9aec39b005917fa1ef5a5d78f028350d10b"
+    },
+    {
+      "number": 61,
+      "key": "example-61",
+      "at": "2026-12-04T10:01:01.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "action.done",
+      "v": 5,
+      "previousDigest": "f711bd19819ade6993f3a00d0fe4c9aec39b005917fa1ef5a5d78f028350d10b",
+      "details": {
+        "type": "action.done",
+        "v": 5,
+        "requestKey": "pay/1",
+        "receipt": "refund-88",
+        "allowedBy": [
+          "small-refund",
+          "approval-1"
+        ],
+        "notes": [
+          "A rule of the system changed the field \"to\"."
+        ],
+        "used": {
+          "statedBytes": 1200000,
+          "readBytes": 900000,
+          "ms": 1400
+        },
+        "before": true
+      },
+      "private": "AAFXhIKcv+DddPXo85I3vpjoBvobF7ShK1Np47+ceBeU0BSkmepEnOg/74+rCu9nul/JEVv7vl6vVVz5AK2b9sbVURnOiityMBfqpKBBBwQCnxrhC9u8PfYwdsvulEum56nJHn2aocmSshpSvs9tsmfuGLhXh4XPnSPrTeJNHIhcoTGBwMv6NUdwIHx9oP9vw3wq8F2e53QRvVmof9Pa0dQKNBmRnltAYIiPsc41bZiMzrzt1ya/zgCWAm+eDpyJxi7n0ViAdSNO9u6EKXq66KSdJi4Y4RZNU/17Rvw1WzrTTPiwjPdv5u+pE4urx7DyBbb8r1H7Btcff7fbbwGXq4JrmGaMX6uOhOITkx8sb0D3ZIFjOAFgUxPCJaxnKN+2zvcAGX3/LVKynyB/Q0YYUegvB4KQ0D1aLLKlbA0wXg3pKu6Q584TjbfO10UsPl2NNmtfXfxZ7Xnlh3lVlPGoE6g8k3dS77V9xkmm3h/hqGEjM4UHZxiYR3w1axhqoHwJZTkuG+nlQA==",
+      "digest": "309e1fb0f78b23031e5db861a32175471074db180d5e45f232ad7b49e39eb3d9"
+    },
+    {
+      "number": 62,
+      "key": "example-62",
+      "at": "2026-12-04T10:01:02.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "file.made",
+      "v": 1,
+      "previousDigest": "309e1fb0f78b23031e5db861a32175471074db180d5e45f232ad7b49e39eb3d9",
+      "details": {
+        "type": "file.made",
+        "v": 1,
+        "step": "check-order",
+        "requestKey": "check-order/tool-1",
+        "file": "file-3",
+        "mediaType": "image/png",
+        "size": 4321,
+        "lookedBy": null,
+        "replaces": "file-2"
+      },
+      "private": "AAEB8K8cYTQaFH+RBjobnrp8XepGdpxfK/Pidavg6J60IrYw5anGGsc7yc78KqMrjQq0X7cadbp9vdTkczRwDGWzoa76wvmu+X/rjXFOBV5Z94fRIY0d3KzTmeNbNxJ96w==",
+      "digest": "9d4ae6423f0dee727e9fe39a2946c7b65abf00b6e36932fce0f3eeaa57be388a"
+    },
+    {
+      "number": 63,
+      "key": "example-63",
+      "at": "2026-12-04T10:01:03.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "code.kept",
+      "v": 1,
+      "previousDigest": "9d4ae6423f0dee727e9fe39a2946c7b65abf00b6e36932fce0f3eeaa57be388a",
+      "details": {
+        "type": "code.kept",
+        "v": 1,
+        "step": "add-up",
+        "requestKey": "add-up/tool-1",
+        "receipt": "observation-2"
+      },
+      "private": null,
+      "digest": "418506144240921ae268cd469a68fc49a53d2261e31dc2f1ad10c29f66f31ab1"
+    },
+    {
+      "number": 64,
+      "key": "example-64",
+      "at": "2026-12-04T10:01:04.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
       "type": "approval.said",
       "v": 2,
-      "previousDigest": "13731687685c1ce6a85ba5ee78337266d3798f2ae24ec92e03571e1f2a05e19b",
+      "previousDigest": "418506144240921ae268cd469a68fc49a53d2261e31dc2f1ad10c29f66f31ab1",
       "details": {
         "type": "approval.said",
         "v": 2,
@@ -1558,20 +1660,20 @@
         "moreNeeded": 1,
         "channel": "teams"
       },
-      "private": "AAFZf5xKOT0CsQeBsn0mUv6dIBZcEV8fuc+FDxn9S3VJhpnkyZ8MYXo5OAHK9j6EVH8njNY2wrdwviLNi2JguwdS2ks/M3lGADVUjV2W1RIT5LETsMab+UNSWMWeVARC9Dc1rvaHm+QuJK0mT8JUgLYPrTCbJhxuDqYpo/Ld",
-      "digest": "079a56a3f9f5fbf547b1ef5f146c622bc14680b8a4573e745553c04bd3bf1de1"
+      "private": "AAGwsbjy5aOq56CZnZn3HVo0X/VNcy27T5u+1b8SZAMKjZ6Qa58uxNaA5L4i2RSUZekUoME5aS16+I9ZL234omRGylae/4rA22vTnEvMHKzhAqgUv5SEc5qTBHI8jkABHezDWI9XI6YKqlMv3hNdBjZ8jN08JLvNvWpy6lky",
+      "digest": "80dd7b4f5fb69d8a78fb96f693e4ae574c2394d373d5ed58ab4506f0bca3b3c5"
     },
     {
-      "number": 61,
-      "key": "example-61",
-      "at": "2026-12-04T10:01:01.000Z",
+      "number": 65,
+      "key": "example-65",
+      "at": "2026-12-04T10:01:05.000Z",
       "actor": {
         "kind": "agent",
         "id": "refund-agent"
       },
       "type": "question.answered",
       "v": 2,
-      "previousDigest": "079a56a3f9f5fbf547b1ef5f146c622bc14680b8a4573e745553c04bd3bf1de1",
+      "previousDigest": "80dd7b4f5fb69d8a78fb96f693e4ae574c2394d373d5ed58ab4506f0bca3b3c5",
       "details": {
         "type": "question.answered",
         "v": 2,
@@ -1580,8 +1682,8 @@
         "person": "person-3",
         "channel": "slack"
       },
-      "private": "AAFyAMQYnMUbcZphQVg3YU2O4wUajKelFw2VRnZJKNtQ3bboFFLnE541MeVf3SZH9mFLO47Ey3oXNLskEfOw3aKd4yCc4SA=",
-      "digest": "2f49e7a3a456ff986e19ee5d2a4f656bbb4cb7f3b8f679c954706fbcbcc0fe09"
+      "private": "AAGCr0cxw4mFVCAY5R8Y05HLZMQpFRyxv3GUDh9WU0BeN03PT7Nyy/sSOm/BPheERk7IIOoPPRRv3UuFxA0C7QUXH5X8HX0=",
+      "digest": "f829db0a48fb19c7e0da1175d38ba11510173123389842ad49ce6340edcf8421"
     }
   ]
 }

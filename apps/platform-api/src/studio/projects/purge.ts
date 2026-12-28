@@ -206,6 +206,12 @@ const PARTS_OF_ORG: ReadonlyArray<{ table: string; rows: number; go: (tx: OrgTx,
       delete from studio_judge_answers where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_judge_answers where org_id = ${tx.orgId} limit ${rows})) returning 1`,
   },
   {
+    // each up to a few megabytes, with its signed file
+    table: 'studio_content_rules', rows: 10,
+    go: (tx, rows) => tx.named('studio.org.purge_content_rules')`
+      delete from studio_content_rules where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_content_rules where org_id = ${tx.orgId} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_judge_measurements', rows: 100,
     go: (tx, rows) => tx.named('studio.org.purge_judge_measurements')`
       delete from studio_judge_measurements where org_id = ${tx.orgId} and ctid = any(array(select ctid from studio_judge_measurements where org_id = ${tx.orgId} limit ${rows})) returning 1`,

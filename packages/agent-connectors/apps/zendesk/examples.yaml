@@ -1,0 +1,266 @@
+# What Zendesk gets and what it answers, from the examples of its documents. People, companies and numbers are made up.
+settings: { site: acme }
+account:
+  request: { method: GET, path: /users/me }
+  answer: { user: { id: 7541263236734, name: Mia Member, email: mia@acme.test, role: agent, locale: en-US, active: true } }
+  name: Mia Member
+  id: "7541263236734"
+
+actions:
+  find-tickets:
+    - input: { words: 'printer "on fire" -status:closed photo*', status: [open, pending], customer: kim@kunde.test, organisation: Kunde GmbH, tag: vip, changedSince: "2027-03-01T00:00:00Z" }
+      own: { field_27642: { type: string, nullable: true }, field_27650: { type: string, nullable: true }, field_27648: { type: string, nullable: true } }
+      request:
+        method: GET
+        path: /search/export
+        query: { "filter[type]": ticket, query: '"printer" "on" "fire" "-status:closed" "photo*" status:open status:pending requester:kim@kunde.test organization:"Kunde GmbH" tags:"vip" updated>=2027-03-01T00:00:00Z', "page[size]": "100" }
+      answer:
+        results:
+          - &fire
+            id: 35436
+            url: https://acme.zendesk.com/api/v2/tickets/35436.json
+            external_id: null
+            subject: "Hilfe, mein Drucker brennt! 🔥"
+            description: "Die Farben sind sehr schön.\nWas tun?"
+            status: open
+            priority: high
+            type: incident
+            tags: [enterprise, vip]
+            requester_id: 20978392
+            assignee_id: 235323
+            group_id: 98738
+            organization_id: 509974
+            created_at: "2027-03-29T22:55:29Z"
+            updated_at: "2027-03-30T10:38:52Z"
+            custom_fields: [{ id: 27642, value: "745" }, { id: 27648, value: gold }, { id: 27650, value: null }]
+          - &quiet { id: 35437, subject: Question, description: "How do I pay?", status: pending, priority: null, type: null, tags: [], requester_id: 20978392, assignee_id: null, group_id: null, organization_id: null, created_at: "2027-03-30T08:00:00Z", updated_at: "2027-03-30T09:00:00Z", custom_fields: [{ id: 27642, value: null }, { id: 27648, value: null }, { id: 27650, value: null }] }
+        links: { next: "https://acme.zendesk.com/api/v2/search/export?page%5Bafter%5D=eyJm&query=x", prev: null }
+        meta: { has_more: false, after_cursor: eyJm, before_cursor: null }
+      output:
+        - &fire_out { ticket: "35436", subject: "Hilfe, mein Drucker brennt! 🔥", text: "Die Farben sind sehr schön.\nWas tun?", status: open, priority: high, kind: incident, tags: [enterprise, vip], customer: "20978392", assignee: "235323", group: "98738", organisation: "509974", madeAt: "2027-03-29T22:55:29Z", changedAt: "2027-03-30T10:38:52Z", link: "https://acme.zendesk.com/agent/tickets/35436", more: { field_27642: "745", field_27648: gold, field_27650: null } }
+        - { ticket: "35437", subject: Question, text: "How do I pay?", status: pending, priority: null, kind: null, tags: [], customer: "20978392", madeAt: "2027-03-30T08:00:00Z", changedAt: "2027-03-30T09:00:00Z", link: "https://acme.zendesk.com/agent/tickets/35437", more: { field_27642: null, field_27648: null, field_27650: null } }
+  read-ticket:
+    - input: { ticket: "35436" }
+      own: { field_27648: { type: string }, field_27650: { type: string, nullable: true } }
+      request: { method: GET, path: /tickets/35436 }
+      answer: { ticket: *fire }
+      output: { ticket: "35436", subject: "Hilfe, mein Drucker brennt! 🔥", text: "Die Farben sind sehr schön.\nWas tun?", status: open, priority: high, kind: incident, tags: [enterprise, vip], customer: "20978392", assignee: "235323", group: "98738", organisation: "509974", madeAt: "2027-03-29T22:55:29Z", changedAt: "2027-03-30T10:38:52Z", link: "https://acme.zendesk.com/agent/tickets/35436", more: { field_27648: gold, field_27650: null } }
+  read-conversation:
+    - input: { ticket: "35436" }
+      request: { method: GET, path: /tickets/35436/comments, query: { "page[size]": "100" } }
+      answer:
+        comments:
+          - { id: 1274, type: Comment, author_id: 20978392, public: true, body: "Danke & Grüße", plain_body: "Danke & Grüße", html_body: "<p>Danke &amp; Grüße</p>", created_at: "2027-03-29T22:55:29Z", attachments: [{ id: 498483, file_name: brand.jpg, content_type: image/jpeg, size: 2532, content_url: "https://acme.zendesk.com/attachments/brand.jpg" }] }
+          - { id: 1275, type: Comment, author_id: 235323, public: false, body: Ruft morgen an, plain_body: Ruft morgen an, created_at: "2027-03-30T10:38:52Z", attachments: [] }
+        meta: { has_more: false, after_cursor: null }
+        links: { next: null, prev: null }
+      output:
+        - { message: "1274", from: "20978392", isPublic: true, text: "Danke & Grüße", at: "2027-03-29T22:55:29Z", files: [{ name: brand.jpg, type: image/jpeg, bytes: 2532 }] }
+        - { message: "1275", from: "235323", isPublic: false, text: Ruft morgen an, at: "2027-03-30T10:38:52Z", files: [] }
+  find-customers:
+    - input: { mail: kim@kunde.test }
+      request: { method: GET, path: /users/search, query: { query: "email:kim@kunde.test", per_page: "100" } }
+      answer:
+        users: [&kim { id: 20978392, name: Kim Kunde, email: kim@kunde.test, phone: "+49 30 000000", role: end-user, organization_id: 509974, tags: [vip], locale: de }]
+        next_page: null
+        count: 1
+      output: [&kim_out { person: "20978392", name: Kim Kunde, mail: kim@kunde.test, phone: "+49 30 000000", role: end-user, organisation: "509974", tags: [vip], language: de }]
+    - title: by a name
+      input: { name: 'Kim "K" Kunde*' }
+      request: { method: GET, path: /users/search, query: { query: 'name:"Kim  K  Kunde*"', per_page: "100" } }
+      answer: { users: [], next_page: null, count: 0 }
+      output: []
+  read-customer:
+    - input: { person: "20978392" }
+      request: { method: GET, path: /users/20978392 }
+      answer: { user: *kim }
+      output: *kim_out
+  make-ticket:
+    - input: { subject: "Drucker brennt 🔥", text: "Bitte helfen.\nDanke!", customer: kim@kunde.test, customerName: Kim Kunde, priority: urgent, kind: incident, tags: [vip], group: "98738", assignee: "235323", more: { field_27648: gold, field_27651: [paper, ink], field_27652: true } }
+      before: &fields
+        - request: { method: GET, path: /ticket_fields, query: { "page[size]": "100" } }
+          answer: &all_fields
+            ticket_fields:
+              - { id: 34, type: subject, title: Subject, active: true, removable: false, agent_can_edit: true }
+              - { id: 35, type: priority, title: Priority, active: true, removable: false }
+              - { id: 27642, type: integer, title: Printers, active: true, agent_can_edit: true, description: "How many they have", agent_description: "" }
+              - { id: 27648, type: tagger, title: Contract, active: true, agent_can_edit: true, custom_field_options: [{ name: Gold, value: gold }, { name: "Ohne", value: none }] }
+              - { id: 27649, type: text, title: Old, active: false }
+              - { id: 27650, type: text, title: Serial number, active: true, agent_can_edit: true, regexp_for_validation: null }
+              - { id: 27651, type: multiselect, title: Parts, active: true, agent_can_edit: true, custom_field_options: [{ name: Paper, value: paper }, { name: Ink, value: ink }] }
+              - { id: 27652, type: checkbox, title: On site, active: true, agent_can_edit: true }
+              - { id: 27653, type: text, title: Satisfaction code, active: true, agent_can_edit: false }
+            meta: { has_more: false, after_cursor: x }
+      request:
+        method: POST
+        path: /tickets
+        body:
+          ticket:
+            external_id: "${run.attempt}"
+            subject: "Drucker brennt 🔥"
+            comment: { body: "Bitte helfen.\nDanke!", public: true }
+            requester: { email: kim@kunde.test, name: Kim Kunde }
+            priority: urgent
+            type: incident
+            tags: [vip]
+            group_id: 98738
+            assignee_id: 235323
+            custom_fields: [{ id: 27648, value: gold }, { id: 27651, value: [paper, ink] }, { id: 27652, value: true }]
+      status: 201
+      answer: { ticket: { id: 35436, external_id: "${run.attempt}", status: new, created_at: "2027-03-30T10:38:52Z", updated_at: "2027-03-30T10:38:52Z" }, audit: { id: 2127301143 } }
+      output: &made_out { ticket: "35436", link: "https://acme.zendesk.com/agent/tickets/35436" }
+      look:
+        request: { method: GET, path: /tickets, query: { external_id: "${run.attempt}" } }
+        answer: { tickets: [{ id: 35436, external_id: "${run.attempt}" }], next_page: null, count: 1 }
+        output: *made_out
+    - title: a note for colleagues
+      input: { subject: Call back, text: They called., isNote: true }
+      request: { method: POST, path: /tickets, body: { ticket: { external_id: "${run.attempt}", subject: Call back, comment: { body: They called., public: false } } } }
+      status: 201
+      answer: { ticket: { id: 35436, external_id: "${run.attempt}" } }
+      output: *made_out
+  answer-customer:
+    - input: { ticket: "35436", text: "Bitte Stecker ziehen.\nViele Grüße", status: pending }
+      request: { method: PUT, path: /tickets/35436, body: { ticket: { comment: { body: "Bitte Stecker ziehen.\nViele Grüße", public: true }, status: pending, updated_stamp: "${run.version}", safe_update: true, metadata: &meta { custom: { nexgile_attempt: "${run.attempt}" } } } } }
+      answer: &updated { ticket: { id: 35436, status: pending, updated_at: "2027-03-30T10:39:00Z" }, audit: { id: 2127301144, metadata: { system: {}, custom: { nexgile_attempt: "${run.attempt}" } } } }
+      output: {}
+      look: &audits
+        request: { method: GET, path: /tickets/35436/audits, query: { sort: "-created_at", "page[size]": "100" } }
+        answer:
+          audits:
+            - { id: 2127301144, ticket_id: 35436, author_id: 235323, created_at: "2027-03-30T10:39:00Z", metadata: { system: { location: Berlin }, custom: { nexgile_attempt: "${run.attempt}" } }, events: [] }
+            - { id: 2127301140, ticket_id: 35436, author_id: 20978392, created_at: "2027-03-29T22:55:29Z", metadata: { system: {}, custom: {} }, events: [] }
+          meta: { has_more: false }
+        output: {}
+  write-note:
+    - input: { ticket: "35436", text: Ruft morgen an }
+      request: { method: PUT, path: /tickets/35436, body: { ticket: { comment: { body: Ruft morgen an, public: false }, updated_stamp: "${run.version}", safe_update: true, metadata: *meta } } }
+      answer: *updated
+      output: {}
+      look: *audits
+  change-ticket:
+    - input: { ticket: "35436", status: solved, priority: low, tags: [vip, printer], assignee: "235323", more: { field_27642: 12, field_27650: null } }
+      before: *fields
+      request: { method: PUT, path: /tickets/35436, body: { ticket: { status: solved, priority: low, tags: [vip, printer], assignee_id: 235323, custom_fields: [{ id: 27642, value: 12 }, { id: 27650, value: null }], updated_stamp: "${run.version}", safe_update: true, metadata: *meta } } }
+      answer: *updated
+      output: {}
+      look: *audits
+  delete-ticket:
+    - input: { ticket: "35436" }
+      request: { method: DELETE, path: /tickets/35436 }
+      status: 204
+      output: {}
+  find-macros:
+    - input: { words: assign }
+      request: { method: GET, path: /macros/search, query: { query: assign, active: "true", per_page: "100" } }
+      answer: { macros: [{ id: 25, title: Close and Save, active: true, description: Sets the ticket status to solved, actions: [{ field: status, value: solved }] }, { id: 26, title: Assign to me, active: true, description: null, actions: [] }], next_page: null, count: 2 }
+      output: [{ macro: "25", name: Close and Save, about: Sets the ticket status to solved }, { macro: "26", name: Assign to me, about: null }]
+  try-macro:
+    - input: { ticket: "35436", macro: "25" }
+      request: { method: GET, path: /tickets/35436/macros/25/apply }
+      answer: { result: { ticket: { id: 35436, url: "https://acme.zendesk.com/api/v2/tickets/35436.json", assignee_id: 235323, status: pending, tags: [vip], comment: { body: "Hallo Kim Kunde, wir melden uns.", public: true, scoped_body: [["channel:all", "Hallo Kim Kunde, wir melden uns."]] }, fields: [{ id: 27648, value: gold }] } } }
+      output: { text: "Hallo Kim Kunde, wir melden uns.", isPublic: true, status: pending, tags: [vip] }
+  use-macro:
+    - input: { ticket: "35436", macro: "26" }
+      before:
+        - request: { method: GET, path: /tickets/35436/macros/26/apply }
+          answer: { result: { ticket: { id: 35436, assignee_id: 235323, group_id: 98738, comment: { body: Assigned to Agent Uno., public: false, scoped_body: [["channel:all", Assigned to Agent Uno.]] }, fields: [{ id: 27642, value: "745" }, { id: 27650, value: null }] } } }
+      request: { method: PUT, path: /tickets/35436, body: { ticket: { assignee_id: 235323, group_id: 98738, comment: { body: Assigned to Agent Uno., public: false }, custom_fields: [{ id: 27642, value: "745" }, { id: 27650, value: null }], updated_stamp: "${run.version}", safe_update: true, metadata: *meta } } }
+      answer: *updated
+      output: {}
+      look: *audits
+  answer-with-macro:
+    - input: { ticket: "35436", macro: "25" }
+      before:
+        - request: { method: GET, path: /tickets/35436/macros/25/apply }
+          answer: { result: { ticket: { id: 35436, status: pending, comment: { body: "Hallo Kim Kunde, wir melden uns.", public: true } } } }
+      request: { method: PUT, path: /tickets/35436, body: { ticket: { status: pending, comment: { body: "Hallo Kim Kunde, wir melden uns.", public: true }, updated_stamp: "${run.version}", safe_update: true, metadata: *meta } } }
+      answer: *updated
+      output: {}
+      look: *audits
+  find-articles:
+    - input: { words: "drucker löschen", language: de }
+      request: { method: GET, path: /help_center/articles/search, query: { query: "drucker löschen", locale: de, per_page: "100" } }
+      answer:
+        results: [&article { id: 35467, title: "Was tun, wenn der Drucker brennt?", body: "<p>Stecker ziehen &amp; löschen.</p>", locale: de, label_names: [printer], html_url: "https://acme.zendesk.com/hc/de/articles/35467", updated_at: "2027-01-11T15:02:22Z", snippet: "der <em>Drucker</em>", result_type: article, draft: false }]
+        next_page: null
+        count: 1
+      output: [&article_out { article: "35467", title: "Was tun, wenn der Drucker brennt?", html: "<p>Stecker ziehen &amp; löschen.</p>", language: de, labels: [printer], changedAt: "2027-01-11T15:02:22Z", link: "https://acme.zendesk.com/hc/de/articles/35467" }]
+  read-article:
+    - input: { article: "35467" }
+      request: { method: GET, path: /help_center/articles/35467 }
+      answer: { article: *article }
+      output: *article_out
+
+starts:
+  ticket-made:
+    - input: { group: "98738" }
+      ask:
+        request: { method: GET, path: /incremental/tickets/cursor, query: { start_time: "1806400800", exclude_deleted: "true", per_page: "1000" } }
+        answer: { tickets: [&new { id: 35440, subject: Neu, description: "Hallo?", status: new, priority: null, type: null, tags: [], requester_id: 20978392, assignee_id: null, group_id: 98738, organization_id: null, created_at: "2027-03-30T10:38:52Z", updated_at: "2027-03-30T10:38:53Z" }], after_url: "https://acme.zendesk.com/api/v2/incremental/tickets/cursor?cursor=MTU3", after_cursor: MTU3, end_of_stream: true }
+      output: &new_out { ticket: "35440", subject: Neu, text: "Hallo?", status: new, priority: null, kind: null, tags: [], customer: "20978392", group: "98738", madeAt: "2027-03-30T10:38:52Z", changedAt: "2027-03-30T10:38:53Z", link: "https://acme.zendesk.com/agent/tickets/35440" }
+      event:
+        headers: { X-Zendesk-Webhook-Signature-Timestamp: "2027-03-30T10:39:00Z" }
+        body: { account_id: 18763612, id: cbe4028c-7239-495d-b020-f22348516046, type: "zen:event-type:ticket.created", subject: "zen:ticket:35440", time: "2027-03-30T10:38:52Z", zendesk_event_version: "2022-11-06", event: {}, detail: { id: "35440", status: NEW, subject: Neu } }
+  ticket-changed:
+    - input: { status: new }
+      ask:
+        request: { method: GET, path: /incremental/tickets/cursor, query: { start_time: "1806400800", exclude_deleted: "true", per_page: "1000" } }
+        answer: { tickets: [*new], after_url: "https://acme.zendesk.com/api/v2/incremental/tickets/cursor?cursor=MTU3", after_cursor: MTU3, end_of_stream: true }
+      output: *new_out
+      event:
+        headers: { X-Zendesk-Webhook-Signature-Timestamp: "2027-03-30T10:39:00Z" }
+        body: { account_id: 18763612, id: ca74d97a-ae8c-40e9-b8a8-37e3ae0afedf, type: "zen:event-type:ticket.status_changed", subject: "zen:ticket:35440", time: "2027-03-30T10:38:53Z", event: { current: OPEN, previous: NEW }, detail: { id: "35440", status: OPEN } }
+
+fields_of:
+  kind: ticket
+  asks: *fields
+  gives:
+    - { name: field_27642, key: "27642", title: Printers, type: integer, about: "How many they have" }
+    - { name: field_27648, key: "27648", title: Contract, type: choice, choices: [{ value: gold, title: Gold }, { value: none, title: Ohne }] }
+    - { name: field_27650, key: "27650", title: Serial number, type: text }
+    - { name: field_27651, key: "27651", title: Parts, type: choices, choices: [{ value: paper, title: Paper }, { value: ink, title: Ink }] }
+    - { name: field_27652, key: "27652", title: On site, type: boolean }
+    - { name: field_27653, key: "27653", title: Satisfaction code, type: text, isFixed: true }
+
+tasks:
+  - { language: en, text: "answer the customer", finds: answer-customer }
+  - { language: en, text: "reply to a ticket", finds: answer-customer }
+  - { language: de, text: "Dem Kunden antworten", finds: answer-customer }
+  - { language: de, text: "auf ein Ticket antworten", finds: answer-customer }
+  - { language: en, text: "write an internal note", finds: write-note }
+  - { language: de, text: "eine interne Notiz fuer Kollegen", finds: write-note }
+  - { language: en, text: "a comment that the customer does not see", finds: write-note }
+  - { language: en, text: "find open tickets of a customer", finds: find-tickets }
+  - { language: de, text: "offene Tickets suchen", finds: find-tickets }
+  - { language: en, text: "look at a ticket", finds: read-ticket }
+  - { language: de, text: "Status eines Tickets", finds: read-ticket }
+  - { language: en, text: "what has the customer written", finds: read-conversation }
+  - { language: de, text: "Verlauf einer Anfrage lesen", finds: read-conversation }
+  - { language: en, text: "create a new ticket", finds: make-ticket }
+  - { language: de, text: "Ein neues Ticket erstellen", finds: make-ticket }
+  - { language: en, text: "solve a ticket", finds: change-ticket }
+  - { language: de, text: "Ticket einem Kollegen zuweisen", finds: change-ticket }
+  - { language: en, text: "raise the priority of a ticket", finds: change-ticket }
+  - { language: en, text: "delete a ticket", finds: delete-ticket }
+  - { language: de, text: "Ticket loeschen", finds: delete-ticket }
+  - { language: en, text: "who is this address", finds: find-customers }
+  - { language: de, text: "einen Kunden suchen", finds: find-customers }
+  - { language: en, text: "contact details of a customer", finds: read-customer }
+  - { language: de, text: "Kontaktdaten", finds: read-customer }
+  - { language: en, text: "which macros are there", finds: find-macros }
+  - { language: de, text: "Textbausteine", finds: find-macros }
+  - { language: en, text: "preview of a macro", finds: try-macro }
+  - { language: de, text: "Vorschau eines Makros", finds: try-macro }
+  - { language: en, text: "apply a macro", finds: use-macro }
+  - { language: de, text: "Makro anwenden", finds: use-macro }
+  - { language: en, text: "send a prepared answer", finds: answer-with-macro }
+  - { language: de, text: "mit Textbaustein antworten", finds: answer-with-macro }
+  - { language: en, text: "search the help centre", finds: find-articles }
+  - { language: de, text: "Anleitung fuer Kunden finden", finds: find-articles }
+  - { language: en, text: "open an article", finds: read-article }
+  - { language: de, text: "Text eines Artikels", finds: read-article }
+  - { language: en, text: "start when there is a new ticket", finds: ticket-made }
+  - { language: de, text: "Starte, wenn es ein neues Ticket gibt", finds: ticket-made }
+  - { language: en, text: "when a ticket is solved", finds: ticket-changed }
+  - { language: de, text: "wenn der Kunde geantwortet hat", finds: ticket-changed }

@@ -1,13 +1,13 @@
 # The Console
 
-The Console is the web page of the Runtime: people sign in there, choose an area and see what their roles allow. The Runtime serves it at its own address (`address` in the [settings](runtime.md#settings)), so there is nothing else to install, and it loads nothing from another host. It works in the [supported browsers](../cloud/supported-browsers.md), in English and German.
+The Console is the web page of the Runtime: people sign in there, choose an area and see what their roles allow. The Runtime serves it at its own address (`address` in the [settings](runtime.md#settings)), so there is nothing else to install, and it loads nothing from another host. It works in the [supported browsers](../cloud/supported-browsers.md), in English and German. Whoever only talks with agents, sends forms and looks at their own cases has [pages of their own](work.md) at `/work`.
 
 `apps/agent-console` holds its code: React, Tailwind and the design tokens of `packages/ui`. It is built into `apps/agent-console/dist`, which the Runtime reads once when it starts. Without that folder the Runtime works and its log says `no_console`.
 
 ```sh
 bun run agents:dev --detach                      # the whole stack; open http://127.0.0.1:5182 and pick a person
 cd apps/agent-console
-bun run build                                    # fails when a start needs more than 200 KB, compressed
+bun run build                                    # fails when a start needs more than 200 KB, or the page for employees more than 250 KB, compressed
 bun run test                                     # units
 TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:e2e --project=chromium   # the built Console on the real Runtime
 ```
@@ -47,7 +47,7 @@ One run (`runs/<run>`) has these depths, each with an address of its own:
 | --- | --- |
 | What happened | Sentences that code makes from the record, never a model (`src/runs/story.ts`), with the values beside them: for a decision the rule with its version, the data as it was then, and the person. The items of an `each`, branches side by side and the helpers of an agent stand together and can be opened |
 | Steps (`/steps`) | Every step with its state, how long it took, and what its models cost. What is inside of another step is set in |
-| Files (`/files/<file>/<page>`) | In an area with the part `files`: what came in with the case, and beside it the pages of a scan or a photo, with the words that a person has to check and the places where the values of the agents stand ([files](files.md#a-person-says-what-a-word-is)) |
+| Files (`/files/<file>/<page>`) | In an area with the part `files` or `sealed_box`: what came in with the case, [what the agents made](calculate.md#charts-and-tables), and beside it a chart, the first rows of a table, or the pages of a scan or a photo, with the words that a person has to check and the places where the values of the agents stand ([files](files.md#a-person-says-what-a-word-is)) |
 | Agents and costs (`/agents`) | Who asked whom: each agent below the workflow or the agent that asked it, also in the runs inside, with how often it was asked, how that ended, and what its models cost, alone and with those it asked |
 | Everything (`/events`) | Every event as it stands in the record: input, output, model, tokens |
 
@@ -56,6 +56,7 @@ One run (`runs/<run>`) has these depths, each with an address of its own:
 - **Very large values**: an answer of a business system with more than 250 KB is not on the pages, because a browser would stand still over it. Its line says how large it is, and has a link to the event under **Everything**. There it can be saved as a file. The page for paper leaves it out too, with its size.
 - **Check the record** reads every event again and says whether it is as it was written ([record.md](record.md)). **Save as a file** gives the whole record as JSON with this check. **For paper or PDF** opens everything on one page, checks the record, and prints.
 - **Stop**: for operators, while the run is open. It holds or ends this one run; its workflow and the whole area are in the same list. What holds the run now stands above everything. It works as [on the pages about agents](#agents).
+- **Run it once more**: below each program that [an agent wrote](calculate.md#run-it-again). It runs again with the same files, and the page says whether the same comes out. The run stays as it is.
 - **Decision record**: a run that decided about a person has a link to a page for that person, in English and in German ([telemetry.md](telemetry.md#the-decision-record)). It shows for whoever may read it.
 - **How good was it?** With the part [`quality`](quality.md), the page of a run that is over asks everybody who sees it: a thumb up or down, and one line why. What the judges said about the run stands beside it. An operator [makes a test of the case](case-tests.md#in-the-console) there.
 - **Times** are those of the person's own time zone. Where a page is about what holds in an area, such as the last day of a certificate or a change of its settings, they are those of the area. When the clocks change during a run, each time says how far it is from UTC.
@@ -130,6 +131,22 @@ There is no button where it would not help, and the page says why:
 | The personal data of its case was deleted, or its record after its time | Start a new run |
 
 Two operators at the same moment: the step runs once more, and the second one reads that somebody was faster.
+
+### Repeating a run from a step
+
+Where the part `flows` is on, an operator repeats a run that is over from one of its steps ([repeat a run](repeat.md)): from the card "Repeat"
+beside the picture, from the list of steps, or from the card "Do it again from here" beside two runs. All of them lead to
+`runs/<run>/repeat?step=<step>`.
+
+- **The page asks nothing twice.** It shows what the Runtime found out: the results that stay, one line for each action, message and question that
+  comes again, and at each action what became of it. "Look in the system" asks the business system now, and changes nothing there.
+- **Other values** are behind a switch. The fields begin with what the step got. What nobody writes in goes as it was, with the seconds of a time
+  that a field does not show. Files cannot be changed.
+- **The release** is the one of the run, or the active one when it does the same before this step. When it does not, the page names the first step
+  that differs.
+- **When no answer comes**, the form stays with everything in it, and a second press begins no second run.
+- **The head of a run** names the run that it repeats, and those that repeat it. A failed run that somebody has repeated has no button "Try the step
+  again" any more, and says where it went on.
 
 ### Many failed runs at once
 
@@ -269,17 +286,21 @@ When a system did not say whether an action happened, and the Runtime cannot ask
 
 ## A conversation
 
-`areas/<area>/conversations/<id>` shows a [conversation](conversations.md) to the person whose it is, in an area with the part `chat`. For everybody else it does not exist. There is no list of them yet: that comes with the [page for employees](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1986).
+`areas/<area>/conversations/<id>` shows a [conversation](conversations.md) to the person whose it is, in an area with the part `chat`. For everybody else it does not exist. The [page for employees](work.md) has all conversations of the person, and shows each of them with the same parts.
 
 | What | How |
 | --- | --- |
-| An answer | Its words appear while the agent writes them. The page stays at its end, unless the person has gone up to read or is filling in a card |
+| An answer | Its words appear while the agent writes them, with lists, tables and code. It is a text and nothing else: HTML, pictures and links in it are only their letters. The page stays at its end, unless the person has gone up to read or is filling in a card |
 | What the agent used | One line, such as "looked up 2 things, did 1 thing". Behind it a line for each tool, with how long it worked, and behind that what it was asked and what came back, for whoever may see that |
+| Charts and tables | What a program of the agent [has made](calculate.md) stands below the answer: a picture, and of a table the first rows, with a link that saves the file |
 | A card | Where the agent asked, between its words. The person who may say yes sees the values that will be used, whether it can be undone, and until when. **More about it** has what the page of [an approval](#an-approval) shows besides. A question has its form there, with the same fields as in the inbox |
 | Somebody else has to decide | The card says who, and nothing of the values. The person goes on writing. What becomes of it stands behind that, with the message to which it belongs |
 | **Stop** | Ends what is being written. **Stop this answer** ends one that waits for somebody, and takes back what they were asked |
 | Nothing was done after a yes | The card says why, for example that others have used up a limit meanwhile |
 | An answer that failed | Why, in one sentence, and **Try again** when that can help |
+| A source | Opens beside the text, at the place that the agent has read |
+| Below an answer | Copy it, a thumb up or down ([quality.md](quality.md#what-people-think)), and one line why |
+| At the top | How long it is kept, **Rename**, **Export** and **Delete**. Above a long conversation, its summary, which the person can correct |
 
 - **It is one approval, in two places.** An answer in the conversation is in the inbox within two seconds, and the other way round, also when an entry is open there.
 - **Before a yes goes out**, the page asks the business system once more. When something is different from what the card shows, the yes is not sent, and the card shows what is different. The Runtime asks a system at most every 10 seconds; if something changes in between, the gateway sees it right before the action, does nothing, and the agent asks anew.

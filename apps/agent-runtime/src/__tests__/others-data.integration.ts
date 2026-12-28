@@ -119,8 +119,8 @@ describe('a run that has read something with the own access of a person', () => 
   test('what a step was given is in the picture of the run (#2048) for this person and for an auditor alone', async () => {
     await program.runtime.store.inArea('finance', (tx) => startStep(tx, { runId: run, key: 'both', step: 'both', kind: 'rule', input: { inline: { mail: MAIL } }, at: new Date() }))
     const given = async (caller: TestCaller) => (await get(`/runs/${run}/step-input?step=both`, caller)).body
-    for (const name of ['operator', 'key of an operator'] as const) expect(await given(who[name])).toEqual({ input: null, values: 'other_person', taken: null })
-    for (const name of ['ivan', 'auditor', 'key of an auditor'] as const) expect(await given(who[name])).toEqual({ input: { mail: MAIL }, values: 'shown', taken: null })
+    for (const name of ['operator', 'key of an operator'] as const) expect(await given(who[name])).toEqual({ input: null, values: 'other_person', taken: null, action: null })
+    for (const name of ['ivan', 'auditor', 'key of an auditor'] as const) expect(await given(who[name])).toEqual({ input: { mail: MAIL }, values: 'shown', taken: null, action: null })
   })
   test('who sees no values at all reads that it is their role', async () => {
     expect(new Set((await told(run, who.builder)).map((line) => line.split(' ').at(-1)))).toEqual(new Set(['hidden']))
@@ -424,7 +424,7 @@ describe('what is said about data that a run has read with the own access of a p
 
 describe('an approval of such a run', () => {
   const approvalIn = async (run: string) => askApproval(program, { run, role: 'finance-lead', requestKey: `book/${run}`, observationIds: [`mail-${run}`, `invoice-${run}`] })
-  const seenBy = async (id: string, caller: TestCaller) => (await get(`/approvals/${id}`, caller)).body.seen.map(({ values, forPerson }: { values: string; forPerson: string }) => `${forPerson} ${values}`)
+  const seenBy = async (id: string, caller: TestCaller) => (await get(`/approvals/${id}`, caller)).body.seen.map(({ values, forPerson }: { values: string; forPerson: string | null }) => `${forPerson} ${values}`)
 
   test('shows whose access it was in place of the values, also to an operator who decides', async () => {
     const id = await approvalIn(await runForIvan())

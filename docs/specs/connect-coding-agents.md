@@ -40,9 +40,12 @@ Every other coding agent needs the few steps below.
 The agent acts as you, with your role in each project, so it sees only what you can open.
 
 - **Read:** `whoami`, `list_projects`, `list_work_items` (by default the items assigned to you that are not Done or
-  Canceled), `get_work_item`, `list_spec_documents` and `read_spec_document`; and what the team keeps beside them: the
+  Canceled), `get_work_item`, `get_next_work_item` (which one is next, and why), `list_spec_documents` and
+  `read_spec_document`; and what the team keeps beside them: the
   search, the knowledge files, the comments on a document, open points, feedback and its themes, test cases, and what
   is known of the code. [mcp.md](mcp.md#tools) has every tool.
+- **Start the next one:** say "start the next one", and the agent takes the item that is next (`start_next_work_item`):
+  it is yours and In progress from then on, and two agents that ask at the same moment get two different items.
 - **Change:** set an item In progress, In review or Blocked (with a note), link its pull request, comment on an item
   or on a passage of a document, and propose a change to a spec or to a knowledge note as a suggestion that people
   review. It can also record work nobody planned as a new work item and correct an item, start a knowledge note (its

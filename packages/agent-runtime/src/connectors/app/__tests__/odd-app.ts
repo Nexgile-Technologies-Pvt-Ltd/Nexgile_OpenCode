@@ -1,8 +1,9 @@
 /**
  * A made-up system that uses everything a description can say, so that the common list of tests meets each form at least once: every kind of
- * pages, every way against repeats, a refusal behind a 200, a version in the answer, a function for two requests. No real system is like this.
+ * pages, every way against repeats, a refusal behind a 200, a version in the answer, a function for two requests, fields that a company has made
+ * its own. No real system is like this.
  */
-import type { AppFunctions } from '@nexgile/agent-connectors/run'
+import { type AppFunctions, type AppPrepares, fieldNameOf, type FieldReaders, type FieldType, noKind, seenFields, writtenFields } from '@nexgile/agent-connectors/run'
 import { type AppDescription, AppDescriptionSchema, type Examples, ExamplesSchema } from '@nexgile/agent-connectors/schema'
 
 const both = (text: string) => ({ en: text, de: text })
@@ -20,6 +21,9 @@ const reads = (title: string) => ({ ...about(title), changes: false, right: 'rec
 const changes = (title: string) => ({ ...about(title), changes: true, undo: null, right: 'records.write' })
 const search = { type: 'object', properties: { text } } as const
 const codes = { state: { open: 1, closed: 2 } }
+/** For fields that a company has added. */
+const open = { type: 'object', properties: {} } as const
+const things = { type: 'object', properties: { kind: text, id: text, own: open }, required: ['id'] } as const
 
 export const ODD: AppDescription = AppDescriptionSchema.parse({
   id: 'odd',
@@ -45,6 +49,8 @@ export const ODD: AppDescription = AppDescriptionSchema.parse({
   },
   rights_page: 'https://admin.odd.example.test/rights',
   account: { request: { method: 'GET', path: '/me' }, name: 'user.name', id: 'user.id' },
+  refusals: { code: [0, 'code'], codes: { SPENT: 'day_used_up', LOCKED: 'not_allowed', HURRY: 'too_many_calls' } },
+  fields_of: { docs, right: 'records.read' },
   actions: allWithTitles({
     'pages-by-link': { ...reads('Find by a link'), input: search, output: list, codes, request: { method: 'GET', path: '/by-link', query: { q: '${input.text}' } }, answer: { list: 'value', next: { link: ['@odd.next'] }, size: { as: '$top', most: 50 }, fields: { note: 'inner.note' } } },
     'pages-by-header': { ...reads('Find by a header'), input: search, output: list, request: { method: 'GET', path: '/by-header' + '/{text}' }, answer: { next: { link_header: true } } },
@@ -78,6 +84,23 @@ export const ODD: AppDescription = AppDescriptionSchema.parse({
       ...changes('Write a note with our number'), repeat: 'look', input: { type: 'object', properties: { text }, required: ['text'] }, output: { type: 'object', properties: { id: text }, required: ['id'] },
       request: { method: 'PUT', path: '/notes', as: 'text', headers: { 'X-Mark': '${run.attempt}' }, body: '${input.text}' }, look: { request: { method: 'GET', path: '/notes/found', query: { mark: '${run.attempt}' } }, answer: { value: 'note' } },
     },
+    'read-thing': {
+      ...reads('Read a thing of any kind'), input: { type: 'object', properties: { kind: text, id: text }, required: ['kind', 'id'] }, output: things, own_fields: { of: { field: 'kind' }, output: 'own' }, prepare: 'names',
+      request: { method: 'GET', path: '/things/{id}', query: { fields: '${made.names}' } }, answer: { value: 'thing', fields: { kind: 'type' } },
+    },
+    'find-things': {
+      ...reads('Find things'), input: { type: 'object', properties: { title: text }, required: ['title'] }, output: { type: 'array', items: { ...things, properties: { ...things.properties, madeAt: { type: 'string', format: 'date-time' } } } }, own_fields: { of: { kind: 'Boat' }, output: 'own', at: 'extra', named: { name: 'n', value: 'v' } }, prepare: 'question',
+      request: { method: 'POST', path: '/questions', body: { q: '${made.question}' } }, answer: { list: 'things', next: { link: 'more' }, fields: { kind: 'type', madeAt: { time: 'made' } } },
+    },
+    'make-thing': {
+      ...changes('Make a thing of any kind'), repeat: 'look', input: { type: 'object', properties: { kind: text, own: open }, required: ['kind', 'own'] }, output: things, own_fields: { of: { field: 'kind' }, input: 'own', output: 'own' }, prepare: 'values',
+      request: { method: 'POST', path: '/things/{kind}', headers: { 'X-Unique': '${run.uuid}' }, body: { values: '${made.values}', marks: ['${run.attempt}'] } }, answer: { value: 'thing', fields: { kind: 'type' } },
+      look: { request: { method: 'GET', path: '/things', query: { kind: '${input.kind}' } }, answer: { list: 'things', fields: { kind: 'type' } }, mark: 'marks' },
+    },
+    'make-unique': {
+      ...changes('Make something with a number drawn by chance'), repeat: 'key', input: { type: 'object', properties: { id: text }, required: ['id'] }, output: { type: 'object', properties: { id: text }, required: ['id'] },
+      request: { method: 'POST', path: '/unique', headers: { 'Idempotency-Key': '${run.uuid4}' }, body: { id: '${input.id}' } },
+    },
     'add-file': { ...changes('Add a file'), repeat: 'key', input: { type: 'object', properties: { name: text, text }, required: ['name', 'text'] }, output: { type: 'object', properties: { id: text }, required: ['id'] }, code: 'add-file', answer: { fields: { id: 'file.id' } } },
   }),
   starts: allWithTitles({
@@ -91,6 +114,11 @@ export const ODD: AppDescription = AppDescriptionSchema.parse({
       ...about('A mail came'), right: ['mail.send'], input: { type: 'object', properties: {} }, output: { type: 'object', properties: { id: text, cameAt: { type: 'string', format: 'date-time' } }, required: ['id', 'cameAt'] },
       event: { signature: { header: 'X-Odd-Signature', form: 'base64', of: '{body}', secret: 'client_secret' }, page: docs, is: { at: 'type', one_of: ['mail.came'] }, account: 'user', tells_only: true },
       ask: { every: '5m', id: '{id}', time: 'cameAt', request: { method: 'GET', at: 'files', path: '/mails', query: { since: '${run.since}', until: '${run.until}' } }, answer: { list: 'items' } },
+    },
+    'thing-made': {
+      ...about('A thing was made'), right: 'records.read', input: { type: 'object', properties: {} }, output: { type: 'object', properties: { id: text, madeAt: { type: 'string', format: 'date-time' } }, required: ['id', 'madeAt'] },
+      fields: { madeAt: { time: 'made' } },
+      ask: { every: '1m', prepare: 'since', id: '{id}', time: 'madeAt', request: { method: 'POST', path: '/questions', body: { q: '${made.question}' } }, answer: { list: 'things' } },
     },
     'note-came': {
       ...about('A note came'), right: [], input: { type: 'object', properties: {} }, output: { type: 'object', properties: { id: text, cameAt: { type: 'string', format: 'date-time' } }, required: ['id', 'cameAt'] },
@@ -116,12 +144,61 @@ export const ODD_FUNCTIONS: AppFunctions = {
   },
 }
 
+const quoted = (value: unknown) => `'${String(value).replaceAll(/[\\']/g, '\\$&')}'`
+export const ODD_PREPARES: AppPrepares = {
+  odd: {
+    async names({ input, own, fields }) {
+      const kind = await fields(String(input.kind), own)
+      return { names: ['id', 'type', ...seenFields(kind, own).map(({ name, key = name }) => key)].join(',') }
+    },
+    question: ({ input }) => ({ question: `title = ${quoted(input.title)}` }),
+    async values({ input, fields }) {
+      const values = input.own as Record<string, string>
+      return { values: writtenFields(await fields(String(input.kind), Object.keys(values)), values, { isNew: true }) }
+    },
+    since: ({ run }) => ({ question: `made >= ${Date.parse(run.since!) / 1_000} and made < ${Date.parse(run.until!) / 1_000}` }),
+  },
+}
+
+const TYPES: Record<string, FieldType> = { words: 'text', pick: 'choice', sum: 'decimal' }
+export const ODD_FIELDS: FieldReaders = {
+  odd: {
+    async kinds({ ask }) {
+      const { value } = await ask({ method: 'GET', path: '/kinds' })
+      return (value as { kinds: Array<{ name: string; label: string }> }).kinds.map(({ name, label }) => ({ kind: name, title: label }))
+    },
+    async of(kind, { ask }) {
+      const { value } = await ask({ method: 'GET', path: '/kinds/{kind}' }, { kind })
+      const { label, fields } = value as { label: string | null; fields: Array<{ id: string; label: string; type: string; most?: number; options?: string[]; needed?: boolean; locked?: boolean }> }
+      if (label === null) throw noKind('Odd Records', kind)
+      return {
+        kind,
+        title: label,
+        fields: fields.map(({ id, label, type, most, options, needed, locked }) => {
+          const name = fieldNameOf(id)
+          return { name, ...(name !== id && { key: id }), title: label, type: TYPES[type] ?? 'other', ...(most && { most }), ...(options && { choices: options.map((one) => ({ value: one, title: one })) }), ...(needed && { isNeeded: true as const }), ...(locked && { isFixed: true as const }) }
+        }),
+      }
+    },
+  },
+}
+
 const bare = { id: 'r-1', name: 'Räder & Reifen', amount: 12.5, internal: 'x' }
 const record = { ...bare, note: 'n', state: 1 }
 const own = { id: 'r-1', name: 'Räder & Reifen', note: 'n', amount: '12.5', state: 'open' }
 
+const BOAT = {
+  request: { method: 'GET', path: '/kinds/Boat' },
+  answer: { label: 'Ship', fields: [{ id: 'title', label: 'Title', type: 'words', most: 20, needed: true }, { id: 'Home port', label: 'Home port', type: 'words' }, { id: 'level', label: 'Level', type: 'pick', options: ['gold', 'none'] }, { id: 'price', label: 'Price', type: 'sum', locked: true }] },
+}
+
 export const ODD_EXAMPLES: Examples = ExamplesSchema.parse({
   settings: { site: 'acme', mail: 'mia@acme.test' },
+  fields_of: {
+    kinds: { asks: [{ request: { method: 'GET', path: '/kinds' }, answer: { kinds: [{ name: 'Boat', label: 'Ship' }, { name: 'Car', label: 'Car' }] } }], gives: [{ kind: 'Boat', title: 'Ship' }, { kind: 'Car', title: 'Car' }] },
+    kind: 'Boat', asks: [BOAT],
+    gives: [{ name: 'title', title: 'Title', type: 'text', most: 20, isNeeded: true }, { name: 'Home_port', key: 'Home port', title: 'Home port', type: 'text' }, { name: 'level', title: 'Level', type: 'choice', choices: [{ value: 'gold', title: 'gold' }, { value: 'none', title: 'none' }] }, { name: 'price', title: 'Price', type: 'decimal', isFixed: true }],
+  },
   account: { request: { method: 'GET', path: '/me' }, answer: { user: { id: 7, name: 'Mia Member' } }, name: 'Mia Member', id: '7' },
   actions: {
     'pages-by-link': [{ input: { text: 'a b' }, request: { method: 'GET', path: '/by-link', query: { q: 'a b', $top: '50' } }, answer: { value: [{ ...bare, state: 1, inner: { note: 'n' } }] }, output: [own] }],
@@ -144,6 +221,19 @@ export const ODD_EXAMPLES: Examples = ExamplesSchema.parse({
       look: { request: { method: 'GET', path: '/mails', query: { mark: '${run.attempt}' } }, answer: { items: [{ id: 'm-1' }] }, output: { id: 'm-1' } },
     }],
     'note-once': [{ input: { text: 'Hello' }, request: { method: 'PUT', path: '/notes', headers: { 'X-Mark': '${run.attempt}' }, body: 'Hello' }, answer: { id: 'n-1' }, output: { id: 'n-1' }, look: { request: { method: 'GET', path: '/notes/found', query: { mark: '${run.attempt}' } }, answer: { note: { id: 'n-1' } }, output: { id: 'n-1' } } }],
+    'read-thing': [{
+      input: { kind: 'Boat', id: 'b-1' }, own: { title: text, Home_port: { ...text, nullable: true }, price: { type: 'string', format: 'decimal', sent_as: 'number' } }, before: [BOAT],
+      request: { method: 'GET', path: '/things/b-1', query: { fields: 'id,type,title,Home port,price' } }, answer: { thing: { id: 'b-1', type: 'Boat', title: "The 'Räuber'", 'Home port': null, price: 12.5 } }, output: { kind: 'Boat', id: 'b-1', own: { title: "The 'Räuber'", Home_port: null, price: '12.5' } },
+    }],
+    'find-things': [
+      { input: { title: "O'Neill \\ %" }, own: { title: text, Home_port: text, launched: { type: 'string', format: 'date-time' } }, request: { method: 'POST', path: '/questions', body: { q: "title = 'O\\'Neill \\\\ %'" } }, answer: { things: [{ id: 'b-1', type: 'Boat', made: 1_806_403_200, extra: [{ n: 'title', v: 'x' }, { n: 'Home port', v: 'Kiel' }, { n: 'launched', v: 1_806_403_200_500 }] }], more: null }, output: [{ kind: 'Boat', id: 'b-1', madeAt: '2027-03-30T10:40:00Z', own: { title: 'x', Home_port: 'Kiel', launched: '2027-03-30T10:40:00.500Z' } }] },
+    ],
+    'make-thing': [{
+      input: { kind: 'Boat', own: { title: 'New', Home_port: 'Kiel', level: 'gold' } }, own: { level: text }, before: [BOAT],
+      request: { method: 'POST', path: '/things/Boat', body: { values: { title: 'New', 'Home port': 'Kiel', level: 'gold' }, marks: ['${run.attempt}'] } }, answer: { thing: { id: 'b-2', type: 'Boat', level: 'gold' } }, output: { kind: 'Boat', id: 'b-2', own: { level: 'gold' } },
+      look: { request: { method: 'GET', path: '/things', query: { kind: 'Boat' } }, answer: { things: [{ id: 'b-1', marks: ['another'] }, { id: 'b-2', type: 'Boat', level: 'gold', marks: ['x', '${run.attempt}'] }, { id: 'b-3' }] }, output: { kind: 'Boat', id: 'b-2', own: { level: 'gold' } } },
+    }],
+    'make-unique': [{ input: { id: 'u-1' }, request: { method: 'POST', path: '/unique', headers: { 'Idempotency-Key': '${run.uuid4}' }, body: { id: 'u-1' } }, answer: { id: 'u-1' }, output: { id: 'u-1' } }],
     'add-file': [{ input: { name: 'a.txt', text: 'Hello' }, request: { method: 'POST', path: '/files', body: { name: 'a.txt' } }, answer: { file: { id: 'f-1' }, place: 'p-1' }, then: [{ request: { method: 'PUT', path: '/content/p-1', body: 'Hello' }, status: 204 }], output: { id: 'f-1' } }],
   },
   starts: {
@@ -152,6 +242,7 @@ export const ODD_EXAMPLES: Examples = ExamplesSchema.parse({
       ask: { request: { method: 'POST', path: '/changes', body: { after: '${run.since}', state: 1 } }, answer: { items: [{ ...record, changed: { at: '2027-03-30T10:20:00+00:00' } }], next: null } }, output: { ...own, changedAt: '2027-03-30T10:20:00+00:00' },
     }],
     'mail-came': [{ input: {}, event: { body: { type: 'mail.came', user: 7 } }, ask: { request: { method: 'GET', path: '/mails', query: { since: '${run.since}', until: '${run.until}' } }, answer: { items: [{ id: 'm-1', cameAt: '2027-03-30T10:20:00Z' }] } }, output: { id: 'm-1', cameAt: '2027-03-30T10:20:00Z' } }],
+    'thing-made': [{ input: {}, ask: { request: { method: 'POST', path: '/questions', body: { q: 'made >= 1806400800 and made < 1806404400' } }, answer: { things: [{ id: 'b-1', made: 1_806_403_200 }] } }, output: { id: 'b-1', madeAt: '2027-03-30T10:40:00Z' } }],
     'note-came': [{ input: {}, ask: { request: { method: 'GET', path: '/notes', query: { since: '${run.since}' } }, answer: [{ id: 'n-1', cameAt: '2027-03-30T10:20:00Z' }] }, output: { id: 'n-1', cameAt: '2027-03-30T10:20:00Z' } }],
   },
   tasks: [{ language: 'en', text: 'x', finds: 'read-record' }, { language: 'de', text: 'x', finds: 'read-record' }],

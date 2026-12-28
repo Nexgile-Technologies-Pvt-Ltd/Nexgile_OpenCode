@@ -69,6 +69,15 @@ something** on **Automations**.
 The **Use** tab of a skill's page has its last twelve months as bars and as a table, where it was used (chats, which automations, jobs, test
 runs), its ratings with what people wrote and the way to each comment, and the way to its versions.
 
+### How hard its work is
+
+A skill can say how hard its work is: **Model** on its page is **Recommended**, **Strong** or **Quick** ([Models for hard and for simple
+work](../cloud/organisation-ai.md#models-for-hard-and-for-simple-work)). It is there while the organisation has more than one model. In the front matter it
+is the line `model_word: strong` or `model_word: quick`; a skill without that line is Recommended, which leaves the choice to whatever uses the skill.
+
+- **In Ask the agent** a question that is sent with the skill is answered by that model. A chat whose person chose a model keeps it.
+- **In an automation** it holds while the automation itself says nothing else.
+
 ### How often a skill is used
 
 One piece of work counts once for each skill that it had, in the month (UTC) in which it was asked for:

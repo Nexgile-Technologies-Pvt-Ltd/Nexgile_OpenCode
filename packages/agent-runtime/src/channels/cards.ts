@@ -11,7 +11,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import {
-  addTrouble, cardKey, countCardsSince, delayCard, delayChannelEvent, getCard, getChannelPerson, putCard, takeCard, touchCard, type AreaTx, type CardRow, type ChannelEventRow, type ChannelPersonRow, type PersonInArea,
+  addTrouble, cardKey, countCardsSince, delayCard, delayChannelEvent, getCard, getChannelPerson, mailInstead, putCard, takeCard, touchCard, type AreaTx, type CardRow, type ChannelEventRow, type ChannelPersonRow, type PersonInArea,
 } from '../store/index.ts'
 import type { AskAnswer, AskedHere, AskNow, Asks } from './asks.ts'
 import type { AskCard, Channel, ChannelEvent, Language, Message } from './channel.ts'
@@ -83,10 +83,15 @@ export class Cards {
     // another person may have shown since that this is their account
     const now: AskNow = channel?.takesCards && person.personId === row.personId ? await asks.look(askedOf(areaId, row, language), { looksAgain: row.hasLooked }) : { kind: 'none' }
     const isNew = row.wanted > row.round
-    const close = (closed: string, message: Message | null) => this.put(areaId, row, { round: row.round, version: row.version, mark: row.mark, shown: null, hasLooked: row.hasLooked, closed }, async (tx) => {
+    const close = (closed: string, message: Message | null, shown: string | null = null) => this.put(areaId, row, { round: row.round, version: row.version, mark: row.mark, shown, hasLooked: row.hasLooked, closed }, async (tx) => {
       if (message && row.round > 0) await this.desk.rewrite(tx, areaId, cardKey(row.id, row.round), { ...message, isOnlyThere: true }, false)
+      if (closed !== 'over') await mailInstead(tx, { cardId: row.id }, clock.now())
     })
-    if (now.kind === 'none') return void (await close('not_asked', { text: say(language, 'card_for_nobody') }))
+    if (now.kind === 'none') {
+      const text = JSON.stringify([areaId, row.id, 'none', now.link ?? null])
+      // it is looked at again after every change of the roles, and mostly says so already
+      return void (await close('not_asked', this.isOne(row.shown, text) ? null : goneOf(now, language), this.digests(text)[0].digest))
+    }
     if (now.kind === 'over') return void (await close('over', overOf(now, language)))
     if (!isNew) return void (await this.change(areaId, row, now, language))
 
@@ -142,7 +147,7 @@ export class Cards {
     const asked = askedOf(areaId, card, language)
     const hasLooked = card.hasLooked || button.answer === 'yes'
     const now = await asks.look(asked, { looksAgain: hasLooked })
-    if (now.kind === 'none') return end('card_not_asked', say_('card_for_nobody'), card)
+    if (now.kind === 'none') return end('card_not_asked', [goneOf(now, language)], card)
     if (now.kind === 'over') return end('card_late', now.isOwn ? [] : say_('card_was_first', { said: now.said }), card)
     // they have said it already, and the card is on its way to say so
     if (!now.answers.some(({ answer }) => answer === button.answer)) return end('card_no_answer', [], card)
@@ -230,4 +235,5 @@ const askedOf = (areaId: string, { kind, personId, about, aboutId }: CardRow, la
 /** The same in words, for the notice about it and for a chat program that does not take the card. */
 const textOf = ({ title, text, rows, notes }: AskCard): string => [title, ...(text === undefined ? [] : [text]), ...rows.map(({ name, value }) => `${name}: ${value}`), ...notes].map((line) => plain(line.replace(/\s+/g, ' '))).join('\n\n')
 
+const goneOf = ({ link }: Extract<AskNow, { kind: 'none' }>, language: Language): Message => (link === undefined ? { text: say(language, 'card_for_nobody') } : { text: say(language, 'card_in_console'), buttons: [{ label: say(language, 'open'), link }] })
 const overOf = ({ card, link }: Extract<AskNow, { kind: 'over' }>, language: Language): Message => ({ text: textOf(card), card, buttons: [{ label: say(language, 'open'), link }] })

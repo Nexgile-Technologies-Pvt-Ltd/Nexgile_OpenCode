@@ -1841,6 +1841,56 @@ describe('ACC-2: the AI connection the agent works on', () => {
   })
 })
 
+// ── CWK-7: how hard the work of an automation is ────────────────────────────
+
+describe('the model of an automation\'s job (CWK-7)', () => {
+  test("it is the one behind the automation's word, and by its work where that is Recommended; a person's job, and one with nothing set, names none", async () => {
+    await cancelActive()
+    const { id, version, slug } = await shareAiConnection(api, P.owner, A, { slug: 'words', name: 'Three sizes' })
+    const names = { strong: 'claude-opus-5-5', recommended: 'claude-sonnet-5-5', quick: 'claude-haiku-4-5' }
+    expect((await api.call(P.owner, 'PATCH', `/api/v1/orgs/${A}/ai-connections/${id}`, { expectedVersion: version, models: Object.values(names), defaultModel: names.recommended })).status).toBe(200)
+    const words = `/api/v1/orgs/${A}/ai-model-words`
+    const setWords = async (models: unknown) => {
+      const res = await api.call(P.owner, 'PUT', words, { expectedVersion: (await api.call(P.owner, 'GET', words)).body.version, models })
+      expect([res.status, res.text]).toEqual([200, res.text])
+    }
+    script = () => ({ reply: replyWith(`${ONE_LINE}\nBy its word.\n`) })
+    /** What the runner is asked to work with. */
+    const asked = async (input: Partial<CreateAgentJobInput>) => {
+      const spec = await newSpec()
+      const job = await createDirect({ requestedBy: P.owner.userId, target: 'requirements', specId: spec.specId, ...input })
+      await dispatchAll()
+      const { llmConnection, model } = requestOf(job.id)!
+      return { llmConnection, model }
+    }
+    const made = await api.call(P.owner, 'POST', `/api/v1/orgs/${A}/spec-projects/${projectId}/automations`, {
+      name: 'Draft what is missing', trigger: { type: 'work_item_created' }, action: { type: 'agent_job', kind: 'refine', target: 'requirements', specId: (await newSpec()).specId, instruction: 'Say it in fewer words.' },
+    })
+    expect([made.status, made.text]).toEqual([201, made.text])
+    const automated = (model: CreateAgentJobInput['model']) => ({ source: 'automation' as const, automationId: made.body.automation.id as string, model })
+    const none = { llmConnection: undefined, model: undefined }
+    try {
+      expect(await asked(automated('recommended'))).toEqual(none)
+      await setWords(Object.fromEntries(Object.entries(names).map(([word, model]) => [word, { connection: slug, model }])))
+      const at = (model: string) => ({ llmConnection: `org-${slug}`, model })
+      expect(await asked(automated('strong'))).toEqual(at(names.strong))
+      expect(await asked(automated('quick'))).toEqual(at(names.quick))
+      expect(await asked(automated('recommended'))).toEqual(at(names.recommended))
+      // to check requirements is hard work
+      expect(await asked({ ...automated('recommended'), kind: 'analyze_requirements', target: undefined })).toEqual(at(names.strong))
+      // nobody asked a person how hard it is
+      expect(await asked({})).toEqual(none)
+      // the switch off: no word counts
+      configureAgentJobs({ ...env, flagEnabled: (k) => k !== 'specs.model_words' && flag.on })
+      expect(await asked(automated('strong'))).toEqual(none)
+    } finally {
+      configureAgentJobs(env)
+      await setWords(null)
+      await setDefaultAiConnection(api, P.owner, A, aiSlug)
+    }
+  })
+})
+
 // ── C20, B9: the concurrency limit ──────────────────────────────────────────
 
 describe('the concurrency limit', () => {

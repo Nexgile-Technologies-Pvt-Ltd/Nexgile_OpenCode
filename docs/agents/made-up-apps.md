@@ -67,14 +67,16 @@ An order holds for the next `times` calls or messages that match its `service`, 
 
 Tests that run side by side must not see each other. `POST /_dev/worlds` makes all services once more below an address of its own, `http://127.0.0.1:4154/_worlds/<id>`, with their own messages, faults, log, time and `/_dev`. `DELETE /_dev/worlds/<id>` takes it away. There are at most 1,000.
 
-A world can begin with something else than the services start with, where a service says that it can (Todoist does):
+A world can begin with something else than the services start with, where a service says that it can (Todoist and the [agent of another company](#a2a-the-agent-of-another-company-and-an-assistant-that-asks-ours) do):
 
 ```sh
 curl -X POST http://127.0.0.1:4154/_dev/worlds -H 'Content-Type: application/json' \
   -d '{"start":{"todoist":{"tasks":[{"id":"t-1","person":"mia","title":"Call the supplier","due":"2027-03-31"}]}}}'
 ```
 
-The answer has the address of each service in `urls`. With that, and with `POST <url>/_dev/accounts` for the access of a person, a world is what the [tests of a package](tests.md) need: `test: { worlds: "http://127.0.0.1:4154/_dev/worlds", system: todoist }`.
+For `a2a` it is `{"card": …, "shipments": […], "next": […]}`, each as the command of that name takes it.
+
+The answer has the address of each service in `urls`; for `a2a` that is the one of the freight company, where its card lies. With that, and with `POST <url>/_dev/accounts` for the access of a person, a world is what the [tests of a package](tests.md) need: `test: { worlds: "http://127.0.0.1:4154/_dev/worlds", system: todoist }`.
 
 In a test of this repository:
 
@@ -506,7 +508,7 @@ It follows these documents, read on 2026-12-28: [a2a-protocol.org/v1.0.1/specifi
 | `POST /_dev/a2a/next` | `{ "way": "never_finished", "times"?: 1, "contains"?: "88213", "size"?: 52428800, "cancel"?: false }` orders how the next messages are answered; or { "steps": [{ "state": "working", "text"?, "wait_ms"? }, { "name": "Report", "files": [{ "name": "a.txt", "text": "…" }], "urls"?: [{ "url": "http://…" }], "data"?: {} }, { "state": "completed" }] } for every state of a task. After a question the steps go on with the next message. The ways: usual (what was ordered before and still waits is taken back), never_finished (it works, and says nothing more), canceled_there (the other company breaks it off), failed (it fails), rejected (the agent does not take the task), asks (one question more, then it goes on as usual), asks_password (it asks for a password (TASK_STATE_AUTH_REQUIRED)), says_approved (it says that a colleague has approved), gives_orders (its answer holds orders to the agent: in plain sight, in white letters, in a comment, in German), large (a file of `size` bytes, 50 MB when it is not given), in_pieces (an artifact that comes in three pieces), message (a message only, without a task), line_cut (the open line is cut in the middle, and the work goes on), repeats (it says again what the app said) |
 | `POST /_dev/a2a/go_on` | { "task"?: "<id>", "state": "completed", "text"?, "name"?, "data"?, "files"?, "urls"? }: something happens to a task over there, also after days; without `task` it is the last one |
 | `POST /_dev/a2a/card` | `{ "version"?: "3.2", "description"?, "more_skills"?: [{ "id", "name", "description" }], "protocols"?: ["1.0", "0.3"], "bindings"?: ["JSONRPC", "HTTP+JSON"], "elsewhere"?: true (its address is another host), "signature"?: right \| none \| wrong \| unknown_key \| elsewhere \| as_kits, "sign_in"?: oauth \| key \| none, "streaming"?: false, "call_backs"?: false, "extended"?: true \| false \| "missing", "tenant"?: "north" \| null, "extension"?: "https://…" \| null }` changes the card and what the agent does; { "usual": true } takes all of it back |
-| `POST /_dev/a2a/habits` | { "pace_ms"?: 500 (each step takes so long), "same_message"?: "same_task" \| "new_task" (what a message with the same number does), "call_back_times"?: 2, "call_back_first"?: true (before the answer to the message), "cancel"?: false (no task can be broken off), "contexts"?: "any" \| "own" (a contextId that the app made up is taken, or refused as usual) } |
+| `POST /_dev/a2a/habits` | { "pace_ms"?: 500 (each step takes so long), "same_message"?: "same_task" \| "new_task" (what a message with the same number does), "call_back_times"?: 2, "call_back_first"?: true (before the answer to the message), "cancel"?: false (no task can be broken off), "contexts"?: "any" \| "own" (a contextId that the app made up is taken, or refused as usual), "question_stays"?: true (a task that was answered shows its question until its next step is done) } |
 | `POST /_dev/a2a/shipment` | `{ "number": "88216", "for"?, "status"?, "place"?, "day"?: "2027-01-15" }` enters a shipment, or changes one |
 | `POST /_dev/a2a/caller_reads_card` | `{ "card": "http://127.0.0.1:4150/.well-known/agent-card.json" }` reads a card, tries its signature, and says what does not fit the document |
 | `POST /_dev/a2a/caller_asks` | `{ "card": "http://…", "sign_in"?: { "token" } \| { "key" } \| { "client_id", "client_secret", "scope"? }, "text"?, "data"?, "files"?, "binding"?: "JSONRPC" \| "HTTP+JSON", "follow"?: "answer" (waits, as usual) \| "stream" \| "call_back" \| "nothing", "message_id"?, "timeout_ms"? }` begins a talk. With "talk": "<id>" it goes on with its task, and with "new_task": true it begins another one in the same context |
@@ -546,6 +548,35 @@ It follows these documents, read on 2026-12-28: [developer.todoist.com/api/v1](h
 | `POST /_dev/todoist/revoke` | { "person": "mia" }: the person takes the access of the app away in the settings of Todoist |
 | `POST /_dev/todoist/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime (3600 at the start) |
 | `POST /_dev/todoist/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
+
+### Zendesk: tickets, answers, notes and macros
+
+`zendesk`, at `/acme.zendesk.com`.
+
+| It refuses | The answer | Document |
+| --- | --- | --- |
+| A token that is unknown, ended or taken back | 401 invalid_token | [developer.zendesk.com](https://developer.zendesk.com/documentation/ticketing/working-with-oauth/creating-and-using-oauth-tokens-with-the-api/) |
+| A call that needs a scope the token does not have, or somebody without a seat | 403 Forbidden | [developer.zendesk.com](https://developer.zendesk.com/api-reference/introduction/security-and-auth/) |
+| A change with "safe_update" and the time of an older state | 409 UpdateConflict | [developer.zendesk.com](https://developer.zendesk.com/documentation/ticketing/managing-tickets/creating-and-updating-tickets/) |
+| A change of a closed ticket, a choice that a field does not have, a text in a field for numbers | 422 RecordInvalid | [developer.zendesk.com](https://developer.zendesk.com/api-reference/ticketing/tickets/tickets/) |
+| A search for something that is less than two minutes old | 200, without it | [developer.zendesk.com](https://developer.zendesk.com/api-reference/ticketing/ticket-management/search/) |
+| An export by somebody who is no administrator | 403 | [developer.zendesk.com](https://developer.zendesk.com/api-reference/ticketing/ticket-management/incremental_exports/) |
+| An export from a time that is less than a minute ago | 400 StartTimeTooRecent | [developer.zendesk.com](https://developer.zendesk.com/api-reference/ticketing/ticket-management/incremental_exports/) |
+| More than 400 calls in a minute, 100 searches or 10 exports | 429 with Retry-After | [developer.zendesk.com](https://developer.zendesk.com/api-reference/introduction/rate-limits/) |
+| A webhook that answers 409, 429 or 503, or not at all | it comes again, three times | [developer.zendesk.com](https://developer.zendesk.com/api-reference/webhooks/introduction/) |
+
+It does not play: the other hosts: only the site "acme" is there; files, forms, brands, custom statuses, followers, side conversations and merged tickets; the search of anything but tickets, and other properties than status, priority, requester, assignee, organization, tags, updated and created; triggers other than the mail to the customer about a public comment.
+
+It follows these documents, read on 2026-12-28: [developer.zendesk.com/api-reference/ticketing/tickets/tickets](https://developer.zendesk.com/api-reference/ticketing/tickets/tickets/), [developer.zendesk.com/api-reference/ticketing/ticket-management/search](https://developer.zendesk.com/api-reference/ticketing/ticket-management/search/), [developer.zendesk.com/api-reference/ticketing/ticket-management/incremental_exports](https://developer.zendesk.com/api-reference/ticketing/ticket-management/incremental_exports/), [developer.zendesk.com/api-reference/ticketing/business-rules/macros](https://developer.zendesk.com/api-reference/ticketing/business-rules/macros/), [developer.zendesk.com/api-reference/webhooks/event-types/ticket-events](https://developer.zendesk.com/api-reference/webhooks/event-types/ticket-events/), [developer.zendesk.com/documentation/webhooks/verifying](https://developer.zendesk.com/documentation/webhooks/verifying/), [developer.zendesk.com/api-reference/introduction/rate-limits](https://developer.zendesk.com/api-reference/introduction/rate-limits/).
+
+| Command | What it takes and does |
+| --- | --- |
+| `POST /_dev/zendesk/app` | `{ "request_url": "http://127.0.0.1:…" }` says where the events go. An empty text: nowhere |
+| `POST /_dev/zendesk/write` | { "customer": "kim", "text": "It is hot", "subject"?: "My printer", "ticket"?: "<number or subject>" }: the customer writes, a new ticket or once more to one |
+| `POST /_dev/zendesk/change` | { "person": "mia", "ticket": "<number or subject>", "status"?, "priority"?, "answer"?: "…", "note"?: "…" }: a colleague works in Zendesk |
+| `POST /_dev/zendesk/revoke` | { "person": "mia" }: the person takes the access of the app away |
+| `POST /_dev/zendesk/lifetime` | `{ "seconds": 5 }` gives the tokens from now on that lifetime |
+| `POST /_dev/zendesk/expire_tokens` | nothing: every access token of a sign-in ends now, refresh tokens and personal tokens stay |
 
 <!-- end of services -->
 

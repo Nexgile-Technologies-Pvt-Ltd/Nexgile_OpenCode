@@ -1,6 +1,6 @@
 /** The service of the sealed boxes for the browser tests: the real one over HTTP, whose boxes are made up. */
 import { BoxKeeper, serveBoxes } from '@nexgile/agent-runtime/box'
-import { callOf, MadeUpMaker, until } from '@nexgile/agent-runtime/box/testing'
+import { callOf, MadeUpMaker, ProcessBoxes, until } from '@nexgile/agent-runtime/box/testing'
 import type { BoxCall, BoxEnd, BoxState, BoxTrial, BoxWay } from '@nexgile/agent-runtime/contracts'
 import { freePort } from './free-port.ts'
 
@@ -40,7 +40,7 @@ export async function answeringBoxes(answer: (call: BoxCall) => BoxEnd | Promise
 export async function madeUpBoxes(): Promise<{ settings: string; env: Record<string, string>; are(options: BoxesOptions): Promise<void>; stop(): Promise<void> }> {
   const port = await freePort()
   let end = async () => {}
-  const are = async ({ way = 'gvisor', hole = null, isAway = false, programs = 0 }: BoxesOptions): Promise<void> => {
+  const are = async ({ way = 'gvisor', hole = null, isAway = false, programs: atOnce = 0 }: BoxesOptions): Promise<void> => {
     await end()
     end = async () => {}
     if (isAway) return
@@ -52,11 +52,14 @@ export async function madeUpBoxes(): Promise<{ settings: string; env: Record<str
     }, way)
     Object.assign(maker, { hole, tried: TRIED, startMs: 400 })
     const keeper = new BoxKeeper({ maker, clock: { now: () => new Date() }, limits: LIMITS, most: 10, warm: 0, waitMs: 60_000, againMs: 50, log: { info: () => {}, warn: () => {} } })
-    const service = serveBoxes({ keeper, key: KEY, listen: { host: '127.0.0.1', port }, onError: (error) => console.error(error) })
+    // what an agent has written runs for real, as a process of this machine: the browser shows what came out of it
+    const programs = new ProcessBoxes()
+    const withPrograms = { get state() { return keeper.state }, run: (call: BoxCall, signal?: AbortSignal) => (call.writtenBy === 'agent' ? programs.run(call) : keeper.run(call, signal)), stop: () => keeper.stop() }
+    const service = serveBoxes({ keeper: withPrograms, key: KEY, listen: { host: '127.0.0.1', port }, onError: (error) => console.error(error) })
     keeper.start()
     await until(() => keeper.state.trials.length > 0)
-    const atWork = Array.from({ length: programs }, () => keeper.run(callOf('', { limits: LIMITS })))
-    await until(() => keeper.state.atWork + keeper.state.waiting === programs)
+    const atWork = Array.from({ length: atOnce }, () => keeper.run(callOf('', { limits: LIMITS })))
+    await until(() => keeper.state.atWork + keeper.state.waiting === atOnce)
     end = async () => {
       leave.resolve()
       await Promise.all(atWork)

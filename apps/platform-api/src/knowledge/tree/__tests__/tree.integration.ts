@@ -16,6 +16,7 @@
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { KnowledgeTreeLevel, KnowledgeTreeMoved, KnowledgeTreePage } from '@nexgile/platform-client'
+import { checkMove } from '../place.ts'
 import { treeWorld, type Ref, type TreeWorld } from './world.ts'
 
 setDefaultTimeout(60_000)
@@ -312,6 +313,22 @@ describe('refused with a reason, and nothing is stored', () => {
     expect([res.status, res.body.error.code, res.body.error.details.limit]).toEqual([422, 'limit_reached', 'knowledge_folders'])
     expect((await t.move(at(b.file.id), at(a.file.id), undefined, 'eddie', area)).status).toBe(422)
     expect(await rowsOf(area)).toEqual({ files: 2, folders: 500 })
+  })
+
+  test('looking whether a move would be done says so, and does nothing', async () => {
+    const [page, beside] = [await t.page('Looked at'), await t.page('Beside it')]
+    const under = await t.page('Below it', at(beside.file.id))
+    const look = (item: string, to: Ref) => t.w.t.db.withOrg(t.A, (tx) => checkMove(tx, shop, { item: at(item), under: to }), { userId: t.P.pia.userId })
+    const before = await rowsOf(shop)
+    expect(await look(page.file.id, null)).toEqual({ moves: false })
+    // the page stands beside it, and gets a folder only when it is done
+    const plain = await t.page('Holds nothing')
+    expect(await look(page.file.id, at(plain.file.id))).toEqual({ moves: true })
+    expect(await t.folderOf(plain.file.id)).toBeNull()
+    expect(await look(under.file.id, at(beside.file.id))).toEqual({ moves: false })
+    expect(await look(under.file.id, null)).toEqual({ moves: true })
+    await expect(look(beside.file.id, at(under.file.id))).rejects.toMatchObject({ code: 'tree_invalid', details: { reason: 'cycle' } })
+    expect(await rowsOf(shop)).toEqual({ ...before, files: before.files + 1 })
   })
 })
 

@@ -197,6 +197,19 @@ when { context.input.amount.lessThan(decimal("50.00")) };`)
   })
 })
 
+test('one of the agents calculates with code, so the one agent does too, with the largest limits', () => {
+  const [first, second] = Object.keys(handover.agents) as [string, string]
+  const calculates = (limits: Record<string, AgentPackage['agents'][string]['calculate']>) => {
+    const agents = Object.fromEntries(Object.entries(handover.agents).map(([id, agent]) => [id, { ...agent, ...(limits[id] && { calculate: limits[id] }) }]))
+    return Object.values(made({ ...handover, agents }).package.agents).at(-1)!
+  }
+  expect(calculates({ [first]: { seconds: 60 } }).calculate).toEqual({ seconds: 60 })
+  expect(calculates({ [first]: { seconds: 60, memory_mb: 128 }, [second]: { seconds: 20, memory_mb: 512 } }).calculate).toEqual({ seconds: 60, memory_mb: 512 })
+  // what one of them has without a limit of its own, all together have too
+  expect(calculates({ [first]: { seconds: 60, memory_mb: 128 }, [second]: { seconds: 20 } }).calculate).toEqual({ seconds: 60 })
+  expect(calculates({})).not.toHaveProperty('calculate')
+})
+
 describe('a question to a person', () => {
   const ask: Step = {
     id: 'ask-desk', title: 'Ask the service team', kind: 'ask', to: 'role:service-lead', question: 'Who takes care of ${input.letterId}?', deadline: '24h', stand_in: 'role:service-head',

@@ -21,14 +21,23 @@ export function CodeRuns({ runs, onLine }: { runs: readonly TryCode[]; onLine?(l
   )
 }
 
-function CodeRun({ run: { state, times, limits, output, errors, line, limit }, onLine }: { run: TryCode; onLine?(line: number): void }) {
+function CodeRun({ run: { state, times, limits, output, errors, line, limit, program, files }, onLine }: { run: TryCode; onLine?(line: number): void }) {
   const { t } = useTranslation()
   return (
     <li className="flex min-w-0 flex-col gap-1.5" data-code-run={state} data-code-limit={limit ?? undefined}>
       {state === 'asked' && <p className="text-secondary">{t('studio.try.code.asked')}</p>}
       {times && limits && <p className="text-label-sm text-secondary" data-code-times={times.tookMs}>{t('studio.try.code.ran', { time: ranWords(t, times.tookMs), seconds: formatNumber(limits.seconds), memory: megabytes(limits.memoryBytes) })}</p>}
+      {program && <Printed label={t('studio.try.code.program')} part={t('studio.try.value.beginning', { size: formatBytes(program.bytes) })} said={program} name="program" />}
       <Printed label={t('studio.try.code.output')} part={t('studio.try.value.beginning', { size: formatBytes(output.bytes) })} said={output} name="output" />
       <Printed label={t('studio.try.code.errors')} part={t('studio.try.code.end', { size: formatBytes(errors.bytes) })} said={errors} name="errors" />
+      {program && files && files.length > 0 && (
+        <div className="flex min-w-0 flex-col gap-1">
+          <p className="text-label-sm font-medium text-secondary">{t('studio.try.code.files')}</p>
+          <ul role="list" aria-label={t('studio.try.code.files')} className="flex min-w-0 flex-col gap-0.5" data-code-files={files.length}>
+            {files.map(({ name, bytes }) => <li key={name} className="wrap-anywhere"><bdi>{name}</bdi> <span className="text-secondary">{formatBytes(bytes)}</span></li>)}
+          </ul>
+        </div>
+      )}
       {line !== null && onLine && <button type="button" onClick={() => onLine(line)} className={`${LINK} self-start`} data-to-line={line}>{t('studio.try.code.toLine', { line })}</button>}
     </li>
   )
