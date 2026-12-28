@@ -18,24 +18,29 @@ import {
   type OldSpecFile,
   type OldSpecFinding,
   type OldSpecFindings,
+  type OldSpecKindCounts,
   type OldSpecPlace,
   type OldSpecPlan,
   type OldSpecPlanHead,
   type OldSpecPlans,
   type OldSpecRefusal,
   type OldSpecVerdict,
+  type OldSystemNumbers,
   type OpenPointState,
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { knowledgeActionsAt, knowledgeReadScopes } from '../../knowledge/authz.ts'
 import { inScopes } from '../../knowledge/shared/rule.ts'
-import { repositoryUrlSql } from '../code-imports/address.ts'
 import { peopleOf } from '../parity/reads.ts'
 import { estimateOf } from '../recovery/estimate.ts'
-import { codeLinesUrl, type CodeRepositoryAddress } from '../rule-evidence/rows.ts'
+import { codeLinesUrl } from '../rule-evidence/rows.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { uuidArray } from '../work-items/rules.ts'
+import { addressesOf, NOWHERE } from './addresses.ts'
+import { countKinds, differencesOf } from './differences.ts'
 import { said } from './events.ts'
+import { lookAtRules, retryRules, ruleRunCosts } from './rules.ts'
+import { ruleRunsLeft, rulesLeft, type SortedRules } from './sort-rules.ts'
 import { runsLeft, sortFiles } from './sort.ts'
 import { deletePlanRow, filesNow, insertPlan, listPlans, planOfPlace, readFiles, readPlan, writeFiles, writePlan, type CodePlace, type FileRow, type PlanRow } from './store.ts'
 import { queueWork, sortNow } from './work.ts'
@@ -48,6 +53,8 @@ export interface OldSpecsViewer {
   userId: string
   enabled: boolean
   mayRun: boolean
+  /** Whether the rules of the code are looked for in the old files too (OLD-4). */
+  rulesOn: boolean
 }
 
 // ---- where old specs can be ----
@@ -109,19 +116,38 @@ async function openPlan(tx: OrgTx, projectId: string, id: string): Promise<PlanR
   return plan
 }
 
-/** Whether a start has something to do: files that wait or failed, files that are new or have other words, or points that are still to be made. */
-const hasMore = (plan: PlanRow, rows: readonly FileRow[], newFiles: number) => plan.state !== 'done' || newFiles > 0 || rows.some((r) => r.state === 'waiting' || r.state === 'failed')
-const mayStart = (plan: PlanRow, rows: readonly FileRow[], newFiles: number) => plan.state !== 'running' && hasMore(plan, rows, newFiles)
+/** How far the rules of the code were looked for in the files; null: that direction is switched off. None while the plan has no file to look in. */
+async function rulesOf(tx: OrgTx, plan: PlanRow, rows: readonly FileRow[], viewer: Pick<OldSpecsViewer, 'rulesOn'>, at: Date): Promise<SortedRules['rules'] | null> {
+  if (!viewer.rulesOn) return null
+  return rows.every((r) => r.state === 'left_out' || r.state === 'failed') ? [] : (await lookAtRules(tx, plan, rows, at)).rules
+}
+type Rules = SortedRules['rules'] | null
+
+const rulesJson = (rules: Rules): OldSpecPlan['rules'] =>
+  rules && { all: rules.length, looked: rules.filter((r) => r.state === 'same' || r.state === 'differs' || r.state === 'only_code').length, failed: rules.filter((r) => r.state === 'failed').length }
+
+/** The numbers of a plan for the page of its old system (OLD-1): those of its own page, and what is counted of its differences. */
+export async function comparisonNumbers(tx: OrgTx, plan: PlanRow, viewer: Pick<OldSpecsViewer, 'rulesOn'>, at: Date): Promise<Pick<OldSystemNumbers<'compare'>, 'files' | 'compared' | 'rules' | 'same'> & { kinds: OldSpecKindCounts }> {
+  const rows = await readFiles(tx, plan.id)
+  const rules = rulesJson(await rulesOf(tx, plan, rows, viewer, at))
+  const { all, same } = await differencesOf(tx, plan, at)
+  return { files: rows.filter((r) => r.state !== 'left_out').length, compared: rows.filter((r) => r.state === 'done').length, rules: rules && { all: rules.all, looked: rules.looked }, kinds: countKinds(all), same }
+}
+
+/** Whether a start has something to do: files or rules that wait or failed, or files that are new or have other words. */
+const hasMore = (plan: PlanRow, rows: readonly FileRow[], newFiles: number, rules: Rules) => plan.state !== 'done' || newFiles > 0 || [...rows, ...(rules ?? [])].some((r) => r.state === 'waiting' || r.state === 'failed')
+const mayStart = (plan: PlanRow, rows: readonly FileRow[], newFiles: number, rules: Rules) => plan.state !== 'running' && hasMore(plan, rows, newFiles, rules)
 
 /** Starts the comparison, or goes on with it, for at most this much money in all. `ready` refuses while the project's agent has no AI connection. */
-export async function startPlan(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, ready: () => Promise<unknown>, projectId: string, id: string, budgetUsd: number): Promise<PlanRow> {
+export async function startPlan(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, ready: () => Promise<unknown>, projectId: string, id: string, budgetUsd: number, rulesOn: boolean): Promise<PlanRow> {
   const plan = await openPlan(tx, projectId, id)
   const rows = await readFiles(tx, id)
-  if (!mayStart(plan, rows, await newFilesOf(tx, plan, rows, actor.userId))) throw refused('plan_state', plan.state === 'running' ? 'The files are being compared already.' : 'Every file is compared.', { state: plan.state })
+  if (!mayStart(plan, rows, await newFilesOf(tx, plan, rows, actor.userId), await rulesOf(tx, plan, rows, { rulesOn }, new Date(ctx.now())))) throw refused('plan_state', plan.state === 'running' ? 'The files are being compared already.' : 'Everything is compared.', { state: plan.state })
   if (budgetUsd <= plan.spentUsd) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.budgetUsd', message: `must be more than the ${plan.spentUsd.toFixed(2)} US dollars that were spent` }] })
   await ready()
   const at = new Date(ctx.now())
   await writeFiles(tx, plan, rows.filter((r) => r.state === 'failed').map((r) => ({ ...r, state: 'waiting' as const, tries: 0, error: null })), at)
+  await retryRules(tx, id, at)
   const { rows: files, tooMany } = await sortNow(tx, plan, actor.userId, at, { added: true })
   const next: PlanRow = { ...plan, tooMany, state: 'running', pause: null, error: null, budgetUsd, failures: 0, startedBy: actor.userId, startedAt: plan.startedAt ?? at, endedAt: null }
   await writePlan(tx, next, at)
@@ -201,7 +227,7 @@ export async function plansJson(tx: OrgTx, projectId: string, viewer: OldSpecsVi
 
 const sum = <T>(rows: readonly T[], of: (row: T) => number) => rows.reduce((n, r) => n + of(r), 0)
 
-export async function planJson(tx: OrgTx, plan: PlanRow, viewer: OldSpecsViewer): Promise<OldSpecPlan> {
+export async function planJson(tx: OrgTx, plan: PlanRow, viewer: OldSpecsViewer, at: Date): Promise<OldSpecPlan> {
   const rows = await readFiles(tx, plan.id)
   const found = await findingCounts(tx, plan.id)
   const names = new Map(rows.map((r) => [r.fileId, r.name]))
@@ -232,10 +258,11 @@ export async function planJson(tx: OrgTx, plan: PlanRow, viewer: OldSpecsViewer)
     return p ? { id: p.id, name: p.name?.slice(0, 200) ?? null } : null
   }
   const newFiles = await newFilesOf(tx, plan, rows, viewer.userId)
+  const rules = await rulesOf(tx, plan, rows, viewer, at)
   const [only] = await tx.named('specs.old_specs.only_old_counts')<{ found: number; otherwise: number; notFound: number; notLooked: number; withoutPoint: number }>`
     select count(distinct x.same_id) filter (where x.code_state = 'found')::int as found, count(distinct x.same_id) filter (where x.code_state = 'otherwise')::int as otherwise,
       count(distinct x.same_id) filter (where x.code_state = 'not_found')::int as "notFound",
-      count(distinct x.same_id) filter (where x.code_state = 'not_looked')::int as "notLooked", count(distinct x.same_id) filter (where x.point_state = 'refused')::int as "withoutPoint"
+      count(distinct x.same_id) filter (where x.code_state = 'not_looked')::int as "notLooked", count(distinct x.same_id) filter (where x.point_state = 'refused' and x.point_error is distinct from 'decided')::int as "withoutPoint"
     from old_spec_findings x join old_spec_files o on o.org_id = x.org_id and o.id = x.plan_file_id join knowledge_files f on f.org_id = o.org_id and f.id = o.file_id and f.status <> 'deleted'
     where x.org_id = ${tx.orgId} and x.plan_id = ${plan.id}`
   const { withoutPoint, ...onlyOld } = only!
@@ -245,7 +272,7 @@ export async function planJson(tx: OrgTx, plan: PlanRow, viewer: OldSpecsViewer)
     budgetUsd: plan.budgetUsd,
     spentUsd: plan.spentUsd,
     runs: plan.runs,
-    estimate: estimateFor(rows),
+    estimate: estimateFor(rows, rules, await ruleRunCosts(tx, plan.id)),
     createdBy: person(plan.createdBy),
     startedBy: person(plan.startedBy),
     startedAt: iso(plan.startedAt),
@@ -255,18 +282,23 @@ export async function planJson(tx: OrgTx, plan: PlanRow, viewer: OldSpecsViewer)
     tooMany: plan.tooMany,
     onlyOld,
     withoutPoint,
-    allowed: !may ? [] : [...(mayStart(plan, rows, newFiles) ? (['start'] as const) : []), ...(plan.state === 'running' || plan.state === 'paused' ? (['stop'] as const) : []), ...(mayDelete(plan) ? (['delete'] as const) : [])],
+    rules: rulesJson(rules),
+    allowed: !may ? [] : [...(mayStart(plan, rows, newFiles, rules) ? (['start'] as const) : []), ...(plan.state === 'running' || plan.state === 'paused' ? (['stop'] as const) : []), ...(mayDelete(plan) ? (['delete'] as const) : [])],
   }
 }
 
+/** Rules that a run looks for in the time and for the money that it compares one file. */
+const RULES_LIKE_A_FILE = L.rulesPerRun / L.filesPerRun
+
 /** What is left will cost, as the runs before did (RPO-7.1's estimate: a run is an area, an old file its file). */
-function estimateFor(rows: readonly FileRow[]): OldSpecPlan['estimate'] {
+function estimateFor(rows: readonly FileRow[], sorted: Rules, ruleRuns: ReadonlyArray<{ rules: number; costUsd: number }>): OldSpecPlan['estimate'] {
   const left = rows.filter((r) => r.state === 'waiting' || r.state === 'comparing')
-  if (left.length === 0) return null
+  const rules = rulesLeft(sorted ?? [])
+  if (left.length === 0 && rules === 0) return null
   const ended = [...Map.groupBy(rows.filter((r) => r.run !== null && r.state === 'done'), (r) => r.run).values()].map((run) => ({ files: run.length, costUsd: sum(run, (r) => r.costUsd) }))
-  const runs = runsLeft(rows)
-  const { lowUsd, highUsd } = estimateOf({ spentUsd: 0, ended, left: { areas: runs, files: left.length } })
-  return { runs, files: left.length, lowUsd, highUsd }
+  const runs = runsLeft(rows) + ruleRunsLeft(rules)
+  const { lowUsd, highUsd } = estimateOf({ spentUsd: 0, ended: [...ended, ...ruleRuns.map((r) => ({ files: r.rules / RULES_LIKE_A_FILE, costUsd: r.costUsd }))], left: { areas: runs, files: left.length + rules / RULES_LIKE_A_FILE } })
+  return { runs, files: left.length, rules, lowUsd, highUsd }
 }
 
 /** REG-3: which of the files are marked as replaced, and whether the person may say so. */
@@ -335,17 +367,6 @@ export async function findingsJson(tx: OrgTx, plan: PlanRow, query: ListOldSpecF
     ),
     nextCursor: rows.length > page.length ? page.at(-1)!.sameId : null,
   }
-}
-
-const NOWHERE: CodeRepositoryAddress = { provider: null, htmlUrl: null }
-
-/** Where the project's repositories of these names are on their hosts; one that is no longer connected has no address. */
-async function addressesOf(tx: OrgTx, projectId: string, names: readonly string[]): Promise<Map<string, CodeRepositoryAddress>> {
-  if (names.length === 0) return new Map()
-  const rows = await tx.named('specs.old_specs.addresses')<CodeRepositoryAddress & { fullName: string }>`
-    select r.full_name as "fullName", r.provider, ${repositoryUrlSql(tx)} as "htmlUrl" from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
-    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.full_name in (select jsonb_array_elements_text((${{ v: [...new Set(names)] }}::jsonb) -> 'v'))`
-  return new Map(rows.map((r) => [r.fullName, r]))
 }
 
 function cursorId(cursor: string): string {

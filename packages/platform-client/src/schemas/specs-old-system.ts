@@ -15,6 +15,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { OldSpecKindCounts } from './specs-old-differences.ts'
 
 export const OLD_SYSTEM_LIMITS = {
   /** Systems of one project. */
@@ -64,6 +65,8 @@ export const OLD_SYSTEM_REASONS = [
   /** Compare: nobody said what to compare with; it waits for open points to be decided. */
   'no_handbook',
   'points',
+  /** People have to say which side is right. */
+  'differences_to_decide',
   /** Experts: answers that somebody has to read. */
   'answers_to_read',
   /** A person paused or stopped it, or why it paused by itself. */
@@ -183,9 +186,12 @@ export const OldSystemCompare = step('compare', {
   name: z.string().max(400).nullable(),
   files: Count,
   compared: Count,
-  /** What the handbook says otherwise, and what only it says. */
-  differs: Count,
-  onlyHandbook: Count,
+  /** The rules of the code that are looked for in the handbook (OLD-4): all, and those whose answer is there. Null while that is switched off. */
+  rules: z.strictObject({ all: Count, looked: Count }).nullable(),
+  /** Where the two differ, by kind; empty without a comparison. As `specs.oldSpecs.differences` counts them. */
+  kinds: z.union([OldSpecKindCounts, z.array(z.never()).length(0)]),
+  /** Rules of the code that the handbook has too. */
+  same: Count,
 })
 export const OldSystemExperts = step('experts', {
   /** Rules that experts were asked about; of them those they confirmed, those that wait, and those with an answer that somebody has to read. */

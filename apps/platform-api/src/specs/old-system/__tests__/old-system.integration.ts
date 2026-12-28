@@ -20,7 +20,7 @@ import {
   FeatureRuleList,
   MyRuleChecks,
   OLD_SYSTEM_LIMITS,
-  OldSpecFindings,
+  OldSpecDifferences,
   OldSpecPlan,
   OldSystemView,
   RecoveryRun,
@@ -330,7 +330,7 @@ async function compared(id: string, spentUsd: number, differs = 2): Promise<void
     const plan = (await readPlan(tx, id))!
     const files = await readFiles(tx, id)
     await writeFiles(tx, plan, files.map((f) => ({ ...f, state: 'done' as const, version: 1, covered: true, run: 1, comparedAt: at })), at)
-    const finding = { headingPath: ['Premiums'], documentId: null, ruleId: null, documentHeading: null, pointId: null, pointError: null, agentJobId: null, code: [] }
+    const finding = { difference: 'value' as const, silent: null, page: null, amount: null, oldKeys: [], nowKeys: [], headingPath: ['Premiums'], documentId: null, ruleId: null, documentHeading: null, pointId: null, pointError: null, agentJobId: null, code: [] }
     const same = Bun.randomUUIDv7()
     await insertFindings(
       tx,
@@ -338,7 +338,7 @@ async function compared(id: string, spentUsd: number, differs = 2): Promise<void
       files.flatMap((f) => [
         ...Array.from({ length: differs }, (_, i) => ({ ...finding, id: Bun.randomUUIDv7(), sameId: Bun.randomUUIDv7(), planFileId: f.id, kind: 'differs' as const, title: `Which number ${i}?`, quote: `It is ${i}.`, documentQuote: `It is ${i + 1}.`, pointState: 'waiting' as const, codeState: null })),
         // the same in every file: one thing
-        { ...finding, id: Bun.randomUUIDv7(), sameId: same, planFileId: f.id, kind: 'only_old' as const, title: null, quote: 'A bonus after ten years.', documentQuote: null, pointState: null, codeState: 'not_found' as const },
+        { ...finding, id: Bun.randomUUIDv7(), sameId: same, planFileId: f.id, kind: 'only_old' as const, title: null, quote: 'A bonus after ten years.', documentQuote: null, pointState: null, codeState: 'not_found' as const, difference: null },
       ]),
       at,
     )
@@ -451,15 +451,16 @@ describe('one page with the seven steps', () => {
     expect(numbers(now, 'check')).toMatchObject({ looked: 2, same: 3, different: 1, onlyDocument: 1, onlyCode: 2 })
 
     const plan = OldSpecPlan.parse((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/old-specs/${planId}`)).body)
-    const list = async (kind: string) => OldSpecFindings.parse((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/old-specs/${planId}/findings?kind=${kind}`)).body).findings.length
-    expect(numbers(now, 'compare')).toEqual({ planId, name: plan.name, files: plan.files.length, compared: 3, differs: await list('differs'), onlyHandbook: await list('only_old') })
-    expect(numbers(now, 'compare')).toMatchObject({ files: 3, differs: 6, onlyHandbook: 1 })
+    const found = OldSpecDifferences.parse((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/old-specs/${planId}/differences`)).body)
+    expect(numbers(now, 'compare')).toEqual({ planId, name: plan.name, files: plan.files.length, compared: 3, rules: { all: 0, looked: 0 }, kinds: found.kinds, same: found.same })
+    expect(numbers(now, 'compare')).toMatchObject({ files: 3, same: 0 })
+    expect(found.kinds.filter((k) => k.open + k.asked + k.decided > 0)).toEqual([{ kind: 'value', open: 6, asked: 0, decided: 0 }, { kind: 'only_handbook', open: 1, asked: 0, decided: 0 }])
 
     const progress = RuleCheckProgress.parse((await app.call(P.editor, 'GET', checks)).body)
     expect(numbers(now, 'experts')).toEqual({ asked: progress.rules, confirmed: progress.confirmed, waiting: 3, toRead: progress.attention.nobody + progress.attention.wrong + progress.attention.disagree })
     expect(numbers(now, 'experts')).toMatchObject({ asked: 5, confirmed: 1, toRead: 1 })
 
-    expect(says(now)).toEqual({ read: 'done', sort: 'not_begun', write: 'needs_you: documents_to_review', check: 'done', compare: 'done', experts: 'needs_you: answers_to_read', publish: 'coming' })
+    expect(says(now)).toEqual({ read: 'done', sort: 'not_begun', write: 'needs_you: documents_to_review', check: 'done', compare: 'needs_you: differences_to_decide', experts: 'needs_you: answers_to_read', publish: 'coming' })
     // 3.21 for the run, 1.50 for the comparison and four looks at 0.40; its own page says the same of the sorting that is next
     expect([now.spentUsd, nextOf(now), now.next!.id, now.next!.money]).toEqual([6.31, 'sort start', sortId, { budgetUsd: null, spentUsd: 0, estimate: sort.estimate }])
   })

@@ -5,7 +5,7 @@
  * - **going**: agents work, or it goes on by itself the next day. **needs you**: nothing goes on until a person does something.
  * - A step that has nothing to do yet has not begun, whatever the one before it is doing.
  */
-import { OLD_SYSTEM_LIMITS, type CodeSortPause, type CodeSortState, type OldSpecPause, type OldSpecPlanState, type OldSystemNumbers, type OldSystemReason, type OldSystemState, type OldSystemStepName, type OldSystemStepOf, type RecoveryPause, type RecoveryRunState } from '@nexgile/platform-client'
+import { OLD_SYSTEM_LIMITS, type CodeSortPause, type CodeSortState, type OldSpecKindCounts, type OldSpecPause, type OldSpecPlanState, type OldSystemNumbers, type OldSystemReason, type OldSystemState, type OldSystemStepName, type OldSystemStepOf, type RecoveryPause, type RecoveryRunState } from '@nexgile/platform-client'
 
 const said = <N extends OldSystemStepName>(step: N, numbers: OldSystemNumbers<N> | null, state: OldSystemState, reason: OldSystemReason | null = null) => ({ step, state, reason, numbers }) as OldSystemStepOf<N>
 const sum = <T>(rows: readonly T[], of: (row: T) => number) => rows.reduce((n, r) => n + of(r), 0)
@@ -177,11 +177,11 @@ export function checkStep({ isOn, rules, run, isWriting, features, looks: { runn
 
 export interface CompareFacts {
   isOn: boolean
-  plan: { id: string; name: string; state: OldSpecPlanState; pause: OldSpecPause | null; files: number; compared: number; differs: number; onlyHandbook: number } | null
+  plan: { id: string; name: string; state: OldSpecPlanState; pause: OldSpecPause | null; files: number; compared: number; rules: OldSystemNumbers<'compare'>['rules']; kinds: OldSpecKindCounts; same: number } | null
 }
 
 export function compareStep({ isOn, plan }: CompareFacts): OldSystemStepOf<'compare'> {
-  const numbers = { planId: plan?.id ?? null, name: plan?.name ?? null, files: plan?.files ?? 0, compared: plan?.compared ?? 0, differs: plan?.differs ?? 0, onlyHandbook: plan?.onlyHandbook ?? 0 }
+  const numbers = { planId: plan?.id ?? null, name: plan?.name ?? null, files: plan?.files ?? 0, compared: plan?.compared ?? 0, rules: plan?.rules ?? null, kinds: plan?.kinds ?? [], same: plan?.same ?? 0 }
   const step = (state: OldSystemState, reason: OldSystemReason | null = null) => said('compare', numbers, state, reason)
   if (!plan) return step('not_begun', isOn ? 'no_handbook' : 'switched_off')
   switch (plan.state) {
@@ -194,7 +194,7 @@ export function compareStep({ isOn, plan }: CompareFacts): OldSystemStepOf<'comp
     case 'stopped':
       return step('needs_you', 'stopped')
     case 'done':
-      return step('done')
+      return plan.kinds.some((k) => k.open > 0) ? step('needs_you', 'differences_to_decide') : step('done')
   }
 }
 

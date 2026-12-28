@@ -804,6 +804,17 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
   next heartbeat (within a minute) and checks the submodules out again; the next change to a document, or "Check again",
   checks its links.
 
+### specs.old_specs_from_code
+
+- **When**: looking for the rules of the code in the old specs (OLD-4) misbehaves: the agents cost more than they should, or say "only in
+  the code" of rules that a handbook has.
+- **What stops**: a comparison of old specs ends once its files are compared, as it did before. What an agent at work answers then is not
+  used, although it was paid for.
+- **What stays**: the comparison itself, every difference that was found, also those that are only in the code, and what people decided
+  about them. To stop the comparison too: `specs.old_specs`.
+- **Command and back on**: `kill specs.old_specs_from_code`, then `set specs.old_specs_from_code --enabled true`. A comparison that is done
+  offers "Continue" for the rules that nobody looked for. Guide: [../specs/old-specs.md](../specs/old-specs.md).
+
 ### specs.code_sorts
 
 - **When**: sorting code into business and technical (OLD-2) misbehaves: the agents cost more than they should, they call rules

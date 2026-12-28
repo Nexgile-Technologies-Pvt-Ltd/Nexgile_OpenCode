@@ -7,7 +7,7 @@ import {
   autoFault, cardOf, nameFault, numberOfPieces, oldSystemProblem, oldSystemSearch, PIECE_FILTERS, pieceFilterSearch, pieceQuery, readOldSystemQuery, readPieceFilter, reasonWords, repositoryErrorKey, shownSteps,
   sizeOf, sortWords, standsAt, stateKey, STEP_KEYS, stepInFocus, whatKey, type Translate,
 } from '../model'
-import { checked, sort, step, steps, STEPS, system, SYSTEM, uid } from './fixtures'
+import { checked, kinds, sort, step, steps, STEPS, system, SYSTEM, uid } from './fixtures'
 
 const t: Translate = (key, values) => en(key, values)
 const card = (s: OldSystemStep) => {
@@ -54,7 +54,7 @@ describe('the cards', () => {
       step('sort', 'not_begun', { pieces: 0, sorted: 0, businessShare: null, sortIds: [] }),
       step('write', 'not_begun', { rules: 0, features: 0, runId: null, areas: { all: 0, done: 0, failed: 0 } }),
       step('check', 'not_begun', { rules: null, runId: null, features: 0, looked: 0, same: 0, different: 0, onlyDocument: 0, onlyCode: 0 }),
-      step('compare', 'not_begun', { planId: null, name: null, files: 0, compared: 0, differs: 0, onlyHandbook: 0 }, 'no_handbook'),
+      step('compare', 'not_begun', { planId: null, name: null, files: 0, compared: 0, rules: null, kinds: [], same: 0 }, 'no_handbook'),
       step('experts', 'not_begun', { asked: 0, confirmed: 0, waiting: 0, toRead: 0 }),
     )
     expect(fresh.map(card)).toEqual(['not yet programs and jobs', 'not yet business or technical', 'not yet rules in plain words', 'not yet a second look at the code', 'not yet No handbook given', 'not yet confirm the rules', 'coming pages, Excel, JSON'])
@@ -67,10 +67,16 @@ describe('the cards', () => {
     expect(card(step('read', 'done', { programs: 0, jobs: 0, files: 0 }, 'no_code'))).toBe('0 files of code')
     expect(card(step('check', 'done', { rules: null, same: 1, different: 0, onlyDocument: 0, onlyCode: 0 }))).toBe('1 rule agrees with the code')
     expect(card(step('check', 'done', { rules: null, same: 9, different: 1, onlyDocument: 0, onlyCode: 0 }))).toBe('9 in line with the code, 1 is not')
-    expect(card(step('compare', 'done', { differs: 1 }))).toBe('1 differs from the handbook')
+    expect(card(step('compare', 'done', { kinds: kinds({ period: 1 }) }))).toBe('1 differs from the handbook')
     // compared, and nothing differs
-    expect(card(step('compare', 'done', { differs: 0 }))).toBe('0 differ from the handbook')
-    expect(card(step('compare', 'not_begun', { differs: 0, compared: 0 }))).toBe('not yet with the old handbook')
+    expect(card(step('compare', 'done', { kinds: kinds() }))).toBe('0 differ from the handbook')
+    expect(card(step('compare', 'not_begun', { kinds: kinds(), compared: 0 }))).toBe('not yet with the old handbook')
+    expect(card(step('compare', 'not_begun', { kinds: [], compared: 0 }))).toBe('not yet with the old handbook')
+    // the number is the sum of the bars; what is with an expert or decided is said beside it
+    expect(card(step('compare', 'needs_you', { kinds: kinds({ value: [104, 3, 7], only_code: [71, 0, 2] }) }))).toBe('175 differ from the handbook, 12 settled')
+    expect(card(step('compare', 'done', { kinds: kinds({ value: [0, 0, 9] }) }))).toBe('0 differ from the handbook, 9 settled')
+    // one file of many is compared, and it has differences: that is a number already
+    expect(card(step('compare', 'going', { compared: 0, kinds: kinds({ value: 2 }) }))).toBe('2 differ from the handbook')
   })
   test('of the check have the rules that were read beside their code, before the second look', () => {
     const check = (over: Parameters<typeof checked>[0]) => card(step('check', 'done', checked(over)))

@@ -571,7 +571,7 @@ export async function changePoint(env: OpenPointsEnv, reader: SourceReader, acto
 }
 
 /** The title, the note, what an assumption says, who relies on an oddity and where it is (`places`, as it was read), the owner and the date. */
-async function updatePoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceReader, actor: SpecsChangeActor, projectId: string, number: number, body: UpdateBody, places: readonly OddityPlace[] | undefined): Promise<OpenPointDetail> {
+export async function updatePoint(tx: OrgTx, env: OpenPointsEnv, reader: SourceReader, actor: SpecsChangeActor, projectId: string, number: number, body: UpdateBody, places?: readonly OddityPlace[] | undefined): Promise<OpenPointDetail> {
   requireOpenPoints(env, tx.orgId, reader.userId)
   const rights = await rightsOn(tx, reader, projectId)
   const before = await lockedPoint(tx, reader, projectId, number, body.updatedAt)

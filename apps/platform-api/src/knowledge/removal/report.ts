@@ -137,6 +137,7 @@ const NAMES: Partial<Record<KnowledgeRemovalPlaceKind, NamesOf>> = {
     (await tx.named('knowledge.removals.points')<{ id: string; title: string; number: number }>`select id::text as id, title, number from open_points where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`).map((r) => ({ id: r.id, title: r.title, path: `open-points/${openPointKey(Number(r.number))}` })),
   // DFT-3 gives a difference a page of its own
   difference: (tx, ids) => tx.named('knowledge.removals.differences')<Named>`select id::text as id, question as title, null as path from drift_differences where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  old_spec_decision: (tx, ids) => tx.named('knowledge.removals.old_spec_decisions')<Named>`select id::text as id, left(now_text, 300) as title, 'old-specs' as path from old_spec_decisions where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   feedback_item: async (tx, ids) =>
     (await tx.named('knowledge.removals.feedback')<{ id: string; title: string; number: number }>`select id::text as id, title, number from feedback_items where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`).map((r) => ({ id: r.id, title: r.title, path: `feedback/${feedbackKey(Number(r.number))}` })),
   feedback_theme: (tx, ids) => tx.named('knowledge.removals.themes')<Named>`select id::text as id, title, 'feedback/themes/THM-' || number as path from feedback_themes where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,

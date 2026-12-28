@@ -27,7 +27,7 @@ const plan = (over: Partial<OldSpecPlan> = {}): OldSpecPlan =>
     budgetUsd: null,
     spentUsd: 0,
     runs: 0,
-    estimate: { runs: 6, files: 58, lowUsd: 3, highUsd: 9.4 },
+    estimate: { runs: 6, files: 58, rules: 0, lowUsd: 3, highUsd: 9.4 },
     createdBy: { id: id(7), name: 'Eddie Editor' },
     startedBy: null,
     startedAt: null,
@@ -37,6 +37,7 @@ const plan = (over: Partial<OldSpecPlan> = {}): OldSpecPlan =>
     tooMany: 0,
     onlyOld: { found: 0, otherwise: 0, notFound: 0, notLooked: 0 },
     withoutPoint: 0,
+    rules: null,
     allowed: ['start', 'delete'],
     ...over,
   })
@@ -61,15 +62,17 @@ const RAW_KEY = /specs\.[a-z]+[A-Z]?[\w.]*\.[\w.]+/
 
 describe('the address', () => {
   test('what it names is read and written again; what is not this page\'s stays', () => {
-    const query = { show: 'only_old', verdict: null, file: id(5), code: 'found' } as const
+    const query = { show: 'only_old', verdict: null, file: id(5), code: 'found', kind: null, state: null } as const
     expect(readOldSpecsQuery(oldSpecsSearch(query))).toEqual(query)
+    const differences = { show: 'differs', verdict: null, file: null, code: null, kind: 'only_code', state: 'decided' } as const
+    expect(readOldSpecsQuery(oldSpecsSearch(differences))).toEqual(differences)
     expect(oldSpecsSearch({ show: 'files', verdict: 'differs' }, '?chat=abc&show=only_old&code=found')).toBe('?chat=abc&verdict=differs')
     expect(oldSpecsSearch({ show: 'files' }, '')).toBe('')
   })
   test('nonsense, and a filter of another list, are left out', () => {
-    expect(readOldSpecsQuery('?show=x&verdict=y&file=1&code=z')).toEqual({ show: 'files', verdict: null, file: null, code: null })
-    expect(readOldSpecsQuery(`?verdict=waiting&file=${id(5)}&code=found`)).toEqual({ show: 'files', verdict: 'waiting', file: null, code: null })
-    expect(readOldSpecsQuery(`?show=differs&verdict=waiting&file=${id(5).toUpperCase()}&code=found`)).toEqual({ show: 'differs', verdict: null, file: id(5), code: null })
+    expect(readOldSpecsQuery('?show=x&verdict=y&file=1&code=z')).toEqual({ show: 'files', verdict: null, file: null, code: null, kind: null, state: null })
+    expect(readOldSpecsQuery(`?verdict=waiting&file=${id(5)}&code=found`)).toEqual({ show: 'files', verdict: 'waiting', file: null, code: null, kind: null, state: null })
+    expect(readOldSpecsQuery(`?show=differs&verdict=waiting&file=${id(5).toUpperCase()}&code=found`)).toEqual({ show: 'differs', verdict: null, file: id(5), code: null, kind: null, state: null })
   })
 })
 
@@ -236,13 +239,13 @@ describe('where the old specs are', () => {
 describe('what it may cost', () => {
   test('the dialog offers enough for what is left, in whole dollars, with what was spent', () => {
     expect(budgetOffered(plan())).toBe(10)
-    expect(budgetOffered(plan({ estimate: { runs: 1, files: 1, lowUsd: 0.1, highUsd: 0.4 } }))).toBe(1)
+    expect(budgetOffered(plan({ estimate: { runs: 1, files: 1, rules: 0, lowUsd: 0.1, highUsd: 0.4 } }))).toBe(1)
     expect(budgetOffered(plan({ budgetUsd: 40, spentUsd: 12 }))).toBe(40)
     // too little for what is left, or spent: more is offered
     expect(budgetOffered(plan({ budgetUsd: 15, spentUsd: 12 }))).toBe(22)
     expect(budgetOffered(plan({ budgetUsd: 12, spentUsd: 12.3, estimate: null }))).toBe(13)
     expect(budgetOffered(plan({ spentUsd: 12, estimate: null }))).toBe(13)
-    expect(budgetOffered(plan({ estimate: { runs: 1, files: 1, lowUsd: 9_000, highUsd: 90_000 } }))).toBe(10_000)
+    expect(budgetOffered(plan({ estimate: { runs: 1, files: 1, rules: 0, lowUsd: 9_000, highUsd: 90_000 } }))).toBe(10_000)
   })
   test('an amount that is none, too small or not more than what was spent', () => {
     for (const typed of ['', ' ', 'ten', '-5', '0', '0.99', '10000.01', '1e3', '5.123']) expect(budgetFault(typed, 0)).toBe('wrong')

@@ -57,6 +57,7 @@ const PLACE_KINDS: Readonly<Record<string, string>> = {
   shared_requirement: 'specs.knowledge.removal.places.sharedRequirement',
   open_point: 'specs.knowledge.removal.places.openPoint',
   difference: 'specs.knowledge.removal.places.difference',
+  old_spec_decision: 'specs.knowledge.removal.places.oldSpecDecision',
   question_set: 'specs.knowledge.removal.places.questionSet',
   feedback_item: 'specs.knowledge.removal.places.feedbackItem',
   feedback_theme: 'specs.knowledge.removal.places.feedbackTheme',

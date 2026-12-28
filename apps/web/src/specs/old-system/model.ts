@@ -21,6 +21,7 @@ import {
 import { formatNumber, formatPercent, numberFormat } from '../../format'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
 import { agentProblem } from '../agent/model'
+import { countsOf } from '../old-specs/differences-model'
 import { errorWords, type Words } from '../old-specs/model'
 import { amountOf, recoveryProblem, REPOSITORY_ERROR_KEYS } from '../recovery/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -101,6 +102,7 @@ const REASON_KEYS = {
   features_left: 'specs.oldSystem.reason.featuresLeft',
   no_handbook: 'specs.oldSystem.reason.noHandbook',
   points: 'specs.oldSystem.reason.points',
+  differences_to_decide: 'specs.oldSystem.reason.differencesToDecide',
   answers_to_read: 'specs.oldSystem.reason.answersToRead',
   person: 'specs.oldSystem.reason.person',
   stopped: 'specs.oldSystem.reason.stopped',
@@ -111,17 +113,18 @@ const REASON_KEYS = {
 } as const satisfies Record<OldSystemReason, string>
 
 /** The number that the sentence of a reason is about. */
-function countOf(step: OldSystemStep): number {
+function numberOf(step: OldSystemStep): number {
   if (step.step === 'read') return step.numbers?.repositories.failed ?? 0
   if (step.step === 'sort') return step.numbers?.person ?? 0
   if (step.step === 'write') return (step.reason === 'areas_failed' ? step.numbers?.areas.failed : step.reason === 'texts_to_accept' ? step.numbers?.toAccept : step.numbers?.toReview) ?? 0
   if (step.step === 'check') return (step.reason === 'rules_to_decide' ? step.numbers?.rules?.person : step.reason === 'rules_left' ? step.numbers?.rules?.left : step.numbers && step.numbers.features - step.numbers.looked) ?? 0
+  if (step.step === 'compare') return countsOf(step.numbers?.kinds ?? [], null).open
   return step.step === 'experts' ? (step.numbers?.toRead ?? 0) : 0
 }
 export function reasonWords(step: OldSystemStep): Words | null {
   if (step.state === 'unavailable') return { key: 'specs.oldSystem.reason.unavailable' }
   if (step.reason === null) return null
-  const count = countOf(step)
+  const count = numberOf(step)
   return { key: REASON_KEYS[step.reason], values: { count, number: formatNumber(count) } }
 }
 
@@ -166,9 +169,13 @@ export function cardOf(step: OldSystemStep, t: Translate): Card {
       return { main: formatNumber(same), line: again > 0 ? t('specs.oldSystem.card.agreeAndAgain', n(again)) : t('specs.oldSystem.card.agree', n(same)) }
     }
     case 'compare': {
-      const { planId, compared, differs } = step.numbers
+      const { planId, compared, kinds } = step.numbers
+      const { open, asked, decided } = countsOf(kinds, null)
+      const settled = asked + decided
       if (step.reason === 'no_handbook') return notYet('specs.oldSystem.card.noHandbook')
-      return planId === null || (compared === 0 && differs === 0) ? notYet('specs.oldSystem.card.compareLater') : { main: formatNumber(differs), line: t('specs.oldSystem.card.differ', n(differs)) }
+      if (planId === null || (compared === 0 && open + settled === 0)) return notYet('specs.oldSystem.card.compareLater')
+      // the number is the sum of the bars: those that wait for somebody
+      return { main: formatNumber(open), line: settled > 0 ? t('specs.oldSystem.card.differAndSettled', { ...n(open), settled: formatNumber(settled) }) : t('specs.oldSystem.card.differ', n(open)) }
     }
     case 'experts': {
       const { asked, confirmed } = step.numbers

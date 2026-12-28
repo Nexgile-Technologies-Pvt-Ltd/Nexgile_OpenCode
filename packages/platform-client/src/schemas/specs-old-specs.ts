@@ -10,12 +10,15 @@
  * POST   /:planId/start, /stop  specs.oldSpecs.start …   specs.document.edit
  * DELETE /:planId               specs.oldSpecs.delete    specs.document.edit (204): the open points stay
  *
+ * Where the code and the old files differ, by kind, and what is decided about it (OLD-4): `specs-old-differences.ts`.
+ *
  * A person sees the files they may read, and nothing of the others: `files` and what is counted are those. 409 `conflict` has
  * `details.reason`: `plan_exists` (`details.planId`), `plan_state`, `too_many_plans`, `no_files`.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { DecideOldSpecDifferencesBody, ListOldSpecDifferencesQuery, OldSpecDecided, OldSpecDifferences, OldSpecFileDecisions, OldSpecsOfRule } from './specs-old-differences.ts'
 import { OPEN_POINT_STATES } from './specs-open-point-kinds.ts'
 
 export const OLD_SPEC_LIMITS = {
@@ -23,6 +26,10 @@ export const OLD_SPEC_LIMITS = {
   filesPerRun: 10,
   /** Characters of old text one run reads; a longer file goes on in the next one. */
   charsPerRun: 120_000,
+  /** OLD-4: rules of the code that one run looks for in the old files, of one plan, and characters of old text that stand in front of it. */
+  rulesPerRun: 30,
+  rules: 5_000,
+  charsForRules: 90_000,
   /** Files of one plan; the ones after that, by name, are left out. */
   files: 1_000,
   /** Plans of one project. */
@@ -48,7 +55,7 @@ export const OLD_SPEC_PAUSES = [
   'budget',
   /** The organisation's agent jobs reached the limit of the day: it goes on by itself. */
   'daily_limit',
-  /** As many proposed open points wait as may: it goes on by itself once there is room. */
+  /** As many proposed open points waited as may. No plan pauses for it any more (OLD-4): one that did goes on by itself. */
   'points',
   'failures',
   /** `error` says why: no AI connection, a switch that is off, or the person who started it may not any more. */
@@ -74,7 +81,7 @@ export type OldSpecLeftOut = (typeof OLD_SPEC_LEFT_OUT)[number]
 export const OLD_SPEC_REFUSALS = ['plan_exists', 'plan_state', 'too_many_plans', 'no_files'] as const
 export type OldSpecRefusal = (typeof OLD_SPEC_REFUSALS)[number]
 /** What the audit entry `specs.old_specs.changed` says happened. */
-export const OLD_SPEC_CHANGES = ['created', 'started', 'stopped', 'paused', 'continued', 'compared', 'done', 'deleted'] as const
+export const OLD_SPEC_CHANGES = ['created', 'started', 'stopped', 'paused', 'continued', 'compared', 'done', 'deleted', 'decided', 'taken_back'] as const
 export type OldSpecChange = (typeof OLD_SPEC_CHANGES)[number]
 
 const Count = z.number().int().min(0)
@@ -140,7 +147,7 @@ export const OldSpecPlan = z.strictObject({
   spentUsd: Usd,
   runs: Count,
   /** Runs that are left, and what they will cost: null when nothing is left. */
-  estimate: z.strictObject({ runs: Count, files: Count, lowUsd: Usd, highUsd: Usd }).nullable(),
+  estimate: z.strictObject({ runs: Count, files: Count, rules: Count, lowUsd: Usd, highUsd: Usd }).nullable(),
   createdBy: Person.nullable(),
   startedBy: Person.nullable(),
   startedAt: Timestamp.nullable(),
@@ -154,6 +161,11 @@ export const OldSpecPlan = z.strictObject({
   onlyOld: z.strictObject({ found: Count, otherwise: Count, notFound: Count, notLooked: Count }),
   /** Differences whose open point could not be made. */
   withoutPoint: Count,
+  /**
+   * OLD-4: the rules of the code, without technical code, that are looked for in the old files once all of them are compared:
+   * how many there are, of how many it is known what the files say, and how many failed. Null: this direction is switched off.
+   */
+  rules: z.strictObject({ all: Count, looked: Count, failed: Count }).nullable(),
   allowed: z.array(z.enum(['start', 'stop', 'delete'])).max(3),
 })
 export type OldSpecPlan = z.infer<typeof OldSpecPlan>
@@ -217,6 +229,7 @@ export type ListOldSpecFindingsQuery = z.input<typeof ListOldSpecFindingsQuery>
 
 const PLANS = '/api/v1/orgs/:orgId/spec-projects/:projectId/old-specs'
 const PLAN = `${PLANS}/:planId`
+const OF = '/api/v1/orgs/:orgId/spec-projects/:projectId/old-specs-of'
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const PlanParams = z.strictObject({ orgId: Id, projectId: Id, planId: Id })
 const session = { auth: 'session', scope: 'org' } as const
@@ -229,4 +242,8 @@ export const SPECS_OLD_SPECS_ROUTES = {
   'specs.oldSpecs.start': defineRoute({ id: 'specs.oldSpecs.start', method: 'POST', path: `${PLAN}/start`, params: PlanParams, body: StartOldSpecPlanBody, response: OldSpecPlan, ...session }),
   'specs.oldSpecs.stop': defineRoute({ id: 'specs.oldSpecs.stop', method: 'POST', path: `${PLAN}/stop`, params: PlanParams, response: OldSpecPlan, ...session }),
   'specs.oldSpecs.delete': defineRoute({ id: 'specs.oldSpecs.delete', method: 'DELETE', path: PLAN, params: PlanParams, response: z.undefined(), status: 204, ...session }),
+  'specs.oldSpecs.differences': defineRoute({ id: 'specs.oldSpecs.differences', method: 'GET', path: `${PLAN}/differences`, params: PlanParams, query: ListOldSpecDifferencesQuery, response: OldSpecDifferences, ...session }),
+  'specs.oldSpecs.decide': defineRoute({ id: 'specs.oldSpecs.decide', method: 'POST', path: `${PLAN}/decisions`, params: PlanParams, body: DecideOldSpecDifferencesBody, response: OldSpecDecided, ...session }),
+  'specs.oldSpecs.ofRule': defineRoute({ id: 'specs.oldSpecs.ofRule', method: 'GET', path: `${OF}/rules/:ruleId`, params: z.strictObject({ orgId: Id, projectId: Id, ruleId: Id }), response: OldSpecsOfRule, ...session }),
+  'specs.oldSpecs.ofFile': defineRoute({ id: 'specs.oldSpecs.ofFile', method: 'GET', path: `${OF}/files/:fileId`, params: z.strictObject({ orgId: Id, projectId: Id, fileId: Id }), response: OldSpecFileDecisions, ...session }),
 } as const

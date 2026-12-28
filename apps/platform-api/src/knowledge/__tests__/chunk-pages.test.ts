@@ -1,7 +1,7 @@
 /** TRC-6: the page each search chunk starts on, and what a chunk repeats of the one before it. */
 import { describe, expect, test } from 'bun:test'
-import { withChunkPages } from '../chunk-pages.ts'
-import { chunkMarkdown, joinPieces, ownPiece } from '../chunker.ts'
+import { pageOfWords, signsOf, withChunkPages, type ChunkOnPages } from '../chunk-pages.ts'
+import { chunkMarkdown, joinPieces, ownPiece, type Chunk } from '../chunker.ts'
 import { ownPages, textOfPages, textsOfPages, type KnowledgePage } from '../file-pages.ts'
 
 const sentence = (page: number, i: number) => `On page ${page} the rule ${i} says that the clerk of office ${page * 31 + i} signs the form.`
@@ -51,4 +51,48 @@ test('ownPiece: the overlap goes, the heading row of a table is told apart', () 
   expect(ownPiece(words[0]!, words[1]!)).toMatchObject({ tableHeading: '' })
   expect(words[1]!.endsWith(ownPiece(words[0]!, words[1]!).text)).toBe(true)
   expect(ownPiece(words[0]!, words[1]!).text.length).toBeLessThan(words[1]!.length)
+})
+
+describe('the page of a sentence', () => {
+  const known = (chunks: Chunk[], pages: string[]): ChunkOnPages[] => withChunkPages(chunks, pages).map((c) => ({ signs: signsOf(c.text), page: c.page!, pageStarts: c.pageStarts! }))
+  const read = (pages: string[]) => {
+    const { text, starts } = joined(pages)
+    return known(chunkMarkdown(text), ownPages(text, { starts, scanned: [] }).map((p) => p.text))
+  }
+  const part = (page: number, text: string, pageStarts: number[] | null = [], ...headingPath: string[]) => ({ page, signs: signsOf(text), pageStarts, headingPath })
+
+  test('every sentence of 200 pages is on its page, when a page is a third of a chunk, as long as one, and much longer', () => {
+    for (const sentences of [1, 3, 12, 60]) {
+      const chunks = read(Array.from({ length: 200 }, (_, i) => pageText(i + 1, sentences)))
+      for (let page = 1; page <= 200; page++) for (const i of [0, sentences - 1]) expect(pageOfWords(chunks, sentence(page, i)), `${sentences} sentences, page ${page}, sentence ${i}`).toBe(page)
+    }
+  })
+  test('pages without a word between them are counted', () => {
+    const chunks = read(['The first page says one thing.\n\n', '', '', 'The fourth page says another thing.\n\n', '', 'The sixth page ends it.'])
+    expect(chunks).toHaveLength(1)
+    expect(['The first page says', 'The fourth page', 'The sixth page ends it.'].map((words) => pageOfWords(chunks, words))).toEqual([1, 4, 6])
+  })
+  test('a description of a picture that stands in no page moves nothing', () => {
+    const pages = ['Harbour Life pays claims.\n\n', 'A claim is paid within three weeks.\n\n', 'Nobody is paid twice for one claim.']
+    const written = `${pages[0]}[Picture: a harbour with four ships, a lighthouse and a long pier, seen from the hill]\n\n${pages[1]}${pages[2]}`
+    const chunks = known(chunkMarkdown(written), pages)
+    expect(pages.map((words) => pageOfWords(chunks, words))).toEqual([1, 2, 3])
+  })
+  test('under its heading first, whatever its lines, spaces and capitals; a sentence that the end of a chunk cuts is where it begins', () => {
+    const chunks = [part(4, 'A policy ends\nin May.', [], 'Old'), part(9, 'So it is. A  policy ends in May.', [7], 'New')]
+    const under = (heading: string) => (c: { headingPath: string[] }) => c.headingPath[0] === heading
+    expect(pageOfWords(chunks, 'a policy ends in may.', under('New'))).toBe(10)
+    expect(pageOfWords(chunks, 'A policy ends in May.', under('Other'))).toBe(4)
+    expect(pageOfWords(chunks, 'A policy ends in May.')).toBe(4)
+    expect(pageOfWords(chunks, 'It is not there.')).toBeNull()
+    expect(pageOfWords(chunks, ' ')).toBeNull()
+    expect(pageOfWords([], 'A policy ends in May.')).toBeNull()
+    const long = 'Whoever takes out a policy in the last week of a year pays from the first day of the next one, and not before.'
+    const cut = `One page. ${long.slice(0, 40)}`
+    expect(pageOfWords([part(3, cut, [signsOf('One').length]), part(5, `${long.slice(0, 40)}${long.slice(40)}`)], long)).toBe(4)
+  })
+  test('of a file that was read before: the page of the chunk when the next one begins on it too, else nobody says one', () => {
+    const chunks = [part(4, 'The first rule.', null), part(4, 'The second rule.', null), part(6, 'The third rule.', null)]
+    expect(['The first rule.', 'The second rule.', 'The third rule.'].map((words) => pageOfWords(chunks, words))).toEqual([4, null, null])
+  })
 })

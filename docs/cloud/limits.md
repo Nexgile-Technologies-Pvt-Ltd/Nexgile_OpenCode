@@ -899,10 +899,14 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.offers.take` (POST /api/v1/orgs/:orgId/documents/:documentId/comment-threads/take-offers) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.offers.takeBack` (POST /api/v1/orgs/:orgId/documents/:documentId/comment-threads/take-back) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.oldSpecs.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
+| `specs.oldSpecs.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs/:planId/decisions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
 | `specs.oldSpecs.delete` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs/:planId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
+| `specs.oldSpecs.differences` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs/:planId/differences) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
 | `specs.oldSpecs.findings` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs/:planId/findings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
 | `specs.oldSpecs.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs/:planId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
 | `specs.oldSpecs.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
+| `specs.oldSpecs.ofFile` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs-of/files/:fileId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
+| `specs.oldSpecs.ofRule` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs-of/rules/:ruleId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
 | `specs.oldSpecs.start` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs/:planId/start) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
 | `specs.oldSpecs.stop` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/old-specs/:planId/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | RUL-9 |
 | `specs.oldSystem.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/old-system) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-1 |

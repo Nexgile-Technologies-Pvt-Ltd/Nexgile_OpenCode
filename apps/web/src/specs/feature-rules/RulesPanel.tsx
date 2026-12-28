@@ -17,6 +17,7 @@
  * RUL-6: **Second look** has an agent read the code once more and compares (second-look/).
  * RUL-8: the test cases of each rule, and what the runs on the old system showed (RuleTests.tsx).
  * OLD-3: what an agent said that read the rule beside its code (RuleCode.tsx).
+ * OLD-4: what an old handbook says otherwise (old-specs/RuleHandbook.tsx).
  */
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { LoadingStatus } from '../../shell/LoadingState'
@@ -34,7 +35,9 @@ import { ShellLink } from '../components/parts'
 import { uncoverText } from '../editor/document-frame'
 import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { projectKeyOfPage } from '../features/ChangesPanel'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { RuleHandbook, type RuleHandbookSource } from '../old-specs/RuleHandbook'
 import { specPath } from '../paths'
 import { SendRules } from '../rule-checks/SendRules'
 import { SecondLookLink } from '../second-look/SecondLookLink'
@@ -108,7 +111,7 @@ export interface ConfirmProps {
   onPress(rule: FeatureRuleView): void
 }
 
-function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, place, why, hrefOf, date, onShow }: { rule: FeatureRuleView; filter: RuleFilter; selected: boolean; marked: boolean; tested: boolean; confirm: ConfirmProps | null; decisions: RuleDecisions | null; place: DecisionPlace | null; why: WhyProps | null; hrefOf: HrefOf; date(iso: string): string; onShow(ruleId: string): void }) {
+function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, place, why, handbook, hrefOf, date, onShow }: { rule: FeatureRuleView; filter: RuleFilter; selected: boolean; marked: boolean; tested: boolean; confirm: ConfirmProps | null; decisions: RuleDecisions | null; place: DecisionPlace | null; why: WhyProps | null; handbook: RuleHandbookSource | null; hrefOf: HrefOf; date(iso: string): string; onShow(ruleId: string): void }) {
   const { t } = useTranslation()
   // "What is live today" is the text as it holds: what is planned is left out
   const plans = filter !== 'today' && rule.changes.length > 0
@@ -138,6 +141,7 @@ function RuleItem({ rule, filter, selected, marked, tested, confirm, decisions, 
       )}
       {rule.certainty && <RuleCertaintyState certainty={rule.certainty} marked={marked} date={date} />}
       {rule.inText && rule.codeCheck && <RuleCodeState check={rule.codeCheck} place={place} date={date} />}
+      {rule.inText && place && handbook && <RuleHandbook rule={rule} name={ruleLabel(rule, 60)} source={handbook} at={place} />}
       {rule.decision && <RuleDecisionState decision={rule.decision} place={place} date={date} />}
       {rule.inText && rule.tests && <RuleTestsState ruleId={rule.id} tests={rule.tests} marked={tested} place={place} date={date} />}
       {rule.inText && ((rule.certainty && (marked || confirm)) || plans || rule.decision || hasDecisionAction(rule, decisions) || mayAsk) && (
@@ -193,13 +197,15 @@ export interface RulesListProps {
   place?: DecisionPlace | null
   /** DBR-3.2: what the presses of **Why?** need; null for people the document is only shared with, and while it is off. */
   why?: WhyProps | null
+  /** OLD-4: from where what an old handbook says of a rule is read; null for people the document is only shared with, and before the new screens. */
+  handbook?: RuleHandbookSource | null
   /** Go to the rule's line in the text. */
   onShow(ruleId: string): void
   onRetry(): void
 }
 
 /** The tab's body, apart from the request (unit tests render it with `react-dom/server`). */
-export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilter, onlyNotConfirmed = false, onOnlyNotConfirmed, confirm = null, decisions = null, place = null, why = null, onShow, onRetry }: RulesListProps) {
+export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilter, onlyNotConfirmed = false, onOnlyNotConfirmed, confirm = null, decisions = null, place = null, why = null, handbook = null, onShow, onRetry }: RulesListProps) {
   const { t } = useTranslation()
   const id = useId()
   if (state.status === 'loading') return <LoadingStatus aria-busy="true">{t('specs.rules.loading')}</LoadingStatus>
@@ -253,7 +259,7 @@ export function RulesList({ state, filter, selectedRule, locale, hrefOf, onFilte
             <h3 id={`${id}-${g.id}`} className="font-semibold">{t(g.title)}</h3>
             <ul className="flex min-w-0 flex-col gap-2" aria-labelledby={`${id}-${g.id}`}>
               {g.rules.map((rule) => (
-                <RuleItem key={rule.id} rule={rule} filter={filter} selected={rule.id === selectedRule} marked={numbers !== null} tested={tested !== null} confirm={confirm} decisions={decisions} place={place} why={why} hrefOf={hrefOf} date={date} onShow={onShow} />
+                <RuleItem key={rule.id} rule={rule} filter={filter} selected={rule.id === selectedRule} marked={numbers !== null} tested={tested !== null} confirm={confirm} decisions={decisions} place={place} why={why} handbook={handbook} hrefOf={hrefOf} date={date} onShow={onShow} />
               ))}
             </ul>
           </div>
@@ -284,6 +290,7 @@ export function RulesPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
   const mayConfirm = mayConfirmRules(ctx)
   const [ruleWhyOn, evidenceOn] = [useFlag('specs.rule_why', orgId), useFlag('specs.rule_evidence', orgId)]
   const whyOn = ruleWhyOn && evidenceOn
+  const isNew = useNewScreens()
   const changed = useCallback(async () => {
     rulesChanged(documentId)
     await reload(true)
@@ -345,6 +352,7 @@ export function RulesPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
         decisions={decisions}
         place={org && key ? { orgSlug: org.slug, projectKey: key } : null}
         why={whyOn && ctx.shared !== true ? { client, ctx } : null}
+        handbook={isNew && ctx.shared !== true ? { client, orgId, projectId: ctx.projectId } : null}
         onShow={showInText}
         onRetry={() => void reload(false)}
       />

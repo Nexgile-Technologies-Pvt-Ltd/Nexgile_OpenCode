@@ -159,6 +159,8 @@ export const KIND_KEYS: Readonly<Record<string, string>> = {
   compare_features: 'specs.agent.panel.kindCompareFeatures',
   // RUL-9: the agent compares old specs with today's documents
   compare_old_specs: 'specs.agent.panel.kindCompareOldSpecs',
+  // OLD-4: the agent looks for the rules of the code in the old specs
+  find_rules_in_old_specs: 'specs.agent.panel.kindFindRulesInOldSpecs',
   sort_code: 'specs.agent.panel.kindSortCode',
   skill_try: 'specs.agent.panel.kindSkillTry',
   // OLD-3: the agent reads rules beside their code, and writes those again that are wrong

@@ -590,9 +590,9 @@ export const ExpertInterviewJobReport = z.object({
 })
 export type ExpertInterviewJobReport = z.infer<typeof ExpertInterviewJobReport>
 
-/** RUL-9's `compare_old_specs` report (one run of a plan): counts. What was found is in `specs.oldSpecs.findings`. */
+/** RUL-9's `compare_old_specs` and OLD-4's `find_rules_in_old_specs` reports (one run of a plan): counts. What was found is in `specs.oldSpecs.findings` and `specs.oldSpecs.differences`. */
 export const CompareOldSpecsJobReport = z.object({
-  kind: z.literal('compare_old_specs'),
+  kind: z.enum(['compare_old_specs', 'find_rules_in_old_specs']),
   counts: z.record(z.string(), z.number().int().min(0)),
   cleared: z.literal(true).optional(),
 })

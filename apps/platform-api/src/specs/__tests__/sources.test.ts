@@ -819,6 +819,10 @@ describe('the specs module sources', () => {
         'specs.oldSpecs.start specs.document.edit spec_project',
         'specs.oldSpecs.stop specs.document.edit spec_project',
         'specs.oldSpecs.delete specs.document.edit spec_project',
+        'specs.oldSpecs.differences specs.document.read spec_project',
+        'specs.oldSpecs.ofRule specs.document.read spec_project',
+        'specs.oldSpecs.ofFile specs.document.read spec_project',
+        'specs.oldSpecs.decide specs.document.edit spec_project',
         // OLD-2 (#1947): the code of a project sorted into business and technical
         'specs.codeSorts.list specs.document.read spec_project',
         'specs.codeSorts.get specs.document.read spec_project',

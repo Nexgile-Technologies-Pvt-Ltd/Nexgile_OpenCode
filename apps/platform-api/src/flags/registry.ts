@@ -2511,13 +2511,23 @@ export const FLAGS = [
   {
     key: 'specs.old_specs',
     description:
-      'All old specs of a folder or a connected source compared with the documents of today (RUL-9): while off, what was found can be read, nobody sorts the files of a place, starts a comparison or goes on with one (403 feature_disabled), a plan that runs pauses before its next run, and what a run at work answers then is not used. A plan can still be stopped and deleted. Open points that were made before stay.',
+      'All old specs of a folder or a connected source compared with the documents of today (RUL-9): while off, what was found can be read, nobody sorts the files of a place, starts a comparison or goes on with one, or decides about a difference (403 feature_disabled), a plan that runs pauses before its next run, and what a run at work answers then is not used. A plan can still be stopped and deleted. Open points that were made before stay.',
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-23',
-    gates: { routes: ['specs.oldSpecs.create', 'specs.oldSpecs.start'] },
+    gates: { routes: ['specs.oldSpecs.create', 'specs.oldSpecs.start', 'specs.oldSpecs.decide'] },
     enforcedIn: 'the route gates above, specs/old-specs/service.ts (what the answers let a person do), specs/old-specs/work.ts (each run) and specs/old-specs/kind.ts (the agent job and its answer)',
+  },
+  {
+    key: 'specs.old_specs_from_code',
+    description:
+      'The rules of the code looked for in the old specs (OLD-4), once all files of a comparison are compared: while off, a comparison ends with its files as before, no rule is looked for, and what an agent at work answers then is not used. What was found stays and is counted, and people can decide about it.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    enforcedIn: 'specs/old-specs/service.ts (what is left of a comparison), specs/old-specs/work.ts (each run) and specs/old-specs/rules-kind.ts (the agent job and its answer)',
   },
   {
     key: 'specs.code_sorts',

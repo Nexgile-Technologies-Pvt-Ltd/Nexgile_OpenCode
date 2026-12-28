@@ -11,6 +11,8 @@ import { numbersOf } from '../code-sorts/service.ts'
 import { countPieces, readSort, repositoriesOf as sortedRepositories, type SortRow } from '../code-sorts/store.ts'
 import { syncProjectRules } from '../feature-rules.ts'
 import { OLD_SPECS_FLAG } from '../old-specs/events.ts'
+import { OLD_SPECS_FROM_CODE_FLAG } from '../old-specs/rules-kind.ts'
+import { comparisonNumbers } from '../old-specs/service.ts'
 import { readPlan, type PlanRow } from '../old-specs/store.ts'
 import { RECOVERY_FLAG, runList } from '../recovery/service.ts'
 import { readActiveRun, readRepositories, readRun, type RunRow } from '../recovery/store.ts'
@@ -22,7 +24,7 @@ import { openVerdicts } from '../rule-verdicts/store.ts'
 import { RULE_VERDICTS_FLAG } from '../rule-verdicts/work.ts'
 import { SECOND_LOOK_FLAG } from '../second-look/store.ts'
 import { checkStep, compareStep, expertsStep, nextOf, publishStep, readStep, sortStep, unavailable, writeStep, type Next, type Steps } from './steps.ts'
-import { comparedWith, countRulesOf, featuresOf, filesByLanguage, freeRepositories, listSystems, newestRunId, repositoriesOf, secondLooks, sortsWith, spentOn, textsToAccept, type SystemRepository, type SystemRow } from './store.ts'
+import { countRulesOf, featuresOf, filesByLanguage, freeRepositories, listSystems, newestRunId, repositoriesOf, secondLooks, sortsWith, spentOn, textsToAccept, type SystemRepository, type SystemRow } from './store.ts'
 
 export interface FactsEnv {
   now: () => number
@@ -143,7 +145,7 @@ export async function factsOf(env: FactsEnv, tx: OrgTx, system: SystemRow): Prom
       looks,
     })
   })
-  const compare = await one('compare', async () => compareStep({ isOn: isOn(OLD_SPECS_FLAG), plan: plan && { id: plan.id, name: plan.name, state: plan.state, pause: plan.pause, ...(await comparedWith(tx, plan.id)) } }))
+  const compare = await one('compare', async () => compareStep({ isOn: isOn(OLD_SPECS_FLAG), plan: plan && { id: plan.id, name: plan.name, state: plan.state, pause: plan.pause, ...(await comparisonNumbers(tx, plan, { rulesOn: isOn(OLD_SPECS_FROM_CODE_FLAG) }, new Date(env.now()))) } }))
   const experts = await one('experts', async () => expertsStep({ isOn: isOn(RULE_CHECKS_FLAG), ...(await askedAbout(tx, projectId, new Set(await features()))) }))
   const steps: Steps = { read, sort, write, check, compare, experts, publish: publishStep() }
   // a project has one run at a time: while one is at work for another system, no check can be planned

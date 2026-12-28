@@ -61,6 +61,7 @@ const GOES = [
   // how far it was compared as an old spec, and what it says otherwise
   'old_spec_files',
   'old_spec_findings',
+  'old_spec_rules',
   'objects',
 ]
 
@@ -245,6 +246,12 @@ async function fileEverywhere(mark: string) {
   await sql`insert into old_spec_plans (id, org_id, project_id, name) values (${plan}, ${org}, ${project}, 'Old specs')`
   await sql`insert into old_spec_files (id, org_id, project_id, plan_id, file_id, position, state, version) values (${compared}, ${org}, ${project}, ${plan}, ${file}, 1, 'done', 1)`
   await sql`insert into old_spec_findings (id, org_id, project_id, plan_id, plan_file_id, same_id, kind, quote, code_state) values (gen_random_uuid(), ${org}, ${project}, ${plan}, ${compared}, gen_random_uuid(), 'only_old', ${sentence}, 'not_found')`
+  // OLD-4: a rule of the code that the file has too, in its words
+  const feature = Bun.randomUUIDv7()
+  const said = Bun.randomUUIDv7()
+  await sql`insert into spec_documents (id, org_id, project_id, kind, name, title, markdown, markdown_sha256, size_bytes) values (${feature}, ${org}, ${project}, 'feature', ${`closing-${n}`}, 'Closing', '', ${KEY}, 0)`
+  await sql`insert into feature_rules (id, org_id, project_id, document_id, section, text, position) values (${said}, ${org}, ${project}, ${feature}, 'requirements', 'A deal closes in May.', 1)`
+  await sql`insert into old_spec_rules (id, org_id, project_id, plan_id, rule_id, text_key, state, plan_file_id, version, quote, heading_path, looked_at) values (gen_random_uuid(), ${org}, ${project}, ${plan}, ${said}, ${KEY}, 'same', ${compared}, 1, ${sentence}, ${`{"The ${mark} deal"}`}::text[], now())`
 
   // TRC-9: what an agent wrote from the file and nobody let through yet
   await sql`insert into spec_held_texts (id, org_id, project_id, person_id, origin, caller, tool, content, file_ids, expires_at)
@@ -377,6 +384,7 @@ describe('what the report reads', () => {
     document_mark_removals: '',
     control_proofs: 'kind url',
     open_points: 'kind state source source_ref rule_ref rule_key evidence_keys verdict',
+    old_spec_decisions: 'kind outcome old_keys now_keys now_side',
     open_point_sides: 'kind url label heading_path quote_sha256 passage_keys',
     // the pull request's title and author are the Git host's; the names and shapes of code are no sentences
     drift_differences: 'state sides pr_title pr_author responsible_why opinion_side ended_why ended_commit changes_problem reopened_by',

@@ -1,0 +1,97 @@
+{
+  "rules": {
+    "policy-demo/cobol/POLNEW01.cbl": [
+      {"text": "Nobody gets a contract who is younger than 16.", "at": "IF WS-AGE < 16", "lines": 3, "is": "same", "says": "The youngest person who can have a contract is 16 years old."},
+      {"text": "Somebody who is older than 65 gets no new contract.", "at": "IF WS-AGE > 65", "lines": 3, "is": "value", "says": "Nobody who is older than 60 gets a new contract."},
+      {"text": "When the insured person is younger than 18, both parents have to sign.", "at": "IF WS-AGE < 18", "lines": 3, "is": "same", "says": "For a customer below 18, both the father and the mother sign the offer."},
+      {"text": "The sum insured has to be from 5,000 to 500,000.", "at": "IF POL-SUM-INSURED < 5000", "lines": 3, "is": "value", "says": "It lies between 5,000 and 250,000."},
+      {"text": "A health form is needed when the sum insured is more than 150,000 or the customer is older than 50.", "at": "IF (POL-SUM-INSURED > 150000", "lines": 4, "is": "condition", "says": "We ask for a health form when the sum insured is more than 150,000.", "silent": "the age of the customer"},
+      {"text": "A contract starts on the first day of the month after the one in which the offer is handled.", "at": "MOVE WS-TODAY TO POL-START-DATE", "lines": 7, "is": "period", "says": "A contract begins on the fifteenth of the month after the one in which we handled the offer."},
+      {"text": "A new contract is in force at once, and counts as paid up to the day on which it starts.", "at": "MOVE POL-START-DATE TO POL-PAID-UNTIL", "lines": 2, "is": "only_code"}
+    ],
+    "policy-demo/cobol/PRMCALC1.cbl": [
+      {"text": "People under 30 have the lowest rate when their contract starts on 1 January 2019 or later.", "at": "WHEN LK-AGE < 30", "lines": 2, "is": "period", "says": "People who are not yet 30 have the lowest of the three rates when their contract begins on 1 April 2019 or later."},
+      {"text": "From the age of 50 on, the highest of the three rates applies.", "at": "WHEN LK-AGE < 50", "lines": 4, "is": "same", "says": "Customers of 50 and older pay the highest one."},
+      {"text": "Smokers pay 35 percent more.", "at": "IF POL-SMOKER", "lines": 3, "is": "same", "says": "Smokers pay 1.35 times the premium of somebody who does not smoke."},
+      {"text": "From a sum insured of 100,000 on, the yearly premium is 5 percent lower.", "at": "IF POL-SUM-INSURED >= 100000", "lines": 3, "is": "condition", "says": "When the sum insured is more than 100,000, the yearly premium is 5 percent lower."},
+      {"text": "Who pays every quarter pays 2 percent more than who pays once a year.", "at": "WHEN 'Q'", "lines": 3, "is": "value", "says": "Four payments a year cost 3 percent more, and twelve payments a year cost 4 percent more."},
+      {"text": "Who pays every month pays 4 percent more than who pays once a year.", "at": "WHEN 'M'", "lines": 3, "is": "same", "says": "Four payments a year cost 3 percent more, and twelve payments a year cost 4 percent more."},
+      {"text": "An instalment is never less than 5.00, before the tax is added.", "at": "IF POL-PREMIUM < WS-LEAST-PREMIUM", "lines": 3, "is": "condition", "says": "No single payment is smaller than 5.00, with the tax in it."},
+      {"text": "19 percent tax is added to each instalment.", "at": "4000-ADD-TAX.", "lines": 3, "is": "value", "says": "The tax is 16 percent."}
+    ],
+    "policy-demo/cobol/CLMPAY02.cbl": [
+      {"text": "A claim is refused when it is reported more than 90 days after the death.", "at": "CALL 'DATEDAYS' USING CL-DEATH-DATE", "lines": 4, "is": "condition", "says": "A claim has to reach us within 90 days after the family learned of the death."},
+      {"text": "Nothing is paid for a suicide in the first 36 months of the contract.", "at": "CALL 'DATEMON' USING POL-START-DATE CL-DEATH-DATE", "lines": 4, "is": "value", "says": "After a suicide in the first two years of the contract we pay nothing."},
+      {"text": "A death in a war is not insured.", "at": "IF CL-CAUSE = 'WA'", "lines": 3, "is": "same", "says": "We do not pay for a death in a war."},
+      {"text": "Nothing is paid while the death certificate is missing.", "at": "IF CL-CERTIFICATE", "lines": 3, "is": "same", "says": "Without the death certificate we pay nothing."},
+      {"text": "The family gets the sum insured minus the loan that is still open, and minus one premium when the contract was not paid up to the day of the death.", "at": "MOVE POL-SUM-INSURED TO WS-AMOUNT", "lines": 5, "is": "condition", "says": "The family gets the sum insured minus the loan that is still open.", "silent": "an open premium"},
+      {"text": "When a claim is paid more than 30 days after it was reported, 3 percent interest a year is added for each day after the thirtieth.", "at": "CALL 'DATEDAYS' USING CL-REPORTED", "lines": 6, "is": "same", "says": "If our payment comes more than 30 days after the claim was reported, we add 3 percent interest a year, counted from the thirty-first day."},
+      {"text": "A payment of more than 10,000 needs a second approval, by somebody else than the person who gave the first one.", "at": "IF WS-AMOUNT > 10000", "lines": 7, "is": "condition", "says": "A payment of 10,000 or more is signed by a second person."}
+    ],
+    "policy-demo/cobol/AGTCOMM1.cbl": [
+      {"text": "For a contract in force, the agent gets 40 percent of the premium during its first 12 months.", "at": "IF POL-STATE = 'F'", "lines": 4, "is": "same", "says": "An agent earns 40 percent of the premium in the first year of a contract, as long as it is in force."},
+      {"text": "After the first 12 months, the agent gets 2 percent of the premium of a contract in force.", "at": "IF POL-STATE = 'F'", "lines": 7, "is": "value", "says": "Later it is 3 percent of the premium."},
+      {"text": "When a contract lapses or is given back within the first 24 months, a part of the commission of 40 percent is taken back from the agent, the less the longer it ran.", "at": "IF (POL-STATE = 'L' OR 'G')", "lines": 4, "is": "only_code"},
+      {"text": "An agent is paid once the commission comes to 25.00 or more.", "at": "IF WS-LAST-AGENT NOT = SPACES", "lines": 6, "is": "value", "says": "We pay an agent as soon as 20.00 have come together."}
+    ],
+    "policy-demo/cobol/PRMDUE02.cbl": [
+      {"text": "The first reminder is sent when a premium is more than 14 days late, and it is free.", "at": "IF WS-DAYS-LATE > 14", "lines": 4, "is": "value", "says": "We send the first reminder when a premium is more than 20 days late."},
+      {"text": "The second reminder is sent when a premium is more than 28 days late, and 5.00 are added to the premium for it.", "at": "IF WS-DAYS-LATE > 28", "lines": 5, "is": "value", "says": "The second reminder goes out when the premium is more than 28 days late, and the customer pays 4.00 for it."},
+      {"text": "A contract lapses when a premium is more than 60 days late, at least two reminders were sent, and less is saved than one premium.", "at": "IF WS-DAYS-LATE > 60", "lines": 6, "is": "condition", "says": "When a premium is more than 60 days late and the customer has had two reminders, the contract lapses.", "silent": "what is saved"},
+      {"text": "Reminders are sent only for contracts that are in force or were reminded before.", "at": "MOVE POL-STATE TO WS-STATE", "lines": 6, "is": "only_code"}
+    ],
+    "policy-demo/cobol/YEAREND1.cbl": [
+      {"text": "At the end of the year, a contract that is at least 12 months old gets a bonus of 1.25 percent of what was saved, unless it was reminded of an open premium.", "at": "2000-BONUS.", "lines": 11, "is": "period", "says": "We add it on 30 June."},
+      {"text": "A contract that was reminded of an open premium gets no yearly bonus.", "at": "IF POL-STATE = 'R'", "lines": 4, "is": "same", "says": "A customer who was reminded of an open premium gets no bonus."},
+      {"text": "The yearly letter is written for contracts that are in force and for those that were reminded.", "at": "SELECT * FROM POLICY WHERE STATE", "lines": 9, "is": "period", "says": "Every quarter we write a letter to each customer whose contract is in force or was reminded."}
+    ],
+    "policy-demo/cobol/SURREND1.cbl": [
+      {"text": "In the first 24 months a contract is worth nothing when it is given back.", "at": "CALL 'DATEMON'", "lines": 4, "is": "same", "says": "In the first two years a contract is worth nothing when it is given back."},
+      {"text": "From 24 months on and before 120 months, a contract is worth 95 percent of what was saved.", "at": "WHEN WS-MONTHS < 24", "lines": 4, "is": "value", "says": "After that the customer gets 90 percent of what was saved, and from the end of the tenth year on, all of it."},
+      {"text": "After ten years a contract is worth all of what was saved.", "at": "WHEN WS-MONTHS < 24", "lines": 7, "is": "same", "says": "After that the customer gets 90 percent of what was saved, and from the end of the tenth year on, all of it."},
+      {"text": "Who gives back a contract that has a value gets this value minus the open loan, and the contract ends on that day.", "at": "IF WS-VALUE = ZERO", "lines": 7, "is": "period", "says": "The contract then ends on the last day of the month."},
+      {"text": "When somebody takes out a part, a value of at least 500 has to stay in the contract.", "at": "IF WS-VALUE - LK-AMOUNT < 500", "lines": 7, "is": "same", "says": "A value of at least 500 stays in it."},
+      {"text": "When somebody takes out a part, the sum insured goes down by the same amount, but not below 5,000.", "at": "SUBTRACT LK-AMOUNT FROM POL-SUM-INSURED", "lines": 4, "is": "only_code"},
+      {"text": "All loans on a contract together may be at most 80 percent of what the contract is worth that day.", "at": "COMPUTE WS-MOST ROUNDED", "lines": 7, "is": "condition", "says": "All loans together are at most 80 percent of the sum insured."},
+      {"text": "Each time money is lent, 6 percent interest is added to the whole loan at once.", "at": "ADD LK-AMOUNT TO POL-LOAN", "lines": 5, "is": "value", "says": "For each loan, 5 percent interest is added to the whole debt on the day on which we pay it out."}
+    ],
+    "policy-demo/java/src/main/java/life/harbour/portal/CancellationService.java": [
+      {"text": "Customers can withdraw from their contract within 30 days after they received the papers, but not when there is a claim.", "at": "public boolean mayWithdraw", "lines": 4, "is": "value", "says": "A customer can withdraw within 14 days after the papers arrived, but not when a claim was already reported."},
+      {"text": "A contract that is cancelled after the time for withdrawing ends three months after the notice, at the end of that month.", "at": "public LocalDate lastDay", "lines": 4, "is": "period", "says": "A contract that is cancelled later ends three months after the notice, on the last day of that quarter."},
+      {"text": "A customer cannot cancel a contract that is pledged to a bank.", "at": "if (contract.isPledged())", "lines": 3, "is": "same", "says": "When a contract is pledged to a bank, the customer cannot cancel it."},
+      {"text": "Who withdraws in time gets back all that was paid; later it is what was saved minus the loan, and never less than nothing.", "at": "public BigDecimal payBack", "lines": 6, "is": "same", "says": "Who withdraws in time gets back everything that was paid."}
+    ],
+    "policy-demo/java/src/main/java/life/harbour/portal/ClaimService.java": [
+      {"text": "The family always has to send the death certificate, and the policy or a statement that it is lost.", "at": "if (!form.containsKey(\"deathCertificate\"))", "lines": 2, "is": "same", "says": "The family sends the death certificate and the policy."},
+      {"text": "After a death abroad the family also has to send a certified translation.", "at": "if (\"abroad\".equals", "lines": 1, "is": "same", "says": "After a death in another country we also need a translation by a sworn translator."},
+      {"text": "After an accident the family also has to send a police report.", "at": "if (\"accident\".equals", "lines": 1, "is": "same", "says": "After an accident we also need the report of the police."},
+      {"text": "A death by accident before the age of 70 pays double, unless the accident happened at work.", "at": "int timesTheSum", "lines": 4, "is": "condition", "says": "After a death by accident before the age of 70 we pay twice the sum insured.", "silent": "accidents at work"},
+      {"text": "A claim is to be decided within 21 days after all papers are there.", "at": "LocalDate decisionDue", "lines": 3, "is": "same", "says": "We decide within three weeks after the last paper has arrived."}
+    ],
+    "policy-demo/java/src/main/java/life/harbour/portal/DiscountTable.java": [
+      {"text": "Nurses and teachers get a discount of 5 percent for their job.", "at": "\"nurse\"", "lines": 2, "is": "condition", "says": "Nurses, teachers and police officers get 5 percent off for their job."},
+      {"text": "Divers pay 40 percent more for their job.", "at": "\"diver\"", "lines": 1, "is": "same", "says": "Divers pay 1.4 times the premium, because their work is dangerous."},
+      {"text": "Who has more than one contract gets another 3 percent of discount.", "at": "if (contracts > 1)", "lines": 3, "is": "same", "says": "Who has a second contract with us gets 3 percent off on top."},
+      {"text": "All discounts together are at most 10 percent.", "at": "return total.min(MOST)", "lines": 1, "is": "same", "says": "All discounts together never come to more than 10 percent."}
+    ],
+    "policy-demo/java/src/main/java/life/harbour/portal/BeneficiaryRules.java": [
+      {"text": "The shares of the people who are named have to be 100 percent together, and at most five people can be named.", "at": "int total = 0;", "lines": 10, "is": "same", "says": "A customer names up to five people, and their shares make 100 percent together."},
+      {"text": "A signature is needed when somebody else than the husband or wife of the customer gets more than 50 percent.", "at": "boolean needsSignature", "lines": 3, "is": "only_code"},
+      {"text": "When nobody is named, the husband or wife gets the money, then the children in equal parts, and without children the parents in equal parts.", "at": "Heir nextInLine", "lines": 5, "is": "same", "says": "If nobody is named, the money goes to the wife or husband."}
+    ],
+    "policy-demo/java/src/main/java/life/harbour/portal/ReminderMailJob.java": [
+      {"text": "A mail reminds of a premium that is more than 7 days late, but not when there is a claim or when the customer does not want mails.", "at": "if (contract.hasClaim()", "lines": 4, "is": "only_code"}
+    ],
+    "policy-demo/java/src/main/java/life/harbour/portal/AccessFilter.java": [
+      {"text": "An agent sees only contracts that they sold themselves, and only while these are in force.", "at": "return user.isAgent()", "lines": 1, "is": "only_code"},
+      {"text": "A session is over after 20 minutes without use.", "at": "boolean isFresh", "lines": 3, "is": "same", "says": "After 20 minutes without a key the screen signs you out."}
+    ]
+  },
+  "onlyHandbook": [
+    "Whoever brings us a new customer gets a voucher of 50.00.",
+    "A contract that lapsed can be brought back within six months, when all open premiums are paid with interest.",
+    "On the tenth birthday of a contract, the customer gets a present of 100.00.",
+    "A customer who moves tells us the new address within four weeks.",
+    "From the age of 75 on, a customer pays no more premiums, and the screen shows the contract as paid up."
+  ]
+}

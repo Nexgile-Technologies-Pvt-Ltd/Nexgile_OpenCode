@@ -112,3 +112,50 @@ How to read this:
 - "Agree in the end" is what another reader says. Read by hand, the new words of all 24 wrong rules that were found say what the code does; one is
   clumsy ("a discount of -40 percent").
 - Two models of one vendor were measured. The numbers of another one can be quite different: measure it before a large run.
+
+## Where code and handbook differ (OLD-4)
+
+`infra/dev/fixtures/policy-demo-handbook.md` is an old handbook of the same life insurer, written for this. `handbook.json` holds the 60
+rules of `policy-demo` as its code decides them, and what the handbook says of each, planned by hand before a model saw it:
+
+| | |
+|---|---|
+| Another number or value | 12 |
+| Another field or condition | 10, 4 of them because the handbook does not mention a condition |
+| Another date or period | 6 |
+| Only in the code | 7 |
+| Only in the handbook | 5 |
+| The same, in other words or units ("the first two years" and "24 months", "1.35 times" and "35 percent more") | 25 |
+
+`handbook.ts` runs the whole comparison of the product with it, both directions, with its queue and its database. So it needs a PostgreSQL of this
+machine (`TEST_DATABASE_URL`, as the integration tests). One thing is another: the agent has no tools here, so the first direction gets the
+documents in its question instead of reading them.
+
+```sh
+cd apps/platform-api
+TEST_DATABASE_URL=... ANTHROPIC_API_KEY=... bun bench/old-systems/handbook.ts --model <model> --prices <in>,<out> [--show]
+```
+
+The targets are 35 of the 40 differences found, 32 with the right kind, and no quote that does not stand in the handbook.
+
+### Measured on 2026-12-28
+
+| | `deepseek-flash` |
+|---|---|
+| **Found** | **40 of 40** |
+| **With the right kind** | **37 of 40** |
+| Rules that say the same, called different | 0 of 25 |
+| Other differences shown | 6 |
+| Conditions that the handbook does not mention, named | 4 of 4 |
+| **Quotes that do not stand in the handbook** | **0** |
+| Questions, tokens in, out | 3, 13,448, 49,863 |
+| Cost | US$0.03 |
+
+How to read this:
+
+- **The three with another kind** are planned as "only in the code", and the model found a sentence near them: that a new contract counts as paid
+  up to its first day, and two rules about who gets a reminder. One can see them either way.
+- **The six others** are sentences of the handbook that are no rules of a program, such as "The customer gets the papers by post." They
+  are listed under "Only in the handbook", where a person decides them.
+- Without the documents in the question, when only the second direction finds something, it was 35 of 40, 34 with the right kind.
+- No prompt was changed after the first run. It is one handbook of eight pages and one model: a scanned one, or one of 300 pages, can be quite different.

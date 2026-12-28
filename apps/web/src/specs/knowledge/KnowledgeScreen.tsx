@@ -333,6 +333,7 @@ function ProjectFiles({ org, project, fileId, client }: { org: CurrentOrg; proje
       return (
         <KnowledgeFileView
           orgSlug={orgSlug}
+          projectId={projectId}
           projectKey={projectKey}
           client={client}
           detail={file.open.detail}

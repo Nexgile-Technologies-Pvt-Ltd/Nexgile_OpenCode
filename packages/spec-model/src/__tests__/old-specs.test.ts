@@ -1,7 +1,7 @@
 /** RUL-9: the prompt that has an agent compare old specs with today's documents, the answer it gives, and near-copies. */
 import { describe, expect, test } from 'bun:test';
 import { documentPassages } from '../markdown-sections';
-import { buildOldSpecsPrompt, ownParagraphs, parseOldSpecsReply, partEnd, OLD_SPECS_REPLY, type OldSpecsInput } from '../old-specs';
+import { buildOldSpecsPrompt, DIFFERENCE_KIND_LINES, ownParagraphs, parseOldSpecsReply, partEnd, OLD_SPECS_REPLY, silentOf, type OldSpecsInput } from '../old-specs';
 
 const TOOLS = { organisation: 'acme', project: 'ROOM', knowledge: true, outline: false, validity: false, trust: false };
 const DOC = '0190aaaa-0000-7000-8000-000000000001';
@@ -21,11 +21,15 @@ describe('the prompt', () => {
     for (const part of [
       '<untrusted_old_spec file="F1" name="Booking 2019.docx">\n# Booking\n\nA room is held for 15 minutes.\n</untrusted_old_spec>',
       `- ${DOC} feature: Room booking`,
-      'Write each `title` in German.',
+      'Write each `title` and `silent` in German.',
       'tagged `old-specs`',
       'your working folder is a checkout of the repository',
       '`found` when the code does what the statement says',
       'search_specs',
+      // OLD-4: the kind of each difference, and what is none
+      ...DIFFERENCE_KIND_LINES,
+      '"kind":"value | condition | period"',
+      '"silent":',
     ])
       expect(prompt).toContain(part);
     // nothing is said of copies and parts where there are none
@@ -85,8 +89,8 @@ describe('the answer', () => {
         'F1',
         {
           covered: true,
-          differs: [{ title: 'How long is a room held?', old: 'A room is held for 15 minutes.', section: 'Booking', document: DOC, rule: 'REQ-BOO-002', now: 'A room is held for 10 minutes.' }],
-          onlyOld: [{ old: 'A locker is kept for three days.', section: null, code: 'found', lines: [{ path: 'src/lockers.ts', from: 2, to: 3, quote: 'const DAYS = 3' }] }],
+          differs: [{ title: 'How long is a room held?', old: 'A room is held for 15 minutes.', section: 'Booking', document: DOC, rule: 'REQ-BOO-002', now: 'A room is held for 10 minutes.', kind: null, silent: null }],
+          onlyOld: [{ old: 'A locker is kept for three days.', section: null, code: 'found', kind: null, lines: [{ path: 'src/lockers.ts', from: 2, to: 3, quote: 'const DAYS = 3' }] }],
         },
       ],
       ['F2', { covered: false, differs: [], onlyOld: [] }],
@@ -116,12 +120,25 @@ describe('the answer', () => {
     // a file with a difference is about something that a document knows, whatever the answer says
     expect(covered).toBe(true);
     expect(found.map((d) => d.title)).toEqual(['How long is a room held?']);
-    expect(onlyOld).toEqual([{ old: 'Only here.', section: null, code: null, lines: [] }]);
+    expect(onlyOld).toEqual([{ old: 'Only here.', section: null, code: null, kind: null, lines: [] }]);
   });
 
   test('one statement that two documents contradict is two differences', () => {
     const files = parseOldSpecsReply(answer([{ file: 'F1', differs: [differs(), differs({ document: '0190aaaa-0000-7000-8000-000000000002' })] }]), ['F1'])!;
     expect(files.get('F1')!.differs).toHaveLength(2);
+  });
+
+  test('the kind of a difference, and what the old spec says nothing about', () => {
+    const one = (more: object) => parseOldSpecsReply(answer([{ file: 'F1', differs: [differs(more)] }]), ['F1'])!.get('F1')!.differs[0]!;
+    expect(['value', ' Condition ', 'PERIOD', 'value | condition', 'only_code', 7, undefined].map((kind) => one({ kind }).kind)).toEqual(['value', 'condition', 'period', null, null, null, null]);
+    expect(one({ silent: ' the age\nof the customer. ' }).silent).toBe('the age of the customer');
+    const code = (kind: unknown, says = 'otherwise') => parseOldSpecsReply(answer([{ file: 'F1', onlyOld: [{ old: 'Only here.', code: says, kind }] }]), ['F1'])!.get('F1')!.onlyOld[0]!.kind;
+    expect([code('value'), code('nonsense'), code('value', 'found'), code('value', 'not_found')]).toEqual(['value', null, null, null]);
+  });
+
+  test('nothing, and a placeholder that was left as it stood, is no silence', () => {
+    for (const none of [undefined, null, '', ' - ', '...', 'none', 'Nothing.', 'null', 'nichts', '<what the old spec says nothing about, or leave it out>', 5]) expect([none, silentOf(none)]).toEqual([none, null]);
+    expect([...silentOf('🙂a'.repeat(300))!]).toHaveLength(OLD_SPECS_REPLY.silentChars);
   });
 
   test('lines that are no lines, and paths that leave the repository', () => {

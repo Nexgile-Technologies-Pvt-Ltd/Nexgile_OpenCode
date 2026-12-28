@@ -236,6 +236,15 @@ export const SCANS: readonly Scan[] = [
       from drift_differences f where f.org_id = ${tx.orgId} and f.id > ${after}::uuid order by f.id limit ${limit}`,
   },
   {
+    // OLD-4: why a person said that the code, or the old document, is right
+    kind: 'old_spec_decision',
+    tables: ['old_spec_decisions'],
+    rows: 500,
+    read: (tx, after, limit) => tx.named('knowledge.places.old_spec_decisions')<ScanRow>`
+      select x.id::text as id, x.id::text as object, x.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(x.reason, x.now_text) as text
+      from old_spec_decisions x where x.org_id = ${tx.orgId} and x.id > ${after}::uuid order by x.id limit ${limit}`,
+  },
+  {
     kind: 'question_set',
     tables: ['question_sets', 'question_set_questions', 'question_asks'],
     rows: 100,

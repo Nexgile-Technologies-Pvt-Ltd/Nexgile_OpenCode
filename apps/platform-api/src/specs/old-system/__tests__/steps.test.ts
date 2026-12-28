@@ -1,6 +1,6 @@
 /** OLD-1: the state, the reason and the numbers of each of the seven steps, and which step goes on. */
 import { describe, expect, test } from 'bun:test'
-import { OLD_SYSTEM_LIMITS, OLD_SYSTEM_STEPS, OldSystemStep, type CodeSortPause, type CodeSortState, type OldSpecPause, type OldSpecPlanState, type RecoveryPause, type RecoveryRunState } from '@nexgile/platform-client'
+import { OLD_SPEC_DIFFERENCE_KINDS, OLD_SYSTEM_LIMITS, OLD_SYSTEM_STEPS, OldSystemStep, type CodeSortPause, type CodeSortState, type OldSpecKindCounts, type OldSpecPause, type OldSpecPlanState, type RecoveryPause, type RecoveryRunState } from '@nexgile/platform-client'
 import { stepsOf } from '../facts.ts'
 import { checkStep, compareStep, expertsStep, nextOf, publishStep, readStep, shownLanguages, sortStep, unavailable, writeStep, type CheckFacts, type CompareFacts, type LanguageCount, type ReadFacts, type SortFacts, type Steps, type WriteFacts } from '../steps.ts'
 
@@ -10,6 +10,9 @@ const says = (s: { state: string; reason: string | null }) => (s.reason === null
 const language = (name: string, lines: number, more: Partial<LanguageCount> = {}): LanguageCount => ({ language: name, files: 1, lines, programs: 0, jobs: 0, ...more })
 const isRead = { state: 'read', unreadable: 0, truncated: false } as const
 const read = (more: Partial<ReadFacts> = {}) => readStep({ isOn: true, repositories: 1, sorted: [isRead], languages: [language('COBOL', 100, { files: 3, programs: 2 })], planned: null, ...more })
+
+/** This many differences of one kind wait for a person; others are decided, or with an expert. */
+const kinds = (open: number): OldSpecKindCounts => OLD_SPEC_DIFFERENCE_KINDS.map((kind) => ({ kind, open: kind === 'period' ? open : 0, asked: 2, decided: 3 }))
 
 describe('read', () => {
   test('programs, jobs and lines are added up over the languages; what could not be read is a file too', () => {
@@ -219,7 +222,7 @@ describe('check, compare, experts, publish', () => {
   })
 
   test('compare: with the old handbook', () => {
-    const plan = (state: OldSpecPlanState, pause: OldSpecPause | null = null): CompareFacts['plan'] => ({ id: ID, name: 'Handbook', state, pause, files: 9, compared: 4, differs: 5, onlyHandbook: 1 })
+    const plan = (state: OldSpecPlanState, pause: OldSpecPause | null = null, open = 0): CompareFacts['plan'] => ({ id: ID, name: 'Handbook', state, pause, files: 9, compared: 4, rules: { all: 30, looked: 20 }, kinds: kinds(open), same: 7 })
     const compare = (p: CompareFacts['plan'], isOn = true) => says(compareStep({ isOn, plan: p }))
     expect(compare(null)).toBe('not_begun: no_handbook')
     expect(compare(null, false)).toBe('not_begun: switched_off')
@@ -230,8 +233,11 @@ describe('check, compare, experts, publish', () => {
     expect(compare(plan('done'))).toBe('done')
     expect(compare(plan('paused', 'daily_limit'))).toBe('going: daily_limit')
     for (const pause of ['points', 'budget', 'failures', 'agent_unavailable'] as const) expect(compare(plan('paused', pause))).toBe(`needs_you: ${pause}`)
-    expect(compareStep({ isOn: true, plan: plan('done') }).numbers).toEqual({ planId: ID, name: 'Handbook', files: 9, compared: 4, differs: 5, onlyHandbook: 1 })
-    expect(compareStep({ isOn: true, plan: null }).numbers).toEqual({ planId: null, name: null, files: 0, compared: 0, differs: 0, onlyHandbook: 0 })
+    expect(compareStep({ isOn: true, plan: plan('done') }).numbers).toEqual({ planId: ID, name: 'Handbook', files: 9, compared: 4, rules: { all: 30, looked: 20 }, kinds: kinds(0), same: 7 })
+    // one that nobody decided is enough; those that experts are asked about, or that are decided, are nobody's work
+    expect(compare(plan('done', null, 1))).toBe('needs_you: differences_to_decide')
+    expect(compare(plan('running', null, 1))).toBe('going')
+    expect(compareStep({ isOn: true, plan: null }).numbers).toEqual({ planId: null, name: null, files: 0, compared: 0, rules: null, kinds: [], same: 0 })
   })
 
   test('experts: what they answered', () => {
@@ -251,7 +257,7 @@ describe('check, compare, experts, publish', () => {
 // ---- the step to go on with ----
 
 const ON = { sort: true, write: true, check: true, compare: true }
-const HANDBOOK: NonNullable<CompareFacts['plan']> = { id: ID, name: 'Handbook', state: 'draft', pause: null, files: 1, compared: 0, differs: 0, onlyHandbook: 0 }
+const HANDBOOK: NonNullable<CompareFacts['plan']> = { id: ID, name: 'Handbook', state: 'draft', pause: null, files: 1, compared: 0, rules: null, kinds: kinds(0), same: 0 }
 const steps = (more: Partial<Steps> = {}): Steps => ({
   read: read(),
   sort: sort(aSort()),

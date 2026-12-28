@@ -591,6 +591,9 @@
   "objects": {
     "optional": true
   },
+  "old_spec_decisions": {
+    "optional": true
+  },
   "old_spec_files": {
     "optional": true
   },
@@ -598,6 +601,9 @@
     "optional": true
   },
   "old_spec_plans": {
+    "optional": true
+  },
+  "old_spec_rules": {
     "optional": true
   },
   "old_system_repositories": {

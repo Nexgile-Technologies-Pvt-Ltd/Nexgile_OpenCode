@@ -14,6 +14,7 @@ import type { OrgTx } from '@nexgile/db'
 import { OLD_SPEC_LIMITS } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { documentPassages, quoteIndex } from '@nexgile/spec-model'
+import { kindBetween, largestMoney, sameInOtherUnits } from '@nexgile/spec-model/old-spec-kinds'
 import { buildOldSpecsPrompt, OLD_SPECS_DOCUMENTS, parseOldSpecsReply, partEnd, type OldSpecAnswer, type OldSpecCode, type OldSpecText } from '@nexgile/spec-model/old-specs'
 import { textKey } from '@nexgile/spec-model/quote-find'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
@@ -28,6 +29,7 @@ import { namedRule } from '../open-points/behaviour.ts'
 import { rulesOfNow } from '../rule-certainty.ts'
 import { checkedPieces, type CheckedPiece } from '../second-look/kind.ts'
 import { projectWritingStandard } from '../templates.ts'
+import { sentenceKeys, sha256 } from './differences.ts'
 import type { OldSpecsEnv } from './env.ts'
 import { deleteFindings, findingsOf, insertFindings, planOfJob, readFiles, writeFiles, type CodePlace, type FileRow, type FindingRow, type PlanRow } from './store.ts'
 import { Passages, textToCompare } from './texts.ts'
@@ -171,10 +173,31 @@ async function keep(tx: OrgTx, env: OldSpecsEnv, job: AgentJobRow, run: RunConte
     const others = await sayTheSame(tx, rows, row)
     let unproven = 0
     const found: FindingRow[] = []
-    const add = (quote: string, section: string | null, more: Omit<FindingRow, 'id' | 'planFileId' | 'sameId' | 'quote' | 'headingPath' | 'pointId' | 'pointState' | 'pointError' | 'agentJobId'>): void => {
+    const add = async (quote: string, section: string | null, now: string | null, said: Omit<FindingRow, 'id' | 'planFileId' | 'sameId' | 'quote' | 'headingPath' | 'pointId' | 'pointState' | 'pointError' | 'agentJobId' | 'page' | 'amount' | 'oldKeys'>): Promise<void> => {
       const place = find(quote, section)
       if (typeof place === 'string') return void unproven++
-      const finding: FindingRow = { ...more, id: Bun.randomUUIDv7(), planFileId: row.id, sameId: '', quote: place.exact, headingPath: headings(place.headingPath), pointId: null, pointState: more.kind === 'differs' ? 'waiting' : null, pointError: null, agentJobId: job.id }
+      let more = said
+      if (now !== null && more.difference !== 'condition' && sameInOtherUnits(place.exact, now)) {
+        // the agent took another unit for a difference: a document says the same, or the code does it
+        if (more.kind === 'differs') return
+        more = { ...more, codeState: 'found', nowKeys: [] }
+      }
+      const finding: FindingRow = {
+        ...more,
+        difference: more.kind === 'differs' || more.codeState === 'otherwise' ? (more.difference ?? kindBetween(place.exact, now ?? '')) : null,
+        id: Bun.randomUUIDv7(),
+        planFileId: row.id,
+        sameId: '',
+        quote: place.exact,
+        headingPath: headings(place.headingPath),
+        page: await passages.pageOf(row.fileId, place),
+        amount: largestMoney([place.exact, more.kind === 'differs' ? now : null]),
+        oldKeys: sentenceKeys(place.exact, read.passages.slice(place.passage)),
+        pointId: null,
+        pointState: more.kind === 'differs' ? 'waiting' : null,
+        pointError: null,
+        agentJobId: job.id,
+      }
       // a near-copy said so before: it is one finding of both
       finding.sameId = others.find((o) => saysTheSame(o, finding))?.sameId ?? finding.id
       if (!found.some((f) => saysTheSame(f, finding))) found.push(finding)
@@ -182,15 +205,15 @@ async function keep(tx: OrgTx, env: OldSpecsEnv, job: AgentJobRow, run: RunConte
     for (const d of answer.differs) {
       const passage = await today.passage(d.document, d.rule, d.now)
       if (!passage) unproven++
-      else add(d.old, d.section, { kind: 'differs', title: cutText(redactSecretsInText(d.title), 300) || null, codeState: null, code: [], ...passage })
+      else await add(d.old, d.section, passage.documentQuote, { kind: 'differs', title: cutText(redactSecretsInText(d.title), 300) || null, codeState: null, code: [], difference: d.kind, silent: d.silent && redactSecretsInText(d.silent), ...passage })
     }
     for (const o of answer.onlyOld) {
-      const code = o.lines.flatMap((l): CodePlace[] => {
-        const checked = looked?.lines.get(l)
-        return checked ? [{ repository: looked!.repository, path: checked.path, from: checked.from, to: checked.to, commit: looked!.commit }] : []
-      })
+      const lines = o.lines.flatMap((l) => looked?.lines.get(l) ?? [])
+      const code = lines.map((l): CodePlace => ({ repository: looked!.repository, path: l.path, from: l.from, to: l.to, commit: looked!.commit }))
       // "found" and "otherwise" are what somebody can open: without lines that are in the repository it is not found
-      add(o.old, o.section, { kind: 'only_old', title: null, documentId: null, ruleId: null, documentQuote: null, documentHeading: null, codeState: looked === null || o.code === null ? 'not_looked' : code.length > 0 ? o.code : 'not_found', code })
+      const codeState = looked === null || o.code === null ? 'not_looked' : code.length > 0 ? o.code : 'not_found'
+      const says = codeState === 'otherwise' ? lines.map((l) => l.text ?? '').join('\n') : null
+      await add(o.old, o.section, says, { kind: 'only_old', title: null, documentId: null, ruleId: null, documentQuote: null, documentHeading: null, codeState, code, difference: o.kind, silent: null, nowKeys: says === null ? [] : lineKeys(says) })
     }
     if (found.length === 0 && unproven > 0) {
       row.error = 'quotes_missing'
@@ -222,14 +245,17 @@ async function keep(tx: OrgTx, env: OldSpecsEnv, job: AgentJobRow, run: RunConte
   return counts
 }
 
-const headings = (path: readonly string[]): string[] => path.slice(0, HEADINGS).map((h) => cutText(h, HEADING_CHARS))
+/** What lines of code say, wherever they stand: one key for each that says something. */
+const lineKeys = (text: string): string[] => [...new Set(text.split('\n').map((l) => l.trim()).filter((l) => /[\p{L}\p{N}]/u.test(l)))].slice(0, 200).map(sha256)
+
+export const headings = (path: readonly string[]): string[] => path.slice(0, HEADINGS).map((h) => cutText(h, HEADING_CHARS))
 
 /** The same statement about the same thing: the words of near-copies differ in spaces and signs at most. */
-const saysTheSame = (a: FindingRow, b: FindingRow): boolean =>
+export const saysTheSame = (a: FindingRow, b: FindingRow): boolean =>
   a.kind === b.kind && textKey(a.quote) === textKey(b.quote) && (a.kind === 'only_old' || (a.documentId === b.documentId && a.ruleId === b.ruleId && (a.ruleId !== null || a.documentQuote === b.documentQuote)))
 
 /** An original and its copies. */
-const groupOf = (r: Pick<FileRow, 'copyOf' | 'fileId'>): string => r.copyOf ?? r.fileId
+export const groupOf = (r: Pick<FileRow, 'copyOf' | 'fileId'>): string => r.copyOf ?? r.fileId
 const sayTheSame = (tx: OrgTx, rows: readonly FileRow[], row: FileRow) => findingsOf(tx, rows.filter((r) => r.id !== row.id && groupOf(r) === groupOf(row)).map((r) => r.id))
 
 /**
@@ -252,14 +278,25 @@ export async function shareWithCopies(tx: OrgTx, plan: PlanRow, rows: readonly F
         known.add(f.sameId)
         const place = find(f.quote, f.headingPath.at(-1))
         if (typeof place === 'string') continue
-        fresh.push({ ...f, id: Bun.randomUUIDv7(), planFileId: member.id, quote: place.exact, headingPath: headings(place.headingPath), pointId: null, pointState: f.kind === 'differs' ? 'waiting' : null, pointError: null })
+        fresh.push({
+          ...f,
+          id: Bun.randomUUIDv7(),
+          planFileId: member.id,
+          quote: place.exact,
+          headingPath: headings(place.headingPath),
+          page: await passages.pageOf(member.fileId, place),
+          oldKeys: sentenceKeys(place.exact, read.passages.slice(place.passage)),
+          pointId: null,
+          pointState: f.kind === 'differs' ? 'waiting' : null,
+          pointError: null,
+        })
       }
     }
     await insertFindings(tx, plan, fresh, at)
   }
 }
 
-type Passage = Pick<FindingRow, 'documentId' | 'ruleId' | 'documentQuote' | 'documentHeading'>
+type Passage = Pick<FindingRow, 'documentId' | 'ruleId' | 'documentQuote' | 'documentHeading' | 'nowKeys'>
 
 /** Today's documents, each read once: the passage or the rule that a difference names. */
 class Today {
@@ -292,10 +329,12 @@ class Today {
         const found = await namedRule(this.tx, this.projectId, documentId, named, this.at)
         if ('problem' in found) continue
         const text = (await rulesOfNow(this.tx, [found.id])).get(found.id)
-        if (text) return { documentId, ruleId: found.id, documentQuote: cutText(redactSecretsInText(text.text), L.quoteChars), documentHeading: text.ref }
+        if (text) return { documentId, ruleId: found.id, documentQuote: cutText(redactSecretsInText(text.text), L.quoteChars), documentHeading: text.ref, nowKeys: [text.textKey] }
       }
     }
-    const place = quoteIndex(documentPassages(redactSecretsInText(document.markdown)), L.quoteChars).find(quote)
-    return typeof place === 'string' ? null : { documentId, ruleId: null, documentQuote: place.exact, documentHeading: place.headingPath.length > 0 ? cutText(place.headingPath.at(-1)!, HEADING_CHARS) : null }
+    const passages = documentPassages(redactSecretsInText(document.markdown))
+    const place = quoteIndex(passages, L.quoteChars).find(quote)
+    if (typeof place === 'string') return null
+    return { documentId, ruleId: null, documentQuote: place.exact, documentHeading: place.headingPath.length > 0 ? cutText(place.headingPath.at(-1)!, HEADING_CHARS) : null, nowKeys: sentenceKeys(place.exact, passages.slice(place.passage)) }
   }
 }

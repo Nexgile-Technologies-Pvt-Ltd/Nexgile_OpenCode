@@ -10,7 +10,8 @@ import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts
 import { SPECS_FIELD, SPECS_LINK_WRAP } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useSendOf } from '../hooks/use-send'
-import { oldSpecsProblem, placeGroups, placeName, placeValue, type OldSpecsProblem } from '../old-specs/model'
+import { KindBars } from '../old-specs/KindBars'
+import { oldSpecsProblem, oldSpecsSearch, placeGroups, placeName, placeValue, type OldSpecsProblem } from '../old-specs/model'
 import { PlanSummary } from '../old-specs/PlanView'
 import { StartDialog } from '../old-specs/StartDialog'
 import { describedBy, Field } from '../parity/parts'
@@ -215,14 +216,16 @@ export function CompareStep({ client, params, project, orgSlug, system, handbook
     />
   )
   if (!planId) return mayChange ? form(null) : null
+  const plan = oldSpecsPlanPath(orgSlug, project.key, planId)
   return (
     <div className="flex min-w-0 flex-col gap-4" data-old-compare={planId}>
       <Facts>
         <Fact name="handbook" label={t('specs.oldSystem.compare.handbook')}><bdi>{numbers!.name}</bdi></Fact>
-        <Fact name="differs" label={t('specs.oldSystem.compare.differs')}>{formatNumber(numbers!.differs)}</Fact>
-        <Fact name="onlyHandbook" label={t('specs.oldSystem.compare.onlyHandbook')}>{formatNumber(numbers!.onlyHandbook)}</Fact>
+        <Fact name="compared" label={t('specs.oldSystem.compare.compared')}>{t('specs.oldSystem.compare.of', { done: formatNumber(numbers!.compared), all: formatNumber(numbers!.files) })}</Fact>
+        {numbers!.rules && <Fact name="rules" label={t('specs.oldSystem.compare.rules')}>{t('specs.oldSystem.compare.of', { done: formatNumber(numbers!.rules.looked), all: formatNumber(numbers!.rules.all) })}</Fact>}
       </Facts>
-      <Comparison key={planId} client={client} params={params} planId={planId} href={oldSpecsPlanPath(orgSlug, project.key, planId)} seq={seq} isStarting={starting === planId} isOffered={offered === planId} onStarting={onStarting} onChanged={onChanged} />
+      {numbers!.compared > 0 && <KindBars kinds={numbers!.kinds} same={numbers!.same} hrefOf={(kind, state) => `${plan}${oldSpecsSearch({ show: 'differs', kind, state })}`} />}
+      <Comparison key={planId} client={client} params={params} planId={planId} href={plan} seq={seq} isStarting={starting === planId} isOffered={offered === planId} onStarting={onStarting} onChanged={onChanged} />
       {mayChange && (isOther ? form(() => setOther(false)) : <SecondaryButton className="self-start" onClick={() => setOther(true)} data-old-handbook-other="">{t('specs.oldSystem.compare.other')}</SecondaryButton>)}
     </div>
   )

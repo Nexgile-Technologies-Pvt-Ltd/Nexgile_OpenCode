@@ -1857,6 +1857,15 @@ The base tables:
   of it, without a name or an address. `feedback_told_items`: the reports that this answered; two unique indexes keep a report answered once
   for a theme, and as a whole only once. `feedback_forms.tell_by_itself` lets the message go out without a person, and an answer of
   `feedback_theme_answers` other than Not now may be `returned` too. Rows go with the theme, the item and the project. Expand only.
+- `0475_old_spec_differences.sql` (OLD-4, [../specs/old-specs.md](../specs/old-specs.md)) says of each row of `old_spec_findings` of which kind the
+  difference is (`difference`), the page, what the old spec says nothing about, the largest amount of money, and by which sentences it is
+  known again (`old_keys`, `now_keys`: digests); rows of before get the kind that their words suggest. It adds two tables on the tenant
+  convention with `area_limit`. `old_spec_rules`: a rule of the code that was looked for in the old specs of a comparison, and the sentence
+  that says the same; it goes with the comparison, the rule and that file. `old_spec_decisions`: what a person said of a difference, kept by
+  the sentences of both sides and not by a finding, so that it holds after another comparison. It has no word of an old spec; people, the
+  rule, the document, the open point and the bug are set to null. `knowledge_chunks.page_starts` says where in a passage the pages after its
+  `page` begin, so that a sentence has a page of its own; null for a file that was read before this. Its check is added `not valid` and
+  validated afterwards. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

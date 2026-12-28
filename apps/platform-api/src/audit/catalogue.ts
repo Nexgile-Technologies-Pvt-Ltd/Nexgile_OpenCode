@@ -83,6 +83,7 @@ import {
   OAUTH_SCOPES,
   ORG_ROLES,
   OLD_SPEC_CHANGES,
+  OLD_SPEC_OUTCOMES,
   CODE_SORT_CHANGES,
   CODE_SORT_KINDS,
   CODE_SORT_PAUSES,
@@ -1867,8 +1868,8 @@ export const AUDIT_ACTIONS = {
   },
   'specs.old_specs.changed': {
     targetType: 'old_spec_plan',
-    details: z.strictObject({ project_id: Uuid, change: z.enum(OLD_SPEC_CHANGES), files: Count.optional(), run: Count.optional(), reason: z.enum(OLD_SPEC_PAUSES).optional() }),
-    description: 'The old specs of a folder or a connected source are compared with the documents of today: somebody sorted the files, started or stopped the comparison, went on with it or deleted it, by the person of the entry, or a run compared some files, or the comparison paused, went on or was done, by the service. `files`: those of the plan, or those the run compared; `run`: its number; `reason`: why it paused. The entry holds no name of a file and no statement.',
+    details: z.strictObject({ project_id: Uuid, change: z.enum(OLD_SPEC_CHANGES), files: Count.optional(), rules: Count.optional(), run: Count.optional(), reason: z.enum(OLD_SPEC_PAUSES).optional(), differences: Count.optional(), outcome: z.enum(OLD_SPEC_OUTCOMES).optional() }),
+    description: 'The old specs of a folder or a connected source are compared with the documents of today: somebody sorted the files, started or stopped the comparison, went on with it or deleted it, by the person of the entry, or a run compared some files or looked for rules of the code in them, or the comparison paused, went on or was done, by the service. `files`: those of the plan, or those the run compared; `rules`: those that a run looked for; `run`: its number; `reason`: why it paused. Or somebody decided about differences or took that back (`decided`, `taken_back`): `differences`: how many; `outcome`: who is right, or that an expert was asked. The entry holds no name of a file and no statement.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', change: 'compared', files: 10, run: 3 },
   },
   'specs.code_sort.changed': {
