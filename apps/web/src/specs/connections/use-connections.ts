@@ -24,6 +24,9 @@ function keep(key: string, answer: Connections): void {
   for (const old of [...kept.keys()].slice(0, Math.max(0, kept.size - KEPT_MAX))) kept.delete(old)
 }
 
+/** Who reads now: the tab beside a document and the sheet over it can stand there together. */
+const readers = new Set<{ key: string; isShort(): boolean; reload(): Promise<void> }>()
+
 export interface ConnectionsAt {
   orgId: string
   projectId: string
@@ -102,6 +105,20 @@ export function useConnections(client: SpecsClient, at: ConnectionsAt, of: strin
     return () => window.removeEventListener('focus', back)
   }, [reload])
 
+  const isShort = useRef(false)
+  useEffect(() => {
+    isShort.current = state !== null && (state.problem !== null || (state.answer?.missing.length ?? 0) > 0)
+  }, [state])
+  useEffect(() => {
+    const reader = { key, isShort: () => isShort.current, reload }
+    readers.add(reader)
+    return () => void readers.delete(reader)
+  }, [key, reload])
+  /** A person presses Try again once: whoever else shows this with a part missing reads it again too. */
+  const again = () => {
+    for (const reader of readers) if (reader.key === key && (reader.reload === reload || reader.isShort())) void reader.reload()
+  }
+
   const now = state?.key === key ? state : { answer: kept.get(key) ?? null, problem: null, isGone: false, isReading: true }
-  return { answer: now.answer, problem: now.answer ? null : now.problem, isGone: now.isGone, isReading: now.isReading, reload: () => void reload() }
+  return { answer: now.answer, problem: now.answer ? null : now.problem, isGone: now.isGone, isReading: now.isReading, reload: again }
 }
