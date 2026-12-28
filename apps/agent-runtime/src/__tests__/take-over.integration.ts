@@ -100,7 +100,7 @@ describe('taking over', () => {
     expect((await ask(ada, 'PUT', 'connections/shop', { kind: 'http', settings: { url: shop.url, sign_in: 'bearer', test_path: '/orders/1' }, secret: null, test: true, replaces: 1, reason: 'Another look' })).body).toEqual({ state: 'changed', number: 2, proposal: null, secret: 'kept' })
     expect(await answers('shop')).toBe(true)
     // who has done it stands in the record, without a word of the secret
-    expect((await ask(mia, 'GET', 'connections/shop/changes')).body.changes).toMatchObject([{ what: 'secret_stored', by: { name: 'Ada' } }])
+    expect((await ask(mia, 'GET', 'connections/shop/changes')).body.changes).toMatchObject(['changed', 'taken_over', 'secret_stored'].map((what) => ({ what, by: { name: 'Ada' } })))
     expect((await ask(mia, 'GET', 'settings/changes?name=connections.shop')).body.changes).toMatchObject([{ reason: 'Another look' }, { reason: 'We look after it ourselves' }])
   })
 

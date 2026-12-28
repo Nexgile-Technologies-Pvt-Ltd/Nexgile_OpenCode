@@ -81,12 +81,32 @@ test('what an active release needs stays, and stays of its kind, and everything 
   await until('it is done', async () => (await stateOf(runId)) === 'done')
 })
 
+test('a list says in one answer where each connection comes from, how it stands and who works with it, and the changes say what became of it', async () => {
+  await save('listed', { ...HTTP(), test: true })
+  await openFilesIn('finance', program, HTTP_FILES, [READS])
+  const listed = async (name: string) => (await api(mia, 'GET', 'connections')).connections.find((one: { name: string }) => one.name === name)
+  expect(await listed('shop')).toMatchObject({ kind: 'http', from: 'page', test: false, system: null, usedBy: [expect.any(String)], lastTest: null, waiting: 0 })
+  expect(await listed('listed')).toMatchObject({ test: true, usedBy: [] })
+  expect((await save('listed', HTTP(), null)).body.state).toBe('changed')
+  expect(await listed('listed')).toMatchObject({ test: false })
+  const whatOf = async () => (await api(mia, 'GET', 'connections/listed/changes')).changes.map(({ what }: { what: string }) => what)
+  expect(await whatOf()).toEqual(['changed', 'secret_stored', 'added'])
+  expect((await remove('listed')).status).toBe(200)
+  await save('listed')
+  expect(await whatOf()).toEqual(['secret_stored', 'added', 'removed', 'secret_removed', 'changed', 'secret_stored', 'added'])
+  const older = (await api(mia, 'GET', 'connections/listed/changes')).changes[4].number
+  expect((await api(mia, 'GET', `connections/listed/changes?before=${older}`)).changes.map(({ what }: { what: string }) => what)).toEqual(['secret_stored', 'added'])
+  await remove('listed')
+})
+
 test('a run that is still open needs it too, also when another version is active or the release is retired', async () => {
   shop.key = 'key-2'
   const runId = await begin('A-2')
   await until('it waits', async () => (await api(mia, 'GET', 'connections/shop/uses')).runs.length === 1)
   expect((await api(mia, 'GET', 'connections/shop/uses')).runs).toEqual([{ id: runId, workflow: 'looks', workflowTitle: expect.any(String), since: expect.stringMatching(/Z$/) }])
   await without()
+  // the list names those who work with it from now on
+  expect((await api(mia, 'GET', 'connections')).connections).toMatchObject([{ name: 'shop', usedBy: [] }])
   const answer = refusal(await remove('shop'))
   expect(answer).toMatchObject({ status: 409, reason: 'in_use', message: expect.stringContaining('(runs that are still open) needs it') })
   await api(ada, 'PUT', 'connections/shop/secret', { value: 'key-2' })

@@ -4223,6 +4223,28 @@
                           },
                           "waiting": {
                             "type": "number"
+                          },
+                          "from": {
+                            "type": "string",
+                            "enum": [
+                              "file",
+                              "page"
+                            ]
+                          },
+                          "test": {
+                            "type": "boolean"
+                          },
+                          "system": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "usedBy": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
                           }
                         },
                         "required": [
@@ -7085,7 +7107,7 @@
     "/api/v1/areas/{area}/connections/{connection}/changes": {
       "get": {
         "operationId": "connections.changes",
-        "summary": "Who connected or took back the account of a connection, and who gave it another secret or took it away, the newest first. It is what the record of the area says.",
+        "summary": "Who added, changed or removed a connection, connected or took back its account, and gave it another secret or took it away, the newest first. It is what the record of the area says.",
         "description": "Needs the role builder or operator or auditor or administrator in the area. Only where the area has \"connections\" or \"a2a\" under its features; else there is nothing at this address (404).",
         "parameters": [
           {
@@ -7142,7 +7164,12 @@
                               "secret_stored",
                               "secret_removed",
                               "secret_end_set",
-                              "old_secret_ended"
+                              "old_secret_ended",
+                              "added",
+                              "changed",
+                              "removed",
+                              "taken_over",
+                              "given_back"
                             ]
                           },
                           "by": {

@@ -539,6 +539,10 @@ export interface ApiRoutes {
           refusedSince: string | null
         } | null
         waiting?: number
+        from?: "file" | "page"
+        test?: boolean
+        system?: string | null
+        usedBy?: Array<string>
       }>
       unused: Array<{
         changedBy: {
@@ -908,7 +912,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** Who connected or took back the account of a connection, and who gave it another secret or took it away, the newest first. It is what the record of the area says. */
+  /** Who added, changed or removed a connection, connected or took back its account, and gave it another secret or took it away, the newest first. It is what the record of the area says. */
   'connections.changes': {
     params: {
       area: string
@@ -921,7 +925,7 @@ export interface ApiRoutes {
     answer: {
       changes: Array<{
         number: number
-        what: "account_connected" | "account_taken_back" | "secret_stored" | "secret_removed" | "secret_end_set" | "old_secret_ended"
+        what: "account_connected" | "account_taken_back" | "secret_stored" | "secret_removed" | "secret_end_set" | "old_secret_ended" | "added" | "changed" | "removed" | "taken_over" | "given_back"
         by: {
           id: string
           name: string | null

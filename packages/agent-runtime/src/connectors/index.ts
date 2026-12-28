@@ -105,7 +105,7 @@ export { CallFailure } from './failure.ts'
 export { needsNoSecret } from './settings.ts'
 export { areaSignInOf, type Lacking, personSignInOf, rightsLacking, settingsAt } from './sign-in.ts'
 export type { FormField } from './form-fields.ts'
-export { agentForms, type ConnectionForm, type ConnectionForms, connectionForms, type WayToSignIn } from './forms.ts'
+export { agentForms, type ConnectionForm, type ConnectionForms, connectionForms, titleOfDatabase, type WayToSignIn } from './forms.ts'
 export { OWN_DOCUMENTS, shelvedDocuments } from './own-documents/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */

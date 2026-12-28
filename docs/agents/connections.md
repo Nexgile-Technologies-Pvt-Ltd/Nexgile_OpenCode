@@ -127,11 +127,12 @@ Before you change a connection or take it away, ask who works with it: `GET …/
 
 | Request | Does | Who |
 | --- | --- | --- |
-| `GET /api/v1/areas/<area>/connections` | All connections with their kind, where the secret lies, who gave it, what the last test said (`lastTest`), and how many runs wait for each (`waiting`) | Builder, operator, auditor, administrator |
+| `GET /api/v1/areas/<area>/connections` | All connections with their kind, where the secret lies, who gave it, what the last test said (`lastTest`), and how many runs wait for each (`waiting`). With the switch `connections` also whether the settings file names it or a page saved it (`from`), whether tests may reach it (`test`), what people call a database (`system`), and the packages that new runs take and that work with it (`usedBy`) | Builder, operator, auditor, administrator |
 | `GET /api/v1/areas/<area>/connection-forms` | The fields of every kind and of every way to sign in, with their words in English and German. They are made from the schema that also reads the file | Administrator |
 | `GET /api/v1/areas/<area>/connections/<name>` | The settings of one, which parts of its secret are missing, when it ends (`endsAt`), until when the one before goes on (`oldUntil`), whether that is possible here (`mayGoOn`), the state of the secret of its events (`eventSecret`), and whether a page can take it over (`takeOver`) | Operator, auditor, administrator |
 | `PUT /api/v1/areas/<area>/connections/<name>` | Saves one: `kind`, `settings`, `secret` with its parts, `secretEndsAt`, `test`, `reason`, and `replaces`, the number of the change that you have seen | Administrator, signed in as a person |
 | `POST …/connections/<name>/take-over` | [Takes one of the settings file over](#take-one-over-from-the-settings-file): `reason`, and `replaces` as above | Administrator, signed in as a person |
+| `GET …/connections/<name>/changes` | Who added, changed or removed it, took it over or gave it back, connected an account, and gave or took away a secret, the newest first. `?before=<number>` goes on with older ones | Builder, operator, auditor, administrator |
 | `GET …/connections/<name>/uses` | [Who works with it](#take-one-away), and which runs wait for it | Builder, operator, auditor, administrator. The runs only for who sees all runs |
 | `POST …/connections/<name>/try` | [Tests a database](#a-database-is-tested-before-it-is-kept) with settings and a secret that are not kept. Needs the switch `connections` | Administrator, signed in as a person |
 | `POST …/connections/<name>/test` | [Tests](#the-test) one. Needs the switch `connections` | Operator, administrator |

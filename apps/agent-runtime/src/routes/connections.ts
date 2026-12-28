@@ -5,10 +5,11 @@
 import type { RepairState, Standing } from '@nexgile/agent-runtime/connectors/area'
 import { connectionForms } from '@nexgile/agent-runtime/connectors'
 import { type ConnectionTest, type JsonObject, TEST_QUESTIONS, type TestAsked } from '@nexgile/agent-runtime/contracts'
-import { usesOfConnection } from '@nexgile/agent-runtime/identity'
+import { usersOfConnections, usesOfConnection } from '@nexgile/agent-runtime/identity'
 import type { ShownSecret } from '@nexgile/agent-runtime/secrets'
-import { listConnectionEvents, listConnections, listConnectionWaits, listIdentities } from '@nexgile/agent-runtime/store'
+import { type ConnectionEventRow, listConnectionEvents, listConnections, listConnectionWaits, listIdentities } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
+import { isInsteadOfFile } from '../area-settings/connections.ts'
 import { CONNECTION_NAME } from '../connectors-part.ts'
 import { hasFeature } from '../features.ts'
 import { actorOf } from '../http/caller.ts'
@@ -68,6 +69,8 @@ const agreedBy = (standing: readonly Standing[]): string[] => standing.flatMap((
 const Named = z.object({ id: z.string(), title: z.string() })
 /** What the record of the area says about a connection: `connection.<one of these>`. */
 const CONNECTION_CHANGES = ['account_connected', 'account_taken_back', 'secret_stored', 'secret_removed', 'secret_end_set', 'old_secret_ended'] as const
+/** What the changes of its settings say, as somebody reads them. `given_back`: from then on the settings file has it again. */
+const SETTING_CHANGES = ['added', 'changed', 'removed', 'taken_over', 'given_back'] as const
 const CHANGES = 50
 const WAITING = 20
 export const notThere = (): HttpError => new HttpError('not_found', 'The area has no such connection.')
@@ -272,6 +275,14 @@ export const connectionRoutes = [
           lastTest: z.object({ ok: z.boolean(), code: z.string().optional(), ...LastTest }).nullable().optional(),
           /** So many runs wait until it works again. */
           waiting: z.number().optional(),
+          /** Whether the settings file names it, or somebody has saved it on a page. */
+          from: z.enum(['file', 'page']).optional(),
+          /** Tests of packages and drafts may reach it. */
+          test: z.boolean().optional(),
+          /** Of a database, what people call it: `Oracle`. */
+          system: z.string().nullable().optional(),
+          /** The titles of the packages that new runs take and that work with it. */
+          usedBy: z.array(z.string()).optional(),
         }),
       ),
       /** Values that the Runtime keeps and no connection needs any more. They can be deleted. */
@@ -280,7 +291,10 @@ export const connectionRoutes = [
     async handle({ runtime, area }) {
       const { connections, unused } = await runtime.keptSecrets.list(area)
       const isOn = hasFeature(runtime.settings, area, 'connections')
-      const [standing, states] = isOn ? await Promise.all([runtime.readyConnections.list(area), runtime.repairs.list(area)]) : [[], new Map<string, RepairState>()]
+      const [standing, states, packages, identities] = isOn
+        ? await Promise.all([runtime.readyConnections.list(area), runtime.repairs.list(area), runtime.releases.inUseWithState(area, { active: true }), runtime.store.inArea(area, (tx) => listIdentities(tx), 'connections.list')])
+        : [[], new Map<string, RepairState>(), [], []]
+      const [users, all] = [usersOfConnections(packages, identities), runtime.savedConnections.overview(area)]
       const given = connections.flatMap(({ secret, functionSecrets, eventSecret }) => [secret, eventSecret, ...functionSecrets].flatMap((one) => one?.kept ?? []))
       const names = await namesIn(runtime, area, [...[...unused, ...given].map(({ changedBy }) => changedBy), ...agreedBy(standing), ...testedBy([...states.values()])])
       const stateOf = (name: string) => {
@@ -290,7 +304,7 @@ export const connectionRoutes = [
       const ready = new Map(standing.map((one) => [one.connection, readyOf(one, names)]))
       const kept = <T extends { changedBy: string }>(one: T) => ({ ...one, changedBy: { id: one.changedBy, name: names.get(one.changedBy) ?? null } })
       const secretOf = <T extends ShownSecret>(one: T) => ({ ...one, kept: one.kept && kept(one.kept) })
-      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...(isOn && stateOf(one.name)) })), unused: unused.map(kept) }
+      return { connections: connections.map(({ eventSecret, ...one }) => ({ ...one, secret: one.secret && secretOf(one.secret), ...(eventSecret && { eventSecret: secretOf(eventSecret) }), functionSecrets: one.functionSecrets.map(secretOf), ready: ready.get(one.name), ...(isOn && { ...stateOf(one.name), ...all.get(one.name), usedBy: users.get(one.name) ?? [] }) })), unused: unused.map(kept) }
     },
   }),
   route({
@@ -456,11 +470,11 @@ export const connectionRoutes = [
     path: '/api/v1/areas/:area/connections/:connection/changes',
     who: { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
     feature: ['connections', 'a2a'],
-    summary: 'Who connected or took back the account of a connection, and who gave it another secret or took it away, the newest first. It is what the record of the area says.',
+    summary: 'Who added, changed or removed a connection, connected or took back its account, and gave it another secret or took it away, the newest first. It is what the record of the area says.',
     params,
     query: z.object({ before: z.coerce.number().int().min(1).optional() }),
     answer: z.object({
-      changes: z.array(z.object({ number: z.number(), what: z.enum(CONNECTION_CHANGES), by: ChangedBy.nullable(), at: Time })),
+      changes: z.array(z.object({ number: z.number(), what: z.enum([...CONNECTION_CHANGES, ...SETTING_CHANGES]), by: ChangedBy.nullable(), at: Time })),
       /** There are older ones: ask with `before` and the number of the last one here. */
       more: z.boolean(),
     }),
@@ -468,8 +482,8 @@ export const connectionRoutes = [
       const rows = await runtime.store.inArea(area, async (tx) => ((await listConnections(tx)).some(({ name }) => name === connection) ? listConnectionEvents(tx, connection, { before, limit: CHANGES + 1 }) : null), 'connections.changes')
       if (!rows) throw notThere()
       const names = await namesIn(runtime, area, rows.flatMap(({ actor }) => (actor.kind === 'person' ? [actor.id] : [])))
-      const shown = rows.slice(0, CHANGES).flatMap(({ number, type, actor, at }) => {
-        const what = CONNECTION_CHANGES.find((one) => type === `connection.${one}`)
+      const shown = rows.slice(0, CHANGES).flatMap(({ number, type, actor, at, settings }) => {
+        const what = settings ? changeOf(settings) : CONNECTION_CHANGES.find((one) => type === `connection.${one}`)
         return what ? [{ number, what, at, by: actor.kind === 'person' ? { id: actor.id, name: names.get(actor.id) ?? null } : null }] : []
       })
       return { changes: shown, more: rows.length > CHANGES }
@@ -572,6 +586,12 @@ export const connectionRoutes = [
     },
   }),
 ]
+
+function changeOf({ before, after }: NonNullable<ConnectionEventRow['settings']>): (typeof SETTING_CHANGES)[number] {
+  if (after === null) return isInsteadOfFile(before) ? 'given_back' : 'removed'
+  if (isInsteadOfFile(after) && !isInsteadOfFile(before)) return 'taken_over'
+  return before === null ? 'added' : 'changed'
+}
 
 const wrongTime = (field: string, message: string): HttpError => new HttpError('bad_request', `"${field}" ${message}.`, { fields: [{ field, message }] })
 /** `message`: what is wrong with a part, or a whole sentence about all of it. None of them holds what was given. */

@@ -468,13 +468,27 @@ export async function listAreaEvents(tx: AreaTx, page: { before?: number; types?
   return rows.map(toAreaEvent)
 }
 
-/** What people did to the account and the secret of a connection, the newest first. */
-export async function listConnectionEvents(tx: AreaTx, connection: string, page: { before?: number | null; limit?: number } = {}): Promise<AreaEventRow[]> {
-  const rows = await sqlOf(tx)<RawAreaEvent>`
-    select number, at, type, v, actor_kind, actor_id, details::text as details, previous_digest, digest from area_events
-    where area_id = ${tx.area} and details ? 'connection' and details ->> 'connection' = ${connection} and type like 'connection.%' and number < ${page.before ?? 2_147_483_647}
-    order by number desc limit ${pageSize(page.limit, 200)}`
-  return rows.map(toAreaEvent)
+export interface ConnectionEventRow extends AreaEventRow {
+  /** Of a change of its settings: what they were before and what they are since then. Null: a page says nothing about it. */
+  settings: { before: Json; after: Json } | null
+}
+
+/** What people did to a connection, its account and its secret, the newest first. */
+export async function listConnectionEvents(tx: AreaTx, connection: string, page: { before?: number | null; limit?: number } = {}): Promise<ConnectionEventRow[]> {
+  const [before, limit] = [page.before ?? 2_147_483_647, pageSize(page.limit, 200)]
+  const rows = await sqlOf(tx)<RawAreaEvent & { value_before: string | null; value_after: string | null }>`
+    with found as (
+      (select * from area_events where area_id = ${tx.area} and details ? 'connection' and details ->> 'connection' = ${connection} and type like 'connection.%' and number < ${before} order by number desc limit ${limit})
+      union all
+      (select * from area_events where area_id = ${tx.area} and type = 'setting.changed' and details ->> 'name' = ${`connections.${connection}`} and number < ${before} order by number desc limit ${limit})
+    )
+    select e.number, e.at, e.type, e.v, e.actor_kind, e.actor_id, e.details::text as details, e.previous_digest, e.digest, was.value::text as value_before, is_now.value::text as value_after
+    from found e
+      left join area_settings is_now on e.type = 'setting.changed' and is_now.area_id = e.area_id and is_now.number = (e.details ->> 'number')::int
+      left join area_settings was on was.area_id = is_now.area_id and was.number = is_now.replaces
+    order by e.number desc limit ${limit}`
+  const read = (text: string | null): Json => (text === null ? null : (JSON.parse(text) as Json))
+  return rows.map((row) => ({ ...toAreaEvent(row), settings: row.type === 'setting.changed' ? { before: read(row.value_before), after: read(row.value_after) } : null }))
 }
 
 /** The oldest first, those after the number `after`: for a check and for an export. */
