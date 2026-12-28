@@ -22809,7 +22809,7 @@
   "specs.modelWord.quick": "Quick",
   "specs.modelWord.quickHint": "For simple work: fast, and costs least.",
   "specs.modelWord.recommended": "Recommended",
-  "specs.modelWord.recommendedHint": "Decides by the work: a strong model builds and checks, a quick one reads, sorts and sums up.",
+  "specs.modelWord.recommendedHint": "Decides by the work: a strong model builds and checks, smaller ones do the rest.",
   "specs.modelWord.recommendedHintOpen": "Works with the same model as until now. Owners and admins can set a strong and a quick one under Settings, AI.",
   "specs.modelWord.recommendedHintOpen_personalSpace": "Works with the same model as until now. You can set a strong and a quick one under Settings, AI.",
   "specs.modelWord.strong": "Strong",
