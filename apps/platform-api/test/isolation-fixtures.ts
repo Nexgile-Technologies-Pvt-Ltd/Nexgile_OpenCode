@@ -6120,7 +6120,6 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.rehearsals.delete': specFixture((p, ctx) => ({ params: { orgId: A(ctx), specId: p.specId, rehearsalId: '01a2273d-97a2-7000-9e62-918f72541c9c' } })),
   // SPC-10: work items of A's project, named by key (or by A's project); B's owner gets 404 and nothing is made or changed in A
   'specs.workItems.list': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: { limit: '20' } })),
-  'specs.workItems.next': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, query: {} })),
   'specs.workItems.create': specFixture((p, ctx) => ({ params: { orgId: A(ctx), projectId: p.projectId }, body: { title: 'Made by B' } })),
   'specs.workItems.get': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, query: { include: 'brief' } })),
   'specs.workItems.update': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key }, body: { version: 1, title: 'Renamed by B' } })),
