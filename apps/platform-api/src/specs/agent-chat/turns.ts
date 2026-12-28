@@ -108,6 +108,7 @@ import { codeNotWhole } from '../code-repositories.ts'
 import { noteNotWhole, noteWait, waitedUntil } from './code-read.ts'
 import { promptReferencesOf, referenceLabelsOf, type StoredReference } from './references.ts'
 import { recordSkillReads, ruleSkillsOf, turnSkillReads } from './skill-rules.ts'
+import { recordAnswerUses } from '../skill-uses/record.ts'
 import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { helpersAtOnce } from './helpers.ts'
@@ -401,6 +402,8 @@ type Prepared =
       notRead: RepositoryNotRead[]
       /** AGT-3: the chosen skill whose instructions are in the prompt; the answer records it once the runner took the turn. */
       chosenSkillId: string | null
+      /** LRN-2: a skill of the project that the prompt tells the agent to work by, without the person having chosen it: counted as used. */
+      workSkillId: string | null
       /** SSK-2.2: the skills whose whole text the prompt carries, at the revision read: the answer holds them as read. */
       skillReads: Array<{ id: string; revision: number }>
       /** SRC-15: what the token's tools read, they read for this model. */
@@ -684,8 +687,10 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       // a button's request names its tool, where the turn has it: the agent calls it before it reads the project's documents
       const toolLines = question.task !== null && question.task !== 'new_change' && base[TASK_TOLD[question.task]] === true && writes ? agentChatTaskLines(question.task) : []
       // HLP-2: the one card of a new change, and its first draft once the person agreed (also after the answers to the agent's questions)
-      const changes = writes && isAboutNewChange(all, question)
-      const taskLines = changes ? await newChangeLines(tx, project.id, { agreed: all.some((m) => m.proposals.some((p) => p.kind === 'document' && p.change !== undefined && p.applied !== null)), canAsk: questions }) : toolLines
+      const change = writes && isAboutNewChange(all, question)
+        ? await newChangeLines(tx, project.id, { agreed: all.some((m) => m.proposals.some((p) => p.kind === 'document' && p.change !== undefined && p.applied !== null)), canAsk: questions })
+        : null
+      const taskLines = change?.lines ?? toolLines
       // TRC-9: what became of the texts that waited for the person when they wrote this question
       const texts = before ? await decidedSince(tx, chat.id, before.createdAt) : null
       const heldLines = texts ? agentChatHeldTextLines(texts.decided, texts.waiting) : []
@@ -777,6 +782,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         accessKey: facts.accessKey,
         notRead: facts.notRead,
         chosenSkillId: chosen?.id ?? planSkill?.id ?? null,
+        workSkillId: change?.skillId ?? null,
         skillReads,
         model: connection.model,
       }
@@ -842,7 +848,7 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
       // what failed or waits is not part of the conversation; the common list says what an answer that failed proposed
       const messages = (await readMessages(tx, chat.id)).filter((m) => m.id !== answer.id && m.createdAt <= answer.createdAt && (m.status === 'done' || (m.role === 'agent' && m.status === 'canceled')))
       const writes = tools && deps.toolFlag('specs.agent_writes', who)
-      const prompt = await recoveryPrompt(env, tx, {
+      const made = await recoveryPrompt(env, tx, {
         work,
         userId: turn.userId,
         base: { project: { name: names?.name ?? '', key: names?.key ?? '', orgId: tx.orgId, orgSlug: names?.orgSlug ?? '', projectId: project.id }, today: new Date(env.now()).toISOString().slice(0, 10) },
@@ -855,7 +861,8 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
         securityFindings: tools && deps.toolFlag('specs.security_findings', who),
         maxChars: deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS,
       })
-      if (!prompt) return { kind: 'gone', detail: 'repository_not_read' }
+      if (!made) return { kind: 'gone', detail: 'repository_not_read' }
+      const { skillId, ...prompt } = made
       return {
         kind: 'go',
         request: {
@@ -879,6 +886,7 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
         accessKey: facts.accessKey,
         notRead: [],
         chosenSkillId: null,
+        workSkillId: skillId ?? null,
         skillReads: [],
         model: connection.model,
       }
@@ -1188,6 +1196,12 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       await env.db
         .withOrg(turn.orgId, (tx) => recordChosenSkill(tx, turn, skillId), { name: 'specs.agent_chat.skill_chosen' })
         .catch((err: unknown) => env.logger.warn('Ask the agent: the chosen skill was not recorded on the answer', { event: 'specs.agent_chat.skill_not_recorded', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, error: err instanceof Error ? err.name : 'error' }))
+    }
+    if (p.workSkillId) {
+      const skillId = p.workSkillId
+      await env.db
+        .withOrg(turn.orgId, (tx) => recordAnswerUses(tx, turn, [skillId]), { name: 'specs.skill_uses.answer' })
+        .catch((err: unknown) => env.logger.warn('Ask the agent: the use of a skill was not counted', { event: 'specs.skill_uses.not_counted', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, error: err instanceof Error ? err.name : 'error' }))
     }
     self.began = true
     runner = { target, runnerWsId }

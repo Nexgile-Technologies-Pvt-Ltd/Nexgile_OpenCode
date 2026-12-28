@@ -15,7 +15,8 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { SkillRuleAction } from '@nexgile/spec-model/skills'
-import { unreadRules } from '../specs/agent-chat/skill-rules.ts'
+import { rulesToHold } from '../specs/agent-chat/skill-rules.ts'
+import { recordAnswerUses } from '../specs/skill-uses/record.ts'
 import { agentTurnOf } from './agent-turn.ts'
 import { McpToolFailure } from './errors.ts'
 import type { McpToolContext, McpToolDeps } from './tools/define.ts'
@@ -46,8 +47,9 @@ export async function requireRulesRead(deps: McpToolDeps, ctx: McpToolContext, t
   const turn = agentTurnOf(ctx)
   if (!turn || !action || tx.orgId !== turn.orgId || turn.automation?.approved) return
   if (!skillRulesOn(deps.app.flags, { orgId: turn.orgId, userId: ctx.principal.userId })) return
-  const unread = await unreadRules(tx, turn, projectId, action)
-  if (unread.length === 0) return
+  const { unread, read } = await rulesToHold(tx, turn, projectId, action)
+  // LRN-2: the answer writes something by them
+  if (unread.length === 0) return recordAnswerUses(tx, turn, read.map((s) => s.id))
   deps.app.metrics.specsAgentLimitRefusals.inc({ limit: 'rules_not_read' })
   const refusal = rulesNotRead(action, unread)
   throw new McpToolFailure('rules_not_read', refusal.message, refusal.details)

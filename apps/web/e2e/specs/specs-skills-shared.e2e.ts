@@ -27,7 +27,8 @@ import { readSkillFrontMatter } from '@nexgile/spec-model/skills'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { canAdd, doWithSkill, openAdd, openSkillOf, skillDeeds, skillRow } from './support/skills-page.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -96,9 +97,9 @@ test('SSK-4: publish from A, approve, add in B with its source; version 2: Merge
 
   // ---- criterion 1: an Editor publishes it from A's Skills tab; it waits for review ----
   await editor.page.goto(skillsPage(team, 'ALP'))
-  const row = editor.page.locator(`[data-skill="${NAME}"]`)
+  const row = skillRow(editor.page, NAME)
   await expect(row).toBeVisible()
-  await row.locator('[data-publish-skill]').click()
+  await doWithSkill(row, 'publish')
   const publishDialog = editor.page.locator('[data-settings-dialog="publish-skill"]')
   await expect(publishDialog).toContainText(en('specs.skills.page.publishTitle', { title: 'Review checklist' }))
   await expectNoSeriousViolations(editor.page)
@@ -108,7 +109,7 @@ test('SSK-4: publish from A, approve, add in B with its source; version 2: Merge
   expect(librarySkillId).toBeTruthy()
   await expect(publishDialog.locator('[data-publish-skill-library]')).toHaveAttribute('href', `${libraryPage(team)}/${librarySkillId}`)
   await publishDialog.locator('[data-publish-skill-close]').click()
-  await expect(row.locator('[data-skill-library-source]')).toHaveAttribute('data-skill-library-source', librarySkillId!)
+  if (!HAS_NEW_SCREENS) await expect(row.locator('[data-skill-library-source]')).toHaveAttribute('data-skill-library-source', librarySkillId!)
   // a second press of Publish with nothing changed is a new version, so the dialog is closed first: nothing ran twice
   expect((await owner.call('skills.library.get', { params: { orgId: team.orgId, skillId: librarySkillId! } })).versions.map((v) => [v.version, v.review])).toEqual([[1, 'pending']])
 
@@ -152,10 +153,7 @@ test('SSK-4: publish from A, approve, add in B with its source; version 2: Merge
   const offers = await asEditor.call('specs.skills.libraryList', { params: { orgId: team.orgId, projectId: b.id } })
   expect(offers.items.map((o) => [o.name, o.version])).toEqual([[NAME, 1]])
   await editor.page.goto(skillsPage(team, 'BET'))
-  const openAdd = editor.page.locator('[data-add-library-open]')
-  await expect(openAdd).toHaveText(en('specs.skills.page.addFromLibrary'))
-  await openAdd.focus()
-  await editor.page.keyboard.press('Enter')
+  const from = await openAdd(editor.page, 'library')
   const addDialog = editor.page.locator('[data-settings-dialog="add-library-skill"]')
   const offer = addDialog.locator(`[data-library-offer="${NAME}"]`)
   await expect(offer).toContainText(en('specs.skills.page.addLibraryVersion', { version: 1 }))
@@ -167,10 +165,13 @@ test('SSK-4: publish from A, approve, add in B with its source; version 2: Merge
   await expect(addDialog.locator('[data-library-offers-none]')).toBeVisible()
   await editor.page.keyboard.press('Escape')
   await expect(addDialog).toHaveCount(0)
-  await expect(openAdd).toBeFocused()
-  const bRow = editor.page.locator(`[data-skill="${NAME}"]`)
-  await expect(bRow.locator('[data-skill-library]')).toHaveText(en('specs.skills.page.library'))
-  await expect(bRow.locator('[data-skill-library-source]')).toHaveText(en('specs.skills.page.libraryLink', { name: NAME }))
+  await expect(from).toBeFocused()
+  const bRow = skillRow(editor.page, NAME)
+  await expect(bRow).toBeVisible()
+  if (!HAS_NEW_SCREENS) {
+    await expect(bRow.locator('[data-skill-library]')).toHaveText(en('specs.skills.page.library'))
+    await expect(bRow.locator('[data-skill-library-source]')).toHaveText(en('specs.skills.page.libraryLink', { name: NAME }))
+  }
   await expect(bRow.locator('[data-skill-newer]')).toHaveCount(0)
   const bCopy = await skillNamed(team, b.id, NAME)
   expect(bCopy).toMatchObject({ source: `library/${librarySkillId}`, sourceVersion: 1, newerVersion: null })
@@ -189,31 +190,30 @@ test('SSK-4: publish from A, approve, add in B with its source; version 2: Merge
   // ---- criterion 2: B's copy says version 2 is there; at 320 px nothing runs off the page ----
   await editor.page.reload()
   const notice = bRow.locator('[data-skill-newer="2"]')
-  await expect(notice).toContainText(en('specs.skills.page.newerLibraryVersion', { version: 2 }))
-  await expect(notice.locator('[data-skill-update]')).toHaveText(en('specs.skills.page.updateFromSource'))
-  await expect(notice.locator('[data-skill-merge]')).toHaveText(en('specs.skills.page.mergeWithMine'))
-  await expect(notice.locator('[data-skill-keep]')).toHaveText(en('specs.skills.page.keepMine'))
+  await expect(notice).toBeVisible()
+  if (!HAS_NEW_SCREENS) await expect(notice).toContainText(en('specs.skills.page.newerLibraryVersion', { version: 2 }))
+  expect(await skillDeeds(bRow)).toEqual(['update', 'merge', 'keep', 'publish', 'rename', 'delete'])
   await expectNoSeriousViolations(editor.page)
   await editor.page.setViewportSize({ width: 320, height: 900 })
   await bRow.scrollIntoViewIfNeeded()
-  await expect(notice.locator('[data-skill-merge]')).toBeVisible()
+  expect(await skillDeeds(bRow)).toContain('merge')
   expect(await editor.page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await attachScreenshot(editor.page, 'library-copy-newer-version-320px')
   await editor.page.setViewportSize({ width: 1280, height: 900 })
 
   // a Viewer of B: the notice without the buttons, no Publish and no Add from library; the API refuses them
   await viewer.page.goto(skillsPage(team, 'BET'))
-  const vRow = viewer.page.locator(`[data-skill="${NAME}"]`)
+  const vRow = skillRow(viewer.page, NAME)
   await expect(vRow.locator('[data-skill-newer="2"]')).toBeVisible()
-  await expect(vRow.locator('[data-skill-update], [data-skill-merge], [data-skill-keep], [data-publish-skill]')).toHaveCount(0)
-  await expect(viewer.page.locator('[data-add-library-open]')).toHaveCount(0)
+  expect(await skillDeeds(vRow)).toEqual([])
+  expect(await canAdd(viewer.page, 'library')).toBe(false)
   const onB = { orgId: team.orgId, projectId: b.id, documentId: bCopy.id }
   await expect(asViewer.call('specs.skills.mergeLibrary', { params: onB, body: { version: 2 } })).rejects.toMatchObject({ status: 403 })
   await expect(asViewer.call('specs.skills.publish', { params: onB })).rejects.toMatchObject({ status: 403 })
   await expect(asViewer.call('specs.skills.addFromLibrary', { params: { orgId: team.orgId, projectId: b.id }, body: { skillId: librarySkillId! } })).rejects.toMatchObject({ status: 403 })
 
   // Merge with mine on B's edited copy: the differences as the agent's suggestions, a comment on the passage both changed
-  await notice.locator('[data-skill-merge]').click()
+  await doWithSkill(bRow, 'merge')
   const mergeDialog = editor.page.locator('[data-settings-dialog="merge-library-skill"]')
   await expect(mergeDialog).toContainText(en('specs.skills.page.mergeTitle', { title: 'Review checklist', version: 2 }))
   await expectNoSeriousViolations(editor.page)
@@ -231,14 +231,15 @@ test('SSK-4: publish from A, approve, add in B with its source; version 2: Merge
   expect(await storedMarkdown(team, bCopy.id)).toContain(B_EDIT[1]!)
   expect(await skillNamed(team, b.id, NAME)).toMatchObject({ sourceVersion: 2, newerVersion: null })
   // the skill page shows the agent's suggestions to review
-  await bRow.locator('[data-skill-link]').click()
+  await openSkillOf(bRow)
   await expect(editor.page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await expect(editor.page.locator('[data-suggestion-id]').first()).toBeVisible({ timeout: 30_000 })
 
   // ---- project C: Update from source makes the text version 2, with C's own name ----
   await editor.page.goto(skillsPage(team, 'GAM'))
-  const cRow = editor.page.locator(`[data-skill="${cCopy.name}"]`)
-  await cRow.locator('[data-skill-newer="2"] [data-skill-update]').click()
+  const cRow = skillRow(editor.page, cCopy.name)
+  await expect(cRow.locator('[data-skill-newer="2"]')).toBeVisible()
+  await doWithSkill(cRow, 'update')
   const updateDialog = editor.page.locator('[data-settings-dialog="update-library-skill"]')
   await expect(updateDialog).toContainText(en('specs.skills.page.updateLibraryTitle', { title: 'Review checklist', version: 2 }))
   await updateDialog.locator('[data-update-builtin-confirm]').click()
@@ -249,8 +250,9 @@ test('SSK-4: publish from A, approve, add in B with its source; version 2: Merge
 
   // ---- project D: Keep mine hides the notice until a higher version ----
   await editor.page.goto(skillsPage(team, 'DEL'))
-  const dRow = editor.page.locator(`[data-skill="${dCopy.name}"]`)
-  await dRow.locator('[data-skill-newer="2"] [data-skill-keep]').click()
+  const dRow = skillRow(editor.page, dCopy.name)
+  await expect(dRow.locator('[data-skill-newer="2"]')).toBeVisible()
+  await doWithSkill(dRow, 'keep')
   await expect(dRow.locator('[data-skill-newer]')).toHaveCount(0)
   await editor.page.reload()
   await expect(dRow).toBeVisible()
@@ -295,13 +297,13 @@ test('SSK-4 corner cases: a coding agent\'s name and a key are refused; other sc
   const intlDoc = await create(a!.id, intl, 'Revue des exigences 🚀', intlText)
   await editor.page.goto(skillsPage(team, 'ONE'))
   const publishDialog = editor.page.locator('[data-settings-dialog="publish-skill"]')
-  await editor.page.locator(`[data-skill="${CODING}"] [data-publish-skill]`).click()
+  await doWithSkill(skillRow(editor.page, CODING), 'publish')
   await publishDialog.locator('[data-publish-skill-confirm]').click()
   await expect(publishDialog).toContainText(en('specs.skills.errors.publishNameTakenCoding', { name: CODING }))
   await expect(publishDialog.locator('[data-publish-skill-done]')).toHaveCount(0)
   await editor.page.keyboard.press('Escape')
   // a key in the text: refused, and the key is not in the answer
-  await editor.page.locator(`[data-skill="${withKey}"] [data-publish-skill]`).click()
+  await doWithSkill(skillRow(editor.page, withKey), 'publish')
   await publishDialog.locator('[data-publish-skill-confirm]').click()
   await expect(publishDialog).toContainText(en('specs.skills.errors.publishSecretLine', { line: 17 }))
   await expect(publishDialog).not.toContainText(AWS_KEY)
@@ -309,7 +311,7 @@ test('SSK-4 corner cases: a coding agent\'s name and a key are refused; other sc
   expect(await libraryNames()).toEqual([])
 
   // other scripts and emoji: published (a double press of Publish makes one version), approved
-  await editor.page.locator(`[data-skill="${intl}"] [data-publish-skill]`).click()
+  await doWithSkill(skillRow(editor.page, intl), 'publish')
   await publishDialog.locator('[data-publish-skill-confirm]').dblclick()
   await expect(publishDialog.locator('[data-publish-skill-done="pending"]')).toBeVisible()
   await editor.page.keyboard.press('Escape')
@@ -325,7 +327,7 @@ test('SSK-4 corner cases: a coding agent\'s name and a key are refused; other sc
   const second = await editor.context.newPage()
   for (const tab of [editor.page, second]) {
     await tab.goto(skillsPage(team, 'TWO'))
-    await tab.locator('[data-add-library-open]').click()
+    await openAdd(tab, 'library')
     await expect(tab.locator(`[data-settings-dialog="add-library-skill"] [data-library-offer="${intl}"]`)).toBeVisible()
   }
   await editor.page.locator(`[data-library-offer="${intl}"] [data-library-offer-add]`).click()
@@ -348,7 +350,7 @@ test('SSK-4 corner cases: a coding agent\'s name and a key are refused; other sc
   await asEditor.call('specs.skills.publish', { params: { orgId: team.orgId, projectId: a!.id, documentId: intlDoc.id } })
   await owner.call('skills.library.approve', { params: { orgId: team.orgId, skillId: intlSkill.id, version: 2 } })
   await editor.page.reload()
-  const row = editor.page.locator(`[data-skill="${intl}"]`)
+  const row = skillRow(editor.page, intl)
   await expect(row.locator('[data-skill-newer="2"]')).toBeVisible()
   const params = { orgId: team.orgId, projectId: b!.id }
   await setFlag('specs.skills_library', '--deny-org', team.orgSlug)
@@ -358,10 +360,10 @@ test('SSK-4 corner cases: a coding agent\'s name and a key are refused; other sc
       .toBe('feature_disabled')
     await editor.page.reload()
     await expect(row).toBeVisible()
-    await expect(row.locator('[data-skill-library]')).toBeVisible()
+    if (!HAS_NEW_SCREENS) await expect(row.locator('[data-skill-library]')).toBeVisible()
     await expect(row.locator('[data-skill-newer]')).toHaveCount(0)
-    await expect(editor.page.locator('[data-publish-skill]')).toHaveCount(0)
-    await expect(editor.page.locator('[data-add-library-open]')).toHaveCount(0)
+    expect(await skillDeeds(row)).not.toContain('publish')
+    expect(await canAdd(editor.page, 'library')).toBe(false)
     const onCopy = { ...params, documentId: copies[0]!.id }
     await expect(asEditor.call('specs.skills.publish', { params: onCopy })).rejects.toMatchObject({ status: 403, code: 'feature_disabled' })
     await expect(asEditor.call('specs.skills.mergeLibrary', { params: onCopy, body: { version: 2 } })).rejects.toMatchObject({ status: 403, code: 'feature_disabled' })
@@ -375,6 +377,6 @@ test('SSK-4 corner cases: a coding agent\'s name and a key are refused; other sc
   // back on: the kept version is not offered again
   await expect.poll(async () => asEditor.call('specs.skills.libraryList', { params }).then(() => 'listed', (e: { code?: string }) => e.code), { timeout: 30_000 }).toBe('listed')
   await editor.page.reload()
-  await expect(row.locator('[data-skill-library]')).toBeVisible()
+  await expect(row).toBeVisible()
   await expect(row.locator('[data-skill-newer]')).toHaveCount(0)
 })

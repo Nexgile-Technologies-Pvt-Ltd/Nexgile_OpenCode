@@ -35,12 +35,16 @@ type AtMostTwo<T> = readonly [] | readonly [T] | readonly [T, T]
 export type RowWords = {
   id: string
   name: string
+  /** What a screen reader says right after the name, such as the number that the list is sorted by. */
+  told?: string
   symbol?: ReactNode
   /** More about it, in grey behind the name. */
   second?: string | null
   chips?: AtMostTwo<ReactNode>
   /** Short facts at the right end, such as a day or a number. */
   facts?: AtMostTwo<ReactNode>
+  /** The first fact in a word or two, for a list that is too narrow to show it, such as on a phone. */
+  brief?: string
   actions?: readonly RowAction[]
 } & (
   /** With both, a plain press does `onOpen`, and the address is for another tab. */
@@ -197,13 +201,14 @@ export const ListRow = memo(function ListRow({ row, isChosen, isChoosing = false
   const { t } = useTranslation()
   const withMenu = hasMenu(row)
   const { menu, beside, onContextMenu } = useRowMenu(!withMenu || isBusy)
-  const { chips = [], facts = [], second, onOpen } = row
+  const { chips = [], facts = [], brief, second, onOpen } = row
 
   const name = {
     tabIndex: stop === 'name' ? 0 : -1,
     className: `block min-w-0 truncate rounded-sm text-start font-medium text-foreground ${FOCUS} after:absolute after:inset-0 after:content-['']`,
     onMouseEnter: showWhole,
     children: row.name,
+    'aria-label': row.told ? `${row.name}, ${row.told}` : undefined,
     'data-row-stop': 'name',
   }
   return (
@@ -248,6 +253,7 @@ export const ListRow = memo(function ListRow({ row, isChosen, isChoosing = false
           {second && <span className="hidden min-w-24 flex-1 basis-0 truncate text-secondary @md:block" dir="auto" data-row-second="">{second}</span>}
         </span>
         {chips.map((chip, n) => <span key={`chip ${n}`} className={`shrink-0 overflow-hidden rounded-md *:max-w-32 *:truncate @2xl:*:max-w-48 ${n === 1 ? 'hidden @lg:block' : 'block'}`} data-row-chip="">{chip}</span>)}
+        {brief && <span aria-hidden={row.told !== undefined || undefined} className={`shrink-0 text-secondary tabular-nums @xl:hidden ${chips.length > 0 ? 'hidden @sm:block' : ''}`} data-row-brief="">{brief}</span>}
         {facts.map((fact, n) => <span key={`fact ${n}`} className={`hidden max-w-48 shrink-0 truncate text-secondary tabular-nums ${n === 1 ? '@3xl:block' : '@xl:block'}`} data-row-fact="">{fact}</span>)}
         {withMenu && <RowMenu row={row} isBusy={isBusy} tabIndex={stop === 'menu' ? 0 : -1} menu={menu} beside={beside} onRun={(action) => onRun(row, action)} />}
       </div>

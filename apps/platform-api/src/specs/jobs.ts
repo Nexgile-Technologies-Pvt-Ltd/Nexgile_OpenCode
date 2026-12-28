@@ -11,6 +11,7 @@
  *   SGN-11: a spec with a signature, an API contract that was signed with one, and the project of either stay as they are,
  *   deleted: what was signed is kept with its signature (signatures/keep.ts). Requests to sign go a day after they ended.
  *   KNW-3: the private areas of people who left go 30 days later (private-areas/leaving.ts), and those of an archived project with it.
+ *   LRN-2: the uses of skills go after 400 days (skill-uses/keep.ts).
  *   The stored bytes of the knowledge files that went are deleted in the same run (knowledge/stored-files.ts).
  *   OPS-07 owns the retention policy and may change the period (`SPECS_RETENTION_DAYS`).
  *
@@ -30,6 +31,7 @@ import { areasIn, deletePrivateArea, sweepPrivateAreas } from './private-areas/l
 import { keepHeldVersions, stillKept } from './releases/hold.ts'
 import { forgetTexts } from './restricted/held.ts'
 import { forgetRequests, signedContract, signedProject, signedSpec } from './signatures/keep.ts'
+import { forgetSkillUses } from './skill-uses/keep.ts'
 import { SPECS_RETENTION_DAYS } from './store.ts'
 
 export const SPECS_PURGE_JOB = 'specs.purge'
@@ -189,6 +191,7 @@ export function registerSpecsJobs(registry: JobRegistry, deps: { objects?: Pick<
         await forgetRequests(ctx.db, ctx.now().getTime())
         // TRC-9: texts from restricted files that nobody decided on, and what programs were given
         await forgetTexts(ctx.db, ctx.now().getTime())
+        await forgetSkillUses(ctx.db, ctx.now().getTime())
         ctx.log.info('Specs purge done', { event: 'specs.purge', specs_deleted: purged.specs, projects_deleted: purged.projects, documents_deleted: purged.documents, documents_kept: purged.kept, private_areas_left: areas.left, private_areas_deleted: areas.deleted, files_deleted: files, failed: purged.failed.length + areas.failed.length })
         const failed = [...areas.failed, ...purged.failed]
         for (const { orgId, kind, id, error } of failed) ctx.log.warn(`A deleted ${kind} could not be deleted for good`, { event: 'specs.purge.failed', org_id: orgId, kind, id, err: error })

@@ -29,14 +29,14 @@ export const RECOVERY_SKILL_SOURCE = 'builtin/reverse-engineering'
 /** Features of the project that the common list has at most. */
 const PROJECT_FEATURES = 2_000
 
-async function recoverySkill(tx: OrgTx, projectId: string): Promise<AgentChatPromptChosenSkill> {
+async function recoverySkill(tx: OrgTx, projectId: string): Promise<{ words: AgentChatPromptChosenSkill; ownId: string | null }> {
   const [copy] = await tx.named('specs.recovery.skill')<{ id: string }>`
     select id from spec_documents where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'skill' and skill_source = ${RECOVERY_SKILL_SOURCE} and deleted_at is null
     order by created_at, id limit 1`
   const own = copy ? await projectSkill(tx, projectId, { id: copy.id }) : null
-  if (own) return promptChosenSkill(own)
+  if (own) return { words: promptChosenSkill(own), ownId: own.id }
   const shipped = shippedSkillOf(RECOVERY_SKILL_SOURCE)!
-  return { id: shipped.source, name: shipped.name, title: shipped.title, instructions: skillInstructionsOf(shipped.markdown) }
+  return { words: { id: shipped.source, name: shipped.name, title: shipped.title, instructions: skillInstructionsOf(shipped.markdown) }, ownId: null }
 }
 
 /**
@@ -135,7 +135,10 @@ export function recoveryTurnPrompts(o: RecoveryTurnPrompts) {
   })
 }
 
-type RecoveryPrompt = Pick<SpecAgentChatRequest, 'prompt' | 'promptWithoutTools' | 'followUp' | 'workingDirectory' | 'repositories' | 'reads'>
+type RecoveryPrompt = Pick<SpecAgentChatRequest, 'prompt' | 'promptWithoutTools' | 'followUp' | 'workingDirectory' | 'repositories' | 'reads'> & {
+  /** The project's own copy of the skill it works by. */
+  skillId?: string | null
+}
 
 /** The prompts of the answer and what its runner lets it read; null: the area or its repository is gone, or the person may not read it. */
 export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: RecoveryPromptInput): Promise<RecoveryPrompt | null> {
@@ -163,11 +166,12 @@ export async function recoveryPrompt(env: AgentChatEnv, tx: OrgTx, input: Recove
   const p: AreaPrompt = { area, severalRepositories: input.several, onDemand: kept === undefined, questions: input.questions, unused, technical, list: await commonList(tx, work) }
   const skill = await recoverySkill(tx, work.projectId)
   return {
+    skillId: skill.ownId,
     ...prompts({
       writes: input.writes,
       questions: input.questions,
       repositories: kept ? { repositories: [name] } : { repositories: [], repositoriesOnDemand: [name] },
-      lines: (continued) => areaPromptLines(p, skill, { continued }),
+      lines: (continued) => areaPromptLines(p, skill.words, { continued }),
     }),
     // without the tools nothing it writes would be kept, so it does not read the area for nothing
     promptWithoutTools: AREA_WITHOUT_TOOLS,

@@ -69,7 +69,7 @@ const PLACES: readonly EmptyPlace[] = [
   { path: '/feedback', place: 'feedback', of: 'feedback', ways: ['connect', 'write'], word: 'feedback-theme', question: 'theme', leads: async page => expect(page).toHaveURL(/\/settings\/feedback-form$/) },
   { path: '/knowledge', place: 'knowledge', of: 'knowledge', ways: ['addFiles', 'note'], word: 'knowledge', question: 'knowledge', leads: async () => {} },
   { path: '/automations', place: 'automations', of: 'automations', ways: ['choose', 'write'], word: 'automation', question: 'automation', leads: async page => expect(page.locator('[data-line-switch]:focus, [data-recommended-add]:focus')).toBeVisible() },
-  { path: '/skills', place: 'skills', of: 'skills', ways: ['see_other', 'write'], word: 'skill', question: 'skill', leads: async page => expect(page.locator('[data-skill-lists] [data-skill-link]:focus')).toBeInViewport() },
+  { path: '/skills', place: 'skills', of: 'skills', ways: ['see_other', 'write'], word: 'skill', question: 'skill', leads: async page => expect(page.locator('[data-skill-area] [data-row-stop="name"]:focus')).toBeInViewport() },
 ]
 const placeOf = (path: string) => PLACES.find(one => one.path === path)!
 /** What a place offers to somebody who may write, with the agent. */

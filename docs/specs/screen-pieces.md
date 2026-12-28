@@ -97,10 +97,10 @@ What stands in a line, from the start to the end:
 | Part | What for | When there is little room |
 |---|---|---|
 | `symbol` | what kind of thing it is | stays |
-| `name` | a link (`href`), or a button (`onOpen`); with both, a plain press does `onOpen` and the address is for another tab | cut last, the whole name in a tooltip |
+| `name` | a link (`href`), or a button (`onOpen`); with both, a plain press does `onOpen` and the address is for another tab. `told` is what a screen reader says right after it, for a fact that people choose by | cut last, the whole name in a tooltip |
 | `second` | more about it, in grey | cut, then left out |
 | `chips` | at most two: a state, a kind | the second is left out first |
-| `facts` | at most two short facts at the right end: a day, a number, a person | left out before the chips |
+| `facts` | at most two short facts at the right end: a day, a number, a person | left out before the chips; `brief` says the first one in a word or two where there is no room for it, such as on a phone |
 | `actions` | everything that can be done with it, in the menu at the end | stays |
 
 What is left out on a small screen must stand on the page that the row opens. A row is 32 pixels high, 40 for a finger. The menu shows while

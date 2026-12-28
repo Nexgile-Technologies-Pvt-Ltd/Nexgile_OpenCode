@@ -1259,6 +1259,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.skills.ratings` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skills/ratings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | EDT-8 |
 | `specs.skills.updateBuiltin` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/builtin/update) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-3.1 |
 | `specs.skills.updateFromLibrary` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/library/update) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-4 |
+| `specs.skills.uses` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skills/uses) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-1 |
+| `specs.skills.usesOf` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/uses) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SSK-1 |
 | `specs.sourceQuestions.ask` (POST /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/question) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-5 |
 | `specs.sourceQuestions.get` (GET /api/v1/orgs/:orgId/documents/:documentId/sources/:sourceId/question) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-5 |
 | `specs.sourceQuestions.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/source-questions) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-5 |

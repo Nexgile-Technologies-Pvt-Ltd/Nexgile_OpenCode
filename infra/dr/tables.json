@@ -1211,6 +1211,9 @@
   "spec_security_contacts": {
     "optional": true
   },
+  "spec_skill_uses": {
+    "optional": true
+  },
   "spec_suggestions": {
     "optional": true
   },

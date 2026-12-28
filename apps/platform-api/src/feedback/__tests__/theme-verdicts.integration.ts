@@ -374,6 +374,9 @@ describe('each verdict, and what it rests on', () => {
     // no tool, no file, no repository
     expect(requests.find((q) => q.jobId === look!.id)).not.toHaveProperty('repository')
     expect(look).toMatchObject({ status: 'succeeded', source: 'person', requestedBy: P.editor.userId })
+    // LRN-2: the job used the project's copy of the skill it says the verdict by, once
+    const uses = await w.t.admin`select way, user_id as "user", (select skill_source from spec_documents d where d.id = skill_id) as source from spec_skill_uses where use_id = ${look!.id}`
+    expect(uses).toEqual([{ way: 'job', user: P.editor.userId, source: 'builtin/triage-feedback' }] as never)
   })
 
   test('new, a bug, decided against, and not clear with its question', async () => {

@@ -1881,6 +1881,10 @@ The base tables:
   many working days others are asked too. `drift_difference_asks`: who was asked too, why, and when they were told; gone with the difference and
   when the days begin again. Expand only.
 - `0479_difference_people_index.sql` builds the index of who handed a difference over `concurrently`.
+- `0480_skill_uses.sql` (LRN-2, [skills.md](../specs/skills.md#how-often-a-skill-is-used)) adds `spec_skill_uses` on the tenant convention,
+  with `area_limit` and `private_area`: one row for each answer, agent job and test run that had a skill of the project. The uses stay when
+  the chat, the job or the skill is deleted; the person is set to null, and the daily job `specs.purge` deletes a row after 400 days. The
+  answers that recorded their skills are counted once by the migration. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

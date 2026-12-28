@@ -136,11 +136,14 @@ export function formatDateTimeRange(from: Date | number | string, to: Date | num
   return start && end ? dateTimeFormat(options.locale ?? activeLanguage(), zoned({ dateStyle: 'medium', timeStyle: 'short' }, options.timeZone)).formatRange(start, end) : ''
 }
 
-/** "December 2026" in the person's language, for a month `YYYY-MM` (UTC, EDT-8); empty for one that does not parse. */
-export function formatMonth(month: string, options: Pick<FormatOptions, 'locale'> = {}): string {
+/**
+ * "December 2026" in the person's language, for a month `YYYY-MM` (UTC, EDT-8); empty for one that does not parse. `isShort`: "Dec", where the
+ * year is said beside it.
+ */
+export function formatMonth(month: string, { locale, isShort = false }: Pick<FormatOptions, 'locale'> & { isShort?: boolean } = {}): string {
   const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month)
   if (!m) return ''
-  return dateTimeFormat(options.locale ?? activeLanguage(), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1)))
+  return dateTimeFormat(locale ?? activeLanguage(), { ...(isShort ? { month: 'short' } : { month: 'long', year: 'numeric' }), timeZone: 'UTC' }).format(new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1)))
 }
 
 /** The largest unit a time difference reaches, from years down to minutes. */

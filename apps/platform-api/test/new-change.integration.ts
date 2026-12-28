@@ -303,7 +303,7 @@ describe('the person agrees', () => {
 // ── the prompt ──────────────────────────────────────────────────────────────
 
 describe('what the agent is told', () => {
-  const lines = (over: { agreed?: boolean; canAsk?: boolean } = {}) => inA(P.editor, (tx) => newChangeLines(tx, shop.id, { agreed: false, canAsk: true, ...over })).then((all) => all.join('\n'))
+  const lines = (over: { agreed?: boolean; canAsk?: boolean } = {}) => inA(P.editor, (tx) => newChangeLines(tx, shop.id, { agreed: false, canAsk: true, ...over })).then((told) => told.lines.join('\n'))
 
   test("the section of the project's own copy of Get started; the shipped one while the copy has none or is gone", async () => {
     const shipped = await lines()

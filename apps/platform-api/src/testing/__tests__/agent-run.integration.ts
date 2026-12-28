@@ -683,6 +683,9 @@ describe('a run of three executions, one turn each', () => {
     const after = requests.find((r) => r.runId === a3.id)!.prompt
     expect(after).not.toContain('TST43-TEAM-RULE')
     expect(after).toContain('<skill name="run-tests">\n# Run tests')
+    // LRN-2: each run used the copy once; the last one had none
+    const uses = await w.t.admin`select skill_id as skill, way, use_id as use, user_id as "user" from spec_skill_uses where use_id = any(${`{${[a1.id, a2.id, a3.id].join(',')}}`}::uuid[]) order by used_at`
+    expect(uses).toEqual([a1, a2].map((run) => ({ skill: own!.id, way: 'test', use: run.id, user: P.editor.userId })) as never)
     await w.t.admin`update spec_documents set deleted_at = null, markdown = ${own!.markdown} where id = ${own!.id}`
   })
 

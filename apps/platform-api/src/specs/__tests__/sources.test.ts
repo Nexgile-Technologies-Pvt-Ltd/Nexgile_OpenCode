@@ -585,6 +585,9 @@ describe('the specs module sources', () => {
         'specs.skills.ratings specs.project.manage spec_project',
         'specs.skills.updateBuiltin specs.document.edit spec_document',
         'specs.skills.updateFromLibrary specs.document.edit spec_document',
+        // LRN-2: how often the skills are used is for everybody who may read them
+        'specs.skills.uses specs.document.read spec_project',
+        'specs.skills.usesOf specs.document.read spec_document',
         // RPL-2: the rehearsals of a spec that moves data
         'specs.rehearsals.create specs.document.edit spec',
         'specs.rehearsals.delete specs.document.edit spec',

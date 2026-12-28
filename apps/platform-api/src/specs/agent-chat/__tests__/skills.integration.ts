@@ -331,6 +331,10 @@ describe('a question that chooses a skill, and a turn that reads skills', () => 
     const ids = await skillIdsOf(s.messageId)
     expect(ids[0]).toBe(reviewId)
     expect(ids[1]).toBe(triageId)
+    // LRN-2: the answer used each of them once, for whoever asked
+    const uses = await w.t.admin`select skill_id as skill, way, user_id as "user" from spec_skill_uses where use_id = ${s.messageId}`
+    expect(uses).toHaveLength(3)
+    expect(uses).toEqual(expect.arrayContaining(ids.map((skill) => ({ skill, way: 'chat', user: P.editor.userId }))) as never)
     // the question keeps the chosen one only
     expect(await skillIdsOf(s.question.id)).toEqual([reviewId])
     await answer(s.messageId)

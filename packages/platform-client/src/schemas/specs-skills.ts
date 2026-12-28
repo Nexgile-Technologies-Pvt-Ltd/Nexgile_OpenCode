@@ -23,6 +23,11 @@
  *
  * GET    …/spec-projects/:projectId/skills/ratings?month=YYYY-MM          specs.skills.ratings        specs.project.manage (Admins and Owners)
  *
+ * LRN-2: how often each skill was used in the last twelve months (UTC), as numbers without a name (docs/specs/skills.md#how-often-a-skill-is-used):
+ *
+ * GET    …/spec-projects/:projectId/skills/uses                           specs.skills.uses           specs.document.read
+ * GET    …/spec-projects/:projectId/skills/:documentId/uses               specs.skills.usesOf         specs.document.read
+ *
  * A skill's `name` is its folder in a repository (`.nexgile/skills/<name>/SKILL.md`): unique among the project's
  * skills (409 `name_taken`), at most 200 skills a project (422 `limit_reached`, `skills_per_project`). Its front
  * matter holds `name`, `description` (what the agent reads to decide whether the skill fits, at most 1,024
@@ -56,6 +61,7 @@ import { defineRoute } from '../define.ts'
 import { LIBRARY_SKILL_STATES, LibrarySkill, LibrarySkillVersion } from '../skills-library.ts'
 import { Id, Timestamp } from './common.ts'
 import { AcceptRestrictedQuery } from './specs-restricted.ts'
+import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 
 /** Where a skill is suggested (`@nexgile/spec-model/skills` `SKILL_CATEGORIES`; a test keeps them equal). */
 export const SKILL_CATEGORIES = ['general', 'knowledge', 'requirements', 'design', 'work_items', 'feedback', 'tests'] as const
@@ -115,6 +121,8 @@ export const SkillSummary = z.strictObject({
       state: z.enum(LIBRARY_SKILL_STATES),
     })
     .nullable(),
+  /** LRN-2: a copy whose text somebody of the project changed. */
+  changedHere: z.boolean().optional(),
   revision: z.number().int().min(1),
   sizeBytes: z.number().int().min(0),
   createdAt: Timestamp,
@@ -235,6 +243,83 @@ export const SkillRatings = z.strictObject({
 export type SkillRatingRow = z.infer<typeof SkillRatingRow>
 export type SkillRatings = z.infer<typeof SkillRatings>
 
+const Count = z.number().int().min(0)
+
+/** LRN-2: the months that are counted, the current one among them. */
+export const SKILL_USE_MONTHS = 12
+
+export const SKILL_USE_ROWS = MAX_SKILLS_PER_PROJECT * 5
+
+/** LRN-2: what the project holds that one of its skills would work on, for the suggestion of a skill that nobody uses. */
+export const SKILL_USE_FACTS = ['linked_pages', 'specs_without_tests', 'new_feedback', 'open_themes', 'open_items', 'items_without_phase'] as const
+export type SkillUseFact = (typeof SKILL_USE_FACTS)[number]
+
+/** LRN-2: how often one skill was used. `up` and `down`: the ratings of the agent's comments in the same months. */
+export const SkillUseRow = z.strictObject({
+  skill: z.strictObject({
+    id: Id,
+    /** Null once the skill is deleted for good. */
+    name: z.string().max(64).nullable(),
+    title: z.string().max(200).nullable(),
+    deleted: z.boolean(),
+  }),
+  /** One number for each of `months`. */
+  uses: z.array(Count).length(SKILL_USE_MONTHS),
+  /** How many different people asked for it in the current month. */
+  people: Count,
+  up: Count,
+  down: Count,
+})
+
+export const SkillUseList = z.strictObject({
+  /** Oldest first, the current one last (UTC). */
+  months: z.array(RatingMonth).length(SKILL_USE_MONTHS),
+  /** Every skill of the project, then those of these months that are deleted. */
+  items: z.array(SkillUseRow).max(SKILL_USE_ROWS),
+  /** A skill that nobody used in these months, with what the project has for it. */
+  suggestion: z.strictObject({ skillId: Id, fact: z.enum(SKILL_USE_FACTS), count: z.number().int().min(1) }).nullable(),
+})
+
+/** LRN-2: a month of one skill: in answers to people, in runs of automations, in other work of agents, in test runs. */
+export const SkillUseMonth = z.strictObject({ month: RatingMonth, chat: Count, automation: Count, job: Count, test: Count, people: Count })
+
+/** Characters of a reason that is answered: its first line, without Markdown. */
+export const SKILL_REASON_MAX_CHARS = 400
+
+export const SkillUses = z.strictObject({
+  months: z.array(SkillUseMonth).length(SKILL_USE_MONTHS),
+  /** The automations whose runs used it, most uses first. */
+  automations: z.array(z.strictObject({ id: Id, name: z.string(), uses: z.number().int().min(1) })).max(20),
+  ratings: z.strictObject({
+    up: Count,
+    down: Count,
+    /** What people wrote with a rating, newest first. */
+    reasons: z
+      .array(
+        z.strictObject({
+          threadId: Id,
+          document: z.strictObject({
+            documentId: Id,
+            kind: SpecDocumentKindSchema,
+            /** Of a document of the project itself. */
+            name: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable(),
+            title: z.string(),
+            specSlug: z.string().max(200).nullable(),
+          }),
+          rating: z.enum(['up', 'down']),
+          text: z.string().min(1).max(2 * SKILL_REASON_MAX_CHARS),
+          at: Timestamp,
+        }),
+      )
+      .max(20),
+  }),
+})
+
+export type SkillUseRow = z.infer<typeof SkillUseRow>
+export type SkillUseList = z.infer<typeof SkillUseList>
+export type SkillUseMonth = z.infer<typeof SkillUseMonth>
+export type SkillUses = z.infer<typeof SkillUses>
+
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const SkillParams = z.strictObject({ orgId: Id, projectId: Id, documentId: Id })
 
@@ -265,6 +350,24 @@ export const SPECS_SKILLS_ROUTES = {
     params: ProjectParams,
     query: SkillRatingsQuery,
     response: SkillRatings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.skills.uses': defineRoute({
+    id: 'specs.skills.uses',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skills/uses',
+    params: ProjectParams,
+    response: SkillUseList,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.skills.usesOf': defineRoute({
+    id: 'specs.skills.usesOf',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/skills/:documentId/uses',
+    params: SkillParams,
+    response: SkillUses,
     auth: 'session',
     scope: 'org',
   }),

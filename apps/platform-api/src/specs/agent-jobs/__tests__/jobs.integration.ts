@@ -769,6 +769,8 @@ describe("SSK-2.2: the team's writing rules in a job's prompt", () => {
     const added = prompt.slice(prompt.indexOf('## What the team added to its writing rules'), prompt.indexOf('## Answer'))
     expect(added.slice(added.indexOf('<skill>'))).toBe(`<skill>\n## Terminology\n\n${TERMINOLOGY}\n</skill>\n\n`)
     expect(await jobRow(id)).toMatchObject({ status: 'succeeded' })
+    // LRN-2: the job used the skill, once, for whoever asked for it
+    expect(await w.t.admin`select skill_id as skill, way, user_id as "user" from spec_skill_uses where use_id = ${id}`).toEqual([{ skill: rulesId, way: 'job', user: P.editor.userId }] as never)
   })
 
   test('a design job gets the design rules, a task list the work item rules, a steering document none; a team skill tied to requirements.write joins; untied with rules: [], it leaves', async () => {

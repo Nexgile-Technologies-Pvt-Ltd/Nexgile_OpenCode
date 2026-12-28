@@ -746,6 +746,9 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.skills.builtinList': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/skills/builtin`) },
   // EDT-8: the ratings of the agent's threads per skill (the rest of their cases: comments.integration.ts)
   'specs.skills.ratings': { action: 'project.manage', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/skills/ratings`) },
+  // LRN-2: how often the skills are used (the rest of their cases: src/specs/skill-uses/__tests__)
+  'specs.skills.uses': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/skills/uses`) },
+  'specs.skills.usesOf': { action: 'document.read', ok: 200, fresh: { skill: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/skills/${s.skillId}/uses`) },
   'specs.skills.addBuiltin': {
     action: 'spec.create',
     ok: 201,
