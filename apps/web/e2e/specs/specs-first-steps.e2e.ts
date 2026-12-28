@@ -424,7 +424,20 @@ test('an answer that fails, one that is late, and a button that is pressed twice
   const words = en('specs.firstSteps.ask.requirement', { title: spec.title })
   await expect(question(page)).toHaveValue(words, { timeout: 30_000 })
   await holds(() => question(page).inputValue(), words, 1_500, 'the sentence')
-  expect((await clientOf(team).call('specs.agentChats.list', { params: { orgId: team.orgId, projectId: project.id }, query: {} })).items).toEqual([])
+  const chats = async () => (await clientOf(team).call('specs.agentChats.list', { params: { orgId: team.orgId, projectId: project.id }, query: {} })).items
+  expect(await chats()).toEqual([])
+
+  // its page takes three seconds, and the question is sent the moment it stands there: it goes with that document (#1954)
+  const documentId = docOf(spec, 'requirements')
+  await page.route((url) => url.pathname.endsWith(`/documents/${documentId}`), async (route) => {
+    await new Promise((done) => setTimeout(done, 3_000))
+    return route.continue().catch(() => {})
+  })
+  await openSteps(page, team)
+  await go(page, 'requirement').click()
+  await expect(question(page)).toHaveValue(words, { timeout: 30_000 })
+  await page.locator('[data-agent-drawer] [data-chat-send]').click()
+  await expect.poll(async () => (await chats()).map((chat) => chat.context), { timeout: 15_000 }).toEqual([expect.objectContaining({ kind: 'document', documentId })])
 })
 
 test('six of six: "Your first change is built" with three ways on; then they are gone for good, also when a step is undone, and Help opens them again', async ({ page, browser, specsTeam }) => {
