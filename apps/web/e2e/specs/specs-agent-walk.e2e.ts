@@ -249,6 +249,14 @@ test.describe('with a runner container', () => {
         for (const n of [1, 2]) await expect(helper(page, n)).toHaveAttribute('data-helper-state', 'done', { timeout: 60_000 })
         await expect(helper(page, 3)).toHaveAttribute('data-helper-state', 'running')
         await expect(todo(page).nth(2)).toHaveAttribute('data-todo-state', 'doing')
+        // stop and add something at any moment, wherever the person reads
+        for (const end of [false, true]) {
+          await agentPart(page).evaluate((el, toEnd) => {
+            const scroller = el.closest('[data-agent-drawer-body]')!
+            scroller.scrollTop = toEnd ? scroller.scrollHeight : 0
+          }, end)
+          for (const part of ['[data-chat-cancel]', '[data-chat-question]', '[data-chat-steer]']) await expect(agentPart(page).locator(part)).toBeInViewport({ ratio: 1 })
+        }
         await shot('at-work')
 
         // a sentence goes into the answer that is being written

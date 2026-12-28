@@ -6,7 +6,8 @@
  * - At the end is who scrolled there, who just asked something, and who opened a chat and sees its end without scrolling.
  * - Taken along means: just as far as the end of the answer shows. The question box under it makes room, so that it does not push
  *   the list out at the top.
- * - While the person writes in the question box, the box is what stays.
+ * - While the person writes in the question box, the box is what stays. Where the box has a place of its own at the lower end (#1854,
+ *   agent-drawer.css), it stays by itself: the text is kept, and what stands behind the box does not show.
  * - The chat scrolls in the drawer, or with the whole page (the Agent page): the nearest ancestor that scrolls.
  * - After a press on something in the chat (a fold that opens) the pressed thing stays, for a second: what opens may come late.
  * - The browser's own way (`overflow-anchor`) is off there: it would do it a second time, and not every browser has it.
@@ -64,20 +65,31 @@ export function keepPlace(list: HTMLElement): () => void {
   let pressedAt = -Infinity
   let own: number | null = null
 
+  /** How much of the lower end the question box covers, where it keeps its place there. */
+  const covered = (): number => {
+    const dock = chat.querySelector<HTMLElement>('[data-chat-dock]')
+    return dock && getComputedStyle(dock).position === 'sticky' ? dock.offsetHeight : 0
+  }
+
   const firstVisible = (selector: string): Element | null => {
     const top = topOf()
     for (const el of list.querySelectorAll(selector)) {
       const box = el.getBoundingClientRect()
-      if (box.height > 0 && box.bottom > top + 1) return box.top < top + scroller.clientHeight ? el : null
+      if (box.height > 0 && box.bottom > top + 1) return box.top < top + scroller.clientHeight - covered() ? el : null
     }
     return null
   }
   /** How far the chat is scrolled at least when the end of the last answer shows. */
-  const endShown = () => list.getBoundingClientRect().bottom - topOf() + scroller.scrollTop + UNDER_PX - scroller.clientHeight
+  const endShown = () => {
+    const under = covered()
+    // with the box in its place, also what belongs to the answer and stands under it: the documents it changed
+    const end = (under > 0 && chat.querySelector('[data-chat-end]')) || list
+    return end.getBoundingClientRect().bottom - topOf() + scroller.scrollTop + (under || UNDER_PX) - scroller.clientHeight
+  }
   /** The question box, while something is being written there. */
   const writtenIn = (): Element | null => {
     const at = document.activeElement
-    if (!(at instanceof HTMLTextAreaElement) || !chat.contains(at) || at.value === '') return null
+    if (!(at instanceof HTMLTextAreaElement) || !chat.contains(at) || at.value === '' || covered() > 0) return null
     const box = at.getBoundingClientRect()
     return box.bottom > topOf() && box.top < topOf() + scroller.clientHeight ? at : null
   }

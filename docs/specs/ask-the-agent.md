@@ -78,6 +78,9 @@ open (AGT-9), and its button becomes two:
   answer can no longer take it (it was ending), the message waits instead and is asked after the answer, as a queued
   one is (**Waiting: the answer could not take it, so it is asked after.**).
 
+- **On the new screens** the box keeps its place at the lower end of the drawer from the first question on, with **Cancel** over it: you
+  can stop or add something wherever you read. **@** and the paper clip are pictures there, and what Queue and Steer do is said over
+  the box as soon as something stands in it. In a window that is lower than 576 px the box follows the text instead.
 - **At most 3 messages wait** in a chat. With 3 waiting, **Queue** and **Steer** are turned off and the box says "3 messages are
   waiting. Remove one to queue another."; the server refuses a fourth too.
 - **Remove** takes a waiting message away before it is asked: it is deleted, and its files come back to the box. A
@@ -849,7 +852,8 @@ document, how to split a design into work items. Ask the agent uses them in two 
 - **What choosing does.** The `/…` you typed leaves the box, and the skill shows above it ("Skill: <title>") with a ×
   to remove it. One skill per question: choosing another replaces it. It goes with the next question you send and
   is then cleared; a refused question keeps it, so you can send again or remove it.
-- **Suggested skills.** Above the box, the drawer suggests up to four skills of the categories that fit what you
+- **Suggested skills.** Above the box (on the new screens, once a chat is under way, at the end of the chat, and not while the agent
+  answers), the drawer suggests up to four skills of the categories that fit what you
   look at: a requirements, bugfix, product or feature document and the Product page suggest Requirements skills; a
   design document and the Design page, Design; a tasks document, a work item and the Work items page, Work items (a
   work item also Tests); a feedback item, a theme and the Feedback page, Feedback; a knowledge file and the Knowledge

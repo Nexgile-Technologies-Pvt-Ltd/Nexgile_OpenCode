@@ -14,7 +14,7 @@
  * - 320, 390, 1280 and 1440 pixels, the zoom of 200 %, light and dark, a finger; axe; the bar never lies over the change.
  * - With the switch off, the bar and the box are those of before (`specs-review-bar.e2e.ts`, `specs-agent-chat.e2e.ts`).
  */
-import type { Page } from '@playwright/test'
+import type { Page, Request } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { StartScriptedModel } from '../support/fixtures.ts'
 import type { ConsoleGuard } from '../support/guards.ts'
@@ -423,7 +423,17 @@ test('LIV-5: two people decide thirty changes at random at the same time; box, b
   const random = (seed: number) => () => (seed = (seed * 48271) % 2147483647) / 2147483647
   const stops = await Promise.all([ana, ben].map((page) => watchNumbers(page, merge)))
   let decided = 0
-  for (const page of [ana, ben]) page.on('response', (r) => void (/\/(accept|reject)$/.test(new URL(r.url()).pathname) && r.status() === 200 && decided++))
+  let atServer = 0
+  const isDecision = (request: Request) => /\/(accept|reject)$/.test(new URL(request.url()).pathname)
+  for (const page of [ana, ben]) {
+    page.on('request', (r) => void (isDecision(r) && atServer++))
+    page.on('requestfailed', (r) => void (isDecision(r) && atServer--))
+    page.on('response', (r) => {
+      if (!isDecision(r.request())) return
+      atServer--
+      if (r.status() === 200) decided++
+    })
+  }
   const decide = async (page: Page, next: () => number) => {
     while (decided < 30) {
       for (let steps = Math.floor(next() * 4); steps > 0; steps--) await dock(page).locator(next() < 0.5 ? '[data-dock-next]' : '[data-dock-previous]').dispatchEvent('click')
@@ -438,6 +448,8 @@ test('LIV-5: two people decide thirty changes at random at the same time; box, b
     }
   }
   await Promise.all([decide(ana, random(11)), decide(ben, random(23))])
+  // the screen goes on before the server has answered, so the last decisions may still be on their way
+  await expect.poll(() => atServer).toBe(0)
   await expect.poll(async () => (await waitingIn(team, merge)).length).toBe(RULES - decided)
   const left = RULES - decided
   expect(decided).toBeGreaterThanOrEqual(30)

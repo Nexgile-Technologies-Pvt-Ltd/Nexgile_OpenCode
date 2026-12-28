@@ -206,6 +206,8 @@ export interface QuestionBoxProps {
   questionRef?: Ref<HTMLTextAreaElement>
   /** The menu and the suggestions; null while skills are off. */
   offer: SkillOffer | null
+  /** The box has its place at the lower end of the panel (#1854): it is lower, and the suggestions stand in the chat above it. */
+  isDocked?: boolean
   /** The skill the next question carries. It shows with its × even while skills are off (switched off after it was
    * chosen), so the person can remove what the send is refused for. */
   chosen?: ChatSkill | null
@@ -213,7 +215,7 @@ export interface QuestionBoxProps {
 }
 
 /** The question box; with skills on, its "/" menu, the page's suggested skills and the chosen skill. */
-export function QuestionBox({ id, hintId, value, placeholder, tooLong, onDraft, onPaste, onSubmit, questionRef, offer, chosen = null, onChoose }: QuestionBoxProps) {
+export function QuestionBox({ id, hintId, value, placeholder, tooLong, onDraft, onPaste, onSubmit, questionRef, offer, isDocked = false, chosen = null, onChoose }: QuestionBoxProps) {
   const { t } = useTranslation()
   const box = useRef<HTMLTextAreaElement | null>(null)
   const [menu, setMenu] = useState<MenuState | null>(null)
@@ -316,7 +318,7 @@ export function QuestionBox({ id, hintId, value, placeholder, tooLong, onDraft, 
   const open = menu !== null && offer !== null
   return (
     <>
-      {offer && onChoose && <SuggestedSkills skills={suggested} chosen={chosen} onChoose={onChoose} />}
+      {!isDocked && offer && onChoose && <SuggestedSkills skills={suggested} chosen={chosen} onChoose={onChoose} />}
       {chosen && onChoose && (
         <ChosenSkill
           skill={chosen}
@@ -330,7 +332,7 @@ export function QuestionBox({ id, hintId, value, placeholder, tooLong, onDraft, 
         <textarea
           ref={setBox}
           id={id}
-          rows={3}
+          rows={isDocked ? 2 : 3}
           value={value}
           onChange={(e) => {
             onDraft(e.target.value, e.target.selectionStart)
