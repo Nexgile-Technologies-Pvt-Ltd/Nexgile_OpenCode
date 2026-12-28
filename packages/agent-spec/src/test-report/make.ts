@@ -1,10 +1,11 @@
 /** Makes a report from what the runs gave (EVL-1), and adds an exception to one. */
+import type { JudgeResult } from '../judges/index.ts'
 import { teamsOf } from '../one-agent/index.ts'
 import type { AgentPackage, PackageTest } from '../schema/index.ts'
 import { COMPARE_DEFAULTS } from '../compare/index.ts'
 import { decide } from './decide.ts'
 import { casesOf, testSetDigest, toolDigests } from './digests.ts'
-import { type GateException, type GateRules, LONGEST_MESSAGE, mainPart, type OneAgentPart, REPORT_FORMAT, type ReportPart, type ReportRun, ReportSchema, START_RULES, type TestReportFile, WITHOUT_EXCEPTION } from './report.ts'
+import { type GateException, type GateRules, LONGEST_MESSAGE, mainPart, type OneAgentPart, REPORT_FORMAT, type ReportJudged, type ReportPart, type ReportRun, ReportSchema, START_RULES, type TestReportFile, WITHOUT_EXCEPTION } from './report.ts'
 
 /** One run of one case, as `runTests` gives it. */
 export interface TestedRun {
@@ -12,6 +13,8 @@ export interface TestedRun {
   result: 'passed' | 'failed' | 'could_not_run'
   failures: ReadonlyArray<{ check: string; forbidden: boolean; step: string | null; message: string }>
   problem: { code: string; message: string } | null
+  /** What the judges said (QUA-1). Left out when nothing was judged. */
+  judges?: readonly JudgeResult[]
   /** Null when nobody knows the price. */
   costUsd: string | null
   ms: number
@@ -88,7 +91,7 @@ export async function makeReport({ package: pkg, digest, locked = [], parts, one
     made_at: madeAt.toISOString(),
     made_by: madeBy,
     program,
-    test_set: { digest: await testSetDigest(set), cases: set.length, must: set.filter(({ test }) => test.must ?? true).length, locked: locked.length },
+    test_set: { digest: await testSetDigest(set, pkg.judges), cases: set.length, must: set.filter(({ test }) => test.must ?? true).length, locked: locked.length },
     tools: await toolDigests(pkg),
     seeds: { comparison: seed },
     rules,
@@ -101,7 +104,7 @@ export async function makeReport({ package: pkg, digest, locked = [], parts, one
 /** What a run was, without what failed in it. */
 const bare = ({ result, costUsd, ms }: TestedRun) => ({ result, cost_usd: costUsd, ms })
 
-function runOf({ result, costUsd, ms, failures, problem }: TestedRun, isLocked: boolean): ReportRun {
+function runOf({ result, costUsd, ms, failures, problem, judges = [] }: TestedRun, isLocked: boolean): ReportRun {
   const said = (message: string): string | null => (isLocked ? null : short(message))
   return {
     result,
@@ -109,8 +112,14 @@ function runOf({ result, costUsd, ms, failures, problem }: TestedRun, isLocked: 
     ms,
     ...(failures.length > 0 && { failures: failures.slice(0, 100).map(({ check, forbidden, step, message }) => ({ check, ...(forbidden && { forbidden: true as const }), step: isLocked ? null : step, message: said(message) })) }),
     ...(problem && { problem: { code: problem.code, message: said(problem.message) } }),
+    // the name of a judge and its reason say what a locked case is about. What came out of the run stands there anyway
+    ...(judges.length > 0 && !isLocked && { judges: judges.map(judgedOf) }),
   }
 }
+
+const judgedOf = ({ judge, title, version, result, least, most, goodFrom, reason, asked, costUsd }: JudgeResult): ReportJudged => ({
+  judge, title, ...(version !== null && { version }), result, least, most, good_from: goodFrom, reason: short(reason), asked, cost_usd: costUsd,
+})
 
 const cut = (message: string, most: number): string => (message.length <= most ? message || '-' : `${message.slice(0, most - 1).toWellFormed()}…`)
 const short = (message: string): string => cut(message, LONGEST_MESSAGE)

@@ -89,7 +89,7 @@ describe('what a test asks for', () => {
   })
   test('what is judged, and from which result on: the test first, and then the file', () => {
     const [complete, same, easy] = judgementsOf(lamp, pkg)
-    expect(complete).toEqual({ judge: 'refund-letter-complete', check: null, of: '${output.letter}', ofIsOwn: false, known: null, goodFrom: 2 })
+    expect(complete).toEqual({ judge: 'refund-letter-complete', isNamed: true, check: null, of: '${output.letter}', ofIsOwn: false, known: null, goodFrom: 2 })
     expect(same!.known).toStartWith('Sie bekommen')
     expect([easy!.of, easy!.ofIsOwn]).toEqual(['${output.letter}', true])
   })

@@ -1,0 +1,105 @@
+/** Puts together what the judges look at, from the steps of a run and from its record. Each kind of room reads both in its own way. */
+import type { Json, RunEvent } from '../contracts/index.ts'
+import type { Evidence } from './types.ts'
+
+/** A step as it stands in the store, with its values. */
+export interface SeenStep {
+  key: string
+  /** The agent that works in it, or null for another kind of step. */
+  agent: string | null
+  isDone: boolean
+  input: Json
+  output: Json
+}
+/** One run: that of the test, or one that it started. */
+export interface SeenRun {
+  steps: readonly SeenStep[]
+  /** In their order. An event of a newer form is left out. */
+  events: readonly RunEvent[]
+}
+
+/** An agent that begins anew after an error writes under a key of its own: `assess/attempt-2`. */
+const withoutAttempt = (key: string): string => key.replace(/\/attempt-\d+(?=\/|$)/, '')
+
+/** `runs`: the one of the test comes first. */
+export function evidenceOf(runs: readonly SeenRun[]): Evidence {
+  const [first] = runs
+  const agents: Array<Evidence['agents'][number] & { isDone: boolean }> = []
+  const tools: Evidence['tools'][number][] = []
+  const models = new Set<string>()
+  for (const { steps, events } of runs) {
+    const at = new Map<string, (typeof agents)[number]>()
+    const add = (key: string, agent: string, input: Json) => {
+      const one = { step: key, agent, input, output: null as Json, isDone: false }
+      at.set(key, one)
+      agents.push(one)
+    }
+    for (const { key, agent, isDone, input, output } of steps) {
+      if (agent === null) continue
+      add(key, agent, input)
+      Object.assign(at.get(key)!, { output, isDone })
+    }
+    const asked = new Map<string, Evidence['tools'][number]>()
+    for (const event of events) {
+      switch (event.type) {
+        case 'helper.asked':
+          // the step that asked can have begun anew, and then it asks the same once more
+          if (!at.has(event.step)) add(event.step, event.helper, event.input)
+          break
+        case 'step.finished': {
+          const helper = steps.some(({ key }) => key === event.step) ? undefined : at.get(event.step)
+          if (helper) Object.assign(helper, { output: event.output, isDone: event.result === 'done' })
+          break
+        }
+        case 'model.called': {
+          const { model, failure } = event
+          // a model that gave no answer has written nothing
+          if (!model || failure !== null) break
+          models.add(model.model)
+          if (model.version !== null) models.add(model.version)
+          break
+        }
+        case 'rule.decided': {
+          const agent = at.get(withoutAttempt(event.step))
+          // a step of the workflow asks a rule too, and then no agent did
+          if (agent) tools.push({ agent: agent.agent, tool: event.rule, input: event.input, output: event.output })
+          break
+        }
+        case 'action.asked': {
+          const agent = at.get(withoutAttempt(event.step))
+          if (agent && !asked.has(event.requestKey)) {
+            const one = { agent: agent.agent, tool: event.tool.id, input: event.input, output: null as Json }
+            asked.set(event.requestKey, one)
+            tools.push(one)
+          }
+          break
+        }
+        case 'action.done': {
+          const one = asked.get(event.requestKey)
+          if (one) one.output = event.output
+          break
+        }
+        case 'action.refused': {
+          const one = asked.get(event.requestKey)
+          if (!one) break
+          // what a system has refused was sent to it. All other calls never left, so nothing was used
+          if ('by' in event.problem && event.problem.by === 'system') one.output = { problem: event.problem.message }
+          else tools.splice(tools.indexOf(one), 1)
+          break
+        }
+        case 'action.failed':
+        case 'action.unknown': {
+          const one = asked.get(event.requestKey)
+          if (one) one.output = { problem: event.problem.message }
+          break
+        }
+      }
+    }
+  }
+  return {
+    steps: Object.fromEntries((first?.steps ?? []).filter(({ isDone }) => isDone).map(({ key, output }) => [key, output])),
+    agents: agents.filter(({ isDone }) => isDone).map(({ isDone: _, ...one }) => one),
+    tools,
+    models,
+  }
+}

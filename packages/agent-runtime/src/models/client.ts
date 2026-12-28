@@ -88,6 +88,12 @@ interface AboutCall {
   forOperators: string
 }
 
+/** What a model costs: what the settings say, and else the list that comes with the program. */
+export async function pricesFor(connection: ConnectionSettings, choice: ModelChoice): Promise<{ listed: ListedModel | null; prices: ModelPrices | null }> {
+  const listed = await listedModel(connection, choice.knownAs ?? choice.model)
+  return { listed, prices: ownPrices(choice) ?? listed?.prices ?? null }
+}
+
 export function createModelClient(parts: ModelClientParts): ModelClient {
   const google = parts.google ?? googleAccess({ fetch: parts.network.fetch, clock: parts.clock })
   const random = parts.random ?? Math.random
@@ -324,8 +330,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const choice = area && Object.hasOwn(area, role) ? area[role]! : null
     if (!choice) return null
     const connection = settings.connections[choice.connection]!
-    const listed = await listedModel(connection, choice.knownAs ?? choice.model)
-    return { connectionId: choice.connection, connection, choice, listed, prices: ownPrices(choice) ?? listed?.prices ?? null }
+    const { listed, prices } = await pricesFor(connection, choice)
+    return { connectionId: choice.connection, connection, choice, listed, prices }
   }
 
   /** The reserve model of the area, when this release may use it in place of `main`. */

@@ -1,7 +1,8 @@
 /** What the Runtime says while it runs the tests of a package, line by line, and the sentences that a person reads about it. */
 import { compareVersions, type Verdict } from '@nexgile/agent-spec/compare'
 import type { PackageModel } from '@nexgile/agent-spec/files'
-import { dollars, mainPart, percent, ReportSchema, type RuleResult, seconds as roughly, type TestReportFile } from '@nexgile/agent-spec/test-report'
+import { expectedCost, type ExpectedJudge, type JudgeResult, withLast } from '@nexgile/agent-spec/judges'
+import { dollars, judgesOf, mainPart, percent, ReportSchema, type RuleResult, seconds as roughly, type TestReportFile } from '@nexgile/agent-spec/test-report'
 import { columns, compareText, count } from '../text.ts'
 
 /** One run of one test, as `test` of the Runtime prints it. */
@@ -12,6 +13,8 @@ export interface TestRun {
   result: 'passed' | 'failed' | 'could_not_run'
   failures: Array<{ check: string; forbidden: boolean; message: string; step: string | null }>
   problem: { code: string; message: string } | null
+  /** What each judge said. Left out when nothing was judged, and by an older Runtime. */
+  judges?: JudgeResult[]
   step: string | null
   notes: string[]
   /** What each action that was done changed, without the numbers of the records. An older Runtime does not say it. */
@@ -27,18 +30,19 @@ export interface RunOf {
   isOneAgent: boolean
   reserveFor: string | null
 }
-/** `workers`: the Runtime waits for the workers with the functions of the package. */
-export type Line = { kind: 'run'; run: TestRun; of: RunOf | null } | { kind: 'workers' } | { kind: 'end'; costUsd: string; report: TestReportFile | null }
+/** `workers`: the Runtime waits for the workers with the functions of the package. `judging`: what judging is going to cost. */
+export type Line = { kind: 'run'; run: TestRun; of: RunOf | null } | { kind: 'workers' } | { kind: 'judging'; judges: ExpectedJudge[] } | { kind: 'end'; costUsd: string; report: TestReportFile | null }
 
 /** Null: this is no line of the Runtime, such as a word of a program that starts it. */
 export function readLine(text: string): Line | null {
-  let line: { workers?: object; result?: TestRun; of?: RunOf; end?: { costUsd: string; report: unknown } }
+  let line: { workers?: object; judging?: ExpectedJudge[]; result?: TestRun; of?: RunOf; end?: { costUsd: string; report: unknown } }
   try {
     line = JSON.parse(text) as typeof line
   } catch {
     return null
   }
   if (line?.workers) return { kind: 'workers' }
+  if (line?.judging) return { kind: 'judging', judges: line.judging }
   if (line?.result) return { kind: 'run', run: line.result, of: line.of ?? null }
   if (line?.end) return { kind: 'end', costUsd: line.end.costUsd, report: line.end.report === null ? null : ReportSchema.parse(line.end.report) }
   return null
@@ -68,6 +72,25 @@ export function sayTest(runs: readonly TestRun[]): string[] {
     ...(reasons.length > MOST_REASONS ? [`    ... and ${reasons.length - MOST_REASONS} more`] : []),
     ...(shown.runId === null ? [] : [`    ${shown.step === null ? '' : `First wrong step: ${shown.step}. `}Run ${shown.runId}`]),
   ]
+}
+
+/** What judging is going to cost, before anything runs. What it has cost the last time says it better than the length of the words. */
+export function sayJudging(judges: readonly ExpectedJudge[], last: Readonly<Record<string, number>> = {}): string {
+  const cost = expectedCost(withLast(judges, last))
+  const answers = count(judges.reduce((sum, one) => sum + one.answers, 0), 'judgement')
+  const knows = judges.every(({ judge }) => Object.hasOwn(last, judge))
+  if (cost === null) return `Models judge the answers: ${answers}. Nobody knows what that costs, because the settings name no price for the model.`
+  return `Models judge the answers: ${answers}, for about ${dollars(cost)}${knows ? ', as the last time' : '. That is worked out from the length of the words, and after this run it is known better'}.`
+}
+
+/** `Tone (version 1): 8 of 9 good, 4.4 of 5 on average`, the one that found most to complain about first. */
+export function sayJudges(runs: readonly TestRun[]): string[] {
+  const all = judgesOf([{ runs: runs.map(({ judges = [], result, costUsd, ms }) => ({ result, cost_usd: costUsd, ms, judges: judges.map(({ goodFrom, costUsd: cost, version, ...one }) => ({ ...one, ...(version !== null && { version }), good_from: goodFrom, cost_usd: cost })) })) }])
+  if (all.length === 0) return []
+  return ['What the judges say:', ...all.map(({ title, version, judged, good, none, average, least, most }) => {
+    const points = average === null || (least === 0 && most === 1) ? [] : [`${Math.round(average * 10) / 10} of ${most} on average`]
+    return `    ${title}${version === null ? '' : ` (version ${version})`}: ${[`${good} of ${judged} good`, ...points, ...(none > 0 ? [`${none} without a result`] : [])].join(', ')}`
+  })]
 }
 
 export interface Counts {

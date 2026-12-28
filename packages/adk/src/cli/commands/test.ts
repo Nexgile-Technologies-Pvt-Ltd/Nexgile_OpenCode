@@ -1,6 +1,7 @@
 import { rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type { PackageModel } from '@nexgile/agent-spec/files'
+import { costOfEach, expectedCost, judgingRoles, type JudgeResult, withLast } from '@nexgile/agent-spec/judges'
 import { oneAgentOf } from '@nexgile/agent-spec/one-agent'
 import { packPackage } from '@nexgile/agent-spec/release'
 import { type AgentPackage, type PackageTest, testedBy } from '@nexgile/agent-spec/schema'
@@ -12,7 +13,7 @@ import { hold } from '../dev/lock.ts'
 import { openPlace, type Place } from '../dev/place.ts'
 import { portFor } from '../dev/program.ts'
 import { DEV_FILE, modelRoles, ownModel, readDevFile, runtimeSettings, type OwnModel } from '../dev/settings.ts'
-import { besideOneAgent, changedIn, connectionsOf, countTests, readLine, sayBeside, sayChanged, sayCounts, sayRules, sayRun, sayTest, type RunOf, type TestRun } from '../dev/test-runs.ts'
+import { besideOneAgent, changedIn, connectionsOf, countTests, readLine, sayBeside, sayChanged, sayCounts, sayJudges, sayJudging, sayRules, sayRun, sayTest, type RunOf, type TestRun } from '../dev/test-runs.ts'
 import { TestWorkers } from '../dev/test-workers.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import { checkFolder, openPackage, shown } from '../folder.ts'
@@ -185,6 +186,10 @@ class Tests {
   private readonly notes = new Set<string>()
   /** How often a test has run, for each version and each model. */
   private readonly often = new Map<string, number>()
+  /** What every judge said in every run, of whichever version. */
+  private readonly judged: JudgeResult[] = []
+  /** What judging was going to cost, before anything ran. Null: nobody knew. */
+  private expected: number | null = null
   private end: { costUsd: string; report: TestReportFile | null } | null = null
 
   constructor(private readonly work: Work) {
@@ -210,7 +215,7 @@ class Tests {
       place.keep({ ...place.state, port })
     }
     if (workers) await takePort(place.state.port)
-    const settingsWith = (database: Pick<Database, 'ownerUrl' | 'programUrl'>) => runtimeSettings(place, file, { port, database, model, roles: this.roles(), around, workerKey: workers?.key ?? null, seen: program.seen })
+    const settingsWith = (database: Pick<Database, 'ownerUrl' | 'programUrl'>) => runtimeSettings(place, file, { port, database, model, roles: this.roles(), judges: this.judges(), around, workerKey: workers?.key ?? null, seen: program.seen })
     const { withoutModel } = settingsWith(NOWHERE)
     if (withoutModel.length > 0) throw problem('no_model', `There is no model for ${withoutModel.map((role) => `"${role}"`).join(', ')}. Set ANTHROPIC_API_KEY or OPENAI_API_KEY, name a service with --model-service and --model, or write the models into ${DEV_FILE}.`)
 
@@ -259,7 +264,14 @@ class Tests {
   /** The roles of models that have to be there. */
   private roles(): string[] {
     const { packages, chosen } = this.work
-    return [...new Set(packages.flatMap(modelRoles)), ...(chosen.some(({ expect }) => expect.judge) ? [JUDGE] : [])]
+    return [...new Set([...packages.flatMap(modelRoles), ...(chosen.some(({ expect }) => expect.judge) ? [JUDGE] : []), ...this.judges()])]
+  }
+
+  /** Those that judge what an agent wrote. A role that an agent has too is no other model. */
+  private judges(): string[] {
+    const { pkg, packages, chosen } = this.work
+    const working = new Set(packages.flatMap(modelRoles))
+    return judgingRoles(pkg, chosen).filter((role) => !working.has(role))
   }
 
   /** Without a model at all, rules and actions can still be tested: their tests ask none, and the package names one all the same. */
@@ -277,12 +289,18 @@ class Tests {
       own?.workers.start(`http://127.0.0.1:${own.port}`)
       return
     }
+    if (line.kind === 'judging') {
+      const { judging = {} } = this.work.place.state
+      this.expected = expectedCost(withLast(line.judges, judging))
+      return tell(sayJudging(line.judges, judging))
+    }
     if (line.kind === 'end') {
       this.end = line
       return
     }
     own?.workers.sawResult()
     const { run, of } = line
+    this.judged.push(...(run.judges ?? []))
     if (of?.isOneAgent) this.byOne.set(run.test, [...(this.byOne.get(run.test) ?? []), run])
     else if (of?.isBefore) {
       this.before.version = of.version
@@ -303,6 +321,8 @@ class Tests {
     const { pkg, around, isForRelease, reportPath, alone, runs } = this.work
     const show = (path: string) => shown(path, around.cwd)
     const counts = countTests(this.own)
+    const { place } = this.work
+    if (this.judged.length > 0) place.keep({ ...place.state, judging: { ...place.state.judging, ...costOfEach(this.judged) } })
     if (report && reportPath !== null) await writeWhole([{ path: reportPath, bytes: writeReport(report) }], 'replace', show)
     const isGood = isForRelease ? report?.result === 'passed' : counts.passed === this.own.size
     const { name, version } = pkg.manifest
@@ -314,6 +334,7 @@ class Tests {
       json: {
         name, version, runs, passed: counts.passed, failed: counts.failed, could_not_run: counts.couldNotRun, seconds: Math.round(ms / 100) / 10, cost_usd: costUsd,
         changed,
+        ...(this.judged.length > 0 && { judging: { judgements: this.judged.length, expected_usd: this.expected === null ? null : amount(this.expected), cost_usd: sumOfJudging(this.judged) } }),
         results: all.flat().map(({ runId, costUsd: cost, ...run }) => ({ ...run, run: runId, cost_usd: cost })),
         ...(beside && { against: { with: 'one-agent', notes: alone, ...beside } }),
         ...(report && { release: { result: report.result, rules: report.parts.map(({ reserve_for, decision }) => ({ reserve_for, ...decision })) } }),
@@ -322,13 +343,18 @@ class Tests {
       lines: [
         ...all.filter((one) => one.some(({ result }) => result !== 'passed')).flatMap(sayTest),
         ...(report ? sayRules(report) : []),
+        ...sayJudges(all.flat()),
         ...sayChanged(changed, this.before.version),
         sayCounts(counts, runs),
         ...(beside ? sayBeside(beside) : []),
       ],
-      notes: [...(alone ?? []), ...this.notes, `${(ms / 1000).toFixed(1)} seconds, ${costUsd} US dollars.`, ...(reportPath === null ? [] : [`The report is ${show(reportPath)}. A release takes it with it: nexgile-agents sign --report ${show(reportPath)}`])],
+      notes: [...(alone ?? []), ...this.notes, ...(this.judged.some(({ asked }) => asked > 0) ? [`Judging cost ${sumOfJudging(this.judged)} US dollars${this.expected === null ? '' : `, and ${amount(this.expected)} were expected`}.`] : []), `${(ms / 1000).toFixed(1)} seconds, ${costUsd} US dollars.`, ...(reportPath === null ? [] : [`The report is ${show(reportPath)}. A release takes it with it: nexgile-agents sign --report ${show(reportPath)}`])],
     }
   }
 }
+
+/** An amount without the last digits of a sum of fractions. */
+const amount = (value: number): string => String(Number(value.toFixed(6)))
+const sumOfJudging = (judged: readonly JudgeResult[]): string => amount(judged.reduce((sum, { costUsd }) => sum + Number(costUsd), 0))
 
 const NOWHERE = { ownerUrl: 'postgres://not-yet', programUrl: 'postgres://not-yet' }

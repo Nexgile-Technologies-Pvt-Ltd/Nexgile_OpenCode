@@ -3,9 +3,10 @@ import { expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { JudgeResult } from '@nexgile/agent-spec/judges'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { startChild } from '../child.ts'
-import { besideOneAgent, changedIn, connectionsOf, countTests, readLine, sayBeside, sayChanged, sayCounts, sayRun, sayTest, type TestRun } from '../test-runs.ts'
+import { besideOneAgent, changedIn, connectionsOf, countTests, readLine, sayBeside, sayChanged, sayCounts, sayJudges, sayJudging, sayRun, sayTest, type TestRun } from '../test-runs.ts'
 
 const run = (more: Partial<TestRun> = {}): TestRun => ({ test: 'small-refund', title: 'A small refund', must: true, result: 'passed', failures: [], problem: null, step: null, notes: [], runId: 'r-1', costUsd: '0.01', ms: 1_234, ...more })
 const failed = run({ result: 'failed', step: 'book', runId: 'r-2', failures: [{ check: 'action', forbidden: true, step: 'book', message: 'book-refund was done, and the test does not name it' }, { check: 'state', forbidden: false, step: null, message: 'The run is "failed"' }] })
@@ -35,6 +36,20 @@ test('a test that went wrong gives the reasons of the run that says most, and ho
   expect(sayTest([away])).toEqual(['COULD NOT RUN small-refund: A small refund', '    model_away: Nobody answers.'])
   const many = run({ result: 'failed', failures: Array.from({ length: 12 }, (_, index) => ({ check: 'system', forbidden: false, step: null, message: `reason ${index + 1}` })) })
   expect(sayTest([many]).slice(-3)).toEqual(['    system: reason 10', '    ... and 2 more', '    Run r-1'])
+})
+
+test('what judging is going to cost, and what the judges said', () => {
+  const planned = [{ judge: 'complete', title: 'Refund letter is complete', answers: 300, each: 0.001 }, { judge: 'tone', title: 'Tone', answers: 300, each: 0.002 }]
+  expect(readLine(JSON.stringify({ judging: planned }))).toEqual({ kind: 'judging', judges: planned })
+  expect(sayJudging(planned)).toBe('Models judge the answers: 600 judgements, for about $0.9. That is worked out from the length of the words, and after this run it is known better.')
+  expect(sayJudging(planned, { complete: 0.004, tone: 0.002, gone: 7 })).toBe('Models judge the answers: 600 judgements, for about $1.80, as the last time.')
+  expect(sayJudging([{ ...planned[0]!, answers: 1, each: null }])).toBe('Models judge the answers: 1 judgement. Nobody knows what that costs, because the settings name no price for the model.')
+  const said = (result: number | null, more: Partial<JudgeResult> = {}): JudgeResult => ({ judge: 'complete', title: 'Refund letter is complete', version: null, result, least: 0, most: 3, goodFrom: 3, good: result === 3, reason: 'So it is.', asked: 1, costUsd: '0.002', ...more })
+  const tone = said(1, { judge: 'tone', title: 'Not harmful', version: 1, most: 1, goodFrom: 1, good: true })
+  expect(sayJudges([run({ judges: [said(3), tone] }), run({ result: 'failed', judges: [said(1), tone] }), run({ result: 'could_not_run', judges: [said(null)] }), run()])).toEqual([
+    'What the judges say:', '    Refund letter is complete: 1 of 2 good, 2 of 3 on average, 1 without a result', '    Not harmful (version 1): 2 of 2 good',
+  ])
+  expect(sayJudges([run()])).toEqual([])
 })
 
 test('a test counts once. One that could not run has not passed, and one that failed once has failed', () => {

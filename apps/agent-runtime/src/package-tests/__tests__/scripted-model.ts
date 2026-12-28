@@ -10,7 +10,7 @@ export interface Asked {
   system: string
   /** The names of its tools. */
   tools: string[]
-  /** The input of the agent. */
+  /** The input of the agent. A model that judges reads texts first, and none of them is JSON. */
   input: JsonObject
   /** All that it is asked, first with its input. Behind it stands the document, when it reads one for a decision. */
   asked: string[]
@@ -70,7 +70,7 @@ export function startScriptedModel(): ScriptedModelServer {
       const { model: name, messages, tools = [] } = JSON.parse(text) as { model: string; messages: Said[]; tools?: Array<{ function: { name: string } }> }
       const system = messages.filter(({ role }) => role === 'system' || role === 'developer').map(textOf).join('\n')
       const asked = messages.filter(({ role }) => role === 'user').map(textOf)
-      const answer = model.script({ system, tools: tools.map((tool) => tool.function.name), input: dataIn(asked[0]!), asked, answers: messages.filter(({ role }) => role === 'tool').map(textOf) })
+      const answer = model.script({ system, tools: tools.map((tool) => tool.function.name), get input() { return dataIn(asked[0]!) }, asked, answers: messages.filter(({ role }) => role === 'tool').map(textOf) })
       const calls = 'says' in answer ? [] : 'calls' in answer ? answer.calls : [answer]
       const delta = 'says' in answer ? { content: JSON.stringify(answer.says) } : { tool_calls: calls.map(({ tool, input }, index) => ({ index, id: `call_${number}_${index}`, type: 'function', function: { name: tool, arguments: JSON.stringify(input) } })) }
       const heard = Math.ceil(text.length / 4)

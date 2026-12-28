@@ -109,7 +109,7 @@ Only your own machine reaches this Runtime, and every run is a test. The key in 
 | Another service | `--model <name> --model-service <address> --model-key <variable>`. `<variable>` is the name of the variable with your key, never the key |
 | More than one model, or your own prices | [`.nexgile-dev.yaml`](#business-systems-and-more) |
 
-One model answers for every role that the package names. A budget in another currency than US dollars is counted at a rough rate, unless you write your own.
+One model answers for every role that the package names. Only a [judge](judges.md#who-may-judge) gets another one of the same vendor in `nexgile-agents test`: `claude-sonnet-5-6` or `gpt-6.1-terra`. A budget in another currency than US dollars is counted at a rough rate, unless you write your own.
 
 ## Business systems, and more
 

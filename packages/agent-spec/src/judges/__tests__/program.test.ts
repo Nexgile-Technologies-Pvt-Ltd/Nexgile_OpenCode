@@ -25,7 +25,7 @@ const CASES: Case[] = [
     wrong: [['three', 'It is a text, and no JSON.'], [{ sum: 0 }, 'sum: '], [{}, '"sum"'], ['', 'It is a text, and no JSON.']],
   },
   { check: { kind: 'shape', shape: { type: 'string', enum: ['yes', 'no'] } }, right: ['yes'], wrong: [['"yes"', '']] },
-  { check: { kind: 'length', of: 'words', min: 2, max: 4 }, right: ['two words', "it's a 4-word-one text"], wrong: [['one', 'It has 1 words, and at least 2 are needed.'], ['one two three four five', 'It has 5 words, and at most 4 are right.'], ['', 'It has 0 words, and at least 2 are needed.']] },
+  { check: { kind: 'length', of: 'words', min: 2, max: 4 }, right: ['two words', "it's a 4-word-one text"], wrong: [['one', 'It has 1 word, and at least 2 are needed.'], ['one two three four five', 'It has 5 words, and at most 4 are right.'], ['', 'It has 0 words, and at least 2 are needed.']] },
   { check: { kind: 'length', of: 'characters', max: 3 }, right: ['äöü', '😀😀😀', ''], wrong: [['😀😀😀😀', 'It has 4 characters, and at most 3 are right.']] },
   {
     check: { kind: 'language', language: 'de' },

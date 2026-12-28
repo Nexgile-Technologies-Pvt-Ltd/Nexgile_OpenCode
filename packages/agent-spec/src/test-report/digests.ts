@@ -15,10 +15,14 @@ export interface SetCase {
 }
 export const casesOf = (pkg: Pick<AgentPackage, 'tests'>, locked: readonly PackageTest[] = []): SetCase[] => [...Object.values(pkg.tests).map((test) => ({ test, locked: false })), ...locked.map((test) => ({ test, locked: true }))]
 
-/** Stands for every word of every case, and for which of them are locked. The order of the cases does not matter. */
-export async function testSetDigest(cases: readonly SetCase[]): Promise<string> {
+/**
+ * Stands for every word of every case, for which of them are locked, and for what the judges of the package ask. The order of the cases
+ * does not matter. Without judges it is the same as before there were any.
+ */
+export async function testSetDigest(cases: readonly SetCase[], judges: AgentPackage['judges'] = {}): Promise<string> {
   const lines = await Promise.all(cases.map(async ({ test, locked }) => `${await digestOf(steady(test))} ${locked ? 'locked' : 'open'} ${test.id}\n`))
-  return digestOf(lines.sort(byText).join(''))
+  const asked = await Promise.all(Object.values(judges).map(async (judge) => `${await digestOf(steady(judge))} judge ${judge.id}\n`))
+  return digestOf([...lines, ...asked].sort(byText).join(''))
 }
 
 /** What a model is told about each tool that an agent has, and what a call of it does. */

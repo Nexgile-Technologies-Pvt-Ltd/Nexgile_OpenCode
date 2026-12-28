@@ -2,11 +2,13 @@
 import { markAsData } from '../agent-step/data-text.ts'
 import { compileSchema, readAnswer } from '../agent-step/answer.ts'
 import type { ModelClient, ModelMessage } from '../contracts/index.ts'
+import { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 import { sum } from '../models/decimal.ts'
+import { rate } from './rate.ts'
 import type { Judge } from './types.ts'
 
 /** The role that a package gives to the model that judges (docs/agents/models.md). */
-export const JUDGE_ROLE = 'judge'
+export { JUDGE_ROLE } from '@nexgile/agent-spec/judges'
 
 const INSTRUCTIONS = `You check the work of another program. You get one question about what it wrote, and what it had to work with.
 
@@ -19,9 +21,10 @@ const VERDICT = compileSchema({ type: 'object', properties: { reason: { type: 's
 const MOST_TOKENS = 2_000
 const TRIES = 2
 
-/** `areaId`: whose settings name the model. */
-export function modelJudge(models: Pick<ModelClient, 'call'>, areaId: () => string): Judge {
+/** `areaId`: whose settings name the model. `modelOf`: which model a role has there, so that nobody pays for a judgement that may not count. */
+export function modelJudge(models: Pick<ModelClient, 'call'>, areaId: () => string, modelOf?: (role: string) => string | null): Judge {
   return {
+    rate: (input, signal) => rate(input, { models, areaId: areaId(), modelOf }, signal),
     async ask({ question, input, output }, signal) {
       const messages: ModelMessage[] = [{ role: 'user', text: [`The question: ${question}`, markAsData('what the program had to work with', JSON.stringify(input, null, 2)), markAsData('what the program wrote', JSON.stringify(output, null, 2))].join('\n\n') }]
       const costs: string[] = []

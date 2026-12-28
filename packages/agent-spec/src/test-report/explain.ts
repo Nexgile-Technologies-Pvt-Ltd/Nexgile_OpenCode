@@ -1,6 +1,7 @@
 /** The report in sentences, for somebody who was not there. Markdown, so that a page, a terminal and an email can show it. */
 import { withDecisions } from './check.ts'
 import { comparedWithOneAgent, dollars, percent, seconds } from './decide.ts'
+import { judgesOf } from './judges.ts'
 import { type GateRules, mainPart, type ReportCase, type ReportPart, type Rule, type RuleResult, START_RULES, type TestReportFile } from './report.ts'
 
 const RESULTS = { passed: 'passed its tests', failed: 'did not pass its tests', passed_with_exception: 'passed its tests with an exception' } as const
@@ -30,6 +31,7 @@ export function explainReport(given: TestReportFile): string {
     ...(exceptions.length > 0 ? ['## Exceptions', ...exceptions.map(({ rule, cases, person, reason, until }) => `- **${QUESTIONS[rule]}** ${person} allows it until ${until}${cases.length > 0 ? `, for ${cases.join(', ')}` : ''}: ${reason}`)] : []),
     ...sayTeam(report),
     ...sayFailures(main.cases),
+    ...sayJudges(main.cases),
     ...(reserves.length > 0 ? ['## When a model cannot be reached', ...reserves.map(sayReserve)] : []),
     '## What this is about',
     table(['What', 'Which'], [
@@ -89,6 +91,24 @@ function sayFailures(cases: readonly ReportCase[]): string[] {
   }
   const rows = bad.slice(0, MOST_CASES).map((one) => [one.title ?? 'A locked case', one.id, one.must ? 'yes' : 'no', `${one.runs.filter(({ result }) => result === 'passed').length} of ${one.runs.length}`, why(one)])
   return ['## What failed', table(['Case', 'Id', 'Has to pass', 'Passed', 'The first reason'], rows), ...(bad.length > MOST_CASES ? [`${bad.length - MOST_CASES} more are in the report.`] : [])]
+}
+
+/** What the judges say, for a person who wants to know how good the answers are and not only that they are good enough. */
+function sayJudges(cases: readonly ReportCase[]): string[] {
+  const all = judgesOf(cases)
+  if (all.length === 0) return []
+  const locked = cases.filter((one) => one.locked).length
+  return [
+    '## What the judges say',
+    `A judge looks at what the agents wrote.${locked > 0 ? ` What it said about ${locked === 1 ? 'the locked case' : `the ${locked} locked cases`} is not here.` : ''}`,
+    table(['Judge', 'Good', 'On average', 'No result', 'Cost'], all.map(({ title, version, judged, good, none, average, least, most, cost, asksModel }) => [
+      `${title}${version === null ? '' : ` (version ${version})`}`,
+      judged === 0 ? 'nothing was judged' : `${good} of ${judged} (${percent(good / judged)})`,
+      average === null || (least === 0 && most === 1) ? '' : `${Math.round(average * 10) / 10} of ${most}`,
+      String(none),
+      !asksModel ? 'none, a program' : cost === null ? 'not known' : dollars(cost),
+    ])),
+  ]
 }
 
 function sayReserve({ reserve_for: role, models, decision }: ReportPart): string {

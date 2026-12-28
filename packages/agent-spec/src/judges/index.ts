@@ -3,8 +3,9 @@
  * model: the ready judges, what each one of a package asks and how it counts, and the judges that are a program. `packages/agent-runtime`
  * asks the models.
  */
+export { costOfEach, expectedCost, judgingRoles, plannedJudges, withLast, type ExpectedJudge, type PlannedJudge } from './cost.ts'
 export { languageOf } from './language.ts'
-export { patternProblem, runCheck, textOf, type Checked } from './program.ts'
+export { needsAnswer, patternProblem, runCheck, textOf, titleOfCheck, type Checked } from './program.ts'
 export { READY, readyJudge, type ReadyJudge } from './ready.ts'
 export { JUDGE_ROLE, judgementsOf, judgeNeedsKnown, judgeOf, type AnyJudge, type Judgement, type ModelJudge, type ProgramJudge } from './resolve.ts'
 export { judgedAlike, judgeText, middleOf, sayResult, type JudgeResult } from './result.ts'

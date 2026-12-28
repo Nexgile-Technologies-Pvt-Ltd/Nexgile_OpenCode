@@ -2,10 +2,13 @@
 export { runnableOf } from './agent-alone.ts'
 export { changesBetween, isTwin, sayChange, type Change } from './changes.ts'
 export { CannotTest } from './check.ts'
+export { evidenceOf, type SeenRun, type SeenStep } from './evidence.ts'
+export { judgingCost, type JudgingPrices } from './judging-cost.ts'
 export { JUDGE_ROLE, modelJudge } from './model-judge.ts'
+export { MOST_TO_JUDGE, rate, type RateOptions, textFor } from './rate.ts'
 export { runTest, type RunTestOptions } from './run-test.ts'
 export { caseRunsOf, isGood, runTests, type RunTestsOptions, type TestReport } from './run-tests.ts'
 export { testRelease, type ReleaseBench, type ReleaseRun, type TestReleaseOptions } from './test-release.ts'
 export {
-  CHECKS, type ActionChanges, type AttemptFact, type Bench, type CheckKind, type Failure, type FaultOrder, type GivenFiles, type Judge, type Look, type OpenAsk, type Room, type RunFacts, type TestResult, type TestSystem,
+  CHECKS, type ActionChanges, type AttemptFact, type Bench, type CheckKind, type Evidence, type Failure, type FaultOrder, type GivenFiles, type Judge, type Look, type OpenAsk, type Rated, type Room, type RunFacts, type TestResult, type TestSystem, type ToRate,
 } from './types.ts'

@@ -167,7 +167,7 @@ steps:
   test('is compared with its true value, and a model that judges sees the sign', async () => {
     const pkg = { ...PAYS, tests: { right: paysTo('right', IBAN, IBAN), wrong: paysTo('wrong', OTHER_IBAN, IBAN) } }
     const judged: unknown[] = []
-    const report = await run(world.bench(), pkg, { judge: { ask: async ({ input, output }) => (judged.push({ input, output }), { yes: true, reason: 'It is.', costUsd: '0' }) } })
+    const report = await run(world.bench(), pkg, { judge: { rate: () => Promise.reject(new Error('nobody asks for it')), ask: async ({ input, output }) => (judged.push({ input, output }), { yes: true, reason: 'It is.', costUsd: '0' }) } })
     expect(saysOf(report)).toEqual([
       ['right', 'passed', null, []],
       ['wrong', 'failed', null, [

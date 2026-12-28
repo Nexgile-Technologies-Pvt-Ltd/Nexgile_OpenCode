@@ -500,8 +500,9 @@ describe('whoever stops many tests', () => {
 describe('a model judges', () => {
   const judged = (more: Partial<PackageTest['expect']> = {}) => refund({ expect: { judge: ['Is the answer polite?'], ...more } })
   const all = { result: 'booked', actions: [{ action: 'book-refund', times: 1 }] }
-  const judge = (yes: boolean): Judge => ({ ask: async () => ({ yes, reason: 'It shouts.', costUsd: '0.002' }) })
-  const away: Judge = { ask: () => Promise.reject(new Error('no answer')) }
+  const rate: Judge['rate'] = () => Promise.reject(new Error('no judge with a scale is in these tests'))
+  const judge = (yes: boolean): Judge => ({ rate, ask: async () => ({ yes, reason: 'It shouts.', costUsd: '0.002' }) })
+  const away: Judge = { rate, ask: () => Promise.reject(new Error('no answer')) }
 
   test('last, and with its cost', async () => {
     expect(await run(judged(all), {}, EXAMPLE, judge(true))).toMatchObject({ result: 'passed', costUsd: '0.002', notes: [] })

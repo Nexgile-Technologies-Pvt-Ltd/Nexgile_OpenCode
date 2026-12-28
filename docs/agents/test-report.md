@@ -63,6 +63,12 @@ the cases solved in every run, and the cost and the time of a run.
 - **No test starts the team,** or another program ran the tests and left the comparison out. Then the rule is broken: nobody knows.
 - **Only one agent works on a case.** There is no such rule, and nothing runs twice.
 
+## What the judges say
+
+Where a test has [judges](judges.md), each run holds what each of them said: the result on its scale, from which result on it is good, the reason and the cost. The rules look at the
+runs that passed and not at the points, because an answer below the limit of a judge is a failed run already. The text has one line for each judge, so you see an answer that is just
+good enough.
+
 ## An exception
 
 `withException(report, { rule, person, reason, until })` adds one. It names a person, a reason and a last day, and it holds for the cases that

@@ -2,6 +2,7 @@
  * Tests of agents (EVL-1): what a case needs around it, and what comes out. The end is read from the business systems and the ledger, never
  * from what an agent says.
  */
+import type { JudgeResult, ModelJudge } from '@nexgile/agent-spec/judges'
 import type { AgentPackage, Fault, PackageTest, TestFile } from '@nexgile/agent-spec/schema'
 import type { ActionResult, AttemptState, Clock, Decimal, Json, JsonObject, Problem } from '../contracts/index.ts'
 import type { Change } from './changes.ts'
@@ -80,6 +81,18 @@ export interface RunFacts {
   costUsd: Decimal
 }
 
+/** What a judge needs beside the end of a run (QUA-1). All of it has the signs of what the area hides: a model that judges sees no more than the one that wrote. */
+export interface Evidence {
+  /** What the steps of the run gave that are done, by their keys. */
+  steps: Readonly<Record<string, Json>>
+  /** What each agent wrote and what it had been given, also in the runs that this one started. The step of a helper is `write/checker/1`. */
+  agents: ReadonlyArray<{ step: string; agent: string; input: Json; output: Json }>
+  /** What the agents used and what came back, the first one first. What the gateway refused is not there. */
+  tools: ReadonlyArray<{ agent: string; tool: string; input: Json; output: Json }>
+  /** The models that worked for the agents, by their exact names, and by the versions that the vendors named. */
+  models: ReadonlySet<string>
+}
+
 /** One area of a Runtime with its own systems and its own time, for one case alone. */
 export interface Room {
   readonly areaId: string
@@ -96,6 +109,10 @@ export interface Room {
   /** Asks a system through a read of the package, as nobody of the run does. */
   read(read: string, input: JsonObject): Promise<ActionResult>
   facts(runId: string): Promise<RunFacts>
+  /** Asked only when somebody judges what an agent wrote. */
+  evidence(runId: string): Promise<Evidence>
+  /** The same value with what the area hides in it, for a judge that is a program. */
+  reveal(runId: string, value: Json): Promise<Json>
   /** Ends what is still open, and takes the room away. */
   close(): Promise<void>
 }
@@ -113,9 +130,30 @@ export interface Bench {
   open(pkg: AgentPackage, test: PackageTest, files: GivenFiles): Promise<Room>
 }
 
-/** Answers a question about what an agent wrote with yes or no. Rejects when no model answers. */
+/** What a model gets that says how good an answer is. */
+export interface ToRate {
+  judge: ModelJudge
+  answer: Json
+  /** What the program had to work with. */
+  input: Json
+  /** What the agents were told, when the judge sees it. */
+  told: string | null
+  /** What the agents have read, when the judge sees it. */
+  read: ReadonlyArray<{ source: string; text: string }> | null
+  /** The answer that is known to be right. */
+  known: string | null
+  /** The models that wrote the answer: `Evidence.models`. */
+  writers: ReadonlySet<string>
+}
+/** `none`: there is no result, and nobody puts another one in its place. `asked`: how often a model was. */
+export type Rated = { asked: number; costUsd: Decimal } & ({ kind: 'rated'; result: number; reason: string } | { kind: 'none'; code: string; message: string })
+
+/** A model that judges what an agent wrote. */
 export interface Judge {
+  /** Answers a question with yes or no. Rejects when no model answers. */
   ask(input: { question: string; input: Json; output: Json }, signal: AbortSignal): Promise<{ yes: boolean; reason: string; costUsd: Decimal }>
+  /** Says how good an answer is, on the scale of the judge. */
+  rate(input: ToRate, signal: AbortSignal): Promise<Rated>
 }
 
 /** What can be wrong, in the order of its worth: the end in the systems counts more than what somebody says about it. */
@@ -146,6 +184,8 @@ export interface TestResult {
   result: 'passed' | 'failed' | 'could_not_run'
   /** Why it failed, the weightiest first. */
   failures: Failure[]
+  /** What each judge said, in the order of the test (QUA-1). Not there when nobody was asked. */
+  judges?: JudgeResult[]
   /** Why it could not run or be judged, or null. */
   problem: Problem | null
   /** The first step that went wrong. */

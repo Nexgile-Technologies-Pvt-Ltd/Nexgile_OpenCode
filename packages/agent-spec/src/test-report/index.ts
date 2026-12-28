@@ -14,8 +14,9 @@ export { checkReport, endedOf, passedWithReserve, REPORT_REFUSALS, withDecisions
 export { comparedWithOneAgent, decide, dollars, type PartResults, percent, seconds } from './decide.ts'
 export { testSetDigest, toolDigests, type SetCase } from './digests.ts'
 export { explainReport } from './explain.ts'
+export { judgesOf, type JudgeSum } from './judges.ts'
 export { makeReport, withException, type PartInput, type ReportInput, type TestedRun } from './make.ts'
 export {
   ExceptionSchema, GateRulesSchema, mainPart, readReport, REPORT_FORMAT, ReportSchema, RULES, START_RULES, WITHOUT_EXCEPTION, writeReport,
-  type Decision, type GateException, type GateRules, type OneAgentPart, type ReportCase, type ReportPart, type ReportRun, type Rule, type RuleResult, type TestReportFile,
+  type Decision, type GateException, type GateRules, type OneAgentPart, type ReportCase, type ReportJudged, type ReportPart, type ReportRun, type Rule, type RuleResult, type TestReportFile,
 } from './report.ts'

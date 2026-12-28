@@ -30,6 +30,19 @@ const withFlow = (change: Partial<Workflow>, more: Partial<AgentPackage> = {}): 
 const agentOf = (pkg: AgentPackage, id = 'one-agent-refund'): Agent => made(pkg).package.agents[id]!
 const before = (step: Step): Step[] => [step, ...flow.workflows.refund!.steps]
 
+test('a judge that looks at a step of the team does not judge the one agent, and the others do', () => {
+  const tests = Object.fromEntries(Object.values(flow.tests).map((one, index) => [one.id, index > 0 ? one : { ...one, expect: { ...one.expect, judges: [{ check: { kind: 'length', of: 'words', max: 9 }, of: '${steps.read-letter.output.reason}' }, { judge: 'short' }, { judge: 'whole' }] } } as PackageTest]))
+  const judges: AgentPackage['judges'] = { short: { id: 'short', title: 'Short', check: { kind: 'length', of: 'words', max: 9 }, of: '${steps.read-letter.output.reason}' }, whole: { id: 'whole', title: 'Whole', check: { kind: 'language', language: 'en' } } }
+  const pkg = { ...flow, tests, judges }
+  const [first] = Object.values(tests)
+  const one = made(pkg)
+  expect(one.package.tests[first!.id]!.expect.judges).toEqual([{ judge: 'whole' }])
+  expect(one.notes).toContain(`Nobody judges \${steps.read-letter.output.reason} of the one agent in "${first!.id}": it stands in a step of the team.`)
+  // without one of the three that is left, the field is gone too
+  const none = made({ ...pkg, tests: { ...tests, [first!.id]: { ...first!, expect: { ...first!.expect, judges: first!.expect.judges!.slice(0, 2) } } } })
+  expect('judges' in none.package.tests[first!.id]!.expect).toBe(false)
+})
+
 describe('it can be run without a change by hand', () => {
   test.each([...TEMPLATE_IDS])('the one agent of the template %s passes the check, and is the same each time', async (id) => {
     const pkg = await template(id)

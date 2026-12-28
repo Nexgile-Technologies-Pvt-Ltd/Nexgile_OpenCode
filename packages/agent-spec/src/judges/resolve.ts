@@ -52,6 +52,8 @@ export function judgeOf(judge: PackageJudge): AnyJudge | null {
 export interface Judgement {
   /** Null for a check that stands in the test itself. */
   judge: string | null
+  /** The test asks for it. Else the judge judges every test. */
+  isNamed: boolean
   check: JudgeCheck | null
   of: string | null
   /** Where `of` stands: in this test, or in the file of the judge. */
@@ -83,11 +85,11 @@ export function judgementsOf(test: PackageTest, pkg: AgentPackage): Judgement[] 
   const { judges } = pkg
   const named = (test.expect.judges ?? []).map(({ judge, check, of, known, good_from: goodFrom }: Judged): Judgement => {
     const file = judge === undefined ? undefined : judges[judge]
-    return { judge: judge ?? null, check: check ?? null, of: of ?? file?.of ?? null, ofIsOwn: of !== undefined, known: known ?? null, goodFrom: goodFrom ?? null }
+    return { judge: judge ?? null, isNamed: true, check: check ?? null, of: of ?? file?.of ?? null, ofIsOwn: of !== undefined, known: known ?? null, goodFrom: goodFrom ?? null }
   })
   if (!hasAgent(test)) return named
   const all = Object.values(judges).filter((judge) => judge.for === 'every_test' && !named.some((one) => one.judge === judge.id) && !judgeNeedsKnown(judge) && canJudge(judge.of, test, pkg) && hasTools(judge, test, pkg))
-  return [...named, ...all.map((judge): Judgement => ({ judge: judge.id, check: null, of: judge.of ?? null, ofIsOwn: false, known: null, goodFrom: null }))]
+  return [...named, ...all.map((judge): Judgement => ({ judge: judge.id, isNamed: false, check: null, of: judge.of ?? null, ofIsOwn: false, known: null, goodFrom: null }))]
 }
 
 /** It compares with a known answer, and only a test that names it can give one. */

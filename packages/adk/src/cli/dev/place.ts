@@ -29,6 +29,8 @@ export interface State {
   port?: number
   /** The files that became the active release, by their digest, and with which release that is. */
   active?: { digest: string; release: string; version: string }
+  /** What one answer has cost with each judge the last time, in US dollars: so much it will cost again. */
+  judging?: Record<string, number>
 }
 
 export interface Place {

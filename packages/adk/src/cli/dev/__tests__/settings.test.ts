@@ -43,6 +43,21 @@ test('a key of a vendor fills every role, a file goes first, and no secret stand
   expect(settingsOf('').made.withoutModel).toEqual(['main'])
 })
 
+test('what judges is another model than the one that wrote the answer, as long as the vendor has two', () => {
+  const file = readDevFile(join(cwd, 'pkg'), undefined, around())
+  const models = (options: Record<string, string>, env: Surroundings['env'], own = file) => {
+    const { development } = JSON.parse(runtimeSettings(place, own, { port: 4170, database, model: ownModel({ options }, around(env)), roles: ['main', 'judge', 'strict'], judges: ['judge', 'strict'], around: around(env) }).text).models.areas
+    return ['main', 'judge', 'strict'].map((role) => development[role].model)
+  }
+  writeFileSync(join(cwd, 'pkg/.nexgile-dev.yaml'), '')
+  expect(models({}, { ANTHROPIC_API_KEY: 'x' })).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-6', 'claude-sonnet-5-6'])
+  expect(models({}, { OPENAI_API_KEY: 'x' })).toEqual(['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.1-terra'])
+  // the one that answers is the one that would judge, so they change places
+  expect(models({ model: 'claude-sonnet-5-6' }, { ANTHROPIC_API_KEY: 'x' })).toEqual(['claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-haiku-5-5'])
+  // a service on this machine has one model, and the Runtime says that it may not judge itself
+  expect(models({ model: 'qwen3', 'model-service': 'http://127.0.0.1:11434/v1' }, {})).toEqual(['qwen3', 'qwen3', 'qwen3'])
+})
+
 test('a service on this machine costs nothing, and its key is the name of a variable', () => {
   const { settings } = settingsOf('', { model: 'qwen3', 'model-service': 'http://127.0.0.1:11434/v1/', 'model-key': 'MINE' }, { MINE: 'hidden-word', ANTHROPIC_API_KEY: 'x' })
   expect(settings.models.connections['from-dev']).toEqual({ kind: 'openai-compatible', address: 'http://127.0.0.1:11434/v1', key: { env: 'MINE' } })

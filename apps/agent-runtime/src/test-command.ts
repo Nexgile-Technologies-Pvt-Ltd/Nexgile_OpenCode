@@ -8,11 +8,12 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { systemClock } from '@nexgile/agent-runtime/clock'
-import { isGood, JUDGE_ROLE, type ReleaseBench, type ReleaseRun, runTests, testRelease, type TestResult } from '@nexgile/agent-runtime/evals'
+import { isGood, JUDGE_ROLE, judgingCost, type ReleaseBench, type ReleaseRun, runTests, testRelease, type TestResult } from '@nexgile/agent-runtime/evals'
 import { sum } from '@nexgile/agent-runtime/models'
 import { modelsOf } from '@nexgile/agent-runtime/releases'
 import { readPackage } from '@nexgile/agent-spec/files'
-import { oneAgentOf } from '@nexgile/agent-spec/one-agent'
+import { type ExpectedJudge, judgingRoles } from '@nexgile/agent-spec/judges'
+import { oneAgentOf, teamsOf } from '@nexgile/agent-spec/one-agent'
 import { digestPackage, unpackPackage } from '@nexgile/agent-spec/release'
 import { type AgentPackage, type PackageTest, TestSchema } from '@nexgile/agent-spec/schema'
 import { START_RULES, type TestReportFile } from '@nexgile/agent-spec/test-report'
@@ -68,6 +69,8 @@ export interface TestCommand {
 export type TestLine =
   /** The program waits for the workers with the functions of the package. They come to this address with the key of the settings. */
   | { workers: { address: string } }
+  /** Before anything runs, when models judge: how many answers each of them gets, and about what one costs. */
+  | { judging: ExpectedJudge[] }
   /** One run of one test is over. `of`: with `--release`, and for the one agent of `--against`. */
   | { result: TestResult; of?: ReleaseRun }
   /** The last one: every run is over. `costUsd`: of all of them. */
@@ -181,6 +184,10 @@ async function runCommand(command: TestCommand, settings: Settings, output: Outp
   if (twice) return refuse(`A locked case has the name of a test of the package, ${JSON.stringify(twice.id)}. Give one of them another name.`)
 
   const say = (line: TestLine) => output.out(JSON.stringify(line))
+  const sayJudging = async (tests: readonly PackageTest[], times: number) => {
+    const judges = await judgingCost(pkg, tests, bench.judgingPrices)
+    if (judges.length > 0) say({ judging: judges.map((one) => ({ ...one, answers: one.answers * times })) })
+  }
   const costs: string[] = []
   const onResult = (result: TestResult, of?: ReleaseRun) => {
     costs.push(result.costUsd)
@@ -194,6 +201,7 @@ async function runCommand(command: TestCommand, settings: Settings, output: Outp
   const options = { ...(atOnce !== undefined && { atOnce }), ...(longestMs !== undefined && { longestMs }), signal }
   try {
     if (!release) {
+      await sayJudging(only ? only.map((id) => pkg.tests[id]!) : Object.values(pkg.tests), (runs ?? 1) * (alone ? 2 : 1))
       const each = { ...options, judge: bench.judge, ...(runs !== undefined && { runs }) }
       const report = await runTests(bench, pkg, { ...each, ...(only && { only }), onResult: (result) => onResult(result) })
       const of: ReleaseRun = { version: pkg.manifest.version, isBefore: false, isOneAgent: true, reserveFor: null }
@@ -201,11 +209,14 @@ async function runCommand(command: TestCommand, settings: Settings, output: Outp
       say({ end: { costUsd: sum(costs), report: null } })
       return isGood(report) ? 0 : 1
     }
-    const roles = [...modelsOf(pkg).needed, ...([...Object.values(pkg.tests), ...locked].some(({ expect }) => expect.judge) ? [JUDGE_ROLE] : [])]
+    const cases = [...Object.values(pkg.tests), ...locked]
+    const roles = [...new Set([...modelsOf(pkg).needed, ...(cases.some(({ expect }) => expect.judge) ? [JUDGE_ROLE] : []), ...judgingRoles(pkg, cases)])]
     const asBench = (one: ProgramBench): Pick<ReleaseBench, 'bench' | 'judge' | 'models' | 'close'> => ({ bench: one, judge: one.judge, models: () => one.models(roles), close: () => one.close() })
     const others = withoutMain(settings, pkg)
     const reserve = others && benchWith(others)
     if (reserve) benches.push(reserve)
+    // both versions run all cases with each model, and one agent alone with the first one
+    await sayJudging(cases, (runs ?? START_RULES.runs) * (benches.length * (before ? 2 : 1) + (teamsOf(pkg).length > 0 ? 1 : 0)))
     const report = await testRelease({
       ...options,
       package: pkg, digest, active: before, locked,

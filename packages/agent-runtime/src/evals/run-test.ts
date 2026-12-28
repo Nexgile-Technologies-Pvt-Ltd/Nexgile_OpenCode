@@ -6,6 +6,7 @@ import { sum } from '../models/decimal.ts'
 import { isAway, storeError } from '../store/errors.ts'
 import { changesBetween, type Change } from './changes.ts'
 import { CannotTest, changedBy, CheckedTest, checkEnd, checkSystems, notesOn } from './check.ts'
+import { judgeRun } from './judges.ts'
 import type { Bench, Failure, GivenFiles, Judge, OpenAsk, Room, RunFacts, TestResult } from './types.ts'
 
 export interface RunTestOptions {
@@ -55,6 +56,14 @@ export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageT
       throw new CannotTest('model_away', `The model of the step "${away.step}" did not answer. ${away.problem!.message}`)
     }
     await askJudge(result, test, facts, judge, over)
+    const judged = await judgeRun(pkg, test, files, room, result.runId, facts, judge, over)
+    if (judged) {
+      if (judged.results.length > 0) result.judges = judged.results
+      result.failures.push(...judged.failures)
+      result.problem ??= judged.problem
+      result.notes.push(...judged.notes)
+      result.costUsd = sum([result.costUsd, judged.costUsd])
+    }
     result.result = result.failures.length > 0 ? 'failed' : result.problem ? 'could_not_run' : 'passed'
     result.step = result.failures.length === 0 ? null : (facts.failedSteps[0]?.step ?? result.failures.find(({ step }) => step !== null)?.step ?? null)
   } catch (error) {

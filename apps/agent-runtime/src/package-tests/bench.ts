@@ -8,7 +8,8 @@ import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import type { ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { AroundCalls } from '@nexgile/agent-runtime/gateway'
 import { settingsAt } from '@nexgile/agent-runtime/connectors'
-import { type Bench, CannotTest, type GivenFiles, type Judge, modelJudge, type ReleaseBench, type Room } from '@nexgile/agent-runtime/evals'
+import { type Bench, CannotTest, type GivenFiles, type Judge, type JudgingPrices, modelJudge, type ReleaseBench, type Room } from '@nexgile/agent-runtime/evals'
+import { pricesFor } from '@nexgile/agent-runtime/models'
 import { InboxClockwork } from '@nexgile/agent-runtime/people'
 import { giveRole, putApprovedPage, putConnection, putPerson, usedBy } from '@nexgile/agent-runtime/store'
 import { functionsOf, withSystem } from '@nexgile/agent-runtime/workers'
@@ -125,7 +126,7 @@ async function assertDatabaseForTests({ database: { ownerUrl } }: Settings): Pro
 
 export class ProgramBench implements Bench {
   /** The model of the role `judge`, in the program that has the test. */
-  readonly judge: Judge = modelJudge({ call: (request, signal) => this.running!.program.runtime.models.call(request, signal) }, () => this.running!.judgeArea)
+  readonly judge: Judge = modelJudge({ call: (request, signal) => this.running!.program.runtime.models.call(request, signal) }, () => this.running!.judgeArea, (role) => this.settings.models.areas[this.area.id]?.[role]?.model ?? null)
   private readonly area: AreaSettings
   /** What a test may reach. The others are not even known in its area. */
   private readonly connections: ConnectionSettings[]
@@ -191,6 +192,13 @@ export class ProgramBench implements Bench {
     return Object.fromEntries(roles.flatMap((role) => (Object.hasOwn(chosen, role) ? [[role, { name: chosen[role]!.model, version: this.versions.get(role) ?? null }]] : [])))
   }
 
+  /** What a model that judges costs here. */
+  readonly judgingPrices: JudgingPrices = async (role) => {
+    const choice = this.settings.models.areas[this.area.id]?.[role]
+    const { prices } = choice ? await pricesFor(this.settings.models.connections[choice.connection]!, choice) : { prices: null }
+    return prices && { prices, thinks: choice!.thinking !== 'off' }
+  }
+
   async open(pkg: AgentPackage, test: PackageTest, files: GivenFiles): Promise<Room> {
     this.key ??= throwawayKey().then((key) => ({ key, releases: new TestReleases(key) }))
     // before it has a room: the time of the others would stand still
@@ -220,7 +228,7 @@ export class ProgramBench implements Bench {
         const workers = functions.length === 0 ? null : new RoomWorkers(this.options.workers!, { areaId, exchange: runtime.workers, needs: functions, now: () => clock.now(), inArea: (work) => store.inArea(areaId, work, 'tests.worker'), madeBy: STARTER })
         for (const [id, file] of files) this.files.give(areaId, id, file)
         return new ProgramRoom({
-          areaId, runtime, time, pkg, workflow, outputOf, systems, writes, workers, files: this.files,
+          areaId, runtime, time, pkg, workflow, outputOf, agentAlone: test.agent ?? null, systems, writes, workers, files: this.files,
           inbox, starter: person?.account ?? STARTER, isForStarter: person !== undefined,
           peopleOf: (role) => peopleWith(role),
           close: async () => {

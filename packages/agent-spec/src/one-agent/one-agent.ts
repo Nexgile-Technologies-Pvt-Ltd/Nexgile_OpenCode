@@ -7,6 +7,7 @@
  *
  * In a package with a team, only the workflows with a team change: the question is whether the team is worth it, and not the code of others.
  */
+import { canJudge } from '../places/index.ts'
 import { type AgentPackage, type PackageTest, walkSteps, type Workflow, workflowsOf } from '../schema/index.ts'
 import { agentsOfSteps, teamsOf } from './at-work.ts'
 import { aloneInCase } from './alone-in-case.ts'
@@ -64,7 +65,8 @@ export function oneAgentOf(pkg: AgentPackage): OneAgent {
     if (leftOut.length > 0) return { ok: false, code: 'not_possible', message: leftOut.map(({ message }) => message).join(' '), leftOut }
     return { ok: false, code: 'one_agent_already', message: teams.length > 0 ? 'No test starts a workflow in which several agents work, so there is nothing to compare.' : 'One agent does all the work already.', leftOut }
   }
-  return { ok: true, package: { ...made, tests: Object.fromEntries(tests.map((test) => [test.id, answered(pkg, test, replaced)])) }, notes: [...notes], leftOut }
+  const alike = tests.map((test) => judgedAlone(made, answered(pkg, test, replaced), (note) => notes.add(note)))
+  return { ok: true, package: { ...made, tests: Object.fromEntries(alike.map((test) => [test.id, test])) }, notes: [...notes], leftOut }
 }
 
 /** Whether code does something in this workflow beside starting agents and choosing the way. */
@@ -81,4 +83,19 @@ function answered(pkg: AgentPackage, test: PackageTest, replaced: ReadonlyMap<st
   if (!test.answers) return test
   const here = [...workflowsOf(pkg.workflows, test.workflow!).keys()].flatMap((id) => replaced.get(id) ?? [])
   return { ...test, answers: test.answers.map((answer) => ({ ...answer, step: here.find(({ steps }) => steps.has(answer.step))?.by ?? answer.step })) }
+}
+
+/** A judge that looks at what a step of the team wrote has nothing to look at when one agent does the case. The test goes on without it. */
+function judgedAlone(made: AgentPackage, test: PackageTest, tell: (note: string) => void): PackageTest {
+  const { judges } = test.expect
+  if (!judges) return test
+  const left = judges.filter(({ judge, of }) => {
+    const place = of ?? (judge !== undefined && Object.hasOwn(made.judges, judge) ? made.judges[judge]!.of : undefined)
+    if (canJudge(place, test, made)) return true
+    tell(`Nobody judges ${place} of the one agent in "${test.id}": it stands in a step of the team.`)
+    return false
+  })
+  if (left.length === judges.length) return test
+  const { judges: _, ...expect } = test.expect
+  return { ...test, expect: { ...expect, ...(left.length > 0 && { judges: left }) } }
 }

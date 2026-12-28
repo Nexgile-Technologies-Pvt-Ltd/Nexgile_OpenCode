@@ -1,12 +1,13 @@
 /** Rooms without a database: the interpreter in memory, the double of the gateway, and a small finance system for the example "refund". */
-import { type AgentPackage, durationMs, type PackageTest } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, durationMs, type PackageTest, walkSteps } from '@nexgile/agent-spec/schema'
 import { evaluateCondition } from '@nexgile/agent-spec/expr'
 import { checkPlace, placesOfAction } from '@nexgile/agent-spec/places'
-import { approvalSignal, type Clock, type Json, type JsonObject, type ModelClient } from '../../contracts/index.ts'
+import { approvalSignal, type Clock, type Json, type JsonObject, type ModelClient, type RunEvent } from '../../contracts/index.ts'
 import { MemoryGateway, MemoryWorkflows, type Reply, ScriptedModel, SystemSays } from '../../testing/index.ts'
 import { runnableOf } from '../agent-alone.ts'
 import { changesBetween } from '../changes.ts'
-import type { AttemptFact, Bench, FaultOrder, Look, OpenAsk, Room, RunFacts, TestSystem } from '../types.ts'
+import { evidenceOf } from '../evidence.ts'
+import type { AttemptFact, Bench, Evidence, FaultOrder, Look, OpenAsk, Room, RunFacts, TestSystem } from '../types.ts'
 
 type Rows = Record<string, JsonObject[]>
 
@@ -125,6 +126,7 @@ export class MemoryRoom implements Room {
   private readonly run: ReturnType<typeof runnableOf>
   private input: Json = null
   private isOver = false
+  private readonly used: RunEvent[] = []
 
   constructor(
     private readonly pkg: AgentPackage,
@@ -149,6 +151,15 @@ export class MemoryRoom implements Room {
       reads: { 'get-invoice': { run: (input) => system.invoice(input) }, 'get-refund': { run: (input) => system.refund(input) } },
       actions: { 'book-refund': { key: ['invoiceId'], needsApproval, run: (input) => this.watch(() => system.book(input)) }, ...options.actions?.(system, this) },
     })
+    const act = this.gateway.act.bind(this.gateway)
+    this.gateway.act = async (request, ...rest) => {
+      const { requestKey, tool, input, agentId, forPerson } = request
+      // the double writes no record, and a judge reads there what an agent has used
+      this.used.push({ type: 'action.asked', v: 1, requestKey, step: requestKey.split('/')[0]!, tool, agentId, forPerson, input, undoes: null })
+      const result = await act(request, ...rest)
+      if (result.kind === 'done') this.used.push({ type: 'action.done', v: 1, requestKey, receipt: '', output: result.output, allowedBy: [], saw: null })
+      return result
+    }
     const model = options.model?.(test, system)
     this.workflows = new MemoryWorkflows(this.run.pkg, { gateway: this.gateway, ...(model && { models: typeof model === 'function' ? new ScriptedModel(model) : model }) })
   }
@@ -264,6 +275,15 @@ export class MemoryRoom implements Room {
       costUsd: '0',
     }
   }
+  async evidence(runId: string): Promise<Evidence> {
+    const steps = [...this.workflows.journal.steps.values()].filter((row) => row.runId === runId)
+    const { workflows } = this.run.pkg
+    const agents = new Map<string, string>()
+    walkSteps(workflows[this.run.workflow]!, (step) => void (step.kind === 'agent' && agents.set(step.id, step.agent)))
+    const events = this.workflows.record.events.flatMap((one) => (one.runId === runId && one.event.type !== 'newer' ? [one.event] : []))
+    return evidenceOf([{ steps: steps.map(({ key, state, input, output }) => ({ key, agent: agents.get(key.split('/')[0]!) ?? null, isDone: state === 'done', input: (input ?? null) as Json, output: (output ?? null) as Json })), events: [...events, ...this.used] }])
+  }
+  reveal = async (_runId: string, value: Json): Promise<Json> => value
   private kindOf = (runId: string, step: string): string | undefined => [...this.workflows.journal.steps.values()].find((row) => row.runId === runId && row.key === step)?.kind
 
   async close(): Promise<void> {

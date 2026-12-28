@@ -69,6 +69,18 @@ describe('the runs before a release', () => {
     expect(mainPart(report).cases[1]!.runs[0]!.failures![0]).toEqual({ check: 'action', forbidden: true, step: 'book', message: 'book-refund was done once, and the test expects that it is not done' })
   })
 
+  test('the same judges look at both versions, also when the active one has others or none, and at the locked cases', async () => {
+    const short = (max: number, title = 'Short'): AgentPackage['judges'] => ({ short: { id: 'short', title, check: { kind: 'length', of: 'words', max }, of: '${steps.read-letter.output.reason}', for: 'every_test' } })
+    const seen: string[] = []
+    const report = await release(version('1.1.0', [refund('small')], (it) => void (it.judges = short(5))), version('1.0.0', [refund('small')], (it) => void (it.judges = short(0, 'Of before'))), {
+      locked: [refund('hidden')],
+      onResult: ({ judges = [], test: id }, { isBefore }) => void seen.push(`${isBefore ? 'before' : 'new'} ${id}: ${judges.map(({ title, good }) => `${title} ${good}`).join()}`),
+    })
+    expect(report.result).toBe('passed')
+    expect([...new Set(seen)].sort()).toEqual(['before hidden: Short true', 'before small: Short true', 'new hidden: Short true', 'new small: Short true'])
+    expect(mainPart(report).cases.map(({ id, runs }) => [id, runs[0]!.judges?.map(({ title }) => title)])).toEqual([['small', ['Short']], ['#1', undefined]])
+  })
+
   test('the first release has nothing to compare with', async () => {
     const report = await release(version('1.0.0', [refund('small')]), null)
     expect([report.result, outcomes(report).not_worse, mainPart(report).before]).toEqual(['passed', 'not_checked', null])
@@ -153,7 +165,7 @@ describe('the runs before a release', () => {
     const heard = new Map<string, number>()
     const bench = (name: string, yes: boolean, reserveFor?: string) => ({
       bench: new MemoryBench({ model: () => reader }), models: () => (events.push(`models of ${name}`), { main: { name, version: null } }), close: async () => void events.push(`${name} closed`),
-      judge: { ask: async () => (events.push(`${name} judges`), { yes, reason: 'So it is.', costUsd: '0' }) }, ...(reserveFor !== undefined && { reserveFor }),
+      judge: { ask: async () => (events.push(`${name} judges`), { yes, reason: 'So it is.', costUsd: '0' }), rate: () => Promise.reject(new Error('nobody asks for it')) }, ...(reserveFor !== undefined && { reserveFor }),
     })
     const report = await release(version('1.1.0', [judged]), version('1.0.0', []), {
       benches: [bench('large', true), bench('small', false, 'main')],

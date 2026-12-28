@@ -31,10 +31,10 @@ export const MODEL_OPTIONS: Record<string, Option> = {
   'model-key': { value: '<variable>', says: 'The name of the variable with your key for this service. Without it, no key is sent.' },
 }
 
-/** Small and cheap ones: whoever wants another says so. */
+/** Small and cheap ones: whoever wants another says so. `judge`: another one, because no model judges what it wrote itself. */
 const VENDORS = [
-  { variable: 'ANTHROPIC_API_KEY', model: 'claude-haiku-5-5', connection: { kind: 'anthropic', key: { env: 'ANTHROPIC_API_KEY' } } },
-  { variable: 'OPENAI_API_KEY', model: 'gpt-6-luna', connection: { kind: 'openai-compatible', address: 'https://api.openai.com/v1', key: { env: 'OPENAI_API_KEY' }, api: 'responses' } },
+  { variable: 'ANTHROPIC_API_KEY', model: 'claude-haiku-5-5', judge: 'claude-sonnet-5-6', connection: { kind: 'anthropic', key: { env: 'ANTHROPIC_API_KEY' } } },
+  { variable: 'OPENAI_API_KEY', model: 'gpt-6-luna', judge: 'gpt-6.1-terra', connection: { kind: 'openai-compatible', address: 'https://api.openai.com/v1', key: { env: 'OPENAI_API_KEY' }, api: 'responses' } },
 ] as const
 
 /**
@@ -50,6 +50,8 @@ const isGroup = (value: unknown): value is Group => typeof value === 'object' &&
 export interface OwnModel {
   connection: Group
   model: string
+  /** The one that judges what `model` wrote. Without it there is only one model. */
+  judge?: string
   prices?: Group
   /** For people. */
   says: string
@@ -60,7 +62,10 @@ export function ownModel({ options }: Pick<Call, 'options'>, { env }: Surroundin
   if (service === undefined) {
     if (variable !== undefined) throw wrongUse('--model-key belongs to --model-service. The keys of Anthropic and OpenAI are taken from ANTHROPIC_API_KEY and OPENAI_API_KEY.')
     const vendor = VENDORS.find((one) => env[one.variable])
-    if (vendor) return { connection: vendor.connection, model: model ?? vendor.model, says: `${model ?? vendor.model}, with the key in ${vendor.variable}` }
+    if (vendor) {
+      const answers = model ?? vendor.model
+      return { connection: vendor.connection, model: answers, judge: answers === vendor.judge ? vendor.model : vendor.judge, says: `${answers}, with the key in ${vendor.variable}` }
+    }
     if (model !== undefined) throw wrongUse('--model needs a key in ANTHROPIC_API_KEY or OPENAI_API_KEY, or the address of a service: --model-service http://127.0.0.1:11434/v1.')
     return null
   }
@@ -197,7 +202,8 @@ export interface RuntimeSettings {
   withoutModel: string[]
 }
 
-export function runtimeSettings(place: Place, file: DevFile, { port, database, model, roles, around, recording = null, workerKey = null, seen = (path) => path }: { port: number; database: Pick<Database, 'ownerUrl' | 'programUrl'>; model: OwnModel | null; roles: readonly string[]; around: Surroundings; recording?: 'record' | 'play' | null; workerKey?: string | null; seen?: (path: string) => string }): RuntimeSettings {
+/** `judges`: the roles that judge what the others wrote, so they get another model when there is one. */
+export function runtimeSettings(place: Place, file: DevFile, { port, database, model, roles, judges = [], around, recording = null, workerKey = null, seen = (path) => path }: { port: number; database: Pick<Database, 'ownerUrl' | 'programUrl'>; model: OwnModel | null; roles: readonly string[]; judges?: readonly string[]; around: Surroundings; recording?: 'record' | 'play' | null; workerKey?: string | null; seen?: (path: string) => string }): RuntimeSettings {
   const { keys } = place
   const from = dirname(resolve(around.cwd, file.name))
   const own = wholePaths(file.value, (path) => seen(resolve(from, path))) as Group
@@ -222,7 +228,7 @@ export function runtimeSettings(place: Place, file: DevFile, { port, database, m
     models: {
       exchangeRates: beside(models.exchangeRates, ROUGH_RATES),
       connections: beside(models.connections, model && missing.length > 0 ? { [name]: model.connection } : {}),
-      areas: { [AREA]: beside(models.roles, model ? Object.fromEntries(missing.map((role) => [role, { connection: name, model: model.model, ...(model.prices ? { prices: model.prices } : {}) }])) : {}) },
+      areas: { [AREA]: beside(models.roles, model ? Object.fromEntries(missing.map((role) => [role, { connection: name, model: (judges.includes(role) && model.judge) || model.model, ...(model.prices ? { prices: model.prices } : {}) }])) : {}) },
     },
     areas: {
       [AREA]: {

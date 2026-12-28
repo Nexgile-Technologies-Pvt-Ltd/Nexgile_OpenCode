@@ -1,11 +1,11 @@
 /** One area of a running program for one test: it starts what the test names, says when nothing is at work, and reads what happened. */
-import type { ActionResult, Json, JsonObject } from '@nexgile/agent-runtime/contracts'
-import type { Look, OpenAsk, Room, RunFacts, TestSystem } from '@nexgile/agent-runtime/evals'
+import type { ActionResult, Json, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
+import { type Evidence, evidenceOf, type Look, type OpenAsk, type Room, type RunFacts, type SeenRun, type TestSystem } from '@nexgile/agent-runtime/evals'
 import { sum } from '@nexgile/agent-runtime/models'
 import type { InboxClockwork } from '@nexgile/agent-runtime/people'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
 import { type ApprovalRow, type AreaTx, FINAL_RUN_STATES, getApproval, getQuestion, getRun, type Kept, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
-import { type AgentPackage, mediaTypeOf, readPart, TestFileSchema } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, mediaTypeOf, readPart, TestFileSchema, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Runtime } from '../runtime.ts'
 import type { SharedTime } from './clock.ts'
 import { bytesOf, type TestFiles } from './files.ts'
@@ -39,6 +39,8 @@ export interface RoomParts {
   /** What the test starts, and what of its output it means. */
   workflow: string
   outputOf(output: Json): Json
+  /** The agent that the test tries alone, in a workflow that the package does not have. */
+  agentAlone: string | null
   systems: OpenSystems
   writes: Writes
   /** Where the agents of this test read the files that somebody gives in it. */
@@ -249,6 +251,37 @@ export class ProgramRoom implements Room {
       unasked: writes.unasked,
       costUsd: sum(runs.map(({ costUsd }) => costUsd)),
     }
+  }
+
+  async evidence(runId: string): Promise<Evidence> {
+    const { runtime: { store, record }, areaId, pkg, agentAlone } = this.parts
+    const rows = await store.inArea(areaId, async (tx) => {
+      const runs = await runsOf(tx)
+      return await Promise.all(runs.map(async ({ id, workflow }) => ({ id, workflow, steps: await listSteps(tx, id) })))
+    }, 'tests.evidence')
+    // the one of the test first, and then those that it started, the oldest one first
+    rows.reverse().sort((a, b) => Number(b.id === runId) - Number(a.id === runId))
+    const load = async (kept: Kept | undefined): Promise<Json> => (kept === undefined ? null : await store.load(areaId, kept))
+    const runs: SeenRun[] = []
+    for (const { id, workflow, steps } of rows) {
+      const events: RunEvent[] = []
+      for await (const { event } of record.each({ areaId, runId: id })) if (event.type !== 'newer') events.push(event)
+      // a step that a person let go again has a row for each attempt, and the last one counts
+      const last = new Map(steps.map((step) => [step.key, step]))
+      const agents = new Map<string, string>()
+      if (Object.hasOwn(pkg.workflows, workflow)) walkSteps(pkg.workflows[workflow]!, (step) => void (step.kind === 'agent' && agents.set(step.id, step.agent)))
+      runs.push({
+        steps: await Promise.all([...last.values()].map(async ({ key, step, kind, state, input, output }) => ({ key, agent: kind === 'agent' ? (agents.get(step) ?? agentAlone ?? step) : null, isDone: state === 'done', input: await load(input), output: await load(output) }))),
+        events,
+      })
+    }
+    return evidenceOf(runs)
+  }
+
+  async reveal(runId: string, value: Json): Promise<Json> {
+    const { runtime: { store, content }, areaId } = this.parts
+    const { caseId } = (await store.inArea(areaId, (tx) => getRun(tx, runId), 'tests.case'))!
+    return (await content.reveal({ areaId, caseId, value })).value
   }
 
   close(): Promise<void> {

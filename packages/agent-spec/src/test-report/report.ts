@@ -58,6 +58,21 @@ export const ExceptionSchema = z.strictObject({
 })
 export type GateException = z.infer<typeof ExceptionSchema>
 
+const JudgedSchema = z.strictObject({
+  judge: IdSchema.nullable().describe('The file of the judge, or null for a check that stands in the test.'),
+  title: words(1_000),
+  version: z.int().min(1).describe('The version of a ready judge, or of one in the library of the organisation.').optional(),
+  result: z.int().min(0).max(100).nullable().describe('On the scale of the judge: points, the number of the level, percent, or 1 for yes and 0 for no. Null: there is no result.'),
+  least: z.int().min(0).max(100),
+  most: z.int().min(1).max(100),
+  good_from: z.int().min(0).max(100),
+  reason: words(LONGEST_MESSAGE),
+  asked: z.int().min(0).max(100).describe('How many models were asked. 0: a program looked at it, or there was nothing to judge.'),
+  cost_usd: Cost,
+})
+/** What one judge said about one run (QUA-1). */
+export type ReportJudged = z.infer<typeof JudgedSchema>
+
 const RunSchema = z.strictObject({
   result: z.enum(['passed', 'failed', 'could_not_run']),
   cost_usd: Cost,
@@ -67,8 +82,10 @@ const RunSchema = z.strictObject({
     .max(100)
     .optional(),
   problem: z.strictObject({ code: words(64), message: words(LONGEST_MESSAGE).nullable() }).describe('Why it could not run.').optional(),
+  judges: z.array(JudgedSchema).min(1).max(1_000).describe('What the judges said. Left out when nothing was judged, and for a locked case.').optional(),
 })
 export type ReportRun = z.infer<typeof RunSchema>
+const BareRunSchema = RunSchema.omit({ failures: true, problem: true, judges: true })
 
 const CaseSchema = z.strictObject({
   id: CaseId,
@@ -98,7 +115,7 @@ const PartSchema = z.strictObject({
     .strictObject({
       version: VersionSchema,
       digest: Digest,
-      cases: z.array(z.strictObject({ id: CaseId, runs: z.array(RunSchema.omit({ failures: true, problem: true })).max(1_000) })).max(100_000),
+      cases: z.array(z.strictObject({ id: CaseId, runs: z.array(BareRunSchema).max(1_000) })).max(100_000),
     })
     .nullable()
     .describe('The active version on the same cases. Null: there was none.'),
@@ -109,7 +126,7 @@ export type ReportPart = z.infer<typeof PartSchema>
 const OneAgentSchema = z.strictObject({
   outcome: z.enum(['compared', 'not_possible', 'not_compared']).describe('"not_possible": one agent cannot do this work. "not_compared": nobody let it run.'),
   message: words(2_000).nullable().describe('Why it did not run, or what else is different beside the number of agents.'),
-  cases: z.array(z.strictObject({ id: CaseId, runs: z.array(RunSchema.omit({ failures: true, problem: true })).max(1_000) })).max(100_000).describe('The cases that both can run.'),
+  cases: z.array(z.strictObject({ id: CaseId, runs: z.array(BareRunSchema).max(1_000) })).max(100_000).describe('The cases that both can run.'),
 })
 /** How one agent alone does the work of the team (TMS-2). It ran with the models of the part in which every model was there. */
 export type OneAgentPart = z.infer<typeof OneAgentSchema>
@@ -145,7 +162,7 @@ export const ReportSchema = z
   })
 export type TestReportFile = z.infer<typeof ReportSchema>
 
-const saysSomething = ({ failures = [], problem }: ReportRun): boolean => failures.some(({ message, step }) => message !== null || step !== null) || (problem?.message ?? null) !== null
+const saysSomething = ({ failures = [], problem, judges }: ReportRun): boolean => judges !== undefined || failures.some(({ message, step }) => message !== null || step !== null) || (problem?.message ?? null) !== null
 
 export const mainPart = ({ parts }: Pick<TestReportFile, 'parts'>): ReportPart => parts.find(({ reserve_for }) => reserve_for === null)!
 

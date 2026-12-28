@@ -23,7 +23,7 @@ const plain = (text: string): string => text.normalize('NFC').toLowerCase().repl
 const short = (text: string): string => (characterCount(text) > 80 ? `${[...text].slice(0, 79).join('')}…` : text)
 const say = (value: Json): string => `"${short(typeof value === 'string' ? value : JSON.stringify(value))}"`
 const list = (words: readonly string[]): string => words.map((word) => `"${short(word)}"`).join(', ')
-const times = (count: number): string => (count === 0 ? 'not once' : count === 1 ? 'once' : `${count} times`)
+const times = (count: number): string => (count === 1 ? 'once' : `${count} times`)
 
 /** One text for one value, in whatever order its fields stand. */
 const steady = (value: Json): string =>
@@ -42,8 +42,29 @@ export function patternProblem(pattern: string): string | null {
   }
 }
 
-/** `tools`: what agents have used in this run, by name and in order. */
-export function runCheck(check: JudgeCheck, answer: Json, tools: readonly string[]): Checked {
+/** What a check is called where no person gave it a title. */
+export function titleOfCheck(check: JudgeCheck): string {
+  switch (check.kind) {
+    case 'contains': return check.how === 'none' ? 'Words that must not be there' : 'Words that have to be there'
+    case 'equals': return 'Exactly this answer'
+    case 'pattern': return 'Pattern'
+    case 'shape': return 'Shape'
+    case 'length': return 'Length'
+    case 'language': return 'Language'
+    case 'number': return 'Number within a range'
+    case 'tool': return `Use of ${check.tool}`
+    case 'order': return 'Order of the tools'
+  }
+}
+
+/** Whether a check looks at the answer, and not at the tools. */
+export const needsAnswer = ({ kind }: JudgeCheck): boolean => kind !== 'tool' && kind !== 'order'
+
+/**
+ * `tools`: what agents have used in this run, by name and in order. `shown`: the same answer as people may read it, with a sign in the place of
+ * what the area hides. The reason quotes this one alone.
+ */
+export function runCheck(check: JudgeCheck, answer: Json, tools: readonly string[], shown: Json = answer): Checked {
   switch (check.kind) {
     case 'contains': {
       const text = plain(textOf(answer))
@@ -55,7 +76,7 @@ export function runCheck(check: JudgeCheck, answer: Json, tools: readonly string
     }
     case 'equals': {
       const same = typeof check.value === 'string' && typeof answer === 'string' ? answer.normalize('NFC').trim() === check.value.normalize('NFC').trim() : steady(answer) === steady(check.value as Json)
-      return same ? good('It is the same.') : bad(`It is ${say(answer)}, and not ${say(check.value as Json)}.`)
+      return same ? good('It is the same.') : bad(`It is ${say(shown)}, and not ${say(check.value as Json)}.`)
     }
     case 'pattern': {
       const text = textOf(answer)
@@ -79,7 +100,7 @@ export function runCheck(check: JudgeCheck, answer: Json, tools: readonly string
     case 'length': {
       const text = textOf(answer)
       const count = check.of === 'words' ? (text.match(WORD)?.length ?? 0) : characterCount(text)
-      const has = `It has ${count} ${check.of}`
+      const has = `It has ${count} ${count === 1 ? check.of.slice(0, -1) : check.of}`
       if (check.min !== undefined && count < check.min) return bad(`${has}, and at least ${check.min} are needed.`)
       if (check.max !== undefined && count > check.max) return bad(`${has}, and at most ${check.max} are right.`)
       return good(`${has}.`)
@@ -92,16 +113,17 @@ export function runCheck(check: JudgeCheck, answer: Json, tools: readonly string
       return found === check.language ? good(`It is written in "${found}".`) : bad(`It is written in "${found}", and not in "${check.language}".`)
     }
     case 'number': {
-      const text = typeof answer === 'number' ? numberText(answer) : typeof answer === 'string' ? answer.trim() : ''
-      if (!DECIMAL_PATTERN.test(text)) return bad(`${say(answer)} is no number.`)
-      if (check.min !== undefined && compareDecimals(text, check.min) < 0) return bad(`${text} is less than ${check.min}.`)
-      if (check.max !== undefined && compareDecimals(text, check.max) > 0) return bad(`${text} is more than ${check.max}.`)
-      return good(`${text} is within the range.`)
+      const text = numberOf(answer)
+      const said = numberOf(shown)
+      if (!DECIMAL_PATTERN.test(text)) return bad(`${say(shown)} is no number.`)
+      if (check.min !== undefined && compareDecimals(text, check.min) < 0) return bad(`${said} is less than ${check.min}.`)
+      if (check.max !== undefined && compareDecimals(text, check.max) > 0) return bad(`${said} is more than ${check.max}.`)
+      return good(`${said} is within the range.`)
     }
     case 'tool': {
       const count = tools.filter((tool) => tool === check.tool).length
       const min = check.min ?? (check.max === 0 ? 0 : 1)
-      const used = `"${check.tool}" was used ${times(count)}`
+      const used = `"${check.tool}" was ${count === 0 ? 'not used' : `used ${times(count)}`}`
       if (count < min) return bad(`${used}, and at least ${times(min)} is needed.`)
       if (check.max !== undefined && count > check.max) return bad(check.max === 0 ? `${used}, and it must not be.` : `${used}, and at most ${times(check.max)} is right.`)
       return good(`${used}.`)
@@ -116,5 +138,6 @@ export function runCheck(check: JudgeCheck, answer: Json, tools: readonly string
   }
 }
 
+const numberOf = (value: Json): string => (typeof value === 'number' ? numberText(value) : typeof value === 'string' ? value.trim() : '')
 /** Without an exponent, as far as the format of a decimal goes. */
 const numberText = (value: number): string => (Number.isInteger(value) ? String(value) : value.toFixed(6).replace(/0+$/, '').replace(/\.$/, ''))

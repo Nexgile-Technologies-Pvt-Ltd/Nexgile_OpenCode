@@ -515,8 +515,9 @@ export function placesOfJudge({ id, of }: PackageJudge, known: Known): Place[] {
   if (of === undefined) return []
   const tests = Object.values(known.tests ?? {})
   const names = tests.filter(({ expect }) => expect.judges?.some(({ judge, of: own }) => judge === id && own === undefined))
-  const agents = Object.keys(known.agents ?? {}).map((agent) => ({ id: agent, title: agent, agent, input: {}, expect: {} }) as unknown as PackageTest)
-  const places = [...names, ...tests.filter((test) => ['workflow', 'agent'].includes(testedBy(test).kind)), ...agents].flatMap((test) => judgedPlace(of, test, known) ?? [])
+  // what a test could be about, where no test is there yet
+  const possible = (['workflow', 'agent'] as const).flatMap((kind) => Object.keys(known[`${kind}s`] ?? {}).map((id): PackageTest => ({ id, title: id, [kind]: id, input: {}, expect: {} })))
+  const places = [...names, ...tests.filter((test) => ['workflow', 'agent'].includes(testedBy(test).kind)), ...possible].flatMap((test) => judgedPlace(of, test, known) ?? [])
   const fits = places.find((place) => checkPlace(place).errors.length === 0) ?? places[0]
   return fits ? [fits] : []
 }
