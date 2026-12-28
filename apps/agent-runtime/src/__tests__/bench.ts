@@ -327,7 +327,7 @@ BOOKING_AREAS.push(...HTTP_AREAS)
 const [MANY_SERVICES, WITHOUT_PAGE] = ['windmill', 'creamery']
 const servicesIn = (area: string): string => (area === MANY_SERVICES ? Array.from({ length: 999 }, (_, at) => `      service-${at + 1}: { kind: http, settings: { url: 'https://service-${at + 1}.example.com', sign_in: none } }\n`).join('') : '')
 // and those of the agents of other platforms (#2059): for one test each, one with a thousand of them, and one where only the settings file names them. The buttons are pressed in the first
-const FREIGHT_AREAS = ['shipyard', 'pilotage', 'drydock', 'boathouse', 'slipway', 'wharfage', 'breakwater']
+const FREIGHT_AREAS = ['shipyard', 'pilotage', 'drydock', 'boatyard', 'dockyard', 'wharfage', 'breakwater']
 BOOKING_AREAS.push(...FREIGHT_AREAS)
 const [MANY_AGENTS, AGENTS_OF_FILE] = ['wharfage', 'breakwater']
 /** Each test has a freight agent of its own, whose card it can change. */
@@ -340,6 +340,8 @@ const agentsIn = (area: string): string => {
 // and those of the conversations (#1985), with a help desk whose model does what the message says
 const desk = new TalkDesk()
 BOOKING_AREAS.push(...TALK_AREAS)
+const twice = BOOKING_AREAS.filter((area, at) => BOOKING_AREAS.indexOf(area) !== at)
+if (twice.length > 0) throw new Error(`two groups of tests have an area with the same name, so one of them needs another: ${twice.join(', ')}`)
 /** The new parts that are switched on in an area. */
 const partsIn = (area: string): string[] => [...(TALK_AREAS.includes(area) ? ['chat', 'files'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(KEPT_AREAS.includes(area) ? ['memory'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'echo' || area === RULES_AREA ? ['organization_rules'] : []), ...(APP_AREAS.includes(area) || HTTP_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel

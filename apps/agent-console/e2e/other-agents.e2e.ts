@@ -218,7 +218,7 @@ test('the other company changes its agent: the page shows what the card says now
 })
 
 test('another address waits for a second administrator, a change of somebody else is told, and the agent is removed', async ({ context, browser, bench }) => {
-  const { page, freight, one } = await open(bench, context, 'boathouse')
+  const { page, freight, one } = await open(bench, context, 'boatyard')
   await add(bench, page, freight, 'freight')
   const other = (await bench.tell('freight')) as Freight
   await bench.tell('inFreight', { id: other.id, command: 'card', input: { sign_in: 'key' } })
@@ -245,7 +245,7 @@ test('another address waits for a second administrator, a change of somebody els
   expect((await one('freight')).settings.url).toContain(freight.address)
 
   const second = await browser.newContext()
-  const max = await open(bench, second, 'boathouse', 'changes', { name: 'Max Meier', freight: other })
+  const max = await open(bench, second, 'boatyard', 'changes', { name: 'Max Meier', freight: other })
   await settled(max.page)
   await main(max.page).getByRole('region', { name: 'Waits for another administrator' }).getByRole('button', { name: 'Agree' }).click()
   await dialog(max.page).getByRole('button', { name: 'Agree now' }).click()
@@ -253,8 +253,8 @@ test('another address waits for a second administrator, a change of somebody els
   // the secret did not go along to the other host by itself: somebody gives it once more
   expect((await one('freight')).secret).toBe('missing')
 
-  await page.goto(`${bench.address}/areas/boathouse/connections/a2a/freight`)
-  await max.page.goto(`${bench.address}/areas/boathouse/connections/a2a/freight`)
+  await page.goto(`${bench.address}/areas/boatyard/connections/a2a/freight`)
+  await max.page.goto(`${bench.address}/areas/boatyard/connections/a2a/freight`)
   await field(page, 'Key, never shown again').fill(other.key.value)
   await button(page, 'Keep the new secret').click()
   await dialog(page).getByRole('button', { name: 'Keep it' }).click()
@@ -282,10 +282,10 @@ test('another address waits for a second administrator, a change of somebody els
 })
 
 test('who sees what: a builder sees the card and takes the file for a package, others read the settings or nothing, and other areas find nothing', async ({ context, bench }) => {
-  const made = await open(bench, context, 'slipway')
+  const made = await open(bench, context, 'dockyard')
   await add(bench, made.page, made.freight, 'freight')
   for (const [role, seesCard] of [['builder', true], ['operator', false], ['auditor', false]] as const) {
-    const { page } = await open(bench, context, 'slipway', 'connections', { name: `Some ${role}`, roles: [role], freight: made.freight })
+    const { page } = await open(bench, context, 'dockyard', 'connections', { name: `Some ${role}`, roles: [role], freight: made.freight })
     await expect(main(page).getByRole('link', { name: 'Add an agent' })).toHaveCount(0)
     await main(page).getByRole('link', { name: 'freight' }).click()
     await expect(heading(page, 'freight')).toBeVisible()
@@ -296,15 +296,15 @@ test('who sees what: a builder sees the card and takes the file for a package, o
     await expect(main(page).getByRole('button', { name: /^Use it in a package/ })).toHaveCount(seesCard ? 1 : 0)
     await expectAccessible(page)
     const headers = { origin: new URL(bench.address).origin }
-    expect((await page.request.post(`${bench.address}/api/v1/areas/slipway/other-agents/look`, { headers, data: { address: made.freight.address, signIn: null } })).status()).toBe(403)
-    await page.goto(`${bench.address}/areas/slipway/connections/new-a2a`)
+    expect((await page.request.post(`${bench.address}/api/v1/areas/dockyard/other-agents/look`, { headers, data: { address: made.freight.address, signIn: null } })).status()).toBe(403)
+    await page.goto(`${bench.address}/areas/dockyard/connections/new-a2a`)
     await expect(main(page)).toContainText('An administrator of the area changes this.')
     await expect(address(page)).toHaveCount(0)
   }
   const { page, get } = await open(bench, context, 'canyon', 'overview', { name: 'Grace Other', roles: ['auditor'] })
-  await page.goto(`${bench.address}/areas/slipway/connections/a2a/freight`)
+  await page.goto(`${bench.address}/areas/dockyard/connections/a2a/freight`)
   await expect(heading(page, 'freight')).toHaveCount(0)
-  expect((await page.request.get(`${bench.address}/api/v1/areas/slipway/other-agents/freight`)).status()).toBe(404)
+  expect((await page.request.get(`${bench.address}/api/v1/areas/dockyard/other-agents/freight`)).status()).toBe(404)
   // where the part is off, there is no page and no answer either
   await page.goto(`${bench.address}/areas/canyon/connections/new-a2a`)
   await expect(heading(page, 'Add an agent')).toHaveCount(0)
