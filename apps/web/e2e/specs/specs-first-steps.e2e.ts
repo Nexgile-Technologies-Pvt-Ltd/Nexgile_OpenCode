@@ -17,7 +17,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { NEEDS_LOCAL_STACK, localStack } from '../support/notifications.ts'
 import { signedInRequestContext, signInNew } from '../support/people.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
-import { askedBy, startThreadsWithoutAsking } from '../support/scripted.ts'
+import { askedBy, gate, startThreadsWithoutAsking } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { sideways } from '../support/sideways.ts'
 import { holds, steady } from '../support/waits.ts'
@@ -251,6 +251,37 @@ test('each button leads to the exact control in one press, or to the document wi
   // the outline goes when the person goes on
   await page.keyboard.press('Tab')
   await expect(page.locator('[data-led-here]')).toHaveCount(0)
+})
+
+test('a page that learns late that it has no files offers its button anew: that one has the focus, unless the person went on meanwhile', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  await shop(team)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const fromBar = page.locator('[data-bar-action="add-files"]')
+  const main = page.locator('[data-knowledge-home] [data-piece-action="main"]')
+  for (const goesOn of [false, true]) {
+    const late = gate()
+    await page.route(/\/knowledge-places\/[^/]+\/tree(\?|$)/, async (route) => {
+      await late.promise
+      await route.continue()
+    })
+    await openSteps(page, team, `${home(team)}/releases`)
+    await go(page, 'documents').click()
+    await expect(fromBar).toBeFocused()
+    // longer than a heading takes that wants the focus too
+    await holds(() => fromBar.evaluate((one) => document.activeElement === one), true, 1_200, 'the button of the bar')
+    if (goesOn) await page.keyboard.press('Shift+Tab')
+    late.open()
+    await expect(main).toBeVisible()
+    await expect(fromBar).toHaveCount(0)
+    if (goesOn) await holds(() => main.evaluate((one) => document.activeElement === one), false, 1_200, 'the button after the person went on')
+    else {
+      await expect(main).toBeFocused()
+      await expect(main).toHaveAttribute('data-led-here', '')
+      await expect(main).toBeInViewport()
+    }
+    await page.unrouteAll({ behavior: 'wait' })
+  }
 })
 
 test('a step that another person or a program does is ticked within five seconds, said once, and loses its tick without a word when it is undone', async ({ page, browser, specsTeam, fakeGithub, specsPrs }) => {

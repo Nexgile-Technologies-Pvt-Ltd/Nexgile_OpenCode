@@ -20,15 +20,31 @@ export async function systemSql(statements: string[]): Promise<string> {
   return platformScript(['-e', code])
 }
 
+/**
+ * Ends the answer of a chat: `statement` changes its row and tells the listeners, one row for each answer that it ended. The page shows
+ * its words, and the chat's address, before the server has the question, so the answer may only come a moment later: it is waited for.
+ */
+async function endAnswer(statement: string): Promise<void> {
+  const ended = await platformScript(['-e', [
+    'const sql = new Bun.SQL(process.env.DATABASE_SYSTEM_URL || process.env.DATABASE_URL, { max: 1 })',
+    'const until = Date.now() + 15_000',
+    'let rows = []',
+    `while (rows.length === 0 && Date.now() < until) { rows = await sql.unsafe(${JSON.stringify(statement)}); if (rows.length === 0) await Bun.sleep(150) }`,
+    'await sql.close()',
+    'console.log(rows.length)',
+  ].join('\n')])
+  if (ended.trim() === '0') console.log('[web-e2e] no answer of this chat was being written, so none was ended')
+}
+
 export const literal = (s: string) => `'${s.replace(/'/g, "''")}'`
 
 /** The chat's streaming answer ends `done` with `text` and the card, as a turn that asked ends: the row, then the notification. */
 export async function finishWithCard(chatId: string, text: string, questions: readonly AgentChatQuestion[]): Promise<void> {
-  await systemSql([
+  await endAnswer(
     `with m as (update spec_agent_chat_messages set status = 'done', text = ${literal(text)}, questions = ${literal(JSON.stringify(questions))}::jsonb, seq = seq + 1, finished_at = now()
        where chat_id = ${literal(chatId)} and role = 'agent' and status = 'streaming' returning id, chat_id, seq)
      select pg_notify('agent_chat', chat_id::text || ':' || id::text || ':' || seq::text) from m`,
-  ])
+  )
 }
 
 /**
@@ -39,11 +55,11 @@ export async function finishWith(chatId: string, text: string, stored: { questio
   const sets = [`status = 'done'`, `error_code = null`, `text = ${literal(text)}`, `seq = seq + 1`, `finished_at = now()`]
   if (stored.questions) sets.push(`questions = ${literal(JSON.stringify(stored.questions))}::jsonb`)
   if (stored.proposals) sets.push(`proposals = ${literal(JSON.stringify(stored.proposals))}::jsonb`)
-  await systemSql([
+  await endAnswer(
     `with m as (update spec_agent_chat_messages set ${sets.join(', ')}
        where chat_id = ${literal(chatId)} and role = 'agent' and status in ('streaming', 'failed') returning id, chat_id, seq)
      select pg_notify('agent_chat', chat_id::text || ':' || id::text || ':' || seq::text) from m`,
-  ])
+  )
 }
 
 /** The organisation's shared AI connection, which a question needs (the answers here never reach a model). */

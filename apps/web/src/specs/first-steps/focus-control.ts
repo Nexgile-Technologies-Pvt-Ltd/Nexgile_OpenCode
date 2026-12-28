@@ -1,9 +1,11 @@
 /**
  * HLP-1: **Go on** leads to a control on another page. That page is loaded first, gives the focus to its heading, and may draw the control
  * later still, so the control is looked for until it is there. On a document's page it can stand in a tab of the panel that is not open, or
- * in the folded panel: then that tab is asked for, once. On a phone the tree can lie over it: then the tree goes. The person who presses a
- * key or the mouse meanwhile is left alone.
+ * in the folded panel: then that tab is asked for, once. On a phone the tree can lie over it: then the tree goes. A page that is still being
+ * read can offer the control in one place and then in another (**Add files** of Knowledge): the one that takes its place gets the focus.
+ * The person who presses a key or the mouse meanwhile is left alone.
  */
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { currentPath, normalisePath } from '../../shell/router'
 import { showTabOf, uncoverText } from '../editor/document-frame'
 
@@ -13,6 +15,9 @@ const LOOK_EVERY_MS = 100
 const STAYS_MS = 500
 /** The line around it stays until the person goes on, or for so long. */
 const MARKED_MS = 6_000
+
+/** What had the focus is gone, and at most a heading that waits for that took it. */
+const isLeftBehind = () => isFocusLost() || document.activeElement?.matches('h1, h2') === true
 
 const canTakeFocus = (element: HTMLElement) => element.getClientRects().length > 0 && !element.matches(':disabled')
 
@@ -30,8 +35,14 @@ export function focusControl(selectors: readonly string[], href: string): void {
   }
   const look = () => {
     const at = performance.now()
-    if (at > until || (since !== null && at - since > STAYS_MS)) return stop()
+    if (at > until) return stop()
     if (currentPath() !== path) return
+    if (marked && !marked.isConnected) {
+      if (!isLeftBehind()) return stop()
+      marked = null
+      since = null
+    }
+    if (since !== null && at - since > STAYS_MS) return
     const control = selectors.map((one) => [...document.querySelectorAll<HTMLElement>(one)].find(canTakeFocus)).find((one) => one !== undefined)
     const behind = control || isTabAsked ? null : document.querySelector(selectors.map((one) => `[data-frame-page] ${one}`).join(', '))
     if (behind) isTabAsked = showTabOf(behind)

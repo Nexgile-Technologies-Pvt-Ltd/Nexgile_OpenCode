@@ -145,9 +145,19 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
     // worker's. Chromium then logs each cut request as an error, although nothing in the app failed. A page that
     // breaks from it still fails the test's own checks, and a lazily loaded module that it cut short is still caught
     // ("Failed to fetch dynamically imported module"). Only this network error; a test that goes offline allows
-    // OFFLINE_ERRORS as before.
-    pattern: /^Failed to load resource: net::ERR_NETWORK_CHANGED$/,
+    // OFFLINE_ERRORS as before. A request that had just been given an open connection, which the change closed, is
+    // told ERR_SOCKET_NOT_CONNECTED (seen on the pages of two workers in the same moment).
+    pattern: /^Failed to load resource: net::ERR_(?:NETWORK_CHANGED|SOCKET_NOT_CONNECTED)$/,
     reason: 'Chromium fails the requests in flight when another runner\'s Docker network comes or goes on the machine',
+  },
+  {
+    // A person has at most five streams of notifications (platform-api's `STREAMS_PER_USER`), and the tests share the
+    // test people: a file that looks at many pages side by side, beside another worker's tests, is a sixth browser of
+    // the same owner. The page says nothing of it and asks again a minute later (`RATE_LIMITED_RETRY_MS`, which has
+    // unit tests of its own). Only this answer of this one address.
+    pattern: /^Failed to load resource: the server responded with a status of 429 \(Too Many Requests\)$/,
+    where: /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/api\/v1\/me\/notifications\/stream$/,
+    reason: 'a sixth browser of a test person at the same moment gets no stream of notifications',
   },
   {
     // WebKit's words for a request whose connection closed under it before any answer came: "Connection terminated

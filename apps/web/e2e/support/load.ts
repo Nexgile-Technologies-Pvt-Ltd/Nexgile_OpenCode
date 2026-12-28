@@ -12,9 +12,15 @@
  *
  * Plain module (Playwright's types only), so `bun test` checks it with a stand-in page.
  */
-import type { Frame, Locator, Page, Request } from '@playwright/test'
+import type { ConsoleMessage, Frame, Locator, Page, Request } from '@playwright/test'
 
 export const NETWORK_CHANGED = 'net::ERR_NETWORK_CHANGED'
+/** The same moment, for a request that had just been given one of the open connections that the change closed. */
+const CONNECTION_GONE = 'net::ERR_SOCKET_NOT_CONNECTED'
+const wasCut = (request: Request): boolean => {
+  const text = request.failure()?.errorText
+  return text === NETWORK_CHANGED || text === CONNECTION_GONE
+}
 
 /** Pages a helper of this file is loading now (`gotoReady`, `loadUntilShown`): `rescueCutLoads` leaves their cuts to it. */
 const held = new WeakMap<Page, number>()
@@ -44,7 +50,7 @@ const guards = new WeakMap<Page, CutImportGuard>()
  * went).
  */
 export function loadCut(error: unknown): boolean {
-  return error instanceof Error && (error.message.includes(NETWORK_CHANGED) || error.message.includes('interrupted by another navigation to "chrome-error://'))
+  return error instanceof Error && (error.message.includes(NETWORK_CHANGED) || error.message.includes(CONNECTION_GONE) || error.message.includes('interrupted by another navigation to "chrome-error://'))
 }
 
 export interface GotoReadyOptions {
@@ -58,29 +64,37 @@ export interface GotoReadyOptions {
  * `page.goto(url)`, then `ready()`: the test's own check that the page shows, which throws when it does not. When the
  * load fails, or `ready()` throws, and a request of the page failed with `net::ERR_NETWORK_CHANGED` since that load
  * began, the page is loaded again, at most `reloads` times; each new load is logged with the first address cut short.
- * Any other failure throws at once, as does the last one.
+ * The same when `ready()` passes although a module of the page was cut short. Any other failure throws at once, as
+ * does the last one.
  */
 export async function gotoReady(page: Page, url: string, ready: () => Promise<unknown>, options: GotoReadyOptions = {}): Promise<void> {
   const reloads = options.reloads ?? 2
   const log = options.log ?? ((line: string) => console.log(line))
   const cut: string[] = []
+  let moduleCut = false
   const onFailed = (request: Request) => {
-    if (request.failure()?.errorText === NETWORK_CHANGED) cut.push(request.url())
+    if (!wasCut(request)) return
+    cut.push(request.url())
+    if (request.resourceType() === 'script') moduleCut = true
   }
   page.on('requestfailed', onFailed)
   const release = holdRescue(page)
   try {
     for (let load = 0; ; load++) {
       cut.length = 0
+      moduleCut = false
+      let documentCut = false
       try {
         await page.goto(url)
         await ready()
-        return
+        // Without one of its modules the page may show the shell's "This page could not be loaded", which has a heading too
+        if (!moduleCut || load >= reloads) return
       } catch (error) {
-        const documentCut = loadCut(error)
+        documentCut = loadCut(error)
         if ((!documentCut && cut.length === 0) || load >= reloads) throw error
-        log(`[web-e2e] ${url}: ${documentCut ? 'the page' : `${cut.length} request(s)`} failed with ${NETWORK_CHANGED} (${cut[0] ?? url}), so it loads again`)
       }
+      if (moduleCut) guards.get(page)?.allow(CUT_IMPORT)
+      log(`[web-e2e] ${url}: ${documentCut ? 'the page' : `${cut.length} request(s)`} failed with ${NETWORK_CHANGED} (${cut[0] ?? url}), so it loads again`)
     }
   } finally {
     page.off('requestfailed', onFailed)
@@ -129,7 +143,7 @@ export async function loadUntilShown(page: Page, load: () => Promise<unknown>, r
   const log = options.log ?? ((line: string) => console.log(line))
   const cut: Array<{ url: string; module: boolean; at: number }> = []
   const onFailed = (request: Request) => {
-    if (request.failure()?.errorText === NETWORK_CHANGED) cut.push({ url: request.url(), module: request.resourceType() === 'script', at: Date.now() })
+    if (wasCut(request)) cut.push({ url: request.url(), module: request.resourceType() === 'script', at: Date.now() })
   }
   const run = (step: () => Promise<unknown>) => step().catch((error: unknown) => {
     if (!loadCut(error)) throw error
@@ -228,7 +242,7 @@ export function rescueCutLoads(page: Page, options: RescueOptions = {}): () => v
     reloading = false
   }
   const onFailed = (request: Request) => {
-    if (stopped || held.has(page) || request.failure()?.errorText !== NETWORK_CHANGED || request.resourceType() !== 'script' || !mainFrameOf(request)) return
+    if (stopped || held.has(page) || !wasCut(request) || request.resourceType() !== 'script' || !mainFrameOf(request)) return
     cut.push(request.url())
     if (timer) clearTimeout(timer)
     timer = setTimeout(() => { void look() }, settleMs)
@@ -236,24 +250,33 @@ export function rescueCutLoads(page: Page, options: RescueOptions = {}): () => v
   const onError = (error: Error) => {
     if (CUT_IMPORT.test(`${error.name}: ${error.message}`)) importThrewAt = Date.now()
   }
+  // A built app: React tells the console what an error boundary caught, and the page has no error of its own
+  const onConsole = (message: ConsoleMessage) => {
+    if (message.type() === 'error' && CUT_IMPORT.test(message.text())) importThrewAt = Date.now()
+  }
   // A new document of the page (the test went elsewhere): what was cut belonged to the one before
   const onNavigated = (frame: Frame) => {
     if (frame !== page.mainFrame()) return
     if (reloading) reloading = false
     else left = most
     if (cut.length === 0) return
+    // The page that the cut import threw into is gone, so nothing is loaded again; its error is still in the console
+    if (importThrewAt > 0) options.guard?.allow(CUT_IMPORT)
+    importThrewAt = 0
     cut = []
     if (timer) clearTimeout(timer)
     timer = undefined
   }
   page.on('requestfailed', onFailed)
   page.on('pageerror', onError)
+  page.on('console', onConsole)
   page.on('framenavigated', onNavigated)
   return () => {
     stopped = true
     if (timer) clearTimeout(timer)
     page.off('requestfailed', onFailed)
     page.off('pageerror', onError)
+    page.off('console', onConsole)
     page.off('framenavigated', onNavigated)
   }
 }

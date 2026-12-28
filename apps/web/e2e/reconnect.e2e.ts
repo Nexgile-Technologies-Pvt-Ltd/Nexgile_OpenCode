@@ -124,16 +124,22 @@ function recordWorkspaceCalls(page: Page, workspaceId: string) {
 const CUT_OFF_CHAT_READ = new RegExp(`^Failed to handle session_created event: Error(: ${CONNECTION_LOST})?(\\n|$)`)
 
 /**
- * The shared app's top bar (its bell) starts below a banner of the page's own (`data-view-only`, `data-timezone-notice`):
- * the bar is position: fixed, and the page tells it where the app's box starts (--host-top-inset).
+ * The shared app's top bar (the button of its menu stands first in it) starts right below `above`: a banner of the page's
+ * own (`data-view-only`, `data-timezone-notice`), or the products' bar when there is none. The app's bar is
+ * position: fixed, and the page tells it where the app's box starts (--host-top-inset).
  */
-async function expectTopBarBelow(page: Page, banner: Locator): Promise<void> {
-  const above = (await banner.boundingBox())!
-  const bell = (await page.locator('[data-notification-bell]').boundingBox())!
-  const bottom = above.y + above.height
-  expect(bell.y, 'the top of the top bar’s bell, against the bottom of the banner above the app').toBeGreaterThanOrEqual(bottom - 1)
-  // and in the bar right below it (the bar is 44 px tall, 56 px at phone width), not pushed down twice
-  expect(bell.y + bell.height, 'the bottom of the bell, against the bottom of a top bar right below the banner').toBeLessThanOrEqual(bottom + 56 + 1)
+async function expectTopBarBelow(page: Page, above: Locator): Promise<void> {
+  // Polled: a banner that goes, or a window that changes its width, moves the bar a moment later
+  await expect.poll(async () => {
+    const over = await above.boundingBox()
+    const menu = await page.locator('[data-workspace-app]').getByRole('button', { name: en('menu.craftMenu') }).first().boundingBox()
+    if (!over || !menu) return 'not shown'
+    const bottom = over.y + over.height
+    if (menu.y < bottom - 1) return `the menu begins at ${menu.y}, over the bar that ends at ${bottom}`
+    // in the bar right below it (the bar is 48 px tall, 56 px at phone width), not pushed down twice
+    if (menu.y + menu.height > bottom + 56 + 1) return `the menu ends at ${menu.y + menu.height}, too far below ${bottom}`
+    return 'right below'
+  }, { message: 'the top bar of the app, against what is above it' }).toBe('right below')
 }
 
 const reports = (page: Page) => page.evaluate(() => (window as unknown as { __nexgileWorkspaceReports?: Array<{ message: string; tags: Record<string, string> }> }).__nexgileWorkspaceReports ?? [])
@@ -403,10 +409,11 @@ test.describe('offline and other tabs', () => {
     const start = stopped.getByRole('button', { name: en('cloud.agents.action.start') })
     await expect(start).toBeVisible({ timeout: 60_000 })
     await expectNoSeriousViolations(page)
-    // The app's own bar lies under the words too
+    // The app's own bar lies under the words too. The products' bar above the workspace stays: it leads away from here
     expect(await page.evaluate(() => {
-      const words = document.querySelector('[data-workspace-overlay="stopped"]')
-      return [0.02, 0.5, 0.98].every(x => words?.contains(document.elementFromPoint(innerWidth * x, 12)))
+      const words = document.querySelector('[data-workspace-overlay="stopped"]')!
+      const top = words.getBoundingClientRect().top + 12
+      return [0.02, 0.5, 0.98].every(x => words.contains(document.elementFromPoint(innerWidth * x, top)))
     })).toBe(true)
     // Nothing of the app behind the words can be reached: the first Tab is on Start
     await page.bringToFront()
@@ -1019,12 +1026,9 @@ test.describe('several tabs and several people', () => {
     await expect(banner).toHaveCount(0, { timeout: 60_000 })
     await expect(projectHeading(page)).toBeVisible({ timeout: 60_000 })
     expect(new URL(page.url()).pathname).toBe(`/o/${org.slug}/agents/w/${workspace.id}`)
-    // The top bar follows the banner up, to the top: the time zone is the owner's to change, so an editor is offered none
+    // The app's bar follows the banner up, to the products' bar: the time zone is the owner's to change, so an editor is offered none
     await expect(page.locator('[data-timezone-notice]')).toHaveCount(0)
-    await expect.poll(async () => {
-      const bell = (await page.locator('[data-notification-bell]').boundingBox())!
-      return bell.y >= -1 && bell.y + bell.height <= 56 + 1
-    }, { message: 'the bell in the top row' }).toBe(true)
+    await expectTopBarBelow(page, page.locator('.shell-header'))
     await input.fill(text)
     await input.press('Enter')
     await expect(chatTurns(page, 'user', text)).toHaveCount(1, { timeout: 30_000 })

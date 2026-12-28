@@ -242,12 +242,26 @@ describe('ConsoleGuard', () => {
     const guard = new ConsoleGuard().attach(p)
     p.emit('console', message('error', 'Failed to load resource: net::ERR_NETWORK_CHANGED', 'http://localhost:5180/settings/format.ts'))
     p.emit('console', message('error', 'Failed to load resource: net::ERR_NETWORK_CHANGED', 'http://localhost:5180/api/v1/me'))
+    p.emit('console', message('error', 'Failed to load resource: net::ERR_SOCKET_NOT_CONNECTED', 'http://localhost:5180/api/v1/me/flags'))
     expect(guard.problems()).toEqual([])
     // the page that broke from it still fails, and so do the other network errors (a test going offline allows those)
     p.emit('pageerror', new TypeError('Failed to fetch dynamically imported module: http://localhost:5180/src/settings/SettingsPage.tsx'))
     p.emit('console', message('error', 'Failed to load resource: net::ERR_INTERNET_DISCONNECTED', 'http://localhost:5180/api/v1/me'))
     p.emit('console', message('error', 'Failed to load resource: net::ERR_CONNECTION_REFUSED', 'http://localhost:5180/api/v1/me'))
     expect(guard.problems()).toHaveLength(3)
+  })
+
+  it('allows a sixth stream of notifications of one test person, not another refusal of it nor another 429', () => {
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    const status = (code: number, words: string) => `Failed to load resource: the server responded with a status of ${code} (${words})`
+    p.emit('console', message('error', status(429, 'Too Many Requests'), 'http://localhost:5180/api/v1/me/notifications/stream'))
+    expect(guard.problems()).toEqual([])
+    p.emit('console', message('error', status(503, 'Service Unavailable'), 'http://localhost:5180/api/v1/me/notifications/stream'))
+    p.emit('console', message('error', status(429, 'Too Many Requests'), 'http://localhost:5180/api/v1/me/notifications'))
+    p.emit('console', message('error', status(429, 'Too Many Requests'), 'https://example.test/api/v1/me/notifications/stream'))
+    p.emit('console', message('error', status(429, 'Too Many Requests')))
+    expect(guard.problems()).toHaveLength(4)
   })
 
   it('allows WebKit\'s note about an app request whose connection closed before its answer, only on the app\'s /api/v1/', () => {

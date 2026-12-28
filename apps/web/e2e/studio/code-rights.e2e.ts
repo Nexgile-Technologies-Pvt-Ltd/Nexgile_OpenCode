@@ -56,8 +56,12 @@ test('the right, Studio or the session is gone while a file has changes: nothing
 
     // the whole page of Studio goes, and the text with it. It is offered when the page is back
     await closeStudio(page.request, org)
-    await save.click()
-    await expect(theirs.locator('[data-feature-flag="studio.enabled"]')).toBeVisible()
+    const isOff = theirs.locator('[data-feature-flag="studio.enabled"]')
+    // the page asks for the switches by itself too, and may know before the press: then there is nothing to press any more
+    await expect(async () => {
+      if (!(await isOff.isVisible())) await save.click({ timeout: 2_000 })
+      await expect(isOff).toBeVisible({ timeout: 5_000 })
+    }).toPass({ timeout: 60_000 })
     await openStudio(page.request, org)
     await theirs.reload()
     await goOn()
