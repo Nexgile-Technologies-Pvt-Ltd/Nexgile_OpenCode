@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { PICTURE_WIDTH } from './view-model'
+import { PICTURE_WIDTH } from '../view-model.ts'
 
 const ENOUGH_ROOM = `(min-width: ${PICTURE_WIDTH})`
 

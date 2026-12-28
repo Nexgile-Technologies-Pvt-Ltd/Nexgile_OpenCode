@@ -343,6 +343,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   startStepsAgain: { call: (tx, ids) => store.startStepsAgain(tx, { runId: ids.runId, keys: ['read'], attempt: 2, at }), answer: [] },
   addCost: { call: (tx, ids) => store.addCost(tx, { runId: ids.runId, step: 'read', usd: '0.5' }), answer: undefined },
   listSteps: { call: (tx, ids) => store.listSteps(tx, ids.runId), answer: [] },
+  listStartsOfRuns: { call: (tx, ids) => store.listStartsOfRuns(tx, ids.runId), answer: [] },
+  inputOfStep: { call: (tx, ids) => store.inputOfStep(tx, ids.runId, 'read'), answer: undefined },
   getStep: { call: (tx, ids) => store.getStep(tx, ids.runId, { key: 'read', attempt: 1 }), answer: null },
   // run-search.ts
   searchRuns: { call: (tx, ids) => Promise.all([store.searchRuns(tx, { text: `case of ${ids.runId}` }), store.searchRuns(tx, { text: ids.runId }), store.searchRuns(tx, { text: 'receipt-of-sales' })]), answer: [[], [], []] },

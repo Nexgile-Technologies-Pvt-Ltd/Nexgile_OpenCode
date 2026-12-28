@@ -6,10 +6,9 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type K
 import { useTranslation } from 'react-i18next'
 import { CircleCheck, MessageSquare, TriangleAlert } from 'lucide-react'
 import type { NoteColour, PackageNote } from '@nexgile/agent-spec/schema'
+import { pixel, rem, type Arrangement, type Box, type Point } from '@nexgile/agent-picture'
 import { formatDay, formatNumber } from '../../format'
-import type { Arrangement, Box, Point } from '../canvas/arrange'
 import { scrollSpeed } from '../canvas/pull'
-import { pixel, rem } from '../canvas/view-model'
 import { CARD_OF_NOTE as CARD, colourOf, droppedAt, type PictureWithNotes, type PlacedNote, type PlaceOnPicture } from './model'
 
 /** A tint of each colour on the surface of a card, so that the words on it are as easy to read in the dark. */

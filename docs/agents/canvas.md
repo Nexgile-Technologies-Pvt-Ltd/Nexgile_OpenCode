@@ -2,7 +2,7 @@
 
 The page of a [project](projects.md) in Studio, `/o/<organisation>/studio/projects/<project>`, shows each workflow of the package as a
 picture that a person can read who does not know the format: what is done, in which order, within which limit, and where a person decides.
-The code is in `apps/web/src/studio/canvas`.
+The code is in `apps/web/src/studio/canvas`. The picture itself is in `packages/agent-picture`, because the Console draws runs on it too ([console.md](console.md)).
 
 Nothing about the picture is stored. It is computed from the files each time, so the same package gives the same picture for everybody, on
 every screen, and moving a box can never make a change in a file.

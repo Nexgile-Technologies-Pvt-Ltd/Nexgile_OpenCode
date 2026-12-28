@@ -26,6 +26,8 @@ const SOUND: Record<string, string> = {
   'packages/agent-ontology/src/index.ts': "export { schema } from '@nexgile/agent-spec'\n",
   'packages/agent-connectors/package.json': manifest('@nexgile/agent-connectors', { dependencies: uses('@nexgile/agent-spec') }),
   'packages/agent-connectors/src/index.ts': "export { schema } from '@nexgile/agent-spec'\n",
+  'packages/agent-picture/package.json': manifest('@nexgile/agent-picture', { dependencies: uses('@nexgile/agent-spec') }),
+  'packages/agent-picture/src/index.ts': "export { schema } from '@nexgile/agent-spec'\n",
   'packages/agent-runtime/package.json': manifest('@nexgile/agent-runtime', { dependencies: uses('@nexgile/agent-spec', '@nexgile/db') }),
   'packages/agent-runtime/src/index.ts': "import { SQL } from 'bun'\nimport { connect } from '@nexgile/db'\nexport const open = () => connect(SQL)\n",
   'packages/agent-runtime/src/__tests__/a.test.ts': "import { test } from 'bun:test'\nimport { readFileSync } from 'node:fs'\nimport { start } from '../../../../infra/dev/fake.ts'\ntest('a', () => { start(readFileSync) })\n",
@@ -73,7 +75,7 @@ describe('the repository', () => {
   }, 60_000)
 
   test('the seven folders have their row, and the paths of the inner borders are spelled like the folders of the plan', () => {
-    expect(Object.keys(RULES).sort()).toEqual(['apps/agent-console', 'apps/agent-runtime', 'packages/adk', 'packages/agent-connectors', 'packages/agent-ontology', 'packages/agent-runtime', 'packages/agent-spec'])
+    expect(Object.keys(RULES).sort()).toEqual(['apps/agent-console', 'apps/agent-runtime', 'packages/adk', 'packages/agent-connectors', 'packages/agent-ontology', 'packages/agent-picture', 'packages/agent-runtime', 'packages/agent-spec'])
     for (const { what, by } of INNER_RULES) for (const path of [what, ...by].filter(one => /^(?:packages|apps)\//.test(one))) expect(existsSync(join(ROOT, path.split('/').slice(0, 3).join('/')))).toBe(true)
     for (const { path } of SELF_CONTAINED) expect(existsSync(join(ROOT, path))).toBe(true)
   })
@@ -116,14 +118,14 @@ describe('made-up repositories', () => {
   test('the console takes types of the Runtime, and nothing else of it', () => {
     const console = (text: string) => problemsWith({ 'apps/agent-console/src/a.ts': text })
     expect(console("import type { open } from '@nexgile/agent-runtime'\nexport type Open = typeof open\n")).toEqual([])
-    const may = 'apps/agent-console may import only @nexgile/agent-spec, @nexgile/agent-connectors, @nexgile/ui, types of @nexgile/agent-runtime'
+    const may = 'apps/agent-console may import only @nexgile/agent-spec, @nexgile/agent-connectors, @nexgile/agent-picture, @nexgile/ui, types of @nexgile/agent-runtime'
     // With this repository's compiler settings, `import { type a }` still loads the module
     for (const statement of ["import { open } from '@nexgile/agent-runtime'", "import { type open } from '@nexgile/agent-runtime'", "import '@nexgile/agent-runtime'"]) expect(console(`${statement}\n`)).toEqual([`apps/agent-console/src/a.ts:1: imports "@nexgile/agent-runtime", but ${may}`])
   })
 
   test('the console takes a file of @nexgile/ui that reaches nothing forbidden, not its index, and names it only in devDependencies', () => {
     expect(problemsWith({ 'apps/agent-console/src/a.ts': "import { session } from '@nexgile/ui'\nexport { session }\n" })).toEqual([
-      'apps/agent-console/src/a.ts:1 > packages/ui/src/index.ts:1: imports "@nexgile/shared", but apps/agent-console may import only @nexgile/agent-spec, @nexgile/agent-connectors, @nexgile/ui, types of @nexgile/agent-runtime',
+      'apps/agent-console/src/a.ts:1 > packages/ui/src/index.ts:1: imports "@nexgile/shared", but apps/agent-console may import only @nexgile/agent-spec, @nexgile/agent-connectors, @nexgile/agent-picture, @nexgile/ui, types of @nexgile/agent-runtime',
     ])
     const [first] = problemsWith({ 'apps/agent-console/package.json': manifest('@nexgile/agent-console', { dependencies: { react: '18.3.1', ...uses('@nexgile/ui') } }) })
     expect(first).toBe('apps/agent-console/package.json: brings @anthropic-ai/claude-agent-sdk, a coding agent (@nexgile/agent-console > @nexgile/ui > @nexgile/shared > @anthropic-ai/claude-agent-sdk)')
@@ -131,7 +133,7 @@ describe('made-up repositories', () => {
 
   test('a style sheet is read too, without its comments', () => {
     expect(problemsWith({ 'apps/agent-console/src/index.css': "/* one\n two */\n@import url('@nexgile/shared/a.css');\n" })).toEqual([
-      'apps/agent-console/src/index.css:3: imports "@nexgile/shared/a.css", but apps/agent-console may import only @nexgile/agent-spec, @nexgile/agent-connectors, @nexgile/ui, types of @nexgile/agent-runtime',
+      'apps/agent-console/src/index.css:3: imports "@nexgile/shared/a.css", but apps/agent-console may import only @nexgile/agent-spec, @nexgile/agent-connectors, @nexgile/agent-picture, @nexgile/ui, types of @nexgile/agent-runtime',
     ])
   })
 

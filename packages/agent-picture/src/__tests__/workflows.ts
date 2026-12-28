@@ -60,6 +60,6 @@ export const steps = (...list: Fields[]): Picture => picture({ id: 'w', title: '
 /** A workflow of the examples of the package format. */
 export function example(name: 'refund' | 'everything'): Picture {
   const path = `workflows/${name}.yaml`
-  const folder = join(import.meta.dirname, '../../../../../../packages/agent-spec/fixtures/v1', name)
+  const folder = join(import.meta.dirname, '../../../agent-spec/fixtures/v1', name)
   return pictureOf(path, lookAt(new Map([[path, readFileSync(join(folder, path))]]), path)!.value)
 }

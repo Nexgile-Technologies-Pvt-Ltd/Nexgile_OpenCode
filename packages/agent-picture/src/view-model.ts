@@ -1,5 +1,5 @@
 /** What the view does without a page: which step comes next by a key, what a search finds, how large the picture is shown. */
-import type { Picture, PictureStep } from './picture'
+import type { Picture, PictureStep } from './picture.ts'
 
 export const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.8, 1, 1.25, 1.5, 2] as const
 export const clampZoom = (zoom: number): number => Math.min(ZOOMS.at(-1)!, Math.max(ZOOMS[0], zoom))

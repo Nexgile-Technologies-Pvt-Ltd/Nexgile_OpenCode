@@ -335,7 +335,10 @@ interface ModelCalled2 extends Omit<ModelCalled1, 'v'> {
   passedOver: Array<{ connection: string; model: string; reason: string; since: Time | null }>
 }
 
-/** An agent or a step asked the gateway. Each one is followed by exactly one of done, refused, failed or unknown. */
+/**
+ * An agent or a step asked the gateway. Each one is followed by one of done, refused, failed or unknown. Only when the step may try again
+ * (`retry` of the package), a `failed` stands there for each try that went wrong before.
+ */
 interface ActionAsked {
   type: 'action.asked'
   v: 1

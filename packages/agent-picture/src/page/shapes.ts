@@ -1,7 +1,7 @@
 /** The outline and the icon of each kind of step. Together with the word on the card they tell the kinds apart without a colour. */
 import { AppWindow, Bot, CircleHelp, CirclePlay, Clock, CodeXml, Columns3, Database, Flag, Gauge, GitFork, ListOrdered, Repeat2, Scale, SquareFunction, Table2, UserRound, Workflow, type LucideIcon } from 'lucide-react'
 import type { StepKind } from '@nexgile/agent-spec/schema'
-import type { FactName } from './size'
+import type { FactName } from '../size.ts'
 
 export const START_ICON = CirclePlay
 /** Before the fact with the same name. The person is the one of `ask`, so everything that somebody decides looks alike. */

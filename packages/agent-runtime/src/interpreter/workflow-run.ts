@@ -416,15 +416,15 @@ export class WorkflowRun {
   /**
    * A durable step. A `StepProblem` ends it, unless it says that another attempt may go better and the package allows one. Every other error
    * is none of the step: it is tried again a few times, because all that is done in here can be begun twice. While the database or the object
-   * store is away, it waits.
+   * store is away, it waits. `nth`: which of its attempts this is, from 1.
    */
-  durable<T extends Json>(key: string, work: (signal: AbortSignal) => Promise<T>, { attempts = 1, waitMs = 1_000, timeoutMs = 60_000 }: Tries = {}): Promise<T> {
+  durable<T extends Json>(key: string, work: (signal: AbortSignal, nth: number) => Promise<T>, { attempts = 1, waitMs = 1_000, timeoutMs = 60_000 }: Tries = {}): Promise<T> {
     let failures = 0
     return this.ctx.step(
       key,
       async (_attempt, signal) => {
         try {
-          return await work(signal)
+          return await work(signal, failures + 1)
         } catch (error) {
           if (error instanceof StepProblem && !(error.again && ++failures < attempts)) throw error
           if (NotNow.is(error)) throw error
@@ -441,15 +441,15 @@ export class WorkflowRun {
    * it go on from here (RTM-10). When the time of the run is over, nothing begins, and it gives null. The clock and the stops are asked in here
    * and nowhere else, so a restart finds the same answers.
    */
-  async begin<T extends Json>(work: Work, key: string, act: (signal: AbortSignal) => Promise<T>, tries?: Tries): Promise<{ value: T } | null> {
+  async begin<T extends Json>(work: Work, key: string, act: (signal: AbortSignal, nth: number) => Promise<T>, tries?: Tries): Promise<{ value: T } | null> {
     const { frame, name } = work
     for (let waited = 0; ; waited++) {
       const kept = await this.durable(
         waited === 0 ? key : `${key}@after-stop-${waited}`,
-        async (signal): Promise<{ value: T } | { overdue: true } | { stopId: string }> => {
+        async (signal, nth): Promise<{ value: T } | { overdue: true } | { stopId: string }> => {
           if (this.isOver(frame)) return { overdue: true }
           const stop = await this.services.stops.covering(this.stopQuestion(work), { scope: this.scope, step: name.key, again: waited > 0 })
-          return stop ? { stopId: stop.stopId } : { value: await act(signal) }
+          return stop ? { stopId: stop.stopId } : { value: await act(signal, nth) }
         },
         tries,
       )
@@ -460,17 +460,17 @@ export class WorkflowRun {
   }
 
   /** The first durable step of a step: it writes that the step begins, and does `act`. Null: the time of the run is over. */
-  first<T extends Json>(work: Work, input: Read<Json>, act: (signal: AbortSignal) => Promise<T>, tries?: Tries): Promise<{ value: T } | null> {
+  first<T extends Json>(work: Work, input: Read<Json>, act: (signal: AbortSignal, nth: number) => Promise<T>, tries?: Tries): Promise<{ value: T } | null> {
     return this.begin(
       work,
       work.name.key,
-      async signal => {
+      async (signal, nth) => {
         await this.services.journal.stepBegins(this.scope, { ...work.name, input: 'value' in input ? input.value : null })
         if ('problem' in input) throw input.problem
         // the case is decided at an `end`, whatever the run holds
         const full = work.step.kind === 'end' ? null : whyFull(work.frame, this.start.input)
         if (full) throw full
-        return act(signal)
+        return act(signal, nth)
       },
       tries,
     )

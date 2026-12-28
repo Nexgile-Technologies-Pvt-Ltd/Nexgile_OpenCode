@@ -3,12 +3,11 @@ import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
 import { ApprovalSchema, filePath, isScriptLanguage, LimitSchema, needsApproval, OutsideSchema, QuestionMailSchema, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
+import { factsOf, isError, isFields, textOf, type FactName, type Fields, type Picture, type PictureLane, type PictureStep } from '@nexgile/agent-picture'
 import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, mailWords, outsideFiles, outsideWords, roleWords, scheduleWords, templateWords } from '../words'
 import { reshapeFact } from '../reshape/words'
 import { scriptLanguage, scriptLimits, type Speaker } from '../changes/values'
 import { formLine, limitLines, resultWords, shapeLines, speakerOf } from '../data-words'
-import { isError, isFields, textOf, type Fields, type Picture, type PictureLane, type PictureStep } from './picture'
-import { factsOf, type FactName } from './size'
 
 /** What the words need beside the step. */
 export interface Context {

@@ -122,7 +122,7 @@ The lists come out of that file. After a change of it: `bun scripts/agent-new-pa
 - [ ] [`packages/adk/src/kit/__tests__/packages/each-kind.ts`](../../packages/adk/src/kit/__tests__/packages/each-kind.ts): The step in the package that has every kind. `packages/adk/src/kit/__tests__/editor.test.ts` counts them.
 - [ ] [`sdks/python/src/nexgile_adk/workflows.py`](../../sdks/python/src/nexgile_adk/workflows.py): The same method for Python, with the same words.
 - [ ] [`sdks/python/tests/packages`](../../sdks/python/tests/packages): The step in the same package: both kits write it alike.
-- [ ] [`apps/web/src/studio/canvas/shapes.ts`](../../apps/web/src/studio/canvas/shapes.ts): Its icon and its shape on the canvas.
+- [ ] [`packages/agent-picture/src/page/shapes.ts`](../../packages/agent-picture/src/page/shapes.ts): Its icon and its shape on the canvas.
 - [ ] [`apps/web/src/studio/canvas/facts.ts`](../../apps/web/src/studio/canvas/facts.ts): Its name, what it is and what this one does, in words.
 - [ ] [`apps/web/src/studio/edit/new-things.ts`](../../apps/web/src/studio/edit/new-things.ts): What a new one begins with.
 - [ ] [`apps/web/src/studio/try/standing.ts`](../../apps/web/src/studio/try/standing.ts): Where a try stands on the canvas while it is in this step.

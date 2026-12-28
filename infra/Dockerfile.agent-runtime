@@ -36,6 +36,7 @@ COPY apps/relay/package.json apps/relay/
 COPY apps/web/package.json apps/web/
 COPY packages/adk/package.json packages/adk/
 COPY packages/agent-connectors/package.json packages/agent-connectors/
+COPY packages/agent-picture/package.json packages/agent-picture/
 COPY packages/agent-ontology/package.json packages/agent-ontology/
 COPY packages/agent-resources/package.json packages/agent-resources/
 COPY packages/agent-runtime/package.json packages/agent-runtime/
@@ -104,6 +105,8 @@ COPY apps/agent-console/ apps/agent-console/
 COPY packages/agent-spec/src packages/agent-spec/src
 # The catalogue of ready connections is in the pages
 COPY packages/agent-connectors/src packages/agent-connectors/src
+# And the picture of a workflow, the same as in Studio
+COPY packages/agent-picture/src packages/agent-picture/src
 # Its colours and sizes are those of the other products
 COPY packages/ui/src/styles packages/ui/src/styles
 RUN cd apps/agent-console && bun run build

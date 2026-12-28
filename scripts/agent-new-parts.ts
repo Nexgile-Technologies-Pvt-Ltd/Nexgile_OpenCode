@@ -244,7 +244,7 @@ export const STEP_PLACES: readonly Place[] = [
   { file: 'sdks/python/src/nexgile_adk/workflows.py', what: 'The same method for Python, with the same words.', knows: has((name) => `^    def ${name}_?\\(`) },
   { file: 'sdks/python/tests/packages', what: 'The step in the same package: both kits write it alike.', knows: has((name) => `\\bw\\.${name}_?\\(`) },
   // --- Studio ---
-  { file: 'apps/web/src/studio/canvas/shapes.ts', what: 'Its icon and its shape on the canvas.', knows: and(inside('export const KIND_ICONS'), has((name) => `case ${quoted(name)}: return \\{ outline`)) },
+  { file: 'packages/agent-picture/src/page/shapes.ts', what: 'Its icon and its shape on the canvas.', knows: and(inside('export const KIND_ICONS'), has((name) => `case ${quoted(name)}: return \\{ outline`)) },
   { file: 'apps/web/src/studio/canvas/facts.ts', what: 'Its name, what it is and what this one does, in words.', knows: and(inside('export const KIND_WORDS'), inside('export const KIND_ABOUT'), compared) },
   {
     file: 'apps/web/src/studio/edit/new-things.ts',

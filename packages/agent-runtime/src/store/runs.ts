@@ -527,6 +527,19 @@ export async function listSteps(tx: AreaTx, runId: string): Promise<StepRow[]> {
   return rows.map((row) => toStep(runId, row))
 }
 
+/** The runs that the steps `workflow` of a run have started, by the keys of the steps. */
+export async function listStartsOfRuns(tx: AreaTx, runId: string): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ key: string }>`select distinct key from run_steps where area_id = ${tx.area} and run_id = ${runId} and kind = 'workflow' and state <> 'skipped' order by key`
+  return rows.map(({ key }) => key)
+}
+
+/** What a step was given, the last time that it began. Undefined: it has not begun, or it was given nothing. */
+export async function inputOfStep(tx: AreaTx, runId: string, key: string): Promise<Kept | undefined> {
+  const row = one(await sqlOf(tx)<Pick<RawStep, 'input' | 'input_digest' | 'input_size'>>`
+    select input::text as input, input_digest, input_size from run_steps where area_id = ${tx.area} and run_id = ${runId} and key = ${key} order by attempt desc limit 1`)
+  return row ? fromColumns(`runs/${runId}`, row.input, row.input_digest, row.input_size) : undefined
+}
+
 /** One attempt of a step. Asked for by its whole key: a run can have 100,000 steps, and asks this at the end of each. */
 export async function getStep(tx: AreaTx, runId: string, { key, attempt }: Pick<StepRow, 'key' | 'attempt'>): Promise<StepRow | null> {
   const row = one(await sqlOf(tx)<RawStep>`

@@ -78,11 +78,11 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
   for (let round = 0, times = 0, busy = 0, busyMs = 0; times <= MOST_APPROVALS; round++) {
     const mayWait = busyMs < LONGEST_BUSY_MS
     const pauseMs = busyPauseMs(busy + 1, `${run.scope.runId}/${name.key}`)
-    const act = async (signal: AbortSignal): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { connects: string } | { worker: string } | { busy: true } | { anew: true } | { readAgain: string[]; over: string[]; message: string; retries: number }> => {
+    const act = async (signal: AbortSignal, nth: number): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { connects: string } | { worker: string } | { busy: true } | { anew: true } | { readAgain: string[]; over: string[]; message: string; retries: number }> => {
       const { value, rests } = input as Extract<typeof input, { value: unknown }>
       const request: ActionRequest = {
         scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...run.seen(rests), ...(approval && { approvalId: approval.waiting }),
-        ...(run.ctx.retries > 0 && { retries: run.ctx.retries }),
+        ...(run.ctx.retries > 0 && { retries: run.ctx.retries }), ...(nth > 1 && { nth }),
       }
       const result = await run.within(timeoutMs, signal, tooLong, inTime => gateway.act(request, inTime))
       switch (result.kind) {

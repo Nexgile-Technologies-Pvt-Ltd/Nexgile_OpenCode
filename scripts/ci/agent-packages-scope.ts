@@ -34,6 +34,8 @@ export const RULES: Record<string, FolderRule> = {
   'packages/agent-ontology': { may: ['@nexgile/agent-spec'], without: ['bun', 'node'] },
   // Descriptions of outside systems (#2011): Studio's pages, the kits and the Runtime read them, so they load nothing and call nobody
   'packages/agent-connectors': { may: ['@nexgile/agent-spec'], without: ['bun', 'node'] },
+  // A workflow as a picture (#2048): the pages of Studio and of the Console draw it, so both show the same one
+  'packages/agent-picture': { may: ['@nexgile/agent-spec'], without: ['bun', 'node'] },
   // @nexgile/redaction imports nothing. @nexgile/db takes it to keep secrets out of its rows. @nexgile/text-vectors and @nexgile/text-recognition import
   // nothing of ours: the model for the search by meaning and the text of scans, which Specs has too (#1994, #2023)
   'packages/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors', '@nexgile/db', '@nexgile/redaction', '@nexgile/text-recognition', '@nexgile/text-vectors'] },
@@ -41,7 +43,7 @@ export const RULES: Record<string, FolderRule> = {
   'apps/agent-runtime': { may: ['@nexgile/agent-spec', '@nexgile/agent-ontology', '@nexgile/agent-connectors', '@nexgile/agent-runtime', '@nexgile/adk', '@nexgile/db', '@nexgile/redaction', '@nexgile/text-recognition', '@nexgile/text-vectors'] },
   // Only files of @nexgile/ui that reach neither @nexgile/shared nor @nexgile/core, such as its tokens.css. The catalogue of ready connections is
   // the same in the page and in the program that serves it (#2011)
-  'apps/agent-console': { may: ['@nexgile/agent-spec', '@nexgile/agent-connectors', '@nexgile/ui'], typesOnly: ['@nexgile/agent-runtime'], onlyBuiltIn: ['@nexgile/ui'] },
+  'apps/agent-console': { may: ['@nexgile/agent-spec', '@nexgile/agent-connectors', '@nexgile/agent-picture', '@nexgile/ui'], typesOnly: ['@nexgile/agent-runtime'], onlyBuiltIn: ['@nexgile/ui'] },
 }
 
 /** Something that only some files may import. The tests of the new folders always may, and so may a folder its own files. */

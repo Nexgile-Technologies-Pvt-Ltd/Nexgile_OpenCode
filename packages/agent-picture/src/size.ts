@@ -65,6 +65,13 @@ export function cardSize(step: PictureStep): CardSize {
   return { width: CARD.width, titleLines: lines, height: 2 * CARD.padY + CARD.head + CARD.gap + lines * CARD.titleLine + facts }
 }
 
+/** The card of a step in a run: one line below the title says how it went, and at a loop another one which of its rounds are shown. */
+export function runCardSize({ title, known }: Pick<PictureStep, 'title' | 'known'>): CardSize {
+  const lines = titleLines(title, CARD.width - 2 * CARD.padX)
+  const facts = known === 'each' || known === 'repeat' ? 2 : 1
+  return { width: CARD.width, titleLines: lines, height: 2 * CARD.padY + CARD.head + CARD.gap + lines * CARD.titleLine + facts * (CARD.gap + CARD.line) }
+}
+
 /** The words above a lane. The steps of `each` and `repeat` have none: their condition stands in the head of the frame. */
 export function laneHead(lane: PictureLane): { height: number; titleLines: number; whenLines: number } {
   if (lane.kind === 'body') return { height: 0, titleLines: 0, whenLines: 0 }

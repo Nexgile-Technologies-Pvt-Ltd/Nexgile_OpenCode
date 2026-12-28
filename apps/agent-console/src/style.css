@@ -6,6 +6,7 @@
 @import "@nexgile/ui/styles/tokens.css";
 @import "@nexgile/ui/styles/forced-colors.css";
 @source "./**/*.{ts,tsx}";
+@source "../../../packages/agent-picture/src/page/*.{ts,tsx}";
 
 @layer base {
   *,

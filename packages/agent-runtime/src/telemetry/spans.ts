@@ -197,22 +197,24 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
           waitedMs += Math.max(0, (decided ?? end).at.getTime() - event.at.getTime())
           decided = null
         }
-        return isOf(event, 'action.asked', 'action.unknown')
+        return isOf(event, 'action.asked', 'action.unknown', 'action.failed')
       })
       const unclear = earlier && isType(earlier, 'action.unknown') ? earlier : null
-      const asked = unclear ? await before((event) => isOf(event, 'action.asked')) : earlier
+      // Its step let it try again: each try has a span, which begins where the one before it failed
+      const again = earlier && isType(earlier, 'action.failed') ? earlier : null
+      const asked = unclear || again ? await before((event) => isOf(event, 'action.asked')) : earlier
       const { step, tool, agentId } = saidOf<'action.asked'>(asked)
       const result = end.type.slice('action.'.length)
       const code = problem?.code ?? null
       // A tool that is not in the package has the name that the model made up, with whatever it put into it
       const toolName = code === 'not_named' ? '_OTHER' : (plain(tool?.id) ?? '_OTHER')
       return make({
-        id: ids.part(runId, unclear ? 'settled' : 'action', requestKey),
+        id: again ? ids.part(runId, 'try', String(end.number)) : ids.part(runId, unclear ? 'settled' : 'action', requestKey),
         // An attempt whose end nobody knew has its span already. What became of it is a span below it
         parent: unclear ? ids.part(runId, 'action', requestKey) : (stepSpan(await stepStart(step)) ?? (await inRun())),
         name: unclear ? 'settled' : `${AI_OPERATIONS.tool} ${toolName}`,
         kind: unclear ? 'internal' : 'client',
-        start: unclear ?? asked,
+        start: earlier,
         error: code,
         attributes: { ...(unclear ? {} : { [AI.operation]: AI_OPERATIONS.tool, [AI.tool]: toolName }), [OUR.toolKind]: plain(tool?.kind), [AI.agent]: plain(agentId), [OUR.calledBy]: calledBy(end), [OUR.step]: plain(step), [OUR.result]: result, [OUR.waited]: waitedMs > 0 ? waitedMs / 1000 : null },
         inputOf: unclear ? null : asked,

@@ -7,7 +7,7 @@
  */
 import { graphlib, layout } from '@dagrejs/dagre'
 import type { Link, Picture, PictureLane, PictureStep } from './picture.ts'
-import { CARD, cardSize, LANE, laneHead } from './size.ts'
+import { CARD, type CardSize, cardSize, LANE, laneHead } from './size.ts'
 
 export interface Box {
   x: number
@@ -67,7 +67,8 @@ interface Block {
   place(x: number, y: number): void
 }
 
-export function arrange(picture: Picture): Arrangement {
+/** `sizeOf`: the size of the card of a step, which is another one when something else stands on it. */
+export function arrange(picture: Picture, sizeOf: (step: PictureStep) => CardSize = cardSize): Arrangement {
   const steps = new Map<string, PlacedStep>()
   const lanes: PlacedLane[] = []
   const lines: PlacedLine[] = []
@@ -91,12 +92,12 @@ export function arrange(picture: Picture): Arrangement {
   }
 
   const plain = (step: PictureStep): Block => {
-    const { width, height, titleLines } = cardSize(step)
+    const { width, height, titleLines } = sizeOf(step)
     return { key: step.key, width, height, axis: width / 2, out: height, place: (x, y) => void steps.set(step.key, { step, titleLines, x, y, width, height, frame: null }) }
   }
 
   const framed = (step: PictureStep): Block => {
-    const card = cardSize(step)
+    const card = sizeOf(step)
     const rows: Block[][] = []
     let wide = 0
     for (const lane of step.lanes) {

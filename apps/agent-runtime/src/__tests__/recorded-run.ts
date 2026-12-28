@@ -32,6 +32,8 @@ export interface RecordedOptions {
   caseKey?: string
   events?: ReadonlyArray<RunEvent | [Actor, RunEvent]>
   startedBy?: { kind: StarterKind; id: string }
+  /** Such as that of a run inside another one. */
+  id?: string
   parentRunId?: string
   /** With `parentRunId`: what it is about, in the case of that run. */
   subject?: string
@@ -59,7 +61,7 @@ export async function recordedRun(program: Program, options: RecordedOptions = {
   const { area = 'finance', startedBy = { kind: 'person', id: 'person-1' }, isOver = true, end = 'done' } = options
   const events = options.events ?? refundEvents(startedBy, 'person-2')
   const { id: releaseId, package: name } = options.release ?? { id: await rowOfRelease(program, area), package: 'refunds' }
-  const runId = Bun.randomUUIDv7()
+  const runId = options.id ?? Bun.randomUUIDv7()
   const at = options.at ?? clock.now()
   const { caseId, digest } = await store.inArea(area, async (tx) => {
     const caseId = options.subject === undefined ? undefined : (await getRun(tx, options.parentRunId!))!.caseId
