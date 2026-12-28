@@ -1,7 +1,7 @@
 /** CWK-2: the steps a run's thread keeps: one at work at a time, time only while it works, costs that add up, and `done` only for what the app saw. */
 import { describe, expect, test } from 'bun:test'
 import {
-  beginRunRound, beginRunStep, countTestRun, endRunStep, judgeRunStep, restRunSteps, resumeRunSteps, runStepAtWork, runStepOf, spendOnRunStep, threadRunStepsSchema, tryWithinBytes, workItemThreadSteps, workItemThreadStepsKey, workItemThreadTry,
+  beginRunRound, beginRunStep, countTestRun, endRunStep, judgeRunStep, restRunSteps, resumeRunSteps, runStepAtWork, runStepOf, spendOnRunStep, threadRunStepsSchema, tryWithinBytes, waitAgain, workItemThreadSteps, workItemThreadStepsKey, workItemThreadTry,
   type RunStepFacts, type RunTests, type ThreadRunSteps,
 } from '../run-steps.ts'
 import type { TryOut } from '../try-out.ts'
@@ -18,6 +18,27 @@ describe('a round', () => {
     expect(states(second)).toEqual({ build: 'running', tests: 'waits', pull_request: 'waits' })
     expect([second.spentUsd, second.fromTree]).toEqual([2.5, 'abc'])
     expect(threadRunStepsSchema.parse(JSON.parse(JSON.stringify(second)))).toEqual(JSON.parse(JSON.stringify(second)))
+  })
+
+  test('with a second agent has its step after the build, in later rounds too, and what the checks cost goes on', () => {
+    expect(states(first({ checks: true }))).toEqual({ plan: 'running', build: 'waits', check: 'waits', tests: 'waits', pull_request: 'waits' })
+    const before = Object.assign(first({ checks: true }), { checkSpentUsd: 0.4, check: { rounds: 1, findings: [], found: [] } })
+    const second = beginRunRound({ round: 2, at: at(0), opensPullRequest: true, before })
+    expect(states(second)).toEqual({ build: 'running', check: 'waits', tests: 'waits', pull_request: 'waits' })
+    expect([second.checkSpentUsd, second.check]).toEqual([0.4, undefined])
+    expect(states(first({ checks: true, triesOut: true }))).toEqual({ plan: 'running', build: 'waits', check: 'waits', tests: 'waits', try: 'waits', pull_request: 'waits' })
+  })
+
+  test('a step that waits again keeps the time it took, and goes on with it', () => {
+    const r = first({ checks: true })
+    beginRunStep(r, 'check', at(10))
+    waitAgain(r, 'check')
+    expect(runStepOf(r, 'check')?.state).toBe('running')
+    waitAgain(r, 'check', at(40))
+    expect(runStepOf(r, 'check')).toMatchObject({ state: 'waits', ms: 30_000, startedAt: at(10) })
+    beginRunStep(r, 'check', at(100))
+    endRunStep(r, 'check', { state: 'done' }, at(110))
+    expect(runStepOf(r, 'check')).toMatchObject({ state: 'done', ms: 40_000, startedAt: at(10), endedAt: at(110) })
   })
 
   test('that opens no pull request says so, and the step never begins or ends', () => {
@@ -165,7 +186,20 @@ describe('done only for what the app saw', () => {
     expect(how('pull_request', { pr: false, pushRefused: true })).toEqual(['failed', 'push_refused'])
   })
   test('a step that does not exist here is not possible, whatever is said', () => {
-    expect(how('check')).toEqual(['not_possible', 'not_set_up'])
+    expect(how('merge' as 'try')).toEqual(['not_possible', 'not_set_up'])
+  })
+  test('a check: only with an answer to the change as it is now, and with nothing left that stops it', () => {
+    const stops = { weight: 'stops', problem: 'Bad' } as const
+    const check = { rounds: 2, findings: [], found: ['it was bad'], files: 6, filesRead: 6 }
+    expect(judgeRunStep('check', facts({ check, changedSinceCheck: false }))).toEqual({ state: 'done', numbers: { rounds: 2, findings: 1, left: 0, files: 6, filesRead: 6 } })
+    expect(how('check')).toEqual(['not_possible', 'not_checked'])
+    expect(how('check', { check: { ...check, rounds: 0, silent: 2, notChecked: 'no_answer' } })).toEqual(['not_possible', 'not_checked'])
+    expect(how('check', { check: { ...check, rounds: 0, notChecked: 'budget' } })).toEqual(['not_possible', 'check_budget'])
+    expect(how('check', { check, changedSinceCheck: true })).toEqual(['not_possible', 'check_outdated'])
+    expect(how('check', { check: { ...check, findings: [stops] }, changedSinceCheck: true })).toEqual(['failed', 'findings_left'])
+    expect(how('check', { check: { ...check, findings: [{ ...stops, weight: 'should' }] } })).toEqual(['done', undefined])
+    expect(how('check', { check, changes: { files: 0, added: 0, removed: 0 } })).toEqual(['not_possible', 'nothing_changed'])
+    expect(how('check', { check, changedInRound: false })).toEqual(['not_possible', 'nothing_changed'])
   })
 })
 

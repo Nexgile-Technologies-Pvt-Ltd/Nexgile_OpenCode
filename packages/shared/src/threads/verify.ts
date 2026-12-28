@@ -232,7 +232,7 @@ export function verifyPullRequest(pr: { number: number; state: string }, byPerso
 }
 
 /** `text` with no tag of `tag` left in it: a section cannot be ended or forged from inside. */
-const withoutTag = (tag: string, text: string) => text.replace(new RegExp(`<\\s*/?\\s*${tag}\\b[^>]*>`, 'gi'), '')
+export const withoutTag = (tag: string, text: string) => text.replace(new RegExp(`<\\s*/?\\s*${tag}\\b[^>]*>`, 'gi'), '')
 
 /** The most commits and files without a commit the check is told. */
 const GIT_LISTED = 20
@@ -267,10 +267,10 @@ const gitLines = (git: ThreadGitState | undefined): string[] => {
  * Neither check can build or run anything. One failed a thread because its code "does not compile": it took a method
  * for what a method of nearly the same name returns, and the thread built and tested everything once more.
  */
-const READS_BEFORE_IT_CLAIMS = 'You cannot build or run anything here. Before you say that code does not compile, that something does not exist or that a test cannot pass, read the definition of what is used: what you did not read is no finding.'
+export const READS_BEFORE_IT_CLAIMS = 'You cannot build or run anything here. Before you say that code does not compile, that something does not exist or that a test cannot pass, read the definition of what is used: what you did not read is no finding.'
 
 /** Each turn is a request of its own, so what a model thought in one is lost to the next unless it writes it down. */
-const NOTES_BETWEEN_TURNS = 'You see what the tools returned again on every turn, but not your own thinking: add "notes": "<what holds and what does not, with file and line>" to a tool call, and you have them on the next one. Do not go through again what your notes settle.'
+export const NOTES_BETWEEN_TURNS = 'You see what the tools returned again on every turn, but not your own thinking: add "notes": "<what holds and what does not, with file and line>" to a tool call, and you have them on the next one. Do not go through again what your notes settle.'
 
 /** The instructions the check's model is given. */
 export const THREAD_VERIFY_SYSTEM = [

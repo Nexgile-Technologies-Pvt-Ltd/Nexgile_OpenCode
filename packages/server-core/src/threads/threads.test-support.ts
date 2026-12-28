@@ -6,12 +6,19 @@ import type { SessionActivityEvent, SessionSubtask, TryOutChildInput, TryOutChil
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import type { CommandRunner } from './github'
 
+/** What the app itself asks the model of a chat (CWK-3: the second agent). */
+export type Asked = { prompt: string; systemPrompt: string; model?: string; purpose?: string; signal?: AbortSignal }
+
 /** The chats: what is sent to them, and what the test lets them do. */
 export class Chats {
   readonly created: Array<CreateSessionOptions & { id: string }> = []
   readonly sent: Array<{ sessionId: string; text: string; note?: string }> = []
   readonly subtasks = new Map<string, SessionSubtask[]>()
   spent = 0
+  /** CWK-3: the second agent: what it answers when it is asked, and what each request costs. */
+  checker: (request: Asked) => string | Promise<string> = () => 'no model'
+  readonly asked: Asked[] = []
+  checkUsd = 0
   waiting = false
   refuse?: Error
   private readonly complete = new Set<(evt: SessionCompletionEvent) => void>()
@@ -46,6 +53,11 @@ export class Chats {
     setSessionThinkingLevel: () => {},
     subtasksOf: (sessionId: string) => this.subtasks.get(sessionId) ?? [],
     costWithSubtasks: () => this.spent,
+    askSessionModel: async (_sessionId: string, request: Asked & { onCost?: (usd: number) => void }) => {
+      this.asked.push(request)
+      request.onCost?.(this.checkUsd)
+      return this.checker(request)
+    },
     tryOutInChild: (_parentId: string, input: TryOutChildInput) => this.tester!(input),
   }
   say(sessionId: string, event: SessionActivityEvent) { this.activity.get(sessionId)?.(event) }
@@ -59,7 +71,9 @@ export class Chats {
 export class GitHub {
   readonly prs: Array<{ number: number; headRefName: string; state: string }> = []
   down = false
-  readonly run: CommandRunner = async (command, args, { cwd }) => {
+  /** The text of its pull requests. */
+  body = 'Keeps the basket for a week.'
+  readonly run: CommandRunner = async (command, args, { cwd, input }) => {
     if (command === 'git') {
       const result = spawnSync('git', [...args], { cwd, encoding: 'utf8' })
       return { code: result.status, stdout: result.stdout, stderr: result.stderr }
@@ -68,6 +82,11 @@ export class GitHub {
     const head = args[args.indexOf('--head') + 1]
     if (args[0] === 'pr' && args[1] === 'list') {
       return { code: 0, stdout: JSON.stringify(this.prs.filter(pr => pr.headRefName === head).map(pr => ({ ...pr, baseRefName: 'main', title: 't', body: '', isDraft: false, mergeable: 'MERGEABLE', reviewDecision: '', statusCheckRollup: [], url: `https://github.com/acme/shop/pull/${pr.number}` }))), stderr: '' }
+    }
+    if (args[0] === 'pr' && args[1] === 'view' && args.at(-1) === 'body') return { code: 0, stdout: JSON.stringify({ body: this.body }), stderr: '' }
+    if (args[0] === 'pr' && args[1] === 'edit') {
+      this.body = input ?? ''
+      return { code: 0, stdout: '', stderr: '' }
     }
     return { code: 1, stdout: '', stderr: `unknown command: gh ${args.join(' ')}` }
   }

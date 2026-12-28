@@ -6,185 +6,17 @@
  * - A change that somebody asks for is another round of the same thread, taken once.
  * - Time runs only while the thread works, and what it spent is on its steps, its sub-tasks included.
  */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, setDefaultTimeout } from 'bun:test'
-import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { describe, expect, it } from 'bun:test'
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEP_REASONS, CLOUD_RUN_STEP_STATES, CLOUD_RUN_STEPS, CloudRunStepNumbers } from '@nexgile/platform-client'
-import { forgetThreadSessions, getThreadReportCallbacks, threadHasRunSteps } from '@nexgile/shared/agent'
-import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
+import { getThreadReportCallbacks, threadHasRunSteps } from '@nexgile/shared/agent'
 import { loadWorkspaceProjects } from '@nexgile/shared/projects'
 import { readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
-import { RUN_STEP_LIMITS, RUN_STEP_REASONS, RUN_STEP_STATES, RUN_STEPS, runStepNumbersSchema, type RunStepName } from '@nexgile/shared/threads/run-steps'
-import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
-import type { StartWorkItemThreadRequest, WorkItemThreadInput } from '@nexgile/shared/threads/work-items'
-import type { SessionSubtask } from '../handlers/session-manager-interface'
-import { ThreadGitHub } from './github'
-import { ThreadsService } from './service'
-import { Chats, GitHub } from './threads.test-support'
-import type { WorkItemThreadChanged, WorkItemThreadStepsChanged } from './work-item-events'
-import { ThreadWorktrees } from './worktrees'
+import { RUN_STEP_LIMITS, RUN_STEP_REASONS, RUN_STEP_STATES, RUN_STEPS, runStepNumbersSchema } from '@nexgile/shared/threads/run-steps'
+import { agent, chats, dir, FAIL, folder, git, github, goodRun, heard, INPUT, PASS, root, service, settled, slug, start, startAgain, states, step, thread, told, useRunOfSteps, write } from './__fixtures__/run-of-steps'
 
-setDefaultTimeout(process.platform === 'win32' ? 60_000 : 20_000)
-
-const REMOTE = 'https://github.com/acme/shop.git'
-const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
-
-let dir: string
-let root: string
-let folder: string
-let chats: Chats
-let github: GitHub
-let service: ThreadsService
-let told: WorkItemThreadStepsChanged[]
-let heard: WorkItemThreadChanged[]
-
-function makeService(): ThreadsService {
-  return new ThreadsService({
-    resolveWorkspaceRoot: () => root,
-    workspaceRoots: () => [root],
-    sessions: chats.api as never,
-    settings: () => ({ ...DEFAULT_THREADS_SETTINGS, enabled: true, maxAtOnce: 3, defaultIsolation: 'folder' }),
-    onChanged: () => {},
-    worktrees: new ThreadWorktrees({ base: join(dir, 'worktrees'), hooksBase: join(dir, 'hooks') }),
-    github: new ThreadGitHub(github.run),
-    idleSweepMs: 0,
-    retries: false,
-    workItemChanged: (change: WorkItemThreadChanged) => { heard.push(change) },
-    workItemStepsChanged: (steps: WorkItemThreadStepsChanged) => { told.push(steps) },
-  } as never)
-}
-
-/** A checkout with one commit and its origin, made once and copied for each test. */
-let made: string
-beforeAll(() => {
-  made = realpathSync(mkdtempSync(join(tmpdir(), 'cwk2-made-')))
-  const origin = join(made, 'origin.git')
-  const shop = join(made, 'shop')
-  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin], { stdio: 'ignore' })
-  mkdirSync(shop)
-  git(shop, 'init', '-q', '-b', 'main')
-  for (const [key, value] of [['user.email', 'dev@example.com'], ['user.name', 'Dev'], ['core.autocrlf', 'false'], ['core.symlinks', 'true']] as const) git(shop, 'config', key, value)
-  write(shop, 'src/basket.ts', 'export const total = 1\n')
-  write(shop, 'src/basket.test.ts', 'test("a", () => {})\n')
-  git(shop, 'add', '.')
-  git(shop, 'commit', '-qm', 'init')
-  git(shop, 'remote', 'add', 'origin', origin)
-  git(shop, 'push', '-q', '-u', 'origin', 'main')
-  git(shop, 'remote', 'set-head', 'origin', 'main')
-  git(shop, 'remote', 'set-url', 'origin', REMOTE)
-})
-afterAll(() => { rmSync(made, { recursive: true, force: true }) })
-
-beforeEach(() => {
-  dir = realpathSync(mkdtempSync(join(tmpdir(), 'cwk2-')))
-  root = join(dir, 'workspace')
-  folder = join(dir, 'checkouts', 'acme', 'shop')
-  const origin = join(dir, 'origin.git')
-  cpSync(join(made, 'origin.git'), origin, { recursive: true })
-  cpSync(join(made, 'shop'), folder, { recursive: true })
-  // origin names GitHub, as a real clone's does; git reaches the bare repository in its place
-  git(folder, 'config', `url.${origin}.insteadOf`, REMOTE)
-  chats = new Chats()
-  github = new GitHub()
-  told = []
-  heard = []
-  service = makeService()
-  addTrustedFolder(folder)
-})
-
-afterEach(async () => {
-  await service.runner.settled()
-  service.workItemEvents?.dispose()
-  forgetThreadSessions()
-  removeTrustedFolder(folder)
-  rmSync(dir, { recursive: true, force: true })
-})
-
-function write(at: string, path: string, text: string): void {
-  mkdirSync(dirname(join(at, path)), { recursive: true })
-  writeFileSync(join(at, path), text)
-}
-
-const INPUT: WorkItemThreadInput = {
-  item: { id: 'wi_2', key: 'SHOP-2', url: 'https://app.example.test/o/acme/specs/items/SHOP-2', runId: 'run_1' },
-  title: 'Keep a basket for a week',
-  brief: '# SHOP-2\n\nA basket is kept for a week.',
-  acceptance: ['A basket is there after six days', 'It is gone after eight'],
-  repository: 'acme/shop',
-  requestedBy: 'Olivia Owner',
-}
-const start = (over: Partial<StartWorkItemThreadRequest> = {}) =>
-  service.startWorkItemThread('ws', { folder, input: INPUT, openPullRequest: true, budgetUsd: 5, steps: true, ...over } as StartWorkItemThreadRequest)
-const slug = () => loadWorkspaceProjects(root)[0]!.config.slug
-const thread = (): ThreadRecord => readThreadsIndex(root, slug()).threads[0]!
-const step = (name: RunStepName) => thread().runSteps!.steps.find(s => s.step === name)!
-const states = () => Object.fromEntries(thread().runSteps!.steps.map(s => [s.step, s.reason ? `${s.state}: ${s.reason}` : s.state]))
-const settled = () => service.runner.settled()
-
-/** The thread's agent, as the test plays it. */
-const agent = {
-  calls: 0,
-  async tool(name: string, input: Record<string, unknown>, result = '', isError = false): Promise<void> {
-    const toolUseId = `t${++this.calls}`
-    chats.say('s1', { type: 'tool_start', toolUseId, toolName: name, input })
-    chats.say('s1', { type: 'tool_result', toolUseId, toolName: name, input, result, isError })
-    await settled()
-  },
-  async edit(path: string, text: string): Promise<void> {
-    write(thread().worktree!, path, text)
-    await this.tool('Edit', { file_path: join(thread().worktree!, path) })
-  },
-  bash(command: string, result = '', isError = false): Promise<void> {
-    return this.tool('Bash', { command }, result, isError)
-  },
-  /** Two agents that only read, one for what is wanted and one for the code. */
-  async read(files: readonly string[][] = [['.nexgile/run/item.md', '.nexgile/run/design.md'], ['src/basket.ts', 'src/basket.test.ts']], over: Partial<SessionSubtask> = {}): Promise<void> {
-    const at = thread().worktree!
-    chats.subtasks.set('s1', files.map((read, i) => ({ id: `r${i}`, mode: 'explore', status: 'completed', read: read.map(path => join(at, path)), ...over })))
-    await this.tool('mcp__session__new_parallel_tasks', { tasks: [] }, 'answers')
-  },
-  async report(name: string, state: 'done' | 'not_possible' = 'done', summary = `The ${name} is over.`, plan = name === 'plan' ? '1. Keep it for a week' : undefined): Promise<string> {
-    return (await getThreadReportCallbacks('s1')!.step!({ step: name as 'plan', state, summary, ...(plan ? { plan } : {}) })).message
-  },
-  commit(message = 'SHOP-2: keep it'): void {
-    git(thread().worktree!, 'add', '.')
-    git(thread().worktree!, 'commit', '-qm', message)
-  },
-  push(): void {
-    git(thread().worktree!, 'push', '-q', 'origin', 'HEAD')
-  },
-  openPr(): void {
-    if (!github.prs.length) github.prs.push({ number: 219, headRefName: thread().branch!, state: 'OPEN' })
-  },
-  /** Its report to the project, and the end of its turn. */
-  async finish(outcome: 'finished' | 'blocked' | 'failed' = 'finished'): Promise<void> {
-    await getThreadReportCallbacks('s1')!.report({ outcome, summary: 'It is kept for a week.', did: 'Did it', assumed: [], could_not_reach: [], done_when: [], ...(outcome === 'blocked' ? { question: 'Which week?' } : {}) } as never)
-    chats.end('s1')
-    await settled()
-    await settled()
-  },
-}
-const PASS = '\n 22 pass\n 0 fail\nRan 22 tests across 3 files. [12.00ms]\n'
-const FAIL = '\n 14 pass\n 8 fail\nRan 22 tests across 3 files. [12.00ms]\n'
-
-/** Up to the pull request, as a run goes that has nothing to complain about. */
-async function goodRun(): Promise<void> {
-  await start()
-  await agent.read()
-  await agent.report('plan')
-  await agent.edit('src/basket.ts', 'export const total = 2\nexport const week = 7\n')
-  await agent.edit('src/keep.test.ts', 'test("six days", () => {})\ntest("eight days", () => {})\n')
-  await agent.report('build')
-  await agent.bash('bun test', PASS)
-  await agent.report('tests')
-  agent.commit()
-  agent.push()
-  agent.openPr()
-  await agent.bash('git push origin HEAD && gh pr create', 'https://github.com/acme/shop/pull/219')
-  await agent.finish()
-}
+useRunOfSteps()
 
 describe('the names', () => {
   it('are the platform\'s: steps, states, reasons, numbers and limits', () => {
@@ -624,7 +456,7 @@ describe('time, money and what the platform hears', () => {
     await start()
     await agent.read()
     service.workItemEvents?.dispose()
-    service = makeService()
+    startAgain()
     chats.subtasks.clear()
     service.changed('ws', loadWorkspaceProjects(root)[0]!.config.id)
     await service.runner.sendFromPerson('ws', slug(), thread().id, 'Go on')
@@ -643,7 +475,7 @@ describe('time, money and what the platform hears', () => {
       threads[0]!.lastActivityAt = new Date(long.getTime() + 600_000).toISOString()
     })
     service.workItemEvents?.dispose()
-    service = makeService()
+    startAgain()
     service.changed('ws', loadWorkspaceProjects(root)[0]!.config.id)
     expect(step('build').ms).toBe(600_000)
     expect(Date.now() - Date.parse(step('build').activeSince!)).toBeLessThan(10_000)

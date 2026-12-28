@@ -243,11 +243,11 @@ function repository(files: Record<string, string | object>): void {
   git(folder, 'commit', '-qm', 'files')
 }
 
-async function start(over: Partial<WorkItemThreadInput> = {}): Promise<void> {
+async function start(over: Partial<WorkItemThreadInput> = {}, asked: Partial<StartWorkItemThreadRequest> = {}): Promise<void> {
   git(folder, 'push', '-q', 'origin', 'HEAD:main')
   git(folder, 'fetch', '-q', 'origin')
   git(folder, 'remote', 'set-head', 'origin', 'main')
-  const started = await service.startWorkItemThread('ws', { folder, input: { ...INPUT, ...over }, openPullRequest: true, budgetUsd: 5, steps: true } as StartWorkItemThreadRequest)
+  const started = await service.startWorkItemThread('ws', { folder, input: { ...INPUT, ...over }, openPullRequest: true, budgetUsd: 5, steps: true, ...asked } as StartWorkItemThreadRequest)
   if (!started.ok) throw new Error(started.message)
   updateProject(root, slug(), { environment: { variables: [], secretNames: [], basePort } as never })
 }
@@ -788,6 +788,36 @@ describe('an agent that does not ask for it', () => {
     await reported()
     expect(messages).toHaveLength(0)
     expect(states()).toMatchObject({ build: 'not_possible: nothing_changed', try: 'not_possible: not_tried' })
+  })
+})
+
+describe('with a second agent that checks (CWK-3)', () => {
+  it('a change is tried only once that agent has read it, also when the app does both before the run ends', async () => {
+    repository({ '.nexgile/start.json': START })
+    await start({}, { check: true })
+    const order: string[] = []
+    chats.checker = ({ prompt }) => {
+      const wrong = prompt.includes('+-1')
+      order.push(wrong ? 'found' : 'clean')
+      return JSON.stringify({ tool: 'verdict', findings: wrong ? [{ weight: 'stops', criterion: 1, file: 'basket.txt', line: 1, problem: 'A basket cannot hold less than nothing.' }] : [] })
+    }
+    chats.tester = tester(async hands => {
+      order.push('tried')
+      await hands.all()
+    })
+    await builder.edit('basket.txt', '-1\n')
+    await builder.land()
+    await builder.finish()
+    await eventually(() => lastWords().includes('A basket cannot hold less than nothing.'))
+    expect(order).toEqual(['found'])
+    expect(states()).toMatchObject({ build: 'running', check: 'waits', tests: 'waits', try: 'waits' })
+    await builder.edit('basket.txt', '3\n')
+    await builder.land()
+    await builder.finish()
+    await reported()
+    expect(order).toEqual(['found', 'clean', 'tried'])
+    expect(browser.pages).toEqual(['<h1>Basket: 3</h1>'])
+    expect(states()).toEqual({ plan: 'not_possible: no_plan', build: 'done', check: 'done', tests: 'not_possible: no_tests', try: 'done', pull_request: 'done' })
   })
 })
 

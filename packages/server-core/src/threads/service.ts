@@ -1681,7 +1681,7 @@ export class ThreadsService {
         ...(sources !== undefined ? { sources: [...new Set(sources.map(text))] } : {}),
         ...(steps ? {
           runSteps: beginRunRound({
-            round: 1, at: new Date().toISOString(), opensPullRequest: !noPullRequest,
+            round: 1, at: new Date().toISOString(), opensPullRequest: !noPullRequest, checks: request.check === true,
             // CWK-4: an item without criteria is tried by its title
             triesOut: this.runner.tryOuts.available(), lines: acceptance.some(line => line.trim()) ? acceptance : [input!.title],
           }),
@@ -1751,7 +1751,7 @@ export class ThreadsService {
       const { began, takeBack } = await this.runner.runSteps.begin(thread.id, round, words)
       try {
         await this.runner.sendFromPerson(workspaceId, config.id, thread.id, words, {
-          turnNote: runRoundNote({ round, askedBy, opensPullRequest: !thread.noPullRequest, hasPullRequest: !!thread.pr, triesOut: !!runStepOf(thread.runSteps!, 'try') }),
+          turnNote: runRoundNote({ round, askedBy, opensPullRequest: !thread.noPullRequest, hasPullRequest: !!thread.pr, checks: !!runStepOf(thread.runSteps!, 'check'), triesOut: !!runStepOf(thread.runSteps!, 'try') }),
         })
       } catch (error) {
         if (began) takeBack()
