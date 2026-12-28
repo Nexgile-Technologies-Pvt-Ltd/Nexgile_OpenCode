@@ -301,6 +301,29 @@ describe('what is open', () => {
     expect(numbers(await treeOf(shop), shop)).toEqual({ spec: '1', requirements: '1', 'requirements REQ-SAV-001': '1', checkout: '1' })
   })
 
+  test('the comment that marks the place of a difference is the same thing: it counts with it, and goes with it', async () => {
+    const shop = await aShop()
+    const { requirements, design } = shop.docs as Record<string, string>
+    const difference = await flags.difference(shop, [['requirement', requirements!, 'AC-SAV-002.2'], ['design', design!, '#how-long-it-stays'], ['requirement', requirements!, 'REQ-SAV-001']], null)
+    const marks = [await flags.comment(shop, requirements!, { on: 'empty the basket', kind: 'differs' }), await flags.comment(shop, design!, { kind: 'differs' })]
+    for (const [i, mark] of marks.entries()) await s.w.t.admin`update drift_difference_places set thread_id = ${mark} where difference_id = ${difference} and position = ${i + 1}`
+    const once = { spec: '1', requirements: '1', 'requirements REQ-SAV-001': '1', 'requirements REQ-SAV-002': '1', design: '1', 'design #how-long-it-stays': '1' }
+    expect(numbers(await treeOf(shop, s.P.whole), shop)).toEqual(once)
+    // a comment beside it that only looks like one is a thing of its own
+    const other = await flags.comment(shop, requirements!, { on: 'empty the basket', kind: 'differs' })
+    expect(numbers(await treeOf(shop, s.P.whole), shop)).toEqual({ ...once, spec: '2', requirements: '2', 'requirements REQ-SAV-002': '2' })
+    await flags.settle(other)
+    // somebody is asked in the conversation of the mark: the difference waits for them, and is still one
+    await s.w.t.admin`insert into spec_comments (id, org_id, thread_id, body, author_user_id, source, mentions, created_at) values (${id()}, ${s.A}, ${marks[0]!}, 'Do you know?', ${s.P.lead.userId}, 'person', ${`{${s.P.whole.userId}}`}::uuid[], ${new Date(s.w.clock.now)})`
+    expect(numbers(await treeOf(shop, s.P.whole), shop)).toEqual({ spec: '1 (1 mine)', requirements: '1 (1 mine)', 'requirements REQ-SAV-001': '1', 'requirements REQ-SAV-002': '1 (1 mine)', design: '1', 'design #how-long-it-stays': '1' })
+    // the passage at one of its places is gone, and the mark not yet
+    await s.w.t.admin`update drift_difference_places set gone_at = now() where difference_id = ${difference} and position = 1`
+    expect(numbers(await treeOf(shop, s.P.whole), shop)).toEqual({ spec: '1', requirements: '1', 'requirements REQ-SAV-001': '1', design: '1', 'design #how-long-it-stays': '1' })
+    // decided: nothing waits, although a job settles the marks a moment later
+    await s.w.t.admin`update drift_differences set state = 'text_wrong', decided_at = now(), decided_by = ${s.P.lead.userId} where id = ${difference}`
+    expect(numbers(await treeOf(shop, s.P.whole), shop)).toEqual({})
+  })
+
   test('open points and questions about a source: at their requirement, on the document or on the spec', async () => {
     const shop = await aShop()
     const { requirements, goals } = shop.docs as Record<string, string>
@@ -366,6 +389,10 @@ describe('what is open', () => {
     }
     expect(numbers(await treeOf(shop, s.P.whole, await without('specs.drift_differences')), shop)).toEqual({ goals: '1', checkout: '1' })
     expect(numbers(await treeOf(shop, s.P.whole, await without('specs.open_points')), shop)).toEqual({ spec: '1', requirements: '1', 'requirements REQ-SAV-001': '1', design: '1', 'design #overview': '1', checkout: '1' })
+    // a comment that marks a difference is a comment to whoever has no differences
+    const marked = await flags.difference(shop, [['requirement', shop.docs.requirements!, 'REQ-SAV-002'], ['design', shop.docs.design!, '#overview']])
+    await s.w.t.admin`update drift_difference_places set thread_id = ${await flags.comment(shop, shop.docs.requirements!, { on: 'empty the basket', kind: 'differs' })} where difference_id = ${marked} and position = 1`
+    expect(numbers(await treeOf(shop, s.P.whole, await without('specs.drift_differences')), shop)).toEqual({ spec: '1', requirements: '1', 'requirements REQ-SAV-002': '1', goals: '1', checkout: '1' })
     const seen = await treeOf(shop, s.P.whole, await without('specs.folders'))
     expect([seen.enabled, seen.mayEdit, seen.specs.length]).toEqual([false, false, 1])
   })

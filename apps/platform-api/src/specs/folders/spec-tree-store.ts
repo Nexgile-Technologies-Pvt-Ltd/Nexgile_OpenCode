@@ -121,7 +121,8 @@ export interface FlagReader {
  * - comments of a kind (what an agent or a person found) that nobody settled. They wait for whoever takes part in the
  *   conversation and has not read the newest answer;
  * - questions about a source without an answer. They wait for whoever was asked;
- * - differences that wait for a decision, at each of their places. They wait for whoever was asked, or looks after them;
+ * - differences that wait for a decision, at each of their places. They wait for whoever was asked, or looks after them. The comment
+ *   that marks such a place is the same thing: it counts with its difference, and no longer once that is decided;
  * - open points that concern a spec, a document or a place in one. They wait for their owner.
  */
 export async function readFlags(tx: OrgTx, projectId: string, reader: FlagReader): Promise<FlagRow[]> {
@@ -134,8 +135,11 @@ export async function readFlags(tx: OrgTx, projectId: string, reader: FlagReader
     points as materialized (
       select p.id, coalesce(p.owner_user_id = any((select ids from me)::uuid[]), false) as mine
       from open_points p where ${reader.points}::boolean and p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.state = 'open')
-    select t.id, t.document_id as "documentId", null::uuid as "specId", null::text as anchor, t.anchor -> 'quote' as quote, t.id in (select w.thread_id from waiting w) as mine
-    from spec_comment_threads t where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.status = 'open' and t.kind is not null
+    select coalesce(n.id, t.id) as id, t.document_id as "documentId", null::uuid as "specId", null::text as anchor, t.anchor -> 'quote' as quote, t.id in (select w.thread_id from waiting w) as mine
+    from spec_comment_threads t
+    left join drift_difference_places x on ${reader.differences}::boolean and x.org_id = t.org_id and x.thread_id = t.id
+    left join differences n on n.id = x.difference_id
+    where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.status = 'open' and t.kind is not null and (x.difference_id is null or (n.id is not null and x.gone_at is null))
     union all
     select t.id, d.id, null, r.anchor, t.anchor -> 'quote', coalesce(q.to_user_id = any((select ids from me)::uuid[]), false)
     from ${QUESTIONS(tx)} left join requirement_sources r on r.org_id = q.org_id and r.id = q.source_id and r.anchor_gone_at is null
