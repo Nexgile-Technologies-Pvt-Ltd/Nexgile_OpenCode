@@ -2,13 +2,15 @@
  * The description of a service as it was handed in: its text becomes plain values, and a `$ref` is followed inside this one file. Nothing is
  * ever fetched: a reference to another file or to an address is said to be missing.
  *
- * OpenAPI 2.0, a Postman collection and a cURL command get the form of OpenAPI 3 here, so that all of them are drafted by the same code.
+ * OpenAPI 2.0, a Postman collection, a cURL command and a WSDL file get the form of OpenAPI 3 here, so that all of them are drafted by the same
+ * code.
  */
 import { parseDocument } from 'yaml'
 import { looksLikeCurl, readCurl, type CurlRefusal } from './curl.ts'
 import { postmanVersion, requestsOfPostman } from './postman.ts'
 import { apiOfRequests, type TakenOut } from './requests.ts'
 import { fromSwagger } from './swagger.ts'
+import { looksLikeXml, readWsdl, type Wsdl } from './wsdl.ts'
 
 export type Value = null | boolean | number | string | Value[] | Fields
 export interface Fields {
@@ -26,12 +28,12 @@ export const MOST_CHARACTERS = 40_000_000
 /** YAML takes a hundred times longer to read than JSON. */
 export const MOST_CHARACTERS_OF_YAML = 8_000_000
 
-export type FileRefusal = 'empty' | 'too_large' | 'not_readable' | 'not_openapi' | 'other_version' | CurlRefusal
+export type FileRefusal = 'empty' | 'too_large' | 'not_readable' | 'not_openapi' | 'only_types' | 'other_version' | CurlRefusal
 /** What a service can be described with. */
-export type FileForm = 'openapi' | 'postman' | 'curl'
+export type FileForm = 'openapi' | 'postman' | 'curl' | 'wsdl'
 
 /** What the drafts call a file: its name without the folders and without `.json`. The same for the commands and for Studio, because each entry holds it. */
-export const nameOfFile = (path: string): string => path.split(/[/\\]/).at(-1)!.replace(/\.(?:json|ya?ml)$/i, '')
+export const nameOfFile = (path: string): string => path.split(/[/\\]/).at(-1)!.replace(/\.(?:json|ya?ml|wsdl|xml|asmx|svc)$/i, '')
 
 /**
  * The text in the bytes of a file, or null when they are none, such as a picture. Most files are UTF-8. A program on Windows can write UTF-16,
@@ -52,6 +54,8 @@ export interface ApiFile {
   version: string
   /** Keys that stood in the examples and are gone. A description has none. */
   taken: TakenOut[]
+  /** Of a WSDL file: how each operation is called. */
+  soap?: Pick<Wsdl, 'operations' | 'types'>
 }
 
 const refuse = (code: FileRefusal, message: string) => ({ ok: false as const, code, message })
@@ -59,15 +63,16 @@ const refuse = (code: FileRefusal, message: string) => ({ ok: false as const, co
 /** Examples of calls as the file of a service. */
 const fromExamples = (form: FileForm, title: string, { requests, taken }: { requests: Parameters<typeof apiOfRequests>[1]; taken: TakenOut[] }): { ok: true; file: ApiFile } => ({ ok: true, file: { root: apiOfRequests(title, requests), form, version: '3.0.3', taken } })
 
-/** What somebody has who saved the page with the description and not the file. */
-const WEB_PAGE = /^\s*<(?:!doctype\s+html|html)\b/i
-
-/** Reads the text of an OpenAPI file, JSON or YAML, of a Postman collection, or of cURL commands. It never throws. Of a name that is there twice, the last one counts, as for other readers. */
+/** Reads the text of an OpenAPI file, JSON or YAML, of a Postman collection, of cURL commands, or of a WSDL file. It never throws. Of a name that is there twice, the last one counts, as for other readers. */
 export function readApiFile(text: string): { ok: true; file: ApiFile } | { ok: false; code: FileRefusal; message: string } {
   const clean = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
   if (clean.trim() === '') return refuse('empty', 'This file is empty.')
   if (looksLikeCurl(clean)) { const read = readCurl(clean); return read.ok ? fromExamples('curl', '', read) : read }
   if (clean.length > MOST_CHARACTERS) return refuse('too_large', `This file has ${clean.length} characters. At most ${MOST_CHARACTERS} can be read.`)
+  if (looksLikeXml(clean)) {
+    const read = readWsdl(clean)
+    return read.ok ? { ok: true, file: { root: read.root, form: 'wsdl', version: '1.1', taken: read.taken, soap: { operations: read.operations, types: read.types } } } : read
+  }
   let root: unknown
   let why = ''
   try {
@@ -77,8 +82,7 @@ export function readApiFile(text: string): { ok: true; file: ApiFile } | { ok: f
     try {
       const document = parseDocument(clean, { uniqueKeys: false, merge: true, prettyErrors: false, logLevel: 'silent' })
       const [error] = document.errors
-      if (error && WEB_PAGE.test(clean)) why = ' It is a web page. The page has a link to the file, or a button that downloads it.'
-      else if (error) why = ` ${error.message.split('\n')[0]!.slice(0, 200)} (at character ${error.pos[0] + 1})`
+      if (error) why = ` ${error.message.split('\n')[0]!.slice(0, 200)} (at character ${error.pos[0] + 1})`
       // An alias gives the same value again and never a copy, so a small file of aliases stays small.
       else root = document.toJS({ maxAliasCount: -1 })
     } catch {
@@ -91,7 +95,7 @@ export function readApiFile(text: string): { ok: true; file: ApiFile } | { ok: f
   if (collection === 'v1') return refuse('other_version', 'This Postman collection is written in version 1. Export it again as version 2.1.')
   if (collection === 'v2') { const read = requestsOfPostman(fields!); return fromExamples('postman', read.title, read) }
   const named = field(fields, 'openapi') ?? field(fields, 'swagger')
-  if (!fields || (typeof named !== 'string' && typeof named !== 'number')) return refuse('not_openapi', 'This file does not describe a service: it is no OpenAPI file, no Postman collection and no cURL command.')
+  if (!fields || (typeof named !== 'string' && typeof named !== 'number')) return refuse('not_openapi', 'This file does not describe a service: it is no OpenAPI file, no Postman collection, no WSDL file and no cURL command.')
   const version = String(named)
   if (/^2(\.0){0,2}$/.test(version) && field(fields, 'swagger') !== undefined) return { ok: true, file: { root: fromSwagger(fields), form: 'openapi', version: '2.0', taken: [] } }
   if (!/^3(\.\d+){0,2}(-.*)?$/.test(version)) return refuse('other_version', `This file is written in version ${version.slice(0, 20)}. OpenAPI 2.0, 3.0 and 3.1 can be read. Most tools of the service can save it as 3.0, or a converter can.`)
@@ -153,6 +157,7 @@ export function partOf(root: Fields, value: unknown): { ok: true; part: Fields }
 
 export const sayMissing = ({ ref, why }: MissingRef): string => {
   const shown = JSON.stringify(ref)
+  if (/wsdl|\.xsd|[?&]xsd=/i.test(ref) && why !== 'circle') return `${shown} is another file, and nothing is loaded. Put all parts into one file. Many systems give it at an address that ends in "?singleWsdl".`
   if (why === 'address') return `${shown} is an address. Nothing is loaded from the network: put this part into the file.`
   if (why === 'other_file') return `${shown} is in another file. Put all parts into one file; most tools for OpenAPI can do that ("bundle").`
   if (why === 'circle') return `${shown} leads back to itself, so it says nothing.`

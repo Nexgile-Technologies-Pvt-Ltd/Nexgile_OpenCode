@@ -125,7 +125,7 @@ export const mapDraft: Command = {
   summary: 'Draft the business map from a service, a database or written procedures',
   words: '[folder]',
   options: {
-    'from-openapi': { value: '<file>', says: 'What a service can do: OpenAPI 2.0, 3.0 or 3.1 as JSON or YAML, a Postman collection, or a text with cURL commands.' },
+    'from-openapi': { value: '<file>', says: 'What a service can do: OpenAPI 2.0, 3.0 or 3.1 as JSON or YAML, WSDL 1.1 of a SOAP service, a Postman collection, or a text with cURL commands.' },
     'from-sql': { value: '<variable>', says: 'The name of the variable with the address of a database: PostgreSQL, SQL Server, Oracle, MySQL or MariaDB.' },
     'from-document': { value: '<file>', many: true, says: 'The text of a written procedure, .txt or .md. A model reads it. Several together are compared with each other.' },
     choose: { value: '<pattern>', many: true, says: 'What to draft: "POST /refunds", "GET *", sales.orders, "sales.*". Without it, what there is is listed.' },

@@ -3,7 +3,7 @@
  * a call. (docs/agents/xml.md, https://www.w3.org/TR/2000/NOTE-SOAP-20000508/, https://www.w3.org/TR/soap12-part1/)
  */
 import type { Soap } from '@nexgile/agent-spec/schema'
-import { childrenOf, type XmlElement } from '@nexgile/agent-spec/xml'
+import { childrenOf, type TemplateElement, type XmlElement } from '@nexgile/agent-spec/xml'
 import { CallFailure } from '../failure.ts'
 
 const SPACES: Readonly<Record<Soap['version'], string>> = { '1.1': 'http://schemas.xmlsoap.org/soap/envelope/', '1.2': 'http://www.w3.org/2003/05/soap-envelope' }
@@ -24,6 +24,23 @@ export const envelopeOf = ({ version, header, body }: SoapMessage): string =>
 /** The heads that say what is sent. In 1.1 the action has a head of its own, which has to be there also when there is none. */
 export const soapHeaders = ({ version, action }: Pick<Soap, 'version' | 'action'>): Record<string, string> =>
   version === '1.1' ? { 'content-type': 'text/xml; charset=utf-8', soapaction: `"${action ?? ''}"` } : { 'content-type': `application/soap+xml; charset=utf-8${action === undefined ? '' : `; action="${action}"`}` }
+
+/** https://www.w3.org/TR/ws-addr-core/ and the draft of it that older services still speak. */
+const ADDRESSING: ReadonlySet<string> = new Set(['http://www.w3.org/2005/08/addressing', 'http://schemas.xmlsoap.org/ws/2004/08/addressing'])
+
+/**
+ * What WS-Addressing wants in each message, and a package cannot know: an empty "MessageID" gets a number of its own, and an empty "To" the
+ * address of the call. `keyIn`: the element that our key goes into, which stays as it is.
+ */
+export function withAddressing(header: readonly TemplateElement[], { to, keyIn }: { to: string; keyIn: string | undefined }): TemplateElement[] {
+  const values: Readonly<Record<string, () => string>> = { MessageID: () => `urn:uuid:${crypto.randomUUID()}`, To: () => to }
+  return header.map((element) => {
+    const [prefix, name] = element.tag.includes(':') ? (element.tag.split(':') as [string, string]) : ['', element.tag]
+    const space = element.attributes.find((one) => one.name === (prefix === '' ? 'xmlns' : `xmlns:${prefix}`))?.text
+    if (element.content.length > 0 || name === keyIn || !Object.hasOwn(values, name) || space === undefined || !ADDRESSING.has(space)) return element
+    return { ...element, content: [{ text: values[name]!(), from: element.from }] }
+  })
+}
 
 export interface Fault {
   /** The codes from the outer to the inner one, without the prefix: `Server`, or `Sender` and `FailedAuthentication`. */

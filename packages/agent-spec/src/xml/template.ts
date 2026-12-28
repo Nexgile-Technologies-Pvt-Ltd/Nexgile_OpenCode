@@ -48,6 +48,7 @@ class Wrong extends Error {
 }
 
 export const isElement = (piece: TextPiece | TemplateElement): piece is TemplateElement => 'tag' in piece
+export const elementsIn = ({ content }: TemplateElement): TemplateElement[] => content.filter(isElement)
 /** The only reference of a text that holds nothing else. */
 export const aloneIn = (text: string): string | null => {
   const bare = text.trim()

@@ -1,6 +1,6 @@
 # Systems with XML, SOAP, tables and texts
 
-Many old systems speak SOAP, answer in XML, or give a table as a text. This page says what a package writes for them, and how an answer becomes a value. Everything else is as with JSON: the address, the sign-in, the limits, the check of an action and what is known after a call stand in [Systems with an HTTP service](http.md).
+Many old systems speak SOAP, answer in XML, or give a table as a text. This page says what a package writes for them, and how an answer becomes a value. The WSDL file of a SOAP service becomes [drafts of such calls](drafts-from-openapi.md#from-a-wsdl-file), so nobody has to write them from nothing. Everything else is as with JSON: the address, the sign-in, the limits, the check of an action and what is known after a call stand in [Systems with an HTTP service](http.md).
 
 A call without the fields of this page sends and reads JSON, as before. A Runtime from before 28 December 2026 refuses a package that has one of them. An area needs `features: [connections]` in its settings, else the release is installed and cannot be activated.
 
@@ -27,7 +27,7 @@ call:
 | `<Text>${input.text}</Text>` | The value, with `<`, `&`, `>` and quotes escaped. So `</amount><amount>9999` and `]]>` stay a text |
 | The same, and there is no value | Nothing: the element is left out. So is an attribute |
 | The same with a list | The element once for each entry |
-| The same with an object | The element with an element for each field, and an attribute for each field whose name begins with `_` |
+| The same with an object | The element with an element for each field, and an attribute for each field whose name begins with `_`. They stand in the order in which `input` names them, whatever order an agent gave |
 | `<No>A-${input.no}</No>` | A text with the value in it |
 
 - A value can never be the name of an element, a comment or another element. A reference stands only in a text or in the value of an attribute.
@@ -55,6 +55,7 @@ key_sent_as: { field: MessageID }
 
 - The program writes the envelope, the content type and, for SOAP 1.1, the header `SOAPAction` ([SOAP 1.1](https://www.w3.org/TR/2000/NOTE-SOAP-20000508/), [SOAP 1.2](https://www.w3.org/TR/soap12-part1/)). `body` and `header` are what stands inside.
 - `key_sent_as: { field: MessageID }` writes the key of the action into the one empty element of this name, in the header or in the body. So a system that knows such a number does the work once. It works with `xml` too.
+- **WS-Addressing** wants a number and the address in each message, and a package knows neither. So the program fills an empty `MessageID` with a number of its own and an empty `To` with the address of the call, when both stand in `header` and belong to the namespace of [WS-Addressing](https://www.w3.org/TR/ws-addr-core/). Where `key_sent_as` names `MessageID`, the key stands there instead.
 - The answer is what stands inside of the first element of the body, such as `MoveDeliveryResponse`.
 - Attachments of an answer (MTOM and SwA) are not read: only its XML part is.
 
@@ -81,7 +82,7 @@ XML does not say of itself what is a list and what is a number. The field `outpu
 | Two elements where `output` names one value | An error: the answer does not fit, and the message names the field |
 | `<Day xsi:nil="true"/>` | `null` when the field may be `null`, else there is no value |
 | `<Note/>` | An empty text for a text. No value for a number, a date, yes or no |
-| `+007`, ` -3 `, `.5` for a number; `1` and `0` for yes and no | `7`, `-3`, `0.5`; `true`, `false` |
+| `+007`, ` -3 `, `.5`, `1.5E3` for a number; `1` and `0` for yes and no | `7`, `-3`, `0.5`, `1500`; `true`, `false` |
 | A namespace | Says nothing. Only for two elements of the same name, `answer: { kind: xml, namespaces: { customer: "http://freight.example/customers" } }` makes the field `customer_Id` of an `Id` there |
 
 The same 30 made-up answers, once in XML and once in JSON, give the same values ([test](../../packages/agent-spec/src/xml/__tests__/answers.ts)).

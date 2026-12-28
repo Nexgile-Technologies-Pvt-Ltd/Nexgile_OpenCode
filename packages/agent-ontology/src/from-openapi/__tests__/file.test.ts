@@ -47,7 +47,7 @@ describe('which files can be read', () => {
   })
 
   test.each([
-    ['', 'empty'], [' \n\t', 'empty'], ['{"openapi": "3.1.0"', 'not_readable'], ['a: b: c', 'not_readable'], ['<html><body>Sign in</body></html>', 'not_openapi'], ['just words', 'not_openapi'], ['[]', 'not_openapi'], ['null', 'not_openapi'],
+    ['', 'empty'], [' \n\t', 'empty'], ['{"openapi": "3.1.0"', 'not_readable'], ['a: b: c', 'not_readable'], ['<html><body>Sign in</body></html>', 'not_readable'], ['just words', 'not_openapi'], ['[]', 'not_openapi'], ['null', 'not_openapi'],
     ['{"asyncapi":"3.0.0"}', 'not_openapi'], ['{"openapi":true}', 'not_openapi'], ['{"swagger":"1.2"}', 'other_version'], ['{"openapi":"2.0"}', 'other_version'], ['{"openapi":"4.0.0"}', 'other_version'], ['{"openapi":"3.1.0 and more"}', 'other_version'],
   ])('%p is refused as %p', (file, wanted) => { expect(code(file)).toBe(wanted) })
 
@@ -62,7 +62,7 @@ describe('which files can be read', () => {
     expect(read).toMatchObject({ ok: false, code: 'not_readable' })
     expect((read as { message: string }).message).toMatch(/^This file is neither JSON nor YAML\. .+ \(at character \d+\)$/)
     expect((readApiFile('{"swagger":"1.2"}') as { message: string }).message).toContain('version 1.2')
-    expect((readApiFile('<html><body>Sign in</body></html>') as { message: string }).message).toBe('This file does not describe a service: it is no OpenAPI file, no Postman collection and no cURL command.')
+    expect((readApiFile('[1, 2]') as { message: string }).message).toBe('This file does not describe a service: it is no OpenAPI file, no Postman collection, no WSDL file and no cURL command.')
   })
 
   test('refuses what is too large before it reads it', () => {

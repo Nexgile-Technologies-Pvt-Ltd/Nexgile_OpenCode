@@ -135,7 +135,7 @@ ${operations.map(operation => `  <wsdl:message name="${operation.name}In"><wsdl:
   <wsdl:portType name="${name}Port">
 ${operations.map(operation => `    <wsdl:operation name="${operation.name}"><wsdl:documentation>${inXml(operation.title)}</wsdl:documentation><wsdl:input message="f:${operation.name}In"/><wsdl:output message="f:${operation.name}Out"/></wsdl:operation>`).join('\n')}
   </wsdl:portType>
-  <wsdl:binding name="${name}Binding" type="f:${name}Port">
+  <wsdl:binding name="${name}Binding" type="f:${name}Port">${version === '1.2' ? '\n    <wsaw:UsingAddressing xmlns:wsaw="http://www.w3.org/2006/05/addressing/wsdl"/>' : ''}
     <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
 ${operations.map(operation => `    <wsdl:operation name="${operation.name}"><soap:operation soapAction="${actionOf(operation)}"/><wsdl:input><soap:body use="literal"/></wsdl:input><wsdl:output><soap:body use="literal"/></wsdl:output></wsdl:operation>`).join('\n')}
   </wsdl:binding>

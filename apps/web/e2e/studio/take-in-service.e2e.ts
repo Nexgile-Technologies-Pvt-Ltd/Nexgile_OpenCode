@@ -4,6 +4,7 @@
  * - The whole way with Ledgerly: choose, draft, approve, and later a newer file, whose changes are taken over one by one. The entries are
  *   those of `draft-map --openapi`, byte for byte.
  * - No key of a pasted command leaves the page, in twelve forms, and none is kept in the browser or stands in the service's log.
+ * - The WSDL file of a SOAP service, from a file and from its address, becomes the same drafts as with the command.
  * - Every address that cannot be read is said in one sentence, with the way by file.
  * - 1,200 operations, a map with 1,000 entries, a file of 40 MB, names of every kind.
  * - Who may do what, the switch off and on, two people, two tabs, lost and slow answers, the keyboard, a phone, both themes.
@@ -15,6 +16,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { Page, Request } from '@playwright/test'
 import type { StudioMapDrafts, StudioProject } from '@nexgile/platform-client'
+import { YARDLY_SERVICES, yardlyWsdl } from '../../../../infra/dev/fake-business/yardly.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
 import { REPO_ROOT, STAGING_DIR } from '../support/people.ts'
@@ -50,6 +52,8 @@ async function openPage(page: Page, org: TestOrg, project: { id: string }): Prom
 }
 const giveFile = (page: Page, file: ReturnType<typeof asFile>) => page.locator('[data-service-file]').setInputFiles(file)
 const THREE = ['GET /customers/{customerId}', 'GET /invoices', 'POST /refunds'] as const
+/** The WSDL files of a made-up freight company. */
+const [DELIVERIES, PLANNING] = YARDLY_SERVICES.map((service) => yardlyWsdl(service, 'https://api.yardly.test')) as [string, string]
 /** Everything that the three operations need: 3 objects, 3 links, 3 reads and the action. */
 const draftButton = (page: Page, count?: number) => page.locator(count === undefined ? '[data-service-draft]' : `[data-service-draft="${count}"]`)
 const report = (page: Page) => page.locator('[data-service-report]')
@@ -156,6 +160,8 @@ test.describe('the normal way', () => {
         ['ledgerly.json', JSON.stringify(ledgerlyFile()), [...THREE], 'openapi'],
         ['refund.txt', `curl -X POST https://ledger.acme.test/refunds -H 'X-Api-Key: ${['Winter', '2027', 'abc'].join('-')}' -d '{"invoiceId":"inv-1001","amount":"12.50"}'`, ['POST /refunds'], 'openapi'],
         ['ledger.postman.json', JSON.stringify({ info: { name: 'Ledger', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' }, item: [{ name: 'One invoice', request: { method: 'GET', url: '{{baseUrl}}/invoices/:id' } }, { name: 'Give money back', request: { method: 'POST', url: '{{baseUrl}}/refunds', body: { mode: 'raw', raw: '{"invoiceId":"inv-1001"}' } } }] }), ['GET /invoices/{id}', 'POST /refunds'], 'postman'],
+        ['Delivery.wsdl', DELIVERIES, ['POST /services/delivery#GetDelivery'], 'wsdl'],
+        ['Planning.wsdl', PLANNING, ['POST /services/planning#MoveDelivery', 'POST /services/planning#CancelMove'], 'wsdl'],
       ] as const) {
         const [file, out] = [join(folder, name), join(folder, `${name}.map.json`)]
         await writeFile(file, content)
@@ -163,7 +169,7 @@ test.describe('the normal way', () => {
         const { entries } = JSON.parse(await readFile(out, 'utf8')) as { entries: { kind: string; content: Record<string, unknown>; open?: unknown[] }[] }
 
         await openPage(page, org, project)
-        if (form === 'postman') await page.locator('[data-service-form="postman"]').check()
+        if (form !== 'openapi') await page.locator(`[data-service-form="${form}"]`).check()
         await giveFile(page, asFile(name, content))
         await page.locator('[data-service-ref]').fill(`the ledger of ${name}`)
         // after the first one the project has this connection
@@ -182,6 +188,52 @@ test.describe('the normal way', () => {
     } finally {
       await rm(folder, { recursive: true, force: true })
     }
+  })
+})
+
+test.describe('a SOAP service', () => {
+  test('its WSDL file at an address: a read, an action, and who calls', async ({ page, org, consoleGuard }) => {
+    test.slow()
+    consoleGuard.allow(/status of 409/)
+    const project = await emptyProject(page, org)
+    await openPage(page, org, project)
+    await page.locator('[data-service-form="wsdl"]').check()
+    await expect(page.getByText(en('studio.map.service.address.hintWsdl'))).toBeVisible()
+    await picture(page, '9-wsdl-empty')
+    // the address without "?wsdl" shows a page for people
+    const address = page.locator('[data-service-address]')
+    await address.fill('https://files.ledgerly.test/planning.svc')
+    await address.press('Enter')
+    await expect(refused(page, 'web_page')).toBeVisible()
+    await address.fill('https://files.ledgerly.test/planning.svc?wsdl')
+    await address.press('Enter')
+    await expect(page.locator('[data-service-taken="wsdl"]')).toHaveText('planning.svc · WSDL · 2 operations')
+    await expect(page.locator('[data-service-about]')).toContainText('https://api.yardly.test')
+    await expect(page.locator('[data-service-ref]')).toHaveValue('planning')
+    await expect(operation(page, 'POST /services/planning#MoveDelivery')).toContainText('Action “Move delivery”')
+    await choose(page, 'POST /services/planning#MoveDelivery')
+    await draftButton(page, 1).click()
+    await expect(report(page).locator('[data-file-count="added"]')).toHaveText('1 new entry')
+    expect(await mapOf(page, org, project)).toMatchObject([{ kind: 'action', id: 'move-delivery', state: 'draft' }])
+    await page.goto(mapPath(org, project, { entry: { kind: 'action', id: 'move-delivery' } }))
+    await expect(page.locator('[data-map-entry="action/move-delivery"]')).toContainText('MessageID')
+    await picture(page, '9-wsdl-entry')
+  })
+
+  test('its WSDL file: what only reads by its name says so, and a sign-in in the message is told', async ({ page, org }) => {
+    const project = await emptyProject(page, org)
+    await openPage(page, org, project)
+    await page.locator('[data-service-form="wsdl"]').check()
+    const policy = '<p:Policy u:Id="sign-in" xmlns:p="http://schemas.xmlsoap.org/ws/2004/09/policy" xmlns:u="http://docs.oasis-open.org/wss/2004/01/oasis-200401-wss-wssecurity-utility-1.0.xsd" xmlns:s="http://docs.oasis-open.org/ws-sx/ws-securitypolicy/200702"><s:UsernameToken/><s:HttpsToken><p:Policy><s:RequireClientCertificate/></p:Policy></s:HttpsToken></p:Policy>'
+    await giveFile(page, asFile('Delivery.wsdl', DELIVERIES.replace('  <wsdl:types>', `${policy}\n  <wsdl:types>`).replace('<soap:binding ', '<p:PolicyReference URI="#sign-in" xmlns:p="http://schemas.xmlsoap.org/ws/2004/09/policy"/><soap:binding '), 'text/xml'))
+    await expect(page.locator('[data-service-taken="wsdl"]')).toHaveText('Delivery.wsdl · WSDL · 1 operation')
+    await expect(page.locator('[data-service-about]')).toContainText(`${en('studio.map.service.taken.inMessage')}, ${en('studio.map.service.taken.certificate')}`)
+    // the only operation is chosen, and what tells the read from an action is its name alone
+    const row = operation(page, 'POST /services/delivery#GetDelivery')
+    await expect(row.getByRole('checkbox')).toBeChecked()
+    await expect(row.locator('[data-look]')).toHaveText([en('studio.map.service.look.reads_by_name')])
+    await expect(draftButton(page, 2)).toBeEnabled()
+    await picture(page, '9-wsdl-chosen')
   })
 })
 
@@ -256,6 +308,7 @@ test.describe('commands and collections', () => {
     await openPage(page, org, project)
     for (const [content, code] of [
       ['', 'empty'], ['{"openapi": "3.1.0"', 'not_readable'], ['<html><body>Sign in</body></html>', 'not_openapi'], ['{"swagger":"1.2"}', 'other_version'], ['{"openapi":"3.1.0","paths":{}}', 'nothing_there'], ['curl --help', 'no_address'], ['curl ftp://files.acme.test/x', 'other_address'],
+      ['<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"/>', 'only_types'], [PLANNING.replace('?>', '?><!DOCTYPE a [<!ENTITY b SYSTEM "file:///etc/passwd">]>'), 'not_readable'], [PLANNING.slice(0, 2_000), 'not_readable'], ['<description xmlns="http://www.w3.org/ns/wsdl"/>', 'other_version'],
     ] as const) {
       await giveFile(page, asFile('file.json', content))
       await expect(refused(page, code)).toBeVisible()
@@ -633,6 +686,8 @@ test.describe('for everybody', () => {
     await expect(page.locator('[data-clean-command]')).toBeVisible()
     await look('a command')
     await page.locator('[data-service-again]').click()
+    await page.locator('[data-service-form="wsdl"]').check()
+    await look('the way with a WSDL file')
     await page.locator('[data-service-form="openapi"]').check()
     await giveFile(page, asFile('ledgerly.json', '{'))
     await expect(refused(page, 'not_readable')).toBeVisible()
@@ -695,8 +750,10 @@ test.describe('for everybody', () => {
       throw new Error(`Tab never reached ${selector}`)
     }
     await tabTo('[data-service-form="openapi"]')
-    await page.keyboard.press('ArrowRight')
-    await expect(page.locator('[data-service-form="curl"]')).toBeFocused()
+    for (const form of ['wsdl', 'curl']) {
+      await page.keyboard.press('ArrowRight')
+      await expect(page.locator(`[data-service-form="${form}"]`)).toBeFocused()
+    }
     await tabTo('[data-service-text]')
     await page.keyboard.insertText('curl -X POST https://ledger.acme.test/refunds -d \'{"invoiceId":"inv-1001"}\'\ncurl https://ledger.acme.test/refunds/77')
     await tabTo('[data-read-text]')

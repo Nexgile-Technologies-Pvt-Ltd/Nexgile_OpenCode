@@ -9,7 +9,7 @@ import { answerOf, HttpActionCallSchema, HttpReadCallSchema, KeyPlaceSchema, pat
 import { emptyElements, fillTemplate, readTemplate, type TemplateElement, XmlValueError } from '@nexgile/agent-spec/xml'
 import { isHeaderValue, type Json, type JsonObject, type ToolCall } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
-import { envelopeOf, soapHeaders, type SoapMessage, XML_HEAD } from './soap.ts'
+import { envelopeOf, soapHeaders, type SoapMessage, withAddressing, XML_HEAD } from './soap.ts'
 
 const WriteOperationSchema = z.strictObject({ ...HttpActionCallSchema.shape, key_sent_as: KeyPlaceSchema.optional() })
 export type Operation = z.infer<typeof HttpReadCallSchema> | z.infer<typeof WriteOperationSchema>
@@ -74,24 +74,26 @@ export function requestOf(way: 'read' | 'write', operation: Operation, { input, 
   const { xml, soap } = operation
   if (soap === undefined) {
     if (!headers.has('content-type')) headers.set('content-type', 'application/xml; charset=utf-8')
-    const [text] = xmlOf([xml!], input, field, bad)
+    const [text] = xmlOf([elementsOf(xml!)], input, field, bad)
     if (text === '') throw bad('What is sent cannot be made from this input: its only element has no value.')
     return { ...request, body: XML_HEAD + text }
   }
   for (const [name, value] of Object.entries(soapHeaders(soap))) headers.set(name, value)
-  const [header = '', inside = ''] = xmlOf([soap.header ?? '', soap.body], input, field, bad)
+  const ofHeader = withAddressing(elementsOf(soap.header ?? ''), { to: request.url, keyIn: field?.name })
+  const [header = '', inside = ''] = xmlOf([ofHeader, elementsOf(soap.body)], input, field, bad)
   const message: SoapMessage = { version: soap.version, header, body: inside }
   return { ...request, body: envelopeOf(message), soap: message }
 }
 
-/** The texts of a package with the values of the input in them. Our key stands once in all of them together. */
-function xmlOf(texts: readonly string[], input: JsonObject, key: { name: string; value: string } | undefined, bad: Bad): string[] {
-  const templates = texts.map((text): TemplateElement[] => {
-    if (text === '') return []
-    const read = readTemplate(text)
-    if (!read.ok) throw new TypeError(`The operation has no XML that can be sent: ${read.problem.message}`)
-    return read.elements
-  })
+function elementsOf(text: string): TemplateElement[] {
+  if (text === '') return []
+  const read = readTemplate(text)
+  if (!read.ok) throw new TypeError(`The operation has no XML that can be sent: ${read.problem.message}`)
+  return read.elements
+}
+
+/** The elements of a package with the values of the input in them. Our key stands once in all of them together. */
+function xmlOf(templates: readonly TemplateElement[][], input: JsonObject, key: { name: string; value: string } | undefined, bad: Bad): string[] {
   const places = key === undefined ? [] : templates.map((elements) => emptyElements(elements, key.name).length)
   if (key !== undefined && places.reduce((all, one) => all + one, 0) !== 1) throw bad(`The key belongs into the one empty element "${key.name}", and what the package sends has ${places.every((one) => one === 0) ? 'none' : 'more than one'}.`, 'bad_operation')
   try {

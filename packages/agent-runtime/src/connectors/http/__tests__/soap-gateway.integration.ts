@@ -104,6 +104,19 @@ test('without a number that the system knows, a lost answer is looked up and not
   expect([yard().moves.length, sent()]).toEqual([1, 1])
 })
 
+test('an object is written in the order in which the input of the package names its fields, however the agent gave them', async () => {
+  change(({ actions }) => {
+    const it = actions['move-delivery']!
+    if (!('soap' in it.call)) throw new Error('It has no SOAP')
+    it.call.soap!.body = '<f:MoveDelivery xmlns:f="http://freight.example/2009">${input.what}</f:MoveDelivery>'
+    it.input = { type: 'object', properties: { what: { type: 'object', properties: { Number: { type: 'string' }, Day: { type: 'string', format: 'date' } }, required: ['Number', 'Day'] } }, required: ['what'] }
+    Object.assign(it, { key: ['${input.what.Number}', '${input.what.Day}'], check: { ...(it.check as object), with: { number: '${input.what.Number}' }, expect: '${output.Day} == ${input.what.Day}' } })
+  })
+  // the system refuses elements that stand in another order
+  expect(await ask('move-delivery', { what: { Day: DAY, Number: first } })).toMatchObject({ kind: 'done' })
+  expect(yard().moves).toMatchObject([{ number: first, to: DAY }])
+})
+
 test('rights: what the policy refuses is not sent', async () => {
   w.policy = () => ({ allowed: false, decidedBy: [], errors: [] })
   expect(codeOf(await move(first))).toBe('refused not_allowed')

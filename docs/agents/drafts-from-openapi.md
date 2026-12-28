@@ -1,10 +1,10 @@
 # Drafts from the description of a service
 
-An OpenAPI file says what a service can do. This turns it into drafts for the [business map](business-map.md): its objects, the links between them, its reads and its actions (ONT-3, #1389). A Postman collection and cURL commands work too: they show calls and describe none, so more is asked ([below](#from-examples-of-calls)). The file does not say what may be repeated, what cannot be taken back and who has to say yes, so each draft is careful and brings its questions along. No model reads the file, and the service is never called. A program or a command reads it from your disk; the [page in Studio](#in-studio) can also fetch it from an address.
+An OpenAPI file says what a service can do. This turns it into drafts for the [business map](business-map.md): its objects, the links between them, its reads and its actions (ONT-3, #1389). The WSDL file of a SOAP service works in the same way ([below](#from-a-wsdl-file)). A Postman collection and cURL commands work too: they show calls and describe none, so more is asked ([below](#from-examples-of-calls)). The file does not say what may be repeated, what cannot be taken back and who has to say yes, so each draft is careful and brings its questions along. No model reads the file, and the service is never called. A program or a command reads it from your disk; the [page in Studio](#in-studio) can also fetch it from an address.
 
 ## Use it
 
-Save the description as a file, JSON or YAML, version 2.0 ("Swagger"), 3.0 or 3.1. A Postman collection of version 2.0 or 2.1 and a text with cURL commands are read in the same way. The first line lists its operations, the second drafts those that fit a pattern:
+Save the description as a file, JSON or YAML, version 2.0 ("Swagger"), 3.0 or 3.1. A WSDL file of version 1.1, a Postman collection of version 2.0 or 2.1 and a text with cURL commands are read in the same way. The first line lists its operations, the second drafts those that fit a pattern:
 
 ```sh
 bun run apps/agent-runtime/src/main.ts draft-map --openapi ledgerly.json
@@ -29,7 +29,7 @@ if (drafts.ok) await mergeDrafts(map, drafts.finds, { kind: 'program', name: 'fr
 
 The page **Take in a service** does the same without a terminal. It is in the step **Rules** of a [project](projects.md), for everybody who may edit it (CNX-12, #2020), behind the switch [`studio.gaps.cnx`](new-parts.md#the-switches-of-studio).
 
-1. **Give the description**: a file, an address, a pasted text or cURL commands. The page says what it read: the form, the number of operations, where the service is called and how it asks who calls.
+1. **Give the description**: an OpenAPI or WSDL file, its address, a Postman collection, a pasted text or cURL commands. The page says what it read: the form, the number of operations, where the service is called and how it asks who calls.
 2. **Choose operations.** Beside each one stands [what to look at](#what-to-look-at). An operation that can be no entry says why and cannot be chosen. A list of 1,200 is there in half a second, and the search answers while you type.
 3. **Say the names**: how the rules name this service, and the connection through which agents call it. A new connection goes into the project with the first drafts, with whose rights agents use it. Its address and its key do not: an administrator gives them to the Runtime.
 4. **Draft the entries.** They wait for approval in the step Rules, like those of a [file](map-review.md#drafts-of-a-program), and they are the same, byte for byte, as those of the command.
@@ -65,6 +65,7 @@ A draft is no finished entry. Who approves, who is responsible, from when it hol
 | Code | Says |
 | --- | --- |
 | `only_reads`, `may_change` | It changes nothing, or it is a `GET` whose name says that it does |
+| `reads_by_name` | An operation of SOAP whose name says that it reads. The file itself never says it |
 | `pages`, `no_limit` | The answer comes in pages, with how many on one, or it is a list of any length |
 | `same_key`, `no_key` | The same call twice happens once, or it could happen twice |
 | `way_back`, `no_way_back`, `final` | Which operation looks like the way back, that the file has none, or that nothing can take it back |
@@ -72,6 +73,27 @@ A draft is no finished entry. Who approves, who is responsible, from when it hol
 | `bank_account`, `rights` | It changes where money goes, or who may do what |
 
 An operation that can be no entry has `cannot` with the reason in its place.
+
+## From a WSDL file
+
+A WSDL file describes a SOAP service: its operations, the elements that each one takes and gives, and the address. How such a call looks in a package stands in [XML and SOAP](xml.md); a Runtime takes it with the switch `connections` of the area.
+
+```sh
+bun run apps/agent-runtime/src/main.ts draft-map --openapi delivery.wsdl
+bun run apps/agent-runtime/src/main.ts draft-map --openapi delivery.wsdl --operations 'POST *#GetDelivery' --connection yard --out map.json
+```
+
+- **The place** of an operation is the address and the element that it takes, `POST /services/delivery#GetDelivery`, because all operations of a service share one address.
+- **What reads and what changes** the file does not say. A name that begins with a word such as `get`, `find`, `list` or `read` is drafted as a read, and the point `read_by_name` asks whether that is right. Everything else is an action.
+- **What is sent** is drafted as the finished text of `soap.body`, with every element in its namespace and in the order of the file, and `${input.…}` where a value belongs. When one element holds all others, its fields are the inputs. An element that may be missing is left out when nobody gives a value.
+- **What comes back** has the shape that the Runtime makes of it: an element that can come several times is a list, an attribute has `_` in front, `xs:decimal` is an amount in a text, `xs:double` is the text that the service wrote.
+- **The address** of the file belongs to the connection, and only its path stands in the draft. Many files name a computer inside the network of the service; the settings of the Runtime say where it is called.
+- **Who calls** belongs to the connection too. When the policy of the file wants a name and a password in the message, or a certificate, the list says so ([sign-ins](sign-ins.md)). Every other header that the file wants is named by the point `soap_header`.
+- **WS-Addressing.** When the file says that the service needs it, the header with the action, a number and the address is drafted. When the service only knows it, nothing is added. In both cases the point `message_number` asks of an action whether the service does the work once when the same number comes again. Then `key_sent_as: { field: MessageID }` lets the program ask again after a lost answer.
+
+**Where the file is.** Most systems give it at the address of the service with `?wsdl` behind it. The types often lie in other files, which nobody fetches here; then the draft says which part is missing. Services made with .NET give everything in one file at `?singleWsdl`; for others, put the types into the file.
+
+**What is left out**, each with its reason: an operation in the encoded form of the first years (`use="encoded"`), one that takes several elements beside each other, an empty message or a file beside the message, and, inside of a message, elements that repeat in turns and a shape inside itself. WSDL 2.0 is refused, because hardly any system gives it. A file with a document type (`<!DOCTYPE`) is refused before anything of it is read.
 
 ## From examples of calls
 
@@ -110,6 +132,8 @@ On three large public files this gives 82 links: 64 in the one of a payment serv
 | `who_approves`, `limit`, `same_order` | Who says yes, how much and how often, and when two calls are the same order |
 | `check`, `later` | How one sees afterwards that it happened, and after what time |
 | `repeat` | Does the service notice when the same call comes twice? |
+| `read_by_name`, `message_number`, `soap_header` | Of SOAP: does it only read, does a number of the message stop a repeat, and what has to stand in the header? |
+| `no_address` | The WSDL file does not say at which address the service is |
 | `from_example` | The inputs come from an example: which can be left out, and what else can stand there? |
 | `failed_answer` | An answer with a good code and `ok: false` or `error` |
 | `two_ways` | Two routes that do the same, such as `POST /refunds` and `POST /invoices/{id}/refund` |
@@ -140,10 +164,10 @@ A draft takes every answer that the file allows, except where it can have only o
 
 ## Limits
 
-- **JSON only.** An operation that takes a form or a file, or a read that answers with something else, is left out with the reason. Stripe's file, for example, takes forms in every `POST`.
-- **One file.** A `$ref` to another file or to an address is not followed; the draft says what is missing. Most tools for OpenAPI can put all parts into one file ("bundle").
+- **JSON only, except with a WSDL file.** An operation of an OpenAPI file that takes a form or a file, or a read that answers with something else, is left out with the reason. Stripe's file, for example, takes forms in every `POST`.
+- **One file.** A `$ref` to another file or to an address is not followed, nor is an `import` of a WSDL file; the draft says what is missing. Most tools for OpenAPI can put all parts into one file ("bundle").
 - A Postman collection of version 1 is refused: export it again as 2.1. So is a description of version 1.x.
-- A path with `?` or `#` in it, as some files use for variants, cannot be called.
-- Up to 40 million characters of JSON, or 8 million of YAML, which takes far longer to read. cURL commands: 1 million.
+- A path with `?` or `#` in it, as some OpenAPI files use for variants, cannot be called.
+- Up to 40 million characters of JSON, or 8 million of YAML, which takes far longer to read. A WSDL file has at most 300,000 elements, and as many fields in all operations together. cURL commands: 1 million.
 - **An object inside another one gives no link.** An invoice with `customer: { id, name }` holds the number one level below, and a link names only fields of the object itself. The same goes for a list of numbers, `customerIds`.
 - Names are read in English. In another language, the paths still tell what belongs together, but fewer guesses are made and more is asked.

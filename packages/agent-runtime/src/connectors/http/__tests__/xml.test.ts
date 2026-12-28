@@ -57,6 +57,25 @@ describe('a request in SOAP', () => {
     expect((await sent({ method: 'POST', path: '/x', soap: { version: '1.1', body: '<a/>' } })).request!.headers.soapaction).toBe('""')
     expect((await sent({ method: 'POST', path: '/x', soap: { version: '1.2', body: '<a/><b/>' } })).request).toMatchObject({ headers: { 'content-type': 'application/soap+xml; charset=utf-8' }, body: expect.stringContaining('<soap:Body><a/><b/></soap:Body>') })
   })
+  test('WS-Addressing: an empty number gets a new one in each message, and an empty address the one of the call', async () => {
+    const A = 'xmlns:a="http://www.w3.org/2005/08/addressing"'
+    const old = 'xmlns="http://schemas.xmlsoap.org/ws/2004/08/addressing"'
+    const headerOf = async (header: string, more: Parameters<typeof sent>[2] = {}, extra: JsonObject = {}) => {
+      const { request } = await sent({ method: 'POST', path: '/x', query: { plant: '7&8' }, soap: { version: '1.2', header, body: '<a/>' }, ...extra }, {}, more)
+      return { header: /<soap:Header>(.*)<\/soap:Header>/.exec(request!.body)![1]!, host: request!.headers.host }
+    }
+    const UUID = 'urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}'
+    const both = `<a:Action ${A}>urn:x</a:Action><a:MessageID ${A}/><a:To ${A} s:mustUnderstand="1" xmlns:s="http://www.w3.org/2003/05/soap-envelope"/>`
+    const [first, second] = [await headerOf(both), await headerOf(both)]
+    expect(first.header).toMatch(new RegExp(`^<a:Action ${A}>urn:x</a:Action><a:MessageID ${A}>${UUID}</a:MessageID><a:To ${A} s:mustUnderstand="1" xmlns:s="[^"]+">http://${first.host}/x\\?plant=7%268</a:To>$`))
+    expect(first.header.match(UUID)![0]).not.toBe(second.header.match(UUID)![0])
+    expect((await headerOf(`<MessageID ${old}/>`)).header).toMatch(new RegExp(`^<MessageID ${old}>${UUID}</MessageID>$`))
+    // our key goes before, and an action has both
+    expect((await headerOf(both, { way: 'write', key: 'k-1' }, { key_sent_as: { field: 'MessageID' } })).header).toContain(`<a:MessageID ${A}>k-1</a:MessageID><a:To`)
+    expect((await headerOf(both, { way: 'write', key: 'k-1' }, { key_sent_as: { header: 'Idempotency-Key' } })).header).toMatch(new RegExp(UUID))
+    // what the package wrote, and an element of somebody else with the same name, stay as they are
+    for (const own of [`<a:MessageID ${A}>mine</a:MessageID><a:To ${A}>urn:to</a:To>`, '<b:To xmlns:b="urn:b"/><MessageID/>', `<b:Box xmlns:b="urn:b"><a:To ${A}/></b:Box>`]) expect((await headerOf(own)).header).toBe(own)
+  })
   test('our key has to have exactly one place, and nothing is sent without it', async () => {
     const operation = { method: 'POST', path: '/x', soap: { version: '1.1', header: '<Id/>', body: '<a><Id/></a>' } }
     for (const [name, words] of [['Id', 'more than one'], ['No', 'none']]) {

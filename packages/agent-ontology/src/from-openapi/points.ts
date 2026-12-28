@@ -64,6 +64,20 @@ export function pointOfCall(note: CallNote): OpenPoint {
     case 'from_example': return { kind: 'question', code: note.code, field: 'input', risk: 'middle', text: 'This comes from an example and not from a description. What else can be sent, what can be left out, and which values are possible?' }
     case 'answer_is_no_group': return warning('output', 'low', 'The answer is a list or a single value. The answer of an action is a group of fields, so the draft leaves it out.')
     case 'later': return { kind: 'question', code: note.code, field: 'check.late', risk: 'middle', text: 'The service answers "accepted" and does the work later. After what time is it done for certain?' }
+    case 'read_by_name': return { kind: 'guess', code: note.code, risk: 'middle', text: 'Does this only read? The file does not say it. The draft takes it so, and a read needs no yes. If it changes something, make an action of it.', reason: `Its name begins with "${note.word}".` }
+    case 'soap_header': return warning('call.soap.header', 'middle', `The service wants ${sayNames(note.names)} in the header of the message. ${agree(note.names, 'If it is a sign-in, it belongs', 'What is a sign-in belongs')} to the connection. Write everything else into \`call.soap.header\`.`)
+    case 'message_number': {
+      const once = 'Does it do the work only once when the same number comes again?'
+      return {
+        kind: 'question', code: note.code, field: 'key_sent_as', risk: 'middle',
+        text: note.needed
+          ? `The service wants a number in each message ("MessageID" of WS-Addressing), and the program writes a new one every time. ${once} Then add \`key_sent_as: { field: MessageID }\`. Until then the program never sends a lost call again by itself.`
+          : `The service knows WS-Addressing, which has a number for each message ("MessageID"). ${once} Then write \`<a:MessageID xmlns:a="http://www.w3.org/2005/08/addressing"/>\` into \`call.soap.header\`, and \`key_sent_as: { field: MessageID }\`. Until then the program never sends a lost call again by itself.`,
+      }
+    }
+    case 'not_in_xml': return warning('call.soap.body', note.needed ? 'middle' : 'low', `${sayNames(note.names)} ${agree(note.names, 'repeats', 'repeat')} in turns with other elements, or ${agree(note.names, 'is a list that lies', 'are lists that lie')} in several namespaces. The draft leaves ${agree(note.names, 'it', 'them')} out.${note.needed ? ` The service needs ${agree(note.names, 'it', 'them')}, so write the elements into \`call.soap.body\` before anybody uses this.` : ''}`)
+    case 'always_sent': return warning('input', 'low', `The service can do without ${sayNames(note.names)}. The draft always sends ${agree(note.names, 'it', 'them')}, because the elements inside lie in another namespace.`)
+    case 'no_address': return warning('call.path', 'middle', 'The file does not say at which address this service is. Ask the people of the service, and write the path of it here.')
     case 'renamed': return warning('input', 'low', `${sayNames(note.names)} ${agree(note.names, 'has another name', 'have other names')} here, because a field cannot be called so, or because two inputs would have the same name. The service gets the right one.`)
   }
 }

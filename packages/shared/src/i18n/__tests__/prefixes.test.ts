@@ -182,6 +182,7 @@ describe("prefix registry", () => {
       "studio.changes.count.*": "apps/web/src/studio/changes/values.ts",
       "studio.changes.inside.*": "apps/web/src/studio/changes/places.ts",
       "studio.changes.part.*": "apps/web/src/studio/changes/places.ts",
+      "studio.map.service.file.*": "apps/web/src/studio/ontology/service/FromWhere.tsx",
       "studio.changes.say.*": "apps/web/src/studio/changes/sentences.ts",
       "studio.changes.unknown.*": "apps/web/src/studio/changes/sentences.ts",
       "studio.changes.word.*": "apps/web/src/studio/changes/values.ts",

@@ -112,10 +112,17 @@ function scalar(text: string, schema: DataSchema | null): Found {
   }
 }
 
-/** `+0059.700` as `59.7`: XML Schema lets a number be written in several ways. */
+/** Nobody reads a number with more zeros than this. */
+const MOST_ZEROS = 40
+
+/** `+0059.700` as `59.7`, and `1.5E3` as `1500`: XML Schema lets a number be written in several ways. */
 function decimal(text: string): string {
-  const [, sign, whole = '', fraction = ''] = /^([+-]?)(\d*)(?:\.(\d*))?$/.exec(text) ?? []
-  if (sign === undefined || (whole === '' && fraction === '')) return text
+  const [, sign, before = '', behind = '', exponent = '0'] = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(text) ?? []
+  const shift = Number(exponent)
+  if (sign === undefined || (before === '' && behind === '') || Math.abs(shift) > MOST_ZEROS) return text
+  const all = `${'0'.repeat(Math.max(0, -before.length - shift))}${before}${behind}`.padEnd(before.length + shift, '0')
+  const point = Math.max(0, before.length + shift)
+  const [whole, fraction] = [all.slice(0, point), all.slice(point)]
   const digits = whole.replace(/^0+(?=\d)/, '') || '0'
   // six digits are what an amount has. More of them are only taken away where they say nothing
   const rest = fraction.length > 6 ? fraction.slice(0, 6) + fraction.slice(6).replace(/0+$/, '') : fraction

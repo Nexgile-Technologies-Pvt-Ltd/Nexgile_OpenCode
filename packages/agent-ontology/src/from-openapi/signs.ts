@@ -28,6 +28,22 @@ export function changingWord(path: string, name: string | null): string | null {
   return words.length > 0 && CHANGING.has(words[0]!) && !THINGS.has(words.at(-1)!) && behindOne(path) ? words[0]! : null
 }
 
+/**
+ * Whether an operation only reads, when nothing but its name says so: "GetOrder", and neither "GetAndLockOrder" nor "CheckOut". A name that
+ * begins with another word counts as one that changes something, because a read needs no yes.
+ */
+export function readsByName(name: string): boolean {
+  const [first = '', second = '', ...more] = wordsOf(name)
+  if (!READING.has(first) || first === 'status' || (first === 'check' && (second === 'in' || second === 'out'))) return false
+  const words = [second, ...more]
+  return !words.some((word, index) => CHANGING.has(word) && (words[index - 1] === 'and' || words[index - 1] === 'then'))
+}
+
+/** The name of a field or a header by which a service knows the same call again. */
+export const IDEMPOTENT = /idempoten/i
+/** Words that say that fields of a thing get other values: a read afterwards shows what was sent. */
+export const SETS_FIELDS: ReadonlySet<string> = new Set('assign change edit modify move patch put rename replace save set update'.split(' '))
+
 /** A `POST` that may only search. */
 export const looksLikeSearch = (path: string, name: string | null): boolean => {
   const words = [...wordsOf(path.split('/').at(-1) ?? ''), wordsOf(name ?? '')[0] ?? '']

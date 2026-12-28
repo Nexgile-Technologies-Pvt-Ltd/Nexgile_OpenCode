@@ -1,4 +1,4 @@
-/** What the description of a service (OpenAPI) says now about the operations that an entry calls, field by field. */
+/** What the description of a service (OpenAPI, WSDL) says now about the operations that an entry calls, field by field. */
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
 import { field, fieldsOf, listOf, partOf, readApiFile, textOf, type Fields, type Value } from '../from-openapi/file.ts'
 import { answerOf, jsonOf, NOT_ASKED, operationsOf, routeOf, Shapes, signInNames, type ApiOperation } from '../from-openapi/operations.ts'
@@ -32,13 +32,13 @@ export class DescribedService {
     const read = readApiFile(text)
     if (!read.ok) return { why: read.message }
     // somebody kept these calls and left others out, so what is not there says nothing about the service
-    if (read.file.form !== 'openapi') return { why: 'This text shows examples of calls and does not describe the service. What it leaves out says nothing.' }
+    if (read.file.form === 'postman' || read.file.form === 'curl') return { why: 'This text shows examples of calls and does not describe the service. What it leaves out says nothing.' }
     const list = operationsOf(read.file)
     if (list.operations.length === 0) return { why: 'The description of the service names no operation.' }
-    return new DescribedService(read.file.root, list, connectionPath.replace(/\/+$/, ''))
+    return new DescribedService(read.file.root, list, connectionPath.replace(/\/+$/, ''), read.file.form === 'wsdl')
   }
 
-  private constructor(private readonly root: Fields, { operations, missing }: ReturnType<typeof operationsOf>, private readonly connectionPath: string) {
+  private constructor(private readonly root: Fields, { operations, missing }: ReturnType<typeof operationsOf>, private readonly connectionPath: string, private readonly hasWholePaths: boolean) {
     for (const operation of operations) if (!this.byRoute.has(`${operation.method} ${routeOf(operation.path)}`)) this.byRoute.set(`${operation.method} ${routeOf(operation.path)}`, operation)
     this.elsewhere = new Set(missing.map(({ path }) => routeOf(path)))
     this.shapes = new Shapes(root, true)
@@ -47,9 +47,10 @@ export class DescribedService {
     this.base = address.includes('{') ? '' : address.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, '').replace(/[?#].*$/, '').replace(/\/+$/, '')
   }
 
-  /** The paths of the file that a path of the package can mean: the same, or with what the two addresses have in front of it. */
+  /** The paths of the file that a path of the package can mean: the same, or with what the two addresses have in front of it. A WSDL file has the whole path. */
   private routesOf(path: string): string[] {
     const whole = `${this.connectionPath}${path}`
+    if (this.hasWholePaths) return [path, whole].map(routeOf)
     return [path, ...(this.base !== '' && whole.startsWith(`${this.base}/`) ? [whole.slice(this.base.length)] : [])].map(routeOf)
   }
 
