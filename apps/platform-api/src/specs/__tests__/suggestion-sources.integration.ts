@@ -255,10 +255,10 @@ describe('deciding a suggestion that names sources', () => {
     expect((await list(doc)).map((s) => [s.anchor, s.quote])).toEqual([['1.2', PERIOD]])
   })
 
-  test('changed by a person before it is accepted: the source stays, marked', async () => {
+  test('changed by somebody else before it is accepted: the source stays, marked', async () => {
     const doc = await newDoc()
     const id = await replace(doc, 'ask for the giver', 'pay the giver', [named('1.2', GIFT)])
-    await applyServerChange(A, doc, { kind: 'suggestions', actorUserId: P.editor.userId, ref: 'test' }, ({ doc: live, adapter, kind }) => {
+    await applyServerChange(A, doc, { kind: 'suggestions', actorUserId: P.owner.userId, ref: 'test' }, ({ doc: live, adapter, kind }) => {
       const part = suggestionsIn(adapter.read(live, kind), id).get(id)!.parts.find((p) => p.kind === 'insert')!
       adapter.edit(live, kind, (tr) => tr.insertText('quickly ', part.from + 'pay '.length), 'test')
     })
@@ -267,6 +267,19 @@ describe('deciding a suggestion that names sources', () => {
     expect((await rowsOf(id)).map((r: { active: Date | null }) => r.active)).toEqual([null])
     expect((await decide(id, 'accept')).status).toBe(200)
     expect((await list(doc)).map((s) => [s.anchor, s.anchorText, s.changedAfterNamed, s.quote])).toEqual([['1.2', C2.replace('ask for', 'pay quickly'), true, GIFT]])
+  })
+
+  test('changed only by the person who then accepts all: it is taken, and the source stays, marked', async () => {
+    const doc = await newDoc()
+    const id = await replace(doc, 'ask for the giver', 'pay the giver', [named('1.2', GIFT)])
+    const untouched = await replace(doc, 'the original card', 'the card that paid', [named('1.3')])
+    await applyServerChange(A, doc, { kind: 'suggestions', actorUserId: P.editor.userId, ref: 'test' }, ({ doc: live, adapter, kind }) => {
+      const part = suggestionsIn(adapter.read(live, kind), id).get(id)!.parts.find((p) => p.kind === 'insert')!
+      adapter.edit(live, kind, (tr) => tr.insertText('quickly ', part.from + 'pay '.length), 'test')
+    })
+    const all = await bulk(doc, { decision: 'accept', source: 'agent' })
+    expect([all.body.skipped, all.body.decided.map((s: { id: string }) => s.id).sort()]).toEqual([[], [id, untouched].sort()])
+    expect((await list(doc)).map((s) => [s.anchor, s.changedAfterNamed])).toEqual([['1.2', true], ['1.3', false]])
   })
 
   test('rejected, withdrawn and outdated: nothing is left of their sources; another suggestion’s stay', async () => {

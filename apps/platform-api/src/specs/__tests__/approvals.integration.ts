@@ -18,6 +18,7 @@ import { approvalsEnv, approvePhaseOf, startApprovals, type ApprovalsEnv } from 
 import { applyServerChange, startCollab, type CollabService } from '../collab/index.ts'
 import { compactDocument } from '../collab/persistence.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
+import { createSuggestion, suggestionsEnv, type SuggestionActor } from '../suggestions.ts'
 
 setDefaultTimeout(60_000)
 
@@ -349,6 +350,16 @@ describe('approve', () => {
       await applyServerChange(A, spec.docs.requirements as string, { kind, actorUserId: P.admin.userId }, ({ doc, adapter, kind: of }) => adapter.applyMarkdown(doc, text.replace('at once: ', `at once: ${kind}`), of, 'test'))
       expect(await revisionOf(spec.docs.requirements as string)).toBe(2)
       expect((await approve(P.admin, spec, 'requirements', { revision: 1 })).status, kind).toBe(status)
+    }
+
+    // an agent only suggested it, and the approver accepted that: every change of the text is theirs
+    const agent: SuggestionActor = { userId: P.admin.userId, source: 'agent', sourceRef: 'run_1', sourceDetails: { agentRunId: 'run_1', model: 'test-model' } }
+    for (const [decider, status] of [[P.admin, 200], [P.editor, 409]] as const) {
+      const spec = await newSpec('requirements-first', { requirements: text })
+      const made = await createSuggestion(suggestionsEnv(app.deps), agent, A, spec.docs.requirements as string, { kind: 'replace', anchor: { quote: { exact: 'at once' } }, text: 'by itself' })
+      expect((await w.call(decider, 'POST', `/api/v1/orgs/${A}/suggestions/${made.id}/accept`)).status).toBe(200)
+      expect(await revisionOf(spec.docs.requirements as string)).toBe(2)
+      expect((await approve(P.admin, spec, 'requirements', { revision: 1 })).status, decider.email).toBe(status)
     }
 
     // a part of what came after was compacted, so nobody knows any more who wrote it

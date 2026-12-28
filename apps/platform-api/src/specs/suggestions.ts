@@ -24,8 +24,9 @@
  *   so a change that cannot be stored leaves the record `pending` and the document as it was (503 `unavailable`,
  *   which the panel shows as `specs.suggestions.errors.notApplied` with Retry).
  * - `decideSuggestions` (`POST …/suggestions/decide`): up to 500 of a document's pending suggestions, by ids, author or
- *   source (or, for EDT-1's chat changes, an Ask the agent chat), in one server change, all or none. A bulk accept leaves out a program's suggestion whose marked text is no
- *   longer the text it proposed (`skipped`, `changed_after_proposal`; it can be accepted on its own), those that write
+ *   source (or, for EDT-1's chat changes, an Ask the agent chat), in one server change, all or none. A bulk accept leaves
+ *   out a program's suggestion whose marked text is no longer the text it proposed (`skipped`, `changed_after_proposal`;
+ *   it can be accepted on its own), unless only the person who accepts wrote in the document since, those that write
  *   different words for the same text (`same_text`: a person takes one of them), and ones whose text is gone (`outdated`).
  * - #1345: accepting a suggestion takes the words of the others for the same text away with it, and these are `outdated`:
  *   they would stand beside the accepted ones. A replacement an Ask the agent chat makes for a text that its own pending
@@ -128,7 +129,8 @@ import { eventActor, recordSpecsEvent, type SpecsEventContext, type SpecsVerb } 
 import { specsResolver } from './authz.ts'
 import { insertedAfter } from '../mcp/tools/quote-forms.ts'
 import { noteInAnsweredThread, reopenAnsweredThread, resolveAnsweredThread } from './comments.ts'
-import { applyServerChange, readLiveDocument, ServerChangeStoredError, type ServerChangeMutate, type ServerChangeSource } from './collab/index.ts'
+import { onlyChangedBy } from './collab/authors.ts'
+import { applyServerChange, readLiveDocument, ServerChangeStoredError, type ServerChangeMutate, type ServerChangeOptions, type ServerChangeSource } from './collab/index.ts'
 import { onDocumentMaterialized, offDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
 import { forgetUndone, keepDecision, keptDecisions, keptPlaces, wholePlaces, type KeptDecision, type KeptPlace } from './decision-undos.ts'
 import { documentLink, type DocumentLink } from './document-link.ts'
@@ -471,9 +473,9 @@ function targetError(err: unknown): never {
  * One server change of a suggestion. A change that was stored but whose Markdown copy is not written yet happened (the
  * copy follows), so its record is written too: `copied` is false then.
  */
-async function change(env: SuggestionsEnv, orgId: string, documentId: string, source: ServerChangeSource, mutate: ServerChangeMutate): Promise<{ copied: boolean }> {
+async function change(env: SuggestionsEnv, orgId: string, documentId: string, source: ServerChangeSource, mutate: ServerChangeMutate, options?: ServerChangeOptions): Promise<{ copied: boolean }> {
   try {
-    await (env.applyServerChange ?? applyServerChange)(orgId, documentId, source, mutate)
+    await (env.applyServerChange ?? applyServerChange)(orgId, documentId, source, mutate, options)
     return { copied: true }
   } catch (err) {
     if (!(err instanceof ServerChangeStoredError)) throw err
@@ -1465,6 +1467,37 @@ function changedAfterProposal(row: Pick<SuggestionRow, 'source' | 'afterSha256'>
   return sha256Hex(ownInsertedText(doc, inDoc)) !== row.afterSha256
 }
 
+/**
+ * Whether what stands in the changed ones of these suggestions is known to be this person's own: a bulk accept leaves a changed one out, because
+ * nobody read what somebody else typed in, and takes it when only the person who accepts wrote in the document since. Answers what has to run
+ * right before the change, when everything typed until then is stored; nothing when no suggestion was changed.
+ */
+async function ownChanges(
+  env: SuggestionsEnv,
+  tx: OrgTx,
+  actor: SuggestionActor,
+  orgId: string,
+  documentId: string,
+  pending: readonly SuggestionRow[],
+): Promise<{ own: boolean; before?: () => Promise<void> }> {
+  const out: { own: boolean; before?: () => Promise<void> } = { own: false }
+  if (actor.source !== 'person') return out
+  const changed = await (env.readLiveDocument ?? readLiveDocument)(orgId, documentId, ({ doc, adapter, kind }) => {
+    const read = adapter.read(doc, kind)
+    const marks = suggestionsIn(read)
+    return pending.filter((r) => {
+      const inDoc = marks.get(r.id)
+      return inDoc !== undefined && changedAfterProposal(r, inDoc, read)
+    })
+  })
+  if (!changed?.length) return out
+  const since = new Date(Math.min(...changed.map((r) => r.createdAt.getTime())))
+  out.before = async () => {
+    out.own = await onlyChangedBy(tx, { documentId, since, userId: actor.userId })
+  }
+  return out
+}
+
 /** The text of a pending suggestion before and after a decision on another one inside it. */
 interface Nested {
   id: string
@@ -1631,13 +1664,16 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
       let places: KeptPlace[] | null = null
       const sourced = input.decision === 'accept' && (await sourcesWaitWith(tx, pending.map((r) => r.id)))
       const texts = { before: '', after: '' }
+      const edited = new Set<string>()
       let copied = true
       if (pending.length > 0) {
         try {
-          ;({ copied } = await change(env, orgId, documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: pending[0]!.id }, ({ doc: live, adapter, kind }) => {
+          const mine = input.decision === 'accept' ? await ownChanges(env, tx, actor, orgId, documentId, pending) : { own: false }
+          const mutate: ServerChangeMutate = ({ doc: live, adapter, kind }) => {
             const read = adapter.read(live, kind)
             const marks = suggestionsIn(read)
             chosen = []
+            edited.clear()
             gone = []
             changed = []
             rivals = []
@@ -1651,8 +1687,9 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
               const inDoc = marks.get(r.id)
               if (!inDoc) gone.push(r.id)
               else if (competing.has(r.id)) rivals.push(r.id)
-              else if (input.decision === 'accept' && changedAfterProposal(r, inDoc, read)) changed.push(r.id)
+              else if (input.decision === 'accept' && !mine.own && changedAfterProposal(r, inDoc, read)) changed.push(r.id)
               else {
+                if (mine.own && changedAfterProposal(r, inDoc, read)) edited.add(r.id)
                 chosen.push(r)
                 const fill = textFill(r, inDoc)
                 if (fill) fills.push(fill)
@@ -1662,7 +1699,8 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
             if (sourced) texts.before = adapter.toMarkdown(live, kind)
             ;({ nested, overtaken, undo, places } = decideInDocument(live, adapter, kind, chosen.map((r) => r.id), input.decision, { undoOf: sourced ? [] : undoableOf(chosen), ...options }))
             if (sourced) texts.after = adapter.toMarkdown(live, kind)
-          }))
+          }
+          ;({ copied } = await change(env, orgId, documentId, { kind: 'suggestions', actorUserId: actor.userId, ref: pending[0]!.id }, mutate, mine.before && { before: mine.before }))
         } catch (err) {
           throw notApplied(env, documentId, pending.map((r) => r.id), err)
         }
@@ -1692,8 +1730,7 @@ export async function decideSuggestions(env: SuggestionsEnv, actor: SuggestionAc
       await notifyDecided(env, tx, actor, documentId, decided, input.decision, callId)
       await suggestionsDecided(tx, doc.projectId)
       const hidden = await tellAnswered(env, tx, actor, orgId, decided)
-      // one changed since it was proposed was left out above, so none of these was
-      if (sourced) await activateSourcesInTx(tx, { documentId, suggestions: chosen.map((r) => ({ id: r.id, changed: false })), ...texts, stored: copied }, now)
+      if (sourced) await activateSourcesInTx(tx, { documentId, suggestions: chosen.map((r) => ({ id: r.id, changed: edited.has(r.id) })), ...texts, stored: copied }, now)
       else if (input.decision === 'reject') await dropSourcesInTx(tx, chosen.map((r) => r.id), { rejected: true })
       await keepDecided(tx, actor, doc.projectId, { documentId, decision: input.decision, suggestionIds: chosen.map((r) => r.id), takenIds: overtaken, places, sources, decidedAt: now })
       return { decided, skipped, outdated, hidden }
