@@ -28,8 +28,9 @@ const REFUSALS = /Access-Control-Allow-Origin|CORS|Cross-Origin-Resource-Policy|
 
 const ORIGIN_REFUSED = 'This origin may not connect.'
 
+/** The person's organisations, without those that the tests make: other tests of the same person can run at the same time. */
 const memberships = async (page: Page) =>
-  ((await (await page.request.get(`${stack.web}/api/v1/me`)).json()) as { memberships: Array<{ slug: string }> }).memberships.map(m => m.slug).sort()
+  ((await (await page.request.get(`${stack.web}/api/v1/me`)).json()) as { memberships: Array<{ slug: string }> }).memberships.map(m => m.slug).filter(slug => !/^e2e-\d+-[0-9a-f]{8}$/.test(slug)).sort()
 
 /**
  * How the gateway answers a WebSocket upgrade from `origin` with the person's cookie: status and error

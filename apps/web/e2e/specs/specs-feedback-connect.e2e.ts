@@ -22,7 +22,7 @@ import { allMessagesText, autoModeVerdict, lastMessageRole, offeredToolName, too
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { allowClipboard, pasteElsewhere } from '../support/clipboard.ts'
-import { signedInRequestContext } from '../support/people.ts'
+import { signedInRequestContext, signInAs } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { askedBy, startThreadsWithoutAsking } from '../support/scripted.ts'
@@ -393,7 +393,8 @@ test('BTN-3: the other ways in: an alarm, a key that may only send, the page of 
   await editor.getByRole('dialog').getByRole('button', { name: words('alarms.remove') }).click()
   await expect(editor.locator('[data-connect-alarms-make]')).toBeVisible()
 
-  // a key that may only send feedback
+  // a key that may only send feedback. Making one needs a sign-in within 15 minutes: the run's cached session may be older
+  await signInAs(editor, EDITOR, pathOf(team, project.key), { fresh: true })
   await open('api').click()
   await expect(editor).toHaveURL(/open=api/)
   await expect(editor.locator('[data-connect-panel]')).toHaveCount(1)
