@@ -139,6 +139,12 @@ export function jobFilterOf(search: string): string | null {
   return value && CHAT_ID.test(value) ? value.toLowerCase() : null
 }
 
+/** What a link says that is followed while its document is open: whose suggestions it is about. Null when it names nobody's; the filter stays. */
+export function linkedFilterOf(search: string): { chat: string | null; job: string | null } | null {
+  const linked = { chat: chatFilterOf(search), job: jobFilterOf(search) }
+  return linked.chat === null && linked.job === null ? null : linked
+}
+
 /** Whether a suggestion is one that the agent job `?job=<id>` wrote (every one without a job). */
 export function ofAgentJob(record: Pick<Suggestion, 'source' | 'sourceRef'>, jobId: string | null): boolean {
   return jobId === null || (record.source === 'agent' && record.sourceRef.agentRunId?.toLowerCase() === jobId)
