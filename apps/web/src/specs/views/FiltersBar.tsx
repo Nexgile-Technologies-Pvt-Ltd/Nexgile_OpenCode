@@ -11,7 +11,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, Search, SlidersHorizontal } from 'lucide-react'
+import { ChevronDown, List as ListIcon, Search, SlidersHorizontal, Table2 } from 'lucide-react'
 import {
   BOARD_SWIMLANES,
   WORK_ITEM_CONTEXT_KINDS,
@@ -44,6 +44,7 @@ const GROUP_KEYS: Readonly<Record<WorkItemGroupField, string>> = {
   assignee: 'specs.workItems.field.assignee',
   phase: 'specs.workItems.field.phase',
   label: 'specs.views.groups.label',
+  spec: 'specs.views.columns.spec',
 }
 
 /** WI-5: the phase filters that follow the calendar, listed before the project's own phases. */
@@ -161,7 +162,7 @@ function useFilterMenu(align: 'start' | 'end' = 'start') {
 const SEARCH_PAUSE_MS = 350
 
 /** A text filter sent with Enter or by leaving the field; a search also while it is typed. */
-function TextFilter({ name, label, value, onCommit, type = 'text' }: { name: string; label: string; value: string; onCommit(next: string): void; type?: 'text' | 'search' }) {
+function TextFilter({ name, label, value, onCommit, type = 'text', quiet = false }: { name: string; label: string; value: string; onCommit(next: string): void; type?: 'text' | 'search'; quiet?: boolean }) {
   const id = useId()
   const search = type === 'search'
   const [draft, setDraft] = useState(value)
@@ -189,10 +190,10 @@ function TextFilter({ name, label, value, onCommit, type = 'text' }: { name: str
     return () => clearTimeout(timer)
   }, [search, draft, commit])
   return (
-    <label htmlFor={id} className={search ? 'relative min-w-0 grow basis-36' : 'flex min-w-0 items-center gap-2 text-label-sm'}>
+    <label htmlFor={id} className={search ? `relative min-w-0 grow ${quiet ? 'basis-16 sm:max-w-72 sm:basis-36' : 'basis-36'}` : 'flex min-w-0 items-center gap-2 text-label-sm'}>
       <span className={search ? 'sr-only' : 'font-medium'}>{label}</span>
       {search && <Search aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />}
-      <input id={id} type={type} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => commit(draft)} onKeyDown={(e) => e.key === 'Enter' && commit(draft)} placeholder={search ? label : undefined} maxLength={search ? WORK_ITEM_LIMITS.queryChars : undefined} className={`${SELECT} min-w-0 ${search ? 'w-full !ps-9' : 'w-32'}`} data-filter={name} />
+      <input id={id} type={type} value={draft} onChange={(e) => setDraft(e.target.value)} onBlur={() => commit(draft)} onKeyDown={(e) => e.key === 'Enter' && commit(draft)} placeholder={search ? label : undefined} maxLength={search ? WORK_ITEM_LIMITS.queryChars : undefined} className={`${SELECT} min-w-0 ${search ? 'w-full !ps-9' : 'w-32'} ${quiet ? '!h-8 pointer-coarse:!h-10' : ''}`} data-filter={name} />
     </label>
   )
 }
@@ -202,6 +203,35 @@ function Labelled({ label, children }: { label: string; children: ReactNode }) {
     <label className="flex items-center gap-2 text-label-sm">
       <span className="font-medium">{label}</span>
       {children}
+    </label>
+  )
+}
+
+/** WRK-4: what the items are grouped by, the ones that people ask for first. */
+const QUIET_GROUPS = ['phase', 'assignee', 'status', 'spec', 'priority', 'type', 'label'] as const satisfies readonly WorkItemGroupField[]
+
+/** The orders to choose from; one that a link or the table's header brought is there too. */
+function sortChoices(now: string | undefined, t: (key: string) => string): Choice[] {
+  const choices = [
+    { value: 'key', label: t(COLUMNS.key.labelKey) },
+    { value: 'priority', label: t(COLUMNS.priority.labelKey) },
+    { value: 'due_date', label: t(COLUMNS.due.labelKey) },
+    { value: 'status', label: t(COLUMNS.status.labelKey) },
+    { value: 'assignee', label: t(COLUMNS.assignee.labelKey) },
+    { value: 'title', label: t(COLUMNS.title.labelKey) },
+    { value: '-updated_at', label: t('specs.views.list.lastChanged') },
+  ]
+  return !now || choices.some((c) => c.value === now) ? choices : [...choices, { value: now, label: t('specs.views.list.ownOrder') }]
+}
+
+/** A choice of **Options**. */
+function Option({ label, value, choices, onChange, ...data }: { label: string; value: string; choices: readonly Choice[]; onChange(value: string): void } & Record<`data-${string}`, string>) {
+  return (
+    <label className="flex flex-col gap-1 text-label-sm">
+      <span className="font-medium">{label}</span>
+      <select className={`${SELECT} w-full pointer-coarse:h-10`} value={value} onChange={(event) => onChange(event.target.value)} {...data}>
+        {choices.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+      </select>
     </label>
   )
 }
@@ -296,38 +326,80 @@ export interface FiltersBarProps {
   contextTargets?: ContextTargetsSource
   /** WI-4: the project's statuses; with its own, the status filter lists them (by id). */
   statuses?: WorkItemStatusList | null
+  /** WRK-4: one line without a box, on the new screens: how the view is made stands behind **Options**, and `look` changes how it is drawn. */
+  quiet?: { look: { isList: boolean; onChange(): void } | null }
 }
 
-export function FiltersBar({ state, onChange, viewControls, myWork, people, phases, columns, choices, onToggleColumn, kind = 'table', contextTargets, statuses }: FiltersBarProps) {
+export function FiltersBar({ state, onChange, viewControls, myWork, people, phases, columns, choices, onToggleColumn, kind = 'table', contextTargets, statuses, quiet }: FiltersBarProps) {
   const { t } = useTranslation()
   const panelId = useId()
   const [filtersOpen, setFiltersOpen] = useState(false)
   const f = state.filters
   const set = <K extends keyof ViewFilters>(key: K, value: ViewFilters[K] | undefined) => onChange({ ...withFilter(state, key, value), view: state.view })
   const columnsRef = useFilterMenu('end')
+  const optionsRef = useFilterMenu('end')
   const filterCount = Object.keys(f).filter((key) => key !== 'q').length
   const any = filterCount > 0 || Boolean(f.q)
   return (
-    <div className="min-w-0 rounded-lg border border-border bg-sunken" data-views-filters="">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 p-3">
+    <div className={quiet ? 'min-w-0' : 'min-w-0 rounded-lg border border-border bg-sunken'} data-views-filters={quiet ? 'quiet' : ''}>
+      <div className={quiet ? 'flex flex-wrap items-center gap-2' : 'flex flex-wrap items-center gap-x-4 gap-y-3 p-3'}>
         {viewControls}
-        <div className="flex min-w-0 grow basis-72 flex-wrap items-center gap-2">
-          <TextFilter name="q" type="search" label={t('specs.views.filters.search')} value={f.q ?? ''} onCommit={(v) => set('q', v || undefined)} />
+        <div className={`flex min-w-0 flex-wrap items-center gap-2 ${quiet ? 'grow basis-40 sm:basis-64' : 'grow basis-72'}`}>
+          <TextFilter name="q" type="search" quiet={quiet !== undefined} label={t('specs.views.filters.search')} value={f.q ?? ''} onCommit={(v) => set('q', v || undefined)} />
           <SecondaryButton
-            className="h-9 gap-2 !px-2.5 text-label-sm aria-expanded:border-accent/40 aria-expanded:bg-accent-tint"
+            className={`${quiet ? 'h-8 pointer-coarse:h-10' : 'h-9'} gap-2 !px-2.5 text-label-sm aria-expanded:border-accent/40 aria-expanded:bg-accent-tint`}
             aria-controls={panelId}
             aria-expanded={filtersOpen}
             onClick={() => setFiltersOpen((open) => !open)}
             data-filters-toggle=""
           >
             <SlidersHorizontal aria-hidden="true" className="size-4 shrink-0" />
-            {t('specs.workItems.list.filters')}
+            <span className={quiet ? 'max-sm:sr-only' : undefined}>{t('specs.workItems.list.filters')}</span>
             {filterCount > 0 && <span className="rounded-full bg-accent-tint px-1.5 text-label-sm font-semibold text-accent">{filterCount}</span>}
             <ChevronDown aria-hidden="true" className={`size-3.5 shrink-0 ${filtersOpen ? 'rotate-180' : ''}`} />
           </SecondaryButton>
-          {any && <SecondaryButton className="h-9 !px-2.5 text-label-sm" onClick={() => onChange({ ...state, filters: {} })} data-clear-filters="">{t('specs.views.filters.clear')}</SecondaryButton>}
+          {any && <SecondaryButton className={`${quiet ? 'h-8 pointer-coarse:h-10' : 'h-9'} !px-2.5 text-label-sm`} onClick={() => onChange({ ...state, filters: {} })} data-clear-filters="">{t('specs.views.filters.clear')}</SecondaryButton>}
         </div>
-        {kind !== 'roadmap' && <div className="flex min-w-0 flex-wrap items-center gap-2 sm:ms-auto">
+        {quiet && (
+          <div className="flex min-w-0 flex-wrap items-center gap-2 sm:ms-auto">
+            {kind !== 'roadmap' && (
+              <details ref={optionsRef} className="relative" data-view-options="">
+                <summary className="flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-label-sm font-medium hover:bg-fill-hover pointer-coarse:h-10">
+                  {t('specs.views.list.options')} <ChevronDown aria-hidden="true" className="size-3.5" />
+                </summary>
+                <div className={`${FILTER_MENU} w-64 !gap-3 !p-3`} data-filter-menu="">
+                  {kind === 'board' ? (
+                    <>
+                      <Option label={t('specs.views.board.columnsBy')} value={boardField(state.group)} onChange={(v) => onChange({ ...state, group: v as BoardField })} choices={BOARD_FIELDS.map((g) => ({ value: g, label: t(GROUP_KEYS[g]) }))} data-board-field="" />
+                      <Option label={t('specs.views.board.swimlanes')} value={state.lanes ?? ''} onChange={(v) => onChange({ ...state, lanes: (v || null) as Lanes | null })} choices={[{ value: '', label: t('specs.views.board.noSwimlanes') }, ...BOARD_SWIMLANES.map((l) => ({ value: l, label: t(LANE_KEYS[l]) }))]} data-board-lanes="" />
+                    </>
+                  ) : (
+                    <>
+                      <Option label={t('specs.views.groupBy')} value={state.group ?? ''} onChange={(v) => onChange({ ...state, group: (v || null) as WorkItemGroupField | null })} choices={[{ value: '', label: t('specs.views.noGrouping') }, ...QUIET_GROUPS.map((g) => ({ value: g, label: t(g === 'spec' ? 'specs.views.list.requirement' : GROUP_KEYS[g]) }))]} data-group-by="" />
+                      <Option label={t('specs.views.list.sortBy')} value={state.sort[0] ?? 'key'} onChange={(v) => onChange({ ...state, sort: v === 'key' ? [] : [v] })} choices={sortChoices(state.sort[0], t)} data-sort-by="" />
+                      <fieldset className="flex flex-col gap-1">
+                        <legend className="pb-1 text-label-sm font-medium">{t('specs.views.list.shownFields')}</legend>
+                        {choices.filter((id) => !COLUMNS[id].fixed).map((id) => (
+                          <label key={id} className="flex items-center gap-2 text-label-sm pointer-coarse:min-h-10">
+                            <input type="checkbox" className="size-4" checked={columns.some((c) => c.id === id)} onChange={() => onToggleColumn(id)} data-column-toggle={id} />
+                            {t(COLUMNS[id].labelKey)}
+                          </label>
+                        ))}
+                      </fieldset>
+                    </>
+                  )}
+                </div>
+              </details>
+            )}
+            {quiet.look && (
+              <SecondaryButton className="h-8 gap-1.5 !px-2.5 text-label-sm pointer-coarse:h-10" onClick={quiet.look.onChange} data-view-look={quiet.look.isList ? 'table' : 'list'}>
+                {quiet.look.isList ? <Table2 aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" /> : <ListIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />}
+                {t(quiet.look.isList ? 'specs.views.kinds.table' : 'specs.views.list.list')}
+              </SecondaryButton>
+            )}
+          </div>
+        )}
+        {!quiet && kind !== 'roadmap' && <div className="flex min-w-0 flex-wrap items-center gap-2 sm:ms-auto">
           {kind === 'board' && (
             <>
               <Labelled label={t('specs.views.board.columnsBy')}>
@@ -371,7 +443,7 @@ export function FiltersBar({ state, onChange, viewControls, myWork, people, phas
           )}
         </div>}
       </div>
-      <div id={panelId} hidden={!filtersOpen} className="flex flex-wrap items-center gap-2 border-t border-border p-3" role="group" aria-label={t('specs.workItems.list.filters')}>
+      <div id={panelId} hidden={!filtersOpen} className={quiet ? 'mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-sunken p-3' : 'flex flex-wrap items-center gap-2 border-t border-border p-3'} role="group" aria-label={t('specs.workItems.list.filters')}>
         {!myWork && (statuses?.custom || (f.statusId?.length ?? 0) > 0) ? (
           // WI-4: the project's own statuses (a saved view's categories stay in `status`, shown as its own filter)
           <ChoiceMenu name="statusId" label={t('specs.workItems.field.status')} choices={statuses?.custom ? statusChoices(statuses, t, { order: 'board' }).map((s) => ({ value: s.value, label: s.label })) : []} selected={f.statusId ?? []} onChange={(v) => set('statusId', v as ViewFilters['statusId'])} />

@@ -3208,8 +3208,8 @@ work", the counts of their groups, bulk edit, moving a card, saved views and pha
 
 | Method and path | Route id | Action |
 |---|---|---|
-| `GET /spec-projects/:projectId/work-items?status=&priority=&type=&assignee=me\|none\|<id>&label=&labeled=&dated=&phase=none\|current\|previous\|next\|past\|upcoming\|<id>&tz=<IANA time zone>&specId=&parent=none\|<key>&id=&hasPullRequest=&blocked=&due=overdue\|this_week\|before:<date>\|after:<date>&dates=<from>..<to>&q=&updatedSince=&sort=&fields=&limit=&cursor=` | `specs.workItems.list` → `{ items, nextCursor }` | `specs.project.view` |
-| `GET /spec-projects/:projectId/work-items/groups?groupBy=status\|assignee\|priority\|phase\|type\|label&…filters&tz=` | `specs.workItems.groups` → `{ groupBy, total, groups, truncated }` | `specs.project.view` |
+| `GET /spec-projects/:projectId/work-items?status=&priority=&type=&assignee=me\|none\|<id>&label=&labeled=&dated=&phase=none\|current\|previous\|next\|past\|upcoming\|<id>&tz=<IANA time zone>&specId=none\|<id>&parent=none\|<key>&id=&hasPullRequest=&blocked=&due=overdue\|this_week\|before:<date>\|after:<date>&dates=<from>..<to>&q=&updatedSince=&sort=&fields=&limit=&cursor=` | `specs.workItems.list` → `{ items, nextCursor }` | `specs.project.view` |
+| `GET /spec-projects/:projectId/work-items/groups?groupBy=status\|assignee\|priority\|phase\|type\|label\|spec&…filters&tz=` | `specs.workItems.groups` → `{ groupBy, total, groups, truncated }` | `specs.project.view` |
 | `GET /spec-projects/:projectId/work-items/export.csv?…filters&sort=&columns=<table columns>&tz=` (WI-6) | `specs.workItems.export` → `text/csv` (a file; 422 `limit_reached` `rows_per_export` over 10,000 items; 10 a minute per person) | `specs.project.view` |
 | `PATCH /spec-projects/:projectId/work-items/bulk` `{ items: [{ key, version }], set: { status?, blockedReason?, assignee?, priority?, phase?, labelsAdd?, labelsRemove?, dueDate? } }` | `specs.workItems.bulk` → `{ changed, items }` (`Idempotency-Key`) | `specs.workItem.write` |
 | `POST /work-items/:key/move` `{ version, before?, after?, status? \| priority? \| type? \| assigneeId? \| phaseId?, blockedReason?, children? }` | `specs.workItems.move` → the item (`Idempotency-Key`) | `specs.workItem.write` |
@@ -3229,7 +3229,10 @@ work", the counts of their groups, bulk edit, moving a card, saved views and pha
   Unscheduled list) and `id=` the items named (the web views read again, with their own
   filters, the items an event of the project stream named). One or two sort keys (`-`
   reverses one); the item's key ends every sort, and nulls come last both ways. `fields` returns those columns and
-  `id`, `key`, `number`, `projectId`, `version`, `updatedAt` (`pullRequests` and `waitsFor` are only there when asked).
+  `id`, `key`, `number`, `projectId`, `version`, `updatedAt` (`pullRequests`, `waitsFor` and `agentRun`, the run of an agent that is
+  at work on the item now, are only there when asked).
+- **Phases** (WRK-4): each comes with `itemCount`, `doneCount`, `openCount` (Canceled counts in neither of the two) and `finishedAt`, the
+  last change to Done of a phase that has done items and no open one. They are counted for what the person may see.
 - **Pages.** The cursor is the last row's sort values, base64url JSON with a checksum, tied to the sort it was made
   for. A page is two reads: the ids in order (`specs.work_items.query`, keyset, `limit + 1`), then the items.
 - **Groups.** Statuses, priorities and types in their fixed order, empty ones too; people, phases (by position) and

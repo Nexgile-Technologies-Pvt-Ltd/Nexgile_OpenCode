@@ -48,6 +48,9 @@ export const COLUMNS: Readonly<Record<TableColumnId, ColumnDef>> = {
 /** A project's table when its view keeps no columns. */
 export const DEFAULT_COLUMNS: readonly TableColumnId[] = WORK_ITEM_DEFAULT_COLUMNS
 
+/** WRK-4: the list's rows when its view keeps no columns. */
+export const LIST_COLUMNS: readonly TableColumnId[] = ['key', 'title', 'status', 'priority', 'assignee']
+
 /** "My work"'s table (the key names the project). */
 export const MY_WORK_COLUMNS: readonly TableColumnId[] = ['key', 'title', 'status', 'priority', 'due', 'updated']
 
@@ -134,6 +137,7 @@ export const GROUP_FIELDS: Readonly<Record<WorkItemGroupField, readonly WorkItem
   assignee: ['assigneeId'],
   phase: ['phaseId'],
   label: ['labels'],
+  spec: ['specId'],
 }
 
 /** The sort term a header click gives: by this column, then reversed, then the list's own order again. */

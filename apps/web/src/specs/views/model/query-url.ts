@@ -2,7 +2,8 @@
  * The views' query in the page's address (SPC-11 step 2): `?view=<id>&status=ready,in_progress&assignee=me&group=priority
  * &sort=priority,-due_date`. The filters and sort are `WorkItemViewQuery`'s, so the URL, a saved view and the API share
  * one shape; `view` names the saved view or built-in view that is open, `group` the field the table groups by (the
- * board's columns), `lanes` the board's swimlanes or the roadmap's lanes, and `zoom` the roadmap's scale.
+ * board's columns), `look` how the table is drawn (WRK-4: as a list), `lanes` the board's swimlanes or the roadmap's lanes, and
+ * `zoom` the roadmap's scale. Of **By phase** only what differs from it is written: `?view=phase` is grouped and a list by itself.
  *
  * Reading never fails: a filter the schema refuses (an old link, a typo) is dropped and named in `refused`, and the rest
  * is kept. A copied link opens the same items for anyone who may see them.
@@ -11,6 +12,7 @@ import {
   BOARD_SWIMLANES,
   dateInTimeZone,
   ROADMAP_ZOOMS,
+  TABLE_LOOKS,
   isTimeZone,
   WORK_ITEM_GROUP_FIELDS,
   WORK_ITEM_RELATIVE_PHASES,
@@ -61,6 +63,8 @@ export interface ViewState {
   sort: string[]
   /** The table's group rows (null: not grouped); the board's columns (null: by status). */
   group: WorkItemGroupField | null
+  /** WRK-4: the items as quiet rows under headings (absent: the table with its columns). */
+  look?: Look
   /** The board's swimlanes (null or absent: none); the roadmap's lanes (absent: by phase). */
   lanes?: Lanes | null
   /** The roadmap's scale (absent: month). */
@@ -69,13 +73,14 @@ export interface ViewState {
 
 export type Lanes = (typeof BOARD_SWIMLANES)[number]
 export type Zoom = (typeof ROADMAP_ZOOMS)[number]
+export type Look = (typeof TABLE_LOOKS)[number]
 /** The three pages of a project's items. */
 export type ViewKind = 'table' | 'board' | 'roadmap'
 
 export const EMPTY_VIEW_STATE: ViewState = { view: null, filters: {}, sort: [], group: null }
 
 /** The built-in views the table offers (the board and the roadmap have their own pages). */
-export const TABLE_BUILT_IN_VIEWS = ['all', 'mine', 'blocked'] as const satisfies readonly BuiltInView[]
+export const TABLE_BUILT_IN_VIEWS = ['phase', 'all', 'mine', 'blocked'] as const satisfies readonly BuiltInView[]
 export type TableBuiltInView = (typeof TABLE_BUILT_IN_VIEWS)[number]
 
 export function isTableBuiltIn(view: string | null): view is TableBuiltInView {
@@ -83,7 +88,7 @@ export function isTableBuiltIn(view: string | null): view is TableBuiltInView {
 }
 
 /** Every built-in view of a project, and the page each opens on. */
-export const BUILT_IN_KINDS: Readonly<Record<BuiltInView, ViewKind>> = { all: 'table', board: 'board', roadmap: 'roadmap', mine: 'table', blocked: 'table' }
+export const BUILT_IN_KINDS: Readonly<Record<BuiltInView, ViewKind>> = { phase: 'table', all: 'table', board: 'board', roadmap: 'roadmap', mine: 'table', blocked: 'table' }
 
 export function isBuiltIn(view: string | null): view is BuiltInView {
   return view !== null && Object.hasOwn(BUILT_IN_KINDS, view)
@@ -93,11 +98,13 @@ export function isBuiltIn(view: string | null): view is BuiltInView {
 export const DEFAULT_BUILT_IN: Readonly<Record<ViewKind, BuiltInView>> = { table: 'all', board: 'board', roadmap: 'roadmap' }
 
 /**
- * What a built-in view shows: All items, My items (assigned to me) and Blocked (blocked or waiting) in the table; the
+ * What a built-in view shows: By phase (WRK-4: a list with a heading for each phase); All items, My items (assigned to me) and Blocked (blocked or waiting) in the table; the
  * board by status; the roadmap by phase, a month at a time.
  */
 export function builtInState(view: BuiltInView): ViewState {
   switch (view) {
+    case 'phase':
+      return { view: 'phase', filters: {}, sort: [], group: 'phase', look: 'list' }
     case 'all':
       return { view: 'all', filters: {}, sort: [], group: null }
     case 'mine':
@@ -151,6 +158,9 @@ export function parseViewQuery(raw: Record<string, unknown>): { query: ViewQuery
   return { query: {}, refused: [...new Set([...refused, ...Object.keys(raw)])].sort() }
 }
 
+/** The group and the look that a view has by itself, so that its address does not have to say them. */
+const ownOf = (view: string | null): { group: WorkItemGroupField | null; look: Look | null } => (view === 'phase' ? { group: 'phase', look: 'list' } : { group: null, look: null })
+
 /** The view state of an address's query string (`location.search`). */
 export function readViewSearch(search: string): { state: ViewState; refused: string[] } {
   const params = new URLSearchParams(search)
@@ -160,17 +170,24 @@ export function readViewSearch(search: string): { state: ViewState; refused: str
     if (all.length > 0) raw[key] = all.length === 1 ? all[0] : all
   }
   const { query, refused } = parseViewQuery(raw)
+  const view = params.get('view')?.trim() || null
+  const own = ownOf(view)
   const groupValue = params.get('group')
-  const group = groupValue && (WORK_ITEM_GROUP_FIELDS as readonly string[]).includes(groupValue) ? (groupValue as WorkItemGroupField) : null
-  if (groupValue && !group) refused.push('group')
+  const isGroup = (value: string | null): value is WorkItemGroupField => (WORK_ITEM_GROUP_FIELDS as readonly (string | null)[]).includes(value)
+  const group = isGroup(groupValue) ? groupValue : groupValue === 'none' ? null : own.group
+  if (groupValue && groupValue !== 'none' && !isGroup(groupValue)) refused.push('group')
+  const lookValue = params.get('look')
+  const isLook = (value: string | null): value is Look => (TABLE_LOOKS as readonly (string | null)[]).includes(value)
+  const look = isLook(lookValue) ? lookValue : lookValue === 'table' ? null : own.look
+  if (lookValue && lookValue !== 'table' && !isLook(lookValue)) refused.push('look')
   const lanesValue = params.get('lanes')
   const lanes = lanesValue && (BOARD_SWIMLANES as readonly string[]).includes(lanesValue) ? (lanesValue as Lanes) : null
   if (lanesValue && !lanes) refused.push('lanes')
   const zoomValue = params.get('zoom')
   const zoom = zoomValue && (ROADMAP_ZOOMS as readonly string[]).includes(zoomValue) ? (zoomValue as Zoom) : null
   if (zoomValue && !zoom) refused.push('zoom')
-  const view = params.get('view')?.trim() || null
   const state: ViewState = { view: view && view.length <= 64 ? view : null, filters: filtersOf(query), sort: query.sort ?? [], group }
+  if (look) state.look = look
   if (lanes) state.lanes = lanes
   if (zoom) state.zoom = zoom
   return { state, refused: refused.sort() }
@@ -196,7 +213,9 @@ export function viewSearch(state: ViewState): string {
     else p.set(key, String(value))
   }
   if (state.sort.length > 0) p.set('sort', state.sort.join(','))
-  if (state.group) p.set('group', state.group)
+  const own = ownOf(state.view)
+  if (state.group !== own.group) p.set('group', state.group ?? 'none')
+  if ((state.look ?? null) !== own.look) p.set('look', state.look ?? 'table')
   if (state.lanes) p.set('lanes', state.lanes)
   if (state.zoom) p.set('zoom', state.zoom)
   const text = p.toString().replace(/%2C/gi, ',')

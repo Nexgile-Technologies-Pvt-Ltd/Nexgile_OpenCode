@@ -569,7 +569,7 @@ export const WORK_ITEM_SORT_KEYS = ['key', 'title', 'status', 'priority', 'assig
 export type WorkItemSortKey = (typeof WORK_ITEM_SORT_KEYS)[number]
 
 /** What the groups route counts by (board columns, table group rows). */
-export const WORK_ITEM_GROUP_FIELDS = ['status', 'assignee', 'priority', 'phase', 'type', 'label'] as const
+export const WORK_ITEM_GROUP_FIELDS = ['status', 'assignee', 'priority', 'phase', 'type', 'label', 'spec'] as const
 export type WorkItemGroupField = (typeof WORK_ITEM_GROUP_FIELDS)[number]
 
 /** `due=`: past due and not finished, due this week (Monday to Sunday, UTC), or before or after a date. */
@@ -596,8 +596,9 @@ export function dateInTimeZone(ms: number, timeZone: string): string {
 export const WORK_ITEM_ALWAYS_FIELDS = ['id', 'key', 'number', 'projectId', 'version', 'updatedAt'] as const
 
 /**
- * The columns `fields=` may ask for: an item's other fields, and two the item itself does not hold: `pullRequests`
- * (its linked pull requests, SPC-12) and `waitsFor` (the items it waits for, with their status).
+ * The columns `fields=` may ask for: an item's other fields, and three the item itself does not hold: `pullRequests`
+ * (its linked pull requests, SPC-12), `waitsFor` (the items it waits for, with their status) and `agentRun` (the run of an agent
+ * that works on it now, WRK-4).
  */
 export const WORK_ITEM_QUERY_FIELDS = [
   'specId',
@@ -626,6 +627,7 @@ export const WORK_ITEM_QUERY_FIELDS = [
   'createdAt',
   'pullRequests',
   'waitsFor',
+  'agentRun',
 ] as const
 export type WorkItemQueryField = (typeof WORK_ITEM_QUERY_FIELDS)[number]
 
@@ -806,7 +808,8 @@ export const workItemFilterShape = {
   labeled: Flag.optional(),
   /** Phases' ids, `none` for items without a phase, or a phase relative to today (`WORK_ITEM_RELATIVE_PHASES`, WI-5). */
   phase: valuesOf(z.union([z.literal('none'), z.enum(WORK_ITEM_RELATIVE_PHASES), Id]), 'phases').optional(),
-  specId: valuesOf(Id, 'specs').optional(),
+  /** Specs' ids, or `none` for items that belong to none (WRK-4: the last group of the list by requirement). */
+  specId: valuesOf(z.union([z.literal('none'), Id]), 'specs').optional(),
   /** Items under these items (keys or ids), or `none` for items without a parent. */
   parent: valuesOf(z.union([z.literal('none'), WorkItemRef]), 'items').optional(),
   /** Items with these ids: the views read again the items an event of the project stream named. */
@@ -896,6 +899,9 @@ export type WorkItemExportQueryInput = z.input<typeof WorkItemExportQuery>
 export const WorkItemListQuery = WorkItemQuery
 export type WorkItemListQuery = WorkItemQueryInput
 
+/** The states of a run that is not over: `CLOUD_RUN_STATUSES` of handoff.ts without the last ones. */
+export const ACTIVE_ITEM_RUN_STATUSES = ['queued', 'starting', 'running', 'needs_you'] as const
+
 /** An item that waits for another, as `fields=waitsFor` lists it. */
 export const WorkItemWaitsFor = z.strictObject({
   key: WorkItemKey,
@@ -916,6 +922,8 @@ export const WorkItemListItem = WorkItem.partial()
     waitsFor: z.array(WorkItemWaitsFor).max(WORK_ITEM_LIMITS.dependenciesPerItem).optional(),
     /** SGN-5, with `waitsFor`: how many open requests to other projects it waits for; absent without any. */
     openRequests: z.number().int().min(1).optional(),
+    /** An agent works on it in the cloud: how far its run is. Absent while none does, and for who works on a part of the project. */
+    agentRun: z.strictObject({ status: z.enum(ACTIVE_ITEM_RUN_STATUSES) }).optional(),
   })
 export type WorkItemListItem = z.infer<typeof WorkItemListItem>
 

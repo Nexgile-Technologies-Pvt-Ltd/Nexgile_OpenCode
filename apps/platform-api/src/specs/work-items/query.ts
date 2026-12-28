@@ -12,6 +12,7 @@
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
 import {
+  ACTIVE_ITEM_RUN_STATUSES,
   cursorShape,
   decodeWorkItemCursor,
   encodeWorkItemCursor,
@@ -127,7 +128,10 @@ export function whereClause(tx: OrgTx, scope: QueryScope, f: WorkItemFilters): S
     const ids = f.phase.filter((v) => v !== 'none')
     and(tx.fragment`(w.phase_id = any(${uuidArray(ids)}::uuid[]) or (${f.phase.includes('none')} and w.phase_id is null))`)
   }
-  if (f.specId) and(tx.fragment`w.spec_id = any(${uuidArray(f.specId)}::uuid[])`)
+  if (f.specId) {
+    const ids = f.specId.filter((v) => v !== 'none')
+    and(tx.fragment`(w.spec_id = any(${uuidArray(ids)}::uuid[]) or (${f.specId.includes('none')} and w.spec_id is null))`)
+  }
   if (f.parent) {
     const ids = f.parent.filter((v) => isUuid(v)).map((v) => v.toLowerCase())
     const keys = f.parent.filter((v) => v !== 'none' && !isUuid(v)).map((v) => v.toUpperCase())
@@ -318,9 +322,9 @@ export async function queryPageIds(tx: OrgTx, scope: QueryScope, q: WorkItemQuer
 }
 
 /** The columns asked for, and those every item carries. */
-export function projectItem(item: WorkItem & Partial<Pick<WorkItemListItem, 'pullRequests' | 'waitsFor'>>, fields: readonly string[] | undefined): WorkItemListItem {
+export function projectItem(item: WorkItem & Partial<Pick<WorkItemListItem, 'pullRequests' | 'waitsFor' | 'agentRun'>>, fields: readonly string[] | undefined): WorkItemListItem {
   if (!fields) {
-    const { pullRequests: _p, waitsFor: _w, ...rest } = item
+    const { pullRequests: _p, waitsFor: _w, agentRun: _r, ...rest } = item
     return rest
   }
   const out: Record<string, unknown> = {}
@@ -348,12 +352,14 @@ export async function queryItems(tx: OrgTx, scope: QueryScope, query: WorkItemQu
   const waits = q.fields?.includes('waitsFor') ? await waitsForOf(tx, ids) : null
   // SGN-5: the open requests to other projects it waits for come with the items it waits for
   const requests = waits ? await countOpenRequests(tx, ids) : null
+  const runs = q.fields?.includes('agentRun') ? await agentRunsOf(tx, ids) : null
   const items: WorkItemListItem[] = []
   for (const id of ids) {
     const row = byId.get(id)
     // an item deleted between the two reads is left out of the page
     if (!row) continue
-    const item = { ...itemJson(row), ...(prs ? { pullRequests: prs.get(id) ?? [] } : {}), ...(waits ? { waitsFor: waits.get(id) ?? [] } : {}) }
+    const run = runs?.get(id)
+    const item = { ...itemJson(row), ...(prs ? { pullRequests: prs.get(id) ?? [] } : {}), ...(waits ? { waitsFor: waits.get(id) ?? [] } : {}), ...(run ? { agentRun: run } : {}) }
     const open = requests?.get(id)
     items.push(open ? { ...projectItem(item, q.fields), openRequests: open } : projectItem(item, q.fields))
   }
@@ -374,6 +380,21 @@ async function pullRequestsOf(tx: OrgTx, ids: readonly string[]): Promise<Map<st
     out.set(r.itemId, list)
   }
   return out
+}
+
+/** The runs that are not over, by the items they work on: a run does the item it was asked for, and the others of its requirement. */
+async function agentRunsOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, NonNullable<WorkItemListItem['agentRun']>>> {
+  type Run = NonNullable<WorkItemListItem['agentRun']>
+  const active = `{${ACTIVE_ITEM_RUN_STATUSES.join(',')}}`
+  const rows = await tx.named('specs.work_items.query_runs')<{ itemId: string; status: Run['status'] }>`
+    select r.work_item_id as "itemId", r.status, r.created_at as at
+    from work_item_runs r where r.org_id = ${tx.orgId} and r.work_item_id = any(${uuidArray(ids)}::uuid[]) and r.status = any(${active}::text[])
+    union all
+    select i.item_id, r.status, r.created_at
+    from work_item_run_items i join work_item_runs r on r.org_id = i.org_id and r.id = i.run_id
+    where i.org_id = ${tx.orgId} and i.item_id = any(${uuidArray(ids)}::uuid[]) and r.status = any(${active}::text[])
+    order by at`
+  return new Map(rows.map((r) => [r.itemId, { status: r.status }]))
 }
 
 async function waitsForOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, NonNullable<WorkItemListItem['waitsFor']>>> {
@@ -452,6 +473,13 @@ export async function queryGroups(tx: OrgTx, scope: QueryScope, filters: WorkIte
         from ${from} left join spec_project_phases ph on ph.id = w.phase_id and ph.org_id = w.org_id
         where ${where} group by w.phase_id order by count(*) desc, w.phase_id limit ${MAX_GROUPS + 1}`
       return named(groupBy, total, rows, (a, b) => (a.position ?? 0) - (b.position ?? 0))
+    }
+    case 'spec': {
+      const rows = await tx.named('specs.work_items.groups')<{ value: string | null; name: string | null; count: number }>`
+        select w.spec_id::text as value, min(sp.title) as name, count(*)::int as count
+        from ${from} left join specs sp on sp.id = w.spec_id and sp.org_id = w.org_id
+        where ${where} group by w.spec_id order by count(*) desc, w.spec_id limit ${MAX_GROUPS + 1}`
+      return named(groupBy, total, rows)
     }
     case 'label': {
       const rows = await tx.named('specs.work_items.groups')<{ value: string | null; name: string | null; count: number }>`

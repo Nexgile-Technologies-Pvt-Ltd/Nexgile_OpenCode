@@ -923,13 +923,20 @@ for (const [screens, isNew] of [['the screens of before', false], ['the new scre
     } finally {
       release()
     }
-    await expect(page.locator('[data-view-kind="table"]')).toBeVisible()
+    // The new screens change the view in one menu, those of before with a link for each
+    await expect(page.locator(isNew ? '[data-view-select]' : '[data-view-kind="table"]')).toBeVisible()
     await page.unroute(lookup)
     const tabs = await page.locator(isNew ? 'nav[data-project-menu]' : '[data-project-tabs]').elementHandle()
-    for (const kind of ['board', 'roadmap', 'table']) {
-      const link = page.locator(`[data-view-kind="${kind}"]`)
-      await link.click()
-      await expect(link).toHaveAttribute('aria-current', 'page')
+    for (const kind of ['board', 'roadmap', 'table'] as const) {
+      if (isNew) {
+        await page.locator('[data-view-select]').click()
+        await page.getByRole('menuitemradio', { name: en(kind === 'table' ? 'specs.views.builtIns.all' : `specs.views.builtIns.${kind}`), exact: true }).click()
+        await expect(page.locator(`[data-views-kind="${kind}"]`)).toBeVisible()
+      } else {
+        const link = page.locator(`[data-view-kind="${kind}"]`)
+        await link.click()
+        await expect(link).toHaveAttribute('aria-current', 'page')
+      }
       expect(await tabs.evaluate(node => node.isConnected)).toBe(true)
     }
     await expectSamePage(page)

@@ -27,11 +27,12 @@ export const SAVED_VIEW_KINDS = ['table', 'board', 'roadmap'] as const
 export type SavedViewKind = (typeof SAVED_VIEW_KINDS)[number]
 
 /** The built-in views of every project (not stored; their ids are these names). */
-export const BUILT_IN_VIEWS = ['all', 'board', 'roadmap', 'mine', 'blocked'] as const
+export const BUILT_IN_VIEWS = ['phase', 'all', 'board', 'roadmap', 'mine', 'blocked'] as const
 export type BuiltInView = (typeof BUILT_IN_VIEWS)[number]
 
 export const ROADMAP_ZOOMS = ['week', 'month', 'quarter'] as const
 export const BOARD_SWIMLANES = ['assignee', 'spec', 'phase'] as const
+export const TABLE_LOOKS = ['list'] as const
 
 /** SPC-11's limits of saved views and phases. */
 export const VIEW_LIMITS = {
@@ -65,6 +66,8 @@ export const ViewLayout = z.strictObject({
   groupBy: z.enum(WORK_ITEM_GROUP_FIELDS).nullable().optional(),
   swimlanes: z.enum(BOARD_SWIMLANES).nullable().optional(),
   zoom: z.enum(ROADMAP_ZOOMS).optional(),
+  /** WRK-4: a `table` drawn as a list of quiet rows under headings. Absent: the table with its columns, as every view of before. */
+  look: z.enum(TABLE_LOOKS).optional(),
   /** Groups shown folded (the board's Done and Canceled by default), by value. */
   collapsed: z.array(z.string().min(1).max(200)).max(50).optional(),
 })
@@ -135,8 +138,13 @@ export const WorkItemPhase = z.strictObject({
   position: z.number().int().min(0),
   startDate: WorkItemDate.nullable(),
   targetDate: WorkItemDate.nullable(),
-  /** Items in the phase. */
+  /** Items in the phase, the canceled ones too. */
   itemCount: z.number().int().min(0),
+  /** Those that are done, and those that are neither done nor canceled: "2 of 5 done" is `doneCount` of both together. */
+  doneCount: z.number().int().min(0),
+  openCount: z.number().int().min(0),
+  /** The phase is finished: something in it is done and nothing is open. When the last of its items was done; null while it is not. */
+  finishedAt: Timestamp.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 })

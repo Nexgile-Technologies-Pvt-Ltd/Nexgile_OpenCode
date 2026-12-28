@@ -79,6 +79,8 @@ export function groupName(groupBy: WorkItemGroupField | null, section: Pick<Sect
       return section.id === NONE ? t('specs.views.groups.noPhase') : section.name ?? t('specs.views.phaseUnknown')
     case 'label':
       return section.id === NONE ? t('specs.views.groups.noLabel') : v ?? ''
+    case 'spec':
+      return section.id === NONE ? t('specs.views.noSpec') : section.name ?? t('specs.views.specUnknown')
     case null:
       return ''
   }
@@ -93,11 +95,12 @@ function HeaderCheck({ state, onChange, label }: { state: 'checked' | 'mixed' | 
 }
 
 /** The end of a section with more rows: reading starts when it is drawn (it came into view); Retry after a failure. */
-function MoreRow({ section, onLoadMore }: { section: Section; onLoadMore(id: string): void }) {
+export function MoreRow({ section, onLoadMore }: { section: Section; onLoadMore(id: string): void }) {
   const { t } = useTranslation()
   useEffect(() => {
-    if (section.status === 'idle' && !section.complete) onLoadMore(section.id)
-  }, [section.status, section.complete, section.id, onLoadMore])
+    // A group that opens by itself (its phase is not finished any more) reads as soon as it is open
+    if (section.status === 'idle' && !section.complete && !section.collapsed) onLoadMore(section.id)
+  }, [section.status, section.complete, section.collapsed, section.id, onLoadMore])
   if (section.status === 'error') {
     return (
       <span className="flex items-center gap-2">

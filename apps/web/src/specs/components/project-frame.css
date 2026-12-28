@@ -24,12 +24,13 @@
   padding-block-end: 0;
 }
 
-/* the page's bar goes from edge to edge, on the lower edge */
-.specs-project-header:has(> .page-bar) {
+/* the page's bar goes from edge to edge, on the lower edge; a page that draws it later puts it into its place (`data-bar-place`) */
+.specs-project-header:has(> .page-bar, > [data-bar-place]) {
   padding-block-end: 0;
 
-  & > .page-bar { margin-inline: -1rem; padding-inline: 1rem; }
+  & > .page-bar, & > [data-bar-place] > .page-bar { margin-inline: -1rem; padding-inline: 1rem; }
 }
+.specs-project-header > [data-bar-place] { min-height: 2.375rem; }
 
 @media (min-width: 40rem) {
   .specs-project-header {
@@ -38,7 +39,7 @@
     padding-block-start: .75rem;
   }
 
-  .specs-project-header:has(> .page-bar) > .page-bar { margin-inline: -2rem; padding-inline: 2rem; }
+  .specs-project-header:has(> .page-bar, > [data-bar-place]) :is(.specs-project-header > .page-bar, [data-bar-place] > .page-bar) { margin-inline: -2rem; padding-inline: 2rem; }
 }
 
 /* the new screens (SHL-1): the bar stands at the top of the page, and what follows it is part of the page */
@@ -47,7 +48,7 @@
   padding-block: 0;
   background: none;
 
-  & > :not(.page-bar, .spec-band) { margin-block-start: 1rem; }
+  & > :not(.page-bar, .spec-band, [data-bar-place]) { margin-block-start: 1rem; }
   & > .spec-band { padding-block-start: .75rem; }
 }
 
@@ -289,7 +290,7 @@
   box-shadow: var(--lift-1);
 }
 
-[data-project-page] :is(.spec-list-panel, [data-spec-list-section], [data-work-item-views], [data-features-list]) > :first-child {
+[data-project-page] :is(.spec-list-panel, [data-spec-list-section], [data-work-item-views], [data-features-list]) > :first-child:not([data-views-filters=quiet]) {
   padding-block-end: 1rem;
   border-block-end: 1px solid var(--border);
 }

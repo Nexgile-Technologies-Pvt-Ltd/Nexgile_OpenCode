@@ -7,11 +7,12 @@
  * IMP-5: **Urgent fix** and the way to the project's urgent fixes, beside the views.
  * SGN-5: the way to the project's requests to and from other projects, there too.
  */
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { NewWorkItemButton } from '../items/NewWorkItem'
@@ -28,17 +29,20 @@ import { ViewsWorkspace } from './ViewsWorkspace'
 
 function ItemsController({ org, project, client, exportClient, kind }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; exportClient: ExportClient; kind: ViewKind }) {
   const { people, assignees } = useProjectPeople(client, org.orgId, project)
-  const [phases, reloadPhases] = usePhases(client, org.orgId, project.id)
+  const [phases, reloadPhases, phasesRead] = usePhases(client, org.orgId, project.id)
   const [statuses, reloadStatuses] = useProjectStatuses(client, org.orgId, project.id)
   const { snapshot: specs } = useProjectSpecs(org.orgId, project.id, client)
   const lookups = useMemo<TableLookups>(
     () => ({ people, assignees, phases, specs: new Map(specs.items.map((s) => [s.id, { slug: s.slug, name: s.title }])), projects: new Map(), statuses }),
     [people, assignees, phases, specs.items, statuses],
   )
+  const newScreens = useNewScreens()
+  // WRK-4: the bar belongs to the frame, which stays while the view changes, and what stands in it to the view
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="items">
+    <ProjectFrame orgSlug={org.slug} project={project} current="items" bar={newScreens ? <div ref={setSlot} data-bar-place="" /> : undefined}>
       {/* Only the view reads its initial filters and subscriptions from the new address. */}
-      <ViewsWorkspace key={kind} org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} headerActions={<><NewWorkItemButton org={org} project={project} client={client} features={specs.items} assignees={assignees} />{!seesLess(project) && <><ProjectRequestsLink org={org} project={project} /><UrgentFixActions org={org} project={project} client={client} /></>}</>} />
+      <ViewsWorkspace key={kind} org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} phasesRead={phasesRead} {...(newScreens ? { bar: { slot, features: specs.items, assignees } } : {})} headerActions={newScreens ? null : <><NewWorkItemButton org={org} project={project} client={client} features={specs.items} assignees={assignees} />{!seesLess(project) && <><ProjectRequestsLink org={org} project={project} /><UrgentFixActions org={org} project={project} client={client} /></>}</>} />
     </ProjectFrame>
   )
 }

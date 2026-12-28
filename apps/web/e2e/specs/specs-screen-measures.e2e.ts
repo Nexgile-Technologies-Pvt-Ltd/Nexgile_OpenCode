@@ -44,7 +44,9 @@ const spec = (tab: string) => (shop: BigProject) => `/s/${shop.specs[0]!.slug}/$
 const PAGES: Record<string, Row> = {
   // The 22 places of a project
   'specs': { path: '', content: '[data-spec-list-section]', today: { wide: [546, 24], laptop: [546, 24], phone: [940, 17] }, presses: { today: 0, target: 1, to: '/requirements' } },
-  'work items': { path: '/items', content: '[data-table-region]', today: { wide: [409, 36], laptop: [449, 36], phone: [847, 29] }, presses: { today: 1, target: 1 }, list: { row: '[data-work-item-row]', today: { rows: 11, shown: 140 }, target: { shown: 29 } } },
+  // WRK-4 reached two of the four. Not yet: `first` on a phone (236 pixels, two lines of controls; 161 on a computer), and `shown`
+  // (34: 15 above the list, 14 items, the headings of 3 phases, New item under 2)
+  'work items': { path: '/items', content: '[data-work-list]', reached: ['controls', 'rows'], today: { wide: [409, 36], laptop: [449, 36], phone: [847, 29] }, presses: { today: 1, target: 1 }, list: { row: '[data-work-item-row]', today: { rows: 11, shown: 140 }, target: { shown: 29 } } },
   // A phone shows the list first, under the project's bar and the field that searches Specs. Each row of the tree counts: 42 are the
   // 22 files in the window with their folders and the name of the group, the header, the search and the bars, and the way to the
   // files that say nearly the same, which comes once they were compared
