@@ -144,12 +144,19 @@ export interface LayerGrades {
 /**
  * Grades of a plain sample that would be as sure as these: fewer than there are, because layers with money have more places than their size
  * gives them, and more where much of a layer is graded. Infinite once all are.
+ *
+ * The rules of a layer that nobody graded are taken to be like the others, which nobody knows: such grades are never surer than if they had been
+ * drawn from all rules. So a small area that is graded to the last rule says little about a large one of which nobody knows a rule.
  */
 export function plainGrades(layers: ReadonlyArray<Pick<LayerGrades, 'size' | 'graded'>>): number {
   const known = layers.filter((l) => l.graded > 0);
   const all = known.reduce((n, l) => n + l.size, 0);
   const doubt = known.reduce((n, l) => n + (l.size <= 1 ? 0 : ((l.size / all) ** 2 / l.graded) * ((l.size - l.graded) / (l.size - 1))), 0);
-  return doubt <= 0 ? Number.POSITIVE_INFINITY : 1 / doubt;
+  const ofKnown = doubt <= 0 ? Number.POSITIVE_INFINITY : 1 / doubt;
+  if (known.length === layers.length) return ofKnown;
+  const size = layers.reduce((n, l) => n + l.size, 0);
+  const graded = known.reduce((n, l) => n + l.graded, 0);
+  return Math.min(ofKnown, (graded * (size - 1)) / (size - graded));
 }
 
 /** The share of right rules among all, with its range; null while none is graded. A layer without a grade counts as the others do. */
@@ -157,10 +164,7 @@ export function figureOf(layers: readonly LayerGrades[]): Range | null {
   const known = layers.filter((l) => l.graded > 0);
   if (known.length === 0) return null;
   const all = known.reduce((n, l) => n + l.size, 0);
-  const share = Math.min(1, Math.max(0, known.reduce((n, l) => n + (l.size / all) * (l.right / l.graded), 0)));
-  // an ungraded layer is unknown, so it takes part in the doubt
-  const isWhole = layers.every((l) => l.graded >= l.size);
-  return wilson(share, isWhole ? Number.POSITIVE_INFINITY : Math.min(plainGrades(known), Number.MAX_SAFE_INTEGER));
+  return wilson(Math.min(1, Math.max(0, known.reduce((n, l) => n + (l.size / all) * (l.right / l.graded), 0))), plainGrades(layers));
 }
 
 // ── the goal ────────────────────────────────────────────────────────────────
@@ -187,7 +191,7 @@ export function rulesNeeded(draw: ReadonlyArray<Pick<Drawn, 'layer'>>, sizes: re
     taken[d.layer]!++;
     if (i + 1 < atLeast || (i + 1) % GRADES_BETWEEN !== 0) continue;
     const layers = sizes.map((size, l) => ({ size, graded: taken[l]! }));
-    if (isNarrow(wilson(share, layers.every((l) => l.graded >= l.size) ? Number.POSITIVE_INFINITY : plainGrades(layers)), goal)) return i + 1;
+    if (isNarrow(wilson(share, plainGrades(layers)), goal)) return i + 1;
   }
   return draw.length;
 }

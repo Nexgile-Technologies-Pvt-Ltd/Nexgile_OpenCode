@@ -100,6 +100,9 @@ describe('the draw', () => {
     const doubles = Array.from({ length: 200 }, (_, i) => i + 1).filter((place) => isDouble(place, (ten) => ten * 7 + 3));
     expect(doubles).toHaveLength(20);
     expect(doubles.map((d) => Math.ceil(d / 10))).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
+    // which one of the ten the seed says: nobody can know it from the place
+    const at = Array.from({ length: 10 }, (_, pick) => Array.from({ length: 10 }, (_, i) => i + 1).filter((place) => isDouble(place, () => pick + 30)));
+    expect(at).toEqual(Array.from({ length: 10 }, (_, pick) => [pick + 1]));
   });
 });
 
@@ -163,8 +166,15 @@ describe('the figure', () => {
 
   test('a layer that nobody graded yet leaves its doubt', () => {
     const figure = figureOf([{ size: 5, graded: 5, right: 5 }, { size: 500, graded: 0, right: 0 }])!;
+    // five rules of 505 are right: that says next to nothing about the 500
     expect(figure.share).toBe(1);
-    expect(figure.from).toBeLessThanOrEqual(1);
+    expect(figure.from).toBeCloseTo(wilson(1, (5 * 504) / 500).from, 12);
+    expect(figure.from).toBeLessThan(0.6);
+    expect(plainGrades([{ size: 5, graded: 5 }, { size: 500, graded: 0 }])).toBeCloseTo(5.04, 9);
+    // nor does it make surer what the graded ones leave open
+    expect(plainGrades([{ size: 400, graded: 10 }, { size: 5, graded: 0 }])).toBeCloseTo((10 * 399) / 390, 1);
+    // 20 of 21 are graded, and the last one can be wrong
+    expect(figureOf([{ size: 20, graded: 20, right: 20 }, { size: 1, graded: 0, right: 0 }])!.from).toBeLessThan(0.996);
     expect(plainGrades([{ size: 5, graded: 5 }, { size: 500, graded: 10 }])).toBeGreaterThan(10);
     expect(plainGrades([{ size: 5, graded: 5 }])).toBe(Number.POSITIVE_INFINITY);
     expect(plainGrades([{ size: 1, graded: 1 }, { size: 400, graded: 1 }])).toBeCloseTo((401 / 400) ** 2, 9);
