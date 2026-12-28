@@ -3,7 +3,7 @@
  * organisation sorted by expiry with "Expires soon", and the fake of PLT-14's routes the tests use.
  */
 import { describe, expect, test } from 'bun:test'
-import { API_TOKEN_SCOPES, CreatePersonalTokenBody, type ApiToken } from '@nexgile/platform-client'
+import { API_TOKEN_SCOPES, CreatePersonalTokenBody, CreateServiceTokenBody, STUDIO_SCOPES, type ApiToken } from '@nexgile/platform-client'
 import { createWebPlatformClient } from '../../shell/platform'
 import { fakeFetch, IDS } from '../../shell/__tests__/fake-fetch'
 import { fakeApiTokens } from '../tokens/__fixtures__/fake-api-tokens'
@@ -17,10 +17,13 @@ import {
   expiryDateBounds,
   initialTokenForm,
   loadMyTokens,
+  offeredScopes,
   scopeAllowed,
   scopeGroups,
+  SERVICE_TOKEN_SCOPES,
   tokenFormProblems,
   tokenPlaces,
+  tokenProblem,
   tokensOf,
   TOKEN_LIST_PAGES_MAX,
   type TokenFormValues,
@@ -132,9 +135,22 @@ describe('the form', () => {
 
   test('scope groups follow the areas, each scope once', () => {
     const groups = scopeGroups()
-    expect(groups.map(g => g.area)).toEqual(['organization', 'members', 'repositories', 'workspaces', 'audit', 'usage', 'specs'])
+    expect(groups.map(g => g.area)).toEqual(['organization', 'members', 'repositories', 'workspaces', 'audit', 'usage', 'specs', 'studio'])
     // the token of the company's directory is made under Single sign-on, not here
     expect(groups.flatMap(g => g.scopes).map(info => info.scope).sort()).toEqual(API_TOKEN_SCOPES.map(info => info.scope).filter(scope => scope !== 'directory:sync').sort())
+  })
+
+  test("Studio's scopes are offered while Studio takes tokens, and never for a service token, which belongs to nobody (OPN-1)", () => {
+    const names = (scopes: typeof API_TOKEN_SCOPES) => scopes.map(({ scope }) => scope)
+    expect(names(offeredScopes(API_TOKEN_SCOPES, true))).toEqual(names(API_TOKEN_SCOPES))
+    const without = names(offeredScopes(API_TOKEN_SCOPES, false))
+    expect(names(API_TOKEN_SCOPES).filter(scope => !without.includes(scope))).toEqual([...STUDIO_SCOPES])
+    expect(names(SERVICE_TOKEN_SCOPES)).toEqual(without)
+    for (const scope of STUDIO_SCOPES) expect(CreateServiceTokenBody.safeParse({ name: 'x', scopes: [scope], role: 'admin' }).success).toBe(false)
+    expect(CreateServiceTokenBody.safeParse({ name: 'x', scopes: without.slice(0, 5), role: 'admin' }).success).toBe(true)
+    // turned off while the dialog was open
+    expect(tokenProblem({ status: 403, code: 'feature_disabled' })).toEqual({ key: 'web.apiTokens.error.studioOff', field: 'scopes' })
+    expect(tokenProblem({ status: 403, code: 'forbidden' })).toEqual({ key: 'web.apiTokens.error.notAllowed' })
   })
 })
 

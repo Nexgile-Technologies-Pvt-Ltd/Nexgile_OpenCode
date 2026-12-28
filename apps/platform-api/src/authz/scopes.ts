@@ -52,6 +52,11 @@ export const SCOPES = {
   // their text, search and download, name `knowledge:read` only)
   'knowledge:read': ['knowledge.read'],
   'knowledge:write': ['knowledge.read', 'knowledge.manage'],
+  // OPN-1: Studio for programs. Looking at a project belongs to every right, because each route takes exactly one of them; what a person
+  // answers for (approving, the key, members) is in none
+  'studio:read': ['studio.project.view'],
+  'studio:write': ['studio.project.view', 'studio.project.create', 'studio.package.edit'],
+  'studio:release': ['studio.project.view', 'studio.package.edit'],
   // the company's directory over SCIM; its token is made under Single sign-on, by an owner
   'directory:sync': ['directory.sync'],
 } as const satisfies Record<ApiTokenScope, readonly Action[]>

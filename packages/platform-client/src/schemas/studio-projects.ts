@@ -27,6 +27,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
+import { studioRead, studioWrite } from './studio-rights.ts'
 
 const MiB = 1024 * 1024
 
@@ -518,7 +519,6 @@ const VERSION = `${PROJECT}/versions/:version` as const
 const ofOrg = z.strictObject({ orgId: Id })
 const ofProject = z.strictObject({ orgId: Id, projectId: Id })
 const ofVersion = z.strictObject({ orgId: Id, projectId: Id, version: z.coerce.number().int().min(1).max(L.versionNumber) })
-const own = { auth: 'session', scope: 'org' } as const
 /**
  * Of a route that reads whole packages. It waits up to 10 seconds for a place and works up to 25 with the package, and saves then. The browser
  * waits 5 seconds longer, and hears what came of it. The other routes of Studio keep the 15 seconds of the client.
@@ -526,27 +526,27 @@ const own = { auth: 'session', scope: 'org' } as const
 export const STUDIO_PACKAGE_WORK = { answerSeconds: 50 } as const
 
 export const STUDIO_PROJECT_ROUTES = {
-  'studio.projects.list': defineRoute({ ...own, id: 'studio.projects.list', method: 'GET', path: PROJECTS, params: ofOrg, query: StudioProjectsQuery, response: StudioProjectList }),
+  'studio.projects.list': defineRoute({ ...studioRead, id: 'studio.projects.list', method: 'GET', path: PROJECTS, params: ofOrg, query: StudioProjectsQuery, response: StudioProjectList }),
   'studio.projects.create': defineRoute({
-    ...own, id: 'studio.projects.create', ...STUDIO_PACKAGE_WORK, method: 'POST', path: PROJECTS, params: ofOrg, body: StudioProjectCreate, response: StudioProject, status: 201, idempotency: 'supported', maxBodyBytes: L.requestBytes,
+    ...studioWrite, id: 'studio.projects.create', ...STUDIO_PACKAGE_WORK, method: 'POST', path: PROJECTS, params: ofOrg, body: StudioProjectCreate, response: StudioProject, status: 201, idempotency: 'supported', maxBodyBytes: L.requestBytes,
   }),
-  'studio.projects.get': defineRoute({ ...own, id: 'studio.projects.get', method: 'GET', path: PROJECT, params: ofProject, response: StudioProject }),
-  'studio.projects.update': defineRoute({ ...own, id: 'studio.projects.update', method: 'PATCH', path: PROJECT, params: ofProject, body: StudioProjectUpdate, response: StudioProject }),
-  'studio.projects.delete': defineRoute({ ...own, id: 'studio.projects.delete', method: 'DELETE', path: PROJECT, params: ofProject, response: z.undefined(), status: 204 }),
-  'studio.projects.bringBack': defineRoute({ ...own, id: 'studio.projects.bringBack', method: 'POST', path: `${PROJECT}/bring-back`, params: ofProject, response: StudioProject }),
-  'studio.versions.list': defineRoute({ ...own, id: 'studio.versions.list', method: 'GET', path: `${PROJECT}/versions`, params: ofProject, query: StudioVersionsQuery, response: StudioVersionList }),
-  'studio.versions.sittings': defineRoute({ ...own, id: 'studio.versions.sittings', method: 'GET', path: `${PROJECT}/sittings`, params: ofProject, query: StudioSittingsQuery, response: StudioSittingList }),
+  'studio.projects.get': defineRoute({ ...studioRead, id: 'studio.projects.get', method: 'GET', path: PROJECT, params: ofProject, response: StudioProject }),
+  'studio.projects.update': defineRoute({ ...studioWrite, id: 'studio.projects.update', method: 'PATCH', path: PROJECT, params: ofProject, body: StudioProjectUpdate, response: StudioProject }),
+  'studio.projects.delete': defineRoute({ ...studioWrite, id: 'studio.projects.delete', method: 'DELETE', path: PROJECT, params: ofProject, response: z.undefined(), status: 204 }),
+  'studio.projects.bringBack': defineRoute({ ...studioWrite, id: 'studio.projects.bringBack', method: 'POST', path: `${PROJECT}/bring-back`, params: ofProject, response: StudioProject }),
+  'studio.versions.list': defineRoute({ ...studioRead, id: 'studio.versions.list', method: 'GET', path: `${PROJECT}/versions`, params: ofProject, query: StudioVersionsQuery, response: StudioVersionList }),
+  'studio.versions.sittings': defineRoute({ ...studioRead, id: 'studio.versions.sittings', method: 'GET', path: `${PROJECT}/sittings`, params: ofProject, query: StudioSittingsQuery, response: StudioSittingList }),
   'studio.versions.save': defineRoute({
-    ...own, id: 'studio.versions.save', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${PROJECT}/versions`, params: ofProject, body: StudioSave, response: StudioSaved, idempotency: 'supported', maxBodyBytes: L.requestBytes,
+    ...studioWrite, id: 'studio.versions.save', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${PROJECT}/versions`, params: ofProject, body: StudioSave, response: StudioSaved, idempotency: 'supported', maxBodyBytes: L.requestBytes,
   }),
-  'studio.versions.get': defineRoute({ ...own, id: 'studio.versions.get', method: 'GET', path: VERSION, params: ofVersion, response: StudioVersionDetail }),
-  'studio.versions.files': defineRoute({ ...own, id: 'studio.versions.files', method: 'GET', path: `${VERSION}/files`, params: ofVersion, response: StudioFileList }),
-  'studio.versions.file': defineRoute({ ...own, id: 'studio.versions.file', method: 'GET', path: `${VERSION}/file`, params: ofVersion, query: z.strictObject({ path: Path }), response: StudioFile }),
-  'studio.versions.package': defineRoute({ ...own, id: 'studio.versions.package', method: 'GET', path: `${VERSION}/package`, params: ofVersion, response: StudioPackage }),
+  'studio.versions.get': defineRoute({ ...studioRead, id: 'studio.versions.get', method: 'GET', path: VERSION, params: ofVersion, response: StudioVersionDetail }),
+  'studio.versions.files': defineRoute({ ...studioRead, id: 'studio.versions.files', method: 'GET', path: `${VERSION}/files`, params: ofVersion, response: StudioFileList }),
+  'studio.versions.file': defineRoute({ ...studioRead, id: 'studio.versions.file', method: 'GET', path: `${VERSION}/file`, params: ofVersion, query: z.strictObject({ path: Path }), response: StudioFile }),
+  'studio.versions.package': defineRoute({ ...studioRead, id: 'studio.versions.package', method: 'GET', path: `${VERSION}/package`, params: ofVersion, response: StudioPackage }),
   'studio.versions.download': defineRoute({
-    ...own, id: 'studio.versions.download', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${VERSION}/download`, params: ofVersion, query: z.strictObject({ as: z.enum(STUDIO_FILE_KINDS) }),
+    ...studioRead, id: 'studio.versions.download', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${VERSION}/download`, params: ofVersion, query: z.strictObject({ as: z.enum(STUDIO_FILE_KINDS) }),
     response: { kind: 'stream', contentTypes: ['application/zip', 'application/gzip'] },
   }),
-  'studio.versions.restore': defineRoute({ ...own, id: 'studio.versions.restore', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${VERSION}/restore`, params: ofVersion, body: StudioRestore, response: StudioSaved, idempotency: 'supported' }),
-  'studio.versions.compare': defineRoute({ ...own, id: 'studio.versions.compare', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PROJECT}/compare`, params: ofProject, query: StudioCompareQuery, response: StudioComparison }),
+  'studio.versions.restore': defineRoute({ ...studioWrite, id: 'studio.versions.restore', ...STUDIO_PACKAGE_WORK, method: 'POST', path: `${VERSION}/restore`, params: ofVersion, body: StudioRestore, response: StudioSaved, idempotency: 'supported' }),
+  'studio.versions.compare': defineRoute({ ...studioRead, id: 'studio.versions.compare', ...STUDIO_PACKAGE_WORK, method: 'GET', path: `${PROJECT}/compare`, params: ofProject, query: StudioCompareQuery, response: StudioComparison }),
 } as const

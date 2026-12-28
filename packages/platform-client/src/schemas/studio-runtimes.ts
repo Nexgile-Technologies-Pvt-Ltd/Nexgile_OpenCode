@@ -20,6 +20,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { StudioPerson } from './studio-projects.ts'
+import { studioPeople, studioRead } from './studio-rights.ts'
 
 export const STUDIO_RUNTIME_LIMITS = {
   /** Runtimes of an organisation. */
@@ -150,23 +151,22 @@ export type StudioRuntimeNumbers = z.infer<typeof StudioRuntimeNumbers>
 const OrgParams = z.strictObject({ orgId: Id })
 const RuntimeParams = z.strictObject({ orgId: Id, runtimeId: Id })
 const PATH = '/api/v1/orgs/:orgId/studio/runtimes'
-const session = { auth: 'session', scope: 'org' } as const
 /** The answer has a code that is told once, and an answer that is kept to be given again would keep it. */
 const onlyOnce = { refuse: 'the answer holds a one-time code, which is stored as its hash only' } as const
 
 export const STUDIO_RUNTIME_ROUTES = {
-  'studio.runtimes.list': defineRoute({ id: 'studio.runtimes.list', method: 'GET', path: PATH, params: OrgParams, response: StudioRuntimeList, ...session }),
+  'studio.runtimes.list': defineRoute({ id: 'studio.runtimes.list', method: 'GET', path: PATH, params: OrgParams, response: StudioRuntimeList, ...studioRead }),
   'studio.runtimes.create': defineRoute({
-    id: 'studio.runtimes.create', method: 'POST', path: PATH, params: OrgParams, body: z.strictObject({ name: StudioRuntimeName }), response: StudioRuntimeMade, status: 201, idempotency: onlyOnce, ...session,
+    id: 'studio.runtimes.create', method: 'POST', path: PATH, params: OrgParams, body: z.strictObject({ name: StudioRuntimeName }), response: StudioRuntimeMade, status: 201, idempotency: onlyOnce, ...studioPeople('runtimes'),
   }),
-  'studio.runtimes.get': defineRoute({ id: 'studio.runtimes.get', method: 'GET', path: `${PATH}/:runtimeId`, params: RuntimeParams, response: StudioRuntime, ...session }),
+  'studio.runtimes.get': defineRoute({ id: 'studio.runtimes.get', method: 'GET', path: `${PATH}/:runtimeId`, params: RuntimeParams, response: StudioRuntime, ...studioRead }),
   'studio.runtimes.rename': defineRoute({
-    id: 'studio.runtimes.rename', method: 'PATCH', path: `${PATH}/:runtimeId`, params: RuntimeParams, body: z.strictObject({ name: StudioRuntimeName }), response: StudioRuntime, ...session,
+    id: 'studio.runtimes.rename', method: 'PATCH', path: `${PATH}/:runtimeId`, params: RuntimeParams, body: z.strictObject({ name: StudioRuntimeName }), response: StudioRuntime, ...studioPeople('runtimes'),
   }),
-  'studio.runtimes.delete': defineRoute({ id: 'studio.runtimes.delete', method: 'DELETE', path: `${PATH}/:runtimeId`, params: RuntimeParams, response: z.undefined(), status: 204, ...session }),
-  'studio.runtimes.newCode': defineRoute({ id: 'studio.runtimes.newCode', method: 'POST', path: `${PATH}/:runtimeId/code`, params: RuntimeParams, response: StudioPairingCode, status: 201, idempotency: onlyOnce, ...session }),
-  'studio.runtimes.takeBack': defineRoute({ id: 'studio.runtimes.takeBack', method: 'POST', path: `${PATH}/:runtimeId/take-back`, params: RuntimeParams, response: StudioRuntime, ...session }),
+  'studio.runtimes.delete': defineRoute({ id: 'studio.runtimes.delete', method: 'DELETE', path: `${PATH}/:runtimeId`, params: RuntimeParams, response: z.undefined(), status: 204, ...studioPeople('runtimes') }),
+  'studio.runtimes.newCode': defineRoute({ id: 'studio.runtimes.newCode', method: 'POST', path: `${PATH}/:runtimeId/code`, params: RuntimeParams, response: StudioPairingCode, status: 201, idempotency: onlyOnce, ...studioPeople('runtimes') }),
+  'studio.runtimes.takeBack': defineRoute({ id: 'studio.runtimes.takeBack', method: 'POST', path: `${PATH}/:runtimeId/take-back`, params: RuntimeParams, response: StudioRuntime, ...studioPeople('runtimes') }),
   'studio.runtimes.numbers': defineRoute({
-    id: 'studio.runtimes.numbers', method: 'GET', path: `${PATH}/:runtimeId/numbers`, params: RuntimeParams, query: z.strictObject({ days: z.coerce.number().int().min(1).max(L.numberDays).default(30) }), response: StudioRuntimeNumbers, ...session,
+    id: 'studio.runtimes.numbers', method: 'GET', path: `${PATH}/:runtimeId/numbers`, params: RuntimeParams, query: z.strictObject({ days: z.coerce.number().int().min(1).max(L.numberDays).default(30) }), response: StudioRuntimeNumbers, ...studioRead,
   }),
 } as const

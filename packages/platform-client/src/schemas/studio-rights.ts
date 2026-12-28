@@ -1,0 +1,38 @@
+/**
+ * Who may call a route of Studio (OPN-1, docs/agents/studio-for-programs.md): a program with an API token that has the right for it, or people
+ * only. Each route takes exactly one of the four lines below. A guard test, and the server when it starts, refuse a route that takes none.
+ *
+ * A right never gives more than the person has to whom the token belongs: their role, their right on the project and the four eyes of a
+ * release count as if they had pressed the button.
+ */
+
+/** In the order of the page "Studio for programs". */
+export const STUDIO_SCOPES = ['studio:read', 'studio:write', 'studio:release'] as const
+export type StudioScope = (typeof STUDIO_SCOPES)[number]
+
+/**
+ * What no right for a program opens, because somebody has to answer for it:
+ *
+ * - `approve_release`: approve, refuse or sign a release, allow an exception from the rules of its tests, or take it back;
+ * - `approve_rule`: approve or refuse an entry of the business map, and say how the map is reviewed;
+ * - `signing_key`: the key that signs releases, and how long a test report counts;
+ * - `members`: who sees a project, who may do what in it, and the groups;
+ * - `unlock`: lock and unlock the cases of the tests, and take one as right or wrong;
+ * - `store`: what everybody may take from the app store;
+ * - `runtimes`: connect a Runtime, give it a new code, disconnect it;
+ * - `git`: connect a project with a repository, and choose a side when both were changed;
+ * - `assistant`: talk with the assistant, and take or refuse what it proposes;
+ * - `settings`: what holds for the agents of the whole organisation.
+ */
+export const STUDIO_PEOPLE_ONLY = ['approve_release', 'approve_rule', 'signing_key', 'members', 'unlock', 'store', 'runtimes', 'git', 'assistant', 'settings'] as const
+export type StudioPeopleOnly = (typeof STUDIO_PEOPLE_ONLY)[number]
+
+const token = <const S extends StudioScope>(scope: S) => ({ auth: 'session_or_token', scope: 'org', scopes: [scope] }) as const
+
+/** Look at projects, versions, reports of tests and releases. */
+export const studioRead = token('studio:read')
+/** Make a project, save a version, start tests and tries. */
+export const studioWrite = token('studio:write')
+/** Ask for a release, and follow it to a Runtime. */
+export const studioRelease = token('studio:release')
+export const studioPeople = <const W extends StudioPeopleOnly>(why: W) => ({ auth: 'session', scope: 'org', peopleOnly: why }) as const

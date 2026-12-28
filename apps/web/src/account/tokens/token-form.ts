@@ -50,6 +50,12 @@ export function scopeAllowed(info: Pick<ApiTokenScopeInfo, 'minRole' | 'auditor'
  */
 const GUEST_TOKEN_SCOPES: ReadonlySet<ApiTokenScope> = new Set<ApiTokenScope>(['specs:read', 'specs:write', 'knowledge:read'])
 
+/** The scopes of a service token: without those that only make sense for somebody (Studio's, OPN-1). */
+export const SERVICE_TOKEN_SCOPES: readonly ApiTokenScopeInfo[] = API_TOKEN_SCOPES.filter(info => !info.personalOnly)
+
+/** The scopes to choose from while Studio takes tokens, or without its own while it does not (`studio.gaps.opn`). */
+export const offeredScopes = (scopes: readonly ApiTokenScopeInfo[], studio: boolean): readonly ApiTokenScopeInfo[] => (studio ? scopes : scopes.filter(info => info.area !== 'studio'))
+
 /** Where the person can have API tokens: an organisation they belong to, or one whose guest they are with a role on a project. */
 export interface TokenPlace {
   orgId: string
@@ -190,6 +196,7 @@ export function tokenProblem(error: unknown): TokenProblem {
     if (fields.includes('expiresInDays')) return { key: 'web.apiTokens.create.expiryInvalid', field: 'expiry' }
   }
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
+  if (code === 'feature_disabled') return { key: 'web.apiTokens.error.studioOff', field: 'scopes' }
   if (status === 403 || code === 'forbidden') return { key: 'web.apiTokens.error.notAllowed' }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
   const requestId = requestIdOf(error)

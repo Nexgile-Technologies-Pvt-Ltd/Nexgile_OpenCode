@@ -34,9 +34,12 @@ const CREATE = { action: 'studio.project.create', orgFrom: 'params.orgId' } as c
 const EDIT = { action: 'studio.package.edit', orgFrom: 'params.orgId' } as const
 const OWN_ROWS = { none: 'writes its own studio.* audit row in the transaction of the change (none when nothing changed)' } as const
 
-/** The person of the request: every route of a project takes a browser session. */
+/**
+ * The person of the request: signed in, or the one to whom the API token belongs (OPN-1). What a token does counts as theirs, so they do not
+ * approve it either. The record names the token.
+ */
 export function actorOf(ctx: RequestContext): StudioActor & { userId: string } {
-  if (ctx.principal.kind !== 'user') throw new ApiError('unauthenticated')
+  if (ctx.principal.kind !== 'user' && !(ctx.principal.kind === 'api_token' && ctx.principal.tokenKind === 'personal')) throw new ApiError('unauthenticated')
   const actor = auditActor(ctx.principal)
   return {
     userId: ctx.principal.userId,

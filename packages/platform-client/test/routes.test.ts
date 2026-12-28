@@ -8,6 +8,7 @@ import { defineRoute, type AnyRouteDef, type RouteTable } from '../src/define.ts
 import { formatRouteProblems, objectKeys, routeRuleProblems, structuralRouteProblems } from '../src/route-rules.ts'
 import { ROUTES } from '../src/routes.ts'
 import { Id } from '../src/schemas/common.ts'
+import { studioPeople, studioRead } from '../src/schemas/studio-rights.ts'
 import { ROUTE_EXEMPTIONS } from './route-exemptions.ts'
 
 const ok = z.strictObject({ ok: z.boolean() })
@@ -149,6 +150,24 @@ describe('each rule fires and names the route', () => {
     expect(problems(table(route({ id: 'webhooks.thing', method: 'POST', path: '/api/v1/webhooks/thing', auth: 'webhook', scope: 'none', status: 202, idempotency: { byHandler: 'deduplicated by the delivery id' } })))).toEqual([])
     expect(problems(table(route({ id: 'things.create', method: 'POST', path: '/api/v1/me/things', status: 201, idempotency: { byHandler: 'x y' } })))).toEqual(['things.create [idempotency]'])
     expect(problems(table(route({ id: 'webhooks.other', method: 'POST', path: '/api/v1/webhooks/other', auth: 'webhook', scope: 'none', status: 202, idempotency: { byHandler: ' ' } })))).toEqual(['webhooks.other [idempotency]'])
+  })
+
+  test('a route of Studio without a right for programs, without a reason why only people reach it, or with both', () => {
+    const studio = (over: Partial<AnyRouteDef>) => problems(table(route({ id: 'studio.things.get', path: '/api/v1/orgs/:orgId/studio/things', params: orgParams, scope: 'org', ...over })))
+    expect(studio({ ...studioRead })).toEqual([])
+    expect(studio({ ...studioPeople('members') })).toEqual([])
+    // as somebody would write a new one who does not know of it
+    expect(studio({ auth: 'session' })).toEqual(['studio.things.get [studio]'])
+    expect(studio({ auth: 'session', peopleOnly: 'because' })).toEqual(['studio.things.get [studio]'])
+    expect(studio({ auth: 'public' })).toEqual(['studio.things.get [studio]'])
+    expect(studio({ auth: 'session_or_token' })).toEqual(['studio.things.get [studio]'])
+    expect(studio({ auth: 'session_or_token', scopes: [] })).toEqual(['studio.things.get [studio]'])
+    expect(studio({ auth: 'session_or_token', scopes: ['org:read'] })).toEqual(['studio.things.get [studio]'])
+    expect(studio({ auth: 'session_or_token', scopes: ['studio:read', 'studio:write'] })).toEqual(['studio.things.get [studio]'])
+    expect(studio({ ...studioRead, peopleOnly: 'members' })).toEqual(['studio.things.get [studio]'])
+    expect(studio({ ...studioPeople('members'), scopes: ['studio:read'] })).toEqual(['studio.things.get [studio]'])
+    // the reason belongs to Studio
+    expect(problems(table(route({ id: 'things.get', path: '/api/v1/me/things', auth: 'session', peopleOnly: 'members' })))).toEqual(['things.get [studio]'])
   })
 
   test('a path parameter without a schema', () => {

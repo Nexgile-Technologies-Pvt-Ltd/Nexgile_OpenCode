@@ -14,6 +14,7 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { STUDIO_PROJECT_LIMITS, StudioConflict, StudioPerson } from './studio-projects.ts'
+import { studioPeople, studioRead, studioWrite } from './studio-rights.ts'
 
 export const STUDIO_GIT_LIMITS = {
   /** Characters of a folder and of the name of a branch. */
@@ -173,12 +174,11 @@ export type StudioGitDecide = z.input<typeof StudioGitDecide>
 
 const GIT = '/api/v1/orgs/:orgId/studio/projects/:projectId/git'
 const ofProject = z.strictObject({ orgId: Id, projectId: Id })
-const own = { auth: 'session', scope: 'org', params: ofProject } as const
 
 export const STUDIO_GIT_ROUTES = {
-  'studio.git.get': defineRoute({ ...own, id: 'studio.git.get', method: 'GET', path: GIT, response: StudioGit }),
-  'studio.git.connect': defineRoute({ ...own, id: 'studio.git.connect', method: 'PUT', path: GIT, body: StudioGitConnect, response: StudioGit }),
-  'studio.git.disconnect': defineRoute({ ...own, id: 'studio.git.disconnect', method: 'DELETE', path: GIT, response: z.undefined(), status: 204 }),
-  'studio.git.look': defineRoute({ ...own, id: 'studio.git.look', method: 'POST', path: `${GIT}/look`, response: StudioGit }),
-  'studio.git.decide': defineRoute({ ...own, id: 'studio.git.decide', method: 'POST', path: `${GIT}/decide`, body: StudioGitDecide, response: StudioGit }),
+  'studio.git.get': defineRoute({ ...studioRead, params: ofProject, id: 'studio.git.get', method: 'GET', path: GIT, response: StudioGit }),
+  'studio.git.connect': defineRoute({ ...studioPeople('git'), params: ofProject, id: 'studio.git.connect', method: 'PUT', path: GIT, body: StudioGitConnect, response: StudioGit }),
+  'studio.git.disconnect': defineRoute({ ...studioPeople('git'), params: ofProject, id: 'studio.git.disconnect', method: 'DELETE', path: GIT, response: z.undefined(), status: 204 }),
+  'studio.git.look': defineRoute({ ...studioWrite, params: ofProject, id: 'studio.git.look', method: 'POST', path: `${GIT}/look`, response: StudioGit }),
+  'studio.git.decide': defineRoute({ ...studioPeople('git'), params: ofProject, id: 'studio.git.decide', method: 'POST', path: `${GIT}/decide`, body: StudioGitDecide, response: StudioGit }),
 } as const
