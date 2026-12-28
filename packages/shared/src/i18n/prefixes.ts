@@ -402,6 +402,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   connections: 'specs',
   // The page of a document: tree, text and panel (PGE-1).
   frame: 'specs',
+  // The one tree beside a document: its search, its filter and what is open (PGE-4)
+  tree: 'specs',
   // IMP-7: what looks wrong and somebody relies on.
   oddities: 'specs',
   // RUL-5: questions to a person who knows the work.

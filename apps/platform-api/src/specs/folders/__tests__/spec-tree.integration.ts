@@ -523,6 +523,51 @@ describe('many', () => {
     }
   })
 
+  test('the numbers of 20 documents with anything open on them are what the lists of each document hold', async () => {
+    const shop = await aLarge(5, 20)
+    const documents = (await treeOf(shop)).specs.filter((x) => x.title.startsWith('Large')).map((x) => x.documents[0]!)
+    const seed = Math.floor(Math.random() * 2 ** 31)
+    let state = seed
+    // a small generator whose run can be repeated from the seed that a failure names
+    const under = (n: number) => {
+      state = (Math.imul(state, 1_103_515_245) + 12_345) & 0x7fffffff
+      return Math.floor((state / 0x80000000) * n)
+    }
+    for (const document of documents)
+      for (let left = under(7); left > 0; left--) {
+        const part = document.parts[under(8)]!
+        const other = documents[under(documents.length)]!
+        const whose = [s.P.whole, s.P.lead, null][under(3)]!
+        const what = under(6)
+        if (what === 0) await flags.comment(shop, document.id, { on: `Part ${under(8) + 1} of`, kind: ['unclear', 'missing', 'contradicts'][under(3)]! })
+        else if (what === 1) await flags.comment(shop, document.id, { kind: null })
+        else if (what === 2) await flags.settle(await flags.comment(shop, document.id))
+        else if (what === 3) await flags.point(shop, { documentId: document.id, anchor: part.id }, whose)
+        else if (what === 4) await flags.point(shop, { documentId: document.id }, whose)
+        else {
+          const difference = await flags.difference(shop, [['requirement', document.id, part.id], ['requirement', other.id, other.parts[under(8)]!.id]], whose)
+          if (under(2) === 0) await s.w.t.admin`update drift_difference_places set thread_id = ${await flags.comment(shop, document.id, { kind: 'differs' })} where difference_id = ${difference} and position = 1`
+        }
+      }
+
+    const list = async (path: string) => good<{ items: Array<{ id: string; kind?: string | null }>; nextCursor?: string | null }>(await s.w.call(s.P.whole, 'GET', `/api/v1/orgs/${s.A}${path}`)).items
+    const tree = await treeOf(shop)
+    const [shown, held]: [string[], string[]] = [[], []]
+    for (const { id: documentId } of documents) {
+      const [threads, differences, points, mineOfDifferences, mineOfPoints] = await Promise.all([
+        list(`/documents/${documentId}/comment-threads`),
+        ...['differences?', 'open-points?', 'differences?mine=true&', 'open-points?owner=me&'].map((path) => list(`/spec-projects/${shop.projectId}/${path}documentId=${documentId}`)),
+      ])
+      // the comment that marks a difference is not one more: it carries the difference's kind
+      const comments = threads!.filter((x) => x.kind !== null && x.kind !== 'differs')
+      const flagged = documentOf(tree, documentId)!.openFlags
+      shown.push(`${flagged.open} (${flagged.mine})`)
+      held.push(`${comments.length + differences!.length + points!.length} (${mineOfDifferences!.length + mineOfPoints!.length})`)
+    }
+    expect(shown, `seed ${seed}`).toEqual(held)
+    expect(new Set(shown).size).toBeGreaterThan(3)
+  })
+
   test('300 folders, 1,000 documents and 8,000 requirements answer in time, with every number where it belongs', async () => {
     const shop = await aLarge(300, 1000)
     outlines.forget()

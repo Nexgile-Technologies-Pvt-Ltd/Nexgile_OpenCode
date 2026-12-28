@@ -30,7 +30,8 @@ itself, and beside it the outline (one entry per heading; choosing one puts the 
 With the new screens (the switch `specs.new_screens`, plan #1848) a spec, its contracts, its plan and what it touches are shown in a
 page of three parts beside the project's menu. The page itself does not scroll, each part does (`editor/DocumentFrame.tsx`):
 
-- **The tree**: everything written in the project, with the document that is open marked, and the search above it.
+- **The tree**: everything written in the project, down to each requirement, with the document that is open marked, and the search above it
+  ([The tree beside a document](spec-folders.md#the-tree-beside-a-document)).
 - **The text**: one line with the name, the state, a fact and the people who are here, and below it the document, beginning
   with its name. What has to stay in sight (no connection, text that is not saved, suggestions to review) is below the text.
 - **The panel**: the tab **Agent**, and the tab **This page** with the steps and approvals, the mode picker, the tools, the outline, the

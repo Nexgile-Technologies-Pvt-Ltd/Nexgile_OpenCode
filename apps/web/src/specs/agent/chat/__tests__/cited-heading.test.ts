@@ -1,13 +1,12 @@
 /**
  * SAG-09 step 8: a doc citation leads to its heading. `moveToHeading` puts the caret in the heading whose slug the
- * citation names; `followCitedHeading` does it for `#<slug>` once the heading arrives (the text comes after the
- * editor is ready), once, and gives up on a hash that is no slug or after its wait.
+ * citation names. An address with `#<slug>` is in `editor/__tests__/follow-place.test.ts`.
  */
 import { describe, expect, test } from 'bun:test'
 import type { Editor } from '@tiptap/core'
 import { EditorState, type Transaction } from '@tiptap/pm/state'
 import { parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
-import { CITED_HEADING_WAIT_MS, followCitedHeading, headingPosition, moveToHeading, slugOfHash } from '../cited-heading'
+import { headingPosition, moveToHeading, slugOfHash } from '../cited-heading'
 
 const schema = specSchema('requirements')
 const docOf = (markdown: string) => schema.nodeFromJSON(parseSpecMarkdown(markdown, 'requirements').doc)
@@ -90,53 +89,5 @@ describe('a heading by its slug', () => {
     expect(slugOfHash('#-a')).toBeNull()
     expect(slugOfHash('#%E0%A4%A')).toBeNull()
     expect(slugOfHash(`#${'a'.repeat(101)}`)).toBeNull()
-  })
-})
-
-describe('an address with #<slug>', () => {
-  test('goes to the heading once it arrives, then stops listening', () => {
-    const e = fakeEditor('# Requirements Document\n')
-    const timers: Array<() => void> = []
-    let cleared = 0
-    followCitedHeading(asEditor(e), '#requirement-2-lockout-timer', { set: (fn) => timers.push(fn), clear: () => cleared++ })
-    expect(e.scrolled).toHaveLength(0)
-    expect(e.listeners.size).toBe(1)
-    e.load(DOC)
-    expect(e.scrolled).toHaveLength(1)
-    expect(e.listeners.size).toBe(0)
-    expect(cleared).toBe(1)
-    // later edits never move the caret again
-    e.load(DOC)
-    expect(e.scrolled).toHaveLength(1)
-  })
-
-  test('a heading already there is gone to at once; no hash or a heading that never comes: nothing, and it gives up', () => {
-    const here = fakeEditor(DOC)
-    followCitedHeading(asEditor(here), '#requirement-2-lockout-timer')
-    expect(here.scrolled).toHaveLength(1)
-    expect(here.listeners.size).toBe(0)
-
-    const none = fakeEditor(DOC)
-    followCitedHeading(asEditor(none), '')
-    expect(none.listeners.size).toBe(0)
-
-    const never = fakeEditor(DOC)
-    let giveUp: (() => void) | null = null
-    let waited = 0
-    followCitedHeading(asEditor(never), '#requirement-9', { set: (fn, ms) => ((giveUp = fn), (waited = ms)), clear: () => {} })
-    expect(never.listeners.size).toBe(1)
-    expect(waited).toBe(CITED_HEADING_WAIT_MS)
-    giveUp!()
-    expect(never.listeners.size).toBe(0)
-    never.load(DOC.replace('Lockout timer', 'Nine'))
-    expect(never.scrolled).toHaveLength(0)
-  })
-
-  test('the stop it returns ends the wait (the page closed)', () => {
-    const e = fakeEditor('# Requirements Document\n')
-    const stop = followCitedHeading(asEditor(e), '#requirement-2-lockout-timer', { set: () => 1, clear: () => {} })
-    stop()
-    e.load(DOC)
-    expect(e.scrolled).toHaveLength(0)
   })
 })

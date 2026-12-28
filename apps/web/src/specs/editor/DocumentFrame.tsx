@@ -6,8 +6,8 @@
  *     <DocumentFrame label="Saved basket" tree={<DocumentTree …/>}>…the text…</DocumentFrame>
  *   </ProjectFrame>
  *
- * - What belongs beside the text is written where its data is, and drawn in its part: `<InFrame part="bar">` for the bar,
- *   `foot` for what has to stay in sight below the text (no connection, the review of suggestions), and `steps`, `tools`,
+ * - What belongs beside the text is written where its data is, and drawn in its part: `<InFrame part="tree">` for the head of the
+ *   tree (its name and its buttons), `bar` for the bar, `foot` for what has to stay in sight below the text (no connection, the review of suggestions), and `steps`, `tools`,
  *   `panel` and `about`, from top to bottom, for the tab **This page**. `useDocumentFrame()` is null on the screens of before.
  * - The panel has two tabs. **Agent** shows the agent's drawer (`AgentDrawer.tsx`), which stays where it is in the page, so
  *   that a chat goes on from page to page; the frame only says where it lies (`setAgentSeat`). The tab is open exactly
@@ -38,7 +38,9 @@ const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffe
 
 // ── what is written elsewhere and drawn here ──────────────────────────────────
 
-export type FrameSlot = 'bar' | 'foot' | 'steps' | 'tools' | 'panel' | 'about'
+export type FrameSlot = 'tree' | 'bar' | 'foot' | 'steps' | 'tools' | 'panel' | 'about'
+/** The heading that the tree writes into its head (`tree`) names that part of the page. */
+export const TREE_TITLE_ID = 'document-tree-title'
 
 interface Frame {
   slots: Partial<Record<FrameSlot, HTMLElement | null>>
@@ -287,7 +289,7 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
   const [slots, setSlots] = useState<Frame['slots']>({})
   const slotRefs = useMemo(() => {
     const refOf = (part: FrameSlot) => (element: HTMLElement | null) => setSlots((was) => (was[part] === element ? was : { ...was, [part]: element }))
-    return { bar: refOf('bar'), foot: refOf('foot'), steps: refOf('steps'), tools: refOf('tools'), panel: refOf('panel'), about: refOf('about') }
+    return { tree: refOf('tree'), bar: refOf('bar'), foot: refOf('foot'), steps: refOf('steps'), tools: refOf('tools'), panel: refOf('panel'), about: refOf('about') }
   }, [])
   const context = useMemo<Frame>(() => ({ slots, reveal: showPage }), [slots, showPage])
 
@@ -321,6 +323,7 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
       <div ref={frame} className="document-frame" data-document-frame="" data-phone={isPhone ? '' : undefined} style={{ '--tree-w': `${fit.tree.width}px`, '--panel-w': `${fit.panel.width}px` } as CSSProperties}>
         <nav
           aria-label={t('specs.frame.tree')}
+          aria-labelledby={TREE_TITLE_ID}
           className="frame-tree"
           hidden={!isTreeShown}
           data-place={fit.tree.place}
@@ -332,7 +335,7 @@ export function DocumentFrame({ label, tree, isWide = false, children }: Documen
           }}
         >
           <header className="frame-head">
-            <h2>{t('specs.frame.tree')}</h2>
+            <div ref={slotRefs.tree} className="frame-tree-head" />
             <FrameButton icon={isPhone ? X : PanelLeftClose} words={t('specs.frame.closeTree')} onClick={() => foldTree()} data={{ 'data-frame-close-tree': '' }} />
           </header>
           {/* Its keys work with the tree folded too */}
