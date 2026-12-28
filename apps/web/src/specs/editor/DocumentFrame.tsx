@@ -410,6 +410,8 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
     const hint = one !== 'agent' ? words : isBusy ? t('specs.agent.chat.helpers.worksHint', { hint: agentHint }) : agentHint
     return { id: one, words, hint: nameWithMark(hint, mark), Icon: isBusy ? AgentAtWork : TAB_LOOK[one].Icon, mark }
   })
+  /** How many of them say something behind their word: with each there is less room for the words. */
+  const marked = tabs.filter(({ mark }) => mark !== undefined).length + (works ? 1 : 0)
   /** The buttons beside the page: one that leads to nothing costs a look on every visit. */
   const buttons = tabsWithWords ? tabs.filter(({ id: which, mark }) => tabsWithWords.includes(which) || mark !== undefined) : tabs
   /** On a phone one button stands for all of them. */
@@ -521,7 +523,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
         >
           {!isPhone && <Edge part="panel" at={fit.panel} label={t('specs.frame.panelWidth')} onWidth={(width) => chooseFrame(userId, 'panel', { width })} first={PANEL_WIDTH.initial} />}
           <div className="frame-head">
-            <div role="tablist" aria-label={t('specs.frame.panel')} className="frame-tabs" onKeyDown={onTabKey}>
+            <div role="tablist" aria-label={t('specs.frame.panel')} className="frame-tabs" data-marked={marked} onKeyDown={onTabKey}>
               {tabs.map(({ id: which, words, hint, Icon, mark }) => (
                 <button
                   key={which}
