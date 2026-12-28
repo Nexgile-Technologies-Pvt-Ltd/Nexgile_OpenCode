@@ -207,7 +207,7 @@ export const ActionDescriptionSchema = z
     request: RequestSchema.optional(),
     code: IdSchema.describe('The function in src/run/<app>.ts that does it, when one request cannot.').optional(),
     answer: AnswerSchema.optional(),
-    look: z.strictObject({ request: RequestSchema.optional(), code: IdSchema.describe('The function in src/run/<app>.ts that looks for it, when one request cannot. It only reads.').optional(), answer: AnswerSchema, mark: PlaceSchema.describe('Where our mark stands in an entry, when others are in the list too. Those are not counted.').optional() }).describe('For "repeat: look": how what was made is found again by ${run.attempt}.').optional(),
+    look: z.strictObject({ request: RequestSchema.optional(), code: IdSchema.describe('The function in src/run/<app>.ts that looks for it, when one request cannot. It only reads.').optional(), answer: AnswerSchema, mark: PlaceSchema.describe('Where our mark stands in an entry, when others are in the list too. Those are not counted.').optional(), late: DurationSchema.describe('How long the system may need until it finds what is new, when this is longer than the 5 minutes that hold everywhere: "11m". An action of a package waits so long before it says that nobody knows.').optional() }).describe('For "repeat: look": how what was made is found again by ${run.attempt}.').optional(),
   })
   .superRefine((action, ctx) => actionProblems(action, ctx))
 export type ActionDescription = z.infer<typeof ActionDescriptionSchema>

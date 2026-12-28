@@ -16,7 +16,7 @@ import { APPS } from '@nexgile/agent-connectors/all'
 import { ownIn, withOwn } from '@nexgile/agent-spec/apps'
 import { AppActionCallSchema, AppReadCallSchema, type DataSchema, IdSchema, KeySentAsSchema, type ObjectData, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { Turns } from '../../clock/index.ts'
-import { type AppEntry, type AskedForStart, type AskForStart, type CameAlong, type ConnectionTest, DAY_USED_UP, type FoundWrite, type Json, type JsonObject, type TestAsked, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
+import { type AppEntry, type AskedForStart, type AskForStart, type CameAlong, type ConnectionTest, DAY_USED_UP, type FoundWrite, isBusy, type Json, type JsonObject, type TestAsked, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { filePlaces } from '../../files/in-input.ts'
 import { lengthOf } from '../../interpreter/index.ts'
 import { CallFailure } from '../failure.ts'
@@ -526,7 +526,13 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
         return { ...nothing, output, at: at.toISOString(), notes: [...notes, ...whole.notes, ...ofNumbers] }
       }, signal))
       if (outcome.kind === 'refused' && outcome.code === 'not_found') return { kind: 'not_found' }
-      if (outcome.kind !== 'done') return { kind: 'not_known', code: outcome.code, message: outcome.message }
+      if (outcome.kind !== 'done') {
+        const { kind, code, message } = outcome
+        // The mark says it for sure, so what went wrong here is no proof for anybody: no answer, too many calls, or a function that says itself that
+        // nobody can tell. A clear no of the system is one about us: then the check of the package is all there is
+        const isAboutUs = kind === 'refused' && code !== 'bad_input' && !isBusy(code)
+        return { kind: 'not_known', code, message, ...(!isAboutUs && { cannotTell: true as const }) }
+      }
       const { times } = (found ?? {}) as { times?: number }
       if (times === undefined) return null
       return times === 0 ? { kind: 'not_found' } : { kind: 'found', times, output: outcome.output, notes: outcome.notes }

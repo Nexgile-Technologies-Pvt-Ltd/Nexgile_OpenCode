@@ -14,6 +14,8 @@ export interface AppActionFacts {
   isList: boolean
   /** The system knows our key, so the same work is not done twice when an answer is lost. */
   takesKey: boolean
+  /** How long the system may need until it finds what is new: `check.late` of an action that says nothing about it. */
+  late?: string
   /** The action of the same system that takes it back, or null. */
   undo: string | null
   input: ObjectData

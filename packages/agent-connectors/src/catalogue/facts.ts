@@ -11,6 +11,7 @@ const actionFacts = (action: ActionDescription, rights: AppDescription['rights']
   changes: action.changes,
   isList: isList(action),
   takesKey: action.repeat === 'key',
+  ...(action.look?.late !== undefined && { late: action.look.late }),
   undo: action.undo ?? null,
   input: action.input,
   output: action.output,

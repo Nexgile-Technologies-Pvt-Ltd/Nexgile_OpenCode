@@ -274,8 +274,11 @@ export type FoundWrite =
   | { kind: 'refused'; code: string; message: string; asks?: AskedBack; exchange?: Exchange }
   /** Not now. It may still be on its way, and somebody may have taken the number away, so this alone does not prove that nothing happened. */
   | { kind: 'not_found' }
-  /** `waitsFor`, `waitsUntil`: as in the answer to the write. */
-  | { kind: 'not_known'; code: string; message: string; waitsFor?: string; waitsUntil?: Time; exchange?: Exchange }
+  /**
+   * `waitsFor`, `waitsUntil`: as in the answer to the write. `cannotTell`: the connector could show it for sure, and not now, such as while a search
+   * does not know what is new, or while the system does not answer. Then a check of the package that does not show it proves nothing either.
+   */
+  | { kind: 'not_known'; code: string; message: string; waitsFor?: string; waitsUntil?: Time; exchange?: Exchange; cannotTell?: true }
 
 /**
  * The way to one kind of business system: HTTP (GTW-5), MCP (GTW-6), SQL (KDL-1), SharePoint (KDL-2), ServiceNow (KDL-3), an agent of another

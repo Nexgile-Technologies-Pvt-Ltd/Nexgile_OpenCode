@@ -851,7 +851,7 @@ interface ActionBase<I extends Shape, O extends Shape, RI extends Shape, RO exte
     expect: string | ((values: { input: ObjectExpr<I>; output: ExprOf<RO> }) => Condition)
     /** How often the read shows it: `({ output }) => output.items.length()`. Above 1 the operators get a loud entry. Without it nobody sees a second time. */
     times?: string | ((values: { input: ObjectExpr<I>; output: ExprOf<RO> }) => IntegerExpr | UnknownExpr)
-    /** How long the system may need until the read shows the change. 5 minutes when nothing is written. */
+    /** How long the system may need until the read shows the change. 5 minutes when nothing is written, or longer for a ready connection that needs it. */
     late?: Duration
   }
   /** How much this action may do. Without a limit: `{ max: 'none', reason: '…' }`. */

@@ -346,7 +346,9 @@ An action with `repeat: key` is called again with the same key when nobody knows
 
 **Its examples** have one entry in `then` for each request after the first. Beside a request stand `prepares`, `repeats` and `takes` when the function says them, `made` in the example of a start when a place of its answer takes something from its function, and `headers` of the answer. `files` has the files that the input names and `kept` those that came, by their names. `written` is what it writes down, and then another example with `known` shows the second try. A list needs an example with nothing in it. The common list breaks the line at every request, so it finds a function that says "nothing happened" too early.
 
-**A search that is behind.** A function in `look` that finds nothing says with an empty list "it was not done", and the step may be done once more. Some systems need minutes until their search knows a new record. Then the function compares `now()` with the time of the attempt (`isTooEarly` in `run/common.ts`), and says with `BadInput` that nobody can know yet. The Runtime asks again later, and nothing is done twice.
+**A search that is behind.** A function in `look` that finds nothing says with an empty list "it was not done", and the step may be done once more. Some systems need minutes until their search knows a new record. Then the function compares `now()` with the time of the attempt (`isTooEarly` in `run/common.ts`), and says with `BadInput` that nobody can know yet. The Runtime asks again later, and nothing is done twice. The `check` of the package can show in the meantime that it has happened. That it shows nothing proves nothing then, because the read behind it may use the same search.
+
+Everywhere, five minutes after the call it has to be known what happened. A system that needs longer says so beside its `look`: `late: 11m`. It holds for every action of a package that has no `check.late` of its own. An action whose package gives less time hears "nobody knows" at its end, and a person says what became of it.
 
 ### Fields that a company has added
 

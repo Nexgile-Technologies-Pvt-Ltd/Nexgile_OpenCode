@@ -173,7 +173,8 @@ export class Systems {
 
   /**
    * Looks for the work of an attempt by its number, when the connector leaves one beside a record. Null: it does not, or nothing is there
-   * now. Then the check of the package decides, because somebody may have taken the number away. It decides too while something stands around
+   * now. Then the check of the package decides, because somebody may have taken the number away. When it is `unclear`, the check can only show
+   * that it has happened: the search that does not know what is new may be the same one. It decides too while something stands around
    * the calls: a recording would not hold this look, and its replay must not reach the system. Of an agent of another platform this look is
    * how its answer comes at all, so there it goes the way of every call.
    */
@@ -191,6 +192,7 @@ export class Systems {
     })
     if (found && 'exchange' in found) await this.exchanged(asking, tool, found.exchange)
     if (found?.kind === 'not_known' && found.waitsFor !== undefined) return atWork(found.waitsFor, found.waitsUntil)
+    if (found?.kind === 'not_known' && 'cannotTell' in found && found.cannotTell) return { saw: 'unclear', code: found.code, message: found.message }
     // that is the answer to the call itself, so no look can say anything else
     if (found?.kind === 'refused') return { saw: 'not_happened', code: found.code, message: await untilItAnswers({ clock: this.parts.clock, signal: asking.signal }, () => this.wordsOf(asking, found)), details: BY_SYSTEM, ofAttempt: true }
     if (found?.kind !== 'found' && found?.kind !== 'answered') return null
@@ -226,7 +228,7 @@ export class Systems {
     if (counted && !counted.ok) return unclear('check_failed', `The check of the action cannot count how often it happened: ${counted.problem.message}`)
     const times = Math.max(1, Number(counted?.value ?? 1))
     // the answer to the call says more. When it was lost, the check may hold the same fields
-    return { evidence: { saw: 'happened', times, output: tool.output && seen.shown ? fitted(tool.output, seen.shown.value) : null, notes: seen.notes }, shown: seen.output }
+    return { evidence: { saw: 'happened', times, output: tool.output && seen.shown ? fitted(tool.output, theOne(tool.output, seen.shown.value)) : null, notes: seen.notes }, shown: seen.output }
   }
 
   /** What the run waits for when the system is an action worker and none is there; null when the call can leave. `ToolConnector.workerFor` */
@@ -485,6 +487,8 @@ const LONGEST_NOTE = 1_000
 /** The notes of a connector, never more than an agent reads. They can name a field as the system wrote it, and have to be kept beside what was done. */
 const wordsFrom = (notes: readonly string[]): string[] => notes.slice(0, MOST_NOTES).map((note) => madeSaveable(note.length > LONGEST_NOTE ? `${note.slice(0, LONGEST_NOTE)}…` : note))
 
+/** The check asked for a list and has shown that it happened: when one entry is in it, that is what the action has made. */
+const theOne = (wanted: DataSchema, shown: Json): Json => (wanted.type === 'object' && Array.isArray(shown) && shown.length === 1 ? shown[0]! : shown)
 const fitted = (schema: DataSchema, value: Json): Json => {
   const fits = fitData(schema, value)
   return fits.ok ? fits.value : null

@@ -259,7 +259,7 @@ export class PreparedRelease {
     const isList = Array.isArray(action.limit)
     const names = limitNames(this.name, id, limitsOf(action))
     const limits = limitsOf(action).map((limit, index): PreparedLimit => ({ limit, name: names[index]!, amount: 'sum_of' in limit ? at(isList ? `limit.${index}.sum_of` : 'limit.sum_of', 'expression') : null }))
-    const late = action.check.late === undefined ? null : durationMs(action.check.late)
+    const late = action.check.late ?? factsOfCall(action.call, this.connection(action.connection))?.late
     return {
       kind: 'action',
       id,
@@ -281,7 +281,7 @@ export class PreparedRelease {
             words: new Map([...places.keys()].flatMap((path) => (/^approval\.(?:mail|outside)\./.test(path) ? [[path.slice('approval.'.length), at(path, 'template')] as const] : []))),
           }
         : null,
-      check: { read: look, with: action.check.with ? at('check.with', 'value') : null, expect: at('check.expect', 'expression'), times: action.check.times === undefined ? null : at('check.times', 'expression'), lateMs: late },
+      check: { read: look, with: action.check.with ? at('check.with', 'value') : null, expect: at('check.expect', 'expression'), times: action.check.times === undefined ? null : at('check.times', 'expression'), lateMs: late === undefined ? null : durationMs(late) },
     }
   }
 }
@@ -290,10 +290,12 @@ export class PreparedRelease {
 const operationFor = ({ app }: Tool['connection'], call: JsonObject): JsonObject => (app === undefined ? call : { ...call, app })
 
 /** The system can tell a repeat by our key. A function of a worker always gets it, and one attempt is one call of it. Of a ready connection the catalogue knows it. */
-function takesKey({ call, key_sent_as }: Action, { kind, app }: Tool['connection']): boolean {
-  if (kind === 'worker') return true
-  return kind === 'app' ? isAppCall(call) && actionOf(appOf(ALL_FACTS, app), call)?.takesKey === true : key_sent_as !== 'none'
+function takesKey({ call, key_sent_as }: Action, connection: Tool['connection']): boolean {
+  if (connection.kind === 'worker') return true
+  return connection.kind === 'app' ? factsOfCall(call, connection)?.takesKey === true : key_sent_as !== 'none'
 }
+/** What the catalogue knows of the action behind a call. Nothing for any other kind of connection. */
+const factsOfCall = (call: Action['call'], { kind, app }: Tool['connection']) => (kind === 'app' && isAppCall(call) ? actionOf(appOf(ALL_FACTS, app), call) : undefined)
 
 /** Whether an answer of this shape can have a field with this name, however deep. */
 function hasField(shape: DataSchema, name: string): boolean {

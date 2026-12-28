@@ -29,7 +29,7 @@ import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues } from '
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import { answeredBy, ANSWERS_QUESTION, howToAnswer } from '@nexgile/agent-spec/a2a'
 import {
-  ASKS_BACK, type ActionGateway, type ActionRequest, type ActionResult, type Actor, type AnsweredBack, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type AskedBack, type AskedDatabase, type ContentAnswer, type Exchange, type FoundDocument, isBusy, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type Principal, recordedProblem, type Refusal, type RunEvent, type RunScope, type SentFile, type SourceDocument, type Stop, undoKey,
+  ASKS_BACK, type ActionGateway, type ActionRequest, type ActionResult, type Actor, type AnsweredBack, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type AskedBack, type AskedDatabase, CannotLookYet, type ContentAnswer, type Exchange, type FoundDocument, isBusy, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type Principal, recordedProblem, type Refusal, type RunEvent, type RunScope, type SentFile, type SourceDocument, type Stop, undoKey,
   type ContentAbout,
   type CheckFinding,
 } from '../contracts/index.ts'
@@ -55,7 +55,7 @@ import { moneyIn } from './said-amounts.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, BY_SYSTEM, endKey, endOf, mayQuoteSystem, MOST_CHANGES, saidBy, stepOf } from './events.ts'
 import type { Accounts, AskedAbout, DocumentRead, DocumentReads, GatewayParts, PersonFacts, Repairs, RunFacts } from './parts.ts'
 import { inputPutBack } from './put-back.ts'
-import { AccessMissing, Refused, RefusedForNow, SystemAsks, SystemSilent, WorkerMissing } from './refused.ts'
+import { AccessMissing, Refused, RefusedForNow, SystemAsks, SystemBusy, SystemSilent, WorkerMissing } from './refused.ts'
 import { type Entry, type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedRead, type PreparedTool } from './release.ts'
 import { isSignInRefused } from './sign-ins.ts'
 import { type Asking, type Back, errorName, NO_SUCH_FILE, personOf, type Seen, Systems, writeWithinMs } from './systems.ts'
@@ -1260,7 +1260,7 @@ export class Gateway implements ActionGateway {
     try {
       return await carryOut(this.parts.ledger, attempt, watched, this.resolving(attempt, p.release))
     } catch (err) {
-      if (!hasLeft || err instanceof WorkerMissing) throw err
+      if (!hasLeft || err instanceof WorkerMissing || err instanceof SystemBusy) throw err
       return this.lost(attempt, err)
     }
   }
@@ -1274,7 +1274,7 @@ export class Gateway implements ActionGateway {
     try {
       return await resolveAttempt(this.parts.ledger, attempt, await untilItAnswers(options, () => this.toolsOf(attempt, p)), options)
     } catch (err) {
-      if (!isMine || err instanceof WorkerMissing) throw err
+      if (!isMine || err instanceof WorkerMissing || err instanceof SystemBusy) throw err
       return this.lost(attempt, err)
     }
   }
@@ -1345,9 +1345,14 @@ export class Gateway implements ActionGateway {
         // an agent of another platform can ask something back days after the call, and then it is a look that finds the question
         const found = await this.systems.find({ ...asking(signal), ...(tool.connection.kind === 'a2a' && { back: await backFor(signal) }) }, tool, callOf(a))
         // an answer that came late is taken once, as if it had come in time. Then the check has to show it
-        if (found && (found.saw !== 'said_done' || (a.state === 'sent' && !a.isAnswered))) return found
-        const seen = await this.systems.look(asking(signal), tool, input, forPerson, runOf({ scope }, run, timeZone))
-        if (seen.saw === 'unclear') await broken(seen.code)
+        if (found && found.saw !== 'unclear' && (found.saw !== 'said_done' || (a.state === 'sent' && !a.isAnswered))) return found
+        const shown = await this.systems.look(asking(signal), tool, input, forPerson, runOf({ scope }, run, timeZone))
+        // else the same work could go out once more, while the first one is there and only not found yet
+        const seen = shown.saw === 'not_happened' && found?.saw === 'unclear' ? found : shown
+        if (seen.saw !== 'unclear') return seen
+        await broken(seen.code)
+        // the last look would say for good that nobody knows, and the next moment could prove it
+        if (isBusy(seen.code)) throw p ? new SystemBusy(seen.message) : new CannotLookYet(seen.message)
         return seen
       },
       heldBack: async () => {
@@ -1448,6 +1453,7 @@ export class Gateway implements ActionGateway {
 
   private unavailable(tool: string | null, err: unknown): Refused {
     if (err instanceof CheckAway) return notNow(err.message)
+    if (err instanceof SystemBusy) return new RefusedForNow(`${err.message} So nobody can see yet what became of the call that has left. The Runtime looks again later.`)
     this.parts.log.warn('gateway_check_failed', { tool, problem: errorName(err) })
     const key = keyNotHere(err)
     const [message, details] = [key?.isLost ? `Nobody has the key "${key.keyId}" of the Runtime any more that opens the data of this case, so nothing was done.` : CHECK_FAILED, { problem: errorName(err) }]
