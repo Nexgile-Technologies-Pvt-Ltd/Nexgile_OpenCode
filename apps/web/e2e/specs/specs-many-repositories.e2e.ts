@@ -27,6 +27,7 @@
  */
 import type { BrowserContext, Locator, Page } from '@playwright/test'
 import type { AgentChatMessage, CodeRepositories, CodeRepositoryView } from '@nexgile/platform-client'
+import type { CodeReadKind } from '../../src/specs/code/code-read.ts'
 import { lastMessageRole, lastUserText, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -34,7 +35,7 @@ import type { ScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { lastToolCallName } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@many.test'
 const VIEWER = 'viewer@many.test'
@@ -56,7 +57,14 @@ const SEARCH_QUESTION = 'On which day does the ledger close?'
 const chat = (page: Page) => page.locator('[data-agent-chat]')
 const answer = (page: Page) => chat(page).locator('[data-chat-message="agent"]').last()
 const codeLine = (page: Page) => chat(page).locator('[data-chat-code-line]')
-const stateOf = (page: Page, fullName: string) => chat(page).locator(`[data-chat-code-repository="${fullName}"]`)
+/** A repository in the chat's list: on the new screens it says how much of it is read (HLP-4), before them whether it is open. */
+const REPOSITORY = HAS_NEW_SCREENS ? 'data-code-read' : 'data-chat-code-repository'
+const stateOf = (page: Page, fullName: string) => chat(page).locator(`[${REPOSITORY}="${fullName}"]`)
+const expectState = (page: Page, fullName: string, now: CodeReadKind, before: string) =>
+  HAS_NEW_SCREENS ? expect(stateOf(page, fullName)).toHaveAttribute('data-code-read-state', now) : expect(stateOf(page, fullName)).toContainText(before)
+const inSection = (page: Page, place: 'main' | 'on_demand', repository = `[${REPOSITORY}]`) => chat(page).locator(`[data-chat-code-section="${place}"] ${repository}`)
+/** The chat's line about the code, in the words of the screens of this run. */
+const expectLine = (page: Page, now: string, before: string) => expect(codeLine(page)).toHaveText(`Code the agent reads: ${HAS_NEW_SCREENS ? now : before}`)
 const reads = (page: Page, fullName: string) => page.getByRole('row').filter({ hasText: fullName }).locator('[data-agent-reads]')
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
 
@@ -157,11 +165,11 @@ test.describe('A project with twelve repositories, with runner containers', () =
     // before asking: five kept open, seven opened when needed, each named
     const page = team.people[EDITOR]!.page
     await openShown(page, team, `${specsPaths.project(team.orgSlug, project.key)}/ask`, codeLine(page))
-    await expect(codeLine(page)).toHaveText('Code the agent reads: 5 not indexed yet and 7 opened when needed')
+    await expectLine(page, '5 waiting and 7 read when needed', '5 not indexed yet and 7 opened when needed')
     await codeLine(page).click()
-    await expect(chat(page).locator('[data-chat-code-section="main"] [data-chat-code-repository]')).toHaveCount(5)
-    await expect(chat(page).locator('[data-chat-code-section="on_demand"] [data-chat-code-repository]')).toHaveCount(7)
-    await expect(stateOf(page, names[8]!)).toHaveText(`${names[8]}: ${en('specs.agent.chat.code.state.onDemand')}`)
+    await expect(inSection(page, 'main')).toHaveCount(5)
+    await expect(inSection(page, 'on_demand')).toHaveCount(7)
+    await expectState(page, names[8]!, 'when_needed', `${names[8]}: ${en('specs.agent.chat.code.state.onDemand')}`)
     await expectNoSeriousViolations(page)
 
     // the ninth: opened for the question, read, and cited by its repository, file and line at the commit that was read
@@ -172,8 +180,8 @@ test.describe('A project with twelve repositories, with runner containers', () =
     await expect(link).toHaveAttribute('href', new RegExp(`/${names[8]}/blob/${commit}/${RULE_FILE}#L2$`))
     await expect(answer(page).locator('[data-answer-code-line="opened"]')).toHaveText(`Opened for this answer: ${names[8]}.`)
     await expect(answer(page).locator('[data-answer-code-line="notOpened"]')).toHaveText('6 more repositories of the project were not opened for this answer.')
-    await expect(codeLine(page)).toHaveText('Code the agent reads: 5 ready, 1 open now, and 6 opened when needed')
-    await expect(stateOf(page, names[8]!)).toContainText('open now, ')
+    await expectLine(page, '6 ready and 6 read when needed', '5 ready, 1 open now, and 6 opened when needed')
+    await expectState(page, names[8]!, 'ready', 'open now, ')
     await expectNoSeriousViolations(page)
     const stored = await lastAnswer(team, project.id)
     expect(stored.codeRead).toMatchObject({ main: 5, onDemand: 7, opened: [{ fullName: names[8], state: 'open', error: null }] })
@@ -185,8 +193,8 @@ test.describe('A project with twelve repositories, with runner containers', () =
     await expect(answer(page)).toHaveAttribute('data-answer-status', /^(done|failed)$/, { timeout: 120_000 })
     await expect(answer(page)).toContainText(`I could not read ${names[11]}`)
     await expect(answer(page).locator('[data-answer-code-line="failed"]')).toHaveText(`Not read: ${names[11]} could not be opened, because ${en('specs.agent.chat.code.error.authFailed')}.`)
-    await expect(codeLine(page)).toHaveText('Code the agent reads: 5 ready, 1 open now, 5 opened when needed, and 1 failed')
-    await expect(stateOf(page, names[11]!)).toContainText('could not be opened last time')
+    await expectLine(page, '6 ready, 5 read when needed, and 1 failed', '5 ready, 1 open now, 5 opened when needed, and 1 failed')
+    await expectState(page, names[11]!, 'failed', 'could not be opened last time')
     await fakeGithub.clearFaults()
     // kept with the answer: the page loaded again, the chat opened from the list
     await reloadShown(page, team, codeLine(page))
@@ -241,8 +249,8 @@ test.describe('A project with twelve repositories, with runner containers', () =
 
     await reloadShown(page, team, codeLine(page))
     await codeLine(page).click()
-    await expect(chat(page).locator(`[data-chat-code-section="main"] [data-chat-code-repository="${names[8]}"]`)).toHaveCount(1)
-    await expect(chat(page).locator(`[data-chat-code-section="on_demand"] [data-chat-code-repository="${names[0]}"]`)).toHaveCount(1)
+    await expect(inSection(page, 'main', `[${REPOSITORY}="${names[8]}"]`)).toHaveCount(1)
+    await expect(inSection(page, 'on_demand', `[${REPOSITORY}="${names[0]}"]`)).toHaveCount(1)
 
     // the kill switch: only the five are read, and both pages say so
     await setFlag('specs.open_repository', '--deny-org', team.orgSlug)
@@ -254,7 +262,7 @@ test.describe('A project with twelve repositories, with runner containers', () =
         }, { message: 'the switch reaches the page', timeout: 60_000, intervals: [2_000] })
         .toContain('7 not read')
       await codeLine(page).click()
-      await expect(stateOf(page, names[0]!)).toContainText(en('specs.agent.chat.code.notRead.turnedOff'))
+      await expect(stateOf(page, names[0]!)).toContainText(en(HAS_NEW_SCREENS ? 'specs.codeRead.notRead.turnedOff' : 'specs.agent.chat.code.notRead.turnedOff'))
       await reloadShown(owner, team, owner.locator('[data-agent-reads-note]'))
       await expect(owner.locator('[data-agent-reads-note]')).toContainText('is turned off for now')
       await expect(reads(owner, names[0]!)).toHaveText(en('specs.project.repositories.notReadNow'))
@@ -266,7 +274,7 @@ test.describe('A project with twelve repositories, with runner containers', () =
     const viewer = team.people[VIEWER]!.page
     await openShown(viewer, team, `${specsPaths.project(team.orgSlug, project.key)}/ask`, codeLine(viewer))
     await codeLine(viewer).click()
-    await expect(chat(viewer).locator('[data-chat-code-section="on_demand"] [data-chat-code-repository]')).toHaveCount(7)
+    await expect(inSection(viewer, 'on_demand')).toHaveCount(7)
     console.log(`[rpo-5] open_repository was called ${opened} times for two questions, search_code_all ${searches} times for one`)
   })
 
