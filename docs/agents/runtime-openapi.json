@@ -50345,6 +50345,11 @@
                         "null"
                       ]
                     },
+                    "waiting": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
                     "sortedBy": {
                       "type": [
                         "string",
@@ -50387,6 +50392,7 @@
                     "least",
                     "alike",
                     "withoutMeaning",
+                    "waiting",
                     "sortedBy",
                     "notSorted",
                     "draft",
@@ -57544,6 +57550,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {

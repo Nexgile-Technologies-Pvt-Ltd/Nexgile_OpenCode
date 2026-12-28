@@ -29,7 +29,7 @@ export function FoundParts(props: FoundProps) {
   const texts = useTexts()
   const { t, language } = texts
   const id = useId()
-  const { parts, under, underCount, alike, ms, mayNot, isHeld, draft, more } = found
+  const { parts, under, underCount, alike, ms, mayNot, isHeld, draft, more, waiting } = found
   const lacks = lacksOf(found)
   const list = (of: readonly Found[], from: number) => <PartList area={area} base={base} sent={sent} version={found.version} parts={of} from={from} onMarked={onMarked} />
   if (found.version === 0) return <Notice>{t('bases.documents.none')}</Notice>
@@ -51,6 +51,7 @@ export function FoundParts(props: FoundProps) {
           <Notice>{t('bases.test.held', { version: found.version })}</Notice>
         </div>
       )}
+      {waiting > 0 && <p className="mb-3 text-label font-medium">{t('bases.test.waiting', { count: waiting })}</p>}
       {lacks.length > 0 && (
         <ul className="mb-3 space-y-1 text-label font-medium">
           {lacks.map((key) => (

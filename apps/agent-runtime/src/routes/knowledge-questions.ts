@@ -485,6 +485,7 @@ export const knowledgeQuestionRoutes = [
       person: z.object({ id: z.string(), name: z.string().nullable() }).nullable(),
       at: Time,
     }),
+    errors: ['conflict'],
     handle: ({ runtime, area, caller, params: { run, receipt } }) => searchOfRun(runtime, area, caller, run, receipt),
   }),
 ]

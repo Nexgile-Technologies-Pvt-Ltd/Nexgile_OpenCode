@@ -6203,6 +6203,7 @@ export interface ApiRoutes {
         is: "right" | "wrong" | null
       }>
       withoutMeaning: string | null
+      waiting: number
       sortedBy: string | null
       notSorted: string | null
       draft: string | null
