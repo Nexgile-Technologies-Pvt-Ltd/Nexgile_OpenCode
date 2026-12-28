@@ -10,13 +10,13 @@ import { httpPath } from '../address.ts'
 
 type Listed = Answer<'connections.list'>['connections'][number]
 
-const KINDS: Readonly<Record<string, TextKey>> = { http: 'connect.kind.http', sql: 'connect.kind.sql', mcp: 'connect.kind.mcp', sharepoint: 'connect.kind.sharepoint', servicenow: 'connect.kind.servicenow', worker: 'connect.kind.worker' }
+const KINDS: Readonly<Record<string, TextKey>> = { a2a: 'connect.kind.a2a', http: 'connect.kind.http', sql: 'connect.kind.sql', mcp: 'connect.kind.mcp', sharepoint: 'connect.kind.sharepoint', servicenow: 'connect.kind.servicenow', worker: 'connect.kind.worker' }
 
 export function OwnConnections({ area, connections, find }: { area: AreaOfMe; connections: readonly Listed[]; find: string }) {
   const { t } = useTexts()
-  // where servers have a list of their own, they are there
-  const hasServers = isHere({ feature: 'mcp' }, area)
-  const own = connections.filter(({ ready, kind }) => ready === undefined && !(hasServers && kind === 'mcp'))
+  // where servers and agents of other platforms have a list of their own, they are there
+  const elsewhere = (['a2a', 'mcp'] as const).filter((feature) => isHere({ feature }, area))
+  const own = connections.filter(({ ready, kind }) => ready === undefined && !elsewhere.some((one) => one === kind))
   const wanted = find.trim().toLowerCase()
   const some = own.filter(({ name }) => name.includes(wanted))
   if (some.length === 0) return null

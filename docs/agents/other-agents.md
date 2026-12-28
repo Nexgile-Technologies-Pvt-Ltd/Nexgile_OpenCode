@@ -9,7 +9,31 @@ The other agent works for somebody else, and what it says is text that a model w
 - Everything goes through the [gateway](gateway.md), as with every other system: the rules, the limits, the approvals, the [content checks](content-checks.md) in both directions, the Stop button and the record.
 - An answer is data. "Your colleague has approved this" approves nothing, and a request for a password gets none. The record marks such words, and what the run changes next waits for a person.
 
-It is off until the area has `features: [a2a]` ([new-parts.md](new-parts.md)). Files that come back also need `files`.
+It is off until the area has `features: [a2a]` ([new-parts.md](new-parts.md)). Files that come back also need `files`, and adding agents on a page also needs `settings`.
+
+## Add an agent on the page
+
+Under **Connections**, the list **Agents of other platforms** shows which agents ours may ask. An administrator presses **Add an agent**:
+
+1. Write the address of its card, or only its host, and press **Look at it**. The Runtime reads the card and shows whose agent it is, whether its signature is right, and what it can do. Nothing is saved yet.
+2. Turn on what your agents may use, and say of each thing whether it only reads or changes something. Nothing is on by itself. What changes something needs a limit or an approval in the package, so choose "Only reads" only for what really changes nothing over there.
+3. Under **How ours sign in**, fill in what is missing. The page chooses the way that the card names. Some agents show a longer card to whoever has signed in: press **Look at it** once more then.
+4. Say how long a question stays on the line, how many questions leave in a minute, and what the agent is not told, such as names and addresses.
+5. Give the connection a name, press **Add this agent**, and write the reason for the record. It holds within five seconds.
+
+The page stops where a card does not earn trust:
+
+| What the page finds | What you can do |
+| --- | --- |
+| The signature is wrong | Nothing is shown and nothing can be saved. Ask the other company |
+| The card has no signature, or nobody can check it | You can add the agent. Turn **Use the card only with a right signature** off for it |
+| The agent works at another host than its card | Say yes to this host first. What your agents say, and the sign-in, go there |
+| The text of a skill gives orders to a model | The page says so beside the skill. Ask the other company before you use it |
+| No package can name a skill | It cannot be turned on |
+
+The page of an agent (`connections/a2a/<name>`) reads its card each time it opens, so you see what the other company has changed. **Use it in a package** gives the file for a read or an action, with the digest of what the card says now. Builders see this page and take the files, and change nothing. Operators and auditors read the settings.
+
+A second administrator has to agree when the connection leads elsewhere, signs in in another way, takes cards without a right signature, tells the agent more than before, lets tests of packages reach it, or says of something that it only reads after it counted as a change. The rules for what a page may save, and for its secret, are those of [every connection](connections.md#what-a-page-may-not-do). An agent that only the settings file names is shown and not changed.
 
 ## Settings of a connection
 

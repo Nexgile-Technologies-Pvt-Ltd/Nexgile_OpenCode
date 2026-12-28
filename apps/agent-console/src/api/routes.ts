@@ -536,7 +536,7 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       forms: Array<{
-        kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "worker"
+        kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "worker" | "a2a"
         system: {
           id: string
           title: string
@@ -660,13 +660,13 @@ export interface ApiRoutes {
     }
     query: undefined
     body: {
-      kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "worker"
       settings: Record<string, unknown>
       secret: Record<string, string> | null
       secretEndsAt?: string | null
       test: boolean
       replaces: number | null
       reason: string
+      kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "worker"
     }
     answer: {
       state: "changed" | "waits"
@@ -1108,6 +1108,300 @@ export interface ApiRoutes {
       number: number | null
       proposal: string | null
       secret: "kept" | "missing" | "none"
+    }
+  }
+  /** The connections of the area to agents of other platforms, and what a page asks for a further one. */
+  'other_agents.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      agents: Array<{
+        name: string
+        address: string
+        way: string
+        from: "file" | "page"
+        needsSecret: boolean
+        pausedAt: string | null
+        reads: number
+        changes: number
+        test: boolean
+      }>
+      canSave: boolean
+      hosts: Array<string>
+      form: {
+        forms: Array<{
+          kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "worker" | "a2a"
+          system: {
+            id: string
+            title: string
+            port: number
+          } | null
+          fields: Array<{
+            name: string
+            type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+            isRequired: boolean
+            choices?: Array<string>
+            least?: number
+            most?: number
+            longest?: number
+            usual?: string | number
+            fields?: Array<{
+              name: string
+              type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+              isRequired: boolean
+              choices?: Array<string>
+              least?: number
+              most?: number
+              longest?: number
+              usual?: string | number
+            }>
+          }>
+          account: Array<{
+            name: string
+            type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+            isRequired: boolean
+            choices?: Array<string>
+            least?: number
+            most?: number
+            longest?: number
+            usual?: string | number
+            fields?: Array<{
+              name: string
+              type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+              isRequired: boolean
+              choices?: Array<string>
+              least?: number
+              most?: number
+              longest?: number
+              usual?: string | number
+            }>
+          }>
+          signIn: Array<{
+            way: string
+            isOne: boolean
+            isUsual: boolean
+            fields: Array<{
+              name: string
+              type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+              isRequired: boolean
+              choices?: Array<string>
+              least?: number
+              most?: number
+              longest?: number
+              usual?: string | number
+              fields?: Array<{
+                name: string
+                type: "text" | "number" | "choice" | "long_text" | "yes" | "list" | "words" | "group" | "entries"
+                isRequired: boolean
+                choices?: Array<string>
+                least?: number
+                most?: number
+                longest?: number
+                usual?: string | number
+              }>
+            }>
+          }>
+        }>
+        entra: {
+          token_url: string
+          signed: {
+            as: string
+            algorithm: string
+            certificate_as: string
+          }
+        }
+      }
+    }
+  }
+  /** Reads the card of an agent that nobody has saved. A host alone is enough: the protocol says where the card lies. A secret is used for this question alone. Nothing is saved, and the agent gets no task. */
+  'other_agents.look': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      address: string
+      signIn: {
+        settings: Record<string, unknown>
+        secret: Record<string, string>
+      } | null
+    }
+    answer: {
+      address: string
+      card: {
+        name: string
+        version: string
+        description: string | null
+        provider: {
+          name: string
+          url: string | null
+        } | null
+        documentation: string | null
+        signature: "right" | "none" | "unknown"
+        worksAt: string | null
+        speaks: string | null
+        needs: Array<string>
+        canCallBack: boolean
+        hasMore: boolean
+        signIns: Array<{
+          way: "none" | "bearer" | "basic" | "certificate"
+        } | {
+          way: "header"
+          header: string
+        } | {
+          way: "program"
+          tokenUrl: string
+          scopes: Array<string>
+        } | {
+          way: "other"
+          name: string
+        }>
+        skills: Array<{
+          id: string
+          name: string
+          description: string | null
+          tags: Array<string>
+          examples: Array<string>
+          takes: Array<string>
+          gives: Array<string>
+          hasOrders: boolean
+          problem: string | null
+        }>
+      } | null
+      problem: {
+        code: string
+        message: string
+      } | null
+    }
+  }
+  /** What the settings say about the connection to an agent of another platform. No secret is in the answer. */
+  'other_agents.get': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      kind: string
+      from: "file" | "page"
+      change: number | null
+      settings: Record<string, unknown>
+      test: boolean
+      parts: Array<{
+        name: string
+        isRequired: boolean
+        isLong: boolean
+      }>
+      secret: "kept" | "missing" | "none" | "elsewhere"
+      missing: Array<string>
+      certificate: {
+        name: string | null
+        issuer: string | null
+        from: string
+        until: string
+      } | null
+      certificateProblem: string | null
+      endsAt: string | null
+      oldUntil: string | null
+      mayGoOn: boolean
+      timeZone: string
+    }
+  }
+  /** Saves the connection to an agent of another platform, a new one or another version of one that a page has saved, and its secret. It is a change of the setting `connections.<name>` with its rules: another address, another way to sign in, or something that the settings hid or wanted until now needs a second administrator. */
+  'other_agents.save': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: {
+      settings: Record<string, unknown>
+      secret: Record<string, string> | null
+      secretEndsAt?: string | null
+      test: boolean
+      replaces: number | null
+      reason: string
+    }
+    answer: {
+      state: "changed" | "waits"
+      number: number | null
+      proposal: string | null
+      secret: "kept" | "missing" | "none"
+    }
+  }
+  /** Reads the card of an agent of a connection as it is now. */
+  'other_agents.look_again': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      address: string
+      card: {
+        name: string
+        version: string
+        description: string | null
+        provider: {
+          name: string
+          url: string | null
+        } | null
+        documentation: string | null
+        signature: "right" | "none" | "unknown"
+        worksAt: string | null
+        speaks: string | null
+        needs: Array<string>
+        canCallBack: boolean
+        hasMore: boolean
+        signIns: Array<{
+          way: "none" | "bearer" | "basic" | "certificate"
+        } | {
+          way: "header"
+          header: string
+        } | {
+          way: "program"
+          tokenUrl: string
+          scopes: Array<string>
+        } | {
+          way: "other"
+          name: string
+        }>
+        skills: Array<{
+          id: string
+          name: string
+          description: string | null
+          tags: Array<string>
+          examples: Array<string>
+          takes: Array<string>
+          gives: Array<string>
+          hasOrders: boolean
+          problem: string | null
+        }>
+      } | null
+      problem: {
+        code: string
+        message: string
+      } | null
+    }
+  }
+  /** One skill of the agent as a file of a package, a draft with its place in the first line and the digest of what the card says now. */
+  'other_agents.for_package': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: {
+      skill: string
+    }
+    answer: {
+      text: string | null
+      problem: string | null
     }
   }
   /** An agent of another platform tells that a task of ours has gone on. The Runtime then asks that agent at once how the task stands: what stands in the call itself is not read. */
@@ -11289,6 +11583,12 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'mcp_servers.look_again': { method: 'POST', path: '/api/v1/areas/{area}/mcp-servers/{connection}/look', roles: ['builder', 'administrator'] },
   'mcp_servers.for_package': { method: 'POST', path: '/api/v1/areas/{area}/mcp-servers/{connection}/for-package', roles: ['builder', 'administrator'] },
   'mcp_servers.save': { method: 'PUT', path: '/api/v1/areas/{area}/mcp-servers/{connection}', roles: ['administrator'] },
+  'other_agents.list': { method: 'GET', path: '/api/v1/areas/{area}/other-agents', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'other_agents.look': { method: 'POST', path: '/api/v1/areas/{area}/other-agents/look', roles: ['administrator'] },
+  'other_agents.get': { method: 'GET', path: '/api/v1/areas/{area}/other-agents/{connection}', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'other_agents.save': { method: 'PUT', path: '/api/v1/areas/{area}/other-agents/{connection}', roles: ['administrator'] },
+  'other_agents.look_again': { method: 'POST', path: '/api/v1/areas/{area}/other-agents/{connection}/look', roles: ['builder', 'administrator'] },
+  'other_agents.for_package': { method: 'POST', path: '/api/v1/areas/{area}/other-agents/{connection}/for-package', roles: ['builder', 'administrator'] },
   'other_agents.called': { method: 'POST', path: '/api/v1/agent-calls/{address}', roles: null },
   'my_connections.list': { method: 'GET', path: '/api/v1/areas/{area}/my-connections', roles: ['*'] },
   'my_connections.connect': { method: 'POST', path: '/api/v1/areas/{area}/my-connections/{connection}/connect', roles: ['*'] },

@@ -5,7 +5,7 @@ A connection says where a business system is, how the Runtime signs in there, an
 A connection comes from one of two places:
 
 - **The settings file.** Whoever runs the installation writes it. It holds first, and no page changes it.
-- **The Runtime itself.** With `features: [connections, settings]` in the area, administrators add, change and remove connections without a change of the file and without a restart. Each one is the [setting](area-settings.md) `connections.<name>`: every change stands in the list of changes with who, when and why, can be taken back, and holds in every running program within five seconds.
+- **The Runtime itself.** With `features: [connections, settings]` in the area (`mcp` and `a2a` in place of `connections` for these two kinds), administrators add, change and remove connections without a change of the file and without a restart. Each one is the [setting](area-settings.md) `connections.<name>`: every change stands in the list of changes with who, when and why, can be taken back, and holds in every running program within five seconds.
 
 These rules do not depend on a model. No agent can add, change or read the settings of a connection.
 
@@ -13,6 +13,7 @@ These rules do not depend on a model. No agent can add, change or read the setti
 
 | Kind | For | Its page | What a change of these needs: a second administrator |
 | --- | --- | --- | --- |
+| `a2a` (with the switch `a2a`) | An agent of another platform | [other-agents.md](other-agents.md) | The address, the host where the agent works, the way to sign in, a card without a right signature, telling it more than before, and a skill that only reads where it counted as a change |
 | `app` | A system of the catalogue | [ready-connections.md](ready-connections.md) | The system, the way to sign in, its fields |
 | `http` | A service over HTTP | [http.md](http.md), [sign-ins.md](sign-ins.md) | The address, the way to sign in, the certificates |
 | `mcp` (with the switch `mcp`) | An MCP server | [mcp.md](mcp.md) | The address, the way to sign in |

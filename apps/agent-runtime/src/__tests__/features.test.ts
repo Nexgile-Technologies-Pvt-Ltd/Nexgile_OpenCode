@@ -96,7 +96,7 @@ test('a new way to sign in over HTTP needs the switch too, and the ways that wer
 
 describe('what the API says of them', () => {
   const person = (roles: string[], area = 'finance'): Caller => ({ kind: 'person', id: 'p', name: 'P', email: null, signInId: 's', signedInAt: new Date(0), areas: new Map([[area, new Set(roles)]]) })
-  const things = (feature?: AreaFeature, more: Partial<Route> = {}): Route => ({ ...route({ id: 'things.list', method: 'GET', path: '/api/v1/areas/:area/things', who: { kind: 'roles', roles: ['operator'] }, summary: 'Things', answer: z.object({ things: z.number() }), handle: async () => ({ things: 1 }) }), ...(feature ? { feature } : {}), ...more })
+  const things = (feature?: Route['feature'], more: Partial<Route> = {}): Route => ({ ...route({ id: 'things.list', method: 'GET', path: '/api/v1/areas/:area/things', who: { kind: 'roles', roles: ['operator'] }, summary: 'Things', answer: z.object({ things: z.number() }), handle: async () => ({ things: 1 }) }), ...(feature ? { feature } : {}), ...more })
 
   function ask(features: string, table: readonly Route[], caller: Caller) {
     const settings = features === '' ? parseSettings(SOUND, { folder: '/tmp', env: ENV }) : read(`features: ${features}`)
@@ -150,6 +150,12 @@ describe('what the API says of them', () => {
     expect(await ask('', [things('chat')], person(['auditor']))('/api/v1/areas/finance/things')).toEqual(NOTHING)
   })
 
+  test('a route of two parts is there as soon as one of them is on', async () => {
+    const both = things(['chat', 'a2a'])
+    const statusWith = async (features: string): Promise<number> => (await ask(features, [both], person(['operator']))('/api/v1/areas/finance/things')).status
+    expect([await statusWith(''), await statusWith('[mcp]'), await statusWith('[chat]'), await statusWith('[a2a]')]).toEqual([404, 404, 200, 200])
+  })
+
   test('nothing is read or done for a route that is off: neither its body nor its handler', async () => {
     let calls = 0
     const change = things('chat', { method: 'POST', body: z.object({ needed: z.string() }), handle: async () => ({ things: (calls += 1) }) })
@@ -163,6 +169,7 @@ describe('what the API says of them', () => {
     expect(operation(things('chat'))).toMatchObject({ 'x-feature': 'chat', description: expect.stringContaining('Only where the area has "chat" under its features') })
     expect(Object.keys(operation(things('chat')).responses)).toContain('404')
     expect(operation(things())).not.toHaveProperty('x-feature')
+    expect(operation(things(['chat', 'a2a']))).toMatchObject({ 'x-feature': ['chat', 'a2a'], description: expect.stringContaining('Only where the area has "chat" or "a2a" under its features') })
     expect(routeProblems([things('telepathy' as AreaFeature)]).join()).toContain('belongs to "telepathy", which is no switch of an area')
     expect(routeProblems([things('chat', { path: '/api/v1/things', who: { kind: 'signed_in' } })]).join()).toContain('belongs to a switch of an area, but has no area in its path')
   })

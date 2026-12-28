@@ -105,7 +105,7 @@ Once a minute all numbers go out, those of all areas together. The attribute `ne
 | `nexgile.actions.unknown`, `nexgile.actions.unknown_oldest_age` | Actions of which nobody can say whether they happened |
 | `nexgile.troubles.open` | Problems that no operator took note of, by `nexgile.code` |
 | `nexgile.schedules.late` | How late the start of a schedule is that should have begun |
-| `nexgile.watch.last_look_age` | How long ago the Runtime looked whether the tools of a connected MCP server are still the same: of several servers, the one that waits longest. Missing when no active package needs such a server |
+| `nexgile.watch.last_look_age` | How long ago the Runtime looked whether the tools of a connected MCP server, or the skills of an [agent of another platform](other-agents.md#when-the-card-changes), are still the same: of several, the one that waits longest. Missing when no active package needs one |
 | `nexgile.telemetry.waiting`, `nexgile.telemetry.oldest_age` | What a receiver has not got yet, by `nexgile.receiver`. Not for each area |
 
 When the collector is away, the numbers of that time are missing in your charts. The counts are right again with the next ones.

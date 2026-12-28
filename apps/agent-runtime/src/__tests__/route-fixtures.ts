@@ -394,6 +394,12 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'connections.connect': { who: ['administrator'], keys: false, status: 303, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await areaAccount(program)}/connect` }) },
   'connections.take_back_account': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await areaAccount(program, { isConnected: true })}/account` }) },
   // an address inside, so nothing leaves: mcp-servers.integration.ts looks at made-up servers and saves them
+  'other_agents.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/other-agents') },
+  'other_agents.look': { who: ['administrator'], keys: false, status: 400, request: async () => ({ path: '/api/v1/areas/finance/other-agents/look', body: { address: 'https://10.0.0.5', signIn: null } }) },
+  'other_agents.get': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 404, request: at('/api/v1/areas/finance/other-agents/nobody-has-it') },
+  'other_agents.look_again': { who: ['builder', 'administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/other-agents/nobody-has-it/look' }) },
+  'other_agents.for_package': { who: ['builder', 'administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/other-agents/nobody-has-it/for-package', body: { skill: 'find-shipment' } }) },
+  'other_agents.save': { who: ['administrator'], keys: false, status: 400, request: async () => ({ path: '/api/v1/areas/finance/other-agents/inside', body: { settings: { url: 'https://10.0.0.5/.well-known/agent-card.json', sign_in: 'none' }, secret: null, test: false, replaces: null, reason: 'Try it' } }) },
   'mcp_servers.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/mcp-servers') },
   'mcp_servers.look': { who: ['administrator'], keys: false, status: 400, request: async () => ({ path: '/api/v1/areas/finance/mcp-servers/look', body: { address: 'https://10.0.0.5/mcp', signIn: null } }) },
   'mcp_servers.look_again': { who: ['builder', 'administrator'], keys: false, status: 404, request: async () => ({ path: '/api/v1/areas/finance/mcp-servers/nobody-has-it/look' }) },

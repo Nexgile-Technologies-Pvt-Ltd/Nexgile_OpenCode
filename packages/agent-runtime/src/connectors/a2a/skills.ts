@@ -7,6 +7,9 @@ export interface SeenSkill {
   problem: string | null
 }
 
+/** As the format of a package takes it. */
+const CAN_BE_NAMED = /^[^\p{Cc}]{1,200}$/u
+
 /** Each skill of a card. The digest is over everything that stands here, so what a person reads is all that they confirm. */
 export async function skillsSeen(card: AgentCard): Promise<SeenSkill[]> {
   const { name, description, version, provider, needs } = card
@@ -15,7 +18,7 @@ export async function skillsSeen(card: AgentCard): Promise<SeenSkill[]> {
       const digest = await skillDigest(card, skill.id)
       const { tags, examples, takes, gives } = skill
       const definition = { name: skillKey(skill.id), title: skill.name || null, description: skill.description || null, inputSchema: { tags, examples, takes, gives }, outputSchema: { name, description, version, provider, needs }, hints: {} }
-      return { definition, digest, problem: digest === null ? 'The card names two different skills with this id.' : null }
+      return { definition, digest, problem: digest === null ? 'The card names two different skills with this id.' : CAN_BE_NAMED.test(skill.id) ? null : 'No package can name this skill: its id is empty, is longer than 200 characters, or has a line break or a tab.' }
     }),
   )
 }

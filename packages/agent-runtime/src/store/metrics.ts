@@ -59,7 +59,7 @@ export async function readAreaStanding(tx: AreaTx, now: Date): Promise<AreaStand
       'scheduleLate', (select extract(epoch from now - min(next_at)) from triggers where area_id = ${tx.area} and next_at < now and paused_at is null),
       'sinceWatch', (select extract(epoch from now - min(coalesce(l.started_at, needed.since))) from (
           select c.name, min(a.activated_at) as since from active_releases a join releases r on r.area_id = a.area_id and r.id = a.release_id
-            join connections c on c.area_id = a.area_id and c.name = any (r.needs_connections) and c.kind = 'mcp' and c.settings #> '{sign_in,person}' is null where a.area_id = ${tx.area} group by c.name
+            join connections c on c.area_id = a.area_id and c.name = any (r.needs_connections) and c.kind in ('a2a', 'mcp') and c.settings #> '{sign_in,person}' is null where a.area_id = ${tx.area} group by c.name
         ) needed left join tool_looks l on l.area_id = ${tx.area} and l.connection = needed.name)
     )::text as standing from ages`
   return JSON.parse(row!.standing) as AreaStanding

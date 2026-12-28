@@ -4,6 +4,7 @@ import type { Language, Locale } from './index.ts'
 
 export const LATE_FILES: Readonly<Record<Language, Readonly<Record<LateTexts, () => Promise<{ default: Locale }>>>>> = {
   en: {
+    a2a: () => import('./locales/en.json?a2a&late'),
     'agents.change': () => import('./locales/en.json?agents.change&late'),
     'agents.changes': () => import('./locales/en.json?agents.changes&late'),
     'agents.release': () => import('./locales/en.json?agents.release&late'),
@@ -35,6 +36,7 @@ export const LATE_FILES: Readonly<Record<Language, Readonly<Record<LateTexts, ()
     traces: () => import('./locales/en.json?traces&late'),
   },
   de: {
+    a2a: () => import('./locales/de.json?a2a&late'),
     'agents.change': () => import('./locales/de.json?agents.change&late'),
     'agents.changes': () => import('./locales/de.json?agents.changes&late'),
     'agents.release': () => import('./locales/de.json?agents.release&late'),

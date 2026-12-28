@@ -3,7 +3,7 @@ import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { SHOWS_CERTIFICATE, claimText, CERTIFICATE } from '../form.ts'
 import { choiceWords, fieldWords, wayWords } from '../words.ts'
-import type { Held } from './ConnectionForm.tsx'
+import type { Held } from './use-edit.tsx'
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -15,7 +15,7 @@ function linesOf(settings: Record<string, unknown>, place = ''): Array<[string, 
   })
 }
 
-export function SettingsShown({ held: { settings, test } }: { held: Held }) {
+export function SettingsShown({ held: { settings, test } }: { held: Pick<Held, 'settings' | 'test'> }) {
   const { t } = useTexts()
   const { sign_in: signIn, ...rest } = settings
   const [way, given] = isObject(signIn) ? Object.entries(signIn)[0]! : [String(signIn ?? 'none'), {}]

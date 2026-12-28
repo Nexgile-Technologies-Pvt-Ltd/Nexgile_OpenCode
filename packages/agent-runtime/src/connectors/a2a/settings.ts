@@ -37,9 +37,9 @@ export const A2aSettingsSchema = z
     /** Which skills may be used, and what each of them does. */
     skills: z.record(z.string().min(1).max(200), z.enum(SKILL_WAYS, { error: 'Say what the skill does: "reads" or "changes".' })).optional(),
     /** So long one question stays on the line. A run whose question takes longer waits without holding anything. */
-    seconds: z.int().min(5).max(600).optional(),
+    seconds: z.int().min(5).max(600).meta({ usual: USUAL_SECONDS }).optional(),
     /** So long a run waits for an answer. Then the task is given up over there too. */
-    days: z.int().min(1).max(90).optional(),
+    days: z.int().min(1).max(90).meta({ usual: USUAL_DAYS }).optional(),
     /** Texts that go to the other agent within one minute, from all runs of the area together. */
     a_minute: z.int().min(1).max(10_000).optional(),
     /** What the other side is not told: a sign stands in its place, and what comes back with the sign has the value again. */

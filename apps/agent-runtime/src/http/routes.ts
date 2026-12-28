@@ -68,9 +68,9 @@ export interface Route {
   who: Who
   /**
    * The new part that this route belongs to (docs/agents/new-parts.md). Where the area has it switched off, there is nothing at this address:
-   * 404, for whoever has a role in the area. A route without an area in its path asks `hasFeature` itself, as soon as it knows the area.
+   * 404, for whoever has a role in the area. Of several, one that is on is enough. A route without an area in its path asks `hasFeature` itself, as soon as it knows the area.
    */
-  feature?: AreaFeature
+  feature?: AreaFeature | readonly AreaFeature[]
   /** One sentence for the API's description. */
   summary: string
   params?: z.ZodType
@@ -122,6 +122,8 @@ export function route<P extends z.ZodType | undefined = undefined, Q extends z.Z
 const segments = (path: string): string[] => path.split('/').slice(1)
 const isParam = (segment: string): boolean => segment.startsWith(':')
 
+export const featuresOf = ({ feature = [] }: Pick<Route, 'feature'>): readonly AreaFeature[] => (typeof feature === 'string' ? [feature] : feature)
+
 /** What is wrong with the table. The program does not start with a wrong one. */
 export function routeProblems(routes: readonly Route[]): string[] {
   const problems: string[] = []
@@ -141,7 +143,7 @@ export function routeProblems(routes: readonly Route[]): string[] {
     if (path.includes(':area') !== inArea) say('names its area in another place than /api/v1/areas/:area')
     if ([route.body, route.file, route.pieces].filter(Boolean).length > 1) say('takes its body in two ways')
     if (route.anyText !== undefined && ((!route.body && !route.params) || route.anyText.trim() === '')) say('takes any text without a place for it or without a word about it')
-    if (route.feature !== undefined && !AREA_FEATURES.includes(route.feature)) say(`belongs to "${route.feature}", which is no switch of an area`)
+    for (const feature of featuresOf(route)) if (!AREA_FEATURES.includes(feature)) say(`belongs to "${feature}", which is no switch of an area`)
     if (route.feature !== undefined && !inArea) say('belongs to a switch of an area, but has no area in its path')
     if (!who) say('does not say who may call it')
     else if (who.kind === 'roles') {

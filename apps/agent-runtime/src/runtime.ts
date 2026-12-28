@@ -44,6 +44,7 @@ import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
 import type { McpServers } from './mcp-servers.ts'
 import type { ModelConnections } from './model-connections.ts'
+import type { OtherAgentPages } from './other-agents-page.ts'
 import type { SavedChannels } from './saved-channels.ts'
 import type { SavedConnections } from './saved-connections.ts'
 import type { Part } from './parts.ts'
@@ -78,6 +79,7 @@ export interface Runtime {
   /** Where an administrator looks at an MCP server and saves a connection to it. */
   readonly mcpServers: McpServers
   /** Connections that an administrator sets up on a page, with their secrets. */
+  readonly otherAgents: OtherAgentPages
   readonly savedConnections: SavedConnections
   /** Where the owners of documents say which of them agents may decide with. */
   readonly pages: PageDesk
