@@ -305,6 +305,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.agentChats.send` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/messages) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.share` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/shares) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | AGT-6 |
 | `specs.agentChats.shares` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/shares) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-6 |
+| `specs.agentChats.steps` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/steps) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIV-1 |
 | `specs.agentChats.unshare` (DELETE /api/v1/orgs/:orgId/work-items/:key/shared-chats/:shareId) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | AGT-6 |
 | `specs.agentChats.update` (PATCH /api/v1/orgs/:orgId/agent-chats/:chatId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-5 |
 | `specs.agentJobs.cancel` (POST /api/v1/orgs/:orgId/agent-jobs/:jobId/cancel) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |

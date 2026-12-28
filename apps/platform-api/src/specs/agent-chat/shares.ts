@@ -8,6 +8,9 @@
  *   is ever shared without the owner's action.
  * - One copy per item and chat: sharing the chat there again takes a new copy in its place. At most
  *   `sharedChatsPerItem` chats on an item, and `sharedChatChars` characters of text in a copy (422 `limit_reached`).
+ * - LIV-1: the copy holds an answer's to-do list and its steps by the ids of what they were about, at most
+ *   `AGENT_CHAT_STEP_LIMITS.shared` steps in all. A step names and links that only for a reader who may open it at that moment
+ *   (`itemShare`, steps.ts). `read_shared_chats` leaves both out.
  * - The owner unshares it, and the project's Admins and Owners (`specs.project.manage`) may remove any; others 403.
  *   The row is deleted, so it is gone for everyone at once.
  * - The copy is the project's from then on: it stays when the chat is deleted or purged, goes with the item and the
@@ -20,6 +23,7 @@
 import type { OrgTx } from '@nexgile/db'
 import {
   AGENT_CHAT_LIMITS,
+  AGENT_CHAT_STEP_LIMITS,
   type AgentChatQuestions,
   type SharedAgentChat,
   type SharedAgentChatMessage,
@@ -31,6 +35,7 @@ import { fitText } from '../fit-text.ts'
 import { getProject } from '../store.ts'
 import { findItem, requireItem } from '../work-items/records.ts'
 import { metaOf, type AgentChatEnv, type ChatActor } from './service.ts'
+import { shownStepsOf, stepsOfChat, type StoredStep } from './steps.ts'
 import { ownChat, readMessages, steersBeforeTheirAnswers, type AgentChatMessageRow } from './store.ts'
 
 export const SHARING_FLAG = 'specs.agent_chat_sharing'
@@ -53,6 +58,9 @@ interface ShareRow {
 
 const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
 
+/** A message as the copy keeps it: its steps as they are stored, named only when they are read. */
+type CopiedMessage = Omit<SharedAgentChatMessage, 'steps'> & { steps?: StoredStep[] }
+
 /** The questions of a Questions card, as the copy keeps them: each question with its options. */
 function questionsOf(questions: AgentChatQuestions): NonNullable<SharedAgentChatMessage['questions']> {
   return questions.map((q) => ({ text: q.text, options: q.kind === 'choice' ? q.options.map((o) => o.label) : [] }))
@@ -63,9 +71,9 @@ function questionsOf(questions: AgentChatQuestions): NonNullable<SharedAgentChat
  * a Questions card's questions, and the answers to one with the question each answers. A turn still being answered is
  * left out whole (the streaming answer and the person's message it answers, AGT-9: with the steers it read), so the copy
  * holds finished turns only; a message that waits or could not start is left out.
- * `textChars` counts the text the copy holds.
+ * `textChars` counts the text the copy holds. `steps`: those of the answers, by message.
  */
-export function snapshotOf(all: readonly AgentChatMessageRow[]): { messages: SharedAgentChatMessage[]; textChars: number } {
+export function snapshotOf(all: readonly AgentChatMessageRow[], steps: ReadonlyMap<string, readonly StoredStep[]> = new Map()): { messages: CopiedMessage[]; textChars: number } {
   // AGT-9: a message that waits or could not start is not part of the chat yet; a steer comes before the answer that
   // read it, and goes with its turn
   const messages = steersBeforeTheirAnswers(all.filter((m) => m.role === 'agent' || m.status === 'done'))
@@ -79,12 +87,13 @@ export function snapshotOf(all: readonly AgentChatMessageRow[]): { messages: Sha
       if (!messages[j]!.steeredInto) break
     }
   })
-  const out: SharedAgentChatMessage[] = []
+  const out: CopiedMessage[] = []
   let textChars = 0
+  let stepsLeft: number = AGENT_CHAT_STEP_LIMITS.shared
   for (const [i, m] of messages.entries()) {
     const status = m.status === 'done' || m.status === 'failed' || m.status === 'canceled' ? m.status : null
     if (unfinished.has(i) || !status) continue
-    const message: SharedAgentChatMessage = {
+    const message: CopiedMessage = {
       role: m.role,
       // a message that answered a Questions card holds the answers written out for the agent: the copy keeps them once
       text: m.answers ? '' : fitText(m.text, AGENT_CHAT_LIMITS.textChars),
@@ -93,6 +102,11 @@ export function snapshotOf(all: readonly AgentChatMessageRow[]): { messages: Sha
       skills: m.skills.map((s) => s.title),
       createdAt: m.createdAt.toISOString(),
     }
+    if (m.role === 'agent' && m.todo) message.todo = m.todo
+    if (m.role === 'agent' && m.stepCount > 0) message.stepCount = m.stepCount
+    const did = (steps.get(m.id) ?? []).slice(0, stepsLeft)
+    stepsLeft -= did.length
+    if (did.length > 0) message.steps = did
     if (m.questions) message.questions = questionsOf(m.questions)
     if (m.answers) {
       const questions = asked.get(m.answers.messageId) ?? []
@@ -177,10 +191,12 @@ export async function itemShare(tx: OrgTx, userId: string, itemRef: string, shar
   const item = await requireItem(tx, itemRef)
   const [row] = await sharesWhere(tx, { id: shareId, itemId: item.id })
   if (!row) throw new ApiError('not_found')
-  const raw = await tx.named('specs.agent_chat.share_messages')<{ messages: SharedAgentChatMessage[] }>`
+  const raw = await tx.named('specs.agent_chat.share_messages')<{ messages: CopiedMessage[] }>`
     select messages from spec_work_item_shared_chats where org_id = ${tx.orgId} and id = ${row.id}`
   const manages = row.sharedBy !== userId && (await managesProject(tx, userId, item.projectId))
-  return { ...summaryJson(row, manages || row.sharedBy === userId), messages: raw[0]?.messages ?? [] }
+  const shown = await shownStepsOf(tx, { userId, projectId: row.projectId, owner: row.sharedBy === userId }, (raw[0]?.messages ?? []).map((m) => m.steps ?? []))
+  const messages = (raw[0]?.messages ?? []).map(({ steps: _steps, ...m }, i) => (shown[i]!.length > 0 ? { ...m, steps: shown[i]! } : m))
+  return { ...summaryJson(row, manages || row.sharedBy === userId), messages }
 }
 
 /** The copies of the chats shared on an item, newest first, for `read_shared_chats` (the item was checked). */
@@ -188,9 +204,9 @@ export async function itemShareCopies(tx: OrgTx, itemId: string): Promise<Array<
   const rows = await sharesWhere(tx, { itemId })
   const out: Array<{ share: SharedAgentChatSummary; messages: SharedAgentChatMessage[] }> = []
   for (const r of rows) {
-    const raw = await tx.named('specs.agent_chat.share_messages')<{ messages: SharedAgentChatMessage[] }>`
+    const raw = await tx.named('specs.agent_chat.share_messages')<{ messages: CopiedMessage[] }>`
       select messages from spec_work_item_shared_chats where org_id = ${tx.orgId} and id = ${r.id}`
-    out.push({ share: summaryJson(r, false), messages: raw[0]?.messages ?? [] })
+    out.push({ share: summaryJson(r, false), messages: (raw[0]?.messages ?? []).map(({ steps: _steps, stepCount: _count, todo: _todo, ...m }) => m) })
   }
   return out
 }
@@ -219,7 +235,7 @@ export async function shareChat(env: AgentChatEnv, orgId: string, actor: ChatAct
     async (tx) => {
       const chat = await ownChat(tx, chatId, actor.userId, { lock: true })
       const item = await shareTarget(env, tx, actor.userId, chat, itemRef)
-      const copy = snapshotOf(await readMessages(tx, chat.id))
+      const copy = snapshotOf(await readMessages(tx, chat.id), await stepsOfChat(tx, chat.id))
       if (copy.messages.length === 0) throw invalid('chatId', 'has no finished message to share yet')
       if (copy.textChars > AGENT_CHAT_LIMITS.sharedChatChars) {
         throw new ApiError('limit_reached', 'This chat is too long to share; start a new chat.', { details: { limit: 'shared_chat_chars', max: AGENT_CHAT_LIMITS.sharedChatChars } })

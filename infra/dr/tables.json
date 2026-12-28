@@ -921,6 +921,9 @@
   "spec_agent_chat_messages": {
     "optional": true
   },
+  "spec_agent_chat_steps": {
+    "optional": true
+  },
   "spec_agent_chats": {
     "optional": true
   },

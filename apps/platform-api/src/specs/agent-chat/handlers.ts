@@ -46,6 +46,7 @@ import { chatShares, itemShare, itemShares, shareChat, shareTarget, unshareChat 
 import { exportChat, markChatRead, updateChat } from './history.ts'
 import { agentModelsOf } from './models.ts'
 import { removeQueued } from './queue.ts'
+import { stepsPage } from './steps.ts'
 import { chatJson, listChats, messageJson, ownChat, readMessages, type AgentChatMessageRow } from './store.ts'
 import { askBeforeShowing, askEnv } from '../restricted/ways-out.ts'
 
@@ -285,6 +286,18 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
         })
         // Create of a document proposal adds its suggestions to what the answer changed
         return { message: await answerJson(params.orgId, actorOf(ctx).userId, applied.message), proposal: applied.proposal }
+      },
+    },
+
+    // LIV-1: what the agent did for an answer (steps.ts)
+    'specs.agentChats.steps': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: agentChatResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { projectId, ...page } = await stepsPage(orgScope(ctx).tx, actorOf(ctx).userId, params.chatId, params.messageId, query)
+        traceProject(ctx, projectId)
+        return page
       },
     },
 

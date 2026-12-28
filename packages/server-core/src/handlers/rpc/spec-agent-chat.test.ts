@@ -613,6 +613,74 @@ describe('specs:agentChatSend', () => {
     expect(r.sent).toHaveLength(1)
   })
 
+  // LIV-1: what the agent does while it answers
+  /** The turn's events in short: the text, the steps and the to-do list. */
+  const story = (events: SpecAgentChatEvent[]) =>
+    events.map((e) =>
+      e.kind === 'step' ? `${e.step!.id} ${e.step!.state === 'running' ? e.step!.tool : e.step!.state}` : e.kind === 'todo' ? `list ${e.todo!.lines.map((l) => l.state).join(' ')}` : e.kind === 'delta' ? e.text! : e.kind,
+    )
+
+  it('tells the steps of the main agent and its to-do list between the text, in one count; never those of a sub-agent, nor what was passed to a tool or came out of it', async () => {
+    const id = ids()
+    const slug = specAgentChatSourceSlug(id.chatId)
+    const h = harness((t) => {
+      setTimeout(() => {
+        t.activity({ type: 'tool_start', toolUseId: 'a', toolName: 'TodoWrite', input: { todos: [{ content: 'Read', status: 'in_progress' }, { content: 'Answer', status: 'pending' }] } })
+        t.activity({ type: 'tool_result', toolUseId: 'a', toolName: 'TodoWrite', result: 'ok' })
+        t.activity({ type: 'text_delta', text: 'I read it. ' })
+        // the engine tells of a call before it has its input
+        t.activity({ type: 'tool_start', toolUseId: 'b', toolName: `mcp__${slug}__read_spec_document`, input: {} })
+        t.activity({ type: 'tool_start', toolUseId: 'b', toolName: `mcp__${slug}__read_spec_document`, input: { document: 'd-1' } })
+        t.activity({ type: 'tool_start', toolUseId: 'b2', toolName: 'Grep', input: { pattern: 'x' }, parentToolUseId: 'b' })
+        t.activity({ type: 'tool_result', toolUseId: 'b', toolName: `mcp__${slug}__read_spec_document`, result: 'SECRET-DOCUMENT-TEXT' })
+        t.activity({ type: 'tool_start', toolUseId: 'c', toolName: 'Bash', input: { command: 'echo SECRET-COMMAND' } })
+        t.activity({ type: 'tool_result', toolUseId: 'c', toolName: 'Bash', isError: true, result: 'SECRET-OUTPUT' })
+        t.activity({ type: 'tool_start', toolUseId: 'd', toolName: 'TodoWrite', input: { todos: [{ content: 'Read', status: 'completed' }, { content: 'Answer', status: 'in_progress' }] } })
+        t.activity({ type: 'text_delta', text: 'It is so.' })
+        t.activity({ type: 'tool_start', toolUseId: 'e', toolName: 'Grep', input: { pattern: 'SECRET-PATTERN' } })
+      }, 5)
+      setTimeout(() => t.finish('I read it. It is so.'), 60)
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE }))
+    const done = await h.ended(id.messageId)
+    const events = h.events(id.messageId).filter((e) => e.kind !== 'usage')
+    expect(story(events)).toEqual(['list doing open', 'I read it. ', 's1 read_spec_document', 's1 done', 's2 run_command', 's2 failed', 'list done doing', '\n\nIt is so.', 's3 search_code', 's3 done', 'done'])
+    expect(events[2]!.step).toEqual({ id: 's1', state: 'running', tool: 'read_spec_document', target: { kind: 'document', ref: 'd-1' } })
+    expect(h.events(id.messageId).map((e) => e.seq)).toEqual(h.events(id.messageId).map((_, i) => i + 1))
+    // each call once, however often the engine told of it
+    expect(done.usage).toMatchObject({ toolCalls: 5 })
+    expect(JSON.stringify(h.pushes) + h.logs.join('\n')).not.toMatch(/SECRET-(DOCUMENT|COMMAND|OUTPUT|PATTERN)/)
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('a step that goes on when the turn is stopped has stopped with it, and the question card is a step that is done', async () => {
+    const id = ids()
+    const h = harness((t) => {
+      setTimeout(() => t.activity({ type: 'tool_start', toolUseId: 'a', toolName: 'Grep', input: { pattern: 'x' } }), 5)
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { idleMs: SHORT_IDLE }))
+    await Bun.sleep(30)
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, WORKSPACE_ID, id.chatId, id.messageId)
+    expect(await h.ended(id.messageId)).toMatchObject({ kind: 'error', error: 'canceled', usage: { toolCalls: 1 } })
+    expect(story(h.events(id.messageId).filter((e) => e.kind !== 'usage'))).toEqual(['s1 search_code', 's1 stopped', 'error'])
+
+    const asks = ids()
+    const slug = specAgentChatSourceSlug(asks.chatId)
+    const q = harness((t) => {
+      setTimeout(() => {
+        t.activity({ type: 'text_delta', text: 'Two ways.' })
+        t.activity({ type: 'tool_start', toolUseId: 'a', toolName: 'Grep' })
+        t.activity({ type: 'tool_start', toolUseId: 'b', toolName: `mcp__${slug}__ask_questions` })
+        t.activity({ type: 'tool_result', toolUseId: 'b', toolName: `mcp__${slug}__ask_questions`, isError: false })
+        t.activity({ type: 'tool_result', toolUseId: 'a', toolName: 'Grep', isError: false })
+      }, 5)
+    })
+    await q.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(asks, { idleMs: SHORT_IDLE }))
+    expect(await q.ended(asks.messageId)).toMatchObject({ kind: 'done', text: 'Two ways.' })
+    expect(story(q.events(asks.messageId).filter((e) => e.kind !== 'usage'))).toEqual(['Two ways.', 's1 search_code', 's2 ask_questions', 's2 done', 's1 stopped', 'done'])
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
   // GRN-2: the Questions card ends the turn
   it('ends the turn done with the text written before a successful ask_questions, ignores what comes after, and keeps the session for the answers', async () => {
     const id = ids()

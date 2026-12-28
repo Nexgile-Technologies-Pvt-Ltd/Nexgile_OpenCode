@@ -22,11 +22,14 @@
  *   sent again: it takes the place of all text before) and `usage` (what the turn used so far, when its cost grew: it is
  *   what counts when the runner is gone before the end, #1229), then one `done` (the whole final answer) or `error`. A receiver
  *   leaves out a kind it does not know.
+ * - LIV-1: beside them `step` (something the agent does with a tool starts, and later ends) and `todo` (its whole to-do list,
+ *   whenever that changed), at once and not with the text (`agent-chat-steps.ts`).
  *
  * Pure, browser-safe. Tokens and texts are never logged by either side.
  */
 import { isAzureFullName } from '../threads/azure-devops.ts';
 import { isBitbucketFullName } from '../threads/bitbucket.ts';
+import { specAgentChatStepOf, specAgentChatTodoOf, type SpecAgentChatStep, type SpecAgentChatTodo } from './agent-chat-steps.ts';
 import type { QuotedCodeDifference } from './quoted-code.ts';
 
 /** A turn stops at this cost (US dollars) at the most. */
@@ -153,7 +156,7 @@ export interface SpecAgentChatUsage {
 export interface SpecAgentChatEvent {
   chatId: string;
   messageId: string;
-  kind: 'delta' | 'rewind' | 'usage' | 'done' | 'error';
+  kind: 'delta' | 'rewind' | 'usage' | 'step' | 'todo' | 'done' | 'error';
   /** Each event of a turn has the next number, from 1. */
   seq: number;
   /** `delta`: text to append to the answer so far. `rewind`: the whole answer so far. `done`: the whole final answer. */
@@ -170,6 +173,10 @@ export interface SpecAgentChatEvent {
   commits?: Record<string, string>;
   /** `done`: the code blocks that quote a file with lines it does not have (`quoted-code.ts`), by the marker of the file's link. */
   quotes?: QuotedCodeDifference[];
+  /** `step` (LIV-1): a step that starts or ends. */
+  step?: SpecAgentChatStep;
+  /** `todo` (LIV-1): the agent's whole to-do list as it is now. */
+  todo?: SpecAgentChatTodo;
 }
 
 /** AGT-9: the longest steer message (the person's 4,000 characters and the words platform-api puts around them). */
@@ -344,6 +351,12 @@ export function specAgentChatEventOf(value: unknown): SpecAgentChatEvent | null 
   if (!v || typeof v !== 'object') return null;
   const e = v as Partial<SpecAgentChatEvent>;
   if (typeof e.chatId !== 'string' || typeof e.messageId !== 'string' || typeof e.seq !== 'number') return null;
+  if (e.kind === 'step' || e.kind === 'todo') {
+    const base = { chatId: e.chatId, messageId: e.messageId, kind: e.kind, seq: e.seq };
+    const step = e.kind === 'step' ? specAgentChatStepOf(e.step) : null;
+    const todo = e.kind === 'todo' ? specAgentChatTodoOf(e.todo) : null;
+    return step ? { ...base, step } : todo ? { ...base, todo } : null;
+  }
   if (e.kind !== 'delta' && e.kind !== 'rewind' && e.kind !== 'usage' && e.kind !== 'done' && e.kind !== 'error') return null;
   if (e.text !== undefined && typeof e.text !== 'string') return null;
   return e as SpecAgentChatEvent;

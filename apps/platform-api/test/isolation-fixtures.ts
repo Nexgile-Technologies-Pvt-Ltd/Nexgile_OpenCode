@@ -5400,6 +5400,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.agentChats.itemShare': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key, shareId: crypto.randomUUID() } })),
   'specs.agentChats.unshare': workItemFixture((i, ctx) => ({ params: { orgId: A(ctx), key: i.key, shareId: crypto.randomUUID() } })),
   'specs.agentChats.changes': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
+  // LIV-1: the steps of an answer of A's chat
+  'specs.agentChats.steps': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId, messageId: r.messageId }, query: { limit: '20' } })),
   'specs.agentChats.decideChanges': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId }, body: { decision: 'accept' } })),
   // AGT-4.2: the files of A's chat; B's owner gets 404, uploads nothing into A's chat and reads or deletes none of A's files
   'specs.agentChats.createAttachment': agentChatFixture((r, ctx) => ({

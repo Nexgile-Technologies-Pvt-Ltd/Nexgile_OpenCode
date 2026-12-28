@@ -70,6 +70,11 @@ interface RepoInfo {
   defaultBranch: string | null
 }
 
+/** A repository that is connected to the project. */
+export interface ConnectedRepository extends RepoInfo {
+  id: string
+}
+
 /** The link to a file of a repository on its host; null when the repository's address is not http(s). */
 export function codeUrl(repo: RepoInfo, path: string, line: number | null, commit: string | null): string | null {
   const sha = commit && /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(commit) ? commit : null
@@ -257,9 +262,9 @@ async function readableKnowledgeFile(tx: OrgTx, userId: string, fileId: string):
 }
 
 /** The repositories connected to the project (not removed), by `owner/name` in lower case. A file of an import (DBR-1.2, RPO-17) opens in the web app. */
-export async function projectRepositories(tx: OrgTx, projectId: string): Promise<Map<string, RepoInfo>> {
-  const rows = await tx.named('specs.agent_chat.citation_repositories')<RepoInfo>`
-    select r.full_name as "fullName", r.default_branch as "defaultBranch", r.provider, ${repositoryUrlSql(tx)} as "htmlUrl"
+export async function projectRepositories(tx: OrgTx, projectId: string): Promise<Map<string, ConnectedRepository>> {
+  const rows = await tx.named('specs.agent_chat.citation_repositories')<ConnectedRepository>`
+    select r.id, r.full_name as "fullName", r.default_branch as "defaultBranch", r.provider, ${repositoryUrlSql(tx)} as "htmlUrl"
     from spec_project_repositories c join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
     where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and r.removed_at is null`
   return new Map(rows.map((r) => [r.fullName.toLowerCase(), r]))

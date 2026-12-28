@@ -60,6 +60,7 @@ describe('the routes', () => {
       ['specs.agentChats.read', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/read', 204],
       ['specs.agentChats.export', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/export.md', 200],
       ['specs.agentChats.apply', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply', 200],
+      ['specs.agentChats.steps', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/steps', 200],
       ['specs.agentChats.changes', 'GET', '/api/v1/orgs/:orgId/agent-chats/:chatId/changes', 200],
       ['specs.agentChats.decideChanges', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/changes/decide', 200],
       ['specs.agentChats.createAttachment', 'POST', '/api/v1/orgs/:orgId/agent-chats/:chatId/attachments', 201],

@@ -15,6 +15,8 @@
  * - PLT-15's `subscribeRunner` on `specs:agentChatEvent` is opened before `callRunner('specs:agentChatSend')`. The
  *   deltas of this chat's answer are appended to its `text` at most every 250 ms; each write bumps `seq` and sends
  *   `pg_notify('agent_chat', '<chatId>:<messageId>:<seq>')` in its transaction, for the event streams (events.ts).
+ * - LIV-1: the runner also says when a step of the agent starts and ends, and when its to-do list changed. These are written
+ *   at once, with the text that waits (steps.ts); those that come while a write is under way go with the next one.
  * - Every 2 s the answer's status is read (cancel and delete end it in the database; the runner is then told to
  *   stop), every 10 s the kill switch `specs.agent_chat` (off: the answer ends `canceled` with `feature_disabled`).
  *   With the same read it sees the skills that the agent took by itself: when one runs a workflow, the turn gets that
@@ -101,7 +103,8 @@ import { configuredAgentChatEnv } from './env.ts'
 import { choiceOfChat, connectionOfTurn, type TurnConnection } from './models.ts'
 import { readsOfStreaming } from './workflow-caps.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, lowerTurnCaps, mayRaiseTurnCaps, raiseTurnCaps, roundUsd, startNext, watchdogOf, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput, type Misquoted, type TurnUsage } from './service.ts'
-import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages, steersBeforeTheirAnswers, type AgentChatMessageRow } from './store.ts'
+import { TurnSteps, writeProgress } from './steps.ts'
+import { lockMessageAndChat, readChat, readMessage, readMessages, steersBeforeTheirAnswers, type AgentChatMessageRow } from './store.ts'
 import { afterRunLines } from '../recovery/prompt.ts'
 import { LEASE_RENEW_MS, recoveryTurnOf, renewLease, runDocumentsOfChat } from '../recovery/work-store.ts'
 import { readPlans as readCutoverPlans } from '../cutover/store.ts'
@@ -1224,26 +1227,6 @@ interface Held {
   deadline: number
 }
 
-/**
- * Appends text to the streaming answer, after `from` when a request to the model was cut off and began again there, and
- * notifies; null when the answer is no longer streaming.
- */
-async function appendText(env: AgentChatEnv, turn: AgentChatTurnStart, text: string, from: string | null): Promise<number | null> {
-  return env.db.withOrg(
-    turn.orgId,
-    async (tx) => {
-      const rows = await tx.named('specs.agent_chat.append')<{ seq: number }>`
-        update spec_agent_chat_messages set text = left(coalesce(${from}, text) || ${text}, ${AGENT_CHAT_LIMITS.textChars}), seq = seq + 1
-        where id = ${turn.messageId} and org_id = ${tx.orgId} and status = 'streaming' returning seq`
-      const seq = rows[0]?.seq
-      if (seq === undefined) return null
-      await notifyAnswer(tx, turn.chatId, turn.messageId, seq)
-      return seq
-    },
-    { name: 'specs.agent_chat.append' },
-  )
-}
-
 /** What the turn cost so far: it counts when the runner, or this instance, is gone before the answer ends (#1229). */
 async function keepCost(env: AgentChatEnv, turn: AgentChatTurnStart, costUsd: number): Promise<void> {
   await env.db.withOrg(
@@ -1327,6 +1310,8 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
   let pending = ''
   /** What the answer held before a request to the model that was cut off: the next write goes after it. */
   let from: string | null = null
+  /** LIV-1: the steps and the to-do list that wait to be written, with the text. */
+  const steps = new TurnSteps(() => env.now())
   let lastFlush = 0
   let lastStatus = Date.now()
   let lastFlag = Date.now()
@@ -1345,19 +1330,28 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
     if (!isDbUnavailable(err)) throw err
     log.warn('Ask the agent: the database did not answer during a turn; it is asked again', { event: 'specs.agent_chat.db_away', ...ids, what, reason: err.reason })
   }
+  /** The last write failed: the next one waits its `flushMs`, also with a step. */
+  let away = false
+  /** The runner has nothing more for the moment. */
+  let quiet = false
   /** Writes what is pending; false when the answer ended elsewhere (canceled, deleted, the watchdog). */
   const flush = async (): Promise<boolean> => {
-    if (!pending && from === null) return true
+    if (!pending && from === null && !steps.pending) return true
     const [text, after] = [pending, from]
+    const taken = steps.take()
     pending = ''
     from = null
     lastFlush = Date.now()
     try {
-      return (await appendText(env, turn, text, after)) !== null
+      const seq = await env.db.withOrg(turn.orgId, (tx) => writeProgress(tx, turn, { text, from: after, ...taken }), { name: 'specs.agent_chat.append' })
+      away = false
+      return seq !== null
     } catch (err) {
       dbAway(err, 'text')
       pending = text + pending
       from = after
+      steps.giveBack(taken)
+      away = true
       return true
     }
   }
@@ -1411,8 +1405,11 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
       lastStatus = now
       if (!(await streams())) return void (await endedElsewhere())
     }
-    if ((pending || from !== null) && now - lastFlush >= flushMs && !(await flush())) return void (await endedElsewhere())
-    const wait = Math.min(pending || from !== null ? Math.max(0, flushMs - (Date.now() - lastFlush)) : statusPollMs, sub.deadline - Date.now(), flagPollMs)
+    // LIV-1: a step does not wait for the text's time, only for what the runner sent with it: many at once are one write
+    const stepNow = () => steps.urgent && !away
+    const waits = () => pending !== '' || from !== null || steps.pending
+    if (((waits() && now - lastFlush >= flushMs) || (stepNow() && quiet)) && !(await flush())) return void (await endedElsewhere())
+    const wait = Math.min(stepNow() ? 0 : waits() ? Math.max(0, flushMs - (Date.now() - lastFlush)) : statusPollMs, sub.deadline - Date.now(), flagPollMs)
     const step = await Promise.race([
       next.then(
         (r) => ({ type: 'value' as const, r }),
@@ -1420,6 +1417,7 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
       ),
       sleep(wait).then(() => ({ type: 'tick' as const })),
     ])
+    quiet = step.type === 'tick'
     if (step.type === 'tick') continue
     if (self.stopped) return void (await cancel())
     if (step.type === 'error' || step.r.done) {
@@ -1451,6 +1449,11 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
     if (e.kind === 'rewind') {
       pending = ''
       from = e.text ?? ''
+      continue
+    }
+    if (e.kind === 'step' || e.kind === 'todo') {
+      if (e.step) steps.step(e.step)
+      if (e.todo) steps.todo(e.todo)
       continue
     }
     if (!(await flush())) return void (await endedElsewhere())

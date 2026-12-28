@@ -16,6 +16,7 @@
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/export.md                    specs.agentChats.export   the owner (text/markdown; AGT-5)
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/agent-models            specs.agentModels.list    specs.project.view (AGT-7)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply    specs.agentChats.apply    the owner, with the right the proposal's change needs
+ * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/steps    specs.agentChats.steps    the owner (LIV-1)
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/changes                      specs.agentChats.changes  the owner (EDT-1)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/changes/decide               specs.agentChats.decideChanges  the owner, per document with specs.suggestion.decide (EDT-1)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/attachments                  specs.agentChats.createAttachment  the owner (201; Idempotency-Key; AGT-4.2)
@@ -97,6 +98,11 @@
  * can be removed (**removeQueued**; 409 `not_queued` once it started). Without `delivery` a send while an answer streams
  * is 409 `turn_in_progress`, as before; with it and nothing streaming, the question starts at once (`delivered`
  * `started`). Kill switch `specs.agent_chat_queue` (403 `feature_disabled` on `delivery` while an answer streams).
+ *
+ * LIV-1: what the agent does while it works on an answer is kept too (specs-agent-chat-steps.ts): each step with its name,
+ * target, state and times, and the agent's to-do list. The answer stream sends them as `step` and `todo` events beside the
+ * text; an answer carries its list as it is now (`todo`) and how many steps it has (`stepCount`), and **steps** gives the
+ * steps themselves, page by page, in their order.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -106,6 +112,7 @@ import { Sha256Hex } from './file-transfers.ts'
 import { AgentJobSelection, isStorableText, repairedText } from './specs-agent-jobs.ts'
 import { AttachmentMediaType, NewAttachmentName } from './specs-attachments.ts'
 import { AcceptRestricted } from './specs-restricted.ts'
+import { AGENT_CHAT_STEP_LIMITS, AgentChatStep, AgentChatStepsQuery, AgentChatTodo } from './specs-agent-chat-steps.ts'
 import { SPEC_CONTENTS_LIMITS } from './specs-contents.ts'
 import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_NOTES_MAX, KnowledgeReadingNote } from './specs-knowledge.ts'
 import { CONTRACT_LIMITS, ContractFormatSchema } from './specs-contracts.ts'
@@ -1070,6 +1077,10 @@ export const AgentChatMessage = z.strictObject({
    * how many it could open, and the ones it opened. Absent for a project without any (and on questions).
    */
   codeRead: AgentChatCodeRead.optional(),
+  /** LIV-1: the agent's to-do list as it is now, or as it was when the answer ended. Absent when it made none (and on questions). */
+  todo: AgentChatTodo.optional(),
+  /** LIV-1: how many steps the answer took so far, also the ones that are not kept (`AGENT_CHAT_STEP_LIMITS.steps`). Absent for none. */
+  stepCount: z.number().int().min(1).optional(),
   /** TRC-8: the knowledge files of which the answer read some chapters and not others. Absent when there is none (and on questions). */
   knowledgeRead: z.array(KnowledgeRead).max(KNOWLEDGE_READ_FILES_MAX).optional(),
   /** SRC-15: how many knowledge files the answer did not get because of their labels. */
@@ -1408,6 +1419,10 @@ export const SharedAgentChatMessage = z.strictObject({
       note: z.string().max(AGENT_CHAT_LIMITS.noteChars * 2).nullable(),
     })
     .optional(),
+  /** LIV-1: an answer's to-do list, how many steps it took, and the first of them, named and linked for whoever reads the copy. */
+  todo: AgentChatTodo.optional(),
+  stepCount: z.number().int().min(1).optional(),
+  steps: z.array(AgentChatStep).max(AGENT_CHAT_STEP_LIMITS.steps).optional(),
   createdAt: Timestamp,
 })
 export type SharedAgentChatMessage = z.infer<typeof SharedAgentChatMessage>
@@ -1625,6 +1640,17 @@ export const SPECS_AGENT_CHAT_ROUTES = {
     scope: 'org',
     idempotency: 'supported',
     maxBodyBytes: 1024,
+  }),
+  /** LIV-1: the steps of one of the chat's answers, in their order (404 for a message that is not one of its answers). */
+  'specs.agentChats.steps': defineRoute({
+    id: 'specs.agentChats.steps',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/steps',
+    params: z.strictObject({ orgId: Id, chatId: Id, messageId: Id }),
+    query: AgentChatStepsQuery,
+    response: Page(AgentChatStep),
+    auth: 'session',
+    scope: 'org',
   }),
   'specs.agentChats.changes': defineRoute({
     id: 'specs.agentChats.changes',

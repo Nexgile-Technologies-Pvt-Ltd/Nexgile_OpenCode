@@ -26,6 +26,8 @@
  *   a new paragraph), then `done` with the whole final answer, its usage and the commit of each repository it was
  *   asked about and of each it opened on demand (RPO-5.1), and what the code blocks of the answer have that the files
  *   they stand beside do not (quoted-code.ts), or `error`.
+ * - LIV-1: beside the text, at once, `step` when the main agent starts something with a tool and when that ends, and `todo`
+ *   with its whole to-do list whenever it changed (agent-steps.ts). What still goes on when the turn ends has ended then.
  * - An answer that ends at the model's output limit is asked to go on (`waitForTurnReply`), in the same answer and
  *   within its limits; one that still says nothing is `turn_failed`, never an empty `done`. One that ended after tool calls
  *   without a word is asked once for its words (`SPEC_AGENT_CHAT_NO_WORDS`).
@@ -89,6 +91,7 @@ import {
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import type { ISessionManager, MessageAdmission } from '../session-manager-interface'
+import { AgentSteps, type AgentToolEvent } from './agent-steps'
 import { quotedCodeDifferences } from './quoted-code'
 import { keepSpecAgentSessionApart, SPEC_AGENT_SESSION_NAMES, sweepSpecAgentSessions } from './spec-agent-sessions'
 import { makeSpecsMcpSource, probeSpecsMcp, removeSpecsMcpSource, saveSpecsMcpToken, SPECS_MCP_PROBE_MS, sweepSpecsMcpSources, type McpProbe } from './specs-mcp-source'
@@ -129,6 +132,8 @@ export interface SpecAgentChatHandlerOptions {
   now?: () => number
   probe?: McpProbe
   readCommit?: CommitReader
+  /** Whether a file of the checkouts is there; tests give one of their own. */
+  isFile?: (path: string) => boolean
   /** How long a turn waits for the clone of the repository that it may read. */
   codeWaitMs?: number
 }
@@ -414,7 +419,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         outputTokens: Math.max(0, (snapshot?.tokenUsage?.outputTokens ?? 0) - base.outputTokens),
         costUsd: costNow(),
         ...(model ? { model } : {}),
-        toolCalls,
+        toolCalls: steps.calls,
       }
     }
     const end = Promise.withResolvers<SpecAgentChatUsage>()
@@ -432,7 +437,6 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     let pending = ''
     let wrote = false
     let paragraph = false
-    let toolCalls = 0
     // GRN-2: all of it, for an answer that ends with a Questions card (stopped then, so the session gives no final text)
     let written = ''
     /** The answer as it was when the model began what it writes now: a request that is cut off is sent again from there. */
@@ -452,10 +456,22 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       pending = ''
       push({ kind: 'delta', text })
     }
+    const steps = new AgentSteps({
+      slug: kept.slug,
+      ...(req.workingDirectory ? { workingDirectory: req.workingDirectory } : {}),
+      ...(options.isFile ? { isFile: options.isFile } : {}),
+      push: (event) => {
+        // what was written before it comes before it
+        flush()
+        push(event)
+      },
+    })
     const offActivity = sessions.onSessionActivity(sessionId, (event) => {
-      const e = (event ?? {}) as { type?: string; text?: unknown; parentToolUseId?: unknown; toolName?: unknown; isError?: unknown; error?: { code?: unknown } }
+      const e = (event ?? {}) as AgentToolEvent & { type?: string; text?: unknown; parentToolUseId?: unknown; error?: { code?: unknown } }
       // what the main agent does after its Questions card is not part of the answer
       if (e.parentToolUseId || asked) return
+      if (e.type === 'tool_start') steps.started(e)
+      else if (e.type === 'tool_result') steps.finished(e)
       if (e.type === 'tool_start' || e.type === 'tool_result') writing = false
       else if (e.type === 'text_delta') writing = true
       if (e.type === 'retry') {
@@ -472,7 +488,6 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         written += text
         wrote = true
       } else if (e.type === 'tool_start') {
-        toolCalls++
         begun = null
         paragraph = true
         if (timeIsShort) void askForLastWords()
@@ -526,6 +541,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       } catch (err) {
         log.warn(`SPECS_AGENT_CHAT: chat ${req.chatId} could not stop session ${sessionId} for its answer: ${errName(err)}`)
       }
+      steps.close('stopped')
     }
     /** AGT-9: the person's message, into the running turn (or read right after it, in the same answer). */
     const steer = async (text: string): Promise<boolean> => {
@@ -596,7 +612,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
           return replyTo(SPEC_AGENT_CHAT_LAST_WORDS)
         })
         // a real model ended with its last tool call: once more, for the words. When they do not come either, what it did still counts
-        if (!reply.trim() && !written.trim() && toolCalls > 0 && !lastWords && !stopReason && !asked) reply = await replyTo(SPEC_AGENT_CHAT_NO_WORDS).catch(() => '')
+        if (!reply.trim() && !written.trim() && steps.calls > 0 && !lastWords && !stopReason && !asked) reply = await replyTo(SPEC_AGENT_CHAT_NO_WORDS).catch(() => '')
       } catch (err) {
         failure = err
       } finally {
@@ -608,6 +624,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         offActivity()
       }
       flush()
+      steps.close(stopReason || asked || failure !== undefined ? 'stopped' : 'done')
       const usage = usageNow()
       if (!stopReason && usage.costUsd >= maxCostUsd) stopReason = 'cost_limit'
       let failed = false
@@ -635,7 +652,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         push({ kind: 'done', text: answer, usage, toolsUnreachable, ...(Object.keys(commits).length > 0 ? { commits } : {}), ...(quotes.length > 0 ? { quotes } : {}) })
       }
       log.info(
-        `SPECS_AGENT_CHAT: chat ${req.chatId} ${stopReason ? `ended ${stopReason}` : failed ? 'failed' : asked ? 'answered with questions' : 'answered'} after ${Math.round((now() - started) / 1000)} s, cost ${usage.costUsd.toFixed(4)} USD, ${toolCalls} tool calls`,
+        `SPECS_AGENT_CHAT: chat ${req.chatId} ${stopReason ? `ended ${stopReason}` : failed ? 'failed' : asked ? 'answered with questions' : 'answered'} after ${Math.round((now() - started) / 1000)} s, cost ${usage.costUsd.toFixed(4)} USD, ${steps.calls} tool calls`,
       )
       kept.running = null
       kept.last = { messageId: req.messageId, usage }

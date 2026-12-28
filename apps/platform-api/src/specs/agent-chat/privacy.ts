@@ -9,10 +9,11 @@
  *   deleted in the same transaction (PLT-17's delete) and their rows by cascade; the daily sweep of
  *   specs/agent-chat/attachments.ts deletes any object of the class left without a row;
  * - the person's export holds `agent-chats.json` (part `agent_chats`): their chats that are not deleted, with every
- *   message, each question with the files it sent (`attachments`), and the chats' files themselves under
+ *   message, each question with the files it sent (`attachments`), each answer with the agent's to-do list and its steps (LIV-1:
+ *   what each was about by its id, or the path of a file of the code), and the chats' files themselves under
  *   `agent-chat-files/<chat id>/<file id>-<name>` (with `agent-chat-files.json`, every file's row); the organisation
- *   export holds none. The columns are `EXPORTED_COLUMNS.personal.spec_agent_chats`, `.spec_agent_chat_messages` and
- *   `.spec_agent_chat_attachments` (privacy/export-tables.ts).
+ *   export holds none. The columns are `EXPORTED_COLUMNS.personal.spec_agent_chats`, `.spec_agent_chat_messages`,
+ *   `.spec_agent_chat_steps` and `.spec_agent_chat_attachments` (privacy/export-tables.ts).
  */
 import type { Db } from '@nexgile/db'
 import type { AgentChatProposal } from '@nexgile/platform-client'
@@ -189,8 +190,26 @@ interface MessageExportRow {
   steered_into: string | null
   queued_at: Date | null
   plan_only: boolean
+  todo: unknown
+  step_count: number
   created_at: Date
   finished_at: Date | null
+}
+
+interface StepExportRow {
+  org_id: string
+  message_id: string
+  position: number
+  kind: string
+  tool: string
+  target_kind: string | null
+  target_id: string | null
+  target_path: string | null
+  target_line: number | null
+  target_commit: string | null
+  state: string
+  started_at: Date
+  ended_at: Date | null
 }
 
 interface AttachmentExportRow {
@@ -239,10 +258,16 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
         const rows = await tx.named('specs.agent_chat.export_messages')<MessageExportRow>`
           select m.id, m.org_id, m.chat_id, m.role, m.text, m.status, m.error_code, m.citations, m.proposals, m.tools_unreachable,
                  m.cost_usd::text as cost_usd, m.model, m.model_fallback, m.context, m.refs, m.questions, m.answers, m.attachments, m.skill_ids,
-                 m.delivery, m.steered_into, m.queued_at, m.plan_only, m.created_at, m.finished_at
+                 m.delivery, m.steered_into, m.queued_at, m.plan_only, m.todo, m.step_count, m.created_at, m.finished_at
           from spec_agent_chat_messages m join spec_agent_chats c on c.org_id = m.org_id and c.id = m.chat_id
           where m.org_id = ${tx.orgId} and c.user_id = ${ctx.userId} and c.deleted_at is null
           order by m.created_at, m.id`
+        const steps = await tx.named('specs.agent_chat.export_steps')<StepExportRow>`
+          select s.org_id, s.message_id, s.position, s.kind, s.tool, s.target_kind, s.target_id, s.target_path, s.target_line, s.target_commit, s.state, s.started_at, s.ended_at
+          from spec_agent_chat_steps s join spec_agent_chat_messages m on m.org_id = s.org_id and m.id = s.message_id
+          join spec_agent_chats c on c.org_id = m.org_id and c.id = m.chat_id
+          where s.org_id = ${tx.orgId} and c.user_id = ${ctx.userId} and c.deleted_at is null
+          order by s.message_id, s.position`
         // AGT-4.2: the files of those chats (the text they were converted to is not exported: the file itself is)
         const attachments = await tx.named('specs.agent_chat.export_attachments')<AttachmentExportRow>`
           select a.id, a.org_id, a.chat_id, a.user_id, a.message_id, a.object_id, a.name, a.content_type, a.size_bytes::int as size_bytes, a.sha256,
@@ -250,13 +275,19 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
           from spec_agent_chat_attachments a join spec_agent_chats c on c.org_id = a.org_id and c.id = a.chat_id
           where a.org_id = ${tx.orgId} and a.user_id = ${ctx.userId} and c.user_id = ${ctx.userId} and c.deleted_at is null
           order by a.created_at, a.id`
-        return { chats, rows, attachments }
+        return { chats, rows, steps, attachments }
       },
       { name: 'specs.agent_chat.export', userId: ctx.userId },
     )
     files.push(...part.attachments)
     const byChat = new Map<string, MessageExportRow[]>()
     for (const m of part.rows) byChat.set(m.chat_id, [...(byChat.get(m.chat_id) ?? []), m])
+    const byMessage = new Map<string, StepExportRow[]>()
+    for (const s of part.steps) {
+      const of = byMessage.get(s.message_id)
+      if (of) of.push(s)
+      else byMessage.set(s.message_id, [s])
+    }
     for (const c of part.chats) {
       const own = byChat.get(c.id) ?? []
       messages += own.length
@@ -307,6 +338,18 @@ export async function agentChatsPersonalPart(ctx: ExportPartContext): Promise<vo
           queuedAt: m.queued_at ? iso(m.queued_at) : null,
           // GRN-7: a question sent with Plan first, and its answer (that turn read only)
           planOnly: m.plan_only,
+          // LIV-1: the agent's to-do list for an answer (null: none), and its steps
+          todo: m.todo ?? null,
+          stepCount: m.step_count,
+          steps: (byMessage.get(m.id) ?? []).map((s) => ({
+            position: s.position,
+            kind: s.kind,
+            tool: s.tool,
+            target: s.target_kind === null ? null : { kind: s.target_kind, id: s.target_id, path: s.target_path, line: s.target_line, commit: s.target_commit },
+            state: s.state,
+            startedAt: iso(s.started_at),
+            endedAt: iso(s.ended_at),
+          })),
           createdAt: iso(m.created_at),
           finishedAt: iso(m.finished_at),
         })),

@@ -163,6 +163,7 @@ const ROUTES = [
   'specs.agentChats.cancel',
   'specs.agentChats.removeQueued',
   'specs.agentChats.changes',
+  'specs.agentChats.steps',
   'specs.agentChats.decideChanges',
   'specs.agentChats.apply',
   'specs.agentChats.attachments',

@@ -218,6 +218,7 @@ describe('the specs module sources', () => {
         'specs.agentChats.send specs.project.view spec_agent_chat',
         'specs.agentChats.share specs.project.view spec_agent_chat',
         'specs.agentChats.shares specs.project.view spec_agent_chat',
+        'specs.agentChats.steps specs.project.view spec_agent_chat',
         'specs.agentChats.unshare specs.project.view spec_work_item',
         'specs.agentChats.update specs.project.view spec_agent_chat',
         'specs.agentJobs.cancel specs.project.view spec_agent_job',

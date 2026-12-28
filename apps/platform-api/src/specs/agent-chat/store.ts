@@ -22,7 +22,7 @@ import type {
   AgentChatQuestions,
   AgentChatTurnChange,
 } from '@nexgile/platform-client'
-import { AGENT_CHAT_TASKS, AgentChatCodeRead, RepositoryNotRead, type AgentChatTask, type KnowledgeRead } from '@nexgile/platform-client'
+import { AGENT_CHAT_TASKS, AgentChatCodeRead, AgentChatTodo, RepositoryNotRead, type AgentChatTask, type KnowledgeRead } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { parseReadingReport } from '../../knowledge/reading-report.ts'
 import { chatContextOf, messageContextOf, type ChatContext, type MessageContext } from './context.ts'
@@ -113,6 +113,12 @@ export interface AgentChatMessageRow {
   queuedAt: Date | null
   /** GRN-7: a question sent with Plan first, and the answer to it (that turn read only). */
   planOnly: boolean
+  /** LIV-1: the agent's to-do list for the answer as it is now (null: it wrote none), and the `seq` of its last change (steps.ts). */
+  todo: AgentChatTodo | null
+  todoSeq: number | null
+  /** LIV-1: how many steps the answer took, and the `seq` of the last one that started or ended. */
+  stepCount: number
+  stepsSeq: number | null
   /** The long tool that a question's button asked for (workflow-caps.ts); null for an answer. */
   task: AgentChatTask | null
   createdAt: Date
@@ -120,7 +126,8 @@ export interface AgentChatMessageRow {
 }
 
 type RawChat = Omit<AgentChatRow, 'context'> & { context: unknown }
-type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citations' | 'proposals' | 'context' | 'references' | 'questions' | 'answers' | 'attachments' | 'skills' | 'repositoriesNotRead' | 'codeRead' | 'knowledgeRead'> & {
+type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citations' | 'proposals' | 'context' | 'references' | 'questions' | 'answers' | 'attachments' | 'skills' | 'repositoriesNotRead' | 'codeRead' | 'knowledgeRead' | 'todo'> & {
+  todo: unknown
   repositoriesNotRead: unknown
   codeRead: unknown
   knowledgeRead: unknown
@@ -140,8 +147,9 @@ const chatOf = (r: RawChat): AgentChatRow => ({ ...r, context: chatContextOf(r.c
 
 const num = (v: string | null): number | null => (v === null ? null : Number(v))
 
-const messageOf = ({ refs, attachments, repositoriesNotRead, codeRead, knowledgeRead, ...r }: RawMessage): AgentChatMessageRow => ({
+const messageOf = ({ refs, attachments, repositoriesNotRead, codeRead, knowledgeRead, todo, ...r }: RawMessage): AgentChatMessageRow => ({
   ...r,
+  todo: todoOf(todo),
   repositoriesNotRead: storedNotRead(repositoriesNotRead),
   codeRead: codeReadOf(codeRead),
   knowledgeRead: Array.isArray(knowledgeRead) ? (knowledgeRead as KnowledgeRead[]) : [],
@@ -178,6 +186,7 @@ const messageColumns = (tx: OrgTx) =>
               from spec_documents d
               where d.org_id = spec_agent_chat_messages.org_id and d.kind = 'skill' and d.id = any(spec_agent_chat_messages.skill_ids)), '[]'::jsonb) as skills,
     delivery, steered_into as "steeredInto", queued_at as "queuedAt", plan_only as "planOnly", ${taskColumn(tx)},
+    todo, todo_seq as "todoSeq", step_count as "stepCount", steps_seq as "stepsSeq",
     created_at as "createdAt", finished_at as "finishedAt"`
 
 /**
@@ -205,6 +214,12 @@ const chatColumns = (tx: OrgTx) =>
 /** RPO-5.1: what `code_read` holds, or null when it holds none (a project without repositories to open, an answer from before). */
 export function codeReadOf(raw: unknown): AgentChatCodeRead | null {
   const parsed = AgentChatCodeRead.safeParse(raw)
+  return parsed.success ? parsed.data : null
+}
+
+/** LIV-1: what `todo` holds, or null when it holds none. */
+export function todoOf(raw: unknown): AgentChatTodo | null {
+  const parsed = AgentChatTodo.safeParse(raw)
   return parsed.success ? parsed.data : null
 }
 
@@ -454,6 +469,8 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     ...(m.role === 'agent' && m.codeRead ? { codeRead: m.codeRead } : {}),
     ...(m.role === 'agent' && m.knowledgeRead.length > 0 ? { knowledgeRead: m.knowledgeRead } : {}),
     ...(m.role === 'agent' && m.keptFiles.length > 0 ? { keptFiles: m.keptFiles.length } : {}),
+    ...(m.role === 'agent' && m.todo ? { todo: m.todo } : {}),
+    ...(m.role === 'agent' && m.stepCount > 0 ? { stepCount: m.stepCount } : {}),
     ...(m.role === 'person' && m.delivery ? { delivery: m.delivery } : {}),
     ...(m.role === 'person' && m.steeredInto ? { steeredInto: m.steeredInto } : {}),
     ...(m.role === 'person' && m.queuedAt ? { queuedAt: iso(m.queuedAt) } : {}),

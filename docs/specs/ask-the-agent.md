@@ -781,6 +781,7 @@ The rules:
 | Your history (AGT-5) | 10 pinned chats in a project; a name of 200 characters; 10 downloads a minute |
 | The models (AGT-7) | the models of up to 50 shared connections of 100 models each; a model id of 200 characters |
 | Repositories (RPO-5) | 5 kept open; one chat opens at most 5 others at a time, one answer 20 |
+| Steps of an answer (LIV-1) | 400 kept, every one counted; a to-do list of 30 lines of 300 characters |
 | Web search (AGT-8) | 8 searches and 20 pages an answer; 60,000 characters of a page; 12 seconds to open one |
 
 The project's agent runs in a workspace of its own, which counts toward the workspaces that run at once in your plan.
@@ -802,6 +803,28 @@ connection works. A question sent while the connection went away meanwhile is re
 ("The agent has no AI connection to work with", and the other sentences of that section); it stays in the box and is
 not stored. Turning agent drafting off (`specs.agent_drafting`) does not stop Ask the agent, which has its own kill
 switch.
+
+## What the agent did for an answer
+
+For each answer Nexgile keeps, while it is written:
+
+- **Steps**: one for each thing the agent did with a tool. A step has a kind (read, search, code, write, ask, other), what it was
+  about, when it began and ended, and how it ended: done, failed, or stopped when the answer ended before the step did. Its name is
+  made by Nexgile from the tool and the thing, such as "Read Saved basket › Requirements" or "Searched the code".
+- **The to-do list** the agent makes when an answer takes three or more steps, as it is now: each line is open, in progress,
+  done or left out. When you stop an answer, the list stays as it was.
+
+What is **not** kept: the words the agent searched for, the commands it ran, the addresses it opened, and what a tool answered. A
+step holds the id of a document, an item or a file, or the path and the line of a file of the code. Its title is read again each
+time somebody looks, with the rights of that person: who may not open the document reads "Read a document".
+
+The first 400 steps of an answer and 30 lines of its list are kept, and the rest is counted. Steps and lists are the chat's: only you
+read them, they are deleted with the chat, and [your export](../privacy/data-inventory.md) has them. A copy of a chat
+[on a work item](#sharing-a-chat-on-a-work-item) has the list and up to 2,000 steps, named by the rights of whoever reads the copy;
+`read_shared_chats` gives a coding agent neither.
+
+The steps and the list of an answer that is being written come with its text, in the same stream and in one order
+([README of platform-api](../../apps/platform-api/README.md)); a page that comes back gets what it missed, each once.
 
 ## Keeping and deleting chats
 

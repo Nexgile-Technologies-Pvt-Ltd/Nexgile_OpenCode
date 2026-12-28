@@ -6,6 +6,10 @@
  *   does not know what the page has: a new stream, a reconnect, a new answer), then `event: done` `{ message }` once
  *   the answer ended (its citations, proposals, cost and status, and AGT-2.4's `changes`). The SSE `id` is
  *   `<messageId>:<seq>`.
+ * - LIV-1: `event: step` `{ messageId, seq, step }` when a step of the agent starts and when it ends, and `event: todo`
+ *   `{ messageId, seq, todo }` when its to-do list changed (steps.ts). Each has a `seq` of its own, in one order with the text,
+ *   so the events of an answer go up in `seq` and a page that comes back gets those it did not have, each once; of the list it gets
+ *   the last state. A page that knows neither ignores them.
  * - RPO-5.1: a delta also carries `codeRead` when what the answer read of the code changed (a repository is opened);
  *   its text may then be empty.
  * - Delivery: the instance that holds a turn writes its text with `seq` + 1 and notifies `agent_chat` with
@@ -22,6 +26,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { turnChanges } from './changes.ts'
+import { progressSince, type ProgressEvent } from './steps.ts'
 import { AGENT_CHAT_CHANNEL, messageJson, ownChat, readChat, readMessage, type AgentChatMessageRow } from './store.ts'
 import { AnswerStreams, type AnswerSource, type AnswerStreamsDeps } from './streams.ts'
 
@@ -52,7 +57,15 @@ const SPECS_CHATS: AnswerSource<AgentChatMessageRow> = {
     // AGT-2.4: what an answer that ended changed goes with its `done`, read only while `done` is still to be sent
     const ending = answers.filter((a) => a.status !== 'streaming' && !(at?.messageId === a.id && at.done))
     const changes = ending.length > 0 ? await turnChanges(tx, chat.id, ending.map((a) => a.id)) : null
-    return { answers, done: (a) => ({ message: messageJson(a, changes?.get(a.id)) }) }
+    // LIV-1: what the page did not get of the steps and the to-do list
+    const events = new Map<string, ProgressEvent[]>()
+    for (const a of answers) {
+      const since = at?.messageId === a.id ? at.seq : 0
+      if (!(at?.messageId === a.id && at.done) && Math.max(a.stepsSeq ?? 0, a.todoSeq ?? 0) > since) {
+        events.set(a.id, await progressSince(tx, { userId, projectId: chat.projectId, owner: true }, a, since))
+      }
+    }
+    return { answers, events, done: (a) => ({ message: messageJson(a, changes?.get(a.id)) }) }
   },
   extra: ({ codeRead }) => (codeRead ? { codeRead } : null),
 }

@@ -137,6 +137,7 @@ import { mayOnTests } from '../../testing/authz.ts'
 import type { TestsEnv } from '../../testing/service.ts'
 import { recoveryAnswerEnded, recoveryDocumentCreated, recoveryTurnOf } from '../recovery/work-store.ts'
 import { citedReleases, finalCodeRead } from './code-read.ts'
+import { endSteps } from './steps.ts'
 import { lastMessage, lockMessageAndChat, notifyAnswer, ownChat, readChat, readMessage, shownProposals, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 
 // ── the environment ─────────────────────────────────────────────────────────
@@ -1022,9 +1023,12 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   const model = u?.model ? fitText(oneLine(u.model), 100) : null
   const toolCalls = u?.toolCalls != null ? Math.max(0, Math.round(u.toolCalls)) : null
   const toolsUnreachable = input.toolsUnreachable ?? message.toolsUnreachable
+  // LIV-1: a step that still goes on ends with the answer
+  const stepsEnded = await endSteps(tx, message, { state: input.status === 'done' ? 'done' : 'stopped', at, ...(input.commits ? { commits: input.commits } : {}) })
   const [finished] = await tx.named('specs.agent_chat.finish')<{ seq: number }>`
     update spec_agent_chat_messages set
-      status = ${input.status}, text = ${text}, error_code = ${errorCode}, seq = seq + 1,
+      status = ${input.status}, text = ${text}, error_code = ${errorCode}, seq = seq + ${stepsEnded + 1},
+      steps_seq = case when ${stepsEnded > 0} then seq + ${stepsEnded} else steps_seq end,
       citations = ${JSON.stringify(citations)}::text::jsonb, proposals = ${JSON.stringify(proposals)}::text::jsonb,
       questions = case when ${input.status}::text = 'done' then questions end, code_read = ${codeRead}::text::jsonb,
       knowledge_read = ${knowledgeRead.length > 0 ? JSON.stringify(knowledgeRead) : null}::text::jsonb,

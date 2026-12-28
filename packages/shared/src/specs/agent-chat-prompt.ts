@@ -1324,6 +1324,10 @@ export const AGENT_CHAT_TOOLS_UNREACHABLE_NOTE = 'The Specs tools were not reach
 export const AGENT_CHAT_PROPOSALS_SHAPE =
   '{"proposals": [{"kind": "suggestion", "documentId": "<document id>", "summary": "<one line: what the change does>", "changes": [{"find": "<exact text of the document, found once>", "replace": "<the new text; empty to delete>"}]}, {"kind": "work_items", "summary": "<one line>", "specId": "<spec id, or null for the backlog>", "items": [{"title": "<work item title>", "purpose": "<why, one or two sentences>", "type": "feature"}]}]}';
 
+/** LIV-1: when the agent keeps a to-do list. The person sees it while the answer is written (agent-chat-steps.ts). */
+export const AGENT_CHAT_TODO_LINE =
+  'When an answer takes three or more steps, first write them down as a to-do list with your to-do tool (TodoWrite, or TaskCreate and TaskUpdate), and keep it true while you work: one line in progress at a time, each one done as soon as it is. The person sees the list: write each line short, in their language and in words of the project, without names of tools. A question that one look answers needs no list.';
+
 /** GRN-2: what a turn that may ask (`questionsAvailable`) is told about `ask_questions`. */
 export const AGENT_CHAT_QUESTIONS_INSTRUCTIONS: readonly string[] = [
   '## When you need a decision',
@@ -1522,6 +1526,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     'Answer their questions about the project: its specs (requirements, design, tasks), its product and steering documents, its work items' + (input.knowledgeAvailable ? ', its knowledge files' : '') + (input.repositories.length + (input.repositoriesOnDemand?.length ?? 0) > 0 ? ' and the code of its repositories' : '') + '.',
     'Be brief and exact. Say when the project does not say something; never guess an answer and present it as the project\'s.',
     AGENT_CHAT_ANSWER_LANGUAGE_LINE,
+    AGENT_CHAT_TODO_LINE,
     ...(input.today && /^\d{4}-\d{2}-\d{2}$/.test(input.today) ? [`Today is ${input.today} (${input.timeZone ? oneLine(input.timeZone) : 'UTC'}).`] : []),
     '',
     '## What you can read',

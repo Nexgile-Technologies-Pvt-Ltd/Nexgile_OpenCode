@@ -1679,6 +1679,9 @@ The base tables:
   off), `automation_note_versions` (the page as each change left it, the newest 200) and `automation_note_changes` (what a run
   wants to note until it ends, and what found no room). Rows go with their automation, a run's changes with the run; `run_id` and
   `changed_by` of a version are set to null when the run or the account goes. Expand only.
+- `0421_agent_chat_steps.sql` ([ask-the-agent.md](../specs/ask-the-agent.md#what-the-agent-did-for-an-answer)) adds
+  `spec_agent_chat_steps`, what the agent did for an answer (at most 400 rows an answer; they go with it), and on
+  `spec_agent_chat_messages` the agent's to-do list (`todo`, `todo_seq`), `step_count` and `steps_seq`. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

@@ -363,7 +363,7 @@ async function follow(
     } else if (event.kind === 'rewind') {
       text = ''
       from = event.text ?? ''
-    } else {
+    } else if (event.kind === 'done' || event.kind === 'error') {
       if (!(await flush())) return 'ended'
       if (event.kind === 'error') return endOfError(event)
       // it could not look at the project, and says so: that is no answer to the person's message
