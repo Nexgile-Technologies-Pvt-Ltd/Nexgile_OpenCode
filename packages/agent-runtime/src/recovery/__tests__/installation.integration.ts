@@ -1,7 +1,7 @@
 /** Two databases that share an object store, as after a restore on another machine (SHP-2). */
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { SQL } from 'bun'
-import { listRecoveries, type ObjectStore, type Store } from '../../store/index.ts'
+import { addChannelMessage, addChannelOffer, getChannelOffer, keepChannelEvent, listRecoveries, type ObjectStore, seeChannelPerson, setChannels, type Store, takeChannelEvent, takeChannelMessage } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { BOOK, TAX, WorkersWorld } from '../../workers/__tests__/world.ts'
 import { Installation, readMark, SILENT_AFTER_MS } from '../index.ts'
@@ -113,6 +113,27 @@ test('no worker gets an action any more that waited for one in the backup, and w
   expect(await after.wait('finance', begun, 0)).toMatchObject({ state: 'done', output: 'booked' })
   expect((await w.next(after, key, [TAX]))!.ticket).toContain(read.replaceAll('-', ''))
   await w.stop()
+})
+
+test('nothing that waited in a chat program is sent, because it may have been answered since the backup, and a link of that time leads nowhere', async () => {
+  const before = installation()
+  await beats(before, 2)
+  const [now, soon, sealed] = [new Date(at), new Date(at + 60_000), { ciphertext: new Uint8Array([1]), keyId: 'k' }]
+  await t.store.inArea('sales', async (tx) => {
+    await setChannels(tx, ['chat'], now)
+    await seeChannelPerson(tx, { id: 'mia', kind: 'chat', outsideId: 'T1/mia', name: 'Mia', privatePlace: 'dm', at: now })
+    await keepChannelEvent(tx, { id: 'question', kind: 'chat', key: 'e1', place: 'dm', sealed, at: now })
+    await addChannelMessage(tx, { id: 'answer', kind: 'chat', place: 'dm', key: 'a1', channelPersonId: 'mia', needsRole: true, sealed, at: now })
+    await addChannelOffer(tx, { id: 'offer', channelPersonId: 'mia', tokenHash: 'hash', at: now, endsAt: soon })
+  })
+  const restore = await backup()
+  await beats(before, 2)
+  await restore()
+  expect(await installation().beat()).toMatchObject({ began: { why: 'older' } })
+  expect(await t.store.inArea('sales', async (tx) => [await takeChannelEvent(tx, soon, soon), await takeChannelMessage(tx, soon, soon), await getChannelOffer(tx, { tokenHash: 'hash' }, now)])).toEqual([null, null, null])
+  expect(await sql`select (select result from channel_events) as asked, (select result from channel_messages) as answered, (select count(*)::int from channel_events where content is not null) as kept`).toEqual([{ asked: 'restored', answered: 'restored', kept: 0 }] as never)
+  // the same event, sent a second time by the chat program, is still known
+  expect(await t.store.inArea('sales', (tx) => keepChannelEvent(tx, { id: 'again', kind: 'chat', key: 'e1', place: 'dm', sealed, at: now }))).toBe(false)
 })
 
 test('it leaves its own mark only when an area is opened, and not before it is known that the other one is silent', async () => {

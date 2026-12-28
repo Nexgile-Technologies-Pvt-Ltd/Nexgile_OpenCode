@@ -20,7 +20,7 @@ One order holds for all of them: **make the new one beside the old one, give it 
 
 ## The encryption key
 
-`encryptionKeys` open what the database keeps encrypted: the keys of the cases, hidden values, stored secrets, the accounts that people have connected, calls of action workers, sessions and the key for Studio. The first key encrypts what is new, the others open what is older. Each key has a name, and **a name never gets another value**: the program does not start then.
+`encryptionKeys` open what the database keeps encrypted: the keys of the cases, hidden values, stored secrets, the accounts that people have connected, calls of action workers, messages of chat programs that wait, sessions and the key for Studio. The first key encrypts what is new, the others open what is older. Each key has a name, and **a name never gets another value**: the program does not start then.
 
 1. Make a key of 32 random bytes, and keep it where the others are, apart from the copies of the database:
 

@@ -1,0 +1,124 @@
+/**
+ * Who is who (CHN-1). A person of a chat program is linked with their account here once: the bot sends a link to them alone, they sign in with
+ * the company account, and the page shows a number that they write to the bot. Nobody is linked by a name or an address, which people choose.
+ *
+ * The number is there against a link that is passed on. Whoever sends their own link to somebody else could otherwise speak with the rights of
+ * that person as soon as they have signed in. So the link alone does nothing: the one who has signed in has to write in the same chat.
+ */
+import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import type { Clock } from '../contracts/index.ts'
+import { addAreaEvent } from '../record/index.ts'
+import {
+  addChannelOffer, claimChannelOffer, countOfferTry, endChannelOffer, getChannelOffer, getChannelPerson, getPersonInArea, linkChannelPerson, listLinksOfGone, sha256, unlinkChannelPerson, type AreaTx, type ChannelPersonRow, type Store,
+} from '../store/index.ts'
+
+/** So long a link and its number hold. */
+export const OFFER_MS = 10 * 60_000
+/** One of a million numbers, so nobody finds it with these. */
+export const MOST_CODE_TRIES = 5
+const CODE = /^\s*(\d{3})[\s-]?(\d{3})\s*$/
+
+const hashOfCode = (offerId: string, code: string): string => sha256(`${offerId}:${code}`)
+
+/** The number in a message that holds nothing else. */
+export const codeIn = (text: string): string | null => {
+  const found = CODE.exec(text)
+  return found && `${found[1]}${found[2]}`
+}
+
+/** What the page shows before anything is linked. */
+export interface OfferToSee {
+  kind: string
+  /** As the chat program names the person. */
+  name: string
+  madeAt: Date
+  endsAt: Date
+}
+
+export type Claimed = { kind: 'claimed'; code: string; offer: OfferToSee } | { kind: 'ended' } | { kind: 'no_role' }
+export type WithCode = 'linked' | 'wrong_code' | 'too_many_codes' | 'no_role' | 'no_offer'
+
+export interface LinksDeps {
+  store: Store
+  clock: Pick<Clock, 'now'>
+}
+
+export class ChannelLinks {
+  constructor(private readonly deps: LinksDeps) {}
+
+  /** A new link for this person of a chat program. The ones before do nothing any more. Its secret is kept nowhere. */
+  async offer(tx: AreaTx, channelPersonId: string): Promise<{ token: string; endsAt: Date }> {
+    const at = this.deps.clock.now()
+    const token = randomBytes(32).toString('base64url')
+    const endsAt = new Date(at.getTime() + OFFER_MS)
+    await addChannelOffer(tx, { id: Bun.randomUUIDv7(), channelPersonId, tokenHash: sha256(token), at, endsAt })
+    return { token, endsAt }
+  }
+
+  /** Whether this person has a link that still holds. */
+  async isOffered(tx: AreaTx, channelPersonId: string): Promise<boolean> {
+    return (await getChannelOffer(tx, { channelPersonId }, this.deps.clock.now())) !== null
+  }
+
+  /** Whom a link is about. Null: it was used, is over, or there never was one. */
+  async look(areaId: string, token: string): Promise<OfferToSee | null> {
+    return this.deps.store.inArea(areaId, (tx) => getChannelOffer(tx, { tokenHash: sha256(token) }, this.deps.clock.now()), 'channels.offer')
+  }
+
+  /** Somebody who is signed in says that it is them. They get the number that they write to the bot, a new one each time. */
+  async claim(areaId: string, token: string, personId: string): Promise<Claimed> {
+    return this.deps.store.inArea(areaId, async (tx) => {
+      const offer = await getChannelOffer(tx, { tokenHash: sha256(token) }, this.deps.clock.now())
+      if (!offer) return { kind: 'ended' }
+      if (!hasRole(await getPersonInArea(tx, personId))) return { kind: 'no_role' }
+      const code = String(randomInt(1_000_000)).padStart(6, '0')
+      await claimChannelOffer(tx, offer.id, { personId, codeHash: hashOfCode(offer.id, code) })
+      return { kind: 'claimed', code, offer }
+    }, 'channels.claim')
+  }
+
+  /** The number came from the person of the chat program for whom the link was made, in the chat with them alone. */
+  async finish(tx: AreaTx, person: ChannelPersonRow, code: string): Promise<{ kind: WithCode; name?: string }> {
+    const at = this.deps.clock.now()
+    const offer = await getChannelOffer(tx, { channelPersonId: person.id }, at)
+    if (!offer?.codeHash || offer.personId === null) return { kind: 'no_offer' }
+    if (!timingSafeEqual(Buffer.from(offer.codeHash), Buffer.from(hashOfCode(offer.id, code)))) {
+      await countOfferTry(tx, offer.id)
+      if (offer.tries + 1 < MOST_CODE_TRIES) return { kind: 'wrong_code' }
+      await endChannelOffer(tx, offer.id, at)
+      return { kind: 'too_many_codes' }
+    }
+    await endChannelOffer(tx, offer.id, at)
+    const found = await getPersonInArea(tx, offer.personId)
+    if (!hasRole(found)) return { kind: 'no_role' }
+    if (!(await linkChannelPerson(tx, person.id, offer.personId, at))) return { kind: 'no_offer' }
+    await addAreaEvent(tx, this.deps.clock, { type: 'channel.linked', v: 1, actor: { kind: 'person', id: offer.personId }, details: { channel: person.kind, link: person.id, person: offer.personId } })
+    return { kind: 'linked', name: found.name }
+  }
+
+  /** Ends a link at once. False: there is none. `mine`: only when it is the one of this person. */
+  async undo(areaId: string, channelPersonId: string, by: string, { mine = false }: { mine?: boolean } = {}): Promise<boolean> {
+    return this.deps.store.inArea(areaId, async (tx) => {
+      const found = await getChannelPerson(tx, channelPersonId, { hold: true })
+      if (!found?.personId || (mine && found.personId !== by)) return false
+      await this.end(tx, found, { kind: 'person', id: by }, found.personId === by ? 'by_themselves' : 'by_administrator')
+      return true
+    }, 'channels.undo')
+  }
+
+  /** Ends the links of everybody who has no role in the area any more. Until then they get no answers either, because the desk looks at each message. */
+  async round(areaId: string): Promise<number> {
+    const gone = await this.deps.store.inArea(areaId, (tx) => listLinksOfGone(tx), 'channels.gone')
+    // one after the other: a transaction that holds several people and the record of the area could wait for another one that does the same
+    for (const link of gone) await this.deps.store.inArea(areaId, (tx) => this.end(tx, link, { kind: 'system' }, 'left'), 'channels.left')
+    return gone.length
+  }
+
+  private async end(tx: AreaTx, { id, kind }: Pick<ChannelPersonRow, 'id' | 'kind'>, actor: { kind: 'person'; id: string } | { kind: 'system' }, why: string): Promise<void> {
+    const person = await unlinkChannelPerson(tx, id, this.deps.clock.now())
+    if (person !== null) await addAreaEvent(tx, this.deps.clock, { type: 'channel.unlinked', v: 1, actor, details: { channel: kind, link: id, person, why } })
+  }
+}
+
+/** Whoever has no role in the area, or a closed account, is told nothing there. */
+export const hasRole = <P extends { active: boolean; roles: readonly string[] }>(person: P | null): person is P => person !== null && person.active && person.roles.length > 0

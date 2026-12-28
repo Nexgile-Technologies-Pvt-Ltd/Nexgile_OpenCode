@@ -1,0 +1,104 @@
+/**
+ * Sends what the bot says (CHN-1). A message is written down with what it is for, and goes out from there: in the order of its place, again when
+ * the chat program did not take it, and never a second time when it did.
+ *
+ * Between the moment in which a chat program takes a message and the one in which that is written down, a program can be stopped, or the line be
+ * gone. Then nobody knows whether the message is there. A chat program that can say it is asked (`Channel.find`). Only with one that cannot, a person may then
+ * read a message twice: that is better than never.
+ */
+import type { Clock } from '../contracts/index.ts'
+import type { RuntimeKeys } from '../record/index.ts'
+import { openSecret, SecretUnreadable } from '../secrets/index.ts'
+import { addTrouble, delayChannelMessage, endChannelMessage, getChannelPerson, getPersonInArea, noteChannelState, takeChannelMessage, type ChannelMessageRow, type Store } from '../store/index.ts'
+import { ChannelProblem, type Channel, type Message } from './channel.ts'
+import { hasRole } from './links.ts'
+
+const SECOND = 1000
+const MINUTE = 60 * SECOND
+/** Longer than any call to a chat program may take, and than an agent takes to accept a message. After it, another program may try. */
+export const LEASE_MS = MINUTE
+const LONGEST_WAIT_MS = 10 * MINUTE
+/** Nobody waits for an answer in a chat for longer than a day. */
+const GIVE_UP_MS = 24 * 60 * MINUTE
+/** While the login is refused, only a new one helps. */
+const LOGIN_WAIT_MS = MINUTE
+/** Operators hear of a chat program that does not take a message when it failed so often: one that starts again is there a moment later. */
+const TELL_AT = 3
+
+export interface OutboxDeps {
+  store: Store
+  clock: Pick<Clock, 'now'>
+  keys: RuntimeKeys
+  log: { warn(event: string, details: Record<string, string | number | null>): void }
+  /** So long nobody else takes what a program is at. Shorter in a test that stops programs. */
+  leaseMs?: number
+}
+
+/** Sends the next message of an area that is due. False: there is none. */
+export async function sendNextMessage(deps: OutboxDeps, areaId: string, channelOf: (kind: string) => Channel | null): Promise<boolean> {
+  const { store, clock, keys } = deps
+  const now = clock.now()
+  const row = await store.inArea(areaId, (tx) => takeChannelMessage(tx, now, new Date(now.getTime() + (deps.leaseMs ?? LEASE_MS))), 'channels.message')
+  if (!row) return false
+  const end = (how: { outsideId: string } | { result: string }) => store.inArea(areaId, (tx) => endChannelMessage(tx, row.id, how, clock.now()), 'channels.sent')
+  const channel = channelOf(row.kind)
+  if (!channel) {
+    await end({ result: 'no_channel' })
+    return true
+  }
+  if (row.needsRole && !(await mayRead(store, areaId, row))) {
+    await end({ result: 'no_role' })
+    return true
+  }
+  try {
+    const id = await send(channel, row, JSON.parse(openSecret(keys, ['channel_message', areaId, row.id], row.sealed)) as Message)
+    await store.inArea(areaId, async (tx) => {
+      await endChannelMessage(tx, row.id, id === null ? { result: 'nothing_to_change' } : { outsideId: id }, clock.now())
+      await noteChannelState(tx, row.kind, { state: 'works' }, clock.now())
+    }, 'channels.sent')
+  } catch (error) {
+    await failed(deps, areaId, row, error)
+  }
+  return true
+}
+
+/** Between the question and the answer, somebody can lose their role, or their link. */
+async function mayRead(store: Store, areaId: string, { channelPersonId }: ChannelMessageRow): Promise<boolean> {
+  return store.inArea(areaId, async (tx) => {
+    const personId = channelPersonId === null ? null : (await getChannelPerson(tx, channelPersonId))?.personId ?? null
+    return personId !== null && hasRole(await getPersonInArea(tx, personId))
+  }, 'channels.may_read')
+}
+
+/** The number of the message there. Null: there is nothing to change. */
+async function send(channel: Channel, row: ChannelMessageRow, message: Message): Promise<string | null> {
+  if (row.changes !== null) {
+    if (row.changesOutsideId === null) return null
+    await channel.change(row.place, row.changesOutsideId, message)
+    return row.changesOutsideId
+  }
+  const there = row.mayBeSent ? ((await channel.find?.(row.place, row.key)) ?? null) : null
+  return there ?? (await channel.answer(row.place, message, row.key))
+}
+
+async function failed({ store, clock, log }: OutboxDeps, areaId: string, row: ChannelMessageRow, error: unknown): Promise<void> {
+  const at = clock.now()
+  const problem = error instanceof ChannelProblem ? error : error instanceof SecretUnreadable && error.code === 'not_usable' ? new ChannelProblem('refused', 'not_readable') : new ChannelProblem('away', error instanceof Error ? error.name : 'unknown')
+  const isOver = at.getTime() - row.createdAt.getTime() > GIVE_UP_MS
+  const never = problem.code === 'refused' || problem.code === 'gone'
+  const ends = never || isOver
+  // never a text of the chat program: it can hold what somebody wrote
+  const word = /^[\w.-]{1,80}$/.test(problem.word) ? problem.word : 'unknown'
+  log.warn('channels.not_sent', { area: areaId, channel: row.kind, message: row.id, tries: row.tries, code: problem.code, word, ends: ends ? 1 : 0 })
+  const wait = problem.code === 'busy' ? Math.max(problem.retryAfterMs ?? 5 * SECOND, 100) : problem.code === 'login' ? LOGIN_WAIT_MS : Math.min(SECOND * 2 ** row.tries, LONGEST_WAIT_MS)
+  await store.inArea(areaId, async (tx) => {
+    if (ends) await endChannelMessage(tx, row.id, { result: never ? problem.code : 'given_up' }, at)
+    else await delayChannelMessage(tx, row.id, new Date(at.getTime() + wait), { mayBeThere: problem.code === 'away', counts: problem.code !== 'busy' })
+    if (problem.code === 'login' || problem.code === 'away') {
+      const isNews = await noteChannelState(tx, row.kind, { state: problem.code }, at)
+      if (isNews && problem.code === 'login') await addTrouble(tx, { code: 'channel.login', about: { channel: row.kind }, message: `The chat program of the channel "${row.kind}" does not take the login of the bot any more (${word}). Nobody gets an answer there until it has a new one. What waits goes out then.`, at })
+    }
+    const isTime = problem.code === 'away' && row.tries === TELL_AT
+    if (problem.code === 'refused' || isOver || isTime) await addTrouble(tx, { code: 'channel.not_sent', about: { channel: row.kind, code: word }, message: `${isTime ? 'A message does not go out, and is tried again for a day' : 'A message was given up'}: the chat program of the channel "${row.kind}" says "${word}", or that is why nobody could ask it.`, at })
+  }, 'channels.not_sent')
+}

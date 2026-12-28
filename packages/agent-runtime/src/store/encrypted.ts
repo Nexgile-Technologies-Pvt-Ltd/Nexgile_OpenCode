@@ -10,9 +10,9 @@ import { all, sqlOf, type AreaTx } from './internal.ts'
 
 /**
  * What needs a key. Encrypted with it: the key of a `case`, a `hidden_value`, a `secret` that an administrator gave, the `account` of a person at a
- * business system, the `worker_call` of a function, the `session` of a person and the key for `studio`. A `forgotten_action` is known only with it.
+ * business system, the `worker_call` of a function, a `channel_text` that waits, the `session` of a person and the key for `studio`. A `forgotten_action` is known only with it.
  */
-export type KeyUse = 'case' | 'hidden_value' | 'secret' | 'account' | 'worker_call' | 'session' | 'studio' | 'forgotten_action'
+export type KeyUse = 'case' | 'hidden_value' | 'secret' | 'account' | 'worker_call' | 'channel_text' | 'session' | 'studio' | 'forgotten_action'
 
 export interface KeyUseRow {
   keyId: string
@@ -45,6 +45,8 @@ export async function countKeyUses(tx: AreaTx): Promise<KeyUseRow[]> {
         union all select key_id, 'account' from person_access where area_id = ${tx.area} and key_id is not null
         -- one call may have up to three parts, each with the key of its time
         union all select distinct on (c.id, k.key_id) k.key_id, 'worker_call' from worker_calls c cross join lateral (values (c.input_key), (c.output_key), (c.secrets_key)) k (key_id) where c.area_id = ${tx.area} and k.key_id is not null
+        union all select key_id, 'channel_text' from channel_events where area_id = ${tx.area} and key_id is not null
+        union all select key_id, 'channel_text' from channel_messages where area_id = ${tx.area} and key_id is not null
         union all select split_part(key, ':', 2), 'forgotten_action' from action_attempts where area_id = ${tx.area} and key like 'forgotten:%'
       ) needed group by 1, 2 order by 1, 2`,
   )

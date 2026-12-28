@@ -612,6 +612,18 @@ export async function endAllSessions(tx: AdminTx, at: Date): Promise<number> {
 }
 
 /**
+ * What waited in a chat program when the backup was made may have been answered since, and nobody can take a message back. So nothing of it is
+ * sent, and a link of that time leads nowhere.
+ */
+export async function endChannelWork(tx: AdminTx, at: Date): Promise<number> {
+  const sql = sqlOf(tx)
+  const events = await sql`update channel_events set state = 'done', result = 'restored', content = null, key_id = null, next_at = null, ended_at = ${at} where state <> 'done' returning 1 as ok`
+  const messages = await sql`update channel_messages set state = 'ended', result = 'restored', content = null, key_id = null, next_at = null, ended_at = ${at} where state in ('waits', 'sending') returning 1 as ok`
+  await sql`update channel_offers set ended_at = ${at} where ended_at is null`
+  return events.length + messages.length
+}
+
+/**
  * No worker gets an action any more that waited for one when the backup was made: it may have been done since. Whoever asked for it hears
  * that nobody knows, and the ledger looks. One that a worker had begun stays, because it is never given to another one, and its worker may
  * still say how it ended.

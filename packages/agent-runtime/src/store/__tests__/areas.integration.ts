@@ -77,6 +77,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   beginRecoveries: 'as holdInstallation',
   endAllSessions: 'as holdInstallation',
   endActionsOfWorkers: 'as holdInstallation',
+  endChannelWork: 'as holdInstallation',
   areasToTellOfRecovery: 'as areasWithStarts',
   listUntoldDays: 'the numbers of all areas go to Studio in one request',
   markDaysTold: 'as listUntoldDays',
@@ -110,6 +111,7 @@ const AGENT = { kind: 'agent', package: 'refunds', id: 'refund-agent' } as const
 const GONE = 'person-who-left'
 const ACCESS = { connection: 'service-desk', personId: PERSON }
 const SEALED = { ciphertext: new Uint8Array([3]), keyId: 'k1' }
+const THERE = { kind: 'teams', place: 'dm', channelPersonId: 'sam-there' }
 const OLD_KEY = { keys: ['k1'], limit: 10 }
 /** The same with another key. */
 const OTHER = { ciphertext: new Uint8Array([4]), keyId: 'k2' }
@@ -327,6 +329,41 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   connectionAskedFor: { call: (tx) => store.connectionAskedFor(tx, 'question'), answer: null },
   listAccessQuestions: { call: (tx) => store.listAccessQuestions(tx, ACCESS), answer: [] },
   listAccessQuestionsOfGone: { call: (tx) => store.listAccessQuestionsOfGone(tx), answer: [] },
+  // channels.ts: the same channel, the same number there and the same place are others in another area
+  setChannels: { call: (tx) => store.setChannels(tx, [], at), answer: undefined },
+  listChannels: { call: (tx) => store.listChannels(tx), answer: [] },
+  noteChannelState: { call: (tx) => store.noteChannelState(tx, 'teams', { state: 'login' }, at), answer: false },
+  countRefusedEvents: { call: (tx) => store.countRefusedEvents(tx, 'teams', 5, at), answer: undefined },
+  seeChannelPerson: { call: (tx) => store.seeChannelPerson(tx, { id: 'mine', kind: 'teams', outsideId: 'T1/sam', name: 'Another', privatePlace: null, at }), answer: 'refused' },
+  getChannelPerson: { call: (tx) => store.getChannelPerson(tx, 'sam-there', { hold: true }), answer: null },
+  keepPrivatePlace: { call: (tx) => store.keepPrivatePlace(tx, 'sam-there', 'mine'), answer: undefined },
+  noteTold: { call: (tx) => store.noteTold(tx, 'sam-there', at), answer: undefined },
+  linkChannelPerson: { call: (tx) => store.linkChannelPerson(tx, 'lee-there', PERSON, at), answer: false },
+  unlinkChannelPerson: { call: (tx) => store.unlinkChannelPerson(tx, 'sam-there', at), answer: null },
+  listLinksOfGone: { call: (tx) => store.listLinksOfGone(tx), answer: [] },
+  listWhoIsWho: { call: (tx) => Promise.all([store.listWhoIsWho(tx, { kinds: ['teams'] }), store.listWhoIsWho(tx, { kinds: ['teams'], personId: PERSON, search: 'sam' })]), answer: [[], []] },
+  addChannelOffer: { call: (tx) => store.addChannelOffer(tx, { id: 'new', channelPersonId: 'lee-there', tokenHash: 'mine', at, endsAt: new Date('2030-01-01') }), answer: 'refused' },
+  getChannelOffer: { call: (tx) => Promise.all([store.getChannelOffer(tx, { tokenHash: 'offer of sales' }, at), store.getChannelOffer(tx, { channelPersonId: 'lee-there' }, at)]), answer: [null, null] },
+  claimChannelOffer: { call: (tx) => store.claimChannelOffer(tx, 'offer', { personId: PERSON, codeHash: 'mine' }), answer: undefined },
+  countOfferTry: { call: (tx) => store.countOfferTry(tx, 'offer'), answer: undefined },
+  endChannelOffer: { call: (tx) => store.endChannelOffer(tx, 'offer', at), answer: undefined },
+  keepChannelEvent: { call: (tx) => store.keepChannelEvent(tx, { id: 'mine', kind: 'teams', key: 'event', place: 'dm', sealed: SEALED, at }), answer: 'refused' },
+  takeChannelEvent: { call: (tx) => store.takeChannelEvent(tx, new Date('2030-01-01'), new Date('2030-01-02')), answer: null },
+  askedChannelEvent: { call: (tx) => store.askedChannelEvent(tx, 'waiting-event', { channelPersonId: 'sam-there', conversation: 'c', turn: 't', nextAt: at }), answer: undefined },
+  delayChannelEvent: { call: (tx) => store.delayChannelEvent(tx, 'waiting-event', new Date('2030-01-01')), answer: undefined },
+  endChannelEvent: { call: (tx) => store.endChannelEvent(tx, 'waiting-event', { result: 'answered', at }), answer: false },
+  holdChannelEvent: { call: (tx) => store.holdChannelEvent(tx, 'waiting-event', { channelPersonId: 'sam-there', until: at }), answer: undefined },
+  findHeldEvent: { call: (tx) => store.findHeldEvent(tx, THERE), answer: null },
+  getChannelTalk: { call: (tx) => store.getChannelTalk(tx, THERE), answer: null },
+  putChannelTalk: { call: (tx) => store.putChannelTalk(tx, { ...THERE, agent: 'mine', conversation: 'mine', at }), answer: 'refused' },
+  addChannelMessage: { call: (tx) => store.addChannelMessage(tx, { id: 'mine', kind: 'teams', place: 'dm', key: 'answer', channelPersonId: 'sam-there', needsRole: true, sealed: SEALED, at }), answer: 'refused' },
+  takeChannelMessage: { call: (tx) => store.takeChannelMessage(tx, new Date('2030-01-01'), new Date('2030-01-02')), answer: null },
+  delayChannelMessage: { call: (tx) => store.delayChannelMessage(tx, 'message', at, { mayBeThere: true, counts: false }), answer: undefined },
+  endChannelMessage: { call: (tx) => store.endChannelMessage(tx, 'message', { outsideId: 'mine' }, at), answer: undefined },
+  hurryChannelMessages: { call: (tx) => store.hurryChannelMessages(tx, 'teams', new Date('2020-01-01')), answer: 0 },
+  deleteOldChannelRows: { call: (tx) => store.deleteOldChannelRows(tx, new Date('2100-01-01')), answer: 0 },
+  takeChannelTexts: { call: (tx) => store.takeChannelTexts(tx, { ...OLD_KEY, after: null }), answer: [] },
+  putChannelText: { call: async (tx) => [await store.putChannelText(tx, { what: 'channel_event', id: 'waiting-event', ...OTHER }), await store.putChannelText(tx, { what: 'channel_message', id: 'message', ...OTHER })], answer: [undefined, undefined] },
   // recovery.ts
   getRecovery: { call: (tx) => store.getRecovery(tx), answer: null },
   listRecoveries: { call: (tx) => store.listRecoveries(tx), answer: [] },
@@ -736,6 +773,17 @@ beforeAll(async () => {
     await store.putPersonAccess(tx, { connection: 'service-desk', personId: GONE, sealed: SEALED, at })
     await store.putPersonAccess(tx, { ...ACCESS, sealed: SEALED, at })
     await store.addAccessQuestion(tx, { ...ACCESS, questionId: 'question' })
+    // two people of a channel: one is linked and asked something, and has left the area since; the other has a link that nobody opened
+    await store.setChannels(tx, ['teams'], at)
+    await store.seeChannelPerson(tx, { id: 'sam-there', kind: 'teams', outsideId: 'T1/sam', name: 'Sam', privatePlace: 'dm', at })
+    await store.linkChannelPerson(tx, 'sam-there', GONE, at)
+    await store.seeChannelPerson(tx, { id: 'lee-there', kind: 'teams', outsideId: 'T1/lee', name: 'Lee', privatePlace: null, at })
+    await store.addChannelOffer(tx, { id: 'offer', channelPersonId: 'lee-there', tokenHash: 'offer of sales', at, endsAt: new Date('2030-01-01') })
+    for (const id of ['old-event', 'held-event', 'waiting-event']) await store.keepChannelEvent(tx, { id, kind: 'teams', key: id === 'waiting-event' ? 'event' : id, place: 'dm', sealed: SEALED, at })
+    await store.endChannelEvent(tx, 'old-event', { result: 'answered', at })
+    await store.holdChannelEvent(tx, 'held-event', { channelPersonId: 'sam-there', until: at })
+    await store.putChannelTalk(tx, { ...THERE, agent: 'desk', conversation: 'talk', at })
+    await store.addChannelMessage(tx, { id: 'message', kind: 'teams', place: 'dm', key: 'answer', channelPersonId: 'sam-there', needsRole: true, sealed: SEALED, at })
     await store.addRecoveryQuestion(tx, WAITS_AFTER_RESTORE)
     await store.addNotices(tx, { about: 'approval', id: 'approval' }, 'asked', [PERSON], at)
     await store.addAccessKey(tx, { id: 'key-of-sales', name: 'n', hash: 'hash', start: 'nxa_', role: 'operator', by: 'p', at, endsAt: new Date('2027-01-01') })
@@ -891,8 +939,11 @@ describe('no function reaches a row of another area', () => {
       })
       expect(await store.findReleasesOf(tx, [store.sha256('refunds 1.0.0'), store.sha256('refunds 2.0.0'), 'x'])).toHaveLength(2)
       expect(await store.countOpenWork(tx)).toEqual({ runs: 1, waiting: 0, onTheirWay: 1, unknown: 0 })
+      const ofChannels = [store.listChannels(tx), store.listLinksOfGone(tx), store.listWhoIsWho(tx, { kinds: ['teams'], personId: GONE }), store.takeChannelTexts(tx, { ...OLD_KEY, after: { what: 'channel_message', id: '' } })]
+      expect((await Promise.all(ofChannels)).map((list) => list.length)).toEqual([1, 1, 1, 1])
+      expect([(await store.getChannelOffer(tx, { tokenHash: 'offer of sales' }, at))?.id, (await store.getChannelTalk(tx, THERE))?.conversation, (await store.findHeldEvent(tx, THERE))?.id]).toEqual(['offer', 'talk', 'held-event'])
       expect(await store.listNamedObjects(tx, { after: '', limit: 10 })).toHaveLength(4)
-      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 2 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'secret', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
+      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 2 }, { keyId: 'k1', use: 'channel_text', count: 3 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'secret', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
       expect(await store.readStudioArea(tx)).toEqual({ open: 1, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       // nobody but a person can look at this server, so its age says nothing
       await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { sign_in: { person: { client_id: 'x' } } }, secret: 'desk-key', by: 'p', at })

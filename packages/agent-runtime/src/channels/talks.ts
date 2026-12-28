@@ -1,0 +1,56 @@
+/**
+ * The conversations that a channel leads to. They are those of the Runtime itself (CHT-1, #1983): the same rules, limits, approvals, checks of
+ * texts and record as everywhere. A channel only carries what a person writes there, and what the agent answers back.
+ */
+
+export interface TalkAgent {
+  /** `refunds.helpdesk`: the package and the agent in it, as the settings name it. */
+  id: string
+  title: string
+}
+
+export interface Said {
+  areaId: string
+  person: { id: string; roles: readonly string[] }
+  agent: string
+  /** Null: a new one. */
+  conversation: string | null
+  /** The same key is the same message: the answer to the first one holds, and nothing is asked twice. */
+  key: string
+  text: string
+  files: Array<{ name: string; type: string; size: number | null; bytes(): Promise<Uint8Array> }>
+  /** `everyone`: others read the answer too, so the agent uses only what every person of the area may see. */
+  seenBy: 'asker' | 'everyone'
+  channel: string
+}
+
+export type Taken =
+  | { kind: 'taken'; conversation: string; turn: string }
+  /** In one sentence for the person, without anything of a case: the agent is stopped, or the conversation is over. */
+  | { kind: 'refused'; message: string }
+
+export interface TalkAnswer {
+  text: string
+  sources: Array<{ title: string; link: string | null }>
+  /** The conversation in the Console. */
+  link: string | null
+  /** Who may read it. What rests on the own rights of the person is for the asker alone, wherever they asked. */
+  seenBy: 'asker' | 'everyone'
+}
+
+/** `works`: it is not done. `gone`: there is no such turn any more, such as after its conversation was deleted. */
+export type Turn = { kind: 'works' } | { kind: 'done'; answer: TalkAnswer } | { kind: 'gone' }
+
+export interface Talks {
+  /** The agents with which this person may talk. */
+  agents(areaId: string, person: Said['person']): Promise<TalkAgent[]>
+  say(said: Said): Promise<Taken>
+  turn(areaId: string, at: { conversation: string; turn: string }): Promise<Turn>
+}
+
+/** As long as this Runtime has no conversations. */
+export const noTalks: Talks = {
+  agents: () => Promise.resolve([]),
+  say: () => Promise.resolve({ kind: 'refused', message: 'There are no conversations here.' }),
+  turn: () => Promise.resolve({ kind: 'gone' }),
+}
