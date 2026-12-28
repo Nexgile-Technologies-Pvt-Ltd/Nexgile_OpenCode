@@ -1,13 +1,15 @@
 /** One run, in its depths: what happened in sentences, the steps, the agents, and everything. New steps show by themselves. */
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { StopButton } from '../../agents/pages/StopButton.tsx'
 import { maySetStops, StopsThatHold, useStops } from '../../agents/pages/StopsThatHold.tsx'
 import { coveredBy, type StopTarget } from '../../agents/words.ts'
 import { addressOf, type Answer } from '../../api/client.ts'
-import { LANGUAGE_NAMES, LANGUAGES, type TextKey, type Texts } from '../../i18n/index.ts'
-import { maySee, type AreaOfMe, type ConsolePageProps } from '../../pages/index.ts'
+import { LANGUAGE_NAMES, LANGUAGES, type TextKey, type Texts, withLateTexts } from '../../i18n/index.ts'
+import { isHere, maySee, type AreaOfMe, type ConsolePageProps } from '../../pages/index.ts'
+import { OpenPage } from '../../shell/OpenPage.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
+import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
@@ -15,34 +17,44 @@ import { visible } from '../../ui/outside.ts'
 import { Page, Waiting } from '../../ui/Page.tsx'
 import { agoIn, momentIn } from '../../ui/time.ts'
 import { Said, useHeard } from '../../ui/Voice.tsx'
-import { OVER, RunFollower, type Followed } from '../follow.ts'
+import { toldSentence } from '../budget.ts'
+import { lengthIn } from '../lengths.ts'
+import { OVER, type Followed } from '../follow.ts'
 import { nameOfRun } from '../name.ts'
+import type { RunPictureProps } from '../picture/RunPicture.tsx'
 import { indexRun } from '../run-index.ts'
 import { stepLines } from '../steps.ts'
 import { storyOf } from '../story.ts'
 import type { Times } from '../times.ts'
-import type { RunNames } from '../types.ts'
 import { waitSentences } from '../waits.ts'
-import { Words } from '../words.ts'
 import { AgentsView } from './AgentsView.tsx'
+import { Cost } from './Cost.tsx'
 import { EventsView } from './EventsView.tsx'
 import { Proof } from './Proof.tsx'
 import { RunAgain, WhyNotAgain } from './RunAgain.tsx'
-import { Cost } from './RunList.tsx'
 import { RunTags } from './RunTags.tsx'
 import { StateMark } from './StateMark.tsx'
 import { StepsView } from './StepsView.tsx'
 import { StoryView } from './StoryView.tsx'
+import { useRunEvents } from './useRunEvents.ts'
+import { useWords } from './useWords.ts'
 import { useTimes } from './useTimes.ts'
 import { Waits } from './Waits.tsx'
 
 type Run = Answer<'runs.get'>
-const DEPTHS = [['', 'runs.depth.story'], ['steps', 'runs.depth.steps'], ['agents', 'runs.depth.agents'], ['events', 'runs.depth.events']] as const satisfies ReadonlyArray<readonly [string, TextKey]>
+const DEPTHS = [['', 'runs.depth.story'], ['steps', 'runs.depth.steps'], ['files', 'runs.depth.files'], ['agents', 'runs.depth.agents'], ['events', 'runs.depth.events']] as const satisfies ReadonlyArray<readonly [string, TextKey]>
+/** Loaded when somebody opens it: most areas have no files yet, and it draws pages. */
+const FILES = { path: 'runs/files', load: async () => (await withLateTexts(import('./FilesView.tsx'), 'paper')).FilesView }
+/** Only in an area where work is judged. */
+const QUALITY = { path: 'runs/quality', load: async () => (await withLateTexts(import('../../quality/pages/RunQuality.tsx'), 'quality')).RunQuality }
+/** Drawn only for whoever asks for it. */
+const PICTURE = { path: 'runs/picture', load: async () => (await withLateTexts(import('../picture/RunPicture.tsx'), 'picture', 'problems.together')).RunPicture }
 const EVERY_MS = 3000
 /** After so long without a new event, a run that should be at work says so. */
 const QUIET_MS = 10 * 60_000
 
-export function RunPage({ area, me, run: id, depth }: Pick<ConsolePageProps, 'area' | 'me'> & { run: string; depth: string }) {
+/** `rest`: the parts of the address after the depth. */
+export function RunPage({ area, me, run: id, depth, rest }: ConsolePageProps & { run: string; depth: string }) {
   const texts = useTexts()
   const { t, language } = texts
   const params = { area: area.id, run: id }
@@ -65,6 +77,10 @@ export function RunPage({ area, me, run: id, depth }: Pick<ConsolePageProps, 'ar
     if (run?.lastEventAt && lastEventAt !== undefined && run.lastEventAt > lastEventAt) void askEvents()
   }, [run?.lastEventAt])
   const isPrint = depth === 'print'
+  const mayDraw = isHere({ feature: 'runs' }, area)
+  const isPicture = depth === 'picture' && mayDraw
+  /** How often it was played from its start. */
+  const [starts, setStarts] = useState(0)
   const isOpen = run !== undefined && run.endedAt === null
   const names = new Map(run && [[`run:${run.id}`, nameOfRun(run)], [`workflow:${run.workflow}`, run.names.workflows[run.workflow] ?? run.workflow], ['area:null', area.name]])
   // those of its agents, tools and models hold it only when it comes to them
@@ -83,11 +99,13 @@ export function RunPage({ area, me, run: id, depth }: Pick<ConsolePageProps, 'ar
   useHeard(() => (run ? heard() : null), { when: [run?.state, ...forPeople.map(({ id }) => id)].join(' '), isAside: true })
   return (
     <Page
-      title={run ? nameOfRun(run) : t('runs.one')}
+      title={run ? visible(nameOfRun(run)) : t('runs.one')}
       known={known}
       actions={
         !isPrint && (
-          <>
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {mayDraw && run?.door === null && <ListOrPicture area={area.id} run={id} isPicture={isPicture} />}
+            {isPicture && followed.isComplete && followed.events.length > 0 && run?.door === null && <Button onClick={() => setStarts(starts + 1)}>{t('runs.show.play')}</Button>}
             {isOpen && maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={targetsOf(texts, run, names)} stops={stops} onStopped={changed} />}
             <RunAgain
               area={area}
@@ -98,7 +116,7 @@ export function RunPage({ area, me, run: id, depth }: Pick<ConsolePageProps, 'ar
                 changed()
               }}
             />
-          </>
+          </div>
         )
       }
     >
@@ -110,11 +128,12 @@ export function RunPage({ area, me, run: id, depth }: Pick<ConsolePageProps, 'ar
             </section>
           )}
           <Said>{byOthers && <Notice>{t('runs.again.byOthers')}</Notice>}</Said>
-          <Head area={area.id} run={run} times={times} />
-          {!isPrint && <RunTags area={area} known={known} />}
-          {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, Date.now()) })}</p> : <Depths area={area.id} run={id} depth={depth} />}
-          {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} run={run} followed={followed} times={times} depth={depth} />}
-          <Proof area={area.id} run={id} isPrint={isPrint} />
+          <Head area={area.id} me={me.id} run={run} times={times} isShort={isPicture} />
+          {!isPrint && !isPicture && <RunTags area={area} known={known} />}
+          {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, Date.now()) })}</p> : !isPicture && <Depths area={area} run={id} depth={depth} />}
+          {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} run={run} followed={followed} times={times} depth={depth === 'picture' && !isPicture ? '' : depth} rest={rest} starts={starts} />}
+          {!isPrint && !isPicture && !run.recordDeleted && isHere({ feature: 'quality' }, area) && <OpenPage page={QUALITY} area={area} run={run.id} isOver={run.endedAt !== null} isDeleted={run.values === 'deleted'} times={times} />}
+          {!isPicture && <Proof area={area.id} run={id} isPrint={isPrint} />}
         </>
       )}
     </Page>
@@ -127,32 +146,10 @@ function targetsOf(texts: Texts, { id, workflow }: Run, names: ReadonlyMap<strin
   return [target('run', id), target('workflow', workflow), target('area', null)]
 }
 
-/** With a function that asks for new ones at once. */
-function useRunEvents(area: string, run: string): [Followed, () => Promise<void>] {
-  const { client, connection } = useConsole()
-  const follower = useMemo(
-    () =>
-      new RunFollower({
-        ask: (after) => client('runs.events', { params: { area, run }, query: { after } }),
-        isAwake: () => document.visibilityState === 'visible' && connection.get().awaySince === null && !connection.get().signedOut,
-      }),
-    [client, connection, area, run],
-  )
-  useEffect(() => {
-    const back = (): void => void follower.askNow()
-    document.addEventListener('visibilitychange', back)
-    const off = connection.onBack(back)
-    return () => {
-      document.removeEventListener('visibilitychange', back)
-      off()
-    }
-  }, [follower, connection])
-  return [useSyncExternalStore(follower.subscribe, follower.get, follower.get), () => follower.askNow()]
-}
-
 /** What it is, how it stands and whom it waits for. */
-function Head({ area, run, times }: { area: string; run: Run; times: Times }) {
-  const { t, language } = useTexts()
+function Head({ area, me, run, times, isShort }: { area: string; /** Of the person who reads it. */ me: string; run: Run; times: Times; /** One line: the picture below says the rest. */ isShort: boolean }) {
+  const texts = useTexts()
+  const { t, language } = texts
   const { address } = useConsole()
   const now = useNow()
   const { startedBy, release, names } = run
@@ -201,19 +198,24 @@ function Head({ area, run, times }: { area: string; run: Run; times: Times }) {
   ]
   return (
     <>
-      <dl className="grid max-w-3xl gap-x-6 gap-y-2 text-label sm:grid-cols-2">
-        {facts.map(
-          (fact) =>
-            fact && (
-              <div key={fact[0]} className="flex min-w-0 gap-2">
-                <dt className="shrink-0 text-secondary">{t(fact[0])}</dt>
-                <dd className="min-w-0 break-words">{fact[1]}</dd>
-              </div>
-            ),
-        )}
-      </dl>
-      <div className="mt-3 max-w-3xl space-y-3">
+      {isShort ? (
+        <p className="-mt-3 text-label break-words text-secondary sm:-mt-5">{shortly(texts, run)}</p>
+      ) : (
+        <dl className="grid max-w-3xl gap-x-6 gap-y-2 text-label sm:grid-cols-2">
+          {facts.map(
+            (fact) =>
+              fact && (
+                <div key={fact[0]} className="flex min-w-0 gap-2">
+                  <dt className="shrink-0 text-secondary">{t(fact[0])}</dt>
+                  <dd className="min-w-0 break-words">{fact[1]}</dd>
+                </div>
+              ),
+          )}
+        </dl>
+      )}
+      <div className={`mt-3 max-w-3xl space-y-3 ${isShort ? 'mb-4' : ''}`}>
         <Waits waitsFor={run.waitsFor} moment={times.moment} />
+        {run.budget && <Notice title={t('runs.head.budget')}>{toldSentence(texts, run.budget, { does: 'waits', isTheirs: run.startedBy.kind === 'person' && run.startedBy.id === me, moment: times.moment })}</Notice>}
         {run.isTest && <Notice>{t('runs.head.test')}</Notice>}
         {run.door && <Notice title={t(run.door.namedCase ? 'runs.head.door' : 'runs.head.door.noCase')}>{t(run.door.namedCase ? 'runs.head.door.more' : 'runs.head.door.noCase.more', { agent: agentName })}</Notice>}
         {isQuiet && <Notice title={t('runs.head.quiet', { at: times.moment(run.lastEventAt!), ago: agoIn(language, now - Date.parse(run.lastEventAt!)) })}>{t('runs.head.quiet.more')}</Notice>}
@@ -223,24 +225,48 @@ function Head({ area, run, times }: { area: string; run: Run; times: Times }) {
         </Said>
         {release.state === 'revoked' && <Notice>{t('runs.head.revoked')}</Notice>}
         {run.recordDeleted && <Notice>{t('runs.head.recordDeleted', { count: run.events })}</Notice>}
-        <p className="text-label text-secondary">{t('runs.head.zone', { zone: times.timeZone })}</p>
+        {!isShort && <p className="text-label text-secondary">{t('runs.head.zone', { zone: times.timeZone })}</p>}
       </div>
     </>
   )
 }
 
-function Depths({ area, run, depth }: { area: string; run: string; depth: string }) {
+/** `Refund a customer · refund 1.8.0 · Failed after 31 s` */
+function shortly({ t, language }: Texts, { names, workflow, package: name, release, state, facts, endedAt }: Run): string {
+  const stands = t(`runs.state.${state}`)
+  return [names.workflows[workflow] ?? workflow, `${name} ${release.version}`, endedAt !== null && facts?.tookMs != null ? t('runs.show.after', { state: stands, time: lengthIn(language, facts.tookMs) }) : stands].join(' · ')
+}
+
+/** The same run in words and tables, or on the picture of its workflow. */
+function ListOrPicture({ area, run, isPicture }: { area: string; run: string; isPicture: boolean }) {
   const { t } = useTexts()
+  return (
+    <nav aria-label={t('runs.show.how')} className="inline-flex overflow-hidden rounded-lg border border-control text-label">
+      {([['runs.show.list', false], ['runs.show.picture', true]] as const).map(([name, one]) => (
+        <Link key={name} to={areaPath(area, 'runs', run, ...(one ? ['picture'] : []))} aria-current={isPicture === one ? 'true' : undefined} className={`inline-flex min-h-9 items-center px-3 pointer-coarse:min-h-11 ${isPicture === one ? 'bg-accent-tint font-semibold text-accent' : 'bg-paper hover:bg-fill-hover'}`}>
+          {t(name)}
+        </Link>
+      ))}
+    </nav>
+  )
+}
+
+/** Files stand only where they are switched on. */
+const depthsOf = (area: AreaOfMe) => DEPTHS.filter(([path]) => path !== 'files' || isHere({ feature: 'files' }, area))
+
+function Depths({ area, run, depth }: { area: AreaOfMe; run: string; depth: string }) {
+  const { t } = useTexts()
+  const depths = depthsOf(area)
   // the focus stays on the link, and what it shows stands below
-  const shown = DEPTHS.find(([path]) => path === depth)
+  const shown = depths.find(([path]) => path === depth)
   useHeard(() => (shown ? t('runs.depth.shown', { view: t(shown[1]) }) : null), { when: depth })
   return (
     <nav aria-label={t('runs.depth.title')} className="mt-6 mb-4 border-b print:hidden">
       <ul className="flex flex-wrap gap-x-1">
-        {DEPTHS.map(([path, name]) => (
+        {depths.map(([path, name]) => (
           <li key={path}>
             <Link
-              to={areaPath(area, 'runs', run, ...(path ? [path] : []))}
+              to={areaPath(area.id, 'runs', run, ...(path ? [path] : []))}
               aria-current={path === depth ? 'page' : undefined}
               className="-mb-px flex min-h-9 pointer-coarse:min-h-11 items-center border-b-2 border-transparent px-3 text-label hover:bg-fill-hover aria-[current=page]:border-accent aria-[current=page]:font-semibold"
             >
@@ -253,22 +279,24 @@ function Depths({ area, run, depth }: { area: string; run: string; depth: string
   )
 }
 
-function Told({ area, run, followed, times, depth }: { area: AreaOfMe; run: Run; followed: Followed; times: Times; depth: string }) {
+function Told({ area, run, followed, times, depth, rest, starts }: { area: AreaOfMe; run: Run; followed: Followed; times: Times; depth: string; rest: readonly string[]; starts: number }) {
   const { texts, address } = useConsole()
   const now = useNow()
-  const { events, people, keys } = followed
-  const words = useMemo(() => {
-    const names: RunNames = { release: `${run.package} ${run.release.version}`, ...run.names, people, keys }
-    return new Words(texts, names, times)
-  }, [texts, times, run.names, run.package, run.release.version, people, keys])
+  const { events } = followed
+  const words = useWords(run, followed, times)
   const shown = useMemo(() => {
     if (depth === 'steps') return <StepsView steps={stepLines(events, words)} times={times} now={now} />
+    if (depth === 'picture') return null
     if (depth === 'agents') return <AgentsView area={area.id} run={run} />
+    if (depth === 'files' && isHere({ feature: 'files' }, area)) return <OpenPage page={FILES} area={area} run={run.id} rest={rest} events={events} words={words} times={times} />
     if (depth === 'events') return <EventsView events={events} index={indexRun(events, words.names)} words={words} fileOf={(number) => address.base + addressOf('runs.events', { area: area.id, run: run.id }, { after: number - 1, limit: 1 })} />
     return <StoryView items={storyOf(events, words)} times={times} isWhole={depth === 'print'} eventsPath={areaPath(area.id, 'runs', run.id, 'events')} {...(maySee({ needs: 'actions.get' }, area.roles) && { actionPath: (receipt: string) => areaPath(area.id, 'runs', run.id, 'actions', receipt) })} />
     // the time goes on for steps that are open only
-  }, [area, depth === 'agents' ? run : run.id, events, words, times, depth, depth === 'steps' && !OVER.has(run.state) ? now : 0])
+  }, [area, rest.join('/'), depth === 'agents' ? run : run.id, events, words, times, depth, depth === 'steps' && !OVER.has(run.state) ? now : 0])
   if (run.recordDeleted) return null
+  if (depth === 'picture') return <OpenPage<RunPictureProps> page={PICTURE} area={area} run={run} followed={followed} words={words} times={times} starts={starts} />
+  // the files are there before the first step
+  if (depth === 'files') return <div className="mt-4">{shown}</div>
   if (!followed.isComplete && events.length === 0) return <Waiting />
   if (events.length === 0) return <Notice>{texts.t('runs.noEvents')}</Notice>
   return <div className="mt-4">{shown}</div>

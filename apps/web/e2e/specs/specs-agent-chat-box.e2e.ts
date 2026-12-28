@@ -31,6 +31,7 @@ import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
+import { runSelectionAction } from './support/document-actions.ts'
 import { editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
 import { goToProjectTab } from './support/project-tabs.ts'
 import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -38,7 +39,7 @@ import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/sp
 const ANA = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
 const MB = 1024 * 1024
-const FIXTURES = join(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures')
+const FIXTURES = join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures')
 const PDF = readFileSync(join(FIXTURES, 'rate-limits.pdf'))
 const HANDBOOK = readFileSync(join(FIXTURES, 'handbook-80-pages.pdf'))
 const SCREEN = readFileSync(join(FIXTURES, 'checkout-screen.png'))
@@ -389,7 +390,7 @@ test.describe('Ask the agent’s question box (AGT-4.3)', () => {
     // the selected passage, from the selection menu
     await openDocument(page, team, f.target, 'requirements')
     await selectText(page, PASSAGE)
-    await page.locator('[data-selection-menu] [data-document-action="agent.add-to-chat"]').click()
+    await runSelectionAction(page, 'agent.add-to-chat')
     await expect(drawer(page)).toBeVisible()
     const passage = chips(page).locator('[data-chat-ref="document"]')
     await expect(passage).toContainText(en('specs.agent.chat.refs.kind.passage'))
@@ -405,7 +406,7 @@ test.describe('Ask the agent’s question box (AGT-4.3)', () => {
     // over 64 KB: refused with a sentence, nothing added
     await openDocument(page, team, f.target, 'design')
     await selectText(page, HUGE.trim())
-    await page.locator('[data-selection-menu] [data-document-action="agent.add-to-chat"]').click()
+    await runSelectionAction(page, 'agent.add-to-chat')
     await expect(notices(page)).toContainText(en('specs.agent.chat.refs.refused.passageTooLong_one', { max: 64 }))
     await expect(chips(page)).toHaveCount(0)
 
@@ -426,7 +427,7 @@ test.describe('Ask the agent’s question box (AGT-4.3)', () => {
     await viewer.setViewportSize({ width: 1440, height: 900 })
     await openDocument(viewer, team, f.target, 'requirements')
     await selectText(viewer, 'People sign in with a password.')
-    await viewer.locator('[data-selection-menu] [data-document-action="agent.add-to-chat"]').click()
+    await runSelectionAction(viewer, 'agent.add-to-chat')
     await expect(chips(viewer).locator('[data-chat-ref="document"]')).toContainText('People sign in with a password.')
     await question(viewer).fill('Why a password?')
     await question(viewer).press('ControlOrMeta+Enter')

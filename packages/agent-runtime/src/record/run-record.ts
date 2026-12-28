@@ -14,7 +14,7 @@ import { KeyNotHere, newCaseKey, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } 
 import { digestOf, jsonDigest, runEventDigest } from './digest.ts'
 import { checkEvent, isKnownForm, joinPersonal, newerEvent, personalFieldsOf, splitPersonal } from './event-schemas.ts'
 import { secretsHidden } from './hide-secrets.ts'
-import { closePrivate, openPrivate, sizeOfPrivate } from './private-part.ts'
+import { closePrivate, isDeletedPart, openPrivate, sizeOfPrivate } from './private-part.ts'
 
 const MAX_KEY_BYTES = 1000
 /** For `each`. */
@@ -60,6 +60,8 @@ export interface RunRecordOptions {
   store: Store
   clock: Pick<Clock, 'now'>
   keys: RuntimeKeys
+  /** Called in the transaction that writes an event for the first time, after it. Left out: nobody has to hear of anything. */
+  tell?(tx: AreaTx, input: EventInput, at: Date): Promise<void>
 }
 
 export class StoredRunRecord implements RunRecord {
@@ -120,6 +122,7 @@ export class StoredRunRecord implements RunRecord {
     if (!added) throw new NotRecorded(`There is no run ${JSON.stringify(scope.runId)} in the area ${JSON.stringify(scope.areaId)}`)
     const { event } = prepared.input
     if (added.isNew && event.type === 'model.called' && event.costUsd !== null) await addCost(tx, { runId: scope.runId, step: event.step, usd: event.costUsd })
+    if (added.isNew) await this.options.tell?.(tx, prepared.input, this.options.clock.now())
     return added.event
   }
 
@@ -288,8 +291,9 @@ export async function openRow(store: Pick<Store, 'load' | 'objects'>, scope: Omi
   const details = row.details ? ((await store.load(scope.areaId, row.details)) as JsonObject) : {}
   const isKnown = isKnownForm(row)
   const hasPersonal = isKnown ? personalFieldsOf(row.type, row.v).length > 0 : row.private !== undefined
-  const isDeleted = hasPersonal && !(caseKey && row.private)
-  const personal = caseKey && row.private ? await openPrivate(store.objects, scope, row.key, caseKey, row.private) : null
+  const hidden = row.private && !isDeletedPart(row.private) ? row.private : null
+  const isDeleted = hasPersonal && !(caseKey && hidden)
+  const personal = caseKey && hidden ? await openPrivate(store.objects, scope, row.key, caseKey, hidden) : null
   return {
     ...scope,
     releaseDigest: row.releaseDigest,

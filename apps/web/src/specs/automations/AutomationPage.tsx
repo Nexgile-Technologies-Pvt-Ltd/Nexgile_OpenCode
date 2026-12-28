@@ -234,6 +234,8 @@ type Loaded = { status: 'loading' } | { status: 'ready'; automation: Automation 
 function useProjectChoices(client: SpecsClient, orgId: string, projectId: string, releases: boolean) {
   const [members, setMembers] = useState<FormPerson[]>([])
   const [specs, setSpecs] = useState<Array<{ id: string; title: string }>>([])
+  // CWK-6: the phases a label trigger may name
+  const [phases, setPhases] = useState<Array<{ id: string; name: string }>>([])
   const [repositories, setRepositories] = useState<AutomationRepository[]>([])
   // RPO-14: the branches of the project's releases (null until read, and while release branches are not offered)
   const [releaseBranches, setReleaseBranches] = useState<ReleaseBranch[] | null>(null)
@@ -250,6 +252,10 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
     )
     client.call('specs.specs.list', { params, query: { limit: 100 } }).then(
       (page) => live && setSpecs(page.items.map((s) => ({ id: s.id, title: s.title }))),
+      () => undefined,
+    )
+    client.call('specs.phases.list', { params }).then(
+      (list) => live && setPhases([...list.items].sort((a, b) => a.position - b.position).map((x) => ({ id: x.id, name: x.name }))),
       () => undefined,
     )
     client.call('specs.repositories.list', { params, query: { limit: 100 } }).then(
@@ -271,7 +277,7 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
       live = false
     }
   }, [client, orgId, projectId, releases])
-  return { members, specs, repositories, releaseBranches, skills, knowledgeFiles }
+  return { members, specs, phases, repositories, releaseBranches, skills, knowledgeFiles }
 }
 
 /** What a save says when somebody else changed the automation since this page read it. */
@@ -600,6 +606,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
                 members={choices.members}
                 runAsName={draft.runAsUserId === me ? (session?.user.displayName ?? null) : ([automation?.pendingRunAs, automation?.runAs].find((x) => x?.userId === draft.runAsUserId)?.name ?? null)}
                 specs={choices.specs}
+                phases={choices.phases}
                 repositories={choices.repositories}
                 releaseBranches={choices.releaseBranches}
                 skills={choices.skills}

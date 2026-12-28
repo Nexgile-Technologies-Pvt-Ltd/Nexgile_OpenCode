@@ -59,7 +59,10 @@ export class EntryStore {
       const entry = await this.client.call('studio.map.get', { params: this.params(key) })
       if (turn !== this.turn) return
       const { entry: shown, was } = this.snapshot
-      const isOther = shown !== null && shown.revision !== entry.revision
+      // a check that ran meanwhile decided nothing, and changed no word of it
+      const said = ({ title, content, owner }: StudioMapEntry) => JSON.stringify([title, owner, content])
+      const onlyChecked = shown !== null && said(shown) === said(entry) && [shown.state, entry.state].every((state) => state === 'draft' || state === 'tested')
+      const isOther = shown !== null && shown.revision !== entry.revision && !onlyChecked
       this.set({ ...this.snapshot, entry, was: isOther ? (was ?? shown) : was, error: null, reading: false })
     } catch (error) {
       if (turn === this.turn) this.set({ ...this.snapshot, error, reading: false })

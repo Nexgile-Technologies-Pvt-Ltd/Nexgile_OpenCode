@@ -73,7 +73,7 @@ const input = (over: Partial<BriefInput> = {}): BriefInput => ({
   ...over,
 })
 
-const sub = (over: Partial<SubItemView> = {}): SubItemView => ({ key: 'NEX-4', title: 'Send the link', status: 'ready', statusName: null, purpose: '', acceptance: [], criteria: [], ...over })
+const sub = (over: Partial<SubItemView> = {}): SubItemView => ({ id: '01a2273d-97a2-7000-9e62-0000000000b4', key: 'NEX-4', specId: SPEC.id, title: 'Send the link', status: 'ready', statusName: null, purpose: '', acceptance: [], criteria: [], ...over })
 
 const SUB_ITEMS = [
   sub({ purpose: 'Queue the email in `mail.ts`.', criteria: [{ id: '1.3', text: 'THE SYSTEM SHALL send the email\nwithin a minute.' }], acceptance: ['A test covers the queue'] }),
@@ -224,6 +224,35 @@ describe('registered sections', () => {
     expect(() => registerBriefSection('test.once', async () => null)).toThrow('registered already')
     expect(() => registerBriefSection('Not An Id', async () => null)).toThrow('not a section id')
     expect(() => registerBriefSection('', async () => null)).toThrow('not a section id')
+  })
+})
+
+describe('the tests of each line (WRK-3)', () => {
+  type Case = NonNullable<ReturnType<NonNullable<BriefInput['tests']>['get']>>[number]
+  const aTest = (n: number, over: Partial<Case['tests'][number]> = {}): Case['tests'][number] => ({ id: `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`, key: `TC-${n}`, title: `Case ${n}`, status: 'active', changed: false, last: null, ...over })
+  const went = (result: 'pass' | 'fail' | 'skipped') => ({ result, finishedAt: null, executionId: '01a2273d-97a2-7000-9e62-0000000000c1', runId: '01a2273d-97a2-7000-9e62-0000000000c2', runName: 'Release', environment: '', evidence: 0 })
+  const line = (criterion: string | null, text: string | null, tests: Case['tests'], state: Case['state'] = 'not_run'): Case => ({ criterion, text, state, ticked: false, tests, counts: { active: tests.length, drafts: 0, failed: 0, blocked: 0, toCheck: 0, notRun: 0, passed: 0 } })
+
+  test('stand under the line with their last result; the lines of sub-tasks have theirs; a line without tests says so', () => {
+    const tests = new Map([
+      ['NEX-3', [line(null, 'The link works once', [aTest(1, { last: went('pass') }), aTest(2, { last: went('fail'), changed: true }), aTest(3, { status: 'draft' })]), line('1.1', 'WHEN …', [aTest(4, { title: 'Two\nlines' }), aTest(5, { last: went('skipped') })]), line('1.2', null, [])]],
+      ['NEX-4', [line(null, 'A test covers the queue', [aTest(6)], 'hidden')]],
+    ])
+    const md = briefCore(input({ item: anItem({ description: { purpose: '', acceptance: ['The link works once'], outOfScope: '' } }), subItems: SUB_ITEMS, tests }))
+    expect(md).toContain('SHALL email one.\n  - Tests: TC-4 Two lines (not run yet); TC-5 Case 5 (skipped)\n- **1.2** (not in the requirements document any more)\n  - Tests: none yet\n')
+    expect(md).toContain('- The link works once\n  - Tests: TC-1 Case 1 (passed); TC-2 Case 2 (failed, written for other words of this line); TC-3 Case 3 (a draft)\n')
+    // somebody who does not see the runs, and a line that nobody asked about
+    expect(md).toContain('- A test covers the queue\n  - Tests: TC-6 Case 6\n')
+    expect(md).toContain('within a minute.\n- A test covers the queue')
+  })
+
+  test('a line names eight at most, and says how many more there are; without tests the brief is as it was', () => {
+    const many = line(null, 'The link works once', Array.from({ length: 11 }, (_, i) => aTest(i + 1)))
+    const item = anItem({ description: { purpose: '', acceptance: ['The link works once'], outOfScope: '' } })
+    const md = briefCore(input({ item, tests: new Map([['NEX-3', [many]]]) }))
+    expect(md).toContain('TC-8 Case 8 (not run yet); and 3 more')
+    expect(md).not.toContain('TC-9')
+    expect(briefCore(input({ item }))).not.toContain('Tests:')
   })
 })
 

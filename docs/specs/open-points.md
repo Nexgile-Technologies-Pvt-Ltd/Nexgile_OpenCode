@@ -261,7 +261,8 @@ it, above the text. A spec lists its own where it is approved ([above](#before-a
 Through the notification settings, in the app and by email: the owner when somebody gives them a point; whoever added
 it, owns it or commented on it when it is decided or dismissed; the owner (or, without one, whoever added it) two days
 before the date, once for each date; of an assumption, the owner on the date and the Admins five working days later (the
-hourly job `specs.open_points.due`). A notification names the project and the
+hourly job `specs.open_points.due`); and, of something that [must stay as it is](oddities.md#do-not-touch), whoever looks after it when
+its day is over or a push changed its code. A notification names the project and the
 key, never the title, a side or the decision.
 
 While somebody stands in for the owner ([deputies.md](deputies.md)), what the owner is told about a point given to them or

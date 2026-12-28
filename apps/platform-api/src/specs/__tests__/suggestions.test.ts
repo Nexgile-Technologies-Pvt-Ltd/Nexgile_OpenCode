@@ -158,6 +158,7 @@ describe('suggestionJson', () => {
     decidedByName: null,
     decidedAt: null,
     answersThreadId: null,
+    settlesThreadIds: null,
     answersHere: false,
     canUndo: false,
     createdAt: new Date('2026-12-02T10:00:00.000Z'),

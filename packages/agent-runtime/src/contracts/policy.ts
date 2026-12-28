@@ -1,3 +1,4 @@
+import type { CheckFinding } from './content.ts'
 import type { JsonObject, Time } from './json.ts'
 import type { ToolRef } from './scope.ts'
 
@@ -25,21 +26,23 @@ export interface PolicyQuestion {
 export interface PolicyAnswer {
   allowed: boolean
   /** The policies that decided, for the record. Empty when none fits, which is a no. */
-  decidedBy: Array<{ id: string; file: string }>
+  decidedBy: Array<{ id: string; /** Null: it is a policy of the company, on a server of its own. */ file: string | null }>
   /** What went wrong while it was decided. When there is one, `allowed` is false. */
   errors: string[]
+  /** What a server of the company said that is more than yes, or that it did not answer. With `ask`, a person decides, although `allowed` is true. */
+  checks?: CheckFinding[]
 }
 
-/** Decides whether a call is allowed, by the policies of the release (GTW-2). Without a policy that allows it, the answer is no. */
+/** Decides whether a call is allowed, by the policies of the release (GTW-2), and by those of the company where an area asks its server (SAF-7). Without a policy that allows it, the answer is no. */
 export interface PolicyDecider {
   /**
    * Decides one call. It knows nothing of the calls before: totals are the ledger's.
    *
-   * - Repeat: the same question gives the same answer, as long as the release is the same.
+   * - Repeat: the same question gives the same answer, as long as the release and the policies of the company are the same.
    * - Restart: nothing is kept that matters.
-   * - Cancel: does not concern it.
+   * - Cancel: a server of the company is asked to stop, and the promise rejects with the reason of `signal`.
    *
    * Rejects when the policies cannot be read. The gateway takes that for a no.
    */
-  decide(question: PolicyQuestion): Promise<PolicyAnswer>
+  decide(question: PolicyQuestion, signal?: AbortSignal): Promise<PolicyAnswer>
 }

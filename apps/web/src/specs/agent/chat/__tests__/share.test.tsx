@@ -163,6 +163,7 @@ describe('the Agent chats of a work item', () => {
     expect(textOf(answered)).toBe('Agent Used skill: Lockout rules Because support asked. How many tries? (3 / 5) Who signs off?')
     expect(textOf(m({ role: 'person', answers: { skipped: false, items: [{ question: 'How many tries?', answer: '5' }], note: 'Keep it cheap' } }))).toBe('Person How many tries? 5 Note: Keep it cheap')
     expect(textOf(m({ role: 'person', answers: { skipped: true, items: [], note: null } }))).toBe('Person Skipped the questions.')
+    expect(textOf(m({ text: 'Guests can pay.', summary: true }))).toBe('Summary of the chat before this one Guests can pay.')
     expect(textOf(m({ status: 'failed' }))).toBe('Agent Did not finish')
     expect(textOf(m({ status: 'canceled', text: 'Partly' }))).toBe('Agent Canceled Partly')
   })

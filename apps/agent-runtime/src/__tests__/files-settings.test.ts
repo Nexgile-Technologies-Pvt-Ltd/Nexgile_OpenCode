@@ -1,5 +1,8 @@
 /** What an area says about the files that come in (docs/agents/files.md): how long they stay, and which program looks for viruses. */
 import { expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { rulesOf, USUAL_FILES } from '../files-settings.ts'
 import { parseSettings, SettingsError } from '../settings.ts'
 import { ENV, SOUND } from './sound-settings.ts'
@@ -17,7 +20,8 @@ function problemOf(files: string): string {
 
 test('nobody looks for viruses unless the settings name who does, and a file that no run begins with stays for a day', () => {
   expect(parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.files).toEqual(USUAL_FILES)
-  for (const nothing of ['{}', '', 'null', '{ viruses: null }', '{ keepUnusedHours: 24 }']) expect([nothing, read(nothing)]).toEqual([nothing, { from: [], keepUnusedHours: 24, viruses: null }])
+  for (const nothing of ['{}', '', 'null', '{ viruses: null }', '{ keepUnusedHours: 24 }']) expect([nothing, read(nothing)]).toEqual([nothing, USUAL_FILES])
+  expect(USUAL_FILES).toEqual({ from: [], keepUnusedHours: 24, viruses: null, pictures: { languages: { codes: ['eng', 'deu'], folder: null }, toModels: 'off' } })
   expect(rulesOf(USUAL_FILES)).toEqual({ keepUnusedMs: 86_400_000, scanner: null, whenAway: 'wait' })
 })
 
@@ -25,7 +29,7 @@ test('a program for viruses speaks as ClamAV does, or ICAP', () => {
   const programs: Array<[string, string, string]> = [['clamd', 'tcp://clamav.example.com:3310', 'ClamAV'], ['clamd', 'tcp://[::1]:3310', 'ClamAV'], ['clamd', 'unix:///run/clamav/clamd.ctl', 'ClamAV'], ['icap', 'icap://scan.example.com:1344/avscan', 'ICAP'], ['icap', 'icaps://scan.example.com/avscan', 'ICAP']]
   for (const [kind, address, name] of programs) {
     const files = read(`{ viruses: { ${kind}: "${address}", whileAway: refuse }, keepUnusedHours: 1 }`)
-    expect(files).toEqual({ from: [], keepUnusedHours: 1, viruses: { kind: kind as 'clamd', address, whileAway: 'refuse' } })
+    expect(files).toEqual({ ...USUAL_FILES, keepUnusedHours: 1, viruses: { kind: kind as 'clamd', address, whileAway: 'refuse' } })
     expect(rulesOf(files)).toMatchObject({ keepUnusedMs: 3_600_000, whenAway: 'refuse', scanner: { name } })
     // people read the name that the company has for it
     expect(rulesOf(read(`{ viruses: { ${kind}: "${address}", name: " Virus check of IT " } }`)).scanner!.name).toBe('Virus check of IT')
@@ -62,4 +66,27 @@ test('what is wrong is told with its field', () => {
   expect(problemOf('{ viruses: { clamd: "tcp://a.example.com:1", whileAway: let_through } }')).toBe('files.viruses.whileAway is "wait" or "refuse"')
   for (const hours of ['0', '721', '1.5', '"a day"']) expect(problemOf(`{ keepUnusedHours: ${hours} }`)).toStartWith('files.keepUnusedHours ')
   expect(problemOf('{ viruse: null }')).toContain('viruse')
+})
+
+test('the languages of scans and photos: English and German come with the program, and others lie in a folder', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'languages-'))
+  try {
+    writeFileSync(join(folder, 'fra.traineddata'), 'made up')
+    expect(read('{ pictures: { languages: [deu] } }').pictures).toEqual({ languages: { codes: ['deu'], folder: null }, toModels: 'off' })
+    expect(read('{ pictures: { languageFolder: null } }').pictures).toEqual(USUAL_FILES.pictures)
+    expect(read(`{ pictures: { languages: [fra, eng], languageFolder: "${folder}" } }`).pictures).toEqual({ languages: { codes: ['fra', 'eng'], folder }, toModels: 'off' })
+    expect(read('{ pictures: { toModels: checked } }').pictures).toEqual({ ...USUAL_FILES.pictures, toModels: 'checked' })
+    expect(read('{ pictures: { toModels: off } }').pictures).toEqual(USUAL_FILES.pictures)
+    expect(problemOf('{ pictures: { toModels: true } }')).toBe('files.pictures.toModels is "off", "checked" or "all"')
+    // a place without "/" in front stands beside the settings
+    expect(parseSettings(SOUND.replace(/^( {4})timeZone: /m, '$1files: { pictures: { languages: [fra], languageFolder: . } }\n$1timeZone: '), { folder, env: ENV }).areas[0]!.files.pictures.languages.folder).toBe(folder)
+    expect(problemOf('{ pictures: { languages: [eng, fra] } }')).toBe('files.pictures.languages.1 comes not with the program: name the folder in which "fra.traineddata" lies as "languageFolder"')
+    expect(problemOf(`{ pictures: { languages: [spa], languageFolder: "${folder}" } }`)).toBe(`files.pictures.languages.0 has no file "spa.traineddata" in "${folder}"`)
+    expect(problemOf('{ pictures: { languages: ["../eng"] } }')).toContain('files.pictures.languages.0 is not the code of a language, such as "eng", "deu" or "fra"')
+    expect(problemOf('{ pictures: { languages: [] } }')).toBe('files.pictures.languages needs at least one language')
+    expect(problemOf('{ pictures: { languages: [eng, eng] } }')).toBe('files.pictures.languages has the same language twice')
+    expect(problemOf('{ pictures: { language: eng } }')).toContain('files.pictures')
+  } finally {
+    rmSync(folder, { recursive: true })
+  }
 })

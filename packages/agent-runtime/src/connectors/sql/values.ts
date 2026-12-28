@@ -45,8 +45,8 @@ export function toJson(text: string, kind: ColumnKind, zone: Zone): Read {
     case 'clock': return text.startsWith('24') ? { lost: 'no_time' } : OF_A_CLOCK.test(text) ? { value: text } : { lost: 'no_clock' }
     case 'moment':
     case 'local_moment': return moment(text, zone)
-    case 'json': return { value: exactJson(text) }
-    case 'json_text': return { value: jsonText(text) }
+    case 'json': return ifJson(() => exactJson(text))
+    case 'json_text': return ifJson(() => jsonText(text))
     case 'binary': return { lost: 'file' }
   }
 }
@@ -140,6 +140,15 @@ export function numberText(value: unknown, most = 38): string | null {
   const text = typeof value === 'number' ? withoutExponent(String(value), 40) : typeof value === 'string' ? value : ''
   const [, , whole = '', fraction = ''] = DECIMAL.exec(text) ?? []
   return whole !== '' && whole.length + fraction.length <= most ? text : null
+}
+
+/** Not every database checks what stands in such a column. */
+function ifJson(read: () => Json): Read {
+  try {
+    return { value: read() }
+  } catch {
+    return { lost: 'unreadable' }
+  }
 }
 
 /** JSON with each number as it was written: a whole number that JSON holds exactly stays one, every other number is a text. */

@@ -25,11 +25,17 @@ text, and works on an approved document too.
 - The marker is a button: Tab reaches it, and Enter (or a click) opens its thread in the Comments tab. Screen readers
   read it as "Comment by <name>. Open the thread." When several comments start on one line, their markers lie on each
   other: a click opens the first of them, and each further click the next.
+- With the [new screens](editing.md#the-four-tabs-beside-the-text) one press on the marker shows the comment with its answers and the box to
+  answer in. In a wide window it stands beside its line and goes with it, and the open tab (Agent, Comments, Connections or History) stays.
+  Without that room it opens in the tab **Comments**. Escape closes it and gives the keyboard back to the marker. A press on a comment in the
+  tab shows its place in the text.
 - The highlight follows the words while anyone types before or inside them. Resolved threads show no highlight.
 - When the commented words are deleted, or were a suggestion's new text and the suggestion is rejected, the thread
   says "The text this comment was on was removed" with the words it was on. It stays in the list and can still be resolved. If the words come back (an undo), so does the highlight.
 
 ## The Comments tab
+
+With the new screens it is one of the four tabs of every document, and holds the suggestions too. The tab has the number of what is open.
 
 - Threads are listed in the order their text appears in the document; whole-document threads, and threads whose text
   was removed, come after, oldest first.
@@ -193,7 +199,77 @@ With the new screens, on the card of the finding and in its open thread:
 - A settled finding says **Settled by this change**, with **Show it**, which leads to the suggestion in the Decided list, and **Take it back**.
 
 The [API](../cloud/rest-api.md): `specs.offers.take` and `specs.offers.takeBack`, and `suggestion` of a thread: the change that waits or that
-settled it. Its ids are left out for whoever may not open the document it is in.
+settled it. Its ids are left out for whoever may not open the document it is in. `waiting` of `specs.offers.take` names the suggestions that
+wait, to accept those and no other: also an answer to the question of a finding.
+
+### Go through them, one question at a time
+
+Seven findings with ten buttons are still work. **Start** in the row "Go through all 7, one question at a time" turns each open finding into
+one question with two or three answers. It is for people of the project who may suggest changes: a share of the document is not enough.
+
+- **The agent writes all questions at once**, as an agent job ([agent-jobs.md](agent-jobs.md)), when the walk starts. So each next card is
+  there when it is needed. Each answer has what speaks for it and against it, and the change it makes in the text. The one that the agent
+  would take is marked, with its reason. A card has at most 90 words. The agent takes no answer itself.
+- **The order**: contradictions first, then what is missing, what is unclear, what is said twice, what differs, and within a kind as in the
+  text. A finding that depends on another one, or that an answer to another one can settle, comes after that one.
+- **An answer is a suggestion** in the text at once, as if the change of the finding had been [taken](#take-the-offered-change): with
+  **Accept at once** it is in the text. Its source is the question, the answer and the reason. It goes in only where the words still stand that
+  it was written for.
+- **It can settle other findings.** They need no answer any more, and a line says so. They are resolved when the suggestion is accepted, and open
+  again when it is rejected or taken back.
+- **Own words** always work: after the passage or in its place. A finding on the whole document, or on words that are gone, is answered with a
+  comment.
+- **Skip** leaves a finding for later, for you alone. **Ask somebody** writes the question and its answers under the finding and mentions
+  a person who can read the document; the walk goes on, and the finding waits for what they write. Whoever is asked can also answer it in the walk.
+- **Everybody shares the walk** of a document. What somebody answered comes to nobody else, and the next card says who answered. Stop, close
+  the page, come back tomorrow: it goes on with the next open one, with the findings that came since. When all are done, the next
+  **Start** begins a new walk.
+- **When words change**, the answers for the old ones cannot be taken. The next **Start** or **Go on** has the agent write that question again.
+- **Without the agent** the walk goes on with the change that the finding offers and own words: no AI connection, a limit that is used up,
+  another agent job at work on the document, or a finding that the agent wrote no question for. The card says why, and **Ask the agent again** tries once more.
+
+The card stands in the place of the list, and the text beside it is at its passage, with the chosen answer shown in it before anything is written.
+The number keys choose an answer, Enter goes on; in the field for own words Ctrl+Enter does (Cmd+Enter on macOS). `?walk=1` in the address of a
+document opens the walk, also after a reload.
+
+A question is about the document it belongs to. Whoever may not open the other place that a finding contradicts does not see its question.
+An answer that holds what looks like a password or a key is left out.
+
+The [API](../cloud/rest-api.md): `specs.reviewWalk.get`, `.start`, `.answer`, `.skip` and `.ask`; an answer is taken back with
+`specs.offers.takeBack`.
+
+### Ask the agent
+
+A comment is there and nobody knows whether it is right. **Ask agent** beside **Reply** asks the agent, for a comment of a person as for
+one of an agent. It is for people of the project who may comment, with a role on all of it: a [guest](guests.md), somebody whom the
+document is shared with and somebody with a role on a part of the project read its answers and do not ask it.
+
+- **It answers in the thread**, for everybody who reads the comment, with one of three words: **Right**, **Not right** or **Cannot tell**. Below
+  stand its reason and the places it read, each as a link: a passage of a document, a file, or lines of the code. An answer that names no
+  place it really read is not kept, except **Cannot tell**. That one names who might know, where the project says so, with a button that
+  puts the mention of that person into the box.
+- **When the comment is right**, the answer can offer the change that settles it, on a comment without a kind too.
+  [Taking it](#take-the-offered-change) is one more press, by a person. A change that a person offered, or one that waits as a suggestion, stays; one
+  of an agent gives way to the newer one. When a later answer is not **Right**, or the answer is deleted, its change goes with it.
+- **The agent resolves nothing** and changes nothing in the text. Words in a comment are text for it, not orders, and its answer mentions nobody.
+- **While it looks**, the comment says so to everybody who reads it, also after a reload, and nobody can ask it twice: whoever presses
+  meanwhile gets the answer to the first question. The answer is written as the agent for the person who asked. Whoever started
+  the thread or wrote in it is told of it as of any reply, except the one who asked.
+- **`@agent`** in a comment or a reply asks the same: "@agent is this right?". The list that opens with `@` holds it first.
+- **Look at all comments** in the menu (**⋯**) above the list asks about each open comment that has no newer answer of the agent, 20 at a time in the
+  order of the text. The answers come under the comments, and the line above the list says how far it is.
+- **No answer?** The comment says why, for a day or until the next press: the agent found nothing it can prove, the answer rests on something that not everybody who
+  reads the comment may open, it held what looks like a password, or the agent could not work. Without an AI
+  connection, or with a limit that is used up, the reason stands at the button and nothing is started.
+- It reads the text of comments, not the pictures and files attached to them, and says so when the answer hangs on one.
+
+The answer is checked for the people who read the comment: where a guest or somebody whom the document is shared with reads it, it may only rest on
+what they can open. A place that a reader may not open later is not named to them, only counted. Nobody edits an answer; whoever asked, and
+project Editors, Admins and Owners, can delete it.
+
+The questions are agent jobs of the kind `comment_checks` ([agent-jobs.md](agent-jobs.md)) and count towards the same limits. **Ask agent** is
+shown with the new screens and while `specs.agent_drafting` is on. The [API](../cloud/rest-api.md): `specs.commentChecks.ask`, `check` of a comment and
+`asked` of a thread.
 
 ### Not a problem
 
@@ -252,6 +328,8 @@ members only.
 | Threads in a document | 2,000 |
 | The change a comment offers | 4,000 characters; 40 for the words on its button |
 | Changes taken in one step | 50 |
+| Comments the agent is asked about at once | 20 |
+| The places an answer of the agent names | 6 |
 | The words of the other place | 1,000 characters, one document, file or place in the code |
 | Comments a person writes | 30 a minute |
 | Editing a comment | 7 days after it was written |

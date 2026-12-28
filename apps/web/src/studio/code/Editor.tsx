@@ -12,7 +12,7 @@ import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } f
 import { useTranslation } from 'react-i18next'
 import { closeBrackets, closeBracketsKeymap, startCompletion } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap, indentWithTab, redo, redoDepth, undo, undoDepth } from '@codemirror/commands'
-import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language'
+import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from '@codemirror/language'
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search'
 import { Annotation, Compartment, EditorState, Prec, Transaction, type Extension, type StateEffect } from '@codemirror/state'
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers } from '@codemirror/view'
@@ -23,7 +23,8 @@ import { editorHints, explainAtCursor, type HintsSource } from './editor-hints'
 import { decided, editorPlaces, placesIn, setPlaces } from './editor-places'
 import { wordsOfEditor } from './editor-words'
 import { isFindInFiles } from './keys'
-import { highlighting, languageOf } from './languages'
+import { highlighting, indentOf, languageOf } from './languages'
+import { samePlaces, Told } from './told'
 
 /**
  * Signs without a picture that the editor does not mark by itself: letters of tags (but for the flags of England, Scotland and Wales, which
@@ -96,6 +97,8 @@ export interface EditorProps {
   hints: HintsSource
   /** Tab goes to the next part of the page instead of indenting. */
   tabMovesOn: boolean
+  /** A long line goes on to the right in place of below: in a narrow place, the shape of the code would be lost. */
+  isNarrow?: boolean
   onText(path: string, text: string, places: readonly Undecided[]): void
   /** Escape was pressed, and nothing in the editor needed it. */
   onLeave(): void
@@ -136,7 +139,7 @@ export function smallestChange(from: string, to: string): { from: number; to: nu
 }
 
 export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref) {
-  const { path, text, places, readOnly, label, describedBy, findings, tabMovesOn } = props
+  const { path, text, places, readOnly, label, describedBy, findings, tabMovesOn, isNarrow = false } = props
   const { t, i18n } = useTranslation()
   const place = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
@@ -144,6 +147,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
   now.current = props
   /** What the page knows of each file: the text it gave, or the last one it was told. */
   const known = useRef(new Map<string, { text: string; places: readonly Undecided[] }>())
+  const told = useRef(new Told())
   const left = useRef(new Map<string, { state: EditorState; scroll: StateEffect<unknown> }>())
   const shown = useRef(path)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -155,6 +159,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
     const before = known.current.get(shown.current)
     if (before?.text === text && before.places === places) return false
     known.current.set(shown.current, { text, places })
+    told.current.tell(text, places)
     now.current.onText(shown.current, text, places)
     return true
   }).current
@@ -186,9 +191,8 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
       // A lone carriage return is a character of the file, and is shown as one. What is pasted has the line ends of its own system.
       EditorState.lineSeparator.of('\n'),
       EditorView.clipboardInputFilter.of((pasted) => pasted.replace(/\r\n?/g, '\n')),
-      EditorState.tabSize.of(2),
-      indentUnit.of('  '),
-      EditorView.lineWrapping,
+      indentOf(path),
+      isNarrow ? [] : EditorView.lineWrapping,
       lineNumbers(), foldGutter(), highlightActiveLineGutter(), highlightActiveLine(), highlightSpecialChars({ addSpecialChars: MORE_UNSEEN }), highlightSelectionMatches(),
       history(), drawSelection(), indentOnInput(), bracketMatching(), closeBrackets(), search({ top: true }),
       languageOf(path), highlighting, editorFindings, editorPlaces(places), editorHints(() => now.current.hints), theme, measuring.of([]),
@@ -229,6 +233,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
     flush()
     left.current.set(shown.current, { state: editor.state, scroll: editor.scrollSnapshot() })
     shown.current = path
+    told.current.clear()
     const before = left.current.get(path)
     if (!before) known.current.set(path, { text, places })
     editor.setState(before?.state ?? stateOf(text, places))
@@ -239,8 +244,10 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
 
   useLayoutEffect(() => {
     const editor = view.current!
+    if (told.current.isOlder(text, places)) return
     const before = known.current.get(path)
-    if (before?.text === text && before.places === places) return
+    // What was typed since may not have been told yet: only another text or other places change something in the editor
+    if (before?.text === text && samePlaces(before.places, places)) return
     known.current.set(path, { text, places })
     const typed = editor.state.doc.toString()
     editor.dispatch({ ...(typed !== text && { changes: smallestChange(typed, text) }), effects: setPlaces.of(places), annotations: [fromOutside.of(true), Transaction.addToHistory.of(false)] })

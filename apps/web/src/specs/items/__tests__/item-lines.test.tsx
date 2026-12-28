@@ -1,0 +1,140 @@
+/**
+ * WRK-3: the tests at the lines of an item: the words of each chip, what a passed test offers, which lines the agent is asked for
+ * and which are named before Done, and what stands there for whom. What needs a browser (linking, ticking, a run that goes on):
+ * `apps/web/e2e/specs/specs-item-lines.e2e.ts`; what a line's state is: `line-tests.integration.ts` of the platform.
+ */
+import { describe, expect, test } from 'bun:test'
+import type { LineTest, LineTests, LineTestState, WorkItemDetail } from '@nexgile/platform-client'
+import { en, render, textOf } from '../../__tests__/fixtures'
+import { ItemLines, type ItemLinesProps } from '../ItemLines'
+import { draftRequest, lineChip, linesToDraft, openLinesOf, passedWords, tickOf } from '../line-tests'
+import { historyWords } from '../model'
+import type { LineTestsState } from '../use-line-tests'
+import { ME, workItem } from './fixtures'
+
+const NOW = Date.parse('2026-12-01T12:00:00.000Z')
+const none = { active: 0, drafts: 0, failed: 0, blocked: 0, toCheck: 0, notRun: 0, passed: 0 }
+const aTest = (n: number, more: Partial<LineTest> = {}): LineTest => ({
+  id: `t${n}`, key: `TC-${n}`, title: `Case ${n}`, status: 'active', changed: false,
+  last: { result: 'pass', finishedAt: '2026-12-01T10:00:00.000Z', executionId: 'e1', runId: 'r1', runName: 'Before the release', environment: 'Staging, 2.4.1', evidence: 0 },
+  ...more,
+})
+const aLine = (state: LineTestState, more: Partial<LineTests> = {}): LineTests => ({ criterion: null, text: 'Every item is there', state, ticked: false, counts: none, tests: [], ...more })
+const words = (state: LineTestState, counts: Partial<LineTests['counts']>) => lineChip(aLine(state, { counts: { ...none, ...counts } }), en, 'en')
+
+describe('the chip of a line', () => {
+  test('says how many tests there are and the worst that is known, never a zero', () => {
+    expect(words('none', {})).toEqual({ tone: 'missing', words: 'No test' })
+    expect(words('draft', { drafts: 1 })).toEqual({ tone: 'plain', words: '1 draft' })
+    expect(words('draft', { drafts: 3 })).toEqual({ tone: 'plain', words: '3 drafts' })
+    expect(words('passed', { active: 1, passed: 1 })).toEqual({ tone: 'good', words: '1 test' })
+    expect(words('passed', { active: 2, passed: 2, drafts: 1 })).toEqual({ tone: 'good', words: '2 tests' })
+    expect(words('failed', { active: 2, passed: 1, failed: 1 })).toEqual({ tone: 'bad', words: '2 tests, 1 failed' })
+    expect(words('blocked', { active: 1, blocked: 1 })).toEqual({ tone: 'bad', words: '1 test, 1 blocked' })
+    expect(words('to_check', { active: 3, toCheck: 2 })).toEqual({ tone: 'missing', words: '3 tests, 2 to check' })
+    expect(words('not_run', { active: 1, notRun: 1 })).toEqual({ tone: 'plain', words: '1 test, 1 not run yet' })
+    // Somebody with a part of the project sees no result
+    expect(words('hidden', { active: 1 })).toEqual({ tone: 'plain', words: '1 test' })
+  })
+
+  test('a line whose tests all passed says when the last one did', () => {
+    const passed = (at: string | null, active = 1) => passedWords(aLine('passed', { counts: { ...none, active, passed: active }, tests: Array.from({ length: active }, (_, n) => aTest(n, { last: { ...aTest(1).last!, finishedAt: at } })) }), en, NOW, 'en')
+    expect(passed('2026-12-01T10:00:00.000Z')).toBe('Test passed today')
+    expect(passed('2026-12-01T10:00:00.000Z', 2)).toBe('Tests passed today')
+    expect(passed('2026-11-28T10:00:00.000Z')).toStartWith('Test passed ')
+    expect(passed('2026-11-28T10:00:00.000Z')).not.toContain('today')
+    expect(passed(null)).toBe('Test passed')
+    for (const state of ['none', 'draft', 'failed', 'blocked', 'to_check', 'not_run', 'hidden'] as const) expect(passedWords(aLine(state), en, NOW, 'en')).toBeNull()
+  })
+})
+
+describe('the agent is asked for a draft of each line without a test', () => {
+  test('not for one with a draft, nor for a criterion that is gone; a criterion is named by its number', () => {
+    const lines = linesToDraft([aLine('none'), aLine('draft'), aLine('passed'), aLine('none', { criterion: '1.9', text: null }), aLine('none', { criterion: '1.2', text: 'WHEN a user\n signs in' })])
+    expect(lines.map((line) => line.criterion)).toEqual([null, '1.2'])
+    expect(draftRequest({ key: 'NEX-3', title: 'Merge the baskets' }, lines, en)).toBe('Draft one test case for each of these lines of NEX-3, "Merge the baskets", which have no test yet:\n- Every item is there\n- 1.2: WHEN a user signs in')
+    expect(draftRequest({ key: 'NEX-3', title: 'Merge the baskets' }, lines.slice(0, 1), en)).toStartWith('Draft one test case for this line of NEX-3')
+  })
+
+  test('at most what one proposal takes, and a long line is cut between letters', () => {
+    const many = Array.from({ length: 40 }, (_, n) => aLine('none', { text: `${n} ${'😀'.repeat(300)}` }))
+    const asked = draftRequest({ key: 'NEX-3', title: 'T' }, many, en).split('\n')
+    expect(asked).toHaveLength(21)
+    expect([...asked[1]!].length).toBeLessThanOrEqual(162)
+    expect(asked[1]).toEndWith('😀…')
+  })
+})
+
+describe('what is named before Done', () => {
+  test('a line without a test that nobody ticked, and a failed test whoever ticked it', () => {
+    expect(openLinesOf([
+      aLine('none', { text: 'a' }), aLine('none', { text: 'b', ticked: true }), aLine('draft', { text: 'c' }), aLine('failed', { text: 'd', ticked: true }),
+      aLine('blocked', { text: 'e' }), aLine('to_check', { text: 'f' }), aLine('not_run', { text: 'g' }), aLine('passed', { text: 'h' }), aLine('hidden', { text: 'i' }),
+      aLine('none', { criterion: '1.9', text: null }), aLine('failed', { criterion: '1.8', text: null }),
+    ])).toEqual([{ text: 'a', why: 'none' }, { text: 'c', why: 'none' }, { text: 'd', why: 'failed' }, { text: '1.8', why: 'failed' }])
+  })
+})
+
+describe('the lines of an item', () => {
+  const tick = { criterion: null, text: 'Every item is there', by: { id: ME, name: 'Dana Owner' }, at: '2026-12-01T09:00:00.000Z' }
+  const item = (more: Partial<WorkItemDetail> = {}) => workItem({ description: { purpose: '', acceptance: ['Every item is there', 'The higher number wins'], outOfScope: '' }, criteria: [{ id: '1.2', text: 'WHEN a user signs in' }, { id: '1.9', text: null }] as never, ticks: [], ...more })
+  const state = (all: LineTests[], more: Partial<LineTestsState> = {}): LineTestsState => ({ status: 'ready', all, of: (line) => all.find((one) => one.criterion === line.criterion && (one.criterion !== null || one.text === line.text)) ?? null, runs: true, mayWrite: true, retry: () => {}, change: async () => null, ...more })
+  const lines = (more: Partial<ItemLinesProps> = {}) => render(<ItemLines item={item()} orgSlug="acme-dev" projectKey="NEX" withOwn tests={{ state: null, onDraft: null, find: async () => [] }} onTick={async () => {}} now={NOW} locale="en" {...more} />)
+  const with3 = state([aLine('passed', { counts: { ...none, active: 1, passed: 1 }, tests: [aTest(1)] }), aLine('failed', { text: 'The higher number wins', counts: { ...none, active: 2, failed: 1, passed: 1 } }), aLine('none', { criterion: '1.2', text: 'WHEN a user signs in' })])
+
+  test('stand alone while tests are off: no chip, no gap, and a person can tick them all the same', () => {
+    const html = lines()
+    expect(html).not.toContain('item-chip')
+    expect(html).not.toContain('aria-busy')
+    expect(html.match(/role="checkbox"/g)).toHaveLength(3)
+    // A criterion that is gone from its document cannot be ticked
+    expect(textOf(html)).toContain(en('specs.workItems.page.criterionGone'))
+  })
+
+  test('have their chips, and a passed one offers the tick', () => {
+    const html = lines({ tests: { state: with3, onDraft: null, find: async () => [] } })
+    expect([...html.matchAll(/data-line-tests="([a-z_]+)"/g)].map((m) => m[1])).toEqual(['passed', 'failed', 'none'])
+    expect(html.match(/data-item-passed/g)).toHaveLength(1)
+    expect(textOf(html)).toContain('Test passed today')
+    expect(textOf(html)).toContain(en('specs.workItems.lines.tickNow'))
+    // Ticked: nothing is offered any more, and it says who did it
+    const ticked = lines({ item: item({ ticks: [tick] }), tests: { state: with3, onDraft: null, find: async () => [] } })
+    expect(ticked).not.toContain('data-item-passed')
+    expect(ticked).toContain('aria-checked="true"')
+    expect(textOf(ticked)).toContain('Ticked by Dana Owner')
+  })
+
+  test('a Viewer sees the chips and the ticks and has nothing to press but the chips', () => {
+    const html = lines({ item: item({ ticks: [{ ...tick, by: null }] }), onTick: null, tests: { state: { ...with3, mayWrite: false }, onDraft: null, find: async () => [] } })
+    expect(html).not.toContain('role="checkbox"')
+    expect(html).not.toContain(en('specs.workItems.lines.tickNow'))
+    expect(html.match(/<button/g)).toHaveLength(3)
+    expect(textOf(html)).toContain(en('specs.workItems.lines.ticked'))
+    expect(html).toContain(en('specs.workItems.formerMember'))
+  })
+
+  test('while they are read a place is kept for each chip; when they cannot be read one sentence says so', () => {
+    const reading = lines({ tests: { state: state([], { status: 'loading' }), onDraft: null, find: async () => [] } })
+    expect(reading.match(/data-waiting/g)).toHaveLength(4)
+    const failed = lines({ tests: { state: state([], { status: 'error' }), onDraft: null, find: async () => [] } })
+    expect(failed).not.toContain('item-chip')
+    expect(failed.match(/data-item-tests-failed/g)).toHaveLength(1)
+  })
+
+  test('a tick is of the words that were ticked, and of that criterion', () => {
+    expect(tickOf({ ticks: [tick] }, { criterion: null, text: 'Every item is there' })).toEqual(tick)
+    expect(tickOf({ ticks: [tick] }, { criterion: null, text: 'Every item is there, in order' })).toBeNull()
+    expect(tickOf({ ticks: [tick] }, { criterion: '1.2', text: 'Every item is there' })).toBeNull()
+  })
+
+  test('the history says who ticked which line', () => {
+    const said = (old: unknown, now: unknown) => {
+      const { key, values } = historyWords({ field: 'ticked', old, new: now } as never, en, () => null)
+      return en(key, values)
+    }
+    expect(said(null, '#2')).toBe('ticked line 2 of Done when')
+    expect(said('#2', null)).toBe('took the tick off line 2 of Done when')
+    expect(said(null, '1.2')).toBe('ticked criterion 1.2')
+    expect(said('1.2', null)).toBe('took the tick off criterion 1.2')
+  })
+})

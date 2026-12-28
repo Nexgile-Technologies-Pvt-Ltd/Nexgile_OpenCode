@@ -49,9 +49,17 @@ export async function runOf(env: Env, tx: OrgTx, projectId: string, id: string):
   }
 }
 
-/** The run that somebody started last, of whatever version. */
+/** The id of the report that this run brought: the stored answer of the Runtime names it (`reportKeeper`). */
+export async function reportIdOf(env: Env, tx: OrgTx, projectId: string, id: string): Promise<string | null> {
+  const found = await readOrder(env.decryptForOrg, tx, id)
+  if (!found || found.order.projectId !== projectId || found.order.kind !== 'tests' || !found.answer || !('result' in found.answer)) return null
+  const { report } = found.answer.result as { report?: unknown }
+  return typeof report === 'string' ? report : null
+}
+
+/** The run that somebody started last, of whatever version, of those that the reader sees. */
 export async function lastRun(env: Env, tx: OrgTx, projectId: string): Promise<StudioTestRun | null> {
   const [last] = await tx.named('studio.test_runs.last')<{ id: string }>`
-    select id from studio_runtime_orders where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'tests' order by created_at desc, id desc limit 1`
+    select id from studio_runtime_orders o where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'tests' and exists (select 1 from studio_runtimes r where r.org_id = o.org_id and r.id = o.runtime_id) order by created_at desc, id desc limit 1`
   return last ? runOf(env, tx, projectId, last.id) : null
 }

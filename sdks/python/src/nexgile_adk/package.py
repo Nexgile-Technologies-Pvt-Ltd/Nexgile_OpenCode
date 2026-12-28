@@ -14,12 +14,15 @@ from nexgile_adk.checking import Finding, check_files
 from nexgile_adk.errors import WrongPackage
 from nexgile_adk.part import Owner, Part, Place, checked_id, place_of_caller, title_from, written
 from nexgile_adk.resources import Connection, Document, Model, Policy, Skill
+from nexgile_adk.scripts import Script
 
 __all__ = ["AgentPackage", "Built", "agent_package", "build"]
 
 FORMAT = "nexgile.agents/v1"
 HEAD = "agent-package.yaml"
-_KINDS = ("agents/", "workflows/", "ontology/objects/", "ontology/links/", "ontology/reads/", "ontology/rules/", "ontology/actions/", "policies/", "skills/", "documents/", "facts/", "tests/", "judges/")  # fmt: skip
+_KINDS = ("agents/", "workflows/", "ontology/objects/", "ontology/links/", "ontology/numbers/", "ontology/reads/", "ontology/rules/", "ontology/actions/", "policies/", "skills/", "documents/", "facts/", "tests/", "judges/", "scripts/")  # fmt: skip
+# those that are no YAML
+_FILES = {"skills/": "*/SKILL.md", "policies/": "*.cedar", "documents/": "*.md", "scripts/": "*.*"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,9 +124,7 @@ def _package_files(root: Path) -> list[str]:
     """What of a package stands in a folder already, by the same paths."""
     found = [name for name in (HEAD, "connections.yaml", "models.yaml") if (root / name).is_file()]
     for before in _KINDS:
-        pattern = (
-            "*/SKILL.md" if before == "skills/" else "*.cedar" if before == "policies/" else "*.md" if before == "documents/" else "*.yaml"
-        )
+        pattern = _FILES.get(before, "*.yaml")
         found.extend(path.relative_to(root).as_posix() for path in sorted((root / before).glob(pattern)))
     return found
 
@@ -151,7 +152,7 @@ def _collected(package: AgentPackage) -> list[Part]:
 
 def _content(part: Part) -> str:
     match part:
-        case Policy():
+        case Policy() | Script():
             return str(part.value["text"])
         case Skill() | Document():
             head = {name: value for name, value in part.value.items() if name != "body"}

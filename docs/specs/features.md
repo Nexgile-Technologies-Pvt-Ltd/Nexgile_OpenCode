@@ -152,6 +152,61 @@ still recorded, so the spec shows as finished with its date either way.
 | Nobody could be named to run the update. | The person and the spec's author have both left. | Update by hand. |
 | The agent job could not start. | Anything else. | Update by hand. |
 
+## How a feature works inside
+
+The feature document says what a feature does for people. How it is done (what it is made of, what happens in which order, what it
+stores, what was decided and why) stands in a second lasting document: the **design of the feature**, a
+[system design document](design-documents.md) of the scope Feature. The design of a spec tells of one change and stays with that spec;
+the design of the feature says how the feature works after all of them. A feature has one at most, and it is a document like every
+other: edited together, commented, with a history and an export. (MAP-4, `apps/platform-api/src/specs/feature-designs/`,
+`apps/web/src/specs/feature-designs/`; on the new screens.)
+
+**Where it is.** The page of a feature has a line **How it works inside** that leads to it, and the page of the design names its
+feature. In the tree beside a design, on the map of the system and in the lists of the Design page the designs of the features
+stand together under **By feature**. The map also names the designs of specs there, but no more once a spec is finished and what it decided stands
+in the design of each feature that it changed. **How features work inside** above the feature tree lists every feature with how new its design is.
+
+**The first time.** On the page of a feature without one, **Let the agent write it** makes the document and has the agent propose its
+text; **Write it myself** opens the form for a new design with the feature chosen. In the list, a mark in front of features chooses up to 20
+at once; those with finished specs and without a text are chosen already. The agent reads the designs of the feature's finished specs, the
+newest 20 in the order in which they were finished, and the code of the project's repositories. Without a finished spec that has a
+design and without a repository there is nothing to write from: the page says so, and no document is made.
+
+**When a spec is finished** and has a design that somebody wrote, the agent brings these up to date, each in one run beside the one for
+the feature's own document:
+
+- the design of each feature that the spec changes. A feature without a design gets none by itself;
+- the design of a part or a piece of the system (scope Service or Module), only when the design of the spec links to it, names one of its
+  components with `#`, or describes a component of the same name. At most 10 for one spec.
+
+A spec without a design, or whose design still holds only its lines of guidance, suggests nothing here.
+
+What the agent writes is a **suggestion** on the design, and each says where it is from: the spec and the day it was finished, why, and
+what stood there until then. When a spec decided something else than the design says, or than an earlier spec, the later one holds, and
+the suggestion says so. The design tells what is, not what changes: a passage such as "we will add a table" is left out, and the run
+counts it as skipped. When two specs are finished one after the other, the second run reads both, and its suggestions take the place of those
+that wait. What a person rejected is not proposed again. The design names the parts and pieces that the feature uses, so that the map can show
+[who uses a part](design-documents.md#the-map-of-the-system).
+
+**How new it is.** The line and the list say one of these:
+
+| What it says | When |
+|---|---|
+| Nobody has written it yet | The feature has no design; with how many finished specs have one to start from |
+| The document is there, but it has no text yet | Nobody wrote in it, and no suggestion waits |
+| The agent is working on it | A run is queued or at work |
+| 2 finished specs are not in it yet | A spec with a design was finished, no run read it, and nobody changed the design since |
+| 3 suggestions of the agent wait in it | They wait for a person |
+| It is up to date | None of these |
+
+A design that is out of date has a card, **The design is out of date**, which names the newest of those specs and why the agent did not read it
+(the reasons are [those of a feature](#not-updated-automatically)). **Bring it up to date** starts a run for all of them. A person who changes
+the text of the design after the finish has brought it up to date by hand.
+
+The switches are those of the feature updates: `specs.feature_updates` for the runs after a finish, `specs.agent_drafting` for every run. A
+retired feature keeps its design, and no run changes it. When a feature is deleted, its design stays as a document of the scope Feature without a
+feature.
+
 ## Live, planned or retired
 
 Every list item and every paragraph under **Requirements** and under **Behaviour and rules** is a rule of the feature
@@ -376,6 +431,8 @@ still be brought back.
 | Comment and suggest on a feature | yes | yes | yes | |
 | Edit a feature, accept its suggestions | yes | yes | | |
 | New feature; link a spec to features (New spec, Edit in the header) | yes | yes | | |
+| See how a feature works inside, and how new its design is | yes | yes | yes | yes |
+| Let the agent write or update the design of a feature, or write it | yes | yes | | |
 | Link a criterion to a rule, change or remove a link, accept or dismiss a proposed one | yes | yes | | |
 | Rename a feature; move it in the feature tree | yes | yes | | |
 | Delete a feature | yes | | | |
@@ -396,6 +453,10 @@ the project's features.
 | A name | 64 characters: lower-case letters, digits and dashes, starting with a letter or digit |
 | A title | 200 characters |
 | Levels of the feature tree | 5 |
+| Designs of one feature | 1 |
+| Features whose designs the agent is asked for at once | 20 |
+| Finished specs that one run reads for a design | the newest 20, 300,000 characters together |
+| Parts and pieces that one finished spec brings up to date | 10 |
 | Specs listed under a feature in the tree | 50 (with the whole number) |
 | Specs listed in a feature's Changes tab | 1,000 |
 | Rules read from a feature | 2,000 lines, 4,000 characters of each |

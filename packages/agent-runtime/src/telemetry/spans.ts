@@ -7,7 +7,7 @@
  * words of an error and the names of people are not in it, unless `content` is given.
  */
 import { createHmac } from 'node:crypto'
-import type { Json, RunEvent, RunEventType } from '../contracts/index.ts'
+import type { Json, PassedOver, RunEvent, RunEventType } from '../contracts/index.ts'
 import { personIn } from '../people/who.ts'
 import type { RunEventRow, RunOfEvent } from '../store/index.ts'
 import { AI, AI_OPERATIONS, ERROR_TYPE, OUR } from './names.ts'
@@ -151,7 +151,7 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
       })
     }
     case 'model.called': {
-      const { step = '', role, model, usage, costUsd, failure } = saidOf<'model.called'>(end)
+      const { step = '', role, model, usage, costUsd, failure, passedOver = [] }: Said<'model.called'> & { passedOver?: PassedOver[] } = saidOf<'model.called'>(end)
       const own = await stepStart(step)
       // The record knows when the answer was there. The question went out after the last thing that happened in the step
       const start = await before((event) => {
@@ -178,6 +178,7 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
           [OUR.calledBy]: calledBy(end),
           [OUR.step]: plain(step),
           [OUR.role]: plain(role),
+          [OUR.passedOver]: passedOver.length === 0 ? null : passedOver.map((one) => `${plain(one.connection)}/${plain(one.model)}:${plain(one.reason)}`).join(' '),
           [OUR.costUsd]: costUsd === null || costUsd === undefined ? null : Number(costUsd),
         },
       })
@@ -196,22 +197,24 @@ export async function spanOf(run: RunOfEvent, end: RunEventRow, { areaId, salt, 
           waitedMs += Math.max(0, (decided ?? end).at.getTime() - event.at.getTime())
           decided = null
         }
-        return isOf(event, 'action.asked', 'action.unknown')
+        return isOf(event, 'action.asked', 'action.unknown', 'action.failed')
       })
       const unclear = earlier && isType(earlier, 'action.unknown') ? earlier : null
-      const asked = unclear ? await before((event) => isOf(event, 'action.asked')) : earlier
+      // Its step let it try again: each try has a span, which begins where the one before it failed
+      const again = earlier && isType(earlier, 'action.failed') ? earlier : null
+      const asked = unclear || again ? await before((event) => isOf(event, 'action.asked')) : earlier
       const { step, tool, agentId } = saidOf<'action.asked'>(asked)
       const result = end.type.slice('action.'.length)
       const code = problem?.code ?? null
       // A tool that is not in the package has the name that the model made up, with whatever it put into it
       const toolName = code === 'not_named' ? '_OTHER' : (plain(tool?.id) ?? '_OTHER')
       return make({
-        id: ids.part(runId, unclear ? 'settled' : 'action', requestKey),
+        id: again ? ids.part(runId, 'try', String(end.number)) : ids.part(runId, unclear ? 'settled' : 'action', requestKey),
         // An attempt whose end nobody knew has its span already. What became of it is a span below it
         parent: unclear ? ids.part(runId, 'action', requestKey) : (stepSpan(await stepStart(step)) ?? (await inRun())),
         name: unclear ? 'settled' : `${AI_OPERATIONS.tool} ${toolName}`,
         kind: unclear ? 'internal' : 'client',
-        start: unclear ?? asked,
+        start: earlier,
         error: code,
         attributes: { ...(unclear ? {} : { [AI.operation]: AI_OPERATIONS.tool, [AI.tool]: toolName }), [OUR.toolKind]: plain(tool?.kind), [AI.agent]: plain(agentId), [OUR.calledBy]: calledBy(end), [OUR.step]: plain(step), [OUR.result]: result, [OUR.waited]: waitedMs > 0 ? waitedMs / 1000 : null },
         inputOf: unclear ? null : asked,

@@ -211,6 +211,13 @@ describe('specsNotificationLink', () => {
     }
   })
 
+  test('OLD-5: rules to grade open the step Experts of their old system', () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', systemId: '0198F1B0-0000-7000-8000-000000000001', count: 151, actorName: 'Olivia' }
+    expect(link('specs.rule_samples.asked', payload)).toBe('/o/acme-dev/specs/NEX/old-system?system=0198f1b0-0000-7000-8000-000000000001&step=experts')
+    expect(link('specs.rule_samples.asked', { ...payload, systemId: '1&step=read' })).toBe('/o/acme-dev/specs/NEX/old-system?step=experts')
+    expect(link('specs.rule_samples.asked', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+  })
+
   test('RUL-5: questions open where the person answers them, and what was answered the page of who asked', () => {
     const payload = { projectId: 'p', projectKey: 'NEX', count: 3, interviewId: '0198F1B0-0000-7000-8000-000000000001' }
     expect(link('specs.expert_interview.sent', payload)).toBe('/o/acme-dev/specs/NEX/checks')
@@ -226,7 +233,7 @@ describe('specsNotificationLink', () => {
 
   test("REG-1: an open point's notice opens the point by its key, or the project's open points without a usable one; never a URL of the payload", () => {
     const payload = { projectId: 'p', projectKey: 'NEX', pointKey: 'OP-12' }
-    for (const type of ['specs.open_point.assigned', 'specs.open_point.decided', 'specs.open_point.due']) {
+    for (const type of ['specs.open_point.assigned', 'specs.open_point.decided', 'specs.open_point.due', 'specs.open_point.look_again']) {
       expect(link(type, payload)).toBe('/o/acme-dev/specs/NEX/open-points/OP-12')
       for (const pointKey of ['12', 'OP-0', '../x', 'https://evil.test', 12, undefined]) expect(link(type, { ...payload, pointKey })).toBe('/o/acme-dev/specs/NEX/open-points')
       expect(link(type, { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
@@ -259,9 +266,19 @@ describe('specsNotificationLink', () => {
     expect(link('specs.theme_answer.returned', payload)).toBe('/o/acme-dev/specs/NEX/feedback/themes/THM-12')
     expect(link('specs.theme_answer.returned', { ...payload, themeKey: 'THM-1/../x' })).toBe('/o/acme-dev/specs/NEX/feedback/themes')
     expect(link('specs.theme_answer.asked', payload)).toBe(`${link('specs.work_item.raised', payload)}?runInCloud=1`)
+    expect(link('specs.work_item.start_asked', payload)).toBe(link('specs.theme_answer.asked', payload))
     expect(link('specs.work_item.raised', payload)).toBe(link('specs.work_item.assigned', payload))
     for (const itemKey of ['OTHER-1', 'NEX-1/../x', 12, undefined]) expect(link('specs.theme_answer.asked', { ...payload, itemKey })).toBe('/o/acme-dev/specs/NEX')
     expect(link('specs.theme_answer.asked', { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+  })
+
+  test('FDB-3: a theme that is live or came back, and the word to a member who wrote about it, open the theme', () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', themeKey: 'THM-12' }
+    for (const type of ['specs.theme_live.ready', 'specs.theme_live.back', 'specs.feedback.live']) {
+      expect(link(type, payload)).toBe('/o/acme-dev/specs/NEX/feedback/themes/THM-12')
+      expect(link(type, { ...payload, themeKey: 'THM-1/../x' })).toBe('/o/acme-dev/specs/NEX/feedback/themes')
+      expect(link(type, { ...payload, projectKey: 'nex/../x' })).toBe('/o/acme-dev/specs')
+    }
   })
 
   test("SCP-8: a business case's notice opens it on its theme's page, or the project's themes without a usable key; never a URL of the payload", () => {
@@ -356,11 +373,13 @@ describe('handoverNotificationLink (SGN-9)', () => {
 })
 
 describe('differences between code and documents (DFT-1)', () => {
-  test("the project's home; without a key that is one, Specs home", () => {
-    const at = (payload: Record<string, unknown> | null) => specsNotificationLink({ type: 'specs.drift.differences_waiting', payload } as Pick<InboxItem, 'type' | 'payload'>, ORG)
+  test("the one that waits, or the project's home; without a key that is one, Specs home", () => {
+    const at = (payload: Record<string, unknown> | null, type = 'specs.drift.differences_waiting') => specsNotificationLink({ type, payload } as Pick<InboxItem, 'type' | 'payload'>, ORG)
     expect(at({ projectKey: 'NEX', differences: 3, number: null })).toBe('/o/acme-dev/specs/NEX')
-    // what a payload has beside its key never makes another address
-    expect(at({ projectKey: 'NEX', differences: 1, number: 12, specSlug: 'dark-mode', documentKind: 'design' })).toBe('/o/acme-dev/specs/NEX')
+    expect(at({ projectKey: 'NEX', differences: 1, number: 12, specSlug: 'dark-mode', documentKind: 'design' })).toBe('/o/acme-dev/specs/NEX/differences/12')
+    for (const number of ['12', 0, -1, 1.5, '../x']) expect(at({ projectKey: 'NEX', differences: 1, number })).toBe('/o/acme-dev/specs/NEX')
+    // DFT-5: somebody who looked after some may not answer any more
+    expect(at({ projectKey: 'NEX', personName: 'Dan', differences: 2, pages: 1 }, 'specs.drift.person_left')).toBe('/o/acme-dev/specs/NEX')
     for (const payload of [null, {}, { projectKey: '../x' }]) expect(at(payload)).toBe('/o/acme-dev/specs')
   })
 })

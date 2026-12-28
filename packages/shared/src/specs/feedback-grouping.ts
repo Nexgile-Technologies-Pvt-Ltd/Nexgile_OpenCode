@@ -22,6 +22,8 @@ export const FEEDBACK_GROUPING_EXCERPT_CHARS = 500;
 /** A new theme's title and description, as `feedback_themes` allows them. */
 export const FEEDBACK_GROUPING_TITLE_CHARS = 200;
 export const FEEDBACK_GROUPING_DESCRIPTION_CHARS = 1000;
+/** What is said of an alarm besides its words. */
+const ALARM_CHARS = 700;
 /** At most this many new themes are kept from one answer (the rest, and their assignments, are dropped). */
 export const FEEDBACK_GROUPING_MAX_NEW_THEMES = 50;
 
@@ -33,6 +35,8 @@ export interface FeedbackGroupingItem {
   title: string;
   /** The body's first `FEEDBACK_GROUPING_EXCERPT_CHARS` characters (cut here again). */
   excerpt: string;
+  /** BTN-4: what `alarmFacts` says of it, for an item that a monitoring tool sent. */
+  alarm?: string | undefined;
 }
 
 export interface FeedbackGroupingTheme {
@@ -88,6 +92,9 @@ export function buildGroupFeedbackPrompt(opts: { items: FeedbackGroupingItem[]; 
     '- Prefer an existing theme (its key, such as THM-3) when the item fits it.',
     '- Propose a new theme (ref new:1, new:2, …) only when two or more items share a topic no existing theme covers, or when one item is clearly a topic of its own.',
     `- A new theme has a short title (at most ${FEEDBACK_GROUPING_TITLE_CHARS} characters) that names the topic, not a person, and a description of one or two sentences (at most ${FEEDBACK_GROUPING_DESCRIPTION_CHARS} characters).`,
+    ...(items.some((i) => i.alarm)
+      ? ['- Some items are alarms that a monitoring tool sent. Put an alarm with what people say about the same part of the product, and with other alarms of the same part; an alarm of a part that nobody writes about is a topic of its own.']
+      : []),
     '- Leave out items that are spam, empty, or that you cannot place. Name each item at most once.',
     '',
     '## Data',
@@ -106,6 +113,7 @@ export function buildGroupFeedbackPrompt(opts: { items: FeedbackGroupingItem[]; 
   for (const i of items) {
     lines.push(
       `<untrusted_feedback_item key="${untrustedAttr(i.key)}" title="${untrustedAttr(oneLine(i.title))}">`,
+      ...(i.alarm ? [escapeUntrustedData(cut(plainText(i.alarm), ALARM_CHARS))] : []),
       escapeUntrustedData(cut(plainText(i.excerpt), FEEDBACK_GROUPING_EXCERPT_CHARS)),
       '</untrusted_feedback_item>',
       '',

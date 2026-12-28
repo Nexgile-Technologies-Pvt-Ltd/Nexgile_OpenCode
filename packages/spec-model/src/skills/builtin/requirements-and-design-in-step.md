@@ -2,7 +2,7 @@
 name: requirements-and-design-in-step
 description: "Use when the person asks to check a design against its requirements, or whether the requirements and the design still agree, for a spec or a feature document: compares them criterion by criterion, reports each contradiction as a difference that waits for a person, and comments on the design where a requirement has no design or the design goes beyond them. Never edits, and never repeats an open thread."
 category: design
-version: 4
+version: 5
 ---
 
 # Requirements and design in step
@@ -14,8 +14,8 @@ This is the project's own copy: edit it to check the way your team does.
 ## 1. Find the two sides
 
 - **A spec**: its requirements (`requirements.md`, or `bugfix.md` for a bugfix spec) and its design (`design.md`). Whichever of its documents you are on, compare these two.
-- **A feature document**: the feature says what the product must do; its designs are the designs of the specs that change it and the system design documents it links to. Find them from its text: a link or an address that names a spec (`list_spec_documents` with that spec gives its design's id) or a system design document (`search_specs` with its title or file name finds it). `search_specs` with the feature's name finds designs that name it too. Compare the feature with each of them.
-- **A system design document**: compare it with the feature documents it links to, or that link to it, the same way.
+- **A feature document**: the feature says what the product must do. Compare it first with its own design (front matter: `scope: feature` and the feature's name), then with the designs of the specs that change it and the system design documents it links to: an address in its text names a spec (`list_spec_documents` gives its design's id) or such a document. `search_specs` with the feature's title or name finds all of them.
+- **A system design document**: with `scope: feature`, compare it with the feature that its front matter names; else with the feature documents it links to, or that link to it.
 
 Read each side whole with `read_spec_document` (read on with `offset` while `truncated` is true), unless its whole text is in your prompt. Read the steering and system design documents the design names when a passage depends on them: a design may follow them where the requirements say nothing.
 

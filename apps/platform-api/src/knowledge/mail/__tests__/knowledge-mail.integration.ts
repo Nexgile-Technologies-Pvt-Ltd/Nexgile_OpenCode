@@ -16,7 +16,7 @@ import type { PlatformConfig } from '../../../config.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../../specs/store.ts'
 import { createAttachmentsHandler } from '../../attachments.ts'
-import type { MadeMessage } from '../../__tests__/message-file.ts'
+import type { MadeMessage } from '@nexgile/file-readers/testing/message-file'
 import { processExtractor } from '../../extractor.ts'
 import { conversionPlaces, createIngestHandler } from '../../ingest.ts'
 import { ATTACHMENTS_JOB, INGEST_JOB } from '../../queue.ts'
@@ -27,7 +27,7 @@ setDefaultTimeout(60_000)
 const DOMAIN = 'in.nexgile.test'
 const SECRET = 'm'.repeat(40)
 const OLD_SECRET = 'o'.repeat(40)
-const pdf = new Uint8Array(readFileSync(join(import.meta.dir, '..', '..', '__tests__', 'fixtures', 'rate-limits.pdf')))
+const pdf = new Uint8Array(readFileSync(join(import.meta.dir, '../../../../../../packages/file-readers/src/__tests__/fixtures/rate-limits.pdf')))
 
 let w: OrgsWorld
 let app: WorldApp

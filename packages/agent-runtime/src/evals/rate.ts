@@ -127,7 +127,7 @@ export async function rate(input: ToRate, { models, areaId, modelOf }: RateOptio
     const messages: ModelMessage[] = [{ role: 'user', text }]
     const costs: string[] = []
     for (let asked = 1; ; asked++) {
-      const said = await models.call({ areaId, releaseDigest: '', role, instructions: INSTRUCTIONS, messages, tools: [], maxOutputTokens: MOST_TOKENS }, signal)
+      const said = await models.call({ areaId, releaseDigest: '', role, instructions: INSTRUCTIONS, messages, tools: [], maxOutputTokens: MOST_TOKENS, ...(input.labels?.length && { labels: input.labels }) }, signal)
       costs.push(said.costUsd ?? '0')
       const none = (code: string, message: string): Rated => ({ kind: 'none', code, message, asked, costUsd: sum(costs) })
       if (said.kind === 'failed') return none(said.code === 'not_set_up' ? 'no_judge' : said.code === 'too_long' ? 'judge_too_long' : 'judge_away', `The model that judges ("${role}") did not answer. ${said.message}`)

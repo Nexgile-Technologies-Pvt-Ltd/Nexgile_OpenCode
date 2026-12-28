@@ -19,7 +19,7 @@ const channel: Channel = {
   read: () => ({ kind: 'nothing' }),
   parts: (message) => [message],
   answer: async (place, message, key) => (await ask<{ id: string }>('answer', { place, message, key })).id,
-  change: () => Promise.resolve(),
+  change: async (place, id, message) => void (await ask('change', { place, id, message })),
   sendFile: () => Promise.reject(new Error('no files here')),
   openPrivate: (person) => Promise.resolve(`dm:${person}`),
   find: async (place, key) => (await ask<{ id: string | null }>('find', { place, key })).id,
@@ -29,6 +29,8 @@ const talks: Talks = {
   agents: () => Promise.resolve([{ id: 'help.desk', title: 'Help desk' }]),
   say: ({ key, text, conversation, seenBy }) => ask('say', { key, text, conversation, seenBy }),
   turn: (_area, at) => ask('turn', at),
+  stop: () => Promise.resolve(false),
+  file: () => Promise.resolve(null),
 }
 
 const store = await openStore({ url, objects: new FolderObjects(folder), allowOwner: true, connections: 10 })

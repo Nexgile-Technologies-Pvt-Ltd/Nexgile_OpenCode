@@ -1,6 +1,6 @@
 /** OLD-1: the state, the reason and the numbers of each of the seven steps, and which step goes on. */
 import { describe, expect, test } from 'bun:test'
-import { OLD_SYSTEM_LIMITS, OLD_SYSTEM_STEPS, OldSystemStep, type CodeSortPause, type CodeSortState, type OldSpecPause, type OldSpecPlanState, type RecoveryPause, type RecoveryRunState } from '@nexgile/platform-client'
+import { OLD_SPEC_DIFFERENCE_KINDS, OLD_SYSTEM_LIMITS, OLD_SYSTEM_STEPS, OldSystemStep, type CodeSortPause, type CodeSortState, type OldSpecKindCounts, type OldSpecPause, type OldSpecPlanState, type RecoveryPause, type RecoveryRunState } from '@nexgile/platform-client'
 import { stepsOf } from '../facts.ts'
 import { checkStep, compareStep, expertsStep, nextOf, publishStep, readStep, shownLanguages, sortStep, unavailable, writeStep, type CheckFacts, type CompareFacts, type LanguageCount, type ReadFacts, type SortFacts, type Steps, type WriteFacts } from '../steps.ts'
 
@@ -10,6 +10,9 @@ const says = (s: { state: string; reason: string | null }) => (s.reason === null
 const language = (name: string, lines: number, more: Partial<LanguageCount> = {}): LanguageCount => ({ language: name, files: 1, lines, programs: 0, jobs: 0, ...more })
 const isRead = { state: 'read', unreadable: 0, truncated: false } as const
 const read = (more: Partial<ReadFacts> = {}) => readStep({ isOn: true, repositories: 1, sorted: [isRead], languages: [language('COBOL', 100, { files: 3, programs: 2 })], planned: null, ...more })
+
+/** This many differences of one kind wait for a person; others are decided, or with an expert. */
+const kinds = (open: number): OldSpecKindCounts => OLD_SPEC_DIFFERENCE_KINDS.map((kind) => ({ kind, open: kind === 'period' ? open : 0, asked: 2, decided: 3 }))
 
 describe('read', () => {
   test('programs, jobs and lines are added up over the languages; what could not be read is a file too', () => {
@@ -219,7 +222,7 @@ describe('check, compare, experts, publish', () => {
   })
 
   test('compare: with the old handbook', () => {
-    const plan = (state: OldSpecPlanState, pause: OldSpecPause | null = null): CompareFacts['plan'] => ({ id: ID, name: 'Handbook', state, pause, files: 9, compared: 4, differs: 5, onlyHandbook: 1 })
+    const plan = (state: OldSpecPlanState, pause: OldSpecPause | null = null, open = 0): CompareFacts['plan'] => ({ id: ID, name: 'Handbook', state, pause, files: 9, compared: 4, rules: { all: 30, looked: 20 }, kinds: kinds(open), same: 7 })
     const compare = (p: CompareFacts['plan'], isOn = true) => says(compareStep({ isOn, plan: p }))
     expect(compare(null)).toBe('not_begun: no_handbook')
     expect(compare(null, false)).toBe('not_begun: switched_off')
@@ -230,17 +233,37 @@ describe('check, compare, experts, publish', () => {
     expect(compare(plan('done'))).toBe('done')
     expect(compare(plan('paused', 'daily_limit'))).toBe('going: daily_limit')
     for (const pause of ['points', 'budget', 'failures', 'agent_unavailable'] as const) expect(compare(plan('paused', pause))).toBe(`needs_you: ${pause}`)
-    expect(compareStep({ isOn: true, plan: plan('done') }).numbers).toEqual({ planId: ID, name: 'Handbook', files: 9, compared: 4, differs: 5, onlyHandbook: 1 })
-    expect(compareStep({ isOn: true, plan: null }).numbers).toEqual({ planId: null, name: null, files: 0, compared: 0, differs: 0, onlyHandbook: 0 })
+    expect(compareStep({ isOn: true, plan: plan('done') }).numbers).toEqual({ planId: ID, name: 'Handbook', files: 9, compared: 4, rules: { all: 30, looked: 20 }, kinds: kinds(0), same: 7 })
+    // one that nobody decided is enough; those that experts are asked about, or that are decided, are nobody's work
+    expect(compare(plan('done', null, 1))).toBe('needs_you: differences_to_decide')
+    expect(compare(plan('running', null, 1))).toBe('going')
+    expect(compareStep({ isOn: true, plan: null }).numbers).toEqual({ planId: null, name: null, files: 0, compared: 0, rules: null, kinds: [], same: 0 })
   })
 
   test('experts: what they answered', () => {
-    const experts = (asked: number, confirmed: number, waiting: number, toRead: number, isOn = true) => says(expertsStep({ isOn, asked, confirmed, waiting, toRead }))
+    const experts = (asked: number, confirmed: number, waiting: number, toRead: number, isOn = true) => says(expertsStep({ isOn, asked, confirmed, waiting, toRead, sample: null }))
     expect(experts(0, 0, 0, 0)).toBe('not_begun')
     expect(experts(0, 0, 0, 0, false)).toBe('not_begun: switched_off')
     expect(experts(9, 5, 4, 0)).toBe('going')
     expect(experts(9, 5, 3, 1)).toBe('needs_you: answers_to_read')
     expect(experts(9, 9, 0, 0)).toBe('done')
+  })
+
+  test('experts: while a sample is graded it goes on, and its figure says whether that is enough (OLD-5)', () => {
+    const sample = { id: ID, number: 1, createdAt: '2026-12-28T10:00:00.000Z', state: 'open' as const, goal: { share: 0.97, within: 0.03 }, size: 160, graded: 0, figure: null as { share: number; from: number; to: number } | null }
+    const experts = (of: Partial<Omit<typeof sample, 'state'>> & { state: 'open' | 'enough' | 'all' | 'ended' }, asked = 0, toRead = 0) => says(expertsStep({ isOn: true, asked, confirmed: 0, waiting: 0, toRead, sample: { ...sample, ...of } }))
+    expect(experts({ state: 'open' })).toBe('going')
+    expect(experts({ state: 'open', graded: 30, figure: { share: 0.5, from: 0.3, to: 0.7 } }, 30, 4)).toBe('going')
+    expect(experts({ state: 'enough', graded: 160, figure: { share: 0.98, from: 0.95, to: 0.99 } }, 160)).toBe('done')
+    // the range still reaches the goal, or not any more
+    expect(experts({ state: 'enough', graded: 160, figure: { share: 0.95, from: 0.92, to: 0.97 } }, 160)).toBe('done')
+    expect(experts({ state: 'enough', graded: 160, figure: { share: 0.9, from: 0.86, to: 0.94 } }, 160, 9)).toBe('needs_you: below_goal')
+    expect(experts({ state: 'enough', graded: 160, figure: { share: 0.98, from: 0.95, to: 0.99 } }, 160, 2)).toBe('needs_you: answers_to_read')
+    // every answer was about words that a rule had before: no check came of one
+    expect(experts({ state: 'all', graded: 3, figure: { share: 1, from: 1, to: 1 } })).toBe('done')
+    // a person ended it: what was asked before counts, as without one
+    expect(experts({ state: 'ended', graded: 30, figure: { share: 0.5, from: 0.3, to: 0.7 } })).toBe('not_begun')
+    expect(experts({ state: 'ended', graded: 30, figure: { share: 0.5, from: 0.3, to: 0.7 } }, 30)).toBe('done')
   })
 
   test('publish comes later, and has no number', () => {
@@ -251,14 +274,14 @@ describe('check, compare, experts, publish', () => {
 // ---- the step to go on with ----
 
 const ON = { sort: true, write: true, check: true, compare: true }
-const HANDBOOK: NonNullable<CompareFacts['plan']> = { id: ID, name: 'Handbook', state: 'draft', pause: null, files: 1, compared: 0, differs: 0, onlyHandbook: 0 }
+const HANDBOOK: NonNullable<CompareFacts['plan']> = { id: ID, name: 'Handbook', state: 'draft', pause: null, files: 1, compared: 0, rules: null, kinds: kinds(0), same: 0 }
 const steps = (more: Partial<Steps> = {}): Steps => ({
   read: read(),
   sort: sort(aSort()),
   write: write(run('done'), { rules: 5, features: 1 }),
   check: checkOf({ withCode: 5, agree: 5 }),
   compare: compareStep({ isOn: true, plan: null }),
-  experts: expertsStep({ isOn: true, asked: 0, confirmed: 0, waiting: 0, toRead: 0 }),
+  experts: expertsStep({ isOn: true, asked: 0, confirmed: 0, waiting: 0, toRead: 0, sample: null }),
   publish: publishStep(),
   ...more,
 })
@@ -279,8 +302,7 @@ describe('what is next', () => {
     // the pieces that wait for a person hold nobody up
     expect(next({ sort: sort(aSort({ person: 2 })), write: write(run('planned')) })).toBe('write start by itself')
     expect(next({ write: write(null) })).toBe('write plan by itself')
-    expect(next({ write: write(run('planning')) })).toBeNull()
-    expect(next({ write: write(run('running')) })).toBeNull()
+    for (const state of ['planning', 'running'] as const) expect(next({ write: write(run(state)), check: checkOf({ withCode: 5, left: 5 }) })).toBeNull()
     // the documents are created by people
     expect(next({ write: write(run('done', { toReview: 4 }), { rules: 5 }), compare: compareStep({ isOn: true, plan: HANDBOOK }) })).toBeNull()
     // and their text is accepted by people: until then its rules are not there to compare

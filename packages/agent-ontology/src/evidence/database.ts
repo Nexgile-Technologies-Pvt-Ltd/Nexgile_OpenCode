@@ -206,7 +206,7 @@ const READ_AS: Record<string, readonly ColumnKind[]> = {
   time: ['time'],
 }
 /** A time in some zone is never only a day, and neither is one in a list. A column without a zone can hold days, as midnight. */
-const NEVER_A_DAY = /^date-time$|^datetimeoffset|with (?:local )?time zone|^list of |\[\]$/i
+const NEVER_A_DAY = /^date-time$|^datetimeoffset|^timestamp_l?tz|with (?:local )?time zone|^list of |\[\]$/i
 /** For these systems a "timestamp" is a time in the zone of the session, and for the others one without a zone. */
 const isMysql = (engine: DatabaseEngine): boolean => engine === 'mysql' || engine === 'mariadb'
 /** A column that can be a yes or no, or one digit: these systems have no word for the difference. */

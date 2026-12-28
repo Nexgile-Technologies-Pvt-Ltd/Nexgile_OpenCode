@@ -112,6 +112,12 @@ type NamesOf = (tx: OrgTx, ids: readonly string[], viewerId: string) => Promise<
 /** How each kind is called and where it opens. A row that is not found is gone. The document's own kinds are below. */
 const NAMES: Partial<Record<KnowledgeRemovalPlaceKind, NamesOf>> = {
   spec: (tx, ids) => tx.named('knowledge.removals.specs')<Named>`select id::text as id, title, 's/' || slug as path, deleted_at is not null as gone from specs where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  // KNW-5: one that nobody kept yet is there for who asked the agent for it alone
+  drawing: (tx, ids, viewerId) => tx.named('knowledge.removals.drawings')<Named>`
+    select w.id::text as id, case when o.open then w.title end as title, case when o.open then 'knowledge/drawings/' || w.id end as path, d.deleted_at is not null or s.deleted_at is not null as gone
+    from spec_drawings w cross join lateral (select exists (select 1 from spec_drawing_versions v where v.org_id = w.org_id and v.drawing_id = w.id and (v.kept_at is not null or v.made_by = ${viewerId}::uuid)) as open) o
+      left join spec_documents d on d.org_id = w.org_id and d.id = w.document_id left join specs s on s.org_id = d.org_id and s.id = d.spec_id
+    where w.org_id = ${tx.orgId} and w.id = any(${uuids(ids)}::uuid[])`,
   // only its own person may open a conversation
   chat: async (tx, ids, viewerId) => [...(await tx.named('knowledge.removals.chats')<Named>`
     select c.id::text as id, case when c.user_id = ${viewerId} then c.title end as title, case when c.user_id = ${viewerId} then 'ask?chat=' || c.id end as path, c.deleted_at is not null as gone, u.display_name as person
@@ -137,6 +143,8 @@ const NAMES: Partial<Record<KnowledgeRemovalPlaceKind, NamesOf>> = {
     (await tx.named('knowledge.removals.points')<{ id: string; title: string; number: number }>`select id::text as id, title, number from open_points where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`).map((r) => ({ id: r.id, title: r.title, path: `open-points/${openPointKey(Number(r.number))}` })),
   // DFT-3 gives a difference a page of its own
   difference: (tx, ids) => tx.named('knowledge.removals.differences')<Named>`select id::text as id, question as title, null as path from drift_differences where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  old_spec_decision: (tx, ids) => tx.named('knowledge.removals.old_spec_decisions')<Named>`select id::text as id, left(now_text, 300) as title, 'old-specs' as path from old_spec_decisions where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
+  rule_sample: (tx, ids) => tx.named('knowledge.removals.rule_samples')<Named>`select id::text as id, null as title, 'old-system?step=experts' as path from rule_samples where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,
   feedback_item: async (tx, ids) =>
     (await tx.named('knowledge.removals.feedback')<{ id: string; title: string; number: number }>`select id::text as id, title, number from feedback_items where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`).map((r) => ({ id: r.id, title: r.title, path: `feedback/${feedbackKey(Number(r.number))}` })),
   feedback_theme: (tx, ids) => tx.named('knowledge.removals.themes')<Named>`select id::text as id, title, 'feedback/themes/THM-' || number as path from feedback_themes where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,

@@ -7,6 +7,7 @@ import { codeOf } from '../../../../shell/errors'
 import { createWebPlatformClient } from '../../../../shell/platform'
 import { answer, type ServiceAnswer, type ServiceQuestion, type ServiceRead } from '../answers'
 import { accessFor, connectionProblem, ConnectionNotAdded, goneFrom, isFrom, MOST_BYTES, refProblem, ServiceStore, type Known } from '../service-store'
+import { YARDLY_SERVICES, yardlyWsdl } from '../../../../../../../infra/dev/fake-business/yardly.ts'
 import { asFile, COMMAND, filesOf, SHOP, shop } from './made-up'
 
 const BASE = `/api/v1/orgs/${IDS.acme}/studio/projects/${IDS.created}`
@@ -78,6 +79,17 @@ describe('reading', () => {
     await store.readFile(asFile('shop.json', SHOP))
     await settled()
     expect([now().chosen.size, now().drafts]).toEqual([0, null])
+  })
+
+  test('the WSDL file of a SOAP service: its name, what each operation becomes, and its drafts', async () => {
+    const { store, now } = setUp()
+    await store.readFile(asFile('Planning.wsdl', yardlyWsdl(YARDLY_SERVICES[1]!, 'https://api.yardly.test')))
+    expect(now()).toMatchObject({ ref: 'Planning', connection: 'planning', taken: { read: { service: { form: 'wsdl', addresses: ['https://api.yardly.test'] } } } })
+    store.choose(['POST /services/planning#MoveDelivery'], true)
+    await settled()
+    expect(now().drafts?.finds).toMatchObject([{ kind: 'action', content: { id: 'move-delivery', call: { method: 'POST', path: '/services/planning', soap: { version: '1.2' } } } }])
+    await store.readText('<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"/>')
+    expect(now().notRead).toMatchObject({ by: 'text', code: 'only_types' })
   })
 
   test('the file that was given last wins, also when the first one is read later', async () => {
@@ -215,6 +227,10 @@ describe('what a newer file does not have any more', () => {
     const entries = [known('add', { kind: 'action', place: 'POST /orders' }), known('list', { place: 'GET /orders' }), known('out', { place: 'DELETE /orders', state: 'removed' }), known('by-hand')]
     expect(goneFrom(await read(JSON.stringify(newer)), entries).map(({ id }) => id)).toEqual(['add'])
     expect(goneFrom(await read(COMMAND), entries)).toEqual([])
+    // so can the WSDL file of a SOAP service
+    const planning = YARDLY_SERVICES[1]!
+    const less = yardlyWsdl({ ...planning, operations: planning.operations.slice(0, 1) }, 'https://api.yardly.test')
+    expect(goneFrom(await read(less), ['MoveDelivery', 'CancelMove'].map((name) => known(name, { place: `POST /services/planning#${name}` }))).map(({ id }) => id)).toEqual(['CancelMove'])
   })
 })
 

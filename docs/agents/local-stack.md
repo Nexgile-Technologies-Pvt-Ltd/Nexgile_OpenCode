@@ -15,10 +15,11 @@ With `--telemetry` the Runtime also sends its traces, numbers and log to a Grafa
 | Part | Address | What it is |
 | --- | --- | --- |
 | Runtime | http://127.0.0.1:4150 | `apps/agent-runtime`, the real program ([runtime.md](runtime.md)). `/health/ready` says whether it works, `/api/v1` is its API |
-| Made-up business systems | http://127.0.0.1:4151 | `infra/dev/fake-business.ts`. `/_dev` says what is there |
+| Made-up business systems | http://127.0.0.1:4151 | `infra/dev/fake-business.ts`. `/_dev` says what is there. https://localhost:4157 is the same over TLS, for whoever shows [a client certificate](#yardly-the-system-of-a-freight-company) |
 | Scripted model | http://127.0.0.1:4152/v1 | `infra/dev/fake-llm.ts`: speaks like the API of OpenAI, takes no key, plays the agents of two examples, and answers what a test tells it |
 | Sign-in | http://127.0.0.1:4153 | The development sign-in of the cloud stack (`apps/platform-api/scripts/dev-oidc.ts`): a page that lists the test people, without a password |
 | Made-up outside services | http://127.0.0.1:4154 | `infra/dev/fake-apps.ts`: chat platforms, sign-ins for apps, mail, calendars, files and an agent of another company, all made up ([made-up-apps.md](made-up-apps.md)). `/_dev` is a page |
+| Made-up MCP servers | http://127.0.0.1:4156/servers | `infra/dev/fake-oauth-mcp.ts`: servers with tools, texts and prompts, one for each way to sign in. The address lists them, with what to enter. With `--features=mcp,settings` an administrator of `finance` adds them on the page **Connections** ([mcp.md](mcp.md#add-a-server-on-the-page)) |
 | Console | http://127.0.0.1:5182 | `apps/agent-console` in Vite's development mode: sign in here ([console.md](console.md)). It passes `/api`, `/sign-in` and `/sign-out` on to the Runtime |
 | Sealed boxes | http://127.0.0.1:4155 | With `--boxes` only: `apps/agent-runtime/src/main.ts boxes serve`, which has Docker make a box for each program. An administrator of the area allows code on the page **Sealed box** |
 | PostgreSQL | 127.0.0.1:5443 | A cluster of its own in `infra/.data/agents-pg`, with the Runtime's database `agent_runtime` and the made-up database `stockly` ([below](#stockly-a-made-up-database)) |
@@ -175,6 +176,37 @@ curl -u "svc.agents:$SERVICELY_PASSWORD" \
 
 `GET /_dev/state` shows under `servicely` every record with its stored values, the entries of the journal, and under `ignored` the last 200 parts of queries, of field lists and of bodies that were left out without a word, each with its reason. A test reads there what its connector did not notice.
 
+### Yardly, the system of a freight company
+
+A system that is older than JSON, at `http://127.0.0.1:4151/yardly`. The example package [`freight`](../../packages/agent-spec/fixtures/v1/freight) works with it, and so do the tests of [XML and SOAP](xml.md). It has 24 made-up deliveries, `D-4701` to `D-4724`.
+
+| Address | What it does |
+| --- | --- |
+| `POST /services/delivery` | SOAP 1.1: `GetDelivery`. A number that nobody knows comes back with the state `UNKNOWN`. The answer is in ISO-8859-1 |
+| `POST /services/planning` | SOAP 1.2: `MoveDelivery` and `CancelMove`. The same `MessageID` gives the first answer again; with other words it is refused. Without one, each message moves the delivery |
+| `GET /services/delivery?wsdl`, `GET /services/planning?wsdl` | The descriptions, without a sign-in |
+| `GET /deliveries/{number}` | XML with two elements called `Id` in two namespaces |
+| `PUT /deliveries/{number}/note` | Takes XML and answers in JSON. Knows `Idempotency-Key` |
+| `GET /export/prices.csv?day=…` | A table with `;`, a comma in the amounts, and in Windows-1252 |
+| `POST /export/stops` | A table with a tab between the values and without titles |
+| `GET /notes/{number}.txt` | A text in Windows-1252 |
+
+It refuses what the documents of SOAP refuse: another version of the envelope, another content type, a wrong `SOAPAction`, elements in another order or namespace, and a head that it has to understand and does not. Each refusal has its test in `infra/dev/__tests__/yardly.test.ts`.
+
+Yardly takes every [sign-in](sign-ins.md) that a connection can have, at each of its addresses, and is as strict there:
+
+| Sign-in | What it wants |
+| --- | --- |
+| `X-Api-Key`, or a name with a password | The word itself |
+| A client certificate, over `https://localhost:4157/yardly` | One of its own authority. `GET /_dev/yardly/keys` gives it with its key, and its authority for the field `ca`. It is made anew at each start |
+| A signed token (`Authorization: Bearer`) | RS256, PS256 or ES256 with a key it knows, `iss` `nexgile-agents`, `aud` `https://yardly.example`, at most 10 minutes from `iat` to `exp`, and a `jti` that it has not seen |
+| An access token from `POST /oauth/token` | The client `nexgile-agents` proves who it is with a signed token (`private_key_jwt`) or with the certificate. A token that was given for the certificate is only good on a line that shows it. A signed token can be the grant too, for the account `dispatch@yardly.test` |
+| The signature of AWS | The service `execute-api` in `eu-central-1`. `POST /sts` gives a role, for whoever knows its `ExternalId` |
+| A signature over what is sent | `X-Yardly-Signature: sha256=…` over `{time}.{number}.{method}.{path}.{body}` with `X-Yardly-Time`, `X-Yardly-Number` and `X-Yardly-Key` |
+| A name and password in the head of a SOAP message | WS-Security, as a digest or as the password itself, always with a nonce that it has not seen |
+
+A clock may be wrong by a minute, no more. A number that was used before is refused, and so is one other letter in the body. `GET /_dev` lists the names and passwords.
+
 ### Faults on request
 
 A test asks for a fault for the next calls, and the made-up systems behave like a business system on a bad day:
@@ -207,10 +239,11 @@ Tests that run side by side must not see each other. `POST /_dev/worlds` makes a
 ```sh
 curl -X POST http://127.0.0.1:4151/_dev/worlds -H 'Content-Type: application/json' \
   -d '{ "start": { "ledgerly": { "customers": [{ "id": "cus-1" }], "invoices": [{ "id": "inv-1", "customerId": "cus-1", "total": "120.00" }] } } }'
-# { "id": "…", "url": "http://127.0.0.1:4151/_worlds/…", "urls": { "ledgerly": "http://127.0.0.1:4151/_worlds/…/ledgerly", "servicely": "http://127.0.0.1:4151/_worlds/…/servicely" } }
+# { "id": "…", "url": "http://127.0.0.1:4151/_worlds/…", "urls": { "ledgerly": "http://127.0.0.1:4151/_worlds/…/ledgerly", "servicely": "http://127.0.0.1:4151/_worlds/…/servicely", "yardly": "http://127.0.0.1:4151/_worlds/…/yardly" } }
 ```
 
 - A system that `start` does not name begins as always. In one that it names, a list that is left out is empty. A field that is left out gets a plain value (`EUR`, `paid`), and a row that the system could not hold is refused with a sentence.
+- For Yardly, `start` names the `deliveries`: `{ "yardly": { "deliveries": [{ "number": "D-1", "day": "2027-03-01" }] } }`.
 - For Servicely, `start` names the records of `incident`, `sc_request`, `sysapproval_approver` and `kb_knowledge`. The users and the groups are always the made-up ones. A record names fields of its table with their stored values, as texts, and what it leaves out is what a new record has. A reference is a `sys_id`, or what a person would write: the `user_name` of a user, the `name` of a group, the `number` of an incident or a request of the same start. `comments` and `work_notes` take a text, which becomes one entry of the journal. An incident with a caller, and a request for somebody, is opened and made by that user when the start does not say by whom. A start is strict where a write is quiet: a field that the table does not have, a choice that is none, or a `priority` that does not follow from `impact` and `urgency` is refused with a sentence.
 
   ```json
@@ -306,13 +339,15 @@ const reader = stocklyUrl('postgres://postgres@127.0.0.1:5433/my_stockly', 'read
 | 4153 | `NEXGILE_DEV_AGENTS_SIGN_IN_PORT` |
 | 4154 | `NEXGILE_DEV_APPS_PORT` |
 | 4155 | `NEXGILE_DEV_AGENTS_BOXES_PORT` |
+| 4156 | `NEXGILE_DEV_AGENTS_MCP_PORT` |
+| 4157 | `NEXGILE_DEV_BUSINESS_TLS_PORT` |
 | 5182 | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
 | 5443 | `NEXGILE_DEV_AGENTS_PG_PORT` |
 
 The shell comes first, then `infra/.env.local`, then the port of the table. When a port is taken, the command says which one and prints the settings for a second clone, ready to copy:
 
 ```sh
-NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
+NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_BUSINESS_TLS_PORT=4257 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENTS_SIGN_IN_PORT=4253 NEXGILE_DEV_APPS_PORT=4254 NEXGILE_DEV_AGENTS_BOXES_PORT=4255 NEXGILE_DEV_AGENTS_MCP_PORT=4256 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
 ```
 
 `stop` and `status` know the ports of the start that they belong to: they need the variables only for a new start. Each clone stops only what it started itself.

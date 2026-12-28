@@ -21,7 +21,7 @@ import {
 const ID = '01a2273d-97a2-7000-9e62-0000000000d1'
 
 describe('suggestion routes', () => {
-  test('ten organisation routes of a session; create answers 201 and takes an Idempotency-Key', () => {
+  test('eleven organisation routes of a session; create answers 201 and takes an Idempotency-Key', () => {
     expect(Object.keys(SPECS_SUGGESTIONS_ROUTES)).toEqual([
       'specs.suggestions.create',
       'specs.suggestions.register',
@@ -31,6 +31,7 @@ describe('suggestion routes', () => {
       'specs.suggestions.accept',
       'specs.suggestions.reject',
       'specs.suggestions.decide',
+      'specs.suggestions.undo',
       'specs.suggestions.withdraw',
       'specs.suggestions.pendingDocuments',
     ])
@@ -71,9 +72,11 @@ describe("EDT-2: the review bar's Next document", () => {
 
   test('each document with its spec, kind, name, title, lock and count; at most 50 and the total', () => {
     const doc = { documentId: ID, specId: ID, specSlug: 'sign-in', specName: 'Sign-in', kind: 'design', name: null, title: 'Design', locked: false, pending: 3 }
-    expect(PendingSuggestionsDocuments.safeParse({ documents: [doc], total: 1 }).success).toBe(true)
-    expect(PendingSuggestionsDocuments.safeParse({ documents: [{ ...doc, pending: 0 }], total: 1 }).success).toBe(false)
-    expect(PendingSuggestionsDocuments.safeParse({ documents: Array.from({ length: 51 }, () => doc), total: 51 }).success).toBe(false)
+    expect(PendingSuggestionsDocuments.safeParse({ documents: [doc], total: 1, place: null }).success).toBe(true)
+    expect(PendingSuggestionsDocuments.safeParse({ documents: [], total: 0, place: { position: 3, documents: 3 } }).success).toBe(true)
+    expect(PendingSuggestionsDocuments.safeParse({ documents: [], total: 0, place: { position: 0, documents: 3 } }).success).toBe(false)
+    expect(PendingSuggestionsDocuments.safeParse({ documents: [{ ...doc, pending: 0 }], total: 1, place: null }).success).toBe(false)
+    expect(PendingSuggestionsDocuments.safeParse({ documents: Array.from({ length: 51 }, () => doc), total: 51, place: null }).success).toBe(false)
   })
 })
 

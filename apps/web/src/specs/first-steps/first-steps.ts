@@ -6,7 +6,7 @@
  * - A step leads to the control that does it, or to the document with the first sentence in the agent's box. Nothing is sent.
  */
 import { PROJECT_FIRST_STEPS, type ProjectFirstStep, type ProjectFirstSteps, type SpecProjectDetail } from '@nexgile/platform-client'
-import { connectAgentPath, designPath, knowledgePath, projectSettingsPath, specPath, specStartPath, workItemPath, workItemsPath } from '../paths'
+import { connectAgentPath, designPath, knowledgePath, projectSettingsPath, specPath, startChangePath, workItemPath, workItemsPath } from '../paths'
 import { projectAllows, seesLess } from '../permissions'
 
 /** The steps are for whoever may write in the whole project; the server answers others with none. */
@@ -61,12 +61,12 @@ export interface StepsPlace {
 export function stepPlace(step: ProjectFirstStep, next: ProjectFirstSteps['next'], { orgSlug, projectKey, mayConnect }: StepsPlace): StepPlace | null {
   switch (step) {
     case 'documents':
-      return { href: knowledgePath(orgSlug, projectKey), controls: ['[data-knowledge-choose]'] }
+      return { href: knowledgePath(orgSlug, projectKey), controls: ['[data-knowledge-home] [data-piece-action="main"]', '[data-bar-action="add-files"]'] }
     case 'code':
       return mayConnect ? { href: projectSettingsPath(orgSlug, projectKey, 'repositories'), controls: ['[data-repository-select]', '[data-repositories-settings] [data-git-settings-link]'] } : null
     case 'requirement': {
       const begun = next.requirement
-      if (!begun) return { href: specStartPath(orgSlug, projectKey), controls: ['[data-spec-start] textarea'] }
+      if (!begun) return { href: startChangePath(orgSlug, projectKey), controls: ['[data-change-form] textarea'] }
       return { href: specPath(orgSlug, projectKey, begun.slug, begun.begins), ask: { key: begun.begins === 'bugfix' ? 'specs.firstSteps.ask.bugfix' : 'specs.firstSteps.ask.requirement', title: begun.title } }
     }
     case 'design':
@@ -93,7 +93,7 @@ export interface WayOn {
 
 export function waysOn({ orgSlug, projectKey, mayAddPeople }: { orgSlug: string; projectKey: string; mayAddPeople: boolean }): WayOn[] {
   return [
-    { id: 'next', title: 'specs.firstSteps.on.next', says: 'specs.firstSteps.on.nextSays', href: specStartPath(orgSlug, projectKey) },
+    { id: 'next', title: 'specs.firstSteps.on.next', says: 'specs.firstSteps.on.nextSays', href: startChangePath(orgSlug, projectKey) },
     { id: 'codingAgent', title: 'specs.firstSteps.on.codingAgent', says: 'specs.firstSteps.on.codingAgentSays', href: connectAgentPath(orgSlug) },
     mayAddPeople
       ? { id: 'people', title: 'specs.firstSteps.on.people', says: 'specs.firstSteps.on.peopleSays', href: projectSettingsPath(orgSlug, projectKey, 'members') }

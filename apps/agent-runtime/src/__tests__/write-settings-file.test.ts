@@ -85,7 +85,7 @@ areas:
   })
 
   test('a setting has one place', () => {
-    expect([placeInFile({ areaId: 'finance', name: 'content' }), placeInFile({ areaId: 'finance', name: 'models.judge' })]).toEqual([['areas', 'finance', 'content'], ['models', 'areas', 'finance', 'judge']])
+    expect([placeInFile({ areaId: 'finance', name: 'content' }), placeInFile({ areaId: 'finance', name: 'models.judge' }), placeInFile({ areaId: 'finance', name: 'connections.tools' })]).toEqual([['areas', 'finance', 'content'], ['models', 'areas', 'finance', 'judge'], ['areas', 'finance', 'connections', 'tools']])
   })
 })
 

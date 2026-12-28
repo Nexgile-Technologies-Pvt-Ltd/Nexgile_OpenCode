@@ -9,6 +9,8 @@
  * page asks again and says so in place of the document. It also asks again every minute and on window focus, so a
  * share changed from Commenter to Viewer (the live connection stays open: it was read-only already) takes the comment
  * buttons away without a reload.
+ *
+ * KNW-5: the clickable designs and slides of the document stand above it, and open in its place (`?drawing=<id>`).
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -22,9 +24,10 @@ import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
 import { useSpecsTitle } from '../components/page-title'
 import { KeyBadge, ROLE_KEYS, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { DrawingsOfSharedDocument, SharedDrawing, useDrawingOfAddress } from '../drawings/DrawingsOfDocument'
 import { SpecDocumentEditor } from '../editor/SpecDocumentEditor'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { specsHomePath } from '../paths'
+import { sharedDocumentPath, specsHomePath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { sharedFileName } from './model'
 // every tab, button and bar of a document
@@ -82,7 +85,9 @@ export default function SharedDocumentPage({ documentId, client = platform }: { 
   const ready = doc.status === 'ready' ? doc.value : null
   const title = ready ? ready.title : doc.status === 'ended' ? doc.title : null
   useSpecsTitle(title)
+  const drawing = useDrawingOfAddress()
   if (doc.status === 'notFound') return <NotFoundPage />
+  if (drawing !== null && ready) return <SharedDrawing client={client} orgId={org.orgId} orgSlug={org.slug} drawingId={drawing} path={sharedDocumentPath(org.slug, ready.documentId)} />
   const home = specsHomePath(org.slug)
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-8 font-sans text-foreground" data-shared-document={documentId}>
@@ -129,6 +134,7 @@ export default function SharedDocumentPage({ documentId, client = platform }: { 
                 : t('specs.shares.page.noticeSomeone', { role: t(ROLE_KEYS[ready.role]), project: ready.projectName })}
             </Notice>
           </div>
+          <DrawingsOfSharedDocument client={client} orgId={org.orgId} documentId={ready.documentId} path={sharedDocumentPath(org.slug, ready.documentId)} />
           <SpecDocumentEditor
             key={ready.documentId}
             orgId={org.orgId}
@@ -136,6 +142,7 @@ export default function SharedDocumentPage({ documentId, client = platform }: { 
             allowed={ready.allowed}
             specId={ready.specId}
             document={{ id: ready.documentId, kind: ready.kind, lock: ready.lock, title: ready.title, fileName: sharedFileName(ready), ...(ready.name ? { name: ready.name } : {}) }}
+            {...(ready.specTitle ? { specTitle: ready.specTitle } : {})}
             approvedAt={null}
             user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
             onRightsChanged={() => void load(true)}

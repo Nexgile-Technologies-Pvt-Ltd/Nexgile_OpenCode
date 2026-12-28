@@ -51,14 +51,41 @@ the eye and read out whole, so nobody should have to rely on the end of a long n
 | `AlertCard` | when something is wrong or waits for this person, and there is **one** thing to do about it. `warning`: something does not fit. `question`: an answer is needed. `info`: good to know. `done`: it is finished, go on. At most one quiet way beside it, such as "Not now" | for a request that failed (`SpecsProblemNotice`), for three choices, or for a fact that nobody can act on: write it into the text |
 | `KindChip` | to say what kind of problem a finding is: **Contradicts**, **Missing**, **Unclear**, **Written twice**, **Differs**. With `count` it is the number of a kind ("2 contradict"), and none shows nothing | for the state of a page or an item, or for a word of your own: these five words mean the same everywhere |
 | `CountChip` | for how many things wait at a place of the menu or the tree. `waiting`: a person has to look. `quiet`: how many there are. Always with the words that a screen reader needs ("3 open flags"). 0 shows nothing | inside a sentence, or for a number that is the point of the screen: write it as text |
-| `EmptyWays` | on a page or in a list where nothing is yet: what the place is for in one sentence, the way that is best for most people, and up to three others. A field can take the place of the main way | when a search or a filter finds nothing: say that, and offer to take the filter away |
+| `EmptyWays` | in a list inside a page where nothing is yet: what the place is for in one sentence, the way that is best for most people, and up to three others. A field can take the place of the main way. `note` says who can do it, for a person who cannot | for a whole place of a project (`PlaceEmpty`), or when a search or a filter finds nothing (`NothingFound`) |
+| `PlaceEmpty` (`apps/web/src/specs/help`) | for a place of a project with nothing in it. It has the words of the place, and shows the card of the page's word beside them | see [What a place says while it is empty](#what-a-place-says-while-it-is-empty) |
+| `NothingFound` (`apps/web/src/specs/help`) | when a search or a filter finds nothing: it repeats what was looked for, names the filters, and one press shows everything again | when nothing was looked for: that is an empty place |
 | `CodeReadState`, `CodeReadList` (`apps/web/src/specs/code`) with `useCodeReads` | wherever it matters whether the agent has read the code: **Waiting**, **Reading**, **Ready**, **Partly read**, **Failed**, with the numbers of files, what was left out, and **Try again** for who may. All places of a project share one source, so they say the same at the same time. `size="line"` where the page is about something else | for the code that belongs to one design (`CodeCoveragePanel`), or for a word of your own about the reading |
-| `WordTip` with `WordTipButton` | for a word of the product that a new person cannot know. The card is open until the person closes it, for good and in every project; the small (i) beside the heading opens it again. `useWordTip('requirement-page')` joins the two | for help with one button (its words should say it), or for a rule that matters every time: that belongs into the page |
+| `WordTip` with `WordTipButton` | for a word of the product that a new person cannot know. A closed card stays closed for this person, in every project and tab of the browser; the small (i) beside the heading opens it again. `useWordTip('requirement-page', byItself)` joins the two: `byItself` says whether it opens before the person touched it, which is right where the first one is made | for help with one button (its words should say it), or for a rule that matters every time: that belongs into the page. The ten words that have a card are in `help/words.ts`; do not add one without a reason, each is one thing more to read |
 
 A press on a button of a card or an empty page may give back a promise. Until it is answered the button shows that it is going on, and
 no button of the piece can be pressed again. What went wrong is for the page to say.
 
+`data` gives a button of a card or an empty page the `data-…` marks of the page's own button that it stands for, so that tests and links
+that look for that button find it here too.
+
 An `AlertCard` that comes while the page is open gets `appeared`: a screen reader then reads it out once, without interrupting.
+
+### What a place says while it is empty
+
+`ProjectFrame` takes `word`, one of the ten words: the page then has the small (i) beside its name, and the card under its line when somebody
+opens it. With a mouse the (i) is drawn while the pointer or the focus is there, so that a page at rest has no control more. In the place of an empty list stands `PlaceEmpty` with the name of the place (`help/places.ts` has the words) and `ways`:
+
+- **The first way is the one for most people.** With the agent it is usually to begin with it: `useAskAgent` opens a new chat with the
+  request filled in, and nothing is sent before the person sends it. It gives `null` where the agent is switched off; leave the way out then.
+- **What rests on a requirement** uses `PlaceAfterRequirement`: while the project has no requirement page, "Begin with a requirement" stands
+  in the place of the first way, which would have nothing to draft from.
+- **Only what this person can do.** Leave out (`false`) what would be refused. Without a way of their own they read who can do it, and get a
+  good example. `mayMake={false}` says so where the ways that are left make nothing, such as "See all files".
+- **The page around it is quiet.** No search, no filters and no second main button while there is nothing to search: hide them while
+  `items.length === 0` and no filter is on. Wait for the answer before you call a place empty: "nothing yet" for a second frightens people
+  who have a hundred.
+- **Archived is not empty.** When all that there is has been archived or decided, say that (`sentence`) and lead to it.
+
+A page where somebody begins and that is no list, such as **New change**, puts `BesideWord` around its content: the card stands beside it the
+same way.
+
+In a dialog `useWordHelp(word, byItself)` gives the (i), the card, and `seen()` to call when the dialog closes, so that the card opens by
+itself only once.
 
 ## Rows of one line
 
@@ -70,10 +97,10 @@ What stands in a line, from the start to the end:
 | Part | What for | When there is little room |
 |---|---|---|
 | `symbol` | what kind of thing it is | stays |
-| `name` | a link (`href`), or a button (`onOpen`); with both, a plain press does `onOpen` and the address is for another tab | cut last, the whole name in a tooltip |
+| `name` | a link (`href`), or a button (`onOpen`); with both, a plain press does `onOpen` and the address is for another tab. `told` is what a screen reader says right after it, for a fact that people choose by | cut last, the whole name in a tooltip |
 | `second` | more about it, in grey | cut, then left out |
 | `chips` | at most two: a state, a kind | the second is left out first |
-| `facts` | at most two short facts at the right end: a day, a number, a person | left out before the chips |
+| `facts` | at most two short facts at the right end: a day, a number, a person | left out before the chips; `brief` says the first one in a word or two where there is no room for it, such as on a phone |
 | `actions` | everything that can be done with it, in the menu at the end | stays |
 
 What is left out on a small screen must stand on the page that the row opens. A row is 32 pixels high, 40 for a finger. The menu shows while
@@ -135,6 +162,7 @@ characters; it may hold any character, also a colon. A kind that a page does not
 | `links`, `links-map`, `links-list` | what the [connections](connections.md) are of, as `<kind>:<id>`; then the open box and the kinds that are unfolded | `connections/ConnectionsSheet.tsx`, on every page of a project. Without `-map` or `-list` the width says which it is |
 | `difference` | the number of a difference | `differences/DifferenceSheet.tsx`, on the page of a document: the question, the sides and the answers |
 | `difference-place` | the number of a difference and the position of the side, as in `12/3` | `differences/PlaceSheet.tsx`, on the page of a difference and of a document: the passage or the lines of code |
+| `box` | which part of it (`text`, `code`, `work`, `arrows`) and the id of a box on the map of the system, as in `code:name:orders` | `design-map/BoxSheet.tsx`, on the Designs page |
 
 Whoever adds a kind adds its line here. So that the address, Back and the list go together:
 

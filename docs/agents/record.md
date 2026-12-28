@@ -67,7 +67,7 @@ An auditor who may not see the settings takes the public key once from an admini
 bun run apps/agent-runtime/src/main.ts record export --area finance --out finance.jsonl
 ```
 
-It writes one JSON object a line: the signed lists, the events of the area, and each run with its events. `--run` takes one run alone, and `--case` all runs of one case. Personal data is left out, and the line says so; with `--with-personal-data` it is in the file. The file is written as it is read, so its size does not matter to the memory. When the record of a run is deleted after its time while its events are being written, the line `record-deleted` comes after them and says how many are in the file, and which event of the area says that it was deleted. A file that is there is never replaced.
+It writes one JSON object a line: the signed lists, the events of the area, and each run with its events. `--run` takes one run alone, and `--case` all runs of one case. Personal data is left out, and the line says so; with `--with-personal-data` it is in the file, and with it what was said in a [conversation](conversations.md): a line `message` for each message and each answer, and a line `summary` for each summary that was made in that run. The file is written as it is read, so its size does not matter to the memory. When the record of a run is deleted after its time while its events are being written, the line `record-deleted` comes after them and says how many are in the file, and which event of the area says that it was deleted. A file that is there is never replaced.
 
 A line with `"formNotKnown": true` is an event that a newer version of the Runtime wrote. It has everything that the event has, as that version wrote it. In the file that the console gives, its personal data is always left out, because this version cannot say whose it is.
 
@@ -99,11 +99,11 @@ bun run apps/agent-runtime/src/main.ts record find --text "Ada Example" --text a
 1 case in 2 areas, out of 48,210 runs.
 ```
 
-It opens every run of every area with `encryptionKeys` and reads what came in, what was read, asked, answered and done, the name of the case and of its files, and [what the signs of hidden values stand for](content-checks.md#signs). `--area` takes some areas alone. It needs about a millisecond for each run, and changes nothing.
+It opens every run of every area with `encryptionKeys` and reads what came in, what was read, asked, answered and done, what [judges and people wrote about the run](quality.md#what-it-keeps), the name of the case and of its files, and [what the signs of hidden values stand for](content-checks.md#signs). `--area` takes some areas alone. It needs about a millisecond for each run, and changes nothing.
 
 - **Spelling:** capitals, accents, spaces and dashes do not count, `ß` is `ss`, and a first and a last name can stand in two fields. Another spelling is another text: give `Mueller` beside `Müller`, and `0170…` beside `+49 170…`.
 - **Look at each case before you go on.** Two people can have the same name. A case that has only text 1 may be about somebody else. Better one case too many here than one that you never hear of.
-- **It does not read** the inside of files that people sent, such as a scan. The cases with files that belong to the person are mostly found by something else. A case in which nothing but a scan names her is not.
+- **Files:** it reads their names, and [what was read from scans and photos](files.md#scans-and-photos). It does not open the files themselves: a case in which nothing but the inside of a PDF names her, and no agent has written down what stood there, is not found.
 - **It ends with 1** when something could not be read, such as a value that the object store lost, and names it. Then nobody knows whether there is more.
 - **Who reads along:** a list of the processes and the log of a cluster can show the texts. Without `--text` they come from the standard input, one on each line: `record find < texts.txt`.
 - **What is running** can bring a new case in the meantime. Ask once more at the end.
@@ -114,7 +114,7 @@ It opens every run of every area with `encryptionKeys` and reads what came in, w
 bun run apps/agent-runtime/src/main.ts record export --area finance --case 0193… --with-personal-data --files ./0193-files --out 0193.jsonl
 ```
 
-The file has all runs of the case, and for each sign the value behind it. The papers that people sent lie in the new folder. A password or a key is named and not given out. The copy also names your employees and says how your rules work: go through it before you send something on. In Kubernetes, write into `/tmp` of one pod and fetch the file with `kubectl exec <pod> -- cat /tmp/0193.jsonl > 0193.jsonl`.
+The file has all runs of the case, for each sign the value behind it, and what judges and people wrote about a run (`opinion`). The papers that people sent lie in the new folder. A password or a key is named and not given out. The copy also names your employees and says how your rules work: go through it before you send something on. In Kubernetes, write into `/tmp` of one pod and fetch the file with `kubectl exec <pod> -- cat /tmp/0193.jsonl > 0193.jsonl`.
 
 **3. Delete them**, as the next section says, and give step 1 once more: it finds nothing.
 
@@ -130,7 +130,11 @@ bun run apps/agent-runtime/src/main.ts record forget --area finance --case 0193�
 
 It destroys the key of the case and empties every value of its runs: inputs, outputs, what was read, asked, answered and given as a reason, the files, and what the engine kept. **It cannot be undone.** A case with an open run is refused: end the run first, in the Console or with a [stop](stops.md). A run that had failed never goes on after it, also not when an operator lets its step try again before the clean-up of the engine.
 
+A case can also lose the values of some of its runs and go on: the oldest messages of a [conversation](conversations.md#how-long-it-is-kept) go after the `messageDays` of the area. The key of the case stays for the others, so in each event of such a run the personal part itself is deleted, and the digest that it had stands in its place. It is a digest of encrypted bytes, from which nobody can guess anything. With it, the check of the run finds what it found before.
+
 What agents have [remembered out of this case](memory.md#personal-data) goes too. What they remember about the same customer out of other cases stays: an operator deletes it on the page **Memory** of the Console.
+
+What a workflow [keeps for its next runs](kept-values.md#personal-data) stays, because it belongs to all of them: only what its history says about this case goes. An operator puts the value right or deletes it.
 
 The events stay, and the check still passes: who decided, when, by which rule, how it ended and with which code. Do not write a name into `--reason`; it stays in the record of the area.
 

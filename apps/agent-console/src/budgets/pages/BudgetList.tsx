@@ -1,0 +1,206 @@
+/** The budgets of an area: for whom, how much, what is used now and what happens at the end. A row opens to who has used what, what was given on top, and the ways to change it. */
+import { Fragment, type ReactNode, useId, useState } from 'react'
+import { areaPath } from '../../state/address.ts'
+import { useTexts } from '../../state/console.tsx'
+import type { AreaOfMe } from '../../pages/index.ts'
+import { waitsId } from '../../settings/pages/SettingButtons.tsx'
+import { Button } from '../../ui/Button.tsx'
+import { FIELD } from '../../ui/field.ts'
+import { Link } from '../../ui/Link.tsx'
+import { visible } from '../../ui/outside.ts'
+import { useHeard } from '../../ui/Voice.tsx'
+import { amountIn, type Budget, highestOf, isOwn, limitIn, nameOf, ORDER, type Part, partsOf, stateOf, subjectName } from '../words.ts'
+import { Bar } from './Bar.tsx'
+import { type BudgetSettings, ChangeBudget, settingOf, TakeAway } from './BudgetDialogs.tsx'
+
+/** Before somebody asks for the others. */
+const FIRST_ROWS = 20
+
+export interface BudgetListProps {
+  area: AreaOfMe
+  budgets: readonly Budget[]
+  timeZone: string
+  /** Null: this person changes no budget. */
+  settings: BudgetSettings | null
+  /** Null: this person gives no more. */
+  onPick: ((budget: string, subject: string) => void) | null
+}
+
+export function BudgetList({ area, budgets, timeZone, settings, onPick }: BudgetListProps) {
+  const texts = useTexts()
+  const { t, language } = texts
+  const id = useId()
+  const [search, setSearch] = useState('')
+  const [isAll, setAll] = useState(false)
+  const [open, setOpen] = useState<string | null>(null)
+  const isLong = budgets.length > FIRST_ROWS
+  const words = search.trim().toLocaleLowerCase(language)
+  const named = budgets.map((budget) => ({ budget, name: nameOf(texts, budget, area.name) }))
+  const found = named
+    .filter(({ budget, name }) => words === '' || `${name} ${budget.packageTitle ?? ''} ${budget.id}`.toLocaleLowerCase(language).includes(words))
+    .toSorted((a, b) => ORDER.indexOf(a.budget.for) - ORDER.indexOf(b.budget.for) || a.name.localeCompare(b.name, language) || a.budget.id.localeCompare(b.budget.id))
+  const shown = isAll ? found : found.slice(0, FIRST_ROWS)
+  useHeard(() => (words === '' ? '' : t('budgets.found', { count: found.length })), { when: words })
+  return (
+    <>
+      {isLong && (
+        <label className="mb-3 block max-w-xs text-label">
+          <span className="mb-1 block text-secondary">{t('budgets.search')}</span>
+          <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} className={FIELD} />
+        </label>
+      )}
+      {found.length === 0 ? (
+        <p className="text-label">{t('budgets.found', { count: 0 })}</p>
+      ) : (
+        // a phone is too narrow for four columns: they stand below each other there, and the roles say that it is a table all the same
+        <div className="overflow-hidden rounded-lg border bg-paper">
+          <table role="table" aria-label={t('budgets.title')} className="w-full table-fixed border-collapse text-start text-label max-sm:block">
+            <thead role="rowgroup" className="max-sm:sr-only">
+              <tr role="row" className="text-secondary">
+                {(['for', 'limit', 'used', 'end'] as const).map((column) => (
+                  <th key={column} role="columnheader" scope="col" className={`px-3 py-2 text-start font-normal ${column === 'used' ? 'sm:w-2/6' : ''}`}>
+                    {t(`budgets.column.${column}`)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody role="rowgroup" className="max-sm:block">
+              {shown.map(({ budget, name }) => {
+                const isOpen = open === budget.id
+                const part = highestOf(budget)
+                const isStopped = budget.atEnd !== 'warn' && partsOf(budget).some(({ hasNothingFree }) => hasNothingFree)
+                return (
+                  <Fragment key={budget.id}>
+                    <tr role="row" data-budget={budget.id} className="border-t border-subtle first:border-t-0 align-top max-sm:block max-sm:px-3 max-sm:py-3">
+                      <th role="rowheader" scope="row" className={`px-3 py-3 text-start font-normal max-sm:block max-sm:p-0 ${CELL}`}>
+                        <button type="button" aria-expanded={isOpen} aria-controls={isOpen ? `${id}-${budget.id}` : undefined} onClick={() => setOpen(isOpen ? null : budget.id)} className="inline-flex min-h-6 max-w-full items-baseline gap-1.5 text-start font-medium underline-offset-2 hover:underline pointer-coarse:min-h-11 pointer-coarse:items-center">
+                          <span aria-hidden className={`w-2 shrink-0 text-center text-secondary motion-safe:transition-transform ${isOpen ? 'rotate-90' : ''}`}>
+                            ›
+                          </span>
+                          <span className="min-w-0 wrap-anywhere">{name}</span>
+                        </button>
+                        {budget.for === 'agent' && <span className="block ps-3.5 text-secondary wrap-anywhere">{visible(budget.packageTitle ?? budget.package ?? '')}</span>}
+                      </th>
+                      <td role="cell" className={`px-3 py-3 max-sm:block max-sm:p-0 max-sm:ps-3.5 ${CELL}`}>{limitIn(texts, budget, part?.subject === null ? part.limit : (budget.each?.limit ?? budget.limit))}</td>
+                      <td role="cell" className={`px-3 py-3 max-sm:block max-sm:px-0 max-sm:py-1.5 max-sm:ps-3.5 ${CELL}`}>
+                        <Bar part={part} />
+                        <span className={`mt-1 block wrap-anywhere ${isStopped ? 'font-medium text-destructive' : 'text-secondary'}`}>{stateOf(texts, budget, timeZone)}</span>
+                      </td>
+                      <td role="cell" className={`px-3 py-3 max-sm:block max-sm:p-0 max-sm:ps-3.5 ${CELL}`}>
+                        <span className="sm:hidden text-secondary">{t('budgets.column.end')}: </span>
+                        {t(`budgets.end.${budget.atEnd}`)}
+                      </td>
+                    </tr>
+                    {isOpen && (
+                      <tr role="row" className="max-sm:block">
+                        <td role="cell" colSpan={4} id={`${id}-${budget.id}`} className="px-3 pt-0 pb-4 max-sm:block sm:ps-6.5">
+                          <Depth area={area} budget={budget} timeZone={timeZone} settings={settings} onPick={onPick} />
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {shown.length < found.length && (
+        <Button className="mt-3" onClick={() => setAll(true)}>
+          {t('budgets.all', { count: found.length })}
+        </Button>
+      )}
+    </>
+  )
+}
+/** The line below a row is the one of the row that is open, and on a phone the row has it as a whole. */
+const CELL = 'border-b-0'
+
+function Depth({ area, budget, timeZone, settings, onPick }: { budget: Budget } & Pick<BudgetListProps, 'area' | 'timeZone' | 'settings' | 'onPick'>) {
+  const texts = useTexts()
+  const { t } = texts
+  const parts = partsOf(budget)
+  const setting = settings?.settings.find(({ name }) => name === settingOf(budget.id))
+  const waits = settings?.proposals.some(({ name }) => name === settingOf(budget.id)) ?? false
+  const amount = (value: string): string => amountIn(texts, budget.what, value)
+  const guessed = parts.filter((part) => Number(part.guessed) > 0)
+  const mayGive = onPick !== null && !budget.locked && !budget.twoPeople
+  return (
+    <div className="space-y-3">
+      {budget.each !== null && (
+        <div>
+          <p className="text-secondary">{budget.each.count > parts.length ? t('budgets.each.first', { count: budget.each.count, shown: parts.length }) : t(`budgets.each.${budget.for as 'person' | 'access_key'}`, { count: budget.each.count })}</p>
+          {parts.length > 0 && (
+            <ul className="mt-1 divide-y divide-subtle">
+              {parts.map((part) => (
+                <OnePart key={part.subject!.id} budget={budget} part={part}>
+                  {mayGive && (
+                    <Button aria-label={t('budgets.give.to', { name: subjectName(texts, part) })} onClick={() => onPick(budget.id, part.subject!.id)}>
+                      {t('budgets.give')}
+                    </Button>
+                  )}
+                </OnePart>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {parts.map((part) => (
+        <Given key={part.subject?.id ?? ''} budget={budget} part={part} timeZone={timeZone} />
+      ))}
+      {guessed.length > 0 && <p>{t('budgets.guessed', { amount: guessed.map((part) => (part.subject === null ? amount(part.guessed) : t('budgets.highest.of', { name: subjectName(texts, part), amount: amount(part.guessed) }))).join(', ') })}</p>}
+      {budget.locked && <p className="text-secondary">{t(budget.for === 'unit' ? 'budgets.locked.unit' : 'budgets.locked')}</p>}
+      {!budget.locked && setting?.from === 'file' && <p className="text-secondary">{t('budgets.ofFile')}</p>}
+      {waits && settings && (
+        <p id={waitsId(settingOf(budget.id))}>
+          {t('changes.waits')}{' '}
+          <Link to={areaPath(area.id, 'changes')} className="underline underline-offset-2">
+            {t('budgets.toChanges')}
+          </Link>
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2 empty:hidden">
+        {mayGive && budget.each === null && (
+          <Button aria-label={t('budgets.give.to', { name: nameOf(texts, budget, area.name) })} onClick={() => onPick(budget.id, '')}>
+            {t('budgets.give')}
+          </Button>
+        )}
+        {settings && setting && isOwn(budget) && !budget.locked && <ChangeBudget area={area} budget={budget} setting={setting} rest={settings} />}
+        {settings && setting?.from === 'console' && isOwn(budget) && !budget.locked && <TakeAway area={area} budget={budget} setting={setting} rest={settings} />}
+      </div>
+    </div>
+  )
+}
+
+function OnePart({ budget, part, children }: { budget: Budget; part: Part; children: ReactNode }) {
+  const texts = useTexts()
+  const { t } = texts
+  const said = [t('budgets.usedOf', { used: amountIn(texts, budget.what, part.used), limit: limitIn(texts, budget, part.limit) }), ...(part.waiting > 0 ? [t('budgets.waiting', { count: part.waiting })] : [])]
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+      <span className="min-w-0 flex-1 basis-40 wrap-anywhere">{subjectName(texts, part)}</span>
+      <span className="min-w-0 flex-1 basis-40">
+        <Bar part={part} />
+        <span className={`mt-1 block ${part.hasNothingFree && budget.atEnd !== 'warn' ? 'font-medium text-destructive' : 'text-secondary'}`}>{said.join(' · ')}</span>
+      </span>
+      {children}
+    </li>
+  )
+}
+
+/** What somebody gave on top for this day, week or month, and why. */
+function Given({ budget, part: { given, subject }, timeZone }: { budget: Budget; part: Part; timeZone: string }) {
+  const texts = useTexts()
+  const { t, language } = texts
+  if (given.length === 0) return null
+  const moment = new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone })
+  return (
+    <ul className="list-disc space-y-1 ps-5">
+      {given.map((one) => (
+        <li key={one.id} className="wrap-anywhere">
+          {t(subject === null || one.forAll ? 'budgets.given' : 'budgets.given.one', { amount: amountIn(texts, budget.what, one.amount), who: one.by.name === null ? t('undo.somebody') : visible(one.by.name), at: moment.format(Date.parse(one.at)), reason: visible(one.reason), ...(subject !== null && { name: subjectName(texts, { subject }) }) })}
+        </li>
+      ))}
+    </ul>
+  )
+}

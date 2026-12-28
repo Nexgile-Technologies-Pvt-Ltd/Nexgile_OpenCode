@@ -939,6 +939,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
                 client={client}
                 people={people}
                 readings={readings}
+                withTestData={!seesLess(project)}
                 flash={flash?.kind === 'recorded' ? <FlashNotice flash={flash} orgSlug={org.slug} projectKey={project.key} /> : null}
                 onClose={() => {
                   setFlash(null)

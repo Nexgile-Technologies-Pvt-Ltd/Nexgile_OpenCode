@@ -6,6 +6,7 @@
  * - What the area hides is never kept, and nothing out of a case that holds what looks like a hidden order.
  */
 import { sameValueKey } from '../content-checks/find.ts'
+import { heldHarms } from '../content-checks/harm/held.ts'
 import { signsIn } from '../content-checks/signs.ts'
 import { createSealer, type Sealer } from '../content-checks/seal.ts'
 import type { Clock, ContentChecks, RunScope } from '../contracts/index.ts'
@@ -67,7 +68,7 @@ export type Remembered =
   | { kind: 'known'; memory: string; number: number; version: number }
   /** Somebody else was faster. */
   | { kind: 'changed'; memory: string; now: MemoryEntry }
-  | { kind: 'refused'; why: 'not_there' | 'full' | 'hidden' | 'marked' | 'of_a_person' }
+  | { kind: 'refused'; why: 'not_there' | 'full' | 'hidden' | 'harmful' | 'marked' | 'of_a_person' }
 
 /** What an agent step needs. */
 export interface AgentMemory {
@@ -91,9 +92,12 @@ export interface Subject {
 }
 
 /** The value itself, or what stands in its place; the current key of the Runtime first. */
-export function subjectsOf(sealer: Sealer, areaId: string, field: string, { value, isHidden }: Subject): string[] {
+export const subjectsOf = (sealer: Sealer, areaId: string, field: string, subject: Subject): string[] => standInsOf(sealer, ['memory', areaId, field], subject)
+
+/** The same for whatever is found by its value. `place`: the same hidden value has another digest in another place. */
+export function standInsOf(sealer: Sealer, place: readonly string[], { value, isHidden }: Subject): string[] {
   const subject = spelled(value)
-  if (isHidden) return sealer.digests(subject, ['memory', areaId, field]).map((digest) => `${HIDDEN}${digest}`)
+  if (isHidden) return sealer.digests(subject, place).map((digest) => `${HIDDEN}${digest}`)
   const isItself = subject.length <= MOST_SUBJECT && isSaveable(subject) && !subject.startsWith(HIDDEN) && !subject.startsWith(LONG)
   return [isItself ? subject : `${LONG}${sha256(subject)}`]
 }
@@ -142,6 +146,7 @@ export class StoredAgentMemory implements AgentMemory {
     if (signsIn(text).length > 0) return { kind: 'refused', why: 'hidden' }
     // a value that nobody has seen yet, such as one that the model has put together: its sign would hold only in this case
     const checked = await content.check({ areaId, caseId, place: 'input', value: text })
+    if (heldHarms(checked).length > 0) return { kind: 'refused', why: 'harmful' }
     if (checked.raisesApproval) return { kind: 'refused', why: 'marked' }
     if (checked.verdict !== 'pass' || checked.value !== text) return { kind: 'refused', why: 'hidden' }
     const subject = await this.subjectOf(place)
@@ -182,7 +187,7 @@ export async function fillMemory({ store, clock, content, keys }: AgentMemoryOpt
 }
 
 /** What stands behind the value of a case: a sign holds only there, and the memory is there for the next one. Null: the sign stands for nothing. */
-async function trueSubject(content: Pick<ContentChecks, 'reveal'>, { areaId, caseId, value: written }: { areaId: string; caseId: string; value: string }): Promise<Subject | null> {
+export async function trueSubject(content: Pick<ContentChecks, 'reveal'>, { areaId, caseId, value: written }: { areaId: string; caseId: string; value: string }): Promise<Subject | null> {
   const [sign] = signsIn(written)
   if (!sign) return { value: written, isHidden: false }
   const { value, unknown } = await content.reveal({ areaId, caseId, value: written })

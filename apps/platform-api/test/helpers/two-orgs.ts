@@ -45,6 +45,7 @@ import { registerCodeImportResolver } from '../../src/specs/code-imports/store.t
 import { guestVisits } from '../../src/specs/guests/visits.ts'
 import { registerSpecAttachmentHooks } from '../../src/modules/storage/classes.ts'
 import { registerAttachmentResolver, specAttachmentHooks } from '../../src/specs/attachments.ts'
+import { registerDrawingResolver } from '../../src/specs/drawings/routes.ts'
 import { registerWorkItemResolver } from '../../src/specs/work-items/records.ts'
 import { registerVersionResolver } from '../../src/specs/versions/store.ts'
 import { registerExportResolver, registerImportResolver } from '../../src/specs/repo-sync/store.ts'
@@ -165,6 +166,7 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
   registerCloudRunResolver(workspaces.grants)
   // SPC-17: the spec_attachment resolver, and the storage class's rules for its objects (decided through this registry)
   registerAttachmentResolver(workspaces.grants)
+  registerDrawingResolver(workspaces.grants)
   registerSpecAttachmentHooks(specAttachmentHooks((tx, actor, action, target) => authorizeSpecs(tx, actor, action, target, workspaces.grants)))
   const auditLog = createCapturingLogger({ env: 'test', version: 'test' })
   // The log guard (PLT-09) searches every log line and answer of the world.
@@ -223,8 +225,10 @@ export async function orgsWorld(options: { config?: Partial<PlatformConfig> } = 
       async call(who, method, path, body, headers = {}) {
         const unsafe = method !== 'GET' && method !== 'HEAD'
         const h: Record<string, string> = { ...(who ? (unsafe ? authHeaders(who, origin) : { cookie: who.cookie }) : unsafe ? { origin } : {}), ...headers }
-        if (body !== undefined) h['content-type'] = 'application/json'
-        const out = await answer(await f(`${BASE}${path}`, { method, headers: h, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }))
+        // a form names its own type, with the boundary in it (OPN-1)
+        const isForm = body instanceof FormData
+        if (body !== undefined && !isForm) h['content-type'] = 'application/json'
+        const out = await answer(await f(`${BASE}${path}`, { method, headers: h, ...(body !== undefined ? { body: isForm ? body : JSON.stringify(body) } : {}) }))
         answers.push(out.text)
         return out
       },

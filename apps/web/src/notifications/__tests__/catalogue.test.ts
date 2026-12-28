@@ -39,19 +39,21 @@ describe('the catalogue and its words', () => {
     }
   })
 
-  test('invitation.received, setup.step_received and setup.step_ending (a step of the setup handed over), guest.invitation_received (SGN-2), guest.questions (SCP-6) and org.deletion_scheduled (OPS-07) are the email-only types; mandatory types are read from the catalogue', () => {
-    expect(NOTIFICATION_TYPES_PUBLIC.filter(isEmailOnly).map(info => info.type)).toEqual(['invitation.received', 'setup.step_received', 'setup.step_ending', 'guest.invitation_received', 'guest.questions', 'org.deletion_scheduled'])
+  test('invitation.received, setup.step_received and setup.step_ending (a step of the setup handed over), guest.invitation_received (SGN-2), guest.questions (SCP-6), org.deletion_scheduled (OPS-07) and feedback.live (FDB-3) are the email-only types; mandatory types are read from the catalogue', () => {
+    expect(NOTIFICATION_TYPES_PUBLIC.filter(isEmailOnly).map(info => info.type)).toEqual(['invitation.received', 'setup.step_received', 'setup.step_ending', 'guest.invitation_received', 'guest.questions', 'org.deletion_scheduled', 'feedback.live'])
     expect(notificationTypeInfo('api_token.expiring')?.mandatory).toBe(true)
     expect(notificationTypeInfo('nope')).toBeUndefined()
   })
 
   test('the notices of Studio are listed only where Studio is open (#1580)', () => {
     const ofStudio = (space: Parameters<typeof typesListedFor>[1]) => typesListedFor(NOTIFICATION_TYPES_PUBLIC, space).map(({ type }) => type).filter(type => type.startsWith('studio.'))
-    expect(ofStudio({ studio: true })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.agents.nobody'])
+    expect(ofStudio({ studio: true })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.agents.nobody'])
+    // so are the notes on the pictures (FLW-8)
+    expect(ofStudio({ studio: true, studioFlw: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.agents.nobody'])
     // who answers for an agent is a new part of Studio, with a switch of its own (LIB-1)
-    expect(ofStudio({ studio: true, studioLib: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended'])
+    expect(ofStudio({ studio: true, studioLib: false })).toEqual(['studio.release.waits', 'studio.release.decided', 'studio.access.let_in', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named'])
     for (const space of [{ studio: false }, { studio: true, personal: true }, { studio: false, personal: true }]) expect(ofStudio(space)).toEqual([])
-    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { studio: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - 6)
+    expect(typesListedFor(NOTIFICATION_TYPES_PUBLIC, { studio: false })).toHaveLength(NOTIFICATION_TYPES_PUBLIC.length - 7)
   })
 
   test('ADR 0014: a personal space is not listed the types it is never sent, and what it is listed reads right there', () => {
@@ -164,6 +166,17 @@ describe('linesOf', () => {
     expect(said('specs.standards.exception_decided', { projectKey: 'PAY', ruleNumber: '2.1', until: '2027-01-15', decision: 'approved' })).toEqual([null, 'email.specs.standards.exception_approved.subject', { ruleNumber: '2.1', projectKey: 'PAY', until: 'Jan 15, 2027' }])
   })
 
+  test('FDB-3: a theme that is live says to how many people a message waits; one that came back says both versions', () => {
+    const theme = { projectId: 'p', projectKey: 'PAY', themeKey: 'THM-3' }
+    expect(said('specs.theme_live.ready', { ...theme, people: 6, byItself: false })).toEqual(['PAY · THM-3', 'inbox.themeLive.waits', { count: 6 }])
+    expect(said('specs.theme_live.ready', { ...theme, people: 6, byItself: true })).toEqual(['PAY · THM-3', 'inbox.themeLive.byItself', { count: 6 }])
+    expect(said('specs.theme_live.ready', { ...theme, people: 0, byItself: false })).toEqual(['PAY · THM-3', null, null])
+    expect(said('specs.theme_live.back', { ...theme, version: '4.13', fixedIn: '4.12' })).toEqual(['PAY · THM-3', 'inbox.themeBack.versions', { version: '4.13', fixedIn: '4.12' }])
+    expect(said('specs.theme_live.back', { ...theme, version: '4.13', fixedIn: null })).toEqual(['PAY · THM-3', 'inbox.themeBack.version', { version: '4.13' }])
+    expect(said('specs.theme_live.back', { ...theme, version: null, fixedIn: '4.12' })).toEqual(['PAY · THM-3', null, null])
+    expect(said('specs.feedback.live', { ...theme, subject: 'Fixed: the basket is empty' })).toEqual(['Fixed: the basket is empty', null, null])
+  })
+
   test('a Git connection says at which host it is, and when its sign-in ends', () => {
     const connection = { installationId: 'x', host: 'bitbucket.org', label: 'fabrikam' }
     expect(said('git.token_expiring', { ...connection, expiresAt: '2027-01-04T00:00:00.000Z' })).toEqual(['fabrikam · bitbucket.org', 'inbox.signInEnds', { date: 'Jan 4, 2027' }])
@@ -201,6 +214,7 @@ describe('detailOf (SGN-8)', () => {
   test('why a request came: the person is its deputy', () => {
     expect(said('specs.review.requested', { title: 'Payments', standsInFor: ' Kim ' })).toEqual({ key: 'web.notifications.inbox.standsInFor', values: { name: 'Kim' } })
     expect(said('specs.open_point.due', { standsInFor: null })!.values).toEqual({ name: 'somebody' })
+    expect(said('specs.open_point.look_again', { standsInFor: 'Kim' })!.values).toEqual({ name: 'Kim' })
     for (const payload of [null, 'x', {}, { title: 'Payments' }]) expect(said('specs.review.requested', payload)).toBeNull()
   })
 

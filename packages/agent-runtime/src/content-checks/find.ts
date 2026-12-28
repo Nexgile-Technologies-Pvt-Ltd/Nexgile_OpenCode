@@ -143,6 +143,10 @@ const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?![\p{LC}\p{N}])/iu
 const inUuid = (text: string, start: number) => UUID_PARTS.some((at) => start >= at && UUID.test(text.slice(start - at, start - at + 37)))
 const LINE_BREAK = /^ {0,4}\r?\n[ \t]{0,20}(?:[>|*] ?){0,4}/
 
+const IBAN_WORD = /\biban\b[^\p{L}\p{N}\n]{0,8}$/iu
+/** So many signs of an IBAN can be too many or too few, and it is still told as one behind its word. */
+const MOST_WRONG = 2
+
 function findIbans(text: string, out: Found): Rest {
   return eachMatch(text, IBAN_START, (match) => {
     const start = match.index + match[0].length
@@ -166,7 +170,12 @@ function findIbans(text: string, out: Found): Rest {
       value += c.toUpperCase()
       end++
     }
-    if (value.length === length && !/[\p{LC}\p{N}]/u.test(text[end] ?? '') && ibanValid(value) && !inUuid(text, start)) out('iban', start, end, value)
+    const isWhole = value.length === length && !/[\p{LC}\p{N}]/u.test(text[end] ?? '')
+    if (isWhole && ibanValid(value) && !inUuid(text, start)) return out('iban', start, end, value)
+    // a word says that it is one, and a sign of it is wrong or missing: a person has mistyped it, or a program has misread it in a photo
+    if (!IBAN_WORD.test(before(text, start, 24)) || (value.match(/\d/g)?.length ?? 0) < MOST_WRONG * 4 || value.length < length - MOST_WRONG) return
+    for (let more = 0; more < MOST_WRONG && /[A-Za-z0-9]/.test(text[end] ?? ''); more++) value += text[end++]!.toUpperCase()
+    if (!/[\p{LC}\p{N}]/u.test(text[end] ?? '')) out('iban', start, end, value)
   })
 }
 

@@ -1,5 +1,6 @@
 /** Each kind of step: done, failed, skipped, done again after a stop at every place, and canceled in the middle. */
 import { describe, expect, test } from 'bun:test'
+import { MadeUpBoxes } from '../../box/testing/index.ts'
 import { type ActionGateway, type RunEvent, workerSignal } from '../../contracts/index.ts'
 import { MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, ScriptedModel, SystemSays } from '../../testing/index.ts'
 import type { StopPlace } from '../../testing/index.ts'
@@ -13,6 +14,8 @@ interface Kind {
   before?: string
   /** Other workflows of the package. */
   more?: Array<[string, string]>
+  /** What else stands in its workflow. */
+  beside?: string
   options?: () => MemoryWorkflowsOptions
   react?: React
   output: unknown
@@ -135,6 +138,25 @@ const KINDS: Record<string, Kind> = {
     output: { amount: '40.00' },
     fails: { react: async () => false, code: 'no_event' },
   },
+  data: {
+    steps: `- id: it
+  title: It
+  kind: data
+  results:
+    longest: "max(\${steps.it.output.count}, 2)"
+    count: "len(\${input.list})"
+    lines: { each: "\${input.list}", fields: { invoice: "\${item}", place: "\${index} + 1" } }
+    day: 'format_date(\${input.day}, "dd.MM.yyyy")'`,
+    output: { longest: 3, count: 3, lines: [{ invoice: 'R-3', place: 1 }, { invoice: 'R-1', place: 2 }, { invoice: 'R-3', place: 3 }], day: '20.01.2027' },
+    fails: { steps: '- { id: it, title: It, kind: data, results: { mail: "parse_json(${input.invoiceId})" } }', code: 'expression' },
+  },
+  script: {
+    steps: '- { id: it, title: It, kind: script, language: python, script: twice, input: { type: object, properties: { of: { type: integer } } }, with: { of: 2 }, output: { type: object, properties: { is: { type: integer } }, required: [is] } }',
+    more: [['scripts/twice.py', 'def run(input):\n    return {"is": input["of"] * 2}\n']],
+    options: () => ({ boxes: new MadeUpBoxes(({ of }) => ({ result: { is: Number(of) * 2 } })) }),
+    output: { is: 4 },
+    fails: { options: () => ({ boxes: new MadeUpBoxes(() => ({ result: { is: 'four' } })) }), code: 'script_result' },
+  },
   code: {
     steps: '- { id: it, title: It, kind: code, connection: own, function: double, version: "1", with: { of: 2 }, output: { type: object, properties: { is: { type: integer } }, required: [is] } }',
     options: () => ({ functions: async ({ input }) => ({ kind: 'done', output: { is: Number(input.of) * 2 } }) }),
@@ -155,6 +177,18 @@ const KINDS: Record<string, Kind> = {
     output: { refundId: 'G-1' },
     fails: { options: () => ({ gateway: withoutWorker(saysNo('refused', 'closed')().gateway) }), code: 'closed' },
   },
+  remember: {
+    steps: '- { id: it, title: It, kind: remember, name: seen, put: "${input.invoiceId}" }',
+    beside: 'kept: { seen: { schema: { type: array, maxItems: 3, items: { type: string, maxLength: 20 } }, begin: [R-0], keep: 30d } }',
+    output: { value: ['R-0', 'R-1'], wasThere: false },
+    fails: { steps: '- { id: it, title: It, kind: remember, name: seen, set: [], only_if: ["${input.invoiceId}"] }', code: 'value_changed' },
+  },
+  'remember in a long list': {
+    steps: '- { id: it, title: It, kind: remember, name: seen, put: "${input.invoiceId}" }',
+    beside: 'kept: { seen: { entries: { type: string, maxLength: 20 }, keep: 30d } }',
+    output: { wasThere: false },
+    fails: { steps: '- { id: it, title: It, kind: remember, name: seen, put: "${input.invoiceId}, ${input.day} and ${input.day}" }', code: 'kept_shape' },
+  },
   workflow: {
     steps: '- { id: it, title: It, kind: workflow, workflow: other, with: { invoiceId: "${input.invoiceId}" } }',
     more: [workflowFile('other', '- { id: look, title: Look, kind: read, read: get-invoice, with: { invoiceId: "${input.invoiceId}" } }', 'output: { status: "${steps.look.output.status}" }')],
@@ -170,7 +204,7 @@ const KINDS: Record<string, Kind> = {
 }
 
 const INPUT = { invoiceId: 'R-1', day: '2027-01-20', list: ['R-3', 'R-1', 'R-3'] }
-const make = ({ steps, more = [], options }: Pick<Kind, 'steps' | 'more' | 'options'>) => ((isWorked = false), new MemoryWorkflows(packageWith(workflowFile('flow', steps), ...more), options?.()))
+const make = ({ steps, more = [], beside, options }: Pick<Kind, 'steps' | 'more' | 'beside' | 'options'>) => ((isWorked = false), new MemoryWorkflows(packageWith(workflowFile('flow', steps, beside), ...more), options?.()))
 const finished = (events: RunEvent[], step = 'it') => events.filter(event => event.type === 'step.finished').find(event => event.step === step)
 
 describe.each(Object.entries(KINDS))('%s', (_name, kind) => {

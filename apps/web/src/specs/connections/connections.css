@@ -1,5 +1,9 @@
 /* Everything connected, beside the text (LNK-2). The sizes of the boxes are those of map-layout.ts. */
+/* A box or a row that gets the focus is not brought under the card at the lower end */
+.connections :is(.connections-box, .connections-row, button, a) { scroll-margin-block: 1rem 9rem; }
+
 .connections {
+  container-type: inline-size;
   display: flex;
   min-height: 100%;
   flex-direction: column;
@@ -210,6 +214,54 @@
   @media (pointer: coarse) { min-height: 2.75rem; }
 }
 
+/* What is shown as a file to give away: it stays in sight at the lower end, as long as that leaves room for the rest */
+.connections-evidence {
+  position: sticky;
+  z-index: 1;
+  inset-block-end: .75rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .5rem 1rem;
+  margin: auto .75rem .75rem;
+  padding: .75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+  background: var(--background);
+  box-shadow: var(--elev-1);
+
+  @container (max-width: 34rem) { grid-template-columns: minmax(0, 1fr); }
+  /* in a small window it would hide what it is about */
+  @media (max-height: 40rem), (max-width: 40rem) { position: static; }
+}
+
+.connections-evidence-words { overflow-wrap: anywhere; line-height: 1.5; }
+
+.connections-evidence-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .25rem;
+
+  @media (pointer: coarse) { > button { min-height: 2.75rem; } }
+}
+
+.connections-evidence-more {
+  display: inline-flex;
+  width: 2.25rem;
+  height: 2.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: .5rem;
+  color: var(--text-secondary);
+
+  &:hover { background: var(--fill-hover); }
+  &:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  @media (pointer: coarse) { width: 2.75rem; height: 2.75rem; }
+}
+
+.connections-evidence-said { grid-column: 1 / -1; overflow-wrap: anywhere; }
+
 /* The requirement in the text whose connections are shown */
 .spec-editor .spec-connected-place {
   border-radius: .375rem;
@@ -222,7 +274,8 @@
 
 @media print {
   .connections-map,
-  .connections-bar { display: none; }
+  .connections-bar,
+  .connections-evidence { display: none; }
   .connections { background: none; }
   .connections-paper { display: block; }
   .connections-row { break-inside: avoid; }

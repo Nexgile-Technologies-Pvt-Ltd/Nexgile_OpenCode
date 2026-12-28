@@ -1,0 +1,93 @@
+/**
+ * The bar of a document (PGE-2): its name, where it stands, one fact, the people in it, **Connections**, **Share**, and
+ * three dots with everything else. The two buttons are the registered actions with the place `bar`. The menu holds those
+ * with the places `menu` and `slash`, and what the components of the page gave (`document-menu.ts`).
+ *
+ * What a press has to say stands right under the bar and moves nothing: that it still runs, what it answered, why it failed.
+ */
+import { useContext, useEffect, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
+import { LoaderCircle, X } from 'lucide-react'
+import { isMac } from '@/lib/platform'
+import { flagsStore } from '../../shell/flags'
+import { PageBar, type PageBarProps } from '../components/PageBar'
+import { useActionRuns } from './action-runs'
+import { DocumentMenuContext, menuGroups, useDocumentMenuEntries, type DocumentMenuEntry } from './document-menu'
+import { actionsAt, useSpecDocumentActions, type SpecDocumentAction, type SpecDocumentContext } from './registries'
+import { reportEditorProblem } from './report'
+
+export type DocumentBar = Pick<PageBarProps, 'title' | 'state' | 'fact' | 'actions'>
+
+/** How long an answer that is no failure stands there. */
+const SAID_MS = 5_000
+const report = (error: unknown, id: string) => reportEditorProblem(error, 'action', id)
+
+/** An action's `visible` may read the organisation's switches: what is shown follows an answer that changes one. */
+export function useFlagsVersion(): number {
+  return useSyncExternalStore(flagsStore.subscribe, flagsStore.snapshot, flagsStore.snapshot)
+}
+
+/** `ctx`: the document on the screen, or null on a page of the spec that is none (Impact, Build). */
+export function DocumentPageBar({ bar, ctx = null, people }: { bar: DocumentBar; ctx?: SpecDocumentContext | null; people?: PageBarProps['people'] }) {
+  const { t } = useTranslation()
+  useFlagsVersion()
+  const registered = useSpecDocumentActions()
+  const given = useDocumentMenuEntries()
+  const { running, said, clear, say, run } = useActionRuns()
+  const menu = useContext(DocumentMenuContext)
+  useEffect(() => {
+    if (menu) menu.say = say
+  }, [menu, say])
+  useEffect(() => {
+    if (!said || said.isFailure) return
+    const timer = setTimeout(clear, SAID_MS)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `clear` is another one with every render
+  }, [said])
+
+  const press = (action: SpecDocumentAction, key = action.labelKey) => {
+    const label = t(key)
+    return {
+      id: action.id,
+      label,
+      icon: action.icon,
+      shortcut: action.keys?.(isMac),
+      busy: running.has(action.id),
+      onSelect: () => void run(action.id, label, () => ctx && action.run(ctx)),
+      data: { 'data-document-action': action.id },
+    }
+  }
+  const at = (place: 'bar' | 'menu' | 'slash') => (ctx ? actionsAt(registered, place, ctx, report) : [])
+  // what the page itself has there (Connections) comes first
+  const buttons = [...(bar.actions ?? []), ...at('bar').sort((a, b) => (a.order ?? 100) - (b.order ?? 100)).map((action) => press(action))].filter((one) => one)
+  const entries: DocumentMenuEntry[] = [
+    ...given.map((entry): DocumentMenuEntry => (entry.href !== undefined ? entry : { ...entry, busy: entry.busy || running.has(entry.id), onSelect: (from) => void run(entry.id, entry.label, () => entry.onSelect(from)) })),
+    ...at('menu').map((action) => ({ ...press(action, action.menuKey), group: action.group ?? 'work' })),
+    ...at('slash').map((action) => ({ ...press(action, action.menuKey), group: 'insert' as const })),
+  ]
+  const [waiting] = running.values()
+  return (
+    <div className="frame-page-bar">
+      <PageBar {...bar} isHeading={false} people={people} actions={[buttons[0], buttons[1]]} menu={menuGroups(entries, (group) => t(GROUP_KEYS[group]))} />
+      {said ? (
+        <p role={said.isFailure ? 'alert' : 'status'} className="frame-said" {...(said.isFailure ? { 'data-action-failure': '' } : { 'data-action-said': '' })}>
+          <span>{said.words}</span>
+          <button type="button" aria-label={t('specs.frame.closeMessage')} title={t('specs.frame.closeMessage')} onClick={clear}><X aria-hidden="true" /></button>
+        </p>
+      ) : waiting !== undefined && (
+        <p role="status" className="frame-said" data-action-waits=""><LoaderCircle aria-hidden="true" /><span>{t('specs.frame.waits', { action: waiting })}</span></p>
+      )}
+    </div>
+  )
+}
+
+const GROUP_KEYS: Record<DocumentMenuEntry['group'], string> = {
+  work: 'specs.frame.menu.work',
+  insert: 'specs.frame.menu.insert',
+  agent: 'specs.frame.menu.agent',
+  see: 'specs.frame.menu.see',
+  take: 'specs.frame.menu.take',
+  place: 'specs.frame.menu.place',
+  repository: 'specs.frame.menu.repository',
+  danger: 'specs.frame.menu.danger',
+}

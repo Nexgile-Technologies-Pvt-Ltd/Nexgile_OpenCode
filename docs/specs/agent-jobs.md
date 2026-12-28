@@ -263,6 +263,19 @@ web app words it):
 | `job_running` | Another agent job on the feature still ran after six tries (about ten minutes). | Start one from the API once it ends. |
 | `no_person` | Nobody could be named for the job (the person and the spec's author left). | Update the feature by hand. |
 
+### Designs when a spec is finished
+
+When the finished spec has a design that somebody wrote, a job of the kind `design_update` runs for the design of each of those features, and for the
+design of each part or piece of the system that the spec's design names (MAP-4, [features.md](features.md#how-a-feature-works-inside)). It reads the
+design, the feature's document and every finished spec that is not in the design yet, and proposes the changes as suggestions, each with a note that
+names the spec, the reason and what stood there before.
+
+- It follows the rules above: once per finish, for the same person, under the same limits and switches, and it waits for another job on the design.
+- Suggestions of an earlier `design_update` that still wait are withdrawn when a newer one has its answer: the newer one read their specs too.
+- `POST …/spec-projects/:projectId/feature-designs` with `{ "featureIds": [...] }` starts one for up to 20 features, also the first text of a feature that has
+  no design. `POST …/agent-jobs` does not take this kind.
+- `GET …/spec-projects/:projectId/feature-designs` says of each feature how new its design is and, for a spec that is not in it, the reason from the table above.
+
 ## Suggest themes
 
 **Suggest themes** is at the top of a project's feedback inbox, for Editors, Admins and Owners (SAG-05). The agent
@@ -399,6 +412,14 @@ name the items and themes it was given; anything else in its answer is dropped a
 - Nor is `feature_second_look` (RUL-6): **Read the code again** on the page [Second look](second-look.md) starts it. It reads
   one repository of the project and writes the feature's rules without knowing of those in the document. Its result, the two
   beside each other, is kept with the job for 90 days, and these routes answer its counts only.
+- `review_questions` (RVW-5) is started by **Start** below the findings of a document
+  ([comments.md](comments.md#go-through-them-one-question-at-a-time)). It reads the document, up to 50 of its open findings with what
+  people wrote under them, and with the Specs tools what it needs of the project. It writes a question with two or three answers for each
+  finding, and changes nothing: an answer becomes a suggestion when a person takes it. These routes answer its counts only.
+- Nor is `comment_checks` (RVW-6): **Ask agent** on a comment, `@agent` and **Look at all comments** start it
+  ([comments.md](comments.md#ask-the-agent)). It reads the document, up to 20 of its open comments with their replies, and with the Specs tools and the
+  repositories what it needs of the project. It answers in each thread whether the comment is right, and changes nothing in the text. More
+  than one can run on a document at once. These routes answer its counts only.
 - `compare_features` (RPO-16) is started on the page of a comparison ([compare-systems.md](compare-systems.md#the-table)). It reads the rules of
   features in two or three projects and nothing else, and has no tools and no repository. It is a job of one project whose
   documents the person may edit, the first of them that has a working AI connection.
@@ -408,6 +429,9 @@ name the items and themes it was given; anything else in its answer is dropped a
 - Nor are `expert_questions` and `expert_answers` (RUL-5): **Ask an expert** starts the first, which may read the project's
   repositories and writes questions for one person; each answer starts the second, unless one reads already. It has no tools
   and no repository. What they write waits for a person ([expert-interviews.md](expert-interviews.md)).
+- Nor is `difference_changes` (DFT-4): the answer that a document is wrong starts it, on the page of a
+  [difference between code and documents](drift-checks.md#what-follows-from-an-answer). It gets the places that say the old thing and nothing
+  else, has no tools and no repository, and writes suggestions. These routes answer its counts only.
 - When the project has a connected repository, the agent may read its checkout; otherwise it is told that no
   repository is available. A repository connected after the project's first job joins the agent's workspace at the
   next job, and one disconnected leaves it.

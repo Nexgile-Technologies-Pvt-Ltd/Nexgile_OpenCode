@@ -6,7 +6,7 @@
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { crc32 } from 'node:zlib'
-import { vendorRefuses } from './vendor-rules.ts'
+import { placeRefuses, vendorRefuses } from './vendor-rules.ts'
 
 export type VendorShape = 'chat' | 'responses' | 'anthropic' | 'bedrock' | 'vertex'
 
@@ -67,6 +67,8 @@ export interface MadeUpVendors {
   endlessBytes: number
   /** The answers to the next requests, in their order. A function looks at the request first: for requests that come side by side. */
   plan(...plans: Array<VendorPlan | ((request: SeenRequest) => VendorPlan)>): void
+  /** What a request gets that has no plan. Without it: a text. */
+  otherwise?: (request: SeenRequest) => VendorPlan
   /** Forgets the plans that nobody used and the requests so far. */
   reset(): void
   close(): Promise<void>
@@ -85,17 +87,17 @@ export async function startVendors(tls?: { key: string; cert: string }): Promise
     request.on('end', () => {
       const text = Buffer.concat(pieces).toString('utf8')
       const path = request.url ?? '/'
-      if (path.startsWith('/token')) {
+      if (path.startsWith('/token') || path.endsWith('/oauth2/v2.0/token')) {
         seen.push({ method: request.method ?? '', path, headers: request.headers, body: Object.fromEntries(new URLSearchParams(text)) })
         response.writeHead(200, { 'content-type': 'application/json' })
-        response.end(JSON.stringify({ access_token: 'made-up-google-token', expires_in: 3600, token_type: 'Bearer' }))
+        response.end(JSON.stringify({ access_token: path === '/token' ? 'made-up-google-token' : 'made-up-azure-token', expires_in: 3600, token_type: 'Bearer' }))
         return
       }
       const asked: SeenRequest = { method: request.method ?? '', path, headers: request.headers, body: text === '' ? {} : (JSON.parse(text) as Record<string, unknown>) }
       seen.push(asked)
-      const next = plans.shift() ?? { kind: 'text' }
+      const next = plans.shift() ?? vendors.otherwise ?? { kind: 'text' }
       const plan = typeof next === 'function' ? next(asked) : next
-      const [fault, ...more] = vendorRefuses(shapeOf(path), asked.body, { isAzure: request.headers['api-key'] !== undefined })
+      const [fault, ...more] = [...placeRefuses(asked), ...vendorRefuses(shapeOf(path), asked.body, { isAzure: path.startsWith('/openai/'), ...modelIn(path) })]
       if (fault !== undefined) {
         refused.push(fault, ...more)
         return void write(shapeOf(path), refusalOf(shapeOf(path), fault), response)
@@ -140,10 +142,17 @@ async function writeEndless(response: http.ServerResponse, vendors: MadeUpVendor
   response.end()
 }
 
+/** Bedrock and Google have the name of the model in the address. */
+const modelIn = (path: string): { model?: string } => {
+  const found = /\/models?\/([^/:]+(?::\d+)?)/.exec(decodeURIComponent(path))
+  return found ? { model: found[1]! } : {}
+}
+
 function shapeOf(path: string): VendorShape {
   if (path.includes('/chat/completions')) return 'chat'
   if (path.includes('/responses')) return 'responses'
-  if (path.includes('/messages')) return 'anthropic'
+  if (path.includes('/messages') || path.includes('/publishers/anthropic/')) return 'anthropic'
+  if (path.endsWith(':streamRawPredict')) return 'chat'
   if (path.includes('converse-stream')) return 'bedrock'
   return 'vertex'
 }

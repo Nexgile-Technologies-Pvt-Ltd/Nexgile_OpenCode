@@ -1,0 +1,17 @@
+id: note-of-driver
+title: Read what the driver has written
+connection: yard
+call:
+  method: GET
+  path: /notes/{number}.txt
+  answer: { kind: text, limit: 4000 }
+input:
+  type: object
+  properties:
+    number: { type: string, minLength: 1, maxLength: 40 }
+  required: [number]
+output: { type: string, maxLength: 4000 }
+state: approved
+source: { kind: service, ref: notes }
+owner: role:dispatch-lead
+valid: { from: 2026-01-01, until: null }

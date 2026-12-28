@@ -14,7 +14,7 @@ import { MEASUREMENT_COLUMNS, MEASUREMENT_LIMITS as LIMITS, type MeasurementColu
 import { personalColumn } from '@nexgile/shared/personal-data'
 import { readPeriod, readUnit, readValue, type DecimalMark } from '@nexgile/spec-model/measurement-values'
 import { measurementKey, mixedRow, seriesOf, type MeasuredRow, type MeasuredSeries } from '@nexgile/spec-model/measurements'
-import { csvRows } from '../../knowledge/convert/csv.ts'
+import { csvRows } from '@nexgile/file-readers/csv'
 
 export interface MeasurementFaultDetails {
   column?: string

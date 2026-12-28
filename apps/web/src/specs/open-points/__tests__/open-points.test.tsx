@@ -90,7 +90,10 @@ describe('the history', () => {
   test('every kind of line is a sentence of its own', () => {
     const lines = OPEN_POINT_EVENTS.map((e) => eventWords(event({ event: e, body: 'Refunds, 1.2', personId: EDDIE, personName: 'Eddie Editor', dueOn: '2026-12-24', sideId: id(22) }), [side(), second], t, day))
     expect(new Set(lines).size).toBe(OPEN_POINT_EVENTS.length)
-    for (const line of lines) expect(line).toMatch(/^Mia Member .*\.$/)
+    // a push writes two of them, and nobody did it (MAP-5)
+    const pushes = ['A push changed its code.', 'A push took its code away.']
+    for (const line of lines) if (!pushes.includes(line)) expect(line).toMatch(/^Mia Member .*\.$/)
+    expect(lines.filter((line) => pushes.includes(line)).sort()).toEqual(pushes)
     expect(lines).toContain('Mia Member decided. The decision follows side 2.')
     expect(lines).toContain('Mia Member made Eddie Editor the owner.')
   })

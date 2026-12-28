@@ -59,15 +59,15 @@ export const STUDIO_MAP_LIMITS = {
 } as const
 const L = STUDIO_MAP_LIMITS
 
-export const STUDIO_MAP_KINDS = ['action', 'rule', 'link', 'read', 'object'] as const
+export const STUDIO_MAP_KINDS = ['action', 'rule', 'number', 'link', 'read', 'object'] as const
 export type StudioMapKind = (typeof STUDIO_MAP_KINDS)[number]
 /** The four states of an entry, and `removed` for one that a person took out. */
 export const STUDIO_MAP_STATES = ['draft', 'tested', 'approved', 'outdated', 'removed'] as const
 export type StudioMapState = (typeof STUDIO_MAP_STATES)[number]
 export const STUDIO_MAP_RISKS = ['high', 'middle', 'low'] as const
 export type StudioMapRisk = (typeof STUDIO_MAP_RISKS)[number]
-/** Why an entry is never decided together with others: it changes something in another system, it is a rule about money, a machine guessed. */
-export const STUDIO_MAP_ALONE = ['action', 'money', 'guess'] as const
+/** Why an entry is never decided together with others: it changes something in another system, it is a rule or a number about money, it says who sees which rows, a machine guessed. */
+export const STUDIO_MAP_ALONE = ['action', 'money', 'access', 'guess'] as const
 export type StudioMapAlone = (typeof STUDIO_MAP_ALONE)[number]
 
 const Count = z.number().int().min(0)

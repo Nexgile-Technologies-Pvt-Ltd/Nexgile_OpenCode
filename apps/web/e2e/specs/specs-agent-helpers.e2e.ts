@@ -29,6 +29,7 @@ import { answerPlayer, type AnswerPlayer } from './support/answer-progress.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { editorSpec, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { showTab } from './support/side-panel.ts'
 
 const ANA = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -372,7 +373,7 @@ test('LIV-4: the panel is closed or folded while they work: its button and its e
     // in the editor: the other tab, the folded panel, and a phone
     await openShown(ana, team, `${specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug)}/requirements`, ana.locator('[data-agent-drawer] [data-chat-item]').first())
     await openChat(ana)
-    await ana.locator('[data-frame-tab="page"]').click()
+    await showTab(ana, 'comments')
     await expect(ana.locator('[data-frame-tab="agent"]')).toHaveAccessibleName(new RegExp(works))
     await ana.locator('[data-frame-tab="agent"]').click()
     await expect(cards(ana)).toHaveCount(3)
@@ -415,7 +416,10 @@ test('LIV-4: a reader of the chat’s copy on a work item sees that there were h
   await clientOf(team, team.people[ANA]!).call('specs.agentChats.share', { params: { orgId: team.orgId, chatId }, body: { item: item.key } })
   const victor = team.people[VIEWER]!.page
   const copy = victor.locator('[data-shared-message="agent"]')
-  await openShown(victor, team, specsPaths.item(team.orgSlug, target.project.key, item.key), victor.locator('[data-shared-chat-toggle]'))
+  // The chats of an item are folded on the new screens (WRK-2)
+  const chats = victor.locator('[data-item-fold="chats"]').getByRole('button', { name: en('specs.workItems.sharedChats.title') })
+  await openShown(victor, team, specsPaths.item(team.orgSlug, target.project.key, item.key), chats)
+  await chats.click()
   await victor.locator('[data-shared-chat-toggle]').click()
   await expect(copy.locator('[data-answer-fold="helpers"]')).toHaveText(/^2 helpers, 1 failed, /)
   await copy.locator('[data-answer-fold="helpers"]').click()

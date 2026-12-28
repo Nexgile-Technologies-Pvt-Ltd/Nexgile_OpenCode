@@ -14,6 +14,7 @@
  */
 import {
   AUTOMATION_LIMITS,
+  LABEL_STARTED_BY_DEFAULT,
   narrowestRestrictions,
   riskySettings,
   riskyWidenings,
@@ -58,11 +59,14 @@ export function effectivePermissions(runAsUserId: string | null, role: SpecsRole
   }
 }
 
+/** The start of the day of `at` in UTC (an automation's `maxRunsPerDay` and `maxCostUsdPerDay` count from it). Pure. */
+export const startOfUtcDay = (at: Date): Date => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()))
+
 /** LRN-1: the first moment of the month (UTC) `months` after the one of `at`. Pure. */
 export const startOfUtcMonth = (at: Date, months = 0): Date => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + months, 1))
 
 /**
- * LRN-1: what the next run of an automation with a limit for the month may cost: what one run may, and no more than what is
+ * LRN-1: what the next run of an automation with a limit for the month (CWK-6: or the day) may cost: what one run may, and no more than what is
  * left. Null: the limit is used up, which it is already when less than a tenth of a run's limit is left, since a run that starts
  * with so little is stopped halfway and costs money for nothing. Pure.
  */
@@ -107,6 +111,24 @@ export function riskyChanges(
     }
     return !sameJson(prev.restrictions[s], next.restrictions[s])
   })
+}
+
+/**
+ * CWK-6: whether `next` lets somebody start with a label whom `prev` left out. An automation that names who may start it
+ * opens pull requests by itself; whoever is not among them must not be able to add themselves, or to take the condition away.
+ * Pure.
+ */
+export function startersWidened(prev: readonly AutomationTrigger[], next: readonly AutomationTrigger[]): boolean {
+  const startersOf = (triggers: readonly AutomationTrigger[]) => triggers.flatMap((t) => (t.type === 'work_item_labeled' ? [t.startedBy ?? LABEL_STARTED_BY_DEFAULT] : []))
+  const before = startersOf(prev)
+  const all: readonly string[] = LABEL_STARTED_BY_DEFAULT.roles
+  // everybody who may put a label on an item could start it already
+  if (before.length === 0 || before.some((s) => all.every((r) => (s.roles as readonly string[]).includes(r)))) return false
+  const after = startersOf(next)
+  if (after.length === 0) return true
+  const roles = new Set<string>(before.flatMap((s) => s.roles))
+  const people = new Set(before.flatMap((s) => s.people))
+  return after.some((s) => s.roles.some((r) => !roles.has(r)) || s.people.some((p) => !people.has(p)))
 }
 
 export interface RunAsState {

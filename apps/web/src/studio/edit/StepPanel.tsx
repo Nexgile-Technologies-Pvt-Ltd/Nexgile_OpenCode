@@ -4,12 +4,15 @@ import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, CopyPlus, MoveRight, Trash2 } from 'lucide-react'
 import { lookAt } from '@nexgile/agent-spec/files'
 import { partOfPath, type PartName } from '@nexgile/agent-spec/schema'
+import type { Picture, PictureStep } from '@nexgile/agent-picture'
+import { iconOf } from '@nexgile/agent-picture/page'
 import { kindAbout, kindWord, type Context } from '../canvas/facts'
 import { ShowInCode } from '../canvas/in-code'
-import type { Picture, PictureStep } from '../canvas/picture'
-import { iconOf } from '../canvas/shapes'
 import { StepFindings, StepInWords } from '../canvas/StepDetails'
 import { SUMMARY } from '../layout'
+import { ResultsForm } from '../reshape/ResultsForm'
+import type { TriesOf } from '../reshape/use-values'
+import { ScriptForm } from '../script/ScriptForm'
 import { AllowIt } from './AllowIt'
 import { ASKED_OF_STEP, FourQuestions } from './FourQuestions'
 import { Panel, PANEL_BUTTON } from './panel'
@@ -32,12 +35,15 @@ export interface StepPanelProps {
   onOpenThing(part: PartName, id: string): void
   onNewThing(part: PartName, use: (id: string) => void): void
   onRenamed(id: string): void
+  /** Where the tries are: their last values, for a step that reshapes data, and the place to try a script. Without it a step that reshapes data has the general form only. */
+  tries?: TriesOf | null
 }
 
-/** Whoever chose the kind of a step does not choose it again: another kind has other fields. */
-const isHidden = (at: number, isAction: boolean) => (path: readonly (string | number)[]) => path.length === at + 1 && (path.at(-1) === 'kind' || (isAction && ASKED_OF_STEP.includes(String(path.at(-1)))))
+/** Whoever chose the kind of a step does not choose it again: another kind has other fields. `others`: fields that the page asks for in its own way. */
+const isHidden = (at: number, others: readonly string[]) => (path: readonly (string | number)[]) => path.length === at + 1 && ['kind', ...others].includes(String(path.at(-1)))
+const RESULTS = ['results'] as const
 
-export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function StepPanel({ editing, context, picture, step, path, onClose, onMove, onMoveTo, onCopy, onRemove, onOpenThing, onNewThing, onRenamed }, heading) {
+export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function StepPanel({ editing, context, picture, step, path, onClose, onMove, onMoveTo, onCopy, onRemove, onOpenThing, onNewThing, onRenamed, tries = null }, heading) {
   const { t } = useTranslation()
   const title = step.title || t('studio.canvas.noTitle')
   const Icon = iconOf(step.known)
@@ -46,6 +52,7 @@ export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function
   const [up, down] = [oneUpOrDown(picture, step, -1), oneUpOrDown(picture, step, 1)]
   const used = step.known === 'action' ? step.value.action : step.known === 'read' ? step.value.read : null
   const tool = typeof used === 'string' ? used : null
+  const reshapes = step.known === 'data' && tries !== null
   /** A finger and the keyboard see no title, so the page says it when somebody presses. */
   const [asked, setAsked] = useState<{ id: unknown; name: 'up' | 'down' } | null>(null)
   const why = asked && asked.id === step.id && !(asked.name === 'up' ? up : down) ? t(`studio.edit.step.${asked.name}Not`) : null
@@ -71,7 +78,9 @@ export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function
       <StepFindings step={step} isFolded />
       {tool !== null && <AllowIt editing={editing} who={{ part: 'workflows', id: partOfPath(path)?.id ?? '' }} tools={[tool]} />}
       {step.known === 'action' && <FourQuestions editing={editing} context={context} step={step} at={stepAt(picture, step)} path={path} onOpenThing={onOpenThing} onNewThing={onNewThing} />}
-      <ThingForm editing={editing} file={path} path={step.path} step={stepAt(picture, step)} title={title} isHidden={isHidden(step.path.length, step.known === 'action')} onOpen={onOpenThing} onNew={onNewThing} onRenamed={onRenamed} />
+      {reshapes && <ResultsForm editing={editing} context={context} step={step} at={stepAt(picture, step)} file={path} tries={tries!} onOpen={onOpenThing} onNew={onNewThing} />}
+      {step.known === 'script' && <ScriptForm editing={editing} step={step} path={path} title={title} tries={tries} />}
+      <ThingForm editing={editing} file={path} path={step.path} step={stepAt(picture, step)} title={title} isHidden={isHidden(step.path.length, step.known === 'action' ? ASKED_OF_STEP : reshapes ? RESULTS : [])} onOpen={onOpenThing} onNew={onNewThing} onRenamed={onRenamed} />
       {line !== undefined && <div className="border-t border-border pt-3"><ShowInCode file={path} line={line} /></div>}
       <details className="min-w-0" data-in-words="">
         <summary className={SUMMARY}>{t('studio.edit.step.inWords')}</summary>

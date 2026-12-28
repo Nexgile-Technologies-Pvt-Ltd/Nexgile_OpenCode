@@ -3,7 +3,7 @@ import { fitData } from '../../schema/data-check.ts'
 import type { DataSchema } from '../../schema/data.ts'
 import type { Json } from '../../schema/values.ts'
 import { pick, randomFrom } from '../../files/__tests__/random.ts'
-import { elementOf, emptyElements, fillTemplate, piecesWithReferences, readTemplate, readXml, valueOfXml, XmlValueError, type XmlElement, type XmlValueOptions } from '../index.ts'
+import { elementOf, emptyElements, fillTemplate, piecesWithReferences, qualifiedName, readTemplate, readXml, valueOfXml, XmlValueError, type XmlElement, type XmlValueOptions } from '../index.ts'
 import { ANSWERS } from './answers.ts'
 
 const rootOf = (text: string): XmlElement => {
@@ -39,11 +39,37 @@ describe('an answer in XML', () => {
     const schema: DataSchema = { type: 'object', properties: { a: { type: 'integer' }, b: { type: 'boolean' }, c: { type: 'string', format: 'decimal' }, d: { type: 'integer' }, e: { type: 'string', format: 'decimal' } } }
     expect(valueOf('<o><a>1.5</a><b>yes</b><c>1.234,56</c><d>12345678901234567890</d><e>1.23456789</e></o>', schema)).toEqual({ a: '1.5', b: 'yes', c: '1.234,56', d: '12345678901234567890', e: '1.23456789' })
   })
+  test.each([
+    ['1.5E3', '1500'], ['1.5e-3', '0.0015'], ['-12.5E+1', '-125'], ['0E0', '0'], ['.5e1', '5'], ['12e-1', '1.2'], ['1e2', '100'], ['+1.25E1', '12.5'], ['-0E-7', '0.000000'],
+    // no number that an amount can hold, or none at all: the check of the answer says so
+    ['1E-7', '0.0000001'], ['1E400', '1E400'], ['INF', 'INF'], ['NaN', 'NaN'], ['E5', 'E5'], ['1E', '1E'], ['1.5E3.5', '1.5E3.5'],
+  ] as const)('a number with an exponent, as the kind xs:double writes it: %s', (text, value) => {
+    expect(valueOf(`<a>${text}</a>`, { type: 'string', format: 'decimal' })).toBe(value)
+    // a text is not looked at: it can be the number of an article
+    expect(valueOf(`<a>${text}</a>`, { type: 'string' })).toBe(text)
+  })
   test('names that an object has by itself are fields like others', () => {
     const value = valueOf('<o><__proto__><x>1</x></__proto__><constructor>2</constructor></o>') as Record<string, Json>
     expect(Object.keys(value)).toEqual(['__proto__', 'constructor'])
     expect(({} as { x?: unknown }).x).toBeUndefined()
   })
+})
+
+describe('names inside of a value, as a WSDL file has them', () => {
+  const FILE = '<a xmlns="urn:one" xmlns:p="urn:two"><b type="p:Order"/><c xmlns="" xmlns:p="urn:three"><d/></c><e/></a>'
+  test('the prefix counts at the place where the value stands', () => {
+    const read = readXml(FILE, { keepSpaces: true })
+    if (!read.ok) throw new Error(read.why)
+    const [b, c, e] = read.root.children
+    expect(qualifiedName(b!, 'p:Order')).toEqual({ name: 'Order', space: 'urn:two' })
+    expect(qualifiedName(b!, ' Order ')).toEqual({ name: 'Order', space: 'urn:one' })
+    expect(qualifiedName(c!.children[0]!, 'p:Order')).toEqual({ name: 'Order', space: 'urn:three' })
+    expect(qualifiedName(c!, 'Order')).toEqual({ name: 'Order', space: '' })
+    expect(qualifiedName(e!, 'p:Order')).toEqual({ name: 'Order', space: 'urn:two' })
+    expect(qualifiedName(e!, 'xml:lang')).toEqual({ name: 'lang', space: 'http://www.w3.org/XML/1998/namespace' })
+    expect(qualifiedName(e!, 'q:Order')).toBeNull()
+  })
+  test('nothing is kept when nobody asks for it', () => expect(rootOf(FILE)).not.toHaveProperty('spaces'))
 })
 
 describe('what is refused', () => {
@@ -147,7 +173,7 @@ describe('a template that is wrong is refused with its place', () => {
   ])('%s', (_, text, message, from) => expect(readTemplate(text)).toEqual({ ok: false, problem: { message, from } }))
 
   test('the prefixes that nobody has named are told', () => {
-    expect(readTemplate('<a:b xmlns:a="urn:a" c:d="1"><e:f/><xml:g/></a:b>')).toMatchObject({ ok: true, unknown: ['c', 'e'] })
+    expect(readTemplate('<a:b xmlns:a="urn:a" c:d="1"><e:f/><xml:g/></a:b>')).toMatchObject({ ok: true, unknown: [{ name: 'c', from: 0 }, { name: 'e', from: 29 }] })
   })
   test('the places of the references', () => {
     const text = '<a b="${input.x}" c="- ${input.y}"><d> ${input.z} </d><e>x ${input.z}</e></a>'

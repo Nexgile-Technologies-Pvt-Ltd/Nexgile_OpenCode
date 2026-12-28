@@ -35,6 +35,8 @@ export interface Chunk {
   text: string
   /** TRC-6: the page of the file it starts on, from 1 (chunk-pages.ts); none for a file without pages. */
   page?: number | null
+  /** OLD-4: where the pages after `page` begin in `text`, one after the other, as `signsOf` counts (chunk-pages.ts). */
+  pageStarts?: number[] | null
 }
 
 export interface ChunkOptions {

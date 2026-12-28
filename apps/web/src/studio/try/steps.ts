@@ -69,6 +69,7 @@ export function fieldsOfStep(model: PackageModel, { step, agent }: Pick<StepName
     case 'action': return { input, output: wordsOfTool(model, { kind: 'action', id: step.action }).output }
     case 'rule': return { input, output: wordsOfRule(model, step.rule).output }
     case 'agent': return { input, output: placesOf(entry(model.agents, step.agent)?.output) }
+    case 'script': return { input, output: placesOf(step.output.type === 'object' ? step.output : null) }
     default: return { input, output: NO_FIELDS }
   }
 }

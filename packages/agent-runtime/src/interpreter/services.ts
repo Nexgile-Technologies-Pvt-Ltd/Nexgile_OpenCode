@@ -1,9 +1,12 @@
 /** What the interpreter needs from the other parts of the Runtime, and how a run is started. */
+import type { KeptValues } from '../kept-values/index.ts'
 import type { StepResult } from '@nexgile/agent-spec/expr'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
-import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CaseFiles, RulesInUse } from '../agent-step/index.ts'
+import type { AgentRequestInput, AgentStepRequest, AgentStepServices, BudgetLimits, Budgets, CaseFiles, CasePictures, RulesInUse } from '../agent-step/index.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
 import type { SourceAnswers } from '../knowledge/index.ts'
+import type { CodeDesk } from '../code/index.ts'
+import type { HarmDesk } from '../content-checks/harm/desk.ts'
 import type { ContentNote } from '../content-checks/note.ts'
 import type {
   ActionGateway, Approvals, Clock, ContentChecks, DurableEngine, Json, JsonObject, ModelClient, Problem, Questions, RunEvent, RunRecord, RunScope, SeenBy, Stops, Time,
@@ -129,6 +132,15 @@ export interface Functions {
   call(call: FunctionCall, signal: AbortSignal): Promise<FunctionResult>
 }
 
+/** The hash keys of an area (docs/agents/reshape-data.md): with one, a step `data` signs a text, or makes a number for a person that nobody can guess. */
+export interface HashKeys {
+  /**
+   * The bytes of the key with this name. Null: the area has none. Rejects with `StepProblem` when it cannot be used, and with `NotNow` while it
+   * cannot be read. A run of a draft does not ask: it gets a made-up one.
+   */
+  read(areaId: string, name: string): Promise<Uint8Array | null>
+}
+
 /** Observations of other runs: a run that another one starts rests on what that one has read. */
 export interface RestsAbove {
   /** What its input rests on. */
@@ -180,6 +192,8 @@ export interface TrySupport {
    * `end` that was reached there. Rejects with `StepProblem` when its data is gone.
    */
   stepsOf(scope: RunScope, runId: string, ids: readonly string[]): Promise<DoneBefore[]>
+  /** The try `scope` keeps what these steps of the try `runId` had kept, and what the workflows that they started had. */
+  takeKept(scope: RunScope, runId: string, ids: readonly string[]): Promise<void>
 }
 
 /** Which step of a run something is about. */
@@ -235,9 +249,15 @@ export interface InterpreterServices {
   /** Whether a rule of the business map may decide now, in a step of its own and as a tool of an agent. */
   rules: RulesInUse
   functions: Functions
+  /** The sealed boxes, for the scripts of a package. Left out: there are none here, and a script is refused. */
+  code?: CodeDesk
+  /** Left out: no area has one. */
+  hashKeys?: HashKeys
   questions: Questions
   approvals: Pick<Approvals, 'withdraw'>
   content: ContentChecks
+  /** Whom to ask and what to say when a text can hurt people. Left out: the words and the role that hold until an area names others. */
+  harm?: HarmDesk
   stops: Stops
   /** The right to change an object, which one agent hands over to its helper. */
   rights: Pick<WriteRights, 'give' | 'takeBack'>
@@ -246,8 +266,12 @@ export interface InterpreterServices {
   sources: SourceAnswers
   /** What agents remember from one case for the next one. */
   memory: AgentMemory
+  /** What workflows keep from one run for the next one. */
+  kept: KeptValues
   /** The files that people gave with an answer in this case, for an agent whose input names one. */
   files: CaseFiles
+  /** The same files as pictures, for a model that can see. */
+  pictures?: CasePictures
   record: RunRecord
   journal: Journal
   runs: InnerRuns

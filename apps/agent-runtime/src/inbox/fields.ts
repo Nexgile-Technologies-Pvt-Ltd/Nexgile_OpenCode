@@ -3,7 +3,7 @@
  * the order of its fields, and a person reads `Invoice, Amount, Reason` more easily than what is left.
  */
 import type { Json } from '@nexgile/agent-runtime/contracts'
-import type { DataSchema } from '@nexgile/agent-spec/schema'
+import type { AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
 import { asRead } from '@nexgile/agent-spec/signs'
 import { z } from 'zod'
 
@@ -55,4 +55,11 @@ export function fieldsOf(schema: DataSchema | undefined): Fields {
   }
   if (schema) walk(schema, [])
   return { titles: Object.fromEntries(titles), forms: Object.fromEntries(forms) }
+}
+
+/** What a system was asked and what it answered, as the package of the run describes both. */
+export function readable(pack: AgentPackage | null, { source: { kind, id }, question, data }: { source: { kind: string; id: string }; question?: unknown; data?: unknown }): { question: Json; data: Json; questionFields: Fields; fields: Fields } {
+  const parts = kind === 'read' ? pack?.reads : kind === 'action' ? pack?.actions : undefined
+  const tool = parts && Object.hasOwn(parts, id) ? parts[id] : undefined
+  return { question: inOrder(tool?.input, question as Json), data: inOrder(tool?.output, data as Json), questionFields: fieldsOf(tool?.input), fields: fieldsOf(tool?.output) }
 }

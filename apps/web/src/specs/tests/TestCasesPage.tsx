@@ -20,6 +20,7 @@ import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { TEST_CASE_GROUPS, TEST_CASE_STATUSES, TEST_RESULTS, type SpecProjectDetail, type SpecProjectMember, type TestCaseGroupCount, type TestCaseListFilters, type TestCasePage as TestCasePageAnswer, type TestCaseStatus, type TestCaseSummary, type TestResult, type TestsAction } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
@@ -35,6 +36,10 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { FlaskConical } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { useProjectEventsOf } from '../design-docs/links-store'
+import { NothingFound } from '../help/NothingFound'
+import { PlaceAfterRequirement } from '../help/PlaceAfterRequirement'
+import { PlaceEmpty, type PlaceEmptyProps } from '../help/PlaceEmpty'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testCasePath } from '../paths'
@@ -117,6 +122,8 @@ export interface TestCasesViewProps {
   /** DBR-7: **Import** shows (the person may write the whole project's cases, and the import is on). */
   importShown?: boolean
   onImport?(): void
+  /** HLP-3: what stands there while the project has no test case. */
+  whenEmpty?(ways: PlaceEmptyProps['ways']): ReactNode
 }
 
 /** A group's key for folding (`none` for no value). */
@@ -342,9 +349,24 @@ function CaseRows({ selectAll, orgSlug, projectKey, items, rights, selected, now
   )
 }
 
+/** The filters that are on, by name; the words that were typed are said themselves. */
+function namesOfFilters(filters: CaseFilters, t: TFunction): string[] {
+  return [
+    filters.status && t('specs.tests.field.status'),
+    filters.result && t('specs.tests.filters.result'),
+    filters.assignee && t('specs.tests.field.assignee'),
+    filters.label && t('specs.tests.field.label'),
+    filters.variant && t('specs.variants.tests.filter'),
+    filters.workItem && t('specs.tests.filters.workItem', { key: filters.workItem }),
+    filters.criterion && t('specs.tests.filters.criterion', { ref: filters.criterion }),
+    filters.noRule && t('specs.tests.filters.noRule'),
+    filters.rule && t('specs.tests.filters.rule'),
+  ].filter((name): name is string => Boolean(name))
+}
+
 export function TestCasesView(props: TestCasesViewProps) {
   const { t } = useTranslation()
-  const { orgSlug, projectKey, filters, list, rights, people, labelNames, selected, collapsed } = props
+  const { orgSlug, projectKey, filters, list, rights, people, labelNames, selected, collapsed, whenEmpty = (ways) => <PlaceEmpty place="tests" ways={ways} /> } = props
   const groups = useMemo(() => groupCases(list.items, filters.group, list.groups), [list.items, filters.group, list.groups])
   const tick = rights.write || rights.manage
   const allTicked = list.items.length > 0 && list.items.every((c) => selected.has(c.id))
@@ -356,6 +378,9 @@ export function TestCasesView(props: TestCasesViewProps) {
     return value ? labelNames.get(value) ?? t('specs.tests.list.someLabel') : t('specs.tests.list.noLabel')
   }
   const grouped = filters.group !== 'none'
+  const newScreens = useNewScreens()
+  // HLP-3: a project without a test says what this place is for
+  const isBare = newScreens && list.status === 'ready' && list.items.length === 0 && !hasFilters(filters)
   const selectAll = tick && (
     <label className="inline-flex cursor-pointer items-center gap-2 text-label-sm font-normal">
       <input type="checkbox" className="size-4" checked={allTicked} onChange={(event) => props.onToggleAll(event.target.checked)} data-tests-tick-all="" />
@@ -366,7 +391,7 @@ export function TestCasesView(props: TestCasesViewProps) {
     <div className={props.part ? 'flex min-w-0 flex-col gap-4' : 'spec-list-panel'} data-tests-list="">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {!props.part && <TestsNav orgSlug={orgSlug} projectKey={projectKey} current="cases" />}
-        {rights.write && (
+        {rights.write && !isBare && (
           <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>button]:grow">
             {props.draftShown && <SecondaryButton className="max-sm:basis-full" onClick={() => props.onDraft?.()} data-draft-cases-open="">{t('specs.tests.draft.fromList')}</SecondaryButton>}
             {props.importShown && <SecondaryButton onClick={() => props.onImport?.()} data-import-cases-open="">{t('specs.tests.import.open')}</SecondaryButton>}
@@ -382,7 +407,7 @@ export function TestCasesView(props: TestCasesViewProps) {
           </span>
         </Notice>
       )}
-      <Filters filters={filters} people={people} labelNames={labelNames} variants={props.variants} onFilters={props.onFilters} />
+      {!isBare && <Filters filters={filters} people={people} labelNames={labelNames} variants={props.variants} onFilters={props.onFilters} />}
       {tick && selected.size > 0 && <BulkBar count={selected.size} people={people} labels={selectedLabels} rights={rights} busy={Boolean(props.bulkBusy)} onBulk={props.onBulk} onDelete={props.onDelete} />}
       <div aria-live="polite" data-tests-bulk-result="">
         {props.bulkDone && (
@@ -399,6 +424,14 @@ export function TestCasesView(props: TestCasesViewProps) {
           <TestsProblemNotice problem={list.problem} />
           {list.problem && !list.problem.silent && !list.problem.notAllowed && list.problem.key !== 'specs.tests.errors.disabled' && <SecondaryButton onClick={props.onRetry} data-tests-retry="">{t('specs.project.retry')}</SecondaryButton>}
         </div>
+      ) : isBare ? (
+        whenEmpty(rights.write ? [
+          props.draftShown && { label: t('specs.help.empty.tests.draft'), onPress: () => props.onDraft?.(), data: { 'data-draft-cases-open': '' } },
+          { label: t('specs.help.empty.tests.write'), onPress: props.onNewCase, data: { 'data-new-case-open': '' } },
+          props.importShown && { label: t('specs.help.empty.tests.import'), onPress: () => props.onImport?.(), data: { 'data-import-cases-open': '' } },
+        ] : [])
+      ) : list.items.length === 0 && newScreens ? (
+        <NothingFound words={filters.q} filters={namesOfFilters(filters, t)} onClear={() => props.onFilters({ ...NO_FILTERS, group: filters.group })} />
       ) : list.items.length === 0 ? (
         <ProjectEmpty icon={FlaskConical} data-tests-empty="">
           <p className="text-label-sm text-muted-foreground">{hasFilters(filters) ? t('specs.tests.list.noMatch') : rights.write ? t('specs.tests.list.emptyWriter') : t('specs.tests.list.empty')}</p>
@@ -589,7 +622,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   }
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="tests">
+    <ProjectFrame orgSlug={org.slug} project={project} current="tests" word="test">
       <TestCasesView
         part={onPartsOnly(project)}
         orgSlug={org.slug}
@@ -641,6 +674,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
           setCreated(null)
           setCreating(true)
         }}
+        whenEmpty={(ways) => <PlaceAfterRequirement place="tests" org={org} project={project} client={client} ways={ways} />}
         draftShown={rights.write && draftOn}
         onDraft={() => {
           draftButton.current = document.activeElement as HTMLElement | null

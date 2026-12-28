@@ -2,7 +2,6 @@
 import { useId } from 'react'
 import { Info, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { ShellLink } from './parts'
 import { PieceText, SENTENCE_LIMIT, TITLE_LIMIT } from './piece-text'
 import type { WordTipState } from './word-tips'
 
@@ -13,15 +12,19 @@ export interface WordTipWords {
   /** What it is, in one sentence. */
   answer: string
   makeNew?: string
+  /** For what has levels: a page under a page. */
   putUnder?: string
+  /** For what has none, in the place of `putUnder`: a theme, a skill. */
+  useThere?: string
   doNot?: string
-  /** The page with a good example. */
+  /** The page with a good example. It opens in a tab of its own. */
   example?: string
 }
 
 const RULES = [
   { of: 'makeNew', lead: 'specs.pieces.tip.makeNew' },
   { of: 'putUnder', lead: 'specs.pieces.tip.putUnder' },
+  { of: 'useThere', lead: 'specs.pieces.tip.useThere' },
   { of: 'doNot', lead: 'specs.pieces.tip.doNot' },
 ] as const
 
@@ -38,7 +41,8 @@ export function WordTip({ tip, words }: { tip: WordTipState; words: WordTipWords
           <b className="font-semibold">{t(lead)}</b> <PieceText limit={SENTENCE_LIMIT}>{words[of]}</PieceText>
         </p>
       ))}
-      {words.example && <ShellLink href={words.example} className="w-fit font-medium text-accent underline-offset-2 hover:underline max-sm:py-3">{t('specs.pieces.tip.example')}</ShellLink>}
+      {/* a new tab: what the person is making stays where it is, also in a dialog */}
+      {words.example && <a href={words.example} target="_blank" rel="noopener" className="flex w-fit items-center font-medium text-accent underline-offset-2 hover:underline max-sm:min-h-11 pointer-coarse:min-h-11" data-word-tip-example="">{t('specs.pieces.tip.example')}<span className="sr-only"> {t('specs.sources.newTab')}</span></a>}
       <button type="button" onClick={tip.close} aria-label={t('specs.pieces.tip.close')} title={t('specs.pieces.tip.close')} data-word-tip-close="" className="absolute end-1.5 top-1.5 grid size-7 place-items-center rounded-md text-tertiary hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:size-11 pointer-coarse:size-11">
         <X aria-hidden="true" className="size-4" />
       </button>
@@ -46,10 +50,12 @@ export function WordTip({ tip, words }: { tip: WordTipState; words: WordTipWords
   )
 }
 
-/** The small (i) beside a heading. It is called as the question that it answers. */
-export function WordTipButton({ tip, question }: { tip: WordTipState; question: string }) {
+/** The small (i) beside a heading. It is called as the question that it answers. `inBar`: the look of the buttons in the line of a page. */
+export function WordTipButton({ tip, question, inBar }: { tip: WordTipState; question: string; inBar?: string }) {
+  const shared = { ref: tip.button, type: 'button', onClick: tip.isOpen ? tip.close : tip.open, 'aria-expanded': tip.isOpen, 'aria-controls': tip.isOpen ? tip.cardId : undefined, 'aria-label': question, title: question, 'data-word-tip-open': tip.word } as const
+  if (inBar) return <button {...shared} className={inBar} data-bar-part="word" data-print-hide=""><Info aria-hidden="true" /></button>
   return (
-    <button ref={tip.button} type="button" onClick={tip.isOpen ? tip.close : tip.open} aria-expanded={tip.isOpen} aria-controls={tip.isOpen ? tip.cardId : undefined} aria-label={question} title={question} data-word-tip-open={tip.word} className="grid size-7 shrink-0 place-items-center rounded-md text-tertiary hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:size-11 pointer-coarse:size-11">
+    <button {...shared} className="grid size-7 shrink-0 place-items-center rounded-md text-tertiary hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent max-sm:size-11 pointer-coarse:size-11">
       <Info aria-hidden="true" className="size-4" />
     </button>
   )

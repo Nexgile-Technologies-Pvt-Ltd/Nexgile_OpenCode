@@ -7,7 +7,7 @@
  * - The decision, its event in the run record and the emails are one transaction. The signal to the run follows, and is sent again until the
  *   engine has it.
  */
-import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
+import { type ContentNote, noteEvent, ofAnswer, saysSomething } from '../content-checks/note.ts'
 import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Json, type JsonObject } from '../contracts/index.ts'
 import { limitsLeft } from '../ledger/index.ts'
 import {
@@ -17,6 +17,7 @@ import {
 import { stopIn } from '../stops/index.ts'
 import { askedOf, askFirst, askStandIn, finishApproval, finishQuestion, needsInside, peopleNamed, stepApproval, tellYes, toDecision, votesOf } from './change.ts'
 import { OPERATOR_ROLE, type PeopleDeps, scopeOf } from './deps.ts'
+import { harmRefused } from './harm.ts'
 import { addressesOf, answeredOutside, askOutside, closeOutside, lookedAt, noteLooked, tellNotAsked } from './outside/invite.ts'
 import { contentRefused, LONGEST_REASON, MAY_NOT, NOT_FOUND, refused, sentenceProblem, whyNotTaken, type Refused } from './refusals.ts'
 import { shownText, type AskedBack } from './shown.ts'
@@ -87,7 +88,7 @@ export class PostgresApprovals implements Approvals {
         },
       })
       await noteLooked(this.deps, tx, row, note)
-      if (note?.verdict === 'refuse' && given.outside && !run.isTry) await tellNotAsked(tx, await packageBehind(tx, runId), 'content', '', now)
+      if ((note?.verdict === 'refuse' || note?.verdict === 'ask') && given.outside && !run.isTry) await tellNotAsked(tx, await packageBehind(tx, runId), 'content', '', now)
       const isOutside = !run.isTry && request.outside !== undefined && (await askOutside(this.deps, tx, row, request.outside, known, new Date(request.people.deadline), now))
       // Somebody outside answers alone where one yes is enough. Half of the time later, people of the area hear of it too
       if (!isOutside || needsInside(row)) await askFirst(tx, 'approval', row, now)
@@ -161,7 +162,9 @@ export class PostgresApprovals implements Approvals {
     const found = await this.read(areaId, approvalId)
     if (found === null) return NOT_FOUND
     // What a stranger writes is looked at before anybody or anything reads it
-    const looked = reason === null ? null : await this.deps.content.check({ areaId, caseId: found.row.caseId, place: 'input', value: reason })
+    const looked = reason === null ? null : await this.deps.content.check({ areaId, caseId: found.row.caseId, place: 'input', value: reason, about: { run: found.row.runId } })
+    const harmful = looked?.verdict === 'refuse' ? await harmRefused(this.deps, areaId, found.row, looked, reason) : null
+    if (harmful !== null) return refused('content_refused', harmful)
     if (looked?.verdict === 'refuse') return refused('content_refused', 'The rules here do not take something that stands in this text, such as the number of a card. Write it in another way.')
     const said = looked === null ? null : (looked.value as string)
 
@@ -331,21 +334,22 @@ export class PostgresApprovals implements Approvals {
    * the others, who hear why not from `change`.
    */
   private async looked<T extends JsonObject>({ areaId, approvalId, person }: { areaId: string; approvalId: string; person: string }, value: T): Promise<{ kind: 'looked'; value: T; note: ContentNote | null } | Refused> {
-    const caseId = await this.deps.store.inArea(areaId, async tx => {
+    const at = await this.deps.store.inArea(areaId, async tx => {
       const row = await getApproval(tx, approvalId)
       if (row?.state !== 'open') return null
       const may = await this.mayDecide(tx, row, person)
       // a stand-in can be asked in the next moment
-      return may.may || may.why === 'not_yet' ? row.caseId : null
+      return may.may || may.why === 'not_yet' ? row : null
     }, 'approvals.get')
-    if (caseId === null) return { kind: 'looked', value, note: null }
-    const { value: kept, ...note } = await this.deps.content.check({ areaId, caseId, place: 'input', value })
-    return note.verdict === 'refuse' ? contentRefused(whyNotTaken(note)) : { kind: 'looked', value: kept as unknown as T, note }
+    if (at === null) return { kind: 'looked', value, note: null }
+    const { value: kept, ...note } = await this.deps.content.check({ areaId, caseId: at.caseId, place: 'input', value, about: { run: at.runId } })
+    const words = note.verdict === 'refuse' ? await harmRefused(this.deps, areaId, at, note, value) : null
+    return note.verdict === 'refuse' ? contentRefused([whyNotTaken(note), ...(words === null ? [] : [words])].join(' ')) : { kind: 'looked', value: kept as unknown as T, note }
   }
 
   private async noteWritten(tx: AreaTx, row: ApprovalRow, what: string, note?: ContentNote | null): Promise<void> {
     if (!note || !saysSomething(note)) return
-    const { event } = noteEvent(row.requestKey, 'input', note)
+    const { event } = noteEvent(row.requestKey, 'input', ofAnswer(note))
     await this.deps.record.appendIn(tx, { scope: scopeOf(tx, row), actor: { kind: 'system' }, eventKey: `content.checked:${row.id}:${what}`, event })
   }
 

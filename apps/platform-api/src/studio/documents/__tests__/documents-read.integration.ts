@@ -6,14 +6,15 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { partsOfDocument } from '@nexgile/agent-spec/documents'
-import { STUDIO_DOCUMENT_LIMITS as L, STUDIO_DOCUMENT_TYPES, StudioReadDocument } from '@nexgile/platform-client'
+import { STUDIO_DOCUMENT_LIMITS as L, STUDIO_DOCUMENT_TYPES, STUDIO_OFFICE_TYPES, StudioReadDocument } from '@nexgile/platform-client'
 import { authHeaders } from '../../../../test/helpers/sign-in.ts'
 import { BASE, type Person } from '../../../../test/helpers/two-orgs.ts'
-import { pdfFile } from '../../../knowledge/__tests__/pdf-file.ts'
+import { emlFile } from '@nexgile/file-readers/testing/message-file'
+import { pdfFile } from '@nexgile/file-readers/testing/pdf-file'
 import { assistantWorld, type AssistantWorld } from '../../assistant/__tests__/assistant-world.ts'
 
 setDefaultTimeout(60_000)
-const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, '../../../knowledge/__tests__/fixtures', name)))
+const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, '../../../../../../packages/file-readers/src/__tests__/fixtures', name)))
 
 let world: AssistantWorld
 let editor: Person
@@ -67,6 +68,40 @@ describe('what is taken', () => {
     const most = `${'Returns are refused. '.repeat(Math.floor(L.chars / 21))}`.padEnd(L.chars - 1, 'x')
     expect((await taken('long.txt', most)).text.length).toBeGreaterThan(L.chars - 100)
     expect((await refused('longer.txt', `${most}${'x'.repeat(100)}`))[0]).toBe(422)
+  })
+})
+
+describe('files of an office and emails, where the flag is on (FIL-3)', () => {
+  const FLAG = 'studio.gaps.fil'
+  const turned = async <T>(isOn: boolean, work: () => Promise<T>): Promise<T> => {
+    await world.w.t.admin`delete from feature_flags where key = ${FLAG}`
+    await world.w.t.admin`insert into feature_flags (key, rules, updated_at, updated_by) values (${FLAG}, ${{ enabled: isOn, ...(isOn && { percent: 100 }) }}::jsonb, now(), 'test')`
+    await world.app.deps.flags.refresh()
+    return work()
+  }
+  const office = (name: string, bytes: Uint8Array | string) => [name, bytes, { contentType: STUDIO_OFFICE_TYPES[name.split('.').at(-1) as keyof typeof STUDIO_OFFICE_TYPES] }] as const
+
+  test('a workbook, slides, a table and an email become documents, and the page hears what is hidden in them', async () => {
+    await turned(true, async () => {
+      const sheet = await taken(...office('fees.xlsx', fixture('excel-hidden.xlsx')))
+      expect(sheet.notes).toEqual(expect.arrayContaining([{ code: 'hidden_sheets', count: expect.any(Number) }]))
+      expect(partsOfDocument({ body: sheet.text }).parts.length).toBeGreaterThan(0)
+      expect(await taken(...office('slides.pptx', fixture('slides-notes.pptx')))).toMatchObject({ pages: null, text: expect.stringContaining('Terms by country') })
+      const plain = await taken(...office('prices.csv', 'city,price\nBerlin,140\n'))
+      expect(plain.text).toContain('| Berlin | 140 |')
+      expect(plain.notes).toBeUndefined()
+      expect((await taken(...office('reply.eml', emlFile({ subject: 'Zeppelins', from: ['Ada Example', 'ada@acme.test'], text: 'A zeppelin needs a hangar.' })))).text).toContain('A zeppelin needs a hangar.')
+      expect(await refused(...office('locked.xlsx', fixture('locked/pricing.xlsx')))).toEqual([422, 'document_unreadable', 'needs_password'])
+    })
+  })
+  test('without it, they are refused as before, before anything of them is read', async () => {
+    await turned(false, async () => {
+      for (const name of ['fees.xlsx', 'slides.pptx', 'reply.eml', 'prices.csv']) {
+        const { status, body } = await read(...office(name, 'x'))
+        expect([status, body.error.code, body.error.message]).toEqual([415, 'unsupported_media_type', `Send one of: ${Object.values(STUDIO_DOCUMENT_TYPES).join(', ')}.`])
+      }
+      expect((await taken('Word.docx', fixture('word-comments.docx'))).notes).toBeUndefined()
+    })
   })
 })
 

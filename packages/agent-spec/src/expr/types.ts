@@ -40,12 +40,20 @@ export interface ExprTypes {
   otherSteps?: readonly string[]
   /** The steps of the workflow that never have a result, by their id: what kind of step each one is. */
   withoutResult?: Readonly<Record<string, 'choose' | 'parallel' | 'end'>>
+  /** What the workflow keeps from one run for the next one, by its name. A value that is not there at the first run is optional. */
+  kept?: Readonly<Record<string, ExprField>>
+  /** Long lists that the workflow keeps. They only answer whether something is in them. */
+  keptLists?: readonly string[]
   /** True where a connector fills in the values: it knows the input and nothing of the run. */
   hasNoRun?: boolean
   /** True in a step `data`, whose expressions can use a hash key of the area. */
   hasHashKeys?: true
   /** True in the words of an email that says something waits: `${deadline.day}`. */
   hasDeadline?: boolean
+  /** The columns of one table, for a condition over its rows. Then a name without quotes is a column. */
+  row?: ExprType
+  /** The person who asks, for the rows that a role sees. */
+  person?: ExprType
   /** Only inside `each`. `${index}` is known when this is. */
   item?: ExprType
   /** What may have no value as a whole: the result of a read that found nothing, an item of a list that is null. */

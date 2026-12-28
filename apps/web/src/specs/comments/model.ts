@@ -92,6 +92,9 @@ export interface MentionCandidate {
   name: string
 }
 
+/** RVW-6: `@agent`, which asks the agent about the comment. It is no person: the body has it as it is typed. */
+export const AGENT: MentionCandidate = { userId: 'agent', name: 'agent' }
+
 /** Who can be mentioned in a comment on a document, and who from outside reads it (docs/specs/comments.md#only-for-members). */
 export interface CommentPeople {
   mention: readonly MentionCandidate[]
@@ -120,6 +123,9 @@ export function withAuthors(people: readonly MentionCandidate[], threads: readon
     }
   return authors.length === 0 ? people : [...people, ...authors]
 }
+
+/** Whether `@` and `query` can become `@agent`. */
+export const isAgentTyped = (query: string): boolean => AGENT.name.startsWith(query.toLowerCase())
 
 /** The candidates whose name has a word starting with `query` (any case), at most `max`, by name. */
 export function mentionCandidates(people: readonly MentionCandidate[], query: string, max = 8): MentionCandidate[] {
@@ -190,9 +196,9 @@ export function mentionTyped({ text, named: people }: ShownComment, caret: numbe
   return query
 }
 
-/** The box with the mention being typed (from `start` to `caret`) replaced by `person`'s; the caret after it. */
+/** The box with the mention being typed (from `start` to `caret`) replaced by `person`'s (or by `AGENT`); the caret after it. */
 export function insertMention(shown: ShownComment, start: number, caret: number, person: MentionCandidate): ShownComment & { caret: number } {
-  const added = named(person, shown.named)
+  const added = person === AGENT ? { mention: `@${AGENT.name}`, named: shown.named } : named(person, shown.named)
   const mention = `${added.mention} `
   return { text: shown.text.slice(0, start) + mention + shown.text.slice(caret), named: added.named, caret: start + mention.length }
 }
@@ -265,6 +271,12 @@ export const draftKey = (documentId: string, threadId: string | null) => `${DRAF
 
 /** Where it is kept that the new comment of a document is for members only: its words that come back after a reload are not suddenly for guests. */
 export const audienceKey = (documentId: string) => `${draftKey(documentId, null)}.members`
+
+/** PGE-3: where the person's words for the document are not sent: a thread by its id, or `new`; null when there are none. */
+export function unsentIn(drafts: Pick<DraftStore, 'get'>, documentId: string, threads: ReadonlyArray<{ id: string }>, isWritingNew: boolean): string | null {
+  if (isWritingNew && drafts.get(draftKey(documentId, null)).trim() !== '') return 'new'
+  return threads.find(({ id }) => drafts.get(draftKey(documentId, id)).trim() !== '')?.id ?? null
+}
 
 export interface DraftStore {
   get(key: string): string

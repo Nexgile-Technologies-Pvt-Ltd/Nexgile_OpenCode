@@ -7,7 +7,8 @@ interface FieldProps {
   field: string
   label: string
   hint?: string
-  error: string | null
+  /** Null: nothing is wrong. */
+  error: ReactNode
 }
 interface SharedOfField {
   id: string
@@ -43,14 +44,14 @@ export function Choices({ field, label, hint, error, children }: FieldProps & { 
   )
 }
 
-const saidOf = (id: string, hint: string | undefined, error: string | null): string | undefined => [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
+const saidOf = (id: string, hint: string | undefined, error: ReactNode): string | undefined => [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
 const Hint = ({ id, text }: { id: string; text: string | undefined }) =>
   text ? (
     <p id={`${id}-hint`} className="mb-1 text-label text-secondary">
       {text}
     </p>
   ) : null
-const Wrong = ({ id, text }: { id: string; text: string | null }) =>
+const Wrong = ({ id, text }: { id: string; text: ReactNode }) =>
   text ? (
     <p id={`${id}-error`} className="mt-1 text-label font-medium text-destructive">
       {text}

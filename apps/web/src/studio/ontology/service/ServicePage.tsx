@@ -29,6 +29,7 @@ import type { ServiceAnswer, ServiceQuestion } from './answers'
 import { Compared } from './Compared'
 import { FromWhere, type Form } from './FromWhere'
 import { Operations } from './Operations'
+import { ReadySystems, type ReadySystemsProps } from './ReadySystems'
 import { accessFor, ConnectionNotAdded, connectionProblem, goneFrom, refProblem, ServiceStore, type Access } from './service-store'
 
 /** A file of 40 MB takes about ten seconds on a slow computer. */
@@ -49,6 +50,8 @@ export interface ServicePageProps {
   services: readonly string[]
   backHref: string
   hrefOf(key: StudioMapKey): string
+  readyHref: ReadySystemsProps['readyHref']
+  thingHref: ReadySystemsProps['thingHref']
   /** The entries of one service in the list. */
   listHref(ref: string): string
   onReload(): Promise<void>
@@ -72,7 +75,7 @@ export function ServicePage(props: ServicePageProps) {
 
 const NEW = '\n'
 
-function TakeIn({ client, params, files, read, version, roles, services, hrefOf, listHref, onReload, onDone }: ServicePageProps) {
+function TakeIn({ client, params, files, read, version, roles, services, hrefOf, readyHref, thingHref, listHref, onReload, onDone }: ServicePageProps) {
   const { t } = useTranslation()
   const id = useId()
   const [worker] = useState(startWorker)
@@ -268,7 +271,10 @@ function TakeIn({ client, params, files, read, version, roles, services, hrefOf,
           )}
         </SaidHere>
       </div>
-      <Commands clean={taken?.read.clean ?? null} names={taken?.read.service.taken.map(({ name }) => name) ?? []} canPaste={!(form === 'curl' && !taken)} onPaste={() => { store.startAgain(); setForm('curl'); toField() }} />
+      <div className="flex min-w-0 flex-col gap-4">
+        <Commands clean={taken?.read.clean ?? null} names={taken?.read.service.taken.map(({ name }) => name) ?? []} canPaste={!(form === 'curl' && !taken)} onPaste={() => { store.startAgain(); setForm('curl'); toField() }} />
+        <ReadySystems client={client} params={params} files={files} readyHref={readyHref} thingHref={thingHref} hrefOf={hrefOf} onOwn={toField} />
+      </div>
     </div>
   )
 }

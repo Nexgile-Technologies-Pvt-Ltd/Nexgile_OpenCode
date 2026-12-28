@@ -1,0 +1,114 @@
+id: letters-of-a-day
+title: Letters of a day
+description: The post room sends all letters that lie there. Those of earlier runs are among them.
+time_zone: Europe/Berlin
+case: { key: "${run.id}", keep: 30d }
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-the-post-room, kind: api }
+input:
+  type: object
+  properties:
+    letters:
+      type: array
+      title: The letters that lie there
+      maxItems: 200
+      items:
+        type: object
+        properties:
+          number: { type: integer, title: Number }
+          customer: { type: string, title: Customer, minLength: 1, maxLength: 40 }
+          print: { type: string, title: Fingerprint of the paper, minLength: 1, maxLength: 200 }
+        required: [number, customer, print]
+    onceMore: { type: array, title: Fingerprints of letters that have to be done once more, maxItems: 20, items: { type: string, minLength: 1, maxLength: 200 } }
+    fromTheBeginning: { type: boolean, title: Begin with the first letter again }
+  required: [letters]
+kept:
+  last-letter:
+    description: The number of the last letter that a run has done.
+    schema: { type: integer }
+    keep: 400d
+  seen:
+    description: A letter that was scanned twice has two numbers and one fingerprint.
+    entries: { type: string, maxLength: 200 }
+    keep: 90d
+steps:
+  - id: begin-again
+    title: Forget where the last run stopped
+    kind: remember
+    when: not is_missing(${input.fromTheBeginning}) and ${input.fromTheBeginning}
+    name: last-letter
+    forget: true
+
+  - id: ask-for-again
+    title: Letters that have to be done once more
+    kind: each
+    when: not is_missing(${input.onceMore})
+    items: ${input.onceMore}
+    at_once: 5
+    max: 20
+    steps:
+      - { id: not-seen, title: Forget that it was there, kind: remember, name: seen, forget: "${item}" }
+
+  - id: now
+    title: Where did the last run stop?
+    kind: remember
+    after: [begin-again, ask-for-again]
+    name: last-letter
+    look: true
+
+  - id: sorted
+    title: Take the letters after the last one
+    kind: data
+    results:
+      marked:
+        each: ${input.letters}
+        fields: { is_new: "is_missing(${steps.now.output.value}) or ${item.number} > ${steps.now.output.value}" }
+      new: 'sort(where(${steps.sorted.output.marked}, "is_new", "==", true), "number")'
+      count: len(${steps.sorted.output.new})
+
+  - id: each-letter
+    title: Each new letter
+    kind: each
+    items: ${steps.sorted.output.new}
+    at_once: 5
+    max: 200
+    steps:
+      - { id: seen-before, title: Was this one here before?, kind: remember, name: seen, put: "${item.print}" }
+      - id: work
+        title: Do the letter
+        kind: workflow
+        when: not ${steps.seen-before.output.wasThere}
+        workflow: one-letter
+        with: { number: "${item.number}", customer: "${item.customer}" }
+    output: { wasThere: "${steps.seen-before.output.wasThere}" }
+
+  - id: furthest
+    title: How far this run came
+    kind: data
+    when: len(${steps.sorted.output.new}) > 0
+    results: { last: 'max(pick(${steps.sorted.output.new}, "number"))' }
+
+  - id: found
+    title: Count those that were here before
+    kind: data
+    results: { twice: 'len(where(${steps.each-letter.output}, "wasThere", "==", true))' }
+
+  - id: keep-last
+    title: Keep how far this run came
+    description: When another run came further in between, this step fails, and nothing is written over.
+    kind: remember
+    when: not is_missing(${steps.furthest.output.last})
+    name: last-letter
+    set: ${steps.furthest.output.last}
+    only_if: ${steps.now.output.value}
+    on_failure:
+      steps:
+        - { id: overtaken, title: Another run was faster, kind: end, result: overtaken, message: "Another run came further, so nothing is written over." }
+      then: stop
+
+  - { id: done, title: Done, kind: end, result: done }
+output:
+  taken: ${steps.sorted.output.count}
+  twice: ${steps.found.output.twice}
+deadline: 1h

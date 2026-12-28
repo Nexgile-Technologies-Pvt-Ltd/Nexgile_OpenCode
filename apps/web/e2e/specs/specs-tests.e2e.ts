@@ -61,7 +61,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { en } from '../support/session-checks.ts'
 import { expectDocumentAction, expectFocusAt, expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { expectNoProjectTab, expectProjectTab, goToProjectTab } from './support/project-tabs.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, seedDocument, SPEC_NAME, type EditorSpec } from './support/spec-editor.ts'
 import { criterionIdsOf, draftRunChecks, draftRunVerdict } from '@nexgile/spec-model/skills/draft-test-cases'
 
@@ -125,7 +125,7 @@ test('create and edit: the dialog checks first and makes one case; the page edit
   await editor.goto(specsPaths.project(team.orgSlug, target.project.key))
   await goToProjectTab(editor, 'tests')
   await expect(editor).toHaveURL(new RegExp(`/specs/${target.project.key}/tests$`))
-  await expect(editor.locator('[data-tests-empty]')).toHaveText(en('specs.tests.list.emptyWriter'))
+  await expect(editor.locator('[data-tests-empty], [data-place-empty]')).toContainText(en(HAS_NEW_SCREENS ? 'specs.help.empty.tests.sentence' : 'specs.tests.list.emptyWriter'))
 
   // the dialog: nothing is sent while a field is wrong
   let creates = 0
@@ -315,7 +315,7 @@ test('the list: filters in the address, grouping and folding, all-or-nothing bul
   await expect(rows(page)).toHaveCount(1)
   await expect(row(page, 'TC-3')).toBeVisible()
   await page.locator('[data-tests-search]').fill('nothing like this')
-  await expect(page.locator('[data-tests-empty]')).toHaveText(en('specs.tests.list.noMatch'))
+  await expect(page.locator('[data-tests-empty], [data-nothing-found] [role="status"]')).toHaveText(HAS_NEW_SCREENS ? en('specs.help.nothing.words').replace('{{words}}', 'nothing like this') : en('specs.tests.list.noMatch'))
   await page.locator('[data-tests-clear]').click()
   await expect(rows(page)).toHaveCount(3)
   await page.locator('[data-filter="status"]').selectOption('active')

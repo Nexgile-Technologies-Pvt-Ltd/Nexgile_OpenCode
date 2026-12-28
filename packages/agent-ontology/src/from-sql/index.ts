@@ -1,4 +1,5 @@
 /** Objects and links from a SQL database (ONT-2, docs/agents/business-map.md). */
+export * from './as-far.ts'
 export * from './describe.ts'
 export * from './draft.ts'
 export * from './estimate.ts'
@@ -12,4 +13,5 @@ export * from './drivers.ts'
 export { changingGrants, MYSQL_TIMEOUT, mysqlReader } from './mysql.ts'
 export { ORACLE_TIMEOUT, oracleReader, rightsOf } from './oracle.ts'
 export { postgresReader } from './postgres.ts'
+export { changingInSnowflake, snowflakeReader, snowflakeVersion, type SnowflakeGrant } from './snowflake.ts'
 export { SQLSERVER_TIMEOUT, sqlServerReader } from './sqlserver.ts'

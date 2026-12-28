@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { useTranslation } from 'react-i18next'
 import { FileText, Network, Rocket, SquareKanban, Waypoints, type LucideIcon } from 'lucide-react'
 import type { Connections, SpecProjectDetail, ThemeDetail } from '@nexgile/platform-client'
+import { formatNumber } from '../../../format'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { ShellLink } from '../../components/parts'
 import { useSheet } from '../../components/sheet-address'
@@ -10,12 +11,14 @@ import { SPECS_LINK_ACTION } from '../../components/specs-styles'
 import { connectionsPlace } from '../../connections/connections-address'
 import { openConnections } from '../../connections/ConnectionsSheet'
 import { useProjectEvents, type SpecsClient } from '../../hooks/useSpecsProject'
+import { serverNow } from '../../../server-clock'
+import { liveWords, peopleOf } from './live-model'
 import { CONNECTED_SHOWN, connectedRows, type ConnectedKind, type ConnectedRow } from './model'
 import { DeskCard } from './parts'
 
 const ICONS: Readonly<Record<ConnectedKind, LucideIcon>> = { requirement: FileText, page: FileText, design: Network, work_item: SquareKanban, release: Rocket }
 
-export function ConnectedView({ rows, isLoading, everything }: { rows: readonly ConnectedRow[]; isLoading: boolean; everything?: ReactNode }) {
+export function ConnectedView({ rows, isLoading, everything, after }: { rows: readonly ConnectedRow[]; isLoading: boolean; everything?: ReactNode; after?: ReactNode }) {
   const { t } = useTranslation()
   const [showsAll, setShowsAll] = useState(false)
   const shown = showsAll ? rows : rows.slice(0, CONNECTED_SHOWN)
@@ -41,6 +44,7 @@ export function ConnectedView({ rows, isLoading, everything }: { rows: readonly 
         </ul>
       )}
       {rows.length > shown.length && <button type="button" className={`${SPECS_LINK_ACTION} self-start text-label-sm`} onClick={() => setShowsAll(true)}>{t('specs.feedback.desk.connected.all', { count: rows.length })}</button>}
+      {after}
     </DeskCard>
   )
 }
@@ -57,7 +61,25 @@ function Everything({ themeKey }: { themeKey: string }) {
   )
 }
 
-export function Connected({ org, project, theme, client }: { org: CurrentOrg; project: SpecProjectDetail; theme: ThemeDetail; client: SpecsClient }) {
+/** What happens when it is live (FDB-3), or what happened; and the way to say so for work that no release has. */
+export function WhenLive({ theme, now, onMark }: { theme: Pick<ThemeDetail, 'live' | 'status'>; now: number; onMark?: (() => void) | undefined }) {
+  const { t } = useTranslation()
+  const { now: live, told } = theme.live
+  if (!live && theme.status === 'archived') return null
+  if (!live) {
+    return (
+      <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-label-sm text-secondary" data-desk-when-live="">
+        <span>{t('specs.feedback.desk.connected.whenLive')}</span>
+        {onMark && <button type="button" className={`${SPECS_LINK_ACTION} pointer-coarse:min-h-11`} onClick={onMark} data-desk-mark="">{t('specs.feedback.desk.connected.markLive')}</button>}
+      </p>
+    )
+  }
+  const words = liveWords(live, now)
+  const people = peopleOf(told)
+  return <p className="text-label-sm text-secondary wrap-anywhere" data-desk-when-live="live"><span dir="auto">{t(words.key, words.values)}</span>. {t(told ? 'specs.feedback.desk.connected.wereTold' : 'specs.feedback.desk.connected.notTold', { count: people, n: formatNumber(people) })}</p>
+}
+
+export function Connected({ org, project, theme, client, onMark }: { org: CurrentOrg; project: SpecProjectDetail; theme: ThemeDetail; client: SpecsClient; onMark?: (() => void) | undefined }) {
   const [connections, setConnections] = useState<Connections | null | undefined>(undefined)
   const read = useCallback(() => {
     client.call('specs.connections.get', { params: { orgId: org.orgId, projectId: project.id }, query: { of: `theme:${theme.id}`, depth: 2 } }).then(setConnections, () => {
@@ -70,5 +92,5 @@ export function Connected({ org, project, theme, client }: { org: CurrentOrg; pr
   useEffect(read, [read, linked])
   useProjectEvents(org.orgId, project.id, read)
   const rows = useMemo(() => connectedRows(theme, connections ?? null, { orgSlug: org.slug, projectKey: project.key }), [theme, connections, org.slug, project.key])
-  return <ConnectedView rows={rows} isLoading={connections === undefined} everything={<Everything themeKey={theme.key} />} />
+  return <ConnectedView rows={rows} isLoading={connections === undefined} everything={<Everything themeKey={theme.key} />} after={<WhenLive theme={theme} now={serverNow()} onMark={onMark} />} />
 }

@@ -6,7 +6,7 @@
 import { type Actor, type BoxCall, type BoxFile, type BoxLanguage, type BoxLimit, type BoxLimits, type BoxState, type BoxTimes, busyPauseMs, type CodeFile, type CodeRefusal, type DurableContext, type Json, LONGEST_BUSY_MS, notNowPauseMs, type Problem, type RunEvent, type RunScope, type StepOptions } from '../contracts/index.ts'
 import { untilContinued } from '../stops/index.ts'
 import { sha256 } from '../store/index.ts'
-import { checkIn, checkOut, type NoteOfContent } from './content.ts'
+import { checkIn, checkOut, hidden, type KnownFiles, type NoteOfContent } from './content.ts'
 import type { CodeDesk } from './desk.ts'
 
 export interface CodeCall {
@@ -25,6 +25,11 @@ export interface CodeCall {
   language: BoxLanguage
   program: string
   files?: readonly BoxFile[]
+  /**
+   * Of a step whose input can hold values that the area hides: the program gets these files in place of `files`, which hold the signs and stand
+   * in the record. It is asked anew each time that the program begins, because no true value is ever kept.
+   */
+  known?: () => Promise<KnownFiles>
   /** The hosts that the program may reach. Without them it has no network. */
   sites?: readonly string[]
   /** Less than what the server allows. What is not named has the limit of the server, and more is refused. */
@@ -52,7 +57,7 @@ export const inBytes = ({ name, content }: Pick<FileOut, 'name' | 'content'>): B
 
 const MB = 1024 * 1024
 const LIMIT_WORDS: Record<BoxLimit, (most: number) => string> = {
-  time: (seconds) => `it took longer than ${seconds} seconds`,
+  time: (seconds) => `it took longer than ${seconds} ${seconds === 1 ? 'second' : 'seconds'}`,
   memory: (bytes) => `it needed more than ${Math.floor(bytes / MB)} MB of memory`,
   processes: (most) => `it began more than ${most} processes at once`,
   disk: (bytes) => `it wrote more than ${Math.floor(bytes / MB)} MB`,
@@ -154,7 +159,8 @@ async function once(desk: CodeDesk, call: CodeCall, isAgain: boolean, signal: Ab
   const service = await desk.service()
   if (!service) return { is: 'later', why: 'away', message: 'The service of the sealed boxes does not answer.' }
   const limits: BoxLimits = { ...service.limits, ...call.limits }
-  let box: BoxCall = { language, program, files, sites, limits, writtenBy }
+  const known = await call.known?.()
+  let box: BoxCall = { language, program, files: known?.files ?? files, sites, limits, writtenBy }
   const notes: NoteOfContent[] = []
   if (sites.length > 0) {
     // what the program can send out is looked at as the input of an action is
@@ -168,10 +174,10 @@ async function once(desk: CodeDesk, call: CodeCall, isAgain: boolean, signal: Ab
   if (end.kind === 'refused') return end.code === 'busy' || end.code === 'no_box' ? { is: 'later', why: end.code === 'busy' ? 'busy' : 'away', message: end.message } : refused(end.code, end.message, notes)
   const ran = { is: 'over', way: service.way, limits } as const
   if (end.kind === 'lost') return { ...ran, answer: { kind: 'lost', message: `The box broke ${MOST_LOST} times before the program was done.` }, notes }
-  const seen = await checkOut(content, scope, { output: end.output, errors: end.errors, files: end.kind === 'ended' ? end.files : [] }, signal)
+  const seen = await checkOut(content, scope, { output: end.output, errors: known ? known.said(end.errors) : end.errors, files: end.kind !== 'ended' ? [] : known ? known.taken(end.files) : end.files }, signal)
   if (seen.note) notes.push(seen.note)
   if (!seen.shown) return refused('content', 'What the program has printed or written holds something that the rules of the area do not let in.', notes)
-  const { output, errors, files: written } = seen.shown
+  const { output, errors, files: written } = known ? hidden(known, seen.shown) : seen.shown
   if (end.kind === 'broke_off') return { ...ran, answer: { kind: 'broke_off', limit: end.limit, most: limits[LIMIT_OF[end.limit]], output, errors, times: end.times }, notes }
   const kept = written.map(({ name, bytes }) => ({ name, bytes: bytes.byteLength, digest: sha256(bytes), content: Buffer.from(bytes).toString('base64') }))
   // a program that a signal has ended has no number of its own: a shell says it so

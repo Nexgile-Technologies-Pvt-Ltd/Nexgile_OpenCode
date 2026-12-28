@@ -3,8 +3,7 @@
  * gets, what is searched and what a requirement can quote then no longer has these words:
  *
  * - **A line that speaks to an AI** (patterns.ts), with the rest of the sentence it is in. In a table only its cell goes.
- * - **Words that a person who opens the file does not see**: the converters of `convert/` mark them (white on white, under two
- *   points, hidden in Word), and a run of Unicode's tag characters shows nothing anywhere.
+ * - **Words that a person who opens the file does not see**: `unseenIn` of the readers finds them.
  *
  * In their place stands `[left out 3: speaks to an AI]`. The words are kept beside the text (`knowledge_chunks.left_out`) for the
  * people who read the file: its page shows them, marked. The file itself stays as it is.
@@ -13,18 +12,15 @@
  */
 import { KNOWLEDGE_LEFT_OUT_CHARS, knowledgeLeftOutMark, type KnowledgeLeftOut, type KnowledgeLeftOutWhy, type KnowledgeReadingNote } from '@nexgile/platform-client'
 import { KNOWLEDGE_READING_PLACES_MAX } from '@nexgile/platform-client/schemas/specs-knowledge'
-import { UNSEEN_END, UNSEEN_START } from '../convert/marks.ts'
-import { PICTURE_WORDS } from '../convert/pictures.ts'
+import { UNSEEN_END, UNSEEN_START } from '@nexgile/file-readers/marks'
+import { PICTURE_WORDS } from '@nexgile/file-readers/pictures'
+import { type Span, unseenIn, untagged, withoutUnseenMarks } from '@nexgile/file-readers/unseen-words'
 import { cutTo } from '../limits.ts'
 import { aiPassages, speaksToAi } from './patterns.ts'
 
 /** Places of one file whose words are kept; the words of more are left out all the same. */
 const KEPT_PLACES = 500
 
-interface Span {
-  from: number
-  to: number
-}
 interface Place extends Span {
   why: KnowledgeLeftOutWhy
 }
@@ -36,31 +32,8 @@ export interface LeftOut {
   notes: KnowledgeReadingNote[]
 }
 
-const MARKS = new RegExp(`[${UNSEEN_START}${UNSEEN_END}]`, 'g')
-export const withoutUnseenMarks = (text: string): string => text.replace(MARKS, '')
-const hasWords = (text: string): boolean => /[\p{L}\p{N}]/u.test(text)
-
 /** Characters that show nothing by themselves and may stand inside a word: soft hyphen, zero width, variation selectors. */
 const SHOWS_NOTHING = /[\u00ad\u034f\u061c\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff]/u
-/** Unicode's tag characters: a copy of the Latin letters that no program shows. Flags use them after a black flag (U+1F3F4). */
-const TAGS = /(?<!\u{1f3f4}[\u{e0000}-\u{e007f}]*)[\u{e0000}-\u{e007f}]+/gu
-const untagged = (text: string): string => text.replace(TAGS, (run) => Array.from(run, (c) => String.fromCharCode(c.codePointAt(0)! - 0xe0000)).join('').replace(/[^\x20-\x7e]/g, ''))
-
-/** Between a pair of marks; one whose end was cut off counts to the end of its line. */
-const UNSEEN = new RegExp(`${UNSEEN_START}([^${UNSEEN_START}${UNSEEN_END}]*)${UNSEEN_END}|${UNSEEN_START}([^${UNSEEN_START}${UNSEEN_END}\\n]*)`, 'g')
-
-/** What nobody sees, runs with nothing but spaces between them as one; a run without a letter or a digit is none. */
-function unseenIn(text: string): Span[] {
-  const found = [...text.matchAll(UNSEEN)].filter((m) => hasWords(m[1] ?? m[2]!)).concat([...text.matchAll(TAGS)].filter((m) => hasWords(untagged(m[0]))))
-  const spans: Span[] = []
-  for (const { from, to } of found.map((m) => ({ from: m.index, to: m.index + m[0].length })).sort((a, b) => a.from - b.from)) {
-    const last = spans.at(-1)
-    if (last && /^[ \t]*$/.test(text.slice(last.to, from))) last.to = Math.max(last.to, to)
-    else spans.push({ from, to })
-  }
-  return spans
-}
-
 const TABLE_ROW = /^\s*\|.*\|\s*$/
 const HEADING = /^\s{0,3}#{1,6}\s/
 const ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])\s/

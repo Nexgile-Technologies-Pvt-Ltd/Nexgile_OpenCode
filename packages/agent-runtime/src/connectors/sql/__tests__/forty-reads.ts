@@ -22,7 +22,10 @@ const TYPES: Record<DatabaseEngine, Record<Kind, string>> = {
   mysql: { whole: 'int', text: 'varchar(200)', long: 'longtext', amount: 'decimal(38, 2)', fine: 'decimal(12, 6)', yes: 'boolean', day: 'date', moment: 'timestamp(6) null', local: 'datetime(6)' },
   mariadb: { whole: 'int', text: 'varchar(200)', long: 'longtext', amount: 'decimal(38, 2)', fine: 'decimal(12, 6)', yes: 'boolean', day: 'date', moment: 'timestamp(6) null', local: 'datetime(6)' },
   oracle: { whole: 'number(10)', text: 'varchar2(200 char)', long: 'clob', amount: 'number(38, 2)', fine: 'number(12, 6)', yes: 'number(1)', day: 'date', moment: 'timestamp(6) with time zone', local: 'timestamp(6)' },
+  snowflake: { whole: 'number(10)', text: 'varchar(200)', long: 'varchar', amount: 'number(38, 2)', fine: 'number(12, 6)', yes: 'boolean', day: 'date', moment: 'timestamp_tz(9)', local: 'timestamp_ntz(9)' },
 }
+/** In a text of these, a backslash is the sign before another one. */
+const BACKSLASHES: readonly DatabaseEngine[] = ['mysql', 'mariadb', 'snowflake']
 
 const LARGEST = `${'9'.repeat(36)}.99`
 const LONG = 'Ein langer Satz. '.repeat(500)
@@ -111,18 +114,18 @@ export const READS: Read[] = [
 /** A value as it stands in a statement of the database. */
 const literal = (engine: DatabaseEngine, kind: Kind, value: Row[number]): string => {
   if (value === null) return 'null'
-  if (kind === 'yes') return engine === 'postgresql' ? String(value) : value ? '1' : '0'
+  if (kind === 'yes') return engine === 'postgresql' || engine === 'snowflake' ? String(value) : value ? '1' : '0'
   if (typeof value === 'number' || kind === 'amount' || kind === 'fine') return String(value)
   const text = String(value)
   const time = text.replace('T', ' ').replace('Z', '')
   if (engine === 'oracle' && kind === 'day') return `date '${text}'`
-  if (kind === 'moment') return { postgresql: `timestamptz '${time}+00'`, sqlserver: `cast('${time} +00:00' as datetimeoffset)`, mysql: `timestamp('${time}')`, mariadb: `timestamp('${time}')`, oracle: `timestamp '${time} +00:00'` }[engine]
+  if (kind === 'moment') return { postgresql: `timestamptz '${time}+00'`, sqlserver: `cast('${time} +00:00' as datetimeoffset)`, mysql: `timestamp('${time}')`, mariadb: `timestamp('${time}')`, oracle: `timestamp '${time} +00:00'`, snowflake: `'${time} +00:00'` }[engine]
   if (kind === 'local') return engine === 'oracle' ? `timestamp '${time}'` : `'${time}'`
   if (kind === 'day') return `'${text}'`
   // a text in a statement of Oracle has at most 4,000 letters
   if (engine === 'oracle' && text.length > 4_000) return text.match(/[\s\S]{1,3000}/g)!.map((part) => `to_clob('${part.replaceAll("'", "''")}')`).join(' || ')
   const plain = text.replaceAll("'", "''")
-  return `${engine === 'sqlserver' ? 'N' : ''}'${engine === 'mysql' || engine === 'mariadb' ? plain.replaceAll('\\', '\\\\') : plain}'`
+  return `${engine === 'sqlserver' ? 'N' : ''}'${BACKSLASHES.includes(engine) ? plain.replaceAll('\\', '\\\\') : plain}'`
 }
 
 /** The first cell that is another one, and only this: a whole answer is long. */

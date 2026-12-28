@@ -8,7 +8,7 @@
  *
  * One store per organisation and document for the page's life (`commentStoreFor`).
  */
-import type { CommentAnchorInput, PlatformClient, SpecCommentThread } from '@nexgile/platform-client'
+import type { CommentAnchor, CommentAnchorInput, CommentOffer, PlatformClient, SpecCommentThread } from '@nexgile/platform-client'
 import { subscribeProjectEvents, type ProjectEvent } from '@nexgile/spec-editor/collab/events'
 import { ALL_FINDINGS, sameView, viewOfSearch, writeViewToAddress, type FindingsView } from './findings-view'
 
@@ -16,6 +16,17 @@ import { ALL_FINDINGS, sameView, viewOfSearch, writeViewToAddress, type Findings
 export interface NewThreadDraft {
   anchor: CommentAnchorInput
   quote: string
+}
+
+/** RVW-5: the answer that a person looks at now, drawn into the text where it would go. */
+export interface AnswerPreview {
+  threadId: string
+  /** The words that the agent's answers were written for; null when there are none. */
+  anchor: CommentAnchor | null
+  /** Null: no answer is chosen, or it changes another place. */
+  change: Pick<CommentOffer, 'change' | 'text'> | null
+  /** The person's own words, which are for the text as it is now, whatever the agent's answers were written for. */
+  isOwn: boolean
 }
 
 export interface CommentStore {
@@ -35,7 +46,11 @@ export interface CommentStore {
   placed(): ReadonlyMap<string, { from: number; to: number }>
   /** RVW-4: the findings whose words are others by now than those that their change was offered for. */
   outdated(): ReadonlySet<string>
-  setPlaced(placed: ReadonlyMap<string, { from: number; to: number }>, outdated?: ReadonlySet<string>): void
+  setPlaced(placed: ReadonlyMap<string, { from: number; to: number }>, outdated?: ReadonlySet<string>, isPreviewOld?: boolean): void
+  preview(): AnswerPreview | null
+  setPreview(preview: AnswerPreview | null): void
+  /** The words of the previewed answers are others by now. */
+  isPreviewOld(): boolean
   selected(): string | null
   select(id: string | null): void
   /** RVW-2: how the person looks at the findings: the marks in the text, the bar and the list show it alike. */
@@ -60,7 +75,7 @@ export interface CommentStore {
   subscribe(listener: () => void): () => void
   /** Changes on every change of the store. */
   version(): number
-  /** Changes when the threads, the open one or the view of the findings change (not when only the places do). */
+  /** Changes when the threads, the open one, the previewed answer or the view of the findings change (not when only the places do). */
   revision(): number
 }
 
@@ -88,6 +103,8 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
   let failure: unknown = null
   let placedMap: ReadonlyMap<string, { from: number; to: number }> = new Map()
   let outdatedSet: ReadonlySet<string> = new Set()
+  let shownPreview: AnswerPreview | null = null
+  let isOldPreview = false
   let selectedId: string | null = null
   let shownView = ALL_FINDINGS
   let reviewed: string | null = null
@@ -153,9 +170,13 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
     emit()
   }
 
-  /** Whether the event is about these threads: one of them changed, or (RVW-4) a suggestion where one that is open offers a change. */
+  /**
+   * Whether the event is about these threads: one of them changed, (RVW-6) the agent looks at some of them or is done, or (RVW-4) a suggestion
+   * where one that is open offers a change.
+   */
   const tellsOf = ({ type, documentId: changed }: ProjectEvent): boolean => {
     if (type === 'comment.changed') return changed === undefined || changed === documentId
+    if (type === 'agent_job.changed') return changed === documentId
     if (type !== 'suggestion.changed') return false
     return [...threads.values()].some(({ status, offer, other }) => status === 'open' && ((offer !== null && changed === documentId) || (other?.readable === true && other.offer !== null && other.document?.id === changed)))
   }
@@ -187,11 +208,22 @@ export function createCommentStore(options: CommentStoreOptions): CommentStore {
     failed: () => failure,
     placed: () => placedMap,
     outdated: () => outdatedSet,
-    setPlaced(next, outdated = NONE) {
+    preview: () => shownPreview,
+    isPreviewOld: () => isOldPreview,
+    setPreview(next) {
+      const was = shownPreview
+      if (was?.threadId === next?.threadId && was?.anchor === next?.anchor && was?.change?.change === next?.change?.change && was?.change?.text === next?.change?.text) return
+      if (was?.threadId !== next?.threadId || was?.anchor !== next?.anchor) isOldPreview = false
+      shownPreview = next
+      rev++
+      emit()
+    },
+    setPlaced(next, outdated = NONE, isPreviewOld = false) {
       const isSame = next.size === placedMap.size && [...next].every(([id, r]) => placedMap.get(id)?.from === r.from && placedMap.get(id)?.to === r.to)
-      if (isSame && outdated.size === outdatedSet.size && [...outdated].every((id) => outdatedSet.has(id))) return
+      if (isSame && isPreviewOld === isOldPreview && outdated.size === outdatedSet.size && [...outdated].every((id) => outdatedSet.has(id))) return
       placedMap = next
       outdatedSet = outdated
+      isOldPreview = isPreviewOld
       emit()
     },
     selected: () => selectedId,

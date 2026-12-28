@@ -31,6 +31,7 @@ import { sendSoon } from '../send/queue.ts'
 import { productOf } from '../products.ts'
 import { findTracker, isUuid, type TrackerRow } from '../store.ts'
 import { becomes, makeItem, type Into } from './arrivals.ts'
+import { whoLabeled } from './labeled.ts'
 import { applySoon, TRACKER_APPLY_JOB } from './queue.ts'
 import type { FromTicket, Meanings } from './rules.ts'
 import { saidBy } from './said.ts'
@@ -210,7 +211,7 @@ async function applyOne(tx: OrgTx, deps: ApplyDeps, ctx: Pick<ApplyContext, 'log
   const { problems, known } = settled
   let change: FromTicket = settled.change
   for (;;) {
-    const refused = await applyFromTicket(tx, context, item, change, ticket.key)
+    const refused = await applyFromTicket(tx, context, item, change, ticket.key, (added) => whoLabeled(tx, pair.id, tracker.address, added, ticket.before.labels))
     if (refused === null) break
     // the rest of what the ticket says is applied all the same
     const field = refused === 'children_open' ? 'status' : 'labels'

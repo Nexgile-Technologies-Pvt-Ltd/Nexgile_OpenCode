@@ -376,6 +376,27 @@ describe('several models, and going on from a step', () => {
     expect((await w.call(c.members.A.viewer, 'GET', tries(`/${next.id}/input`))).body).toEqual({ input: CASE, files: [] })
   })
 
+  test('one step alone (SBX-2): the Runtime hears which one, the list and the page say so, and it is not gone on from with another one', async () => {
+    const alone: StudioNewTry['start'] = { kind: 'step', id: 'late-delivery', step: 'days-late' }
+    // a Runtime of before would not know what it is asked
+    expect(refusal(await w.call(c.members.A.editor, 'POST', tries(), body({ start: alone })))).toEqual([409, 'conflict', 'runtime_too_old'])
+    program.link = 4
+    await program.news()
+    const [one] = (await start({ start: alone, input: { due: '2027-03-01' } })) as [StudioTry]
+    expect(one.start).toEqual(alone)
+    const [order] = (await program.news()).orders as Array<Record<string, any>>
+    expect(order).toMatchObject({ id: one.id, link: 4, start: { step: { workflow: 'late-delivery', step: 'days-late' } }, input: { due: '2027-03-01' } })
+    expect((await look(one.id)).try.start).toEqual(alone)
+    expect(StudioTryList.parse((await w.call(c.members.A.viewer, 'GET', tries())).body).tries[0]!.start).toEqual(alone)
+    expect((await program.answer(one.id, { result: madeUpResult() })).status).toBe(200)
+    for (const start of [{ ...alone, step: 'record' }, { kind: 'workflow', id: 'late-delivery' }] as const) {
+      expect(refusal(await w.call(c.members.A.editor, 'POST', tries(), body({ start, from: { tryId: one.id, step: 'days-late' } })))).toEqual([409, 'conflict', 'other_start'])
+    }
+    for (const start of [{ kind: 'step', id: 'late-delivery' }, { kind: 'workflow', id: 'late-delivery', step: 'days-late' }, { ...alone, step: 'Days late' }]) {
+      expect((await w.call(c.members.A.editor, 'POST', tries(), { ...body(), start })).status).toBe(400)
+    }
+  })
+
   test('nothing to go on from: a try that runs, that did not run, of another project, another workflow, another Runtime, or with an input of its own', async () => {
     const from = (tryId: string, over: object = {}) => w.call(c.members.A.editor, 'POST', tries(), { ...body({ from: { tryId, step: 'decide' } }), ...over })
     const id = await running()

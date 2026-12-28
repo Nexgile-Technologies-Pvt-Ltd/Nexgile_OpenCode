@@ -81,7 +81,7 @@ describe('documents', () => {
   })
   test('in the chat: the message has its documents, and the answer says how far it is and what it found', () => {
     const show = (more: Partial<StudioChatMessage>, status: StudioChatMessage['status'] = 'done') =>
-      html(<Conversation messages={[message(1, 'person', { text: 'Go', documents: [read] }), status === 'streaming' ? writing(2, more) : message(2, 'assistant', { status, ...more })]} isSending={false} versionPath={() => ''} onAnswer={nothing} onGoOn={nothing} />)
+      html(<Conversation messages={[message(1, 'person', { text: 'Go', documents: [read] }), status === 'streaming' ? writing(2, more) : message(2, 'assistant', { status, ...more })]} isSending={false} versionPath={() => ''} onAnswer={nothing} onGoOn={nothing} proposals={null} />)
     const reading = show({ reading: { done: 3, of: 12, rules: null } }, 'streaming')
     expect(words(reading)).toContain('Go refunds <v2>.pdf 1,200 pages.')
     expect(words(reading)).toContain('Reading the documents: 3 of 12 parts.')
@@ -101,7 +101,7 @@ describe('documents', () => {
 })
 
 describe('the conversation', () => {
-  const show = (messages: StudioChatMessage[], isSending = false) => html(<Conversation messages={messages} isSending={isSending} versionPath={(version) => `/v/${version}`} onAnswer={nothing} onGoOn={nothing} />)
+  const show = (messages: StudioChatMessage[], isSending = false) => html(<Conversation messages={messages} isSending={isSending} versionPath={(version) => `/v/${version}`} onAnswer={nothing} onGoOn={nothing} proposals={null} />)
   const questions: AgentChatQuestion[] = [{ id: 'q1', kind: 'choice', text: 'Who approves above the limit?', options: [{ id: 'a', label: 'Finance' }, { id: 'b', label: 'The team lead' }], recommended: 'a', other: true }]
 
   test('what the person wrote stands as they wrote it: no markup, and its own direction', () => {

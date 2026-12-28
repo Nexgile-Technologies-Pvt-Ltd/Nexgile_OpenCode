@@ -1,16 +1,35 @@
 /**
- * The process that reads one file: its form is the argument, its bytes come over the standard input, and the parts of its text go to the standard
+ * The process that reads one file: what to do is the argument, its bytes come over the standard input, and the parts of its text go to the standard
  * output as JSON. `reader.ts` starts it with an empty environment and ends it when it takes too long or too much memory. Nothing of the file
  * goes anywhere else, and no message of an error does, because it can quote the file.
+ *
+ * - a form such as `pdf`: the readers of before
+ * - `whole` and a type: the readers of every kind (FIL-3)
+ * - `list` and the type of an archive or an email: the files in it
+ * - `inside`, the type and an order: the texts of files in it, one line of JSON for each
+ * - `rows`, the type and an order: the rows of a table as data
  */
-import { unreadable } from '@nexgile/agent-spec/documents'
+import { cut, type ReadFile, unreadable } from '@nexgile/agent-spec/documents'
+import type { ReadableContentType } from '@nexgile/file-readers/file-types'
 import { convert, type Form } from './convert.ts'
-import { cut, type ReadFile } from '@nexgile/agent-spec/documents'
+import type { InsideOrder } from './whole/look-inside.ts'
+import type { RowsOrder } from './whole/table.ts'
 
-let result: ReadFile
-try {
-  result = cut(await convert(process.argv[2] as Form, new Uint8Array(await Bun.stdin.arrayBuffer())))
-} catch {
-  result = unreadable('damaged')
+const [, , form = '', type = '', order = ''] = process.argv
+const bytes = new Uint8Array(await Bun.stdin.arrayBuffer())
+const say = (value: unknown, end = ''): Promise<number> => Bun.write(Bun.stdout, `${JSON.stringify(value)}${end}`)
+
+if (form === 'list') await say(await (await import('./whole/look-inside.ts')).listInside(bytes, type))
+else if (form === 'inside') for await (const read of (await import('./whole/look-inside.ts')).readInside(bytes, type, JSON.parse(order) as InsideOrder)) await say(read, '\n')
+else if (form === 'rows') {
+  const { readRows } = await import('./whole/rows.ts')
+  await say(await readRows(bytes, type, JSON.parse(order) as RowsOrder))
+} else {
+  let result: ReadFile
+  try {
+    result = form === 'whole' ? await (await import('./whole/read-whole.ts')).readWhole(bytes, type as ReadableContentType) : cut(await convert(form as Form, bytes))
+  } catch {
+    result = { ...unreadable('damaged'), ...(form === 'whole' && { about: { holds: {}, noticed: [] } }) }
+  }
+  await say(result)
 }
-await Bun.write(Bun.stdout, JSON.stringify(result))

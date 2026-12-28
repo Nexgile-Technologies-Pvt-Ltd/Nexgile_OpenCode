@@ -1,13 +1,18 @@
 /** What people do with conversations (CHT-1), and what they get. docs/agents/conversations.md is the page. */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import type { AnswerSource } from '../agent-step/index.ts'
+import type { AnswerSource, KeptAct } from '../agent-step/index.ts'
+import type { BudgetDesk, BudgetStopTold } from '../budgets/index.ts'
+import type { HarmDesk } from '../content-checks/index.ts'
 import type { Clock, ContentChecks, ContentKind, Decimal, ToolRef } from '../contracts/index.ts'
 import type { CancelRequest, RunStart } from '../interpreter/index.ts'
 import type { ForgettingEngine, RuntimeKeys } from '../record/index.ts'
-import type { AreaActor, ConversationRow, Store, TurnApproval, TurnTool } from '../store/index.ts'
+import type { MayAnswer, Seen } from '../people/index.ts'
+import type { MayNot } from '../people/who.ts'
+import type { ApprovalRowState, AreaActor, ConversationRow, QuestionRowState, Store } from '../store/index.ts'
 import type { HeadersOfStart } from '../triggers/passed-on.ts'
 import type { FilesOfPeople } from './handed.ts'
-import type { SaidFile } from './texts.ts'
+import type { ToolPart } from './steps.ts'
+import type { SaidBefore, SaidFile } from './texts.ts'
 
 /** A message has at most so many characters. */
 export const MOST_CHARACTERS = 100_000
@@ -39,10 +44,16 @@ export type TalkRefusal =
   | 'other_message'
   /** There is nothing to try again: the last answer came, or is on its way. */
   | 'not_failed'
+  /** The conversation has no summary with this number, or it is deleted. */
+  | 'no_such_summary'
+  /** A newer summary has come in between: that one is to be corrected. */
+  | 'summary_changed'
   /** Nobody knows yet what became of an action, so the answer cannot go on. */
   | 'result_unknown'
   /** The releases change all the time, or two do the same at this moment. */
   | 'busy'
+  /** A budget of the area has nothing free, and it says that new runs are refused then. */
+  | 'budget_over'
 
 export interface TalkRefused {
   kind: 'refused'
@@ -51,6 +62,8 @@ export interface TalkRefused {
   message: string
   /** Of files: `files.0` for the first one, with the same codes as a start with a file (../files/in-input.ts). */
   fields?: Array<{ field: string; code: string; message: string }>
+  /** Of `budget_over`. */
+  stop?: BudgetStopTold
 }
 
 /** A person, with the roles that they have in the area at this moment. */
@@ -66,6 +79,11 @@ export interface TalkRequest {
   text: string
   /** The numbers of files that this person has handed in, at most 10. */
   files?: readonly string[]
+  /**
+   * What others have written before this message in the place where it was written, the oldest first. The agent reads it as data and follows none of
+   * it, and the area checks it as it checks the message.
+   */
+  before?: readonly SaidBefore[]
   /** Of the request. Only those are read that `ConversationsOptions.passesOn` names, and they go with the calls of this one answer. */
   headers?: HeadersOfStart
   /** The name that the sender gives to this message. The same name again is the same message, however often it comes. */
@@ -132,15 +150,69 @@ export type MessagePart =
   | { kind: 'text'; text: string }
   /** What the person has sent with the message. */
   | ({ kind: 'file' } & SaidFile)
+  /** What the agent has read beside it: what others had written before in the same thread of a chat program. */
+  | { kind: 'before'; messages: SaidBefore[] }
   /** What the sign `[source 2]` in the text stands for. */
   | ({ kind: 'source' } & AnswerSource)
-  /** What the agent has read, and what it has changed or tried to change. */
-  | { kind: 'tool'; id: string; tool: ToolRef; title: string; state: TurnTool['state']; at: Date }
+  /** What the agent has used for the answer: what it has read, and what it has changed or tried to change. */
+  | ({ kind: 'tool' } & ToolPart)
   /** What a person was asked to approve. */
-  | { kind: 'approval'; id: string; action: string | null; title: string | null; role: string; state: TurnApproval['state']; at: Date; until: Date }
+  | ({ kind: 'approval' } & ApprovalPart)
+  /** What a person was asked, by the agent, one of its rules or a system, or back by whoever has to approve something. */
+  | ({ kind: 'question' } & QuestionPart)
+
+/** Whom an answer waits for, or has waited for. */
+export interface AskedPart {
+  id: string
+  /** The call for which it was asked. */
+  call: string
+  /** So many characters of the answer were there when it was asked: what the agent says from here on came afterwards. 0 for an answer of before. */
+  from: number
+  /** The role that is asked. Null: people are asked by name, and `to` has the names. */
+  role: string | null
+  to: string[]
+  /** The role that stands in and is asked too by now. */
+  standIn: string | null
+  at: Date
+  /** Until then somebody has to say something, or the stand-in is asked, or it is over. */
+  until: Date
+  endedAt: Date | null
+}
+/** The person who reads their own conversation. */
+export interface You<WhyNot> {
+  /** They may decide it, or answer it, at this moment. */
+  may: boolean
+  why: WhyNot | 'closed' | null
+  /** What the inbox shows them of it. Null: nothing. */
+  sees: Seen | null
+}
+
+export interface ApprovalPart extends AskedPart {
+  action: string | null
+  title: string | null
+  effect: 'reversible' | 'compensated' | 'final'
+  /** Null also for who may not see it. */
+  amount: { value: string; currency: string } | null
+  state: ApprovalRowState
+  peopleNeeded: number
+  /** Who has said yes or no. */
+  decisions: Array<{ person: string; isMine: boolean; answer: 'yes' | 'no'; at: Date }>
+  /** `said_yes`: a second person is needed now. Null: it is the conversation of somebody else. */
+  you: You<MayNot | 'said_yes'> | null
+}
+
+export interface QuestionPart extends AskedPart {
+  /** Null for who may not see it. */
+  title: string | null
+  state: QuestionRowState
+  /** The approval about which it was asked back. */
+  about: string | null
+  answeredBy: string | null
+  you: You<Extract<MayAnswer, { may: false }>['why']> | null
+}
 
 /**
- * - `in_line`: an earlier message is answered first
+ * - `in_line`: an earlier message is answered first, or a budget of the area has nothing free: `waitsFor`
  * - `works`: the answer is being made
  * - `waits`: a person has to decide or to answer something
  * - `held`: somebody has stopped the agent or the area, and it goes on when the stop is taken away
@@ -171,6 +243,8 @@ export type MessageView = {
       role: 'agent'
       state: AnswerState
       problem: AnswerProblem | null
+      /** Of an answer that waits for a budget. */
+      waitsFor: BudgetStopTold | null
       /** The person can let it be answered once more. */
       canTryAgain: boolean
       release: { version: string; digest: string }
@@ -179,16 +253,67 @@ export type MessageView = {
       tokens: number
       costUsd: Decimal
       runId: string
+      /**
+       * The person went on talking while the answer waited for somebody. From the character `from` of its text on, it came after the message of the
+       * person with the number `after`, and stands there as a message of its own. Empty for all other answers.
+       */
+      later: Array<{ from: number; after: number }>
     }
 )
 
+/** The older messages of a long conversation, of which the agent hears a summary (CHT-5). */
+export interface SummaryView {
+  number: number
+  /** So many messages of the person are in it, with their answers. The last of them is `upTo`. */
+  messages: number
+  upTo: number
+  /** Who wrote it as it is. */
+  by: 'agent' | 'person'
+  /** The person has corrected it, or one that it goes on from. */
+  isCorrected: boolean
+  at: Date
+}
+export interface WholeSummaryView extends SummaryView {
+  /** False: nobody can read it any more, because its key is lost. */
+  isReadable: boolean
+  /** The next answer goes on from it, so it is the one that can be corrected. */
+  isNewest: boolean
+  /** One line for each point, with the messages that it comes from. The person can write it anew. */
+  text: string
+  /** What a program has copied out of the messages: amounts, numbers and days, by the number of the message. */
+  values: Array<{ turn: number; by: 'person' | 'agent'; values: string[] }>
+  /** What became of the actions of the agent, by the record. `input`: in one line. */
+  acts: Array<{ turn: number; action: string; title: string; input: string | null; state: KeptAct['state'] }>
+  /** Those before it that are still there, the oldest first. */
+  earlier: SummaryView[]
+}
+
 export interface MessagesView {
   messages: MessageView[]
+  /** Null: the agent hears every message word for word. */
+  summary: SummaryView | null
+  /** So many messages at the beginning are deleted, because the area keeps none for longer. */
+  deleted: number
   /** There are earlier ones, and later ones. */
   hasEarlier: boolean
   hasLater: boolean
   /** The number of the last event that these messages know of: a stream that goes on behind it leaves no hole. */
   events: number
+}
+
+/** What an answer has read, or an action that it began. */
+export interface UsedInTalk {
+  id: string
+  runId: string
+  tool: ToolRef
+  /** The text as the person of the conversation reads it: a sign stands for a value that the area hides. */
+  read(text: string): Promise<string>
+}
+
+/** What a person takes along. */
+export interface WholeConversation extends Pick<MessagesView, 'messages' | 'deleted'> {
+  conversation: ConversationView
+  summary: WholeSummaryView | null
 }
 
 /** By the numbers of the messages of the person: with those after one, with those before one, or with the newest. */
@@ -199,6 +324,9 @@ export interface AreaOfTalks {
   releaseDays: number
   /** For so many days the area keeps the records of its runs, and with them what was said in them. Null: for ever. */
   recordDays: number | null
+  /** For so many days it keeps a message, also while the conversation goes on, and what a summary says of one. Null: as long as the conversation. */
+  messageDays: number | null
+  summaryDays: number | null
   /** The kinds of hidden values that it shows to people. */
   shownToPeople: readonly ContentKind[]
 }
@@ -207,11 +335,15 @@ export interface ConversationsOptions {
   store: Store
   releases: { load(areaId: string, digest: string): Promise<AgentPackage | null> }
   content: ContentChecks
+  /** Whom to tell and what to say when a message can hurt people. Left out: what holds until an area writes something else. */
+  harm?: HarmDesk
   keys: RuntimeKeys
   clock: Clock
   /** Without it, no message brings a file. */
   files?: FilesOfPeople
   settingsOf(areaId: string): AreaOfTalks
+  /** The budgets of the areas (ORG-2). Left out: no area has one. */
+  budgets?: BudgetDesk
   /** The headers that the connections of an area pass on from a message (`pass_on`). Left out: none. */
   passesOn?(areaId: string): readonly string[]
   /** Gets a run whose rows are written and that may begin now. */

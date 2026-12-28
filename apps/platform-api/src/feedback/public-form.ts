@@ -169,7 +169,7 @@ export function publicFormHandlers(deps: AppDeps): Pick<Handlers<typeof SPECS_FE
               } catch (err) {
                 throw refused(ctx, 'validation', err as ApiError)
               }
-              await createFeedbackItem(tx, env, formIntake(member, { name: body.name, email: body.email }), form.projectId, { title: body.title, body: body.body })
+              await createFeedbackItem(tx, env, formIntake(member, { name: body.name, email: body.email, agreed: body.agreed }, now), form.projectId, { title: body.title, body: body.body })
               return true
             },
             { name: 'feedback.public_submit' },

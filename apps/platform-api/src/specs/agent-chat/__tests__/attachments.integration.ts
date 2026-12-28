@@ -47,8 +47,8 @@ const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 const j = (...parts: string[]) => parts.join('')
 /** A made-up AWS key (written in parts so the repository's own secret scan does not stop at it). */
 const AWS_KEY = j('AKIA', 'Q4WE7RTY', 'ZXCV2BNM')
-const PDF = readFileSync(join(import.meta.dir, '../../../knowledge/__tests__/fixtures/rate-limits.pdf'))
-const SCAN = readFileSync(join(import.meta.dir, '../../../knowledge/__tests__/fixtures/scan-2-pages.pdf'))
+const PDF = readFileSync(join(import.meta.dir, '../../../../../../packages/file-readers/src/__tests__/fixtures/rate-limits.pdf'))
+const SCAN = readFileSync(join(import.meta.dir, '../../../../../../packages/file-readers/src/__tests__/fixtures/scan-2-pages.pdf'))
 
 let w: OrgsWorld
 let c: TwoOrgContext

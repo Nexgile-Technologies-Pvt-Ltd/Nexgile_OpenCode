@@ -309,4 +309,7 @@ test('when the next question comes', () => {
   const next = (did: number, most: number) => (whenNext(did, most, now, HOUR).getTime() - at) / HOUR
   expect([next(0, 1), next(M / 100, M / 2), next(M / 10, M / 5), next(M / 2, M / 2), next(M, M)]).toEqual([1, 1, 3, 24, 24])
   expect(requestOf('finance', digest, agentOf('x', { description: undefined })).instructions).not.toContain('undefined')
+  // it is asked as in a run: with its own values, and never a model that it may not use
+  expect(requestOf('finance', digest, agentOf('x', { model_labels: ['eu'], temperature: '0.2', top_p: '0.90' }))).toMatchObject({ labels: ['eu'], temperature: 0.2, topP: 0.9 })
+  for (const name of ['labels', 'temperature', 'topP']) expect(requestOf('finance', digest, agentOf('x'))).not.toHaveProperty(name)
 })

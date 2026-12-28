@@ -3,12 +3,12 @@ import { forwardRef, useId, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TriangleAlert, X } from 'lucide-react'
 import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
+import { filesOfStep, isError, isWrong, type PictureStep } from '@nexgile/agent-picture'
+import { iconOf } from '@nexgile/agent-picture/page'
 import { kindAbout, kindWord, rowsOf, type Context } from './facts'
 import { SUMMARY } from '../layout'
 import { FindingLine } from './Findings'
 import { ShowInCode } from './in-code'
-import { filesOfStep, isError, isWrong, type PictureStep } from './picture'
-import { iconOf } from './shapes'
 
 export interface StepDetailsProps {
   step: PictureStep

@@ -6,6 +6,8 @@
  * - removed from the item after FEEDBACK_SUBMITTER_RETENTION_DAYS (365) by the daily `feedback.retention` job: the
  *   organisations are found with `Db.system('retention.sweep')` (ids only, in batches) and each is changed in its own
  *   `withOrg`, where the date is checked again; the item itself stays;
+ * - removed 90 days after the message that something is live went to them, by the same job (FDB-3, told.ts), or at once with
+ *   the link in that message or by an Editor on the feedback's page;
  * - found by support for a deletion request with `bun run admin feedback-find --email <address>` (item ids only), and
  *   removed at once with `--erase --reason "<ticket>" --operator <email>` (`feedback.submitter_erased` per
  *   organisation, docs/runbooks/privacy-requests.md).
@@ -13,12 +15,14 @@
  * When OPS-07 deletes a person's account, the deletion step `feedback.person` keeps their items (they belong to the
  * organisation) and sets the submitter's `userId` to null, so the item shows "Deleted user".
  *
- * Exports: the organisation export gets `specs/<project key>/feedback.json`, `themes.json`, `feedback-links.json` and
+ * Exports: the organisation export gets `specs/<project key>/feedback.json` (an alarm with what it has besides, BTN-4), `themes.json`, `feedback-links.json` and
  * `feedback-quotes.json` (FB-1) of every project with feedback, and `theme-cases.json`, the business cases with every
  * decision (SCP-8), `theme-verdicts.json`, what each theme was found to be (FDB-1), and `theme-answers.json`, what people
- * decided should happen with it (FDB-2) (part `feedback`; FB-2 adds each theme's type, priority,
+ * decided should happen with it (FDB-2), and `theme-lives.json`, when each theme was live, what was sent to the people who
+ * wrote about it and to how many, without who they are (FDB-3) (part `feedback`; FB-2 adds each theme's type, priority,
  * feature, assignee and brief); a person's export gets `feedback.json`, the items they sent
- * themselves, through the app, a token or an MCP client (part `feedback`). The columns are
+ * themselves, through the app, a token or an MCP client, and `feedback-told.json`, the messages in Nexgile that something
+ * they wrote about is live (part `feedback`). The columns are
  * `EXPORTED_COLUMNS.org.feedback_*` and `.personal.feedback_items` (privacy/export-tables.ts).
  */
 import type { Db } from '@nexgile/db'
@@ -27,6 +31,7 @@ import type { JobRegistry } from '../jobs/registry.ts'
 import { registerDeletionStep } from '../privacy/deletion-job.ts'
 import { registerExportPart, type ExportPartContext } from '../privacy/export-job.ts'
 import { uuidArray } from './store.ts'
+import { forgetToldAddresses, stopEmailsOf } from './told.ts'
 
 export const FEEDBACK_RETENTION_JOB = 'feedback.retention'
 export const FEEDBACK_DELETION_STEP = 'feedback.person'
@@ -88,7 +93,8 @@ export function registerFeedbackJobs(registry: JobRegistry, opts: { retentionDay
     maxAttempts: 3,
     async handler(_payload, ctx) {
       const changed = await sweepFeedbackSubmitters(ctx.db, ctx.now().getTime(), opts.retentionDays)
-      ctx.log.info('Feedback submitter retention done', { event: 'feedback.retention', changed, retention_days: opts.retentionDays })
+      const told = await forgetToldAddresses(ctx.db, ctx.now().getTime())
+      ctx.log.info('Feedback submitter retention done', { event: 'feedback.retention', changed, told, retention_days: opts.retentionDays })
     },
   })
 }
@@ -141,10 +147,11 @@ export async function findFeedbackByEmail(db: Db, email: string, limit = 10_000)
 }
 
 /**
- * Removes the name and email from the items `findFeedbackByEmail` finds, organisation by organisation, with one
+ * Removes the name and email from the items `findFeedbackByEmail` finds, organisation by organisation, and stops the
+ * emails that were on their way to them (their copies in the outbox go a moment later, FDB-3), with one
  * `feedback.submitter_erased` audit row each (the operator, the ticket and the count). Returns how many it changed.
  */
-export async function eraseFeedbackSubmitter(db: Db, audit: AuditSink, email: string, who: { operator: string; reason: string }): Promise<number> {
+export async function eraseFeedbackSubmitter(db: Db, audit: AuditSink, email: string, who: { operator: string; reason: string }, now = new Date()): Promise<number> {
   const found = await findFeedbackByEmail(db, email)
   const byOrg = new Map<string, string[]>()
   for (const f of found) byOrg.set(f.orgId, [...(byOrg.get(f.orgId) ?? []), f.itemId])
@@ -157,6 +164,7 @@ export async function eraseFeedbackSubmitter(db: Db, audit: AuditSink, email: st
           update feedback_items set submitter = submitter - 'name' - 'email' - 'personId' - 'agreedAt'
           where org_id = ${orgId} and id = any(${uuidArray(ids)}::uuid[]) and submitter->>'kind' = 'external'
           returning id`
+        await stopEmailsOf(tx, rows.map((r) => r.id), now)
         await audit.record(
           {
             action: 'feedback.submitter_erased',
@@ -194,6 +202,7 @@ interface ItemExportRow {
   errors?: unknown
   times?: number
   last_at?: Date | null
+  alarm?: Record<string, unknown> | null
   created_at: Date
   updated_at: Date
 }
@@ -211,7 +220,7 @@ const itemExport = (r: ItemExportRow, withTriage: boolean) => ({
   metadata: r.metadata,
   status: r.status,
   // BTN-1: what an application's message has besides
-  ...(withTriage ? { themeId: r.theme_id, duplicateOf: r.duplicate_of, kind: r.kind ?? null, errors: r.errors ?? [], times: r.times ?? 1, lastAt: iso(r.last_at ?? r.created_at) } : {}),
+  ...(withTriage ? { themeId: r.theme_id, duplicateOf: r.duplicate_of, kind: r.kind ?? null, errors: r.errors ?? [], times: r.times ?? 1, lastAt: iso(r.last_at ?? r.created_at), ...(r.alarm ? { alarm: r.alarm } : {}) } : {}),
   createdAt: iso(r.created_at),
   updatedAt: iso(r.updated_at),
 })
@@ -237,8 +246,12 @@ export async function feedbackOrgPart(ctx: ExportPartContext): Promise<void> {
       orgId,
       async (tx) => ({
         items: await tx.named('feedback.export_items')<ItemExportRow>`
-          select id, org_id, project_id, number, title, body, source, submitter, metadata, status, theme_id, duplicate_of, kind, errors, times, last_at, created_at, updated_at
-          from feedback_items where org_id = ${orgId} and project_id = ${p.id} order by number`,
+          select i.id, i.org_id, i.project_id, i.number, i.title, i.body, i.source, i.submitter, i.metadata, i.status, i.theme_id, i.duplicate_of, i.kind, i.errors, i.times, i.last_at, i.created_at, i.updated_at,
+            (select jsonb_build_object('tool', a.tool, 'state', a.state, 'service', a.service, 'environment', a.environment, 'severity', a.severity, 'latestText', a.latest_text, 'link', a.link,
+              'beganAt', a.began_at, 'resolvedAt', a.resolved_at, 'follows', a.follows, 'merges', a.merges,
+              'others', (select jsonb_agg(jsonb_build_object('title', o ->> 't', 'state', o ->> 's', 'times', o -> 'n')) from jsonb_array_elements(a.others -> 'alarms') o))
+              from feedback_alarms a where a.org_id = i.org_id and a.item_id = i.id) as alarm
+          from feedback_items i where i.org_id = ${orgId} and i.project_id = ${p.id} order by i.number`,
         themes: await tx.named('feedback.export_themes')<Record<string, unknown>>`
           select id, org_id, project_id, number, title, description, status, type, priority, feature_id, assignee_id, brief, created_by, created_at, updated_at
           from feedback_themes where org_id = ${orgId} and project_id = ${p.id} order by number`,
@@ -261,6 +274,12 @@ export async function feedbackOrgPart(ctx: ExportPartContext): Promise<void> {
         verdicts: await tx.named('feedback.export_verdicts')<Record<string, unknown>>`
           select id, org_id, project_id, theme_id, verdict, against, sentence, question, answer, back_days, back_version, rests_on, read, source, asked_by, made_at, checked_at
           from feedback_theme_verdicts where org_id = ${orgId} and project_id = ${p.id} order by made_at, id`,
+        lives: await tx.named('feedback.export_lives')<Record<string, unknown>>`
+          select id, org_id, project_id, theme_id, live_at, source, release_id, version, marked_by, made_at, goes_out_at, subject, words, told_by, told_at, by_itself, ended_at, ended, back_item_id, back_at, back_version
+          from feedback_theme_lives where org_id = ${orgId} and project_id = ${p.id} order by made_at, id`,
+        told: await tx.named('feedback.export_told')<Record<string, unknown>>`
+          select t.live_id, t.channel, t.state, t.problem, t.asked_at, t.changed_at, (select jsonb_agg(x.item_id order by x.item_id) from feedback_told_items x where x.org_id = t.org_id and x.told_id = t.id) as items
+          from feedback_told t where t.org_id = ${orgId} and t.project_id = ${p.id} order by t.asked_at, t.id`,
       }),
       { name: 'feedback.export_project' },
     )
@@ -399,6 +418,38 @@ export async function feedbackOrgPart(ctx: ExportPartContext): Promise<void> {
         })),
       )
     }
+    // FDB-3: when the themes were live, and what became of each message to the people who wrote, without who they are
+    if (out.lives.length > 0) {
+      ctx.archive.addRedactedJson(
+        `${dir}/theme-lives.json`,
+        out.lives.map((l) => ({
+          id: l.id,
+          orgId: l.org_id,
+          projectId: l.project_id,
+          themeId: l.theme_id,
+          liveAt: iso(l.live_at as Date),
+          source: l.source,
+          releaseId: l.release_id,
+          version: l.version,
+          markedBy: l.marked_by,
+          madeAt: iso(l.made_at as Date),
+          goesOutAt: iso(l.goes_out_at as Date | null),
+          subject: l.subject,
+          words: l.words,
+          toldBy: l.told_by,
+          toldAt: iso(l.told_at as Date | null),
+          byItself: l.by_itself,
+          endedAt: iso(l.ended_at as Date | null),
+          ended: l.ended,
+          backItemId: l.back_item_id,
+          backAt: iso(l.back_at as Date | null),
+          backVersion: l.back_version,
+          told: out.told
+            .filter((t) => t.live_id === l.id)
+            .map((t) => ({ channel: t.channel, state: t.state, problem: t.problem, askedAt: iso(t.asked_at as Date), changedAt: iso(t.changed_at as Date), itemIds: t.items ?? [] })),
+        })),
+      )
+    }
     items += out.items.length
     themes += out.themes.length
   }
@@ -417,7 +468,18 @@ export async function feedbackPersonalPart(ctx: ExportPartContext): Promise<void
     { name: 'feedback.export_orgs' },
   )
   const items: ItemExportRow[] = []
+  const told: Array<Record<string, unknown>> = []
   for (const { org_id } of orgs) {
+    // FDB-3: that they were told in Nexgile that something they wrote about is live
+    told.push(
+      ...(await ctx.db.withOrg(
+        org_id,
+        (tx) => tx.named('feedback.export_told_mine')<Record<string, unknown>>`
+          select t.org_id, t.project_id, t.asked_at, l.theme_id, l.subject, l.words from feedback_told t join feedback_theme_lives l on l.org_id = t.org_id and l.id = t.live_id
+          where t.org_id = ${tx.orgId} and t.user_id = ${ctx.userId} order by t.asked_at, t.id`,
+        { name: 'feedback.export_told_mine', userId: ctx.userId },
+      )),
+    )
     items.push(
       ...(await ctx.db.withOrg(
         org_id,
@@ -434,6 +496,12 @@ export async function feedbackPersonalPart(ctx: ExportPartContext): Promise<void
     'feedback.json',
     items.map((r) => itemExport(r, false)),
   )
+  if (told.length > 0) {
+    ctx.archive.addRedactedJson(
+      'feedback-told.json',
+      told.map((t) => ({ orgId: t.org_id, projectId: t.project_id, themeId: t.theme_id, subject: t.subject, words: t.words, toldAt: iso(t.asked_at as Date) })),
+    )
+  }
   ctx.count('feedback', items.length)
 }
 

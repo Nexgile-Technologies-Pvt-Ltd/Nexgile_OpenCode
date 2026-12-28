@@ -1,8 +1,8 @@
 /** SRC-15: the sensitivity label that a file carries inside. */
 import { describe, expect, test } from 'bun:test'
-import { emlFile, msgFile } from '../../__tests__/message-file.ts'
-import { pdfFile } from '../../__tests__/pdf-file.ts'
-import { p, wordFile } from '../../__tests__/word-file.ts'
+import { emlFile, msgFile } from '@nexgile/file-readers/testing/message-file'
+import { pdfFile } from '@nexgile/file-readers/testing/pdf-file'
+import { p, wordFile } from '@nexgile/file-readers/testing/word-file'
 import { labelsInside } from '../inside.ts'
 import { customXml, labelId, labelInfoXml, properties, withParts } from './labelled-files.ts'
 

@@ -2,6 +2,7 @@
  * What approvals and questions need from the other parts of the Runtime. A decision, its event in the record and its emails are written in
  * one transaction of the area: they are there together or not at all.
  */
+import type { HarmDesk } from '../content-checks/harm/desk.ts'
 import type { Actor, ContentChecks, DurableEngine, RunEvent, RunScope } from '../contracts/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
 import type { AreaTx, FileFound, OfRun, Store } from '../store/index.ts'
@@ -26,6 +27,8 @@ export interface PeopleDeps {
   clock: { now(): Date }
   /** What a person answers is looked at before it is kept. */
   content: Pick<ContentChecks, 'check'> & Partial<Pick<ContentChecks, 'reveal'>>
+  /** Whom to tell of an answer that can hurt somebody, and what whoever wrote it reads (SAF-4). */
+  harm?: HarmDesk
   log: PeopleLog
   /** Who looks into the files of an area before they are taken as an answer (FIL-1). Null: nobody does, and what the browser says about a file counts, as it did before. */
   looksIntoFiles?(areaId: string): FileLook | null

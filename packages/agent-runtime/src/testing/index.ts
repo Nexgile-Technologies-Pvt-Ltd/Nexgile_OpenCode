@@ -2,6 +2,7 @@
  * Doubles of the parts of the Runtime, and the tests that a double and the real part both have to pass. For tests only: no file that ships
  * may import this folder.
  */
+export * from './azure-identity.ts'
 export * from './cases.ts'
 export * from './company-network.ts'
 export * from './connector-tests.ts'
@@ -11,10 +12,14 @@ export * from './gateway-tests.ts'
 export * from './handbook.ts'
 export * from './ledger-tests.ts'
 export * from './key-services.ts'
+export { type ContentQuestion, type ContentVendor, type ContentVendors, KNOWN, MADE_UP_AWS, MADE_UP_KEY, startContentVendors } from './content-vendors.ts'
+export { companyServer, COMPANY_SECRET, type CompanyServer, type OpaAsked, opaServer, type ServerFault } from './company-server.ts'
 export { docxFile, paragraph as docxParagraph, pdfFile } from './made-up-documents.ts'
 export { startDatabase, type TestDatabase, type TestSystem } from './databases.ts'
 export { makeOddCompany, type OddCompany } from './odd-company.ts'
 export { HANDBOOK_SERVER, handbookPackage } from './handbook-server.ts'
+export { MadeUpKeptValues } from './made-up-kept-values.ts'
+export { MadeUpHarms } from './made-up-harms.ts'
 export { type Given, type MadeUpContent, MadeUpServer, type MadeUpTool } from './made-up-mcp-server.ts'
 export * from './made-up-vectors.ts'
 export * from './machine-clock.ts'

@@ -11,12 +11,12 @@ import { residentBytes } from '../converter-process.ts'
 import { ExtractError, ExtractUnavailable, processExtractor } from '../extractor.ts'
 import { DOTS_PER_INCH, dotsPerInchFor, PAGE_MAX_PIXELS } from '../recognise/draw.ts'
 import { exifOrientation } from '../recognise/exif.ts'
-import { languageFile, missingLanguages, readingOrder } from '../recognise/languages.ts'
+import { languageFile, missingLanguages, readingOrder } from '@nexgile/text-recognition/languages'
 import { linesOf, PAGE_MAX_CHARS, parsePageNumbers, parsePageResult, type PageResult } from '../recognise/pages.ts'
 import { tidyText } from '../recognise/text.ts'
-import { pdfFile } from './pdf-file.ts'
+import { pdfFile } from '@nexgile/file-readers/testing/pdf-file'
 
-const FIXTURES = join(import.meta.dir, 'fixtures')
+const FIXTURES = join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures')
 const PAGES_SCRIPT = join(import.meta.dir, 'converters', 'pages.ts')
 const PDF = 'application/pdf'
 const LINUX = process.platform === 'linux'

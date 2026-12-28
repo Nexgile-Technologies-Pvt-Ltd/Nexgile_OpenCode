@@ -129,7 +129,7 @@ interface Seen {
   item?: Json
 }
 const valueAt = (seen: Seen, reference: Reference): Json | undefined => {
-  if (reference.root === 'run' || reference.root === 'index' || reference.root === 'output' || reference.root === 'deadline') throw new Error(`This model does not know ${reference.root}.`)
+  if (!('path' in reference) || reference.root === 'output') throw new Error(`This model does not know ${reference.root}.`)
   const start = reference.root === 'steps' ? seen.steps[reference.step] : reference.root === 'input' ? seen.input : seen.item
   return reference.path.reduce<Json | undefined>((value, field) => (typeof value === 'object' && value !== null ? (value as JsonObject)[field] : undefined), start)
 }

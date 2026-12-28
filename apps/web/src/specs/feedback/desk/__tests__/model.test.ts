@@ -42,23 +42,35 @@ const t = (key: string, values?: Record<string, unknown>) => en(key, values)
 describe('the themes that grow', () => {
   test('those of whom most people wrote this week stand first, then most people at all, then the newest', () => {
     const list = [theme(1, { people: 30 }), theme(2, { people: 9, peopleThisWeek: 2 }), theme(3, { people: 14, peopleThisWeek: 6 }), theme(4, { people: 30 }), theme(5, { people: 12, peopleThisWeek: 2 })]
-    expect(growingThemes(list).map((x) => x.key)).toEqual(['THM-3', 'THM-5', 'THM-2', 'THM-4', 'THM-1'])
+    expect(growingThemes(list, Date.parse(T0)).map((x) => x.key)).toEqual(['THM-3', 'THM-5', 'THM-2', 'THM-4', 'THM-1'])
   })
 
   test('an archived theme is no question; a live one is one again when people write; "Not now" waits at the end; other decisions do not', () => {
     const put = (answer: 'not_now' | 'raise') => ({ answer, lookAgainOn: answer === 'not_now' ? '2027-01-28' : null, decidedAt: T0 })
     const list = [theme(1, { status: 'archived', people: 5, peopleThisWeek: 5 }), theme(2, { status: 'shipped', people: 5 }), theme(3, { status: 'shipped', people: 5, peopleThisWeek: 1 }), theme(4, { people: 9, peopleThisWeek: 9, answered: put('not_now') }), theme(5, { people: 1, answered: put('raise') }), theme(6, { status: 'planned' })]
-    expect(growingThemes(list).map((x) => x.key)).toEqual(['THM-3', 'THM-5', 'THM-6', 'THM-4'])
+    expect(growingThemes(list, Date.parse(T0)).map((x) => x.key)).toEqual(['THM-3', 'THM-5', 'THM-6', 'THM-4'])
+  })
+
+  test('BTN-4: an alarm of this week counts like one person, and keeps a live theme a question; an older one does not', () => {
+    const DAY = 86_400_000
+    const alarms = (daysAgo: number, times = 38) => ({ times, lastAt: new Date(Date.parse(T0) - daysAgo * DAY).toISOString() })
+    const list = [theme(1, { alarms: alarms(0, 1_000) }), theme(2, { peopleThisWeek: 2, people: 2 }), theme(3, { status: 'shipped', alarms: alarms(6.9) }), theme(4, { status: 'shipped', alarms: alarms(7) }), theme(5, { peopleThisWeek: 1, people: 1, alarms: alarms(1) }), theme(6)]
+    expect(growingThemes(list, Date.parse(T0)).map((x) => x.key)).toEqual(['THM-2', 'THM-5', 'THM-3', 'THM-1', 'THM-6'])
   })
 
   test('nothing is changed in the list that comes in', () => {
     const list = Object.freeze([theme(1), theme(2, { peopleThisWeek: 1 })])
-    expect(growingThemes(list).map((x) => x.number)).toEqual([2, 1])
+    expect(growingThemes(list, Date.parse(T0)).map((x) => x.number)).toEqual([2, 1])
   })
 
   test('how many people: nobody, one, many with their dots, and this week only when somebody wrote', () => {
-    const words = (people: number, peopleThisWeek = 0) => peopleWords({ people, peopleThisWeek }, t)
+    const words = (people: number, peopleThisWeek = 0) => peopleWords({ people, peopleThisWeek, alarms: null }, t)
     expect([words(0), words(1), words(4), words(14, 6), words(1_400, 1_000)]).toEqual(['Nobody yet', '1 person', '4 people', '14 people, 6 this week', '1,400 people, 1,000 this week'])
+  })
+
+  test('BTN-4: and how often its alarms came, which are nobody', () => {
+    const words = (people: number, peopleThisWeek: number, times: number) => peopleWords({ people, peopleThisWeek, alarms: { times, lastAt: T0 } }, t)
+    expect([words(0, 0, 1), words(0, 0, 1_038), words(1, 0, 38), words(14, 6, 2)]).toEqual(['1 alarm', '1,038 alarms', '1 person, 38 alarms', '14 people, 6 this week, 2 alarms'])
   })
 
   test('what covers it, in a word and a colour of its own', () => {
@@ -73,8 +85,8 @@ describe('the themes that grow', () => {
       ['accent', 'Planned, SHOP-3'],
       ['neutral', 'Done, SHOP-3'],
     ])
-    expect(say(themeChip({ cover: { kind: 'requirement' }, answered: { answer: 'not_now', lookAgainOn: '2027-01-28', decidedAt: T0 } }).words)).toBe('Not now, until Jan 28, 2027')
-    expect(say(themeChip({ cover: { kind: 'requirement' }, answered: { answer: 'write', lookAgainOn: null, decidedAt: T0 } }).words)).toBe('Requirement exists')
+    expect(say(themeChip({ cover: { kind: 'requirement' }, answered: { answer: 'not_now', lookAgainOn: '2027-01-28', decidedAt: T0 }, liveSince: null, cameBack: false }, Date.parse(T0)).words)).toBe('Not now, until Jan 28, 2027')
+    expect(say(themeChip({ cover: { kind: 'requirement' }, answered: { answer: 'write', lookAgainOn: null, decidedAt: T0 }, liveSince: null, cameBack: false }, Date.parse(T0)).words)).toBe('Requirement exists')
   })
 })
 

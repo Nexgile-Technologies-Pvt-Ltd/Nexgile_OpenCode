@@ -65,6 +65,10 @@ policies/refund.cedar:4:22 POLICY_DOES_NOT_FIT The input of "book-refund" has no
 
 It also finds a field that may be missing, a policy that can never fit, and an agent or a workflow that uses a tool without a policy for it. [Findings](checks.md#rights-and-policies) has all of them.
 
+## Policies of the whole company
+
+Some companies have their policies in one place for all programs, in an [Open Policy Agent](https://www.openpolicyagent.org). When the settings name it, the Runtime asks it after the policies of the package, with the same four parts, and **both have to say yes**. [Checks of your own company](company-checks.md#an-open-policy-agent) says how, and what such a policy looks like in Rego.
+
 ## What the record says
 
 The event `action.done` names in `allowedBy` the policies that allowed it, and `action.refused` names those that forbade it, for whom, and what could not be decided. The name is the one in `@id("…")`. Without one it is the file and the place in it: `refund/2` is the second policy in `policies/refund.cedar`. Give every policy an `@id` that says what it means, so that the record can still be read when somebody puts a new one in front.

@@ -4,7 +4,8 @@
  * title only (its slug is its folder in a repository and never changes); a document also has a name, its file, which an
  * exported document keeps (409 `name_locked`). A deleted spec is listed under the project's specs and can be restored
  * for 30 days ([`DeletedSpecs.tsx`](./DeletedSpecs.tsx)); a deleted document cannot be brought back, and its name
- * stays taken for 30 days. The buttons show only to those whose role allows them; the server checks again.
+ * stays taken for 30 days. The buttons show only to those whose role allows them; the server checks again. On a page with the
+ * menu of a document they are entries of it (PGE-2).
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -13,6 +14,7 @@ import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useInDocumentMenu } from '../editor/document-menu'
 import { projectAllows } from '../permissions'
 import { checkNewProjectDoc, PROJECT_DOC_TITLE_MAX } from '../product-docs/NewProjectDocDialog'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -41,16 +43,20 @@ export function ItemActions({ client, orgId, project, item, showIcons = item.of 
   const [open, setOpen] = useState<'rename' | 'delete' | null>(null)
   const mayRename = projectAllows(project, 'document.edit') && !(item.of === 'document' && item.locked)
   const mayDelete = projectAllows(project, 'spec.delete')
+  const isInMenu = useInDocumentMenu('item-actions', [
+    mayRename && { id: 'rename', group: 'place', order: 10, icon: Pencil, label: t('specs.itemActions.rename.open'), data: { 'data-item-rename': item.of }, onSelect: () => setOpen('rename') },
+    mayDelete && { id: 'delete', group: 'danger', icon: Trash2, danger: true, label: t(item.of === 'spec' ? 'specs.itemActions.delete.spec' : 'specs.itemActions.delete.document'), data: { 'data-item-delete': item.of }, onSelect: () => setOpen('delete') },
+  ])
   if (!mayRename && !mayDelete) return null
   return (
     <>
-      {mayRename && (
+      {mayRename && !isInMenu && (
         <SecondaryButton className="h-7 px-2" onClick={() => setOpen('rename')} data-item-rename={item.of}>
           {showIcons && <Pencil aria-hidden className="size-3.5 shrink-0" />}
           {t('specs.itemActions.rename.open')}
         </SecondaryButton>
       )}
-      {mayDelete && (
+      {mayDelete && !isInMenu && (
         <SecondaryButton className="h-7 px-2" onClick={() => setOpen('delete')} data-item-delete={item.of}>
           {showIcons && <Trash2 aria-hidden className="size-3.5 shrink-0" />}
           {t('specs.itemActions.delete.open')}

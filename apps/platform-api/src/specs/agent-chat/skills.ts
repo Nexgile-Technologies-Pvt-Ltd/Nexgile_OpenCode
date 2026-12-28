@@ -25,6 +25,7 @@ import type { AgentChatPromptChosenSkill, AgentChatPromptSkill } from '@nexgile/
 import { readSkillFrontMatter, SKILL_CATEGORIES, skillInstructionsOf } from '@nexgile/spec-model/skills'
 import { ApiError } from '../../http/errors.ts'
 import { documentAccess } from '../authz.ts'
+import { recordAnswerUses } from '../skill-uses/record.ts'
 import type { ContextReader } from './context.ts'
 
 /** Characters of a skill's text read for its front matter (SSK-1 edits front matter of at most 16 KB; larger is not read). */
@@ -141,6 +142,7 @@ export async function recordChosenSkill(tx: OrgTx, turn: { chatId: string; messa
     update spec_agent_chat_messages
     set skill_ids = ${skillId}::uuid || (array_remove(skill_ids, ${skillId}::uuid))[1:${AGENT_CHAT_LIMITS.skillsPerMessage - 1}::int]
     where id = ${turn.messageId} and org_id = ${tx.orgId} and chat_id = ${turn.chatId} and role = 'agent' and status = 'streaming'`
+  await recordAnswerUses(tx, turn, [skillId])
 }
 
 /**
@@ -154,5 +156,6 @@ export async function recordSkillUse(tx: OrgTx, turn: { chatId: string; messageI
     set skill_ids = case when ${skillId}::uuid = any(skill_ids) or cardinality(skill_ids) >= ${AGENT_CHAT_LIMITS.skillsPerMessage} then skill_ids else skill_ids || ${skillId}::uuid end
     where id = ${turn.messageId} and org_id = ${tx.orgId} and chat_id = ${turn.chatId} and role = 'agent' and status = 'streaming'
     returning ${skillId}::uuid = any(skill_ids) as held`
+  await recordAnswerUses(tx, turn, [skillId])
   return rows[0]?.held === true
 }

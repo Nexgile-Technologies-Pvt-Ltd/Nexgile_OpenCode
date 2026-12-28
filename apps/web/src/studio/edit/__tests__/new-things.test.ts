@@ -3,8 +3,9 @@ import { describe, expect, test } from 'bun:test'
 import { edit } from '@nexgile/agent-spec/edit'
 import { lookAt, readPackage } from '@nexgile/agent-spec/files'
 import { formAt, type FormField } from '@nexgile/agent-spec/forms'
+import { readScript } from '@nexgile/agent-spec/scripts'
 import { filePath, PART_NAMES, STEP_KINDS } from '@nexgile/agent-spec/schema'
-import { idOf, idsOf, isNamed, newStep, newThing } from '../new-things'
+import { idOf, idsOf, isNamed, LISTED_PARTS, newScript, newStep, newThing, partsListed } from '../new-things'
 import { nameOfThing, placeOfThing, thingOfName, titleOfThing, valueOfThing } from '../things'
 import { example } from './examples'
 
@@ -24,6 +25,33 @@ describe('a new step', () => {
   })
 })
 
+describe('a new step with code', () => {
+  test.each([['python', 'scripts/work-out-the-days.py'], ['javascript', 'scripts/work-out-the-days.js']] as const)('in %s brings its file, and the check asks only for what comes out', (language, path) => {
+    const make = (all: typeof files) => {
+      const { file, step } = newScript(language, 'Work out the days', all, '2027-01-31')
+      const withFile = edit(all, file)
+      if (!withFile.ok) throw new Error(withFile.problem.message)
+      const done = edit(withFile.files, { do: 'addStep', workflow: 'everything', where: { startOf: { path: ['steps'] } }, step })
+      if (!done.ok) throw new Error(done.problem.message)
+      return { ...done, changed: [...withFile.change.keys(), ...done.change.keys()] }
+    }
+    const done = make(files)
+    expect(done.changed).toEqual([path, 'workflows/everything.yaml'])
+    expect((lookAt(done.files, 'workflows/everything.yaml')!.value as { steps: unknown[] }).steps[0]).toEqual({ id: 'work-out-the-days', title: 'Work out the days', kind: 'script', language, script: 'work-out-the-days' })
+    expect(done.step).toEqual(['steps', 0])
+    expect(missing(formAt(done.files, 'workflows/everything.yaml', ['steps', 0]))).toEqual(['output'])
+    // What it begins with is a program that the box takes
+    expect(readScript(language, new TextDecoder().decode(done.files.get(path)))).toMatchObject({ problem: null, run: {} })
+    // a second one of the same title has a file of its own
+    expect(make(done.files).changed).toEqual([path.replace('.', '-2.'), 'workflows/everything.yaml'])
+  })
+  test('where such steps are not offered, only a project that has a script lists its kind', () => {
+    expect(partsListed(example('refund'), false)).not.toContain('python')
+    expect(partsListed(example('refund'), true)).toEqual([...LISTED_PARTS])
+    expect(partsListed(example('deliveries'), false)).toEqual([...LISTED_PARTS])
+  })
+})
+
 describe('a new thing', () => {
   const day = '2027-01-31'
   test.each(PART_NAMES.filter(isNamed))('in "%s" is there under its name, and asks for what is a decision', (part) => {
@@ -34,7 +62,7 @@ describe('a new thing', () => {
     expect(id).toBe('something-new')
     expect(idsOf(done.files, part)).toContain(id)
     expect(valueOfThing(done.files, thing)).toBeDefined()
-    if (part !== 'policies' && part !== 'notes') expect(titleOfThing(done.files, thing)).toBe(part === 'skills' || part === 'models' || part === 'facts' ? 'something-new' : 'Something new')
+    if (part !== 'policies' && part !== 'notes') expect(titleOfThing(done.files, thing)).toBe(['skills', 'models', 'facts', 'python', 'javascript'].includes(part) ? 'something-new' : 'Something new')
     const { file, path } = placeOfThing(thing)
     expect({ value: valueOfThing(done.files, thing), missing: missing(formAt(done.files, file, path)) }).toMatchSnapshot()
     // A second one of the same title gets a name of its own

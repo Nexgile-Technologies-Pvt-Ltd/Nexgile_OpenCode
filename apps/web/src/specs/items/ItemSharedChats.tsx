@@ -57,9 +57,9 @@ export function SharedMessage({ message, place, id, withHelpers = false }: { mes
   const agent = message.role === 'agent'
   const steps = message.steps ?? []
   return (
-    <li className={`flex flex-col gap-1 rounded-md px-2 py-1.5 text-label-sm ${agent ? 'bg-foreground/[0.03]' : 'border border-border'}`} data-shared-message={message.role}>
+    <li className={`flex flex-col gap-1 rounded-md px-2 py-1.5 text-label-sm ${agent ? 'bg-foreground/[0.03]' : 'border border-border'}`} data-shared-message={message.role} data-shared-summary={message.summary}>
       <p className="font-medium text-foreground/70">
-        {agent ? t('specs.workItems.sharedChats.agent') : t('specs.workItems.sharedChats.person')}
+        {message.summary ? t('specs.agent.chat.summary.title') : agent ? t('specs.workItems.sharedChats.agent') : t('specs.workItems.sharedChats.person')}
         {agent && message.status !== 'done' && <span className="ml-2 font-normal text-destructive">{t(message.status === 'failed' ? 'specs.workItems.sharedChats.failed' : 'specs.workItems.sharedChats.canceled')}</span>}
       </p>
       {message.skills.length > 0 && <p className="text-foreground/70">{t('specs.workItems.sharedChats.skills', { names: message.skills.join(', ') })}</p>}

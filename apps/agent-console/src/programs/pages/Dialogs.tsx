@@ -42,10 +42,11 @@ const bodyOf = ({ events, workflows, withOutput }: What) => {
   return { events: EVENTS.filter((one) => events.includes(one)), workflows: workflows && [...workflows].sort(), withOutput }
 }
 
-function WhatFields({ hooks, what, change }: { hooks: HooksPart['hooks']; what: What; change(more: Partial<What>): void }) {
+/** `before`: the workflows that it had when the dialog was opened. One of a release that is not active any more stays in the list, also when it is unchecked. */
+function WhatFields({ hooks, what, before = null, change }: { hooks: HooksPart['hooks']; what: What; before?: readonly string[] | null; change(more: Partial<What>): void }) {
   const { t } = useTexts()
   const id = useId()
-  const all = [...hooks.workflows, ...(what.workflows ?? []).filter((one) => !hooks.workflows.some((other) => other.id === one)).map((one) => ({ id: one, title: '' }))]
+  const all = [...hooks.workflows, ...(before ?? []).filter((one) => !hooks.workflows.some((other) => other.id === one)).map((one) => ({ id: one, title: '' }))]
   return (
     <div className="space-y-4 text-label">
       <Choices field="events" label={t('programs.when')} error={null}>
@@ -154,6 +155,7 @@ export function AddAddress({ area, hooks, known, made }: HooksPart & { made: Mad
   return (
     <ReasonDialog
       {...shared}
+      isForm
       label={t('programs.add')}
       confirmLook="main"
       title={t('programs.add.title')}
@@ -200,6 +202,7 @@ export function AllowHost({ area, hooks, known, made }: HooksPart & { made: Made
   return (
     <ReasonDialog
       {...shared}
+      isForm
       label={t('programs.host')}
       confirmLook="main"
       title={t('programs.host.title')}
@@ -235,7 +238,7 @@ export function Change({ area, hooks, known, hook }: OfOne) {
   const before = (): What => ({ events: hook.events as EventName[], workflows: hook.workflows, withOutput: hook.withOutput })
   const [what, setWhat] = useState(before)
   /** What stood there when the person began: a change by somebody else since then is not overwritten. */
-  const [seen, setSeen] = useState(hook.version)
+  const [{ seen, workflows }, setSeen] = useState({ seen: hook.version, workflows: hook.workflows })
   return (
     <ReasonDialog
       {...shared}
@@ -245,14 +248,14 @@ export function Change({ area, hooks, known, hook }: OfOne) {
       confirm={t('outside.change.now')}
       onOpen={() => {
         setWhat(before())
-        setSeen(hook.version)
+        setSeen({ seen: hook.version, workflows: hook.workflows })
       }}
       send={(reason) => Promise.resolve().then(() => client('webhooks.change', { params: { area, webhook: hook.id }, body: { ...bodyOf(what), seen, reason } }))}
       hasArrived={() => hook.version > seen && JSON.stringify([hook.workflows, hook.withOutput, [...hook.events].sort()]) === JSON.stringify([what.workflows && [...what.workflows].sort(), what.withOutput, [...what.events].sort()])}
       said={() => t('programs.change.done')}
       onDone={() => void known.refresh()}
     >
-      <WhatFields hooks={hooks} what={what} change={(more) => setWhat((all) => ({ ...all, ...more }))} />
+      <WhatFields hooks={hooks} what={what} before={workflows} change={(more) => setWhat((all) => ({ ...all, ...more }))} />
     </ReasonDialog>
   )
 }
@@ -334,7 +337,10 @@ export function Remove({ area, known, hook, gone }: OfOne & { gone(): void }) {
       }
       hasArrived={() => known.data !== undefined && !known.data.webhooks.some(({ id }) => id === hook.id)}
       said={() => t('programs.remove.done', { address })}
-      onDone={gone}
+      onDone={() => {
+        void known.refresh()
+        gone()
+      }}
       goesAway
     >
       <p className="text-label">{t('programs.remove.more')}</p>

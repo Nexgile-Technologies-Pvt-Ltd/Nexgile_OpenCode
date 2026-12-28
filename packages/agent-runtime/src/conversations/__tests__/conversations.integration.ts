@@ -6,7 +6,7 @@ import { KEYS } from '../../runs/__tests__/world.ts'
 import { listAreaEvents, listTurns } from '../../store/index.ts'
 import { MemoryGateway, SystemSays } from '../../testing/index.ts'
 import { conversationAsMarkdown, type MessageTaken, type MessageView, type TalkRefused } from '../index.ts'
-import { DAY_MS, MIA, TalkWorld, textOf, TOM } from './world.ts'
+import { DAY_MS, MIA, placesWith, TalkWorld, textOf, TOM } from './world.ts'
 
 setDefaultTimeout(60_000)
 
@@ -35,20 +35,6 @@ const eventsOf = (types: string[]) => inArea('finance', (tx) => listAreaEvents(t
 const SENT = /\n\n\[Sent on \w+, \d+ \w+ 2027 at \d\d:\d\d, Europe\/Berlin\]$/
 const heard = (messages: ReadonlyArray<{ role: string; text?: string }>) => messages.map(({ role, text }) => `${role}: ${role === 'user' && SENT.test(text!) ? text!.replace(SENT, '') : role === 'user' ? `without its time: ${text}` : text}`)
 
-/** Every place in the database, of the program and of its engine, that holds this text, also inside of bytes. */
-async function placesWith(text: string): Promise<string[]> {
-  const tables = (await t.w.sql`
-    select n.nspname as schema, c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
-    where c.relkind = 'r' and n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg_%' order by 1, 2`) as Array<{ schema: string; name: string }>
-  expect(tables.length).toBeGreaterThan(40)
-  const found: string[] = []
-  for (const { schema, name } of tables) {
-    const [{ n }] = (await t.w.sql.unsafe(`select count(*)::int as n from "${schema}"."${name}" x where position($1 in to_jsonb(x)::text) > 0 or position($2 in to_jsonb(x)::text) > 0`, [text, Buffer.from(text).toString('hex')])) as [{ n: number }]
-    if (n > 0) found.push(`${schema}.${name}`)
-  }
-  return found
-}
-
 describe('a conversation', () => {
   test('begins with a message, and the next answer knows what was said', async () => {
     await t.activate()
@@ -72,7 +58,7 @@ describe('a conversation', () => {
     expect(one).toMatchObject({ package: 'refunds', workflow: 'chat:refunds', releaseId, state: 'done', caseKey: first.conversation, startedBy: { kind: 'person', id: 'mia' }, input: { inline: { conversation: first.conversation, turn: 1, first: first.runId, said: expect.stringMatching(/^[0-9a-f]{64}$/) } } })
     expect(two).toMatchObject({ caseId: one.caseId, caseKey: first.conversation, input: { inline: { turn: 2, first: first.runId } } })
     expect((await t.w.sql`select for_person from starts where run_id in (${first.runId}, ${second.runId})`) as unknown[]).toEqual([{ for_person: 'mia' }, { for_person: 'mia' }] as never)
-    expect(await placesWith('marzipan')).toEqual([])
+    expect(await placesWith(t, 'marzipan')).toEqual([])
     // the record names the message and its answer, and holds nothing of them
     const events = JSON.stringify(await t.w.kept(second.runId))
     expect(events).toContain(first.conversation)
@@ -101,16 +87,15 @@ describe('a conversation', () => {
     expect(model.requests[1]!.messages).toHaveLength(5)
   })
 
-  test('only some earlier messages have room before the next one, the newest of them, and the agent hears that there were more', async () => {
+  test('only some earlier messages have room before the next one, the newest of them, and the agent reads a summary of the others', async () => {
     await t.activate()
-    const model = t.says(['Noted.'])
+    const model = t.says((request) => (request.instructions.startsWith('You keep the minutes') ? '- They began with an a (message 1)' : 'Noted.'))
     const first = await t.begin(`first ${'a'.repeat(25_000)}`)
     await t.answer(first)
-    await t.answer(await t.send(first.conversation, `second ${'b'.repeat(20_000)}`))
-    await t.answer(await t.send(first.conversation, `third ${'c'.repeat(15_000)}`))
-    await t.answer(await t.send(first.conversation, 'fourth'))
+    for (const letter of ['b', 'c', 'd']) await t.answer(await t.send(first.conversation, `next ${letter.repeat(20_000)}`))
+    await t.answer(await t.send(first.conversation, 'the last one'))
     const last = model.requests.at(-1)!.messages as Array<{ text: string }>
-    expect(last.map(({ text }) => text.replace(SENT, '').replace(/([abc])\1+/g, '$1').slice(0, 200))).toEqual([expect.stringMatching(/^\[Earlier messages of this conversation are left out.*\]\n\nsecond b$/s), 'Noted.', 'third c', 'Noted.', 'fourth'])
+    expect(last.map(({ text }) => text.replace(SENT, '').replace(/([abcd])\1+/g, '$1'))).toEqual([expect.stringMatching(/^<data-.*\n- They began with an a \(message 1\)\n.*stand here as a summary.*\]\n\nnext d$/s), 'Noted.', 'the last one'])
     // the one before goes in any case, however long it is
     const long = await t.begin('x'.repeat(100_000))
     await t.answer(long)
@@ -154,10 +139,10 @@ describe('the name of a message', () => {
     const second = await t.begin('Something else')
     expect(await t.send(second.conversation, 'Two', { key: 'k-3' })).toMatchObject({ isNew: true, turn: 2 })
     // the key does not stand in the database, and nobody can try short messages against what does
-    expect(await placesWith('k-3')).toEqual([])
+    expect(await placesWith(t, 'k-3')).toEqual([])
     const [row] = (await t.w.sql`select body from conversation_turns where run_id = ${first.runId}`) as [{ body: string }]
     expect(row.body).toStartWith('hidden:')
-    expect(await placesWith(new Bun.CryptoHasher('sha256').update('One').digest('hex'))).toEqual([])
+    expect(await placesWith(t, new Bun.CryptoHasher('sha256').update('One').digest('hex'))).toEqual([])
   })
 
   test('the same message again gets its answer also when the person may not write any more', async () => {
@@ -219,7 +204,7 @@ describe('what the area hides', () => {
     const first = await t.begin(`My card ${CARD} was charged twice`)
     const answer = await t.answer(first)
     expect(JSON.stringify(model.requests)).not.toContain(CARD)
-    expect(await placesWith(CARD)).toEqual([])
+    expect(await placesWith(t, CARD)).toEqual([])
     expect(textOf(answer)).toBe(`The card ${CARD} is known.`)
     expect((await t.talks.messages('finance', MIA.id, first.conversation))!.messages[0]!.parts).toEqual([{ kind: 'text', text: `My card ${CARD} was charged twice` }])
     expect(await t.talks.get('finance', MIA.id, first.conversation)).toMatchObject({ title: `My card ${CARD} was charged twice` })
@@ -475,7 +460,7 @@ describe('its name', () => {
     await t.answer(first)
     await t.answer(await t.send(first.conversation, 'More'))
     expect(await t.talks.get('finance', MIA.id, first.conversation)).toMatchObject({ title: 'The invoice of Bremen', titleBy: 'person' })
-    expect(await placesWith('Bremen')).toEqual([])
+    expect(await placesWith(t, 'Bremen')).toEqual([])
     expect([await t.talks.rename('finance', MIA.id, first.conversation, ' '), await t.talks.rename('finance', MIA.id, first.conversation, 'a'.repeat(201))]).toMatchObject([{ reason: 'empty' }, { reason: 'too_long' }])
   })
 })
@@ -501,9 +486,9 @@ describe('its end', () => {
     await t.answer(first)
     const { conversation } = first
     expect(await t.talks.remove('finance', MIA.id, conversation)).toBe(true)
-    expect([await rowsOf('conversations', conversation), await rowsOf('conversation_turns', conversation), await placesWith('Spekulatius')]).toEqual([0, 0, []])
+    expect([await rowsOf('conversations', conversation), await rowsOf('conversation_turns', conversation), await placesWith(t, 'Spekulatius')]).toEqual([0, 0, []])
     await t.w.engine.forget(first.runId)
-    expect(await placesWith('Lebkuchen')).toEqual([])
+    expect(await placesWith(t, 'Lebkuchen')).toEqual([])
     expect([await t.talks.get('finance', MIA.id, conversation), await t.talks.remove('finance', MIA.id, conversation), reasonOf(await tell(conversation, 'Two'))]).toEqual([null, false, 'no_such_conversation'])
     const events = (await eventsOf(['conversation.deleted', 'case.forgotten'])).filter(({ details }) => JSON.stringify(details).includes(conversation) || details.case !== undefined)
     expect(events.find(({ type }) => type === 'conversation.deleted')).toMatchObject({ actor: { kind: 'person', id: 'mia' }, details: { conversation, person: 'mia', messages: 1 } })
@@ -524,7 +509,7 @@ describe('its end', () => {
     t.passesOn = []
     expect(await t.talks.remove('finance', MIA.id, first.conversation)).toBe(true)
     await t.w.engine.forget(first.runId)
-    expect(await placesWith('Marmelade')).toEqual([])
+    expect(await placesWith(t, 'Marmelade')).toEqual([])
   })
 
   test('deleted in the middle of an answer: it ends, and the messages that wait with it', async () => {

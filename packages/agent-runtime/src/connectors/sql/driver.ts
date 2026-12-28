@@ -1,4 +1,6 @@
 /** What all databases have in common for a read. Each system has a file with its `Session`, and stands in `systems.ts`. */
+import type { ReadUse } from '../../contracts/index.ts'
+import type { Fetch } from '../../http/index.ts'
 import type { ColumnKind } from './values.ts'
 
 /** One comparison of a column. */
@@ -13,14 +15,26 @@ export type Question =
   | { kind: 'table'; table: string[]; columns: Array<readonly [field: string, column: string]>; where: Condition[]; order: Array<{ column: string; down: boolean }> }
   | { kind: 'query'; parts: ReadonlyArray<string | { parameter: string }>; values: ReadonlyMap<string, Scalar | Scalar[] | null> }
 
+/** Who asks. A system that can keep a word beside each question shows it in its own list, and so on the bill of the company. */
+export interface ReadLabel {
+  area: string
+  /** The agent, or null when a step of a workflow asks by itself. */
+  agent: string | null
+  /** Null: no run asks. Somebody looks at what the database is like, or tries a read. */
+  run: string | null
+}
+
 export interface ReadRequest {
   question: Question
   /** The most rows of the answer. */
   limit: number
+  label?: ReadLabel
   /** The person in whose name it is read, for the rules of the database about rows. */
   person: { id: string; hasRowRules: boolean } | null
   /** The database ends the read after this time. */
   timeoutMs: number
+  /** Whoever asks waits so long all in all, for a warehouse that has to wake up first. */
+  withinMs?: number
 }
 
 export interface Column {
@@ -36,8 +50,21 @@ export interface RawAnswer {
   rows: Array<Array<string | null>>
   /** There were more rows than the limit. */
   more: boolean
+  /** What the question took over there, from a system that says it. */
+  used?: ReadUse
   /** How far a copy is behind, in seconds. `unknown`: it is behind and cannot tell how far. Null: the database does not say that it is a copy. */
   behindSeconds: number | 'unknown' | null
+}
+
+/** What a session needs of whoever opens it. */
+export interface Around {
+  /** The way of the Runtime to the outside, with the proxy and the certificates of the company. */
+  fetch: Fetch
+  now(): Date
+  /** What the sessions of one connection share, such as a token. It is gone when the settings or the secret change. */
+  kept: Map<string, unknown>
+  /** Whose connection it is. */
+  area: string
 }
 
 /** One connection to a database. It does one read at a time. */

@@ -18,6 +18,7 @@ import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { chooseMode } from './support/document-actions.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
@@ -224,7 +225,7 @@ test('IMP-11: a feature is retired with a reason, a day and an approver, what is
     await expect(ana.locator('[data-retirement="retired"]')).toHaveCount(0)
     await expect(ana.locator('[data-approved-banner]')).toHaveCount(0)
     // an unlocked text stays in the mode it was read in, and can be written again
-    await ana.locator('[data-mode="editing"]').click()
+    await chooseMode(ana, 'editing')
     await expect(ana.locator('[data-spec-editor-content]')).toHaveAttribute('contenteditable', 'true')
     await expect(ana.locator('[data-feature-navigator] [data-feature-row="till"]')).toBeVisible()
     await setFlag('specs.feature_retirement', '--allow-org', team.orgSlug)

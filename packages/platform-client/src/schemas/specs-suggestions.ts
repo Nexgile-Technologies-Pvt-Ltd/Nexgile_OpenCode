@@ -9,6 +9,7 @@
  * POST   /api/v1/orgs/:orgId/suggestions/:suggestionId/accept             specs.suggestions.accept     specs.suggestion.decide
  * POST   /api/v1/orgs/:orgId/suggestions/:suggestionId/reject             specs.suggestions.reject     specs.suggestion.decide
  * POST   /api/v1/orgs/:orgId/documents/:documentId/suggestions/decide     specs.suggestions.decide     specs.suggestion.decide (bulk)
+ * POST   /api/v1/orgs/:orgId/documents/:documentId/suggestions/undo       specs.suggestions.undo       specs.suggestion.decide (LIV-5; own decisions of the last day)
  * POST   /api/v1/orgs/:orgId/suggestions/:suggestionId/withdraw           specs.suggestions.withdraw   the author
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/pending-suggestions specs.suggestions.pendingDocuments  specs.project.view (EDT-2)
  *
@@ -131,6 +132,13 @@ export const SuggestionSourceRef = z.strictObject({
   sharedRequirement: z.string().max(200).optional(),
   /** RVW-4: a person took the change that a finding offered: for its own passage, or for the other place it contradicts. */
   offer: z.enum(OFFER_SIDES).optional(),
+  /**
+   * RVW-5: it answers a question about a finding: the question, the answer that was taken and what spoke for it. Without `answer` the
+   * person said it in their own words.
+   */
+  answerTo: z.string().max(200).optional(),
+  answer: z.string().max(120).optional(),
+  because: z.string().max(120).optional(),
   /** SRC-18: somebody changed the published page there. The person of the record stands in for them, and is not shown. */
   publishedPage: z.boolean().optional(),
 })
@@ -245,6 +253,25 @@ export const DecideSuggestionsResult = z.strictObject({
 })
 export type DecideSuggestionsResult = z.infer<typeof DecideSuggestionsResult>
 
+/** LIV-5: the decisions that the caller made on these suggestions are undone, each as a whole: whatever else it decided waits again too. */
+export const UndoDecisionsBody = z.strictObject({ ids: z.array(Id).min(1).max(SUGGESTION_LIMITS.bulkMax) })
+export type UndoDecisionsBody = z.input<typeof UndoDecisionsBody>
+
+/**
+ * Why a suggestion stays decided: `waiting` (it waits already), `not_yours` (somebody else decided it), `not_kept` (a day has passed, or the
+ * decision changed too much of the document to be kept), `changed` (somebody changed its place in the document since), `gone` (its
+ * author took it back, or its text went).
+ */
+export const UNDO_DECISION_REASONS = ['waiting', 'not_yours', 'not_kept', 'changed', 'gone'] as const
+export type UndoDecisionReason = (typeof UNDO_DECISION_REASONS)[number]
+
+export const UndoDecisionsResult = z.strictObject({
+  /** Those that wait again, with the ones that an accepted one had taken along. */
+  undone: z.array(Suggestion),
+  refused: z.array(z.strictObject({ id: Id, reason: z.enum(UNDO_DECISION_REASONS) })),
+})
+export type UndoDecisionsResult = z.infer<typeof UndoDecisionsResult>
+
 export const ListSuggestionsQuery = z.strictObject({
   /** `decided` is accepted, rejected and withdrawn; `all` is every status. */
   status: z.enum(['pending', 'outdated', 'decided', 'all']).default('pending'),
@@ -293,6 +320,12 @@ export const PendingSuggestionsDocuments = z.strictObject({
   documents: z.array(PendingSuggestionsDocument).max(SUGGESTION_LIMITS.pendingDocumentsMax),
   /** Every document with pending suggestions under the filter (`after` left out), also those past `limit`. */
   total: z.number().int().min(0),
+  /**
+   * LIV-5: which one of them `after` is, itself counted ("Document 1 of 3"). Of a `chat` every document in which it suggested
+   * something counts, also one where all is decided, so the numbers stay while a person goes through them. Null without `after`, or
+   * when that document is none of them.
+   */
+  place: z.strictObject({ position: z.number().int().min(1), documents: z.number().int().min(1) }).nullable(),
 })
 export type PendingSuggestionsDocuments = z.infer<typeof PendingSuggestionsDocuments>
 
@@ -381,6 +414,16 @@ export const SPECS_SUGGESTIONS_ROUTES = {
     params: DocumentParams,
     body: DecideSuggestionsBody,
     response: DecideSuggestionsResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.suggestions.undo': defineRoute({
+    id: 'specs.suggestions.undo',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/documents/:documentId/suggestions/undo',
+    params: DocumentParams,
+    body: UndoDecisionsBody,
+    response: UndoDecisionsResult,
     auth: 'session',
     scope: 'org',
   }),

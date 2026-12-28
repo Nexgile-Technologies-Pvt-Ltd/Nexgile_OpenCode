@@ -206,6 +206,7 @@
 }
 /* In a list the item's number or bullet stands where the bar would: the bar goes left of it (the list's own 1.5rem) */
 .spec-editor .spec-editor-content :is(ol, ul):not([data-type]) > li > .spec-suggest-block::before { inset-inline-start: -2.25rem; }
+.spec-editor .spec-editor-content :is(ol, ul):not([data-type]) > li.spec-numbered > .spec-suggest-block::before { inset-inline-start: -3.125rem; }
 
 /* A draft of someone who may only suggest, until the server has applied it */
 .spec-editor .spec-suggest-draft-delete {
@@ -336,6 +337,8 @@
 .spec-editor .spec-text-block .spec-comment-marker,
 .spec-editor .spec-suggest-block .spec-comment-marker { inset-inline-start: -1.4rem; }
 .spec-editor .spec-editor-content :is(ol, ul):not([data-type]) > li > .spec-suggest-block .spec-comment-marker { inset-inline-start: -2.9rem; }
+/* LNK-3: a criterion with a number of its own is the box that holds the marker, and its number stands beside it: the marker is left of that */
+.spec-editor .spec-editor-content :is(ol, ul):not([data-type]) > li.spec-numbered .spec-comment-marker { inset-inline-start: -4.5rem; }
 /* A cell has half a rem beside its text: the mark is narrower there, so that it does not stand on the first letter */
 .spec-editor :is(td, th) .spec-comment-marker { inset-inline-start: -0.2rem; }
 .spec-editor :is(td, th) .spec-comment-marker::before { inset-inline: 0.25rem 0.8rem; }
@@ -380,6 +383,15 @@
 .spec-editor .spec-finding-chip:hover { border-color: color-mix(in srgb, var(--finding) 45%, transparent); }
 .spec-editor .spec-finding-chip[aria-pressed="true"] { border-color: var(--finding); }
 .spec-editor .spec-finding-chip:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
+/**
+ * RVW-5 (`comments/answer-preview.ts`): the answer that a person looks at in the walk through the findings, where it would go. It is no
+ * suggestion yet, so it has a dashed line of its own; what it takes away is struck through.
+ */
+.spec-editor .spec-answer-new { padding: 0.0625rem 0.125rem; border-bottom: 1px dashed var(--success-text); background: var(--success-tint); color: var(--success-text); white-space: pre-wrap; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.spec-editor .spec-answer-below { display: block; width: fit-content; max-width: 100%; margin-block: 0.25rem; }
+/* The line that a browser needs behind it would be an empty one */
+.spec-editor .spec-answer-below ~ :is(.ProseMirror-separator, .ProseMirror-trailingBreak) { display: none; }
+.spec-editor .spec-answer-old { text-decoration: line-through 1px var(--destructive-text); }
 /* A line of code keeps its height, and the numbers beside it their lines */
 .spec-editor .spec-finding-lines + .spec-finding-chips, .spec-editor pre .spec-finding-chips { vertical-align: top; }
 .spec-editor pre .spec-finding-chip { min-height: 0; height: 1.45em; }

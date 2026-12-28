@@ -8,7 +8,7 @@
 import type { Clock } from '../contracts/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { type AreaTx, getSettingsNumberOfRun, listNewestSettings, listOlderSettings, listSettingNumbers, type SettingRow, type Store } from '../store/index.ts'
-import { kindOf, type NamedKind, type SettingKind, type SettingKinds, type SettingProblem, type SettingReading, type ValueOf, withChange, withoutChange } from './kinds.ts'
+import { isOfFileAlone, kindOf, type NamedKind, type SettingKind, type SettingKinds, type SettingProblem, type SettingReading, type ValueOf, withChange, withoutChange } from './kinds.ts'
 import { checkSeal } from './seal.ts'
 
 export interface SettingsLog {
@@ -28,7 +28,7 @@ export interface LiveSettingsOptions<Kinds extends SettingKinds> {
   log: SettingsLog
 }
 
-/** Why a change does not hold. `off`, `locked`: the settings file says so. `not_usable`: this version cannot read it, or something it names is gone. */
+/** Why a change does not hold. `off`, `locked`: the settings file says so, also where it names the same itself. `not_usable`: this version cannot read it, or something it names is gone. */
 export type NotHolding = { why: 'off' | 'locked' } | { why: 'not_usable'; problems: SettingProblem[] }
 
 /** The newest change of a name, and what became of it. */
@@ -98,6 +98,18 @@ export class LiveSettings<Kinds extends SettingKinds> {
     return this.areas.get(areaId)?.stored ?? new Map()
   }
 
+  /** The number of the newest change that this copy of the program has seen. 0: there was none. */
+  numberOf(areaId: string): number {
+    return this.areas.get(areaId)?.number ?? 0
+  }
+
+  /** What holds without a change is another one now, such as when Studio said something about it. Whoever listens is told as after a change. */
+  renew(areaId: string, id: keyof Kinds & string): void {
+    this.areas.get(areaId)?.values.delete(id)
+    this.older.clear()
+    for (const listener of this.listeners) listener({ areaId, names: [id] })
+  }
+
   /** Is told after a change of these names came to this copy of the program. Returns how to stop that. */
   onChange(listener: (change: { areaId: string; names: string[] }) => void): () => void {
     this.listeners.add(listener)
@@ -146,6 +158,7 @@ export class LiveSettings<Kinds extends SettingKinds> {
       const row = await this.newestOfOurs(tx, areaId, newest)
       if (row) stored.set(row.name, this.standing(areaId, row))
     }
+    this.lookForGone(areaId, stored)
     return { number: Math.max(0, ...rows.map(({ number }) => number)), stored }
   }
 
@@ -168,13 +181,33 @@ export class LiveSettings<Kinds extends SettingKinds> {
 
   private standing(areaId: string, row: SettingRow): StoredSetting {
     const kind = kindOf(this.options.kinds, row.name)
-    if (!this.options.isOn(areaId)) return { row, kind, not: { why: 'off' } }
-    if (this.options.isLocked(areaId, row.name)) return { row, kind, not: { why: 'locked' } }
+    if (!this.options.isOn(areaId) || kind?.kind.isThere?.(areaId) === false) return { row, kind, not: { why: 'off' } }
+    if (this.options.isLocked(areaId, row.name) || (kind && isOfFileAlone(kind, areaId))) return { row, kind, not: { why: 'locked' } }
     // the file holds, also for a name that this version does not know
     if (row.value === null) return { row, kind, not: null }
     const reading: SettingReading<unknown> = kind ? kind.kind.read(areaId, row.value, kind.key) : { ok: false, problems: [{ path: [], message: 'this version of the Runtime knows no such setting' }] }
     if (!reading.ok) this.sayNotUsable(areaId, row, reading.problems)
     return { row, kind, not: reading.ok ? null : { why: 'not_usable', problems: reading.problems } }
+  }
+
+  /** What names something that is not there any more does not hold. */
+  private lookForGone(areaId: string, stored: Map<string, StoredSetting>): void {
+    const { kinds } = this.options
+    const values = new Map<string, unknown>()
+    const now = (name: string): unknown => {
+      if (!values.has(name)) values.set(name, valueOf(kinds, name, areaId, stored))
+      return values.get(name)
+    }
+    const gone = [...stored].flatMap(([name, one]): Array<[string, StoredSetting]> => {
+      const { row, kind, not } = one
+      if (!kind?.kind.fits || not !== null || row.value === null) return []
+      const reading = kind.kind.read(areaId, row.value, kind.key)
+      const problems = reading.ok ? kind.kind.fits(areaId, reading.value, now, kind.key) : []
+      if (problems.length === 0) return []
+      this.sayNotUsable(areaId, row, problems)
+      return [[name, { row, kind, not: { why: 'not_usable', problems } }]]
+    })
+    for (const [name, one] of gone) stored.set(name, one)
   }
 
   private sayNotUsable(areaId: string, { name, number }: SettingRow, problems: SettingProblem[]): void {

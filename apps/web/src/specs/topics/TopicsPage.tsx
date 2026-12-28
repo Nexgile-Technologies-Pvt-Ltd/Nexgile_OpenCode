@@ -30,7 +30,7 @@ import { AddPointDialog } from '../open-points/AddPointDialog'
 import { pointRights } from '../open-points/model'
 import { PointStateBadge, useMembers } from '../open-points/parts'
 import { WithProject } from '../pages/ProjectHomePage'
-import { designPath, openPointPath, orgTopicsPath, productPath, questionSetPath } from '../paths'
+import { designTextPath, openPointPath, orgTopicsPath, productPath, questionSetPath } from '../paths'
 import { SYSTEM_KEYS } from '../quality/labels'
 import { QUESTION_SETS_FLAG } from '../question-sets/model'
 import { startSearch } from '../question-sets/start'
@@ -115,7 +115,7 @@ export function TopicRow({ topic, at, rights, busy, problem, onAction }: TopicRo
       )}
       {state !== 'not_relevant' && <TopicPlaces topic={topic} at={at} />}
       {open && topic.seeAlso === 'quality' && <p className="text-foreground/70">{t('specs.topics.seeQuality')} <ShellLink href={productPath(at.orgSlug, at.projectKey)} className={LINK} data-topic-see="quality">{t('specs.topics.seeQualityLink')}</ShellLink></p>}
-      {open && topic.seeAlso === 'integrations' && <p className="text-foreground/70">{t('specs.topics.seeIntegrations')} <ShellLink href={designPath(at.orgSlug, at.projectKey)} className={LINK} data-topic-see="integrations">{t('specs.topics.seeIntegrationsLink')}</ShellLink></p>}
+      {open && topic.seeAlso === 'integrations' && <p className="text-foreground/70">{t('specs.topics.seeIntegrations')} <ShellLink href={designTextPath(at.orgSlug, at.projectKey)} className={LINK} data-topic-see="integrations">{t('specs.topics.seeIntegrationsLink')}</ShellLink></p>}
       {open && (
         <details className="min-w-0" data-topic-examples="">
           <summary className="w-fit cursor-pointer rounded-sm text-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.topics.examples')}</summary>

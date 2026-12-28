@@ -20,7 +20,9 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
+import { inDocumentMenu, pressStep } from './support/document-actions.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -245,14 +247,14 @@ test('IMP-4: the next spec takes a field away: the change names whom it touches,
   await expectNoSeriousViolations(page)
 
   // the policy: no approval without a plan
-  await page.locator('[data-approval-policy-open]').click()
+  await (await inDocumentMenu(page, '[data-approval-policy-open]')).click()
   const policy = dialog(page, 'approval-policy')
   await policy.locator('[data-policy-block="breaking-change-plans"]').check()
   await policy.locator('[data-approval-policy-save]').click()
   await expect(policy).toHaveCount(0)
   const design = page.locator('[data-workflow-phase="design"]')
   const approve = dialog(page, 'approve-phase')
-  await design.locator('[data-step-action="approve"]').click()
+  await pressStep(page, 'design', 'approve')
   await expect(approve.locator(`[data-approve-api="${NAME}"]`)).toHaveAttribute('data-plan', 'missing')
   await expect(approve.locator('[data-approve-apis-blocks]')).toBeVisible()
   await expectNoSeriousViolations(page)
@@ -301,12 +303,12 @@ test('IMP-4: the next spec takes a field away: the change names whom it touches,
   await page.locator('[data-spec-api-link]').click()
   await expect(comparison(page)).toBeVisible()
 
-  await design.locator('[data-step-action="approve"]').click()
+  await pressStep(page, 'design', 'approve')
   await expect(approve.locator(`[data-approve-api="${NAME}"]`)).toHaveAttribute('data-plan', 'ready')
   await expect(approve.locator('[data-approve-apis-blocks]')).toHaveCount(0)
   await approve.locator('[data-approve-confirm]').click()
   await expect(approve).toHaveCount(0)
-  await page.locator('[data-side-panel-tab="approvals"]').click()
+  await openPanel(page, 'approvals')
   await expect(page.locator('[data-history-plan]')).toContainText('partners@shop.test')
 })
 

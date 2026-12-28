@@ -20,7 +20,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
-import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioMessage, StudioPerson, StudioProjectTitle, StudioSaved } from './studio-projects.ts'
+import { STUDIO_PACKAGE_WORK, STUDIO_PROJECT_LIMITS, StudioMessage, StudioPerson, StudioProjectTitle, StudioSaved, StudioUnitForNew, StudioUnitOfThing } from './studio-projects.ts'
 import { studioRead, studioWrite } from './studio-rights.ts'
 
 export const STUDIO_TEXT_LIMITS = {
@@ -61,6 +61,7 @@ export const StudioTextInfo = z.strictObject({
   /** Projects that have it, and how many of them have an older version. */
   projects: Count,
   older: Count,
+  unit: StudioUnitOfThing.optional(),
 })
 export type StudioTextInfo = z.infer<typeof StudioTextInfo>
 
@@ -101,7 +102,7 @@ const Written = {
   body: words(L.text),
   note: StudioMessage.default(''),
 }
-export const StudioTextNew = z.strictObject(Written)
+export const StudioTextNew = z.strictObject({ ...Written, unitId: StudioUnitForNew })
 export type StudioTextNew = z.input<typeof StudioTextNew>
 
 export const StudioTextWrite = z.strictObject({

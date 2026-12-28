@@ -9,12 +9,17 @@
  * POST   /api/v1/orgs/:orgId/feedback-senders/:senderId/key                 specs.feedbackSenders.changeKey     feedback.triage
  * POST   /api/v1/orgs/:orgId/feedback-senders/:senderId/secret              specs.feedbackSenders.makeSecret    feedback.triage
  * DELETE /api/v1/orgs/:orgId/feedback-senders/:senderId/secret              specs.feedbackSenders.removeSecret  feedback.triage
+ * POST   /api/v1/orgs/:orgId/feedback-senders/:senderId/work-item           specs.feedbackSenders.workItem      feedback.triage (and workItem.write)
+ * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-tests        specs.feedbackSenders.tests         feedback.read
  * POST   /api/v1/feedback/:key                                              specs.feedback.send                 public (the sender's key)
  * PUT    /api/v1/feedback/:key/files/:token                                 specs.feedback.sendFile             public (the sender's key and a one-time address)
  *
  * The two public routes answer CORS to the sender's allowed addresses only, read and set no cookie, and store nothing for a
  * wrong key, a sender that is switched off (both 404), another address (403), a message over a limit (413, 422) or too many
  * of them (429). See docs/specs/feedback.md#from-your-own-application.
+ *
+ * BTN-3: a sender knows how its button looks (`look`), which is what its two lines say, and the work item that was made of it for
+ * an agent. A message with `test: true` is no feedback: it stands on the page Connect for a day and nowhere else.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -26,6 +31,7 @@ import {
   FEEDBACK_ATTACHMENT_TYPES,
   FEEDBACK_KINDS,
   FEEDBACK_LIMITS,
+  FeedbackMetadata,
   type FeedbackFieldProblem,
 } from './specs-feedback.ts'
 
@@ -41,6 +47,14 @@ export const FEEDBACK_SENDER_LIMITS = {
   perDay: 1000,
   /** What the files of one sender's messages may add up to in a UTC day. */
   fileBytesPerDay: 500 * 1024 * 1024,
+  /** What the button and its window say, in characters. */
+  labelChars: 40,
+  headingChars: 80,
+  /** The CSS selectors of what a picture must not show. */
+  privateChars: 1000,
+  /** How long a test message is kept, and how many of the newest a project's page lists. */
+  testHours: 24,
+  testsListed: 10,
 } as const
 
 export const SENT_FEEDBACK_LIMITS = {
@@ -162,6 +176,41 @@ const SenderAddresses = z
     })
   })
 
+/** The languages of the button's own words (`LANGUAGES` of packages/feedback-button). */
+export const SENDER_LANGUAGES = ['en', 'de', 'es', 'fr', 'hi', 'ar'] as const
+export type SenderLanguage = (typeof SENDER_LANGUAGES)[number]
+export const SENDER_POSITIONS = ['left', 'right'] as const
+export const SENDER_PICTURES = ['drawn', 'off'] as const
+
+const LookWords = (max: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(max)
+    .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
+    .refine((v) => !/[\u0000-\u001F\u007F]/.test(v), { message: 'must be one line' })
+    .nullable()
+
+/** What was chosen for the button; null: as the page is, or the button's own words. Each stands in the two lines as an attribute. */
+export const SenderLook = z.strictObject({
+  language: z.enum(SENDER_LANGUAGES).nullable(),
+  color: z.string().regex(/^#[0-9a-f]{6}$/, { message: 'must be a colour such as #0f62fe' }).nullable(),
+  position: z.enum(SENDER_POSITIONS).nullable(),
+  label: LookWords(FEEDBACK_SENDER_LIMITS.labelChars),
+  heading: LookWords(FEEDBACK_SENDER_LIMITS.headingChars),
+  /** `drawn`: nobody is asked for a picture of the tab. `off`: no pictures. Null: a picture of the tab, or a drawn one. */
+  picture: z.enum(SENDER_PICTURES).nullable(),
+  /** CSS selectors of what a picture must not show, besides what the button knows by itself. */
+  private: LookWords(FEEDBACK_SENDER_LIMITS.privateChars),
+})
+export type SenderLook = z.infer<typeof SenderLook>
+export const PLAIN_LOOK: SenderLook = Object.freeze({ language: null, color: null, position: null, label: null, heading: null, picture: null, private: null })
+
+/** The work item an agent adds the button with. `open`: nobody finished or canceled it, so a second one is not made. */
+export const FeedbackSenderWorkItem = z.strictObject({ id: Id, key: z.string().max(24), title: z.string().max(2000), status: z.string().max(40), open: z.boolean() })
+export type FeedbackSenderWorkItem = z.infer<typeof FeedbackSenderWorkItem>
+
 export const FeedbackSender = z.strictObject({
   id: Id,
   projectId: Id,
@@ -173,9 +222,13 @@ export const FeedbackSender = z.strictObject({
   /** When its secret key for signed messages was made; null without one. */
   secretMadeAt: Timestamp.nullable(),
   keyMadeAt: Timestamp,
+  look: SenderLook,
+  /** When the first message came from the application; a test that was sent on the page Connect itself is none. */
+  firstHeardAt: Timestamp.nullable(),
   /** When the last message came, and from which address (`signed`: from an application that signs its messages). */
   lastHeardAt: Timestamp.nullable(),
   lastHeardFrom: z.string().max(300).nullable(),
+  workItem: FeedbackSenderWorkItem.nullable(),
   createdBy: Id.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
@@ -190,10 +243,11 @@ export type FeedbackSenderAnswer = z.infer<typeof FeedbackSenderAnswer>
 export const FeedbackSenderSecretAnswer = z.strictObject({ sender: FeedbackSender, secret: z.string().regex(FEEDBACK_SENDER_SECRET) })
 export type FeedbackSenderSecretAnswer = z.infer<typeof FeedbackSenderSecretAnswer>
 
-export const CreateFeedbackSenderBody = z.strictObject({ name: SenderName, addresses: SenderAddresses.default([]) })
+export const CreateFeedbackSenderBody = z.strictObject({ name: SenderName, addresses: SenderAddresses.default([]), look: SenderLook.partial().optional() })
 export type CreateFeedbackSenderBody = z.infer<typeof CreateFeedbackSenderBody>
+/** `look`: what is given changes, everything else stays. */
 export const UpdateFeedbackSenderBody = z
-  .strictObject({ name: SenderName.optional(), addresses: SenderAddresses.optional(), enabled: z.boolean().optional() })
+  .strictObject({ name: SenderName.optional(), addresses: SenderAddresses.optional(), look: SenderLook.partial().optional(), enabled: z.boolean().optional() })
   .refine((b) => Object.keys(b).length > 0, { message: 'must change something' })
 export type UpdateFeedbackSenderBody = z.infer<typeof UpdateFeedbackSenderBody>
 /**
@@ -205,6 +259,29 @@ export type ChangeFeedbackSenderKeyBody = z.infer<typeof ChangeFeedbackSenderKey
 /** `secretMadeAt` as the person saw it: when another secret key was made since, 409 `stale` and nothing changes. */
 export const MakeFeedbackSenderSecretBody = z.strictObject({ secretMadeAt: Timestamp.nullable() })
 export type MakeFeedbackSenderSecretBody = z.infer<typeof MakeFeedbackSenderSecretBody>
+/** `made`: false when there was an open one already, which then has the two lines as they are now. */
+export const FeedbackSenderWorkItemAnswer = z.strictObject({ sender: FeedbackSender, workItem: FeedbackSenderWorkItem, made: z.boolean() })
+export type FeedbackSenderWorkItemAnswer = z.infer<typeof FeedbackSenderWorkItemAnswer>
+
+// ---- test messages ----
+
+/** A message that was marked as a test, with what it said about the page. No name, address or picture is kept of one. */
+export const FeedbackTest = z.strictObject({
+  id: Id,
+  senderId: Id,
+  words: z.string().max(SENT_FEEDBACK_LIMITS.textChars * 4),
+  kind: z.enum(FEEDBACK_KINDS).nullable(),
+  metadata: FeedbackMetadata,
+  errors: z.array(z.strictObject({ message: z.string().max(2000), place: z.string().max(2000).nullable() })).max(SENT_FEEDBACK_LIMITS.errors),
+  /** The address it came from, `signed`, or null for one that was sent on the page Connect itself. */
+  from: z.string().max(300).nullable(),
+  createdAt: Timestamp,
+  /** From then on it is nowhere any more. */
+  goesAt: Timestamp,
+})
+export type FeedbackTest = z.infer<typeof FeedbackTest>
+export const FeedbackTestList = z.strictObject({ tests: z.array(FeedbackTest).max(FEEDBACK_SENDER_LIMITS.testsListed) })
+export type FeedbackTestList = z.infer<typeof FeedbackTestList>
 
 // ---- a message ----
 
@@ -241,6 +318,8 @@ export const SendFeedbackBody = z.strictObject({
   person: Loose(SENT_FEEDBACK_LIMITS.personChars).optional(),
   picture: SentFile(SENT_PICTURE_TYPES, SENT_FEEDBACK_LIMITS.pictureBytes).optional(),
   files: z.array(SentFile(FEEDBACK_ATTACHMENT_TYPES, SENT_FEEDBACK_LIMITS.otherFileBytes)).max(SENT_FEEDBACK_LIMITS.otherFiles).optional(),
+  /** BTN-3: a try. It is kept for a day beside the feedback, not in it, and its files are not taken. */
+  test: z.boolean().optional(),
   /** The hidden honeypot: a filled one answers 201 and stores nothing. */
   website: z.string().max(2000).optional(),
 })
@@ -398,6 +477,24 @@ export const SPECS_FEEDBACK_SENDER_ROUTES = {
     path: '/api/v1/orgs/:orgId/feedback-senders/:senderId/secret',
     params: SenderParams,
     response: FeedbackSenderAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.feedbackSenders.workItem': defineRoute({
+    id: 'specs.feedbackSenders.workItem',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/feedback-senders/:senderId/work-item',
+    params: SenderParams,
+    response: FeedbackSenderWorkItemAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.feedbackSenders.tests': defineRoute({
+    id: 'specs.feedbackSenders.tests',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/feedback-tests',
+    params: ProjectParams,
+    response: FeedbackTestList,
     auth: 'session',
     scope: 'org',
   }),

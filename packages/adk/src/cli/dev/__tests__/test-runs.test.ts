@@ -107,22 +107,24 @@ test('a package beside one agent alone: the numbers of both, where each was bett
 
 test('each connection that the package uses needs a system for tests, and so does a worker', () => {
   const pkg = { connections: { connections: { ledgerly: {}, mail: {} } }, reads: { r: { connection: 'archive' } }, actions: { a: { connection: 'ledgerly' } } } as unknown as AgentPackage
-  expect(connectionsOf([pkg], undefined)).toEqual({ withoutTest: ['archive', 'ledgerly', 'mail'], functions: [] })
+  expect(connectionsOf([pkg], undefined)).toEqual({ withoutTest: ['archive', 'ledgerly', 'mail'], functions: [], programs: [] })
   // what is wrong with a value, the Runtime says
-  expect(connectionsOf([pkg], { ledgerly: { test: true }, mail: { kind: 'http' }, archive: { test: null }, other: { test: true } })).toEqual({ withoutTest: ['archive', 'mail'], functions: [] })
-  expect(connectionsOf([pkg], { ledgerly: { test: { worlds: 'x' } }, mail: { test: false }, archive: null })).toEqual({ withoutTest: ['archive'], functions: [] })
-  expect(connectionsOf([pkg], 'no group')).toEqual({ withoutTest: ['archive', 'ledgerly', 'mail'], functions: [] })
+  expect(connectionsOf([pkg], { ledgerly: { test: true }, mail: { kind: 'http' }, archive: { test: null }, other: { test: true } })).toEqual({ withoutTest: ['archive', 'mail'], functions: [], programs: [] })
+  expect(connectionsOf([pkg], { ledgerly: { test: { worlds: 'x' } }, mail: { test: false }, archive: null })).toEqual({ withoutTest: ['archive'], functions: [], programs: [] })
+  expect(connectionsOf([pkg], 'no group')).toEqual({ withoutTest: ['archive', 'ledgerly', 'mail'], functions: [], programs: [] })
   // one that the package does not use needs nobody
-  expect(connectionsOf([pkg], { ledgerly: { kind: 'worker', test: { worlds: 'x' } }, mail: { kind: 'worker' }, archive: { kind: 'http', test: true }, other: { kind: 'worker', test: true } })).toEqual({ withoutTest: ['mail'], functions: ['ledgerly', 'mail'] })
+  expect(connectionsOf([pkg], { ledgerly: { kind: 'worker', test: { worlds: 'x' } }, mail: { kind: 'worker' }, archive: { kind: 'http', test: true }, other: { kind: 'worker', test: true } })).toEqual({ withoutTest: ['mail'], functions: ['ledgerly', 'mail'], programs: [] })
+  // a program of this machine is no system for tests, whatever stands beside it
+  expect(connectionsOf([pkg], { ledgerly: { kind: 'mcp', program: { command: ['x'] }, test: true }, mail: { test: true }, archive: { test: true }, other: { kind: 'mcp', program: { command: ['x'] } } })).toEqual({ withoutTest: [], functions: [], programs: ['ledgerly'] })
   // the version of before may have others
   const before = { reads: {}, actions: { a: { connection: 'mail' }, b: { connection: 'desk' } } } as unknown as AgentPackage
-  expect(connectionsOf([pkg, before], { ledgerly: { kind: 'worker', test: true }, mail: { test: true }, archive: { test: true }, desk: { kind: 'worker' } })).toEqual({ withoutTest: ['desk'], functions: ['desk', 'ledgerly'] })
+  expect(connectionsOf([pkg, before], { ledgerly: { kind: 'worker', test: true }, mail: { test: true }, archive: { test: true }, desk: { kind: 'worker' } })).toEqual({ withoutTest: ['desk'], functions: ['desk', 'ledgerly'], programs: [] })
 })
 
 test('a SharePoint needs none, because its documents stand in the tests, whatever the settings say of it', () => {
   const pkg = { connections: { connections: { handbook: { kind: 'sharepoint' }, desk: { kind: 'servicenow' } } }, reads: { 'find-rules': { connection: 'handbook' } }, actions: {} } as unknown as Parameters<typeof connectionsOf>[0][number]
   for (const handbook of [{}, { handbook: { kind: 'sharepoint', secret: { env: 'X' } } }, { handbook: { kind: 'sharepoint', test: true } }]) {
-    expect(connectionsOf([pkg], { desk: { test: true }, ...handbook })).toEqual({ withoutTest: [], functions: [] })
+    expect(connectionsOf([pkg], { desk: { test: true }, ...handbook })).toEqual({ withoutTest: [], functions: [], programs: [] })
   }
   expect(connectionsOf([pkg], undefined).withoutTest).toEqual(['desk'])
 })

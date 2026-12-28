@@ -43,8 +43,11 @@ import {
   type WorkItemPriority,
   WORK_ITEM_PRIORITIES,
   THEME_TYPES,
+  type AlarmState,
+  type AlarmTool,
 } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
+import { alarmOfItem, alarmSummary } from './alarms/view.ts'
 import { readOnlyRow } from '../specs/authz.ts'
 import { textArray } from '../specs/requirement-sources.ts'
 import { attachmentsOfItem, missingFilesOfItem } from './attachment-store.ts'
@@ -67,6 +70,8 @@ export type StoredSubmitter =
   | { kind: 'external'; name?: string; email?: string; personId?: string; agreedAt?: string }
   | { kind: 'api_token'; tokenId: string; userId: string | null }
   | { kind: 'mcp_client'; clientName: string; userId: string | null }
+  /** BTN-4: an alarm, by the tool that sent it. */
+  | { kind: 'monitoring'; tool: AlarmTool }
 
 /** BTN-1: one of a customer's application's last errors. */
 export interface SentError {
@@ -141,6 +146,8 @@ export interface FormRow {
   enabled: boolean
   allowAnonymous: boolean
   intro: string | null
+  /** FDB-3: a message that something is live goes out without a person who presses Send. */
+  tellByItself: boolean
   updatedBy: string | null
   createdAt: Date
   updatedAt: Date
@@ -284,6 +291,9 @@ interface SummaryRow {
   lastAt: Date | null
   createdAt: Date
   updatedAt: Date
+  alarm: AlarmState | null
+  minutes: number[] | null
+  minutesTo: Date | null
 }
 
 const decodeCursor = (cursor: string | undefined): number | null => {
@@ -312,9 +322,11 @@ export async function listItems(tx: OrgTx, projectId: string, q: FeedbackListQue
   const keyNumber = keyed ? Number(keyed[1]) : null
   const rows = await tx.named('feedback.items_list')<SummaryRow>`
     select i.id, i.project_id as "projectId", i.number, i.title, i.source, i.status, i.theme_id as "themeId",
-      t.number as "themeNumber", t.title as "themeTitle", i.kind, i.times, i.last_at as "lastAt", i.created_at as "createdAt", i.updated_at as "updatedAt"
+      t.number as "themeNumber", t.title as "themeTitle", i.kind, i.times, i.last_at as "lastAt", i.created_at as "createdAt", i.updated_at as "updatedAt",
+      a.state as alarm, to_jsonb(a.minutes) as minutes, a.minutes_to as "minutesTo"
     from feedback_items i
     left join feedback_themes t on t.org_id = i.org_id and t.id = i.theme_id
+    left join feedback_alarms a on i.source = 'alarm' and a.org_id = i.org_id and a.item_id = i.id
     where i.org_id = ${tx.orgId} and i.project_id = ${projectId}
       and (${before}::int is null or i.number < ${before}::int)
       and (${q.status ?? null}::text is null or i.status = ${q.status ?? null}::text)
@@ -341,6 +353,7 @@ export async function listItems(tx: OrgTx, projectId: string, q: FeedbackListQue
       kind: r.kind,
       times: r.times,
       lastAt: iso(r.lastAt ?? r.createdAt),
+      alarm: alarmSummary(r, now),
       createdAt: iso(r.createdAt),
       updatedAt: iso(r.updatedAt),
     })),
@@ -371,7 +384,8 @@ async function people(tx: OrgTx, ids: readonly string[]): Promise<Map<string, Pe
  * longer a member keeps the id without a name ("Former member": PLT-04's `users` policy shows only members).
  */
 export async function submitterJson(tx: OrgTx, s: StoredSubmitter, canTriage: boolean): Promise<FeedbackSubmitter> {
-  if (s.kind === 'external') return canTriage ? { kind: 'external', name: s.name ?? null, email: s.email ?? null, ...(s.personId === undefined ? {} : { personId: s.personId }) } : { kind: 'external' }
+  if (s.kind === 'monitoring') return { kind: 'monitoring', tool: s.tool }
+  if (s.kind === 'external') return canTriage ? { kind: 'external', name: s.name ?? null, email: s.email ?? null, ...(s.personId === undefined ? {} : { personId: s.personId }), agreed: s.email !== undefined && s.agreedAt !== undefined } : { kind: 'external' }
   const person = s.userId ? (await people(tx, [s.userId])).get(s.userId) : undefined
   const deleted = !s.userId || Boolean(person?.deleted)
   const userId = deleted ? null : s.userId
@@ -556,8 +570,13 @@ export function themeJson(t: ThemeRow, counts: ThemeCounts, quoteCount = 0, extr
     // FDB-2: who is behind it, what covers it, and what was decided (evidence.ts, answers.ts)
     people: 0,
     peopleThisWeek: 0,
+    // BTN-4: how often its alarms came (alarms/view.ts)
+    alarms: null,
     cover: null,
     answered: null,
+    // FDB-3: since when it is live (lives.ts)
+    liveSince: null,
+    cameBack: false,
     counts,
     quoteCount,
     createdAt: iso(t.createdAt),
@@ -960,7 +979,7 @@ async function senderName(tx: OrgTx, id: string): Promise<{ id: string; name: st
   return rows[0] ?? null
 }
 
-export async function itemJson(tx: OrgTx, row: ItemRow, canTriage: boolean, viewerUserId: string | null = null): Promise<FeedbackItem> {
+export async function itemJson(tx: OrgTx, row: ItemRow, canTriage: boolean, viewerUserId: string | null, now: number): Promise<FeedbackItem> {
   const theme = row.themeId ? await readTheme(tx, row.themeId) : null
   const dup = row.duplicateOf ? await readItem(tx, row.duplicateOf) : null
   return {
@@ -983,6 +1002,7 @@ export async function itemJson(tx: OrgTx, row: ItemRow, canTriage: boolean, view
     times: row.times,
     lastAt: iso(row.lastAt ?? row.createdAt),
     application: row.source === 'application' ? { sender: row.senderId ? await senderName(tx, row.senderId) : null, errors: row.errors ?? [], missingFiles: await missingFilesOfItem(tx, row.id) } : null,
+    alarm: row.source === 'alarm' ? await alarmOfItem(tx, row, now) : null,
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
   }
@@ -1000,11 +1020,11 @@ export function newFormToken(): string {
 export async function readForm(tx: OrgTx, projectId: string, opts: { forUpdate?: boolean } = {}): Promise<FormRow | null> {
   const rows = opts.forUpdate
     ? await tx.named('feedback.form_lock')<FormRow>`
-        select org_id as "orgId", project_id as "projectId", token, enabled, allow_anonymous as "allowAnonymous", intro,
+        select org_id as "orgId", project_id as "projectId", token, enabled, allow_anonymous as "allowAnonymous", intro, tell_by_itself as "tellByItself",
           updated_by as "updatedBy", created_at as "createdAt", updated_at as "updatedAt"
         from feedback_forms where org_id = ${tx.orgId} and project_id = ${projectId} for update`
     : await tx.named('feedback.form')<FormRow>`
-        select org_id as "orgId", project_id as "projectId", token, enabled, allow_anonymous as "allowAnonymous", intro,
+        select org_id as "orgId", project_id as "projectId", token, enabled, allow_anonymous as "allowAnonymous", intro, tell_by_itself as "tellByItself",
           updated_by as "updatedBy", created_at as "createdAt", updated_at as "updatedAt"
         from feedback_forms where org_id = ${tx.orgId} and project_id = ${projectId}`
   return rows[0] ?? null
@@ -1022,14 +1042,14 @@ export async function ensureForm(tx: OrgTx, projectId: string, now: Date): Promi
 export async function writeForm(
   tx: OrgTx,
   projectId: string,
-  next: { token: string; enabled: boolean; allowAnonymous: boolean; intro: string | null; updatedBy: string | null },
+  next: { token: string; enabled: boolean; allowAnonymous: boolean; intro: string | null; tellByItself: boolean; updatedBy: string | null },
   now: Date,
 ): Promise<FormRow> {
   const rows = await tx.named('feedback.form_update')<FormRow>`
-    update feedback_forms set token = ${next.token}, enabled = ${next.enabled}, allow_anonymous = ${next.allowAnonymous}, intro = ${next.intro},
+    update feedback_forms set token = ${next.token}, enabled = ${next.enabled}, allow_anonymous = ${next.allowAnonymous}, intro = ${next.intro}, tell_by_itself = ${next.tellByItself},
       updated_by = ${next.updatedBy}, updated_at = greatest(${now}::timestamptz, date_trunc('milliseconds', updated_at) + interval '1 millisecond')
     where org_id = ${tx.orgId} and project_id = ${projectId}
-    returning org_id as "orgId", project_id as "projectId", token, enabled, allow_anonymous as "allowAnonymous", intro,
+    returning org_id as "orgId", project_id as "projectId", token, enabled, allow_anonymous as "allowAnonymous", intro, tell_by_itself as "tellByItself",
       updated_by as "updatedBy", created_at as "createdAt", updated_at as "updatedAt"`
   if (!rows[0]) throw new ApiError('not_found')
   return rows[0]
@@ -1045,7 +1065,7 @@ export async function formByToken(tx: OrgTx, token: string, opts: { forUpdate?: 
   if (!FEEDBACK_FORM_TOKEN_PATTERN.test(token)) return null
   const rows = opts.forUpdate
     ? await tx.named('feedback.form_by_token_lock')<PublicFormRow>`
-        select f.org_id as "orgId", f.project_id as "projectId", f.token, f.enabled, f.allow_anonymous as "allowAnonymous", f.intro,
+        select f.org_id as "orgId", f.project_id as "projectId", f.token, f.enabled, f.allow_anonymous as "allowAnonymous", f.intro, f.tell_by_itself as "tellByItself",
           f.updated_by as "updatedBy", f.created_at as "createdAt", f.updated_at as "updatedAt",
           p.name as "projectName", (p.archived_at is not null or ${readOnlyRow(tx)}) as "projectClosed"
         from feedback_forms f join spec_projects p on p.org_id = f.org_id and p.id = f.project_id
@@ -1053,7 +1073,7 @@ export async function formByToken(tx: OrgTx, token: string, opts: { forUpdate?: 
         where f.org_id = ${tx.orgId} and f.token = ${token} and o.deleted_at is null
         for update of f`
     : await tx.named('feedback.form_by_token')<PublicFormRow>`
-        select f.org_id as "orgId", f.project_id as "projectId", f.token, f.enabled, f.allow_anonymous as "allowAnonymous", f.intro,
+        select f.org_id as "orgId", f.project_id as "projectId", f.token, f.enabled, f.allow_anonymous as "allowAnonymous", f.intro, f.tell_by_itself as "tellByItself",
           f.updated_by as "updatedBy", f.created_at as "createdAt", f.updated_at as "updatedAt",
           p.name as "projectName", (p.archived_at is not null or ${readOnlyRow(tx)}) as "projectClosed"
         from feedback_forms f join spec_projects p on p.org_id = f.org_id and p.id = f.project_id
@@ -1062,8 +1082,8 @@ export async function formByToken(tx: OrgTx, token: string, opts: { forUpdate?: 
   return rows[0] ?? null
 }
 
-export function formJson(f: FormRow) {
-  return { enabled: f.enabled, allowAnonymous: f.allowAnonymous, intro: f.intro, token: f.token, updatedAt: iso(f.updatedAt) }
+export function formJson(f: FormRow, toldBefore: boolean) {
+  return { enabled: f.enabled, allowAnonymous: f.allowAnonymous, intro: f.intro, token: f.token, tellByItself: f.tellByItself, toldBefore, updatedAt: iso(f.updatedAt) }
 }
 
 // ---- FB-3: what the project agent reads ----
@@ -1139,5 +1159,10 @@ export async function moveThemeContents(tx: OrgTx, fromId: string, intoId: strin
         select 1 from feedback_links o
         where o.org_id = l.org_id and o.from_kind = 'theme' and o.from_id = ${intoId} and o.to_kind = l.to_kind
           and o.to_id is not distinct from l.to_id and o.url is not distinct from l.url)`
+  // FDB-3: who was answered for the one theme was answered for the other
+  await tx.named('feedback.merge_told')`
+    update feedback_told_items x set theme_id = ${intoId}
+    where x.org_id = ${tx.orgId} and x.theme_id = ${fromId}
+      and not exists (select 1 from feedback_told_items o where o.org_id = x.org_id and o.theme_id = ${intoId} and o.item_id = x.item_id)`
   return { items: items.length, quotes: quotes.length }
 }

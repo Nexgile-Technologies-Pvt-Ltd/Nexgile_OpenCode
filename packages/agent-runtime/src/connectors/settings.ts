@@ -5,7 +5,9 @@ import { isHeaderValue } from '../contracts/index.ts'
 const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/
 
 /** `verify` is what holds without it. `off`: an address with "http:" on another machine, without encryption. */
-export const TlsSchema = z.enum(['verify', 'off'])
+export const TlsSchema = z.enum(['verify', 'off']).meta({ usual: 'verify' })
+/** The certificate of the company's own certificate authority, as PEM. The system is then trusted by this one alone. */
+export const AuthoritySchema = z.string().max(100_000).startsWith('-----BEGIN CERTIFICATE-----', 'Paste the certificate of the authority as PEM. It begins with "-----BEGIN CERTIFICATE-----".')
 
 export const addressSchema = (example: string) =>
   z
@@ -25,7 +27,7 @@ export const TokenServiceSchema = z.strictObject({
   scope: line.optional(),
   audience: line.optional(),
   /** Where the client and its secret stand in the question. Without it, `header`, which every such service has to take. */
-  client_in: z.enum(['header', 'body']).optional(),
+  client_in: z.enum(['header', 'body']).meta({ usual: 'header' }).optional(),
 })
 
 /** What a service of an MCP server needs on top of that, and what the page "Add an MCP server" finds out and writes here. */
@@ -34,7 +36,7 @@ const McpTokenServiceSchema = TokenServiceSchema.extend({
    * `none`: the service wants no proof, because the answer comes back to an address that it knows. `signed`: the program signs with a key of its
    * own, whose public half stands in its client document.
    */
-  client_in: z.enum(['header', 'body', 'none', 'signed']).optional(),
+  client_in: z.enum(['header', 'body', 'none', 'signed']).meta({ usual: 'header' }).optional(),
   /** The name of the service, letter by letter. The client and its tokens belong to it. */
   issuer: addressSchema('https://login.example.com').optional(),
   /** For whom the token is: the address by which the server calls itself (RFC 8707). */
@@ -98,9 +100,9 @@ export function proofProblem(signIn: unknown): [string[], string] | null {
   return null
 }
 
-/** Whether the secret of the connection is a part of its sign-in. A client that signs, or that proves nothing, has none. */
-export const needsNoSecret = ({ sign_in: signIn }: { sign_in?: unknown }): boolean =>
-  signIn === 'none' || (typeof signIn === 'object' && signIn !== null && Object.values(signIn).some((given) => ['none', 'signed'].includes((given as { client_in?: string } | null)?.client_in ?? '')))
+/** Whether the connection signs in without a secret of its own. A client that signs with the key of the program, or that proves nothing, has none, and neither has the machine itself. */
+export const needsNoSecret = ({ sign_in: signIn, client_certificate: shows }: { sign_in?: unknown; client_certificate?: unknown }): boolean =>
+  shows !== true && (signIn === 'none' || signIn === 'machine' || (typeof signIn === 'object' && signIn !== null && Object.values(signIn).some((given: { client_in?: string; access?: string } | null) => given?.access === 'machine' || ['none', 'signed'].includes(given?.client_in ?? ''))))
 
 function addressProblem(value: string, example: string): string | null {
   if (!URL.canParse(value)) return `This is not a full address. ${example}`
@@ -122,6 +124,16 @@ export function encryptionProblem(address: string, tls: z.infer<typeof TlsSchema
 export function problemIn(schema: z.ZodType, settings: unknown): string | null {
   const result = schema.safeParse(settings)
   if (result.success) return null
-  const [issue] = result.error.issues
-  return `${issue!.path.length > 0 ? `"${issue!.path.join('.')}": ` : ''}${issue!.message}`
+  const { path, message } = innermost(result.error.issues[0]!)
+  return `${path.length > 0 ? `"${path.join('.')}": ` : ''}${message}`
+}
+
+/** Of several ways to write something, the one that was meant: what is wrong inside of it says more than the list of all ways. */
+function innermost(issue: z.core.$ZodIssue): Pick<z.core.$ZodIssue, 'path' | 'message'> {
+  if (issue.code !== 'invalid_union') return issue
+  const meant = issue.errors.find((issues) => issues.length > 0 && issues.every(({ path }) => path.length > 1))?.[0]
+  // what is missing is shown best by the example in the list
+  if (!meant || (meant.code === 'invalid_type' && meant.message.endsWith('received undefined'))) return issue
+  const { path, message } = innermost(meant)
+  return { path: [...issue.path, ...path], message }
 }

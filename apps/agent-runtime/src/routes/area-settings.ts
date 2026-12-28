@@ -84,11 +84,11 @@ const CODES: Record<SettingRefusal, HttpErrorCode> = {
   unknown: 'not_found', not_there: 'not_found', only_in_file: 'forbidden', locked: 'forbidden', own: 'forbidden', too_large: 'too_large', not_usable: 'bad_request', looser: 'bad_request',
   unchanged: 'conflict', behind: 'conflict', waits_already: 'conflict', other_value: 'conflict',
 }
-const refusal = ({ code, message, problems }: SettingAnswer & { kind: 'refused' }): HttpError =>
+export const settingRefusal = ({ code, message, problems }: SettingAnswer & { kind: 'refused' }): HttpError =>
   new HttpError(CODES[code], message, { reason: code, ...(problems ? { fields: problems.map(({ path, message: words }) => ({ field: ['value', ...path].join('.'), message: words })) } : {}) })
 
 function resultOf(answer: SettingAnswer): z.input<typeof Result> {
-  if (answer.kind === 'refused') throw refusal(answer)
+  if (answer.kind === 'refused') throw settingRefusal(answer)
   return answer.kind === 'changed' ? { state: 'changed', number: answer.number, proposal: null } : { state: 'waits', number: null, proposal: answer.proposal }
 }
 
@@ -284,7 +284,7 @@ export const areaSettingRoutes = [
     answer: z.object({ state: z.enum(['refused', 'withdrawn']) }),
     async handle({ runtime, area, caller, params: { proposal }, body }) {
       const answer = await runtime.settingsDesk.refuse(area, proposal, personOf(caller).id, body.reason)
-      if (answer.kind === 'refused') throw refusal(answer)
+      if (answer.kind === 'refused') throw settingRefusal(answer)
       return { state: answer.state }
     },
   }),

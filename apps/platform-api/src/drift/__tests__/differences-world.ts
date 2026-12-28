@@ -29,7 +29,8 @@ import { gitBlobSha } from '../../specs/repo-sync/git-host.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { differencesEnv, recordDifferences, registerDifferences, startDifferencePushes, type DifferencesEnv, type FoundBy, type FoundDifference } from '../differences/index.ts'
 import { DIFFERENCES_PULL_REQUEST_JOB } from '../differences/pull-request.ts'
-import { DIFFERENCES_MARKS_JOB, DIFFERENCES_PUSH_JOB, DIFFERENCES_TELL_JOB, TELL_AFTER_MS } from '../differences/queue.ts'
+import { DIFFERENCES_MARKS_JOB, DIFFERENCES_PUSH_JOB, DIFFERENCES_SETTLE_JOB, DIFFERENCES_TELL_JOB, DIFFERENCES_WITHDRAW_JOB, TELL_AFTER_MS } from '../differences/queue.ts'
+import { DIFFERENCES_REMIND_JOB, remindOfDifferences } from '../differences/remind.ts'
 
 export type Host = 'github' | 'gitlab'
 export type Files = Record<string, FileContent>
@@ -44,7 +45,7 @@ export let app: WorldApp
 export let off: WorldApp
 export let deps: AppDeps
 export let env: DifferencesEnv
-let queue: JobQueue
+export let queue: JobQueue
 let stopPushes: () => void
 export let sctx: SpecsContext
 export let A = ''
@@ -52,7 +53,7 @@ export const on = { differences: true }
 export const P = {} as Record<'owner' | 'admin' | 'editor' | 'commenter' | 'viewer' | 'outsider', Person>
 export const git: Record<Host, string> = { github: '', gitlab: '' }
 export const repo = {} as Record<Host, FakeGitRepository>
-const registry = new JobRegistry()
+export const registry = new JobRegistry()
 export const log = createCapturingLogger({ env: 'test', version: 'test' })
 export const org = () => `/api/v1/orgs/${A}`
 
@@ -90,16 +91,32 @@ export async function run(kind: string, at?: number): Promise<Array<Error | null
 }
 export const follow = async () => expect((await run(DIFFERENCES_PUSH_JOB)).filter(Boolean)).toEqual([])
 /** Two minutes later: who was told, with how many and which one. */
-export async function told(): Promise<Array<{ who: string; differences: number; number: number | null }>> {
+export async function told(): Promise<Told[]> {
   w.clock.now += TELL_AFTER_MS + 1
-  expect((await run(DIFFERENCES_TELL_JOB)).filter(Boolean)).toEqual([])
   return toldNow()
 }
-export async function toldNow() {
-  const rows = (await w.t.admin`delete from notifications where org_id = ${A} and type = 'specs.drift.differences_waiting' returning user_id, payload`) as Array<{ user_id: string; payload: { differences: number; number: number | null } }>
-  const name = (id: string) => Object.entries(P).find(([, p]) => p.userId === id)?.[0] ?? id
-  return rows.map((r) => ({ who: name(r.user_id), differences: r.payload.differences, number: r.payload.number })).sort((a, b) => a.who.localeCompare(b.who))
+export interface Told {
+  who: string
+  differences: number
+  number: number | null
+  elsewhere?: number
 }
+export const nameOf = (id: string) => Object.entries(P).find(([, p]) => p.userId === id)?.[0] ?? id
+/** The messages of the jobs that are due now. Each is taken away, so that whoever had one can have another one on the same day. */
+export async function toldNow(): Promise<Told[]> {
+  expect((await run(DIFFERENCES_TELL_JOB, w.clock.now)).filter(Boolean)).toEqual([])
+  const rows = await messages<Omit<Told, 'who'>>('specs.drift.differences_waiting')
+  await w.t.admin`delete from email_outbox where org_id = ${A} and template = 'specs.drift.differences_waiting'`
+  await w.t.admin`delete from notifications where org_id = ${A} and type = 'specs.drift.differences_waiting'`
+  return rows.map(({ who, payload: { differences, number, elsewhere } }) => ({ who, differences, number, ...(elsewhere === undefined ? {} : { elsewhere }) }))
+}
+/** The messages of a type that people have now, by name. */
+export async function messages<T>(type: string): Promise<Array<{ who: string; payload: T }>> {
+  const rows = (await w.t.admin`select user_id, payload from notifications where org_id = ${A} and type = ${type} order by created_at, id`) as Array<{ user_id: string; payload: T }>
+  return rows.map((r) => ({ who: nameOf(r.user_id), payload: r.payload })).sort((a, b) => a.who.localeCompare(b.who))
+}
+/** The hourly job at this moment. */
+export const remind = () => remindOfDifferences({ ...env, now: () => w.clock.now })
 
 /** The fakes, the world of two organisations and what runs in the process. `name`: the start of the organisations' addresses. */
 export async function startWorld(name: string): Promise<void> {
@@ -175,7 +192,7 @@ export async function nextTest(): Promise<void> {
   on.differences = true
   // the pushes of this test are not looked at for the projects of earlier ones
   await w.t.admin`update spec_projects set archived_at = now() where org_id = ${A} and archived_at is null`
-  await w.t.admin`delete from jobs where kind in (${DIFFERENCES_PUSH_JOB}, ${DIFFERENCES_TELL_JOB}, ${DIFFERENCES_PULL_REQUEST_JOB}, ${DIFFERENCES_MARKS_JOB})`
+  await w.t.admin`delete from jobs where kind in (${DIFFERENCES_PUSH_JOB}, ${DIFFERENCES_TELL_JOB}, ${DIFFERENCES_PULL_REQUEST_JOB}, ${DIFFERENCES_MARKS_JOB}, ${DIFFERENCES_SETTLE_JOB}, ${DIFFERENCES_WITHDRAW_JOB}, ${DIFFERENCES_REMIND_JOB})`
   await toldNow()
   w.clock.now += 3_601_000
 }
@@ -244,10 +261,10 @@ export interface Scene {
 }
 
 export const actor = () => ({ userId: P.owner.userId, source: 'person' as const })
-let messages = 0
+let commits = 0
 export const headOf = (host: Host) => repo[host].head('main')
 export function commit(host: Host, files: Files): string {
-  return repo[host].write('main', files, { parent: headOf(host)!, message: `commit ${++messages}` })!
+  return repo[host].write('main', files, { parent: headOf(host)!, message: `commit ${++commits}` })!
 }
 /** A push of these files to the default branch, with its event and its jobs: the new head. */
 export async function push(s: Scene, files: Files): Promise<string> {
@@ -334,7 +351,7 @@ export async function one(s: Scene, number = 1, who = P.viewer): Promise<Diff> {
 }
 export const counts = async (s: Scene, who = P.viewer) => DifferenceCounts.parse((await app.call(who, 'GET', path(s, '/counts'))).body)
 export const decide = (s: Scene, who: Person, body: unknown, number = 1) => app.call(who, 'POST', path(s, `/${number}/decide`), body)
-export const handOver = (s: Scene, who: Person, userId: string | null, number = 1) => app.call(who, 'POST', path(s, `/${number}/hand-over`), { userId })
+export const handOver = (s: Scene, who: Person, userId: string | null, number = 1, words?: string) => app.call(who, 'POST', path(s, `/${number}/hand-over`), { userId, ...(words === undefined ? {} : { words }) })
 export const reopen = (s: Scene, who: Person, number = 1) => app.call(who, 'POST', path(s, `/${number}/reopen`))
 export const failure = (res: { status: number; body: any }) => [res.status, res.body?.error?.code, res.body?.error?.details?.reason].filter((v) => v !== undefined)
 

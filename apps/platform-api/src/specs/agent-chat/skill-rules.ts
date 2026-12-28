@@ -9,7 +9,7 @@
  *   document the question is about (turns.ts). `spec_agent_chat_messages.skill_reads` (migration 0119), keyed by the
  *   answer the turn's token is bound to: `{ "<skill id>": <revision> }`.
  * - **Refused.** `suggest_spec_change`, `propose_document`, `propose_work_items` and `propose_rename` of a turn ask
- *   `unreadRules` for the kind they write (mcp/turn-rules.ts): every live skill of the chat's project tied to it whose
+ *   `rulesToHold` for the kind they write (mcp/turn-rules.ts): every live skill of the chat's project tied to it whose
  *   current revision the answer does not hold. Any of them answers the tool error `rules_not_read` naming them, which
  *   the agent then reads. A skill edited after the turn read it holds a newer revision, so it must be read again; a
  *   new turn starts with nothing read.
@@ -85,10 +85,10 @@ export async function recordSkillReads(tx: OrgTx, turn: TurnAnswerRef, reads: Re
 /** `recordSkillReads` of one skill (`read_skill`). */
 export const recordSkillRead = (tx: OrgTx, turn: TurnAnswerRef, skill: { id: string; revision: number }): Promise<void> => recordSkillReads(tx, turn, [skill])
 
-/** The skills tied to `action` whose current revision the turn's answer does not hold as read, by name. */
-export async function unreadRules(tx: OrgTx, turn: TurnAnswerRef, projectId: string, action: SkillRuleAction): Promise<RuleSkill[]> {
+/** The skills tied to `action`, by name: whose current revision the turn's answer holds as read, and whose it does not. */
+export async function rulesToHold(tx: OrgTx, turn: TurnAnswerRef, projectId: string, action: SkillRuleAction): Promise<{ read: RuleSkill[]; unread: RuleSkill[] }> {
   const skills = await ruleSkillsOf(tx, projectId, action)
-  if (skills.length === 0) return []
-  const reads = await turnSkillReads(tx, turn)
-  return skills.filter((s) => reads[s.id] !== s.revision)
+  const reads = skills.length === 0 ? {} : await turnSkillReads(tx, turn)
+  const isRead = (s: RuleSkill) => reads[s.id] === s.revision
+  return { read: skills.filter(isRead), unread: skills.filter((s) => !isRead(s)) }
 }

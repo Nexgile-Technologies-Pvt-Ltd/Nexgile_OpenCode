@@ -42,6 +42,27 @@
           "maxLength": 64,
           "description": "The role of the model in models.yaml, such as \"main\"."
         },
+        "model_labels": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "description": "Labels that each model of this agent and of its helpers must have, such as \"eu\". An administrator of the area says which connection has them. A model without one of them never answers for this agent, also when all others are away."
+        },
+        "temperature": {
+          "type": "string",
+          "pattern": "^(?:[01](?:\\.[0-9]{1,2})?|2(?:\\.0{1,2})?)$",
+          "description": "How different the answers of the model may be, in quotes: \"0\" nearly always gives the same one, \"1\" more than one. An area says how far an agent may go. Without it, the setting of the area holds. A model that does not know it answers without it."
+        },
+        "top_p": {
+          "type": "string",
+          "pattern": "^(?:0(?:\\.[0-9]{1,2})?|1(?:\\.0{1,2})?)$",
+          "description": "From how many of the likely next words the model chooses, in quotes: \"0.9\" leaves out the most unlikely ones. Without it, the setting of the area holds. Choose this or \"temperature\": many models take only one of them."
+        },
         "mode": {
           "type": "string",
           "enum": [
@@ -214,6 +235,33 @@
               ],
               "additionalProperties": false,
               "description": "What one conversation may cost, from its first message to its last. The budget of the agent holds for each answer beside it."
+            },
+            "history": {
+              "type": "object",
+              "properties": {
+                "last": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 50,
+                  "description": "So many of the last messages of the person, with their answers, the model reads word for word. 8 when nothing is written."
+                },
+                "older": {
+                  "type": "string",
+                  "enum": [
+                    "summary",
+                    "left_out"
+                  ],
+                  "description": "What becomes of the older ones. \"summary\": a model puts them into a summary, which the person can read and correct. \"left_out\": the agent hears nothing of them. A summary when nothing is written."
+                },
+                "model": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]*$",
+                  "maxLength": 64,
+                  "description": "The role of the model that writes the summary, such as \"small\". Without it, the model of the agent does."
+                }
+              },
+              "additionalProperties": false,
+              "description": "What the agent hears of what was said before in the conversation. Without it, the last 8 messages word for word and a summary of the older ones."
             }
           },
           "required": [

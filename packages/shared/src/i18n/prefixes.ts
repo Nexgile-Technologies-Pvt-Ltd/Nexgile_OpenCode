@@ -234,6 +234,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   review: 'specs',
   // UIK-1: the one line at the top of a page (components/PageBar.tsx)
   pageBar: 'specs',
+  // KNW-5 (#1944): clickable designs and slides
+  drawings: 'specs',
   // Specs product: WRK-2 (#1882). A long text that is folded to its first lines
   readOn: 'specs',
   // SHL-1: the side menu of a project and All tools.
@@ -244,6 +246,10 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   approvals: 'specs',
   comments: 'specs',
   designDocs: 'specs',
+  // MAP-2: the map of the system on the Designs page
+  designMap: 'specs',
+  // MAP-4: how each feature works inside, one lasting design for each
+  featureDesigns: 'specs',
   editor: 'specs',
   members: 'specs',
   productDocs: 'specs',
@@ -273,6 +279,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   sourceQuestions: 'specs',
   // The page where a spec begins with one question (docs/cloud/home.md).
   start: 'specs',
+  // HLP-2 (#1888). The page New change of a project, and the one card with which the agent answers
+  newChange: 'specs',
   // A spec as epic, stories and tasks (docs/specs/work-items.md).
   plan: 'specs',
   // Specs product: DBR epic (imported databases, DBR-1.2).
@@ -359,6 +367,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   pastVersions: 'specs',
   // Specs product: DSI epic (personal data in what is stored, DSI-6).
   personalData: 'specs',
+  // HLP-3: what a place says while it is empty, the ten words, and what the agent is asked first
+  help: 'specs',
   pieces: 'specs', // the cards, chips, empty pages and tips that every screen shares (UIK-3)
   // Specs product: JSY-1 (tickets copied from the organisation's Jira).
   trackers: 'specs',
@@ -417,6 +427,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   oldSystem: 'specs',
   // OLD-2: what each piece of code is about, business or technical.
   codeSort: 'specs',
+  // OLD-5: a sample of the rules of an old system that experts grade, and how sure it makes.
+  ruleSamples: 'specs',
   // RUL-6: the rules of a second look at the code beside those of a feature.
   secondLook: 'specs',
   // RPO-12: who owns the code, and who that is here (a recovery run, the project's settings, asking for a review).
@@ -483,8 +495,15 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   // LIV-4: the cards of an answer's helpers, by their state and by why one did not simply finish.
   'specs.agent.chat.helpers.*': 'apps/web/src/specs/agent/chat/helpers.ts',
   // DFT-3: the names of the sides of a difference in a sentence, what a side says when it says nothing, and why an answer was not kept.
+  'specs.differences.again.*': 'apps/web/src/specs/differences/follows.ts',
   'specs.differences.answers.change.*': 'apps/web/src/specs/differences/DifferenceView.tsx',
+  'specs.differences.askedNext.*': 'apps/web/src/specs/differences/asked.ts',
+  'specs.differences.askedToo.*': 'apps/web/src/specs/differences/asked.ts',
+  'specs.differences.changes.part.*': 'apps/web/src/specs/differences/follows.ts',
   'specs.differences.chip.from.*': 'apps/web/src/specs/differences/model.ts',
+  'specs.differences.first.*': 'apps/web/src/specs/differences/asked.ts',
+  'specs.differences.given.*': 'apps/web/src/specs/differences/asked.ts',
+  'specs.differences.lookedAfter.hint.*': 'apps/web/src/specs/differences/LooksAfterThis.tsx',
   'specs.differences.lost.*': 'apps/web/src/specs/differences/DifferenceView.tsx',
   'specs.differences.side.*': 'apps/web/src/specs/differences/model.ts',
   'specs.differences.sideAt.*': 'apps/web/src/specs/differences/model.ts',
@@ -538,6 +557,8 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'specs.contracts.read.in.*': 'apps/web/src/specs/contracts/ContractReading.tsx',
   // SCP-1: the column names of the CSV of a list, by the column.
   'specs.demands.export.columns.*': 'apps/platform-api/src/specs/demands/export.ts',
+  // CNX-13: what the file of a service is, by its form.
+  'studio.map.service.file.*': 'apps/web/src/studio/ontology/service/FromWhere.tsx',
   // STU-7: a sentence for each key and kind of a change of an agent package, and the words of the format in it.
   'studio.changes.say.*': 'apps/web/src/studio/changes/sentences.ts',
   'studio.changes.unknown.*': 'apps/web/src/studio/changes/sentences.ts',
@@ -552,6 +573,16 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.store.delete.*': 'apps/web/src/studio/store/Decide.tsx',
   'studio.store.takeBack.*': 'apps/web/src/studio/store/Decide.tsx',
   'studio.store.withdraw.*': 'apps/web/src/studio/store/Decide.tsx',
+  // FLW-8: why a file or a part of it did not come in, what a drawing says that a workflow cannot, and what was done with a note.
+  'studio.notes.colours.*': 'apps/web/src/studio/notes/NotePanel.tsx',
+  'studio.asFile.as.*': 'apps/web/src/studio/as-file/SaveAsFileDialog.tsx',
+  'studio.asFile.left.*': 'apps/web/src/studio/as-file/TakeInFile.tsx',
+  'studio.asFile.other.*': 'apps/web/src/studio/as-file/taking.ts',
+  'studio.asFile.refused.*': 'apps/web/src/studio/as-file/taking.ts',
+  'studio.asFile.bpmn.left.*': 'apps/web/src/studio/as-file/taking.ts',
+  'studio.asFile.bpmn.note.*': 'apps/web/src/studio/as-file/taking.ts',
+  'studio.asFile.bpmn.refused.*': 'apps/web/src/studio/as-file/taking.ts',
+  'studio.changes.notes.*': 'apps/web/src/studio/changes/NoteLines.tsx',
   'studio.changes.count.*': 'apps/web/src/studio/changes/values.ts',
   'studio.changes.part.*': 'apps/web/src/studio/changes/places.ts',
   'studio.changes.inside.*': 'apps/web/src/studio/changes/places.ts',
@@ -577,6 +608,12 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.code.mark.*': 'apps/web/src/studio/code/FileList.tsx',
   'studio.code.newFile.about.*': 'apps/web/src/studio/code/NewFile.tsx',
   'studio.code.newFile.kinds.*': 'apps/web/src/studio/code/NewFile.tsx',
+  'studio.ready.about.*': 'apps/web/src/studio/ready/ReadyDialog.tsx',
+  'studio.proposals.is.*': 'apps/web/src/studio/ready/Proposals.tsx',
+  'studio.ready.group.*': 'apps/web/src/studio/ready/ReadyDialog.tsx',
+  'studio.reshape.days.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
+  'studio.reshape.merge.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
+  'studio.reshape.sums.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
   'studio.judges.check.*': 'apps/web/src/studio/changes/values.ts',
   'studio.judges.lines.*': 'apps/web/src/studio/judges/JudgeForm.tsx',
   'studio.judges.sees.*': 'apps/web/src/studio/judges/JudgeForm.tsx',
@@ -595,6 +632,15 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.map.history.*': 'apps/web/src/studio/ontology/EntryView.tsx',
   'studio.map.kind.*': 'apps/web/src/studio/ontology/entry-words.ts',
   'studio.map.point.*': 'apps/web/src/studio/ontology/EntryView.tsx',
+  'studio.map.questions.condition.op.*': 'apps/web/src/studio/ontology/questions/form-parts.tsx',
+  'studio.map.questions.condition.person.*': 'apps/web/src/studio/ontology/questions/form-parts.tsx',
+  'studio.map.questions.database.why.*': 'apps/web/src/studio/ontology/questions/DatabasePage.tsx',
+  'studio.map.questions.form.how.*': 'apps/web/src/studio/ontology/questions/NumberFields.tsx',
+  'studio.map.questions.may.*': 'apps/web/src/studio/ontology/questions/TableFields.tsx',
+  'studio.map.questions.mayToo.*': 'apps/web/src/studio/ontology/questions/AskedCards.tsx',
+  'studio.map.questions.newNumber.lacks.*': 'apps/web/src/studio/ontology/questions/NumberPage.tsx',
+  'studio.map.questions.views.*': 'apps/web/src/studio/ontology/MapView.tsx',
+  'studio.map.questions.work.*': 'apps/web/src/studio/ontology/questions/Working.tsx',
   'studio.map.refused.*': 'apps/web/src/studio/ontology/map-words.ts',
   'studio.map.results.count.*': 'apps/web/src/studio/ontology/FilePage.tsx',
   'studio.map.results.leftOut.*': 'apps/web/src/studio/ontology/FilePage.tsx',

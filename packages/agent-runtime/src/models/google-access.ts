@@ -31,7 +31,7 @@ interface Token {
   endsAt: number
 }
 
-export function googleAccess(input: { fetch: Fetch; clock: Clock; env?: Record<string, string | undefined> }): GoogleAccess {
+export function googleAccess(input: { fetch: Fetch; clock: Pick<Clock, 'now'>; env?: Record<string, string | undefined> }): GoogleAccess {
   const env = input.env ?? process.env
   const tokens = new Map<string, Token>()
   return {
@@ -107,7 +107,7 @@ export function googleAccess(input: { fetch: Fetch; clock: Clock; env?: Record<s
   }
 }
 
-function parseAccount(text: string): { email: string; key: string; keyId: string; tokenAddress: string } {
+export function parseAccount(text: string): { email: string; key: string; keyId: string; tokenAddress: string } {
   let value: Record<string, unknown>
   try {
     value = JSON.parse(text) as Record<string, unknown>

@@ -12,6 +12,8 @@ import type {
   SPECS_ATTACHMENT_ROUTES,
   SPECS_CHECKS_ROUTES,
   SPECS_COLLAB_ROUTES,
+  SPECS_COMMENT_CHECK_ROUTES,
+  SPECS_FEATURE_DESIGN_ROUTES,
   SPECS_COMMENTS_ROUTES,
   SPECS_CONTRACT_ROUTES,
   SPECS_DESIGN_DOCS_ROUTES,
@@ -29,6 +31,7 @@ import type {
   SPECS_FINDING_ROUTES,
   SPECS_NEW_CODE_ROUTES,
   SPECS_OFFER_ROUTES,
+  SPECS_REVIEW_WALK_ROUTES,
   SPECS_RELEASE_FIXES_ROUTES,
   SPECS_URGENT_FIX_ROUTES,
   SPECS_DEPUTY_ROUTES,
@@ -79,6 +82,7 @@ import type {
   SPECS_OLD_SPECS_ROUTES,
   SPECS_CODE_SORTS_ROUTES,
   SPECS_RULE_VERDICT_ROUTES,
+  SPECS_RULE_SAMPLE_ROUTES,
   SPECS_OLD_SYSTEM_ROUTES,
   SPECS_FORK_ROUTES,
   SPECS_PRODUCT_MERGE_ROUTES,
@@ -113,6 +117,8 @@ import { agentJobHandlers } from './agent-jobs/handlers.ts'
 import { statusProposalHandlers } from './agent-jobs/status-proposal-handlers.ts'
 import { checksHandlers } from './checks/handlers.ts'
 import { collabHandlers } from './collab/handlers.ts'
+import { commentCheckHandlers } from './comment-checks/routes.ts'
+import { featureDesignHandlers } from './feature-designs/routes.ts'
 import { commentHandlers } from './comments.ts'
 import { contractHandlers } from './contracts/routes.ts'
 import { designDocHandlers } from './design-docs/routes.ts'
@@ -122,6 +128,7 @@ import { codeUsesHandlers } from './code-uses/routes.ts'
 import { documentFileHandlers } from './doc-files/routes.ts'
 import { returnedFileHandlers } from './doc-files/returned-routes.ts'
 import { documentHandlers } from './documents.ts'
+import { evidenceHandlers } from './connections/evidence/routes.ts'
 import { connectionHandlers } from './connections/service.ts'
 import { designMapHandlers } from './design-map/routes.ts'
 import { featureHandlers } from './features.ts'
@@ -163,6 +170,7 @@ import { openPointHandlers } from './open-points/routes.ts'
 import { ruleIdHandlers } from './rule-ids.ts'
 import { ruleCheckHandlers } from './rule-checks/routes.ts'
 import { ruleWhyHandlers } from './rule-why/routes.ts'
+import { reviewWalkHandlers } from './review-walk/routes.ts'
 import { secondLookHandlers } from './second-look/routes.ts'
 import { expertInterviewHandlers } from './expert-interviews/routes.ts'
 import { shareHandlers } from './shares.ts'
@@ -176,6 +184,7 @@ import { cutoverHandlers } from './cutover/routes.ts'
 import { recheckHandlers } from './feature-rechecks/routes.ts'
 import { codeSortsHandlers } from './code-sorts/routes.ts'
 import { ruleVerdictsHandlers } from './rule-verdicts/routes.ts'
+import { ruleSampleHandlers } from './rule-samples/routes.ts'
 import { oldSystemHandlers } from './old-system/routes.ts'
 import { oldSpecsHandlers } from './old-specs/routes.ts'
 import { productForkHandlers } from './product-forks/routes.ts'
@@ -217,11 +226,14 @@ export function specsHandlers(
     typeof SPECS_COLLAB_ROUTES &
     typeof SPECS_SUGGESTIONS_ROUTES &
     typeof SPECS_OFFER_ROUTES &
+    typeof SPECS_REVIEW_WALK_ROUTES &
     typeof SPECS_SOURCES_ROUTES &
     typeof SPECS_SOURCE_QUESTIONS_ROUTES &
     typeof SPECS_OPEN_POINT_ROUTES &
     typeof SPECS_CHANGE_REQUEST_ROUTES &
     typeof SPECS_COMMENTS_ROUTES &
+    typeof SPECS_COMMENT_CHECK_ROUTES &
+    typeof SPECS_FEATURE_DESIGN_ROUTES &
     typeof SPECS_PROJECT_DOCS_ROUTES &
     typeof SPECS_DESIGN_DOCS_ROUTES &
     typeof SPECS_SKILLS_ROUTES &
@@ -272,6 +284,7 @@ export function specsHandlers(
     typeof SPECS_OLD_SPECS_ROUTES &
     typeof SPECS_CODE_SORTS_ROUTES &
     typeof SPECS_RULE_VERDICT_ROUTES &
+    typeof SPECS_RULE_SAMPLE_ROUTES &
     typeof SPECS_OLD_SYSTEM_ROUTES &
     typeof SPECS_FORK_ROUTES &
     typeof SPECS_PRODUCT_MERGE_ROUTES &
@@ -325,15 +338,19 @@ export function specsHandlers(
     ...openPointHandlers(deps),
     ...ruleCheckHandlers(deps),
     ...ruleWhyHandlers(deps),
+    ...reviewWalkHandlers(deps),
     ...secondLookHandlers(deps),
     ...expertInterviewHandlers(deps),
     ...changeRequestHandlers(deps),
     ...commentHandlers(deps),
+    ...commentCheckHandlers(deps),
+    ...featureDesignHandlers(deps),
     ...projectDocHandlers(deps),
     ...designDocHandlers(deps),
     ...skillHandlers(deps),
     ...featureHandlers(deps),
     ...connectionHandlers(deps),
+    ...evidenceHandlers(deps),
     ...designMapHandlers(deps),
     ...contractHandlers(deps),
     ...featureRuleHandlers(deps),
@@ -377,6 +394,7 @@ export function specsHandlers(
     ...oldSpecsHandlers(deps),
     ...codeSortsHandlers(deps),
     ...ruleVerdictsHandlers(deps),
+    ...ruleSampleHandlers(deps),
     ...oldSystemHandlers(deps),
     ...productForkHandlers(deps),
     ...productMergeHandlers(deps),

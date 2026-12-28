@@ -23,7 +23,7 @@ import { addProjectMember, clientOf, createProject, expect, openShown, reloadSho
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
 const words = (key: string, values?: Record<string, string | number>) => en(`specs.knowledge.mail.${key}`, values)
-const PDF = readFileSync(resolve(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures/rate-limits.pdf'))
+const PDF = readFileSync(resolve(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures/rate-limits.pdf'))
 
 const card = (page: Page) => page.locator('[data-knowledge-mail]')
 const panel = (page: Page) => page.locator('[data-knowledge-panel]')

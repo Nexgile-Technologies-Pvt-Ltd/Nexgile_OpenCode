@@ -2,22 +2,30 @@
  * Every database that a connection can lead to. A further one needs a file with its `Session`, its settings (settings.ts), readers for the map
  * (`@nexgile/agent-ontology/from-sql` and `/checks`) and a place in this list. Nothing else knows which systems there are.
  */
-import { mysqlRows, oracleRows, postgresRows, sqlServerRows, type RowQuestions } from '@nexgile/agent-ontology/checks'
-import { mysqlReader, oracleReader, postgresReader, sqlServerReader, type DatabaseReader, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
-import type { AccountReport, Session } from './driver.ts'
+import { mysqlRows, oracleRows, postgresRows, snowflakeRows, sqlServerRows, type RowQuestions } from '@nexgile/agent-ontology/checks'
+import { mysqlReader, oracleReader, postgresReader, snowflakeReader, sqlServerReader, type DatabaseReader, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
+import type { AccountReport, Around, Session } from './driver.ts'
 import { openMysql } from './mysql.ts'
 import { openOracle } from './oracle.ts'
 import { openPostgres } from './postgres.ts'
 import type { DatabaseSecret } from './secret.ts'
-import type { SettingsOf, SqlSettings, SystemName } from './settings.ts'
+import { MOST_SECONDS, type SettingsOf, type SqlSettings, type SystemName } from './settings.ts'
 import { openSqlServer } from './sqlserver.ts'
+import { openSnowflake } from './warehouse/snowflake.ts'
 
 export interface DatabaseSystem<Name extends SystemName = SystemName> {
   title: string
   /** The port when the settings name none. */
   portOf(settings: SettingsOf<Name>): number
   /** Opens one connection, or rejects with a `SqlFailure`. */
-  open(settings: SettingsOf<Name>, secret: DatabaseSecret, signal: AbortSignal): Promise<Session>
+  open(settings: SettingsOf<Name>, secret: DatabaseSecret, signal: AbortSignal, around: Around): Promise<Session>
+  /** Of a warehouse in the cloud, which is asked over HTTPS, takes longer and can sleep. */
+  inCloud?: {
+    /** So long it works on one question. */
+    readMs(settings: SettingsOf<Name>): number
+    /** Where it answers, whether somebody is signed in or not: `https://acme-eu1.example.test`. */
+    addressOf(settings: SettingsOf<Name>): string
+  }
   /** For the drafts of the business map and the watch over it. */
   reader(connection: SqlConnection, name: string): DatabaseReader
   /** For the checks of the map. */
@@ -32,6 +40,7 @@ export interface DatabaseSystem<Name extends SystemName = SystemName> {
 }
 
 const NEW_ACCOUNT = 'nexgile_reader'
+const NEW_WAREHOUSE = 'nexgile_wh'
 const PASSWORD = '<a long password>'
 
 const mysql = (title: 'MySQL' | 'MariaDB'): DatabaseSystem<'mysql' | 'mariadb'> => ({
@@ -43,6 +52,14 @@ const mysql = (title: 'MySQL' | 'MariaDB'): DatabaseSystem<'mysql' | 'mariadb'> 
   whyOnlyReading: `A statement such as "create table" ends a transaction of ${title} that may only read, so the account must have no right to change.`,
   accountForReading: ({ database, tls }) => `create user '${NEW_ACCOUNT}'@'%' identified by '${PASSWORD}'${tls === 'off' ? '' : ' require ssl'}; grant select on \`${database}\`.* to '${NEW_ACCOUNT}'@'%';`,
 })
+
+/** Its settings, in what all of them have in common. */
+type InCloud = Pick<SettingsOf<'snowflake'>, 'host' | 'port' | 'tls' | 'most_seconds'>
+const inCloud = {
+  readMs: ({ most_seconds }: InCloud) => (most_seconds ?? MOST_SECONDS) * 1000,
+  addressOf: ({ host, port, tls }: InCloud) => `${tls === 'off' ? 'http' : 'https'}://${host}${port === undefined ? '' : `:${port}`}`,
+}
+const NO_TRANSACTION = 'It has no transaction that can only read, so the account must have no right to change.'
 
 export const SYSTEMS: { readonly [Name in SystemName]: DatabaseSystem<Name> } = {
   postgresql: {
@@ -74,7 +91,23 @@ export const SYSTEMS: { readonly [Name in SystemName]: DatabaseSystem<Name> } = 
   },
   mysql: mysql('MySQL') as DatabaseSystem<'mysql'>,
   mariadb: mysql('MariaDB') as DatabaseSystem<'mariadb'>,
+  snowflake: {
+    title: 'Snowflake',
+    portOf: ({ port }) => port ?? 443,
+    open: openSnowflake,
+    inCloud,
+    reader: snowflakeReader,
+    rows: snowflakeRows,
+    whyOnlyReading: NO_TRANSACTION,
+    accountForReading: ({ database, schema = 'PUBLIC', sign_in: way }) => {
+      const [role, name] = [NEW_ACCOUNT.toUpperCase(), quotedIn(database)]
+      const key = way === 'oauth' ? '' : " rsa_public_key = '<the public key without its first and last line>'"
+      return `create role ${role}; create warehouse ${NEW_WAREHOUSE} warehouse_size = xsmall auto_suspend = 60 initially_suspended = true statement_timeout_in_seconds = 60; grant usage on warehouse ${NEW_WAREHOUSE} to role ${role}; grant usage on database ${name} to role ${role}; grant usage on schema ${name}.${quotedIn(schema)} to role ${role}; grant select on all tables in schema ${name}.${quotedIn(schema)} to role ${role}; create user ${role} type = service default_role = ${role} default_secondary_roles = ()${key}; grant role ${role} to user ${role};`
+    },
+  },
 }
+
+const quotedIn = (name: string): string => (/^[A-Z_][A-Z0-9_$]*$/.test(name) ? name : `"${name.replaceAll('"', '""')}"`)
 
 export const systemOf = <Settings extends SqlSettings>({ system }: Settings): DatabaseSystem => SYSTEMS[system] as unknown as DatabaseSystem
 

@@ -7,6 +7,7 @@ import { type ConsentSignIn, McpPersonSignInSchema } from './settings.ts'
 
 export type { Lacking } from './app/settings.ts'
 
+const isObject = (value: Json | undefined): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isReady = (settings: { app?: unknown }): boolean => typeof settings.app === 'string'
 
 /** Where the settings say that each person agrees for an account of their own, or null: everybody uses one account, or none. */
@@ -45,10 +46,11 @@ export function settingsAt(settings: JsonObject, url: string): JsonObject {
   // of a ready connection, every address goes along: each host of the system is a part of the path there
   if (isReady(settings)) return { ...settings, made_up: url }
   const { url: before, sign_in: signIn } = settings
-  if (typeof before !== 'string' || typeof signIn !== 'object' || signIn === null || Array.isArray(signIn)) return { ...settings, url }
+  if (typeof before !== 'string' || !isObject(signIn)) return { ...settings, url }
   const [from, to] = [before, url].map((one) => one.replace(/\/+$/, '')) as [string, string]
-  const isOf = (value: Json): value is string => typeof value === 'string' && (value === from || value.startsWith(`${from}/`))
-  const moved = ([name, value]: [string, Json]): [string, Json] => [name, (name.endsWith('_url') || name === 'issuer' || name === 'resource') && isOf(value) ? to + value.slice(from.length) : value]
-  const ways = Object.entries(signIn).map(([way, given]): [string, Json] => [way, typeof given === 'object' && given !== null && !Array.isArray(given) ? Object.fromEntries(Object.entries(given).map(moved)) : given])
-  return { ...settings, url, sign_in: Object.fromEntries(ways) }
+  const isOf = (value: string): boolean => value === from || value.startsWith(`${from}/`)
+  const leadsToIt = (name: string): boolean => name.endsWith('_url') || ['issuer', 'resource', 'audience'].includes(name)
+  // each way to sign in has its own fields, and one that signs a token has them one level deeper
+  const moved = (given: JsonObject): JsonObject => Object.fromEntries(Object.entries(given).map(([name, value]) => [name, isObject(value) ? moved(value) : typeof value === 'string' && leadsToIt(name) && isOf(value) ? to + value.slice(from.length) : value]))
+  return { ...settings, url, sign_in: moved(signIn) }
 }

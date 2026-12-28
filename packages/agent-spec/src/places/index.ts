@@ -8,14 +8,15 @@
  * the steps inside, and for the steps behind when the run ends where the value is missing.
  */
 import { appOf, startOf, type AppCatalogue } from '../apps/index.ts'
-import { checkExpression, checkTemplate, checkValue, fieldOfData, typeOfData } from '../expr/index.ts'
+import { behindResult, MOST_FILE_ROWS, MOST_RESULT_ITEMS, orderOfResults } from '../data-step/index.ts'
+import { checkExpression, checkTemplate, checkValue, fieldOfData, parseExpression, typeOfData, whyNotInto, whyNotOpened, whyTooLong, writeReference } from '../expr/index.ts'
 import type { CheckedExpression, CheckedTemplate, CheckedValue, ExprField, ExprProblem, ExprReference, ExprType, ExprTypes, Json } from '../expr/index.ts'
 import type { Action } from '../schema/actions.ts'
 import { limitsOf, needsApproval } from '../schema/actions.ts'
 import type { Agent } from '../schema/agents.ts'
 import type { AskMail, Outside } from '../schema/asks.ts'
 import type { AppCall } from '../schema/calls.ts'
-import { withoutLimits } from '../schema/data.ts'
+import { looseData, withoutLimits } from '../schema/data.ts'
 import type { DataSchema, ObjectData } from '../schema/data.ts'
 import { formShape } from '../schema/forms.ts'
 import { filePath } from '../schema/package.ts'
@@ -27,14 +28,17 @@ import { withFilesAs } from '../schema/test-files.ts'
 import { testedBy } from '../schema/tests.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { PackageJudge } from '../schema/judges.ts'
-import { finishedBefore, listsInside, stepsBefore, walkSteps, workflowsOf } from '../schema/workflows.ts'
-import type { AppTrigger, Step, StepPath, Workflow } from '../schema/workflows.ts'
+import { finishedBefore, itemsOfKept, listsInside, stepsBefore, walkSteps, workflowsOf } from '../schema/workflows.ts'
+import type { AppTrigger, DataStep, KeptValue, RememberStep, Step, StepPath, TableColumn, Workflow } from '../schema/workflows.ts'
 import { checkRule } from '../tables/index.ts'
 import { checkAddress } from './address.ts'
 import { checkHttpCall } from './http.ts'
+import { checkMeanings } from './meanings.ts'
 import { checkDatabaseRead } from './reads.ts'
+import { checkXml } from './xml.ts'
 
 export { checkHttpCall, sentAs } from './http.ts'
+export { checkRowsOfRoles } from './meanings.ts'
 
 export type PlacePath = (string | number)[]
 
@@ -43,6 +47,10 @@ interface PlaceBase {
   path: PlacePath
   /** What an expression can refer to here. */
   types: ExprTypes
+  /** What a person can choose here, where that is more: a result of a step `data` finds in `types` only what is calculated before it as it stands now. */
+  offers?: ExprTypes
+  /** Of a place in a result of a step `data`: what the whole result gives, such as a list whose items have a field more. */
+  gives?: ExprType
 }
 
 export type Place = PlaceBase &
@@ -50,11 +58,15 @@ export type Place = PlaceBase &
     /** `result`: what the place needs. */
     /** `most`: how many items the list may have here. */
     /** `mayLack`: that a value is missing stops nothing here. In a template, the field is left out then. */
-    | { form: 'expression'; text: string; result: ReadonlyArray<ExprType['kind']>; currency?: string; most?: number; mayLack?: true }
+    /** `opens`: what an opened text holds may be handed on, because the area looks at it there. */
+    /** `isFile`: only the number of a file fits, and no other text. */
+    | { form: 'expression'; text: string; result: ReadonlyArray<ExprType['kind']>; currency?: string; most?: number; mayLack?: true; into?: DataSchema; opens?: true; isFile?: true }
     | { form: 'template'; text: string; result: ReadonlyArray<ExprType['kind']>; mayLack?: true }
     /** `into`: the shape of the one who receives it. */
     /** `kinds`: what each field can be alone, where no schema says it. */
-    | { form: 'value'; value: Json; into?: DataSchema; kinds?: ReadonlyArray<ExprType['kind']> }
+    | { form: 'value'; value: Json; into?: DataSchema; kinds?: ReadonlyArray<ExprType['kind']>; mayLack?: true }
+    /** A text in XML: an element that is one reference takes every value, and is left out without one. */
+    | { form: 'xml'; text: string }
   )
 
 const CONDITION = ['boolean'] as const
@@ -111,6 +123,7 @@ class WorkflowPlaces {
   /** What is there when the run has come past a step: `is_missing(${steps.look.output})` was asked, and the run ends where it was true. */
   private readonly learnt = new Map<string, ReadonlySet<string>>()
   private readonly input: ExprType
+  private readonly kept: Pick<ExprTypes, 'kept' | 'keptLists'>
   /** The steps after all are finished, for the output of the workflow. */
   private readonly atEnd: Record<string, ExprField>
 
@@ -124,6 +137,11 @@ class WorkflowPlaces {
     this.known = known
     this.levels = levels
     this.input = typeOfData(workflow.input)
+    const kept = Object.entries(workflow.kept ?? {})
+    this.kept = {
+      kept: Object.fromEntries(kept.flatMap(([name, one]) => (one.schema ? [[name, asKept(one.schema, one)] as const] : []))),
+      keptLists: kept.flatMap(([name, { entries }]) => (entries ? [name] : [])),
+    }
     walkSteps(workflow, (step) => {
       this.ids.push(step.id)
       if (step.kind === 'choose' || step.kind === 'parallel' || step.kind === 'end') this.withoutResult[step.id] = step.kind
@@ -135,9 +153,10 @@ class WorkflowPlaces {
   }
 
   head(): void {
-    const { case: { key }, triggers } = this.workflow
+    const { case: { key }, triggers, kept = {} } = this.workflow
     const types = { input: this.input }
     this.places.push({ form: 'expression', path: ['case', 'key'], text: key, types, result: ONE_VALUE })
+    for (const [name, one] of Object.entries(kept)) if (one.key !== undefined) this.places.push({ form: 'expression', path: ['kept', name, 'key'], text: one.key, types, result: ONE_VALUE })
     triggers.forEach((trigger, index) => {
       if (trigger.case_key !== undefined) this.places.push({ form: 'expression', path: ['triggers', index, 'case_key'], text: trigger.case_key, types, result: ONE_VALUE })
       if (trigger.kind === 'schedule') this.places.push({ form: 'value', path: ['triggers', index, 'input'], value: trigger.input ?? {}, types: {}, into: this.workflow.input })
@@ -172,7 +191,7 @@ class WorkflowPlaces {
   }
 
   private types({ steps, item, there }: Around): ExprTypes {
-    return { input: this.input, steps, otherSteps: this.ids, withoutResult: this.withoutResult, ...(item && { item: item.type, ...(item.optional && { optional: { item: true } }) }), ...(there && { there }) }
+    return { input: this.input, ...this.kept, steps, otherSteps: this.ids, withoutResult: this.withoutResult, ...(item && { item: item.type, ...(item.optional && { optional: { item: true } }) }), ...(there && { there }) }
   }
 
   /** Where this condition was true, or where it was false. */
@@ -239,6 +258,13 @@ class WorkflowPlaces {
         this.outputs.set(step.id, action?.output ? fieldOfData(action.output, true) : surely(UNKNOWN))
         return
       }
+      case 'data':
+        this.outputs.set(step.id, surely(this.results(step, path, around)))
+        return
+      case 'script':
+        input(step.with, step.input)
+        this.outputs.set(step.id, fieldOfData(step.output, true))
+        return
       case 'code':
         input(step.with, undefined)
         this.outputs.set(step.id, fieldOfData(step.output, true))
@@ -300,11 +326,82 @@ class WorkflowPlaces {
         if (step.key !== undefined) this.places.push({ form: 'expression', path: [...path, 'key'], text: step.key, types, result: ONE_VALUE })
         this.outputs.set(step.id, step.output ? fieldOfData(step.output, true) : surely({ kind: 'object', fields: {} }))
         return
+      case 'remember':
+        this.outputs.set(step.id, surely(this.remember(step, path, types)))
+        return
       case 'end':
         if (step.message !== undefined) this.places.push({ form: 'template', path: [...path, 'message'], text: step.message, types, result: ONE_VALUE })
         // behind it, its condition was false
         this.learnt.set(step.id, this.when(step.when, 'whenFalse', { steps: outside.steps, ...(outside.item && { item: outside.item }) }).there ?? NOTHING)
     }
+  }
+
+  /** The places of a step `remember`, and what it gives. */
+  private remember(step: RememberStep, path: StepPath, types: ExprTypes): ExprType {
+    const kept = own(this.workflow.kept, step.name)
+    const { schema } = kept ?? {}
+    const item = kept && itemsOfKept(kept)
+    if (step.key !== undefined) this.places.push({ form: 'expression', path: [...path, 'key'], text: step.key, types, result: ONE_VALUE })
+    const place = (way: 'set' | 'only_if' | 'add' | 'put' | 'look' | 'forget', into: DataSchema | null | undefined, more: { mayLack?: true } = {}) => {
+      const value = step[way]
+      if (value !== undefined) this.places.push({ form: 'value', path: [...path, way], value, types, ...(into && { into }), ...more })
+    }
+    place('set', schema)
+    place('only_if', schema && { ...schema, nullable: true }, { mayLack: true })
+    place('add', schema && looseData(schema))
+    // of a value these two say only "true"
+    place('put', item)
+    for (const way of ['look', 'forget'] as const) if (step[way] !== true) place(way, item && looseData(item))
+    if (!kept) return UNKNOWN
+    return { kind: 'object', fields: rememberGives(step, kept) }
+  }
+
+  /** The places of a step `data`, and what it gives. The results are taken in the order in which they are calculated: one needs the type of the other. */
+  private results(step: DataStep, path: StepPath, around: Around): ExprType {
+    const fields: Record<string, ExprField> = Object.fromEntries(Object.keys(step.results).map((name) => [name, surely(UNKNOWN)]))
+    const placed = new Map<string, Place[]>()
+    // those in a circle stay unknown, and the check of the order says why
+    for (const name of orderOfResults(step).order) {
+      const types: ExprTypes = { ...this.types({ ...around, steps: { ...around.steps, [step.id]: surely({ kind: 'object', fields: withCurrencies(fields) }) } }), hasHashKeys: true }
+      const place = (at: PlacePath, text: string, inside: ExprTypes, more: Pick<Extract<Place, { form: 'expression' }>, 'into' | 'most' | 'mayLack' | 'isFile'> & { result?: ReadonlyArray<ExprType['kind']> } = {}): ExprField => {
+        const { type, warnings, references, expression } = checkExpression(text, inside)
+        // what is one reference and nothing else is left out when there is no value
+        const mayLack = more.into === undefined && more.result === undefined && expression?.expr.kind === 'reference' && warnings.some(({ code }) => code === 'may_be_missing')
+        const made: Place = { form: 'expression', path: [...path, 'results', name, ...at], text, types: inside, result: ANYTHING, opens: true, ...more, ...(mayLack && { mayLack }) }
+        placed.set(name, [...(placed.get(name) ?? []), made])
+        this.places.push(made)
+        return { type: withoutCurrency(type ?? UNKNOWN, references), ...(mayLack && { optional: true }) }
+      }
+      const result = step.results[name]!
+      if (typeof result === 'string') fields[name] = place([], result, types)
+      else if ('value' in result) {
+        place(['value'], result.value, types, { into: result.schema })
+        fields[name] = fieldOfData(result.schema, true)
+      } else if ('rows_of' in result) {
+        place(['rows_of'], result.rows_of, types, { result: ['text'], isFile: true })
+        fields[name] = surely({ kind: 'list', of: rowOfTable(result.columns), most: MOST_FILE_ROWS })
+      } else {
+        const { type: list } = place(['each'], result.each, types, { result: ['list'], most: MOST_RESULT_ITEMS })
+        const item = list.kind === 'list' ? { type: list.of, ...(list.gaps && { optional: true }) } : surely(UNKNOWN)
+        // what is known about an item of a loop around this step says nothing about the items here
+        const there = types.there && new Set([...types.there].filter((one) => !/\$\{item\b/.test(one)))
+        const { item: _, optional: __, ...outside } = types
+        const inside: ExprTypes = { ...outside, item: item.type, ...(item.optional && { optional: { item: true } }), ...(there && { there }) }
+        const own = Object.fromEntries(Object.entries(result.fields).map(([field, text]) => [field, place(['fields', field], text, inside)]))
+        const all = { ...(!result.only && item.type.kind === 'object' && item.type.fields), ...own }
+        const of: ExprType = !result.only && item.type.kind === 'unknown' ? UNKNOWN : { kind: 'object', fields: withCurrencies(all) }
+        fields[name] = surely({ kind: 'list', of, ...(list.kind === 'list' && list.most !== undefined && { most: list.most }), ...(list.kind === 'list' && list.least !== undefined && { least: list.least }) })
+      }
+    }
+    const behind = behindResult(step)
+    for (const [name, places] of placed) {
+      const { [step.id]: _, ...steps } = places[0]!.types.steps ?? {}
+      const cannot = behind(name)
+      const others = Object.entries(fields).filter(([other]) => !cannot.has(other))
+      const offered = others.length > 0 ? { ...steps, [step.id]: surely({ kind: 'object', fields: withCurrencies(Object.fromEntries(others)) }) } : steps
+      for (const place of places) Object.assign(place, { offers: { ...place.types, steps: offered }, gives: fields[name]!.type })
+    }
+    return { kind: 'object', fields: withCurrencies(fields) }
   }
 
   /** What is there when all these steps are done. */
@@ -345,6 +442,44 @@ class WorkflowPlaces {
     }
     return given
   }
+}
+
+/** What is kept can be gone, or was never there, unless the package says how it begins. */
+const asKept = (schema: DataSchema, { begin }: KeptValue): ExprField => fieldOfData(schema, begin !== undefined)
+
+/** What a step `remember` gives: the value, what it was before, and of a list whether this was in it. */
+function rememberGives(step: RememberStep, kept: KeptValue): Record<string, ExprField> {
+  const { schema } = kept
+  const wasThere: ExprField = { type: { kind: 'boolean' } }
+  if (step.put !== undefined) return schema ? { value: fieldOfData(schema, true), wasThere } : { wasThere }
+  if (!schema || (step.look ?? step.forget ?? true) !== true) return { wasThere }
+  if (step.look === true) return { value: asKept(schema, kept) }
+  return { ...(step.forget === undefined && { value: fieldOfData(schema, true) }), before: asKept(schema, kept) }
+}
+
+/** What a row of a file is, once it is read. */
+const rowOfTable = (columns: Readonly<Record<string, TableColumn>>): ExprType => ({
+  kind: 'object', fields: Object.fromEntries(Object.entries(columns).map(([field, { type = 'text', optional }]) => [field, { type: { kind: type }, ...(optional && { optional }) }])),
+})
+
+/** An amount whose currency stands beside it, as it was taken from there: `lost` names that place until the new object has it too. */
+function withoutCurrency(type: ExprType, references: readonly ExprReference[]): ExprType {
+  if (type.kind !== 'money' || type.currency !== null || type.lost !== undefined) return type
+  const amount = references.map(({ reference }) => reference).find((reference) => 'path' in reference && reference.path.length > 0)
+  const field = type.currencyField ?? 'currency'
+  const lost = amount && 'path' in amount ? writeReference({ ...amount, path: [...amount.path.slice(0, -1), field] }) : `"${field}"`
+  return { ...type, currencyField: field, lost }
+}
+
+/** The fields of a new object. An amount in it has its currency when the field with it is there too. */
+function withCurrencies(fields: Readonly<Record<string, ExprField>>): Record<string, ExprField> {
+  return Object.fromEntries(Object.entries(fields).map(([name, field]) => {
+    const { type } = field
+    if (type.kind !== 'money' || type.currency !== null || type.currencyField === undefined) return [name, field]
+    const isThere = Object.hasOwn(fields, type.currencyField) && fields[type.currencyField]!.type.kind === 'text'
+    const { lost, currencyField, ...rest } = type
+    return [name, { ...field, type: isThere ? { ...rest, currencyField } : { ...rest, lost: lost ?? `"${currencyField}"` } }]
+  }))
 }
 
 /** True when the run goes on after this step has failed. */
@@ -420,6 +555,8 @@ function placesOfHttp(call: Extract<Action['call'] | Read['call'], { method: str
     // a field that is only one reference is left out while there is no value, as in what is sent
     ...(call.query === undefined ? [] : [{ form: 'value' as const, path: ['call', 'query'], value: call.query, types, kinds: IN_ADDRESS }]),
     ...(call.body === undefined ? [] : [{ form: 'value' as const, path: ['call', 'body'], value: call.body, types }]),
+    ...(call.xml === undefined ? [] : [{ form: 'xml' as const, path: ['call', 'xml'], text: call.xml, types }]),
+    ...(['header', 'body'] as const).flatMap((name) => (call.soap?.[name] === undefined ? [] : [{ form: 'xml' as const, path: ['call', 'soap', name], text: call.soap[name], types }])),
     // it is decided with the answer alone: who calls the system does not know the shape of the input any more
     ...(call.is_error === undefined ? [] : [{ form: 'expression' as const, path: ['call', 'is_error'], text: call.is_error, types: { hasNoRun: true, ...asOutput(output ? fieldOfData(output, true) : surely(UNKNOWN)) }, result: CONDITION }]),
   ]
@@ -602,11 +739,23 @@ export function checkPlace(place: Place): PlaceCheck {
   const at = (problems: readonly ExprProblem[]) => problems.map((problem) => ({ ...problem, path: place.path }))
   switch (place.form) {
     case 'expression': {
-      const { errors, warnings: all, references, expression, type } = checkExpression(place.text, place.types, { result: place.result })
+      const { errors: found, warnings: all, references, expression: read, type } = checkExpression(place.text, place.types, { result: place.result })
+      const parsed = !place.opens && place.result.some((kind) => kind !== 'boolean') ? parseExpression(place.text) : null
+      const opened = parsed?.ok ? whyNotOpened(parsed.expr) : null
+      // where it stands is the mistake then, and not the type that nobody knows
+      const errors = opened ? [opened] : found
+      const expression = opened ? null : read
       const warnings = place.mayLack ? all.filter(({ code }) => code !== 'may_be_missing') : all
       if (type?.kind === 'money' && place.currency !== undefined && type.currency !== null && type.currency !== place.currency) {
         errors.push({ code: 'wrong_currency', message: `This amount is in ${type.currency}, and the limit counts ${place.currency}. Nothing is converted.`, from: 0, to: place.text.length })
       }
+      if (place.into !== undefined && type && type.kind !== 'unknown') {
+        const why = whyNotInto(type, place.into)
+        const tooLong = why === null ? whyTooLong(type, place.into) : null
+        if (why !== null) errors.push({ code: 'wrong_type', message: why, from: 0, to: place.text.length })
+        if (tooLong !== null) warnings.push({ code: 'may_be_too_long', message: tooLong, from: 0, to: place.text.length })
+      }
+      if (place.isFile && type?.kind === 'text' && !type.isFile) errors.push({ code: 'wrong_type', message: 'This has to be a file, and it is a text. Take a field with "format: file" in its schema, or read the text with parse_csv.', from: 0, to: place.text.length })
       if (type?.kind === 'list' && type.most !== undefined && place.most !== undefined && type.most > place.most) {
         warnings.push({ code: 'may_be_too_long', message: `This list can have ${type.most} items, and "max" is ${place.most}. A longer one stops the run. Write "maxItems: ${place.most}" in the schema where it comes from, or a larger "max".`, from: 0, to: place.text.length })
       }
@@ -621,9 +770,14 @@ export function checkPlace(place: Place): PlaceCheck {
       return { errors: at(errors), warnings: at(warnings), references, checked: template && errors.length === 0 ? { form: 'template', checked: template } : null }
     }
     case 'value': {
-      const { errors, warnings, references, value } = checkValue(place.value, place.types, place.into)
+      const { errors, warnings: all, references, value } = checkValue(place.value, place.types, place.into)
+      const warnings = place.mayLack ? all.filter(({ code, path }) => code !== 'may_be_missing' || path.length > 0) : all
       const below = (problems: typeof errors) => problems.map((problem) => ({ ...problem, path: [...place.path, ...problem.path] }))
       return { errors: below(errors), warnings: below(warnings), references, checked: value ? { form: 'value', checked: value } : null }
+    }
+    case 'xml': {
+      const { errors, warnings, references } = checkXml(place.text, place.types)
+      return { errors: at(errors), warnings: at(warnings), references, checked: null }
     }
   }
 }
@@ -650,6 +804,7 @@ export function checkExpressions(pkg: AgentPackage, seen?: (place: Place & { fil
     add(filePath('reads', id), checkAddress(read))
   }
   for (const [id, action] of Object.entries(pkg.actions)) add(filePath('actions', id), checkHttpCall(action))
+  found.push(...checkMeanings(pkg))
   for (const place of placesOf(pkg, apps)) {
     const check = checkPlace(place)
     seen?.(place, check)

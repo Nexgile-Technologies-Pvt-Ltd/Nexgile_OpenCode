@@ -95,16 +95,34 @@ async function send({ path, body, raw, headers }: Wrong | Good & { raw?: undefin
   const type = raw !== undefined || (body !== undefined && !file) ? 'application/json' : [file?.type].flat()[0]
   const sent = raw ?? (body === undefined || body instanceof Blob ? body : body instanceof Uint8Array ? Uint8Array.from(body) : JSON.stringify(body))
   const response = await fetch(`${program.url}${path}`, { method, headers: { ...caller.headers, ...(type === undefined || method === 'GET' ? {} : { 'content-type': type }), ...headers }, body: sent, redirect: 'manual' })
-  return { status: response.status, text: await response.text(), ms: performance.now() - began }
+  return { status: response.status, text: await wordsOf(response), ms: performance.now() - began }
 }
 
-/** The runs that a fixture or a request before has started go on, and what they do is counted. */
-const GOES_ON = ['run_events', 'run_steps', 'event_counts', 'unsent_events', 'studio_days', 'studio_agent_days', 'studio_agents', 'case_signs', 'hidden_values']
+/** A stream of events stays open for minutes, so only its beginning is read. */
+async function wordsOf(response: Response): Promise<string> {
+  if (!response.headers.get('content-type')?.startsWith('text/event-stream')) return await response.text()
+  const reader = response.body!.getReader()
+  const { value } = await reader.read()
+  await reader.cancel()
+  return new TextDecoder().decode(value)
+}
+
+/** The runs and the conversations that a fixture or a request before has started go on, and what they do is counted. */
+const GOES_ON = ['conversation_events', 'run_events', 'run_steps', 'event_counts', 'unsent_events', 'studio_days', 'studio_agent_days', 'studio_agents', 'case_signs', 'hidden_values', 'run_news', 'run_news_unnumbered']
 /** How many rows each table has: a request that was refused adds none and takes none away. */
 async function rows(): Promise<Record<string, number>> {
   const tables = (await t.owner`select tablename as name from pg_tables where schemaname = 'public' order by 1`) as Array<{ name: string }>
   const [counted] = (await t.owner.unsafe(`select ${tables.filter(({ name }) => !GOES_ON.includes(name)).map(({ name }) => `(select count(*)::int from ${name}) as ${name}`).join(', ')}`)) as Array<Record<string, number>>
   return { ...counted }
+}
+
+/** The documents that good requests have brought to a knowledge base are read in the background, and each makes a version. */
+async function untilRead(): Promise<void> {
+  for (const until = performance.now() + 60_000; performance.now() < until; await Bun.sleep(50)) {
+    const [open] = (await t.owner`select (select count(*)::int from knowledge_changes where ended_at is null) + (select count(*)::int from knowledge_items where state = 'waiting') as n`) as Array<{ n: number }>
+    if (open!.n === 0) return
+  }
+  throw new Error('The documents of the knowledge bases are not read after a minute.')
 }
 
 describe('a wrong request', () => {
@@ -128,6 +146,7 @@ describe('a wrong request', () => {
     }
     const refused = await look(all)
     // once more, without those that were good enough
+    await untilRead()
     const before = await rows()
     expect((await look(refused)).length).toBe(refused.length)
     expect(await rows()).toEqual(before)

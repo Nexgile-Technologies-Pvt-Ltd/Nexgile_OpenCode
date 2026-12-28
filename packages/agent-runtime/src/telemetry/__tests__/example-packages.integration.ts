@@ -171,9 +171,10 @@ async function send(): Promise<void> {
 describe('the example packages', () => {
   test('are those that this test runs', () => {
     // These add nothing that is sent: a chat, judges, which only the tests ask, a ready connection, which is one over HTTP by then, notes, which
-    // no Runtime gets, and MCP servers, which are connections. `offer` asks somebody outside: people/__tests__/outside.integration.ts has that
-    const others = ['helpdesk', 'judges', 'notes', 'offer', 'servers', 'tasks']
-    expect(EXAMPLES).toEqual(['complaints', 'credit', 'everything', 'refund', 'smallest', ...others].sort())
+    // no Runtime gets, a table in a file, what tables mean, a region for models, which is a line of the settings, MCP servers, which are connections, and freight, whose systems speak XML over HTTP. `knowledge` reads documents of a knowledge base and `orders` gives data another
+    // form: both are reads and steps like those here, and the script of `deliveries` is one like that of `everything`. `offer` asks somebody outside: people/__tests__/outside.integration.ts has that
+    const others = ['bulk-order', 'deliveries', 'freight', 'helpdesk', 'judges', 'knowledge', 'notes', 'offer', 'orders', 'region', 'sales', 'servers', 'tasks']
+    expect(EXAMPLES).toEqual(['complaints', 'credit', 'everything', 'letters', 'refund', 'smallest', ...others].sort())
   })
 
   test('run, and none of 20 values of the business is in what goes to the collector', async () => {
@@ -191,6 +192,7 @@ describe('the example packages', () => {
       everything: example('everything', [['workflows/everything.yaml', runnable]]),
       // it has only an agent, so here is a workflow around it
       credit: example('credit'),
+      letters: example('letters'),
       smallest: example('smallest', [(([path, text]) => [path, text.replace('invoiceId:', 'letter: { type: string }\n    invoiceId:')])(workflowFile('flow', '- { id: read, title: Read, kind: agent, agent: reader, with: { letter: "${input.letter}" } }')) as [string, string]]),
     }
     connect((digest) => w.packages.get(digest)!.pkg)
@@ -225,7 +227,7 @@ describe('the example packages', () => {
       return runId
     }
     for (const pkg of Object.values(packages)) await openConnections(w.t.store, 'finance', pkg)
-    const runs: string[] = [await start(packages.refund, 'refund', letter), await start(packages.smallest, 'flow', { letter: letter.letter }), await start(packages.everything, 'everything', { orderId: MARKS['second input'] }), await start(packages.complaints, 'complaint', { complaintId: 'K-1', customerId: MARKS['second input'], complaint: letter.letter }), await start(packages.credit, 'credit', { requestId: 'L-1', customerId: MARKS['second input'].slice(0, 40), limit: '800.00' })]
+    const runs: string[] = [await start(packages.refund, 'refund', letter), await start(packages.smallest, 'flow', { letter: letter.letter }), await start(packages.everything, 'everything', { orderId: MARKS['second input'] }), await start(packages.complaints, 'complaint', { complaintId: 'K-1', customerId: MARKS['second input'], complaint: letter.letter }), await start(packages.credit, 'credit', { requestId: 'L-1', customerId: MARKS['second input'].slice(0, 40), limit: '800.00' }), await start(packages.letters, 'letters-of-a-day', { letters: [{ number: 1, customer: MARKS['second input'].slice(0, 40), print: MARKS['letter'] }] })]
     await accompany(runs)
     expect((await w.over(runs[0]!)).result).toBe('done')
     expect((await w.over(runs[1]!)).result).toBe('done')
@@ -233,6 +235,7 @@ describe('the example packages', () => {
     expect(await w.over(runs[4]!)).toMatchObject({ result: 'done', problem: null })
     expect(new Set((await w.events(runs[4]!, 'helper.asked')).map(({ helper }) => helper))).toEqual(new Set(['payments', 'orders', 'letters', 'clerk']))
     expect((await w.steps(runs[3]!)).map(({ step }) => step)).toContain('sent')
+    expect(await w.over(runs[5]!)).toMatchObject({ result: 'done', problem: null })
     // it starts itself, and may do that only so many levels deep
     expect(await w.over(runs[2]!)).toMatchObject({ result: 'failed' })
     // the same again, and a person says no; then the business system says no, and a person has to answer; then somebody cancels it
@@ -279,7 +282,7 @@ describe('the example packages', () => {
     // and it is not empty: each kind of step of the examples has its span
     const spans = collector.lines().flatMap((body) => (body.resourceSpans?.[0].scopeSpans[0].spans ?? []) as Array<{ name: string; attributes: Array<{ key: string; value: { stringValue?: string } }> }>)
     const kinds = new Set(spans.flatMap(({ attributes }) => attributes.filter(({ key }) => key === 'nexgile.step.kind').map(({ value }) => value.stringValue)))
-    expect([...kinds].sort()).toEqual(['action', 'agent', 'ask', 'choose', 'code', 'each', 'end', 'helper', 'parallel', 'read', 'repeat', 'rule', 'wait', 'workflow'])
-    expect([...new Set(spans.map(({ name }) => name.split(' ')[0]))].sort()).toEqual(['approval', 'chat', 'execute_tool', 'invoke_agent', 'question', 'run', 'step'])
+    expect([...kinds].sort()).toEqual(['action', 'agent', 'ask', 'choose', 'code', 'data', 'each', 'end', 'helper', 'parallel', 'read', 'remember', 'repeat', 'rule', 'script', 'wait', 'workflow'])
+    expect([...new Set(spans.map(({ name }) => name.split(' ')[0]))].sort()).toEqual(['approval', 'chat', 'code', 'execute_tool', 'invoke_agent', 'question', 'run', 'step'])
   }, 60_000)
 })

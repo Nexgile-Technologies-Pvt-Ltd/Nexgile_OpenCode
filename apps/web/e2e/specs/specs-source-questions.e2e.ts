@@ -17,6 +17,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { clientOf, createProject, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const KEEPER = 'member@acme.test'
@@ -129,7 +130,7 @@ test('an owner is named, asked and answers, and the answer becomes a source, by 
 
   await test.step('the question: whom it goes to, the passage, and a comment at the requirement', async () => {
     await openDocument(page, team, target, 'requirements')
-    await page.locator('[data-side-panel-tab="sources"]').click()
+    await openPanel(page, 'sources')
     const ask = sourceOf(page, '1.1').locator('[data-source-ask]')
     await expect(ask).toHaveAccessibleName(`Ask the owner about ${PRICES}`)
     await press(ask)
@@ -192,7 +193,7 @@ test('an owner is named, asked and answers, and the answer becomes a source, by 
     const taken = page.locator('[data-comment-taken]')
     await expect(taken).toHaveText(en('specs.sourceQuestions.thread.taken'))
     await expect(taken).toBeFocused()
-    await page.locator('[data-side-panel-tab="sources"]').click()
+    await openPanel(page, 'sources')
     const said = page.locator('[data-sources-panel] li').filter({ hasText: ANSWER })
     await expect(said.last()).toContainText(`Said by ${name} on `)
     await expectNoSeriousViolations(page)
@@ -204,7 +205,7 @@ test('an owner is named, asked and answers, and the answer becomes a source, by 
     await expect(keptBy(reader, PRICES)).toHaveText(`Kept by ${name}`)
     await expect(reader.locator('[data-knowledge-owner-change], [data-knowledge-owner-undo]')).toHaveCount(0)
     await openDocument(reader, team, target, 'requirements')
-    await reader.locator('[data-side-panel-tab="sources"]').click()
+    await openPanel(reader, 'sources')
     await expect(reader.locator('[data-sources-panel]')).toContainText(`Said by ${name} on `)
     await expect(reader.locator('[data-source-ask]')).toHaveCount(0)
   })
@@ -227,7 +228,7 @@ test('an owner who cannot be asked: the dialog says who is, and why; nobody else
   const asker = team.people[EDITOR]!.page
 
   await openDocument(asker, team, target, 'requirements')
-  await asker.locator('[data-side-panel-tab="sources"]').click()
+  await openPanel(asker, 'sources')
   await press(sourceOf(asker, '1.1').locator('[data-source-ask]'))
   await expect(dialog(asker).locator('[data-question-reason]')).toHaveAttribute('data-question-reason', 'no_access')
   await expect(dialog(asker).locator('[data-question-why]')).toContainText('keeps the file but may not read it or comment here')
@@ -235,7 +236,7 @@ test('an owner who cannot be asked: the dialog says who is, and why; nobody else
   await press(dialog(asker).locator('[data-question-send]'))
   await expect(dialog(asker)).toHaveCount(0)
   await expect(thread(asker)).toContainText('keeps the file but may not read it or comment here')
-  await asker.locator('[data-side-panel-tab="sources"]').click()
+  await openPanel(asker, 'sources')
   await press(sourceOf(asker, '1.2').locator('[data-source-ask]'))
   await expect(dialog(asker).locator('[data-question-why]')).toContainText('Head of Billing keeps the file and has no account here')
   await expectNoSeriousViolations(asker)

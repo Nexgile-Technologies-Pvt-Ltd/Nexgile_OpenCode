@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import ClassVar, Literal
 
@@ -17,10 +18,12 @@ class Connection(Part):
 
 def connection(
     id: str,
-    kind: Literal["http", "mcp", "sql", "sharepoint", "servicenow", "worker", "documents", "app"],
+    kind: Literal["http", "mcp", "sql", "sharepoint", "servicenow", "worker", "documents", "app", "knowledge"],
     *,
     access: Literal["person", "itself"],
     app: str | None = None,
+    base: str | None = None,
+    test_documents: Sequence[Document | str] | None = None,
     title: str | None = None,
     description: str | None = None,
 ) -> Connection:
@@ -28,11 +31,15 @@ def connection(
 
     ``access`` says with whose rights it is used: those of the ``person`` for whom the agent works, or those of an account of the agent
     ``itself``. The kind ``documents`` stands for those of this package. The kind ``app`` is a system of the catalogue of ready connections, and
-    ``app`` says which one: ``connection("to-do", "app", app="todoist", access="itself")``. Where another system is, and with which account it is
-    called, stands in the settings of the area.
+    ``app`` says which one: ``connection("to-do", "app", app="todoist", access="itself")``. The kind ``knowledge`` is a knowledge base of the area, which many
+    agents share: ``connection("rules", "knowledge", base="refund-rules", access="itself")``. ``test_documents`` are documents of this package
+    that stand in for it when somebody tries a draft, and in tests. Where another system is, and with which account it is called, stands in the
+    settings of the area.
     """
-    value = written(kind=kind, app=app, title=title, description=description, access=access)
-    return Connection(checked_id(id, "a connection"), value, place_of_caller())
+    used = Used()
+    documents = None if test_documents is None else [used.id(one) for one in test_documents]
+    value = written(kind=kind, app=app, base=base, test_documents=documents, title=title, description=description, access=access)
+    return Connection(checked_id(id, "a connection"), value, place_of_caller(), tuple(used.parts))
 
 
 class Model(Part):

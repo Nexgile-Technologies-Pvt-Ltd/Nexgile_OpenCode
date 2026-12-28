@@ -41,10 +41,12 @@ export interface PlainSql {
   length(text: string): string
   /** The day of a time as `2027-03-31`. */
   dayOf(value: string): string
-  /** The day after the one behind a value that is written as `2027-03-31`. */
-  dayAfterTomorrow(place: string): string
+  /** The second day after a value that is written as `2027-03-31`, to compare a column of this sort with it. */
+  dayAfterTomorrow(place: string, sort: ColumnSort): string
   /** Behind a query of which every column is a query of its own: ` from dual`. */
   fromNothing: string
+  /** The system knows a query inside of a query only in "where", so values are looked for with a join. */
+  joins?: true
   /** Two texts with different orders of letters, which the system does not compare. */
   areDifferentOrders(error: unknown): boolean
   whyOf: WhyOf
@@ -118,11 +120,17 @@ export function plainReader(connection: SqlConnection, name: string, engine: Dat
         const columns = from.columns.map((column, index) => ({ name: `f.${sql.quoted(column)}`, sort: sortIn(left, column), to: { name: `t.${sql.quoted(to.columns[index]!)}`, sort: sortIn(right, to.columns[index]!) }, as: `v${index}` }))
         const where = [...columns.map((column) => sql.hasValue(sql.value(column.name, column.sort), column.sort)), ...(when ? [`${sql.asText(`f.${sql.quoted(when.column)}`)} = ${sql.place(1)}`] : [])].join(' and ')
         const own = columns.map((column) => column.as).join(', ')
+        const telling = sum(columns.map((column) => sql.telling(sql.asText(`s.${column.as}`))).join(' or '))
         const run = (large: PartOfTable['large']): Promise<Matches> =>
           inAnyOrder(sql, async (plain) => {
+            const on = columns.map((column) => equalIn(sql, column.to, { value: `s.${column.as}`, sort: column.sort }, plain)).join(' and ')
+            const withs = `with part as (${sql.part({ columns: columns.map((column) => `${sql.value(column.name, column.sort)} as ${column.as}`).join(', '), table: from, where, rows: ROWS + 1, large })}), picked as (${sql.limited(`select distinct ${own} from part`, VALUES + 1)})`
+            const met = `met as (select ${columns.map(({ as: name }) => `s.${name}`).join(', ')}, max(case when ${columns[0]!.to.name} is not null then 1 else 0 end) as has from picked s left join ${tableIn(sql, to)} t on ${on} group by ${columns.map(({ as: name }) => `s.${name}`).join(', ')})`
             const row = await one(
-              `with part as (${sql.part({ columns: columns.map((column) => `${sql.value(column.name, column.sort)} as ${column.as}`).join(', '), table: from, where, rows: ROWS + 1, large })}), picked as (${sql.limited(`select distinct ${own} from part`, VALUES + 1)})
-              select max((select count(*) from part)) as ${as('looked')}, count(*) as ${as('picked')}, ${sum(`exists (select 1 from ${tableIn(sql, to)} t where ${columns.map((column) => equalIn(sql, column.to, { value: `s.${column.as}`, sort: column.sort }, plain)).join(' and ')})`)} as ${as('found')}, ${sum(columns.map((column) => sql.telling(sql.asText(`s.${column.as}`))).join(' or '))} as ${as('telling')} from picked s`,
+              sql.joins
+                ? `${withs}, ${met} select (select count(*) from part) as ${as('looked')}, count(*) as ${as('picked')}, sum(s.has) as ${as('found')}, ${telling} as ${as('telling')} from met s`
+                : `${withs}
+              select max((select count(*) from part)) as ${as('looked')}, count(*) as ${as('picked')}, ${sum(`exists (select 1 from ${tableIn(sql, to)} t where ${on})`)} as ${as('found')}, ${telling} as ${as('telling')} from picked s`,
               when ? [when.equals] : [],
             )
             const [looked, count] = [asNumber(row.looked), asNumber(row.picked)]
@@ -143,9 +151,16 @@ export function plainReader(connection: SqlConnection, name: string, engine: Dat
         const targets: { table: TableName; name: string; sort: ColumnSort }[] = []
         for (const target of to) targets.push({ table: target, name: `t.${sql.quoted(target.column)}`, sort: sortIn(await about(target), target.column) })
         return await inAnyOrder(sql, async (plain) => {
+          const withs = `with part as (${sql.part({ columns: `${value} as v`, table: from, where: sql.hasValue(value, sort), rows: ROWS, large: left ? largeOf(left) : null })}), picked as (${sql.limited('select distinct v from part', SEARCHED)})`
+          const on = (target: (typeof targets)[number]) => equalIn(sql, target, { value: 's.v', sort }, plain)
+          // one table after the other, and each step keeps what the ones before it found
+          const met = targets.map((target, index) => {
+            const before = ['s.v', ...targets.slice(0, index).map((_, other) => `s.t${other}`)].join(', ')
+            return `, met${index} as (select ${before}, max(case when ${target.name} is not null then 1 else 0 end) as t${index} from ${index === 0 ? 'picked' : `met${index - 1}`} s left join ${tableIn(sql, target.table)} t on ${on(target)} group by ${before})`
+          })
           const row = await one(
-            `with part as (${sql.part({ columns: `${value} as v`, table: from, where: sql.hasValue(value, sort), rows: ROWS, large: left ? largeOf(left) : null })}), picked as (${sql.limited('select distinct v from part', SEARCHED)})
-            select count(*) as ${as('picked')}, ${sum(sql.telling(sql.asText('s.v')))} as ${as('telling')}${targets.map((target, index) => `, ${sum(`exists (select 1 from ${tableIn(sql, target.table)} t where ${equalIn(sql, target, { value: 's.v', sort }, plain)})`)} as ${as(`t${index}`)}`).join('')} from picked s`,
+            `${withs}${sql.joins ? met.join('') : ''}
+            select count(*) as ${as('picked')}, ${sum(sql.telling(sql.asText('s.v')))} as ${as('telling')}${targets.map((target, index) => `, ${sql.joins ? `sum(s.t${index})` : sum(`exists (select 1 from ${tableIn(sql, target.table)} t where ${on(target)})`)} as ${as(`t${index}`)}`).join('')} from ${sql.joins && targets.length > 0 ? `met${targets.length - 1}` : 'picked'} s`,
           )
           return { values: asNumber(row.picked), found: targets.map((_, index) => asNumber(row[`t${index}`])), telling: asNumber(row.telling) }
         })

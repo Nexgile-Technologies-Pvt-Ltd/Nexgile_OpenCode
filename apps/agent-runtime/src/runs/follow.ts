@@ -2,6 +2,7 @@
  * Tells whoever follows a run, or the runs of an area, what happens there (OPN-2): each event of the record once, in its order, as `told.ts` shows
  * it to them. Nothing is kept for anybody: there is only the number of the last event, and what comes after it is read when they are ready for it.
  */
+import { pause } from '@nexgile/agent-runtime/clock'
 import type { PageEvent } from '@nexgile/agent-runtime/record'
 import { saidBy } from '@nexgile/agent-runtime/programs'
 import { FINAL_RUN_STATES, getNewsState, isDown, listRunNews, listRuns, type News, type NewsFilter, type NewsState, openAccessKeys, rolesInAreas, type RunState } from '@nexgile/agent-runtime/store'
@@ -32,6 +33,7 @@ function follow(runtime: Runtime, { area, run }: { area: string; run: string | n
   const closed = new AbortController()
   let isAtIt = false
   let isMore = false
+  let isAway = false
   const goOn = async (): Promise<void> => {
     isMore = true
     if (isAtIt) return
@@ -40,6 +42,7 @@ function follow(runtime: Runtime, { area, run }: { area: string; run: string | n
       isMore = false
       try {
         const next = await step()
+        isAway = false
         if (next === 'end') out.end()
         isMore ||= next === 'more'
       } catch (error) {
@@ -49,8 +52,9 @@ function follow(runtime: Runtime, { area, run }: { area: string; run: string | n
           return out.end()
         }
         // the database is away: whoever follows stays, and hears everything afterwards
-        log.warn('stream_waits', errorWords(error))
-        await clock.waitUntil(new Date(clock.now().getTime() + AGAIN_MS), closed.signal).catch(() => {})
+        if (!isAway) log.warn('stream_waits', errorWords(error))
+        isAway = true
+        await pause(clock, AGAIN_MS, closed.signal).catch(() => {})
         isMore = true
       }
     }
@@ -70,23 +74,26 @@ function follow(runtime: Runtime, { area, run }: { area: string; run: string | n
 }
 
 /** The caller as they are now: a role that ends does not outlive the answer. Null: they may see nothing here any more. */
-function callerNow({ store, clock }: Runtime, area: string, caller: Follower): () => Promise<Follower | null> {
+function callerNow({ store, clock, programs: { reads } }: Runtime, area: string, caller: Follower): () => Promise<Follower | null> {
   let known: { caller: Follower | null; at: number } = { caller, at: clock.now().getTime() }
   return async () => {
     const now = clock.now()
     if (now.getTime() - known.at < TRUSTED_MS) return known.caller
     known = {
       at: now.getTime(),
-      caller: await store.asAdministrator(async (tx): Promise<Follower | null> => {
+      caller: await reads.read(JSON.stringify(['roles', caller.kind, caller.id]), 'new', () => store.asAdministrator(async (tx): Promise<Follower | null> => {
         if (caller.kind === 'access_key') return (await openAccessKeys(tx, [caller.id], now)).length > 0 ? caller : null
         const areas = new Map<string, Set<string>>()
         for (const { area: one, role } of await rolesInAreas(tx, caller.id)) areas.set(one, (areas.get(one) ?? new Set()).add(role))
         return { ...caller, areas }
-      }, 'streams.roles'),
+      }, 'streams.roles')),
     }
     return known.caller && rolesOf(known.caller, area).size > 0 ? known.caller : null
   }
 }
+
+/** On what it depends what a caller sees of an area. */
+const eyesOf = (caller: Caller, area: string): unknown[] => [caller.kind, 'id' in caller ? caller.id : null, [...rolesOf(caller, area)].sort()]
 
 type EventData = { at: string } & Record<string, unknown>
 type ToldEvent = z.input<typeof Told>['events'][number]
@@ -114,16 +121,23 @@ export async function followRun(runtime: Runtime, { area, run, after }: { area: 
   if ((await stateOfRun(runtime, area, run, caller)) === null) return null
   const now = callerNow(runtime, area, caller)
   let last = after
+  let lane: 'old' | 'new' = 'old'
   return follow(runtime, { area, run }, out, async () => {
     const reader = await now()
-    // the state first: a run that ends in between has more events than its state says
-    const state = reader && (await stateOfRun(runtime, area, run, reader))
+    if (!reader) return 'end'
+    const { state, events, isCut } = await runtime.programs.reads.read(JSON.stringify(['run', area, run, last, ...eyesOf(reader, area)]), lane, async () => {
+      // the state first: a run that ends in between has more events than its state says
+      const state = await stateOfRun(runtime, area, run, reader)
+      if (!state) return { state, events: [], isCut: false }
+      const { events, isCut } = await runtime.record.page({ areaId: area, runId: run, after: last, ...PAGE })
+      return { state, events: await told(runtime, { area, run }, events, reader), isCut }
+    })
     if (!state) return 'end'
-    const { events } = await runtime.record.page({ areaId: area, runId: run, after: last, ...PAGE })
-    if (events.length === 0) return isOver(state) ? 'end' : 'wait'
-    await out.write((await told(runtime, { area, run }, events, reader)).map(({ number, ...event }) => ({ id: number, ...event })))
-    last = events.at(-1)!.number
-    return 'more'
+    await out.write(events.map(({ number, ...event }) => ({ id: number, ...event })))
+    last = events.at(-1)?.number ?? last
+    if (isCut) return 'more'
+    lane = 'new'
+    return isOver(state) ? 'end' : 'wait'
   })
 }
 
@@ -174,17 +188,22 @@ export function followArea(runtime: Runtime, what: AreaFollow, from: { state: Ne
   const now = callerNow(runtime, what.area, caller)
   const { state } = from
   let last = from.after
+  let lane: 'old' | 'new' = last === state.last ? 'new' : 'old'
   // at once, so that whoever is cut off before the first event has a place too
   out.at(placeOf(state, last))
   out.send([{ id: placeOf(state, last), type: 'alive', data: {} } satisfies StreamEvent])
   return follow(runtime, { area: what.area, run: null }, out, async () => {
     const reader = await now()
     if (!reader) return 'end'
-    const { events, end } = await nextInArea(runtime, what, { state, after: last }, reader)
+    const key = JSON.stringify(['area', what.area, what.filter, what.names && [...what.names].sort(), last, ...eyesOf(reader, what.area)])
+    const { events, end } = await runtime.programs.reads.read(key, lane, () => nextInArea(runtime, what, { state, after: last }, reader))
     await out.write(events.map(({ place, type, data }) => ({ id: place, type, data })))
-    if (end === last) return 'wait'
+    // the numbers have no gaps
+    const isAll = end - last < NEWS_PAGE
     last = end
     out.at(placeOf(state, last))
-    return 'more'
+    if (!isAll) return 'more'
+    lane = 'new'
+    return 'wait'
   })
 }

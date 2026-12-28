@@ -1,0 +1,45 @@
+/**
+ * What an agent did in a browser, as people are told it who cannot see the film (CWK-5): from the words of the step rail, which hold no
+ * typed value. What is no deed of a user (reading the page, waiting, taking a picture) is left out, and so is the address of the application:
+ * only the page of it stays.
+ */
+import { TRY_OUT_LIMITS, type TryDeed, type TryFilm } from './try-out.ts'
+
+const DEEDS: Readonly<Record<string, TryDeed>> = {
+  click: 'click', 'click-at': 'click', fill: 'fill', type: 'fill', paste: 'fill', select: 'choose', key: 'press', upload: 'upload', drag: 'drag', drop: 'drag', scroll: 'scroll', hover: 'point',
+  back: 'back', forward: 'forward',
+}
+const PHONE_WIDTH = 480
+
+type Step = TryFilm['steps'][number]
+
+function deedsOf(command: string, label: string): Array<Pick<Step, 'did' | 'what'>> {
+  if (command === 'open' || command === 'navigate') {
+    const path = /^Open [^/\s]+(\/\S*)?/.exec(label)?.[1]
+    const device = / on a (phone|tablet)$/.exec(label)?.[1]
+    if (command === 'open') return []
+    return [...(device ? [{ did: device === 'phone' ? 'phone' as const : 'wide' as const }] : []), { did: 'open', what: path ?? '/' }]
+  }
+  if (command === 'window-resize' || command === 'device') {
+    const width = /^Resize to (\d+)/.exec(label)?.[1]
+    if (width === undefined && !/^Switch to a (phone|tablet|desktop)$/.test(label)) return []
+    return [{ did: width === undefined ? (label.endsWith('phone') ? 'phone' : 'wide') : Number(width) <= PHONE_WIDTH ? 'phone' : 'wide' }]
+  }
+  const did = DEEDS[command]
+  if (!did) return []
+  const what = /“(.+)”/.exec(label)?.[1] ?? (did === 'press' ? /^Press (\S+)$/.exec(label)?.[1] : undefined)
+  return [{ did, ...(what ? { what } : {}) }]
+}
+
+/** The deeds of a film's steps; the same one again right after itself is said once. */
+export function filmSteps(steps: ReadonlyArray<{ second: number; command: string; label: string; browser?: string }>): Step[] {
+  const told: Step[] = []
+  for (const { second, command, label, browser } of steps) {
+    for (const deed of deedsOf(command.toLowerCase(), label)) {
+      const last = told.findLast(step => step.browser === browser)
+      if (last && last.did === deed.did && last.what === deed.what && told.at(-1) === last) continue
+      told.push({ second, ...deed, ...(browser ? { browser } : {}) })
+    }
+  }
+  return told.slice(0, TRY_OUT_LIMITS.steps)
+}

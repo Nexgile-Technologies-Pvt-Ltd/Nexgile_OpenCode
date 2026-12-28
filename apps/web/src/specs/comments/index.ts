@@ -6,6 +6,7 @@
  * and a hot reload removes the registrations before the module runs again.
  */
 import { createElement } from 'react'
+import { MessageSquarePlus } from 'lucide-react'
 import { platform } from '../../shell/platform'
 import { registerSpecDocumentAction, registerSpecDocumentBar, registerSpecSidePanel } from '../editor/registries'
 import { COMMENTS_PANEL_ID, commentOnSelection } from './attach'
@@ -37,6 +38,10 @@ if (typeof window !== 'undefined') {
     id: 'comments.new',
     labelKey: 'specs.comments.new.action',
     placement: 'selection',
+    place: 'selection',
+    order: 10,
+    icon: MessageSquarePlus,
+    keys: (mac) => (mac ? '⌘⌥M' : 'Ctrl+Alt+M'),
     shared: true,
     guest: true,
     part: true,

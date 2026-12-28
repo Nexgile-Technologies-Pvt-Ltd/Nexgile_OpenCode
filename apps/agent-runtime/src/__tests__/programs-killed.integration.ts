@@ -9,7 +9,7 @@ import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { doubles, EventReader, type HeardEvent } from './event-reader.ts'
 import { activate } from './orders.ts'
 import { killAll, killProcess, type OwnProcess, startProcess } from './own-process.ts'
-import { calls, type CallingWorld, callingWorld, FOLLOWS, STARTS, TWO_WORKFLOWS } from './programs-world.ts'
+import { calls, type CallingWorld, callingWorld, FOLLOWS, STARTS, WORKFLOWS } from './programs-world.ts'
 
 setDefaultTimeout(240_000)
 
@@ -22,7 +22,7 @@ const running = new Set<OwnProcess>()
 beforeAll(async () => {
   w = await callingWorld()
   const program = await w.t.start({ fetch: undefined })
-  await activate(program, TWO_WORKFLOWS)
+  await activate(program, WORKFLOWS)
   shop = await addKey(program, 'finance', 'operator')
   lead = await addPerson(program, 'Lena', { finance: ['finance-lead', 'operator'] })
   await calls(program, w.receiver, { path: 'area' })

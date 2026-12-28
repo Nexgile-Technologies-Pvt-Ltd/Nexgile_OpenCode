@@ -36,6 +36,7 @@ COPY apps/relay/package.json apps/relay/
 COPY apps/web/package.json apps/web/
 COPY packages/adk/package.json packages/adk/
 COPY packages/agent-connectors/package.json packages/agent-connectors/
+COPY packages/agent-picture/package.json packages/agent-picture/
 COPY packages/agent-ontology/package.json packages/agent-ontology/
 COPY packages/agent-resources/package.json packages/agent-resources/
 COPY packages/agent-runtime/package.json packages/agent-runtime/
@@ -46,6 +47,8 @@ COPY packages/code-graph/package.json packages/code-graph/
 COPY packages/core/package.json packages/core/
 COPY packages/curry/package.json packages/curry/
 COPY packages/db/package.json packages/db/
+COPY packages/feedback-button/package.json packages/feedback-button/
+COPY packages/file-readers/package.json packages/file-readers/
 COPY packages/pi-agent-server/package.json packages/pi-agent-server/
 COPY packages/platform-client/package.json packages/platform-client/
 COPY packages/protocol/package.json packages/protocol/
@@ -55,8 +58,10 @@ COPY packages/server-core/package.json packages/server-core/
 COPY packages/session-mcp-server/package.json packages/session-mcp-server/
 COPY packages/session-tools-core/package.json packages/session-tools-core/
 COPY packages/shared/package.json packages/shared/
+COPY packages/sheet-cells/package.json packages/sheet-cells/
 COPY packages/spec-editor/package.json packages/spec-editor/
 COPY packages/spec-model/package.json packages/spec-model/
+COPY packages/text-recognition/package.json packages/text-recognition/
 COPY packages/text-vectors/package.json packages/text-vectors/
 COPY packages/ui/package.json packages/ui/
 
@@ -71,7 +76,11 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     mkdir -p /onnxruntime/amd64 /onnxruntime/arm64; \
     mv node_modules/onnxruntime-node/bin/napi-v6/linux/x64 /onnxruntime/amd64/; \
     mv node_modules/onnxruntime-node/bin/napi-v6/linux/arm64 /onnxruntime/arm64/; \
-    rm -rf node_modules/onnxruntime-node/bin/napi-v6
+    rm -rf node_modules/onnxruntime-node/bin/napi-v6; \
+    : "The text of scans (#2023): the packages hold several builds of the same thing, and only what packages/text-recognition loads stays"; \
+    rm -rf node_modules/tesseract.js-core/*.wasm.js node_modules/tesseract.js-core/*-lstm.* node_modules/tesseract.js-core/*relaxedsimd* \
+      node_modules/@tesseract.js-data/*/4.0.0; \
+    test -f node_modules/tesseract.js-core/tesseract-core-simd.wasm; test -f node_modules/tesseract.js-core/tesseract-core.wasm
 
 # `--build-arg SEARCH_MODEL=granite` puts the model for the search by meaning into the image, 347 MB (#1994): two files of its
 # publisher by revision and checksum. Without it the folder is empty, and whoever wants to search by meaning gives a folder or a model of a vendor.
@@ -96,6 +105,10 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     bun install --frozen-lockfile --ignore-scripts --filter 'nexgile-code' --filter '@nexgile/agent-console'
 COPY apps/agent-console/ apps/agent-console/
 COPY packages/agent-spec/src packages/agent-spec/src
+# The catalogue of ready connections is in the pages
+COPY packages/agent-connectors/src packages/agent-connectors/src
+# And the picture of a workflow, the same as in Studio
+COPY packages/agent-picture/src packages/agent-picture/src
 # Its colours and sizes are those of the other products
 COPY packages/ui/src/styles packages/ui/src/styles
 RUN cd apps/agent-console && bun run build
@@ -143,7 +156,10 @@ COPY packages/agent-runtime/src /app/packages/agent-runtime/src
 COPY packages/agent-runtime/migrations /app/packages/agent-runtime/migrations
 COPY packages/agent-spec/src /app/packages/agent-spec/src
 COPY packages/db/src /app/packages/db/src
+COPY packages/file-readers/src /app/packages/file-readers/src
 COPY packages/redaction/src /app/packages/redaction/src
+COPY packages/sheet-cells/src /app/packages/sheet-cells/src
+COPY packages/text-recognition/src /app/packages/text-recognition/src
 COPY packages/text-vectors/src /app/packages/text-vectors/src
 COPY apps/agent-runtime/src /app/apps/agent-runtime/src
 COPY --from=console /app/apps/agent-console/dist /app/apps/agent-console/dist

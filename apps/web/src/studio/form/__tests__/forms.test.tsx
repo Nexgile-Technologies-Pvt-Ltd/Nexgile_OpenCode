@@ -7,7 +7,7 @@ import { formAt } from '@nexgile/agent-spec/forms'
 import { partOfPath } from '@nexgile/agent-spec/schema'
 import { lookAt } from '@nexgile/agent-spec/files'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import { pictureOf } from '../../canvas/picture'
+import { pictureOf } from '@nexgile/agent-picture'
 import { example } from '../../edit/__tests__/examples'
 import { FieldForm } from '../FieldForm'
 import { FileDeskContext, type FileDesk } from '../../given/kept-files'
@@ -15,7 +15,7 @@ import { takenText, withLastBreak } from '../inputs'
 
 setupI18n()
 
-test.each(['refund', 'credit', 'everything', 'offer'] as const)('the forms of "%s"', (name) => {
+test.each(['refund', 'credit', 'everything', 'offer', 'bulk-order'] as const)('the forms of "%s"', (name) => {
   const said: unknown[][] = []
   const watch = spyOn(console, 'error').mockImplementation((...words: unknown[]) => { said.push(words) })
   const files = example(name)
@@ -40,7 +40,7 @@ test.each(['refund', 'credit', 'everything', 'offer'] as const)('the forms of "%
       for (const [, id] of html.matchAll(/aria-(?:labelledby|describedby)="([^"]*)"/g)) for (const one of id!.split(' ')) expect({ where, one, there: ids.includes(one) }).toMatchObject({ there: true })
       expect([where, /studio\.form\.[a-z]|\{\{/i.exec(html)?.[0]]).toEqual([where, undefined])
     }
-    expect(places.length).toBeGreaterThan(15)
+    expect(places.length).toBeGreaterThan(name === 'bulk-order' ? 4 : 15)
     expect(said).toEqual([])
   } finally {
     watch.mockRestore()
@@ -48,8 +48,8 @@ test.each(['refund', 'credit', 'everything', 'offer'] as const)('the forms of "%
 })
 
 /** A form of the refund example, with these sentences of the check. */
-const htmlOf = (file: string, path: (string | number)[], problems: Record<string, string> = {}, files = example('refund'), hasConnections = false) =>
-  renderToStaticMarkup(<I18nextProvider i18n={i18n}><FieldForm field={formAt(files, file, path)!} title={file} files={files} file={file} part={partOfPath(file)!.part} hasConnections={hasConnections} disabled={false} onSet={() => {}} problemAt={(at) => problems[at.join('.')] ?? null} /></I18nextProvider>)
+const htmlOf = (file: string, path: (string | number)[], problems: Record<string, string> = {}, files = example('refund'), hasConnections = false, hasBases = false) =>
+  renderToStaticMarkup(<I18nextProvider i18n={i18n}><FieldForm field={formAt(files, file, path)!} title={file} files={files} file={file} part={partOfPath(file)!.part} hasConnections={hasConnections} hasBases={hasBases} disabled={false} onSet={() => {}} problemAt={(at) => problems[at.join('.')] ?? null} /></I18nextProvider>)
 const FLOW = 'workflows/refund.yaml'
 const changed = (path: (string | number)[], value: string) => {
   const done = edit(example('refund'), { do: 'setField', file: FLOW, step: 'invoice', path, value })
@@ -121,6 +121,13 @@ test('a file in a test has its own field where files can be given, and shows as 
   expect(show(desk, odd)).toContain('scan.pdf')
 })
 
+test('the rows of a file are offered as a result only where files are switched on, and what a file has already stays', () => {
+  const offers = (hasFiles: boolean, files: ReturnType<typeof example>, flow: string, path: (string | number)[]) =>
+    /<option value="rows_of"/.test(renderToStaticMarkup(<I18nextProvider i18n={i18n}><FieldForm field={formAt(files, flow, path)!} title="Results" files={files} file={flow} part="workflows" hasFiles={hasFiles} asksWay disabled={false} onSet={() => {}} /></I18nextProvider>))
+  expect([true, false].map((isOn) => offers(isOn, example('orders'), 'workflows/price-order.yaml', ['steps', 2, 'results', 'all']))).toEqual([true, false])
+  expect(offers(false, example('bulk-order'), 'workflows/take-order.yaml', ['steps', 0, 'results', 'lines'])).toBe(true)
+})
+
 test('what comes with the ready connections is offered only where they are switched on, and what a file has already stays', () => {
   const offers = (html: string) => [html.includes('By what happens in another system'), html.includes('An action of a ready connection'), html.includes('As the ready connection knows it'), /<option value="app"/.test(html)]
   const places = [[FLOW, []], ['ontology/actions/book-refund.yaml', []], ['connections.yaml', ['connections', 'ledgerly']]] as const
@@ -133,4 +140,11 @@ test('what comes with the ready connections is offered only where they are switc
   if (!done.ok) throw new Error(done.problem.message)
   const html = htmlOf(FLOW, [], {}, done.files)
   expect([html.includes('By what happens in another system'), html.includes('data-add="app"'), html.includes('data-add="event"')]).toEqual([true, false, true])
+})
+
+test('a knowledge base is offered only where they are switched on, and a connection that leads to one keeps it', () => {
+  const kinds = (files: ReturnType<typeof example> | undefined, hasBases: boolean) => /<option value="knowledge"/.test(htmlOf('connections.yaml', ['connections', 'ledgerly'], {}, files, false, hasBases))
+  const done = edit(example('refund'), { do: 'setField', file: 'connections.yaml', path: ['connections', 'ledgerly'], value: { kind: 'knowledge', base: 'rules', access: 'itself' } })
+  if (!done.ok) throw new Error(done.problem.message)
+  expect([kinds(undefined, false), kinds(undefined, true), kinds(done.files, false)]).toEqual([false, true, true])
 })

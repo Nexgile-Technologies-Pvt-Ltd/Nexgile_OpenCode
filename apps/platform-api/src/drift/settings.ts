@@ -4,9 +4,12 @@
  * changed the settings. When that person is no longer a project member who may suggest (SPC-01's `document.suggest`),
  * no job starts and the check run completes `neutral` with "Set who drift checks are attributed to in the project
  * settings" (`responsible_missing`).
+ *
+ * DFT-5: after how many working days without an answer others are asked about a difference too, and in which time zone the days are
+ * counted. Saving only these leaves the responsible person as they are.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { DriftSettingValues } from '@nexgile/platform-client'
+import { DRIFT_SETTING_DEFAULTS, type DriftSettingValues } from '@nexgile/platform-client'
 import { SpecsForbidden, SpecsNotFound, specsCheckOf, type SpecsCheck } from '../specs/authz.ts'
 
 export interface DriftSettingsRow extends DriftSettingValues {
@@ -18,15 +21,12 @@ export interface DriftSettingsRow extends DriftSettingValues {
 
 /** The project's drift settings (null: no live project of this organisation). `forUpdate` locks the row. */
 export async function readDriftSettings(tx: OrgTx, projectId: string, forUpdate = false): Promise<DriftSettingsRow | null> {
+  const columns = tx.fragment`drift_checks as checks, drift_conclusion_on_difference as "conclusionOnDifference", drift_comment as comment, drift_fork_prs as "forkPullRequests",
+    drift_second_after_days as "secondAfterDays", drift_admins_after_days as "adminsAfterDays", coalesce(time_zone, ${DRIFT_SETTING_DEFAULTS.timeZone}) as "timeZone",
+    drift_settings_updated_by as "updatedBy", created_by as "createdBy"`
   const rows = forUpdate
-    ? await tx.named('drift.settings_lock')<DriftSettingsRow>`
-        select drift_checks as checks, drift_conclusion_on_difference as "conclusionOnDifference", drift_comment as comment,
-          drift_fork_prs as "forkPullRequests", drift_settings_updated_by as "updatedBy", created_by as "createdBy"
-        from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null for update`
-    : await tx.named('drift.settings')<DriftSettingsRow>`
-        select drift_checks as checks, drift_conclusion_on_difference as "conclusionOnDifference", drift_comment as comment,
-          drift_fork_prs as "forkPullRequests", drift_settings_updated_by as "updatedBy", created_by as "createdBy"
-        from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null`
+    ? await tx.named('drift.settings_lock')<DriftSettingsRow>`select ${columns} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null for update`
+    : await tx.named('drift.settings')<DriftSettingsRow>`select ${columns} from spec_projects where id = ${projectId} and org_id = ${tx.orgId} and archived_at is null`
   return rows[0] ?? null
 }
 
@@ -58,5 +58,6 @@ export async function driftSettingsJson(tx: OrgTx, projectId: string, row: Drift
     const users = await tx.named('drift.settings_person')<{ displayName: string | null }>`select display_name as "displayName" from users where id = ${responsible}`
     person = { userId: responsible, displayName: users[0]?.displayName ?? null, canSuggest: await maySuggest(tx, projectId, responsible, check) }
   }
-  return { checks: row.checks, conclusionOnDifference: row.conclusionOnDifference, comment: row.comment, forkPullRequests: row.forkPullRequests, responsible: person }
+  const { checks, conclusionOnDifference, comment, forkPullRequests, secondAfterDays, adminsAfterDays, timeZone } = row
+  return { checks, conclusionOnDifference, comment, forkPullRequests, secondAfterDays, adminsAfterDays, timeZone, responsible: person }
 }

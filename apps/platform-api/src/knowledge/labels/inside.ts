@@ -13,9 +13,9 @@
  * Of two labels (a file can have had one of another company) each counts. The bytes come from outside: at most `PART_MAX` of a
  * part is unpacked, and what cannot be read says nothing.
  */
-import { isMessageType, isOldOfficeType } from '../convert/file-types.ts'
-import { partText, readPart } from '../convert/office-package.ts'
-import { attribute, children, parseXml } from '../convert/xml.ts'
+import { isMessageType, isOldOfficeType } from '@nexgile/file-readers/file-types'
+import { partText, readPart } from '@nexgile/file-readers/office-package'
+import { attribute, children, parseXml } from '@nexgile/file-readers/xml'
 
 export interface InsideLabel {
   /** Purview's id of the label: a GUID in small letters. */

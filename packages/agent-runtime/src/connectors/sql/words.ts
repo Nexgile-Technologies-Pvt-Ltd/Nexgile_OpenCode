@@ -10,6 +10,8 @@ export interface Words {
   skipped: RegExp
   /** What begins or is a part of a statement that changes something. The first group is the word. */
   changes: RegExp
+  /** With what a read begins, for a system without a transaction that may only read. */
+  begins?: RegExp
   /** Signs that this system reads in a way that we do not, with the reason. `inTexts`: also where they stand in quotes. */
   refused?: ReadonlyArray<{ sign: RegExp; why: string; inTexts?: true }>
   /** How a column with such a name is written: `"update"`. */
@@ -21,13 +23,18 @@ type Parts = ReadonlyArray<string | { parameter: string }>
 /** The text without what is in quotes and in comments. A parameter is one letter there. */
 export const bareText = (parts: Parts, skipped: RegExp): string => parts.map((part) => (typeof part === 'string' ? part : ' x ')).join('').replace(skipped, ' x ')
 
-export function checkWords(parts: Parts, { skipped, changes, refused = [], quoted }: Words): void {
+const isComment = (text: string): boolean => /^(?:\/\*|--|\/\/|#)/.test(text)
+
+export function checkWords(parts: Parts, { skipped, changes, begins, refused = [], quoted }: Words): void {
   const whole = parts.map((part) => (typeof part === 'string' ? part : ' x ')).join('')
   // first of all, because such a sign can hide a text from the look at the words
-  const withoutTexts = whole.replace(skipped, (all) => (all.startsWith('/*') || all.startsWith('--') ? all : ' x '))
+  const withoutTexts = whole.replace(skipped, (all) => (isComment(all) ? all : ' x '))
   for (const { sign, why, inTexts } of refused) if (sign.test(inTexts ? whole : withoutTexts)) throw new SqlFailure('refused', 'bad_query', why)
   const word = changes.exec(bareText(parts, skipped))?.[1]?.toLowerCase()
-  if (word === undefined) return
+  if (word === undefined) {
+    if (!begins || begins.test(whole.replace(skipped, (all) => (isComment(all) ? ' ' : ' x ')))) return
+    throw new SqlFailure('refused', 'bad_query', 'A read begins with "select" or "with".')
+  }
   throw new SqlFailure('refused', 'read_only', `The query has the word "${word}". A read can change nothing. A column with this name stands in quotes: ${quoted(word)}.`)
 }
 

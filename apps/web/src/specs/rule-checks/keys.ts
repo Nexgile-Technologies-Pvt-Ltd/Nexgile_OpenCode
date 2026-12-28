@@ -16,14 +16,15 @@ const TYPED_IN = 'input:not([type="checkbox"]):not([type="radio"]):not([type="bu
 
 export type PressedKey = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'repeat' | 'isComposing' | 'defaultPrevented'> & { target: unknown }
 
-/** The answer a key gives, or null: with Ctrl, Alt or Cmd held, held down, or pressed where a person types, it is no answer. */
-export function answerOfKey(event: PressedKey): RuleCheckAnswer | null {
-  if (event.defaultPrevented || event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return null
-  const answer = Object.hasOwn(ANSWER_BY_KEY, event.key) ? ANSWER_BY_KEY[event.key]! : null
-  if (!answer) return null
+/** Whether a key can be an answer: not with Ctrl, Alt or Cmd held, held down, or pressed where a person types. */
+export function isAnswering(event: PressedKey): boolean {
+  if (event.defaultPrevented || event.repeat || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return false
   const at = event.target as { closest?: (selector: string) => unknown } | null
-  return at?.closest?.(TYPED_IN) ? null : answer
+  return !at?.closest?.(TYPED_IN)
 }
+
+/** The answer a key gives, or null. */
+export const answerOfKey = (event: PressedKey): RuleCheckAnswer | null => (Object.hasOwn(ANSWER_BY_KEY, event.key) && isAnswering(event) ? ANSWER_BY_KEY[event.key]! : null)
 
 const STORAGE_KEY = 'nexgile.specs.ruleCheckKeys'
 

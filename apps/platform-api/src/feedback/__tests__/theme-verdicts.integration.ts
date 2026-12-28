@@ -242,7 +242,7 @@ async function theme(p: Project, title: string, description?: string): Promise<{
 
 /** A report in the theme, sent by somebody outside, with their name and address and what their application said. */
 async function report(p: Project, themeId: string | null, title: string, body: string, metadata: Record<string, string> = {}): Promise<{ id: string; key: string }> {
-  const row = await inOrg((tx) => createFeedbackItem(tx, fenv, formIntake(null, { name: kept('Zelda Quartermain'), email: kept('zelda.q@shop.test') }), p.id, { title, body, metadata }))
+  const row = await inOrg((tx) => createFeedbackItem(tx, fenv, formIntake(null, { name: kept('Zelda Quartermain'), email: kept('zelda.q@shop.test') }, w.clock.now), p.id, { title, body, metadata }))
   if (themeId) await triage(row.id, { themeId })
   return { id: row.id, key: `FB-${row.number}` }
 }
@@ -374,6 +374,9 @@ describe('each verdict, and what it rests on', () => {
     // no tool, no file, no repository
     expect(requests.find((q) => q.jobId === look!.id)).not.toHaveProperty('repository')
     expect(look).toMatchObject({ status: 'succeeded', source: 'person', requestedBy: P.editor.userId })
+    // LRN-2: the job used the project's copy of the skill it says the verdict by, once
+    const uses = await w.t.admin`select way, user_id as "user", (select skill_source from spec_documents d where d.id = skill_id) as source from spec_skill_uses where use_id = ${look!.id}`
+    expect(uses).toEqual([{ way: 'job', user: P.editor.userId, source: 'builtin/triage-feedback' }] as never)
   })
 
   test('new, a bug, decided against, and not clear with its question', async () => {
@@ -530,11 +533,19 @@ describe('back again needs a finished item and a date', () => {
       } as never, { at: new Date(w.clock.now), source: 'github' } as never),
     )
     expect(await queuedLooks(t.id)).toBeGreaterThan(0)
+    // the code is there, but nobody has it: nobody is told that it is live (FDB-3)
+    await after()
+    const theThemeNow = async () => ThemeAnswer.parse((await ok(call(P.editor, 'GET', `${org()}/themes/${t.id}`))).body).theme
+    expect(await theThemeNow()).toMatchObject({ status: 'open', live: { now: null, back: null } })
     w.clock.now += 2 * DAY
     await report(p, t.id, 'Again', 'Empty again.')
     await after()
     expect((await shown(t.id)).verdict).toMatchObject({ verdict: 'back_again', back: { days: 2, version: null } })
     expect((await shown(t.id)).verdict!.sentence).toStartWith('Came back after 2 days: ')
+    expect(await theThemeNow()).toMatchObject({ status: 'open', cameBack: true, live: { now: null, back: { since: mergedAt, fixedIn: null } } })
+    const verbs = (await w.t.admin`select verb from spec_activity where object_id = ${t.id} order by id`) as Array<{ verb: string }>
+    expect(verbs.filter((v) => v.verb.startsWith('specs.feedback.theme_')).map((v) => v.verb).slice(-1)).toEqual(['specs.feedback.theme_back'])
+    expect(verbs.map((v) => v.verb)).not.toContain('specs.feedback.theme_live')
   })
 })
 

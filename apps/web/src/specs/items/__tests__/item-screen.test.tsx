@@ -4,7 +4,7 @@
  * keyboard, saving): `apps/web/e2e/specs/specs-item-screen.e2e.ts`.
  */
 import { describe, expect, test } from 'bun:test'
-import type { WorkItemComment, WorkItemDependency, WorkItemDetail, WorkItemStatusList, WorkItemTicket } from '@nexgile/platform-client'
+import type { LineTests, WorkItemComment, WorkItemDependency, WorkItemDetail, WorkItemStatusList, WorkItemTicket } from '@nexgile/platform-client'
 import { ALLOWED, en, project, render, textOf } from '../../__tests__/fixtures'
 import { fieldsToAdd, ITEM_FIELDS, isEmptyItem, shownFields, statesByNext, withChange } from '../item-fields'
 import { ITEM_FIELD_NAMES } from '../ItemFields'
@@ -12,6 +12,7 @@ import type { ItemContextState } from '../ItemContext'
 import { ItemMemory, onTheirWay } from '../item-memory'
 import { ItemScreen, ItemState, refusedWords, type ItemScreenProps } from '../ItemScreen'
 import { statusChoices, statusLabel } from '../statuses'
+import type { LineTestsState } from '../use-line-tests'
 import { event, ME, OTHER, workItem } from './fixtures'
 
 const noop = () => {}
@@ -47,7 +48,10 @@ function screen(item: WorkItemDetail, more: Partial<ItemScreenProps> = {}): stri
       spec={null}
       contextLinks={context}
       run={null}
+      toStart={null}
       onPropose={noop}
+      lineTests={{ state: null, onDraft: null, find: async () => [] }}
+      onTick={async () => {}}
       onAttach={noop}
       ticketForm={null}
       folds={null}
@@ -200,12 +204,14 @@ describe('the parts of an item', () => {
   test('an empty item says what is missing and lets the agent propose; one button, and nothing else about criteria', () => {
     const empty = bare()
     expect(isEmptyItem(empty)).toBe(true)
-    const html = screen(empty, { run: <div data-the-run="" /> })
+    const html = screen(empty, { run: <div data-the-run="" />, toStart: <button data-to-start="">Run in cloud</button> })
     expect(html).toContain('data-item-say="purpose"')
     expect(textOf(html)).toContain(en('specs.workItems.fields.sayWhat'))
     expect(attributes(html, 'data-item-propose')).toHaveLength(1)
     expect(html).not.toContain('data-item-section="acceptance"')
-    expect(html).not.toContain('data-the-run')
+    // Nothing to start yet; but a run that was started before its words went is still its run
+    expect(html).not.toContain('data-to-start')
+    expect(html).toContain('data-the-run')
     // Without an agent there is no button; a Viewer reads that nobody has said it yet
     expect(screen(empty, { onPropose: null })).not.toContain('data-item-propose')
     const read = screen(empty, { project: VIEWER })
@@ -237,6 +243,26 @@ describe('the parts of an item', () => {
     const html = screen(bare({ status: 'blocked', blockedReason: 'Waits for the bank', blockedBy: { userId: OTHER, displayName: 'Ola Other' } as never }))
     expect(html.indexOf('data-item-blocked-reason')).toBeGreaterThan(html.indexOf('data-item-title'))
     expect(html.indexOf('data-item-blocked-reason')).toBeLessThan(html.indexOf('data-item-section="purpose"'))
+  })
+})
+
+describe('tests for the lines', () => {
+  const item = bare({ description: { purpose: 'One basket', acceptance: ['Every item is there', 'The higher number wins'], outOfScope: 'Wish lists' } })
+  const none = { active: 0, drafts: 0, failed: 0, blocked: 0, toCheck: 0, notRun: 0, passed: 0 }
+  const lines = item.description.acceptance.map((text): LineTests => ({ criterion: null, text, state: 'none', ticked: false, counts: none, tests: [] }))
+  const state = { status: 'ready', of: (line: { text: string }) => lines.find((l) => l.text === line.text) ?? null, all: lines, runs: true, mayWrite: true } as unknown as LineTestsState
+
+  test('the one button for all that have none stands under the lines, so nothing more is between the title and the first line', () => {
+    const html = screen(item, { lineTests: { state, onDraft: noop, find: async () => [] } })
+    const button = html.indexOf('data-item-draft-tests="2"')
+    expect(button).toBeGreaterThan(html.indexOf('The higher number wins'))
+    expect(button).toBeLessThan(html.indexOf('Wish lists'))
+  })
+
+  test('nobody is offered it who may not write tests, or has no agent', () => {
+    expect(screen(item, { lineTests: { state: { ...state, mayWrite: false }, onDraft: noop, find: async () => [] } })).not.toContain('data-item-draft-tests')
+    expect(screen(item, { lineTests: { state, onDraft: null, find: async () => [] } })).not.toContain('data-item-draft-tests')
+    expect(screen(item, { project: VIEWER, lineTests: { state, onDraft: noop, find: async () => [] } })).not.toContain('data-item-draft-tests')
   })
 })
 

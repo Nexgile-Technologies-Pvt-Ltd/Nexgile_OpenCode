@@ -1,0 +1,18 @@
+id: from-the-beginning
+title: Somebody lets it begin again
+workflow: letters-of-a-day
+kept:
+  - { name: last-letter, is: 107 }
+  - { name: seen, has: [paper-a, paper-b] }
+input:
+  letters: [{ number: 3, customer: C-1, print: paper-a }, { number: 4, customer: C-1, print: paper-b }]
+  onceMore: [paper-a]
+  fromTheBeginning: true
+expect:
+  result: done
+  output: ["${output.taken} == 2", "${output.twice} == 1"]
+  kept:
+    - { name: last-letter, is: 4 }
+    - { name: seen, has: [paper-a, paper-b] }
+    - { name: letters-of-customer, workflow: one-letter, key: C-1, is: 1 }
+    - { name: customers, workflow: one-letter, is: [C-1] }

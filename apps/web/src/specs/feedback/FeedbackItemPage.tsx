@@ -7,10 +7,14 @@
  * and add or remove links. They and, for an hour, the item's sender add files (`FeedbackFiles`). Every change sends the version they saw (`updatedAt`): when someone changed the item
  * meanwhile the page shows it as it is now and says so, and nothing of theirs was changed.
  *
- * An outsider's name and email reach only people who may triage (the server leaves them out for the others).
+ * An outsider's name and email reach only people who may triage (the server leaves them out for the others). When the sender asks
+ * for it, those people delete them (FDB-3): from this message and from every other one of the same address in the project.
  *
  * A message from the customer's own application (BTN-1) also says what it is (problem, wish, praise), how often the same words
  * came, what the application says about the page and the device, and which files did not arrive (`FromApplication`).
+ *
+ * An alarm from production (BTN-4) says how often it came and what was merged before it began (`FromProduction`), and is read again each
+ * minute while it is open.
  *
  * Quotes (FB-1): the quoted parts of the text are marked, and the item's quotes are listed with their themes. People
  * who may triage select words in the text (or type them) and **Quote in theme**; they remove a quote from the list.
@@ -21,10 +25,12 @@ import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type FeedbackAttachment, type FeedbackItem, type FeedbackLink, type FeedbackStatus, type Spec, type SpecProjectDetail, type Theme } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import NotFoundPage from '../../shell/NotFoundPage'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
+import { typingIn } from '../../shell/page-heading'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
@@ -33,10 +39,13 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { feedbackItemPath, themePath } from '../paths'
 import { MentionedIn } from '../design-docs/MentionedIn'
 import { AddFeedbackLink, FeedbackLinksView, removeFeedbackLink, withLink } from './FeedbackLinks'
+import { ForgetSender } from './ForgetSender'
 import { findItemByKey } from './lookups'
 import { detailsOf, feedbackProblem, isFeedbackKey, mayTriage, quoteProblem, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, submitterWords, type FeedbackProblem } from './model'
+import { ALARMS_REFRESH_MS } from './alarm-model'
 import { FeedbackFiles } from './FeedbackFiles'
 import { FromApplication, KindBadge } from './FromApplication'
+import { FromProduction } from './FromProduction'
 import { mayAddFiles } from './files'
 import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, StatusBadge } from './parts'
 import { BodyDiagrams, QuotedBody, QuoteForm, QuoteList, useBodySelection } from './quotes'
@@ -65,6 +74,8 @@ export interface FeedbackItemViewProps {
   quoteForm?: ReactNode
   /** The documents that mention it. */
   mentionedIn?: ReactNode
+  /** **Delete name and address**, for people who may triage (FDB-3). */
+  forget?: ReactNode
   /** FDB-2: it stands beside the list, which leads to the other pages. */
   isBeside?: boolean
   /** The quote just made (its theme's key), or the quote being removed. */
@@ -114,7 +125,9 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
   const { t, i18n } = useTranslation()
   const { orgSlug, projectKey, item, themes, canTriage, now } = props
   const id = useId()
-  const metadata = Object.entries(item.metadata)
+  // of an email it is said in words how many of its files did not come with it
+  const filesLeftOut = item.source === 'email' ? Number(item.metadata.filesLeftOut ?? 0) : 0
+  const metadata = Object.entries(item.metadata).filter(([key]) => !(filesLeftOut > 0 && key === 'filesLeftOut'))
   const shownThemes = themes.filter((th) => th.status !== 'archived' || th.id === item.theme?.id)
   return (
     <div className="@container flex min-w-0 flex-col gap-4" data-feedback-item={item.key}>
@@ -132,8 +145,9 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
         <p className="text-label-sm text-foreground/70" data-feedback-history="">
           {t('specs.feedback.item.sent', { who: submitterWords(item.submitter, t), when: relativeTime(item.createdAt, now, i18n.language) ?? item.createdAt })}
           {item.updatedAt !== item.createdAt && ` ${t('specs.feedback.item.changed', { when: relativeTime(item.updatedAt, now, i18n.language) ?? item.updatedAt })}`}
-          {item.times > 1 && ` ${t('specs.feedback.item.cameAgain', { count: item.times, when: relativeTime(item.lastAt, now, i18n.language) ?? item.lastAt })}`}
+          {item.times > 1 && !item.alarm && ` ${t('specs.feedback.item.cameAgain', { count: item.times, when: relativeTime(item.lastAt, now, i18n.language) ?? item.lastAt })}`}
         </p>
+        {props.forget}
       </div>
       <div aria-live="polite" className="empty:sr-only">
         {props.conflict && <Notice tone="info">{t('specs.feedback.errors.versionConflict')}</Notice>}
@@ -141,9 +155,11 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
       </div>
       <div className="grid min-w-0 grid-cols-1 items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
         <div className="flex min-w-0 flex-col gap-4">
+          <FromProduction item={item} orgSlug={orgSlug} projectKey={projectKey} now={now} />
           {/* the text an outsider wrote: plain text, its line breaks kept, the quoted parts marked */}
           <QuotedBody body={item.body} quotes={item.quotes} {...(props.bodyRef ? { bodyRef: props.bodyRef } : {})} />
           <BodyDiagrams body={item.body} />
+          {filesLeftOut > 0 && <p className="text-label-sm text-foreground/70" data-feedback-files-left-out="">{t('specs.feedback.item.filesLeftOut', { count: filesLeftOut })}</p>}
           <FromApplication item={item} />
           {item.application && props.files}
 
@@ -266,6 +282,19 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
     void read()
   }, [read])
   useAppliedFeedback(org.orgId, () => void read())
+  usePeriodicRefresh(() => {
+    if (load.status !== 'ready' || !load.item.alarm) return
+    const seen = load.item
+    client.call('specs.feedback.get', { params: { orgId: org.orgId, itemId: seen.id } }).then(
+      ({ item }) => {
+        // what somebody changed here meanwhile is newer than this answer
+        setLoad((current) => (current.status === 'ready' && current.item === seen ? { status: 'ready', item } : current))
+        setNow(serverNow())
+      },
+      // the next minute asks again
+      () => {},
+    )
+  }, ALARMS_REFRESH_MS)
   const seenRound = useRef(round)
   useEffect(() => {
     if (seenRound.current === round) return
@@ -385,6 +414,7 @@ function ItemController({ org, project, itemKey, client, frame, missing, isBesid
         addLink={canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'item', id: item.id }} specs={specs.items as readonly Spec[]} onAdded={(link) => withLinks(withLink(item.links, link))} /> : null}
         files={<FeedbackFiles client={client} orgId={org.orgId} itemId={item.id} files={item.attachments} missing={item.application?.missingFiles ?? []} canAdd={mayAddFiles(item, me, canTriage, now)} onFiles={withFiles} />}
         mentionedIn={<MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="feedback" itemRef={item.key} client={client} />}
+        forget={canTriage ? <ForgetSender client={client} orgId={org.orgId} item={item} onItem={(next) => setLoad({ status: 'ready', item: next })} /> : null}
         bodyRef={bodyRef}
         quoteForm={canTriage ? <QuoteForm key={quoteForms} body={item.body} themes={themes} picked={picked} busy={quoteBusy === 'new'} problem={quoteFailure} onQuote={(input) => void quote(input)} /> : null}
         quoted={quoted}
@@ -429,7 +459,8 @@ function ItemFrame({ itemKey, title, onTitle, takesFocus, children }: { itemKey:
   useEffect(() => onTitle(title), [title, onTitle])
   const isThere = title !== null
   useEffect(() => {
-    if (isThere && takesFocus) heading.current?.focus({ preventScroll: true })
+    // the agent beside it can be what took the list's room, with a question in its box
+    if (isThere && takesFocus && !typingIn(document.activeElement)) heading.current?.focus({ preventScroll: true })
   }, [isThere, takesFocus])
   return (
     <article className="flex min-w-0 flex-col gap-4" aria-labelledby={isThere ? 'desk-item-title' : undefined}>

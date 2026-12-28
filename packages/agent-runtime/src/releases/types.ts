@@ -10,8 +10,8 @@ import type { AreaModels, TestsReason } from './tests-of.ts'
 /** The bytes of the largest release: a package of 20 MB and a test report of 10 MB, not smaller by the packing, with their names. */
 export const LARGEST_RELEASE = 34 * 1024 * 1024
 
-/** Why a file is not installed: a reason of `verifyRelease`, or `version_taken`. The words are stored, so they never change. */
-export type InstallRefusal = ReleaseRefusal | 'version_taken'
+/** Why a file is not installed: a reason of `verifyRelease`, or one of the area. The words are stored, so they never change. */
+export type InstallRefusal = ReleaseRefusal | 'version_taken' | 'code_not_allowed'
 
 /** What is wrong in a file of a release that somebody signed all the same. `fix` says how it is repaired, when the check of packages found it. */
 export interface ReleaseProblem {
@@ -23,12 +23,22 @@ export interface ReleaseProblem {
   fix?: string
 }
 
+export interface LabelsMissing {
+  role: string
+  /** Who asks for them. */
+  agent: string
+  /** What the first model of the role lacks. */
+  labels: string[]
+}
+
 /** What a release asks for and the area does not have. */
 export interface Missing {
   /** Names of `connections.yaml` that nobody has set up in the area, or only as another kind. */
   connections: string[]
   /** Roles of `models.yaml` that agents use and that have no model in the settings of the area. */
   models: string[]
+  /** Roles whose models all lack a label that an agent asks for (`model_labels`): none of them would answer for it. */
+  labels: LabelsMissing[]
   /** Roles that only stand in for a model. Without them it works, and nothing answers when that model is away. */
   reserves: string[]
   /** Its agents and workflows that call a system and may not: without access each of these calls is refused. In an area for tests nobody needs it. */
@@ -39,6 +49,8 @@ export interface Missing {
   accounts: AccountNeed[]
   /** What the area does not allow of the emails in the words of the package and of the people outside whom it asks. Null: nothing. Without it, people of the area are asked, by an email that only says that something waits. */
   asks: AsksNeed | null
+  /** Knowledge bases of the area in which it cannot search. */
+  bases: BaseNeed[]
 }
 
 export interface AsksNeed {
@@ -50,6 +62,19 @@ export interface AsksNeed {
   domains: string[]
   /** It asks people outside, and the area allows no domain yet. */
   hasNoDomain: boolean
+}
+
+/** A knowledge base that a package names and cannot use as it wants to. */
+export interface BaseNeed {
+  base: string
+  /** The connections of the package that lead there. */
+  connections: string[]
+  /**
+   * `not_there`: nobody has made it. `not_open`: it does not name this package as one that may search in it. Until then the release is not
+   * activated. `not_approved`: the package decides by it, and nobody has approved what stands there now, or the base asks for no approval. Its
+   * searches for a decision find nothing that they may use.
+   */
+  why: 'not_there' | 'not_open' | 'not_approved'
 }
 
 export type InstallResult =
@@ -64,7 +89,11 @@ export type ChangeRefusal =
   | 'release_revoked'
   | 'missing_connections'
   | 'missing_models'
+  | 'missing_labels'
   | 'missing_features'
+  | 'missing_bases'
+  /** It has scripts, and no code runs in this area. */
+  | 'code_not_allowed'
   /** Its tests did not pass, or they are no proof in this area. `reasons` says why. */
   | 'tests_not_passed'
   /** Somebody else was faster. `active` says which release is active now. */
@@ -78,7 +107,7 @@ export type Refused = {
   kind: 'refused'
   reason: ChangeRefusal
   message: string
-  /** The connections, roles or parts that are missing. */
+  /** The connections, roles, parts or knowledge bases that are missing. */
   names?: string[]
   reasons?: TestsReason[]
   active?: ReleaseRow | null
@@ -99,12 +128,16 @@ export interface ReleasesOptions {
   clock: Clock
   /** The keys of the settings, the revoked ones too. */
   keys: readonly TrustedKey[]
-  /** The exact name of the model that does the work of each role in the area. */
+  /** The model that does the work of each role in the area. */
   models(areaId: string): AreaModels
+  /** What the model of this role lacks of these labels, the first one of a list. Without it, nobody looks. */
+  lacksLabels?(areaId: string, role: string, labels: readonly string[]): readonly string[]
   /** What one unit of a currency is worth, by the settings. Without it, nobody looks for the currencies of the budgets. */
   dollarsFor?(currency: string): string | null
   /** The parts that are switched on in the area. Without it, nobody looks for those that a package needs, and no area has emails in own words (`flows`). */
   features?(areaId: string): readonly string[]
+  /** Why no code runs in this area, or null. Without it, nobody asks: the tests of a package have an area of their own, and a script without a box fails there by itself. */
+  whyNoCode?(areaId: string): Promise<string | null>
   /** What of the accounts at business systems is missing for this package. Without it, nobody looks. */
   accounts?(tx: AreaTx, pkg: AgentPackage): Promise<AccountNeed[]>
   /** Hears that a release was installed, activated, retired or deleted here. */

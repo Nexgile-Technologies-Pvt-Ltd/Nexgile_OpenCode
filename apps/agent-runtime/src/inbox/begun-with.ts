@@ -2,6 +2,7 @@
 import { type AreaTx, type FileRow, listFilesBehind, namesOfIds } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Id } from '../http/fields.ts'
+import { seenInList, SeenInList } from './recognised.ts'
 
 export const FileBehind = z.object({
   id: Id,
@@ -12,13 +13,15 @@ export const FileBehind = z.object({
   givenBy: z.string().nullable(),
   /** The program that found no virus in it. Null: nobody has looked for viruses. */
   lookedBy: z.string().nullable(),
+  ...SeenInList,
 })
 export type FileBehind = z.input<typeof FileBehind>
 
 export async function filesBehind(tx: AreaTx, runId: string): Promise<FileBehind[]> {
   const files = await listFilesBehind(tx, runId)
   const giver = await giversOf(tx, files)
-  return files.map((file) => ({ id: file.id, name: file.name, type: file.type, size: file.size, givenBy: giver(file), lookedBy: file.lookedBy }))
+  const seen = await seenInList(tx, files)
+  return files.map((file) => ({ id: file.id, name: file.name, type: file.type, size: file.size, givenBy: giver(file), lookedBy: file.lookedBy, ...seen(file) }))
 }
 
 type Given = Pick<FileRow, 'givenBy'>

@@ -2,9 +2,9 @@
  * One sentence for each event of a run, made by code and never by a model. A sentence says what happened, to what and by whom. The values
  * of the case stand beside it (`facts`), so that a person without the right to them reads the same sentences.
  */
-import type { ContentFinding, Json, LeftOut, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { kindName } from '../files/words.ts'
-import type { TextKey } from '../i18n/index.ts'
+import type { ContentFinding, HarmFinding, Json, LeftOut, RunEvent } from '@nexgile/agent-runtime/contracts'
+import { holdsText, kindName, noticedTexts, whyText } from '../files/words.ts'
+import { keyNamed, type TextKey } from '../i18n/index.ts'
 import { sizeOf } from '../ui/FormField.tsx'
 import { goesBack } from './run-index.ts'
 import type { RunEventView } from './types.ts'
@@ -26,12 +26,25 @@ export interface Asked {
   action(requestKey: string): EventOf<'action.asked'> | undefined
   /** Whether at first nobody knew if it had happened. */
   wasUnknown(requestKey: string): boolean
+  /** Whether another model answers from this call on, or the first one again. */
+  isOtherModel(event: RunEvent): boolean
 }
 
 type Said = ReadonlyArray<Fact | null | Fact[]>
 
 /** The name of the row that holds when none of the others fits. */
 const OTHERWISE = 'otherwise'
+
+/** Why the models before this one did not answer, for a sentence that goes on after "because". Two with one name say their connections too. */
+function whyPassedOver({ model, passedOver }: Extract<EventOf<'model.called'>, { v: 2 }>, words: Words): string {
+  const all = [...(model ? [model] : []), ...passedOver]
+  const isTwice = (name: string) => all.filter((one) => one.model === name).length > 1
+  return words.list(passedOver.map(({ connection, model: name, reason, since }) => {
+    const values = { model: isTwice(name) ? `${name} (${connection})` : name }
+    if (reason === 'away' && since !== null) return words.t('runs.story.passed.awaySince', { ...values, at: words.times.moment(since) })
+    return words.t(keyNamed(`runs.story.passed.${reason}`) ?? 'runs.story.passed.away', values)
+  }))
+}
 
 export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, asked: Asked, words: Words): Sentence {
   const { event, actor } = view
@@ -69,6 +82,34 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       const values = { kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }
       return say('plain', lookedBy === null ? sentence('runs.story.fileNotLooked', values) : sentence('runs.story.fileGiven', { ...values, program: lookedBy }), fact('runs.fact.file', name === '' ? null : { [field]: name }))
     }
+    case 'file.read': {
+      const recognised = event.v === 1 ? event : event.recognised
+      const about = event.v === 1 ? [] : [fact('runs.fact.holds', holdsText(words, event.holds) || null), fact('runs.fact.noticed', noticedTexts(words, event.noticed).join(', ') || null)]
+      if (recognised === null) {
+        const why = event.v === 1 ? null : event.why
+        return say('plain', why === null ? sentence('runs.story.fileText') : sentence('runs.story.fileNoText', { why: whyText(words, why) }), ...about)
+      }
+      const { words: count, unsure, unread } = recognised
+      const values = { words: count, unsure, unread }
+      return say('plain', count === 0 ? sentence(unread === 0 ? 'runs.story.fileEmpty' : 'runs.story.fileUnread') : unread === 0 ? sentence('runs.story.fileRead', values) : sentence('runs.story.fileReadPartly', values), ...about)
+    }
+    case 'file.rows':
+      return say('plain', sentence('runs.story.fileRows', { step: words.step(event.step), count: event.rows }), fact('runs.fact.result', event.result), fact('runs.fact.sheet', event.sheet))
+    case 'file.corrected': {
+      const { page, was, now } = event
+      const noWord = was === '' && now === '' ? null : words.t('runs.value.noWord')
+      return say('plain', sentence('runs.story.wordChecked', { who: words.person('id' in actor ? actor.id : ''), page }), fact('runs.fact.wordWas', was || noWord), fact('runs.fact.wordNow', now || noWord))
+    }
+    case 'file.shown': {
+      const { pages, unread, covered } = event
+      const values = { step: words.step(event.step), count: pages.length }
+      const about = [
+        fact('runs.fact.pages', pages.join(', ')),
+        fact('runs.fact.pagesUnread', unread.join(', ') || null),
+        fact('runs.fact.covered', covered || null),
+      ]
+      return say('plain', sentence('runs.story.fileShown', values), ...about)
+    }
     case 'step.started':
       return say('plain', sentence('runs.story.stepStarted', { step: words.step(event.step) }))
     case 'step.finished': {
@@ -94,6 +135,11 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       const note = nameIn(nameIn(words.names.rules, event.rule)?.notes ?? {}, event.row)
       const row = words.quoted(event.row)
       return say('plain', note ? sentence('runs.story.ruleNote', { rule, row, note }) : sentence('runs.story.ruleRow', { rule, row }), ...values)
+    }
+    case 'kept.found': {
+      const { names, found, values } = event
+      const said = found.length > 0 ? found : names
+      return say('plain', sentence(found.length > 0 ? 'runs.story.keptFound' : 'runs.story.keptEmpty', { names: words.list(said.map((name) => words.quoted(name))) }), fact('runs.fact.kept', values))
     }
     case 'memory.used': {
       const agent = words.agent('id' in actor ? actor.id : '')
@@ -126,7 +172,13 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
     }
     case 'model.called': {
       const model = event.model ? event.model.model : words.t('runs.story.modelRole', { role: words.quoted(event.role) })
-      return event.failure === null ? say('plain', sentence('runs.story.modelAnswered', { model })) : say('bad', sentence('runs.story.modelFailed', { model, code: event.failure }))
+      if (event.v === 2 && event.passedOver.length > 0) {
+        const reasons = whyPassedOver(event, words)
+        if (event.failure === null) return say('plain', sentence('runs.story.modelInstead', { model, reasons }))
+        return say('bad', event.model ? sentence('runs.story.modelInsteadFailed', { model, code: event.failure, reasons }) : sentence('runs.story.modelNobody', { role: words.quoted(event.role), reasons }))
+      }
+      if (event.failure === null) return say('plain', sentence(asked.isOtherModel(event) ? 'runs.story.modelBack' : 'runs.story.modelAnswered', { model }))
+      return say('bad', sentence('runs.story.modelFailed', { model, code: event.failure }))
     }
     case 'action.asked': {
       const tool = words.tool(event.tool)
@@ -141,7 +193,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       const request = asked.action(event.requestKey)
       const tool = toolOf(event.requestKey)
       const { receipt } = event
-      const more = [...(request ? askedFacts(request, words) : []), fact('runs.fact.output', event.output), ...(event.v === 3 ? documentFacts(event.documents, words) : []), fact('runs.fact.notes', event.v !== 1 && event.notes.length > 0 ? event.notes : null), fact('runs.fact.seen', event.saw), fact('runs.fact.approvedBy', event.allowedBy.length > 0 ? event.allowedBy : null)]
+      const more = [...(request ? askedFacts(request, words) : []), fact('runs.fact.output', event.output), ...('documents' in event ? documentFacts(event.documents, words) : []), event.v === 4 && event.used ? usedFact(event.used, words) : null, fact('runs.fact.notes', event.v !== 1 && event.notes.length > 0 ? event.notes : null), fact('runs.fact.seen', event.saw), fact('runs.fact.approvedBy', event.allowedBy.length > 0 ? event.allowedBy : null)]
       if (isRead(event.requestKey)) return say('plain', sentence('runs.story.readDone', { tool }), ...more)
       if (actor.kind === 'person' && isSeen(event.requestKey)) return say('good', sentence('runs.story.actionDoneSeen', { who: words.person(actor.id), tool, receipt }), ...more)
       if (request && request.undoes !== null) {
@@ -221,6 +273,8 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
     }
     case 'content.checked':
       return contentSentence(event, words)
+    case 'conversation.heard':
+      return heardSentence(event, words)
     case 'run.stopped':
       return say(event.form === 'pause' ? 'waiting' : 'bad', sentence(event.form === 'pause' ? 'runs.story.runPaused' : 'runs.story.runEnded', { who: words.person(event.person) }), fact('runs.fact.reason', event.reason))
     case 'run.continued':
@@ -255,6 +309,14 @@ const bound = (words: Words) => ({ fact: words.fact.bind(words), facts: words.fa
 /** Titles with what belongs to each: facts whose values have names. */
 const named = (words: Words, label: TextKey, values: Array<{ name: string; value: string }>): Fact | null => (values.length === 0 ? null : { label: words.t(label), values })
 
+/** The page of a document of a knowledge base, out of its address in the record. An address of any other place stays a text. */
+export const pageOfDocument = (address: string | null): string | null => /\/(areas\/[^/?#]+\/knowledge-bases\/[^/?#]+\/document\?[^#]+)$/.exec(address ?? '')?.[1] ?? null
+/** With links to the documents of knowledge bases as they were then. */
+const withPages = (fact: Fact | null, documents: ReadonlyArray<{ title: string; address: string | null }>): Fact | null => {
+  const pages = documents.flatMap(({ title, address }) => (pageOfDocument(address) === null ? [] : [{ name: title, to: pageOfDocument(address)! }]))
+  return fact && pages.length > 0 ? { ...fact, pages } : fact
+}
+
 /** Whose a source is, which version was read, and how old it is: "Owner: Legal · version 3.0 · changed on 2 January 2027 · approved until 31 December 2027". */
 function sourceLine({ owner, version, changedAt, until }: { owner: string | null; version: string; changedAt: string | null; until: string | null }, words: Words): string {
   const day = (at: string) => words.times.day(`${at.slice(0, 10)}T12:00:00Z`)
@@ -268,11 +330,21 @@ function sourceLine({ owner, version, changedAt, until }: { owner: string | null
 const notUsedFact = (notUsed: ReadonlyArray<{ title: string; why: LeftOut }>, words: Words): Fact | null => named(words, 'runs.fact.notUsed', notUsed.map(({ title, why }) => ({ name: title, value: words.t(`runs.leftOut.${why}`) })))
 
 /** The documents behind the answer to a read, with owner and date, and those of which nothing is in it. */
-function documentFacts(documents: Extract<EventOf<'action.done'>, { v: 3 }>['documents'], words: Words): Array<Fact | null> {
+function documentFacts(documents: Extract<EventOf<'action.done'>, { v: 3 | 4 }>['documents'], words: Words): Array<Fact | null> {
   return [
-    named(words, 'runs.fact.documents', documents.filter(({ why }) => why === null).map(({ title, version, changedAt, approval }) => ({ name: title, value: sourceLine({ owner: approval?.owner ?? null, version, changedAt, until: approval?.until ?? null }, words) }))),
+    withPages(named(words, 'runs.fact.documents', documents.filter(({ why }) => why === null).map(({ title, version, changedAt, approval }) => ({ name: title, value: sourceLine({ owner: approval?.owner ?? null, version, changedAt, until: approval?.until ?? null }, words) }))), documents.filter(({ why }) => why === null)),
     notUsedFact(documents.flatMap(({ title, why }) => (why === null ? [] : [{ title, why }])), words),
   ]
+}
+
+/** What a read took over at a system where each question costs money: what the system said before, what it has read, and how long it took. */
+function usedFact({ statedBytes, readBytes, ms }: NonNullable<Extract<EventOf<'action.done'>, { v: 4 }>['used']>, words: Words): Fact | null {
+  const bytes = (of: number | null) => (of === null ? words.t('runs.used.notSaid') : sizeOf(words.texts.language, of))
+  return named(words, 'runs.fact.used', [
+    { name: words.t('runs.used.stated'), value: bytes(statedBytes) },
+    { name: words.t('runs.used.read'), value: bytes(readBytes) },
+    { name: words.t('runs.used.time'), value: words.t('runs.code.seconds', { seconds: new Intl.NumberFormat(words.texts.language, { maximumFractionDigits: 1 }).format(ms / 1000) }) },
+  ])
 }
 
 /** What was decided and by which sources, what another one says, and what was found and not used. */
@@ -282,7 +354,7 @@ function sourceFacts({ fields, sources, notUsed }: EventOf<'sources.compared'>, 
   return [
     named(words, 'runs.fact.decided', fields.filter(({ said }) => said.some(({ stands }) => stands === 'holds')).map(({ field, value }) => ({ name: field, value: valueOf(value) }))),
     named(words, 'runs.fact.otherSources', fields.flatMap(({ field, said }) => said.filter(({ stands }) => stands !== 'holds').map(({ source, value, stands }) => ({ name: field, value: words.t(`runs.source.${stands as 'wider' | 'other_is_right' | 'open'}`, { source: titleOf(source), value: valueOf(value) }) })))),
-    named(words, 'runs.fact.sources', sources.map((source) => ({ name: source.title, value: sourceLine(source, words) }))),
+    withPages(named(words, 'runs.fact.sources', sources.map((source) => ({ name: source.title, value: sourceLine(source, words) }))), sources),
     notUsedFact(notUsed, words),
   ]
 }
@@ -290,23 +362,55 @@ function sourceFacts({ fields, sources, notUsed }: EventOf<'sources.compared'>, 
 const askedFacts = (event: EventOf<'action.asked'>, words: Words): Fact[] =>
   words.facts(words.fact('runs.fact.input', event.input), event.forPerson === null ? null : words.fact('runs.fact.forPerson', words.person(event.forPerson)))
 
+/** What an agent has read in the place of the older messages of a long conversation. */
+function heardSentence({ from, summary, leftOut, noSummary }: EventOf<'conversation.heard'>, words: Words): Sentence {
+  const { sentence } = bound(words)
+  const parts = [sentence('runs.story.heardFrom', { from })]
+  if (summary) {
+    const which = summary.number === null ? 'runs.story.heardOwnSummary' : summary.isNew ? 'runs.story.heardNewSummary' : 'runs.story.heardSummary'
+    parts.push(sentence(which, { upTo: summary.upTo, number: summary.number ?? 0 }))
+    if (summary.isCorrected) parts.push(sentence('runs.story.heardCorrected'))
+  }
+  if (leftOut) {
+    const { from: first, to: last } = leftOut
+    parts.push(noSummary === null ? sentence('runs.story.heardLeftOut', { first, last }) : sentence('runs.story.heardNoSummary', { first, last, code: noSummary }))
+  }
+  return { text: parts.join(' '), tone: noSummary === null ? 'plain' : 'bad', facts: words.facts(summary?.digest ? words.fact('runs.fact.summaryDigest', summary.digest) : null) }
+}
+
 /** What the check of the content found: by kind and number, never a value. One event can say several things. */
 function contentSentence(event: EventOf<'content.checked'>, words: Words): Sentence {
   const { sentence } = bound(words)
   const counted = (found: readonly ContentFinding[]): string => words.list(found.map(({ kind, by, count }) => (kind === 'own' ? words.t('runs.content.kind.own', { count, name: by ?? '' }) : words.t(`runs.content.kind.${kind}`, { count }))))
   const by = (rule: ContentFinding['rule']): ContentFinding[] => event.found.filter((finding) => finding.rule === rule)
+  const harms = event.harms ?? []
+  const named = (found: readonly HarmFinding[]): string[] => found.map(({ harm, level }) => words.t('runs.content.harm', { harm: words.t(`runs.content.harm.${harm}`), level: words.t(`content.harm.level.${level}`) }))
+  const isHeld = ({ rule }: HarmFinding): boolean => (event.verdict === 'refuse' && rule === 'refuse') || (event.verdict === 'ask' && rule === 'ask')
+  const held = named(harms.filter(isHeld))
+  const went = named(harms.filter((one) => !isHeld(one)))
   const parts: string[] = []
+  const checks = event.checks ?? []
+  const checksThat = (says: (typeof checks)[number]['says'], isAway: boolean): string => words.list(checks.filter((one) => one.says === says && (one.isAway ?? false) === isAway).map(({ check }) => words.quoted(check)))
   // what holds the text back comes first
+  for (const [says, text] of [['refuse', 'runs.story.checkRefused'], ['ask', 'runs.story.checkAsks'], ['note', 'runs.story.checkNoted']] as const) {
+    const [answered, away] = [checksThat(says, false), checksThat(says, true)]
+    if (answered) parts.push(sentence(text, { what: answered }))
+    if (away) parts.push(sentence('runs.story.checkAway', { what: away }))
+  }
+  if (held.length > 0) parts.push(sentence(event.verdict === 'refuse' ? 'runs.story.contentRefuse' : 'runs.story.contentAsk', { what: words.list(held) }))
   if (event.verdict === 'refuse' && by('refuse').length > 0) parts.push(sentence('runs.story.contentRefuse', { what: counted(by('refuse')) }))
   if (by('ask').length > 0) parts.push(sentence('runs.story.contentAsk', { what: counted(by('ask')) }))
   if (by('hide').length > 0) parts.push(sentence('runs.story.contentHid', { what: counted(by('hide')) }))
   if (by('note').length > 0) parts.push(sentence('runs.story.contentNoted', { what: counted(by('note')) }))
+  if (went.length > 0) parts.push(sentence(event.verdict === 'pass' ? 'runs.story.contentHarmNoted' : 'runs.story.contentHarmAlso', { what: words.list(went) }))
   const orders = event.marks.filter(({ kind }) => kind !== 'topic')
   const topics = event.marks.filter(({ kind }) => kind === 'topic')
   if (orders.length > 0) parts.push(sentence('runs.story.contentMarks', { what: words.list([...new Set(orders.map(({ kind }) => words.t(`runs.content.mark.${kind}`)))]) }))
   if (topics.length > 0) parts.push(sentence('runs.story.contentTopics', { what: words.list(topics.map(({ by: name }) => words.t('runs.content.mark.topic', { name: name ?? '' }))) }))
-  if (event.gaps.length > 0) parts.push(sentence('runs.story.contentGaps', { what: words.list([...new Set(event.gaps.map(({ kind }) => words.t(`runs.content.gap.${kind}`)))]) }))
-  if (event.verdict === 'refuse' && by('refuse').length === 0) parts.push(sentence('runs.story.contentStopped'))
+  // that a server of the company did not answer is said already
+  const gaps = event.gaps.filter(({ by: name }) => !checks.some(({ check, isAway }) => isAway && check === name))
+  if (gaps.length > 0) parts.push(sentence('runs.story.contentGaps', { what: words.list([...new Set(gaps.map(({ kind }) => words.t(`runs.content.gap.${kind}`)))]) }))
+  if (event.verdict === 'refuse' && by('refuse').length === 0 && held.length === 0 && !checksThat('refuse', false)) parts.push(sentence('runs.story.contentStopped'))
   if (event.raisesApproval) parts.push(sentence('runs.story.contentRaises'))
-  return { text: parts.join(' '), tone: event.verdict === 'pass' ? 'plain' : event.verdict === 'ask' ? 'waiting' : 'bad', facts: words.facts(words.fact('runs.fact.details', words.t(`runs.content.place.${event.place}`))) }
+  return { text: parts.join(' '), tone: event.verdict === 'pass' ? 'plain' : event.verdict === 'ask' ? 'waiting' : 'bad', facts: words.facts(words.fact('runs.fact.details', words.t(`runs.content.place.${event.place}`)), words.companyFact(checks)) }
 }

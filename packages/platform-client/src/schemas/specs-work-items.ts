@@ -20,6 +20,7 @@
  * DELETE /api/v1/orgs/:orgId/work-items/:key/dependencies/:otherKey         specs.workItems.removeDependency  specs.workItem.write
  * POST   /api/v1/orgs/:orgId/work-items/:key/links                          specs.workItems.addLink           specs.workItem.write
  * DELETE /api/v1/orgs/:orgId/work-items/:key/links/:linkId                  specs.workItems.removeLink        specs.workItem.write
+ * PUT    /api/v1/orgs/:orgId/work-items/:key/ticks                          specs.workItems.tick              specs.workItem.write (a person's session only)
  * GET    /api/v1/orgs/:orgId/work-items/:key/context                        specs.workItems.context           specs.project.view
  * POST   /api/v1/orgs/:orgId/work-items/:key/context                        specs.workItems.addContext        specs.workItem.write
  * DELETE /api/v1/orgs/:orgId/work-items/:key/context/:linkId                specs.workItems.removeContext     specs.workItem.write
@@ -144,6 +145,8 @@ export const WORK_ITEM_FIELDS = [
   'detached',
   // SPC-11: the item's place in the manual order (an activity field only; history rows are not written for it)
   'order',
+  // WRK-3: a line of Done when that a person ticked, or took the tick off
+  'ticked',
 ] as const
 export type WorkItemField = (typeof WORK_ITEM_FIELDS)[number]
 
@@ -457,6 +460,30 @@ export const WorkItemCriterion = z.strictObject({
 })
 export type WorkItemCriterion = z.infer<typeof WorkItemCriterion>
 
+/**
+ * WRK-3: a line of what the item is done when: a criterion of its spec by its id, or one of its own lines, which has none.
+ * `text`: its words as the person read them, so that nothing is said about words that nobody saw.
+ */
+export const WorkItemLine = z.strictObject({
+  criterion: z.string().min(1).max(32).nullable(),
+  text: z.string().trim().min(1).max(4000),
+})
+export type WorkItemLine = z.infer<typeof WorkItemLine>
+
+/** WRK-3: a line that somebody ticked. Only a person ticks one, and a line that says something else since is not ticked any more. */
+export const WorkItemTick = z.strictObject({
+  /** The criterion's id; null for a line of the item's own, which `text` names. */
+  criterion: z.string().max(32).nullable(),
+  text: z.string().max(4000),
+  /** Null for somebody who is gone. */
+  by: z.strictObject({ id: Id, name: z.string().max(400).nullable() }).nullable(),
+  at: Timestamp,
+})
+export type WorkItemTick = z.infer<typeof WorkItemTick>
+
+export const TickWorkItemLineBody = z.strictObject({ line: WorkItemLine, ticked: z.boolean() })
+export type TickWorkItemLineBody = z.input<typeof TickWorkItemLineBody>
+
 /** SGN-5: a request between projects on the page of the item it was sent for, or of the one that answers it: the other project by its name, its item by its key. */
 export const WorkItemRequest = z.strictObject({
   id: Id,
@@ -503,6 +530,8 @@ export const WorkItemDetail = WorkItem.extend({
   links: z.array(WorkItemLink).max(WORK_ITEM_LIMITS.linksPerItem),
   children: z.array(WorkItemRefView).max(1000),
   criteria: z.array(WorkItemCriterion).max(WORK_ITEM_LIMITS.requirementIds),
+  /** WRK-3: the lines of Done when that somebody ticked; absent without any. */
+  ticks: z.array(WorkItemTick).max(WORK_ITEM_LIMITS.acceptanceLines + WORK_ITEM_LIMITS.requirementIds).optional(),
   /** SGN-5: the requests it was sent with (it waits for the open ones) and those it answers, the newest 50 of each; absent without any. */
   requests: z.strictObject({ asked: z.array(WorkItemRequest).max(50), answers: z.array(WorkItemRequest).max(50) }).optional(),
   /** REG-4: the assumptions its requirements rest on; absent without any, and while `specs.open_points` is off. */
@@ -540,7 +569,7 @@ export const WORK_ITEM_SORT_KEYS = ['key', 'title', 'status', 'priority', 'assig
 export type WorkItemSortKey = (typeof WORK_ITEM_SORT_KEYS)[number]
 
 /** What the groups route counts by (board columns, table group rows). */
-export const WORK_ITEM_GROUP_FIELDS = ['status', 'assignee', 'priority', 'phase', 'type', 'label'] as const
+export const WORK_ITEM_GROUP_FIELDS = ['status', 'assignee', 'priority', 'phase', 'type', 'label', 'spec'] as const
 export type WorkItemGroupField = (typeof WORK_ITEM_GROUP_FIELDS)[number]
 
 /** `due=`: past due and not finished, due this week (Monday to Sunday, UTC), or before or after a date. */
@@ -567,8 +596,9 @@ export function dateInTimeZone(ms: number, timeZone: string): string {
 export const WORK_ITEM_ALWAYS_FIELDS = ['id', 'key', 'number', 'projectId', 'version', 'updatedAt'] as const
 
 /**
- * The columns `fields=` may ask for: an item's other fields, and two the item itself does not hold: `pullRequests`
- * (its linked pull requests, SPC-12) and `waitsFor` (the items it waits for, with their status).
+ * The columns `fields=` may ask for: an item's other fields, and three the item itself does not hold: `pullRequests`
+ * (its linked pull requests, SPC-12), `waitsFor` (the items it waits for, with their status) and `agentRun` (the run of an agent
+ * that works on it now, WRK-4).
  */
 export const WORK_ITEM_QUERY_FIELDS = [
   'specId',
@@ -597,6 +627,7 @@ export const WORK_ITEM_QUERY_FIELDS = [
   'createdAt',
   'pullRequests',
   'waitsFor',
+  'agentRun',
 ] as const
 export type WorkItemQueryField = (typeof WORK_ITEM_QUERY_FIELDS)[number]
 
@@ -777,7 +808,8 @@ export const workItemFilterShape = {
   labeled: Flag.optional(),
   /** Phases' ids, `none` for items without a phase, or a phase relative to today (`WORK_ITEM_RELATIVE_PHASES`, WI-5). */
   phase: valuesOf(z.union([z.literal('none'), z.enum(WORK_ITEM_RELATIVE_PHASES), Id]), 'phases').optional(),
-  specId: valuesOf(Id, 'specs').optional(),
+  /** Specs' ids, or `none` for items that belong to none (WRK-4: the last group of the list by requirement). */
+  specId: valuesOf(z.union([z.literal('none'), Id]), 'specs').optional(),
   /** Items under these items (keys or ids), or `none` for items without a parent. */
   parent: valuesOf(z.union([z.literal('none'), WorkItemRef]), 'items').optional(),
   /** Items with these ids: the views read again the items an event of the project stream named. */
@@ -867,6 +899,9 @@ export type WorkItemExportQueryInput = z.input<typeof WorkItemExportQuery>
 export const WorkItemListQuery = WorkItemQuery
 export type WorkItemListQuery = WorkItemQueryInput
 
+/** The states of a run that is not over: `CLOUD_RUN_STATUSES` of handoff.ts without the last ones. */
+export const ACTIVE_ITEM_RUN_STATUSES = ['queued', 'starting', 'running', 'needs_you'] as const
+
 /** An item that waits for another, as `fields=waitsFor` lists it. */
 export const WorkItemWaitsFor = z.strictObject({
   key: WorkItemKey,
@@ -887,6 +922,8 @@ export const WorkItemListItem = WorkItem.partial()
     waitsFor: z.array(WorkItemWaitsFor).max(WORK_ITEM_LIMITS.dependenciesPerItem).optional(),
     /** SGN-5, with `waitsFor`: how many open requests to other projects it waits for; absent without any. */
     openRequests: z.number().int().min(1).optional(),
+    /** An agent works on it in the cloud: how far its run is. Absent while none does, and for who works on a part of the project. */
+    agentRun: z.strictObject({ status: z.enum(ACTIVE_ITEM_RUN_STATUSES) }).optional(),
   })
 export type WorkItemListItem = z.infer<typeof WorkItemListItem>
 
@@ -1617,6 +1654,17 @@ export const SPECS_WORK_ITEM_ROUTES = {
     params: z.strictObject({ orgId: Id, key: WorkItemRef, linkId: Id }),
     response: z.undefined(),
     status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.tick': defineRoute({
+    id: 'specs.workItems.tick',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/work-items/:key/ticks',
+    params: ItemParams,
+    body: TickWorkItemLineBody,
+    response: WorkItemDetail,
+    // a person says that a line holds: no token and no agent does
     auth: 'session',
     scope: 'org',
   }),

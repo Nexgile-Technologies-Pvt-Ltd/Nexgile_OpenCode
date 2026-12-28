@@ -9,6 +9,9 @@ import { STATE_KEYS, STATE_TONES, WAY_KEYS } from './model'
 
 export const WAY_ICONS: Readonly<Record<TestDataWay, LucideIcon>> = { made_up: WandSparkles, harmless: ShieldCheck, real: Database }
 
+/** A button that a thumb hits. */
+export const THUMB = 'pointer-coarse:min-h-11'
+
 const CHIP = 'inline-flex w-fit shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm font-medium'
 const TONES = {
   neutral: 'border-border bg-sunken text-secondary',

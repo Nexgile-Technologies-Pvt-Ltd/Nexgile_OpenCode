@@ -10,6 +10,11 @@
  * GET    /api/v1/orgs/:orgId/cloud-runs/:runId                    specs.cloudRuns.get       specs.project.view
  * POST   /api/v1/orgs/:orgId/cloud-runs/:runId/stop               specs.cloudRuns.stop      the person who asked, the workspace's owner or a project Admin
  * POST   /api/v1/orgs/:orgId/cloud-runs/:runId/changes            specs.cloudRuns.askForChange  as `create` (202; Idempotency-Key)
+ * GET    /api/v1/orgs/:orgId/cloud-runs/:runId/films/:filmId                  specs.cloudRuns.film         specs.project.view (CWK-5)
+ * GET    /api/v1/orgs/:orgId/cloud-runs/:runId/films/:filmId/video            specs.cloudRuns.filmVideo    the same; 302 to the object storage
+ * GET    /api/v1/orgs/:orgId/cloud-runs/:runId/films/:filmId/pictures/:place  specs.cloudRuns.filmPicture  the same
+ * GET    /api/v1/orgs/:orgId/run-pictures/:file                   specs.cloudRuns.publicPicture  whoever has the address: the picture in a pull request
+ * GET    /api/v1/me/cloud-runs/:runId                             specs.cloudRuns.find      where the run is, for who may see it
  *
  * `createForStories` hands over several stories of a spec at once: each gets a run, a pull request and a budget of its own, and
  * one whose tasks wait for tasks outside the run stays `queued` (`waitsFor`) until those are done.
@@ -23,8 +28,11 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { isGitBranchName } from '../git-branch.ts'
-import { AskForChangeBody, CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEPS, CloudRunChange, CloudRunStep } from './cloud-run-steps.ts'
+import { AskForChangeBody, CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEPS, CloudRunChange, CloudRunLeft, CloudRunStep } from './cloud-run-steps.ts'
+import { CloudRunFilm, CloudRunPlace } from './cloud-run-film.ts'
+import { CloudRunTry } from './cloud-run-try.ts'
 import { Id, Timestamp } from './common.ts'
+import { LabelOfRun, LabelStart } from './label-starts.ts'
 import { WorkItemRef } from './specs-work-items.ts'
 import { WORKSPACE_STATES } from './workspaces.ts'
 
@@ -173,6 +181,8 @@ export const CloudRun = z.strictObject({
   requestedByName: z.string().max(200).nullable(),
   source: z.enum(['person', 'automation']),
   automationRunId: Id.nullable(),
+  /** CWK-6: a label on the item started it; null: something else did. */
+  startedByLabel: LabelOfRun.nullable(),
   budgetUsd: z.number().min(0),
   mode: z.enum(CLOUD_RUN_MODES),
   status: z.enum(CLOUD_RUN_STATUSES),
@@ -193,6 +203,10 @@ export const CloudRun = z.strictObject({
   round: z.int().min(1).max(CLOUD_RUN_STEP_LIMITS.rounds),
   /** Its steps, round by round, each round in the order of `CLOUD_RUN_STEPS`; none for a run without steps (a cloud task, one that only reads, an old one). */
   steps: z.array(CloudRunStep).max(CLOUD_RUN_STEPS.length * CLOUD_RUN_STEP_LIMITS.rounds),
+  /** CWK-4: how it was tried out in the running application, the last time of each round; none for a round that was not. */
+  tries: z.array(CloudRunTry).max(CLOUD_RUN_STEP_LIMITS.rounds),
+  /** CWK-3: what the second agent's checks of the last round left for the person; null until that round's work is over, and for a round that is not checked. */
+  left: CloudRunLeft.nullable(),
   /** What people asked to be changed, the first one first. */
   changes: z.array(CloudRunChange).max(CLOUD_RUN_STEP_LIMITS.rounds),
   /** You can ask for a change now (`askForChange`). */
@@ -213,7 +227,11 @@ export const CloudRunAnswer = z.strictObject({ run: CloudRun })
 export const ListCloudRunsQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(CLOUD_RUN_LIMITS.listMax).default(20),
 })
-export const CloudRunList = z.strictObject({ runs: z.array(CloudRun).max(CLOUD_RUN_LIMITS.listMax) })
+export const CloudRunList = z.strictObject({
+  runs: z.array(CloudRun).max(CLOUD_RUN_LIMITS.listMax),
+  /** CWK-6: what came of the last label that starts the agent on this item; null: none was put on it. */
+  labelStart: LabelStart.nullable(),
+})
 
 export const CloudRunOptions = z.strictObject({
   /** The person's workspaces (owner or editor) that hold one of the project's connected repositories. */
@@ -268,6 +286,7 @@ export type StoryRunOptions = z.infer<typeof StoryRunOptions>
 const ItemParams = z.strictObject({ orgId: Id, key: WorkItemRef })
 const SpecParams = z.strictObject({ orgId: Id, specId: Id })
 const RunParams = z.strictObject({ orgId: Id, runId: Id })
+const FilmParams = RunParams.extend({ filmId: Id })
 
 export const HANDOFF_ROUTES = {
   'specs.cloudRuns.options': defineRoute({
@@ -354,5 +373,53 @@ export const HANDOFF_ROUTES = {
     response: CloudRunAnswer,
     auth: 'session',
     scope: 'org',
+  }),
+  'specs.cloudRuns.film': defineRoute({
+    id: 'specs.cloudRuns.film',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/cloud-runs/:runId/films/:filmId',
+    params: FilmParams,
+    response: CloudRunFilm,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.cloudRuns.filmVideo': defineRoute({
+    id: 'specs.cloudRuns.filmVideo',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/cloud-runs/:runId/films/:filmId/video',
+    params: FilmParams,
+    response: { kind: 'redirect' },
+    status: 302,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.cloudRuns.filmPicture': defineRoute({
+    id: 'specs.cloudRuns.filmPicture',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/cloud-runs/:runId/films/:filmId/pictures/:place',
+    params: FilmParams.extend({ place: z.coerce.number().int().min(0).max(100) }),
+    response: { kind: 'redirect' },
+    status: 302,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.cloudRuns.publicPicture': defineRoute({
+    id: 'specs.cloudRuns.publicPicture',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/run-pictures/:file',
+    params: z.strictObject({ orgId: Id, file: z.string().regex(/^[\w-]{32,100}\.jpg$/) }),
+    response: { kind: 'stream', contentTypes: ['image/jpeg'] },
+    auth: 'public',
+    scope: 'org',
+    cors: 'any',
+  }),
+  'specs.cloudRuns.find': defineRoute({
+    id: 'specs.cloudRuns.find',
+    method: 'GET',
+    path: '/api/v1/me/cloud-runs/:runId',
+    params: z.strictObject({ runId: Id }),
+    response: CloudRunPlace,
+    auth: 'session',
+    scope: 'user',
   }),
 } as const

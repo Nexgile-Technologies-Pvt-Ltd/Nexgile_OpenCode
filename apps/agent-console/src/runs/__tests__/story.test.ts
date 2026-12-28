@@ -24,6 +24,9 @@ const answer = (step: string): RunEvent => ({ type: 'question.answered', v: 1, q
 
 const tell = (events: readonly RunEventView[], names: RunNames = NAMES): string[] => lines(storyOf(events, wordsFor('en', events, names)))
 
+const inPlaceOf = (step: string, before: string[], name = 'model-b', more: object = {}): RunEvent =>
+  ({ ...model(step), v: 2, model: { connection: 'm', model: name, version: null }, passedOver: before.map((one) => ({ connection: 'm', model: one, reason: 'away', since: '2026-12-04T08:58:00.000Z' })), ...more }) as RunEvent
+
 const REFUND: RunEvent[] = [
   started,
   begin('read-letter', 'agent'), model('read-letter'), model('read-letter'), end('read-letter'),
@@ -54,6 +57,22 @@ describe('somebody outside the company is asked', () => {
     const stepsOf = (type: string) => events.flatMap(({ event }) => (event.type === type ? [index.stepOf(event)] : []))
     expect([stepsOf('outside.asked'), stepsOf('outside.sent'), stepsOf('outside.answered')]).toEqual([['ask', 'book'], ['ask', 'book'], ['ask']])
   })
+})
+
+test('when another model steps in, the story says it once with the reason, and once when the first one answers again', () => {
+  const said = tell(views([
+    started, begin('read-letter', 'agent'), model('read-letter'), inPlaceOf('read-letter', ['model-a']), inPlaceOf('read-letter', ['model-a']),
+    inPlaceOf('read-letter', ['model-a', 'model-b'], 'model-c'), inPlaceOf('read-letter', ['model-a', 'model-b'], 'model-d', { failure: 'timeout' }), inPlaceOf('read-letter', ['model-a', 'model-b'], 'model-c'),
+    model('read-letter'), model('read-letter'), end('read-letter'), finished,
+  ])).filter((line) => line.includes('model'))
+  expect(said).toEqual([
+    '  The model model-b answered, because model-a has not answered since 4 Dec 2026, 09:58.',
+    '  The model model-c answered, because model-a has not answered since 4 Dec 2026, 09:58 and model-b has not answered since 4 Dec 2026, 09:58.',
+    '  The model model-a answered again.',
+  ])
+  // another role is another list, and a run in which the first one always answers says nothing
+  expect(tell(views([started, begin('read-letter', 'agent'), inPlaceOf('read-letter', ['model-a']), model('read-letter'), { ...model('read-letter'), role: 'judge' } as RunEvent, end('read-letter'), finished])).filter((line) => line.includes('again'))).toHaveLength(1)
+  expect(tell(views([started, begin('read-letter', 'agent'), model('read-letter'), end('read-letter'), finished])).join()).not.toContain('model')
 })
 
 describe('a run from its start to its end', () => {

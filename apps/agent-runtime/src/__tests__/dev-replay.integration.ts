@@ -564,3 +564,37 @@ test('what cannot be a recording is said before anything starts', async () => {
   expect(readFileSync(other, 'utf8')).toBe('{ "format": "something" }')
   expect(existsSync(join(folder, '.nexgile'))).toBe(false)
 }, 60_000)
+
+test('what runs before the recording had kept stands in it, and a colleague who has kept nothing sees the same', async () => {
+  const folder = join(folders.root, 'letters')
+  cpSync(join(import.meta.dir, '../../../../packages/agent-spec/fixtures/v1/letters'), folder, { recursive: true })
+  writeFileSync(join(folder, '.nexgile-dev.yaml'), 'features: [memory]\n')
+  // what the run finds when it begins, beside what its steps look up
+  change(join(folder, 'workflows/letters-of-a-day.yaml'), '  twice: ${steps.found.output.twice}', '  twice: ${steps.found.output.twice}\n  last_time: ${kept.last-letter}')
+  const letter = (number: number, customer: string, print: string) => ({ number, customer, print })
+  const work = async (options: string[], letters: object[], done: RegExp) => {
+    const dev = folders.start(folder, options)
+    const developer = await comeIn((await dev.line(LINK))[1]!, 'developer@localhost')
+    await dev.line(READY)
+    expect((await developer.call('POST', '/workflows/letters-of-a-day/runs', { input: { letters } })).status).toBe(201)
+    await dev.line(done)
+    await stop(dev)
+  }
+  await work([], [letter(107, 'C-1', 'paper-a')], /: done, after .*taken/)
+  const recording = join(folders.root, 'letters.json')
+  await work(['--record', recording], [letter(107, 'C-1', 'paper-0'), letter(108, 'C-1', 'paper-b'), letter(109, 'C-2', 'paper-a'), letter(110, 'C-2', 'paper-c')], / is in .*letters\.json now, which has 1 run\.$/)
+
+  const [run] = read(recording).runs
+  expect(run.output).toEqual({ taken: 3, twice: 1, last_time: 107 })
+  expect(run.calls.filter(({ kind, step }: { kind: string; step: string }) => kind === 'kept' && step === '@kept')).toMatchObject([{ asked: { connection: 'letters-of-a-day', operation: { does: 'find' } }, answer: { found: ['last-letter'], values: { 'last-letter': 107 } } }])
+  // the count of the customer who had written before goes on in the inner run
+  expect(run.calls.filter(({ asked: { operation } }: { asked: { operation: object } }) => (operation as { name?: string }).name === 'letters-of-customer').map(({ asked, answer }: any) => [asked.input.key, answer.output.value]).toSorted()).toEqual([['C-1', 2], ['C-2', 1]])
+
+  const replayed = colleague('letters-too', folder)
+  const again = folders.start(replayed, ['--replay', recording])
+  await again.line(/^Replayed 1 run: as in the recording\.$/)
+  // a step that keeps something else now finds no answer, and says so
+  change(join(replayed, 'workflows/letters-of-a-day.yaml'), 'last: \'max(pick(', 'last: \'1 + max(pick(')
+  expect((await again.line(/not as in the recording\. (.*)$/))[1]).toMatchInlineSnapshot(`"At the step keep-last, the call has another input now: value is 111 and was 110."`)
+  await stop(again)
+}, 60_000)

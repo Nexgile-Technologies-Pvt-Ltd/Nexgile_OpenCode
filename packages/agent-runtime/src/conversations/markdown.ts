@@ -1,7 +1,7 @@
 /** A conversation as a file that a person takes along. */
 import { signOf } from '../agent-step/index.ts'
-import type { TurnApproval } from '../store/index.ts'
-import type { ConversationView, MessagePart, MessageView } from './types.ts'
+import type { ApprovalRowState, QuestionRowState } from '../store/index.ts'
+import type { MessagePart, MessageView, WholeConversation } from './types.ts'
 
 export const EXPORT_LANGUAGES = ['en', 'de'] as const
 export type ExportLanguage = (typeof EXPORT_LANGUAGES)[number]
@@ -15,53 +15,94 @@ interface Words {
   version: string
   done: string
   approval: string
-  decided: Record<TurnApproval['state'], string>
+  decided: Record<ApprovalRowState, string>
+  question: string
+  answered: Record<QuestionRowState, string>
+  /** Behind the state: who it was. */
+  by: (people: string) => string
+  /** Above what came when the person had gone on talking. */
+  goesOn: (message: number) => string
   noText: string
   noTitle: string
   newer: (version: string) => string
+  deleted: (count: number) => string
+  summary: (upTo: number) => string
+  before: string
   state: Record<'in_line' | 'works' | 'waits' | 'held' | 'stopped' | 'failed', string>
 }
 
 const WORDS: Record<ExportLanguage, Words> = {
   en: {
     you: 'You', with: (agent, release) => `Conversation with ${agent}, version ${release}.`, begun: (at) => `Begun on ${at}.`, sources: 'Sources', file: 'File', version: 'version', done: 'Done', approval: 'Approval',
-    decided: { open: 'nobody has decided yet', given: 'agreed', used: 'agreed', refused: 'refused', over: 'nobody decided in time', withdrawn: 'not needed any more' },
-    noText: '(This text cannot be read any more.)', noTitle: 'Conversation', newer: (version) => `(From here on, version ${version} answers.)`,
+    decided: { open: 'nobody has decided yet', given: 'agreed', used: 'agreed', refused: 'refused', over: 'nobody decided in time', withdrawn: 'not needed any more' }, question: 'Question',
+    answered: { open: 'nobody has answered yet', answered: 'answered', over: 'nobody answered in time', withdrawn: 'not needed any more' }, by: (people) => `by ${people}`, goesOn: (message) => `(This goes on from message ${message}, for which somebody had to decide something first.)`,
+    noText: '(This text cannot be read any more.)', noTitle: 'Conversation', newer: (version) => `(From here on, version ${version} answers.)`, deleted: (count) => (count === 1 ? '(The first message is deleted, because it is not kept for longer.)' : `(The first ${count} messages are deleted, because they are not kept for longer.)`),
+    summary: (upTo) => `What the agent hears of the messages up to number ${upTo}`, before: 'Others had written there before, and the agent has read it',
     state: { in_line: '(No answer yet.)', works: '(The answer is being made.)', waits: '(A person has to decide something first.)', held: '(The agent is stopped at the moment.)', stopped: '(This answer was stopped.)', failed: '(There is no answer.)' },
   },
   de: {
     you: 'Sie', with: (agent, release) => `Gespräch mit ${agent}, Version ${release}.`, begun: (at) => `Begonnen am ${at}.`, sources: 'Quellen', file: 'Datei', version: 'Version', done: 'Erledigt', approval: 'Freigabe',
-    decided: { open: 'noch nicht entschieden', given: 'zugestimmt', used: 'zugestimmt', refused: 'abgelehnt', over: 'niemand hat rechtzeitig entschieden', withdrawn: 'nicht mehr nötig' },
-    noText: '(Dieser Text kann nicht mehr gelesen werden.)', noTitle: 'Gespräch', newer: (version) => `(Ab hier antwortet Version ${version}.)`,
+    decided: { open: 'noch nicht entschieden', given: 'zugestimmt', used: 'zugestimmt', refused: 'abgelehnt', over: 'niemand hat rechtzeitig entschieden', withdrawn: 'nicht mehr nötig' }, question: 'Frage',
+    answered: { open: 'noch nicht beantwortet', answered: 'beantwortet', over: 'niemand hat rechtzeitig geantwortet', withdrawn: 'nicht mehr nötig' }, by: (people) => `von ${people}`, goesOn: (message) => `(Das gehört zur Nachricht ${message}, für die zuerst jemand etwas entscheiden musste.)`,
+    noText: '(Dieser Text kann nicht mehr gelesen werden.)', noTitle: 'Gespräch', newer: (version) => `(Ab hier antwortet Version ${version}.)`, deleted: (count) => (count === 1 ? '(Die erste Nachricht ist gelöscht, weil sie nicht länger aufbewahrt wird.)' : `(Die ersten ${count} Nachrichten sind gelöscht, weil sie nicht länger aufbewahrt werden.)`),
+    summary: (upTo) => `Was der Agent von den Nachrichten bis Nummer ${upTo} erfährt`, before: 'Andere hatten dort vorher geschrieben, und der Agent hat es gelesen',
     state: { in_line: '(Noch keine Antwort.)', works: '(Die Antwort entsteht gerade.)', waits: '(Zuerst muss ein Mensch etwas entscheiden.)', held: '(Der Agent ist gerade angehalten.)', stopped: '(Diese Antwort wurde angehalten.)', failed: '(Es gibt keine Antwort.)' },
   },
 }
 
 /** The signs of sources become `[2]`, with a list below the answer. `timeZone`: of the area. */
-export function conversationAsMarkdown({ conversation, messages }: { conversation: ConversationView; messages: readonly MessageView[] }, { language, timeZone }: { language: ExportLanguage; timeZone: string }): string {
+export function conversationAsMarkdown({ conversation, deleted, messages, summary }: WholeConversation, { language, timeZone }: { language: ExportLanguage; timeZone: string }): string {
   const words = WORDS[language]
   const format = new Intl.DateTimeFormat(language === 'de' ? 'de-DE' : 'en-GB', { timeZone, dateStyle: 'long', timeStyle: 'short' })
   const blocks = [`# ${oneLine(conversation.title ?? words.noTitle)}`, `${words.with(oneLine(conversation.agentTitle), conversation.release.version)} ${words.begun(format.format(conversation.createdAt))}`]
+  if (summary) blocks.push(`## ${words.summary(summary.upTo)}`, summary.isReadable ? [summary.text, ...summary.values.map(({ turn, values }) => `- ${values.map(oneLine).join(', ')} (${turn})`)].filter((part) => part !== '').join('\n') : words.noText)
+  if (deleted > 0) blocks.push(words.deleted(deleted))
+  const later = Map.groupBy(messages.flatMap(piecesBehind), ({ after }) => after)
   for (const message of messages) {
-    blocks.push(`## ${message.role === 'person' ? words.you : oneLine(conversation.agentTitle)}, ${format.format(message.at)}`)
+    const sources = partsOf(message, 'source')
+    const heading = (at: Date): string => `## ${message.role === 'person' ? words.you : oneLine(conversation.agentTitle)}, ${format.format(at)}`
+    const textOf = (text: string, among: typeof sources): string => among.reduce((all, { number }) => all.replaceAll(signOf(number), `[${number}]`), text)
+    const listOf = (among: typeof sources): string[] => {
+      const lines = among.map(({ number, title, document }) => `${number}. ${document ? `${link(title, document.address)}, ${words.version} ${oneLine(document.version)}` : oneLine(title)}`)
+      return lines.length === 0 ? [] : [`${words.sources}:\n\n${lines.join('\n')}`]
+    }
+    const asked = message.role === 'agent' ? [...partsOf(message, 'approval'), ...partsOf(message, 'question')] : []
+    const isSplit = message.role === 'agent' && message.later.length > 0
+    blocks.push(heading((isSplit && asked[0]?.at) || message.at))
     if (message.role === 'agent') {
       if (message.isNewer) blocks.push(words.newer(message.release.version))
-      const [actions, approvals] = [partsOf(message, 'tool').filter(({ tool, state }) => tool.kind === 'action' && state === 'done'), partsOf(message, 'approval')]
-      for (const { title } of actions) blocks.push(`${words.done}: ${oneLine(title)}`)
-      for (const { title, action, state } of approvals) blocks.push(`${words.approval}: ${oneLine(title ?? action ?? '')} (${words.decided[state]})`)
+      for (const { title, tool, state } of partsOf(message, 'tool')) if (tool.kind === 'action' && state === 'done') blocks.push(`${words.done}: ${oneLine(title)}`)
+      for (const one of asked) {
+        const [what, title, state, people] =
+          one.kind === 'approval' ? [words.approval, one.title ?? one.action, words.decided[one.state], one.decisions.map(({ person }) => person)] : [words.question, one.title, words.answered[one.state], one.answeredBy === null ? [] : [one.answeredBy]]
+        blocks.push(`${what}${title === null ? '' : `: ${oneLine(title)}`} (${[state, ...(people.length > 0 ? [words.by(people.map(oneLine).join(', '))] : [])].join(' ')})`)
+      }
       if (message.state !== 'answered') blocks.push(words.state[message.state])
     }
     if (!message.isReadable) blocks.push(words.noText)
-    const sources = partsOf(message, 'source')
-    for (const { text } of partsOf(message, 'text')) blocks.push(sources.reduce((all, { number }) => all.replaceAll(signOf(number), `[${number}]`), text))
+    for (const { text } of partsOf(message, 'text')) {
+      const first = isSplit ? text.slice(0, message.later[0]!.from).trim() : text
+      if (first !== '' || !isSplit) blocks.push(textOf(first, sources))
+    }
+    for (const { messages: others } of partsOf(message, 'before')) blocks.push([`${words.before}:`, ...others.map(({ by, at, text }) => `> ${oneLine(by)}, ${format.format(new Date(at))}: ${oneLine(text)}`)].join('\n\n'))
     const files = partsOf(message, 'file')
     if (files.length > 0) blocks.push(files.map(({ name }) => `${words.file}: ${oneLine(name)}`).join('\n\n'))
-    if (sources.length > 0) {
-      const lines = sources.map(({ number, title, document }) => `${number}. ${document ? `${link(title, document.address)}, ${words.version} ${oneLine(document.version)}` : oneLine(title)}`)
-      blocks.push(`${words.sources}:\n\n${lines.join('\n')}`)
+    if (!isSplit) blocks.push(...listOf(sources))
+    if (message.role === 'person') continue
+    for (const piece of later.get(message.turn) ?? []) {
+      const behind = partsOf(piece.message, 'source')
+      blocks.push(heading(piece.message.at), words.goesOn(piece.message.turn), textOf(piece.text, behind), ...(piece.isLast ? listOf(behind) : []))
     }
   }
   return `${blocks.join('\n\n')}\n`
+}
+
+/** What came of an answer when the person had gone on talking: messages of their own, each behind the message `after`. */
+function piecesBehind(message: MessageView): Array<{ after: number; message: Extract<MessageView, { role: 'agent' }>; text: string; isLast: boolean }> {
+  if (message.role === 'person') return []
+  const { later } = message
+  const [text] = partsOf(message, 'text')
+  return later.map(({ from, after }, index) => ({ after, message, text: (text?.text ?? '').slice(from, later[index + 1]?.from).trim(), isLast: index === later.length - 1 }))
 }
 
 const partsOf = <K extends MessagePart['kind']>({ parts }: MessageView, kind: K): Array<Extract<MessagePart, { kind: K }>> => parts.filter((part): part is Extract<MessagePart, { kind: K }> => part.kind === kind)

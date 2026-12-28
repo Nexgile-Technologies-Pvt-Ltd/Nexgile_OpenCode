@@ -26,6 +26,8 @@ import './tables'
 import '../agent'
 // SPC-05: Comments
 import '../comments'
+// PGE-2: a work item from selected text
+import '../items'
 // TRC-9: the mark of a document that rests on restricted sources
 import '../restricted'
 // SPC-07: the Approvals tab
@@ -49,5 +51,7 @@ import '../feature-rules'
 import '../product-docs/index'
 // SSK-1: the Skill tab (description and category) of a skill
 import '../skills'
+// KNW-5: Make a clickable design, Make slides, and the ones of the document
+import '../drawings'
 // DOC-1: the Changes tab of a feature (the specs that change it)
 import '../features'

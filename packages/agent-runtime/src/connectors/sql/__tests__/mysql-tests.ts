@@ -6,7 +6,7 @@ import { randomFrom } from '../../../testing/random.ts'
 import { comparedBy } from '../mysql.ts'
 import { openDatabase } from '../catalogue.ts'
 import { tryMadeChecks } from './made-checks.ts'
-import { addressOf, codeOf, expectSameTables, idsOf, query, systemTests } from './system-tests.ts'
+import { addressOf, codeOf, expectSameTables, idsOf, query, startSystem, systemTests } from './system-tests.ts'
 import type { SystemShop } from './systems-world.ts'
 import { TEXTS } from './told-before.ts'
 import { callOf, rows } from './world.ts'
@@ -21,6 +21,12 @@ export function mysqlTests(system: 'mysql' | 'mariadb'): void {
   systemTests(
     {
       system,
+      start: startSystem(system),
+      howToRead: /Make an account that can only read: create user .*grant select/,
+      readsNothing: null,
+      missingIs: 'no_access',
+      noDatabaseIs: 'no_login',
+      refusesWrite: '1792',
       version: isMariaDb ? /^MariaDB (10\.([6-9]|1\d)|1[1-9])\./ : /^MySQL (8|9)\./,
       longest: 65,
       marks: 'as `c0`',

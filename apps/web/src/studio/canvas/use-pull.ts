@@ -6,7 +6,7 @@
  * move of the mouse draws no picture anew.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type MouseEvent, type PointerEvent, type RefObject } from 'react'
-import { nameOfStep, type Picture } from './picture'
+import { nameOfStep, type Picture } from '@nexgile/agent-picture'
 import { byDistance, inSight, markAt, PullStore, scrollSpeed, type MarkBox, type Pulling, type Seen } from './pull'
 
 /** A hand is never quite still while it presses. */

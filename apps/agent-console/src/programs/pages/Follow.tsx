@@ -4,12 +4,12 @@ import { addressOf } from '../../api/client.ts'
 import { useConsole } from '../../state/console.tsx'
 
 const RUN = '01a2…'
-const line = (id: number | string, event: string, data: object): string => `id: ${String(id).padEnd(7)} event: ${event.padEnd(14)} data: ${JSON.stringify(data)}`
+const line = (id: number | string, event: string, data: object): string => `id: ${String(id).padEnd(3)} event: ${event.padEnd(11)} data: ${JSON.stringify(data)}`
 
 export function Follow({ area }: { area: string }) {
   const { address, texts: { t } } = useConsole()
   const id = useId()
-  const get = (path: string): string => `GET ${address.base}${path}   Accept: text/event-stream`
+  const get = (path: string, gap = '   '): string => `GET ${address.base}${path}${gap}Accept: text/event-stream`
   const one = [
     get(addressOf('runs.events', { area, run: RUN }).replace(encodeURIComponent(RUN), RUN)),
     line(7, 'step.done', { step: 'read-letter' }),
@@ -17,7 +17,7 @@ export function Follow({ area }: { area: string }) {
     line(9, 'run.done', { result: 'done' }),
   ]
   const all = [
-    get(addressOf('events.follow', { area }, { events: 'run.done,run.failed' }).replaceAll('%2C', ',')),
+    get(addressOf('events.follow', { area }, { events: 'run.done,run.failed' }).replaceAll('%2C', ','), '\n'),
     line('b41c.52', 'run.done', { result: 'done', run: RUN }),
     line('b41c.60', 'run.failed', { result: 'failed', run: '01a3…' }),
   ]

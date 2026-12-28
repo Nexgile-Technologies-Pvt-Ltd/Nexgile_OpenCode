@@ -6,7 +6,7 @@
  *   from the version before.
  */
 import type { Page } from '@playwright/test'
-import { pdfFile } from '../../../platform-api/src/knowledge/__tests__/pdf-file.ts'
+import { pdfFile } from '../../../../packages/file-readers/src/testing/pdf-file.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { addProjectMember, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 

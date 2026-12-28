@@ -11,13 +11,14 @@
  */
 import { escapeUntrustedData, toolsSection, untrustedAttr, type SpecAgentJobTools } from './agent-jobs.ts';
 import { CODE_EVIDENCE_MAX_CHARS, CODE_EVIDENCE_MAX_LINES } from './code-evidence.ts';
+import { saidDifference, type SaidDifference } from './old-spec-kinds.ts';
 import type { QuotePassage } from './quote-find.ts';
 import { textKey } from './quote-find.ts';
 
 export const OLD_SPECS_LANGUAGE = 'old-specs';
 
 /** What an answer keeps of a file; the rest is dropped. */
-export const OLD_SPECS_REPLY = { findings: 60, titleChars: 300, quoteChars: 1_000, sectionChars: 300, places: 5 } as const;
+export const OLD_SPECS_REPLY = { findings: 60, titleChars: 300, quoteChars: 1_000, sectionChars: 300, silentChars: 120, places: 5 } as const;
 /** Documents that the prompt names; the agent finds the others with its tools. */
 export const OLD_SPECS_DOCUMENTS = 300;
 
@@ -52,6 +53,14 @@ const oneLine = (s: string): string => s.replace(/[\u0000-\u001f\u007f]+/g, ' ')
 const data = (s: string, max = 300): string => escapeUntrustedData(cut(oneLine(s), max));
 const attr = (s: string): string => untrustedAttr(cut(oneLine(s), 300));
 
+/** OLD-4: what an agent says of a difference besides its two quotes: the kinds, and what is none. */
+export const DIFFERENCE_KIND_LINES = [
+  '   - `value`: another number, amount, percentage or length of time ("after 60 days" and "after 90 days"), or another value of the same thing, such as another state.',
+  '   - `condition`: it depends on another field, or it has another condition, another exception or another edge ("more than 10,000" and "from 10,000"; counted from the day of the order and from the day of the delivery).',
+  '   - `period`: another day, or it holds from or until another day, or it happens in another rhythm (each month and each quarter).',
+  '   When two of them fit, take the one that changes most what the product does. The same quantity in another unit is no difference: 24 months are 2 years, a month is 30 days, 10 thousand is 10,000.',
+] as const;
+
 /** The prompt of a `compare_old_specs` job. */
 export function buildOldSpecsPrompt(input: OldSpecsInput): string {
   const { files, documents, moreDocuments, repository, tools, language } = input;
@@ -68,11 +77,13 @@ export function buildOldSpecsPrompt(input: OldSpecsInput): string {
     `1. Read each old spec whole, section by section. Take every statement of what the product does or refuses: a rule, a number, a limit, an amount, a role, a channel, an order of steps, an exception.${copies ? ' Of a near-copy you have only the paragraphs that the other file does not have: they count for the near-copy.' : ''}${parts ? ' Of a long file you have a part: take that part.' : ''}`,
     "2. For each statement, find what today's documents say about the same thing: search_specs with its main words, then read_spec_document for the documents that are about it (read on with `offset` while `truncated` is true). Read a document once, and keep what it says for the other old specs.",
     '3. Decide which it is:',
-    '   - **It differs:** a document says something that the old statement does not allow: another number, limit, time, role, channel or result. Two statements of one limit from its two sides are one difference. Other words, more detail or another structure are no difference, and when you are not sure, it is none.',
+    '   - **It differs:** a document says something that the old statement does not allow: another number, limit, time, role, channel or result. Two statements of one limit from its two sides are one difference. Other words, more detail or another structure are no difference, and when you are not sure, it is none. Say of which `kind` it is:',
+    ...DIFFERENCE_KIND_LINES.map((line) => `   ${line}`),
+    '     When the statement of today has a condition that the old one does not mention at all, name in `silent` what the old one says nothing about, in at most five words, such as "the age of the customer".',
     '   - **It agrees:** a document says the same. Leave it out of your answer.',
     '   - **Only the old spec says it:** no document says anything about it.',
     repository
-      ? '4. For each statement that only an old spec has, look for it once in the code: your working folder is a checkout of the repository. `found` when the code does what the statement says; `otherwise` when the code decides the same thing in another way, such as another number, limit or state; both with the lines that decide it. `not_found` when you found nothing about it. Look in the code for nothing else: it does not decide who is right.'
+      ? '4. For each statement that only an old spec has, look for it once in the code: your working folder is a checkout of the repository. `found` when the code does what the statement says; `otherwise` when the code decides the same thing in another way, such as another number, limit or state, and then its `kind`; both with the lines that decide it. `not_found` when you found nothing about it. Look in the code for nothing else: it does not decide who is right.'
       : '4. There is no code to look at in this project: leave `code` out for what only an old spec says.',
     '5. Say of each old spec whether a document of today says anything about at least one of its statements, the same or otherwise (`covered`). When every statement of it is one that only the old spec has, it is not covered, also where a document speaks of the same subject.',
     '',
@@ -113,14 +124,16 @@ export function buildOldSpecsPrompt(input: OldSpecsInput): string {
               document: '<id of the document>',
               rule: '<of a feature document: the id the rule begins with, such as REQ-BOO-002, or the whole line when it has none>',
               now: '<what the document says, copied word for word from one line>',
+              kind: 'value | condition | period',
+              silent: '<what the old spec says nothing about, or leave it out>',
             },
           ],
-          onlyOld: [{ old: '<the statement, copied word for word>', section: '<its heading>', ...(repository ? { code: 'found | otherwise | not_found', lines: [{ path: '<file, from the root of the repository>', from: 10, to: 12, quote: '<these lines as you read them>' }] } : {}) }],
+          onlyOld: [{ old: '<the statement, copied word for word>', section: '<its heading>', ...(repository ? { code: 'found | otherwise | not_found', kind: '<with otherwise>', lines: [{ path: '<file, from the root of the repository>', from: 10, to: 12, quote: '<these lines as you read them>' }] } : {}) }],
         },
       ],
     }),
     '```',
-    `Write each \`title\` in ${language}. \`rule\` is only for a line under the requirements or the rules of a feature document; leave it out for every other passage. Leave \`section\` out when there is no heading. At most ${OLD_SPECS_REPLY.findings} entries in each list of a file: with more, take those that change most what the product does.${repository ? ` At most ${OLD_SPECS_REPLY.places} pieces of code for a statement, each of at most ${CODE_EVIDENCE_MAX_LINES} lines.` : ''}`,
+    `Write each \`title\` and \`silent\` in ${language}. \`rule\` is only for a line under the requirements or the rules of a feature document; leave it out for every other passage. Leave \`section\` out when there is no heading. At most ${OLD_SPECS_REPLY.findings} entries in each list of a file: with more, take those that change most what the product does.${repository ? ` At most ${OLD_SPECS_REPLY.places} pieces of code for a statement, each of at most ${CODE_EVIDENCE_MAX_LINES} lines.` : ''}`,
   ].join('\n')}\n`;
 }
 
@@ -134,6 +147,10 @@ export interface OldSpecDifference {
   /** The rule of a feature document, by its id or its words. */
   rule: string | null;
   now: string;
+  /** OLD-4; null: the agent did not say. */
+  kind: SaidDifference | null;
+  /** What the old spec says nothing about, though the document does. */
+  silent: string | null;
 }
 
 export interface OldSpecCode {
@@ -148,6 +165,8 @@ export interface OldSpecOnly {
   section: string | null;
   /** Null: the agent did not say. */
   code: 'found' | 'otherwise' | 'not_found' | null;
+  /** With `otherwise`. */
+  kind: SaidDifference | null;
   lines: OldSpecCode[];
 }
 
@@ -160,6 +179,11 @@ export interface OldSpecAnswer {
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const list = (v: unknown): Array<Record<string, unknown>> => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => x !== null && typeof x === 'object' && !Array.isArray(x)) : []);
 const orNull = (s: string): string | null => s || null;
+/** What a statement says nothing about, in a few words; null without any, or for a placeholder that was left as it stood. */
+export const silentOf = (v: unknown): string | null => {
+  const said = oneLine(str(v)).replace(/[.\s]+$/, '');
+  return /[\p{L}\p{N}]/u.test(said) && !said.startsWith('<') && !/^(?:none|nothing|null|nichts|-)$/iu.test(said) ? cut(said, OLD_SPECS_REPLY.silentChars) : null;
+};
 
 /** The last JSON object of the answer that has a list of files. */
 function answerFiles(reply: string): Array<Record<string, unknown>> | null {
@@ -219,12 +243,12 @@ export function parseOldSpecsReply(reply: string, keys: readonly string[]): Map<
       const rule = oneLine(str(d.rule));
       if (!document || !(now || rule)) return [];
       const old = quoteOf(d.old, `${document} ${textKey(rule || now)}`);
-      return old === null ? [] : [{ title: cut(oneLine(str(d.title)), OLD_SPECS_REPLY.titleChars), old, section: orNull(cut(oneLine(str(d.section)), OLD_SPECS_REPLY.sectionChars)), document, rule: orNull(rule), now }];
+      return old === null ? [] : [{ title: cut(oneLine(str(d.title)), OLD_SPECS_REPLY.titleChars), old, section: orNull(cut(oneLine(str(d.section)), OLD_SPECS_REPLY.sectionChars)), document, rule: orNull(rule), now, kind: saidDifference(d.kind), silent: silentOf(d.silent) }];
     });
     const onlyOld = list(f.onlyOld).flatMap((o): OldSpecOnly[] => {
       const old = quoteOf(o.old, 'only');
       const code = o.code === 'found' || o.code === 'otherwise' || o.code === 'not_found' ? o.code : null;
-      return old === null ? [] : [{ old, section: orNull(cut(oneLine(str(o.section)), OLD_SPECS_REPLY.sectionChars)), code, lines: code === 'found' || code === 'otherwise' ? linesOf(o.lines) : [] }];
+      return old === null ? [] : [{ old, section: orNull(cut(oneLine(str(o.section)), OLD_SPECS_REPLY.sectionChars)), code, kind: code === 'otherwise' ? saidDifference(o.kind) : null, lines: code === 'found' || code === 'otherwise' ? linesOf(o.lines) : [] }];
     });
     out.set(key, { covered: f.covered !== false || differs.length > 0, differs: differs.slice(0, OLD_SPECS_REPLY.findings), onlyOld: onlyOld.slice(0, OLD_SPECS_REPLY.findings) });
   }

@@ -11,7 +11,7 @@
  * design or feature document after 10 quiet minutes, comments only, its own kill switch, and its first message whole.
  */
 import { describe, expect, test } from 'bun:test'
-import { AGENT_CHAT_LIMITS, AUTOMATION_DOCUMENT_KINDS, AUTOMATION_LIMITS, CreateAutomationBody, DEFAULT_AUTOMATION_RESTRICTIONS, FLAG_KEYS, RECOMMENDED_FIRST_RUN_SCOPES, RecommendedAutomation } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, AUTOMATION_DOCUMENT_KINDS, AUTOMATION_LIMITS, CreateAutomationBody, DEFAULT_AUTOMATION_RESTRICTIONS, FLAG_KEYS, RECOMMENDED_FIRST_RUN_SCOPES, RecommendedAutomation, type AutomationTrigger } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { bodyOfMarkdown } from '@nexgile/spec-editor/front-matter'
 import {
@@ -26,6 +26,7 @@ import {
   RECOMMENDED_FIRST_RUN_SCOPES as SPEC_MODEL_FIRST_RUN_SCOPES,
   type RecommendedAutomationEntry,
 } from '@nexgile/spec-model/automations/recommended'
+import { BUILD_IT_ENTRY } from '@nexgile/spec-model/automations/recommended/build-it'
 import { RELEASE_NOTES_EACH_FRIDAY } from '@nexgile/spec-model/automations/recommended/release-notes-each-friday'
 import { REQUIREMENTS_AND_DESIGN_IN_STEP_ENTRY as IN_STEP } from '@nexgile/spec-model/automations/recommended/requirements-and-design-in-step'
 import { CHECK_DESIGN_REFERENCES_ENTRY as REFERENCES } from '@nexgile/spec-model/automations/recommended/check-design-references'
@@ -44,6 +45,8 @@ const REPO = '0190a1b2-0000-7000-8000-0000000000e1'
 const KNOWLEDGE_FILE = '0190a1b2-0000-7000-8000-0000000000f1'
 /** SPECS_AGENT_JOB_MAX_COST_USD's default: what an entry's cost limit must stay within to be added everywhere. */
 const DEFAULT_JOB_MAX_COST_USD = 1
+/** HND_CLOUD_RUN_DEFAULT_BUDGET_USD's default: the same for one that starts a task in the cloud. */
+const DEFAULT_RUN_BUDGET_USD = 5
 
 /** What an entry that asks the project agent does (every entry but **Build it**, a cloud task). */
 function agentAction(e: RecommendedAutomationEntry): Extract<ReturnType<typeof entryAction>, { type: 'agent_prompt' }> {
@@ -80,7 +83,7 @@ describe('every entry, shipped or fixture, is one an Editor can add', () => {
       // LRN-1: an entry says so when only an Owner or an Admin may add it, and has a reason to: a risky setting, or LRN-4's, which learns from everybody
       expect(riskyChanges(null, { action: body.action, restrictions: body.restrictions }).length > 0 || e.id === IMPROVE_SKILLS_ID).toBe(e.adminsOnly === true)
       if (!e.task) expect(toolsTheRoleMayNotAllow(agentAction(e), e.onlyIn === 'programme' ? 'admin' : 'editor')).toEqual([])
-      expect(body.restrictions.maxCostUsdPerRun).toBeLessThanOrEqual(DEFAULT_JOB_MAX_COST_USD)
+      expect(body.restrictions.maxCostUsdPerRun).toBeLessThanOrEqual(e.task ? DEFAULT_RUN_BUDGET_USD : DEFAULT_JOB_MAX_COST_USD)
     })
 
     test(`${e.id}: the list's view of it passes RecommendedAutomation`, () => {
@@ -180,6 +183,23 @@ describe('what an automation shows of its entry', () => {
     expect(entryUpdateBody({ ...REVIEW_DESIGN, instructions: 'New words' })).toEqual({
       action: { type: 'agent_prompt', instructions: 'New words', tools: { comment_on_document: 'allow', suggest_spec_change: 'deny' }, skill: 'design-writing-rules' },
     })
+  })
+
+  test("CWK-6: an entry whose trigger changed updates the trigger too, where the automation still has the entry's former one", () => {
+    const former = [{ type: 'work_item_created' as const, labels: ['build it'] }]
+    expect(entryUpdateBody(BUILD_IT_ENTRY, { triggers: former }).trigger).toEqual({ type: 'work_item_labeled', labels: ['build it'] })
+    // what people changed stays theirs: another label, a second trigger, the new trigger with a filter of theirs
+    const theirs: AutomationTrigger[][] = [
+      [{ type: 'work_item_created', labels: ['build it', 'urgent'] }],
+      [...former, { type: 'schedule', cron: '0 6 * * *', timezone: 'UTC' }],
+      [{ type: 'work_item_labeled', labels: ['build it'], itemTypes: ['bug'] }],
+    ]
+    for (const triggers of theirs) {
+      expect(entryUpdateBody(BUILD_IT_ENTRY, { triggers }).trigger).toBeUndefined()
+      expect(entryUpdateBody(BUILD_IT_ENTRY, { triggers }).triggers).toBeUndefined()
+    }
+    // an entry whose trigger never changed never touches it
+    expect(entryUpdateBody(REVIEW_DESIGN, { triggers: former }).trigger).toBeUndefined()
   })
 })
 
@@ -651,7 +671,7 @@ describe('SYNC-5: Architecture standards', () => {
   })
 
   test('the update replaces the instructions, skill and tools and keeps the knowledge file the person picked', () => {
-    expect(entryUpdateBody(STANDARDS, KNOWLEDGE_FILE).action).toEqual({ ...agentAction(STANDARDS), knowledgeFileId: KNOWLEDGE_FILE })
+    expect(entryUpdateBody(STANDARDS, { knowledgeFileId: KNOWLEDGE_FILE }).action).toEqual({ ...agentAction(STANDARDS), knowledgeFileId: KNOWLEDGE_FILE })
     expect(entryUpdateBody(STANDARDS).action).toEqual(agentAction(STANDARDS))
   })
 

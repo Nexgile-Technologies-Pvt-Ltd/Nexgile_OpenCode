@@ -253,12 +253,10 @@ const BLOCK = /^\s*(?:#{1,6}(?:\s|$)|[-*+]\s|\d{1,9}[.)]\s|>|`{3}|~{3})/;
 /** The document with other words for one of its rules, in the rule's own line and with its number; null when they are no single rule there. */
 export function withRuleText(markdown: string, rule: FeatureRule, text: string): string | null {
   if (BLOCK.test(text)) return null;
-  const before = rulesWithValues(markdown);
-  const at = before.findIndex((r) => r.line === rule.line);
+  const at = rulesWithValues(markdown).findIndex((r) => r.line === rule.line);
   const written = applyUrgentFixChanges(markdown, [{ action: 'change', feature: 0, rule, text: codeNamesAsCode(text), why: '' }]);
-  const after = rulesWithValues(written);
-  const now = after[at];
-  return at >= 0 && after.length === before.length && now?.ref === rule.ref && now.text === plainRuleText(codeNamesAsCode(text)) ? written : null;
+  // words that are two rules, or begin with a number, are other words when they are read again
+  return at >= 0 && rulesWithValues(written)[at]?.text === plainRuleText(codeNamesAsCode(text)) ? written : null;
 }
 
 /** Whether these words are one rule of a feature document: no heading, no list, no line in italics that only says something. */

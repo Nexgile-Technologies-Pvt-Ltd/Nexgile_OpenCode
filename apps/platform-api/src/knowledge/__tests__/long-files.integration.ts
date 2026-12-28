@@ -24,7 +24,7 @@ import { conversionPlaces, createIngestHandler, type IngestDeps } from '../inges
 import type { FileReading } from '../parts-run.ts'
 import { INGEST_JOB } from '../queue.ts'
 import { KNOWLEDGE_CONVERTER_VERSION } from '../reading-report.ts'
-import { pdfFile } from './pdf-file.ts'
+import { pdfFile } from '@nexgile/file-readers/testing/pdf-file'
 
 setDefaultTimeout(60_000)
 

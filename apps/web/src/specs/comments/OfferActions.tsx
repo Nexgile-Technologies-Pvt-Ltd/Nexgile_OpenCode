@@ -12,8 +12,8 @@ import { PRIMARY_BUTTON_CLASS, PrimaryButton, SecondaryButton } from '../../page
 import { focusMenuButton, menuRow } from '../components/SpecMenu'
 import { ShellLink } from '../components/parts'
 import { shownText } from '../editor/shown-text'
-import { FINDING_BUTTON } from './NotAProblem'
-import { changeOn, insteadChange, mainChange, type OfferedChange, type OfferPick } from './offers'
+import { COMMENT_BUTTON } from './buttons'
+import { insteadChange, mainChange, type OfferedChange, type OfferPick } from './offers'
 import type { Offers, ShownAt } from './useOffers'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -76,7 +76,7 @@ function TakeButton({ finding, name, offers, change, hintId }: OfferActionsProps
     return (
       <>
         <p className="basis-full text-label-sm text-muted-foreground" data-offer-old="">
-          {t('specs.comments.offers.old')}
+          {t(finding.kind ? 'specs.comments.offers.old' : 'specs.comments.askAgent.oldChange')}
         </p>
         {instead && <TakeButton finding={finding} name={name} offers={offers} isGone={false} change={instead} />}
       </>
@@ -87,7 +87,7 @@ function TakeButton({ finding, name, offers, change, hintId }: OfferActionsProps
   return (
     <span className="inline-flex max-w-full min-w-0" data-offer-take="">
       <PrimaryButton
-        className={`${FINDING_BUTTON} h-auto min-h-7 min-w-0 py-1 text-start wrap-anywhere ${hasMenu ? 'rounded-e-none' : ''}`}
+        className={`${COMMENT_BUTTON} h-auto min-h-7 min-w-0 py-1 text-start wrap-anywhere ${hasMenu ? 'rounded-e-none' : ''}`}
         disabled={isBusy}
         aria-busy={isBusy || undefined}
         aria-label={label(words)}
@@ -193,7 +193,7 @@ export function SettledLine({ finding, offers }: { finding: SpecCommentThread; o
         {t(suggestion.id ? 'specs.comments.offers.settledBy' : 'specs.comments.offers.settledElsewhere')} <ShowIt at={at} />
       </span>
       {suggestion.id && suggestion.canUndo && offers.maySuggest && offers.right !== 'no' && (
-        <SecondaryButton className={FINDING_BUTTON} disabled={isBusy} onClick={() => offers.onTakeBack(suggestion.id!)} data-offer-take-back="">
+        <SecondaryButton className={COMMENT_BUTTON} disabled={isBusy} onClick={() => offers.onTakeBack(suggestion.id!)} data-offer-take-back="">
           {isBusy && <Working />}
           {t('specs.comments.offers.takeBack')}
         </SecondaryButton>
@@ -231,19 +231,18 @@ function WaitingActions({ finding, name, offers }: OfferActionsProps) {
   const suggestion = finding.suggestion!
   const isBusy = offers.isBusy(finding)
   // a change that somebody wrote otherwise is looked at where it is; so is one of an approved document, which accepting opens again
-  const change = suggestion.side && changeOn(finding, suggestion.side)
-  const mayAccept = change !== null && offers.right === 'yes' && !(offers.isApproved && change.side === 'here')
+  const mayAccept = suggestion.id !== null && suggestion.side !== null && offers.right === 'yes' && !(offers.isApproved && suggestion.side === 'here')
   const label = (key: string) => t('specs.comments.kinds.of', { action: t(key), name })
   return (
     <>
       {mayAccept && (
-        <PrimaryButton className={FINDING_BUTTON} disabled={isBusy} aria-busy={isBusy || undefined} aria-label={label('specs.comments.offers.accept')} title={changeWords(change, t)} onClick={() => offers.onTake([{ thread: finding, change, name }], true)} data-offer-accept="">
+        <PrimaryButton className={COMMENT_BUTTON} disabled={isBusy} aria-busy={isBusy || undefined} aria-label={label('specs.comments.offers.accept')} onClick={() => offers.onAccept(finding, name)} data-offer-accept="">
           {isBusy && <Working />}
           {t('specs.comments.offers.accept')}
         </PrimaryButton>
       )}
       {suggestion.id && suggestion.authorUserId === offers.userId && (
-        <SecondaryButton className={FINDING_BUTTON} disabled={isBusy} aria-label={label('specs.comments.offers.takeBack')} onClick={() => offers.onTakeBack(suggestion.id!)} data-offer-take-back="">
+        <SecondaryButton className={COMMENT_BUTTON} disabled={isBusy} aria-label={label('specs.comments.offers.takeBack')} onClick={() => offers.onTakeBack(suggestion.id!)} data-offer-take-back="">
           {t('specs.comments.offers.takeBack')}
         </SecondaryButton>
       )}

@@ -30,9 +30,9 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useSession } from '../../shell/session'
 import { useFlag } from '../../shell/flags'
 import type { PageBarGroup } from '../components/PageBar'
-import { ShellLink } from '../components/parts'
+import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import { toAnswer, useDrawnAnew } from '../hooks/save-turns'
-import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { useAgentsAtWorkEvents, useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { seesLess } from '../permissions'
 import { connectAgentPath, specPath, workItemPath } from '../paths'
 import { RunInCloudButton } from './RunInCloudButton'
@@ -41,6 +41,9 @@ import { useConfirmDone } from './DoneWaitsDialog'
 import { RunInCloudDialog } from './RunInCloudDialog'
 import { activeRunOf, runButtonState, runInCloudRequest, RUN_IN_CLOUD_PARAM, CREATED_WORKSPACE_PARAM } from './cloud-run-model'
 import { CloudRunPanelView, RunStartedNotice, useCloudRuns } from './CloudRunPanel'
+import { showsLabelStart } from './run/label-start-model'
+import { LabelStartNote } from './run/LabelStartNote'
+import { useReadSoon } from './run/run-live'
 import { CloudRunBox } from './run/CloudRunBox'
 import { hasSteps, pullRequestStateOf } from './run/run-model'
 import { ItemRequests } from '../requests/ItemRequests'
@@ -186,6 +189,8 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
     void cloudRuns.reload()
   }
   useProjectEvents(org.orgId, project.id, refreshAll)
+  // CWK-6: that an item waits for its turn, or moved up, changes nothing that the project's events tell
+  useAgentsAtWorkEvents(org.orgId, part ? null : project.id, useReadSoon(cloudRuns.reload))
   // Its row is newer: somebody changed it there, or the list heard of it first
   const newer = state.item && row && row.version > state.item.version ? row.version : null
   useEffect(() => {
@@ -225,11 +230,11 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
         // a conflict before it is still to be answered, and its answer sends this one too
         const problem = change && isSecond && before.problem?.conflict ? before.problem : refused
         // what somebody else wrote is shown beside the person's own words, before they decide
-        if (refused.conflict) void load()
+        if (refused.conflict || refused.isReworded) void load()
         if (change) {
           turns.refused(change.fields, change.version, refused)
           memory.set({ problem, told: isSecond && before.told && before.told !== saved ? () => { before.told?.(); saved?.() } : saved })
-        } else memory.set({ problem, failed: isSecond && before.failed ? async () => { await before.failed?.(); return op() } : op })
+        } else memory.set({ problem, failed: refused.isReworded ? null : isSecond && before.failed ? async () => { await before.failed?.(); return op() } : op })
         return false
       }
     })
@@ -254,6 +259,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
 
   const item = useMemo(() => state.item && withRow(state.item, row), [state.item, row])
   const { confirm: confirmDone, dialog: doneDialog } = useConfirmDone()
+  const testsOn = useFlag('specs.tests', org.orgId)
   const [deleting, setDeleting] = useState(false)
   const [asking, setAsking] = useState(false)
   const [recording, setRecording] = useState(false)
@@ -263,7 +269,7 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
     if (toDone && now.status !== 'done') {
       memory.set({ isSaving: true })
       const openRequests = now.requests?.asked.filter(r => r.state === 'sent' || r.state === 'accepted').length ?? 0
-      const waits = await readOpenWaits(client, { orgId: org.orgId, projectId: project.id }, [{ id: now.id, key: now.key, waitsFor: now.waitsFor, openRequests }], AbortSignal.timeout(10_000))
+      const waits = await readOpenWaits(client, { orgId: org.orgId, projectId: project.id }, [{ id: now.id, key: now.key, waitsFor: now.waitsFor, openRequests }], { signal: AbortSignal.timeout(10_000), withLines: !!heading && testsOn })
       if (!turns.busy) memory.set({ isSaving: false })
       if (waits.length > 0 && !(await confirmDone(waits))) return
     }
@@ -404,6 +410,9 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
   const runs = (
     <>
       {startedPending && item && <RunStartedNotice itemKey={item.key} />}
+      {showsLabelStart(cloudRuns.labelStart, cloudRuns.runs) && <LabelStartNote orgSlug={org.slug} projectKey={project.key} start={cloudRuns.labelStart} now={serverNow()} />}
+      {/* no run was read: without a word the item would look as if none had been made */}
+      {!newest && cloudRuns.problem && <SpecsProblemNotice problem={cloudRuns.problem} onRetry={() => void cloudRuns.reload()} />}
       {newest && heading && hasSteps(newest) ? (
         <CloudRunBox
           ref={runPanel}
@@ -437,10 +446,10 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
           onRetry={() => void cloudRuns.reload()}
         />
       )}
-      {heading && buttonState && !buttonState.disabled && buttonState.kind === 'run' && (
-        <div className="flex min-w-0"><RunInCloudButton ref={runButton} state={buttonState} onRun={startRun} onView={viewRun} /></div>
-      )}
     </>
+  )
+  const toStart = buttonState && !buttonState.disabled && buttonState.kind === 'run' && (
+    <div className="flex min-w-0"><RunInCloudButton ref={runButton} state={buttonState} onRun={startRun} onView={viewRun} /></div>
   )
   const body = (
     <ItemMemoryContext.Provider value={memory}>
@@ -510,7 +519,9 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
             part={part}
             contextTick={contextTick}
             run={runs}
+            toStart={toStart}
             onPropose={agentChatOn && canEdit ? () => startAgentChat({ question: t('specs.workItems.fields.proposeQuestion', { key: item.key, title: item.title }) }) : null}
+            onTick={(line, ticked) => run(() => client.call('specs.workItems.tick', { params, body: { line, ticked } }))}
             onRead={() => {
               void load()
               void eventList.refresh()

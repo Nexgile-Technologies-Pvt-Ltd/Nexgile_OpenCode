@@ -9,14 +9,32 @@ const CUSTOMER = { name: 'Customer number', pattern: 'K-[0-9]{6}' }
 
 const answered = (text: string): ModelAnswer => ({ kind: 'answer', ended: 'stop', message: { role: 'assistant', text, toolCalls: [] }, usage: null, costUsd: '0', model: null, tries: [] }) as unknown as ModelAnswer
 
-function setUp(policy: object, model: (request: ModelRequest) => Promise<ModelAnswer> | ModelAnswer = () => answered('{"subjects": []}'), timeoutMs?: number) {
+function setUp(policy: object, model: (request: ModelRequest) => Promise<ModelAnswer> | ModelAnswer = () => answered('{"subjects": []}'), timeoutMs?: number, labelsOf?: (area: string) => Promise<string[]>) {
   const parsed = parseContentPolicy(policy)
   const requests: ModelRequest[] = []
   const call = async (request: ModelRequest) => (requests.push(request), model(request))
-  const checks = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => parsed, outside: [topicCheck({ models: { call }, policyOf: () => parsed, ...(timeoutMs && { timeoutMs }) })] })
+  const checks = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => parsed, outside: [topicCheck({ models: { call }, policyOf: () => parsed, ...(timeoutMs && { timeoutMs }), ...(labelsOf && { labelsOf }) })] })
   const at = { areaId: 'finance', caseId: 'refund-1' }
   return { checks, at, requests, policy: parsed, check: <T extends Json>(value: T, place: ContentPlace = 'to_model', more: Partial<Omit<ContentRequest, 'value'>> = {}) => checks.check<T>({ ...at, place, value, ...more }) }
 }
+
+describe('the model that looks for topics', () => {
+  const topics = [{ name: 'Law', about: 'Advice about law.', places: ['input', 'to_model'], then: 'refuse' }]
+
+  test('needs the labels of every agent of the area, and those of the agent whose text it is', async () => {
+    const { check, requests } = setUp({ topics }, undefined, undefined, async (area) => (area === 'finance' ? ['eu'] : []))
+    await check('May I end the contract?', 'input')
+    await check('May I end the contract?', 'to_model', { modelLabels: ['no-training', 'eu'] })
+    await check('May I end the contract?', 'input', { areaId: 'sales' })
+    expect(requests.map(({ labels }) => labels)).toEqual([['eu'], ['no-training', 'eu'], undefined])
+  })
+
+  test('when nobody can say which labels they are, no model is asked, and the text is held back as when it is away', async () => {
+    const { check, requests } = setUp({ topics, outsideCheckFails: 'refuse' }, undefined, undefined, () => Promise.reject(new Error('the database is away')))
+    expect((await check('May I end the contract?', 'input')).verdict).toBe('refuse')
+    expect(requests).toEqual([])
+  })
+})
 
 describe('a word of the area', () => {
   const { check } = setUp({ own: [FALCON] })

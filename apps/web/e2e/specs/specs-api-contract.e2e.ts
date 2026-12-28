@@ -22,8 +22,10 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, openSpec, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { approvedNotice, inDocumentMenu, isInDocumentMenu, pressStep } from './support/document-actions.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, openSpec, reloadShown, searchBox, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
+import { commentsBeside, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -94,6 +96,7 @@ const addContract = (team: SpecsTeam, spec: Spec, text: string, name = NAME) =>
 /** The contract's page once its text is there and can be typed in. */
 async function openContract(page: Page, team: SpecsTeam, spec: Spec, contract: SpecContract): Promise<void> {
   await openShown(page, team, contractPath(team, spec, contract), source(page))
+  await commentsBeside(page)
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
 }
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
@@ -108,7 +111,7 @@ test('an Editor adds a file of 100 routes; a mistake is shown at its line, and a
     if (request.url().includes('contracts.example')) elsewhere.push(request.url())
   })
   await openSpec(page, team, KEY, spec.slug)
-  await page.locator('[data-add-contract]').click()
+  await (await inDocumentMenu(page, '[data-add-contract]')).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
   // nothing chosen yet: what is missing is said at its field
@@ -132,7 +135,7 @@ test('an Editor adds a file of 100 routes; a mistake is shown at its line, and a
   await expectNoSeriousViolations(page)
 
   // a mistake: one error, at its line, underlined; mended, it is gone
-  await page.locator('[data-side-panel-tab="checks"]').click()
+  await openPanel(page, 'checks')
   await expect(checksPanel(page)).toBeVisible()
   await expect(checksPanel(page).locator('[data-check-code]')).toHaveCount(0)
   await selectText(page, 'Read part 3')
@@ -168,8 +171,7 @@ test('the reading view: a person who reads no YAML finds a route, what goes in a
   const reader = team.people[VIEWER]!.page
   await openContract(reader, team, spec, contract)
   // no control to change it: the text is read, and the buttons are not there
-  await expect(reader.locator('[data-contract-actions]')).toHaveCount(0)
-  await expect(reader.locator('[data-add-contract]')).toHaveCount(0)
+  expect(await isInDocumentMenu(reader, '[data-contract-actions], [data-contract-action], [data-add-contract]')).toBe(false)
   await expect(source(reader).locator('xpath=ancestor-or-self::*[@contenteditable][1]')).toHaveAttribute('contenteditable', 'false')
 
   await view(reader, 'read').click()
@@ -215,10 +217,10 @@ test('the search finds a contract by a route, a field and a comment, and opens e
   const contract = await addContract(team, spec, SMALL.replace('    Order:\n', `${lines(0, 150)}\n    Order:\n`).replace('total: { type: number }', 'total: { type: number, description: With the deposit of the crate }'))
   const reader = team.people[VIEWER]!.page
   await openSpec(reader, team, KEY, spec.slug)
-  const box = reader.locator('[data-search-input]')
   const option = reader.locator('[data-search-option]').filter({ hasText: NAME })
   const search = async (words: string) => {
     await expect(async () => {
+      const box = await searchBox(reader)
       await box.fill('')
       // the results of the words before stay until these are answered
       const answer = reader.waitForResponse((response) => new URL(response.url()).searchParams.get('q') === words, { timeout: 5_000 })
@@ -271,21 +273,22 @@ test('two breaking changes: listed since the approval, named by the Approve dial
   const design = page.locator('[data-workflow-phase="design"]')
   await openContract(page, team, spec, contract)
   await expect(design.locator('[data-step-contracts="1"]')).toBeVisible()
-  await design.locator('[data-step-action="approve"]').click()
+  await pressStep(page, 'design', 'approve')
   const approve = page.locator('[data-settings-dialog="approve-phase"]')
   await expect(approve.locator(`[data-approve-contract="${NAME}"]`)).toContainText(en('specs.contracts.approval.first'))
   await approve.locator('[data-approve-confirm]').click()
   await expect(approve).toBeHidden()
-  await expect(page.locator('[data-approved-banner]')).toBeVisible()
+  await expect(approvedNotice(page)).toBeVisible()
   // approved with Design: what anyone types from here is a suggestion, and nothing can replace the file
-  await expect(page.locator('[data-contract-action="replace"]')).toHaveCount(0)
+  expect(await isInDocumentMenu(page, '[data-contract-action="replace"]')).toBe(false)
   // #1121: the button to add one more stays, and says what keeps it from adding
-  await page.locator('[data-add-contract]').click()
-  await expect(page.locator('[data-add-contract-locked]')).toHaveText(en('specs.contracts.errors.locked'))
+  await (await inDocumentMenu(page, '[data-add-contract]')).click({ force: true })
+  await expect(page.locator('[data-add-contract-locked], [data-page-bar-entries] [data-add-contract] small')).toHaveText(en('specs.contracts.errors.locked'))
+  await page.keyboard.press('Escape')
   await expect(page.locator('[data-settings-dialog="add-contract"]')).toHaveCount(0)
 
   // Design is reopened, and two things the clients read are taken away
-  await design.locator('[data-step-action="reopen"]').click()
+  await pressStep(page, 'design', 'reopen')
   const reopen = page.locator('[data-settings-dialog="reopen-phase"]')
   await expect(reopen.locator('[data-reopen-contracts="1"]')).toBeVisible()
   await reopen.locator('[data-reopen-reason]').fill('The total moves to the invoice.')
@@ -293,7 +296,7 @@ test('two breaking changes: listed since the approval, named by the Approve dial
   await expect(reopen).toBeHidden()
   await expect(page.locator('[data-add-contract-locked]')).toHaveCount(0)
   const after = SMALL.replace('        total: { type: number }\n', '').replace('required: [id, total]', 'required: [id]').replace(/ {2}\/health:\n(?: {4}.*\n)+/, '')
-  await page.locator('[data-contract-action="replace"]').click()
+  await (await inDocumentMenu(page, '[data-contract-action="replace"]')).click()
   const replace = page.getByRole('dialog')
   await replace.locator('[data-contract-file]').setInputFiles({ name: NAME, mimeType: 'application/yaml', buffer: Buffer.from(after) })
   await replace.locator('[data-contract-submit]').click()
@@ -309,12 +312,12 @@ test('two breaking changes: listed since the approval, named by the Approve dial
   await expectNoSeriousViolations(page)
 
   // the policy: a reason for each
-  await page.locator('[data-approval-policy-open]').click()
+  await (await inDocumentMenu(page, '[data-approval-policy-open]')).click()
   const policy = page.locator('[data-settings-dialog="approval-policy"]')
   await policy.locator('[data-policy-block="breaking-changes"]').check()
   await policy.locator('[data-approval-policy-save]').click()
   await expect(policy).toBeHidden()
-  await design.locator('[data-step-action="approve"]').click()
+  await pressStep(page, 'design', 'approve')
   await expect(approve.locator(`[data-approve-contract="${NAME}"]`)).toHaveAttribute('data-breaking', '2')
   await expect(approve.locator(`[data-approve-contract="${NAME}"]`)).toContainText(en('specs.contracts.approval.breaking_other', { count: 2 }))
   await expect(approve.locator('[data-approve-reason]')).toHaveCount(2)
@@ -326,8 +329,8 @@ test('two breaking changes: listed since the approval, named by the Approve dial
   await expect(approve.locator('[data-approve-reason]').nth(1)).toHaveValue('No client reads it.')
   await approve.locator('[data-approve-confirm]').click()
   await expect(approve).toBeHidden()
-  await expect(page.locator('[data-approved-banner]')).toBeVisible()
-  await page.locator('[data-side-panel-tab="approvals"]').click()
+  await expect(approvedNotice(page)).toBeVisible()
+  await openPanel(page, 'approvals')
   await expect(page.locator(`[data-history-contract="${NAME}"][data-breaking="2"]`)).toContainText('No client reads it.')
   // the approved version is the one it is compared with now
   await view(page, 'source').click()
@@ -345,11 +348,13 @@ test('a spec without a contract looks as it did; with the switch off a contract 
   const viewer = team.people[VIEWER]!.page
   await openSpec(viewer, team, KEY, plain.slug)
   await expect(viewer.locator('[data-document-tab]')).toHaveCount(3)
-  await expect(viewer.locator('[data-contract-tab], [data-add-contract], [data-step-contracts]')).toHaveCount(0)
+  await expect(viewer.locator('[data-step-contracts]')).toHaveCount(0)
+  expect(await isInDocumentMenu(viewer, '[data-contract-tab], [data-add-contract]')).toBe(false)
   const editor = team.people[EDITOR]!.page
   await openSpec(editor, team, KEY, plain.slug)
-  await expect(editor.locator('[data-add-contract]')).toBeVisible()
-  await expect(editor.locator('[data-contract-tab], [data-step-contracts]')).toHaveCount(0)
+  await expect.poll(() => isInDocumentMenu(editor, '[data-add-contract]')).toBe(true)
+  await expect(editor.locator('[data-step-contracts]')).toHaveCount(0)
+  expect(await isInDocumentMenu(editor, '[data-contract-tab]')).toBe(false)
   // an address of a contract of another spec, and of none
   team.people[VIEWER]!.consoleGuard.allow(/404/)
   await viewer.goto(`${specsPaths.spec(team.orgSlug, KEY, plain.slug)}/contract/${contract.id}`)
@@ -358,12 +363,12 @@ test('a spec without a contract looks as it did; with the switch off a contract 
   try {
     await setFlag('specs.contracts', '--deny-org', team.orgSlug)
     await reloadShown(editor, team, editor.locator(`[data-spec-page="${plain.slug}"]`))
-    await expect(editor.locator('[data-add-contract]')).toHaveCount(0)
+    expect(await isInDocumentMenu(editor, '[data-add-contract]')).toBe(false)
     await openContract(editor, team, spec, contract)
     await expect(source(editor)).toContainText('/orders/{id}:')
     await view(editor, 'read').click()
     await expect(reading(editor).locator('[data-contract-route]')).toHaveCount(2)
-    await expect(editor.locator('[data-contract-actions]')).toHaveCount(0)
+    expect(await isInDocumentMenu(editor, '[data-contract-actions], [data-contract-action]')).toBe(false)
   } finally {
     await setFlag('specs.contracts', '--remove-deny-org', team.orgSlug)
   }
@@ -380,9 +385,10 @@ test('@perf a file of 100 routes opens in under 2 seconds', async ({ browser, sp
   await openSpec(page, team, KEY, spec.slug)
   const times: number[] = []
   for (let i = 0; i < 5; i++) {
-    await reloadShown(page, team, tab(page))
+    await reloadShown(page, team, page.locator('[data-editor-ready="true"]'))
+    const open = await inDocumentMenu(page, `[data-contract-tab="${NAME}"]`)
     const started = Date.now()
-    await tab(page).click()
+    await open.click()
     await page.waitForFunction(() => document.querySelector('[data-spec-contract] pre.spec-source')?.textContent?.includes('/orders/part-100:'))
     times.push(Date.now() - started)
     await page.locator('[data-document-tab]').first().click()

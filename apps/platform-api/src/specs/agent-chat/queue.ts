@@ -108,14 +108,16 @@ export interface WaitingInput {
 }
 
 /** Stores a message sent while an answer streams (the send's transaction, under the chat's lock). */
-export async function storeWaiting(env: AgentChatEnv, tx: OrgTx, input: WaitingInput): Promise<{ chat: AgentChatRow; question: AgentChatMessageRow; answer: AgentChatMessageRow }> {
+export async function storeWaiting(env: AgentChatEnv, tx: OrgTx, input: WaitingInput): Promise<{ chat: AgentChatRow; question: AgentChatMessageRow; answer: AgentChatMessageRow; delivery: AgentChatDelivery }> {
   const { chat, userId } = input
   if (!env.flagEnabled('specs.agent_chat_queue', { orgId: tx.orgId, userId })) throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_chat_queue' } })
   // the chat's lock holds the answer streaming: every end of an answer touches its chat (service.ts `finishTurnIn`)
   const answer = await streamingMessage(tx, chat.id)
   if (!answer) throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
-  const steer = input.delivery === 'steer'
-  if (steer && (input.references.length > 0 || input.attachments.length > 0 || input.skillIds.length > 0 || input.planOnly || input.task !== null)) throw invalid('body.delivery', 'a steer is text only')
+  // LIV-6: nothing goes into the summary with which a chat begins: the message waits for it
+  const delivery: AgentChatDelivery = answer.isSummary ? 'queue' : input.delivery
+  const steer = delivery === 'steer'
+  if (input.delivery === 'steer' && (input.references.length > 0 || input.attachments.length > 0 || input.skillIds.length > 0 || input.planOnly || input.task !== null)) throw invalid('body.delivery', 'a steer is text only')
   const waiting = (await waitingMessages(tx, chat.id)).length
   const max = AGENT_CHAT_LIMITS.queuedPerChat
   if (waiting >= max) throw new ApiError('limit_reached', `At most ${max} messages can wait for an answer in a chat.`, { details: { limit: 'queued_messages', max } })
@@ -128,7 +130,7 @@ export async function storeWaiting(env: AgentChatEnv, tx: OrgTx, input: WaitingI
   const at = new Date(nowMs)
   await tx.named('specs.agent_chat.insert_waiting')`
     insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, delivery, context, refs, attachments, skill_ids, skill_reads, plan_only, queued_at, created_at)
-    values (${id}, ${tx.orgId}, ${chat.id}, 'person', ${input.text}, ${steer ? 'steering' : 'queued'}, ${input.delivery},
+    values (${id}, ${tx.orgId}, ${chat.id}, 'person', ${input.text}, ${steer ? 'steering' : 'queued'}, ${delivery},
             ${JSON.stringify(steer ? {} : (input.context ?? {}))}::text::jsonb,
             ${input.references.length > 0 ? JSON.stringify(input.references) : null}::text::jsonb,
             ${input.attachments.length > 0 ? JSON.stringify(input.attachments.map(messageAttachmentOf)) : null}::text::jsonb,
@@ -140,7 +142,7 @@ export async function storeWaiting(env: AgentChatEnv, tx: OrgTx, input: WaitingI
   const question = await readMessage(tx, id)
   const updated = await readChat(tx, chat.id)
   if (!question || !updated) throw new Error('spec_agent_chat_messages: the insert returned no row')
-  return { chat: updated, question, answer }
+  return { chat: updated, question, answer, delivery }
 }
 
 /** After the commit of a steer: the runner is asked to take it into the answer; it waits when the turn cannot. */
@@ -225,7 +227,7 @@ export async function startQueuedIn(env: AgentChatEnv, tx: OrgTx, chatId: string
       await tx.named('specs.agent_chat.queued_starts')`
         update spec_agent_chat_messages set status = 'done', created_at = ${at}, finished_at = ${at}
         where id = ${next.id} and org_id = ${tx.orgId}`
-      await storeAnswer(env, tx, chat.id, answerId, caps, nowMs, next.planOnly)
+      await storeAnswer(env, tx, chat.id, answerId, caps, nowMs, { planOnly: next.planOnly })
       await tx.named('specs.agent_chat.touch_queued')`update spec_agent_chats set updated_at = ${at} where id = ${chat.id} and org_id = ${tx.orgId}`
       env.logger.info('Ask the agent waiting message starts its turn', { event: 'specs.agent_chat.queued_started', org_id: tx.orgId, chat_id: chat.id, message_id: next.id, answer_id: answerId })
       return { turn: turnStartOf(tx.orgId, chat, chat.userId, next.id, answerId, caps, nowMs), caps, fellBack }

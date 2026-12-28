@@ -8,6 +8,9 @@
 import { personNeedOf } from '@nexgile/agent-spec/changes'
 import { type CheckedExpression, evaluate, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, withFilesAs } from '@nexgile/agent-spec/schema'
+import { OverBudget, toldOf } from '../budgets/index.ts'
+import { harmDesk } from '../content-checks/harm/desk.ts'
+import { wordsForHarms } from '../content-checks/harm/held.ts'
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { type BroughtFiles, fieldOf, type FileFieldProblem, fileIdsIn, type FilePlace, filePlaces, fileProblems, isWaiting, withFilesBeside } from '../files/index.ts'
@@ -15,6 +18,7 @@ import { CannotRun, nameOfCase, type RunStart, shortened } from '../interpreter/
 import { spelled } from '../ledger/key.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
+import { tellOfRefused } from '../people/harm.ts'
 import {
   addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, type FileGiver, type FileRow, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, giveFilesToRun, keepTriggerEvent, type Kept, knownTriggerEvents, letGoOfCase, listNamedStarts, madeFor, type NewTrouble, type ReadyTrigger, refuseTriggerEvent, releaseForNewRun, sha256, type StarterKind, takeCase,
   type TriggerEventRow, type TriggerKind,
@@ -289,7 +293,7 @@ export class Starts {
   }
 
   /** The case, its key, the checks, and the rows. */
-  private async begin(asked: Asked, { row, start, trigger }: Opened, { input, run, at, files }: { input: JsonObject; run: NonNullable<ExprValues['run']>; at: Date; files: GivenFiles }): Promise<StartResult> {
+  private async begin(asked: Asked, { row, start, trigger, pkg }: Opened, { input, run, at, files }: { input: JsonObject; run: NonNullable<ExprValues['run']>; at: Date; files: GivenFiles }): Promise<StartResult> {
     const { store } = this.options
     const { areaId } = asked
     const { id: runId } = run
@@ -328,7 +332,10 @@ export class Starts {
       return checked.refusal
     }
     const kept = checked && (await store.keep(areaId, `runs/${runId}`, checked.input))
-    const waits = hasLimit(row)
+    const { budgets } = this.options
+    const budgetsNow = await budgets?.ready(areaId)
+    const isInLine = hasLimit(row)
+    let waits = isInLine
     const hidesName = asked.name?.text ? await this.options.hidesInName(areaId, asked.name.text) : false
     const result = await store.inArea(areaId, async (tx): Promise<StartResult> => {
       const release = await releaseForNewRun(tx, row.package)
@@ -343,18 +350,34 @@ export class Starts {
       const taken = await takeCase(tx, { ...place, caseId, runId, until: new Date(at.getTime() + start.keepMs), at })
       if (taken.isTaken) {
         if (!checked || taken.caseId !== caseId) throw new Again()
-        await this.write(tx, asked, { row, start, runId, caseId, at, input: kept!, content: checked.content, waits })
+        await this.write(tx, asked, { row, start, runId, caseId, at, input: kept!, content: checked.content, waits: isInLine || (budgets?.stops(areaId) ?? false) })
         await asked.alsoWrite?.(tx, runId)
         // another start was faster with one of them, or its time was over just now
         if (!(await giveFilesToRun(tx, ofRun(files), { runId, caseId }))) throw new Again()
       }
       if (asked.name) await endTriggerEvent(tx, eventId, { runId: taken.runId, at })
+      // the last thing: all starts of the area come through here one after the other
+      if (taken.isTaken && budgetsNow) {
+        const personId = asked.forPerson ?? (asked.by.kind === 'person' ? asked.by.id : null)
+        const may = await budgets!.enter(tx, { runId, pkg, workflow: row.workflow, personId, accessKey: asked.accessKey, at, until: new Date(at.getTime() + start.deadlineMs) }, { isInLine })
+        if (may.kind === 'refused') throw new OverBudget(may.stop)
+        waits = may.kind === 'waits'
+        if (may.kind === 'waits' && may.stop) return { kind: 'started', runId, isNew: true, waitsFor: toldOf(may.stop, { timeZone: budgetsNow.timeZone, does: 'waits', isTheirs: asked.by.kind === 'person' }) }
+      }
       return { kind: 'started', runId: taken.runId, isNew: taken.isTaken }
     }, 'starts.begin').catch(async (error: unknown) => {
       await forget()
+      if (error instanceof OverBudget) return error
       throw error
     })
 
+    if (result instanceof OverBudget) {
+      const { stop } = result
+      if (kept && !('inline' in kept)) await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
+      await budgets!.noteRefused(areaId, stop)
+      const told = toldOf(stop, { timeZone: budgetsNow!.timeZone, does: 'refused', isTheirs: asked.by.kind === 'person' })
+      return { ...(await this.refuse(asked, row.id, 'budget_over', told.message)), stop: told }
+    }
     if (result.kind !== 'started' || !result.isNew) {
       // Another start of the same case was faster
       await forget()
@@ -436,14 +459,21 @@ export class Starts {
     const { content } = this.options
     const { areaId } = asked
     // the number of a file says nothing about anybody. What stands in the file is checked when an agent reads it
-    const { value: checked, ...note } = await content.check({ areaId, caseId, place: 'input', value: withFiles(workflow.input, input, files, () => 'file') })
+    const { value: checked, ...note } = await content.check({ areaId, caseId, place: 'input', value: withFiles(workflow.input, input, files, () => 'file'), about: { workflow: row.workflow } })
     const value = withNumbers(workflow.input, checked, files)
     const hides = note.found.length > 0
     if (note.verdict === 'refuse') {
-      return { hides, refusal: await this.refuse(asked, row.id, 'content_refused', note.refusedBy ? `The check "${note.refusedBy.name}" does not let this input in: ${note.refusedBy.reason}` : 'The rules of the area do not let this input in.') }
+      const harms = (note.harms ?? []).filter(({ rule }) => rule === 'refuse')
+      const why = harms.length > 0 ? `The rules of the area do not let this input in, because it has ${wordsForHarms(harms)}.` : 'The rules of the area do not let this input in.'
+      const refusal = await this.refuse(asked, row.id, 'content_refused', note.refusedBy ? `The check "${note.refusedBy.name}" does not let this input in: ${note.refusedBy.reason}` : why)
+      if (harms.length === 0) return { hides, refusal }
+      const { store, clock, harm = harmDesk() } = this.options
+      // a trial is of whoever tries it, and nobody is in danger
+      if (!asked.isTrial) await store.inArea(areaId, (tx) => tellOfRefused(tx, { from: { trigger: row.id }, by: asked.by.kind === 'person' ? asked.by.id : null, harms, tells: harm.tells(areaId), at: clock.now() }), 'starts.harm')
+      return { hides, refusal: { ...refusal, say: harm.answer(areaId, harms, JSON.stringify(input)) } }
     }
     // Lists, logs and searches show the key of a case to people who may not see its values
-    if ((await content.check({ areaId, caseId, place: 'input', value: key })).value !== key) {
+    if ((await content.check({ areaId, caseId, place: 'input', value: key, onlyHere: true })).value !== key) {
       return { hides: true, refusal: await this.refuse(asked, row.id, 'case_key_hidden', 'The key of the case would show something that the rules of this area hide. Make it of another field, such as the number of an order.') }
     }
     const hidden = asked.passOn ? await hiddenHeader(content, { areaId, caseId }, asked.passOn) : null

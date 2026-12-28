@@ -6,16 +6,19 @@
  * So `if` and a loop of JavaScript decide when the package is built, not in a run. A loop that makes ten steps is fine. A decision about
  * a value of the case is the step `choose`.
  */
-import { formShape, type FormField } from '@nexgile/agent-spec/schema'
+import { formShape, type DataSchema, type FormField } from '@nexgile/agent-spec/schema'
 import type { AgentEntry } from './agent.ts'
 import { askingOf, type MailSpec, type OutsideSpec, type QuestionMailWords } from './asks.ts'
-import { dataOf, objectOf, type DecimalText, type Day, type Described, type Duration, type Fields, type FieldSpec, type OptionalNames, type Shape } from './data.ts'
-import { DescriptionError, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type Money, type Ref, type Role } from './entry.ts'
-import { conditionText, describing, expressionText, itemsOf, passedOn, root, runRoot, templateText, touch, type AnyExpr, type Condition, type ExprOf, type IntegerExpr, type ListExpr, type ObjectExpr, type RunExpr, type UnknownExpr, type ValueFor } from './expr.ts'
+import { dataOf, list, objectOf, optional, type DecimalText, type Day, type Described, type Duration, type Field, type Fields, type FieldSpec, type HoldsOf, type OptionalNames, type Shape } from './data.ts'
+import { DescriptionError, inWords, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type Money, type Ref, type Role } from './entry.ts'
+import { conditionText, describing, expressionText, isExpr, itemsOf, namedValue, passedOn, pathOf, root, runRoot, schemaOfValue, templateText, touch, type AnyExpr, type Condition, type ExprOf, type IntegerExpr, type Language, type ListExpr, type NamedExpr, type ObjectExpr, type RunExpr, type SpecOf, type TextExpr, type UnknownExpr, type ValueFor } from './expr.ts'
+import { isKept, keptOf, WAY_FIELDS, type GivenByWay, type Kept, type KeptWay } from './kept.ts'
+import type { With as WithMore } from './list-types.ts'
 import type { ActionEntry, ReadEntry, RuleEntry, Sent } from './map.ts'
+import type { ScriptEntry } from './scripts.ts'
 import { callerPlace, sayPlace, type CodePlace } from './place.ts'
 
-export const WORKFLOW_FIELDS = ['title', 'description', 'timeZone', 'case', 'triggers', 'input', 'deadline', 'budget', 'onFailure', 'decidesAbout'] as const
+export const WORKFLOW_FIELDS = ['title', 'description', 'timeZone', 'case', 'triggers', 'input', 'kept', 'deadline', 'budget', 'onFailure', 'decidesAbout'] as const
 export const TRIGGER_FIELDS = ['id', 'title', 'kind', 'openTo', 'caseKey', 'limit', 'proof', 'cron', 'timeZone', 'whenMissed', 'connection', 'start', 'version', 'with', 'input'] as const
 /** What every step can say beside what it does. */
 export const STEP_OPTIONS = ['title', 'description', 'after', 'when', 'onFailure', 'retry', 'timeout'] as const
@@ -27,7 +30,11 @@ export const STEP_FIELDS = {
   each: ['atOnce', 'max'],
   repeat: ['max'],
   wait: ['for', 'until', 'event', 'key', 'deadline', 'output'],
+  data: ['only'],
+  rows: ['sheet', 'header', 'language'],
+  column: ['heading', 'column', 'type', 'optional'],
   code: ['connection', 'function', 'version', 'with', 'output'],
+  remember: WAY_FIELDS,
   end: ['id', 'title', 'description', 'after', 'when', 'state', 'message'],
   retry: ['attempts', 'wait', 'errors'],
   formField: ['id', 'label', 'kind', 'help', 'required', 'options', 'min', 'max', 'maxLength', 'maxBytes', 'types'],
@@ -114,6 +121,12 @@ export interface WorkOptions<I extends Shape = Shape> extends StepOptions<I> {
   timeout?: Duration
 }
 
+/** What the step of a script can say. */
+export interface ScriptOptions<I extends Shape = Shape> extends StepOptions<I> {
+  /** Asking for a box again when there was none. Without it, there is one attempt. */
+  retry?: { attempts: number; wait: Duration }
+}
+
 /** The input that a step gives: each needed field, as a value of the case or a fixed value. */
 export type With<I extends Shape> = { readonly [Name in Exclude<keyof I, OptionalNames<I>>]: ValueFor<I[Name]> } & { readonly [Name in OptionalNames<I>]?: ValueFor<I[Name]> }
 
@@ -128,6 +141,72 @@ export interface Branch<I extends Shape = Shape, Given = unknown> {
 type Way<I extends Shape, Given = unknown> = Steps<I, Given> | { title?: string; steps: Steps<I, Given> }
 /** What the function of a branch gave back: mostly a step of the branch that the code after it needs. */
 type GivenBy<W> = W extends (...args: never[]) => infer Given ? Given : W extends { steps: (...args: never[]) => infer Given } ? Given : undefined
+
+type ResultFields = { readonly [field: string]: AnyExpr | string }
+type FieldsMade<Made> = { readonly [Name in keyof Made]: SpecOf<Made[Name]> }
+/** What later steps can use of a step `data`: all that its function gave back. */
+type ResultsOf<Given> = [Given] extends [ResultFields] ? NamedExpr<Given> : UnknownExpr
+
+/** What stands in the cells of a column of a file, as the format calls it. `time` is a day with a time by the clock of the workflow. */
+interface CellWords {
+  text: 'text'
+  whole: 'integer'
+  decimal: 'decimal'
+  date: 'date'
+  time: 'date-time'
+  boolean: 'boolean'
+}
+/** One column of a table in a file. It is found by its `heading`, which is the name of the field when nothing is said, or by its letter. */
+export interface ColumnSpec {
+  readonly heading?: string
+  /** `'C'`, where a heading is missing or is there twice. */
+  readonly column?: string
+  /** What stands in its cells: `'text'` when nothing is said. */
+  readonly type?: keyof CellWords
+  /** A cell may be empty. The field is left out then. */
+  readonly optional?: true
+}
+interface FileRowsOptions {
+  /** The name of the sheet, or its number among those that Excel shows. The first one when nothing is said. */
+  sheet?: string | number
+  /** The number of the row with the headings. Without it, the first row that has all of them. */
+  header?: number
+  /** How numbers are written that stand in the file as a text: `'de'` for 1.234,50. */
+  language?: Language
+}
+type Columns = { readonly [field: string]: ColumnSpec }
+type CellOf<Column extends ColumnSpec> = Column extends { type: infer Type extends keyof CellWords } ? CellWords[Type] : 'text'
+/** One row: what is optional may be missing. */
+type RowOf<Of extends Columns> = { readonly [Name in keyof Of]: Of[Name] extends { optional: true } ? Field<HoldsOf<CellOf<Of[Name]>>, true> : CellOf<Of[Name]> }
+
+/** The functions that write the results of a step `data` down. A result that is written here can be used by those after it. */
+export interface ResultBuilder {
+  /**
+   * One result with its name. `holds` says what is in it when nobody can know that, such as the value of a text of JSON.
+   *
+   * @example
+   * const large = data.result('large', every.output.where('total', '>', '100'))
+   */
+  result<const Holds extends FieldSpec>(name: string, value: AnyExpr | string, holds: Holds): ExprOf<Holds>
+  result(name: string, value: string): UnknownExpr
+  result<Value extends AnyExpr>(name: string, value: Value): Value
+  /**
+   * A list with fields that are calculated for each item. The item keeps its other fields, or holds `only` the new ones.
+   *
+   * @example
+   * const halves = data.each('halves', large, (invoice) => ({ half: invoice.total.dividedBy('2').rounded(2) }))
+   */
+  each<Item extends FieldSpec, Made extends ResultFields>(name: string, items: ListExpr<Item>, fields: (item: ExprOf<Item>, index: IntegerExpr) => Made, options: { only: true }): ListExpr<FieldsMade<Made>>
+  each<Item extends FieldSpec, Made extends ResultFields>(name: string, items: ListExpr<Item>, fields: (item: ExprOf<Item>, index: IntegerExpr) => Made, options?: { only?: boolean }): ListExpr<WithMore<Item, FieldsMade<Made>>>
+  each(name: string, items: UnknownExpr | string, fields: (item: UnknownExpr, index: IntegerExpr) => ResultFields, options?: { only?: boolean }): ListExpr
+  /**
+   * The rows of an Excel or CSV file as a list, with a field for each column. A cell that is not what its column says stops the step, with its place.
+   *
+   * @example
+   * const lines = data.rows('lines', w.input.file, { part: { heading: 'Part number' }, pieces: { heading: 'Pieces', type: 'whole' } }, { sheet: 'Order' })
+   */
+  rows<const Of extends Columns>(name: string, file: TextExpr | UnknownExpr | string, columns: Of, options?: FileRowsOptions): ListExpr<RowOf<Of>>
+}
 
 /** The functions that write steps down. `w` in `workflow(id, spec, (w) => …)`, and `b` inside a branch, a loop or `onFailure`. */
 export interface StepBuilder<I extends Shape = Shape> {
@@ -239,12 +318,45 @@ export interface StepBuilder<I extends Shape = Shape> {
    */
   wait<const O extends Shape = {}>(id: string, what: ({ for: Duration } | { until: AnyExpr | string } | { event: string; key: AnyExpr | string; deadline: Duration; output?: Described<O> }) & StepOptions<I>): Step<ObjectExpr<O>>
   /**
+   * Reshapes what is there: puts lists together, groups them, writes days and numbers in another form. It reads and changes nothing outside.
+   * What the function gives back are the results that later steps use. One that another result needs is written down before, with `data.result`
+   * or `data.each`.
+   *
+   * @example
+   * const open = w.data('open', (data) => {
+   *   const large = data.result('large', every.output.where('total', '>', '100').sortedBy('total', 'down'))
+   *   return { large, total: large.sum('total'), table: large.asCsv('id = Invoice, total = Amount', { separator: ';', language: 'de' }) }
+   * })
+   * // what it gave back is there after the step: open.output.total
+   */
+  data<Given>(id: string, results: (data: ResultBuilder) => Given, options?: StepOptions<I>): Step<ResultsOf<Given>>
+  /**
+   * Runs a script of the package in a sealed box: a few lines of Python or JavaScript, without a network and without a secret. It is only
+   * tried again when no box could be had, because a mistake of the script comes again each time.
+   *
+   * @example
+   * const late = w.script('days-late', daysLate, { due: delivery.output.due, came: delivery.output.came })
+   */
+  script<SI extends Shape, SO extends FieldSpec>(id: string, script: Ref<ScriptEntry<SI, SO>>, ...rest: {} extends With<SI> ? [input?: With<SI>, options?: ScriptOptions<I>] : [input: With<SI>, options?: ScriptOptions<I>]): Step<ExprOf<SO>>
+  /**
    * Calls a function of the company that only reads or calculates.
    *
    * @example
    * const score = w.code('score', { connection: 'worker', function: 'riskScore', version: '3', with: { amount: facts.output.amount }, output: { score: 'integer' } })
    */
   code<const O extends FieldSpec>(id: string, call: { connection: string; function: string; version: string; with?: { readonly [name: string]: Sent }; output: O } & WorkOptions<I>): Step<ExprOf<O>>
+  /**
+   * Works with one value that the workflow keeps from one run for the next one: writes it, adds to it, puts something into a list, looks at
+   * it as it is now, or forgets it. It does one of these at one moment, however many runs do it at the same time.
+   *
+   * @example
+   * const seenBefore = w.remember('seen-before', seen, { put: w.input.letterId })
+   * w.end('done-already', { when: seenBefore.output.wasThere })
+   * const now = w.remember('now', lastLetter, { look: true })
+   * // only when no other run has written it meanwhile
+   * w.remember('keep-last', lastLetter, { set: w.input.number, onlyIf: now.output.value })
+   */
+  remember<K extends Kept, const W extends KeptWay<K>>(id: string, what: K, way: W & StepOptions<I>): Step<GivenByWay<K, W>>
   /**
    * Does another workflow of the package as one step.
    *
@@ -273,6 +385,8 @@ export interface WorkflowSpec<I extends Shape> {
   triggers?: readonly Trigger[]
   /** What is known at the start. */
   input: Described<I>
+  /** What it keeps from one run for the next one: `kept('last-letter', …)`. The step `remember` works with it. */
+  kept?: readonly Kept[]
   /** After this time the case is overdue: the run ends, and "onFailure" is done. */
   deadline: Duration
   /** What all agents of one case may cost together. Without it, only the budget of each agent counts. */
@@ -310,8 +424,9 @@ export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I
     needs(spec, 'timeZone', 'case', 'input', 'deadline')
     only(spec, 'A workflow', WORKFLOW_FIELDS)
     if (typeof steps !== 'function') throw new DescriptionError('The third argument of workflow() is the function that writes the steps down: (w) => { w.agent(…); w.end(…) }.')
-    const whole = new Whole(id, spec.input, compiler)
     const input = () => root('input', spec.input, `the input of the workflow "${id}"`)
+    const remembered = keptOf(spec.kept, id, input)
+    const whole = new Whole(id, spec.input, compiler, remembered.all)
     if (!isGroup(spec.case)) throw new DescriptionError('"case" says what makes two starts the same case: { key: ({ input }) => input.letterId }.')
     only(spec.case, '"case"', ['key', 'keep'])
     const key = typeof spec.case.key === 'function' ? expressionText(describing(() => (spec.case.key as (values: object) => unknown)({ input: input() }), touch), 'case.key') : spec.case.key
@@ -329,6 +444,7 @@ export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I
       case: said({ key, keep: spec.case.keep }),
       triggers: (spec.triggers ?? []).map(triggerOf),
       input: objectOf(spec.input),
+      kept: remembered.written,
       steps: main.steps,
       output: main.result === undefined ? undefined : passedOn(main.result, 'the output of the workflow'),
       deadline: spec.deadline,
@@ -363,14 +479,18 @@ class Whole {
   private readonly places = new Map<string, CodePlace | null>()
   /** The lists that are being written, from the outside to the inside. Only the innermost one takes steps. */
   private readonly open: Builder[] = []
+  /** The results that are being written, if any. */
+  private calculating: ResultList | null = null
   readonly id: string
   readonly input: Fields
   readonly compiler: Compiler
+  readonly kept: ReadonlyMap<string, Kept>
 
-  constructor(id: string, input: Fields, compiler: Compiler) {
+  constructor(id: string, input: Fields, compiler: Compiler, kept: ReadonlyMap<string, Kept>) {
     this.id = id
     this.input = input
     this.compiler = compiler
+    this.kept = kept
   }
 
   /** Calls a function of the project that writes steps down, and gives the steps and what the function gave back. */
@@ -388,8 +508,27 @@ class Whole {
     return { steps: builder.steps, given: result, result: isGroup(result) && !('id' in result && 'output' in result) ? result : undefined }
   }
 
+  /** Calls the function that writes the results of a step `data` down. A step has no place in it. */
+  resultsOf(list: ResultList, write: (data: ResultList) => unknown): Record<string, unknown> {
+    this.calculating = list
+    try {
+      const given = describing(() => {
+        const made = write(list)
+        // said before the values that it took are looked at: they are in the promise
+        if (made instanceof Promise) throw new DescriptionError('The function of a step "data" is "async" or gives a promise. A workflow is written down at once and waits for nothing: take "async" and "await" out.')
+        return made
+      }, touch)
+      list.give(given)
+    } finally {
+      this.calculating = null
+    }
+    if (list.shapes.size === 0) throw new DescriptionError('The function of a step "data" gives back at least one result: return { total: w.input.lines.sum(\'price\') }.')
+    return list.results
+  }
+
   /** A step for a list of steps, in the function that writes this list. */
   claim(id: string, place: CodePlace | null, builder: Builder): void {
+    if (this.calculating) throw new DescriptionError(`The step "${id}" is written inside the function that gives the results of a step "data". Results are calculated there and no step is done: write it before or after that step.`)
     // a step written with the builder of the list around it would stand after the branch, and not in it
     if (this.open.at(-1) !== builder) {
       throw new DescriptionError(
@@ -589,6 +728,22 @@ class Builder {
     }), () => this.out(id, shape, 'what the event brought'), FAILING)
   }
 
+  data(id: string, results: unknown, options?: StepOptions) {
+    if (typeof results !== 'function') throw new DescriptionError(`The step "${id}" has a function that gives its results: w.data('${id}', (data) => ({ total: w.input.lines.sum('price') })).`)
+    const written = new ResultList(id)
+    return this.add(id, 'data', options, () => ({ results: this.whole.resultsOf(written, results as (data: ResultList) => unknown) }), () => this.out(id, { type: 'object', properties: Object.fromEntries(written.shapes) }, 'its results'), FAILING)
+  }
+
+  script(id: string, ref: Ref<ScriptEntry>, input?: unknown, options?: ScriptOptions) {
+    const entry = this.whole.compiler.use(ref, `the script of the step "${id}"`, 'python', 'javascript')
+    const { limits } = entry
+    return this.add(id, 'script', options, () => said({
+      language: entry.part, script: entry.id, input: objectOf(entry.input), output: dataOf(entry.output),
+      with: input === undefined ? undefined : passedOn(input, `the input of the step "${id}"`),
+      limits: limits && said({ seconds: limits.seconds, memory_mb: limits.memoryMb }),
+    }), () => this.out(id, dataOf(entry.output), `the script "${entry.id}"`), STEP_OPTIONS.filter((name) => name !== 'timeout'))
+  }
+
   code(id: string, call: Record<string, unknown> & WorkOptions) {
     if (!isGroup(call)) throw new DescriptionError(`The step "${id}" calls a function: { connection: 'worker', function: 'riskScore', version: '3', output: { score: 'integer' } }.`)
     needs(call, 'connection', 'function', 'version', 'output')
@@ -597,11 +752,111 @@ class Builder {
     return this.add(id, 'code', options, () => said({ connection, function: name, version, output: schema, with: input === undefined ? undefined : passedOn(input, `the input of the step "${id}"`) }), () => this.out(id, schema, `the function "${String(name)}"`))
   }
 
+  remember(id: string, what: unknown, way: Record<string, unknown> & StepOptions) {
+    const named = isKept(what) ? `"${what.name}"` : 'it'
+    if (!isKept(what)) throw new DescriptionError(`The step "${id}" works with something that the workflow keeps, and this is ${inWords(what)}. Describe it before the workflow: const lastLetter = kept('last-letter', { holds: 'integer', keep: '400d' }). Then: w.remember('${id}', lastLetter, { look: true }).`)
+    if (this.whole.kept.get(what.name) !== what) throw new DescriptionError(`The step "${id}" works with ${named}, and the workflow "${this.whole.id}" does not keep it. Name it in the workflow: kept: [${[...this.whole.kept.keys(), what.name].map(asVariable).join(', ')}].`)
+    if (!isGroup(way)) throw new DescriptionError(`The step "${id}" says what it does with ${named}: { look: true }, { set: value }, { add: 1 }, { put: value } or { forget: true }.`)
+    only(way, `The step "${id}" (remember)`, [...WAY_FIELDS, ...FAILING])
+    const { key, set, onlyIf, add, put, look, forget, ...options } = way
+    const ways = Object.entries({ set, add, put, look, forget }).filter(([, value]) => value !== undefined)
+    if (ways.length !== 1) throw new DescriptionError(`The step "${id}" does one thing with ${named}: { look: true }, { set: value }, { add: 1 }, { put: value } or { forget: true }. ${ways.length === 0 ? 'None is there.' : `Here are ${ways.map(([name]) => `"${name}"`).join(' and ')}.`}`)
+    const given = (name: string, value: unknown) => (value === undefined ? undefined : passedOn(value, `"${name}" of the step "${id}"`))
+    return this.add(id, 'remember', options, () => said({
+      name: what.name,
+      key: key === undefined ? undefined : expressionText(key, `"key" of the step "${id}"`),
+      set: given('set', set),
+      only_if: given('onlyIf', onlyIf),
+      add: given('add', add),
+      put: given('put', put),
+      look: given('look', look),
+      forget: given('forget', forget),
+    }), () => this.out(id, givenByRemember(what, { put, look, forget }), `what it did with ${named}`), FAILING)
+  }
+
   end(result: string, options: Record<string, unknown> = {}) {
     if (!isGroup(options)) throw new DescriptionError(`The options of an end are an object: b.end('refused', { message: 'You do not get the money back.' }).`)
     only(options, `The end "${result}"`, STEP_FIELDS.end)
     const { id = result, state, message, ...rest } = options
     this.add(id as string, 'end', rest, () => said({ result, state, message: message === undefined ? undefined : templateText(message, `"message" of the end "${result}"`) }), () => undefined, STEP_FIELDS.end)
+  }
+}
+
+/** `last-letter` as the name of a constant: `lastLetter`. */
+const asVariable = (name: string) => name.replace(/-+([a-z0-9]?)/g, (_, letter: string) => letter.toUpperCase())
+
+/** The shape of what a step `remember` gives. */
+function givenByRemember(what: Kept, { put, look, forget }: { put?: unknown; look?: unknown; forget?: unknown }): Fields {
+  const isWhole = (look ?? forget ?? true) === true
+  if (!('holds' in what) || !(put !== undefined || isWhole)) return { wasThere: 'boolean' }
+  if (put !== undefined) return { value: what.holds, wasThere: 'boolean' }
+  return { ...(forget === undefined && { value: what.holds }), ...(look === undefined && { before: what.holds }) }
+}
+
+/** The results of one step `data`, in the order in which they are written down. */
+const WORD_OF_CELL: CellWords = { text: 'text', whole: 'integer', decimal: 'decimal', date: 'date', time: 'date-time', boolean: 'boolean' }
+
+class ResultList {
+  readonly results: Record<string, unknown> = {}
+  readonly shapes = new Map<string, DataSchema | undefined>()
+  private readonly step: string
+
+  constructor(step: string) {
+    this.step = step
+  }
+
+  private write(name: string, value: unknown, schema: DataSchema | undefined, of?: unknown): unknown {
+    if (typeof name !== 'string') throw new DescriptionError(`The first argument of a result is its name, a text such as "lines". This is ${name === null ? 'null' : typeof name}.`)
+    if (this.shapes.has(name)) throw new DescriptionError(`The step "${this.step}" has two results that are called "${name}". Each one has a name of its own.`)
+    this.results[name] = value
+    this.shapes.set(name, schema)
+    return namedValue(this.pathTo(name), of, schema, `the result "${name}" of the step "${this.step}"`)
+  }
+  private pathTo(name: string): string {
+    return `steps.${this.step}.output.${name}`
+  }
+
+  result(name: string, value: unknown, holds?: FieldSpec): unknown {
+    const text = expressionText(value, `The result "${name}" of the step "${this.step}"`)
+    const schema = holds === undefined ? undefined : dataOf(holds)
+    return this.write(name, schema ? { value: text, schema } : text, schema ?? schemaOfValue(value), value)
+  }
+
+  each(name: string, items: unknown, fields: unknown, options: { only?: boolean } = {}): unknown {
+    const what = `the result "${name}" of the step "${this.step}"`
+    if (typeof fields !== 'function') throw new DescriptionError(`For ${what} a function says what is calculated for each item: data.each('${name}', list, (item) => ({ total: item.quantity.times(item.price) })).`)
+    if (!isGroup(options)) throw new DescriptionError(`The options of ${what} are an object: { only: true }.`)
+    only(options, `The result "${name}" of the step "${this.step}"`, STEP_FIELDS.data)
+    const item = itemsOf(items)
+    const made: unknown = describing(() => (fields as (item: unknown, index: unknown) => unknown)(root('item', item as never, `one item of ${what}`), root('index', { type: 'integer' } as never, 'the place of the item')), touch)
+    if (!isGroup(made) || isExpr(made)) throw new DescriptionError(`The function of ${what} gives back fields by name: (item) => ({ total: item.quantity.times(item.price) }).`)
+    const known = Object.entries(made)
+    const kept = options.only || item?.type !== 'object' ? {} : item.properties
+    // the new fields are named and the others are not known when nobody has said what an item holds
+    const schema = options.only || item?.type === 'object' ? { type: 'object' as const, properties: { ...kept, ...Object.fromEntries(known.map(([field, value]) => [field, schemaOfValue(value)])) } as Record<string, DataSchema> } : undefined
+    const written = Object.fromEntries(known.map(([field, value]) => [field, expressionText(value, `The field "${field}" of ${what}`)]))
+    return this.write(name, said({ each: expressionText(items, `The list of ${what}`), fields: written, only: options.only }), schema && { type: 'array', items: schema }, items)
+  }
+
+  rows(name: string, file: unknown, columns: unknown, options: Record<string, unknown> = {}): unknown {
+    const what = `The result "${name}" of the step "${this.step}"`
+    if (!isGroup(columns) || !Object.values(columns).every(isGroup)) throw new DescriptionError(`${what} needs its columns by the names of their fields: data.rows('${name}', file, { part: { heading: 'Part number' }, pieces: { type: 'whole' } }).`)
+    if (!isGroup(options)) throw new DescriptionError(`The options of the result "${name}" are an object: { sheet: 'Order' }.`)
+    only(options, what, STEP_FIELDS.rows)
+    const read = Object.fromEntries(Object.entries(columns as Columns).map(([field, column]) => {
+      only(column, `The column "${field}" of the result "${name}"`, STEP_FIELDS.column)
+      return [field, { ...column }]
+    }))
+    const { sheet, header, language } = options
+    const cells = Object.entries(read).map(([field, { type = 'text', optional: isOptional }]): [string, FieldSpec] => [field, isOptional ? optional(WORD_OF_CELL[type] ?? 'text') : (WORD_OF_CELL[type] ?? 'text')])
+    return this.write(name, said({ rows_of: expressionText(file, `The file of the result "${name}"`), sheet, header, language, columns: read }), dataOf(list(Object.fromEntries(cells))), file)
+  }
+
+  /** What the function gave back: what has no name yet gets it now. */
+  give(given: unknown): void {
+    if (given === undefined) return
+    if (!isGroup(given) || isExpr(given)) throw new DescriptionError(`The function of the step "${this.step}" gives back its results by name: return { lines, plants }.`)
+    for (const [name, value] of Object.entries(given)) if (pathOf(value) !== this.pathTo(name)) this.result(name, value)
   }
 }
 

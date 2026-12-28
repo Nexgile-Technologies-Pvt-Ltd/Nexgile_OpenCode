@@ -51,7 +51,7 @@ import { nextScheduledRun, ScheduleWatch } from './schedules.ts'
 import { StatusReporter } from './status-reporter.ts'
 import { DATA_KEY_DEADLINE_MS, DataKeyError, fetchDataKeys, readDevDataKey, type DataKeySet } from './data-key.ts'
 import { createDiskWatch, DISK_CHECK_MS, STATUS_CHANGED_PUSH, type DiskState } from './disk-watch.ts'
-import { workItemStepsNotifier, workItemThreadNotifier } from './work-item-events.ts'
+import { workItemStepsNotifier, workItemThreadNotifier, workItemTriedNotifier } from './work-item-events.ts'
 import { configureEventsOutbox, enqueueRunnerEvents, EVENTS_FLUSH_MS, onOutboxDrop, onOutboxSent, readOutbox, startEventsFlusher, USAGE_EVENT_TYPES, type EventsFlusher, type RunnerEventEntry } from './events-outbox.ts'
 import { isReadyForUpgrades, registerReadinessCheck, runnerState, startHealthServer } from './health.ts'
 import type { GitHubAccessHandle } from './github/access.ts'
@@ -69,6 +69,7 @@ import { registerCredentialValues } from './telemetry/credential-values.ts'
 import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits, readUserTasks, SANDBOX_NPROC_ENV, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
 import { BUN_BRIDGE_EFFECT, findBridgeRuntime, isNodeRuntime, SANDBOX_BRIDGE_RUNTIME_ENV } from './bridge-runtime.ts'
 import { createPlatformApi } from './platform-api.ts'
+import { createRunFilms } from './run-films.ts'
 import { defaultDirectCallback, DIRECT_CALLBACK_ENV, SOURCE_OAUTH_CALLBACK_ENV } from './sources/hosted-callback.ts'
 import { HOSTED_RUNNER_CONNECTION_SLUG, SOURCE_SIGN_INS_ROUTE, SourceSignInRecordResponse } from '@nexgile/platform-client/internal'
 import { PlatformSessionError, registerRunner, type PlatformSession } from './platform-session.ts'
@@ -606,6 +607,14 @@ logEvent('runner.turn_time_limit', { minutes: cfg.maxTurnMinutes, from: process.
 const fileTransfers = platformApi && session
   ? createFileTransfers({ baseUrl: platformApi.baseUrl, token: session.token, diskFull: () => disk.state().full, backoffMs: 500 * cfg.timeScale })
   : null
+// CWK-5: the films of how the changes of cloud runs were tried out
+const runFilms = platformApi && session ? createRunFilms({ baseUrl: platformApi.baseUrl, token: session.token, backoffMs: 1000 * cfg.timeScale }) : null
+const tellTried = workItemTriedNotifier({
+  emit: (events) => {
+    enqueueRunnerEvents(events)
+    eventsFlusher?.kick()
+  },
+})
 // RUN-05: front matter written as JavaScript would run inside this process when a trusted repository's skill or
 // agent file is read; it is refused before the engine reads any file.
 refuseScriptFrontMatter()
@@ -1255,6 +1264,11 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
           eventsFlusher?.kick()
         },
       }),
+      // CWK-4: and how its change was tried out, with the film of it (CWK-5), which goes on its own way: neither waits for the other
+      workItemThreadTried: (tried) => {
+        tellTried(tried)
+        runFilms?.send(tried)
+      },
     })
     setSearchPlatform(platform)
     setImageProcessor(platform.imageProcessor)
@@ -1329,7 +1343,9 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       apps: {
         answers: port => portRouter.answers(port),
         isPortFree: async port => !(await portRouter.listening(port)),
+        open: (port, owner) => portRouter.connect(port, { onlyOwner: owner }),
       },
+      triesOut: true,
     },
   }),
   // RUN-14: the Browser panel and the live view on the same browser host the sessions use
@@ -1501,6 +1517,8 @@ const shutdown = createShutdown({
       run: async () => {
         // WEB-14: transfers still moving fail now (an import removes its partial file)
         fileTransfers?.stop()
+        // CWK-5: a film still on its way goes on when the workspace runs again
+        runFilms?.stop()
         heartbeat?.stop()
         // SAG-07: the code indexes stop watching and write what changed since their last save
         codeIndex?.indexes.dispose()

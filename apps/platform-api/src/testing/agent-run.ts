@@ -127,6 +127,7 @@ import { narrowFacts, personScopeCheck, type PersonScope, type PersonScopeCheck 
 import type { PersonAccessDeps } from '../modules/git/person-access.ts'
 import { agentReadiness, refuseWhenNotReady } from '../specs/agent-jobs/readiness.ts'
 import { forgetRunnerWorkspace, isUnreachableForGood, runnerWorkspaceId, unreachableCode, type RunnerWorkspace } from '../specs/agent-jobs/runner-workspace.ts'
+import { recordUses } from '../specs/skill-uses/record.ts'
 import { projectVariants, variantWords } from '../specs/variants/store.ts'
 import { mayOnTests } from './authz.ts'
 import { readExecution, readRun, type ExecutionRow, type RunRow } from './run-store.ts'
@@ -713,7 +714,9 @@ async function runExecution(payload: Record<string, unknown>, ctx: JobContext): 
         select o.slug as "orgSlug", p.key as "projectKey" from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${row.projectId}`
       const facts = narrowFacts(await projectRunnerFacts(tx, row.projectId, opensOnDemand(env.flagEnabled, orgId)), scope?.startedBy === row.startedBy ? scope.scope : null)
       const variant = run.variant ? variantWords((await projectVariants(tx, row.projectId)).dimensions, run.variant) : null
-      const skill = await runTestsInstructions(tx, row.projectId)
+      const { instructions: skill, skillId } = await runTestsInstructions(tx, row.projectId)
+      // LRN-2: one use for the run, whatever number of test cases it has
+      if (skillId) await recordUses(tx, { projectId: row.projectId, way: 'test', useId: row.id, userId: row.startedBy, at: row.createdAt }, [skillId])
       const testAccounts = await testAccountsForTurn(tx, env.keys, row.projectId)
       return {
         kind: 'go',
@@ -753,15 +756,15 @@ async function runScopeOf(env: TestAgentEnv, orgId: string, agentRunId: string):
 /**
  * The **Run tests** skill's instructions for a turn (TST-4.3): the project's copy of `builtin/run-tests` (its team's own
  * rules, as an Editor changed them), else the text this release ships (a project made before the skill shipped, or
- * one whose copy was deleted: the rules of running a case never go away). Its front matter is left out.
+ * one whose copy was deleted: the rules of running a case never go away). Its front matter is left out. `skillId`: the copy, when it is used.
  */
-export async function runTestsInstructions(tx: OrgTx, projectId: string): Promise<string> {
-  const [copy] = await tx.named('tests.agent_run_skill')<{ markdown: string }>`
-    select markdown from spec_documents
+export async function runTestsInstructions(tx: OrgTx, projectId: string): Promise<{ instructions: string; skillId: string | null }> {
+  const [copy] = await tx.named('tests.agent_run_skill')<{ id: string; markdown: string }>`
+    select id, markdown from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'skill' and skill_source = ${RUN_TESTS_SOURCE} and deleted_at is null
     order by created_at, id limit 1`
   const own = copy ? skillInstructionsOf(copy.markdown) : ''
-  return own || skillInstructionsOf(shippedSkillOf(RUN_TESTS_SOURCE)?.markdown ?? '')
+  return own ? { instructions: own, skillId: copy!.id } : { instructions: skillInstructionsOf(shippedSkillOf(RUN_TESTS_SOURCE)?.markdown ?? ''), skillId: null }
 }
 
 /** Ends the agent run on the last attempt, or at once when no other try can help; else fails the PLT-02 job to be tried again. */

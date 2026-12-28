@@ -183,7 +183,9 @@ const difference = columnKind({
   open: (tx) => tx.fragment`x.state in ('open', 'asked', 'code_wrong', 'text_wrong')`,
   title: (tx) => tx.fragment`x.question`,
   ref: (tx) => tx.fragment`x.number::text`,
-  set: (tx, g) => tx.fragment`responsible_why = case when ${g.to}::uuid is null then null else 'person' end, ${versioned(tx, g)}`,
+  // whoever gets it hears of it by the notice of what was passed on, and the days until others are asked begin again (DFT-5)
+  set: (tx, g) => tx.fragment`responsible_why = case when ${g.to}::uuid is null then null else 'person' end, responsible_document_id = null, responsible_at = ${g.at}, responsible_by = ${g.actor.userId}, responsible_words = null,
+    told_at = ${g.at}, waits_since = case when before_merge then null else ${g.at}::timestamptz end, ${versioned(tx, g)}`,
 })
 
 /** A dropped feature or rule of a parity plan that waits for this person to agree (RPL-1). */

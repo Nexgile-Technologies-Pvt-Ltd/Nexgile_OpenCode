@@ -20,6 +20,7 @@ import type { Decision } from '../../src/authz/authorize.ts'
 import { roleAllows } from '../../src/authz/policy.ts'
 import { isOrgAuthz, type HandlerDef } from '../../src/http/bind-routes.ts'
 import type { Principal, RequestContext } from '../../src/http/context.ts'
+import { packageForm } from './package-form.ts'
 import type { FixtureRequest, FixtureSetup, IsolationFixture } from '../isolation-fixtures.ts'
 import type { Answer, Person, TwoOrgContext, WorldApp } from './two-orgs.ts'
 
@@ -56,7 +57,7 @@ export function requestFor(route: AnyRouteDef, req: FixtureRequest): { method: s
   let path = route.path
   for (const name of pathParamNames(route.path)) path = path.replace(`:${name}`, encodeURIComponent(req.params?.[name] ?? ZERO))
   const query = req.query ? `?${new URLSearchParams(req.query).toString()}` : ''
-  const body = req.body !== undefined ? req.body : route.body ? {} : undefined
+  const body = req.body !== undefined ? req.body : route.form ? packageForm(new TextEncoder().encode('no archive')) : route.body ? {} : undefined
   return { method: route.method, path: `${path}${query}`, body }
 }
 
@@ -132,6 +133,8 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'os1' || row_to_json(t)::text from old_spec_plans t where org_id = ${a}
       union all select 'os2' || row_to_json(t)::text from old_spec_files t where org_id = ${a}
       union all select 'os3' || row_to_json(t)::text from old_spec_findings t where org_id = ${a}
+      union all select 'os4' || row_to_json(t)::text from old_spec_rules t where org_id = ${a}
+      union all select 'os5' || row_to_json(t)::text from old_spec_decisions t where org_id = ${a}
       union all select 'cs1' || row_to_json(t)::text from code_sorts t where org_id = ${a}
       union all select 'cs2' || row_to_json(t)::text from code_sort_repositories t where org_id = ${a}
       union all select 'cs3' || row_to_json(t)::text from code_sort_files t where org_id = ${a}
@@ -141,6 +144,11 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'cs5' || row_to_json(t)::text from code_sort_jobs t where org_id = ${a}
       union all select 'rv1' || row_to_json(t)::text from rule_verdicts t where org_id = ${a}
       union all select 'rv2' || row_to_json(t)::text from rule_verdict_jobs t where org_id = ${a}
+      union all select 'rs1' || row_to_json(t)::text from rule_samples t where org_id = ${a}
+      union all select 'rs2' || row_to_json(t)::text from rule_sample_layers t where org_id = ${a}
+      union all select 'rs3' || row_to_json(t)::text from rule_sample_rules t where org_id = ${a}
+      union all select 'rs4' || row_to_json(t)::text from rule_sample_people t where org_id = ${a}
+      union all select 'rs5' || row_to_json(t)::text from rule_sample_grades t where org_id = ${a}
       union all select 'fc1' || row_to_json(t)::text from feature_vectors t where org_id = ${a}
       union all select 'fc2' || row_to_json(t)::text from feature_looks t where org_id = ${a}
       union all select 'fc3' || row_to_json(t)::text from feature_look_pairs t where org_id = ${a}
@@ -187,6 +195,7 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'sc3' || row_to_json(t)::text from spec_design_components t where org_id = ${a}
       union all select 'sg3' || row_to_json(t)::text from spec_design_categories t where org_id = ${a}
       union all select 'sf1' || row_to_json(t)::text from spec_feature_links t where org_id = ${a}
+      union all select 'sd4' || row_to_json(t)::text from spec_design_updates t where org_id = ${a}
       union all select 'sf2' || row_to_json(t)::text from feature_rules t where org_id = ${a}
       union all select 'sf3' || row_to_json(t)::text from spec_rule_changes t where org_id = ${a}
       union all select 'sq1' || row_to_json(t)::text from source_questions t where org_id = ${a}
@@ -204,7 +213,14 @@ export async function snapshotA(ctx: TwoOrgContext): Promise<string> {
       union all select 'td1' || row_to_json(t)::text from feedback_theme_decisions t where org_id = ${a}
       union all select 'tv1' || row_to_json(t)::text from feedback_theme_verdicts t where org_id = ${a}
       union all select 'ta1' || row_to_json(t)::text from feedback_theme_answers t where org_id = ${a}
+      union all select 'tl1' || row_to_json(t)::text from feedback_theme_lives t where org_id = ${a}
+      union all select 'to1' || row_to_json(t)::text from feedback_told t where org_id = ${a}
+      union all select 'to2' || row_to_json(t)::text from feedback_told_items t where org_id = ${a}
       union all select 'fs1' || row_to_json(t)::text from feedback_senders t where org_id = ${a}
+      union all select 'fs2' || row_to_json(t)::text from feedback_tests t where org_id = ${a}
+      union all select 'fs3' || row_to_json(t)::text from feedback_mail_addresses t where org_id = ${a}
+      union all select 'fa1' || row_to_json(t)::text from feedback_alarm_addresses t where org_id = ${a}
+      union all select 'fa2' || row_to_json(t)::text from feedback_alarms t where org_id = ${a}
       union all select 'op1' || row_to_json(t)::text from open_points t where org_id = ${a}
       union all select 'op2' || row_to_json(t)::text from open_point_sides t where org_id = ${a}
       union all select 'op3' || row_to_json(t)::text from open_point_links t where org_id = ${a}

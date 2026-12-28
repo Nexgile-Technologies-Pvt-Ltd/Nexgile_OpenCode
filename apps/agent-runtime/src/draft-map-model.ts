@@ -33,7 +33,7 @@ export async function openModel(path: string, area: string, env: Record<string, 
   const client = createModelClient({ settings: () => read.settings, secrets, network: network_, reserveTested: async () => false, stops: { covering: async () => null }, tell: async () => {}, clock: systemClock })
   const connection = read.settings.connections[choice.connection]!
   // what runs on this machine makes vectors and writes nothing, and the settings refuse it as the "main" model
-  const prices = choice.prices ?? (connection.kind === 'on-this-machine' ? null : await listedModel(connection, choice.knownAs ?? choice.model))?.prices
+  const prices = choice.prices ?? (connection.kind === 'on-this-machine' ? null : await listedModel(connection, choice.knownAs ?? choice.model, choice.model))?.prices
   return { model: draftModel(client, area, signal), name: choice.model, price: prices ? { input: prices.input, output: prices.output, currency: 'USD' } : null }
 }
 

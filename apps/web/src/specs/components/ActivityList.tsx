@@ -105,6 +105,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.old_specs.changed': 'specs.project.activity.oldSpecsChanged',
   'specs.code_sort.changed': 'specs.project.activity.codeSortChanged',
   'specs.old_system.changed': 'specs.project.activity.oldSystemChanged',
+  'specs.rule_sample.changed': 'specs.project.activity.ruleSampleChanged',
   // RPO-15: the forks of the product were named, compared or read
   'specs.product_fork.changed': 'specs.project.activity.productForkChanged',
   // DOC-7: the folders of the specification (the entry names no folder)
@@ -205,6 +206,8 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   // SPC-12: pull request settings and re-scans
   'specs.pr_sync.settings_changed': 'specs.project.activity.prSettingsChanged',
   'specs.pr_sync.rescanned': 'specs.project.activity.repositoryRescanned',
+  // CWK-5: how long the videos of runs are kept
+  'specs.run_videos.settings_changed': 'specs.project.activity.runVideosChanged',
   // DOC-5: templates (named by nothing: the entry holds the type's code only)
   'specs.template.updated': 'specs.project.activity.templateUpdated',
   'specs.template.reset': 'specs.project.activity.templateReset',
@@ -335,6 +338,8 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.difference.decided': 'specs.project.activity.differenceDecided',
   'specs.difference.asked': 'specs.project.activity.differenceAsked',
   'specs.difference.handed_over': 'specs.project.activity.differenceHandedOver',
+  'specs.difference.asked_too': 'specs.project.activity.differenceAskedToo',
+  'specs.looked_after.changed': 'specs.project.activity.lookedAfterChanged',
   'specs.difference.gone': 'specs.project.activity.differenceGone',
   'specs.difference.reopened': 'specs.project.activity.differenceReopened',
   // RPO-14: fixes on release branches (named by nothing: the entry holds ids)
@@ -421,6 +426,10 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.feedback.verdict_changed': 'specs.project.activity.feedbackVerdictChanged',
   'specs.feedback.theme_answered': 'specs.project.activity.feedbackThemeAnswered',
   'specs.feedback.theme_answer_returned': 'specs.project.activity.feedbackThemeOpenAgain',
+  'specs.feedback.theme_live': 'specs.project.activity.feedbackThemeLive',
+  'specs.feedback.theme_not_live': 'specs.project.activity.feedbackThemeNotLive',
+  'specs.feedback.theme_back': 'specs.project.activity.feedbackThemeBack',
+  'specs.feedback.people_told': 'specs.project.activity.feedbackPeopleTold',
   // files of Knowledge
   'specs.knowledge.file_added': 'specs.project.activity.knowledgeFileAdded',
   'specs.knowledge.file_changed': 'specs.project.activity.knowledgeFileChanged',
@@ -439,6 +448,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.release.deleted': 'specs.project.activity.releaseDeleted',
   'specs.release.exported': 'specs.project.activity.releaseExported',
   'specs.release.controls_exported': 'specs.project.activity.releaseControlsExported',
+  'specs.connections.evidence_made': 'specs.project.activity.evidenceMade',
   'specs.release_policy.changed': 'specs.project.activity.releasePolicyChanged',
   // the exchange with a repository, and downloads (SPC-13)
   'specs.repo.exported': 'specs.project.activity.repoExported',
@@ -473,6 +483,7 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.suggestion.rejected': 'specs.project.activity.suggestionRejected',
   'specs.suggestion.withdrawn': 'specs.project.activity.suggestionWithdrawn',
   'specs.suggestion.taken_back': 'specs.project.activity.suggestionTakenBack',
+  'specs.suggestion.reopened': 'specs.project.activity.suggestionReopened',
   'specs.suggestion.outdated': 'specs.project.activity.suggestionOutdated',
   // test cases, runs, bugs and accounts
   'specs.test_accounts.approved': 'specs.project.activity.testAccountsApproved',
@@ -487,6 +498,10 @@ export const VERB_KEYS: Readonly<Record<string, string>> = {
   'specs.test_bug.commented': 'specs.project.activity.testBugCommented',
   'specs.test_bug.resolved': 'specs.project.activity.testBugResolved',
   'specs.test_bug.deleted': 'specs.project.activity.testBugDeleted',
+  'specs.drawing.created': 'specs.project.activity.drawingCreated',
+  'specs.drawing.changed': 'specs.project.activity.drawingChanged',
+  'specs.drawing.deleted': 'specs.project.activity.drawingDeleted',
+  'specs.drawing.commented': 'specs.project.activity.drawingCommented',
   'specs.test_data.created': 'specs.project.activity.testDataCreated',
   'specs.test_data.kept': 'specs.project.activity.testDataKept',
   'specs.test_data.updated': 'specs.project.activity.testDataUpdated',
@@ -552,6 +567,7 @@ const IN_SPEC_KEYS: Readonly<Record<string, string>> = {
   'specs.suggestion.rejected': 'specs.project.activity.suggestionRejectedInSpec',
   'specs.suggestion.withdrawn': 'specs.project.activity.suggestionWithdrawnInSpec',
   'specs.suggestion.taken_back': 'specs.project.activity.suggestionTakenBackInSpec',
+  'specs.suggestion.reopened': 'specs.project.activity.suggestionReopenedInSpec',
 }
 
 const SOURCE_KEYS: Readonly<Record<string, string>> = {

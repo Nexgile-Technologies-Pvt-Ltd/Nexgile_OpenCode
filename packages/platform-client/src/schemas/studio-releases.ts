@@ -197,7 +197,7 @@ export type StudioTestRun = z.infer<typeof StudioTestRun>
 // ── what a release needs ─────────────────────────────────────────────────────
 
 /** In the order in which a page shows them. `key` is needed for the signature and not for a request. */
-export const STUDIO_RELEASE_NEEDS = ['check', 'map', 'tests', 'number', 'owners', 'second_person', 'key'] as const
+export const STUDIO_RELEASE_NEEDS = ['check', 'map', 'known_answers', 'tests', 'number', 'owners', 'connections', 'second_person', 'key'] as const
 export type StudioReleaseNeedCode = (typeof STUDIO_RELEASE_NEEDS)[number]
 
 const need = <C extends StudioReleaseNeedCode, T extends z.ZodRawShape>(code: C, more: T) =>
@@ -212,6 +212,14 @@ export const StudioReleaseNeed = z.discriminatedUnion('code', [
   }),
   /** Every entry of the business map was approved in Studio, for exactly what its file says. */
   need('map', { /** The files of those that wait, the first ones. */ waiting: z.array(z.string()).max(L.entries), left: Count, total: Count }),
+  /**
+   * The numbers with one meaning still give the answer that somebody knows to be right (DAT-4, docs/agents/questions.md). Only for a package
+   * that has such numbers. `wrong`: those that no longer do, the first ones, with what came out. `unchecked`: nobody has compared them as they
+   * are now, which stops nothing. `at`: the oldest of the comparisons.
+   */
+  need('known_answers', {
+    wrong: z.array(z.strictObject({ id: z.string(), title: z.string(), note: z.string() })).max(L.findings), left: Count, unchecked: Count, total: Count, at: Timestamp.nullable(),
+  }),
   /** The newest test report about these files proves them. */
   need('tests', { reasons: z.array(Reason).max(20) }),
   /**
@@ -225,8 +233,16 @@ export const StudioReleaseNeed = z.discriminatedUnion('code', [
    * in the list. `waiting`: the agents for which nobody answers, the first ones.
    */
   need('owners', { waiting: z.array(z.string()).max(L.entries), left: Count, total: Count }),
-  /** Somebody may approve it who changed nothing since the last release. `people`: how many there are. */
-  need('second_person', { people: Count }),
+  /**
+   * The rules of the organisation and of the units above the project allow the ready connections of the package (docs/agents/units.md). Only for
+   * a package that has some, where such a rule stands: else it is not in the list. `refused`: the names of those that they do not allow.
+   */
+  need('connections', { refused: z.array(z.string()).max(L.entries), total: Count }),
+  /**
+   * Somebody may approve it who changed nothing since the last release. `people`: how many there are. `of`: a rule wants somebody of this unit
+   * or below it; null when the reader does not see that unit.
+   */
+  need('second_person', { people: Count, of: z.string().nullable().optional() }),
   /** The organisation has a key to sign with. */
   need('key', {}),
 ])
@@ -313,10 +329,10 @@ export const StudioReleasePage = z.strictObject({
 export type StudioReleasePage = z.infer<typeof StudioReleasePage>
 
 /**
- * Why the caller cannot approve: their role, their own changes (`edited_by_you`), a personal space, or that nobody knows who wrote a
+ * Why the caller cannot approve: their role, a rule that wants somebody of a unit in which they have no place (`other_unit`), their own changes (`edited_by_you`), a personal space, or that nobody knows who wrote a
  * version and they asked for the release themselves (`asked_by_you`).
  */
-export const STUDIO_REVIEW_REFUSALS = ['role', 'edited_by_you', 'asked_by_you', 'personal_space', 'not_open'] as const
+export const STUDIO_REVIEW_REFUSALS = ['role', 'other_unit', 'edited_by_you', 'asked_by_you', 'personal_space', 'not_open'] as const
 export type StudioReviewRefusal = (typeof STUDIO_REVIEW_REFUSALS)[number]
 
 export const StudioReleaseDetails = z.strictObject({

@@ -117,6 +117,25 @@ describe('codeAround', () => {
     expect(codeAround('LONGONE.cbl', LONG, [{ from: last, to: last + 20 }]).at(-1)!.to).toBe(last)
   })
 
+  test('of what only helps no more than fits: a large table stays out, a smaller one behind it is shown', () => {
+    const table = (name: string, rows: number) => [`const ${name} = {`, ...Array.from({ length: rows }, (_, i) => `  k${i}: ${i},`), '}', '']
+    const helper = (i: number) => [`function helper${i}(sum: number) {`, ...Array.from({ length: 76 }, (_, j) => `  sum += ${j}`), '  return sum', '}', '']
+    const code = [...table('RATES', 5), ...[1, 2, 3, 4, 5].flatMap(helper), 'function fee(sum: number) {', '  return helper1(sum) + helper2(sum) + helper3(sum) + helper4(sum) + helper5(sum) + RATES.k1', '}'].join('\n')
+    const at = lineOf(code, 'return helper1(sum)')
+    const more = codeAround('src/fee.ts', code, [{ from: at, to: at }]).filter((p) => p.why !== 'evidence')
+    const lines = more.reduce((n, p) => n + p.to - p.from + 1, 0)
+    expect(lines).toBeLessThanOrEqual(CODE_AROUND_LIMITS.more)
+    expect(lines).toBeGreaterThan(CODE_AROUND_LIMITS.more / 2)
+  })
+
+  test('three places that call it, and a routine that calls itself is none of them', () => {
+    const filler = (i: number) => Array.from({ length: 30 }, (_, j) => `function f${i}x${j}() {\n  return ${j}\n}\n`)
+    const code = ['function yearsLeft(age: number) {', '  return age > 65 ? yearsLeft(age - 1) : age', '}', ...[1, 2, 3, 4, 5].flatMap((i) => [...filler(i), `function user${i}() {`, `  return yearsLeft(${i})`, '}', ''])].join('\n')
+    const parts = codeAround('src/age.ts', code, [{ from: 2, to: 2 }])
+    expect(parts.filter((p) => p.why === 'caller').map((p) => p.name)).toEqual(['user1', 'user2', 'user3'])
+    expect(CODE_AROUND_LIMITS.calls).toBe(3)
+  })
+
   test('a program of 20,000 lines is read fast, and shows what fits', () => {
     const big = [LONG, ...Array.from({ length: 4_000 }, (_, i) => `       3${String(i).padStart(4, '0')}-P.\n           IF AGE-LIMIT = ${i}\n              PERFORM 2100-CHECK-AGE\n           END-IF.\n           DISPLAY X1.`)].join('\n')
     const at = lineOf(big, 'IF POL-AGE')
@@ -136,6 +155,9 @@ describe('declaredIn', () => {
     const record = demo('copybooks/POLREC.cpy')
     expect(said(declaredIn('copybooks/POLREC.cpy', record, new Set(['pol-loan'])))).toEqual([`names POL-LOAN ${lineOf(record, 'POL-LOAN')}-${lineOf(record, 'POL-LOAN')}`])
     expect(declaredIn('copybooks/POLREC.cpy', record, new Set(['policy-record']))[0]).toMatchObject({ from: 2, to: record.trimEnd().split('\n').length })
+    // one name in two records
+    const twice = ['       01  OLD-POL.', '           05  RATE   PIC 9.', '       01  NEW-POL.', '           05  RATE   PIC 99.'].join('\n')
+    expect(said(declaredIn('copybooks/TWICE.cpy', twice, new Set(['rate'])))).toEqual(['names RATE 2-2'])
   })
 
   test('constants and tables of other languages', () => {
@@ -145,6 +167,11 @@ describe('declaredIn', () => {
     expect(found('a.c', '#define MAX_AGE 65\n', 'MAX_AGE')).toEqual(['#define MAX_AGE 65'])
     expect(found('a.asm', 'LIMIT    EQU   65\n         END', 'LIMIT')).toEqual(['LIMIT    EQU   65'])
     expect(found('application.yml', 'reminder:\n  after-days: 14\n', 'after-days')).toEqual(['  after-days: 14'])
+    // the first of a name counts, also of two methods with one name
+    expect(found('a.ts', 'function rate(age: number) {\n  return age\n}\n\nfunction rate(age: string) {\n  return 0\n}\n', 'rate')).toEqual(['function rate(age: number) {\n  return age\n}\n'])
+    expect(found('a.py', 'LIMIT = 65\nLIMIT = 60', 'LIMIT')).toEqual(['LIMIT = 65'])
+    // a line that no person wrote is not shown
+    expect(found('a.js', `const LIMIT = 65;${'a();'.repeat(100)}`, 'LIMIT')).toEqual([])
     // a use is no declaration
     expect(found('a.ts', 'if (limit === 5) run(limit)\nx.limit == 4\n', 'limit')).toEqual([])
   })

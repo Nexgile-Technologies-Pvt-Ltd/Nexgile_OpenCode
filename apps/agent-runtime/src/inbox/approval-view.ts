@@ -18,10 +18,10 @@ import type { Runtime } from '../runtime.ts'
 import { FileBehind, filesBehind } from './begun-with.ts'
 import { differences, type Difference } from './changes.ts'
 import { dataBehind, Seen } from './data-behind.ts'
-import { Fields, fieldsOf, inOrder } from './fields.ts'
+import { Fields, fieldsOf, inOrder, readable } from './fields.ts'
 import { nameOfOutside, OutsideView, outsideView } from './outside-view.ts'
 import { RunOf, runOf } from './run-of.ts'
-import { mayCare, mayDecideNow, seesAll, Sight, sightOf } from './sight.ts'
+import { mayCare, mayDecideNow, Sight, sightOfApproval } from './sight.ts'
 import { TrueValues, withTrueValues } from './true-values.ts'
 
 /** Values of a case, in the form in which the action or the system has them. */
@@ -70,6 +70,8 @@ export const ApprovalView = z.object({
   seenLeftOut: z.int(),
   /** The rule or the action of the package that asks for people, and its condition. */
   askedBy: z.string(),
+  /** The servers of the company that want a person to look, or that did not answer. `reason`: in the words of the server, null when it gave none or when the values are not `shown`. */
+  checks: z.array(z.object({ name: z.string(), reason: z.string().nullable(), isAway: z.boolean() })),
   /** It rests on documents, and nobody has held what is done to what approved ones say. */
   hasOpenDocuments: z.boolean(),
   /** The same was done before, and this person has taken it back. A yes does it once more. */
@@ -166,7 +168,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   if (!found) return null
   const { row, person, run, names } = found
   const may = mayDecideNow(row, person)
-  const right = sightOf(may, person, row.notBy.includes(personId) || found.decisions.some((d) => d.person === personId))
+  const right = sightOfApproval(may, person, row.notBy.includes(personId) || found.decisions.some((d) => d.person === personId))
   if (right === null) return null
   const sight: Sight = found.valuesDeleted ? 'deleted' : right
   const shows = sight === 'shown'
@@ -195,7 +197,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     id, state: row.state, values: sight, title: shows ? row.title : '', action: request?.actionId ?? '', takesBack: isUndoKey(row.requestKey), effect: row.effect, amount: shows ? row.amount : null,
     limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOf(action?.input), seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut,
     files: shows ? found.files : [],
-    askedBy: row.rule, hasOpenDocuments: request?.hasOpenDocuments ?? false, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
+    askedBy: row.rule, checks: (request?.checks ?? []).map(({ check, reason, isAway }) => ({ name: check, reason: shows ? reason : null, isAway: isAway === true })), hasOpenDocuments: request?.hasOpenDocuments ?? false, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
     replacedBy: newest?.id ?? null,
@@ -225,13 +227,6 @@ async function takenBackOf(runtime: Runtime, area: string, request: ApprovalRequ
   if (person === null) return { person, at }
   const { people } = await runtime.store.inArea(area, (tx) => namesOfIds(tx, { people: [person] }), 'inbox.taken_back')
   return { person: people[person] ?? person, at }
-}
-
-/** What a system was asked and what it answered, as the package of the run describes both. */
-function readable(pack: AgentPackage | null, { source: { kind, id }, question, data }: z.input<typeof Seen>): { question: Json; data: Json; questionFields: Fields; fields: Fields } {
-  const parts = kind === 'read' ? pack?.reads : kind === 'action' ? pack?.actions : undefined
-  const tool = parts && Object.hasOwn(parts, id) ? parts[id] : undefined
-  return { question: inOrder(tool?.input, question as Json), data: inOrder(tool?.output, data as Json), questionFields: fieldsOf(tool?.input), fields: fieldsOf(tool?.output) }
 }
 
 function rightsOf(row: ApprovalRow, may: MayDecide, hasSaidYes: boolean): ApprovalView['you'] {

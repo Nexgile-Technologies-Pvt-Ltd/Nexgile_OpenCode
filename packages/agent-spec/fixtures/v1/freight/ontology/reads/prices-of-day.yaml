@@ -1,0 +1,32 @@
+id: prices-of-day
+title: Read what a day costs
+connection: yard
+call:
+  method: GET
+  path: /export/prices.csv
+  query: { day: "${input.day}" }
+  answer:
+    kind: csv
+    separator: ";"
+    columns: { day: Liefertag, price: "Preis (EUR)", room: Freie Plätze }
+    decimal_sign: ","
+    limit: 50
+input:
+  type: object
+  properties:
+    day: { type: string, format: date }
+  required: [day]
+output:
+  type: array
+  maxItems: 50
+  items:
+    type: object
+    properties:
+      day: { type: string, format: date }
+      price: { type: string, format: decimal, currency: EUR }
+      room: { type: integer }
+    required: [day, price, room]
+state: approved
+source: { kind: service, ref: prices.csv }
+owner: role:dispatch-lead
+valid: { from: 2026-01-01, until: null }

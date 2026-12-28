@@ -1,0 +1,86 @@
+{
+  "action": "triggered",
+  "actor": {
+    "id": "sentry",
+    "name": "Sentry",
+    "type": "application"
+  },
+  "data": {
+    "event": {
+      "_ref": 1,
+      "_ref_version": 2,
+      "contexts": {
+        "browser": {
+          "name": "Chrome",
+          "type": "browser",
+          "version": "142.0.0"
+        }
+      },
+      "culprit": "checkout/pay in confirmPayment",
+      "datetime": "2026-12-28T09:50:41.482000Z",
+      "environment": "production",
+      "event_id": "e4874d664c3540c1a32eab185f12c5ab",
+      "exception": {
+        "values": [
+          {
+            "type": "TypeError",
+            "value": "Cannot read properties of undefined (reading 'amount')"
+          }
+        ]
+      },
+      "issue_id": "1170820242",
+      "issue_url": "https://sentry.io/api/0/organizations/shop/issues/1170820242/",
+      "key_id": "1",
+      "level": "error",
+      "location": "app/checkout/pay.ts",
+      "message": "",
+      "metadata": {
+        "filename": "app/checkout/pay.ts",
+        "function": "confirmPayment",
+        "type": "TypeError",
+        "value": "Cannot read properties of undefined (reading 'amount')"
+      },
+      "platform": "javascript",
+      "project": 1,
+      "release": "shop@4.18.0",
+      "request": {
+        "url": "https://shop.example/checkout?session=8f1c"
+      },
+      "tags": [
+        [
+          "browser",
+          "Chrome 142.0.0"
+        ],
+        [
+          "environment",
+          "production"
+        ],
+        [
+          "level",
+          "error"
+        ],
+        [
+          "release",
+          "shop@4.18.0"
+        ],
+        [
+          "user",
+          "ip:203.0.113.9"
+        ]
+      ],
+      "timestamp": 1798451441.482,
+      "title": "TypeError: Cannot read properties of undefined (reading 'amount')",
+      "type": "error",
+      "url": "https://sentry.io/api/0/projects/shop/storefront/events/e4874d664c3540c1a32eab185f12c5ab/",
+      "web_url": "https://sentry.io/organizations/shop/issues/1170820242/events/e4874d664c3540c1a32eab185f12c5ab/"
+    },
+    "triggered_rule": "More than 10 people in an hour",
+    "issue_alert": {
+      "title": "More than 10 people in an hour",
+      "settings": []
+    }
+  },
+  "installation": {
+    "uuid": "a8e5d37a-696c-4c54-adb5-b3f28d64c7de"
+  }
+}

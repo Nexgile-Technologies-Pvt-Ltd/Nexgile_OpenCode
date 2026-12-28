@@ -2,9 +2,10 @@
  * The files that people gave with an answer, as an agent reads them (#1656). A field of the format `file` holds only the number of the file. When
  * the input of an agent has such a field, the text of the file stands below the input in the first message, marked as data.
  */
+import type { RowsRead } from '@nexgile/agent-spec/data-step'
 import type { DataSchema, ObjectData } from '@nexgile/agent-spec/schema'
-import type { Json, RunScope } from '../contracts/index.ts'
-import { type Part, type Unreadable, WHY_UNREADABLE } from '../documents/index.ts'
+import type { Json, RunEvent, RunScope } from '../contracts/index.ts'
+import { type AboutFile, type Part, type RowsOrder, type Unreadable, WHY_UNREADABLE } from '../documents/index.ts'
 import type { SourceText } from './prompt.ts'
 
 /** What a package can count on: a letter, a contract, a long email with all that was quoted in it. */
@@ -23,18 +24,59 @@ export interface InputFile {
 /** Where it stands, for the model and for a person who reads why it was held. */
 export const placeOf = ({ field }: Pick<InputFile, 'field'>): string => (typeof field === 'string' ? `in "${field}"` : field.message === 'this' ? 'with this message' : 'with an earlier message')
 
-export type FileOfCase = { name: string } & ({ kind: 'text'; parts: readonly Part[]; notes: readonly string[] } | { kind: 'no_text'; why: Unreadable | 'lost' })
+/** What a program has recognised in the pictures of a file. */
+export interface Recognised {
+  /** Pages that an agent gets as a text, and their words. */
+  pages: number
+  words: number
+  unsure: number
+  /** Pages on which something stands that nobody could read. */
+  unread: number
+}
+
+/** The pages of a file that are pictures, when the area lets a model see them. */
+export interface PicturesOfFile {
+  /** The numbers of the pages: 1 for a photo. */
+  pages: readonly number[]
+  /** Those of them on which nobody could read what stands there. */
+  unread: readonly number[]
+  /** In an archive or on an email: what each of them is, such as `photos/1.jpg`. */
+  names?: readonly string[]
+}
+
+/** `about`: what is in it and what is missing, where every kind of file is read (FIL-3). */
+export type FileOfCase = { name: string; about?: AboutFile; recognised?: Recognised; pictures?: PicturesOfFile } & ({ kind: 'text'; parts: readonly Part[]; notes: readonly string[]; /** Of an archive or an email with files: how many parts belong to which file, in their order. */ files?: ReadonlyArray<{ name: string; parts: number }> } | { kind: 'no_text'; why: Unreadable | 'lost' })
 
 export interface CaseFiles {
   /**
    * The text of a file that a person gave with an answer. Null: nobody gave this case such a file.
    *
-   * - Repeat: the same text. A file never changes.
+   * - Repeat: the same text. A file never changes; a word that was read from a picture does, when a person corrects it.
    * - Restart: it is read again.
    * - Cancel: rejects with the reason of `signal`.
    */
   read(scope: Pick<RunScope, 'areaId' | 'caseId'>, id: string, signal?: AbortSignal): Promise<FileOfCase | null>
+
+  /**
+   * The rows of a table in such a file as data, for a step that takes them (FIL-3), or why there are none. Null: nobody gave this case such a file.
+   *
+   * - Repeat: the same rows. A file never changes.
+   * - Restart: it is read again.
+   * - Cancel: rejects with the reason of `signal`.
+   */
+  rows(scope: Pick<RunScope, 'areaId' | 'caseId'>, id: string, order: RowsOrder, signal?: AbortSignal): Promise<RowsRead | null>
 }
+
+/** What the record says when an agent has got a file: how much is in it and how much is missing, and no word of it. */
+export const readEvent = (file: string, { about, recognised, ...read }: FileOfCase): Extract<RunEvent, { type: 'file.read' }> => ({
+  type: 'file.read',
+  v: 2,
+  file,
+  why: read.kind === 'text' ? null : read.why,
+  holds: Object.entries(about?.holds ?? {}).map(([what, count]) => ({ what, count })),
+  noticed: about?.noticed ?? [],
+  recognised: recognised ?? null,
+})
 
 /** The files that this input names, each once. */
 export function filesOf(takes: ObjectData | undefined, input: Json): InputFile[] {
@@ -59,18 +101,39 @@ export function textOfFile(of: InputFile, file: FileOfCase | null, most: number)
   const source = `the file "${file.name}" ${placeOf(of)}`
   if (file.kind === 'no_text') return { source, text: `[No text of this file is here. ${file.why === 'lost' ? 'It is lost.' : WHY_UNREADABLE[file.why]} When you need it, say so. Do not guess what stands in it.]` }
   const texts: string[] = file.notes.map((note) => `[${note}]`)
-  let left = most
+  let from = 0
   let place = ''
-  for (const [index, part] of file.parts.entries()) {
-    const text = part.place !== '' && part.place !== place ? `[${part.place}]\n${part.text}` : part.text
-    if (text.length > left) {
-      const missing = file.parts.length - index
-      texts.push(`[The file goes on here. The last ${missing} of its ${file.parts.length} parts are left out, because it is too long. Say so when you need them.]`)
-      break
-    }
-    left -= text.length
-    place = part.place
-    texts.push(text)
+  const files = (file.files ?? [{ name: '', parts: file.parts.length }]).map(({ name, parts }) => ({
+    name,
+    texts: file.parts.slice(from, (from += parts)).map((part) => {
+      const text = part.place !== '' && part.place !== place ? `[${part.place}]\n${part.text}` : part.text
+      place = part.place
+      return text
+    }),
+  }))
+  const shares = sharesOf(files.map(({ texts }) => lengthOf(texts)), most, file.files ? MOST_OF_A_FILE : most)
+  for (const [index, { name, texts: own }] of files.entries()) {
+    let left = shares[index]!
+    const end = own.findIndex((text) => (left -= text.length) < 0)
+    texts.push(...(end < 0 ? own : own.slice(0, end)))
+    if (end >= 0) texts.push(`[The file ${name === '' ? '' : `"${name}" `}goes on here. The last ${own.length - end} of its ${own.length} parts are left out, because it is too long. Say so when you need them.]`)
   }
   return { source, text: texts.join('\n\n') }
 }
+
+const lengthOf = (texts: readonly string[]): number => texts.reduce((sum, { length }) => sum + length, 0)
+
+/** So many characters each file in an archive gets: what a short one does not need goes to the long ones, in equal shares. No one gets more than `each`. */
+function sharesOf(lengths: readonly number[], most: number, each: number): number[] {
+  const shares = lengths.map(() => 0)
+  let left = most
+  const byLength = lengths.map((length, index) => ({ length: Math.min(length, each), index })).sort((a, b) => a.length - b.length)
+  for (const [done, { length, index }] of byLength.entries()) {
+    shares[index] = Math.min(length, Math.floor(left / (byLength.length - done)))
+    left -= shares[index]!
+  }
+  return shares
+}
+
+/** So much of a file goes to the agent, when so much is left for all of them. Each file in an archive counts as one that was handed in alone. */
+export const mostOf = (file: FileOfCase | null, left: number): number => (file?.kind === 'text' && file.files ? left : Math.min(MOST_OF_A_FILE, left))

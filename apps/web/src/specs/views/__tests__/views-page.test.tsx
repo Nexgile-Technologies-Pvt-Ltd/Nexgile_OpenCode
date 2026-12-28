@@ -18,7 +18,7 @@ import { specsProblem } from '../../specs-errors'
 import { NO_LOOKUPS, type CellActions } from '../cells'
 import { columnsOfLayout, DEFAULT_COLUMNS, MY_WORK_COLUMNS } from '../model/columns'
 import { builtInState, MY_WORK_DEFAULT } from '../model/query-url'
-import { hasOwnQuery, layoutOf, openSaved, viewChanged, viewGroups } from '../model/saved-views'
+import { hasOwnQuery, layoutOf, openSaved, otherLook, viewChanged, viewGroups } from '../model/saved-views'
 import { emptySection, memberOf, rowsOf, withPage, withProjectRows } from '../model/sections'
 import { TableStore, type TableClient, type TableQuery, type TableStoreOptions } from '../model/table-store'
 import { valueName } from '../BoardView'
@@ -242,6 +242,82 @@ describe('the table', () => {
   })
 })
 
+describe('WRK-4: By phase, the first view of the new screens', () => {
+  test('it opens without an address and for one that only filters; an address that says how to group, sort or draw is followed', () => {
+    const phase = builtInState('phase')
+    const opens = (search: string) => initialViewState(search, false, 'table', true).state
+    expect(opens('')).toEqual(phase)
+    expect(opens('?status=ready&specId=none')).toEqual({ ...phase, filters: { status: ['ready'], specId: ['none'] } })
+    expect(opens('?view=all')).toEqual(builtInState('all'))
+    expect(opens('?view=board')).toEqual(phase)
+    expect(opens('?group=priority')).toEqual({ view: null, filters: {}, sort: [], group: 'priority' })
+    expect(opens('?sort=due_date&status=ready')).toEqual({ view: null, filters: { status: ['ready'] }, sort: ['due_date'], group: null })
+    // An address that asks for the table alone gets the table, with what it filters
+    expect(opens('?look=table')).toEqual(builtInState('all'))
+    expect(opens('?priority=high&look=table')).toMatchObject({ view: 'all', group: null, filters: { priority: ['high'] } })
+    expect(initialViewState(`?view=${view().id}`, false, 'table', true).pending).toBe(view().id)
+    // The old screens, the board, the roadmap and My work open as before
+    expect(initialViewState('', false).state).toMatchObject({ view: null, group: null })
+    expect(initialViewState('', false, 'board', true).state).toMatchObject({ view: null, group: null })
+    expect(initialViewState('', false, 'roadmap', true).state).toMatchObject({ view: null, group: null })
+    expect(initialViewState('', true, 'table', true).state).toEqual(MY_WORK_DEFAULT)
+  })
+
+  test('the table is one press away and one press back, with the same filters and order', () => {
+    const phase = { ...builtInState('phase'), filters: { status: ['ready' as const] }, sort: ['priority'] }
+    const all = otherLook(phase)
+    expect(all).toEqual({ view: 'all', filters: { status: ['ready'] }, sort: ['priority'], group: null })
+    expect(otherLook(all)).toEqual(phase)
+    // Any other keeps its groups
+    const people = { ...phase, group: 'assignee' as const }
+    expect(otherLook(people)).toEqual({ view: 'phase', filters: { status: ['ready'] }, sort: ['priority'], group: 'assignee' })
+    expect(otherLook(otherLook(people))).toEqual(people)
+    expect(otherLook(builtInState('blocked'))).toEqual({ ...builtInState('blocked'), look: 'list' })
+  })
+
+  test('a view that is saved from the list opens as the list, with its groups and what was folded; those of before stay tables', () => {
+    const state = { ...builtInState('phase'), group: 'spec' as const }
+    const layout = layoutOf(state, columnsOfLayout({}), ['s-1'])
+    expect(layout).toMatchObject({ groupBy: 'spec', look: 'list', collapsed: ['s-1'] })
+    const saved = view({ query: {}, layout })
+    const opened = openSaved(saved, builtInState('phase'), DEFAULT_COLUMNS)
+    expect(opened.state).toEqual({ view: saved.id, filters: {}, sort: [], group: 'spec', look: 'list' })
+    expect(opened.collapsed).toEqual(['s-1'])
+    expect(viewChanged(saved, opened.state, opened.columns, DEFAULT_COLUMNS)).toBe(false)
+    expect(viewChanged(saved, otherLook(opened.state), opened.columns, DEFAULT_COLUMNS)).toBe(true)
+  })
+
+  test('ten saved views of before: what they open, their address and their layout are the same, letter by letter', () => {
+    const before: Partial<SavedView>[] = [
+      { query: {}, layout: {} },
+      { query: { status: ['ready'] }, layout: { groupBy: 'phase' } },
+      { query: { status: ['ready', 'in_progress'], sort: ['-priority'] }, layout: { columns: [{ id: 'key' }, { id: 'title' }], groupBy: 'assignee', collapsed: [ME] } },
+      { query: { assignee: ['me'] }, layout: { columns: [{ id: 'key' }, { id: 'title', width: 500 }, { id: 'phase' }] } },
+      { query: { blocked: true, sort: ['due_date', 'key'] }, layout: { groupBy: null } },
+      { query: { label: ['ui', 'api'], due: 'overdue' }, layout: { groupBy: 'label' } },
+      { query: { q: 'basket', type: ['bug'] }, layout: { groupBy: 'type', collapsed: ['bug'] } },
+      { query: { phase: ['current'] }, layout: { groupBy: 'status' } },
+      { kind: 'board', query: { priority: ['high'] }, layout: { groupBy: 'priority', swimlanes: 'assignee', collapsed: ['low'] } },
+      { kind: 'roadmap', query: {}, layout: { swimlanes: 'phase', zoom: 'quarter' } },
+    ]
+    expect(before).toHaveLength(10)
+    for (const more of before) {
+      const saved = view(more)
+      const opened = openSaved(saved, builtInState(saved.kind === 'table' ? 'phase' : saved.kind), DEFAULT_COLUMNS)
+      expect(opened.outdated).toBe(false)
+      expect(opened.state.look).toBeUndefined()
+      expect<string | null>(opened.state.group).toBe((saved.layout as { groupBy?: string | null }).groupBy ?? null)
+      const { sort, ...filters } = saved.query as { sort?: string[] }
+      expect(opened.state.sort).toEqual(sort ?? [])
+      expect(opened.state.filters).toEqual(filters)
+      expect(opened.columns).toEqual(columnsOfLayout(saved.layout))
+      expect(viewChanged(saved, opened.state, opened.columns, DEFAULT_COLUMNS)).toBe(false)
+      const kept = layoutOf(opened.state, opened.columns, opened.collapsed, saved.kind)
+      expect(kept).not.toHaveProperty('look')
+    }
+  })
+})
+
 describe('saved views', () => {
   test('a view opens with its filters, sort, group and columns; an outdated one with the built-in filters', () => {
     const opened = openSaved(view(), builtInState('all'), DEFAULT_COLUMNS)
@@ -382,7 +458,7 @@ describe('the workspace', () => {
 
 describe('the board and the roadmap', () => {
   const PHASES = [
-    { id: '00000000-0000-4000-8000-0000000000a7', projectId: PROJECT_ID, name: 'Sprint 1', position: 0, startDate: '2026-12-01', targetDate: '2026-12-14', itemCount: 2, createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-01T10:00:00.000Z' },
+    { id: '00000000-0000-4000-8000-0000000000a7', projectId: PROJECT_ID, name: 'Sprint 1', position: 0, startDate: '2026-12-01', targetDate: '2026-12-14', itemCount: 2, doneCount: 0, openCount: 2, finishedAt: null, createdAt: '2026-12-01T10:00:00.000Z', updatedAt: '2026-12-01T10:00:00.000Z' },
   ]
   /** A store that read its sections from a fake client, as the page sets it up. */
   async function boardStore(groups: Array<{ value: string | null; name: string | null; count: number }>, items: WorkItemListItem[], query: Partial<TableQuery> = {}, opts: TableStoreOptions = {}) {

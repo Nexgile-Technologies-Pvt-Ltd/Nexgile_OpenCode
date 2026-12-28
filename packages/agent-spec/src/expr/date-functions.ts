@@ -149,6 +149,7 @@ export const DATE_FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
   date_add: {
     usage: 'date_add(date, count, "days") or date_add(date, count, "working_days", holidays)',
     help: 'The date or time so much later, or earlier with a count below zero. The unit is one of years, months, weeks, days, working_days, hours and minutes: date_add(${input.invoiceDate}, 1, "months"). Where a month is shorter, it is its last day. Working days are Monday to Friday without the dates of the list of holidays.',
+    rewrites: () => true,
     min: 3,
     max: 4,
     check: ([date, count, unit, holidays], complain) => {
@@ -215,6 +216,7 @@ export const DATE_FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
   format_date: {
     usage: 'format_date(date, "dd.MM.yyyy") or format_date(time, "dd.MM.yyyy HH:mm", "Europe/Berlin", "de")',
     help: 'The date or time as a text with this pattern. Behind it a time zone, a language or both can stand. Without them it is the time zone of the workflow, and English for the names of months and days.',
+    rewrites: () => true,
     min: 2,
     max: 4,
     check: ([value, ...more], complain) => {
@@ -239,6 +241,7 @@ export const DATE_FUNCTIONS: Readonly<Record<string, ExprFunction>> = {
   parse_date: {
     usage: 'parse_date(text, "dd.MM.yyyy") or parse_date(text, "dd.MM.yyyy HH:mm", "Europe/Berlin", "de")',
     help: 'The date that the text holds, written with this pattern. With hours in the pattern it is a time, by the clock of the time zone, or of the workflow without one. Everything else is an error with its place, and never another day.',
+    rewrites: () => true,
     min: 2,
     max: 4,
     check: ([value, ...more], complain) => {

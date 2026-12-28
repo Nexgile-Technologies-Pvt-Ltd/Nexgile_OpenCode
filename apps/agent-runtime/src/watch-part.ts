@@ -1,8 +1,8 @@
 /**
  * What the program looks at by itself. Once an hour: the tools of the MCP servers, whether somebody still answers for each agent, which
- * access keys and approved documents end soon, whose access to a business system has to be deleted, and once a day of each ready connection
- * whether its account still works. Once a minute: which sources of the business map are due, which each of them is once a day, and which
- * agents are asked whether they answer (`signs` of an area).
+ * access keys, certificates and approved documents end soon, whose access to a business system has to be deleted, and once a day of each ready connection
+ * whether its account still works. Once a minute: which sources of the business map are due, which each of them is once a day, which
+ * agents are asked whether they answer (`signs` of an area), and which models of a list are tested (`models` of an area).
  * Several programs may do it at the same time.
  */
 import { pause } from '@nexgile/agent-runtime/clock'
@@ -11,6 +11,7 @@ import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Identities } from '@nexgile/agent-runtime/identity'
 import type { StoredPages } from '@nexgile/agent-runtime/knowledge'
+import type { ModelTests } from '@nexgile/agent-runtime/models'
 import type { SignsOfLife } from '@nexgile/agent-runtime/signs'
 import type { SourceWatch, ToolWatch } from '@nexgile/agent-runtime/watch'
 import { hasFeature } from './features.ts'
@@ -21,7 +22,7 @@ import type { Settings } from './settings.ts'
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 
-export function watchPart({ settings, identities, accessKeys, pages, personAccess, readyConnections, tools, sources, signs, clock, log }: { settings: Settings; identities: Identities; accessKeys: { round(area: string): Promise<void> }; pages: Pick<StoredPages, 'round'>; personAccess: PersonAccess; readyConnections: Pick<ReadyConnections, 'round'>; tools: ToolWatch; sources: SourceWatch; signs: Pick<SignsOfLife, 'round'>; clock: Clock; log: Log }): Part {
+export function watchPart({ settings, identities, accessKeys, certificates, pages, personAccess, readyConnections, tools, sources, signs, modelTests, clock, log }: { settings: Settings; identities: Identities; accessKeys: { round(area: string): Promise<void> }; certificates: { round(area: string): Promise<void> }; pages: Pick<StoredPages, 'round'>; personAccess: PersonAccess; readyConnections: Pick<ReadyConnections, 'round'>; tools: ToolWatch; sources: SourceWatch; signs: Pick<SignsOfLife, 'round'>; modelTests: Pick<ModelTests, 'round'>; clock: Clock; log: Log }): Part {
   const stopped = new AbortController()
   let loops: Promise<unknown> = Promise.resolve()
 
@@ -31,6 +32,7 @@ export function watchPart({ settings, identities, accessKeys, pages, personAcces
     await Promise.all([
       identities.round(area).catch((err: unknown) => log.warn('identities_not_looked_at', { area, ...errorWords(err) })),
       accessKeys.round(area).catch((err: unknown) => log.warn('access_keys_not_looked_at', { area, ...errorWords(err) })),
+      certificates.round(area).catch((err: unknown) => log.warn('certificates_not_looked_at', { area, ...errorWords(err) })),
       pages.round(area).catch((err: unknown) => log.warn('pages_not_looked_at', { area, ...errorWords(err) })),
       personAccess.round(area).catch((err: unknown) => log.warn('person_access_not_looked_at', { area, ...errorWords(err) })),
       readyConnections.round(area, signal).catch((err: unknown) => signal.aborted || log.warn('ready_connections_not_looked_at', { area, ...errorWords(err) })),
@@ -49,6 +51,9 @@ export function watchPart({ settings, identities, accessKeys, pages, personAcces
   const asked = new Set(settings.areas.filter(({ id, forTests }) => settings.studio && !forTests && hasFeature(settings, id, 'signs')).map(({ id }) => id))
   const askAgents = async (area: string): Promise<unknown> => asked.has(area) && signs.round(area, stopped.signal).catch((err: unknown) => stopped.signal.aborted || log.warn('agents_not_asked', { area, ...errorWords(err) }))
 
+  // in an area for tests too: there a release shows that it works with each model
+  const testModels = (area: string): Promise<unknown> => modelTests.round(area, stopped.signal).catch((err: unknown) => stopped.signal.aborted || log.warn('models_not_tested', { area, ...errorWords(err) }))
+
   const every = async (ms: number, work: (area: string, isStart: boolean) => Promise<unknown>): Promise<void> => {
     const { signal } = stopped
     for (let isStart = true; !signal.aborted; isStart = false) {
@@ -62,7 +67,7 @@ export function watchPart({ settings, identities, accessKeys, pages, personAcces
     name: 'watch',
     // the start of the program does not wait for the systems of others
     start: async () => {
-      loops = Promise.all([every(HOUR, look), every(MINUTE, lookAtSources), every(MINUTE, askAgents)])
+      loops = Promise.all([every(HOUR, look), every(MINUTE, lookAtSources), every(MINUTE, askAgents), every(MINUTE, testModels)])
     },
     stop: async () => {
       stopped.abort()

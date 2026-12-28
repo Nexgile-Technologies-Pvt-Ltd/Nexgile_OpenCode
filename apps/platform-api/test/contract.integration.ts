@@ -196,6 +196,11 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.map.source': 'src/studio/ontology/__tests__/studio-map-service.integration.ts',
   'studio.map.serviceFile': 'src/studio/ontology/__tests__/studio-map-service.integration.ts',
   'studio.map.checks': 'src/studio/ontology/__tests__/studio-map-checks.integration.ts',
+  'studio.tables.asked': 'src/studio/tables/__tests__/studio-tables.integration.ts',
+  'studio.tables.places': 'src/studio/tables/__tests__/studio-tables.integration.ts',
+  'studio.tables.ask': 'src/studio/tables/__tests__/studio-tables.integration.ts',
+  'studio.tables.work': 'src/studio/tables/__tests__/studio-tables.integration.ts',
+  'studio.tables.stop': 'src/studio/tables/__tests__/studio-tables.integration.ts',
   'studio.tests.get': 'src/studio/tests/__tests__/studio-tests.integration.ts (every answer parsed with its schema)',
   'studio.tests.make': 'src/studio/tests/__tests__/studio-tests.integration.ts (every answer parsed with its schema)',
   'studio.tests.files': 'src/studio/tests/__tests__/studio-tests.integration.ts (every answer parsed with its schema)',
@@ -763,6 +768,17 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
   'specs.projects.waits': async () => {
     const s = await specsScene()
     return s.c.call('specs.projects.waits', { params: { orgId: s.orgId, projectId: s.projectId }, query: {} })
+  },
+  // SHL-4: no agent is at work in a new project
+  'specs.projects.agentsAtWork': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.projects.agentsAtWork', { params: { orgId: s.orgId, projectId: s.projectId }, query: {} })
+  },
+  'specs.projects.opened': async () => {
+    const s = await specsScene()
+    const out = await s.c.call('specs.projects.opened', { params: { orgId: s.orgId, projectId: s.projectId }, query: { documents: s.projectId } })
+    expect(out).toEqual({ documents: [], workItems: [] })
+    return out
   },
   'specs.projects.wait': async () => {
     const s = await specsScene()

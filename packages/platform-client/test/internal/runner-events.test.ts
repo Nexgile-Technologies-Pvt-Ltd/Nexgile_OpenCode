@@ -51,6 +51,12 @@ const SAMPLES: Record<keyof typeof RUNNER_EVENT_TYPES, Record<string, unknown>> 
     ],
     spentUsd: 0.4213, plan: '1. A form\n2. A mail', at: '2026-12-02T12:05:00.000Z',
   },
+  'work_item_thread.tried': {
+    runId: '0b7f0d1e-6c4e-4c63-9d1a-2f5d1c8b9a10', threadId: 'thr_abc123', round: 1, time: 2, state: 'tried', kind: 'web',
+    lines: [{ line: 1, text: 'The basket is the same on two devices', result: 'holds', sentence: 'Three mugs were in it on both.', second: 14 }],
+    extras: [{ what: 'Paid twice', result: 'does_not_hold', sentence: 'Two orders came.' }],
+    phone: true, refused: ['fonts.example.test'], recordingSeconds: 90, at: '2026-12-02T12:09:00.000Z',
+  },
 }
 
 const event = (type: string, data: unknown, extra: Record<string, unknown> = {}) => ({
@@ -172,6 +178,32 @@ describe('RUNNER_EVENT_TYPES', () => {
       { round: 0 }, { round: 21 }, { steps: [] }, { steps: Array.from({ length: 7 }, () => step) }, { plan: 'p'.repeat(3_501) }, { plan: '' }, { spentUsd: -1 }, { task: 'the whole task' },
       { steps: [{ ...step, step: 'deploy' }] }, { steps: [{ ...step, state: 'perfect' }] }, { steps: [{ ...step, reason: 'lunch' }] }, { steps: [{ ...step, numbers: { files: 1.5 } }] },
       { steps: [{ ...step, numbers: { output: 'text' } }] }, { steps: [{ ...step, summary: 's'.repeat(301) }] }, { steps: [{ ...step, costUsd: undefined }] },
+    ]) expect([bad, rejection(bad)]).toEqual([bad, 'invalid_data'])
+  })
+
+  test('CWK-3: work_item_thread.steps takes what the checks left for the person, and none of the change', () => {
+    const line = { weight: 'stops', criterion: 2, place: 'src/basket.ts:41', text: 'It is emptied too early.' }
+    const left = { at: '2026-12-02T12:00:00.000Z', lines: [line] }
+    const rejection = (o: object | null) =>
+      runnerEventRejection(event('work_item_thread.steps', { runId: 'run_1', threadId: 'thr_1', round: 1, steps: [{ step: 'check', state: 'done', seconds: 3, costUsd: 0.1 }], spentUsd: 0.1, at: '2026-12-02T12:00:00.000Z', left: o }))
+    for (const good of [left, { ...left, lines: [] }, { ...left, notChecked: 'budget', lines: [] }, { ...left, more: 4 }, { ...left, lines: [{ weight: 'note', rule: 'Names', text: 'x' }] }]) expect([good, rejection(good)]).toEqual([good, null])
+    for (const bad of [
+      null, { ...left, at: 'now' }, { lines: [] }, { ...left, notChecked: 'lunch' }, { ...left, more: 0 }, { ...left, diff: '+1' }, { ...left, lines: Array.from({ length: 21 }, () => line) },
+      ...[{ weight: 'nothing' }, { text: '' }, { text: 't'.repeat(601) }, { place: 'p'.repeat(401) }, { rule: 'r'.repeat(201) }, { criterion: 0 }, { code: 'x' }].map((o) => ({ ...left, lines: [{ ...line, ...o }] })),
+    ]) expect([bad, rejection(bad)]).toEqual([bad, 'invalid_data'])
+  })
+
+  test('CWK-4: work_item_thread.tried takes a result, a sentence and a second for each line, and nothing of the change', () => {
+    const line = { line: 1, text: 'It holds', result: 'holds', sentence: 'It did.' }
+    const base = { runId: 'run_1', threadId: 'thr_1', round: 1, time: 1, state: 'tried', kind: 'api', lines: [line], extras: [], phone: false, refused: [], at: '2026-12-02T12:00:00.000Z' }
+    const rejection = (o: object) => runnerEventRejection(event('work_item_thread.tried', { ...base, ...o }))
+    expect(rejection({})).toBeNull()
+    expect(rejection({ state: 'not_started', why: '`npm run dev` ended with exit code 1', lines: [] })).toBeNull()
+    for (const bad of [
+      { round: 0 }, { round: 21 }, { time: 0 }, { time: 9 }, { state: 'nearly' }, { kind: 'game' }, { why: '' }, { why: 'w'.repeat(261) }, { diff: '+1' }, { recordingSeconds: -1 },
+      { lines: Array.from({ length: 21 }, () => line) }, { lines: [{ ...line, result: 'perhaps' }] }, { lines: [{ ...line, sentence: 's'.repeat(301) }] }, { lines: [{ ...line, text: '' }] },
+      { lines: [{ ...line, second: 1.5 }] }, { lines: [{ ...line, file: '/work/shop.js' }] }, { extras: Array.from({ length: 4 }, () => ({ what: 'x', result: 'holds', sentence: 'x' })) },
+      { refused: ['h'.repeat(254)] }, { at: 'now' },
     ]) expect([bad, rejection(bad)]).toEqual([bad, 'invalid_data'])
   })
 

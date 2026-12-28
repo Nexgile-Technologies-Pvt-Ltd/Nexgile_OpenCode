@@ -3,6 +3,7 @@
  * the store, the list of changes, the second person, the way back and the command that writes a file come from here.
  */
 import type { Json } from '../contracts/index.ts'
+import type { AreaTx } from '../store/index.ts'
 
 /** What is wrong with a value. No message repeats the value. */
 export interface SettingProblem {
@@ -17,17 +18,25 @@ interface Common<Value> {
   /**
    * What a page may do beside the file. `free`: any value holds in its place. `stricter`: the two are joined, and what allows more than the file is
    * refused, now and when the file changes later. `than` says what counts as the file: `written`, only what stands there; `always`, also what the
-   * program takes by itself when nothing stands there.
+   * program takes by itself when nothing stands there. `beside`: a page adds others beside those of the file, which stay with the file. The Console
+   * never shows what the file says of them, because it can name places on the machine.
    */
-  readonly console: { how: 'free' } | { how: 'stricter'; than: 'written' | 'always'; join(file: Value, own: Value): Value }
+  readonly console: { how: 'free' } | { how: 'beside' } | { how: 'stricter'; than: 'written' | 'always'; join(file: Value, own: Value): Value }
   /** Where `to` allows more than `from`. Without it, nothing of this kind is stricter or looser. */
   looser?(from: Value, to: Value): SettingProblem[]
   /** When a second administrator has to agree: never, when the new value allows more than the one that holds, or always. The settings file can ask for one always (`twoPeople`). */
   readonly second: 'never' | 'looser' | 'always'
+  /** What held before somebody took it away counts for `looser` too: else one administrator alone could take it away and make another in its place. */
+  readonly remembers?: true
   /** `kept`: a run that began before a change goes on with the value of before. `at_once`: every run has the new one from then on. */
   readonly forRuns: 'kept' | 'at_once'
   /** Reads a value as the settings file writes it. */
   read(areaId: string, value: Json, key: string | null): SettingReading<Value>
+  /**
+   * What the value names that has to be there: a setting beside it, which another page can change. Asked wherever `read` is, also of what somebody saved long
+   * ago: a value whose place is gone holds no more. `now`: other settings of the area; those of a kind that has this question itself are not held to it.
+   */
+  fits?(areaId: string, value: Value, now: (name: string) => unknown, key: string | null): SettingProblem[]
   /** The value as the settings file writes it, so that `read` gives the same. It never has a secret. */
   write(value: Value): Json
   /**
@@ -35,6 +44,21 @@ interface Common<Value> {
    * with keys. What has the shape of a key is refused there too.
    */
   isNoSecret?(path: SettingProblem['path']): boolean
+  /** Whether the area has this kind at all: a part that is switched off has none. Without it, every area has it. */
+  isThere?(areaId: string): boolean
+  /** What only a question outside can tell, such as where a name leads. Asked when somebody changes it or agrees, and not later. */
+  look?(areaId: string, value: Value): Promise<SettingProblem[]>
+}
+
+/** A change on its way into the database. `before`: what held until now, as far as the Runtime can say. Undefined: nothing did, or does then. */
+export interface SettingApplied<Value> {
+  areaId: string
+  key: string
+  before: Value | undefined
+  after: Value | undefined
+  /** Whoever changed it. */
+  by: string
+  at: Date
 }
 
 /** One setting, such as `content`. */
@@ -56,6 +80,8 @@ export interface KeyedKind<Value> extends Common<Value> {
   ofFile(areaId: string): Readonly<Record<string, Value>>
   /** As above. `would` has all of them, with the change of `key` in it. */
   needs?(areaId: string, would: Readonly<Record<string, Value>>, now: (name: string) => unknown, key: string): SettingProblem[]
+  /** What else stands in the database for it. It is written together with the change, so none of the two is ever there alone. */
+  apply?(tx: AreaTx, change: SettingApplied<Value>): Promise<void>
 }
 
 export type SettingKind<Value = any> = OneKind<Value> | KeyedKind<Value>
@@ -90,6 +116,9 @@ export function inFile({ kind, key }: Pick<NamedKind, 'kind' | 'key'>, areaId: s
   return Object.hasOwn(all, key!) ? { value: all[key!] } : undefined
 }
 
+/** The page adds only what the file does not name: this name is the file's. */
+export const isOfFileAlone = (named: Pick<NamedKind, 'kind' | 'key'>, areaId: string): boolean => named.kind.console.how === 'beside' && inFile(named, areaId) !== undefined
+
 /** What holds without any change: what the file says, or what the program takes when it says nothing. Undefined: nothing. */
 export function withoutChange({ kind, key }: Pick<NamedKind, 'kind' | 'key'>, areaId: string): { value: unknown } | undefined {
   return kind.keyed ? inFile({ kind, key }, areaId) : { value: kind.ofFile(areaId) }
@@ -97,7 +126,7 @@ export function withoutChange({ kind, key }: Pick<NamedKind, 'kind' | 'key'>, ar
 
 /** What a value from a page may not be looser than. Undefined: it may be anything. */
 export function limitOf({ kind, key }: Pick<NamedKind, 'kind' | 'key'>, areaId: string): { value: unknown } | undefined {
-  if (kind.console.how === 'free') return undefined
+  if (kind.console.how !== 'stricter') return undefined
   return kind.console.than === 'written' ? inFile({ kind, key }, areaId) : withoutChange({ kind, key }, areaId)
 }
 

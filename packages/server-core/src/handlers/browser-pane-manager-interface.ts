@@ -38,6 +38,32 @@ export interface BrowserTypeResult {
   maxLength?: number
 }
 
+/** A stretch of time that a film is about (CWK-5), in epoch milliseconds. */
+export interface BrowserFilmMark {
+  from: number
+  until: number
+}
+
+/** Something that was done in the browser, in the words of the step rail. */
+export interface BrowserFilmStep {
+  /** Of the film. */
+  second: number
+  command: string
+  label: string
+  /** The browser's name, where the film shows more than one. */
+  browser?: string
+}
+
+export interface BrowserFilm {
+  width: number
+  height: number
+  /** Missing when it could not be made: then only the pictures are there. */
+  video?: { file: string; seconds: number; bytes: number }
+  /** For each mark, in their order: where to jump to in the film, and a picture of its end. */
+  marks: Array<{ second?: number; picture: string }>
+  steps: BrowserFilmStep[]
+}
+
 export interface BrowserScreenshotOptions {
   mode?: 'raw' | 'agent'
   refs?: string[]
@@ -292,6 +318,13 @@ export interface IBrowserPaneManager {
    * card, start/stop a trace. Answers the result's text and the file the command's step links.
    */
   browserRecordingAsync(sessionId: string, browserSession: string | undefined, action: import('@nexgile/shared/protocol').BrowserRecordingAction): Promise<import('@nexgile/shared/protocol').BrowserRecordingResult>
+  /**
+   * Films what the chat's browsers show from now on (CWK-5); hosts without it leave it out. The film has none of the time in which nothing
+   * happens, and shows a wide and a narrow window beside each other.
+   */
+  startFilm?(sessionId: string): Promise<void>
+  /** Ends the film and writes it to `folder`, with a picture for each mark. Null when nothing was filmed. */
+  finishFilm?(sessionId: string, to: { folder: string; name: string; marks: readonly BrowserFilmMark[] }): Promise<BrowserFilm | null>
   /**
    * browser_tool's page tools (BRW-14): the mouse at a point, hover, drop, an element's facts,
    * one network request in full, request mocking and the accessibility check.

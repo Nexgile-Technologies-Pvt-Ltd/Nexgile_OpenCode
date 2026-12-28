@@ -22,12 +22,13 @@ import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
 import { startSort } from '../code-sorts/service.ts'
 import { readSort, writeSort } from '../code-sorts/store.ts'
+import { OLD_SPECS_FROM_CODE_FLAG } from '../old-specs/rules-kind.ts'
 import { startPlan } from '../old-specs/service.ts'
 import { continueRun, setBudget, startRun } from '../recovery/service.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { oldSystemEnv } from './env.ts'
 import { said } from './events.ts'
-import { factsOf, type SystemFacts } from './facts.ts'
+import { factsOf, type FactsEnv, type SystemFacts } from './facts.ts'
 import { OLD_SYSTEM_GO_ON_JOB } from './queue.ts'
 import { planChecks, planSteps } from './service.ts'
 import { readSystem, spentSince, systemsOnTheirOwn, writeSystem, type SystemRow } from './store.ts'
@@ -86,12 +87,12 @@ async function lookAt(deps: AppDeps, tx: OrgTx, systemId: string, userId: string
   if (left < LEAST_USD) return stop('budget', spent)
   await refuseWhenNotReady(tx, system.projectId, hostedModelGate(deps))
   await stop(null, spent)
-  await start(tx, ctx, actor, system, facts, left, at)
+  await start(tx, ctx, actor, system, facts, left, at, env.flagEnabled)
   await said(tx, ctx, actor, system, 'auto_started', { step: next.step, budget_usd: left })
   deps.logger.info('An old system went on by itself', { event: 'specs.old_system.auto_started', system_id: system.id, step: next.step })
 }
 
-async function start(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, system: SystemRow, facts: SystemFacts, left: number, at: Date): Promise<void> {
+async function start(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, system: SystemRow, facts: SystemFacts, left: number, at: Date, isOn: FactsEnv['flagEnabled']): Promise<void> {
   const { projectId } = system
   const { step, action, id } = facts.next!
   const ready = async () => undefined
@@ -109,7 +110,7 @@ async function start(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, syst
     await (action === 'start' ? startRun : continueRun)(tx, ctx, actor, ready, projectId, id!)
     return
   }
-  await startPlan(tx, ctx, actor, ready, projectId, id!, cents(facts.plan!.spentUsd + left))
+  await startPlan(tx, ctx, actor, ready, projectId, id!, cents(facts.plan!.spentUsd + left), isOn(OLD_SPECS_FROM_CODE_FLAG))
 }
 
 export async function goOnInProject(deps: AppDeps, orgId: string, projectId: string): Promise<void> {

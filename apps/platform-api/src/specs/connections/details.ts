@@ -6,7 +6,7 @@ import type { OrgTx, SqlFragment } from '@nexgile/db'
 import { KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES, type ConnectionPart } from '@nexgile/platform-client'
 import type { FinishItemStatus, FinishWorkflow } from '@nexgile/spec-model/features'
 import { isReportOf, personKey } from '../../feedback/evidence.ts'
-import { BLOCK_HEADING_SQL, saidIn, type Said } from '../../knowledge/convert/transcript-text.ts'
+import { BLOCK_HEADING_SQL, saidIn, type Said } from '@nexgile/file-readers/transcript-text'
 import { ACCEPTED_LINKS, FITS } from '../../testing/rule-rows.ts'
 import { productRun } from '../../testing/store.ts'
 import { TELLING_RESULTS, type TellingResult } from '../controls/state.ts'
@@ -117,7 +117,7 @@ const documentJson = (tx: OrgTx): SqlFragment => tx.fragment`
   'kind', d.kind, 'name', d.name, 'title', d.title, 'specId', d.spec_id, 'spec', s.slug, 'specTitle', s.title, 'isApproved', d.lock = 'approved', 'isRetired', d.retired_at is not null, 'isEmpty', d.size_bytes = 0`
 
 /** The last result that says something of the test case `c`, on the product, as `LastResult`. */
-const lastTelling = (tx: OrgTx): SqlFragment => tx.fragment`(
+export const lastTelling = (tx: OrgTx): SqlFragment => tx.fragment`(
   select jsonb_build_object('result', e.result, 'at', coalesce(e.finished_at, e.updated_at), 'same', e.case_steps = c.steps and e.case_preconditions = c.preconditions)
   from test_executions e join test_runs t on t.org_id = e.org_id and t.id = e.run_id and t.deleted_at is null and ${productRun(tx)}
   where e.org_id = c.org_id and e.case_id = c.id and e.result = any(${`{${TELLING_RESULTS.join(',')}}`}::text[])

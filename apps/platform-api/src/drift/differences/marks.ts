@@ -36,6 +36,7 @@ import { codeSpan } from '../summary.ts'
 import { differenceUrl } from './address.ts'
 import type { DifferencesEnv } from './env.ts'
 import { DIFFERENCES_MARKS_JOB, MARKS_ATTEMPTS } from './queue.ts'
+import { readersOfLess } from './repositories.ts'
 import { placesOf, type DifferenceRow, type PlaceRow } from './store.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
@@ -133,7 +134,8 @@ async function readToMark(tx: OrgTx, publicUrl: string, id: string): Promise<ToM
     select x.position, t.id as "threadId", t.status = 'open' as "isOpen", t.created_by as "createdBy", t.other, (select c.body from spec_comments c where c.org_id = t.org_id and c.thread_id = t.id order by c.seq limit 1) as body from drift_difference_places x join spec_comment_threads t on t.org_id = x.org_id and t.id = x.thread_id
     where x.org_id = ${tx.orgId} and x.difference_id = ${id}`
   const places = ((await placesOf(tx, [id])).get(id) ?? []).map((p): Marked => ({ ...p, threadId: null, isOpen: null, createdBy: null, body: null, other: null, ...threads.find((t) => t.position === p.position) }))
-  const isHidden = (await orgGitSettings(tx)).agentReadsPersonAccess
+  // guests do not read it (`membersOnly`); people with a role on a part of the project do, and see no code
+  const isHidden = (await orgGitSettings(tx)).agentReadsPersonAccess || (await readersOfLess(tx, d.projectId)).parts
   const names = isHidden
     ? []
     : await tx.named('drift.differences.marks_repositories')<{ id: string; name: string }>`

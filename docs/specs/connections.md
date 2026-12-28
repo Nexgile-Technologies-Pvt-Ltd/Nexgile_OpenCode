@@ -54,12 +54,34 @@ The text beside the map can be read, scrolled and written. The page gets narrowe
 fold to their edges where the window is small, and come back when the map is closed. When somebody links something meanwhile, the map
 changes by itself.
 
+## Save it as evidence
+
+An auditor asks why something is as it is, and who agreed to it. At the lower end of the map, and of the list, one sentence answers that:
+"Decided in “Weekly”, wished by 2 people, built in pull request 219, one test still to run." **Download as evidence** beside it makes a
+PDF of the same, which can be read without the app.
+
+- **For one criterion** it has one or two pages, for a page of requirements a part for each criterion. One file holds up to 30; with more,
+  the app says how many there are. Press one requirement in the text then, and download its file.
+- **It says** the words and their version; who agreed, when and to which version; where it comes from, with the words that were said; who
+  asked for it; the design; the work items and the pull requests with their commit; each test with its last result, its date and its
+  version; and what is missing.
+- **At its end** stand who made it, when, and from which versions of which texts, and a **number** that is also in the head of each page.
+  The file is not kept by the app, so it does not change with the text. A new one names the new versions.
+- **Is it still as it was made?** Press the three dots beside the button, then **Check a file…**, and choose the file. The app says who made
+  it and when, or that something in it was changed. The file stays in your browser: only its SHA-256 is compared.
+- **Under the three dots** you choose the paper too, A4 or US Letter. The browser remembers it.
+
+It holds what the person who makes it may read. A source that is not for them is written as "a source that the person who made this file
+may not open", without its name. Where a [restricted source](restricted-sources.md) is part of it, the app asks first. Everybody who can
+read the page can make a file, and the [audit log](../cloud/audit-log.md) has a line for each. When a part cannot be read just
+now, no file is made, because it must not leave out what is there. It is not signed: for that, see [signatures.md](signatures.md).
+
 ## The list
 
 **List** shows the same things, with headings and in the order of the map. It is what a screen reader reads and what is printed, and in
 a narrow window or on a phone it comes first. Map and list have the same number of things.
 
-**By keyboard:** the arrow keys go from box to box along the lines, Enter opens one, Escape closes the sheet.
+**By keyboard:** the arrow keys go from box to box along the lines, Enter opens one, Escape closes the sheet. When it opens its name has the focus: the first arrow key leads into the map.
 
 ## When something is not there
 
@@ -82,4 +104,5 @@ that is opened reads the rest of its kind. What a connection is, and from where 
 The address has what is open (`?sheet=links:…`), so a copied link, a reload and a second tab show the same.
 
 For developers: `apps/web/src/specs/connections/` (`openConnections(of)` opens it from any page of a project; `map-layout.ts` says
-where a box stands, `gapsOf` in `connections-model.ts` what is missing), `apps/platform-api/src/specs/connections/` (the answer).
+where a box stands, `gapsOf` in `connections-model.ts` what is missing), `apps/platform-api/src/specs/connections/` (the answer) and its
+folder `evidence/` (the file: `facts.ts` reads, `document.ts` writes; `packages/shared/src/specs/connections-summary.ts` is the sentence).

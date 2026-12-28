@@ -176,3 +176,13 @@ export function folderTreeKey(
 /** The drag data of a knowledge file row and of a folder (never a browser file: those go to the upload area). */
 export const DRAG_FILE = 'application/x-nexgile-knowledge-file'
 export const DRAG_FOLDER = 'application/x-nexgile-knowledge-folder'
+
+/** KNW-1: the folders that a file or a folder may go to, each level by name. `isDeep`: what is in the folder that moves would come below the fifth level. */
+export function placesFor(folders: readonly KnowledgeFolder[], folderId: string | null): { folder: KnowledgeFolder; level: number; isDeep: boolean }[] {
+  const height = folderId ? folderHeight(folders, folderId) : 0
+  const below = (parentId: string | null, level: number): ReturnType<typeof placesFor> =>
+    childrenOf(folders, parentId)
+      .filter((folder) => folder.id !== folderId)
+      .flatMap((folder) => [{ folder, level, isDeep: folderDepth(folders, folder.id) + height > KNOWLEDGE_FOLDER_MAX_DEPTH }, ...below(folder.id, level + 1)])
+  return below(null, 1)
+}

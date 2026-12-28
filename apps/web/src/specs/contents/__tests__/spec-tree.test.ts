@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { DocumentPart, OpenFlags, SpecFolder, SpecTree, TreeDocument, TreeFeature, TreeSpec, TreeSpecDocument } from '@nexgile/platform-client'
 import {
-  anchorOfHash, eachNode, filterNodes, foundIn, halfAt, isOpenIn, isTreeFiltered, NO_TREE_FILTER, openAt, partHash, treeItems, treeKey, treeNodes, treeRows,
+  anchorOfHash, eachNode, filterNodes, foundIn, halfAt, isMovable, isOpenIn, isTreeFiltered, NO_TREE_FILTER, openAt, partHash, treeItems, treeKey, treeNodes, treeRows,
   type ItemNode, type TreeFilter, type TreeHalf, type TreeNode, type TreeOpen, type TreeRow,
 } from '../spec-tree'
 
@@ -80,6 +80,27 @@ describe('the nodes', () => {
     expect(['document:vision', 'document:rules', 'document:system', 'feature:by-code'].map((key) => nodeAt(key).href)).toEqual([
       '/o/acme/specs/SHOP/product/vision', '/o/acme/specs/SHOP/product/rules', '/o/acme/specs/SHOP/design/system', '/o/acme/specs/SHOP/features/by-code',
     ])
+  })
+
+  test('how each feature works inside: a group of its own beside a design, in the order of the features, wherever the folders have it', () => {
+    const inside = (id: string, title: string, featureId: string, open = 0) => document(id, 'system_design', title, { featureId, openFlags: flags(open) })
+    const own: SpecTree = {
+      ...tree,
+      tree: { ...tree.tree, places: [...tree.tree.places, { kind: 'document', id: 'd-out', folderId: 'basket', position: 'z' }] },
+      documents: [inside('d-gone', 'A feature that is gone', 'gone'), inside('d-out', 'Sign out inside', 'sign-out', 2), inside('d-code', 'By a code inside', 'by-code', 1), ...tree.documents],
+    }
+    const designs = nodesOf('designs', own)
+    expect(lines(treeRows(designs, everything))).toEqual(['Checkout', '  Payment', '    Card payment', '      Overview', '    The system', '      Layers', 'Features', '  By a code inside', '  Sign out inside', '  A feature that is gone'])
+    const group = designs.at(-1)!
+    expect([group.key, group.flags]).toEqual(['feature-designs', flags(3)])
+    expect(group.children.map((node) => node.href)).toEqual(['d-code', 'd-out', 'd-gone'].map((name) => `/o/acme/specs/SHOP/design/${name}`))
+    // they stand with their feature: nobody moves them here
+    const rows = treeRows(designs, everything)
+    expect(rows.filter((row) => row.node.kind === 'item' && !isMovable(row)).map((row) => row.key)).toEqual(['document:d-code', 'document:d-out', 'document:d-gone'])
+    expect(treeKey(rows, 'document:d-out', { key: 'ArrowUp', altKey: true, ctrlKey: false, metaKey: false, shiftKey: false })).toBeNull()
+    expect(openAt(place, designs, '/o/acme/specs/SHOP/design/d-out')).toEqual({ key: 'document:d-out', documentId: 'd-out', above: ['feature-designs'] })
+    // beside the requirements they are documents like every other one
+    expect(lines(treeRows(nodesOf('requirements', own), everything)).filter((line) => line.includes('inside'))).toEqual(['  Sign out inside', 'By a code inside'])
   })
 
   test('a folder has the sum of what is in it; a feature has its own', () => {

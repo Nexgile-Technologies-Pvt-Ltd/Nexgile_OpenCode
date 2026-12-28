@@ -1,0 +1,24 @@
+{
+  "name": "@nexgile/feedback-button",
+  "version": "1.0.2",
+  "private": true,
+  "description": "The feedback button for a customer's own application: two lines in a page, one script, no dependency. Imports nothing.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/release.ts",
+  "exports": {
+    ".": "./src/release.ts",
+    "./words": "./src/words.ts",
+    "./settings": "./src/settings.ts",
+    "./language": "./src/language.ts",
+    "./lines": "./src/setup/lines.ts",
+    "./prompt": "./src/setup/prompt.ts",
+    "./versions.json": "./released/versions.json"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test src",
+    "lint": "eslint src/",
+    "release": "bun scripts/release.ts"
+  }
+}

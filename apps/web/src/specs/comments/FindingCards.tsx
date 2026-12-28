@@ -6,6 +6,8 @@
  * RVW-4: the first button takes the change that the finding offers (`OfferActions.tsx`). **Choose several** puts a box on each card that has one,
  * and takes them all with one press.
  *
+ * RVW-6: **Ask agent** beside Reply opens the finding, where the answer comes, and the card says what the agent found.
+ *
  * Findings whose text was deleted stand at the end under "The text is gone". When nothing is open and an agent reviewed the document, that
  * is said with the day.
  */
@@ -20,16 +22,19 @@ import { KIND_LOOK, KindChip } from '../components/KindChip'
 import { ShellLink } from '../components/parts'
 import { SheetLink } from '../components/SideSheet'
 import { placeName } from '../sources/model'
+import { AskAgentButton, AskedMark } from './AskAgent'
+import { COMMENT_BUTTON } from './buttons'
 import { FindingChips } from './FindingsBar'
 import type { FindingsView } from './findings-view'
 import { CommentMarkdown } from './markdown'
 import { allOf, inOrder, isOpenFinding, numberKinds, type Finding, type FindingOrder, type KindCounts } from './kinds'
-import { FINDING_BUTTON, NotAProblemButton, NotAProblemForm } from './NotAProblem'
+import { NotAProblemButton, NotAProblemForm } from './NotAProblem'
 import { buttonWords, hasOfferActions, OfferActions, WaitingLine } from './OfferActions'
 import { mainChange } from './offers'
 import { OpenDifference } from './OpenDifference'
 import { anchorWords, otherHref } from './other-place'
 import { passageSheet } from './PassageSheet'
+import type { AskAgent } from './useAskAgent'
 import type { Offers } from './useOffers'
 import type { SpecCommentThread } from '@nexgile/platform-client'
 
@@ -56,6 +61,9 @@ export interface FindingCardsProps {
   onOpen(id: string): void
   onReply(id: string): void
   onNotAProblem(id: string, reason: string): Promise<string | null>
+  /** RVW-6: absent for whom there is no agent. */
+  ask?: AskAgent | undefined
+  onAsk(id: string): void
 }
 
 export function FindingCards(props: FindingCardsProps) {
@@ -130,7 +138,7 @@ export function FindingCards(props: FindingCardsProps) {
       )}
       {chosen ? (
         <SecondaryButton
-          className={`self-start ${FINDING_BUTTON}`}
+          className={`self-start ${COMMENT_BUTTON}`}
           disabled={isTaking || picked.length === most}
           onClick={() => setChosen(new Set(takeable.slice(0, most).map((f) => f.id)))}
           data-offers-choose-all=""
@@ -140,7 +148,7 @@ export function FindingCards(props: FindingCardsProps) {
       ) : (
         takeable.length > 1 && (
           <SecondaryButton
-            className={`self-start ${FINDING_BUTTON}`}
+            className={`self-start ${COMMENT_BUTTON}`}
             onClick={() => {
               setChosen(new Set())
               focusSoon(() => section.current?.querySelector<HTMLElement>('[data-offers-choose-all]'))
@@ -180,17 +188,17 @@ export function FindingCards(props: FindingCardsProps) {
         </ol>
       )}
       {more > 0 && (
-        <SecondaryButton className={`self-start ${FINDING_BUTTON}`} onClick={() => setIsWhole(true)} data-findings-more="">
+        <SecondaryButton className={`self-start ${COMMENT_BUTTON}`} onClick={() => setIsWhole(true)} data-findings-more="">
           {t('specs.comments.kinds.more', { count: more })}
         </SecondaryButton>
       )}
       {chosen && (
         <div className="sticky bottom-0 z-local flex flex-wrap items-center gap-1.5 rounded-lg border border-border bg-raised p-2 shadow-elev-2" data-offers-choosing="">
           {picked.length >= OFFERS_AT_ONCE && <p className="basis-full text-label-sm text-muted-foreground">{t('specs.comments.offers.most', { count: OFFERS_AT_ONCE })}</p>}
-          <PrimaryButton className={FINDING_BUTTON} disabled={picked.length === 0 || isTaking} aria-busy={isTaking || undefined} onClick={() => void takePicked()} data-offers-take="">
+          <PrimaryButton className={COMMENT_BUTTON} disabled={picked.length === 0 || isTaking} aria-busy={isTaking || undefined} onClick={() => void takePicked()} data-offers-take="">
             {t(offers?.atOnce ? 'specs.comments.offers.takeChosen' : 'specs.comments.offers.suggestChosen', { count: picked.length })}
           </PrimaryButton>
-          <SecondaryButton className={FINDING_BUTTON} disabled={isTaking} onClick={stopChoosing} data-offers-choose-stop="">
+          <SecondaryButton className={COMMENT_BUTTON} disabled={isTaking} onClick={stopChoosing} data-offers-choose-stop="">
             {t('specs.comments.kinds.cancel')}
           </SecondaryButton>
         </div>
@@ -209,7 +217,7 @@ interface FindingCardProps extends FindingCardsProps {
   choice: { isOffered: boolean; isChosen: boolean; isLocked: boolean; onChoose(isOn: boolean): void } | null
 }
 
-function FindingCard({ finding, name, isGone, hintId, choice, active, placeAt, positions, mayReply, mayDecide, mayFollow, offers, hasSheet, onOpen, onReply, onNotAProblem }: FindingCardProps) {
+function FindingCard({ finding, name, isGone, hintId, choice, active, placeAt, positions, mayReply, mayDecide, mayFollow, offers, hasSheet, onOpen, onReply, onNotAProblem, ask, onAsk }: FindingCardProps) {
   const { t } = useTranslation()
   const [isAsking, setIsAsking] = useState(false)
   const place = isGone ? null : placeAt(positions.get(finding.id))
@@ -255,6 +263,7 @@ function FindingCard({ finding, name, isGone, hintId, choice, active, placeAt, p
           {t('specs.comments.panel.replies', { count: replies })}
         </button>
       )}
+      {!isOpen && <AskedMark thread={finding} />}
       {offers && !isOpen && <WaitingLine finding={finding} offers={offers} />}
       {choice?.isOffered && (
         <label className="flex min-h-7 w-fit items-center gap-2 text-label-sm font-medium wrap-anywhere pointer-coarse:min-h-11">
@@ -270,15 +279,16 @@ function FindingCard({ finding, name, isGone, hintId, choice, active, placeAt, p
           {buttonWords(mainChange(finding)!, t)}
         </label>
       )}
-      {!isOpen && !choice && (mayReply || mayDismiss || difference || (offers && hasOfferActions({ finding, offers, isGone }))) && (
+      {!isOpen && !choice && (mayReply || ask || mayDismiss || difference || (offers && hasOfferActions({ finding, offers, isGone }))) && (
         <div className="flex flex-wrap gap-1.5" data-finding-actions="">
           {offers && <OfferActions finding={finding} name={name} offers={offers} isGone={isGone} hintId={hintId} />}
-          {difference && <OpenDifference difference={difference} name={name} className={FINDING_BUTTON} />}
+          {difference && <OpenDifference difference={difference} name={name} className={COMMENT_BUTTON} />}
           {mayReply && (
-            <SecondaryButton className={FINDING_BUTTON} aria-label={t('specs.comments.kinds.of', { action: t('specs.comments.thread.reply'), name })} onClick={() => onReply(finding.id)} data-finding-reply="">
+            <SecondaryButton className={COMMENT_BUTTON} aria-label={t('specs.comments.kinds.of', { action: t('specs.comments.thread.reply'), name })} onClick={() => onReply(finding.id)} data-finding-reply="">
               {t('specs.comments.thread.reply')}
             </SecondaryButton>
           )}
+          {ask && <AskAgentButton thread={finding} ask={ask} name={name} onAsk={() => onAsk(finding.id)} />}
           {mayDismiss && <NotAProblemButton name={name} isOpen={isAsking} onOpen={setIsAsking} />}
           {isAsking && mayDismiss && (
             <div className="basis-full pt-1">
@@ -292,7 +302,7 @@ function FindingCard({ finding, name, isGone, hintId, choice, active, placeAt, p
 }
 
 /** "and Saved basket": what the finding contradicts, as a link that opens it beside the text. */
-function OtherPlace({ finding, hasSheet }: { finding: Finding; hasSheet: boolean }) {
+export function OtherPlace({ finding, hasSheet }: { finding: Finding; hasSheet: boolean }) {
   const { t } = useTranslation()
   const { other } = finding
   if (!other) return null

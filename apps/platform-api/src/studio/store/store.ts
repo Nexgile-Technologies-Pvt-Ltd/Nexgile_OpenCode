@@ -1,11 +1,12 @@
 /** The app store in the database (#1775; migration 0390_studio_store.sql says what the rows mean). Rules are in service.ts. Every function runs in the caller's organisation transaction. */
 import type { KnownPerson, StoreSummary } from '@nexgile/agent-spec/app-store'
-import type { OrgTx } from '@nexgile/db'
+import { forNobody, type OrgTx } from '@nexgile/db'
 import type { StudioFile, StudioStoreArea, StudioStoreEntry, StudioStoreVersion } from '@nexgile/platform-client'
 import { uuidList } from '../lists.ts'
 import { person } from '../projects/store.ts'
+import { unitColumns, unitJoin, unitOfThing, type InUnit, type UnitId } from '../units/store.ts'
 
-export interface EntryRow {
+export interface EntryRow extends InUnit {
   id: string
   projectId: string | null
   lastNumber: number
@@ -62,14 +63,15 @@ export const entryJson = (e: EntryRow, newest: VersionRow | null, open: VersionR
   withdrawn: e.withdrawnAt ? { at: e.withdrawnAt.toISOString(), by: person(e.withdrawnBy, e.withdrawnByName) } : null,
   uses: e.uses,
   createdAt: e.createdAt.toISOString(),
+  ...unitOfThing(e),
 })
 
 const entriesWith = (tx: OrgTx) => tx.fragment`
   e.id, p.id as "projectId", e.last_number as "lastNumber", e.created_at as "createdAt", e.withdrawn_at as "withdrawnAt", e.withdrawn_by as "withdrawnBy", w.display_name as "withdrawnByName",
   (select count(*)::int from studio_project_origins o join studio_projects made on made.org_id = o.org_id and made.id = o.project_id and made.deleted_at is null
-    where o.org_id = e.org_id and o.entry_id = e.id) as uses
+    where o.org_id = e.org_id and o.entry_id = e.id) as uses, ${unitColumns(tx)}
   from studio_store_entries e left join users w on w.id = e.withdrawn_by
-    left join studio_projects p on p.org_id = e.org_id and p.id = e.project_id and p.deleted_at is null`
+    left join studio_projects p on p.org_id = e.org_id and p.id = e.project_id and p.deleted_at is null ${unitJoin(tx, tx.fragment`e.unit_id`)}`
 
 export const listEntries = (tx: OrgTx): Promise<EntryRow[]> =>
   tx.named('studio.store.entries')<EntryRow>`select ${entriesWith(tx)} where e.org_id = ${tx.orgId} order by e.created_at desc, e.id`
@@ -88,14 +90,15 @@ export async function lockEntry(tx: OrgTx, id: string): Promise<EntryRow | null>
 /** How much the store of the organisation holds. One new version at a time, so that two of them cannot both be the last. */
 export async function roomOf(tx: OrgTx): Promise<{ entries: number; sizeBytes: number }> {
   await tx.named('studio.store.room_lock')`select pg_advisory_xact_lock(hashtextextended(${`studio-store:${tx.orgId}`}, 0))`
-  const [row] = await tx.named('studio.store.room')<{ entries: number; sizeBytes: number }>`
+  // what belongs to a unit that is shut to the person takes its room too
+  const [row] = await forNobody(tx, () => tx.named('studio.store.room')<{ entries: number; sizeBytes: number }>`
     select (select count(*)::int from studio_store_entries where org_id = ${tx.orgId}) as entries,
-      (select coalesce(sum(size_bytes), 0)::float8 from studio_store_versions where org_id = ${tx.orgId}) as "sizeBytes"`
+      (select coalesce(sum(size_bytes), 0)::float8 from studio_store_versions where org_id = ${tx.orgId}) as "sizeBytes"`)
   return row!
 }
 
-export async function insertEntry(tx: OrgTx, e: { id: string; userId: string; at: Date }): Promise<void> {
-  await tx.named('studio.store.insert_entry')`insert into studio_store_entries (id, org_id, created_by, created_at) values (${e.id}, ${tx.orgId}, ${e.userId}, ${e.at})`
+export async function insertEntry(tx: OrgTx, e: { id: string; userId: string; at: Date; unitId: UnitId }): Promise<void> {
+  await tx.named('studio.store.insert_entry')`insert into studio_store_entries (id, org_id, created_by, created_at, unit_id) values (${e.id}, ${tx.orgId}, ${e.userId}, ${e.at}, ${e.unitId})`
 }
 
 export async function markWithdrawn(tx: OrgTx, id: string, by: { userId: string; at: Date } | null): Promise<void> {

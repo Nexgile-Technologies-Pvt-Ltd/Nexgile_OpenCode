@@ -22,7 +22,7 @@ import { AuthzRefusal } from '../../authz/authorize.ts'
 import { memberAllows } from '../../authz/policy.ts'
 import { allowsInProject, type ProjectStanding } from '../../authz/studio-project.ts'
 import { ApiError } from '../../http/errors.ts'
-import { approvedHere } from '../ontology/catch-up.ts'
+import { approvedHere, knownAnswersHere } from '../ontology/catch-up.ts'
 import { callerOf, nameInPackage } from '../ontology/view.ts'
 import { refuseLocked } from '../locks/check.ts'
 import { holdProject, openProject, tokenIdOf, type StudioActor, type StudioEnv } from '../projects/service.ts'
@@ -42,8 +42,9 @@ import {
   setReviewed, setTakenBack, setWithdrawn, statementOf, type NewReport, type Published, type ReleaseRow, type ReportRow,
 } from './store.ts'
 import type { Looked, ShownReport, Texts } from './tasks.ts'
-import { lastRun, placesOf, workPlacesOf } from './test-runs-view.ts'
+import { lastRun, placesOf, reportIdOf, workPlacesOf } from './test-runs-view.ts'
 import { runRelease } from './run.ts'
+import { connectionsIn, isOfUnit, requireOfUnit, saysOf, type UnitSays } from './unit-says.ts'
 
 /** Somebody who is signed in, with their role in the organisation and their right on the project. */
 export type ReleaseActor = StudioActor & ProjectStanding & { userId: string }
@@ -93,8 +94,8 @@ async function editorsOf(tx: OrgTx, projectId: string, upTo: number): Promise<Ed
 }
 
 /** Whether this person may approve the release of this version, as `approve` decides it, apart from what is missing for it. For their list of what waits. */
-export async function mayApproveVersion(tx: OrgTx, actor: ProjectStanding & { userId: string }, projectId: string, release: Pick<ReleaseRow, 'projectVersion' | 'askedBy'>): Promise<boolean> {
-  if (!mayApprove(actor)) return false
+export async function mayApproveVersion(env: Pick<ReleaseEnv, 'orgRulesHold'>, tx: OrgTx, actor: ProjectStanding & { userId: string }, projectId: string, release: Pick<ReleaseRow, 'projectVersion' | 'askedBy'>): Promise<boolean> {
+  if (!mayApprove(actor) || !(await isOfUnit(tx, actor.userId, (await saysOf(env, tx, await openProject(tx, projectId))).approverOf))) return false
   const editors = await editorsOf(tx, projectId, release.projectVersion)
   return !editors.ids.includes(actor.userId) && (editors.json.unknown.length === 0 || release.askedBy !== actor.userId)
 }
@@ -109,6 +110,7 @@ interface Situation {
   editors: Editors
   /** Who may approve it: they have the right, and changed nothing in it. Nobody in a personal space. */
   others: string[]
+  unit: UnitSays
   facts: ReleaseFacts
 }
 
@@ -152,15 +154,17 @@ async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, approvedR
   const reasons = looks.flatMap((one, index) => reasonsWith(one, days).map((reason, nth) => (approvedReport !== null && index + nth === 0 ? { ...reason, message: `${reason.message} ${ASK_AGAIN}` } : reason)))
   const editors = await editorsOf(tx, project.id, project.version)
   const { personal } = await releaseApprovalOf(tx)
-  const others = personal ? [] : await othersOf(tx, project.id, editors.ids)
+  const unit = await saysOf(env, tx, project)
+  const others = personal ? [] : await othersOf(tx, project.id, editors.ids, unit.approverOf?.id ?? null)
   const named = looked.package
+  const map = await approvedHere(tx, project)
   return {
-    project, digest, files, looked, editors, others,
+    project, digest, files, looked, editors, others, unit,
     report: newest && { row: newest, shown: looked.report && reportJson(newest, looked.report, reasonsWith(looked, days), days), reasons },
     facts: {
       digest, package: named, errors: looked.errors, findings: looked.findings, warnings: looked.warnings, warned: looked.warned, notApproved: looked.notApproved,
-      map: await approvedHere(tx, project), reasons: newest ? reasons : null, numbers: named ? await numbersOf(tx, named.name, project.id) : [],
-      owners: await ownersIn(env, tx, project.id, files), isPersonal: personal, others: others.length, isOfSome: project.access === 'people', isApproved: approvedReport !== null, hasKey: (await activeKey(tx)) !== null,
+      map, known: env.asksKnownAnswers(tx.orgId) ? await knownAnswersHere(tx, project.id) : null, reasons: newest ? reasons : null, numbers: named ? await numbersOf(tx, named.name, project.id) : [],
+      owners: await ownersIn(env, tx, project.id, files), isPersonal: personal, others: others.length, connections: connectionsIn(unit, looked.apps), approverOf: unit.approverOf, isOfSome: project.access === 'people', isApproved: approvedReport !== null, hasKey: (await activeKey(tx)) !== null,
     },
   }
 }
@@ -173,14 +177,14 @@ const mayManage = (actor: ProjectStanding): boolean => allowsInProject(actor, 's
 const beforeJson = (before: Published | null) => before && { id: before.id, version: before.version, digest: before.digest, projectVersion: before.projectVersion }
 
 /** Everybody with the right to release the project, and whose own versions are in the way of some. */
-async function approversOf(tx: OrgTx, projectId: string, { ids, json: { people } }: Editors): Promise<StudioReleaseApprover[]> {
+async function approversOf(tx: OrgTx, projectId: string, { ids, json: { people } }: Editors, { approverOf }: UnitSays): Promise<StudioReleaseApprover[]> {
   const versions = new Map(people.map((one) => [one.person.id, one.versions]))
-  return (await approversByName(tx, projectId, ids, L.approvers)).map(({ id, name, role }) => ({ person: person(id, name)!, role, versions: versions.get(id) ?? (ids.includes(id) ? 1 : 0) }))
+  return (await approversByName(tx, projectId, ids, approverOf?.id ?? null, L.approvers)).map(({ id, name, role }) => ({ person: person(id, name)!, role, versions: versions.get(id) ?? (ids.includes(id) ? 1 : 0) }))
 }
 
 export async function pageOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string): Promise<StudioReleasePage> {
   const project = await openProject(tx, projectId)
-  const { digest, looked, report, editors, ...at } = await lookAt(env, tx, project)
+  const { digest, looked, report, editors, unit, ...at } = await lookAt(env, tx, project)
   const open = await openReleases(tx, projectId)
   const facts = { ...at.facts, isApproved: open.some((row) => row.state === 'approved' && !row.forTests && row.digest === digest) }
   return {
@@ -191,14 +195,14 @@ export async function pageOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
     needsForTests: needsFor(facts, true),
     before: beforeJson(editors.before),
     editors: editors.json,
-    approvers: facts.isPersonal ? [] : await approversOf(tx, projectId, editors),
+    approvers: facts.isPersonal ? [] : await approversOf(tx, projectId, editors, unit),
     places: await workPlacesOf(env, tx),
     report: report?.shown ?? null,
     tests: { places: await placesOf(env, tx), last: await lastRun(env, tx, projectId) },
     open: open.toSorted((a, b) => Number(a.forTests) - Number(b.forTests)).map((row) => releaseJson(row, digest)),
     may: {
       ask: mayEdit(actor), askForTests: mayManage(actor), addReport: mayEdit(actor),
-      allow: mayApprove(actor) && !facts.isPersonal && !editors.ids.includes(actor.userId),
+      allow: mayApprove(actor) && !facts.isPersonal && !editors.ids.includes(actor.userId) && (await isOfUnit(tx, actor.userId, unit.approverOf)),
     },
   }
 }
@@ -216,6 +220,29 @@ async function knownRelease(tx: OrgTx, projectId: string, id: string): Promise<R
   return row
 }
 
+/** One release as the list shows it, for whoever only wants to know how far it is (OPN-1). */
+export async function releaseOf(tx: OrgTx, projectId: string, id: string): Promise<StudioRelease> {
+  const project = await openProject(tx, projectId)
+  return releaseJson(await knownRelease(tx, projectId, id), await digestOf(tx, project))
+}
+
+/**
+ * The report that a run of the tests brought (OPN-1), with what it proves about the version that ran, by the limits and the locked cases of
+ * now. Null: it brought none, or the project keeps newer ones now.
+ */
+export async function reportOfRun(env: ReleaseEnv, tx: OrgTx, projectId: string, runId: string): Promise<StudioTestReport | null> {
+  const project = await openProject(tx, projectId)
+  const id = await reportIdOf(env, tx, projectId, runId)
+  const row = id === null ? null : await findReport(tx, projectId, id)
+  if (!row) return null
+  const tested = { id: projectId, version: row.projectVersion ?? project.version }
+  const looked = await runRelease({
+    task: 'look', files: await textsOf(tx, tested), digest: await digestOf(tx, tested), report: row.report, locked: (await casesAsTests(tx, project)).locked, now: env.now(),
+  })
+  const days = await reportDays(tx)
+  return looked.report && reportJson(row, looked.report, reasonsWith(looked, days), days)
+}
+
 export async function detailsOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string, id: string): Promise<StudioReleaseDetails> {
   const project = await openProject(tx, projectId)
   const row = await knownRelease(tx, projectId, id)
@@ -229,7 +256,7 @@ export async function detailsOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor,
     before: beforeJson(await comparedWith(tx, projectId, row, editors)),
     editors: isLive ? editors.json : { people: [], unknown: [] },
     report: row.forTests ? null : row.reportId === null || row.reportId === at?.report?.row.id ? (at?.report?.shown ?? null) : await shownReport(env, tx, projectId, row.reportId),
-    mayNotReview: reviewRefusal(actor, row, isLive, editors, at?.facts.isPersonal ?? false),
+    mayNotReview: reviewRefusal(actor, row, { isLive, editors, isPersonal: at?.facts.isPersonal ?? false, isOfUnit: at === null || (await isOfUnit(tx, actor.userId, at.unit.approverOf)) }),
     may: { sign: isLive && row.state === 'approved' && mayManage(actor), takeBack: row.state === 'published' && mayManage(actor), withdraw: isOpen(row) && mayEdit(actor) },
   }
 }
@@ -246,10 +273,11 @@ async function shownReport(env: ReleaseEnv, tx: OrgTx, projectId: string, id: st
   return row && shown && reportJson(row, shown, [], null)
 }
 
-function reviewRefusal(actor: ReleaseActor, row: ReleaseRow, isLive: boolean, editors: Editors, isPersonal: boolean): StudioReviewRefusal | null {
+function reviewRefusal(actor: ReleaseActor, row: ReleaseRow, { isLive, editors, isPersonal, isOfUnit }: { isLive: boolean; editors: Editors; isPersonal: boolean; isOfUnit: boolean }): StudioReviewRefusal | null {
   if (!isLive || row.state !== 'asked') return 'not_open'
   if (isPersonal) return 'personal_space'
   if (!mayApprove(actor)) return 'role'
+  if (!isOfUnit) return 'other_unit'
   if (editors.ids.includes(actor.userId)) return 'edited_by_you'
   return editors.json.unknown.length > 0 && row.askedBy === actor.userId ? 'asked_by_you' : null
 }
@@ -329,6 +357,7 @@ export async function approve(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, p
   if (row.digest !== digest) throw outdated(row, project, digest)
   const at = await lookAt(env, tx, project)
   const target = { project_id: projectId, release_id: id }
+  await requireOfUnit(tx, actor.userId, at.unit.approverOf, target)
   requireSecondPerson(at.editors.ids, actor.userId, target)
   if (at.editors.json.unknown.length > 0) {
     if (row.askedBy === actor.userId) {
@@ -478,6 +507,7 @@ export async function allow(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pro
   if (!found) throw new ApiError('not_found', 'This project has no such test report.')
   const newest = await newestReport(tx, projectId, await digestOf(tx, project))
   if (newest?.id !== reportId) throw refuseStep('report_changed', 'This is not the newest test report about the newest version. Look at that one first.')
+  await requireOfUnit(tx, actor.userId, (await saysOf(env, tx, project)).approverOf, { project_id: projectId, report_id: reportId })
   requireSecondPerson((await editorsOf(tx, projectId, project.version)).ids, actor.userId, { project_id: projectId, report_id: reportId })
   const today = new Date(env.now()).toISOString().slice(0, 10)
   const last = new Date(env.now() + L.exceptionDays * DAY_MS).toISOString().slice(0, 10)

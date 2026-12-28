@@ -1,27 +1,19 @@
 /**
  * Asks every model of the settings one short question, before an agent needs it: does it answer, can it call a tool, what is it called and
- * what did it cost. One for the search by meaning makes the vectors of two texts. It needs no running Runtime and no database, and writes nothing. docs/agents/models.md is the guide.
+ * what did it cost. Those that only step in are asked too. One for the search by meaning makes the vectors of two texts. It needs no running Runtime and no database, and writes nothing. docs/agents/models.md is the guide.
  */
 import { systemClock } from '@nexgile/agent-runtime/clock'
-import type { ModelAnswer, ModelClient, ModelRequest } from '@nexgile/agent-runtime/contracts'
-import { createModelClient, EMBEDDING_ROLE, localSecrets } from '@nexgile/agent-runtime/models'
+import type { ModelAnswer } from '@nexgile/agent-runtime/contracts'
+import { askOne, azureTokens, callsTheTool, connectionsIn, EMBEDDING_ROLE, localSecrets, type ModelChoice, modelsInOrder } from '@nexgile/agent-runtime/models'
 import { createVectorModels, VectorProblem, type VectorModels } from '@nexgile/agent-runtime/search'
 import type { Output } from './main.ts'
 import { openOutside, type Environment } from './models-part.ts'
 import type { Settings } from './settings.ts'
 
-const QUESTION: Pick<ModelRequest, 'instructions' | 'messages' | 'tools' | 'maxOutputTokens' | 'releaseDigest'> = {
-  releaseDigest: '',
-  instructions: 'You help to check a connection. Do exactly what you are asked for.',
-  messages: [{ role: 'user', text: 'Call the tool "note" with the word "ready".' }],
-  tools: [{ name: 'note', description: 'Writes down one word.', input: { type: 'object', properties: { word: { type: 'string' } }, required: ['word'], additionalProperties: false } }],
-  // A model that thinks first needs some of it
-  maxOutputTokens: 2_000,
-}
-
 interface Asked {
   area: string
   role: string
+  chosen: ModelChoice
   name: string
   /** Every place that uses this model on this connection: it is asked once for all of them. */
   usedAs: string[]
@@ -30,11 +22,12 @@ interface Asked {
 function modelsOf({ areas }: Settings['models']): Asked[] {
   const found = new Map<string, Asked>()
   for (const [area, roles] of Object.entries(areas)) {
-    for (const [role, { connection, model }] of Object.entries(roles)) {
-      const name = `${model} on "${connection}"`
+    for (const [role, first] of Object.entries(roles)) for (const [index, chosen] of modelsInOrder(first).entries()) {
+      const name = `${chosen.model} on "${chosen.connection}"`
       const known = found.get(name)
-      if (known) known.usedAs.push(`${area}.${role}`)
-      else found.set(name, { area, role, name, usedAs: [`${area}.${role}`] })
+      const usedAs = `${area}.${role}${index === 0 ? '' : `, number ${index + 1}`}`
+      if (known) known.usedAs.push(usedAs)
+      else found.set(name, { area, role, chosen, name, usedAs: [usedAs] })
     }
   }
   return [...found.values()]
@@ -42,10 +35,10 @@ function modelsOf({ areas }: Settings['models']): Asked[] {
 
 function wordsOf(answer: ModelAnswer, seconds: string): { isGood: boolean; text: string } {
   if (answer.kind === 'failed') return { isGood: false, text: `${answer.message} (${answer.code})` }
-  const { message, model, usage, costUsd } = answer
+  const { model, usage, costUsd, leftOut = [] } = answer
   const cost = costUsd === null ? 'its price is not known: write "prices" for it' : `${costUsd} US dollars`
-  const does = message.toolCalls.some(({ name }) => name === 'note') ? 'answers and calls tools' : 'answers, and did not call the tool that it was asked to call. An agent with tools needs a model that does'
-  return { isGood: true, text: `${does}. ${model.version ?? 'It names no version'}, ${seconds} seconds, ${usage.input + usage.cacheRead + usage.cacheWrite} tokens in and ${usage.output} out, ${cost}` }
+  const does = callsTheTool(answer) ? 'answers and calls tools' : 'answers, and did not call the tool that it was asked to call. An agent with tools needs a model that does'
+  return { isGood: true, text: `${does}. ${model.version ?? 'It names no version'}, ${seconds} seconds, ${usage.input + usage.cacheRead + usage.cacheWrite} tokens in and ${usage.output} out, ${cost}${leftOut.length === 0 ? '' : `. It does not take ${leftOut.map((name) => (name === 'top_p' ? 'top-p' : name)).join(' and ')}, so that is left out`}` }
 }
 
 /** Two texts in two languages that say the same, and that a search has to find together. */
@@ -75,21 +68,23 @@ export async function tryModels(settings: Settings, output: Output, env: Environ
     return 1
   }
   const network = await openOutside(settings, env)
-  const client: ModelClient = createModelClient({
-    settings: () => settings.models,
-    secrets: localSecrets(env, settings.folder),
+  const secrets = localSecrets(env, settings.folder)
+  const azure = azureTokens({ fetch: network.fetch, own: secrets, now: () => systemClock.now(), env })
+  const ask = askOne({
+    connectionsOf: (area) => connectionsIn(settings.models, area),
+    secrets,
     network,
-    reserveTested: () => Promise.resolve(false),
+    azure,
     stops: { covering: () => Promise.resolve(null) },
     tell: () => Promise.resolve(),
     clock: systemClock,
   })
-  const vectors = createVectorModels({ connections: settings.models.connections, choiceOf: (area) => settings.models.areas[area]?.[EMBEDDING_ROLE], secrets: localSecrets(env, settings.folder), network, clock: systemClock })
+  const vectors = createVectorModels({ connectionsOf: (area) => connectionsIn(settings.models, area), choiceOf: (area) => settings.models.areas[area]?.[EMBEDDING_ROLE], secrets, network, azure, clock: systemClock })
   let isAllGood = true
   try {
-    for (const { area, role, name, usedAs } of asked) {
+    for (const { area, role, chosen, name, usedAs } of asked) {
       const begun = performance.now()
-      const { isGood, text } = role === EMBEDDING_ROLE ? await vectorsOf(vectors, area, signal) : wordsOf(await client.call({ ...QUESTION, areaId: area, role }, signal), ((performance.now() - begun) / 1000).toFixed(1))
+      const { isGood, text } = role === EMBEDDING_ROLE ? await vectorsOf(vectors, area, signal) : wordsOf(await ask(area, chosen, signal), ((performance.now() - begun) / 1000).toFixed(1))
       isAllGood &&= isGood
       output.out(`${isGood ? 'ok    ' : 'FAILED'} ${name} (${usedAs.join(', ')}): ${text}`)
     }

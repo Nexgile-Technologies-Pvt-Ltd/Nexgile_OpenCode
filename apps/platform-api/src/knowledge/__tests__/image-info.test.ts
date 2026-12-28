@@ -8,10 +8,10 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ExtractError } from '../extractor.ts'
-import { humanBytes, imageInfo } from '../image-info.ts'
+import { humanBytes, imageInfo } from '@nexgile/file-readers/image-info'
 import { checkImage, imageText } from '../ingest.ts'
 
-const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, 'fixtures', name)))
+const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures', name)))
 
 describe('imageInfo', () => {
   test('the four fixtures: their type and their size in pixels', () => {

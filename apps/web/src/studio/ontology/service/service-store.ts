@@ -72,8 +72,9 @@ export function isFrom(place: string, operations: ReadonlySet<string>): boolean 
 }
 
 /** What the map has from this service and the newer file does not. Examples of calls never say that something is gone. */
+const DESCRIBE_ALL: ReadonlySet<string> = new Set(['openapi', 'wsdl'])
 export function goneFrom({ service, operations }: ServiceRead, known: readonly Known[]): Known[] {
-  if (service.form !== 'openapi') return []
+  if (!DESCRIBE_ALL.has(service.form)) return []
   const places = new Set(operations.map(({ place }) => place))
   return known.filter(({ place, state }) => state !== 'removed' && place !== null && !isFrom(place, places))
 }

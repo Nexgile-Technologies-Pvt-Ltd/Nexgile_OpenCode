@@ -91,7 +91,8 @@ const NOTE = `# Made from a try in Studio. Before it can pass, say in "start" wh
 # Then look at "expect": it says what came of the try, and only you know whether that was right.
 `
 
-export const canBeTest = ({ state }: Pick<StudioTry, 'state'>): boolean => Object.hasOwn(STATES, state)
+/** A test of a package begins with a workflow or with an agent. */
+export const canBeTest = ({ state, start }: Pick<StudioTry, 'state' | 'start'>): boolean => start.kind !== 'step' && Object.hasOwn(STATES, state)
 
 export function testOf({ model, files }: { model: PackageModel; files: PackageFiles }, seen: SeenTry, given: { input: unknown; files: readonly StudioTryFile[] }, title: string, kept: KeptAsMadeUp): MadeTest {
   const { try: one, steps } = seen

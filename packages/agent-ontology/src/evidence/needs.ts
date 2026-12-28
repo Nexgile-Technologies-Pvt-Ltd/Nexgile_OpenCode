@@ -1,11 +1,13 @@
 /** What each entry of a package needs of its sources: which columns, which operation with which fields, which sentence. */
-import { pathFields, sourcesOf, type AgentPackage, type DataSchema, type Source } from '@nexgile/agent-spec/schema'
+import { checkNumber } from '@nexgile/agent-spec/meanings'
+import { answerOf, pathFields, sourcesOf, type AgentPackage, type DataSchema, type Source } from '@nexgile/agent-spec/schema'
+import { elementsIn, fieldOfName, readTemplate, referenceOf, type TemplateElement } from '@nexgile/agent-spec/xml'
 import { routeOf } from '../from-openapi/operations.ts'
 
-export const ENTRY_PARTS = ['objects', 'links', 'rules', 'reads', 'actions'] as const
+export const ENTRY_PARTS = ['objects', 'links', 'numbers', 'rules', 'reads', 'actions'] as const
 export type EntryPart = (typeof ENTRY_PARTS)[number]
 /** As the Runtime names an entry: `object/invoice`. */
-export const ENTRY_KIND: Record<EntryPart, string> = { objects: 'object', links: 'link', rules: 'rule', reads: 'read', actions: 'action' }
+export const ENTRY_KIND: Record<EntryPart, string> = { objects: 'object', links: 'link', numbers: 'number', rules: 'rule', reads: 'read', actions: 'action' }
 
 export interface ColumnNeed {
   name: string
@@ -84,6 +86,7 @@ export function needsOf(pkg: AgentPackage): EntryNeeds[] {
       const needs = new Needs(pkg)
       if (part === 'objects') needs.ofObject(id, pkg.objects[id]!)
       if (part === 'links') needs.ofLink(pkg.links[id]!)
+      if (part === 'numbers') needs.ofNumber(pkg.numbers[id]!)
       if (part === 'reads') needs.ofRead(pkg.reads[id]!)
       if (part === 'actions') needs.ofAction(pkg.actions[id]!)
       for (const source of sourcesOf(entry)) needs.ofSource(source)
@@ -104,7 +107,7 @@ class Needs {
     const columnOf = (name: string): string => object.fields[name]?.column ?? name
     for (const { ref, place } of this.databasesOf(id, object)) {
       const table = object.table ?? place
-      if (table !== undefined) this.table(ref, { table, columns, key: object.key.map(columnOf) })
+      if (table !== undefined) this.table(ref, { table, columns, ...(object.key.length > 0 ? { key: object.key.map(columnOf) } : {}) })
     }
     for (const source of sourcesOf(object)) {
       const operation = source.kind === 'service' ? operationAt(source.place) : null
@@ -126,6 +129,22 @@ class Needs {
     }
   }
 
+  /** The columns that the formula and its conditions name, so that whoever answers for a number hears when one of them goes. */
+  ofNumber(number: AgentPackage['numbers'][string]): void {
+    const object = this.pkg.objects[number.object]
+    if (!object) return
+    const columns = checkNumber(number, object).columns.flatMap((name): ColumnNeed[] => {
+      const field = object.fields[name]
+      if (!field) return []
+      const { column, ...shape } = field
+      return [{ name: column ?? name, shape }]
+    })
+    for (const { ref, place } of this.databasesOf(number.object, object)) {
+      const table = object.table ?? place
+      if (table !== undefined) this.table(ref, { table, columns })
+    }
+  }
+
   ofRead({ connection, call, input, output }: AgentPackage['reads'][string]): void {
     if (this.isKind(connection, 'sql')) {
       if ('columns' in call) {
@@ -142,26 +161,29 @@ class Needs {
       return
     }
     if ('method' in call && this.isKind(connection, 'http')) {
-      // where one of the two is written, it is the whole truth (`request.ts` of the connector)
-      const isWritten = call.query !== undefined || call.body !== undefined
+      // where one of these is written, it is the whole truth (`request.ts` of the connector)
+      const isWritten = call.query !== undefined || call.body !== undefined || call.xml !== undefined || call.soap !== undefined
       const query = call.query ? Object.keys(call.query) : isWritten ? [] : Object.keys(input.properties).filter((name) => !pathFields(call.path).includes(name))
-      this.operation(connection, { method: call.method, path: call.path, sends: { query, body: call.body === undefined ? 'nothing' : sentIn(call.body, input), headers: Object.keys(call.headers ?? {}), answer: output }, fields: [] })
+      const { kind } = answerOf(call)
+      this.operation(connection, { method: call.method, path: placeOf(call), sends: { query, body: bodyOf(call, input) ?? 'nothing', headers: Object.keys(call.headers ?? {}), answer: kind === 'json' || kind === 'xml' ? output : null }, fields: [] })
     }
   }
 
   ofAction({ connection, call, input, output, key_sent_as: sentAs }: AgentPackage['actions'][string]): void {
     if (!('method' in call) || !this.isKind(connection, 'http')) return
-    const isWritten = call.query !== undefined || call.body !== undefined
+    const isWritten = call.query !== undefined || call.body !== undefined || call.xml !== undefined || call.soap !== undefined
     const others = Object.entries(input.properties).filter(([name]) => !pathFields(call.path).includes(name))
     // an action without anything to say sends nothing (`request.ts` of the connector)
-    const body = call.body !== undefined ? sentIn(call.body, input) : isWritten || others.length === 0 ? 'nothing' : sentAsShape({ type: 'object', properties: Object.fromEntries(others) })
+    const written = bodyOf(call, input)
+    const body = written !== undefined ? written : isWritten || others.length === 0 ? 'nothing' : sentAsShape({ type: 'object', properties: Object.fromEntries(others) })
     const [header, field] = typeof sentAs !== 'object' ? [[], []] : 'header' in sentAs ? [[sentAs.header], []] : [[], [sentAs.field]]
     this.operation(connection, {
       method: call.method,
-      path: call.path,
+      path: placeOf(call),
       sends: {
         query: Object.keys(call.query ?? {}),
-        body: field.length === 0 || body === null || (body !== 'nothing' && 'items' in body) ? body : { fields: { ...(body === 'nothing' ? {} : body.fields), [field[0]!]: null } },
+        // in XML the element for it stands in the text already, or in the header of the message
+        body: field.length === 0 || call.xml !== undefined || call.soap !== undefined || body === null || (body !== 'nothing' && 'items' in body) ? body : { fields: { ...(body === 'nothing' ? {} : body.fields), [field[0]!]: null } },
         headers: [...Object.keys(call.headers ?? {}), ...header],
         answer: output ?? null,
       },
@@ -187,11 +209,12 @@ class Needs {
     }
   }
 
-  /** The connections in which an object lies: those that its sources name, and those with which a read gives it. */
+  /** The connections in which an object lies: those that its sources name, those with which a read gives it, and the one that agents may ask. */
   private databasesOf(id: string, object: AgentPackage['objects'][string]): { ref: string; place?: string }[] {
     const named = sourcesOf(object).filter(({ kind, ref }) => kind === 'database' && this.isKind(ref, 'sql')).map(({ ref, place }) => ({ ref, ...(place === undefined ? {} : { place }) }))
     const read = Object.values(this.pkg.reads).filter(({ connection, call, object: gives }) => gives === id && 'columns' in call && call.table === object.table && this.isKind(connection, 'sql')).map(({ connection }) => ({ ref: connection }))
-    return [...named, ...read].filter(({ ref }, index, all) => all.findIndex((one) => one.ref === ref) === index)
+    const asked = object.questions && this.isKind(object.questions.connection, 'sql') ? [{ ref: object.questions.connection }] : []
+    return [...named, ...read, ...asked].filter(({ ref }, index, all) => all.findIndex((one) => one.ref === ref) === index)
   }
 
   private isKind(connection: string, kind: 'http' | 'sql'): boolean {
@@ -216,6 +239,39 @@ class Needs {
     // what the entry itself says comes before its source, and says more
     else if (!need.operations.some(({ method, path }) => method === operation.method && routeOf(path) === routeOf(operation.path))) need.operations.push(operation)
   }
+}
+
+type HttpCall = Pick<Extract<AgentPackage['reads'][string]['call'], { method: string }>, 'path' | 'body' | 'xml' | 'soap'>
+
+/** All operations of a service with SOAP have one address. The element that is sent tells them apart, as in the drafts from a WSDL file. */
+function placeOf({ path, soap }: HttpCall): string {
+  const element = soap && rootOf(soap.body)
+  return element ? `${path}#${localName(element.tag)}` : path
+}
+const localName = (tag: string): string => tag.slice(tag.indexOf(':') + 1)
+const rootOf = (source: string): TemplateElement | null => { const read = readTemplate(source); return read.ok ? read.elements[0]! : null }
+
+/** What a call has in its body, or undefined when it says nothing about it. */
+function bodyOf({ body, xml, soap }: HttpCall, input: DataSchema): Sent | undefined {
+  if (body !== undefined) return sentIn(body, input)
+  const source = soap?.body ?? xml
+  if (source === undefined) return undefined
+  const root = rootOf(source)
+  return root ? sentInXml(root, input) : null
+}
+
+/** The same for an element: its attributes and the elements in it are its fields, called as in a value (docs/agents/xml.md). */
+function sentInXml(element: TemplateElement, input: DataSchema): Sent {
+  const alone = referenceOf(element)
+  const own = element.attributes.filter(({ name }) => !/^(?:xmlns|xsi)(?::|$)/.test(name)).map(({ name }): [string, Sent] => [`_${fieldOfName(localName(name))}`, null])
+  if (alone) {
+    const value = sentIn(alone.text, input)
+    const inside = value !== null && 'items' in value ? value.items : value
+    if (inside === null || own.length === 0) return value
+    return 'fields' in inside ? { fields: { ...Object.fromEntries(own), ...inside.fields } } : value
+  }
+  const elements = elementsIn(element)
+  return own.length + elements.length === 0 ? (element.content.length === 0 ? { fields: {} } : null) : { fields: Object.fromEntries([...own, ...elements.map((one): [string, Sent] => [fieldOfName(localName(one.tag)), sentInXml(one, input)])]) }
 }
 
 /** What a shape says about what is in it. */

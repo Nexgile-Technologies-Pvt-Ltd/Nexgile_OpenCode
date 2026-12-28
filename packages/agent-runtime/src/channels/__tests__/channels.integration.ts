@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { listChannels, listWhoIsWho, putPerson } from '../../store/index.ts'
 import type { ChannelEvent } from '../channel.ts'
 import { MOST_CODE_TRIES, OFFER_MS } from '../links.ts'
+import { saying } from '../testing/index.ts'
 import { channelWorld, KEYS, type ChannelWorld } from './world.ts'
 
 const MINUTE = 60_000
@@ -29,7 +30,7 @@ beforeEach(async () => {
   w.talks.turns.clear()
   w.talks.refuses = null
   w.talks.offered = [{ id: 'help.desk', title: 'Help desk' }]
-  w.talks.answer = ({ text, seenBy }) => ({ kind: 'done', answer: { text: `About "${text}"`, sources: [], link: null, seenBy } })
+  w.talks.answer = ({ text, seenBy }) => ({ kind: 'done', answer: saying(`About "${text}"`, { seenBy }) })
   w.clock.forward(20 * MINUTE)
   await w.give('ada', 'finance-lead')
 })
@@ -44,8 +45,11 @@ describe('who is who', () => {
     const [button] = w.chat.sent[0]!.message.buttons!
     expect(button).toEqual({ label: 'Sign in', link: expect.stringMatching(/^https:\/\/agents\.acme\.test\/channel-link\?area=finance&link=[\w-]{43}$/) })
     expect(w.talks.said).toEqual([])
-    // the question is kept nowhere
+    // it waits as long as the link holds, encrypted, and then it is gone
+    w.clock.forward(OFFER_MS)
+    await w.desk.round()
     expect(await w.sql`select 1 from channel_events where content is not null`).toHaveLength(0)
+    expect(w.talks.said).toEqual([])
   })
 
   test('with the link, a sign-in and the number, the next question is answered', async () => {
@@ -125,7 +129,7 @@ describe('who is who', () => {
     expect(await w.desk.links.undo('finance', id, 'otto')).toBe(true)
     expect(await w.desk.links.undo('finance', id, 'otto')).toBe(false)
     expect(await areaEvents('channel.unlinked')).toMatchObject({ channel: 'chat', person: 'ada', why: 'by_administrator' })
-    for (const turn of w.talks.turns.values()) turn.turn = { kind: 'done', answer: { text: 'secret', sources: [], link: null, seenBy: 'asker' } }
+    for (const turn of w.talks.turns.values()) turn.turn = { kind: 'done', answer: saying('secret') }
     w.clock.forward(5000)
     await w.write({ text: 'And now?' })
     expect(w.chat.in(MIA)).not.toContain('secret')
@@ -171,7 +175,7 @@ describe('who may still be here', () => {
     w.talks.answer = null
     await w.write({ text: 'One' })
     await w.take('ada', 'finance-lead')
-    for (const turn of w.talks.turns.values()) turn.turn = { kind: 'done', answer: { text: 'secret', sources: [], link: null, seenBy: 'asker' } }
+    for (const turn of w.talks.turns.values()) turn.turn = { kind: 'done', answer: saying('secret') }
     w.clock.forward(5000)
     await w.desk.round()
     expect(w.chat.in(MIA)).not.toContain('secret')
@@ -197,7 +201,7 @@ describe('before others', () => {
     await w.write({ text: 'Opening hours?', place: GROUP })
     expect(w.talks.said.at(-1)).toMatchObject({ seenBy: 'everyone' })
     expect(w.chat.in(GROUP.id)).toEqual(['About "Opening hours?"'])
-    w.talks.answer = () => ({ kind: 'done', answer: { text: 'You earn 4,000', sources: [], link: null, seenBy: 'asker' } })
+    w.talks.answer = () => ({ kind: 'done', answer: saying('You earn 4,000') })
     await w.write({ text: 'My salary?', place: GROUP })
     expect(w.chat.in(GROUP.id)).toEqual(['About "Opening hours?"', String.raw`Mia M\., the answer is for you alone, so I have sent it to you in our own chat.`])
     expect(w.chat.in(MIA).at(-1)).toBe('You earn 4,000')
@@ -207,7 +211,7 @@ describe('before others', () => {
     await w.link('ada')
     await w.sql`update channel_people set private_place = null`
     w.chat.without.add(MIA)
-    w.talks.answer = () => ({ kind: 'done', answer: { text: 'You earn 4,000', sources: [], link: null, seenBy: 'asker' } })
+    w.talks.answer = () => ({ kind: 'done', answer: saying('You earn 4,000') })
     await w.write({ text: 'My salary?', place: GROUP })
     expect(w.chat.sent.map(({ message }) => message.text)).not.toContain('You earn 4,000')
     expect(w.chat.in(GROUP.id)).toEqual([expect.stringContaining('Write to me in a chat with me alone')])
@@ -323,9 +327,9 @@ describe('when something fails', () => {
     await w.write({ text: 'One' })
     expect(w.chat.works_).toEqual([MIA])
     w.clock.forward(2000)
-    for (const turn of w.talks.turns.values()) turn.turn = { kind: 'done', answer: { text: 'Done', sources: [{ title: 'Rules, page 3', link: null }], link: 'https://agents.acme.test/areas/finance/x', seenBy: 'asker' } }
+    for (const turn of w.talks.turns.values()) turn.turn = { kind: 'done', answer: saying('Done', { sources: [{ title: 'Rules, page 3', link: null }], link: 'https://agents.acme.test/areas/finance/x' }) }
     await w.desk.round()
-    expect(w.chat.sent.at(-1)!.message).toEqual({ text: 'Done', sources: [{ title: 'Rules, page 3', link: null }], buttons: [{ label: 'Open in the Console', link: 'https://agents.acme.test/areas/finance/x' }] })
+    expect(w.chat.sent.at(-1)!.message).toEqual({ text: 'Done', agent: 'Help desk', sources: [{ title: 'Rules, page 3', link: null }], buttons: [{ label: 'Open in the Console', link: 'https://agents.acme.test/areas/finance/x' }] })
   })
 
   test('the agent is stopped: its sentence comes in place of an answer', async () => {
@@ -338,7 +342,7 @@ describe('when something fails', () => {
 
   test('a mistake in the program: an event is tried again, given up in the end, and the next one is answered', async () => {
     await w.link('ada')
-    const broken = w.newDesk({ talks: { agents: () => Promise.reject(new TypeError('broken')), say: w.talks.say.bind(w.talks), turn: w.talks.turn.bind(w.talks) } })
+    const broken = w.newDesk({ talks: { agents: () => Promise.reject(new TypeError('broken')), say: w.talks.say.bind(w.talks), turn: w.talks.turn.bind(w.talks), stop: w.talks.stop.bind(w.talks), file: w.talks.file.bind(w.talks) } })
     await w.desk.take('finance', 'chat', w.chat.event({ key: 'broken', text: 'One' }))
     for (let i = 0; i < 8; i++) {
       await broken.round()

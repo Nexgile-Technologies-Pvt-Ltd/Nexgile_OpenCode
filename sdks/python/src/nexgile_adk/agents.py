@@ -10,6 +10,7 @@ from nexgile_adk._yaml import Json
 from nexgile_adk.data import Fields, maybe_shape, shape_of
 from nexgile_adk.entries import Action, BusinessObject, Read, Rule
 from nexgile_adk.part import (
+    Amount,
     Duration,
     Money,
     Part,
@@ -18,6 +19,7 @@ from nexgile_adk.part import (
     Used,
     Value,
     checked_id,
+    maybe_amount,
     maybe_duration,
     money_fields,
     place_of_caller,
@@ -27,7 +29,7 @@ from nexgile_adk.part import (
 )
 from nexgile_adk.resources import Model, Skill
 
-__all__ = ["Agent", "Chat", "Helper", "Memory", "Prompt", "Team", "agent", "chat", "helper", "memory", "prompt", "team"]
+__all__ = ["Agent", "Chat", "Helper", "History", "Memory", "Prompt", "Team", "agent", "chat", "helper", "history", "memory", "prompt", "team"]
 
 
 class Agent(Part):
@@ -88,24 +90,44 @@ def memory(what: str, *, keep: Duration, about: str | None = None) -> Memory:
 
 
 @dataclass(frozen=True, slots=True)
+class History:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...]
+
+
+def history(*, last: int | None = None, older: Literal["summary", "left_out"] | None = None, model: Model | str | None = None) -> History:
+    """What an agent hears of what was said before in a conversation: ``history(last=8, older="summary", model="small")``.
+
+    The model reads the ``last`` messages of the person, with their answers, word for word. The older ones become a summary, which the person can
+    read and correct, or are left out. ``model`` writes the summary; without it, the model of the agent does.
+    """
+    used = Used()
+    return History(written(last=last, older=older, model=used.id(model)), tuple(used.parts))
+
+
+@dataclass(frozen=True, slots=True)
 class Chat:
     value: Mapping[str, Json]
+    uses: tuple[Part, ...] = ()
 
 
 def chat(
-    *, open_to: Sequence[Role], time_zone: str, keep: Duration, max_turns: int, budget: Money, budget_tokens: int | None = None
+    *, open_to: Sequence[Role], time_zone: str, keep: Duration, max_turns: int, budget: Money, budget_tokens: int | None = None,
+    history: History | None = None,
 ) -> Chat:
     """People talk with an agent: ``chat(open_to=[role("employee")], time_zone="Europe/Berlin", keep="30d", max_turns=100, budget=money("2.00", "EUR"))``.
 
     Each message is one step of the agent, with the tools, the policies, the limits and the approvals that it has in a workflow too. Each person sees
     their own conversations and no others. A conversation is kept for ``keep`` after its last message, has at most ``max_turns`` messages of the
-    person, and may cost ``budget`` from its first message to its last.
+    person, and may cost ``budget`` from its first message to its last. ``history`` says what the agent hears of what was said before; without it,
+    that is the last 8 messages word for word and a summary of the older ones.
     """
     return Chat(
         written(
             open_to=open_to, time_zone=time_zone, keep=maybe_duration(keep), max_turns=max_turns,
-            budget=written(money=money_fields(budget), tokens=budget_tokens),
-        )
+            budget=written(money=money_fields(budget), tokens=budget_tokens), history=history and history.value,
+        ),
+        history.uses if history else (),
     )  # fmt: skip
 
 
@@ -136,6 +158,9 @@ def agent(
     instructions: str,
     prompts: Sequence[Prompt | Read | str] | None = None,
     model: Model | str,
+    model_labels: Sequence[str] | str | None = None,
+    temperature: Amount | None = None,
+    top_p: Amount | None = None,
     mode: Literal["read", "act"],
     tools: Sequence[Read | Action | Rule | str] = (),
     knows: Sequence[BusinessObject | Rule | str] | None = None,
@@ -169,12 +194,16 @@ def agent(
     step; the step ends before the call that would pass the budget, which is also for its helpers. ``team`` says whom it can ask,
     ``memory`` what it remembers from one case for the next one, and ``chat`` who may talk with it. ``sign_of_life`` is a question that changes
     nothing, such as "Which refunds do you take care of?": the agent is asked it from time to time, without a tool, to see that it answers.
+    Each model of the agent and of its helpers has the ``model_labels``, such as "eu": one without them never answers for it. ``temperature`` ("0" to
+    "2") and ``top_p`` ("0" to "1") say how different the answers may be, as far as the area lets an agent go; choose one of the two.
     ``prompts`` are prompts of MCP servers that belong to the instructions: a read with ``call.prompt``, or ``prompt(read, values)``.
     """
     used = Used()
     asked = None if prompts is None else [one if isinstance(one, Prompt) else prompt(one) for one in prompts]
     value = written(
         id=checked_id(id, "an agent"), title=title_from(id, title), description=description, role=role, instructions=instructions, model=used.id(model),
+        model_labels=None if model_labels is None else [model_labels] if isinstance(model_labels, str) else list(model_labels),
+        temperature=maybe_amount(temperature), top_p=maybe_amount(top_p),
         mode=mode, tools=[used.ref(tool) for tool in tools], prompts=None if asked is None else [one.value for one in asked],
         knows=None if knows is None else [used.ref(entry) for entry in knows],
         skills=None if skills is None else [used.id(one) for one in skills], memory=None if memory is None else memory.value,
@@ -187,5 +216,5 @@ def agent(
         id,
         value,
         place_of_caller(),
-        (*used.parts, *(part for one in asked or () for part in one.uses), *(() if team is None else team.uses)),
+        (*used.parts, *(part for one in asked or () for part in one.uses), *(() if team is None else team.uses), *(() if chat is None else chat.uses)),
     )

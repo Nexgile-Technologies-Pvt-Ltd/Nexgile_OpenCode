@@ -1,0 +1,101 @@
+id: late-delivery
+title: Look at a late delivery
+time_zone: Europe/Berlin
+case: { key: "${input.deliveryId}" }
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-shop, kind: api }
+deadline: 1h
+input:
+  type: object
+  properties:
+    deliveryId: { type: string, minLength: 1, maxLength: 40 }
+  required: [deliveryId]
+steps:
+  - id: delivery
+    title: Read the delivery
+    kind: read
+    read: get-delivery
+    with: { deliveryId: "${input.deliveryId}" }
+
+  - id: days-late
+    title: Work out the days late
+    kind: script
+    language: python
+    script: days-late
+    input:
+      type: object
+      properties:
+        due: { type: string, format: date }
+        came: { type: string, format: date }
+        value: { type: string, format: decimal, currency: EUR }
+      required: [due, came, value]
+    with:
+      due: ${steps.delivery.output.due}
+      came: ${steps.delivery.output.came}
+      value: ${steps.delivery.output.value}
+    output:
+      type: object
+      properties:
+        days: { type: integer, minimum: 0 }
+        claim: { type: string, format: decimal, currency: EUR }
+      required: [days, claim]
+    limits: { seconds: 2, memory_mb: 128 }
+    on_failure: stop
+
+  - id: worth-it
+    title: Late enough for a claim?
+    kind: choose
+    branches:
+      - id: three-days
+        title: Three days or more
+        when: ${steps.days-late.output.days} >= 3
+        steps:
+          - id: before
+            title: Read what the supplier delivered before
+            kind: read
+            read: list-deliveries
+            with: { supplier: "${steps.delivery.output.supplier}" }
+          - id: record
+            title: Look at the record of the supplier
+            kind: script
+            language: javascript
+            script: supplier-record
+            input:
+              type: object
+              properties:
+                deliveries:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      deliveryId: { type: string }
+                      due: { type: string, format: date }
+                      came: { type: string, format: date }
+                    required: [deliveryId, due, came]
+              required: [deliveries]
+            with: { deliveries: "${steps.before.output}" }
+            output:
+              type: object
+              properties:
+                deliveries: { type: integer }
+                late: { type: integer }
+                worst: { type: string, nullable: true }
+              required: [deliveries, late, worst]
+            retry: { attempts: 5, wait: 30s }
+            on_failure: stop
+          - id: claim
+            title: A claim is worth it
+            kind: end
+            result: claim
+            message: The delivery came ${steps.days-late.output.days} days late. The claim is ${steps.days-late.output.claim} EUR, and ${steps.record.output.late} of ${steps.record.output.deliveries} deliveries of the supplier were late.
+    otherwise:
+      steps:
+        - id: fine
+          title: Nothing to do
+          kind: end
+          result: fine
+          message: The delivery came ${steps.days-late.output.days} days late.
+output:
+  days: ${steps.days-late.output.days}
+  claim: ${steps.days-late.output.claim}

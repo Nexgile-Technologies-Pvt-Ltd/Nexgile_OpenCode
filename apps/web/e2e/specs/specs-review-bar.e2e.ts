@@ -23,8 +23,10 @@ import type { Suggestion } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
+import { approvedNotice } from './support/document-actions.ts'
 import { caretAtEndOf, editorSpec, lockDocument, openDocument, seedDocument, SPEC_NAME, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, createSpec, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const BEN = 'editor@acme.test'
 const MIA = 'member@acme.test'
@@ -138,7 +140,7 @@ test('AC1, AC2, AC4: 1 / 9, Next moves the selection and scroll to the second an
   await bar(owner).locator('[data-review-author]').selectOption(mia)
   await expect(counter(owner)).toHaveText('1 / 2')
   await expect(owner).toHaveURL(new RegExp(`[?&]author=${mia}`))
-  await owner.locator('[data-side-panel-tab="suggestions"]').click()
+  await openPanel(owner, 'suggestions')
   await expect(owner.locator('#spec-suggestions-author')).toHaveValue(mia)
   await expect(owner.locator('[data-suggestions-panel] [data-suggestion-id][data-suggestion-source]')).toHaveCount(2)
   await expectNoSeriousViolations(owner)
@@ -190,7 +192,7 @@ test('roles: a Viewer and a Commenter step but cannot decide; an approved docume
   await lockDocument(team, documentId, 'approved')
   const owner = team.owner.page
   await openDocument(owner, team, target, 'requirements')
-  await expect(owner.locator('[data-approved-banner]')).toBeVisible()
+  await expect(approvedNotice(owner)).toBeVisible()
   await expect(counter(owner)).toHaveText('1 / 9', { timeout: 15_000 })
   await acceptButton(owner).focus()
   await owner.keyboard.press('Enter')
@@ -328,7 +330,7 @@ test('AC3: Next document opens the next document with pending suggestions under 
   await acceptButton(owner).click()
   await expect(counter(owner)).toHaveText('0 / 0')
   await expect(bar(owner).locator('[data-review-author]')).toHaveValue(ben)
-  await owner.locator('[data-side-panel-tab="suggestions"]').click()
+  await openPanel(owner, 'suggestions')
   await expect(owner.locator('[data-suggestions-panel] [data-suggestion-id][data-suggestion-source]')).toHaveCount(1)
   await expect(owner.locator('[data-suggestions-panel] [data-suggestion-id][data-suggestion-source]').first()).toHaveAttribute('data-suggestion-id', miasHere.id)
 

@@ -42,7 +42,7 @@ test('a dialog opens in one way, which keeps Chromium from reading out again wha
 test('a part of a page that takes the focus from a part that goes away waits until a screen reader knows it', () => {
   // The first is the question itself, which stands in `Lingers`. The second opens with its page. The third opens below the choice that had the focus, which stays
   const takes = placesOf(/\bautoFocus\b/, ['ui/Question.tsx', 'shell/AfterRestore.tsx', 'runs/pages/RunFilter.tsx']).toSorted()
-  expect(takes).toEqual(['channels/pages/UndoLink.tsx', 'documents/pages/DocumentPage.tsx', 'identities/pages/OneEntry.tsx', 'inbox/pages/AskedOutside.tsx', 'keys/pages/MakeKey.tsx', 'keys/pages/OneKey.tsx', 'people/pages/People.tsx'])
+  expect(takes).toEqual(['channels/pages/UndoLink.tsx', 'documents/pages/DocumentPage.tsx', 'identities/pages/OneEntry.tsx', 'inbox/pages/AskedOutside.tsx', 'keys/pages/MakeKey.tsx', 'keys/pages/OneKey.tsx', 'people/pages/People.tsx', 'systems/pages/Accounts.tsx'])
   expect(takes.filter((file) => !placesOf(/<Lingers isShown/).includes(file))).toEqual([])
   expect(placesOf(/<Question\b/).filter((file) => !takes.includes(file))).toEqual([])
 })
@@ -98,4 +98,10 @@ test('the size of a start: the document, its code with what that needs, the styl
   expect(withTexts.page).toBe('large.js')
   expect(withTexts.bytes - alone).toBeGreaterThan(7000)
   expect(withTexts.bytes - alone).toBeLessThan(8400)
+  // the late texts count with a page that names one of them, and the title of a page in the navigation is none
+  const late = { 'de-late.js': chunk(random(2000), { isDynamicEntry: true, facadeModuleId: '/src/i18n/locales/de.json?budgets&late' }), 'de-more.js': chunk(random(9000), { isDynamicEntry: true, facadeModuleId: '/src/i18n/locales/de.json?models&late' }) }
+  const withPage = (code: string) => startSize({ 'index.html': { type: 'asset', source: '' }, 'a.js': chunk(entry, { isEntry: true }), 'large.js': chunk(large, { isDynamicEntry: true }), 'late.js': chunk(random(2000) + code, { isDynamicEntry: true }), ...texts, ...late })
+  expect(withPage('t("budgets.title")')).toEqual(withTexts)
+  expect(withPage('t("budgets.new")').page).toBe('late.js')
+  expect(withPage('t("budgets.new")').bytes - withTexts.bytes).toBeGreaterThan(900)
 })

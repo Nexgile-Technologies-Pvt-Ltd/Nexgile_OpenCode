@@ -30,7 +30,7 @@ import { CompareCasesView } from '../CompareCasesPage'
 import { draftCaseShown } from '../draft-case'
 import { ThemeCaseSection } from '../theme-case'
 import { ThemesView } from '../ThemesPage'
-import { NO_ANSWER, NO_LOOK, ORG, PROJECT, refused, scripted, T0, theme, uuid } from './fixtures'
+import { NO_ANSWER, NO_LOOK, NOT_LIVE, ORG, PROJECT, refused, scripted, T0, theme, uuid } from './fixtures'
 
 const SCRIPT = '<script>alert(1)</script>'
 const noop = () => {}
@@ -45,7 +45,7 @@ function businessCase(o: Partial<ThemeCaseDetail> = {}): ThemeCaseDetail {
   return { ...c, valueMeasurable: isValueMeasurable(c), ...o } as ThemeCaseDetail
 }
 
-const detail = (o: Partial<ThemeDetail> = {}): ThemeDetail => ({ ...theme(1), brief: null, links: [], case: null, casesOn: true, look: NO_LOOK, next: NO_ANSWER, ...o })
+const detail = (o: Partial<ThemeDetail> = {}): ThemeDetail => ({ ...theme(1), brief: null, links: [], case: null, casesOn: true, look: NO_LOOK, live: NOT_LIVE, next: NO_ANSWER, ...o })
 const section = (o: Partial<ThemeDetail> = {}, canTriage = true) =>
   render(<ThemeCaseSection client={scripted({}).client} orgId={ORG} projectId={PROJECT} orgSlug="acme" projectKey="NEX" theme={detail(o)} canTriage={canTriage} onCase={noop} onReload={noop} onCreateSpec={noop} />)
 

@@ -188,10 +188,18 @@ export interface CreateAgentJobInput {
   forkCellId?: string
   /** REG-4's `point_changes`: the number of the open point whose changes the agent writes (never taken from a request body). */
   openPoint?: number
+  /** DFT-4's `difference_changes`: the differences whose answers say that a text is wrong (never taken from a request body). */
+  differences?: readonly string[]
   /** DBR-3.2's `explain_rule`: the rule of a feature document that somebody asked about (never taken from a request body). */
   ruleWhy?: { documentId: string; ruleId: string }
   /** RUL-6's `feature_second_look`: the repository whose code is read again for a feature document, and the ones with code of it that are not (never taken from a request body). */
   secondLook?: { repository: { id: string; gitRepositoryId: string; fullName: string }; others: readonly string[] }
+  /** RVW-5's `review_questions`: the findings of the document that the agent writes a question for (never taken from a request body). */
+  reviewFindings?: readonly string[]
+  /** RVW-6's `comment_checks`: the comments on the document that the agent looks at (never taken from a request body). */
+  commentChecks?: readonly string[]
+  /** MAP-4's `design_update`: the finished specs that a design takes in (never taken from a request body). */
+  designUpdate?: { specIds: readonly string[]; isFirst: boolean }
   /** RPO-16's `compare_features`: the comparison whose rules the agent compares (never taken from a request body). */
   comparisonId?: string
   /** RUL-5's `expert_questions` and `expert_answers`: the interview they write questions or read answers for (never taken from a request body). */
@@ -425,6 +433,12 @@ export function jobEventData(job: AgentJobRow, extra: Partial<AuditDetailsOf<'sp
   }
 }
 
+/** The document that an event of the job names, for the pages that show it: its own, or the one that a job which does not write into it is about. */
+function aboutDocument({ documentId, result }: Pick<AgentJobRow, 'documentId' | 'result'>): { documentId?: string } {
+  const about = documentId ?? result?.documentId
+  return typeof about === 'string' ? { documentId: about } : {}
+}
+
 /** The actor of a job's activity rows: the person who asked (directly, or through an automation). */
 function jobActor(job: Pick<AgentJobRow, 'requestedBy' | 'source' | 'automationId'>) {
   return {
@@ -544,7 +558,7 @@ export async function createAgentJobWith(env: AgentJobsEnv, tx: OrgTx, input: Cr
     objectType: 'spec_agent_job',
     objectId: job.id,
     ...(job.specId ? { specId: job.specId } : {}),
-    ...(job.documentId ? { documentId: job.documentId } : {}),
+    ...aboutDocument(job),
     eventType: 'agent_job.changed',
     ...jobActor(job),
     data: jobEventData(job, { has_instruction: job.instruction !== null, has_selection: job.selection !== null, ...(sources ? { source_count: sources.length } : {}) }),
@@ -603,7 +617,7 @@ export async function finishJob(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow, 
   const row = await readJob(tx, job.id)
   if (!row) throw new Error('agent_jobs: the finished job is gone')
   const durationMs = Math.max(0, at.getTime() - row.createdAt.getTime())
-  const base = { projectId: row.projectId, objectType: 'spec_agent_job', objectId: row.id, ...(row.specId ? { specId: row.specId } : {}), ...(row.documentId ? { documentId: row.documentId } : {}), eventType: 'agent_job.changed' }
+  const base = { projectId: row.projectId, objectType: 'spec_agent_job', objectId: row.id, ...(row.specId ? { specId: row.specId } : {}), ...aboutDocument(row), eventType: 'agent_job.changed' }
   if (f.status === 'canceled' && by?.canceledBy) {
     await recordSpecsEvent(tx, env.events, {
       ...base,

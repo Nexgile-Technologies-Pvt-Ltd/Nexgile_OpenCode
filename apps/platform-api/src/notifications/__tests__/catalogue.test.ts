@@ -163,8 +163,8 @@ describe('the catalogue', () => {
         } else expect(spec.guests).toBeUndefined()
         continue
       }
-      if (type.startsWith('specs.theme_case.') || type.startsWith('specs.theme_answer.')) {
-        // SCP-8, FDB-2: the project of the theme
+      if (type.startsWith('specs.theme_case.') || type.startsWith('specs.theme_answer.') || type.startsWith('specs.theme_live.') || type === 'specs.feedback.live') {
+        // SCP-8, FDB-2, FDB-3: the project of the theme
         const projectId = Bun.randomUUIDv7()
         expect(spec.resource.of({ projectId, projectKey: 'NEX', themeKey: 'THM-1' } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
@@ -235,6 +235,12 @@ describe('the catalogue', () => {
         expect(spec.resource.of({ projectId, projectKey: 'NEX', runId: Bun.randomUUIDv7() } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
         continue
       }
+      if (type.startsWith('specs.rule_samples.')) {
+        // OLD-5: the project of the old system
+        const projectId = Bun.randomUUIDv7()
+        expect(spec.resource.of({ projectId, projectKey: 'NEX', systemId: Bun.randomUUIDv7(), count: 1, actorName: null } as never, 'org-1')).toEqual({ type: 'spec_project', id: projectId, orgId: 'org-1' })
+        continue
+      }
       if (type.startsWith('specs.overlap.')) {
         // IMP-6: the project of the recipient's own spec
         const projectId = Bun.randomUUIDv7()
@@ -265,8 +271,8 @@ describe('the catalogue', () => {
 
   test('batched types are the quiet ones (no email by default, or digest-friendly)', () => {
     // SPC-04's suggestion notices come in bursts (a bulk decision, an agent's run), and SPC-05's replies: one digest email.
-    // A release of Studio is often signed a minute after its approval (#1580)
-    expect(ENTRIES.filter(([, s]) => s.batch).map(([t]) => t).sort()).toEqual(['join_request.made', 'member.joined', 'role_request.made', 'specs.comment.replied', 'specs.suggestion.decided', 'specs.suggestion.proposed', 'studio.release.decided', 'thread.finished', 'thread.turn_finished'])
+    // A release of Studio is often signed a minute after its approval (#1580). Notes on a picture are written several at a time (FLW-8)
+    expect(ENTRIES.filter(([, s]) => s.batch).map(([t]) => t).sort()).toEqual(['join_request.made', 'member.joined', 'role_request.made', 'specs.comment.replied', 'specs.suggestion.decided', 'specs.suggestion.proposed', 'studio.note.named', 'studio.release.decided', 'thread.finished', 'thread.turn_finished'])
   })
 
   test('packages/platform-client’s NOTIFICATION_TYPES_PUBLIC is what scripts/notification-types.ts writes', () => {

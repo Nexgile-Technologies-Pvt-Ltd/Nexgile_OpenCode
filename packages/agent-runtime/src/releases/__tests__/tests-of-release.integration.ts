@@ -10,6 +10,7 @@ import { testRelease as runTestsOf } from '../../evals/index.ts'
 import { type AreaTx, getActiveRelease, listAreaEvents, listTroubles, noteTrouble, putConnection } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock, type Reply } from '../../testing/index.ts'
+import type { ReserveQuestion } from '../../models/index.ts'
 import { type ActivateResult, StoredReleases, type ReleasesOptions } from '../index.ts'
 import { madeUpPart, madeUpReport, refundFiles, TESTED, type TestKey, testKey, testRelease, type TestReleaseOptions } from '../testing/index.ts'
 
@@ -60,6 +61,7 @@ const activate = (releaseId: string, on = releases): Promise<ActivateResult> => 
 const activeId = async () => (await inArea((tx) => getActiveRelease(tx, 'refund')))?.releaseId ?? null
 const activations = async () => (await inArea((tx) => listAreaEvents(tx, { types: ['release.activated'] }))).map(({ details }) => details)
 const troubles = () => inArea((tx) => listTroubles(tx))
+const RESERVE = { role: 'main', connection: 'made-up', model: 'made-up-small', values: { thinking: 'off' }, isInList: false } as const
 
 describe('a release whose tests are no proof is not activated', () => {
   const refusals: Array<[says: string, options: () => TestReleaseOptions | Promise<TestReleaseOptions>, code: string, message: string]> = [
@@ -113,7 +115,7 @@ describe('what time does to the tests', () => {
   test('new tests of the same files come with a later signature: it is active again with them, and the operators read no more of the old ones', async () => {
     const [active, never] = [await install({ tested: { parts: [part(), madeUpPart(pkg, { main: 'made-up-small' }, TESTED, { reserveFor: 'main', results: oneRun({ result: 'failed' }) })] } }), await install({ version: '1.1.0' })]
     await activate(active.id)
-    const reserve = () => releases.reserveTested({ areaId: area, releaseDigest: active.digest, model: 'made-up-small' })
+    const reserve = () => releases.reserveTested({ ...RESERVE, areaId: area, releaseDigest: active.digest })
     expect(await reserve()).toBe(false)
     later(91)
     expect(await activate(never.id)).toMatchObject({ kind: 'refused', reasons: [{ code: 'too_old' }] })
@@ -162,7 +164,7 @@ describe('what time does to the tests', () => {
 
 describe('the reserve model', () => {
   const reserve = (more: Partial<PartInput> = {}) => part({ main: 'made-up-small' }, { reserveFor: 'main', ...more })
-  const tested = (digest: string, model = 'made-up-small', on = releases) => on.reserveTested({ areaId: area, releaseDigest: digest, model })
+  const tested = (digest: string, model = 'made-up-small', on = releases, more: Partial<ReserveQuestion> = {}) => on.reserveTested({ ...RESERVE, areaId: area, releaseDigest: digest, model, ...more })
 
   test('answers only for a release whose tests passed with this very model', async () => {
     const [without, passed, failed, broken] = [
@@ -183,6 +185,69 @@ describe('the reserve model', () => {
     expect(await tested(digest)).toBe(true)
     expect(await tested(digest, undefined, releasesWith({ isForTests: () => true }))).toBe(true)
   })
+})
+
+describe('the models of a list, and the values of each (MDL-2)', () => {
+  const values = { thinking: 'low', temperature: 0.2 } as const
+  const withValues = (name: string, given: ReserveQuestion['values'], more: Partial<PartInput> = {}) => part({ main: name }, { ...more, models: { main: { name, version: null, values: given } } })
+  const inList = { isInList: true, values }
+  const here = () => area
+  const areaWith = (name: string, given: ReserveQuestion['values'] = values) => releasesWith({ models: () => ({ main: { name, values: given }, judge: { name: 'made-up-judge', values: given } }) })
+  const asked = (digest: string, model: string, more: Partial<ReserveQuestion> = {}, on = areaWith('made-up')) => on.reserveTested({ ...RESERVE, ...inList, areaId: here(), releaseDigest: digest, model, ...more })
+
+  test('each one answers only for a release that passed with it, whichever role it stands for', async () => {
+    const parts = [withValues('made-up', values), withValues('made-up-second', values, { reserveFor: 'main' }), withValues('made-up-third', values, { reserveFor: 'main', results: oneRun({ result: 'failed' }) })]
+    const { digest } = await install({ tested: { parts } })
+    expect(await Promise.all(['made-up-second', 'made-up-third', 'made-up-fourth'].map((model) => asked(digest, model)))).toEqual([true, false, false])
+    // the same model at another place is the one that was tested
+    expect(await asked(digest, 'made-up', { connection: 'elsewhere' })).toBe(true)
+    // no agent of the package works with this role: its tests say nothing about it, and the test of the model itself is enough. Not for a reserve, which has none
+    expect([await asked(digest, 'made-up-other', { role: 'judge' }), await asked(digest, 'made-up-other', { role: 'judge', isInList: false })]).toEqual([true, false])
+    expect(await asked('0'.repeat(64), 'made-up-other', { role: 'judge' })).toBe(false)
+  })
+
+  test('other values ask for new tests, of the first model and of each other one', async () => {
+    const { id, digest } = await install({ tested: { parts: [withValues('made-up', values), withValues('made-up-second', values, { reserveFor: 'main' })] } })
+    const changed: Array<[ReserveQuestion['values'], string]> = [
+      [{ thinking: 'high', temperature: 0.2 }, 'its thinking at "high" here, and the tests ran with "low"'],
+      [{ thinking: 'low', temperature: 0.3 }, 'another temperature here (0.3) than in the tests (0.2)'],
+      [{ thinking: 'low' }, 'another temperature here (the one of its vendor) than in the tests (0.2)'],
+      [{ thinking: 'low', temperature: 0.2, top_p: 0.9 }, 'another top-p here (0.9) than in the tests (the one of its vendor)'],
+    ]
+    for (const [now, says] of changed) {
+      expect(await activate(id, areaWith('made-up', now))).toMatchObject({ kind: 'refused', reason: 'tests_not_passed', reasons: [{ code: 'another_model', message: `The model of "main" has ${says}. Run them again.` }] })
+      expect(await asked(digest, 'made-up-second', { values: now })).toBe(false)
+    }
+    expect(await asked(digest, 'made-up-second')).toBe(true)
+    // how far an agent may go changes nothing for a package whose agents ask for nothing
+    expect((await activate(id, areaWith('made-up', { ...values, agents_may_set: { temperature: { from: 0, to: 1 } } }))).kind).toBe('active')
+    // and an area without this part compares names alone, as before
+    expect(await asked(digest, 'made-up-second', { values: { thinking: 'high' } }, releasesWith())).toBe(true)
+  })
+})
+
+test('a release whose agent asks for a label is not activated where the model of its role lacks it', async () => {
+  const { id } = await install({ change: { 'agents/letter-reader.yaml': ['model: main\n', 'model: main\nmodel_labels: [eu, no-training]\n'] } })
+  const asked: unknown[] = []
+  const on = (lacks: string[], more: Partial<ReleasesOptions> = {}) => releasesWith({ features: () => ['models'], lacksLabels: (_area, role, labels) => (asked.push([role, labels]), lacks), ...more })
+  const lacks = await activate(id, on(['no-training']))
+  expect(lacks).toMatchObject({ kind: 'refused', reason: 'missing_labels', names: ['main'], message: 'The model of the role "main" in this area lacks the label "no-training", which the agent "letter-reader" asks for. Give the role a model of a connection that has it, or the connection the label when it holds there.' })
+  expect(asked[0]).toEqual(['main', ['eu', 'no-training']])
+  // the part has to be on: without it nobody could say what a connection has
+  expect(await activate(id, on([], { features: () => [] }))).toMatchObject({ kind: 'refused', reason: 'missing_features', names: ['models'] })
+  expect((await activate(id, on([]))).kind).toBe('active')
+  // a label is taken away while it is active: the operators read it
+  expect(await on(['eu', 'no-training']).lookAtNeeds(area)).toMatchObject([{ missing: { labels: [{ role: 'main', agent: 'letter-reader', labels: ['eu', 'no-training'] }] } }])
+  expect(await troubles()).toMatchObject([{ message: expect.stringContaining('a model of the role "main" with the labels "eu", "no-training" for the agent "letter-reader"') }])
+})
+
+test('the model that writes the summary of long conversations is needed too, and reads what the agent reads: its labels hold for it', async () => {
+  const chat = "model_labels: [eu]\nchat: { open_to: ['role:clerk'], time_zone: Europe/Berlin, keep: 30d, max_turns: 100, budget: { money: { amount: '2.00', currency: EUR } }, history: { model: small } }\n"
+  const { id } = await install({ change: { 'agents/letter-reader.yaml': ['model: main\n', `model: main\n${chat}`], 'models.yaml': ['models:\n', 'models:\n  small: { description: Writes summaries. }\n'] } })
+  const on = (roles: string[], lacking: string) => releasesWith({ features: () => ['models', 'chat'], models: () => Object.fromEntries(roles.map((role) => [role, 'made-up'])), lacksLabels: (_area, role, labels) => (role === lacking ? labels : []) })
+  expect(await activate(id, on(['main', 'reserve'], ''))).toMatchObject({ kind: 'refused', reason: 'missing_models', names: ['small'] })
+  expect(await activate(id, on(['main', 'reserve', 'small'], 'small'))).toMatchObject({ kind: 'refused', reason: 'missing_labels', names: ['small'], message: expect.stringContaining('"eu", which the agent "letter-reader" asks for') })
+  expect((await activate(id, on(['main', 'reserve', 'small'], ''))).kind).toBe('active')
 })
 
 describe('with cases that really ran', () => {

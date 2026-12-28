@@ -355,6 +355,7 @@ function documentsCopier(part: 'product' | 'steering' | 'features') {
         const parent = doc.parentId ? copies.get(doc.parentId) : undefined
         if (parent) await tx.named('specs.project_copy.feature_parent')`update spec_documents set parent_id = ${parent} where org_id = ${tx.orgId} and id = ${copies.get(doc.id)!}`
       }
+      if (kind === 'feature') await joinFeatureDesigns(tx, c)
       await settle(tx, copies, at, true)
       // SCP-14: the goals come with their documents; what served them stays with the specs, which are not copied
       if (copies.size > 0 && kind !== 'feature') await followGoalsInTx(tx, c.env.specs, eventActor(c.actor), c.projectId, at)
@@ -365,6 +366,19 @@ function documentsCopier(part: 'product' | 'steering' | 'features') {
 /** DOC-7: after the documents, which keep their names in the copy: each goes to the copy of its folder. */
 async function copyFolders(c: Copying): Promise<void> {
   await inPart(c, 'folders', async (tx) => ({ copied: await copyContents(tx, c.sourceId, c.projectId, c.actor.userId, new Date(c.env.specs.now())), skipped: 0 }))
+}
+
+/**
+ * MAP-4: the design of a feature belongs to the copy of that feature. The two parts are copied one after the other and keep their
+ * names, so each of them looks what is there of the other.
+ */
+async function joinFeatureDesigns(tx: OrgTx, c: Copying): Promise<void> {
+  await tx.named('specs.project_copy.feature_designs')`
+    update spec_documents d set design_feature_id = f.id
+    from spec_documents old_design join spec_documents old_feature on old_feature.org_id = old_design.org_id and old_feature.id = old_design.design_feature_id
+    join spec_documents f on f.org_id = old_feature.org_id and f.project_id = ${c.projectId} and f.kind = 'feature' and f.name = old_feature.name and f.deleted_at is null
+    where d.org_id = ${tx.orgId} and d.project_id = ${c.projectId} and d.kind = 'system_design' and d.design_scope = 'feature' and d.design_feature_id is null and d.deleted_at is null
+      and old_design.org_id = d.org_id and old_design.project_id = ${c.sourceId} and old_design.kind = 'system_design' and old_design.name = d.name and old_design.deleted_at is null`
 }
 
 async function copyDesign(c: Copying): Promise<void> {
@@ -401,6 +415,7 @@ async function copyDesign(c: Copying): Promise<void> {
       await documentAtPath(tx, c.projectId, place.exportPath, id)
       copies.set(doc.id, id)
     }
+    await joinFeatureDesigns(tx, c)
     await settle(tx, copies, at, true)
     return { copied: copies.size, skipped: 0 }
   })

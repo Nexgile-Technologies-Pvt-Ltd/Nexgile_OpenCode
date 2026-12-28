@@ -110,7 +110,7 @@ describe.each(['github', 'gitlab'] as const)('from a merge to the end on %s', (h
       ended: null,
       item: null,
       findings: [{ by: 'pull_request', pullRequest: 214, commit: s.commit }],
-      may: { codeWrong: false, textWrong: false, notADifference: false, ask: false, handOver: false, reopen: false },
+      may: { codeWrong: false, textWrong: false, notADifference: false, ask: false, handOver: false, reopen: false, again: false, takeTests: false },
       version: 1,
     })
     expect(d.places).toMatchObject([
@@ -289,10 +289,10 @@ describe('never twice', () => {
     expect((await list(s, `limit=2&cursor=${page.body.nextCursor}`)).map((d) => d.number)).toEqual([1])
     expect(await told()).toEqual([{ who: 'owner', differences: 3, number: null }])
 
-    // the next merge brings one more: its message is about that one only
+    // the next merge brings one more: the message has all that waits
     const next = commit(s.host, { [s.file]: [...names, 'D_DAYS'].map((x) => `const ${x} = 60\n`).join('') })
     await record(s, byPullRequest(s, { commit: next, number: 215 }), basket(s, { question: 'How long is D?', passages: [requirement(s)], code: [code(s, { commit: next, name: 'D_DAYS' })] }))
-    expect(await told()).toEqual([{ who: 'owner', differences: 1, number: 4 }])
+    expect(await told()).toEqual([{ who: 'owner', differences: 4, number: null }])
   })
 })
 
@@ -372,7 +372,7 @@ describe('what people do', () => {
       for (const who of [P.viewer, P.commenter]) expect(failure(await decide(s, who, { answer, ...more }))).toEqual([403, 'forbidden'])
       for (const who of [P.viewer, P.commenter]) expect([failure(await handOver(s, who, null)), failure(await reopen(s, who))]).toEqual([[403, 'forbidden'], [403, 'forbidden']])
       expect(await one(s)).toMatchObject({ state: 'open', version: 1 })
-      expect((await one(s, 1, P.editor)).may).toEqual({ codeWrong: true, textWrong: true, notADifference: true, ask: true, handOver: true, reopen: false })
+      expect((await one(s, 1, P.editor)).may).toEqual({ codeWrong: true, textWrong: true, notADifference: true, ask: true, handOver: true, reopen: false, again: false, takeTests: false })
       const res = await decide(s, P.editor, { answer, ...more })
       expect([res.status, res.body.state, res.body.version]).toEqual([200, answer, 2])
       // the same once more changes nothing
@@ -468,7 +468,7 @@ describe('what people do', () => {
     expect(await toldNow()).toEqual([])
   })
 
-  test('given to somebody: they look after it, and are told; nobody: it stays in the list', async () => {
+  test('given to somebody: they look after it, and are told; to nobody: whoever fits', async () => {
     const s = await withBasket()
     await told()
     expect(failure(await handOver(s, P.owner, P.commenter.userId))).toEqual([400, 'validation_failed'])
@@ -478,9 +478,8 @@ describe('what people do', () => {
     // to oneself: no message
     expect((await handOver(s, P.owner, P.owner.userId)).status).toBe(200)
     expect(await toldNow()).toEqual([])
-    expect((await handOver(s, P.owner, null)).body).toMatchObject({ responsible: null, waits: true })
-    expect((await audited(s)).slice(1).map((r) => [r.details.from, r.details.to])).toEqual([[P.owner.userId, P.editor.userId], [P.editor.userId, P.owner.userId], [P.owner.userId, null]])
-    // nobody looks after it: the project's Admins and Owners hear of it when it opens again
+    expect((await handOver(s, P.owner, null)).body).toMatchObject({ responsible: { userId: P.owner.userId, why: 'drift_settings' }, waits: true })
+    expect((await audited(s)).slice(1).map((r) => [r.details.from, r.details.to])).toEqual([[P.owner.userId, P.editor.userId], [P.editor.userId, P.owner.userId]])
     await decide(s, P.editor, { answer: 'code_wrong' })
     await reopen(s, P.editor)
     expect((await told()).map((t) => t.who)).toContain('owner')
@@ -657,8 +656,9 @@ describe('its places', () => {
     expect(d).toMatchObject({ state: 'gone', ended: { why: 'agree', document: { id: s.design }, revision: expect.any(Number) } })
     expect((await audited(s)).at(-1)).toMatchObject({ action: 'gone', actor: P.editor.userId, details: { document_id: s.design, revision: d.ended!.revision } })
     await write(s.requirements, REQUIREMENTS('90 days'))
-    expect(await one(s)).toMatchObject({ state: 'open', waits: true })
-    expect(await told()).toEqual([{ who: 'owner', differences: 1, number: 1 }])
+    // who wrote the text as it is now is asked from now on
+    expect(await one(s)).toMatchObject({ state: 'open', waits: true, responsible: { userId: P.editor.userId, why: 'wrote', document: { id: s.requirements } } })
+    expect(await told()).toEqual([{ who: 'editor', differences: 1, number: 1 }])
     expect(await steps(s)).toEqual(['found', 'gone', 'reopened'])
   })
 

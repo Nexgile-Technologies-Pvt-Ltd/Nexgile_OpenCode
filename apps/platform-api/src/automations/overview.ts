@@ -162,6 +162,13 @@ export async function automationFacts(tx: OrgTx, rows: readonly AutomationRow[],
       count(*) filter (where created_at >= ${today} and not test)::int as today, coalesce((array_agg(d.days))[1], '{}') as days
     from r left join days d on d.automation_id = r.automation_id group by r.automation_id`
   const by = new Map(counted.map((c) => [c.automationId, c]))
+  const building = rows.filter((r) => r.action.type === 'cloud_task').map((r) => r.id)
+  const opened = building.length === 0 ? [] : await tx.named('automations.pull_requests')<{ automationId: string; n: number }>`
+    select r.automation_id as "automationId", count(*)::int as n
+    from automation_runs r join work_item_runs w on w.org_id = r.org_id and w.automation_run_id = r.id and w.pr_url is not null
+    where r.org_id = ${tx.orgId} and r.automation_id = any(${uuidArray(building)}::uuid[]) and r.created_at >= ${m.start}
+    group by r.automation_id`
+  const pullRequests = new Map(opened.map((o) => [o.automationId, o.n]))
   const failing = await lastProblems(tx, rows.filter((r) => r.failureStreak >= AUTOMATION_FAILING_FROM).map((r) => r.id))
   const names = await peopleNames(tx, rows.map((r) => r.switchedBy))
   return rows.map((row) => {
@@ -180,6 +187,7 @@ export async function automationFacts(tx: OrgTx, rows: readonly AutomationRow[],
       automationId: row.id,
       runs: c?.runs ?? 0,
       waiting: c?.waiting ?? 0,
+      pullRequests: pullRequests.get(row.id) ?? 0,
       costUsd: spent,
       limitUsd: spends ? (limit ?? null) : null,
       days: Array.from({ length: AUTOMATION_BAR_DAYS }, (_, day) => c?.days[String(day)] ?? 0),

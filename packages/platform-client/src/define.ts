@@ -97,6 +97,12 @@ export interface RouteDef<P = unknown, Q = unknown, B = unknown, R = unknown> {
   maxBodyBytes?: number
   /** Streamed raw body instead of JSON (no `body` schema): allowed content types and the time limit that replaces the 30 s default. */
   rawBody?: { contentTypes: readonly string[]; timeoutSeconds: number }
+  /**
+   * The body is a form (`multipart/form-data`) with one file, so that a program sends it in one step: `curl -F package=@refund.tar.gz`.
+   * `file` is the name of its field, whose bytes the handler finds in `input.file`, and `contentType` says what it holds (for the OpenAPI
+   * file). `body` checks the other fields, each of them a text. An `Idempotency-Key` counts for the fields and for the bytes of the file.
+   */
+  form?: { file: string; contentType: string }
   /** A JSON route whose handler also needs the body exactly as received (`rawBody`), for a signature over it. */
   keepRawBody?: true
   /**

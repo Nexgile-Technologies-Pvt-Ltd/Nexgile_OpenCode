@@ -1,7 +1,7 @@
 # Feedback and themes
 
 Each project has a feedback inbox. Feedback arrives from a public web form, from your own application
-([a button in it](#from-your-own-application)), from the API, from coding agents and AI clients through MCP, and from members in
+([a button in it](#from-your-own-application)), from [your monitoring](#alarms-from-production), from the API, from coding agents and AI clients through MCP, and from members in
 the app. The team triages it, groups it into themes (what many people asked
 for), and turns a theme into a work item or a spec. This page is for project members, for support, and for the web
 app's help link. The service is `apps/platform-api/src/feedback/` (SAG-05); when it stops working, the runbook is
@@ -14,7 +14,8 @@ text, never as a link or markup, and is never run.
 
 With the [new screens](screen-pieces.md#the-switch), **Feedback** opens on one screen that begins with that question (FDB-2). At the
 left stand the **Themes that grow**, those that most people wrote about this week first, with how many people that are and what asks
-for the theme already (**In work, SHOP-2**, **Requirement exists**, **No requirement**), and under them what is **New, not sorted yet**
+for the theme already (**In work, SHOP-2**, **Requirement exists**, **No requirement**), that it **Came back**, or since when it is
+live (**Live since 12 January**, at the end of the list for a week), and under them what is **New, not sorted yet**
 with the symbol of the way it came. At the right stands the theme, or the message, that is open. On a narrow window and on a phone the
 list comes first, and what you open takes its place, with a way back.
 
@@ -40,8 +41,8 @@ Under the question stand:
   longer than a few lines is folded.
 - **How often**: how many people wrote in each of the last 8 weeks. One person who wrote five times is one person. Messages without a
   name or an address count as one person each, and messages that were declined do not count.
-- **Connected**: the requirements, work items and designs that belong to the theme, with where they stand. **Connections** shows
-  [everything that hangs on it](connections.md) as a map.
+- **Connected**: the requirements, work items and designs that belong to the theme, with where they stand, and what happens with the
+  people who wrote [when it is live](#when-it-is-live). **Connections** shows [everything that hangs on it](connections.md) as a map.
 - **More**: the theme's text and status, its [fields](#a-themes-details-fb-2), its [business case](#business-cases) and its links. It is
   open when something stands in it.
 
@@ -69,15 +70,20 @@ said ([apps/platform-api/README.md](../../apps/platform-api/README.md)).
 | Quote words of an item in a theme, remove a quote | no | yes |
 | Make and edit themes, create a work item or spec from a theme | no | yes |
 | Decide [what should happen](#what-should-happen) with a theme | no (they read it) | yes |
+| See that a theme [is live](#when-it-is-live), that it came back, and how many people were told | yes, without the message | yes |
+| Say that a theme is live or is not, and send the message to the people who wrote | no | yes |
+| Delete the name and address of somebody who sent feedback | no | yes |
 | Set a theme's type, priority, feature, assignee, labels and brief | no (they read them) | yes |
 | Read a theme's business case, its decisions and **Compare cases** | yes | yes |
 | Write a business case, decide it, open it again, say if the value came true (SCP-8) | no | yes |
 | Be a theme's assignee | no | yes |
 | Run **Suggest themes**, accept or reject its proposals | no | yes |
 | Have the agent triage, groom or turn a theme into a work item, and apply its proposals (FB-3) | no (their agent proposes nothing) | yes |
-| The **Feedback form** settings (on or off, sign-in, intro, link) | no | yes |
+| The **Feedback form** settings (on or off, sign-in, intro, link, and that people are told by itself) | no | yes |
 | See the places your application sends from ([senders](#from-your-own-application)) | yes, without the keys | yes |
 | Make, change, switch off or delete a sender, change its key | no | yes |
+| See whether [alarms from production](#alarms-from-production) come in, and when the last one did | yes | yes |
+| Make a new address for alarms, switch it on or off, remove it | no | yes |
 
 Organisation Owners and Admins act as the project's Admin, as everywhere in Specs ([Roles](roles.md)). Someone with no
 role on the project sees nothing of its feedback; its addresses are not found.
@@ -86,7 +92,7 @@ role on the project sees nothing of its feedback; its addresses are not found.
 
 The project's **Feedback** tab (`/o/<organisation>/specs/<KEY>/feedback`; with the new screens **All feedback** in the menu of
 [What should happen?](#what-should-happen)) lists every item, newest first, with its key
-(`FB-12`), title, source (**Web form**, **API**, **MCP**, **Member** or **Your application**), status, theme and age, 50 at a time.
+(`FB-12`), title, source (**Web form**, **API**, **MCP**, **Member**, **Your application** or **Alarm from production**), status, theme and age, 50 at a time.
 
 - **Filters**: status, theme (or **No theme**), source, when it was **Received** (the last 7, 30 or 90 days; with the new screens, or when the address asks for it), and a search
   of the title and text. Typing a key such as `FB-12` finds that item. The filters are part of the address, so a copied link
@@ -121,6 +127,9 @@ any time, also for feedback from the web form, which takes no files itself.
 device, the last errors of the application, how often the same words came, and which files were sent along and did not arrive
 ([below](#from-your-own-application)).
 
+**An alarm from production** also says how often it came and when last, whether it goes on, when it began and what was merged shortly before,
+its service and the parts of the design with that name, and leads to the tool that sent it ([below](#alarms-from-production)).
+
 **Links**: **Add link** links the item to one of the project's specs, to a work item by its key (`NEX-12`), or to a
 **Web address** outside Nexgile (a support case, a ticket, a design file) with an optional title. A web address must
 start with `https://`; it shows with its host and opens in a new tab, and Nexgile never opens it itself. An item and a
@@ -131,7 +140,7 @@ theme each take at most 20 web addresses.
 
 ## Themes
 
-The **Themes** page lists the project's themes (`THM-3`) with their status (**Open**, **Planned**, **Shipped**,
+The **Themes** page lists the project's themes (`THM-3`) with their status (**Open**, **Planned**, **Live**,
 **Archived**), how many items each groups, by status (how many people asked for the same thing), and how many quotes
 back it. **Sort by** orders them by number, with the **Most quotes** first, or with the **Most items** first. A theme's
 page lists its quotes (the newest 500, each with a link to its item), its items (the newest 100; filter the inbox by
@@ -140,7 +149,8 @@ the theme for all of them) and its links.
 - **Create work item** makes a work item in the project whose description lists the theme's item keys and links back
   to the theme ([Work items](work-items.md)).
 - **Create spec** makes a feature spec named after the theme, linked to it.
-- **Edit** changes the title and description; the status select changes the status. Archived themes are not offered
+- **Edit** changes the title and description; the status select changes the status. **Live** says what **It is live now** says
+  ([When it is live](#when-it-is-live)), and nobody is told of it before somebody sends the message. Archived themes are not offered
   when triaging items.
 
 ### A theme's details (FB-2)
@@ -223,6 +233,50 @@ In the API: `verdict` (the word) in the themes list, `look` in a theme's own ans
 /themes/:themeId/verdict` to ask and `GET /themes/:themeId/verdicts` for the history. The kill switch is
 `specs.feedback_agent`: off, the agent is not asked, and the dates and links still speak.
 
+## When it is live
+
+People who told you about something hear once that it is there (FDB-3). In **Connected** the theme says so from the start:
+"Everybody who wrote is told when it is live".
+
+**A theme is live** when every work item it is linked to is Done and each is in a [release](releases.md) that is out. A release with a
+date of its own is out on that day (UTC). A merged pull request alone does not count: the code is there, but nobody has it yet. Where a
+project has no releases, a person says it: **It is live now** in Connected or **Mark as live** in the menu of the theme, with the day
+and, if there is one, the version. **It is not live** takes that back.
+
+At the top then stands **Live since 12 January, with 4.12**, in the place of the question, and under it the message as a draft.
+Whoever looks after the theme gets a notice in Nexgile that it waits.
+
+**Read it, change it, send it.** The draft says what people wrote about, and since when it is there. The button says how many people
+get it: **Send to 6 people**.
+
+- **Everybody hears it once**, however often they wrote, also when the theme is live a second time, when two of you press at the same
+  moment, or when a message moves to another theme. Only an email that the mail server refused to the end can be sent once more.
+- **People outside** get one email, if they left an address and agreed that you write back: the form and the button ask for the
+  address for nothing else. Who did not is counted ("2 people hear nothing") and not written to. An address gets at most three such emails a day.
+- **Members** who wrote are told in Nexgile. You are not told what you send yourself.
+- **Who wrote through a ticket** is listed with the ticket: a person answers there.
+- The message holds no web address and no email address: whoever does not expect a link takes it for a fraud. It says why it came, and
+  has one link for whoever wants to hear no more. That link takes their name and address from everything they sent to your organisation.
+- What becomes of the emails stands there until they are out: on their way, refused for now and tried again, or not delivered.
+
+**By itself.** After somebody of the project sent the first one, the project can let the next ones go without a press: **Tell people by
+itself when it is live** in the settings of the [form](#the-public-feedback-form). Such a message waits 10 minutes after the release (**Do
+not send it by itself** stops it), and names nothing of the theme. What a person marked as live always waits for a person.
+
+**When it comes back.** A new message on the version that has the fix, on a newer one, or without a version brings the question **What
+should happen?** back. Above it stand the version of the fix and the version of the new message, side by side, and whoever looks after
+the theme is told, once. A message from an **older** version is not that: it says **Fixed by updating to 4.12**, the theme stays live, and
+its sender is among the people whom you can tell. If the message is declined or belongs elsewhere, the theme is live as before.
+
+**How long an address is kept.** 90 days after the message the address is deleted, after a year at the latest, and at once when the
+person asks ([the public form](#the-public-feedback-form)).
+
+In the API: `liveSince` and `cameBack` in the themes list, `live` in a theme's own answer (`now`, `back`, `told`, `tell`), `POST` and `DELETE
+/themes/:themeId/live` to say it and to take it back, `POST /themes/:themeId/live/message` to send (`live` and `toldAt` are what you saw:
+409 when it is not live any more or somebody sent it meanwhile), `DELETE` there to keep it from going out by itself, `fixedIn` in the
+messages of a theme, and `DELETE /feedback/:itemId/sender`. The kill switch is `specs.feedback_told`: off, nothing is sent, what waits
+goes out when it is on again, and themes are still live or come back.
+
 ## Business cases
 
 A theme says how many people asked. Its **Business case** (SCP-8) says whether doing it is worth its money, and keeps the
@@ -265,8 +319,8 @@ then read only.
   ([Sources](sources.md)).
 - **No** offers **Draft an answer to the people who asked**: a text with the reason, to change and copy. Nothing is sent
   from the app.
-- **After the release.** Thirty days after the theme of a **Yes** was set to **Shipped**, the same people are asked once
-  whether the promised value came true. The case shows the question from the day it shipped until someone says **Yes**,
+- **After the release.** Thirty days after the theme of a **Yes** became **Live**, the same people are asked once
+  whether the promised value came true. The case shows the question from the day it is live until someone says **Yes**,
   **Partly** or **No** (with a note, if they like); the answer can be changed.
 
 An archived theme or project keeps its case. Its dates wait: they come with the first hour after it is active again.
@@ -339,7 +393,7 @@ groom the themes and turn a theme into a work item, with three built-in skills
   adds to it. An item already in a theme, or a duplicate, is left alone.
 - **Groom themes**: merging themes that ask for the same thing into the one that stays (its items and quotes move,
   the others are archived) and archiving stale themes: open ones whose newest item is more than 90 days old (or that
-  have none) and that no open work item covers. Planned and shipped themes are never archived.
+  have none) and that no open work item covers. Planned and live themes are never archived.
 - **Theme work item** ("Turn THM-1 into a work item"): a work item whose Purpose says what the users ask for and cites
   the theme's quotes word for word with their item's key, and whose acceptance lines say what would satisfy them. When
   a work item already covers the theme, it says so instead.
@@ -370,10 +424,12 @@ feedback: `/f/<organisation id>/<token>`.
 
 - **Form is on**: off, the link reads "This form does not exist, or its link has changed", as a wrong link does.
   Feedback from the API, MCP and members still arrives.
-- **Accept feedback without a sign-in**: on, anyone with the link can send, and may leave a name and email. Off,
+- **Accept feedback without a sign-in**: on, anyone with the link can send, and may leave a name and email. The form says what the
+  email is used for: a question about the message, and one message when what they wrote about [is live](#when-it-is-live). Off,
   only people with a role on the project can send, after signing in (for a form shared inside the organisation). Whoever is
   signed in without a role reads "This form does not exist", as with a wrong link.
 - **Intro text**: shown above the form as plain text, at most 2,000 characters.
+- **Tell people by itself when it is live** (with the [new screens](screen-pieces.md#the-switch)): see [By itself](#when-it-is-live).
 - **Rotate link** makes a new link. The old link stops working at once ("This form does not exist"); use it when a
   link attracts spam.
 
@@ -382,7 +438,9 @@ nothing else of the organisation. One network address may send 5 items an hour, 
 UTC day; past that the sender is told when to try again.
 
 An outsider's name and email are shown only to Editors and above, are never sent to an AI model, and are removed from
-the item after a year (the item itself stays). A request to delete them sooner goes to support
+the item after a year (the item itself stays); the email 90 days after the person was told that it is live. When somebody asks for it
+sooner, press **Delete name and address** on the page of their message: it takes both from every message that came from that address to
+the project. The person can do it with the link in the email, and support can do it for a whole organisation
 ([docs/runbooks/privacy-requests.md](../runbooks/privacy-requests.md)).
 
 ## From your own application
@@ -447,11 +505,253 @@ await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json'
 ```
 
 **What is kept.** Never the IP address and never the browser's own words about itself. A name, an address and the person's id are shown
-to Editors and above only, are never sent to an AI model, and are removed after a year, as on the form.
+to Editors and above only, are never sent to an AI model, and are removed as on [the form](#the-public-feedback-form).
 
 **Setting it up**: the page for it comes with BTN-3 (#1928). Its routes take a signed-in Editor or above, not an API token: `GET` and `POST
 /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-senders`, `PATCH` and `DELETE /api/v1/orgs/:orgId/feedback-senders/:senderId`,
 `POST …/:senderId/key` (a new key; `{ "key" }` is the one it replaces), `POST …/:senderId/secret` and `DELETE …/:senderId/secret`.
+
+## The feedback button
+
+A small button **Feedback** in the corner of your own pages. Whoever presses it writes a few words where it happened, adds a
+picture of the page if they like, sees exactly what is sent, and sends it to your project's inbox. It takes two lines:
+
+```html
+<script src="https://app.<your Nexgile address>/button/feedback-1.0.2.js" async crossorigin="anonymous"
+  integrity="sha384-hMkv204F3qkK289mzwCSxGc4wVovOFZ0aXIr/zyWYcawMU8rcBQPEE2w7u3TjCyq"></script>
+<nexgile-feedback form="nfb_..."></nexgile-feedback>
+```
+
+`form` is the key of the sender from [above](#from-your-own-application), and the page's address must be on its list. That is all:
+no package, no style sheet, no cookie banner, because the button stores nothing and sends nothing before **Send** is pressed.
+
+**What it costs your page.** One file of 4 KB (compressed), loaded beside everything else; it draws one button over the page, so nothing
+moves. The window with all the rest (14 KB, and 1 KB for a language other than English) is loaded when somebody presses the button.
+
+**What is sent**, and nothing besides: the words; an email address, if the person writes one because you may ask back, or tell them once
+that [it is live](#when-it-is-live); the page's address
+without what stands behind `?` and `#` and without codes in it; the browser and device ("Safari 18 on iPhone, 390 x 844"); the
+page's language; your `version` and `person`, if you give them; and the last five errors of the page since the button was loaded,
+without values. **See it** shows this very text and the picture, and the person can take each part out.
+
+### What a picture does not show
+
+The person presses **Picture of this page**; before that no picture is made. Chrome and Edge ask the person whether the page may take a
+picture of its own tab. If they say no, and in every other browser, our script draws the page itself: nearly the same, with pictures of
+other sites as grey boxes. These are covered **before** the picture is made, in both:
+
+- fields for passwords, cards and codes: by their type, by `autocomplete`, and by their name or label (also `cardNumber`, `cvc`, `iban`, `token`);
+- a card number in any field or text, also in four pieces beside each other;
+- frames (`iframe`), such as the card field of a payment service, and web components that a script cannot look into;
+- everything with `data-private`, and what you list in `private`: `private=".salary, #account-number"`.
+
+Then the person sees the picture and can cover more of it, or take it out. Mark with `data-private` what no program can know: a card
+number inside a picture, a health record, a customer's list, and a web component of your own with a closed shadow root and content between
+its tags. When a selector in `private` is wrong, or a script on your page changed the functions that finding needs, there is no picture
+at all, and the browser's console says why.
+
+### Settings
+
+As attributes of the element. All but `form` can be left out.
+
+| Attribute | What it does |
+|---|---|
+| `form` | The sender's key |
+| `label`, `heading` | The words on the button, and above the window |
+| `language` | `en`, `de`, `es`, `fr`, `hi`, `ar`; otherwise the page's `lang`, then the browser's |
+| `color` | Your colour, as in CSS. What is written on it is black or white, whichever reads better |
+| `theme` | `light` or `dark`; otherwise as your page is |
+| `position` | `left` or `right`; otherwise where a line ends |
+| `button` | `none`: no button of ours. Put `data-nexgile-feedback` on any button or link of yours, and it opens the window |
+| `version`, `person` | The version of your application, and your own id of the person who is signed in. No name and no address |
+| `private` | CSS selectors of what a picture must not show |
+| `picture` | `drawn`: never ask for a picture of the tab. `off`: no pictures |
+| `link` | The address of your [feedback form](#the-public-feedback-form), for browsers from before 2022 and when the window cannot be loaded |
+
+### From your own code
+
+The same as one function call, for example after a person signed in:
+
+```js
+const feedback = NexgileFeedback({ form: 'nfb_...', person: user.id, words: { thanks: 'Thank you, we read it today.' } })
+feedback.open()   // or .close(), .remove()
+```
+
+`words` replaces any of [our words](../../packages/feedback-button/src/words.ts). React and Vue need no package either, with the script
+line in `index.html`:
+
+```jsx
+// React
+export const Feedback = ({ user }) => <nexgile-feedback form="nfb_..." version={VERSION} person={user?.id} />
+```
+
+```vue
+<!-- Vue: compilerOptions.isCustomElement: (tag) => tag === 'nexgile-feedback' -->
+<nexgile-feedback form="nfb_..." :version="version" :person="user?.id" />
+```
+
+### A page with a content security policy
+
+Add these to the lines that you have. Nothing else is needed: no `unsafe-inline`, no `img-src`, no `style-src`.
+
+```
+script-src https://app.<your Nexgile address>/button/;
+connect-src https://app.<your Nexgile address>;
+trusted-types nexgile-feedback;
+```
+
+The last one only if you use `require-trusted-types-for 'script'`. If your scripts have a nonce, put it on ours too: the window gets it as
+well. A page that forbids the script stays as it is, without a button. In Safari before 16.4 the window's styles need the nonce or
+`style-src 'unsafe-inline'`.
+
+### Versions
+
+The version is in the file's name and `integrity` is the fingerprint of that one file: your page takes this script and no other, also if
+somebody got into our servers. The files that it loads are checked in the same way. We never change or remove a version, so your two lines go on
+working; to get a newer one, copy the two lines again.
+
+### When it does not work
+
+| The person reads | Why |
+|---|---|
+| No connection. Your words are still here. | Nexgile did not answer. **Try again** sends the same message; it never becomes two |
+| Cannot be sent now. Your words are still here. | The key was changed or switched off, the page's address is not on its list, or the organisation's switch is off. Your browser's console shows a CORS error, because we do not tell a page which of them |
+| Too many messages came from here. | 10 an hour from one IP address |
+| Thank you. Your words arrived, the picture did not. | **Try again** sends the picture for the same message |
+| A picture of this page cannot be made here. | See [above](#what-a-picture-does-not-show). The words can be sent without it |
+| Cannot be opened now (on the button) | The window could not be loaded: no connection, or your policy allows only the first file |
+
+## Alarms from production
+
+Your monitoring posts its alarms to an address of the project, and each stands in the inbox beside what people write: "Payment service: 38
+timeouts in 10 minutes". An alarm that comes a hundred times is one item that came a hundred times. What stays in your monitoring:
+the charts, who is on duty and who is woken at night.
+
+- **The same alarm** within seven days is the same item: "38 times, last 2 minutes ago", with a small line of the last hour. The title takes
+  the newest numbers. What makes two alarms the same is the mark that the tool itself gives them, or their name, service and environment,
+  without the numbers and times in them. `HTTP 503` and `HTTP 504`, or `Probe 7` and `Probe 8`, are two. An open page reads the numbers
+  again each minute.
+- **Over**: when the tool says so, the item says "Over" and since when. It becomes **Done** by itself only while nobody worked on it: it is still New,
+  and in no theme, quoted nowhere and linked to nothing. Otherwise a person closes it.
+- **Back again** within seven days, the same item opens again, also when somebody had set it to Done. Later than that it is a new item that
+  names the old one. An item that you set to Declined or Duplicate stays so, and counts on.
+- **What was merged before**: "Began 12 minutes after pull request 219 was merged". It names up to five pull requests of the 24 hours before that
+  touch the alarm's service: the repository or the title has its name, or it changed files in a folder of that name or where the
+  [design](design-docs.md) says that the service's code lies. This says when, not why. It needs a connected repository, or work items
+  that are linked to their pull requests, and comes some seconds after the alarm.
+- **On its page** stand whether it goes on, how often it came, the last hour in parts of five minutes (point at one to read its number), the
+  service, the part of the design with that name, the environment and the severity, what the tool says now when its words changed, and a link
+  into the tool when anybody may see where it leads.
+- **Themes**: the agent puts it to the theme of the same part of the product, and reads all of this when it
+  [looks at the theme](#what-a-theme-is). An alarm is nobody: it does not count under "people behind it".
+- **Many at once**: from the 51st different alarm of a project within an hour on, they stand together in one item **Many alarms at once**
+  with the list. After an hour without a further one it is over.
+
+### The address
+
+`https://app.<your Nexgile address>/api/v1/feedback/alarms/nfa_...`, one for a project, for all its tools. **It is a secret**: whoever
+has it can send alarms to this project, and nothing else. It is shown once, when you make it. Making a new one ends the old one at once;
+it can also be switched off for a while, or removed.
+
+The page for it comes with BTN-3 (#1928). Its routes take a signed-in Editor or above, not an API token: `GET`, `POST` (a new address;
+`{ "madeAt" }` is when the one you see was made, null for none), `PATCH` (`{ "enabled" }`) and `DELETE
+/api/v1/orgs/:orgId/spec-projects/:projectId/feedback-alarms`.
+
+Nothing has to be set to say which tool it is: each form is known by its own fields. We read them as the tools' public documentation gives them.
+
+### Prometheus Alertmanager
+
+In `alertmanager.yml` ([its documentation](https://prometheus.io/docs/alerting/latest/configuration/#webhook_config)):
+
+```yaml
+receivers:
+  - name: nexgile
+    webhook_configs:
+      - url: https://app.<your Nexgile address>/api/v1/feedback/alarms/nfa_...
+route:
+  routes:
+    - receiver: nexgile
+      matchers: ['severity="critical"']
+      continue: true # the receivers that you have go on
+```
+
+Leave `send_resolved` as it is (on), or an alarm is never over. Alertmanager sends an alarm that goes on again after `repeat_interval` (4
+hours when you set none), so that is how fast the number grows. The title is the annotation `summary`, the service is the label `service`,
+`app` or `job`.
+
+### Grafana
+
+**Alerting**, **Contact points**, **Add contact point**, integration **Webhook**, and paste the address as the **URL**
+([its documentation](https://grafana.com/docs/grafana/latest/alerting/configure-notifications/manage-contact-points/integrations/webhook-notifier/)).
+Leave the method (POST) and the payload as they are, press **Test**, and send your alert rules to this contact point in the notification policy.
+The older "legacy" alerting is understood too.
+
+### Sentry
+
+**Settings**, **Developer Settings**, a new **Internal Integration** with the address as its **Webhook URL** and **Alert Rule Action** on. Then
+choose this integration as an action in your alert rules
+([its documentation](https://docs.sentry.io/organization/integrations/integration-platform/webhooks/)). One issue of Sentry is one item. With
+the webhook of **issues** switched on, "resolved" in Sentry is "over" here.
+
+### Datadog
+
+**Integrations**, **Webhooks**, **New**: a name such as `nexgile`, and the address as the **URL**
+([its documentation](https://docs.datadoghq.com/integrations/webhooks/)). Leave **Encode as form** off. Then write `@webhook-nexgile` in the message of
+each monitor that should come. The usual payload is understood; with this one the item also has the service and knows for sure which monitor it is:
+
+```json
+{
+  "id": "$ID", "date": "$DATE", "last_updated": "$LAST_UPDATED", "event_type": "$EVENT_TYPE",
+  "title": "$EVENT_TITLE", "body": "$EVENT_MSG", "link": "$LINK", "tags": "$TAGS",
+  "alert_id": "$ALERT_ID", "alert_title": "$ALERT_TITLE", "alert_transition": "$ALERT_TRANSITION",
+  "alert_scope": "$ALERT_SCOPE", "alert_metric": "$ALERT_METRIC", "alert_priority": "$ALERT_PRIORITY"
+}
+```
+
+### PagerDuty
+
+**Integrations**, **Generic Webhooks (v3)**, **New Webhook**: the address as the **Webhook URL**, the service or the team, and the events
+`incident.triggered`, `incident.resolved` and `incident.reopened`
+([its documentation](https://support.pagerduty.com/main/docs/webhooks)). Other events are answered and store nothing.
+
+### Anything else
+
+Post JSON with a `name`, a `title` or a `text`:
+
+```sh
+curl -X POST "https://app.<your Nexgile address>/api/v1/feedback/alarms/nfa_..." -H "Content-Type: application/json" \
+  -d '{"name":"PaymentTimeouts","title":"38 timeouts in 10 minutes","service":"Payment service","environment":"production","severity":"critical"}'
+```
+
+| Field | What it is |
+|---|---|
+| `name` | What stays the same when it comes again |
+| `title` | One line for people, with today's numbers |
+| `text` | More words, up to 4,000 characters |
+| `state` | `firing`, or `resolved` when it is over; without it, `firing` |
+| `service`, `environment`, `severity`, `kind` | Where, and how bad |
+| `link` | An `https` address where a person can see it |
+| `began`, `ended` | RFC 3339 with its time zone (without one it is UTC), or seconds or milliseconds since 1970 |
+| `labels` | More names and values; the first 30 are shown |
+| `same` | Your own mark of "the same alarm", instead of name, service, environment and kind |
+| `id` | Your id of this message: send it again after a lost answer, and it is not counted twice |
+
+A list `[...]` or `{ "alarms": [...] }` holds several.
+
+### What is kept, and what is answered
+
+Before anything is stored, these are hidden: keys, tokens and passwords (as in every feedback); addresses of servers: IP addresses, names
+inside a network, a host with its port; email addresses; and what stands behind `?` in a link. A short name such as `web-01` stays: it says where
+to look. Do not put a customer's data into a label: Viewers of the project read alarms.
+
+| Answer | Means |
+|---|---|
+| 200 `{ "received": true, "alarms": 2 }` | They are stored and counted |
+| 400, 413, 415 | Not JSON, or more than 1 MB; nothing is stored |
+| 422 `invalid_feedback` | JSON, but no alarm that we know; the sentence says what is missing |
+| 403 `feature_disabled` | It is switched off for your organisation |
+| 404 | No such address: it was replaced, switched off or removed, or its project is closed |
+| 429 | More than 600 calls a minute; `Retry-After` says when to send again, and the five tools do so by themselves |
 
 ## From the API and MCP
 
@@ -486,6 +786,10 @@ project.
 | "Someone changed this item while you were looking at it…" | Another person saved the item first. | Check their change; make yours again if it still applies. |
 | "This item was triaged after the agent read it, so its proposal is stale." | The item changed after Suggest themes ran. | Nothing; triage the item by hand if needed. |
 | "Someone changed what this proposal changes after the agent proposed it…" (a feedback proposal in Ask the agent) | Someone triaged the item, or archived the theme, after the agent proposed it. Nothing was changed. | Ask the agent again, or triage by hand. |
+| "Somebody sent the message while you were reading. Nobody was told twice." (a theme that is live) | Another person pressed **Send** first, or it went out by itself. | Nothing; what they sent stands there. |
+| "This is not live any more, so nobody was told." | A new message, an item that was opened again, or a person said so meanwhile. | Read what the page says now. |
+| "The mail server refused 2 emails for now. They are tried again." | The other side is busy or down. | Nothing. After 8 tries in about 45 minutes the page says that they could not be delivered, and you can send them once more. |
+| "Messages to people who wrote are switched off for now." | Support switched them off (`specs.feedback_told`). | Ask support; the theme is live all the same. |
 | "Too many changes at once. Try again in N min." | More than 120 changes a minute from you. | Wait, then try again. |
 | "These words are not in the item's text…" (Quote in theme) | The words typed are not in the item, or not exactly as written. | Select them in the text, or copy them exactly. |
 | "This item has as many quotes as it can hold (100)…" | The item already has 100 quotes. | Remove a quote it no longer needs. |

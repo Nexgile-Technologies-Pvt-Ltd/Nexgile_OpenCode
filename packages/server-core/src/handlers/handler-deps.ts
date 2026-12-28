@@ -78,6 +78,9 @@ export interface HandlerDeps<
     apps?: {
       answers?(port: number): Promise<boolean>
       isPortFree?(port: number): Promise<boolean>
+      open?(port: number, owner: string): Promise<import('node:stream').Duplex | null>
     }
+    /** CWK-4: the changes of cloud runs are tried out here, in the browser of `browserPaneManager`, which keeps such a session to its application. */
+    triesOut?: boolean
   }
 }

@@ -98,8 +98,11 @@ export function DocumentToolbar({ ctx, grouped = false }: { ctx: SpecDocumentCon
 
 /** Where the selection menu sits, in the editor area's coordinates (null: no menu). */
 export interface MenuPlace {
+  /** Below the last line of the selection. */
   top: number
   left: number
+  /** The top of its first line, for a menu that has to stand above it. */
+  firstLine?: number
 }
 
 /** How long a double click can still become a triple one. */
@@ -111,7 +114,7 @@ const THIRD_CLICK_MS = 500
  * stays out of the way during the third click too, because the editor asks which element lies under the pointer: with
  * the menu there, a triple click in a cell of a table selected the whole table.
  */
-function useThirdClickDue(): boolean {
+export function useThirdClickDue(): boolean {
   const [due, setDue] = useState(false)
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined

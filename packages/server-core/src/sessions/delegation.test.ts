@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { getDelegatedCompletionCallbacks, isDelegatedTaskSession, isDelegatedTurnCapReached, noteDelegatedModelTurn, setThreadBranches, setThreadReportCallbacks } from '@nexgile/shared/agent'
+import { getDelegatedCompletionCallbacks, getTryOutCallbacks, isDelegatedTaskSession, isDelegatedTurnCapReached, isSessionKeptApart, noteDelegatedModelTurn, setThreadBranches, setThreadReportCallbacks } from '@nexgile/shared/agent'
+import { browserStorageIsSessions } from '../browser/own-storage.ts'
+import type { TryOutChildInput } from '../handlers/session-manager-interface.ts'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
-import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, pendingDelegationsOf, stopChainAbove, stopDelegationsOf, takeBackgroundInbox, waitForBackgroundSubtasks } from './session-manager/delegation.ts'
+import { delegateMessageTask, delegateNewParallelTasks, delegateNewTask, isBackgroundSubtask, pendingDelegationsOf, stopChainAbove, stopDelegationsOf, takeBackgroundInbox, tryOutInChild, waitForBackgroundSubtasks } from './session-manager/delegation.ts'
 import { cancelProcessing } from './session-manager/turn-lifecycle.ts'
 import { sendEvent } from './session-manager/event-stream.ts'
 import { delegatorsOf, threadBranchesOf, threadWaitsOn, waitedSubtasksOf } from './session-manager/delegation.ts'
@@ -544,5 +546,95 @@ describe('what a chat\'s sub-tasks did and cost (CWK-2)', () => {
     h.internals.sessions.get('parent')!.tokenUsage = usage(1)
     expect(h.sm.costWithSubtasks('parent')).toBeCloseTo(1.3, 9)
     expect(h.sm.costWithSubtasks('nobody')).toBeUndefined()
+  })
+})
+
+describe('the agent that tries a change out (CWK-4)', () => {
+  const tools = { result: async () => ({ ok: true, message: '' }) }
+  function input(over: Partial<TryOutChildInput> = {}) {
+    const order: string[] = []
+    return {
+      order,
+      input: {
+        name: 'Try it out: Keep a basket', timeoutMs: 60_000, tools,
+        opened: async (id: string) => { order.push(`opened ${id}`); return 'Try the shop at http://localhost:4001/' },
+        closed: async (id: string) => { order.push(`closed ${id} ${browserStorageIsSessions(id)}`) },
+        ...over,
+      } satisfies TryOutChildInput,
+    }
+  }
+
+  it('is a chat of its own that knows nothing of the one that built it, and hands back its last words', async () => {
+    const h = harness()
+    const parent = h.internals.sessions.get('parent')!
+    Object.assign(parent, { enabledSourceSlugs: ['github'], workingDirectory: '/work/shop', permissionMode: 'allow-all' })
+    const { input: given, order } = input()
+    const answer = tryOutInChild.call(h.sm, 'parent', given)
+    await until(() => h.sent.length === 1)
+    const [child] = h.created
+    expect(child!.options).toMatchObject({ parentSessionId: 'parent', modeSlug: 'try-out', name: 'Try it out: Keep a basket', memoryEnabled: false, permissionMode: 'safe', unattended: true, enabledSourceSlugs: [], workingDirectory: 'none' })
+    expect(h.sent[0]!.message).toBe('Try the shop at http://localhost:4001/')
+    // Its own tools, its own storage, and no person who watches
+    expect(getTryOutCallbacks(child!.id)).toBe(tools)
+    expect(browserStorageIsSessions(child!.id)).toBe(true)
+    expect(isSessionKeptApart(child!.id)).toBe(true)
+    await getDelegatedCompletionCallbacks(child!.id)!.complete('Signed in and filled the basket.')
+    h.complete(child!.id)
+    expect(await answer).toEqual({ sessionId: child!.id, ended: 'completed', text: 'Signed in and filled the basket.' })
+    expect(order).toEqual([`opened ${child!.id}`, `closed ${child!.id} true`])
+    expect(getTryOutCallbacks(child!.id)).toBeUndefined()
+    expect(browserStorageIsSessions(child!.id)).toBe(false)
+  })
+
+  it('says a failure of the model, and closes what was opened', async () => {
+    const h = harness()
+    const { input: given, order } = input()
+    const answer = tryOutInChild.call(h.sm, 'parent', given)
+    await until(() => h.sent.length === 1)
+    const id = h.created[0]!.id
+    h.sm.emitSessionComplete({ sessionId: id, workspaceId: workspace.id, reason: 'error', finalText: 'I open the shop now.', errorText: 'Your AI key has no credit left.' } as never)
+    const result = await answer
+    expect(result).toMatchObject({ sessionId: id, ended: 'failed' })
+    expect(result.text).toContain('no credit left')
+    expect(order).toHaveLength(2)
+  })
+
+  it('ends when its time is over, and says so', async () => {
+    const h = harness()
+    const { input: given, order } = input({ timeoutMs: 50 })
+    const result = await tryOutInChild.call(h.sm, 'parent', given)
+    const id = h.created[0]!.id
+    expect(result).toEqual({ sessionId: id, ended: 'timeout', text: '' })
+    expect(h.cancelled).toEqual([id])
+    expect(order).toHaveLength(2)
+  })
+
+  it('ends with the signal, with a Stop of the thread, and before it began when the Stop came first', async () => {
+    const h = harness()
+    const stop = new AbortController()
+    const first = tryOutInChild.call(h.sm, 'parent', input({ signal: stop.signal }).input)
+    await until(() => h.sent.length === 1)
+    stop.abort()
+    expect(await first).toMatchObject({ ended: 'stopped' })
+    const second = tryOutInChild.call(h.sm, 'parent', input().input)
+    await until(() => h.sent.length === 2)
+    stopDelegationsOf(h.sm, 'parent')
+    expect(await second).toMatchObject({ ended: 'stopped' })
+    const late = input({ signal: stop.signal })
+    expect(await tryOutInChild.call(h.sm, 'parent', late.input)).toMatchObject({ ended: 'stopped' })
+    // It was opened, so it is closed, and its agent was never asked
+    expect(late.order).toHaveLength(2)
+    expect(h.sent).toHaveLength(2)
+  })
+
+  it('what cannot be opened is said, and nothing is left behind', async () => {
+    const h = harness()
+    const { input: given, order } = input({ opened: async () => { throw new Error('The browser is off.') } })
+    await expect(tryOutInChild.call(h.sm, 'parent', given)).rejects.toThrow('The browser is off.')
+    const id = h.created[0]!.id
+    expect(order).toEqual([`closed ${id} true`])
+    expect(h.sent).toEqual([])
+    expect(getTryOutCallbacks(id)).toBeUndefined()
+    await expect(tryOutInChild.call(h.sm, 'nobody', given)).rejects.toThrow('Session not found.')
   })
 })

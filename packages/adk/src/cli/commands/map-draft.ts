@@ -83,26 +83,30 @@ function fromSql(variable: string, { options, switches }: Call, around: Surround
       const drafts = await draftFromDatabase({ reader, tables: chosen(list, choose, placeOf), exampleValues: switches.has('example-values'), most: PACKAGE_LIMITS.entries, report: saySteps(STEPS, around, { everyMs: 5_000 }) })
         .catch((error: unknown) => { throw error instanceof TooManyObjects ? tooManyOf('object', error.objects) : error })
       const placed = await placeDrafts(disk.map, reader, drafts, BY, at, said)
+      const asked = said.ask === undefined ? [] : drafts.tables
       const outside = [...new Set(drafts.outside.map(({ to }) => to))]
       return {
-        disk: { ...disk, map: placed.map }, reports: [placed.objects, placed.links],
+        disk: { ...disk, map: placed.map }, reports: [placed.objects, placed.links, placed.numbers],
         leftOut: drafts.leftOut.map(({ table, why, message }) => ({ place: table, title: table, code: why, text: message ?? why.replaceAll('_', ' ') })),
         questions: [
           ...(said.owner === undefined ? [WHO_OWNS('this database')] : []),
           ...(said.valid === undefined ? [FROM_WHEN] : []),
           ...placed.questions.map(({ text }) => text),
         ],
-        notes: [...rights, ...(outside.length > 0 ? [`The database also links to tables that you did not choose: ${outside.slice(0, SHOWN).join(', ')}${outside.length > SHOWN ? ', …' : ''}.`] : [])],
+        notes: [...rights, ...(asked.length > 0 ? [`People may ask questions about ${asked.length === 1 ? 'this table' : `these ${asked.length} tables`} over the connection "${said.ask}", as soon as somebody says which rows each role sees, and approves it. Look at what agents may do with each column.`] : []), ...(outside.length > 0 ? [`The database also links to tables that you did not choose: ${outside.slice(0, SHOWN).join(', ')}${outside.length > SHOWN ? ', …' : ''}.`] : [])],
       }
     }),
   }
 }
 
 function saidIn({ options }: Call): Said {
-  const { owner, 'from-day': day } = options
+  const { owner, 'from-day': day, 'from-sql': database, connection } = options
   if (owner !== undefined && !OwnerSchema.safeParse(owner).success) throw wrongUse('--owner is a role or a person, such as role:finance-head or person:mia@acme.test.')
   if (day !== undefined && dateProblem(day)) throw wrongUse(`--from-day: ${dateProblem(day)}`)
-  return { ...(owner === undefined ? {} : { owner }), ...(day === undefined ? {} : { valid: { from: day, until: null } }) }
+  const ask = database === undefined ? undefined : connection
+  const problem = ask === undefined ? null : idProblem(ask)
+  if (problem) throw wrongUse(`--connection: ${problem}`)
+  return { ...(owner === undefined ? {} : { owner }), ...(day === undefined ? {} : { valid: { from: day, until: null } }), ...(ask === undefined ? {} : { ask }) }
 }
 
 const tooMany = (what: string, most: number) => new CommandError(EXIT.problem, 'too_many', `The package would have ${what}, and ${most.toLocaleString('en-US')} are possible. Nothing was written. Choose fewer.`)
@@ -121,11 +125,11 @@ export const mapDraft: Command = {
   summary: 'Draft the business map from a service, a database or written procedures',
   words: '[folder]',
   options: {
-    'from-openapi': { value: '<file>', says: 'What a service can do: OpenAPI 2.0, 3.0 or 3.1 as JSON or YAML, a Postman collection, or a text with cURL commands.' },
+    'from-openapi': { value: '<file>', says: 'What a service can do: OpenAPI 2.0, 3.0 or 3.1 as JSON or YAML, WSDL 1.1 of a SOAP service, a Postman collection, or cURL commands.' },
     'from-sql': { value: '<variable>', says: 'The name of the variable with the address of a database: PostgreSQL, SQL Server, Oracle, MySQL or MariaDB.' },
     'from-document': { value: '<file>', many: true, says: 'The text of a written procedure, .txt or .md. A model reads it. Several together are compared with each other.' },
     choose: { value: '<pattern>', many: true, says: 'What to draft: "POST /refunds", "GET *", sales.orders, "sales.*". Without it, what there is is listed.' },
-    connection: { value: '<name>', says: 'For a service: the connection through which it is called, as in connections.yaml.' },
+    connection: { value: '<name>', says: 'As in connections.yaml. A service is called through it. A database: people may ask questions about its tables.' },
     name: { value: '<name>', says: 'What the drafts call this source. Without it, the name of the file or of the database.' },
     owner: { value: '<owner>', says: 'Who is responsible for the drafts, such as role:finance-head. It is remembered for this source.' },
     'from-day': { value: '<day>', says: 'From which day they hold, such as 2027-01-01. It is remembered too.' },
@@ -137,6 +141,7 @@ export const mapDraft: Command = {
   examples: [
     { line: "nexgile-agents map draft --from-openapi ledgerly.json --choose '*' --connection ledgerly --owner role:finance-head", says: 'Drafts everything that the service can do.' },
     { line: "nexgile-agents map draft --from-sql ORDERS_DATABASE_URL --choose 'sales.*'", says: 'Drafts the tables of one schema, and the links between them.' },
+    { line: "nexgile-agents map draft --from-sql ORDERS_DATABASE_URL --choose 'sales.*' --connection warehouse", says: 'The same, for tables that people may ask questions about: also what may be done with each column.' },
     { line: 'nexgile-agents map draft --from-document refunds.txt --model claude-haiku-5-5 --model-service https://api.anthropic.com/v1 --model-key ANTHROPIC_API_KEY', says: 'Says how much a model would read, asks you, and drafts the rules of a procedure.' },
   ],
   exits: { 0: 'The drafts are written, or nothing was new, or the list is printed.', 1: 'The source or a file of the package has a problem. Nothing was written.', 2: 'Wrong use, or a file, a folder or a variable that is not there.', 3: 'The database does not let this account in, or the service of the model does not know the key.', 4: 'The database or the model cannot be reached, or cannot answer now.' },

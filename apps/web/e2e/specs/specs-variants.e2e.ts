@@ -19,7 +19,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { signedInRequestContext, signInNew } from '../support/people.ts'
 import { stack } from '../support/stack.ts'
 import { en } from '../support/session-checks.ts'
-import { expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
+import { chooseMode, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { caretAtEndOf, documentText, editorContent, editorSpec, lockDocument, openDocument, seedDocument, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { closeGuests, letIn, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
@@ -367,7 +367,7 @@ test('a number becomes a value, the value is changed, and in Suggesting it is a 
   await test.step('in Suggesting: nothing changes until it is accepted', async () => {
     const before = await storedMarkdown(team, documentId)
     await eddie.locator('[data-editor-mode]').click()
-    await eddie.locator('[data-mode="suggesting"]').click()
+    await chooseMode(eddie, 'suggesting')
     await expect(eddie.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'suggesting')
     await caretAtEndOf(eddie, 'the parcel is large')
     await runDocumentAction(eddie, ACTION)

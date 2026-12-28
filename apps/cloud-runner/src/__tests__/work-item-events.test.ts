@@ -7,7 +7,7 @@ import { RUNNER_EVENT_TYPES } from '@nexgile/platform-client/internal'
 import type { RunnerEventEntry } from '../events-outbox.ts'
 import { setLogWriters } from '../log.ts'
 import { runnerEventDataBytes, RUNNER_EVENT_DATA_MAX_BYTES } from '@nexgile/platform-client/internal'
-import { WORK_ITEM_STEPS_EVENT, WORK_ITEM_THREAD_EVENT, workItemStepsEvent, workItemStepsNotifier, workItemThreadEvent, workItemThreadNotifier, type WorkItemThreadChangedInput, type WorkItemThreadStepsInput } from '../work-item-events.ts'
+import { WORK_ITEM_STEPS_EVENT, WORK_ITEM_THREAD_EVENT, WORK_ITEM_TRIED_EVENT, workItemStepsEvent, workItemStepsNotifier, workItemThreadEvent, workItemThreadNotifier, workItemTriedEvent, workItemTriedNotifier, type WorkItemThreadChangedInput, type WorkItemThreadStepsInput, type WorkItemThreadTriedInput } from '../work-item-events.ts'
 
 let lines: string[]
 let restoreLog: () => void
@@ -103,6 +103,18 @@ describe('workItemStepsEvent (CWK-2)', () => {
     expect(event.data).toEqual((({ workspaceId: _w, projectId: _p, ...rest }) => rest)(steps({ plan: '1. A form' })) as never)
   })
 
+  it('what the checks left goes with the steps, and is cut before it is too long for an event: how many there are is still said', () => {
+    const line = { weight: 'should' as const, place: 'src/a.ts:1', text: '🧺'.repeat(300) }
+    const left = { at: new Date(NOW).toISOString(), lines: [{ weight: 'stops' as const, criterion: 1, text: 'It is gone.' }, ...Array.from({ length: 19 }, () => line)] }
+    expect(workItemStepsEvent(steps({ left: { ...left, lines: left.lines.slice(0, 1) } }), () => NOW)!.data).toMatchObject({ left: { lines: [{ weight: 'stops', criterion: 1, text: 'It is gone.' }] } })
+    const event = workItemStepsEvent(steps({ left }), () => NOW)!
+    expect(runnerEventDataBytes(event.data)).toBeLessThanOrEqual(RUNNER_EVENT_DATA_MAX_BYTES)
+    const told = (event.data as { left: { lines: unknown[]; more?: number }; steps: unknown[] })
+    expect(told.steps).toHaveLength(steps().steps.length)
+    expect(told.left.lines.length + (told.left.more ?? 0)).toBe(20)
+    expect(told.left.lines[0]).toEqual(left.lines[0])
+  })
+
   it('a plan that is too long for an event is cut, also one in letters of three bytes; the steps stay whole', () => {
     const event = workItemStepsEvent(steps({ plan: '計'.repeat(3500) }), () => NOW)!
     expect(runnerEventDataBytes(event.data)).toBeLessThanOrEqual(RUNNER_EVENT_DATA_MAX_BYTES)
@@ -121,5 +133,45 @@ describe('workItemStepsEvent (CWK-2)', () => {
 
   it('a later round is named in the change of the thread too', () => {
     expect(workItemThreadEvent(change({ round: 2 }), () => NOW)!.data).toMatchObject({ round: 2 })
+  })
+})
+
+describe('workItemTriedEvent (CWK-4)', () => {
+  const tried = (over: Partial<WorkItemThreadTriedInput> = {}): WorkItemThreadTriedInput => ({
+    workspaceId: 'ws', projectId: 'proj', runId: 'run_1', threadId: 'thr_1', round: 1, time: 1, state: 'tried', kind: 'web',
+    lines: [{ line: 1, text: 'The basket stays', result: 'holds', sentence: 'It did.', second: 14 }], extras: [], phone: true, refused: [], recordingSeconds: 60, at: new Date(NOW).toISOString(),
+    ...over,
+  })
+
+  it('is what the platform takes, without the workspace and the project of the engine', () => {
+    const event = workItemTriedEvent(tried(), () => NOW)!
+    expect(event).toMatchObject({ type: WORK_ITEM_TRIED_EVENT, threadId: 'thr_1' })
+    expect(event.data).toEqual((({ workspaceId: _w, projectId: _p, ...rest }) => rest)(tried()) as never)
+  })
+
+  it('its film stays out of the event, which only says how long it is (CWK-5)', () => {
+    const film = { folder: '/workspace/try-outs/thr_1', width: 1280, height: 720, video: { file: 'film.webm', seconds: 60, bytes: 9 }, pictures: [], steps: [{ second: 1, did: 'open' as const }] }
+    const event = workItemTriedEvent(tried({ film }), () => NOW)!
+    expect(event.data).toEqual(workItemTriedEvent(tried(), () => NOW)!.data)
+    expect(event.data).toMatchObject({ recordingSeconds: 60 })
+  })
+
+  it('twenty long lines fit into an event, also in letters of four bytes: the texts are cut, the results and seconds stay', () => {
+    const lines = Array.from({ length: 20 }, (_, i) => ({ line: i + 1, text: '🧺'.repeat(250), result: i % 2 ? 'holds' as const : 'does_not_hold' as const, sentence: '🧺'.repeat(150), second: i }))
+    const event = workItemTriedEvent(tried({ lines, extras: Array.from({ length: 3 }, () => ({ what: 'x'.repeat(500), result: 'holds' as const, sentence: 'y'.repeat(300) })) }), () => NOW)!
+    expect(runnerEventDataBytes(event.data)).toBeLessThanOrEqual(RUNNER_EVENT_DATA_MAX_BYTES)
+    const told = (event.data as { lines: typeof lines }).lines
+    expect(told.map(line => [line.line, line.result, line.second])).toEqual(lines.map(line => [line.line, line.result, line.second]))
+    expect(told[0]!.sentence).toMatch(/^🧺+…$/u)
+  })
+
+  it('one that the platform would refuse is not sent, without its words in the log', () => {
+    const batches: unknown[][] = []
+    const notify = workItemTriedNotifier({ emit: events => { batches.push(events) }, now: () => NOW })
+    notify(tried({ state: 'nearly' as never, why: 'SECRET-WORDS' }))
+    notify(tried({ time: 2 }))
+    expect(batches).toHaveLength(1)
+    expect(lines.at(-1)).toContain('work_item_try_not_sent')
+    expect(lines.join('\n')).not.toContain('SECRET-WORDS')
   })
 })

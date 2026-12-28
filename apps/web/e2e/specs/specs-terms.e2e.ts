@@ -23,8 +23,10 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { holds } from '../support/waits.ts'
+import { chooseMode } from './support/document-actions.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, untilStored } from './support/spec-editor.ts'
+import { openPanel, SIDE_PANEL } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -57,7 +59,7 @@ async function openTerms(page: Page, team: SpecsTeam, key: string): Promise<void
 }
 
 async function openChecks(page: Page): Promise<void> {
-  await page.locator('[data-side-panel-tab="checks"]').click()
+  await openPanel(page, 'checks')
   await expect(page.locator('[data-checks-panel]')).toHaveAttribute('data-checks-status', 'ready', { timeout: 15_000 })
 }
 
@@ -280,7 +282,7 @@ test('a word not to use is a hint, Replace makes one suggestion, and accepting i
   await expect(hint(page)).toContainText('Client: this project says customer.')
   await expect(page.locator('[data-checks-group="terms"] h3')).toContainText(en('specs.productDocs.checks.source.terms'))
   await expect(editorContent(page).locator('[data-check-code~="SPEC_TERM"]')).toHaveText('Client')
-  await expectNoSeriousViolations(page, { include: '[data-side-panel]' })
+  await expectNoSeriousViolations(page, { include: SIDE_PANEL })
 
   await test.step('a Viewer reads the hint without Replace', async () => {
     const viewer = team.people[VIEWER]!
@@ -335,7 +337,7 @@ test('reading: Tab reaches a term and its meaning shows, Escape closes it, and T
   await openChecks(page)
   await expect(page.locator('[data-terms-toggle]')).toHaveCount(0)
   await expect(editorContent(page).locator('.spec-term')).toHaveCount(0)
-  await page.locator('[data-mode="viewing"]').click()
+  await chooseMode(page, 'viewing')
   await expect(editorContent(page).locator('.spec-term')).toHaveText(['shop', 'customer'])
 
   const reader = team.people[VIEWER]!.page

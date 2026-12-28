@@ -3,10 +3,11 @@
  * piece is in, names that are one, circles, what is not written yet, states, decisions and marks, and one level of it.
  */
 import { describe, expect, test } from 'bun:test'
-import { COMPONENT_PART_KINDS, DESIGN_MAP_LIMITS, DesignMap } from '@nexgile/platform-client'
+import { COMPONENT_PART_KINDS, DESIGN_MAP_LIMITS, DESIGN_MAP_SHOWS, DesignMap } from '@nexgile/platform-client'
 import { PART_KINDS } from '@nexgile/spec-model/design-blocks'
-import { buildMap, kindOfWords, levelOf, nameKey, placeOfText } from '../build.ts'
-import { documentId, inputOf, SHOP, type ShopDocument } from './shop.ts'
+import { buildMap, kindOfWords, levelOf, marksBeside, nameKey, placeOfText, type MapPoint, type PointPlace } from '../build.ts'
+import { documentId, inputOf } from './shop.ts'
+import { SHOP, type ShopDocument } from './shop-documents.ts'
 
 const mapOf = (docs: readonly ShopDocument[], more?: Parameters<typeof inputOf>[1]) => buildMap(inputOf(docs, more))
 const system = (docs: readonly ShopDocument[], more?: Parameters<typeof inputOf>[1]) => DesignMap.parse(levelOf(mapOf(docs, more), 'system'))
@@ -103,7 +104,7 @@ describe('the shop of the picture', () => {
 
 describe('what is written becomes a box', () => {
   test('0 designs: nothing', () => {
-    expect(system([])).toEqual({ level: 'system', documents: [], boxes: [], arrows: [], decisions: [], marks: [], features: [], others: [], truncated: false })
+    expect(system([])).toEqual({ level: 'system', documents: [], boxes: [], arrows: [], decisions: [], marks: [], features: [], others: [], differences: [], release: null, shows: [...DESIGN_MAP_SHOWS], failed: [], truncated: false })
   })
   test('names are compared by their letters: a block in the overview is the document of that name', () => {
     expect(nameKey('Checkout-Service')).toBe(nameKey('CheckoutService'))
@@ -225,22 +226,76 @@ describe('circles, doubles and states', () => {
 })
 
 describe('"do not touch"', () => {
-  const at = (path: string, repository: string | null = null) => {
-    const point = { pointId: documentId('one-basket'), number: 7, title: 'Runs at 03:10, not at midnight', why: 'The price list is loaded at midnight.', verdict: 'keep' as const, by: 'Adam Admin', at: new Date(Date.UTC(2026, 10, 14)), places: [{ repository, path }] }
-    const map = system(SHOP, { points: [point] })
+  const place = (path: string, repository = 'acme/shop'): PointPlace => ({ repositoryId: null, repository, path, lineFrom: 12, lineTo: 14, isGone: false })
+  const pointAt = (...places: PointPlace[]): MapPoint => ({ pointId: documentId('one-basket'), number: 7, title: 'Runs at 03:10, not at midnight', why: 'The price list is loaded at midnight.', verdict: 'keep', by: 'Adam Admin', at: new Date(Date.UTC(2026, 10, 14)), until: '2027-01-31', question: null, difference: 3, places })
+  const at = (...places: PointPlace[]) => {
+    const map = system(SHOP, { points: [pointAt(...places)], repository: 'acme/shop' })
     return map.marks[0]!.boxes.map((id) => map.boxes.find((b) => b.id === id)!.name)
   }
+  const beside = (points: MapPoint[], about: { document?: string; component?: string }, docs: readonly ShopDocument[] = SHOP) =>
+    marksBeside(mapOf(docs, { points, repository: 'acme/shop' }), about.document === undefined ? { component: about.component } : { documentId: documentId(about.document) }).map(({ isOfDocument, components, places }) => ({ isOfDocument, components, paths: places.map((p) => p.path) }))
+
   test('stands at the piece whose code it is in, else at the part, else at none', () => {
-    expect(at('services/checkout/src/clearing.ts')).toEqual(['Clearing job'])
-    expect(at('services/checkout/src/orders.ts')).toEqual(['Checkout service'])
-    expect(at('services/checkout-old/x.ts')).toEqual([])
-    expect(at('services/checkout/src/clearing.ts', 'acme/another')).toEqual([])
+    expect(at(place('services/checkout/src/clearing.ts'))).toEqual(['Clearing job'])
+    expect(at(place('services/checkout/src/orders.ts'))).toEqual(['Checkout service'])
+    expect(at(place('services/checkout-old/x.ts'))).toEqual([])
+    expect(at(place('services/checkout/src/clearing.ts', 'acme/another'))).toEqual([])
+    expect(at(place('services/checkout/src/clearing.ts'), place('services/payments/src/index.ts'))).toEqual(['Clearing job', 'Payment gateway'])
+  })
+  test('stands at the same piece for a reader who may not know the repository, whose name nobody hears', () => {
+    const map = system(SHOP, { points: [pointAt(place('services/checkout/src/clearing.ts', '#0195d8a4'))], repository: '#0195d8a4' })
+    expect(map.marks[0]!.boxes.map((id) => map.boxes.find((b) => b.id === id)!.name)).toEqual(['Clearing job'])
+    expect(map.boxes.flatMap((b) => b.code).every((c) => c.repository === null)).toBe(true)
+    expect(JSON.stringify(map)).not.toContain('0195d8a4')
+  })
+  test('a level answers what the server read of it, and no place: whoever may not open the code sees the words', () => {
+    const { marks } = system(SHOP, { points: [pointAt(place('services/checkout/src/clearing.ts'))], repository: 'acme/shop' })
+    expect(marks).toEqual([{ pointId: documentId('one-basket'), number: 7, title: 'Runs at 03:10, not at midnight', why: 'The price list is loaded at midnight.', verdict: 'keep', by: 'Adam Admin', at: '2026-11-14T00:00:00.000Z', until: '2027-01-31', question: null, difference: 3, boxes: [expect.any(String)] }])
+    expect(JSON.stringify(marks)).not.toContain('clearing.ts')
   })
   test('a part shows only its own, the system every one', () => {
-    const point = { pointId: documentId('one-basket'), number: 7, title: 't', why: null, verdict: null, by: null, at: new Date(), places: [{ repository: null, path: 'apps/web/src/pages/a.tsx' }] }
-    const map = mapOf(SHOP, { points: [point] })
+    const map = mapOf(SHOP, { points: [pointAt(place('apps/web/src/pages/a.tsx'))], repository: 'acme/shop' })
     expect(levelOf(map, documentId('payment-gateway'))!.marks).toEqual([])
     expect(levelOf(map, documentId('web-shop'))!.marks).toHaveLength(1)
+  })
+
+  describe('beside a design document', () => {
+    const clearing = pointAt(place('services/checkout/src/clearing.ts'))
+    const orders = pointAt(place('services/checkout/src/orders.ts'))
+    const nowhere = pointAt(place('scripts/release.sh'))
+    test('of a part: what lies in its code; of a piece with a document of its own: that document alone, and the component of its block', () => {
+      expect(beside([orders], { document: 'checkout-service' })).toEqual([{ isOfDocument: true, components: [], paths: ['services/checkout/src/orders.ts'] }])
+      expect(beside([clearing], { document: 'checkout-service' })).toEqual([])
+      expect(beside([clearing], { document: 'clearing-job' })).toEqual([{ isOfDocument: true, components: ['ClearingJob'], paths: ['services/checkout/src/clearing.ts'] }])
+    })
+    test('of a part whose document describes its pieces: each at its own component', () => {
+      const docs = [doc('Checkout', 'service', 'Sells.', block('name: Prices', 'code: src/prices/'), block('name: Orders', 'code: src/orders/'), '[Its code](src/)')]
+      const about = (path: string) => marksBeside(buildMap(inputOf(docs, { points: [pointAt(place(path))], repository: 'acme/shop' })), { documentId: documentId('whole-system') }).map((m) => [m.isOfDocument, m.components])
+      expect(about('src/prices/sum.ts')).toEqual([[false, ['Prices']]])
+      expect(about('src/orders/new.ts')).toEqual([[false, ['Orders']]])
+      expect(about('src/index.ts')).toEqual([[true, []]])
+    })
+    test('of another part, or of a decision: nothing', () => {
+      expect(beside([clearing, orders, nowhere], { document: 'payment-gateway' })).toEqual([])
+      expect(beside([clearing, orders, nowhere], { document: 'one-basket' })).toEqual([])
+    })
+    test('of the whole system: what is in the code of no part', () => {
+      expect(beside([clearing, nowhere], { document: 'whole-system' })).toEqual([{ isOfDocument: true, components: [], paths: ['scripts/release.sh'] }])
+      // nobody can say any more where it is
+      expect(beside([pointAt()], { document: 'whole-system' })).toEqual([{ isOfDocument: true, components: [], paths: [] }])
+    })
+    test('of a document that is no design, or of another project: nothing', () => {
+      expect(marksBeside(mapOf(SHOP, { points: [clearing], repository: 'acme/shop' }), { documentId: '00000000-0000-4000-8000-00000000abcd' })).toEqual([])
+    })
+    test('of a component: its own alone, whatever case its name is written in', () => {
+      expect(beside([clearing, orders, nowhere], { component: 'CLEARINGJOB' }).map((m) => m.paths)).toEqual([['services/checkout/src/clearing.ts']])
+      expect(beside([clearing, orders], { component: 'Basket merge' })).toEqual([])
+      expect(beside([clearing, nowhere], { component: 'No such piece' })).toEqual([])
+    })
+    test('one with places in two parts stands at both, with each of its places', () => {
+      const both = pointAt(place('services/checkout/src/orders.ts'), place('services/payments/src/index.ts'))
+      for (const document of ['checkout-service', 'payment-gateway']) expect(beside([both], { document })).toEqual([{ isOfDocument: true, components: [], paths: ['services/checkout/src/orders.ts', 'services/payments/src/index.ts'] }])
+    })
   })
 })
 

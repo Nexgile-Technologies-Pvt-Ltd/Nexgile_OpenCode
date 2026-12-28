@@ -116,6 +116,21 @@ export function studioRightAllows({ access = 'everyone', may = 'manage' }: { acc
   return needed !== undefined && studioRightHolds(may, needed)
 }
 
+/** A unit of the organisation (ORG-3, schemas/studio-units.ts) to which something belongs. */
+export const StudioUnitRef = z.strictObject({ id: Id, name: z.string() })
+export type StudioUnitRef = z.infer<typeof StudioUnitRef>
+/** The unit of a project. `name` null: the person who asks has a right on the project and no place in its unit. */
+export const StudioUnitOfProject = z.strictObject({ id: Id, name: z.string().nullable() })
+export type StudioUnitOfProject = z.infer<typeof StudioUnitOfProject>
+/** The unit of a Runtime, a shared text or an entry of the app store, with the right of the person who asks on such things there. Left out: it belongs to the whole organisation. */
+export const StudioUnitOfThing = z.strictObject({ id: Id, name: z.string(), may: z.enum(STUDIO_PROJECT_RIGHTS) })
+export type StudioUnitOfThing = z.infer<typeof StudioUnitOfThing>
+/**
+ * The unit to which something new belongs, or null for the whole organisation. Left out: the only unit in which the person works. 400
+ * `which_unit` when that does not say it.
+ */
+export const StudioUnitForNew = Id.nullable().optional()
+
 /** A lock on a project or on a part of it (ORG-4, schemas/studio-locks.ts). */
 export const STUDIO_LOCK_LIMITS = {
   /** Locks of one project that hold at the same time, and those that have ended which it still shows. */
@@ -181,8 +196,12 @@ export const StudioProject = z.strictObject({
   access: z.enum(STUDIO_PROJECT_ACCESS).optional(),
   /** What the person who asks may do in it, as far as their role allows it. Left out as `access` is: all that the role allows. */
   may: z.enum(STUDIO_PROJECT_RIGHTS).optional(),
+  /** The unit that it belongs to (ORG-3). Left out: the whole organisation. */
+  unit: StudioUnitOfProject.optional(),
   /** What is locked in it (ORG-4). Only the answer about one project has it, and only while something is locked. */
   locks: z.array(StudioLock).max(STUDIO_LOCK_LIMITS.open).optional(),
+  /** Notes on its pictures that nobody has closed (FLW-8). Only the list of projects says it, and only when there is one. */
+  openNotes: Count.optional(),
 })
 export type StudioProject = z.infer<typeof StudioProject>
 
@@ -262,6 +281,11 @@ export const StudioProjectCreate = z
      * people see is for its maker alone at first, whatever stands here.
      */
     access: z.enum(STUDIO_PROJECT_ACCESS).optional(),
+    /**
+     * The unit that it belongs to (ORG-3), or null for the whole organisation. Left out: the only unit in which the person may change
+     * projects, or the organisation when there is none. With several, 400 `which_unit` asks for it. A copy belongs where the first one does.
+     */
+    unitId: Id.nullable().optional(),
   })
   .refine((body) => body.from === undefined || body.files.length === 0, 'give the files or the project to begin with, not both')
 export type StudioProjectCreate = z.input<typeof StudioProjectCreate>
@@ -342,9 +366,16 @@ export const StudioFileProblem = z.strictObject({
 })
 export type StudioFileProblem = z.infer<typeof StudioFileProblem>
 
-/** `?deleted=true`: the deleted ones that can still be brought back. */
-export const StudioProjectsQuery = z.strictObject({ deleted: z.enum(['true', 'false']).default('false') })
-export const StudioProjectList = z.strictObject({ projects: z.array(StudioProject).max(L.projects), limit: Count })
+export const StudioProjectsQuery = z.strictObject({
+  /** `true`: the deleted ones that can still be brought back. */
+  deleted: z.enum(['true', 'false']).default('false'),
+  /** The projects of one page: all of them when it is left out. */
+  limit: z.coerce.number().int().min(1).max(L.projects).default(L.projects),
+  /** `nextCursor` of the page before. */
+  cursor: z.string().max(200).optional(),
+})
+/** The last changed ones first. `limit`: how many an organisation can have. `nextCursor`: null on the last page. */
+export const StudioProjectList = z.strictObject({ projects: z.array(StudioProject).max(L.projects), limit: Count, nextCursor: z.string().nullable().default(null) })
 export type StudioProjectList = z.infer<typeof StudioProjectList>
 
 export const StudioVersionsQuery = z.strictObject({

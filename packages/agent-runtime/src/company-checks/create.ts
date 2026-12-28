@@ -1,0 +1,44 @@
+/** All servers that check for the company, as the settings file names them: its own (SAF-7), and the services of clouds (SAF-6). */
+import type { PolicyDecider } from '../contracts/index.ts'
+import type { OutsideCheck } from '../content-checks/index.ts'
+import type { Fetch } from '../http/index.ts'
+import { googleAccess } from '../models/google-access.ts'
+import type { AreaChecks } from './area-checks.ts'
+import type { AccessParts } from './clouds/access.ts'
+import { cloudCheck } from './clouds/cloud-check.ts'
+import { isCloud } from './clouds/servers.ts'
+import { Times } from './clouds/times.ts'
+import { type CloudTest, testCloud } from './clouds/try.ts'
+import { httpCheck } from './http-check.ts'
+import { besideOpa } from './opa.ts'
+import type { AskParts, CheckServer } from './servers.ts'
+import { tellsOfAway, type TellParts } from './tell.ts'
+
+export interface CompanyChecks {
+  /** For the checks of the content. An area that has chosen none of them asks nobody. */
+  outside: OutsideCheck[]
+  /** The policies of the packages, and those of the company beside them. */
+  beside(decider: PolicyDecider): PolicyDecider
+  /** How many milliseconds the service of a cloud took lately. Null: it was not asked since the program started, or there is none with this id. */
+  msOf(id: string): number | null
+  /** Sends a harmless and a harmful text to the service of a cloud, both made up. Null: there is none with this id. */
+  test(areaId: string, id: string, signal: AbortSignal): Promise<CloudTest | null>
+}
+
+export type CompanyChecksOptions = { servers: readonly CheckServer[]; checksOf(areaId: string): AreaChecks; /** For the role of a machine at Google. */ env?: Record<string, string | undefined> } & AskParts & Pick<AccessParts, 'own' | 'readKey'> & TellParts
+
+export function createCompanyChecks({ servers, checksOf, send, clock, env, own, readKey, store, log }: CompanyChecksOptions): CompanyChecks {
+  const onAway = tellsOfAway({ store, clock, log }, (areaId, id) => checksOf(areaId)[id]?.away ?? 'stop')
+  const parts = { checksOf, send, clock, onAway }
+  const fetch: Fetch = (input, init = {}) => send(input instanceof Request ? input.url : String(input), init)
+  const cloudParts = { ...parts, fetch, google: googleAccess({ fetch, clock, ...(env && { env }) }), own, readKey, times: new Times() }
+  return {
+    outside: servers.flatMap((server) => (server.kind === 'http' ? [httpCheck(server, parts)] : isCloud(server) ? [cloudCheck(server, cloudParts)] : [])),
+    beside: (decider) => besideOpa(decider, { ...parts, servers: servers.filter((server) => server.kind === 'opa') }),
+    msOf: (id) => cloudParts.times.middleOf(id),
+    async test(areaId, id, signal) {
+      const server = servers.find((one) => one.id === id)
+      return server && isCloud(server) ? testCloud(server, cloudParts, areaId, signal) : null
+    },
+  }
+}

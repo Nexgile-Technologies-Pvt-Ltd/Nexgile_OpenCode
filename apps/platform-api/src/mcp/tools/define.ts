@@ -43,6 +43,7 @@ import type { McpStore } from '../store.ts'
 import { programTurnKeyOf, type ProgramTurnRef } from '../program-turn.ts'
 import type { StudioTurnRef } from '../studio-turn.ts'
 import { testTurnKeyOf, type TestTurnRef } from '../test-turn.ts'
+import { withWholeCharacters } from '../whole-characters.ts'
 import { tryOut } from './trial.ts'
 
 /** A call that takes longer answers the tool error `timeout` (step 7). */
@@ -336,7 +337,8 @@ export async function runTool(
     return finish('forbidden', toolError('forbidden', refusal))
   }
   // #1112: a line break that the model wrote as two signs is read as one, before a person is shown the text or it is written
-  const parsed = def.input.safeParse(def.access === 'write' ? withRealLineBreaks(args ?? {}) : (args ?? {}))
+  const given = withWholeCharacters(args ?? {})
+  const parsed = def.input.safeParse(def.access === 'write' ? withRealLineBreaks(given) : given)
   if (!parsed.success) {
     const issues = issuesOf(parsed.error)
     return finish('invalid_input', toolError('invalid_input', `The arguments are not valid: ${issues.join('; ')}`, { issues }))
@@ -481,7 +483,8 @@ const NAMES_OF_THINGS: ReadonlySet<string> = new Set(['project', 'spec', 'item',
 /**
  * The arguments without `additionalProperties: false` (450 tokens in the objects inside the arguments, and 600 in the eighty tools of
  * one chat): an argument that a tool does not have is refused by its name. And without the form of an ID (250 tokens) and the largest
- * length of a name (350): both are copied from an answer, never made up.
+ * length of a name (350): both are copied from an answer, never made up. And without a smallest number of 0 or 1 (150), which says
+ * that a line, a version or a page is not below the first one.
  */
 function withoutKnown<T>(value: T, name?: string): T {
   if (Array.isArray(value)) return value.map((v) => withoutKnown(v, name)) as T
@@ -489,7 +492,7 @@ function withoutKnown<T>(value: T, name?: string): T {
   const isCopied = name !== undefined && NAMES_OF_THINGS.has(name)
   return Object.fromEntries(
     Object.entries(value).flatMap(([k, v]) => {
-      if ((k === 'additionalProperties' && v === false) || (k === 'format' && v === 'uuid') || (isCopied && k === 'maxLength')) return []
+      if ((k === 'additionalProperties' && v === false) || (k === 'format' && v === 'uuid') || (isCopied && k === 'maxLength') || (k === 'minimum' && (v === 0 || v === 1))) return []
       // under `properties` a key is an argument's own name
       if (k === 'properties' && v !== null && typeof v === 'object') return [[k, Object.fromEntries(Object.entries(v).map(([n, p]) => [n, withoutKnown(p, n)]))]]
       return [[k, withoutKnown(v, k === 'items' ? name : undefined)]]

@@ -11,11 +11,15 @@
  * 2. The key (`key`): 404 for one that is none, was changed, or whose sender is switched off or its project closed, all alike.
  * 3. Where it comes from (`origin`, `signature`): a signature of the sender's secret key over the body, or an `Origin` on its
  *    list. A browser always says its origin; a program without one needs the signature. 403, with the same words for all.
+ *    Our own web app may send a test (BTN-3): the page Connect has a live example of the button.
  * 4. The organisation's switches (`off`): 403 `feature_disabled`.
  * 5. The limits (`rate_limited`): 10 an hour from one address for one sender (for a signed message, which comes from the
  *    customer's server: from one person, where the application names them), 1,000 a UTC day for the sender. 429.
  * 6. The hidden `website` field (`honeypot`): the answer of a stored message, and nothing stored.
  * 7. The words, name and address (`validation`): 422 `invalid_feedback` naming the field.
+ *
+ * A message with `test: true` is kept apart from the feedback for a day (`keepTest`, connect.ts), without who sent it and without its
+ * files. It counts as heard from when it came from the application, and not from our own page.
  *
  * Then, under the sender's row lock, so that two at once are one after the other: a message with an id this sender sent
  * already today is that message again (nothing is counted); the same words, of the same kind and from the same person (or from
@@ -59,6 +63,7 @@ import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
 import { sanitizeFileName } from '../modules/storage/object-store.ts'
 import { inspectAttachment } from '../specs/attachment-inspect.ts'
+import { keepTest } from './connect.ts'
 import { announceFile, countItemAttachments, forgetAnnounced, sentBytesSince, sentFileOf, sentFilesOfItem } from './attachment-store.ts'
 import { attachmentAdded, attachmentRefused, createFeedbackAttachmentMetrics } from './attachments.ts'
 import { SENDER_FILES_FLOOD, SENDER_MESSAGES, FORM_POST_FLOOD, secondsToNextUtcDay, startOfUtcDay } from './limits.ts'
@@ -181,8 +186,8 @@ export function sendFeedbackHandlers(deps: AppDeps, envOf: (ctx: RequestContext)
   }
   const notFound = (ctx: RequestContext) => refused(ctx, 'key', new ApiError('not_found'))
 
-  /** Checks 2 to 4: the key's sender, and where the request comes from. */
-  const admit = async (ctx: RequestContext, key: string, rawBody: Uint8Array | null): Promise<{ sender: SenderRow; from: string; signature: string | null }> => {
+  /** Checks 2 to 4: the key's sender, and where the request comes from; `from` is null for a test from our own web app. */
+  const admit = async (ctx: RequestContext, key: string, rawBody: Uint8Array | null, test = false): Promise<{ sender: SenderRow; from: string | null; signature: string | null }> => {
     const orgId = orgOfSenderKey(key)
     if (!orgId) throw notFound(ctx)
     const origin = ctx.headers.get('origin')
@@ -197,13 +202,14 @@ export function sendFeedbackHandlers(deps: AppDeps, envOf: (ctx: RequestContext)
     )
     if (!sender) throw notFound(ctx)
     ctx.spanAttributes['nexgile.spec_project.id'] = sender.projectId
-    let from: string
+    let from: string | null
     if (signature !== null) {
       if (!secret || !validSignature(secret, signature, rawBody!, deps.now())) throw refused(ctx, 'signature', new ApiError('forbidden', NOT_FROM_HERE))
       from = SIGNED
     } else if (origin !== null) {
-      if (!matchingAddress(sender.addresses, origin)) throw refused(ctx, 'origin', new ApiError('forbidden', NOT_FROM_HERE))
-      from = origin.toLowerCase().slice(0, 300)
+      const allowed = matchingAddress(sender.addresses, origin) !== null
+      if (!allowed && !(test && deps.config.allowedOrigins.includes(origin))) throw refused(ctx, 'origin', new ApiError('forbidden', NOT_FROM_HERE))
+      from = allowed ? origin.toLowerCase().slice(0, 300) : null
     } else {
       // a file's address is a secret of its own, which only the sender of the message was told
       if (rawBody) throw refused(ctx, 'origin', new ApiError('forbidden', NOT_FROM_HERE))
@@ -228,7 +234,7 @@ export function sendFeedbackHandlers(deps: AppDeps, envOf: (ctx: RequestContext)
       audit: { none: FEEDBACK_OWN_AUDIT },
       handle: (ctx, { params, body, rawBody }) =>
         timed('send', async () => {
-          const { sender, from, signature } = await admit(ctx, params.key, rawBody ?? new Uint8Array())
+          const { sender, from, signature } = await admit(ctx, params.key, rawBody ?? new Uint8Array(), body.test)
           const person = said(body.person, SENT_FEEDBACK_LIMITS.personChars)
           try {
             // a signed message comes from the customer's server, one address for all their people
@@ -256,6 +262,11 @@ export function sendFeedbackHandlers(deps: AppDeps, envOf: (ctx: RequestContext)
               if (!open) throw notFound(ctx)
               const now = new Date(deps.now())
               const messageId = messageIdOf(body, signature)
+              if (body.test) {
+                await keepTest(tx, open, { messageId, words: body.text.trim(), kind: body.kind ?? null, metadata: metadataOf(body), errors: errorsOf(body.errors), from }, now)
+                if (from !== null) await senderHeard(tx, open.id, from, now)
+                return files.map(() => null)
+              }
               const submitter = submitterOf(body, now)
               const message = { senderId: open.id, messageId, words: body.text.trim(), kind: body.kind ?? null, submitter }
               const known = await itemOfMessage(tx, message, now)
@@ -278,7 +289,7 @@ export function sendFeedbackHandlers(deps: AppDeps, envOf: (ctx: RequestContext)
                   })
                 }
               }
-              await senderHeard(tx, open.id, from, now)
+              await senderHeard(tx, open.id, from ?? SIGNED, now)
               return await addressesFor(tx, open.id, item.id, files, { now, urlOf })
             },
             { name: 'feedback.application_message' },

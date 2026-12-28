@@ -24,6 +24,7 @@ import { ApiError } from '../../http/errors.ts'
 import { CODE_SORTS_FLAG } from '../code-sorts/events.ts'
 import { createSort, sortJson } from '../code-sorts/service.ts'
 import { repositoriesOf as sortedRepositories } from '../code-sorts/store.ts'
+import { OLD_SPECS_FROM_CODE_FLAG } from '../old-specs/rules-kind.ts'
 import { planJson } from '../old-specs/service.ts'
 import { listPlans, readPlan } from '../old-specs/store.ts'
 import { peopleOf } from '../parity/reads.ts'
@@ -158,7 +159,7 @@ async function moneyOf(env: OldSystemEnv, tx: OrgTx, facts: SystemFacts, viewer:
     const { budgetUsd, spentUsd, estimate } = await runJson(tx, run!, { enabled: true, mayCheck: true, mayPlan: true, maySetBudget: true }, at, () => env.dayLimit(tx, run!, at))
     return { budgetUsd, spentUsd, estimate: estimate && { lowUsd: Math.max(0, estimate.lowUsd - spentUsd), highUsd: Math.max(0, estimate.highUsd - spentUsd), measured: estimate.basis === 'measured' } }
   }
-  const { budgetUsd, spentUsd, estimate } = await planJson(tx, plan!, { userId, enabled: true, mayRun: true })
+  const { budgetUsd, spentUsd, estimate } = await planJson(tx, plan!, { userId, enabled: true, mayRun: true, rulesOn: env.flagEnabled(OLD_SPECS_FROM_CODE_FLAG) }, new Date(env.now()))
   return { budgetUsd, spentUsd, estimate: estimate && { lowUsd: estimate.lowUsd, highUsd: estimate.highUsd, measured: plan!.runs > 0 } }
 }
 

@@ -13,7 +13,7 @@
  * and the tool table: each of the project agent's Specs tools, reads then writes, set to Allow, Confirm or Deny (a
  * radio group per tool, named by the tool).
  */
-import { useId, type FormEvent, type ReactNode } from 'react'
+import { useId, useRef, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   AGENT_PROMPT_READ_TOOL_NAMES,
@@ -21,11 +21,13 @@ import {
   AGENT_PROMPT_WRITE_TOOL_NAMES,
   AUTOMATION_APPROVAL_TRIGGER_TYPES,
   AUTOMATION_DOCUMENT_KINDS,
+  AUTOMATION_LABEL_STARTER_ROLES,
   AUTOMATION_LIMITS,
   AUTOMATION_PHASES,
   AUTOMATION_TESTS_TRIGGER_TYPES,
   AUTOMATION_TRIGGER_TYPES,
   AUTOMATION_WORK_ITEM_STATUSES,
+  WORK_ITEM_TYPES,
   type AgentPromptToolPolicy,
   type AutomationActionType,
   type GitProvider,
@@ -34,9 +36,10 @@ import {
   isPhaseTriggerType,
 } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
+import { ROLE_KEYS } from '../components/parts'
 import { SPECS_SECTION } from '../components/specs-styles'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
-import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
+import { ITEM_TYPE_KEYS, STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
 import {
   ACTION_TYPE_KEYS,
   AUTOMATABLE_JOB_KINDS,
@@ -59,9 +62,11 @@ import {
   toolWords,
   TRIGGER_TYPE_KEYS,
   draftJobNeeds,
+  draftBuildsLabeledItems,
   draftHasTriggerWorkItem,
   fieldKeyParts,
   TRIGGER_FIELDS,
+  triggerFieldKey,
   type AutomationDraft,
   type FieldKey,
   type HeaderDraft,
@@ -106,6 +111,8 @@ export interface AutomationFormProps {
   /** The person of the draft who is not among `members`, by name (an organisation admin without a role of their own here). */
   runAsName: string | null
   specs: readonly { id: string; title: string }[]
+  /** CWK-6: the project's phases, in their order. */
+  phases?: readonly { id: string; name: string }[]
   /** The project's repositories (`gitRepositoryId`, `fullName`, the host's kind). */
   repositories: readonly AutomationRepository[]
   /** RPO-14: the branches the project's releases name; null when release branches are not offered (its kill switch). */
@@ -300,7 +307,9 @@ function TriggerFields({
   repositories,
   releaseBranches,
   specs,
+  phases,
   onChange: set,
+  starters,
 }: {
   uid: string
   index: number
@@ -310,11 +319,14 @@ function TriggerFields({
   repositories: readonly AutomationRepository[]
   releaseBranches: readonly ReleaseBranch[] | null
   specs: readonly { id: string; title: string }[]
+  phases: readonly { id: string; name: string }[]
   onChange(patch: Partial<TriggerDraft>): void
+  /** CWK-6: who may start it with the label, for an automation that builds the item; null: it does not. */
+  starters: ReactNode
 }) {
   const { t } = useTranslation()
   // a field of this trigger (`statusFrom`, `specId` and the checkboxes have no problem of their own)
-  const key = (field: TriggerField | 'statusFrom' | 'specId' | 'linkedFilesOnly' | 'releaseBranches' | 'ofReleases'): FieldKey => (index === 0 ? (field as FieldKey) : (`triggers.${index}.${field}` as FieldKey))
+  const key = (field: TriggerField | 'statusFrom' | 'specId' | 'phaseId' | 'itemTypes' | 'linkedFilesOnly' | 'releaseBranches' | 'ofReleases'): FieldKey => (index === 0 ? (field as FieldKey) : (`triggers.${index}.${field}` as FieldKey))
   return (
     <>
       <Select id={`${uid}-trigger`} field={key('triggerType')} label={t('specs.automations.editor.triggerType')} value={d.triggerType} disabled={off} error={problem(key('triggerType'))} onChange={(v) => set({ triggerType: v as TriggerDraft['triggerType'] })}>
@@ -364,7 +376,10 @@ function TriggerFields({
       {(d.triggerType === 'document_edited' || d.triggerType === 'test_case_edited') && (
         <TextField id={`${uid}-quiet`} type="number" min={AUTOMATION_LIMITS.quietMinutesMin} max={AUTOMATION_LIMITS.quietMinutesMax} label={t('specs.automations.editor.quietMinutes')} hint={t(d.triggerType === 'test_case_edited' ? 'specs.automations.editor.quietMinutesHintCase' : 'specs.automations.editor.quietMinutesHint')} value={d.quietMinutes} disabled={off} error={problem(key('quietMinutes')) ?? undefined} onChange={(e) => set({ quietMinutes: e.target.value })} data-automation-field={key('quietMinutes')} />
       )}
-      {d.triggerType === 'work_item_created' && (
+      {d.triggerType === 'work_item_labeled' && (
+        <Area id={`${uid}-labels`} field={key('labels')} rows={2} label={t('specs.automations.editor.labels')} hint={t('specs.automations.editor.labelsAddedHint')} value={d.labels} disabled={off} error={problem(key('labels'))} onChange={(v) => set({ labels: v })} />
+      )}
+      {(d.triggerType === 'work_item_created' || d.triggerType === 'work_item_labeled') && (
         <>
           <Select id={`${uid}-spec`} field={key('specId')} label={t('specs.automations.editor.spec')} value={d.specId} disabled={off} onChange={(v) => set({ specId: v })}>
             <option value="">{t('specs.automations.editor.specAny')}</option>
@@ -372,7 +387,24 @@ function TriggerFields({
               <option key={s.id} value={s.id}>{s.title}</option>
             ))}
           </Select>
-          <Area id={`${uid}-labels`} field={key('labels')} rows={2} label={t('specs.automations.editor.labels')} hint={t('specs.automations.editor.labelsHint')} value={d.labels} disabled={off} error={problem(key('labels'))} onChange={(v) => set({ labels: v })} />
+          {d.triggerType === 'work_item_created' && (
+            <Area id={`${uid}-labels`} field={key('labels')} rows={2} label={t('specs.automations.editor.labels')} hint={t('specs.automations.editor.labelsHint')} value={d.labels} disabled={off} error={problem(key('labels'))} onChange={(v) => set({ labels: v })} />
+          )}
+        </>
+      )}
+      {d.triggerType === 'work_item_labeled' && (
+        <>
+          {(phases.length > 0 || d.phaseId !== '') && (
+            <Select id={`${uid}-phase`} field={key('phaseId')} label={t('specs.automations.editor.phase')} value={d.phaseId} disabled={off} onChange={(v) => set({ phaseId: v })}>
+              <option value="">{t('specs.automations.editor.phaseAny')}</option>
+              {d.phaseId !== '' && !phases.some((x) => x.id === d.phaseId) && <option value={d.phaseId}>{t('specs.automations.editor.phaseGone')}</option>}
+              {phases.map((x) => (
+                <option key={x.id} value={x.id}>{x.name}</option>
+              ))}
+            </Select>
+          )}
+          <Choices id={`${uid}-types`} field={key('itemTypes')} legend={t('specs.automations.editor.itemTypes')} hint={t('specs.automations.editor.itemTypesHint')} options={WORK_ITEM_TYPES} chosen={d.itemTypes} disabled={off} labelOf={(x) => t(ITEM_TYPE_KEYS[x])} onChange={(itemTypes) => set({ itemTypes })} />
+          {starters}
         </>
       )}
       {d.triggerType === 'work_item_status' && (
@@ -382,6 +414,61 @@ function TriggerFields({
         </>
       )}
     </>
+  )
+}
+
+/**
+ * CWK-6: who may start the agent with the label: roles of the project, and people by name. Only the project's owners and
+ * admins change it (`disabled` for everybody else).
+ */
+function Starters({ uid, field, draft: d, members, disabled, error, onChange: set }: { uid: string; field: string; draft: Pick<TriggerDraft, 'starterRoles' | 'starterPeople'>; members: readonly FormPerson[]; disabled: boolean; error: string | null; onChange(patch: Partial<TriggerDraft>): void }) {
+  const { t } = useTranslation()
+  const add = useRef<HTMLSelectElement | null>(null)
+  const nameOf = (userId: string): string => {
+    const known = members.find((m) => m.userId === userId)
+    return known ? (known.name ?? t('specs.automations.person.deleted')) : t('specs.automations.editor.startedByGone')
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <Choices id={`${uid}-starters`} field={field} legend={t('specs.automations.editor.startedBy')} hint={t('specs.automations.editor.startedByHint')} options={AUTOMATION_LABEL_STARTER_ROLES} chosen={d.starterRoles} disabled={disabled} error={error} labelOf={(r) => t(ROLE_KEYS[r])} onChange={(starterRoles) => set({ starterRoles })} />
+      {d.starterPeople.length > 0 && (
+        <ul className="flex flex-col gap-1" aria-label={t('specs.automations.editor.startedByPeople')} data-automation-starters="">
+          {d.starterPeople.map((userId) => (
+            <li key={userId} className="flex flex-wrap items-center gap-2 text-label-sm">
+              <span className="min-w-0 [overflow-wrap:anywhere]">{nameOf(userId)}</span>
+              <SecondaryButton
+                disabled={disabled}
+                aria-label={t('specs.automations.editor.startedByRemove', { name: nameOf(userId) })}
+                onClick={() => {
+                  set({ starterPeople: d.starterPeople.filter((x) => x !== userId) })
+                  // the button goes with its person
+                  add.current?.focus()
+                }}
+              >
+                {t('specs.automations.editor.remove')}
+              </SecondaryButton>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${uid}-starter`} className="text-label-sm font-medium">{t('specs.automations.editor.startedByAdd')}</label>
+        <select
+          ref={add}
+          id={`${uid}-starter`}
+          value=""
+          disabled={disabled || d.starterPeople.length >= AUTOMATION_LIMITS.labelStarters}
+          onChange={(e) => e.target.value && set({ starterPeople: [...d.starterPeople, e.target.value] })}
+          className={`h-9 border-border ${INPUT}`}
+          data-automation-add-starter=""
+        >
+          <option value="">{t('specs.automations.editor.choose')}</option>
+          {members.filter((m) => !d.starterPeople.includes(m.userId)).map((m) => (
+            <option key={m.userId} value={m.userId}>{m.name ?? t('specs.automations.person.deleted')}</option>
+          ))}
+        </select>
+      </div>
+    </div>
   )
 }
 
@@ -434,6 +521,9 @@ export function AutomationForm(p: AutomationFormProps) {
     // nobody can say which host a secret holds
     if (field === 'webhookAllowedHosts' && d.actionType === 'webhook' && d.urlSecret && isEmptyField(d, f)) return t('specs.automations.editor.hostOfSecret')
     if (isEmptyField(d, f)) return t('specs.automations.editor.empty')
+    // CWK-6: the limits of a day of an automation that builds what its label is put on
+    if (field === 'maxCostUsdPerDay') return t('specs.automations.editor.monthRange', { min: d.maxCostUsdPerRun, max: formatNumber(AUTOMATION_LIMITS.maxCostUsdPerDay) })
+    if (field === 'maxAtOnce') return t('specs.automations.editor.numberRange', { min: 1, max: AUTOMATION_LIMITS.maxAtOnce })
     // a time that is over cannot come again: say that, not only that something is wrong with it
     if (field === 'runAt' && isPast((index === 0 ? d : d.moreTriggers[index - 1])?.runAt)) return t('specs.automations.editor.runAtPast')
     // a number out of its range: say the range
@@ -457,6 +547,11 @@ export function AutomationForm(p: AutomationFormProps) {
     p.onSubmit()
   }
   const webhookLocked = d.actionType === 'webhook' && !p.canSetRisky
+  const builds = draftBuildsLabeledItems(d)
+  const changeMore = (i: number, patch: Partial<TriggerDraft>) => set({ moreTriggers: d.moreTriggers.map((m, j) => (j === i ? { ...m, ...patch } : m)) })
+  /** CWK-6: who may start it, for the label trigger at `index`. */
+  const starters = (index: number, td: TriggerDraft, change: (patch: Partial<TriggerDraft>) => void) =>
+    builds ? <Starters uid={index === 0 ? uid : `${uid}-t${index}`} field={triggerFieldKey(index, 'starterRoles')} draft={td} members={p.members} disabled={risky} error={problem(triggerFieldKey(index, 'starterRoles'))} onChange={change} /> : null
   return (
     <form className="flex flex-col gap-4" onSubmit={submit} noValidate data-automation-form="">
       {!p.canManage && <p className="text-label-sm text-foreground/70" data-automation-read-only="">{t(p.isNew ? 'specs.automations.editor.readOnlyNew' : 'specs.automations.editor.readOnly')}</p>}
@@ -475,7 +570,7 @@ export function AutomationForm(p: AutomationFormProps) {
 
       <Section title={t('specs.automations.editor.when')}>
         {d.moreTriggers.length > 0 && <p className="text-label-sm text-foreground/70" data-automation-triggers-hint="">{t('specs.automations.editor.triggersAny')}</p>}
-        <TriggerFields uid={`${uid}-t0`} index={0} draft={d} off={off} problem={problem} repositories={p.repositories} releaseBranches={p.releaseBranches ?? null} specs={p.specs} onChange={(patch) => set(patch)} />
+        <TriggerFields uid={`${uid}-t0`} index={0} draft={d} off={off} problem={problem} repositories={p.repositories} releaseBranches={p.releaseBranches ?? null} specs={p.specs} phases={p.phases ?? []} starters={starters(0, d, set)} onChange={(patch) => set(patch)} />
         {d.moreTriggers.map((more, i) => (
           <fieldset key={i} className="flex flex-col gap-3 rounded-md border border-dashed border-border p-3" data-automation-trigger={i + 1}>
             <legend className="px-1 text-label-sm font-semibold">{t('specs.automations.editor.triggerN', { n: i + 2 })}</legend>
@@ -488,7 +583,9 @@ export function AutomationForm(p: AutomationFormProps) {
               repositories={p.repositories}
               releaseBranches={p.releaseBranches ?? null}
               specs={p.specs}
-              onChange={(patch) => set({ moreTriggers: d.moreTriggers.map((m, j) => (j === i ? { ...m, ...patch } : m)) })}
+              phases={p.phases ?? []}
+              starters={starters(i + 1, more, (patch) => changeMore(i, patch))}
+              onChange={(patch) => changeMore(i, patch)}
             />
             {!off && p.onRemoveTrigger && (
               <SecondaryButton className="self-start" onClick={() => p.onRemoveTrigger?.(i)} aria-label={t('specs.automations.editor.removeTriggerN', { n: i + 2 })} data-automation-remove-trigger={i + 1}>
@@ -684,7 +781,25 @@ export function AutomationForm(p: AutomationFormProps) {
           {d.actionType !== 'webhook' && (
             <TextField id={`${uid}-month`} type="number" min={0.01} step={0.01} label={t('specs.automations.editor.maxMonth')} hint={t('specs.automations.editor.maxMonthHint')} value={d.maxCostUsdPerMonth} disabled={off} error={problem('maxCostUsdPerMonth') ?? undefined} onChange={(e) => set({ maxCostUsdPerMonth: e.target.value })} data-automation-field="maxCostUsdPerMonth" />
           )}
+          {builds && (
+            <>
+              <TextField id={`${uid}-day`} type="number" min={0.01} step={0.01} label={t('specs.automations.editor.maxDay')} hint={t('specs.automations.editor.maxDayHint')} value={d.maxCostUsdPerDay} disabled={off} error={problem('maxCostUsdPerDay') ?? undefined} onChange={(e) => set({ maxCostUsdPerDay: e.target.value })} data-automation-field="maxCostUsdPerDay" />
+              <TextField id={`${uid}-at-once`} type="number" min={1} max={AUTOMATION_LIMITS.maxAtOnce} label={t('specs.automations.editor.maxAtOnce')} hint={t('specs.automations.editor.maxAtOnceHint')} value={d.maxAtOnce} disabled={off} error={problem('maxAtOnce') ?? undefined} onChange={(e) => set({ maxAtOnce: e.target.value })} data-automation-field="maxAtOnce" />
+            </>
+          )}
         </div>
+        {builds && (
+          <>
+            <Check id={`${uid}-hours`} field="hoursOn" label={t('specs.automations.editor.hours')} hint={t('specs.automations.editor.hoursHint')} checked={d.hoursOn} disabled={off} onChange={(hoursOn) => set({ hoursOn })} />
+            {d.hoursOn && (
+              <div className="grid gap-3 sm:grid-cols-3">
+                <TextField id={`${uid}-hours-from`} type="time" label={t('specs.automations.editor.hoursFrom')} value={d.hoursFrom} disabled={off} error={problem('hoursFrom') ?? undefined} onChange={(e) => set({ hoursFrom: e.target.value })} data-automation-field="hoursFrom" />
+                <TextField id={`${uid}-hours-to`} type="time" label={t('specs.automations.editor.hoursTo')} value={d.hoursTo} disabled={off} error={problem('hoursTo') ?? undefined} onChange={(e) => set({ hoursTo: e.target.value })} data-automation-field="hoursTo" />
+                <TextField id={`${uid}-hours-tz`} label={t('specs.automations.editor.timezone')} hint={t('specs.automations.editor.timezoneHint')} value={d.hoursTimezone} disabled={off} error={problem('hoursTimezone') ?? undefined} onChange={(e) => set({ hoursTimezone: e.target.value })} data-automation-field="hoursTimezone" />
+              </div>
+            )}
+          </>
+        )}
         <fieldset className="flex flex-col gap-1" aria-describedby={`${uid}-mode-hint`} data-automation-field="cloudTaskPermissionMode">
           <legend className="text-label-sm font-medium">{t('specs.automations.editor.mode')}</legend>
           {PERMISSION_MODES.map((mode) => (

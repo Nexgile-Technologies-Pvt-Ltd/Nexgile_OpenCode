@@ -1,18 +1,18 @@
 /** Names that one file uses and another one has to have, and calls that fit the kind of their connection. */
 import { closest } from '../expr/problem.ts'
-import { PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, type PackageTest, type PartName, type ProblemPath, type ReadCall, type Step, testedBy, workflowsOf } from '../schema/index.ts'
+import { PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, type PackageTest, type PartName, type ProblemPath, type ReadCall, type ScriptLanguage, type Step, testedBy, workflowsOf } from '../schema/index.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
-type FilePart = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'skills'
+type FilePart = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'skills' | ScriptLanguage
 
-const WORDS: Record<FilePart, string> = { agents: 'agent', workflows: 'workflow', objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', skills: 'skill' }
+const WORDS: Record<FilePart, string> = { agents: 'agent', workflows: 'workflow', objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', skills: 'skill', python: 'Python script', javascript: 'JavaScript script' }
 const OF_TOOL = { read: 'reads', action: 'actions', rule: 'rules', object: 'objects' } as const
 
 const a = (word: string) => `${/^[aeio]/.test(word) ? 'an' : 'a'} ${word}`
 
 /** `Did you mean "x"?`, or the names that there are. */
-function hint(name: string, names: readonly string[]): string {
+export function hint(name: string, names: readonly string[]): string {
   const near = closest(name, names)
   if (near !== null) return ` Did you mean "${near}"?`
   return names.length === 0 ? '' : ` There ${names.length === 1 ? 'is' : 'are'} ${listed(names)}.`
@@ -81,6 +81,7 @@ export function checkNames(known: Known, add: Add): void {
   for (const [id, agent] of Object.entries(pkg.agents)) {
     const from = filePath('agents', id)
     inside(from, ['model'], 'models', agent.model)
+    if (agent.chat?.history?.model !== undefined) inside(from, ['chat', 'history', 'model'], 'models', agent.chat.history.model)
     for (const list of ['tools', 'knows'] as const) {
       agent[list]?.forEach((ref, index) => {
         const { kind, id: name } = toolOf(ref) as { kind: keyof typeof OF_TOOL; id: string }
@@ -110,6 +111,7 @@ export function checkNames(known: Known, add: Add): void {
     for (const { step, path } of known.stepsOf(workflow)) {
       const used = usedBy(step)
       if (used) file(from, [...path, step.kind], used.part, used.id)
+      if (step.kind === 'script') file(from, [...path, 'script'], step.language, step.script)
       if (step.kind !== 'code') continue
       const kind = inside(from, [...path, 'connection'], 'connections', step.connection)
       if (kind !== null && kind !== 'worker') {
@@ -147,6 +149,16 @@ export function checkNames(known: Known, add: Add): void {
     if (link.when) field(from, ['when', 'field'], link.from.object, link.when.field)
   }
 
+  for (const [id, { object }] of Object.entries(pkg.numbers)) file(filePath('numbers', id), ['object'], 'objects', object)
+  for (const [id, { questions }] of Object.entries(pkg.objects)) {
+    if (questions === undefined) continue
+    const { connection } = questions
+    const from = filePath('objects', id)
+    const kind = inside(from, ['questions', 'connection'], 'connections', connection)
+    if (kind === null || kind === 'sql') continue
+    add({ code: 'WRONG_CONNECTION', file: from, path: ['questions', 'connection'], message: `Agents are asked about tables of a database, and the connection "${connection}" is of the kind "${kind}".`, fix: `Name a connection of the kind "sql" ${HERE}, or take "questions" out.` })
+  }
+
   // the shapes of a read, an action and a rule are checked when their files are read
   for (const [id, { fields }] of Object.entries(pkg.objects)) {
     const from = filePath('objects', id)
@@ -170,8 +182,10 @@ export function checkNames(known: Known, add: Add): void {
     if (test.agent !== undefined) file(from, ['agent'], 'agents', test.agent)
     if (test.rule !== undefined) file(from, ['rule'], 'rules', test.rule)
     test.memory?.forEach(({ agent }, index) => file(from, ['memory', index, 'agent'], 'agents', agent))
+    test.kept?.forEach(({ workflow }, index) => { if (workflow !== undefined) file(from, ['kept', index, 'workflow'], 'workflows', workflow) })
+    test.expect.kept?.forEach(({ workflow }, index) => { if (workflow !== undefined) file(from, ['expect', 'kept', index, 'workflow'], 'workflows', workflow) })
     if (test.action !== undefined) file(from, ['action'], 'actions', test.action)
-    const { systems, actions, output, judge, judges, result, state } = test.expect
+    const { systems, actions, output, kept, judge, judges, result, state } = test.expect
     systems?.forEach(({ read }, index) => file(from, ['expect', 'systems', index, 'read'], 'reads', read))
     actions?.forEach(({ action }, index) => file(from, ['expect', 'actions', index, 'action'], 'actions', action))
     for (const name of Object.keys(test.start ?? {})) inside(from, ['start', name], 'connections', name)
@@ -180,6 +194,10 @@ export function checkNames(known: Known, add: Add): void {
       if (tool === undefined || known.is('reads', tool) !== 'absent' || known.is('actions', tool) !== 'absent') return
       const tools = [...known.ids('reads'), ...known.ids('actions')]
       add({ code: 'UNKNOWN_NAME', file: from, path: ['faults', index, 'tool'], message: `There is no read and no action "${tool}" in this package.${hint(tool, tools)}`, fix: `Write the name of a read or an action that is there ${HERE}, or take "tool" out.` })
+    })
+    test.recorded?.forEach(({ read, action }, index) => {
+      if (read !== undefined) file(from, ['recorded', index, 'read'], 'reads', read)
+      if (action !== undefined) file(from, ['recorded', index, 'action'], 'actions', action)
     })
     checkAnswers(known, from, test, add)
     const workflow = test.workflow === undefined ? undefined : known.workflow(test.workflow)
@@ -192,7 +210,7 @@ export function checkNames(known: Known, add: Add): void {
     }
     // a program among the judges says the same every time
     const isModel = judge !== undefined || judges?.every(({ check, judge: name }) => check === undefined && pkg.judges[name ?? '']?.check === undefined)
-    if (isModel && !systems && !actions && !output && result === undefined && state === undefined) {
+    if (isModel && !systems && !actions && !output && !kept && result === undefined && state === undefined) {
       add({ code: 'TEST_ONLY_JUDGED', file: from, path: ['expect'], message: 'Only a model decides whether this test has passed.', fix: `Add to "expect" in ${from} what a business system shows at the end ("systems"), or which actions happened ("actions").` })
     }
   }
@@ -253,7 +271,7 @@ function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
   if ('method' in call) return ['http']
   if ('tool' in call || 'resource' in call || 'prompt' in call) return ['mcp']
   if ('function' in call) return ['worker']
-  if ('search' in call) return ['documents', 'sharepoint']
+  if ('search' in call) return ['documents', 'knowledge', 'sharepoint']
   if ('facts' in call) return ['documents']
   if ('action' in call) return ['app']
   if ('change' in call) return ['servicenow']
@@ -270,4 +288,5 @@ const CALL_OF: Record<ConnectionKind, string> = {
   worker: '"function" and "version"',
   documents: '"search" or "facts"',
   app: '"action" and "version"',
+  knowledge: '"search"',
 }

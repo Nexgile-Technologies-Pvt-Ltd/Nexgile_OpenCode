@@ -61,13 +61,37 @@ test('a name that nobody knows is a mistake, with its line and the names that ex
 })
 
 test('a database that is new needs the switch, and the two that were there before need none', () => {
-  const connection = (system: string, more = '') => `connections: { shop: { kind: sql, settings: { system: ${system}, host: db.acme.test, database: SHOP, user: reader }, secret: { env: NEXGILE_SHOP_PASSWORD } } }${more}`
+  const warehouses: Record<string, string> = { snowflake: 'host: acme-eu1.example.test, database: SHOP, warehouse: AGENTS, sign_in: key_pair, user: READER' }
+  const connection = (system: string, more = '') => `connections: { shop: { kind: sql, settings: { system: ${system}, ${warehouses[system] ?? 'host: db.acme.test, database: SHOP, user: reader'} }, secret: { env: NEXGILE_SHOP_PASSWORD } } }${more}`
   const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.shop.settings.system`
   for (const system of ['postgresql', 'sqlserver']) expect(read(connection(system)).areas[0]!.connections).toHaveLength(1)
-  for (const system of ['oracle', 'mysql', 'mariadb']) {
+  for (const system of ['oracle', 'mysql', 'mariadb', ...Object.keys(warehouses)]) {
     for (const features of ['', '\n    features: [files]']) expect(problemOf(connection(system, features))).toBe(`${field} (${LINE}): is one of the new databases, which are off in this area. Write "features: [connections]" beside "connections" to switch them on`)
     expect(read(connection(system, '\n    features: [connections]')).areas[0]!.connections).toMatchObject([{ name: 'shop', kind: 'sql', settings: { system } }])
   }
+})
+
+test('a new way to sign in over HTTP needs the switch too, and the ways that were there before need none', () => {
+  const connection = (settings: string, more = '') => `connections: { dock: { kind: http, settings: { url: https://dock.acme.test/api, ${settings} }${settings.includes('machine') ? '' : ', secret: { env: NEXGILE_SHOP_PASSWORD }'} } }${more}`
+  const field = `areas.${parseSettings(SOUND, { folder: '/tmp', env: ENV }).areas[0]!.id}.connections.dock.settings`
+  const oauth = 'token_url: https://sign-in.acme.test/token, client_id: agents'
+  for (const settings of ['sign_in: bearer', 'sign_in: { basic: { user: agents } }', 'sign_in: { header: X-Key }', `sign_in: { oauth: { ${oauth} } }`, `sign_in: { oauth: { ${oauth}, client_in: body } }`]) expect(read(connection(settings)).areas[0]!.connections).toHaveLength(1)
+  const ROWS: [settings: string, at: string][] = [
+    ['sign_in: none, client_certificate: true', 'client_certificate'],
+    ['sign_in: bearer, ca: "-----BEGIN CERTIFICATE-----"', 'ca'],
+    ['sign_in: { signed_token: { algorithm: ES256 } }', 'sign_in.signed_token'],
+    ['sign_in: { aws: { service: execute-api, region: eu-central-1 } }', 'sign_in.aws'],
+    ['sign_in: { aws: { service: execute-api, region: eu-central-1, access: machine } }', 'sign_in.aws'],
+    ['sign_in: { signed_body: { header: X-Signature, over: "{body}" } }', 'sign_in.signed_body'],
+    ['sign_in: { soap_header: { user: agents } }', 'sign_in.soap_header'],
+    [`sign_in: { oauth: { ${oauth}, signed: { as: client, algorithm: RS256 } } }`, 'sign_in.oauth.signed'],
+    [`sign_in: { oauth: { ${oauth}, client_in: certificate } }, client_certificate: true`, 'client_certificate'],
+  ]
+  for (const [settings, at] of ROWS) {
+    for (const features of ['', '\n    features: [files]']) expect(problemOf(connection(settings, features))).toStartWith(`${field}.${at} (${LINE}): `)
+    if (!settings.includes('ca:')) expect(read(connection(settings, '\n    features: [connections]')).areas[0]!.connections).toMatchObject([{ name: 'dock', kind: 'http' }])
+  }
+  expect(problemOf(connection(ROWS[2]![0]))).toBe(`${field}.sign_in.signed_token (${LINE}): is a new part of connections over HTTP, which is off in this area. Write "features: [connections]" beside "connections" to switch it on`)
 })
 
 describe('what the API says of them', () => {

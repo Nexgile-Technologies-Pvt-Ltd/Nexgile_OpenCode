@@ -16,6 +16,8 @@ import { contractsEnv } from '../specs/contracts/routes.ts'
 import type { CoverageEnv } from '../specs/design-docs/coverage.ts'
 import { coverageEnv } from '../specs/design-docs/routes.ts'
 import { HOLD_FLAG } from '../specs/holds/service.ts'
+import { ODDITIES_FLAG } from '../specs/open-points/oddities.ts'
+import { OPEN_POINTS_FLAG } from '../specs/open-points/service.ts'
 import { azureHost, bitbucketHost, gitlabHost } from '../specs/repo-sync/hosts.ts'
 import type { DriftAzure, DriftBitbucket, DriftGitLab } from './connected-host.ts'
 import { differencesEnv, type DifferencesEnv } from './differences/env.ts'
@@ -45,6 +47,8 @@ export interface DriftEnv {
   urgentFixes(orgId: string): boolean
   /** IMP-2's `specs.hold_behavior` for the organisation; without it nothing is said of tests that hold today's behaviour. */
   holds?(orgId: string): boolean
+  /** IMP-7's `specs.oddities`, with the open points they are; without it nothing is said of what is not to be touched. */
+  oddities?(orgId: string): boolean
   /** SPC-01's check through PLT-04 (whether the responsible person may still suggest). */
   check: SpecsCheck
   github: {
@@ -96,6 +100,7 @@ export function driftEnv(deps: AppDeps): DriftEnv {
     agentDrafting: (orgId) => deps.flags.isEnabled('specs.agent_drafting', { orgId }),
     urgentFixes: (orgId) => deps.flags.isEnabled('specs.urgent_fixes', { orgId }),
     holds: (orgId) => deps.flags.isEnabled(HOLD_FLAG, { orgId }),
+    oddities: (orgId) => deps.flags.isEnabled(OPEN_POINTS_FLAG, { orgId }) && deps.flags.isEnabled(ODDITIES_FLAG, { orgId }),
     check: specsCheckOf(deps),
     github: {
       client: deps.git.client,

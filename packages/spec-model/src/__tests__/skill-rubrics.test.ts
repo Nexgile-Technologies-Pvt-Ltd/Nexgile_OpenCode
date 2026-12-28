@@ -91,7 +91,7 @@ describe('the shipped rubrics', () => {
 
   it("Get started's rubric as written (GRN-1.2, version 4 of GRN-1): 12 criteria, 20 points, 15 to pass, six Musts, two for the judge, a second run", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'get-started.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/get-started', version: 10, points: 20, pass: 15, title: 'Rubric: Get started (GRN-1.2, #672)' });
+    expect(rubric).toMatchObject({ skill: 'builtin/get-started', version: 11, points: 20, pass: 15, title: 'Rubric: Get started (GRN-1.2, #672)' });
     expect(rubric.version).toBe(BUILTIN_SKILLS.find((s) => s.source === 'builtin/get-started')!.version);
     expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 4, 5, 6, 8, 10]);
@@ -267,7 +267,7 @@ describe('the shipped rubrics', () => {
 
   it("Requirements and design in step's rubric as written (SYNC-2.1): three disagreements on the reports fixture, a difference and two comments, no repeat", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'requirements-and-design-in-step.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/requirements-and-design-in-step', version: 4, points: 20, pass: 15, title: 'Rubric: Requirements and design in step (SYNC-2.1, #741)' });
+    expect(rubric).toMatchObject({ skill: 'builtin/requirements-and-design-in-step', version: 5, points: 20, pass: 15, title: 'Rubric: Requirements and design in step (SYNC-2.1, #741)' });
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 3, 4]);
     expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([...RUBRIC_CHECKS['builtin/requirements-and-design-in-step']!.judged]);
     expect(rubric.scenario).toContain('greenfield-reports');

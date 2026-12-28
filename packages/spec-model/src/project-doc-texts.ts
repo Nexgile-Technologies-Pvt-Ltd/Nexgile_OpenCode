@@ -49,6 +49,16 @@ export const TRANSLATED_DESIGN_TEMPLATES: Readonly<Record<TranslatedLanguage, Re
         { heading: 'Tests', body: '_Wo seine Tests liegen, und was sie abdecken._' },
       ],
     },
+    feature: {
+      intro: '_Wie diese Funktion heute innen arbeitet: woraus sie besteht, und was in welcher Reihenfolge geschieht. Jede fertige Spec, die die Funktion ändert, bringt es auf den neuen Stand._',
+      sections: [
+        { heading: 'Wie sie arbeitet', body: '_Was vom Anfang bis zum Ende geschieht, Schritt für Schritt, mit dem Teil, der jeden Schritt tut._' },
+        { heading: 'Teile, die sie nutzt', body: '_Jeder Teil und jedes Stück des Systems, das mitwirkt, je eine Zeile, mit einem Link zu seinem Design und dem, was es hier tut._' },
+        { heading: 'Daten', body: '_Was gespeichert wird, wo, in welcher Form und wie lange._' },
+        { heading: 'Wenn etwas ausfällt', body: '_Was jeder Teil tut, wenn ein anderer langsam oder nicht da ist oder Unsinn antwortet._' },
+        { heading: 'Entscheidungen', body: '_Was auf dem Weg entschieden wurde und an den Teilen nicht zu sehen ist, je mit dem Grund._' },
+      ],
+    },
     decision: {
       intro: '_Eine Entscheidung: was entschieden wurde, warum, und was daraus folgt._',
       sections: [
@@ -98,6 +108,16 @@ export const TRANSLATED_DESIGN_TEMPLATES: Readonly<Record<TranslatedLanguage, Re
         { heading: 'Où il se trouve', body: '_Des liens vers ses dossiers et ses fichiers principaux dans le dépôt._' },
         { heading: 'Utilisé par', body: "_Les modules et services qui l'appellent._" },
         { heading: 'Tests', body: "_Où sont ses tests, et ce qu'ils couvrent._" },
+      ],
+    },
+    feature: {
+      intro: "_Comment cette fonctionnalité marche à l'intérieur aujourd'hui : de quoi elle est faite, et ce qui se passe dans quel ordre. Chaque spec terminée qui la modifie la met à jour._",
+      sections: [
+        { heading: 'Comment elle marche', body: "_Ce qui se passe du début à la fin, étape par étape, avec la partie qui fait chaque étape._" },
+        { heading: "Parties qu'elle utilise", body: "_Chaque partie et chaque pièce du système qui y prend part, une par ligne, avec un lien vers sa conception et ce qu'elle fait ici._" },
+        { heading: 'Données', body: "_Ce qui est enregistré, où, sous quelle forme et pour combien de temps._" },
+        { heading: 'Quand quelque chose échoue', body: "_Ce que fait chaque partie quand une autre est lente, absente ou répond n'importe quoi._" },
+        { heading: 'Décisions', body: "_Ce qui a été décidé en chemin et qui ne se voit pas dans les parties, chacune avec sa raison._" },
       ],
     },
     decision: {

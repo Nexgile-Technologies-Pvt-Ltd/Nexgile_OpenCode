@@ -23,7 +23,7 @@ import { openProject } from '../projects/service.ts'
 import { findProject, goneBefore, lockProject, projectJson, type ProjectRow } from '../projects/store.ts'
 import { noProjectRight } from '../rights.ts'
 import {
-  changeEntry, countEntries, deleteEntry, entryFor, findEntry, findWho, insertEntry, isThere, listEntries, listShut, managersOf, newProjectsAre, seenElsewhere, setAccess, setNewProjects,
+  changeEntry, countEntries, deleteEntry, entryFor, findEntry, findWho, insertEntry, isThere, listEntries, listShut, managersOf, mayInProject, newProjectsAre, seenElsewhere, setAccess, setNewProjects,
 } from './store.ts'
 
 export interface AccessEnv extends Pick<StudioEnv, 'audit' | 'now'> {
@@ -84,7 +84,7 @@ export async function setWhoSees(env: AccessEnv, tx: OrgTx, actor: AccessActor, 
 
 export async function find(tx: OrgTx, projectId: string, q: string): Promise<StudioAccessFound> {
   await openProject(tx, projectId)
-  const found = await findWho(tx, projectId, q)
+  const found = await findWho(tx, mayInProject(tx, projectId), q)
   return { found: found.slice(0, L.found), more: found.length > L.found }
 }
 

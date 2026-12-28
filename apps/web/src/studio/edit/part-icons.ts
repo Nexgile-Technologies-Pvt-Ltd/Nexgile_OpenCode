@@ -1,7 +1,7 @@
-import { Bot, Box, BrainCircuit, Eye, FileText, Gavel, Link2, ListChecks, Package, Plug, Scale, ShieldCheck, Sparkles, StickyNote, Waypoints, Workflow, Zap, type LucideIcon } from 'lucide-react'
+import { Bot, Box, BrainCircuit, Calculator, CodeXml, Eye, FileText, Gavel, Link2, ListChecks, Package, Plug, Scale, ShieldCheck, Sparkles, StickyNote, Waypoints, Workflow, Zap, type LucideIcon } from 'lucide-react'
 import type { PartName } from '@nexgile/agent-spec/schema'
 
 export const PART_ICON: Record<PartName, LucideIcon> = {
-  manifest: Package, agents: Bot, workflows: Workflow, objects: Box, links: Link2, reads: Eye, rules: Gavel,
-  actions: Zap, policies: ShieldCheck, connections: Plug, models: BrainCircuit, skills: Sparkles, documents: FileText, facts: Waypoints, tests: ListChecks, judges: Scale, notes: StickyNote,
+  manifest: Package, agents: Bot, workflows: Workflow, objects: Box, links: Link2, numbers: Calculator, reads: Eye, rules: Gavel,
+  actions: Zap, policies: ShieldCheck, python: CodeXml, javascript: CodeXml, connections: Plug, models: BrainCircuit, skills: Sparkles, documents: FileText, facts: Waypoints, tests: ListChecks, judges: Scale, notes: StickyNote,
 }

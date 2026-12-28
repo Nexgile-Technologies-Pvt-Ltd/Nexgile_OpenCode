@@ -5,6 +5,7 @@
  * document page, after SPC-04's Suggestions, so the tabs keep their order; in the browser only, and a hot reload
  * removes the registrations before the module runs again.
  */
+import { ListChecks, ListPlus } from 'lucide-react'
 import { createElement } from 'react'
 import type { Editor } from '@tiptap/core'
 import { registerSpecDocumentAction, registerSpecSidePanel, type SpecDocumentContext } from '../editor/registries'
@@ -48,8 +49,10 @@ if (typeof window !== 'undefined') {
   })
   const removeToolbar = registerSpecDocumentAction({
     id: 'insert-ears',
+    icon: ListChecks,
     labelKey: 'specs.productDocs.insertEars.action',
     placement: 'toolbar',
+    place: 'slash',
     part: true,
     visible: insertEarsVisible,
     run: (ctx) => {
@@ -58,8 +61,10 @@ if (typeof window !== 'undefined') {
   })
   const removeRequirement = registerSpecDocumentAction({
     id: 'insert-requirement',
+    icon: ListPlus,
     labelKey: 'specs.productDocs.insertRequirement.action',
     placement: 'toolbar',
+    place: 'slash',
     visible: (ctx) => {
       if (!insertEarsVisible(ctx)) return false
       warmStandard(ctx.orgId, ctx.projectId)
@@ -71,8 +76,11 @@ if (typeof window !== 'undefined') {
   })
   const removeSelection = registerSpecDocumentAction({
     id: 'insert-ears-selection',
+    icon: ListChecks,
     labelKey: 'specs.productDocs.insertEars.action',
     placement: 'selection',
+    place: 'selection',
+    isMore: true,
     part: true,
     visible: (ctx) => insertEarsVisible(ctx) && ctx.editor !== null && criteriaPlaceAt(ctx.editor.state) !== null,
     run: (ctx) => {

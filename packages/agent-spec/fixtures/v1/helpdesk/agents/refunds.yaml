@@ -23,5 +23,6 @@ chat:
   keep: 30d
   max_turns: 100
   budget: { money: { amount: "2.00", currency: EUR }, tokens: 400000 }
+  history: { last: 8, older: summary, model: main }
 budget: { money: { amount: "0.20", currency: EUR } }
 max_model_calls: 12

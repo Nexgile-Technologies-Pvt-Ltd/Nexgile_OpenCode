@@ -74,7 +74,7 @@ export async function readServiceFile(env: ServiceFileEnv, actor: MapActor, orgI
   try {
     answer = await safeFetch(address, {
       timeoutMs: L.serviceFileSeconds * 1_000, ...env.rules, maxBytes: L.serviceFileBytes, maxRedirects: MOST_HOPS, ...(signal && { signal }),
-      headers: { accept: 'application/yaml, application/json, text/yaml, text/plain, */*;q=0.5', 'user-agent': 'nexgile-studio' },
+      headers: { accept: 'application/yaml, application/json, text/yaml, text/xml, text/plain, */*;q=0.5', 'user-agent': 'nexgile-studio' },
     })
   } catch (error) {
     if (error instanceof SafeFetchError) return refuse(REASONS[error.reason])

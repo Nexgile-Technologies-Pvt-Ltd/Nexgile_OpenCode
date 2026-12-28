@@ -29,6 +29,7 @@ import { changeFlag } from '../../flags/store.ts'
 import { createNote } from '../../knowledge/files.ts'
 import { SHIPPED_CATALOGUE } from '../recommended-catalogue.ts'
 import { CODE_DRIFT, mutableCatalogue, REVIEW_DESIGN, UNSHIPPED } from './recommended-fixtures.ts'
+import { BUILD_IT_ENTRY } from '@nexgile/spec-model/automations/recommended/build-it'
 
 setDefaultTimeout(60_000)
 
@@ -188,7 +189,7 @@ describe('Add', () => {
 
     // the list shows it as added; the project's automations show where it came from
     const listed = (await list(P.viewer, p)).body.items.find((e: { id: string }) => e.id === REVIEW_DESIGN.id)
-    expect(listed.added).toEqual([{ automationId: auto.id, name: 'Review design changes', version: 1, updateAvailable: false }])
+    expect(listed.added).toEqual([{ automationId: auto.id, name: 'Review design changes', version: 1, updateAvailable: false, changesTrigger: false }])
     const all = await call(P.viewer, 'GET', `${org()}/spec-projects/${p}/automations`)
     expect(all.body.items.map((x: Record<string, unknown>) => x.recommended)).toEqual([{ entryId: REVIEW_DESIGN.id, version: 1, latestVersion: 1, updateAvailable: false }])
 
@@ -336,7 +337,7 @@ describe('the update', () => {
     catalogue.set([v2b, CODE_DRIFT, UNSHIPPED])
     expect((await getA(P.viewer, auto.id)).body.automation.recommended).toEqual({ entryId: REVIEW_DESIGN.id, version: 1, latestVersion: 2, updateAvailable: true })
     const listed = (await list(P.viewer, p)).body.items.find((e: { id: string }) => e.id === REVIEW_DESIGN.id)
-    expect(listed.added).toEqual([{ automationId: auto.id, name: 'Our design review', version: 1, updateAvailable: true }])
+    expect(listed.added).toEqual([{ automationId: auto.id, name: 'Our design review', version: 1, updateAvailable: true, changesTrigger: false }])
 
     // a viewer may not; an older version than the entry's answers version_changed
     expect(errorOf(await update(P.viewer, auto.id, 2))[0]).toBe(403)
@@ -368,6 +369,32 @@ describe('the update', () => {
 
     // nothing newer: up_to_date
     expect(errorOf(await update(P.admin, auto.id, 2))).toEqual([409, 'conflict', 'up_to_date'])
+  })
+
+  test('CWK-6: Build it of the version before starts with the label at any time once it is updated; one whose trigger somebody changed keeps it', async () => {
+    const { formerTrigger, ...build } = BUILD_IT_ENTRY
+    const before = { ...build, version: 1, trigger: formerTrigger!, restrictions: { maxCostUsdPerRun: 1, maxRunsPerDay: 10, cloudTaskPermissionMode: 'allow-all' as const, mayOpenPullRequests: true } }
+    catalogue.set([before])
+    const [asItWas, changed] = [await project(), await project()]
+    const [one, two] = [await added(P.admin, asItWas, before.id), await added(P.admin, changed, before.id)]
+    const bugs = { type: 'work_item_created', labels: ['build it', 'bug'] }
+    expect((await call(P.admin, 'PATCH', `${org()}/automations/${two.id}`, { trigger: bugs })).status).toBe(200)
+
+    catalogue.set([BUILD_IT_ENTRY])
+    const listed = async (p: string) => (await list(P.admin, p)).body.items[0].added
+    expect(await listed(asItWas)).toMatchObject([{ version: 1, updateAvailable: true, changesTrigger: true }])
+    expect(await listed(changed)).toMatchObject([{ version: 1, updateAvailable: true, changesTrigger: false }])
+    for (const id of [one.id, two.id]) expect((await update(P.admin, id, BUILD_IT_ENTRY.version)).status).toBe(200)
+    expect((await getA(P.admin, one.id)).body.automation.trigger).toEqual({ type: 'work_item_labeled', labels: ['build it'] })
+    expect((await getA(P.admin, two.id)).body.automation.trigger).toEqual(bugs)
+    expect(await listed(asItWas)).toMatchObject([{ version: BUILD_IT_ENTRY.version, updateAvailable: false, changesTrigger: false }])
+
+    // added now it has the limits of a day; the form and the list say who may start it: everybody who edits
+    const third = await added(P.admin, await project(), BUILD_IT_ENTRY.id)
+    expect(third.trigger).toEqual({ type: 'work_item_labeled', labels: ['build it'] })
+    expect(third.restrictions).toMatchObject({ maxCostUsdPerRun: 5, maxRunsPerDay: 5, maxCostUsdPerDay: 25, maxAtOnce: 2, mayOpenPullRequests: true })
+    // an Editor may not add what opens pull requests by itself
+    expect(errorOf(await add(P.editor, await project(), BUILD_IT_ENTRY.id))[0]).toBe(403)
   })
 
   test('SYNC-5: an entry that checks against a knowledge file: the update replaces the instructions and keeps the file the person picked, or changed to since', async () => {

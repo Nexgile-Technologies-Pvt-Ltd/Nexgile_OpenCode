@@ -11,6 +11,7 @@ import {
   durationMs,
   filePath,
   jsonSchemaOf,
+  modelLabelsOf,
   type Memory,
   type ObjectField,
   type Rule,
@@ -59,6 +60,8 @@ export interface AgentRequestInput {
   startedAt: Time
   /** The role of a model in place of the one in the file, for this agent and its helpers: somebody tries another one. */
   model?: string
+  /** For a helper: the labels that the models of the agent that asks it need. What it reads goes to its helper too. */
+  modelLabels?: readonly string[]
 }
 
 export interface AgentRequestOptions {
@@ -88,6 +91,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
   const skills = (agent.skills ?? []).map((id) => pkg.skills[id]!)
   const { knowledge, withheld } = knowledgeOf(pkg, agent.knows ?? [], day)
   const words = [agent.role, agent.instructions, ...skills.map(({ body }) => body)].join('\n')
+  const modelLabels = modelLabelsOf([{ model_labels: [...(input.modelLabels ?? [])] }, agent])
   return {
     key: input.key,
     scope: input.scope,
@@ -110,12 +114,15 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       instructions: agent.instructions,
       ...(agent.prompts && { prompts: agent.prompts.map((prompt) => promptOf(pkg, prompt, input.input)) }),
       model: input.model ?? agent.model,
+      ...(modelLabels.length > 0 && { modelLabels }),
+      ...(agent.temperature !== undefined && { temperature: Number(agent.temperature) }),
+      ...(agent.top_p !== undefined && { topP: Number(agent.top_p) }),
       ...toolsOf(pkg, agent, names, day),
       skills,
       ...(agent.memory && { memory: memoryOf(pkg, agent.id, agent.memory, about) }),
       ...(agent.team && {
         team: {
-          helpers: helpers.map(({ agent: id, hands_over, ref }) => helperOf(pkg.agents[id]!, names.get(ref)!, hands_over ?? [], (call) => requestFor({ ...input, about, ...call, agentId: id }, dollarsFor))),
+          helpers: helpers.map(({ agent: id, hands_over, ref }) => helperOf(pkg.agents[id]!, names.get(ref)!, hands_over ?? [], (call) => requestFor({ ...input, about, ...call, agentId: id, modelLabels }, dollarsFor))),
           atOnce: agent.team.at_once ?? DEFAULTS.helpersAtOnce,
         },
       }),
@@ -155,15 +162,20 @@ export function memoryProblem(pkg: AgentPackage, agentId: string, about: JsonObj
   return null
 }
 
+/** The reads that use the own access of a person: what they give is for this person. */
+export function personalReadsOf(pkg: Pick<AgentPackage, 'reads' | 'connections'>): string[] {
+  const connections = pkg.connections?.connections ?? {}
+  return Object.values(pkg.reads).filter(({ connection }) => Object.hasOwn(connections, connection) && connections[connection]!.access === 'person').map(({ id }) => id)
+}
+
 function memoryOf(pkg: AgentPackage, agentId: string, { about: field, what, keep }: Memory, about: JsonObject): StepMemory {
   const value = field === undefined ? null : subjectIn(about, field)
   if (field !== undefined && value === null) throw new Error(`${filePath('agents', agentId)}: the input has no "${field}", so nobody can say whose memory it is.`)
-  const connections = pkg.connections?.connections ?? {}
   return {
     about: field === undefined ? null : { field, value: value! },
     what,
     keepMs: durationMs(keep)!,
-    personalReads: Object.values(pkg.reads).filter(({ connection }) => Object.hasOwn(connections, connection) && connections[connection]!.access === 'person').map(({ id }) => id),
+    personalReads: personalReadsOf(pkg),
   }
 }
 
@@ -172,7 +184,7 @@ function helperOf(agent: Agent, name: string, handsOver: readonly string[], requ
   const writes = agent.mode === 'act' && agent.tools.some((ref) => toolOf(ref).kind === 'action')
   const does = writes ? 'It can change something in a business system.' : 'It changes nothing.'
   return {
-    agentId: agent.id, name, writes, handsOver,
+    agentId: agent.id, name, title: agent.title, writes, handsOver,
     description: sentences(agent.title, agent.description, 'This is a helper: another agent, which knows only what you give it.', does),
     input: jsonSchemaOf(agent.input!), takes: agent.input!,
     requestFor: request,

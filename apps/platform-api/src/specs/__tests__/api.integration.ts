@@ -82,6 +82,9 @@ beforeAll(async () => {
   collab = await startCollab({ db: w.t.db, config: w.config.specsCollab, logger: w.deps.logger, authenticator: w.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now })
   // ACC-2: agent jobs and Ask the agent work on the organisation's default shared AI connection
   await shareAiConnection(w, c.members.A.owner, A)
+  // CWK-2: a route behind a switch that is off by default
+  await changeFlag(w.t.db, 'specs.run_steps', () => ({ enabled: true, allowOrgs: [A] }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'SPC-01 test: Ask for a change on' })
+  expect(await w.deps.flags.refresh()).toBe(true)
 }, 120_000)
 afterAll(async () => {
   await collab?.close()
@@ -540,6 +543,8 @@ const MATRIX: Record<string, RouteCase> = {
   // SHL-2: the list behind a number of the home
   'specs.projects.stage': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/stages/requirements`) },
   // SHL-3: what waits for the person, an entry of it, and "Not today"
+  'specs.projects.agentsAtWork': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/agents-at-work`) },
+  'specs.projects.opened': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/opened`) },
   'specs.projects.waits': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/waits`) },
   'specs.projects.wait': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/waits/comment/${Bun.randomUUIDv7()}`) },
   'specs.projects.putOff': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'PUT', `${org()}/spec-projects/${s.projectId}/waits/comment/${Bun.randomUUIDv7()}/put-off`, { putOff: false, timeZone: 'UTC' }) },
@@ -718,6 +723,8 @@ const MATRIX: Record<string, RouteCase> = {
     fresh: { suggestion: true },
     call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/suggestions/decide`, { decision: 'reject' }),
   },
+  // nothing was decided on it, which is what who may decide hears (decision-undos.integration.ts undoes)
+  'specs.suggestions.undo': { action: 'suggestion.decide', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/suggestions/undo`, { ids: [s.suggestionId] }) },
   // the author withdraws (the scene's suggestion is the caller's own)
   'specs.suggestions.withdraw': { action: 'document.suggest', ok: 200, fresh: { suggestion: true }, call: (s, who) => api(who, 'POST', `${org()}/suggestions/${s.suggestionId}/withdraw`) },
   // SPC-08 product and steering documents (the rest of their cases: src/specs/__tests__/project-docs.integration.ts)
@@ -739,6 +746,9 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.skills.builtinList': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/skills/builtin`) },
   // EDT-8: the ratings of the agent's threads per skill (the rest of their cases: comments.integration.ts)
   'specs.skills.ratings': { action: 'project.manage', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/skills/ratings`) },
+  // LRN-2: how often the skills are used (the rest of their cases: src/specs/skill-uses/__tests__)
+  'specs.skills.uses': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/skills/uses`) },
+  'specs.skills.usesOf': { action: 'document.read', ok: 200, fresh: { skill: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/skills/${s.skillId}/uses`) },
   'specs.skills.addBuiltin': {
     action: 'spec.create',
     ok: 201,
@@ -880,11 +890,20 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.features.changes': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/changes`) },
   'specs.features.tree': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/features/tree`) },
   'specs.features.connected': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/connected`) },
+  // MAP-4: how each feature works inside; a feature with nothing to write its design from is refused (the rest: src/specs/feature-designs/__tests__)
+  'specs.featureDesigns.list': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/feature-designs`) },
+  'specs.featureDesigns.write': { action: 'document.edit', ok: 409, fresh: { feature: true }, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/feature-designs`, { featureIds: [s.featureId] }) },
   // MAP-1: the map of the project's designs, and the parts that the code shows (the rest of its cases: specs/design-map/__tests__/design-map.integration.ts)
   'specs.designMap.get': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-map`) },
+  'specs.designMap.marks': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/design-map/marks?component=Checkout`) },
   'specs.designMap.fromCode': { action: 'document.suggest', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/design-map/from-code`) },
+  // MAP-2: a new part, by the form of the map (the rest of its cases: specs/design-map/__tests__/change.integration.ts)
+  'specs.designMap.change': { action: 'document.suggest', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/design-map/changes`, { what: 'box', kind: 'service', name: `Part ${crypto.randomUUID()}` }) },
   // LNK-1: what is connected to the feature (the rest of its cases: connections.integration.ts)
   'specs.connections.get': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/connections?of=feature:${s.featureId}`) },
+  // LNK-4: the same as a file, and whether a file is one of ours (the rest of its cases: specs/connections/evidence/__tests__/evidence.integration.ts)
+  'specs.connections.evidence': { action: 'document.read', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/connections/evidence?of=feature:${s.featureId}`) },
+  'specs.connections.checkEvidence': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/connections/evidence/check?sha256=${'0'.repeat(64)}`) },
   'specs.features.move': { action: 'document.edit', ok: 200, fresh: { feature: true }, call: (s, who) => api(who, 'PATCH', `${org()}/documents/${s.featureId}/position`, { parentId: null }) },
   // IMP-3: a feature's rules and what a spec does to them (the rest of their cases: feature-rules.integration.ts)
   'specs.featureRules.list': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/rules`) },
@@ -895,6 +914,14 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.ruleWhy.get': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/rules/${s.ruleId}/why`) },
   'specs.ruleWhy.ask': { action: 'document.suggest', ok: 409, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/rules/${s.ruleId}/why`) },
   // RUL-6: a second look at the code of a feature (no repository is connected here, which who may start one is told; the rest: second-look/__tests__/second-look.integration.ts)
+  // RVW-6: is this comment right? Nothing is asked about a comment that is not there (the rest: src/specs/comment-checks/__tests__)
+  'specs.commentChecks.ask': { action: 'document.comment', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/comment-threads/ask-agent`, { threadIds: [crypto.randomUUID()] }) },
+  // RVW-5: without a walk there is nothing to answer, skip or ask about (src/specs/review-walk/__tests__)
+  'specs.reviewWalk.get': { action: 'document.suggest', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/review-walk`) },
+  'specs.reviewWalk.start': { action: 'document.suggest', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/review-walk`, { write: 'none' }) },
+  'specs.reviewWalk.answer': { action: 'document.suggest', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/review-walk/answer`, { threadId: s.threadId ?? s.designId, own: { text: 'One day', change: 'insert' } }) },
+  'specs.reviewWalk.skip': { action: 'document.suggest', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/review-walk/skip`, { threadId: s.threadId ?? s.designId }) },
+  'specs.reviewWalk.ask': { action: 'document.suggest', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/review-walk/ask`, { threadId: s.threadId ?? s.designId, userId: P.owner.userId }) },
   'specs.secondLook.get': { action: 'document.read', ok: 200, fresh: { ruleChange: true }, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.featureId}/second-look`) },
   'specs.secondLook.start': { action: 'document.suggest', ok: 409, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/second-look`) },
   'specs.secondLook.take': { action: 'document.suggest', ok: 404, fresh: { ruleChange: true }, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.featureId}/second-look/take`, { jobId: crypto.randomUUID(), as: 'suggestion', rules: [0] }) },
@@ -966,6 +993,11 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.differences.decide': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/differences/1/decide`, { answer: 'code_wrong' }) },
   'specs.differences.handOver': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/differences/1/hand-over`, { userId: null }) },
   'specs.differences.reopen': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/differences/1/reopen`) },
+  'specs.differences.work': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/differences/1/work`) },
+  'specs.differences.takeTest': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/differences/1/tests/00000000-0000-4000-8000-000000000001`) },
+  // DFT-5: who looks after a page: every reader is told, who may edit the project's pages chooses (drift/__tests__/differences-people.integration.ts)
+  'specs.differences.lookedAfter': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-documents/${s.documentIds[0]}/looked-after`) },
+  'specs.differences.lookAfter': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'PUT', `${org()}/spec-documents/${s.documentIds[0]}/looked-after`, { userId: null }) },
   // IMP-5: urgent fixes: everyone who may view the project reads and exports them, whoever may edit work items records, changes and closes them
   'specs.urgentFixes.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/urgent-fixes`) },
   'specs.urgentFixes.create': { action: 'workItem.write', ok: 201, fresh: {}, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/urgent-fixes`, { text: 'Payments no longer fail' }) },
@@ -1115,6 +1147,8 @@ const MATRIX: Record<string, RouteCase> = {
     call: (s, who) => api(who, 'POST', `${org()}/work-items/${s.itemKey}/links`, { kind: 'thread', workspaceId: Bun.randomUUIDv7(), threadId: Bun.randomUUIDv7() }),
   },
   'specs.workItems.removeLink': { action: 'workItem.write', ok: 204, fresh: { workItems: true }, call: (s, who) => api(who, 'DELETE', `${org()}/work-items/${s.itemKey}/links/${s.linkId}`) },
+  // WRK-3: a person ticks a line of Done when (the rest of its cases: src/testing/__tests__/line-tests.integration.ts); the scene's item has no such line
+  'specs.workItems.tick': { action: 'workItem.write', ok: 409, call: (s, who) => api(who, 'PUT', `${org()}/work-items/${s.itemKey}/ticks`, { line: { criterion: null, text: 'No such line' }, ticked: true }) },
   // WI-3: the Context (the rest of its cases: src/specs/work-items/__tests__/context.integration.ts)
   'specs.workItems.context': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/context`) },
   'specs.workItems.addContext': {
@@ -1191,6 +1225,12 @@ const MATRIX: Record<string, RouteCase> = {
   },
   'specs.cloudRuns.list': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/work-items/${s.itemKey}/cloud-runs`) },
   'specs.cloudRuns.get': { action: 'project.view', ok: 200, call: async (s, who) => api(who, 'GET', `${org()}/cloud-runs/${await aRun(s)}`) },
+  // the scene's run has no film: a caller the matrix allows gets 404 (films, the picture of a pull request: test/handoff-films.integration.ts)
+  'specs.cloudRuns.film': { action: 'project.view', ok: 404, call: async (s, who) => api(who, 'GET', `${org()}/cloud-runs/${await aRun(s)}/films/${crypto.randomUUID()}`) },
+  'specs.cloudRuns.filmVideo': { action: 'project.view', ok: 404, call: async (s, who) => api(who, 'GET', `${org()}/cloud-runs/${await aRun(s)}/films/${crypto.randomUUID()}/video`) },
+  'specs.cloudRuns.filmPicture': { action: 'project.view', ok: 404, call: async (s, who) => api(who, 'GET', `${org()}/cloud-runs/${await aRun(s)}/films/${crypto.randomUUID()}/pictures/0`) },
+  // the scene's run still waits in the queue, which takes no change yet
+  'specs.cloudRuns.askForChange': { action: 'workItem.write', ok: 409, call: async (s, who) => api(who, 'POST', `${org()}/cloud-runs/${await aRun(s)}/changes`, { text: 'Say which file is broken.' }) },
   'specs.cloudRuns.stop': { action: 'project.manage', ok: 200, fresh: { workItems: true }, call: async (s, who) => api(who, 'POST', `${org()}/cloud-runs/${await aRun(s)}/stop`) },
   // SAG-08 status proposals (the rest of their cases: src/specs/agent-jobs/__tests__/checks.integration.ts): a finished
   // check of the scene's spec with one open done proposal on its first item; each allowed caller decides a fresh one
@@ -1608,7 +1648,7 @@ function expectedStatus(route: RouteCase, caller: Caller): number {
 
 describe('the permission matrix over HTTP', () => {
   test('every specs route is in the matrix', async () => {
-    const { SPECS_OFFER_ROUTES, SPECS_SKILL_PROPOSAL_ROUTES, SPECS_FEEDBACK_SENDER_ROUTES, SPECS_AUTOMATION_OVERVIEW_ROUTES, SPECS_OLD_SYSTEM_ROUTES, SPECS_CODE_SORTS_ROUTES, SPECS_RULE_VERDICT_ROUTES, SPECS_AUTOMATION_NOTE_ROUTES, SPECS_THEME_VERDICT_ROUTES, SPECS_THEME_ANSWER_ROUTES, SPECS_CONTENTS_ROUTES, KNOWLEDGE_THREAD_ROUTES, KNOWLEDGE_MAIL_ROUTES, KNOWLEDGE_SHARED_ROUTES, GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_RETIREMENT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_FORK_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_TEST_DATA_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_RULE_TESTS_ROUTES, SPECS_AI_TEST_ROUTES, SPECS_TESTS_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_SYSTEMS_ROUTES, SPECS_TICKET_LEVELS_ROUTES, SPECS_TICKET_FIELDS_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_GOALS_ROUTES, SPECS_SCOPE_ROUTES, SPECS_VARIANT_ROUTES, SPECS_OLD_SPECS_ROUTES } = await import('@nexgile/platform-client')
+    const { SPECS_DRAWING_ROUTES, SPECS_OFFER_ROUTES, SPECS_SKILL_PROPOSAL_ROUTES, SPECS_FEEDBACK_SENDER_ROUTES, SPECS_FEEDBACK_ALARM_ROUTES, SPECS_AUTOMATION_OVERVIEW_ROUTES, SPECS_OLD_SYSTEM_ROUTES, SPECS_CODE_SORTS_ROUTES, SPECS_RULE_VERDICT_ROUTES, SPECS_RULE_SAMPLE_ROUTES, SPECS_AUTOMATION_NOTE_ROUTES, SPECS_THEME_VERDICT_ROUTES, SPECS_THEME_ANSWER_ROUTES, SPECS_CONTENTS_ROUTES, KNOWLEDGE_THREAD_ROUTES, KNOWLEDGE_MAIL_ROUTES, KNOWLEDGE_SHARED_ROUTES, GUEST_ROUTES, KNOWLEDGE_REMOVAL_ROUTES, ROUTES, SPECS_AGENT_CHAT_ROUTES, SPECS_AREA_ROUTES, SPECS_AUTOMATIONS_ROUTES, SPECS_COMPARISON_ROUTES, SPECS_CONTROL_ROUTES, SPECS_CLOSING_ROUTES, SPECS_RETIREMENT_ROUTES, SPECS_DEMAND_ROUTES, SPECS_DEPUTY_ROUTES, SPECS_FEEDBACK_ROUTES, SPECS_FINDING_ROUTES, SPECS_FORK_ROUTES, SPECS_MEASUREMENT_ROUTES, SPECS_PLATFORM_ROUTES, SPECS_SHARED_REQUIREMENT_ROUTES, SPECS_TEST_DATA_ROUTES, SPECS_SIGNATURE_ROUTES, SPECS_MIGRATION_ROUTES, SPECS_PRODUCT_MERGE_ROUTES, SPECS_PROGRAMME_ROUTES, SPECS_PROJECT_REQUEST_ROUTES, SPECS_PARITY_ROUTES, SPECS_TRANSITION_ROUTES, SPECS_CUTOVER_ROUTES, SPECS_RECOVERY_ROUTES, SPECS_RECHECK_ROUTES, SPECS_QUALITY_ROUTES, SPECS_PAST_VERSION_ROUTES, SPECS_RELEASES_ROUTES, SPECS_REPOSITORY_TEMPLATE_ROUTES, SPECS_STANDARDS_ROUTES, SPECS_TERM_ROUTES, SPECS_RULE_TESTS_ROUTES, SPECS_AI_TEST_ROUTES, SPECS_TESTS_ROUTES, SPECS_LINE_TEST_ROUTES, SPECS_THEME_CASES_ROUTES, SPECS_SYSTEMS_ROUTES, SPECS_TICKET_LEVELS_ROUTES, SPECS_TICKET_FIELDS_ROUTES, SPECS_PARITY_RUN_ROUTES, SPECS_TOPIC_ROUTES, SPECS_PLACE_ROUTES, SPECS_PROGRAMME_RELEASE_ROUTES, SPECS_QUESTION_SET_ROUTES, SPECS_GOALS_ROUTES, SPECS_SCOPE_ROUTES, SPECS_VARIANT_ROUTES, SPECS_OLD_SPECS_ROUTES } = await import('@nexgile/platform-client')
     // the collaboration socket is a WebSocket route (its refusals are in src/specs/collab/__tests__/collab.integration.ts);
     // SAG-05's feedback routes take PLT-04's feedback.* actions, with their own matrix (src/feedback/__tests__/feedback.integration.ts);
     // SAG-04's automation routes take the automations.* actions, with their own (src/automations/__tests__/automations.integration.ts);
@@ -1684,6 +1724,8 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_THEME_CASES_ROUTES) &&
             // BTN-1: a customer's own application, with who may set a sender up (src/feedback/__tests__/send.integration.ts)
             !(id in SPECS_FEEDBACK_SENDER_ROUTES) &&
+            // BTN-4: a project's monitoring, with who may set its address up (src/feedback/alarms/__tests__/alarms.integration.ts)
+            !(id in SPECS_FEEDBACK_ALARM_ROUTES) &&
             // FDB-1: whether a theme is true and big enough, with its own (src/feedback/__tests__/theme-verdicts.integration.ts)
             !(id in SPECS_THEME_VERDICT_ROUTES) &&
             // FDB-2: what should happen with a theme, with its own (src/feedback/__tests__/theme-answers.integration.ts)
@@ -1747,10 +1789,16 @@ describe('the permission matrix over HTTP', () => {
             !(id in SPECS_OFFER_ROUTES) &&
             // OLD-3's too (rule-verdicts.integration.ts)
             !(id in SPECS_RULE_VERDICT_ROUTES) &&
+            // OLD-5: who draws a sample and who was asked to grade it, with its own (src/specs/rule-samples/__tests__/rule-samples.integration.ts)
+            !(id in SPECS_RULE_SAMPLE_ROUTES) &&
             // OLD-1's too (old-system.integration.ts)
             !(id in SPECS_OLD_SYSTEM_ROUTES) &&
+            // CWK-5: a public address of a picture, and a link that names no organisation, with their own (test/handoff-films.integration.ts)
+            !['specs.cloudRuns.publicPicture', 'specs.cloudRuns.find'].includes(id) &&
             // LRN-1's have their own role test (src/automations/__tests__/overview.integration.ts)
             !(id in SPECS_AUTOMATION_OVERVIEW_ROUTES) &&
+            // KNW-5's have their own role test, with guests and a person's draft (drawings.integration.ts)
+            !(id in SPECS_DRAWING_ROUTES) &&
             // OLD-8's too, with an API token (src/testing/test-data/__tests__/test-data.integration.ts)
             !(id in SPECS_TEST_DATA_ROUTES) &&
             !(id in SPECS_FORK_ROUTES) &&
@@ -1786,6 +1834,8 @@ describe('the permission matrix over HTTP', () => {
             // LRN-4: proposals for a better skill and what the automation read, with their own (skill-learning/__tests__/skill-proposals.integration.ts)
             !(id in SPECS_SKILL_PROPOSAL_ROUTES) &&
             !(id in SPECS_TESTS_ROUTES) &&
+            // WRK-3: the tests at each line of a work item, with their own (src/testing/__tests__/line-tests.integration.ts)
+            !(id in SPECS_LINE_TEST_ROUTES) &&
             // RUL-8: results from a file and what is still to try, with their own (src/testing/__tests__/rule-tests.integration.ts)
             !(id in SPECS_RULE_TESTS_ROUTES) &&
             // DSI-7: the test sets of features that use AI, with their own (src/testing/__tests__/ai-sets.integration.ts)
@@ -2561,16 +2611,19 @@ async function within(limitMs: number, check: () => Promise<boolean>): Promise<n
   throw new Error(`not within ${limitMs} ms`)
 }
 
-/** A's Specs rows (a digest per table) and its Specs activity and audit counts: what a refused call must leave alone. */
+/**
+ * A's Specs rows (a digest per table) and its Specs activity and audit counts: what a refused call must leave alone. Each row goes in
+ * by its hash: the documents of a scene for every route are too much for one text in PostgreSQL.
+ */
 async function specsRowsOfA(): Promise<Record<string, unknown>> {
   const [row] = (await w.t.admin`
     select
-      (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from spec_projects t where org_id = ${A}) as projects,
-      (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from spec_project_members t where org_id = ${A}) as members,
-      (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from spec_project_repositories t where org_id = ${A}) as repositories,
-      (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from specs t where org_id = ${A}) as specs,
-      (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from spec_documents t where org_id = ${A}) as documents,
-      (select md5(coalesce(string_agg(t::text, ',' order by t::text), '')) from spec_document_versions t where org_id = ${A}) as versions,
+      (select md5(coalesce(string_agg(md5(t::text), ',' order by md5(t::text)), '')) from spec_projects t where org_id = ${A}) as projects,
+      (select md5(coalesce(string_agg(md5(t::text), ',' order by md5(t::text)), '')) from spec_project_members t where org_id = ${A}) as members,
+      (select md5(coalesce(string_agg(md5(t::text), ',' order by md5(t::text)), '')) from spec_project_repositories t where org_id = ${A}) as repositories,
+      (select md5(coalesce(string_agg(md5(t::text), ',' order by md5(t::text)), '')) from specs t where org_id = ${A}) as specs,
+      (select md5(coalesce(string_agg(md5(t::text), ',' order by md5(t::text)), '')) from spec_documents t where org_id = ${A}) as documents,
+      (select md5(coalesce(string_agg(md5(t::text), ',' order by md5(t::text)), '')) from spec_document_versions t where org_id = ${A}) as versions,
       (select count(*)::int from spec_activity where org_id = ${A}) as activity,
       (select count(*)::int from audit_events where org_id = ${A} and action like 'specs.%') as audit`) as Array<Record<string, unknown>>
   return row!

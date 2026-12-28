@@ -7,36 +7,48 @@
 
 import {
   CONTENT_GAPS,
+  CONTENT_HARMS,
   CONTENT_KINDS,
   CONTENT_MARKS,
   CONTENT_MEANINGS,
   CONTENT_PLACES,
   CONTENT_SHAPES,
   type Checked,
+  type ContentAllowed,
   type ContentAnswer,
   type ContentChecks,
   type ContentFinding,
   type ContentGapKind,
+  type ContentHarm,
   type ContentKind,
   type ContentMarkKind,
   type ContentPlace,
   type ContentRequest,
   type ContentRule,
   type ContentShape,
+  type CheckFinding,
+  HARM_LEVELS,
+  type HarmFinding,
+  type HarmLevel,
+  type HarmRule,
   type Json,
   type RevealedValue,
 } from '../contracts/index.ts'
 import { atOnce, inTurns, Turns } from '../clock/index.ts'
 import { FieldWords } from './field-words.ts'
 import { asksForMore, cardInNumber, findAll, keptValue, sameValueKey, withMore } from './find.ts'
+import { CheckAway } from './check-away.ts'
 import { DEPTH_MAX } from './depth.ts'
+import { countOf, type HarmCounts } from './harm/find-harms.ts'
+import { type HarmPolicy, holdsForHarm, looksForHarm, stricterHarm } from './harm/rules.ts'
+import { wholeSentences } from './harm/sentences.ts'
 import type { CaseRef, HiddenValues, ValueToHide } from './hidden-values.ts'
-import type { MeaningFinder } from './meaning/finder.ts'
+import { type MeaningFinder, MeaningsAway } from './meaning/finder.ts'
 import { labelOf } from './meaning/labels.ts'
 import { OUTSIDE_PLACES, PATHS_MAX, type ContentHit } from './kinds.ts'
 import { findOwn, type OwnHit, type OwnRule, OwnWork } from './own-rules.ts'
 import { lookForOrders } from './orders.ts'
-import type { OutsideCheck, OutsideCheckAnswer } from './outside-checks.ts'
+import type { OutsideCheck, OutsideCheckAnswer, OutsideCheckRequest } from './outside-checks.ts'
 import type { ContentPolicy } from './policy.ts'
 import { type Reading, read, readingOf } from './reading.ts'
 import { Readable } from './readable.ts'
@@ -47,10 +59,12 @@ export interface ContentChecksOptions {
   values: HiddenValues
   policyOf(areaId: string): Promise<ContentPolicy> | ContentPolicy
   outside?: readonly OutsideCheck[]
-  /** Finds names, addresses and user names. Without it, a text of an area that asks for them does not go on. */
+  /** Finds names, addresses and user names, and what can hurt people. Without it, a text of an area that asks for them does not go on. */
   meanings?: MeaningFinder
 }
 
+/** What people read when a server of the company did not answer and nothing goes on without it. */
+const AWAY = 'it could not be reached, and the area lets nothing go on without it.'
 const REVEALED_KINDS: readonly ContentKind[] = CONTENT_KINDS.filter((kind) => kind !== 'secret')
 
 /** What a sign takes the place of. */
@@ -82,6 +96,9 @@ interface Looked {
   tooLong: readonly string[]
   /** For the small model: the text as a person reads it, with the words of its field before it. Left out where it holds no word. */
   toRead?: { reading: Reading; words: string }
+  /** The text as a person reads it, for the model that finds what can hurt people. */
+  toWeigh?: string
+  harms?: HarmCounts
 }
 
 interface Find {
@@ -89,6 +106,7 @@ interface Find {
   /** The kinds that the area does something with here. */
   asked: ReadonlySet<ContentShape>
   byMeaning: boolean
+  byHarm: boolean
   /** What only counts as one of our signs where the area hides such values. */
   signs: ReadonlySet<ContentKind>
   own: readonly OwnRule[]
@@ -104,9 +122,10 @@ const KEPT_MOST = 10_000
  * too. `words`: what the field of the text says about it (`field-words.ts`).
  */
 function* look(written: string, words: string, isFromOutside: boolean, find: Find): Generator<void, Looked> {
-  const found = function* (text: string, reading: Reading): Generator<void, Pick<Looked, 'hits' | 'own' | 'tooLong' | 'toRead'>> {
+  const found = function* (text: string, reading: Reading): Generator<void, Pick<Looked, 'hits' | 'own' | 'tooLong' | 'toRead' | 'toWeigh'>> {
     const { hits: own, tooLong } = yield* findOwn(find.own, reading, find.work)
-    const toRead = find.byMeaning && /\p{L}{2}/u.test(reading.read) ? { toRead: { reading, words } } : {}
+    const hasWords = /\p{L}{2}/u.test(reading.read)
+    const toRead = { ...(find.byMeaning && hasWords && { toRead: { reading, words } }), ...(find.byHarm && hasWords && { toWeigh: reading.read }) }
     return { hits: find.shapes ? yield* shapesIn(text, reading, words, find.asked) : [], own, tooLong, ...toRead }
   }
   if (!isFromOutside) return { text: written, marks: [], pictures: 0, ...(yield* found(written, yield* read(written))) }
@@ -140,7 +159,7 @@ function inText(finds: ReadonlyArray<Pick<ContentHit, 'kind' | 'start' | 'end'> 
 }
 
 /** The small model may take a sign, or a word beside one, for a part of a name. Our signs stay whole, and what is left around them is hidden. */
-function aroundSigns(text: string, hits: readonly ContentHit[]): readonly ContentHit[] {
+function aroundSigns<Hit extends Hidden>(text: string, hits: readonly Hit[], isLeft = /\p{L}{2}|\p{N}{2}/u): readonly Hit[] {
   if (hits.length === 0 || !text.includes('[')) return hits
   const signs = signsIn(text)
   if (signs.length === 0) return hits
@@ -148,12 +167,12 @@ function aroundSigns(text: string, hits: readonly ContentHit[]): readonly Conten
     const over = signs.filter((sign) => sign.start < hit.end && hit.start < sign.end)
     if (over.length === 0) return [hit]
     const ends = [hit.start, ...over.flatMap(({ start, end }) => [start, end]), hit.end]
-    const parts: ContentHit[] = []
+    const parts: Hit[] = []
     for (let i = 0; i < ends.length; i += 2) {
       const [start, end] = [ends[i]!, ends[i + 1]!]
       const inner = text.slice(start, end)
       const trimmed = inner.trim()
-      if (/\p{L}{2}|\p{N}{2}/u.test(trimmed)) parts.push({ kind: hit.kind, start: start + inner.indexOf(trimmed), end: start + inner.indexOf(trimmed) + trimmed.length, value: trimmed })
+      if (isLeft.test(trimmed)) parts.push({ ...hit, start: start + inner.indexOf(trimmed), end: start + inner.indexOf(trimmed) + trimmed.length, value: trimmed })
     }
     return parts
   })
@@ -176,6 +195,37 @@ class Places<K extends string> {
 
   list(order: readonly K[]): Array<{ kind: K; by?: string; count: number; paths: string[] }> {
     return [...this.of.values()].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
+  }
+}
+
+/** The sentences that can hurt people and that the area does something with here: for each subject the worst level, and where they stand. */
+class Harms {
+  private readonly of = new Map<ContentHarm, { level: HarmLevel; rule: HarmRule; count: number; paths: string[] }>()
+
+  constructor(
+    private readonly policy: HarmPolicy | null,
+    private readonly place: ContentPlace,
+    private readonly allowed: ReadonlySet<ContentAllowed>,
+  ) {}
+
+  add(counts: HarmCounts, path: string): void {
+    for (const harm of CONTENT_HARMS) for (const level of HARM_LEVELS) this.addOne(harm, level, path, countOf(counts, harm, level))
+  }
+
+  /** `least`: what somebody else wants to follow, however little the area does with it. */
+  addOne(harm: ContentHarm, level: HarmLevel, path: string, count = 1, least: HarmRule = 'let_through'): void {
+    const rule = stricterHarm(this.policy?.places[this.place][harm][level] ?? 'let_through', least)
+    if (count === 0 || rule === 'let_through' || (rule === 'ask' && this.allowed.has(`harm:${harm}`))) return
+    const entry = this.of.get(harm) ?? { level, rule, count: 0, paths: [] }
+    this.of.set(harm, entry)
+    entry.count += count
+    if (HARM_LEVELS.indexOf(level) > HARM_LEVELS.indexOf(entry.level)) entry.level = level
+    entry.rule = stricterHarm(entry.rule, rule)
+    if (entry.paths.length < PATHS_MAX && !entry.paths.includes(path)) entry.paths.push(path)
+  }
+
+  list(): HarmFinding[] {
+    return CONTENT_HARMS.flatMap((harm) => (this.of.has(harm) ? [{ harm, ...this.of.get(harm)! }] : []))
   }
 }
 
@@ -208,6 +258,21 @@ export function createContentChecks({ values, policyOf, outside = [], meanings }
     }
   }
 
+  /** The same for what can hurt people. False: nobody could look, and the area lets the text go on then. */
+  async function addHarms(looked: Iterable<Looked>, { away }: HarmPolicy, signal: AbortSignal | undefined): Promise<boolean> {
+    const all = [...looked].filter((one) => one.toWeigh !== undefined)
+    if (all.length === 0) return true
+    if (!meanings) throw new Error('Nothing here finds what can hurt people, and the area asks for it.')
+    try {
+      const found = await meanings.harms(all.map(({ toWeigh }) => toWeigh!), signal)
+      for (const [i, one] of all.entries()) one.harms = found[i]!
+      return true
+    } catch (error) {
+      if (away === 'wait' || !(error instanceof MeaningsAway)) throw error
+      return false
+    }
+  }
+
   async function check<T extends Json>(request: ContentRequest<T>, signal?: AbortSignal): Promise<ContentAnswer<T>> {
     signal?.throwIfAborted()
     const { areaId, caseId, place, value } = request
@@ -221,13 +286,17 @@ export function createContentChecks({ values, policyOf, outside = [], meanings }
     const isHiddenBy = (rule: ContentRule) => rule !== 'note'
     const asked = new Set(request.onlyOwn ? [] : CONTENT_SHAPES.filter((kind) => !goesThrough(kind)))
     const find: Find = {
-      shapes: request.onlyOwn !== true, asked, byMeaning: CONTENT_MEANINGS.some((kind) => asked.has(kind)), own, work: new OwnWork(),
+      shapes: request.onlyOwn !== true, asked, byMeaning: CONTENT_MEANINGS.some((kind) => asked.has(kind)), own, work: new OwnWork(), byHarm: (request.isBeginning ? holdsForHarm : looksForHarm)(policy.harm, place),
       signs: new Set(CONTENT_SHAPES.filter((kind) => CONTENT_PLACES.some((one) => policy.places[one][kind] !== 'let_through'))),
     }
     const readable = new Readable(policy.readable)
-    const isLooked = (node: number) => numberToLookAt(node, own, asked)
+    const others = request.isBeginning ? [] : outside.filter((other) => other.places.has(place) && (!(request.onlyOwn || request.forPerson) || other.isOwn) && !(request.onlyHere && other.isServer) && other.isFor?.(areaId, place) !== false)
+    const takesValues = others.some((other) => other.takesValues)
+    const isLooked = (node: number) => numberToLookAt(node, own, asked) ?? (takesValues ? String(node) : null)
 
     const found = new Places<ContentKind>()
+    /** What servers of the company want hidden: beside the rules of the area, one of which can have the same name. */
+    const hidden = new Places<'own'>()
     const marks = new Places<ContentMarkKind>()
     const gaps = new Places<ContentGapKind>()
     const pieces: Piece[] = []
@@ -246,8 +315,10 @@ export function createContentChecks({ values, policyOf, outside = [], meanings }
     // Everything is looked at first, and then written down: the name of a field may be the name of a person, and then it must not stand in a path
     const kept = new Map<string, Looked>()
     const all: Looked[] = []
+    /** Those of `all` in which nothing that can hurt is looked for: the names of fields, and what the package says itself. */
+    const notForHarm = new Set<number>()
     const fieldWords = new FieldWords()
-    const lookAt = function* (written: string, fields: readonly string[], isKey = false): Generator<void, void> {
+    const lookAt = function* (written: string, fields: readonly string[], isOurs: boolean, isKey = false): Generator<void, void> {
       const words = isKey ? '' : fieldWords.before(fields, written)
       const id = `${isKey ? 'key' : words}\n${written}`
       let looked = kept.get(id)
@@ -256,32 +327,36 @@ export function createContentChecks({ values, policyOf, outside = [], meanings }
         if (isKey && isNameOfField(written)) delete looked.toRead
         if (written.length <= KEPT_LENGTH && kept.size < KEPT_MOST) kept.set(id, looked)
       }
+      if (isOurs || (isKey && isNameOfField(written))) notForHarm.add(all.length)
       all.push(looked)
     }
-    const gather = function* (node: Json, fields: readonly string[], depth: number): Generator<void, void> {
+    const gather = function* (node: Json, fields: readonly string[], depth: number, isOurs = false): Generator<void, void> {
       yield
-      if (typeof node === 'string') return void (yield* lookAt(node, fields))
+      if (typeof node === 'string') return void (yield* lookAt(node, fields, isOurs))
       if (typeof node === 'number') {
         const digits = isLooked(node)
-        if (digits !== null) yield* lookAt(digits, fields)
+        if (digits !== null) yield* lookAt(digits, fields, true)
         return
       }
       if (node === null || typeof node !== 'object' || depth >= DEPTH_MAX) return
       if (Array.isArray(node)) {
-        for (const item of node) yield* gather(item, fields, depth + 1)
+        for (const item of node) yield* gather(item, fields, depth + 1, isOurs)
         return
       }
       for (const [key, item] of Object.entries(node)) {
-        yield* lookAt(key, fields, true)
-        yield* gather(item, [...fields.slice(-1), key], depth + 1)
+        yield* lookAt(key, fields, isOurs, true)
+        yield* gather(item, [...fields.slice(-1), key], depth + 1, isOurs || (depth === 0 && request.notForHarm?.includes(key) === true))
       }
     }
     await inTurns(gather(value, [], 0), turns)
     if (find.byMeaning) await addMeanings(new Set(all), asked, signal)
+    if (find.byHarm && !(await addHarms(new Set(all.filter((_, i) => !notForHarm.has(i))), policy.harm!, signal))) gaps.add('harm_not_checked', '')
+    const harms = new Harms(policy.harm, place, allowed)
 
     let next = 0
     const take = (path: string, number?: true): boolean => {
       const looked = all[next++]!
+      if (looked.harms && !notForHarm.has(next - 1)) harms.add(looked.harms, path)
       for (const [kind, count] of looked.marks) marks.add(kind, path, count)
       if (looked.pictures > 0) gaps.add('picture', path, looked.pictures)
       for (const name of looked.tooLong) failed('own_check_failed', name, path)
@@ -340,31 +415,53 @@ export function createContentChecks({ values, policyOf, outside = [], meanings }
     await turns.rest()
 
     let refusedBy: ContentAnswer['refusedBy']
-    for (const other of request.isBeginning ? [] : outside) {
-      if (!other.places.has(place) || texts.length === 0 || ((request.onlyOwn || request.forPerson) && !other.isOwn) || other.isFor?.(areaId, place) === false) continue
-      const answer = await ask(other, { areaId, place, texts, signal })
-      if (answer === null) {
-        failed('outside_check_failed', other.name, '')
-        continue
+    const said: CheckFinding[] = []
+    const waitsFor: string[] = []
+    // what goes too deep is refused in any case, and nobody gets it
+    for (const other of tooDeep ? [] : others) {
+      if (texts.length === 0 && !other.takesValues) continue
+      const now = texts
+      const answer = await ask(other, { areaId, caseId, place, about: request.about ?? {}, modelLabels: request.modelLabels ?? [], texts, value: () => inTurns(rebuild(value, pieces, now, isLooked), turns), signal })
+      if (answer === null || answer.isPartial) {
+        const then = other.whenAway?.(areaId)
+        if (then === undefined) failed('outside_check_failed', other.name, '')
+        else gaps.add('outside_check_failed', '', 1, other.name)
+        // nobody can be asked about what an agent answers
+        if (then === 'wait' || (then === 'ask' && (request.onlyOwn || request.forPerson))) waitsFor.push(other.name)
+        else if (then === 'ask' && !allowed.has(`check:${other.name}`)) said.push({ check: other.name, says: 'ask', reason: null, isAway: true })
+        if (answer === null) continue
       }
-      if (answer.refuse) refusedBy ??= { name: other.name, reason: answer.refuse.reason }
+      if (answer.refuse) refusedBy ??= { name: other.name, reason: answer.refuse.reason, ...(answer.refuse.forPeople && { forPeople: true }) }
+      if (answer.said) said.push({ check: other.name, says: answer.said.says === 'ask' && allowed.has(`check:${other.name}`) ? 'note' : answer.said.says, reason: answer.said.reason })
       for (const mark of answer.marks ?? []) {
         marks.add(mark.kind, pieces[mark.text]?.path ?? '', 1, mark.by ?? other.name)
         checkRaises ||= mark.raises ?? raises(mark.kind)
       }
-      const more = (answer.values ?? []).filter((v) => !goesThrough(v.kind))
-      if (more.length > 0) texts = await hideMore(values, { areaId, caseId }, texts, more, (v) => found.add(v.kind, pieces[v.text]!.path))
+      for (const { harm, level, text, least } of answer.harms ?? []) harms.addOne(harm, level, pieces[text]?.path ?? '', 1, least)
+      // what the area only counts was counted by our own check, if it is one
+      const more = (answer.values ?? []).filter(({ kind }) => !goesThrough(kind) && (kind === 'own' || isHiddenBy(rules[kind])))
+      if (more.length > 0) texts = await hideMore(values, { areaId, caseId }, texts, more, (v) => (v.kind === 'own' ? hidden.add('own', pieces[v.text]!.path, 1, other.name) : found.add(v.kind, pieces[v.text]!.path)))
     }
 
-    const findings = found.list(CONTENT_KINDS).map(({ kind, by, count, paths }): ContentFinding => ({ kind, ...(by !== undefined && { by }), rule: kind === 'own' ? own.find(({ name }) => name === by)!.places[place] : rules[kind], count, paths }))
+    const findings = [
+      ...found.list(CONTENT_KINDS).map(({ kind, by, count, paths }): ContentFinding => ({ kind, ...(by !== undefined && { by }), rule: kind === 'own' ? own.find(({ name }) => name === by)!.places[place] : rules[kind], count, paths })),
+      ...hidden.list(['own']).map(({ by, count, paths }): ContentFinding => ({ kind: 'own', by: by!, rule: 'hide', count, paths })),
+    ]
+    const harmful = harms.list()
+    const has = (rule: 'ask' | 'refuse') => findings.some((f) => f.rule === rule) || harmful.some((f) => f.rule === rule) || said.some((one) => one.says === rule)
     const marked = marks.list(CONTENT_MARKS)
-    const refused = tooDeep || checkRefuses || refusedBy !== undefined || findings.some((f) => f.rule === 'refuse')
+    const refused = tooDeep || checkRefuses || refusedBy !== undefined || has('refuse')
+    // a no is a no, whatever the others would say
+    if (!refused && waitsFor.length > 0) throw new CheckAway(waitsFor)
     return {
-      verdict: refused ? 'refuse' : findings.some((f) => f.rule === 'ask') ? 'ask' : 'pass',
+      verdict: refused ? 'refuse' : has('ask') ? 'ask' : 'pass',
       value: (await inTurns(rebuild(value, pieces, texts, isLooked), turns)) as Checked<T>,
       found: findings,
+      ...(harmful.length > 0 && { harms: harmful }),
+      ...(said.length > 0 && { checks: said }),
       marks: marked,
-      raisesApproval: checkRaises || marked.some((mark) => mark.kind !== 'topic' && policy.marks[mark.kind] === 'approval'),
+      // nobody is asked about a text that a system gave, so what the case changes next waits for a person
+      raisesApproval: checkRaises || (place === 'from_outside' && (harmful.some((f) => f.rule === 'ask') || said.some((one) => one.says === 'ask'))) || marked.some((mark) => mark.kind !== 'topic' && policy.marks[mark.kind] === 'approval'),
       gaps: gaps.list(CONTENT_GAPS),
       ...(refusedBy ? { refusedBy } : {}),
     }
@@ -399,8 +496,8 @@ export function createContentChecks({ values, policyOf, outside = [], meanings }
   }
 
   async function looksAtAnswers(areaId: string): Promise<boolean> {
-    const { own } = await policyOf(areaId)
-    return own.some(({ places }) => places.to_system !== 'let_through') || outside.some((other) => other.isOwn && other.places.has('to_system') && other.isFor?.(areaId, 'to_system') !== false)
+    const { own, harm } = await policyOf(areaId)
+    return own.some(({ places }) => places.to_system !== 'let_through') || looksForHarm(harm, 'to_system') || outside.some((other) => other.isOwn && other.places.has('to_system') && other.isFor?.(areaId, 'to_system') !== false)
   }
 
   async function settledIn(areaId: string, text: string): Promise<number | null> {
@@ -409,10 +506,11 @@ export function createContentChecks({ values, policyOf, outside = [], meanings }
     // what such a check says about the whole text can take all of it back
     if (outside.some((other) => other.isOwn && other.places.has('to_system') && other.isFor?.(areaId, 'to_system') !== false && other.onlyMarks?.(areaId, 'to_system') !== true)) return null
     const changes = (rule: ContentRule) => rule !== 'let_through' && rule !== 'note'
-    return settledTo(text, {
+    const to = settledTo(text, {
       kinds: new Set(CONTENT_SHAPES.filter((kind) => changes(rules[kind]) && !policy.shownToPeople.includes(kind))),
       own: policy.own.filter((rule) => changes(rule.places.to_system)),
     })
+    return to !== null && holdsForHarm(policy.harm, 'to_system') ? Math.min(to, wholeSentences(text)) : to
   }
 
   return { check, reveal, looksAtAnswers, settledTo: settledIn }
@@ -425,10 +523,12 @@ function numberToLookAt(node: number, own: readonly OwnRule[], asked: ReadonlySe
 
 /** What is hidden in a text. Where a value and a word of the area lie over each other, one sign takes the place of both. */
 function together(text: string, hits: readonly ContentHit[], own: readonly OwnHit[]): Hidden[] {
-  if (own.length === 0) return [...hits]
-  const all: Hidden[] = [...hits, ...own.map(({ start, end }): Hidden => ({ kind: 'own', start, end, value: text.slice(start, end) }))].sort((a, b) => a.start - b.start || b.end - a.end)
+  return own.length === 0 ? [...hits] : merged(text, [...hits, ...own.map(({ start, end }): Hidden => ({ kind: 'own', start, end, value: text.slice(start, end) }))])
+}
+
+function merged(text: string, all: readonly Hidden[]): Hidden[] {
   const out: Hidden[] = []
-  for (const hit of all) {
+  for (const hit of all.toSorted((a, b) => a.start - b.start || b.end - a.end)) {
     const last = out.at(-1)
     if (!last || hit.start >= last.end) out.push({ ...hit })
     else {
@@ -449,7 +549,7 @@ function isPicture(node: { [key: string]: Json }): boolean {
 }
 
 /** The answer of an outside check, or null when it failed or took too long. */
-async function ask(other: OutsideCheck, request: { areaId: string; place: ContentPlace; texts: readonly string[]; signal: AbortSignal | undefined }): Promise<OutsideCheckAnswer | null> {
+async function ask(other: OutsideCheck, request: Omit<OutsideCheckRequest, 'signal'> & { signal: AbortSignal | undefined }): Promise<OutsideCheckAnswer | null> {
   // it may have been stopped before this line: then no event comes any more
   request.signal?.throwIfAborted()
   const over = new AbortController()
@@ -469,7 +569,7 @@ async function ask(other: OutsideCheck, request: { areaId: string; place: Conten
   }
 }
 
-/** Hides what an outside check found. A place that is not in the text, or lies over one of our signs, is moved out to the whole sign. */
+/** Hides what an outside check found. What lies over one of our signs is hidden around it, and places that lie over each other get one sign. */
 async function hideMore(
   values: HiddenValues,
   ref: CaseRef,
@@ -478,20 +578,15 @@ async function hideMore(
   hidden: (value: { kind: ContentKind; text: number }) => void,
 ): Promise<string[]> {
   const out = [...texts]
-  for (const [index, text] of texts.entries()) {
-    const signs = signsIn(text)
-    const places = more
-      .filter((v) => v.text === index && Number.isInteger(v.start) && Number.isInteger(v.end) && v.start >= 0 && v.end <= text.length && v.start < v.end)
-      .filter((v) => !signs.some((s) => v.start < s.end && s.start < v.end))
-      .sort((a, b) => a.start - b.start)
-      .filter((v, i, all) => i === 0 || v.start >= all[i - 1]!.end)
+  for (const [index, all] of Map.groupBy(more, ({ text }) => text)) {
+    const text = texts[index]
+    if (text === undefined) continue
+    const inside = all.filter((v) => Number.isInteger(v.start) && Number.isInteger(v.end) && v.start >= 0 && v.end <= text.length && v.start < v.end)
+    const places = merged(text, aroundSigns(text, inside.map(({ kind, start, end }) => ({ kind, start, end, value: text.slice(start, end) })), /[\p{L}\p{N}]/u))
     if (places.length === 0) continue
-    const names = await values.signsFor(ref, places.map(({ kind, start, end }) => {
-      const hit = { kind, value: text.slice(start, end) }
-      return { kind, key: sameValueKey(hit), value: keptValue(hit) }
-    }))
+    const names = await values.signsFor(ref, places.map((hit) => ({ kind: hit.kind, key: sameValueKey(hit), value: keptValue(hit) })))
     out[index] = atOnce(replaceAt(text, places, (i) => names[i]!))
-    places.forEach(hidden)
+    for (const { kind } of places) hidden({ kind, text: index })
   }
   return out
 }
@@ -506,7 +601,7 @@ function* rebuild(value: Json, pieces: readonly Piece[], texts: readonly string[
       if (isLooked(node) === null) return node
       const index = next++
       // a card that the area lets through stays a number
-      return pieces[index]!.hits.length > 0 ? texts[index]! : node
+      return texts[index] === pieces[index]!.text ? node : texts[index]!
     }
     if (node === null || typeof node === 'boolean') return node
     if (depth >= DEPTH_MAX) return null

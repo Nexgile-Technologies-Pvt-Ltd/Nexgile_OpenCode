@@ -45,6 +45,7 @@ import { codeOf, detailString, isHandledBySession, reasonOf, retryAfterOf, statu
 import { agentProblem } from '../agent/model'
 import { FEEDBACK_TRIAGERS } from '../permissions'
 import { specsProblem } from '../specs-errors'
+import { ALARM_TOOL_NAMES } from './alarm-model'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -63,6 +64,8 @@ export const SOURCE_KEYS: Readonly<Record<FeedbackSource, string>> = {
   mcp: 'specs.feedback.source.mcp',
   member: 'specs.feedback.source.member',
   application: 'specs.feedback.source.application',
+  alarm: 'specs.feedback.source.alarm',
+  email: 'specs.feedback.source.email',
 }
 
 export const THEME_STATUS_KEYS: Readonly<Record<ThemeStatus, string>> = {
@@ -272,6 +275,8 @@ export function submitterWords(submitter: FeedbackSubmitter, t: T): string {
       return t('specs.feedback.item.viaToken', { name: submitter.displayName ?? t('specs.feedback.item.deletedUser') })
     case 'mcp_client':
       return t('specs.feedback.item.viaMcp', { client: submitter.clientName, name: submitter.displayName ?? t('specs.feedback.item.deletedUser') })
+    case 'monitoring':
+      return ALARM_TOOL_NAMES[submitter.tool] ?? t('specs.feedback.item.monitoring')
   }
 }
 

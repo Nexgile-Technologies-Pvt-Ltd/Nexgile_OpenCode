@@ -87,6 +87,11 @@ export interface CollabDocAdapter {
   /** `anchorAt` of each range, reading the document once (SGN-3.3: the comments of a returned Word file). */
   anchorsAt(doc: CollabDoc, kind: SpecDocumentKind, ranges: ReadonlyArray<{ from: number; to: number }>): SpecAnchor[]
   /**
+   * LIV-5: where each range is, without the words that stand there: an anchor quotes 4,000 characters at most, and what somebody may
+   * want to undo can be longer. `resolveAnchors` finds them with an empty quote.
+   */
+  placesAt(doc: CollabDoc, kind: SpecDocumentKind, ranges: ReadonlyArray<{ from: number; to: number }>): Array<Pick<SpecAnchor, 'start' | 'end'>>
+  /**
    * Relative positions first, then the unique quote (with its prefix and suffix, or, when they
    * changed, the one occurrence of the quoted text that keeps most of them); null when the text is gone.
    */
@@ -99,6 +104,12 @@ export interface CollabDocAdapter {
    * too, and a repeated text that is only like it, which is right for a comment and wrong for a change.
    */
   unchangedPassages(doc: CollabDoc, kind: SpecDocumentKind, anchors: readonly SpecAnchor[]): Array<{ from: number; to: number } | null>
+  /**
+   * RVW-5: what stands in the place of each anchor today, to write something else for it: the passage while its words are unchanged, else all
+   * that stands there before the words that stood behind it. Null when it is gone. Of words that somebody typed anew, `resolveAnchor` answers no more
+   * than the letters that the old and the new ones share, which is enough to show a comment and too little to replace.
+   */
+  passagesNow(doc: CollabDoc, kind: SpecDocumentKind, anchors: readonly SpecAnchor[]): Array<{ from: number; to: number } | null>
   /**
    * RVW-4: whether the document has got the text yet that each anchor was made on, also where that is deleted since. A page that opens reads
    * its text in parts: until then nothing can be said of a passage, neither that it changed nor that it went.
@@ -727,6 +738,52 @@ function unchangedOf(doc: CollabDoc, kind: SpecDocumentKind, anchors: readonly S
   })
 }
 
+/** `passagesNow`: the unchanged passage, else the resolved range, to the words that stood behind it. */
+function passagesOf(doc: CollabDoc, kind: SpecDocumentKind, anchors: readonly SpecAnchor[]): Array<{ from: number; to: number } | null> {
+  const unchanged = unchangedOf(doc, kind, anchors)
+  if (unchanged.every((place) => place !== null)) return unchanged
+  const places = resolveAll(doc, kind, anchors)
+  const t = docText(projectDoc(doc, kind))
+  return anchors.map(({ quote }, i) => {
+    const place = places[i]
+    if (unchanged[i] || !place || place.to <= place.from) return unchanged[i] ?? null
+    let first = indexAt(t, place.from)
+    let after = indexAt(t, place.to)
+    while (after > first && t.text[after - 1] === '\n') after--
+    while (first < after && t.text[first] === '\n') first++
+    first = startOfWord(t.text, first)
+    after = endOfChanged(t.text, after, quote.suffix)
+    return rangeAt(t, first, after - first) ?? place
+  })
+}
+
+/**
+ * Where a changed passage ends: before what stood behind it in its paragraph, else at the end of its word. What is typed at its end lies
+ * outside of its relative positions, unlike what is typed at its start.
+ */
+function endOfChanged(text: string, after: number, suffix: string): number {
+  const next = text.indexOf('\n', after)
+  const line = text.slice(after, next === -1 ? text.length : next)
+  const [behind = ''] = suffix.split('\n', 1)
+  if (behind === '') return after + line.length
+  if (behind.length < MOVED_QUOTE_CONTEXT) return line.endsWith(behind) ? after + line.length - behind.length : endOfWord(text, after)
+  for (let kept = behind.length; kept >= MOVED_QUOTE_CONTEXT; kept--) {
+    const at = line.indexOf(behind.slice(0, kept))
+    if (at !== -1) return after + at
+  }
+  return endOfWord(text, after)
+}
+
+function startOfWord(text: string, at: number): number {
+  while (at > 0 && isWordChar(text[at]) && isWordChar(text[at - 1])) at--
+  return at
+}
+
+function endOfWord(text: string, at: number): number {
+  while (at < text.length && isWordChar(text[at - 1]) && isWordChar(text[at])) at++
+  return at
+}
+
 /** `hasArrived`: Yjs numbers what each client wrote, and has all of it up to a number. A place that names no text is there with the first text. */
 function arrivedOf(doc: CollabDoc, anchors: readonly SpecAnchor[]): boolean[] {
   const isThere = (json: unknown): boolean => {
@@ -740,13 +797,27 @@ function arrivedOf(doc: CollabDoc, anchors: readonly SpecAnchor[]): boolean[] {
   return anchors.map(({ start, end }) => isThere(start) && isThere(end))
 }
 
+function checkRange(pm: ProseMirrorNode, { from, to }: { from: number; to: number }): void {
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < from || to > pm.content.size) throw new RangeError(`no range ${from}..${to} in a document of size ${pm.content.size}`)
+}
+
+function placesAll(doc: CollabDoc, { doc: pm, mapping }: Pick<ReturnType<typeof readDoc>, 'doc' | 'mapping'>, ranges: ReadonlyArray<{ from: number; to: number }>): Array<Pick<SpecAnchor, 'start' | 'end'>> {
+  const fragment = fragmentOf(doc)
+  return ranges.map((range) => {
+    checkRange(pm, range)
+    return {
+      start: Y.relativePositionToJSON(startPosition(pm, fragment, mapping, range.from, range.to)),
+      end: Y.relativePositionToJSON(absolutePositionToRelativePosition(range.to, fragment, mapping)),
+    }
+  })
+}
+
 /** `anchorAt` of each range, reading the document and its text once. */
 function anchorAll(doc: CollabDoc, kind: SpecDocumentKind, ranges: ReadonlyArray<{ from: number; to: number }>): SpecAnchor[] {
-  const fragment = fragmentOf(doc)
-  const { doc: pm, mapping } = readDoc(doc, kind)
-  const t = docText(pm)
-  return ranges.map(({ from, to }) => {
-    if (!Number.isInteger(from) || !Number.isInteger(to) || from < 0 || to < from || to > pm.content.size) throw new RangeError(`no range ${from}..${to} in a document of size ${pm.content.size}`)
+  const read = readDoc(doc, kind)
+  const t = docText(read.doc)
+  const places = placesAll(doc, read, ranges)
+  return ranges.map(({ from, to }, i) => {
     const first = indexAt(t, from)
     // The line ending after the last block of the range is not in it.
     let after = indexAt(t, to)
@@ -758,11 +829,7 @@ function anchorAll(doc: CollabDoc, kind: SpecDocumentKind, ranges: ReadonlyArray
       suffix: t.text.slice(after, after + SPEC_QUOTE_LIMITS.suffix).replace(/[\uD800-\uDBFF]$/, ''),
     }
     checkQuote(quote)
-    return {
-      start: Y.relativePositionToJSON(startPosition(pm, fragment, mapping, from, to)),
-      end: Y.relativePositionToJSON(absolutePositionToRelativePosition(to, fragment, mapping)),
-      quote,
-    }
+    return { ...places[i]!, quote }
   })
 }
 
@@ -834,6 +901,10 @@ export const yjsAdapter: CollabDocAdapter = {
     return anchorAll(doc, kind, ranges)
   },
 
+  placesAt(doc, kind, ranges) {
+    return placesAll(doc, readDoc(doc, kind), ranges)
+  },
+
   resolveAnchor(doc, kind, anchor) {
     return resolveAll(doc, kind, [anchor])[0] ?? null
   },
@@ -844,6 +915,10 @@ export const yjsAdapter: CollabDocAdapter = {
 
   unchangedPassages(doc, kind, anchors) {
     return unchangedOf(doc, kind, anchors)
+  },
+
+  passagesNow(doc, kind, anchors) {
+    return passagesOf(doc, kind, anchors)
   },
 
   hasArrived(doc, anchors) {

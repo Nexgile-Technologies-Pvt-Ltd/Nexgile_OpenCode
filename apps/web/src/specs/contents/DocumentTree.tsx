@@ -14,12 +14,11 @@
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, FilePlus2, FolderInput, FolderMinus, FolderPlus, IndentDecrease, IndentIncrease, Layers3, ListTree, Pencil, Trash2 } from 'lucide-react'
-import { SPEC_CONTENTS_LIMITS, type MoveContentsBody, type SpecFolder, type SpecProjectDetail } from '@nexgile/platform-client'
+import { SPEC_CONTENTS_LIMITS, SPEC_TREE_LIMITS, type MoveContentsBody, type SpecFolder, type SpecProjectDetail } from '@nexgile/platform-client'
 import { navigateShell, useShellHash, useShellPath } from '../../shell/router'
 import { useMoveQuestion } from '../areas/PartReaders'
 import { RenameItemDialog, type ChangeableItem } from '../components/ItemActions'
 import type { RowAction } from '../components/ListRow'
-import { NewSpecDialog } from '../components/NewSpecDialog'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { InFrame } from '../editor/DocumentFrame'
 import { askForPlace } from '../editor/follow-place'
@@ -28,13 +27,14 @@ import { movedText, refusalText } from '../features/FeatureTree'
 import { applyMove, dropMove, dropZoneAt, keyMove, type MovePlan } from '../features/tree-model'
 import { useLastRead } from '../hooks/useLastRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { contentsPath, featurePath, featuresPath, projectDocPath, designDocPath, specPath } from '../paths'
-import { mayChangeFeatures, projectAllows } from '../permissions'
+import { contentsPath, featurePath, featuresPath, projectDocPath, designDocPath, startChangePath } from '../paths'
+import { mayChangeFeatures, projectAllows, seesNewChange } from '../permissions'
+import { documentLook } from './document-look'
 import { DeleteFolderDialog, FolderDialog, MoveDialog } from './FolderDialogs'
-import { arrowMove, dropOn, entryOf, folderChoices, zoneAt, type PartMove } from './model'
+import { arrowMove, dropOn, entryOf, zoneAt, type PartMove } from './model'
 import { movedWords, refusedWords, stayedWords } from './move-words'
 import { contentsProblem } from './problems'
-import { anchorOfHash, FEATURES_KEY, filterNodes, foundIn, halfAt, isMovable, isOpenIn, isTreeFiltered, openAt, treeNodes, treeRows, type TreeArrow, type TreeFilter, type TreeNode, type TreeRow } from './spec-tree'
+import { anchorOfHash, FEATURES_KEY, filterNodes, foundIn, halfAt, isMovable, isOpenIn, isTreeFiltered, openAt, TREE_CHOICES, treeNodes, treeRows, type TreeArrow, type TreeChoice, type TreeFilter, type TreeNode, type TreeRow } from './spec-tree'
 import { TreeFilterFields, TreeHead } from './TreeHead'
 import { openRow, TreeRows, type TreeDrop } from './TreeRows'
 import { placedFeatures, useSpecTree, useTreeSearch, type SpecTreeActions, type SpecTreeState } from './useSpecTree'
@@ -48,11 +48,12 @@ export interface DocumentTreeProps {
 }
 
 type Dialog =
-  | { is: 'newSpec'; folderId: string | null }
   | { is: 'newFolder'; parentId: string | null }
   | { is: 'renameFolder' | 'deleteFolder'; folder: SpecFolder }
   | { is: 'move'; row: TreeRow }
   | { is: 'rename'; item: ChangeableItem; row: TreeRow }
+
+const CHOICE_KEYS: Record<TreeChoice, string> = { all: 'specs.tree.only.all', flags: 'specs.tree.only.flags', mine: 'specs.tree.only.mine', notAgreed: 'specs.tree.only.notAgreed' }
 
 /** What each project was searched for in this tab: a result opens another page, and the others are still wanted there. */
 const searched = new Map<string, string>()
@@ -97,8 +98,10 @@ export function DocumentTree({ client, orgId, orgSlug, project }: DocumentTreePr
           isFilterOpen={isFilterOpen}
           isFiltered={isFiltered}
           onFilter={() => (isFilterOpen ? closeFilter() : setFilterOpen(true))}
-          onNewSpec={mayCreate ? () => setDialog({ is: 'newSpec', folderId: null }) : null}
-          onNewFolder={mayEdit ? () => setDialog({ is: 'newFolder', parentId: null }) : null}
+          adds={[
+            ...(seesNewChange(project) ? [{ id: 'spec', icon: FilePlus2, label: t('specs.newChange.title'), run: () => navigateShell(startChangePath(orgSlug, project.key)) }] : []),
+            ...(mayEdit ? [{ id: 'folder', icon: FolderPlus, label: t('specs.contents.newFolder'), run: () => setDialog({ is: 'newFolder', parentId: null }) }] : []),
+          ]}
         />
       </InFrame>
       {state.status === 'loading' && <SkeletonRows rows={6} label={t('specs.contents.loading')} />}
@@ -155,7 +158,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
   const { tree, items } = state
   const { folders } = tree.tree
   const place = useMemo(() => ({ orgSlug, projectKey: project.key }), [orgSlug, project.key])
-  const featuresTitle = t('specs.features.navigator.title')
+  const featuresTitle = t(half === 'designs' ? 'specs.designMap.tree.features' : 'specs.features.navigator.title')
   const nodes = useMemo(() => treeNodes(place, tree, items, half, featuresTitle), [place, tree, items, half, featuresTitle])
   const open = useMemo(() => openAt(place, nodes, path), [place, nodes, path])
 
@@ -238,7 +241,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
   }
   const mayMoveFeatures = mayChangeFeatures(project)
   const mayMove = (row: TreeRow) => isMovable(row) && (row.node.kind === 'feature' ? mayMoveFeatures : tree.mayEdit)
-  const partsOf = (all: readonly TreeRow[]) => all.filter((r) => r.folder || r.item)
+  const partsOf = (all: readonly TreeRow[]) => all.filter((r) => isMovable(r) && (r.folder || r.item))
   const onArrow = (row: TreeRow, arrow: TreeArrow) => {
     if (row.node.kind === 'feature') {
       const visible = isFiltered ? new Set(rows.flatMap((r) => (r.node.kind === 'feature' ? [r.node.feature.id] : []))) : null
@@ -258,7 +261,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
       const plan = dropMove(features, id, target.node.feature.id, zone)
       return { zone, refused: plan.ok ? null : (refusalText(t, plan.reason, dragged.node.title) ?? ''), run: () => void moveFeature(plan) }
     }
-    if (!target.folder && !target.item) return null
+    if (!isMovable(target) || (!target.folder && !target.item)) return null
     const entries = [entryOf(dragged)]
     const zone = target === over ? zoneAt(target, entries, share, 1) : 'after'
     const to = dropOn(folders, items, entries, target, zone)
@@ -284,7 +287,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
     if (node.kind === 'folder') {
       const { folder } = node
       return [
-        ...(mayCreate ? [{ id: 'newSpec', label: t('specs.contents.row.newSpec'), icon: FilePlus2, run: () => onDialog({ is: 'newSpec', folderId: folder.id }) }] : []),
+        ...(mayCreate ? [{ id: 'newSpec', label: t('specs.newChange.here'), icon: FilePlus2, run: () => navigateShell(startChangePath(orgSlug, project.key, { folderId: folder.id })) }] : []),
         ...(tree.mayEdit
           ? [
               ...(row.level < SPEC_CONTENTS_LIMITS.depth ? [{ id: 'newFolder', label: t('specs.contents.row.newFolder'), icon: FolderPlus, run: () => onDialog({ is: 'newFolder', parentId: folder.id }) }] : []),
@@ -301,7 +304,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
     const item: ChangeableItem = spec ? { of: 'spec', id: spec.id, title: spec.title } : { of: 'document', id: document!.id, title: document!.title, name: document!.name }
     return [
       ...(mayRename ? [{ id: 'rename', label: t('specs.tree.row.rename'), icon: Pencil, run: () => onDialog({ is: 'rename', item, row }) }] : []),
-      ...(tree.mayEdit
+      ...(tree.mayEdit && !node.isFixed
         ? [
             { id: 'move', label: t('specs.contents.row.move'), icon: FolderInput, run: () => onDialog({ is: 'move', row }) },
             ...(row.number === '' ? [] : [{ id: 'takeOut', label: t('specs.contents.row.takeOut'), icon: FolderMinus, run: () => tryMove({ ok: true, body: { entries: [entryOf(row)], to: null } }) }, ...steps(false)]),
@@ -313,7 +316,22 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
   const found = isSearching ? t('specs.tree.searching') : [t('specs.tree.found', { count: foundIn(shown) }), ...(failed ? [t('specs.tree.searchFailed')] : [])].join(' ')
   return (
     <div className="flex min-w-0 flex-col gap-1" data-document-tree={rows.length} data-half={half}>
-      {isFilterOpen && <TreeFilterFields id={filterId} filter={asked} isCounted={tree.counted} said={isFiltered ? found : ''} onChange={onFilter} onClose={onCloseFilter} />}
+      {isFilterOpen && (
+        <TreeFilterFields
+          id={filterId}
+          text={asked.text}
+          only={asked.only}
+          label={t('specs.tree.search')}
+          hint={t('specs.tree.searchHint')}
+          maxChars={SPEC_TREE_LIMITS.searchChars}
+          choicesLabel={t('specs.tree.only.label')}
+          choices={TREE_CHOICES.map((choice) => ({ id: choice, words: t(CHOICE_KEYS[choice]), isOff: !tree.counted && (choice === 'flags' || choice === 'mine') }))}
+          said={isFiltered ? found : ''}
+          onText={(text) => onFilter({ text })}
+          onOnly={(choice) => onFilter({ only: choice as TreeChoice })}
+          onClose={onCloseFilter}
+        />
+      )}
       {state.error !== null && <SpecsProblemNotice problem={contentsProblem(state.error)} onRetry={onRetry} />}
       {!tree.counted && <p className="px-1.5 text-label-sm text-foreground/70" data-tree-uncounted="">{t('specs.tree.uncounted')}</p>}
       <p role="status" className={said.isRefused ? 'px-1.5 text-label-sm text-destructive' : 'sr-only'} data-tree-said={said.isRefused ? 'refused' : 'moved'}>{said.text}</p>
@@ -323,7 +341,7 @@ function Tree({ title, half, state, client, orgId, orgSlug, project, actions, pa
           label={title}
           currentKey={open?.key ?? null}
           placeKey={placeKey}
-          isCounted={tree.counted}
+          lookOf={(row) => documentLook(t, row, tree.counted)}
           isMovable={mayMove}
           actionsOf={actionsOf}
           onToggle={(row, isOpen) => toggle(row.key, isOpen)}
@@ -366,21 +384,6 @@ function Dialogs({ dialog, state: { tree, items }, client, orgId, orgSlug, proje
   const { folders } = tree.tree
   const close = () => onDialog(null)
   switch (dialog.is) {
-    case 'newSpec':
-      return (
-        <NewSpecDialog
-          orgId={orgId}
-          projectId={project.id}
-          client={client}
-          folders={tree.enabled && tree.mayEdit ? folderChoices(folders, items) : []}
-          folderId={dialog.folderId}
-          onClose={close}
-          onCreated={(spec) => {
-            close()
-            navigateShell(specPath(orgSlug, project.key, spec.slug))
-          }}
-        />
-      )
     case 'newFolder':
       return <FolderDialog folders={folders} actions={actions} parentId={dialog.parentId} onClose={close} onDone={close} />
     case 'renameFolder':

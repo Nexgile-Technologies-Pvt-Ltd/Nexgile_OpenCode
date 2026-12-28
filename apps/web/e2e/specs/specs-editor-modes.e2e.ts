@@ -27,6 +27,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { OFFLINE_ERRORS } from '../support/guards.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
+import { approvedNotice, closeDocumentMenu, focusInDocumentMenu, inDocumentMenu, isNewPage, modesOffered } from './support/document-actions.ts'
 import { addProjectMember, expect, test } from './support/specs-fixtures.ts'
 import { caretAtEndOf, collabStatus, documentText, dropOnEditor, editorContent, editorSpec, lockDocument, openDocument, pasteHtml, seedDocument, storedMarkdown, untilStored, writeFromOutside } from './support/spec-editor.ts'
 
@@ -34,7 +35,6 @@ const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
 const VIEWER = 'viewer@acme.test'
 
-const modes = (page: Page) => page.locator('[data-mode-picker] [data-mode]').evaluateAll(els => els.map(e => `${e.getAttribute('data-mode')}${e.hasAttribute('data-mode-disabled') ? ' (disabled)' : ''}`))
 const mode = (page: Page) => page.locator('[data-editor-mode]').getAttribute('data-editor-mode')
 
 const TASKS = [
@@ -57,7 +57,7 @@ test('AC5: a Viewer changes nothing by typing, pasting, dropping or an update fr
   const viewer = team.people[VIEWER]!.page
   await openDocument(viewer, team, target, 'requirements')
 
-  expect(await modes(viewer)).toEqual(['viewing'])
+  expect(await modesOffered(viewer)).toEqual(['viewing'])
   expect(await mode(viewer)).toBe('viewing')
   await expect(viewer.locator('[data-editor-editable="false"]')).toBeVisible()
   await expect(editorContent(viewer)).toHaveAttribute('contenteditable', 'false')
@@ -87,8 +87,9 @@ test('AC5: a Commenter is offered Suggesting and Viewing only; on an approved do
   const commenter = team.people[COMMENTER]!.page
   await openDocument(commenter, team, target, 'requirements')
   // a Commenter opens in Suggesting (SPC-04): what they type becomes a suggestion
-  expect(await modes(commenter)).toEqual(['suggesting', 'viewing'])
-  await expect(commenter.locator('[data-mode="suggesting"]')).not.toContainText(en('specs.editor.mode.comingSoon'))
+  expect(await modesOffered(commenter)).toEqual(['suggesting', 'viewing'])
+  await expect(await inDocumentMenu(commenter, '[data-mode="suggesting"]')).not.toContainText(en('specs.editor.mode.comingSoon'))
+  if (await isNewPage(commenter)) await closeDocumentMenu(commenter)
   expect(await mode(commenter)).toBe('suggesting')
   await expect(editorContent(commenter)).toHaveAttribute('contenteditable', 'true')
 
@@ -97,14 +98,18 @@ test('AC5: a Commenter is offered Suggesting and Viewing only; on an approved do
   const editor = team.people[EDITOR]!.page
   await openDocument(editor, team, target, 'design')
   // no Editing; Suggesting (an approved document takes suggestions; deciding them is SPC-07's)
-  expect(await modes(editor)).toEqual(['suggesting', 'viewing'])
+  expect(await modesOffered(editor)).toEqual(['suggesting', 'viewing'])
   expect(await mode(editor)).toBe('suggesting')
-  await expect(editor.locator('[data-approved-banner]')).toContainText(en('specs.editor.approvedBannerNoDate'))
-  await expect(editor.locator('[data-read-only-reason="locked"]')).toHaveText(en('specs.editor.readOnly.locked'))
+  await expect(approvedNotice(editor)).toContainText(en('specs.editor.approvedBannerNoDate'))
+  if (await isNewPage(editor)) {
+    // the reason stands where a person looks for Editing
+    await expect(await inDocumentMenu(editor, '[data-mode="editing"][aria-disabled="true"]')).toContainText(en('specs.editor.readOnly.locked'))
+    await closeDocumentMenu(editor)
+  } else await expect(editor.locator('[data-read-only-reason="locked"]')).toHaveText(en('specs.editor.readOnly.locked'))
   await expect(collabStatus(editor)).toHaveAttribute('data-collab-status', 'read-only')
   // the requirements document of the same spec is not locked
   await openDocument(editor, team, target, 'requirements')
-  expect(await modes(editor)).toEqual(['editing', 'suggesting', 'viewing'])
+  expect(await modesOffered(editor)).toEqual(['editing', 'suggesting', 'viewing'])
   expect(await mode(editor)).toBe('editing')
 })
 
@@ -143,7 +148,7 @@ test('AC7: an Editor demoted to Viewer while typing is read-only within 2 s with
   // the reason: "your role changed" at once, then (the page read the project again) a Viewer's "your role lets you read"
   const reasons = [en('specs.editor.readOnly.rightsChanged'), en('specs.editor.readOnly.role')]
   expect(reasons).toContain(await editor.locator('[data-read-only-reason]').textContent())
-  await expect.poll(() => modes(editor), { timeout: 5_000 }).toEqual(['viewing'])
+  await expect.poll(() => modesOffered(editor), { timeout: 5_000 }).toEqual(['viewing'])
   await expect(editor.locator('[data-read-only-reason]')).toHaveText(en('specs.editor.readOnly.role'))
   await expect(editorContent(editor)).toHaveAttribute('contenteditable', 'false')
 
@@ -176,7 +181,7 @@ test('AC15: with specs.coediting off for the organisation the page is read-only 
       await expect(page.locator('[data-collab-status]')).toHaveText(en('specs.editor.status.off'), { timeout: 5_000 })
     }).toPass({ timeout: 60_000 })
     // no Editing; Suggesting stays (SPC-04 suggests through its API while the live document is read-only)
-    expect(await modes(page)).toEqual(['suggesting', 'viewing'])
+    expect(await modesOffered(page)).toEqual(['suggesting', 'viewing'])
     expect(await mode(page)).toBe('suggesting')
     await expect(editorContent(page)).toHaveAttribute('contenteditable', 'true')
     await expect(page.locator('[data-read-only-reason]')).toHaveCount(0)
@@ -186,7 +191,7 @@ test('AC15: with specs.coediting off for the organisation the page is read-only 
   await expect(async () => {
     await page.reload()
     await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-    expect(await modes(page)).toContain('editing')
+    expect(await modesOffered(page)).toContain('editing')
   }).toPass({ timeout: 60_000 })
   expect(await mode(page)).toBe('editing')
   await expect(editorContent(page)).toHaveAttribute('contenteditable', 'true')
@@ -211,11 +216,11 @@ test('OPS-16 AC3: with specs.coediting off, a second editor opening a document t
       await openDocument(second, team, target, 'requirements')
       await expect(second.locator('[data-collab-status]')).toHaveText(en('specs.editor.status.off'), { timeout: 5_000 })
     }).toPass({ timeout: 60_000 })
-    expect(await modes(second)).toEqual(['suggesting', 'viewing'])
+    expect(await modesOffered(second)).toEqual(['suggesting', 'viewing'])
     await expect(second.locator('[data-read-only-reason]')).toHaveCount(0)
     // the first editor's open connection turns read-only as well: rooms read the flag every 10 s
     await expect(page.locator('[data-collab-status]')).toHaveText(en('specs.editor.status.off'), { timeout: 30_000 })
-    expect(await modes(page)).toEqual(['suggesting', 'viewing'])
+    expect(await modesOffered(page)).toEqual(['suggesting', 'viewing'])
     // nothing either editor sends to the live document is stored while it is off
     const before = await storedMarkdown(team, documentId)
     expect(await writeFromOutside(team, target, 'requirements', EDITOR, 'second editor wrote this while off')).toMatchObject({ sent: true, stored: false })
@@ -229,7 +234,7 @@ test('OPS-16 AC3: with specs.coediting off, a second editor opening a document t
     await expect(async () => {
       await editor.reload()
       await expect(editor.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-      expect(await modes(editor)).toContain('editing')
+      expect(await modesOffered(editor)).toContain('editing')
     }).toPass({ timeout: 60_000 })
   }
 })
@@ -284,16 +289,23 @@ test('AC9: axe finds nothing serious in Editing, Suggesting and Viewing; modes, 
   expect(await mode(page)).toBe('editing')
   await expectNoSeriousViolations(page)
 
-  // the mode picker: Tab reaches the chosen mode, arrows move, the shortcut switches from anywhere
-  const picker = page.locator('[data-mode-picker]')
-  await page.locator('[data-mode="editing"]').focus()
-  await page.keyboard.press('ArrowRight')
-  await expect(picker.locator('[aria-checked="true"]')).toHaveAttribute('data-mode', 'suggesting')
+  // the mode picker: Tab reaches the chosen mode, arrows move, the shortcut switches from anywhere. On the new screens
+  // the modes are entries of the menu: the arrows go through them and Enter chooses
+  const isNew = await isNewPage(page)
+  const nextMode = async (next: string) => {
+    if (isNew) {
+      await focusInDocumentMenu(page, `[data-mode="${next}"]`, async () => undefined)
+      await page.keyboard.press('Enter')
+    } else await page.keyboard.press('ArrowRight')
+    await expect(await inDocumentMenu(page, '[data-mode][aria-checked="true"]')).toHaveAttribute('data-mode', next)
+    if (isNew) await closeDocumentMenu(page)
+  }
+  if (!isNew) await page.locator('[data-mode="editing"]').focus()
+  await nextMode('suggesting')
   expect(await mode(page)).toBe('suggesting')
   await expect(page.locator('[data-editor-announcement]')).toHaveText(en('specs.editor.mode.changed', { mode: en('specs.editor.mode.suggesting') }))
   await expectNoSeriousViolations(page)
-  await page.keyboard.press('ArrowRight')
-  await expect(picker.locator('[aria-checked="true"]')).toHaveAttribute('data-mode', 'viewing')
+  await nextMode('viewing')
   expect(await mode(page)).toBe('viewing')
   await expect(page.locator('[data-editor-announcement]')).toHaveText(en('specs.editor.mode.changed', { mode: en('specs.editor.mode.viewing') }))
   await expectNoSeriousViolations(page)
@@ -319,6 +331,7 @@ test('AC9: axe finds nothing serious in Editing, Suggesting and Viewing; modes, 
   expect(stored).toBe(TASKS.replace('  - [ ] 1.1 Store', '  - [-] 1.1 Store').replace('_Requirements: 1.1_', '_Requirements: 1.1, 1.2_'))
 
   // the outline: a button per heading that takes the caret there
+  if (isNew) await (await inDocumentMenu(page, '[data-bar-entry="outline"]')).click()
   const entry = page.locator('[data-outline] [data-outline-entry]').filter({ hasText: 'Tasks' })
   await entry.focus()
   await page.keyboard.press('Enter')
@@ -329,20 +342,23 @@ test('AC9: axe finds nothing serious in Editing, Suggesting and Viewing; modes, 
   await seedDocument(team, target.documents.design!, Array.from({ length: 40 }, (_, i) => `## Part ${i + 1}\n\nWords.\n`).join('\n'))
   await openDocument(page, team, target, 'design')
   await expect(page.locator('[data-outline] [data-outline-entry]')).toHaveCount(40)
-  const comments = page.locator('[data-side-panel-tab="comments"]')
-  await comments.focus()
-  await expect(comments).toBeInViewport()
-  const fold = page.locator('[data-outline] h2 button')
-  await fold.focus()
-  await expect(fold).toBeInViewport()
-  await expect(fold).toHaveAttribute('aria-expanded', 'true')
-  await page.keyboard.press('Enter')
-  await expect(fold).toHaveAttribute('aria-expanded', 'false')
-  await expect(fold).toBeFocused()
-  await expect(page.locator('[data-outline] [data-outline-entry]').first()).toBeHidden()
-  await expect(comments).toBeInViewport()
-  await expectNoSeriousViolations(page, { include: '[data-editor-sidebar]' })
-  await page.keyboard.press('Enter')
+  // on the new screens it has a place of its own below the tree
+  if (!isNew) {
+    const comments = page.locator('[data-side-panel-tab="comments"]')
+    await comments.focus()
+    await expect(comments).toBeInViewport()
+    const fold = page.locator('[data-outline] h2 button')
+    await fold.focus()
+    await expect(fold).toBeInViewport()
+    await expect(fold).toHaveAttribute('aria-expanded', 'true')
+    await page.keyboard.press('Enter')
+    await expect(fold).toHaveAttribute('aria-expanded', 'false')
+    await expect(fold).toBeFocused()
+    await expect(page.locator('[data-outline] [data-outline-entry]').first()).toBeHidden()
+    await expect(comments).toBeInViewport()
+    await expectNoSeriousViolations(page, { include: '[data-editor-sidebar]' })
+    await page.keyboard.press('Enter')
+  }
   await page.locator('[data-outline] [data-outline-entry]').last().focus()
   await expect(page.locator('[data-outline] [data-outline-entry]').last()).toBeInViewport()
   // the first press on a page whose text never had the focus goes there, and shows what is below the heading

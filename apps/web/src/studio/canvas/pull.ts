@@ -4,7 +4,7 @@
  * A place is one of those of "Move to…", and what refuses a step there is the command itself. That costs a few milliseconds for each place,
  * and a workflow can have hundreds, so they are asked a few at a time (`ask`), and a place has its light as soon as it has said yes.
  */
-import type { PictureStep } from './picture'
+import type { PictureStep } from '@nexgile/agent-picture'
 
 export interface PullPlace {
   key: string

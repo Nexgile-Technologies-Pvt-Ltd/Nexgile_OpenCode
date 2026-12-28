@@ -15,7 +15,8 @@ Nobody has to begin with an empty page: Studio's [app store](app-store.md) has w
 Before you build one, look whether your company has it already: [all agents](agents-list.md) of every project stand in one list.
 What holds for the whole company, such as how it writes to customers, is written once: [shared texts](shared-texts.md). A project can be for
 only some people and groups: [members of a project](project-members.md). During an audit it can be [locked](project-locks.md).
-A build server or a script can do the same with a token: [Studio for programs](studio-for-programs.md).
+A large company divides its work into [units](units.md), each with its own people, projects and Runtimes.
+A build server or a script can do the same with a token: [Studio for programs](studio-for-programs.md) and [from a build server](build-server.md).
 
 ## Your page
 
@@ -47,6 +48,7 @@ The journeys in [The acceptance](acceptance.md) play all of this from the first 
 | Word | Means |
 | --- | --- |
 | Business map | What your business consists of, in words that people read: objects (an invoice), links between them, what an agent may read, what it may do, and the rules. Each entry has an owner and a source, such as a sentence of a procedure |
+| Number with one meaning | A number that everybody in the company works out in the same way, such as turnover: its formula, which rows count, its unit, its owner and one known answer ([questions.md](questions.md)) |
 | Workflow | The steps of a case, and who does each: a system, an agent, a rule or a person |
 | Package | The map, the workflow, the agents and their tests, as files. A **release** is a package with a number and a signature. It never changes |
 | Judge | Says in a test how good a text of an agent is, with points and a reason: whether a refund letter is complete, or friendly. It is a program or a model, never the one that wrote the text ([Judges](judges.md)) |
@@ -76,11 +78,11 @@ Words for parts that are being built, such as knowledge base, stand with their G
 What is not there yet, although you may look for it:
 
 - **Tests of your own functions from Studio.** A package that calls [a function of yours](workers.md) is tested at a terminal with [`nexgile-agents test`](tests.md#your-own-functions), and not with the button in Studio.
-- **A step or an agent that runs code.** The [sealed box](sealed-box.md) for it is there, with its page, its switch and its walls, and `boxes try` lets a program run in it. The step on the canvas and the tool of an agent are being built.
+- **An agent that calculates with code.** A step of a workflow can run [a script](scripts.md) in a [sealed box](sealed-box.md). The tool with which an agent writes and runs one is being built.
 - **Studio in other languages.** Studio's pages are in English. Your procedures, your questions and what agents write can be in any language, and the Console is in English and German.
 
 ## For those who set it up
 
-[Install the Runtime](install.md), [how large it has to be](sizing.md), [settings](runtime.md), [settings that administrators change in the Console](area-settings.md), [what can go wrong and what holds it back](security.md), [hide names, addresses and the numbers of a person from a model](personal-data.md), [bring it back from a backup](restore.md), [change its keys and passwords](change-secrets.md), [connect it with Studio](connect-studio.md), [let people talk with agents in their chat program](channels.md), [let customers and auditors answer without an account](outside-answers.md), [let runs begin with files, and look for viruses in them](files.md), [let programs run in sealed boxes](sealed-box.md), [let agents search by meaning](search.md). To try everything on one machine: [the local stack](local-stack.md), with [made-up chat, mail, calendar and file services](made-up-apps.md). For whoever builds a new part: [what was decided, how it is switched on, and which files have to change](new-parts.md).
+[Install the Runtime](install.md), [how large it has to be](sizing.md), [settings](runtime.md), [settings that administrators change in the Console](area-settings.md), [connections to business systems](connections.md), [budgets for a day, a week and a month](budgets.md), [scores for real work](quality.md), [what can go wrong and what holds it back](security.md), [hide names, addresses and the numbers of a person from a model](personal-data.md), [look for hate, threats, sexual content and self-harm](harmful-content.md), [ask a server of your own company before something goes on](company-checks.md), [use the content filter of your cloud](cloud-checks.md), [bring it back from a backup](restore.md), [change its keys and passwords](change-secrets.md), [connect it with Studio](connect-studio.md), [let people talk with agents in their chat program](channels.md), [in Microsoft Teams](teams-channel.md), [let customers and auditors answer without an account](outside-answers.md), [let runs begin with files, and look for viruses in them](files.md), [let other programs follow runs and be called](programs.md), [let programs run in sealed boxes](sealed-box.md), [let agents search by meaning](search.md). To try everything on one machine: [the local stack](local-stack.md), with [made-up chat, mail, calendar and file services](made-up-apps.md). For whoever builds a new part: [what was decided, how it is switched on, and which files have to change](new-parts.md).
 
 For whoever adds an outside system: [how it comes into the catalogue of ready connections](ready-connections.md).

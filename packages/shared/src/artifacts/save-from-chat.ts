@@ -14,7 +14,7 @@
  */
 
 import type { ArtifactConfig, ArtifactSavedFrom, ArtifactType } from '@nexgile/core/types';
-import { cellKey } from '../artifact-types/sheet/refs.ts';
+import { cellKey } from '@nexgile/sheet-cells';
 import { currencyCode, DEFAULT_CURRENCY } from '../utils/currency.ts';
 import type { SheetCell, SheetContent } from '../artifact-types/sheet/sheet.ts';
 import { inlineChartToChartSpec, parseInlineVisual, type InlineTable, type InlineVisual } from '../artifact-types/inline-visual/inline-visual.ts';

@@ -27,7 +27,7 @@ const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 export function sharedChatMarkdown(share: SharedAgentChatSummary, messages: readonly SharedAgentChatMessage[]): string {
   const lines = [`## Chat: ${oneLine(share.title) || 'Untitled chat'}`, '', `Shared by ${share.sharedByName ?? 'a deleted user'} on ${share.sharedAt.slice(0, 10)}, ${messages.length} message${messages.length === 1 ? '' : 's'}.`]
   for (const m of messages) {
-    lines.push('', m.role === 'person' ? '### Person' : `### Agent${m.status === 'done' ? '' : ` (${m.status})`}`)
+    lines.push('', m.summary ? '### Summary of the chat before this one' : m.role === 'person' ? '### Person' : `### Agent${m.status === 'done' ? '' : ` (${m.status})`}`)
     if (m.skills.length > 0) lines.push(`_Used skills: ${m.skills.join(', ')}_`)
     if (m.text) lines.push('', m.text)
     if (m.questions?.length) {

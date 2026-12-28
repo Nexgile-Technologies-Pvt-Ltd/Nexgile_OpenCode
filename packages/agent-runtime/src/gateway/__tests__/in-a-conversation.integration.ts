@@ -1,0 +1,52 @@
+/**
+ * An action that an agent does while somebody talks with it goes through the same checks, limits, approvals and records as one in a case, and
+ * nothing comes out in another way (#1985): the tests of the gateway run here once more, each of them with runs that answer a person.
+ */
+import { readdirSync } from 'node:fs'
+import { describe, expect, test } from 'bun:test'
+import { work } from './world.ts'
+
+const FILES: Record<string, () => Promise<unknown>> = {
+  accounts: () => import('./accounts.integration.ts'),
+  'after-restore': () => import('./after-restore.integration.ts'),
+  'asked-back': () => import('./asked-back.integration.ts'),
+  attempts: () => import('./attempts.integration.ts'),
+  'each-moment': () => import('./each-moment.integration.ts'),
+  gateway: () => import('./gateway.integration.ts'),
+  helpers: () => import('./helpers.integration.ts'),
+  'knowledge-bases': () => import('./knowledge-bases.integration.ts'),
+  'large-answer': () => import('./large-answer.integration.ts'),
+  'look-again': () => import('./look-again.integration.ts'),
+  'made-tests': () => import('./made-tests.integration.ts'),
+  'many-reads': () => import('./many-reads.integration.ts'),
+  'not-connected': () => import('./not-connected.integration.ts'),
+  'not-opened': () => import('./not-opened.integration.ts'),
+  'own-documents': () => import('./own-documents.integration.ts'),
+  'person-access': () => import('./person-access.integration.ts'),
+  'rows-read': () => import('./rows-read.integration.ts'),
+  shared: () => import('./shared.integration.ts'),
+  'sign-ins': () => import('./sign-ins.integration.ts'),
+  steps: () => import('./steps.integration.ts'),
+  'taken-back': () => import('./taken-back.integration.ts'),
+  'too-many-calls': () => import('./too-many-calls.integration.ts'),
+  tries: () => import('./tries.integration.ts'),
+  trips: () => import('./trips.integration.ts'),
+  undo: () => import('./undo.integration.ts'),
+  uses: () => import('./uses.integration.ts'),
+  version: () => import('./version.integration.ts'),
+  workers: () => import('./workers.integration.ts'),
+}
+/** Those that have no run of an agent, and one that only measures. */
+const NOT_HERE = ['any-order', 'any-order-workers', 'in-a-conversation', 'speed']
+
+test('every test of the gateway is here', () => {
+  const files = readdirSync(import.meta.dir).flatMap((name) => /^(.+)\.integration\.ts$/.exec(name)?.[1] ?? [])
+  expect([...Object.keys(FILES), ...NOT_HERE].sort()).toEqual(files.sort())
+})
+
+work.isTalk = true
+for (const [name, tests] of Object.entries(FILES)) {
+  describe(name, async () => {
+    await tests()
+  })
+}

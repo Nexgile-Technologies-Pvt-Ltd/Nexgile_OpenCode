@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { matchShellRoute } from '../../shell/router'
-import { aiTestSetPath, aiTestSetsPath, askPath, automationPath, automationRunPath, automationsPath, cloudRunPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, differencePath, epicsPath, featurePath, featuresPath, feedbackItemPath, feedbackPath, goalsPath, isDocumentId, knowledgeNotePath, knowledgePath, lostProgramPath, lostProgramsPath, matchSpecsRoute, measurementsPath, mergePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, ownDocPath, parityPath, placeHref, placesPath, platformUpgradePath, platformUpgradesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specPlanPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, testBugPath, testBugsPath, testCasePath, testDataPath, testDataSetPath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath } from '../paths'
+import { aiTestSetPath, aiTestSetsPath, askPath, automationPath, automationRunPath, automationsPath, cloudRunPath, compareSystemsPath, comparisonPath, cutoverPath, demandsPath, differencePath, drawingPath, drawingsPath, epicsPath, featurePath, featuresPath, feedbackItemPath, feedbackPath, goalsPath, isDocumentId, knowledgeNotePath, knowledgePath, lostProgramPath, lostProgramsPath, matchSpecsRoute, measurementsPath, mergePath, oldSystemPath, openPointPath, openPointsPath, orgGitSettingsPath, orgKnowledgePath, orgMembersInvitePath, orgTopicsPath, ownDocPath, parityPath, placeHref, placesPath, platformUpgradePath, platformUpgradesPath, productPath, projectDocPath, projectHistoryPath, projectOfPath, projectPath, projectSettingsPath, publicFormPath, questionAnswersPath, questionSetPath, questionSetsPath, recoveryPath, releaseComparePath, releaseDocumentPath, releasePath, releasesPath, searchPath, secondLookPath, sharedRequirementsPath, skillPath, skillsPath, specImpactPath, specOfPath, specPath, specPlanPath, specsHomePath, standardsPath, suggestionHref, suggestionOf, testBugPath, testBugsPath, testCasePath, testDataPath, testDataSetPath, testLinksPath, testRunPath, testRunsPath, testsPath, themePath, themesPath, topicsPath, workItemPath, workItemsPath } from '../paths'
 
 describe('matchSpecsRoute', () => {
   test.each([
@@ -229,6 +229,7 @@ describe('matchSpecsRoute', () => {
     'NEX/feedback/', 'NEX/feedback/FB-0', 'NEX/feedback/fb-1', 'NEX/feedback/NEX-1', 'NEX/feedback/FB-1234567890', 'NEX/feedback/FB-1/edit',
     'NEX/feedback/themes/', 'NEX/feedback/themes/THM-0', 'NEX/feedback/themes/FB-1', 'NEX/feedback/themes/THM-1/x', 'NEX/feedback/THM-1',
     'NEX/knowledge/', 'NEX/knowledge/x', 'nex/knowledge',
+    'NEX/knowledge/drawings/', 'NEX/knowledge/drawings/x', 'NEX/knowledge/drawings/00000000-0000-4000-8000-00000000a001/x', 'nex/knowledge/drawings',
     'NEX/ask/', 'NEX/ask/x', 'nex/ask',
     'NEX/automations/', 'NEX/automations/x', 'NEX/automations/new/x', 'NEX/automations/runs/', 'NEX/automations/runs/new',
     'NEX/automations/00000000-0000-4000-8000-00000000a001/x', 'NEX/automations/runs/00000000-0000-4000-8000-00000000a001/x', 'NEX/automations/00000000-0000-4000-8000-00000000a001a', 'nex/automations',
@@ -373,6 +374,13 @@ describe('paths', () => {
     for (const elsewhere of ['/o/acme-dev/specs/NEX', '/o/acme-dev/specs/NEX/s/', '/o/acme-dev/specs/NEX/items/NEX-1', '/o/acme-dev/specs/NEX/s/Demo%20x', '/o/acme-dev/settings/members']) expect(specOfPath(elsewhere)).toBeNull()
   })
 
+  test('KNW-5: the clickable designs of a project and one of them, by its id in small letters', () => {
+    const id = '00000000-0000-4000-8000-00000000A001'
+    expect(matchSpecsRoute('NEX/knowledge/drawings')).toEqual({ page: 'drawings', key: 'NEX' })
+    expect(matchSpecsRoute(`NEX/knowledge/drawings/${id}`)).toEqual({ page: 'drawing', key: 'NEX', drawingId: id.toLowerCase() })
+    expect(drawingsPath('acme-dev', 'NEX')).toBe('/o/acme-dev/specs/NEX/knowledge/drawings')
+    expect(drawingPath('a/b', 'NEX', '../x')).toBe('/o/a%2Fb/specs/NEX/knowledge/drawings/..%2Fx')
+  })
   test('KB-3: a knowledge note by its document id, lower-cased; anything else under knowledge/ is not found; the path is encoded', () => {
     const id = '0195D8A4-6C1E-7A00-8000-00000000AB01'
     expect(matchSpecsRoute(`knowledge/${id}`)).toEqual({ page: 'knowledgeNote', documentId: id.toLowerCase() })

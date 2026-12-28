@@ -4,7 +4,8 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { KnowledgeReadingNote } from '@nexgile/platform-client'
-import { contentCharacters, KNOWLEDGE_CONVERTER_VERSION, parseConverterVersion, parsePictures, parseReadingReport, readingReport } from '../reading-report.ts'
+import { contentCharacters } from '@nexgile/file-readers/characters'
+import { KNOWLEDGE_CONVERTER_VERSION, parseConverterVersion, parsePictures, parseReadingReport, readingReport } from '../reading-report.ts'
 
 const PDF = 'application/pdf'
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'

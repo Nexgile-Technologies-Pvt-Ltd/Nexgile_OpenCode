@@ -1,0 +1,8 @@
+{
+  "code": ["on", "off", "not_here"],
+  "order": {
+    "do": "try", "id": "0194b6a2-0000-7000-8000-0000000000f1", "link": 4, "area": "sales-tests",
+    "start": { "step": { "workflow": "late-delivery", "step": "days-late" } },
+    "input": { "due": "2027-03-01", "came": "2027-03-05", "value": "1200.00" }
+  }
+}

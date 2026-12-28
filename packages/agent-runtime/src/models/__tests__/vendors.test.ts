@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import type { ModelAnswer } from '../../contracts/index.ts'
 import { MADE_UP_VERSION, startVendors, type MadeUpVendors } from '../../testing/vendors.ts'
-import { KINDS, makeClient, MARKER, PRICES, REFUND_TOOL, request, settingsOf, type Kind } from './setup.ts'
+import { isClaudeKind, KINDS, makeClient, MARKER, modelAt, PRICES, REFUND_TOOL, request, settingsOf, type Kind } from './setup.ts'
 
 let vendors: MadeUpVendors
 beforeAll(async () => {
@@ -22,7 +22,7 @@ const failed = (answer: ModelAnswer): Extract<ModelAnswer, { kind: 'failed' }> =
 const modelRequests = () => vendors.seen.filter(one => !one.path.startsWith('/token'))
 
 describe.each([...KINDS])('%s', (kind: Kind) => {
-  const make = (more: Record<string, unknown> = {}) => makeClient(vendors, settingsOf(vendors, { main: { connection: kind, model: 'made-up-1', prices: PRICES, ...more } }))
+  const make = (more: Record<string, unknown> = {}) => makeClient(vendors, settingsOf(vendors, { main: { connection: kind, model: modelAt(kind), prices: PRICES, ...more } }))
   const version = kind.startsWith('bedrock') ? null : MADE_UP_VERSION
 
   test('an answer in pieces, with its numbers, its cost and the exact version', async () => {
@@ -32,11 +32,11 @@ describe.each([...KINDS])('%s', (kind: Kind) => {
     expect(answer.message.text).toBe('Good morning, Zoë 👋')
     expect(answer.message.toolCalls).toEqual([])
     expect(answer.ended).toBe('finished')
-    expect(answer.model).toEqual({ connection: kind, model: 'made-up-1', version })
+    expect(answer.model).toEqual({ connection: kind, model: modelAt(kind), version })
     expect(answer.usage).toEqual({ input: 600, output: 25, cacheRead: 400, cacheWrite: 0, estimated: false })
     // 600 × 3.00 + 400 × 0.30 + 25 × 15.00 = 2,295 millionths
     expect(answer.costUsd).toBe('0.002295')
-    expect(answer.tries).toEqual([{ connection: kind, model: 'made-up-1', failure: null }])
+    expect(answer.tries).toEqual([{ connection: kind, model: modelAt(kind), failure: null }])
     expect(JSON.parse(JSON.stringify(answer))).toEqual(answer)
   })
 
@@ -52,14 +52,21 @@ describe.each([...KINDS])('%s', (kind: Kind) => {
     expect(body).not.toContain(MARKER)
     expect(sent!.path).not.toContain(MARKER)
     const { authorization = '' } = sent!.headers
+    const isGoogle = authorization === 'Bearer made-up-google-token' && sent!.headers['x-goog-api-key'] === undefined
     const sentKey = {
       chat: authorization === `Bearer sk-${MARKER}-chat`,
       responses: authorization === `Bearer sk-${MARKER}-chat`,
       anthropic: sent!.headers['x-api-key'] === `sk-ant-${MARKER}-claude` && authorization === '',
       azure: sent!.headers['api-key'] === `${MARKER}-azure`,
+      'azure-token': authorization === 'Bearer made-up-azure-token' && sent!.headers['api-key'] === undefined,
+      'azure-chat': sent!.headers['api-key'] === `${MARKER}-azure` && authorization === '',
+      'azure-claude': sent!.headers['api-key'] === `${MARKER}-azure` && sent!.headers['x-api-key'] === undefined,
       bedrock: authorization === `Bearer ${MARKER}-bedrock`,
       'bedrock-keys': authorization.startsWith(`AWS4-HMAC-SHA256 Credential=AKIA${MARKER}/`) && authorization.includes('/eu-central-1/bedrock/'),
-      vertex: authorization === 'Bearer made-up-google-token' && sent!.headers['x-goog-api-key'] === undefined,
+      vertex: isGoogle,
+      'vertex-claude': isGoogle && sent!.headers['x-api-key'] === undefined,
+      'vertex-mistral': isGoogle,
+      'vertex-llama': isGoogle,
     }[kind]
     expect(sentKey).toBe(true)
   })
@@ -74,7 +81,7 @@ describe.each([...KINDS])('%s', (kind: Kind) => {
     await make({ thinking: 'high', maxOutputTokens: 2_000 }).client.call(request())
     await make({ thinking: 'high', maxOutputTokens: 500 }).client.call(request())
     const most = modelRequests().map(({ body }) => Number(/"(?:max_tokens|max_completion_tokens|max_output_tokens|maxTokens|maxOutputTokens)":(\d+)/.exec(JSON.stringify(body))![1]))
-    expect(most).toEqual(kind.startsWith('bedrock') ? [1_000, 1_000] : kind === 'anthropic' ? [2_000, 500] : [2_000, 1_000])
+    expect(most).toEqual(kind.startsWith('bedrock') ? [1_000, 1_000] : isClaudeKind(kind) ? [2_000, 500] : [2_000, 1_000])
   })
 
   test('a request can say that its answer is needed at once: then the model does not think first, and has no more room than was asked for', async () => {
@@ -114,14 +121,14 @@ describe.each([...KINDS])('%s', (kind: Kind) => {
     const shown = ['chat', 'claude', 'azure', 'bedrock', 'secret=']
     vendors.plan({ kind: 'error', status: 401, code: 'invalid_api_key', message: `Your api key: ${shown.map(end => `****${end.slice(-4)}`).join(' or ')} is invalid, was it sk-MA***chat, ${MARKER.slice(0, 4)}…zure or ${MARKER.slice(0, 4)}...rock?` })
     const { message } = failed(await make().client.call(request()))
-    const own = { chat: 'chat', responses: 'chat', anthropic: 'aude', azure: 'zure', bedrock: 'rock', 'bedrock-keys': 'ret=', vertex: null }[kind]
+    const own = { chat: 'chat', responses: 'chat', anthropic: 'aude', azure: 'zure', 'azure-token': null, 'azure-chat': 'zure', 'azure-claude': 'zure', bedrock: 'rock', 'bedrock-keys': 'ret=', vertex: null, 'vertex-claude': null, 'vertex-mistral': null, 'vertex-llama': null }[kind]
     if (own === null) return
     expect(message).toContain('[secret]')
     expect(message.includes(`*${own}`)).toBe(kind === 'bedrock-keys')
   })
 
   test('401: no repeat, no reserve, a notice for the operator, and the key is not in the message', async () => {
-    vendors.plan({ kind: 'error', status: 401, code: 'invalid_api_key', message: `Incorrect API key provided: sk-${MARKER}-chat sk-ant-${MARKER}-claude ${MARKER}-azure ${MARKER}-bedrock ${MARKER}/aws+secret= made-up-google-token` })
+    vendors.plan({ kind: 'error', status: 401, code: 'invalid_api_key', message: `Incorrect API key provided: sk-${MARKER}-chat sk-ant-${MARKER}-claude ${MARKER}-azure ${MARKER}-bedrock ${MARKER}/aws+secret= made-up-google-token made-up-azure-token` })
     const { client, notices } = make()
     const answer = failed(await client.call(request()))
     expect(answer.code).toBe('not_allowed')
@@ -129,8 +136,8 @@ describe.each([...KINDS])('%s', (kind: Kind) => {
     expect(answer.usage).toBeNull()
     expect(answer.tries).toHaveLength(1)
     expect(notices).toHaveLength(1)
-    expect(notices[0]).toMatchObject({ areaId: 'finance', code: 'not_allowed', about: { connection: kind, model: 'made-up-1' } })
-    const own = { chat: `sk-${MARKER}-chat`, responses: `sk-${MARKER}-chat`, anthropic: `sk-ant-${MARKER}-claude`, azure: `${MARKER}-azure`, bedrock: `${MARKER}-bedrock`, 'bedrock-keys': `${MARKER}/aws+secret=`, vertex: 'made-up-google-token' }[kind]
+    expect(notices[0]).toMatchObject({ areaId: 'finance', code: 'not_allowed', about: { connection: kind, model: modelAt(kind) } })
+    const own = { chat: `sk-${MARKER}-chat`, responses: `sk-${MARKER}-chat`, anthropic: `sk-ant-${MARKER}-claude`, azure: `${MARKER}-azure`, 'azure-token': 'made-up-azure-token', 'azure-chat': `${MARKER}-azure`, 'azure-claude': `${MARKER}-azure`, bedrock: `${MARKER}-bedrock`, 'bedrock-keys': `${MARKER}/aws+secret=`, vertex: 'made-up-google-token', 'vertex-claude': 'made-up-google-token', 'vertex-mistral': 'made-up-google-token', 'vertex-llama': 'made-up-google-token' }[kind]
     expect(answer.message).toContain('Incorrect API key provided')
     expect(JSON.stringify([answer, notices])).not.toContain(own)
   })
@@ -175,7 +182,7 @@ describe.each([...KINDS])('%s', (kind: Kind) => {
         const answer = failed(await client.call(asked()))
         expect([status, answer.code]).toEqual([status, code])
         expect(answer.message).toContain('Cannot read it: ')
-        expect(notices.map(({ message }) => message)).toEqual(says === null ? [] : [expect.stringContaining(says)])
+        expect(notices.map(({ message }) => message)).toEqual(says === null ? [] : [expect.stringContaining(kind === 'azure-token' && status === 401 ? 'does not take the sign-in of the identity' : says)])
         for (const { message } of notices) {
           expect(message).toContain('Its answer repeats a part of the question, so it is not shown here.')
           expect(message).not.toMatch(OF_THE_QUESTION)
@@ -253,20 +260,28 @@ describe.each([...KINDS])('%s', (kind: Kind) => {
   })
 
   test('a model that the vendor took away', async () => {
+    const noDeployment = { status: 404, code: 'DeploymentNotFound', message: 'The API deployment for this resource does not exist.' }
+    const notAtGoogle = { status: 404, code: 'NOT_FOUND', message: 'Publisher Model `projects/p/locations/l/publishers/google/models/made-up-1` was not found.' }
     const said = {
       chat: { status: 404, code: 'model_not_found', message: 'The model `made-up-1` does not exist or you do not have access to it.' },
       responses: { status: 404, code: 'model_not_found', message: 'The model `made-up-1` does not exist or you do not have access to it.' },
       anthropic: { status: 404, code: 'not_found_error', message: 'model: made-up-1' },
-      azure: { status: 404, code: 'DeploymentNotFound', message: 'The API deployment for this resource does not exist.' },
+      azure: noDeployment,
+      'azure-token': noDeployment,
+      'azure-chat': noDeployment,
+      'azure-claude': noDeployment,
       bedrock: { status: 404, code: 'ResourceNotFoundException', message: 'This model version has reached the end of its life.' },
       'bedrock-keys': { status: 400, code: 'ValidationException', message: 'The provided model identifier is invalid.' },
-      vertex: { status: 404, code: 'NOT_FOUND', message: 'Publisher Model `projects/p/locations/l/publishers/google/models/made-up-1` was not found.' },
+      vertex: notAtGoogle,
+      'vertex-claude': notAtGoogle,
+      'vertex-mistral': notAtGoogle,
+      'vertex-llama': notAtGoogle,
     }[kind]
     vendors.plan({ kind: 'error', ...said }, { kind: 'error', ...said })
     const { client, notices } = make()
     const answer = failed(await client.call(request()))
     expect(answer.code).toBe('model_gone')
-    expect(answer.message).toContain('Choose another model in the settings')
+    expect(answer.message).toContain(kind.startsWith('azure') ? `no deployment with the name "made-up-1"` : kind.startsWith('vertex') ? 'enable it in the Model Garden' : 'Choose another model in the settings')
     expect(answer.tries).toHaveLength(1)
     await client.call(request())
     // The operator hears it once and not with every call
@@ -290,7 +305,10 @@ describe.each([...KINDS])('%s', (kind: Kind) => {
     expect(answer.model.model).toBe(name)
     const [sent] = modelRequests()
     if (kind.startsWith('bedrock')) expect(decodeURIComponent(sent!.path)).toBe(`/model/${name}/converse-stream`)
-    else if (kind === 'vertex') expect(sent!.path).toContain('/projects/made-up-project/locations/europe-west4/publishers/maker/models/made-up.v2:1:streamGenerateContent')
+    else if (kind.startsWith('vertex')) {
+      // a maker that nobody knows here is asked in the form that most have
+      expect([sent!.path, sent!.body.model]).toEqual(['/v1/projects/made-up-project/locations/europe-west4/endpoints/openapi/chat/completions', name])
+    }
     else expect(sent!.body.model).toBe(name)
   })
 
@@ -308,7 +326,7 @@ describe.each([...KINDS])('%s', (kind: Kind) => {
 
 // The AWS SDK reads frames whose length stands before them, and sends by itself
 describe.each(KINDS.filter(kind => !kind.startsWith('bedrock')))('%s, when its answer is wrong', (kind: Kind) => {
-  const make = () => makeClient(vendors, settingsOf(vendors, { main: { connection: kind, model: 'made-up-1', prices: PRICES } }))
+  const make = () => makeClient(vendors, settingsOf(vendors, { main: { connection: kind, model: modelAt(kind), prices: PRICES } }))
 
   test('an answer without an end is not read into the memory', async () => {
     vendors.plan({ kind: 'endless' })

@@ -11,9 +11,10 @@ import { createInstallation, type TestInstallation, withFeatures } from './test-
 export const FOLLOWS = '/api/v1/areas/finance/events'
 export const STARTS = (id = 'returns') => `/api/v1/areas/finance/workflows/${id}/runs`
 
-/** `returns` is over at once, and `asks` waits for an answer first. */
-export const TWO_WORKFLOWS: Record<string, string> = {
+/** `returns` is over at once, `tells` is too and brings out what it was given, and `asks` waits for an answer first. */
+export const WORKFLOWS: Record<string, string> = {
   ...workflow(),
+  ...Object.fromEntries(Object.entries(workflow({ id: 'tells' })).map(([path, text]) => [path, text.replace('deadline: 1d', 'output: { told: "${input.note}" }\ndeadline: 1d')])),
   ...Object.fromEntries(Object.entries(workflow({ id: 'asks' })).map(([path, text]) => [path, text.replace('steps:\n', `steps:
   - { id: sure, title: Is it sure?, kind: ask, to: role:finance-lead, question: "Take back \${input.order}?", form: [{ id: note, label: Why?, kind: text, required: true, max_length: 1000 }], deadline: 48h }
 `)])),

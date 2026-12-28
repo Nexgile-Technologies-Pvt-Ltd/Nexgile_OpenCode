@@ -40,7 +40,7 @@ setDefaultTimeout(60_000)
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, 'fixtures', name)))
+const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures', name)))
 const text = (s: string) => new TextEncoder().encode(s)
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 

@@ -6,7 +6,7 @@ import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { ApprovalMailSchema } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
-import type { StudioMapKind } from '@nexgile/platform-client'
+import type { StudioMapEntry, StudioMapKind } from '@nexgile/platform-client'
 import { i18n } from '@nexgile/shared/i18n'
 import * as v from '../changes/values'
 import type { Phrase, Speaker } from '../changes/values'
@@ -58,6 +58,22 @@ const validLines: Lines = (value, say) => {
   const { from, until } = fieldsOf(value)
   return [until === null || until === undefined ? say.t('studio.map.say.validFrom', { from: v.day(from, say) }) : say.t('studio.map.say.valid', { from: v.day(from, say), until: v.lastDay(until, say) })]
 }
+const roleLine: Phrase = (value, say) => {
+  const { who, where, all } = fieldsOf(value)
+  return say.t(all === true ? 'studio.map.say.rowsAll' : 'studio.map.say.rowsOf', { who: v.who(who, say), condition: v.rowsCondition(where, say) })
+}
+/** Out of which database agents may answer questions about these rows, and whose rows each role sees. */
+const questionLines: Lines = (value, say) => {
+  const { connection, also, rows, time_zone, ...others } = fieldsOf(value)
+  return [
+    say.t('studio.map.say.asked', { connection: v.plain(connection, say) }),
+    ...(also === undefined ? [] : [say.t('studio.words.data.also', { words: v.names(also, say) })]),
+    ...itemsOf(rows).map((one) => roleLine(one, say)),
+    say.t(itemsOf(rows).length === 0 ? 'studio.map.say.rowsNobody' : 'studio.map.say.rowsOthers'),
+    ...(time_zone === undefined ? [] : [say.t('studio.map.say.clock', { zone: v.plain(time_zone, say) })]),
+    ...Object.entries(others).map(([name, one]) => `${name}: ${v.any(one, say)}`),
+  ]
+}
 const manyLines: Lines = (value, say) => [v.word('many')(value, say)]
 
 /** The fields that have words of their own. Any other field is shown as it is, so nothing of an entry is ever left out. */
@@ -72,6 +88,13 @@ const HOW: Readonly<Record<string, Lines>> = {
   fields: dataLines,
   input: dataLines,
   output: dataLines,
+  questions: questionLines,
+  also: one(v.names),
+  formula: one(v.formula),
+  where: one(v.rowsCondition),
+  unit: one(v.plain),
+  day: one(v.plain),
+  known: one(v.known),
   expressions: (value, say) => Object.entries(fieldsOf(value)).map(([name, expr]) => say.t('studio.map.say.expression', { name, value: v.condition(expr, say) })),
   decided_by: (_value, say, all) => [v.ruleKind(all as Json, say)],
   effect: one(v.word('effect')),
@@ -93,7 +116,8 @@ const HOW: Readonly<Record<string, Lines>> = {
 
 /** The fields of each kind in the order in which a person reads them. What is not here comes behind them. */
 const ORDER: Readonly<Record<StudioMapKind, readonly string[]>> = {
-  object: ['description', 'fields', 'key', 'table'],
+  object: ['description', 'questions', 'fields', 'key', 'table'],
+  number: ['description', 'object', 'formula', 'where', 'unit', 'day', 'also', 'known'],
   link: ['description', 'from', 'to', 'many', 'when'],
   read: ['description', 'object', 'use', 'input', 'output', 'connection', 'call'],
   rule: ['description', 'expressions', 'table', 'decided_by', 'input', 'output'],
@@ -102,6 +126,7 @@ const ORDER: Readonly<Record<StudioMapKind, readonly string[]>> = {
 const LAST = ['owner', 'valid']
 const TECHNICAL: Readonly<Record<StudioMapKind, ReadonlySet<string>>> = {
   object: new Set(['key', 'table']),
+  number: new Set(),
   link: new Set(),
   read: new Set(['connection', 'call']),
   rule: new Set(),
@@ -111,12 +136,19 @@ const TECHNICAL: Readonly<Record<StudioMapKind, ReadonlySet<string>>> = {
 /** The words of a field in a label. A field that only a newer version of the app knows is called as in the file. */
 export function fieldLabel(t: TFunction, kind: StudioMapKind, field: string): string {
   if (kind === 'rule' && field === 'table') return t('studio.map.field.rows')
+  if (kind === 'number' && field === 'object') return t('studio.map.field.countedRows')
   const key = `studio.map.field.${field}`
   return i18n.exists(key) ? t(key) : field
 }
 
-export function rowsOf(t: TFunction, kind: StudioMapKind, content: Readonly<Record<string, unknown>>): EntryRow[] {
-  const say = speaker(t)
+/** What the columns of a table are called here, by their names in the file. */
+export const titlesOfColumns = (object: Readonly<Record<string, unknown>>): ReadonlyMap<string, string> =>
+  new Map(Object.entries(fieldsOf(object.fields)).flatMap(([name, field]) => { const { title } = fieldsOf(field); return typeof title === 'string' && title.trim() !== '' ? [[name, title] as const] : [] }))
+
+/** `columns`: the titles of the columns over which a number goes. An object knows its own. */
+export function rowsOf(t: TFunction, kind: StudioMapKind, content: Readonly<Record<string, unknown>>, columns?: ReadonlyMap<string, string>): EntryRow[] {
+  const titles = kind === 'object' ? titlesOfColumns(content) : kind === 'number' ? columns : undefined
+  const say: Speaker = titles ? { ...speaker(t), titles: { columns: titles } } : speaker(t)
   const all = content as Fields
   const names = Object.keys(content).filter((name) => name !== 'id' && name !== 'title' && content[name] !== undefined)
   const known = [...ORDER[kind], ...LAST]
@@ -164,10 +196,13 @@ export const valueWords = (t: TFunction, value: unknown): string => written(v.an
 /** What people call it, or else its id. */
 export const entryName = ({ title, id }: { title: string | null; id: string }): string => written(title?.trim() || id)
 
+/** The button of an approval, with its number where one person is not enough. */
+export const approveWords = (t: TFunction, { approvals: { needed, given } }: Pick<StudioMapEntry, 'approvals'>): string => (needed > 1 ? t('studio.map.decide.approveOf', { at: given.length + 1, of: needed }) : t('studio.map.decide.approve'))
+
 /** The checks of docs/agents/map-checks.md, by the name that a result has. */
 export const CHECK_WORDS = {
   table: 'table', key: 'key', fields: 'fields', age: 'age', partner: 'partner', 'how many': 'howMany', rule: 'rule', cases: 'cases', decisions: 'decisions', 'other rules': 'otherRules',
-  read: 'read', answer: 'answer', action: 'action', check: 'check', call: 'call', records: 'records', source: 'source',
+  read: 'read', answer: 'answer', action: 'action', check: 'check', call: 'call', records: 'records', source: 'source', formula: 'formula', 'known answer': 'knownAnswer',
 } as const
 const isKnownCheck = (name: string): name is keyof typeof CHECK_WORDS => Object.hasOwn(CHECK_WORDS, name)
 /** What a check has looked at. One that only a newer program knows has its name. */

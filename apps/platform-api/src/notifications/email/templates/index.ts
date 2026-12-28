@@ -627,9 +627,11 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.open_point.assigned': (data, ctx) => openPointEmail('assigned', data, ctx, { actorName: data.actorName }),
   'specs.open_point.due': (data, ctx) => openPointEmail('due', data, ctx, { dueOn: data.dueOn }),
   'specs.open_point.overdue': (data, ctx) => openPointEmail(data.ownerName ? 'overdue' : 'overdue_nobody', data, ctx, { dueOn: data.dueOn, ownerName: data.ownerName }),
+  'specs.open_point.look_again': (data, ctx) => openPointEmail(data.why, data, ctx, data.dueOn ? { dueOn: data.dueOn } : {}),
   'specs.open_point.decided': (data, ctx) => openPointEmail(data.outcome, data, ctx, { actorName: data.actorName }),
   'specs.rule_checks.sent': (data, ctx) => ruleChecksEmail('sent', data, ctx, { actorName: data.actorName ?? String(ctx.t(`${P}.specs.rule_checks.someone`)) }),
   'specs.rule_checks.reminder': (data, ctx) => ruleChecksEmail('reminder', data, ctx, {}),
+  'specs.rule_samples.asked': ruleSamplesEmail,
   'specs.expert_interview.sent': (data, ctx) => expertInterviewEmail('sent', data, ctx, 'checks'),
   'specs.expert_interview.done': (data, ctx) => expertInterviewEmail('done', data, ctx, `checks/interviews/${enc(data.interviewId)}`),
   'specs.skill_proposal.for_you': (data, ctx) => skillProposalEmail(data, ctx),
@@ -654,12 +656,17 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.theme_case.value_check': (data, ctx) => themeCaseEmail('value_check', data, ctx),
   'specs.theme_answer.asked': themeAnswerAskedEmail,
   'specs.theme_answer.returned': themeAnswerReturnedEmail,
+  'specs.theme_live.ready': themeLiveReadyEmail,
+  'specs.theme_live.back': themeLiveBackEmail,
+  'specs.feedback.live': feedbackLiveEmail,
+  'feedback.live': toldEmail,
   'specs.knowledge_source.failing': (data, ctx) => knowledgeSourceEmail('failing', data, ctx),
   'specs.knowledge_source.withdrawal': (data, ctx) => knowledgeSourceEmail('withdrawal', data, ctx),
   'specs.knowledge_source.asked': knowledgeSourceAskedEmail,
   'specs.work_item.assigned': (data, ctx) => workItemEmail('assigned', data, ctx),
   'specs.work_item.unassigned': (data, ctx) => workItemEmail('unassigned', data, ctx),
   'specs.work_item.blocked': (data, ctx) => workItemEmail('blocked', data, ctx, ctx.detail === 'full' ? data.reason : null),
+  'specs.work_item.start_asked': workItemStartAskedEmail,
   'specs.work_item.raised': workItemRaisedEmail,
   'specs.test_case.assigned': (data, ctx) => testCaseEmail('assigned', data, ctx),
   'specs.test_case.mentioned': (data, ctx) => testCaseEmail('mentioned', data, ctx),
@@ -689,7 +696,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
     }
   },
   'specs.new_code.weekly': (data, ctx) => newCodeEmail('weekly', data.projectKey, { count: data.fresh, folders: data.folders }, ctx),
-  'specs.drift.differences_waiting': (data, ctx) => differencesEmail(data.projectKey, data.differences, ctx),
+  'specs.drift.differences_waiting': (data, ctx) => differencesEmail(data, ctx),
+  'specs.drift.person_left': (data, ctx) => personLeftEmail(data, ctx),
   'specs.release_fixes.missing': (data, ctx) => releaseFixesEmail(data.projectKey, data.fixes, ctx),
   'specs.new_code.waiting': (data, ctx) => newCodeEmail('waiting', data.projectKey, { count: data.folders, files: data.files, days: data.days }, ctx),
   'specs.project_request.received': (data, ctx) => projectRequestEmail('received', data, null, ctx),
@@ -713,6 +721,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.access.let_in': (data, ctx) => studioLetInEmail(data, ctx),
   'studio.lock.asked': (data, ctx) => studioLockEmail('asked', data, ctx),
   'studio.lock.ended': (data, ctx) => studioLockEmail('ended', data, ctx),
+  'studio.note.named': (data, ctx) => studioNoteEmail(data, ctx),
   'handover.passed_on': (data, ctx) => handoverEmail(data.kind, data, data.actorName, ctx, data.kind === 'declined' ? data.connectionName : undefined),
   'automations.paused': (data, ctx) => {
     const params = ctx.detail === 'full' ? { automationName: data.automationName, projectKey: data.projectKey } : { projectKey: data.projectKey }
@@ -879,8 +888,8 @@ function featureRetirementEmail(data: NotificationPayload<'specs.feature_retirem
   }
 }
 
-/** REG-1: an open point given to the recipient, due soon, long over its date (REG-4), settled or dismissed. Never its title or the decision. */
-function openPointEmail(kind: 'assigned' | 'due' | 'overdue' | 'overdue_nobody' | 'decided' | 'confirmed' | 'wrong' | 'dismissed', data: { projectKey: string; pointKey: string; standsInFor?: string | null }, ctx: RenderContext, about: { actorName?: string | null; ownerName?: string | null; dueOn?: string }): EmailBody {
+/** REG-1: an open point given to the recipient, due soon, long over its date (REG-4), to be looked at again (MAP-5), settled or dismissed. Never its title or the decision. */
+function openPointEmail(kind: 'assigned' | 'due' | 'overdue' | 'overdue_nobody' | 'date_over' | 'code_changed' | 'code_gone' | 'decided' | 'confirmed' | 'wrong' | 'dismissed', data: { projectKey: string; pointKey: string; standsInFor?: string | null }, ctx: RenderContext, about: { actorName?: string | null; ownerName?: string | null; dueOn?: string }): EmailBody {
   const params = {
     pointKey: data.pointKey,
     projectKey: data.projectKey,
@@ -931,6 +940,19 @@ function ruleChecksEmail(kind: 'sent' | 'reminder', data: { projectKey: string; 
     heading: subject,
     paragraphs: [{ key: `${P}.specs.rule_checks.${kind}.body`, params }],
     action: { label: { key: `${P}.specs.rule_checks.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/checks` },
+    reason: reason(ctx),
+  }
+}
+
+/** OLD-5: rules that were drawn by chance, for the recipient to grade with others. Never a rule's words. */
+function ruleSamplesEmail(data: NotificationPayload<'specs.rule_samples.asked'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey, actorName: data.actorName ?? String(ctx.t(`${P}.specs.rule_checks.someone`)) }
+  const subject: Msg = { key: `${P}.specs.rule_samples.asked.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.rule_samples.asked.body`, params: { count: data.count } }],
+    action: { label: { key: `${P}.specs.rule_samples.asked.action` }, href: `${orgPath(ctx)}/specs/${enc(data.projectKey)}/old-system?system=${enc(data.systemId)}&step=experts` },
     reason: reason(ctx),
   }
 }
@@ -1013,6 +1035,19 @@ function themeAnswerAskedEmail(data: NotificationPayload<'specs.theme_answer.ask
   }
 }
 
+/** DFT-4: somebody who may not start Cowork asks somebody who may. The link opens the item with what a run costs. */
+function workItemStartAskedEmail(data: NotificationPayload<'specs.work_item.start_asked'>, ctx: RenderContext): EmailBody {
+  const params = { actorName: data.actorName ?? String(ctx.t(`${P}.specs.work_item.someone`)), itemKey: data.itemKey }
+  const subject: Msg = { key: `${P}.specs.work_item.start_asked.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.work_item.start_asked.body`, params }],
+    action: { label: { key: `${P}.specs.work_item.action` }, href: `${workItemPath(ctx, data)}?runInCloud=1` },
+    reason: reason(ctx),
+  }
+}
+
 /** FDB-2: the day of a Not now came. */
 function themeAnswerReturnedEmail(data: NotificationPayload<'specs.theme_answer.returned'>, ctx: RenderContext): EmailBody {
   const params = { themeKey: data.themeKey }
@@ -1023,6 +1058,65 @@ function themeAnswerReturnedEmail(data: NotificationPayload<'specs.theme_answer.
     paragraphs: [{ key: `${P}.specs.theme_answer.returned.body`, params }],
     action: { label: { key: `${P}.specs.theme_answer.action` }, href: feedbackThemePath(ctx, data) },
     reason: reason(ctx),
+  }
+}
+
+/** FDB-3: what people wrote about is live, and a message to them waits for a look, or goes out by itself. */
+function themeLiveReadyEmail(data: NotificationPayload<'specs.theme_live.ready'>, ctx: RenderContext): EmailBody {
+  const params = { themeKey: data.themeKey, count: data.people }
+  // nobody of them can be told here: they wrote through tickets, and a person answers there
+  const onlyTickets = data.people === 0
+  const subject: Msg = { key: `${P}.specs.theme_live.ready.subject${onlyTickets ? '_tickets' : ''}`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.theme_live.ready.body${onlyTickets ? '_tickets' : data.byItself ? '_by_itself' : ''}`, params }],
+    action: { label: { key: `${P}.specs.theme_live.${onlyTickets || data.byItself ? 'action' : 'action_send'}` }, href: feedbackThemePath(ctx, data) },
+    reason: reason(ctx),
+  }
+}
+
+/** FDB-3: a theme that was live is reported again. The versions only where an email may hold the words of a project. */
+function themeLiveBackEmail(data: NotificationPayload<'specs.theme_live.back'>, ctx: RenderContext): EmailBody {
+  const isFull = ctx.detail === 'full'
+  const params = { themeKey: data.themeKey, version: isFull ? (data.version ?? '') : '', fixedIn: isFull ? (data.fixedIn ?? '') : '' }
+  const subject: Msg = { key: `${P}.specs.theme_live.back.subject`, params }
+  const body = params.version && params.fixedIn ? 'body_versions' : params.version ? 'body_version' : 'body'
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.theme_live.back.${body}`, params }],
+    action: { label: { key: `${P}.specs.theme_live.action` }, href: feedbackThemePath(ctx, data) },
+    reason: reason(ctx),
+  }
+}
+
+/** FDB-3: to a member who wrote about it. What the person who sent it said is on the theme's page. */
+function feedbackLiveEmail(data: NotificationPayload<'specs.feedback.live'>, ctx: RenderContext): EmailBody {
+  const params = { themeKey: data.themeKey, subject: ctx.detail === 'full' ? data.subject : '' }
+  const subject: Msg = { key: `${P}.specs.feedback.live.subject${params.subject ? '' : '_minimal'}`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.feedback.live.body`, params }],
+    action: { label: { key: `${P}.specs.theme_live.action` }, href: feedbackThemePath(ctx, data) },
+    reason: reason(ctx),
+  }
+}
+
+/** FDB-3: to somebody outside who wrote and agreed that the team may write back: the words of the person who sent it, and one way to be forgotten. */
+function toldEmail(data: NotificationPayload<'feedback.live'>, ctx: RenderContext): EmailBody {
+  const subject: Msg = { key: `${P}.feedback.live.subject`, params: { subject: data.subject } }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: data.words
+      .split(/\n+/)
+      .filter((p) => p.trim() !== '')
+      .map((text) => ({ key: `${P}.feedback.live.paragraph`, params: { text: text.trim() } })),
+    action: null,
+    reason: { key: `${P}.feedback.live.reason`, params: { orgName: ctx.orgName, date: plainDate(data.wroteAt.slice(0, 10)) } },
+    stop: { key: `${P}.feedback.live.stop` },
   }
 }
 
@@ -1167,14 +1261,32 @@ function urgentFixEmail(kind: 'assigned' | 'draft_ready' | 'due' | 'overdue', da
   }
 }
 
-/** DFT-1: in how many places code and documents say different things (never what they say). */
-function differencesEmail(projectKey: string, count: number, ctx: RenderContext): EmailBody {
-  const params = { projectKey, count }
+/** DFT-1: in how many places code and documents say different things (never what they say), and how many wait in other projects. */
+function differencesEmail({ projectKey, differences, number, elsewhere }: NotificationPayload<'specs.drift.differences_waiting'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey, count: differences }
   const subject: Msg = { key: `${P}.specs.drift.differences_waiting.subject`, params }
+  const home = `${orgPath(ctx)}/specs/${enc(projectKey)}`
   return {
     subject,
     heading: subject,
-    paragraphs: [{ key: `${P}.specs.drift.differences_waiting.body`, params }],
+    paragraphs: [{ key: `${P}.specs.drift.differences_waiting.body`, params }, ...(elsewhere ? [{ key: `${P}.specs.drift.differences_waiting.elsewhere`, params: { count: elsewhere, projectKey } }] : [])],
+    action: number === null ? { label: { key: `${P}.specs.drift.action` }, href: home } : { label: { key: `${P}.specs.drift.actionOne` }, href: `${home}/differences/${number}` },
+    reason: reason(ctx),
+  }
+}
+
+/** DFT-5: who may not answer differences any more, and how much of theirs went to others. */
+function personLeftEmail({ projectKey, personName, differences, pages }: NotificationPayload<'specs.drift.person_left'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey, name: personName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
+  const subject: Msg = { key: `${P}.specs.drift.person_left.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [
+      { key: `${P}.specs.drift.person_left.body`, params },
+      ...(differences > 0 ? [{ key: `${P}.specs.drift.person_left.differences`, params: { count: differences } }] : []),
+      ...(pages > 0 ? [{ key: `${P}.specs.drift.person_left.pages`, params: { count: pages } }] : []),
+    ],
     action: { label: { key: `${P}.specs.drift.action` }, href: `${orgPath(ctx)}/specs/${enc(projectKey)}` },
     reason: reason(ctx),
   }
@@ -1328,6 +1440,19 @@ function studioLetInEmail(data: NotificationPayload<'studio.access.let_in'>, ctx
     heading: subject,
     paragraphs: [{ key: `${P}.studio.access.let_in.${data.may}`, params }, { key: `${P}.studio.access.let_in.body`, params }],
     action: { label: { key: `${P}.studio.access.action` }, href: `${orgPath(ctx)}/studio/projects/${enc(data.projectId)}/members` },
+    reason: reason(ctx),
+  }
+}
+
+/** FLW-8: that a note on a picture names the recipient. Its words are read beside the picture. */
+function studioNoteEmail(data: NotificationPayload<'studio.note.named'>, ctx: RenderContext): EmailBody {
+  const params = { name: data.name, actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.studio.note.subject`, params } : { key: `${P}.studio.note.subjectMinimal` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.note.body` }],
+    action: { label: { key: `${P}.studio.note.action` }, href: `${orgPath(ctx)}/studio/projects/${enc(data.projectId)}?note=${enc(data.noteId)}` },
     reason: reason(ctx),
   }
 }

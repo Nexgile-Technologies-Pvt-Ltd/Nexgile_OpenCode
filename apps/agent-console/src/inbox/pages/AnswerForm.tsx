@@ -31,7 +31,8 @@ interface Outcome {
   problem: { code: string; fields?: ReadonlyArray<{ field: string; code: string }> } | null
 }
 export interface QuestionFormProps {
-  title: string
+  /** Null: it stands in something that has a title and a border of its own. */
+  title: string | null
   fields: readonly FormField[]
   /** What was given before, in this browser or in another one. */
   given: readonly Given[]
@@ -147,34 +148,33 @@ export function QuestionForm({ title, fields, given, is, mayAnswer, at, refresh,
     </>
   )
   if (!mayAnswer) return notices
-  return (
-    <Section title={title}>
-      <form ref={form} onSubmit={(event) => void answer(event)} noValidate className="space-y-5 rounded-lg border bg-paper px-4 py-4">
-        {fields.map((field) => (
-          <Field
-            key={field.name}
-            field={field}
-            value={written[field.name] ?? (field.kind === 'many' ? [] : '')}
-            file={files[field.name] ?? null}
-            error={problems[field.name] ?? null}
-            isOff={isOff}
-            onWrite={(value) => setWritten((all) => ({ ...all, [field.name]: value }))}
-            onFile={(file) => void give(field.name, file)}
-          />
-        ))}
-        <p className="text-label">{t('inbox.question.forGood')}</p>
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" look="main" disabled={isOff}>
-            {t('inbox.question.send')}
+  const filled = (
+    <form ref={form} onSubmit={(event) => void answer(event)} noValidate className={`space-y-5 ${title === null ? '' : 'rounded-lg border bg-paper px-4 py-4'}`}>
+      {fields.map((field) => (
+        <Field
+          key={field.name}
+          field={field}
+          value={written[field.name] ?? (field.kind === 'many' ? [] : '')}
+          file={files[field.name] ?? null}
+          error={problems[field.name] ?? null}
+          isOff={isOff}
+          onWrite={(value) => setWritten((all) => ({ ...all, [field.name]: value }))}
+          onFile={(file) => void give(field.name, file)}
+        />
+      ))}
+      <p className="text-label">{t('inbox.question.forGood')}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" look="main" disabled={isOff}>
+          {t('inbox.question.send')}
+        </Button>
+        {decline && (
+          <Button disabled={isOff} onClick={() => void sendAnswer(decline, true)}>
+            {t('inbox.question.decline')}
           </Button>
-          {decline && (
-            <Button disabled={isOff} onClick={() => void sendAnswer(decline, true)}>
-              {t('inbox.question.decline')}
-            </Button>
-          )}
-        </div>
-        {notices}
-      </form>
-    </Section>
+        )}
+      </div>
+      {notices}
+    </form>
   )
+  return title === null ? filled : <Section title={title}>{filled}</Section>
 }

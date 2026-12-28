@@ -21,7 +21,7 @@ import type { SpecsChangeActor } from '../store.ts'
 import { keptOwners } from './files.ts'
 import { forgetPerson, readChosen, readFiles, writeChosen, type OwnersFileRow } from './store.ts'
 
-type People = ReadonlyMap<string, ProjectPerson>
+export type People = ReadonlyMap<string, ProjectPerson>
 type Repositories = ProjectLinks['repositories']
 
 /** The owners that the files of a project name, and the people behind them. */
@@ -36,7 +36,7 @@ export interface ProjectOwners {
 }
 
 /** The people of the project who linked one of these GitHub accounts, by the account's name in lower case. */
-async function byAccount(db: Db, logins: readonly string[], people: People): Promise<Map<string, string>> {
+export async function byAccount(db: Db, logins: readonly string[], people: People): Promise<Map<string, string>> {
   if (logins.length === 0 || people.size === 0) return new Map()
   const rows = await db.system(
     'specs.code_owners',

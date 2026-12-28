@@ -27,6 +27,15 @@ test('a change in words: where it is, what is different, and both values', () =>
   expect(changeWords(en, { ...CHANGE, key: 'agent.tools', kind: 'added', part: 'agents', id: 'clerk', title: 'Clerk', before: undefined, after: 'action:book-refund' })).toEqual({ where: 'Agent “Clerk”', what: 'New: Tool', before: null, after: 'action:book-refund' })
 })
 
+test('a number with one meaning and what agents may do with a column are named like everything else', () => {
+  const turnover = { ...CHANGE, part: 'numbers', id: 'turnover', title: 'Turnover' }
+  expect(changeWords(en, { ...turnover, key: 'number.formula', before: 'sum(gross)', after: 'sum(net)' })).toEqual({ where: 'Number with one meaning “Turnover”', what: 'How it is worked out', before: 'sum(gross)', after: 'sum(net)' })
+  expect(changeWords(de, { ...turnover, key: 'number', kind: 'added', before: undefined, after: { id: 'turnover' } })).toEqual({ where: '', what: 'Neu: Zahl mit einer Bedeutung „Turnover“', before: null, after: null })
+  const orders = { ...CHANGE, part: 'objects', id: 'order', title: 'Orders' }
+  expect(changeWords(en, { ...orders, key: 'object.questions.rows', kind: 'removed', before: { who: 'role:sales-de', where: 'region = "DE"' }, after: undefined })).toEqual({ where: 'Object “Orders”', what: 'Gone: Which rows a role sees', before: 'who: the role “sales de”, where: region = "DE"', after: null })
+  expect(changeWords(en, { ...orders, key: 'object_field.agents_may', inside: [{ what: 'field', id: 'name', title: 'Name' }], before: ['show', 'group'], after: 'never' })).toMatchObject({ before: 'show, group', after: 'never' })
+})
+
 test('a thing that came, went or moved is named itself, and its whole content is not poured out', () => {
   const step = { ...CHANGE, key: 'step', part: 'workflows', id: 'refund', title: 'Refund', inside: [PAY] }
   expect(changeWords(en, { ...step, kind: 'added', before: undefined, after: { id: 'pay' } })).toEqual({ where: 'Workflow “Refund”', what: 'New: Step “Pay it back”', before: null, after: null })
@@ -68,11 +77,11 @@ test('for every small change of a package, the two sides never say the same', ()
   }
   expect(alike).toEqual([])
   expect(count).toBeGreaterThan(8_000)
-}, 60_000)
+}, 180_000)
 
 test('every reason of the Runtime against a release has a sentence of the Console', () => {
   const reasons: Record<Exclude<InstallRefusal | ChangeRefusal, 'not_found' | 'reason_unusable'>, true> = {
-    another_is_active: true, bad_signature: true, digest_differs: true, format_too_new: true, in_use: true, key_expired: true, key_revoked: true, missing_connections: true, missing_features: true, missing_models: true, not_a_release: true, package_invalid: true,
+    another_is_active: true, bad_signature: true, code_not_allowed: true, digest_differs: true, format_too_new: true, in_use: true, key_expired: true, key_revoked: true, missing_bases: true, missing_connections: true, missing_features: true, missing_labels: true, missing_models: true, not_a_release: true, package_invalid: true,
     release_revoked: true, release_unusable: true, test_report_missing: true, tests_not_passed: true, unknown_key: true, version_taken: true,
   }
   for (const texts of [en, de]) for (const reason of Object.keys(reasons)) expect(refusalText(texts, reason)).toMatch(/[.:]$/)

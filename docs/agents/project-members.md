@@ -34,6 +34,8 @@ the list says so beside the name. Of several rights (their own, and those of the
 | everybody in the organisation | The role decides, as before. Whoever stands in the list with `manage`, and every Owner and Admin, also manages the project |
 | only the people below | Only the list counts, for Owners and Admins too |
 
+A project of a [unit](units.md) that everybody sees is for everybody in the unit: there their right in the unit decides.
+
 `studioRightAllows` in `packages/platform-client/src/schemas/studio-projects.ts` says which action needs which right. The service and the pages both ask it. An action that it does not
 know is refused.
 
@@ -118,7 +120,7 @@ Audit: `studio.access.set`, `.given`, `.changed`, `.taken_away`, `.let_in`, `.ne
 ## A new route, table or page that belongs to a project
 
 - **Route:** put it below `/studio/projects/:projectId` and give it an action of `apps/platform-api/src/authz/actions.ts`: `authorize()` then answers 404 or 403 by itself. Name it in
-  `every-route.integration.ts`, with its right, and in `every-way.integration.ts` with what a [lock](project-locks.md#a-new-way-to-change-a-project) does with it. A route of the whole organisation that takes a project in its body asks `requireInProjects` (`apps/platform-api/src/studio/rights.ts`).
+  `access/__tests__/routes-by-right.ts`, with its right, and in `every-way.integration.ts` with what a [lock](project-locks.md#a-new-way-to-change-a-project) does with it. A route of the whole organisation that takes a project in its body asks `requireInProjects` (`apps/platform-api/src/studio/rights.ts`).
 - **Table:** its migration adds the policy `project_access`, as the loop in `packages/db/migrations/0445_studio_project_access.sql` does.
 - **Notification:** `reaches` and `managersOf` say who hears of a project.
 - **Page:** `mayInProject` hides what the person may not do there. The service refuses it too.

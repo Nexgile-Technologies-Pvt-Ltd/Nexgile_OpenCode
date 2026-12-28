@@ -8,6 +8,7 @@
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/feedback                specs.feedback.list          feedback.read
  * GET    /api/v1/orgs/:orgId/feedback/:itemId                                 specs.feedback.get           feedback.read
  * PATCH  /api/v1/orgs/:orgId/feedback/:itemId                                 specs.feedback.update        feedback.triage
+ * DELETE /api/v1/orgs/:orgId/feedback/:itemId/sender                          specs.feedback.forgetSender  feedback.triage
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-form           specs.feedback.form          feedback.triage
  * PATCH  /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-form           specs.feedback.updateForm    feedback.triage
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/feedback-form/rotate    specs.feedback.rotateForm    feedback.triage
@@ -17,6 +18,10 @@
  * POST   /api/v1/orgs/:orgId/spec-projects/:projectId/themes                  specs.themes.create          feedback.triage
  * GET    /api/v1/orgs/:orgId/themes/:themeId                                  specs.themes.get             feedback.read
  * PATCH  /api/v1/orgs/:orgId/themes/:themeId                                  specs.themes.update          feedback.triage
+ * POST   /api/v1/orgs/:orgId/themes/:themeId/live                             specs.themes.live            feedback.triage
+ * DELETE /api/v1/orgs/:orgId/themes/:themeId/live                             specs.themes.notLive         feedback.triage
+ * POST   /api/v1/orgs/:orgId/themes/:themeId/live/message                     specs.themes.tell            feedback.triage
+ * DELETE /api/v1/orgs/:orgId/themes/:themeId/live/message                     specs.themes.holdMessage     feedback.triage
  * POST   /api/v1/orgs/:orgId/themes/:themeId/work-items                       specs.themes.createWorkItem  feedback.triage (and specs.workItem.write)
  * POST   /api/v1/orgs/:orgId/themes/:themeId/specs                            specs.themes.createSpec      feedback.triage (and specs.spec.create)
  * POST   /api/v1/orgs/:orgId/feedback-links                                   specs.feedbackLinks.create   feedback.triage
@@ -67,12 +72,14 @@ import { SpecTypeSchema } from './specs.ts'
 import { LabelName, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WorkItemLabel } from './specs-work-items.ts'
 import { ATTACHMENT_REFUSALS, ATTACHMENT_STATUSES, AttachmentMediaType, AttachmentName, NewAttachmentName } from './specs-attachments.ts'
 import { AgentJobAnswer } from './specs-agent-jobs.ts'
+import { ALARM_TOOLS, FeedbackAlarm, FeedbackAlarmSummary } from './specs-feedback-alarms.ts'
 import { THEME_CASE_STATES, ThemeCaseDetail } from './specs-theme-cases.ts'
 import { ThemeAnswered, ThemeCover, ThemeNext } from './specs-theme-answers.ts'
+import { MarkThemeLiveBody, TellThemeLiveBody, ThemeLiveState } from './specs-theme-live.ts'
 import { THEME_VERDICTS, ThemeVerdictState } from './specs-theme-verdicts.ts'
 
-/** `application`: a customer's own application, with a sender's key (BTN-1). */
-export const FEEDBACK_SOURCES = ['web_form', 'api', 'mcp', 'member', 'application'] as const
+/** `application`: a customer's own application, with a sender's key (BTN-1). `alarm`: a monitoring tool, through the project's address for alarms (BTN-4). `email`: a member forwarded it to the project's address for feedback (BTN-3). */
+export const FEEDBACK_SOURCES = ['web_form', 'api', 'mcp', 'member', 'application', 'alarm', 'email'] as const
 export type FeedbackSource = (typeof FEEDBACK_SOURCES)[number]
 /** BTN-1: what the person said it is, where they were asked. */
 export const FEEDBACK_KINDS = ['problem', 'wish', 'praise'] as const
@@ -349,6 +356,8 @@ export const PublicFeedbackBody = z.strictObject({
   body: Loose(FEEDBACK_LIMITS.bodyChars),
   name: Loose(FEEDBACK_LIMITS.nameChars).optional(),
   email: Loose(FEEDBACK_LIMITS.emailChars).optional(),
+  /** FDB-3: the form said beside the field what the address is used for, and they left it: the team may write back. */
+  agreed: z.boolean().optional(),
   website: z.string().max(2000).optional(),
 })
 export type PublicFeedbackBody = z.infer<typeof PublicFeedbackBody>
@@ -397,13 +406,15 @@ export type UpdateFeedbackBody = z.infer<typeof UpdateFeedbackBody>
 /**
  * Who sent an item. An outsider's `name` and `email` are in the answer only for people who may triage
  * (`feedback.triage`), and so is `personId`, the id a customer's own application says the person has there (BTN-1): it is
- * the application's word, never a member's id. A member who was deleted shows as `deleted: true` with no name.
+ * the application's word, never a member's id. A member who was deleted shows as `deleted: true` with no name. `monitoring`: no
+ * person at all, the tool whose alarm it is (BTN-4).
  */
 export const FeedbackSubmitter = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('member'), userId: Id.nullable(), displayName: z.string().max(200).nullable(), deleted: z.boolean() }),
-  z.strictObject({ kind: z.literal('external'), name: z.string().max(FEEDBACK_LIMITS.nameChars * 4).nullable().optional(), email: z.string().max(FEEDBACK_LIMITS.emailChars * 4).nullable().optional(), personId: z.string().max(400).nullable().optional() }),
+  z.strictObject({ kind: z.literal('external'), name: z.string().max(FEEDBACK_LIMITS.nameChars * 4).nullable().optional(), email: z.string().max(FEEDBACK_LIMITS.emailChars * 4).nullable().optional(), personId: z.string().max(400).nullable().optional(), /** FDB-3: they said that the team may write back. */ agreed: z.boolean().optional() }),
   z.strictObject({ kind: z.literal('api_token'), tokenId: Id, userId: Id.nullable(), displayName: z.string().max(200).nullable() }),
   z.strictObject({ kind: z.literal('mcp_client'), clientName: z.string().max(200), userId: Id.nullable(), displayName: z.string().max(200).nullable() }),
+  z.strictObject({ kind: z.literal('monitoring'), tool: z.enum(ALARM_TOOLS) }),
 ])
 export type FeedbackSubmitter = z.infer<typeof FeedbackSubmitter>
 
@@ -446,6 +457,8 @@ export const FeedbackSummary = z.strictObject({
   /** BTN-1: how often the same came, and when it came last. */
   times: z.number().int().min(1),
   lastAt: Timestamp,
+  /** BTN-4: for the source `alarm`; null for the others. */
+  alarm: FeedbackAlarmSummary.nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 })
@@ -512,6 +525,8 @@ export const FeedbackItem = FeedbackSummary.extend({
   quotes: z.array(FeedbackQuote).max(FEEDBACK_QUOTE_LIMITS.perItem),
   /** BTN-1: for the source `application`; null for the others. */
   application: FeedbackFromApplication.nullable(),
+  /** BTN-4: for the source `alarm`; null for the others. */
+  alarm: FeedbackAlarm.nullable(),
 })
 export type FeedbackItem = z.infer<typeof FeedbackItem>
 
@@ -519,6 +534,9 @@ export const FeedbackPage = Page(FeedbackSummary)
 export type FeedbackPage = z.infer<typeof FeedbackPage>
 export const FeedbackAnswer = z.strictObject({ item: FeedbackItem })
 export type FeedbackAnswer = z.infer<typeof FeedbackAnswer>
+/** FDB-3: the item without its sender, and on how many items of the project the same address stood. */
+export const ForgottenSender = z.strictObject({ item: FeedbackItem, items: z.number().int().min(0) })
+export type ForgottenSender = z.infer<typeof ForgottenSender>
 
 // ---- themes ----
 
@@ -560,10 +578,16 @@ export const Theme = z.strictObject({
   /** FDB-2: the people behind it (`ThemeOften`), and those who wrote in the last seven days. */
   people: z.number().int().min(0),
   peopleThisWeek: z.number().int().min(0),
+  /** BTN-4: how often the alarms among its feedback came together, and when last; null without one. */
+  alarms: z.strictObject({ times: z.number().int().min(1), lastAt: Timestamp }).nullable(),
   /** FDB-2: what asks for it already; null when nothing does. */
   cover: ThemeCover.nullable(),
   /** FDB-2: what somebody decided should happen with it; null while the question is open. */
   answered: ThemeAnswered.nullable(),
+  /** FDB-3: since when it is live; null when it is not (any more). */
+  liveSince: Timestamp.nullable(),
+  /** FDB-3: it was live and is reported again, and is not live since. */
+  cameBack: z.boolean(),
   /** The theme's items by status. */
   counts: ThemeCounts,
   /** How many quotes back the theme (FB-1). */
@@ -585,6 +609,8 @@ export const ThemeDetail = Theme.extend({
   look: ThemeVerdictState,
   /** FDB-2: what should happen with it: the answer that counts, what may be answered, and how often people wrote. */
   next: ThemeNext,
+  /** FDB-3: whether it is live, whether it came back, and who was told and who can be. */
+  live: ThemeLiveState,
 })
 export type ThemeDetail = z.infer<typeof ThemeDetail>
 
@@ -696,6 +722,10 @@ export const FeedbackFormSettings = z.strictObject({
   allowAnonymous: z.boolean(),
   intro: z.string().max(FEEDBACK_LIMITS.formIntroChars * 4).nullable(),
   token: z.string().regex(FEEDBACK_FORM_TOKEN_PATTERN),
+  /** FDB-3: when what somebody told us is live, they are told without a person who presses Send. */
+  tellByItself: z.boolean(),
+  /** FDB-3: somebody sent such a message in this project before: only then may the next ones go out by themselves. */
+  toldBefore: z.boolean(),
   updatedAt: Timestamp.nullable(),
 })
 export type FeedbackFormSettings = z.infer<typeof FeedbackFormSettings>
@@ -706,6 +736,8 @@ export const UpdateFeedbackFormBody = z
     allowAnonymous: z.boolean().optional(),
     /** Checked by the handler with `checkFormIntro`. */
     intro: Loose(FEEDBACK_LIMITS.formIntroChars).nullable().optional(),
+    /** FDB-3: true needs a message that a person sent in this project before (409 `conflict` otherwise). */
+    tellByItself: z.boolean().optional(),
   })
   .refine((b) => Object.keys(b).length > 0, { message: 'must change something' })
 export type UpdateFeedbackFormBody = z.infer<typeof UpdateFeedbackFormBody>
@@ -843,6 +875,15 @@ export const SPECS_FEEDBACK_ROUTES = {
     auth: 'session',
     scope: 'org',
   }),
+  'specs.feedback.forgetSender': defineRoute({
+    id: 'specs.feedback.forgetSender',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/feedback/:itemId/sender',
+    params: ItemParams,
+    response: ForgottenSender,
+    auth: 'session',
+    scope: 'org',
+  }),
   'specs.feedback.form': defineRoute({
     id: 'specs.feedback.form',
     method: 'GET',
@@ -930,6 +971,46 @@ export const SPECS_FEEDBACK_ROUTES = {
     path: '/api/v1/orgs/:orgId/themes/:themeId',
     params: ThemeParams,
     body: UpdateThemeBody,
+    response: ThemeAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.themes.live': defineRoute({
+    id: 'specs.themes.live',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/themes/:themeId/live',
+    params: ThemeParams,
+    body: MarkThemeLiveBody,
+    response: ThemeAnswer,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.themes.notLive': defineRoute({
+    id: 'specs.themes.notLive',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/themes/:themeId/live',
+    params: ThemeParams,
+    response: ThemeAnswer,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.themes.tell': defineRoute({
+    id: 'specs.themes.tell',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/themes/:themeId/live/message',
+    params: ThemeParams,
+    body: TellThemeLiveBody,
+    response: ThemeAnswer,
+    auth: 'session',
+    scope: 'org',
+    idempotency: 'supported',
+  }),
+  'specs.themes.holdMessage': defineRoute({
+    id: 'specs.themes.holdMessage',
+    method: 'DELETE',
+    path: '/api/v1/orgs/:orgId/themes/:themeId/live/message',
+    params: ThemeParams,
     response: ThemeAnswer,
     auth: 'session',
     scope: 'org',

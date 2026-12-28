@@ -1,0 +1,69 @@
+/** How much was read of some files, for a list: of the scans and photos among them (FIL-2), and what is in the others (FIL-3). The words themselves are in `file-pages.ts`. */
+import { containerOf, formOfFile, isUnclear } from '@nexgile/agent-runtime/recognition'
+import { type AreaTx, countReadPages, type FileRow, readingsOf, type ReadPageRow } from '@nexgile/agent-runtime/store'
+import { z } from 'zod'
+
+/** What was read of the pictures of a file. Null: it has none, or no agent has read it yet. */
+export const Recognised = z.object({
+  /** Pages of which an agent gets the text, and the words on them. */
+  pages: z.int(),
+  words: z.int(),
+  /** Words that a person has to look at. An agent hears that they are not sure. */
+  unsure: z.int(),
+  /** Pages on which something stands that nobody could read. */
+  unread: z.int(),
+})
+export type Recognised = z.input<typeof Recognised>
+
+/** `unclear`: something stands there, and an agent hears that it cannot be read. */
+export const PageState = z.enum(['read', 'unclear', 'blank', 'failed'])
+export type PageState = z.input<typeof PageState>
+
+export const stateOf = (page: Pick<ReadPageRow, 'state' | 'words' | 'unsure' | 'certainty'>): PageState =>
+  page.state === 'read' ? (isUnclear(page) ? 'unclear' : 'read') : page.state === 'blank' ? 'blank' : 'failed'
+
+/** By the numbers of the files, with one question to the database. */
+async function recognisedIn(tx: AreaTx, files: readonly string[]): Promise<Map<string, Recognised>> {
+  const rows = await countReadPages(tx, files)
+  return new Map([...rows].flatMap(([id, all]) => {
+    const pages = all.filter(({ state }) => state !== 'reading')
+    if (pages.length === 0) return []
+    const read = pages.filter((page) => stateOf(page) === 'read')
+    const sum = (what: 'words' | 'unsure') => read.reduce((so, page) => so + page[what], 0)
+    return [[id, { pages: read.length, words: sum('words'), unsure: sum('unsure'), unread: pages.filter((page) => ['unclear', 'failed'].includes(stateOf(page))).length }]]
+  }))
+}
+
+/** What an agent got of a file, in numbers. */
+export const FileReading = z.object({
+  /** Null: the agent has the text. Otherwise why there is none, such as `password` or `damaged`. */
+  why: z.string().nullable(),
+  /** `pages`, `sheets`, `rows`, `formulas`, `slides`, `notes` or `files`. */
+  holds: z.array(z.object({ what: z.string(), count: z.int() })),
+  /** What the reader has noticed, by its code: `hidden_sheets`, `pictures` that have no text, `cells_left_out`. */
+  noticed: z.array(z.object({ code: z.string(), count: z.int() })),
+})
+export type FileReading = z.input<typeof FileReading>
+
+/** What a list says of a file beside its name and its size. */
+export const SeenInList = {
+  /** Null: no agent of the case has got it yet. */
+  read: FileReading.nullable(),
+  recognised: Recognised.nullable(),
+  /** Its pages can be shown as pictures (`files.page_picture`). */
+  hasPictures: z.boolean(),
+}
+export type SeenInList = Pick<z.input<z.ZodObject<typeof SeenInList>>, 'read' | 'recognised' | 'hasPictures'>
+
+type Looked = Pick<FileRow, 'id' | 'told' | 'type' | 'name' | 'caseId'>
+
+/** The same for several files, with two questions to the database. */
+export async function seenInList(tx: AreaTx, files: readonly Looked[]): Promise<(file: Looked) => SeenInList> {
+  const [recognised, readings] = await Promise.all([recognisedIn(tx, files.map(({ id }) => id)), readingsOf(tx, files)])
+  return (file) => {
+    const reading = readings.get(file.id)
+    const read = recognised.get(file.id) ?? null
+    // whether an archive has a photo in it is known when an agent has got it
+    return { read: reading ? { why: reading.why, holds: reading.holds, noticed: reading.noticed } : null, recognised: read, hasPictures: formOfFile(file) !== null || (read !== null && containerOf(file) !== null) }
+  }
+}

@@ -11,8 +11,9 @@ import { nameProps } from '../../shell/display'
 import { plainClick } from '../agent/chat/answer-changes'
 import { KindChip } from '../components/KindChip'
 import { ShellLink } from '../components/parts'
+import { SPECS_LINK } from '../components/specs-styles'
 import type { HomePlace } from './home-model'
-import { ACTION_KEYS, chipOf, faceOf, waitDetails, waitHref, waitTitle, type ChipTone } from './waits'
+import { ACTION_KEYS, chipOf, faceOf, reviewWalksFrom, waitDetails, waitHref, waitTitle, type ChipTone } from './waits'
 
 const TONES: Readonly<Record<ChipTone, string>> = {
   urgent: 'bg-destructive-tint text-destructive',
@@ -51,6 +52,7 @@ export interface WaitRowsProps {
 
 export function WaitRows({ waits, place, label, labelledBy, now, locale, isFirstFilled = false, busy, put, onPut, onOpen }: WaitRowsProps) {
   const { t } = useTranslation()
+  const walks = put === 'off' ? reviewWalksFrom(waits, place) : null
   return (
     <ul aria-label={label} aria-labelledby={labelledBy} className="flex min-w-0 flex-col divide-y divide-border">
       {waits.map((wait, at) => {
@@ -64,6 +66,11 @@ export function WaitRows({ waits, place, label, labelledBy, now, locale, isFirst
             <div className="flex min-w-0 flex-col gap-0.5">
               <span className="min-w-0 text-label font-semibold wrap-anywhere" data-wait-title="" {...nameProps(title, 300)} />
               <Details wait={wait} now={now} locale={locale} />
+              {walks?.has(wait.id) && (
+                <ShellLink href={walks.get(wait.id)!} className={`${SPECS_LINK} w-fit text-label-sm text-accent max-sm:inline-flex max-sm:min-h-11 max-sm:items-center pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center`} data-wait-walk="">
+                  {t('specs.project.waits.walkFindings')}
+                </ShellLink>
+              )}
             </div>
             <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
               <Face name={faceOf(wait)} />

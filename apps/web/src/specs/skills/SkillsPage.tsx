@@ -22,6 +22,8 @@
  * approved version, people allowed `document.edit` get **Update from source**, **Merge with mine** (the differences as
  * the agent's suggestions, after a question) and **Keep mine**.
  *
+ * LRN-2: on the new screens the list is `SkillsHome.tsx`, with the same dialogs: one line for each skill, and how often it is used.
+ *
  * LRN-5: on the new screens what **Improve our skills** proposes stands above the list, as on **Automations**.
  *
  * The list is read again when SPC-02's project event stream says something changed, and every minute. A failure
@@ -56,7 +58,10 @@ import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { SkillRatingsSection } from './SkillRatings'
 import { AddBuiltinSkillDialog, AddLibrarySkillDialog, DeleteSkillDialog, MergeLibrarySkillDialog, NewSkillDialog, PublishSkillDialog, RenameSkillDialog, UpdateBuiltinSkillDialog, UploadSkillsDialog } from './SkillDialogs'
+import { SkillsBar, SkillsHome, useSkillsShown, type SkillDeeds } from './SkillsHome'
+import { isBare, isBegun } from './skill-list'
 import { isLibraryCopy, libraryCopyProblem, SKILL_CATEGORY_KEYS, SKILL_ISSUE_KEYS, SKILL_RULE_KEYS, skillProblem } from './skills-model'
+import { useSkillUses } from './use-skill-uses'
 import { serverNow } from '../../server-clock'
 
 /** How often an open Skills tab reads its list again when no event came. */
@@ -301,6 +306,14 @@ type Dialog =
   | { kind: 'merge'; skill: SkillSummary }
   | null
 
+/** Why **Keep mine** was refused, in the words of the page. */
+class KeepRefused extends Error {
+  constructor(readonly problem: SpecsProblem) {
+    super(problem.key)
+  }
+}
+const keepProblemOf = (error: unknown): SpecsProblem => (error instanceof KeepRefused ? error.problem : specsProblem(error))
+
 function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
   const [state, setState] = useState<SkillListState>({ status: 'loading' })
@@ -310,6 +323,8 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
   const [said, setSaid] = useState<string | null>(null)
   const libraryOn = useFlag('specs.skills_library', org.orgId)
   const isNew = useNewScreens()
+  const [shown, show] = useSkillsShown(org.slug, project.key)
+  const { state: numbers, reload: readNumbers } = useSkillUses(client, org.orgId, project.id, isNew)
   const round = useRef(0)
   const mounted = useRef(true)
 
@@ -335,14 +350,16 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
       mounted.current = false
     }
   }, [load])
-  useProjectEvents(org.orgId, project.id, () => void load(true))
-  usePeriodicRefresh(() => void load(true), SKILLS_REFRESH_MS)
+  const refresh = () => {
+    void load(true)
+    if (isNew) readNumbers()
+  }
+  useProjectEvents(org.orgId, project.id, refresh)
+  usePeriodicRefresh(refresh, SKILLS_REFRESH_MS)
 
-  // Keep mine: at once, one request a skill at a time; the list is read again either way
-  const keep = async (skill: SkillSummary) => {
-    if (keeping !== null || skill.newerVersion === null) return
-    setKeeping(skill.id)
-    setKeepProblem(null)
+  /** Keep mine; the list is read again either way. What was kept or updated meanwhile (another tab, another person) is no refusal. */
+  const keepMine = async (skill: SkillSummary) => {
+    if (skill.newerVersion === null) return
     setSaid(null)
     const library = isLibraryCopy(skill)
     try {
@@ -352,40 +369,85 @@ function SkillsView({ org, project, client }: { org: CurrentOrg; project: SpecPr
       if (mounted.current) setSaid(library ? t('specs.skills.page.keptLibrary') : t('specs.skills.page.kept'))
     } catch (error) {
       const problem = library ? libraryCopyProblem(error) : skillProblem(error)
-      // kept or updated meanwhile (another tab, another person): the list read again says how it is
-      if (mounted.current && !problem.gone && codeOf(error) !== 'skill_up_to_date') setKeepProblem({ skillId: skill.id, problem })
+      if (!problem.gone && codeOf(error) !== 'skill_up_to_date') throw new KeepRefused(problem)
+    } finally {
+      void load(true)
+    }
+  }
+  // the screens of before: at once, one request a skill at a time
+  const keep = async (skill: SkillSummary) => {
+    if (keeping !== null) return
+    setKeeping(skill.id)
+    setKeepProblem(null)
+    try {
+      await keepMine(skill)
+    } catch (error) {
+      if (mounted.current) setKeepProblem({ skillId: skill.id, problem: keepProblemOf(error) })
     } finally {
       if (mounted.current) setKeeping(null)
-      void load(true)
     }
   }
 
   const base = { orgId: org.orgId, projectId: project.id, client, onClose: () => setDialog(null) }
+  const mayCreate = projectAllows(project, 'spec.create')
+  const mayEdit = projectAllows(project, 'document.edit')
+  const deeds: SkillDeeds = {
+    ...(mayCreate && {
+      onNew: () => setDialog({ kind: 'new' }),
+      onUpload: () => setDialog({ kind: 'upload' }),
+      onAddBuiltin: () => setDialog({ kind: 'addBuiltin' }),
+      onAddFromLibrary: libraryOn ? () => setDialog({ kind: 'addLibrary' }) : undefined,
+    }),
+    ...(mayEdit && {
+      onRename: (skill) => setDialog({ kind: 'rename', skill }),
+      onDelete: (skill) => setDialog({ kind: 'delete', skill }),
+      onPublish: libraryOn ? (skill) => setDialog({ kind: 'publish', skill }) : undefined,
+      onUpdate: (skill) => setDialog({ kind: 'update', skill }),
+      onMerge: (skill) => setDialog({ kind: 'merge', skill }),
+      onKeep: keepMine,
+    }),
+  }
+  // HLP-3: a project without a skill of its own gets another beginning, unless its skills are used all the same, which only the numbers know
+  const items = state.status === 'ready' ? state.items : null
+  const bare = items !== null && isBare(items, numbers.uses)
+  const isWaiting = state.status === 'loading' || (items !== null && items.length > 0 && !isBegun(items) && numbers.status === 'loading')
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="skills" title={t('specs.skills.page.title')}>
+    <ProjectFrame
+      orgSlug={org.slug}
+      project={project}
+      current="skills"
+      word="skill"
+      title={t('specs.skills.page.title')}
+      bar={isNew ? <SkillsBar org={org} project={project} count={items === null ? null : items.length} deeds={deeds} isBare={bare} /> : undefined}
+    >
       {isNew && <ProposalsBox org={org} project={project} client={client} onDecided={() => void load(true)} className="mb-4 sm:mb-5" />}
-      <SkillLists
-        orgSlug={org.slug}
-        projectKey={project.key}
-        state={state}
-        now={serverNow()}
-        mayCreate={projectAllows(project, 'spec.create')}
-        mayEdit={projectAllows(project, 'document.edit')}
-        onNew={() => setDialog({ kind: 'new' })}
-        onUpload={() => setDialog({ kind: 'upload' })}
-        onRename={(skill) => setDialog({ kind: 'rename', skill })}
-        onDelete={(skill) => setDialog({ kind: 'delete', skill })}
-        onRetry={() => void load(false)}
-        onAddBuiltin={() => setDialog({ kind: 'addBuiltin' })}
-        onUpdate={(skill) => setDialog({ kind: 'update', skill })}
-        onKeep={(skill) => void keep(skill)}
-        libraryOn={libraryOn}
-        onPublish={(skill) => setDialog({ kind: 'publish', skill })}
-        onAddFromLibrary={() => setDialog({ kind: 'addLibrary' })}
-        onMerge={(skill) => setDialog({ kind: 'merge', skill })}
-        keeping={keeping}
-        keepProblem={keepProblem}
-      />
+      {isNew && isWaiting && <SkeletonRows rows={12} label={t('specs.skills.page.loading')} />}
+      {isNew && state.status !== 'loading' && state.error !== null && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}
+      {isNew && items !== null && !isWaiting && <SkillsHome org={org} project={project} items={items} isBare={bare} numbers={numbers} onReadNumbers={readNumbers} shown={shown} onShow={show} deeds={deeds} keepProblemOf={keepProblemOf} />}
+      {!isNew && (
+        <SkillLists
+          orgSlug={org.slug}
+          projectKey={project.key}
+          state={state}
+          now={serverNow()}
+          mayCreate={mayCreate}
+          mayEdit={mayEdit}
+          onNew={() => setDialog({ kind: 'new' })}
+          onUpload={() => setDialog({ kind: 'upload' })}
+          onRename={(skill) => setDialog({ kind: 'rename', skill })}
+          onDelete={(skill) => setDialog({ kind: 'delete', skill })}
+          onRetry={() => void load(false)}
+          onAddBuiltin={() => setDialog({ kind: 'addBuiltin' })}
+          onUpdate={(skill) => setDialog({ kind: 'update', skill })}
+          onKeep={(skill) => void keep(skill)}
+          libraryOn={libraryOn}
+          onPublish={(skill) => setDialog({ kind: 'publish', skill })}
+          onAddFromLibrary={() => setDialog({ kind: 'addLibrary' })}
+          onMerge={(skill) => setDialog({ kind: 'merge', skill })}
+          keeping={keeping}
+          keepProblem={keepProblem}
+        />
+      )}
       {said !== null && (
         <p className="mt-3 text-label-sm text-foreground/70" role="status" data-skills-said="">{said}</p>
       )}

@@ -7,8 +7,8 @@
  */
 import type { ApprovalRequest } from '../../contracts/index.ts'
 import {
-  addTrouble, delayNotices, endNotices, getApproval, getArea, getPersonInArea, getQuestion, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listSourceLooks, takeNotices,
-  type ApprovalRow, type AreaRow, type AreaTx, type Kept, type NoticeKind, type NoticeRow, type PersonInArea, type QuestionRow,
+  addTrouble, delayNotices, endNotices, getApproval, getArea, getBaseOfMessage, getPersonInArea, getQuestion, getStop, hurryNotices, hurryOutsideMails, listApprovedPages, listDecisions, listFindings, listSourceLooks, takeNotices,
+  type ApprovalRow, type AreaRow, type AreaTx, type Kept, type NoticeKind, type NoticeAbout, type NoticeRow, type PersonInArea, type QuestionRow,
 } from '../../store/index.ts'
 import { needOf } from '../../knowledge/holds.ts'
 import { dayOf } from '../../ledger/index.ts'
@@ -22,6 +22,8 @@ import { mailText, MOST_LINES, type Line } from './texts.ts'
 const MINUTE = 60_000
 /** After an email, the next one to the same person waits as long. */
 export const COLLECT_MS = 10 * MINUTE
+/** Somebody may be in danger. Also then, a thousand texts are not a thousand emails. */
+export const COLLECT_HARM_MS = MINUTE
 /** Longer than any mail server takes. After it, another program may try. */
 export const LEASE_MS = 5 * MINUTE
 /** With the waits between them, about ten hours. */
@@ -47,8 +49,18 @@ export const pagesLink = (address: string, areaId: string): string => `${address
 /** Where the owner of an entry reads what has changed, and confirms it. */
 export const sourcesLink = (address: string, areaId: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/sources`
 
+/** The run with a text that can hurt somebody, or the first page of the area, which names what did not get in. */
+export const harmLink = (address: string, areaId: string, id: string): string =>
+  `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}${id.startsWith('run:') ? `/runs/${encodeURIComponent(id.slice('run:'.length))}` : ''}`
+
 /** `request`: what was asked, which has the words of the package. */
 type LineOf = Line & { request?: Kept }
+/** Where the owner of a knowledge base looks at its new version. */
+export const baseLink = (address: string, areaId: string, base: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/knowledge-bases/${encodeURIComponent(base)}`
+
+/** What does not wait in the inbox. */
+const LINKS: Partial<Record<NoticeAbout, (address: string, areaId: string, aboutId: string) => string>> = { stop: stopsLink, map: sourcesLink, page: pagesLink, harm: harmLink }
+
 type Taken = { person: PersonInArea; area: AreaRow; lines: LineOf[]; hasMore: boolean; notices: NoticeRow[] }
 /** `dropped`: nobody needed this email. */
 export type SendResult = 'sent' | 'dropped' | 'failed' | 'nothing'
@@ -57,14 +69,15 @@ export type SendResult = 'sent' | 'dropped' | 'failed' | 'nothing'
 export async function sendNext(deps: PeopleDeps, areaId: string, options: OutboxOptions): Promise<SendResult> {
   const now = deps.clock.now()
   const taken = await deps.store.inArea(areaId, async (tx): Promise<Taken | 'nothing' | 'dropped'> => {
-    const next = await takeNotices(tx, now, new Date(now.getTime() - COLLECT_MS), new Date(now.getTime() + LEASE_MS))
+    const next = await takeNotices(tx, now, new Date(now.getTime() - COLLECT_MS), new Date(now.getTime() + LEASE_MS), new Date(now.getTime() - COLLECT_HARM_MS))
     if (next === null) return 'nothing'
     const person = (await getPersonInArea(tx, next.person))!
     const area = (await getArea(tx))!
     const needed: NoticeRow[] = []
     const lines = new Map<string, LineOf>()
     let hasMore = false
-    for (const row of next.notices) {
+    // somebody may be in danger: that stands first, and is never among what an email leaves out
+    for (const row of next.notices.toSorted((a, b) => Number(b.about === 'harm') - Number(a.about === 'harm'))) {
       const notice = await asRead(tx, row)
       if (lines.size === MOST_LINES && !lines.has(notice.aboutId)) {
         // the email sends the person to the inbox, which knows best what is still there
@@ -76,8 +89,9 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
       if (still === null) continue
       needed.push(notice)
       // the last word about a thing: a reminder says all that the first notice says
-      const link = notice.about === 'stop' ? stopsLink(options.address, areaId) : notice.about === 'map' ? sourcesLink(options.address, areaId) : notice.about === 'page' ? pagesLink(options.address, areaId) : inboxLink(options.address, areaId, notice.aboutId)
-      lines.set(notice.aboutId, { about: notice.about, kind: notice.kind, ...still, link })
+      const link = still.baseId !== undefined ? baseLink(options.address, areaId, still.baseId) : (LINKS[notice.about] ?? inboxLink)(options.address, areaId, notice.aboutId)
+      const { baseId: _, ...line } = still
+      lines.set(notice.aboutId, { about: notice.about, kind: notice.kind, ...line, link })
     }
     const ids = needed.map(n => n.id)
     const isNeeded = new Set(ids)
@@ -164,8 +178,10 @@ async function asRead(tx: AreaTx, notice: NoticeRow): Promise<NoticeRow> {
 }
 
 /** Until when the person can do something about it, or null when there is nothing left for them. */
-async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea, now: Date): Promise<Pick<LineOf, 'until' | 'entries' | 'look' | 'pages' | 'request'> | null> {
+async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea, now: Date): Promise<(Pick<LineOf, 'until' | 'entries' | 'look' | 'pages' | 'request' | 'base'> & { baseId?: string }) | null> {
   if (!person.active) return null
+  // it has happened, and whoever was told once goes to it, whatever has become of the run
+  if (notice.about === 'harm') return person.roles.length > 0 ? { until: null } : null
   if (notice.about === 'map') {
     if (person.roles.length === 0) return null
     const [look] = notice.kind === 'no_look' ? await listSourceLooks(tx, { messageId: notice.aboutId }) : []
@@ -179,6 +195,10 @@ async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea, n
     const { timeZone } = (await getArea(tx))!
     const pages = (await listApprovedPages(tx, { messageId: notice.aboutId })).filter(({ owner }) => names.includes(owner)).flatMap((page) => needOf(page, dayOf(now, timeZone), timeZone) ?? [])
     return pages.length > 0 ? { until: null, pages } : null
+  }
+  if (notice.about === 'base') {
+    const base = await getBaseOfMessage(tx, notice.aboutId)
+    return base?.told && namesOf(person).includes(base.owner) ? { until: null, base: base.told, baseId: base.id } : null
   }
   if (notice.about === 'stop') {
     const stop = await getStop(tx, notice.aboutId)

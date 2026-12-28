@@ -17,7 +17,7 @@ import './components/segments.css'
 import { SpecsPageContext } from './areas/places'
 import { SpecsPageBoundary } from './components/SpecsPageBoundary'
 import { useNewScreens } from './hooks/useNewScreens'
-import { matchSpecsRoute, projectPath, type SpecsRoute } from './paths'
+import { matchSpecsRoute, projectPath, specStartPath, type SpecsRoute } from './paths'
 import { SpecsSearchBar } from './search/SearchBox'
 import { AgentDrawerHost } from './agent/chat/AgentDrawer'
 import { SideSheetHost } from './components/SideSheet'
@@ -41,6 +41,7 @@ const ThemePage = lazy(() => import('./feedback/ThemePage'))
 const CompareCasesPage = lazy(() => import('./feedback/CompareCasesPage'))
 const ThemesPage = lazy(() => import('./feedback/ThemesPage'))
 const KnowledgePage = lazy(() => import('./knowledge/KnowledgePage'))
+const KnowledgeScreen = lazy(() => import('./knowledge/KnowledgeScreen'))
 const LibrarySkillPage = lazy(() => import('./skills-library/LibrarySkillPage'))
 const SkillsLibraryPage = lazy(() => import('./skills-library/SkillsLibraryPage'))
 const StandardsPage = lazy(() => import('./standards/StandardsPage'))
@@ -66,6 +67,7 @@ const AllToolsPage = lazy(() => import('./pages/AllToolsPage'))
 const NewProjectPage = lazy(() => import('./pages/NewProjectPage'))
 const ProjectHomePage = lazy(() => import('./pages/ProjectHomePage'))
 const ProjectSettingsPage = lazy(() => import('./pages/ProjectSettingsPage'))
+const NewChangePage = lazy(() => import('./new-change/NewChangePage'))
 const RequirementsPage = lazy(() => import('./pages/RequirementsPage'))
 const SpecPage = lazy(() => import('./editor/SpecPage'))
 const SharedDocumentPage = lazy(() => import('./shares/SharedDocumentPage'))
@@ -179,6 +181,12 @@ function ToProjectHome({ projectKey }: { projectKey: string }) {
   return null
 }
 
+function ToSpecStart({ projectKey }: { projectKey: string }) {
+  const org = useCurrentOrg()
+  useEffect(() => navigateShell(specStartPath(org.slug, projectKey), { replace: true }), [org.slug, projectKey])
+  return null
+}
+
 function SpecsPage({ route }: { route: SpecsRoute }) {
   const newScreens = useNewScreens()
   switch (route.page) {
@@ -230,6 +238,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <ProjectHomePage key={route.key} projectKey={route.key} />
     case 'requirements':
       return newScreens ? <RequirementsPage key={`${route.key}/requirements`} projectKey={route.key} /> : <ProjectHomePage key={route.key} projectKey={route.key} />
+    case 'newChange':
+      return newScreens ? <NewChangePage key={`${route.key}/new`} projectKey={route.key} /> : <ToSpecStart projectKey={route.key} />
     case 'tools':
       return newScreens ? <AllToolsPage key={`${route.key}/tools`} projectKey={route.key} /> : <ToProjectHome projectKey={route.key} />
     case 'settings':
@@ -279,9 +289,14 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
     case 'history':
       return <ProjectHistoryPage key={route.key} projectKey={route.key} />
     case 'knowledge':
-      return <KnowledgePage key={route.key} projectKey={route.key} />
+      return newScreens ? <KnowledgeScreen key={`${route.key}/knowledge`} projectKey={route.key} /> : <KnowledgePage key={route.key} projectKey={route.key} />
     case 'knowledgeFile':
-      return <KnowledgeFilePage key={`${route.key}/knowledge/${route.fileId}`} projectKey={route.key} fileId={route.fileId} />
+      // on the new screens a file opens beside the others (KNW-1)
+      return newScreens ? <KnowledgeScreen key={`${route.key}/knowledge`} projectKey={route.key} fileId={route.fileId} /> : <KnowledgeFilePage key={`${route.key}/knowledge/${route.fileId}`} projectKey={route.key} fileId={route.fileId} />
+    case 'drawings':
+    case 'drawing':
+      // KNW-5: beside the files in the same way; there is no such page on the screens of before
+      return newScreens ? <KnowledgeScreen key={`${route.key}/knowledge`} projectKey={route.key} drawingId={route.page === 'drawing' ? route.drawingId : null} /> : <NotFoundPage />
     case 'orgKnowledgeFile':
       return <KnowledgeFilePage key={route.fileId} projectKey={null} fileId={route.fileId} />
     case 'ask':

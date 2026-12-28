@@ -30,6 +30,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { Id, Timestamp } from './common.ts'
+import { OLD_SPEC_DIFFERENCE_KINDS } from './specs-old-differences.ts'
 import { RULE_FIX_STAGES, RULE_VERDICTS } from './specs-open-point-kinds.ts'
 import { FeatureRuleTests } from './specs-rule-tests.ts'
 import { RuleCodeCheck } from './specs-rule-verdicts.ts'
@@ -167,6 +168,8 @@ export const FeatureRuleView = z.strictObject({
   tests: FeatureRuleTests.nullable(),
   /** OLD-3: what an agent said that read these words beside the code they rest on; absent for a rule that none read, and while `specs.rule_verdicts` is off. */
   codeCheck: RuleCodeCheck.optional(),
+  /** OLD-4: how an old handbook differs from it, or that one has it too; absent for a rule that was looked for in none (`specs.oldSpecs.ofRule` has the words). */
+  handbook: z.enum([...OLD_SPEC_DIFFERENCE_KINDS, 'same']).optional(),
   /** When the finished spec that gave it these words was finished; null for a rule no spec changed. */
   liveSince: Timestamp.nullable(),
   /** That spec; null as well once it was deleted. */

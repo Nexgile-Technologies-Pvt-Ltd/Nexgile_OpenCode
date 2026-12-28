@@ -1,0 +1,37 @@
+/** Knowledge bases in the area `finance`, for tests of the routes. Its administrators own one, and its approvers search in it. */
+import { type Asker, BaseKeeper, type GivenDocument } from '@nexgile/agent-runtime/knowledge-bases'
+import { hasFeature } from '../features.ts'
+import type { Program } from '../program.ts'
+
+export const OWNER: Asker = { kind: 'person', id: 'test', roles: new Set(['administrator']) }
+export const PATH = '/api/v1/areas/finance/knowledge-bases'
+
+export interface MadeBase {
+  id: string
+  path: string
+  put(...documents: GivenDocument[]): Promise<number>
+}
+
+/** With one document and one version, unless `isEmpty`. `needsApproval`: that version waits. */
+export async function newBase({ runtime: { bases, settings, store, clock, files } }: Program, { isEmpty = false, needsApproval = false }: { isEmpty?: boolean; needsApproval?: boolean } = {}): Promise<MadeBase> {
+  const id = `rules-${crypto.randomUUID().replaceAll('-', '-n')}`
+  await bases.make('finance', OWNER, { id, title: 'Refund rules', about: '', owner: 'administrator', editors: [], searchers: ['approver'], agents: ['*'], needsApproval, forTests: false, keepDays: 365 })
+  const put = async (...documents: GivenDocument[]): Promise<number> => {
+    const change = await bases.change('finance', OWNER, id, { put: documents })
+    // where the part is switched off, nobody reads anything
+    if (!hasFeature(settings, 'finance', 'knowledge')) await new BaseKeeper({ store, clock, files, areas: () => ['finance'], isStopped: async () => false, log: { info() {}, warn() {} } }).round('finance', new AbortController().signal)
+    const { endedAt, number } = await bases.whenRead('finance', OWNER, id, change, 20_000)
+    if (!endedAt) throw new Error('Nobody has read the documents.')
+    return number
+  }
+  if (!isEmpty) await put({ key: 'limits', text: '# Limits\n\nWe refund 80 euros for a night.' })
+  return { id, path: `${PATH}/${id}`, put }
+}
+
+const shared = new WeakMap<Program, Promise<MadeBase>>()
+/** One for all calls that change nothing. */
+export function sameBase(program: Program): Promise<MadeBase> {
+  const made = shared.get(program) ?? newBase(program)
+  shared.set(program, made)
+  return made
+}

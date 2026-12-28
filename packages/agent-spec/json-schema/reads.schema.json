@@ -111,6 +111,53 @@
       "additionalProperties": false,
       "title": "Read"
     },
+    "Xml": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 50000,
+      "pattern": "^\\s*<",
+      "description": "What is sent as XML, in place of \"body\": one element. A field of the input stands where its value belongs: \"<No>${input.no}</No>\". Without a value, the element is left out. The answer is XML too, unless \"answer\" says something else."
+    },
+    "Soap": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string",
+          "enum": [
+            "1.1",
+            "1.2"
+          ],
+          "description": "The version of SOAP, in quotes. The WSDL file says it: \"1.1\" for schemas.xmlsoap.org/wsdl/soap/, \"1.2\" for wsdl/soap12/."
+        },
+        "action": {
+          "type": "string",
+          "pattern": "^[!#-[\\]-~]+$",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "What the WSDL file calls \"soapAction\". Left out when it is empty there."
+        },
+        "header": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50000,
+          "pattern": "^\\s*<",
+          "description": "What stands inside of \"Header\", without the sign-in: the connection has that."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 50000,
+          "pattern": "^\\s*<",
+          "description": "What stands inside of \"Body\". A field of the input stands where its value belongs: \"<No>${input.no}</No>\". The program writes the envelope."
+        }
+      },
+      "required": [
+        "version",
+        "body"
+      ],
+      "additionalProperties": false,
+      "description": "What is sent with SOAP, in place of \"body\". The answer is what stands inside of \"Body\" there, and an error of SOAP is an error of the call."
+    },
     "ReadCall": {
       "anyOf": [
         {
@@ -160,6 +207,146 @@
             },
             "body": {
               "description": "What is sent. Without this field, each input that is not in the path is sent as a JSON object."
+            },
+            "xml": {
+              "$ref": "#/$defs/Xml"
+            },
+            "soap": {
+              "$ref": "#/$defs/Soap"
+            },
+            "answer": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "json",
+                      "description": "JSON. This is so without \"answer\" too, unless the call sends XML."
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "xml",
+                      "description": "XML. The names of the elements are the fields of the output, an attribute has \"_\" in front of its name."
+                    },
+                    "namespaces": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9]{0,19}$"
+                      },
+                      "additionalProperties": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000
+                      },
+                      "description": "Only for elements of the same name in two namespaces: a short name for a namespace. { bank: \"http://bank.example/2024\" } makes the field \"bank_Id\" of an \"Id\" there. Without it, the namespace of an element says nothing."
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "text",
+                      "description": "A text as it is, such as a log or a letter. The output is a text."
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 200000,
+                      "description": "The most characters. What comes after them is left out, and the answer says so."
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "limit"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "csv",
+                      "description": "A table as a text: a row in each line. The output is a list with an object for each row."
+                    },
+                    "separator": {
+                      "type": "string",
+                      "enum": [
+                        ",",
+                        ";",
+                        "|",
+                        "tab"
+                      ],
+                      "description": "What stands between two values. A comma when nothing is written."
+                    },
+                    "columns": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                            "maxLength": 64
+                          },
+                          "additionalProperties": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200
+                          }
+                        },
+                        {
+                          "minItems": 1,
+                          "maxItems": 200,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                            "maxLength": 64
+                          }
+                        }
+                      ],
+                      "description": "For each field of the output, the title of its column: { amount: \"Amount (EUR)\" }. When the first line has no titles but is a row already, a list of the fields in the order of the columns. Without \"columns\", the titles in the first line are the names of the fields."
+                    },
+                    "decimal_sign": {
+                      "type": "string",
+                      "enum": [
+                        ".",
+                        ","
+                      ],
+                      "description": "What stands in front of the cents. With \",\", 1.234,50 is read as 1234.50. A point when nothing is written."
+                    },
+                    "limit": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 1000,
+                      "description": "The most rows. What comes after them is left out, and the answer says so."
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "limit"
+                  ],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "How the system answers. Without it: XML when the call sends XML, and JSON in all other cases."
             },
             "is_error": {
               "type": "string",
@@ -431,7 +618,7 @@
                 "meaning",
                 "both"
               ],
-              "description": "What of the question is compared with the documents of the package. \"words\", when nothing is written: the words. \"meaning\": what it says, also in other words and in another language. \"both\": what stands high in one of the two comes first."
+              "description": "What of the question is compared with the documents of the package or of the knowledge base. \"words\", when nothing is written: the words. \"meaning\": what it says, also in other words and in another language. \"both\": what stands high in one of the two comes first."
             },
             "limit": {
               "type": "integer",

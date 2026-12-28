@@ -24,6 +24,7 @@ import { forgetText, keepText } from '../version-texts.ts'
 import { forgetPages } from '../page-store.ts'
 import { enqueueIngest } from '../queue.ts'
 import { releaseRecordings } from '../recordings/store.ts'
+import { standsAs } from '../tree/deletions.ts'
 import { HIDEABLE_TYPES } from './file.ts'
 import { countsOf, judgePersonalData, keptKinds, lookedFor, parseDecision, parseFindings, personalDataOn, personalDataPolicy, type PersonalDataDecision } from './policy.ts'
 
@@ -243,7 +244,7 @@ export async function discardVersion(tx: OrgTx, deps: DiscardDeps, file: { id: s
   const purge = await removeVersion(tx, deps.objects, file.id, mine)
   if (version === file.currentVersion) {
     await tx.named('knowledge.personal_data.back')`
-      update knowledge_files set current_version = ${before!.version}, status = 'processing', refused_reason = null, failed_reason = null, updated_at = now()
+      update knowledge_files f set current_version = ${before!.version}, ${standsAs(tx, 'processing')}, refused_reason = null, failed_reason = null, updated_at = now()
       where id = ${file.id} and org_id = ${tx.orgId}`
     await enqueueIngest(tx, { orgId: tx.orgId, fileId: file.id, version: before!.version, suffix: `back-${now}` })
   }

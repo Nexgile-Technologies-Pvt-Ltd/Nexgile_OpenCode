@@ -1,6 +1,6 @@
 /** From a line of a workflow to its step in the picture (STU-6). */
 import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
-import { nameOfStep, pictureOf, type PictureLane, type PictureStep } from '../canvas/picture'
+import { nameOfStep, pictureOf, type PictureLane, type PictureStep } from '@nexgile/agent-picture'
 
 const WORKFLOW = /^workflows\/([^/]+)\.yaml$/
 /** The workflow in this file, or null for another kind of file. */

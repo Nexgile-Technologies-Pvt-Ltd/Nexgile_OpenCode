@@ -1,6 +1,6 @@
 /** The boxes as the Runtime sees them: a service on another machine, or in another container, that may be away. */
 import { z } from 'zod'
-import { BadFrame, FrameReader } from './frames.ts'
+import { BadFrame, FrameReader, piecesOf } from './frames.ts'
 import { FRAMES, framesOfCall } from './service.ts'
 import { BOX_LIMITS, BOX_REFUSALS, BOX_TRIAL_KINDS, BOX_WAYS, type BoxCall, type Boxes, type BoxEnd, type BoxState } from '../contracts/index.ts'
 import { whyNoName } from './names.ts'
@@ -91,7 +91,7 @@ async function endOf(response: Response, { limits }: BoxCall): Promise<BoxEnd> {
   const texts = { output: [] as Uint8Array[], errors: [] as Uint8Array[] }
   const files = new Map<string, Uint8Array[]>()
   let room = limits.disk + limits.output + 4 * 1024 * 1024
-  for await (const piece of response.body ?? []) {
+  for await (const piece of piecesOf(response.body)) {
     room -= piece.byteLength
     if (room < 0) throw new BadFrame('The answer is larger than its limits.')
     for (const { head, body } of reader.push(piece)) {

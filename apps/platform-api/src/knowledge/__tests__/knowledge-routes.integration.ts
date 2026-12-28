@@ -44,7 +44,7 @@ import { DOCUMENT_INDEX_JOB, INGEST_JOB, PURGE_JOB } from '../queue.ts'
 
 setDefaultTimeout(60_000)
 
-const FIXTURES = join(import.meta.dir, 'fixtures')
+const FIXTURES = join(import.meta.dir, '../../../../../packages/file-readers/src/__tests__/fixtures')
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const UUID_TEXT = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')

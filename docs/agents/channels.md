@@ -8,11 +8,13 @@ Channels are off until the settings name `channels` in [`features`](runtime.md#n
 
 ## For the people who ask
 
-1. **Write anything to the bot.** It answers with one sentence and the button **Sign in**. Until you have signed in, it says nothing about any question.
+1. **Ask the bot something.** It answers with one sentence and the button **Sign in**. Until you have signed in, it says nothing about any question.
 2. **Sign in with your company account.** The page asks for a new sign-in, also when somebody is signed in at this computer. Then it shows both sides: what you are called in the chat program, and who has signed in here. Only when both are you, press **Yes, link both**.
-3. **Write the number to the bot.** The page shows six digits. The bot takes them in the chat with you alone, says with whose account you are linked, and answers from then on.
+3. **Write the number to the bot.** The page shows six digits. The bot takes them in the chat with you alone, says with whose account you are linked, and then answers the question that you asked first. When you asked several in the meantime, it answers the last one.
 
-The link is good for ten minutes and for one time. A newer one ends it.
+The link is good for ten minutes and for one time. A newer one ends it. A question that waits longer than that is forgotten: ask it once more.
+
+Where the chat program and the Console have the same sign-in service, the company can let it say who you are. Then there is no link and no number.
 
 | You ask | You get |
 | --- | --- |
@@ -20,7 +22,50 @@ The link is good for ten minutes and for one time. A newer one ends it.
 | In a group or a channel | The answer there, when it rests only on what everybody in the area may see. When it needs your own rights, it comes to you alone, and the group reads that it did |
 | Something, and several agents answer here | A question first: which one? Choose, or write its number. The next questions go to the same one |
 
+**While the agent works**, the chat program shows that somebody writes. From the first words on, the answer grows in one message, at most once a second. When it takes more than two minutes, the whole answer comes as a new message, so that you hear of it.
+
+| You want to | Do this |
+| --- | --- |
+| Stop an answer | Press **Stop** under it, or write `stop` and nothing else (`stopp`, `halt` and `abbrechen` work too). What is there stays, and says that it was stopped. Only whoever asked can stop it |
+| Repair your question | Change your message while the agent still works: it begins anew with the new words. After the answer, a change does nothing |
+| Take your question back | Delete your message while the agent still works: what it wrote so far goes too |
+| Give it a file | Send it with your question. A file that cannot be opened is named, and nothing is asked without it |
+| Get a file | A file that the agent has made comes after its words. Where the chat program takes no file from a bot, a sentence leads to it in the Console |
+
+When a person has to approve something first, the bot says so once. The answer comes when they have decided.
+
 Whom you are linked with stands on the page **Channels** of the Console, under **Your own links**. **Undo** ends it at once. From then on you get no answers there, also none that are on their way.
+
+## Set one up
+
+A channel is made in two places: in the chat program, where an administrator of the company registers the bot, and here, where the bot gets its agents. Both need each other's address, so begin with the chat program.
+
+| Chat program | What its administrator does |
+| --- | --- |
+| Microsoft Teams | [Teams, step by step](teams-channel.md) |
+
+Here it is a setting of the area, `channels.<program>`. It stands in the settings file, or an administrator of the area adds it on the page **Channels** ([settings that administrators change](area-settings.md)). A chat program that the file names stays with the file.
+
+```yaml
+areas:
+  finance:
+    features: [chat, channels]
+    channels:
+      teams:
+        appId: 0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f9
+        tenant: acme.onmicrosoft.com
+        name: Finance agents
+        agents: [finance.helpdesk, refunds.refund-agent]
+        secret: { file: /run/secrets/teams-bot }
+```
+
+| Field | What it says |
+| --- | --- |
+| `agents` | Who answers there: the package and the agent in it, up to 50. With more than one, the bot asks which one |
+| `inChannels` | `true`: also in channels that many people read, when somebody names the bot. Without it, only in chats |
+| `secret` and others | [Where the secret lies](secrets.md). Without it, the Runtime waits until an administrator gives the secret in the Console. It is stored encrypted, and nobody can read it back |
+
+The other fields belong to the chat program, and stand in its guide. When the bot becomes another one, or the channel is taken away, the secrets that were stored for it are deleted, and what waited for the bot of before is not sent.
 
 ## For administrators and operators
 
@@ -28,10 +73,12 @@ The page **Channels** (`areas/<area>/channels`) shows each chat program of the a
 
 | Column | Says |
 | --- | --- |
-| State | **Works**; **The login of the bot is refused**: the chat program does not take its password or token any more, and nobody gets an answer until it has a new one; **Does not answer**: the chat program is away, and what the bot has to say waits. The Runtime asks every five minutes, and learns it from each message too |
+| State | **Works**; **The login of the bot is refused**: the chat program does not take its password or token any more, and nobody gets an answer until it has a new one; **Does not answer**: the chat program is away, and what the bot has to say waits; **The secret of the bot is missing**: nobody has given one yet. The Runtime asks every five minutes, and learns it from each message too |
 | People linked | How many of the people with a role in the area have linked themselves |
 | Agents | Who answers there. An agent that is not active in the area stands there with "does not run here" |
 | Last message | When somebody last wrote to the bot |
+
+**Add a channel** and **Settings** open a box with everything that the chat program asks for, and the address that its administrator needs. The box says so when the chat program cannot reach this address, such as one inside your network. A secret is typed in and never shown again: afterwards the box says who gave it, and when. Two administrators at the same moment do not write over each other: the second one sees the change of the first. **Remove** takes the channel away, and deletes the secrets of its bot. The links of the people stay, for when the channel comes back.
 
 Events that did not show who sent them are counted under the state. A few after a change of the secret are usual. Many, or some that go on, mean that the bot has another secret here than there, or that somebody tries.
 
@@ -41,9 +88,9 @@ Events that did not show who sent them are counted under the state. A few after 
 
 | Role | Sees | May |
 | --- | --- | --- |
-| `administrator` | Everything | Send a test message, undo every link |
+| `administrator` | Everything | Add, change and remove a channel, give its secrets, get its app file, send a test message, undo every link |
 | `operator` | The channels | Send a test message |
-| `auditor` | Everything | Nothing |
+| `auditor` | Everything, but no secret | Nothing |
 | Every other role, also one of a package | Their own links | Undo them |
 
 ### When somebody leaves
@@ -59,10 +106,12 @@ Whoever has no role in the area any more, or a closed account, gets no answer fr
 | It does not answer | Each message is tried again, first after seconds and then every ten minutes, for a day. After the third time it stands among the [problems](console.md#problems) |
 | It refuses the login | The page and the problems say so. What waits goes out within a minute after there is a new one |
 | It refuses one message, or the bot is not in that place any more | That message is given up, and a refusal is a problem of the area |
-| A program of the Runtime is stopped, by you or by a failure | Another one, or the next start, goes on. An answer that was being sent is looked for in the chat program first. Where a chat program cannot say whether it has a message, a person may read one twice: that is better than never |
+| It asks to wait while an answer grows | The step is left out, and the last text still gets there |
+| Somebody deletes the message that grows | The whole answer comes as a new one |
+| A program of the Runtime is stopped, by you or by a failure | Another one, or the next start, goes on, within a minute or so. An answer that was being sent is looked for in the chat program first. Where a chat program cannot say whether it has a message, a person may read one twice: that is better than never |
 | The database came back from a backup | Nothing that waited in it is sent: the people have the answers already, or have asked again |
 
-The log names channels, areas, numbers and times, and never what somebody wrote. `channels.not_sent` says why a message did not go out, in the word of the chat program. `channels.event_failed` says that an event could not be worked on; it is tried six times, and then the operators hear of it.
+The log names channels, areas, numbers and times, and never what somebody wrote. `channels.not_sent` says why a message did not go out, in the word of the chat program. `channels.event_failed` says that an event could not be worked on; it is tried six times. Then the operators hear of it, and whoever asked reads that something went wrong.
 
 ## What holds it together
 
@@ -70,18 +119,22 @@ The log names channels, areas, numbers and times, and never what somebody wrote.
 - **A link that is passed on does nothing.** Whoever gives their own link to somebody else could otherwise speak with that person's rights. So the page shows both names first, and the number has to come from the chat for which the link was made. After five wrong numbers the link is over.
 - **An event has to prove where it comes from.** The proof is checked before anything in the event is read. One that is more than five minutes old is refused, because it can be a copy. Whoever sends something wrong hears the same answer as at an address that is not there.
 - **The agent is the same.** What a person writes in a chat goes the same way as in the Console: rights, limits, approvals, [content checks](content-checks.md) and the [record](record.md) hold there too. A channel only carries words.
-- **What is kept.** A question and an answer are encrypted while they are on their way, and deleted from the tables of the channels as soon as they are through. That somebody wrote, and when, stays for 30 days. The conversation itself belongs to the Runtime. [The rows](database.md) say more.
+- **What is taken back is gone there too.** A growing answer goes through the same [content checks](content-checks.md) as in the Console. What they take back disappears from the message in the chat.
+- **What is kept.** A question and an answer are encrypted while they are on their way, and deleted from the tables of the channels as soon as they are through. A question that waits for a link stays encrypted for ten minutes at most. That somebody wrote, and when, stays for 30 days. The conversation itself belongs to the Runtime. [The rows](database.md) say more.
 - **The record of the area** has who was linked and unlinked, when, and by whom.
 
 ## For whoever writes the next one
 
-A chat program is one small file behind the interface `Channel` ([`packages/agent-runtime/src/channels/channel.ts`](../../packages/agent-runtime/src/channels/channel.ts)): check an event, read it, answer, change a message, send a file, open a chat with one person, and say who the bot is. Whatever it cannot do ends with a `ChannelProblem`, whose code says whether to wait, to try again or to give up. `ChannelDesk` ([`desk.ts`](../../packages/agent-runtime/src/channels/desk.ts)) does the rest, for all of them.
+A chat program is one small file behind the interface `Channel` ([`packages/agent-runtime/src/channels/channel.ts`](../../packages/agent-runtime/src/channels/channel.ts)): check an event, read it, answer, change a message, take and send files, open a chat with one person, and say who the bot is. `ChannelEvent.kind` says what somebody did: they wrote, changed or deleted a message, took a file, or put the bot somewhere. Whatever it cannot do ends with a `ChannelProblem`, whose code says whether to wait, to try again or to give up. `ChannelDesk` ([`desk.ts`](../../packages/agent-runtime/src/channels/desk.ts)) does the rest, for all of them. What the settings say of it, and which secrets it has, is an entry of `PROGRAMS` in [`apps/agent-runtime/src/channel-programs.ts`](../../apps/agent-runtime/src/channel-programs.ts).
 
 | Route | What it does |
 | --- | --- |
 | `POST /api/v1/channels/<channel>/<area>` | Takes an event. It answers as soon as the event is written down |
 | `GET /channel-link` | The page behind the button of the bot |
 | `GET /api/v1/areas/<area>/channels` | The table of the page |
+| `GET`, `PUT /api/v1/areas/<area>/channels/<channel>` | How it is set up, and the change of it, with secrets in the same step |
+| `PUT`, `DELETE /api/v1/areas/<area>/channels/<channel>/secrets/<secret>` | Another secret, or none |
+| `GET /api/v1/areas/<area>/channels/<channel>/app-file` | The file that is installed in the chat program |
 | `POST /api/v1/areas/<area>/channels/<channel>/test` | The test message |
 | `GET`, `DELETE /api/v1/areas/<area>/channel-links` | Who is who, and the end of a link |
 | `GET`, `POST`, `DELETE /api/v1/areas/<area>/my-channel-links` | The same for the person who asks |

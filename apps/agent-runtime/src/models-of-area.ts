@@ -1,0 +1,164 @@
+/** The models of an area by their roles, with all that says whether and for whom each one can work (MDL-2). `routes/models.ts` gives it out. */
+import type { ConnectionSettings, ModelChoice, ModelSettings } from '@nexgile/agent-runtime/models'
+import { EMBEDDING_ROLE, knownLeftOut, lacksLabels, modelsInOrder, mostTemperature, pricesFor, reportValuesOf, SLOW_AFTER_SECONDS, type StepInReason } from '@nexgile/agent-runtime/models'
+import { labelsMissing, modelsOf } from '@nexgile/agent-runtime/releases'
+import type { OpenStop } from '@nexgile/agent-runtime/stops'
+import { getArea, listSettingProposals, modelFacts, type ModelStateRow, type ModelTestRow, type ModelTestState } from '@nexgile/agent-runtime/store'
+import { type AgentPackage, modelLabelsOf } from '@nexgile/agent-spec/schema'
+import { hasName } from './area-settings/names.ts'
+import { hasFeature } from './features.ts'
+import type { Runtime } from './runtime.ts'
+
+/** Of the models of one connection that were tested, the page shows so many. */
+const MOST_TESTED = 20
+/** Of the agents that a model does not work for, the page shows so many. */
+export const MOST_NOT_FOR = 50
+
+export interface NotFor {
+  package: string
+  /** Null: all agents of the package that have this role. */
+  agent: string | null
+  why: 'labels' | 'tests'
+  labels: string[]
+}
+
+export interface ModelOfRole {
+  connection: string
+  model: string
+  when: StepInReason[] | null
+  price: { input: string; output: string; from: 'settings' | 'list' } | null
+  contextTokens: number | null
+  doesNotTake: Array<'temperature' | 'top_p'>
+  test: ModelTestRow | null
+  isTesting: boolean
+  away: Pick<ModelStateRow, 'reason' | 'since' | 'nextTryAt' | 'message'> | null
+  stopped: { by: string | null; reason: string; allowsReserve: boolean } | null
+  staysOut: 'not_tested' | 'test_failed' | 'no_price' | null
+  notFor: NotFor[]
+}
+
+/** The role that most agents have comes first, and those without agents at the end. */
+const LAST_ROLES = ['reserve', 'judge', EMBEDDING_ROLE]
+const placeInList = (role: string): number => (role === 'main' ? -1 : LAST_ROLES.indexOf(role) + 1)
+
+type Known = ReadonlyMap<string, ModelTestState>
+type Release = { digest: string; pkg: AgentPackage }
+type AreaBase = Pick<Runtime, 'settings' | 'areaSettings' | 'settingsDesk' | 'releases' | 'modelConnections' | 'modelTests' | 'store' | 'switches'>
+
+/** Where the data goes, without the rest of the address: a path can say more than others need to know. */
+function placeOf(connection: Exclude<ConnectionSettings, { kind: 'on-this-machine' }>): string {
+  const { address } = connection
+  if (connection.kind === 'amazon-bedrock' && address === undefined) return connection.region
+  if (connection.kind === 'google-vertex' && address === undefined) return connection.location
+  return new URL(address!).host
+}
+
+export async function rolesOfArea(runtime: AreaBase, area: string) {
+  const { settings, areaSettings, releases, modelConnections, modelTests, store, switches, settingsDesk } = runtime
+  const connections = areaSettings.of(area, 'modelConnections')
+  const choices = areaSettings.of(area, 'models')
+  const canChange = hasFeature(settings, area, 'settings')
+  const ofFile = settings.areas.find(({ id }) => id === area)
+  const [active, known, stops, { timeZone, states, proposals }] = await Promise.all([
+    releases.activeReleases(area),
+    modelTests.known(area),
+    switches.list(area),
+    store.inArea(area, async (tx) => ({ timeZone: (await getArea(tx))!.timeZone, states: (await modelFacts(tx)).states, proposals: canChange ? await listSettingProposals(tx) : [] }), 'models.of_area'),
+  ])
+  const standing = await modelConnections.states(area, known)
+  // each package has the role main, so the page has it too before there is a model or a package
+  const names = [...new Set(['main', ...Object.keys(choices), ...active.flatMap(({ pkg }) => modelsOf(pkg).needed)])].toSorted((a, b) => placeInList(a) - placeInList(b) || (a < b ? -1 : 1))
+  return {
+    timeZone,
+    labels: [...(ofFile?.modelLabels ?? [])],
+    connections: Object.entries(connections).flatMap(([name, one]) => {
+      if (one.kind === 'on-this-machine') return []
+      const { tested, ...state } = standing.get(name)!
+      const setting = canChange && state.from === 'page' ? settingsDesk.one(area, `modelConnections.${name}`) : null
+      const newest = setting?.change?.row
+      const waiting = proposals.find((proposal) => proposal.name === `modelConnections.${name}`)
+      return [{
+        name, kind: one.kind, labels: [...one.labels], at: placeOf(one), mostTemperature: mostTemperature(one, ''), ...state,
+        // those that need somebody come first
+        tested: tested.toSorted((a, b) => Number(a.problem === null) - Number(b.problem === null)).slice(0, MOST_TESTED),
+        good: tested.filter(({ problem }) => problem === null).length,
+        change: newest ? { number: newest.number, by: newest.by, at: newest.at, reason: newest.reason } : null,
+        waits: waiting ? { by: waiting.by, at: waiting.at, reason: waiting.reason } : null,
+      }]
+    }),
+    canAdd: canChange && !hasName(ofFile?.locked ?? [], 'modelConnections'),
+    newOnes: proposals.flatMap(({ name, value, by, at, reason }) => {
+      const [kind, connection] = name.split('.')
+      return kind === 'modelConnections' && value !== null && !Object.hasOwn(connections, connection!) ? [{ name: connection!, by, at, reason }] : []
+    }),
+    roles: await Promise.all(
+      names.map(async (role) => {
+        const choice = Object.hasOwn(choices, role) ? choices[role]! : null
+        const users = active.flatMap(({ digest, pkg }) => {
+          const agents = Object.values(pkg.agents).filter(({ model }) => model === role)
+          return agents.length === 0 ? [] : [{ digest, pkg, agents }]
+        })
+        const setting = canChange ? settingsDesk.one(area, `models.${role}`) : null
+        const newest = setting?.change?.row
+        const waiting = proposals.find(({ name }) => name === setting?.name)
+        const writes = role !== EMBEDDING_ROLE
+        const inOrder = choice ? modelsInOrder(choice) : []
+        const { thinking = 'off', temperature, topP, agentsMaySet, slowAfter = SLOW_AFTER_SECONDS } = choice ?? {}
+        return {
+          role, writes, thinking, slowAfter,
+          agents: users.reduce((sum, { agents }) => sum + agents.length, 0),
+          packages: users.map(({ pkg }) => pkg.manifest.name),
+          labels: modelLabelsOf(users.flatMap(({ agents }) => agents)),
+          temperature: temperature ?? null,
+          topP: topP ?? null,
+          mostTemperature: Math.min(2, ...inOrder.map(({ connection, model }) => mostTemperature(connections[connection]!, model))),
+          agentsMaySet: { temperature: agentsMaySet?.temperature ?? null, topP: agentsMaySet?.topP ?? null },
+          models: await modelsOfRole({ role, inOrder, next: choice?.next ?? [], users, connections, known, states, stops, modelTests, releases, area }),
+          setting: setting && { value: setting.value, may: setting.isLocked ? ('locked' as const) : ('free' as const), change: newest ? { number: newest.number, by: newest.by, at: newest.at, reason: newest.reason } : null, waits: waiting ? { by: waiting.by, at: waiting.at, reason: waiting.reason } : null },
+        }
+      }),
+    ),
+  }
+}
+
+interface RoleParts extends Pick<Runtime, 'modelTests' | 'releases'> {
+  area: string
+  role: string
+  inOrder: readonly ModelChoice[]
+  next: NonNullable<ModelChoice['next']>
+  users: readonly Release[]
+  connections: ModelSettings['connections']
+  known: Known
+  states: readonly ModelStateRow[]
+  stops: readonly OpenStop[]
+}
+
+async function modelsOfRole({ area, role, inOrder, next, users, connections, known, states, stops, modelTests, releases }: RoleParts): Promise<ModelOfRole[]> {
+  const others = inOrder.slice(1)
+  const questions = others.map((one) => ({ role, model: one.model, values: reportValuesOf(one), isInList: true }))
+  const tested = questions.length === 0 ? [] : await Promise.all(users.map(async ({ digest, pkg }) => ({ package: pkg.manifest.name, with: await releases.testedWith(area, digest, questions) })))
+  const facts = await Promise.all(inOrder.map((one) => pricesFor(connections[one.connection]!, one)))
+  return inOrder.map((one, index) => {
+    const { connection: name, model } = one
+    const connection = connections[name]!
+    const { listed, prices } = facts[index]!
+    const state = known.get(modelTests.digestOf(one, connections)!) ?? null
+    const test = state?.test ?? null
+    const stop = stops.find(({ covers, id }) => (covers === 'model' && id === model) || (covers === 'connection' && id === name))
+    const away = states.find((row) => row.connection === name && row.model === model) ?? null
+    const lacking = users.flatMap(({ pkg }) => labelsMissing(pkg, (asks, labels) => (asks === role ? lacksLabels(connection, labels) : [])).map(({ agent, labels }) => ({ package: pkg.manifest.name, agent, why: 'labels' as const, labels })))
+    return {
+      connection: name, model,
+      when: index === 0 ? null : [...next[index - 1]!.when],
+      price: prices && { input: prices.input, output: prices.output, from: prices.from },
+      contextTokens: one.contextTokens ?? listed?.contextTokens ?? null,
+      doesNotTake: connection.kind === 'on-this-machine' ? [] : [...new Set([...knownLeftOut(connection, one, listed), ...((test?.leftOut ?? []) as Array<'temperature' | 'top_p'>)])],
+      test,
+      isTesting: state !== null && modelTests.isTesting(state),
+      away: away && { reason: away.reason, since: away.since, nextTryAt: away.nextTryAt, message: away.message },
+      stopped: stop ? { by: stop.byName, reason: stop.reason, allowsReserve: stop.allowsReserve } : null,
+      staysOut: index === 0 ? null : test === null ? 'not_tested' : test.problem ? 'test_failed' : facts[0]!.prices && !prices ? 'no_price' : null,
+      notFor: [...lacking, ...tested.flatMap((release) => (index === 0 || release.with[index - 1] ? [] : [{ package: release.package, agent: null, why: 'tests' as const, labels: [] }]))],
+    }
+  })
+}

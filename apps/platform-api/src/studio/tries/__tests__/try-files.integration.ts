@@ -10,7 +10,7 @@ import { TRY_LIMITS } from '@nexgile/agent-spec/studio-link'
 import { ORG_ROLES, STUDIO_TRIES_ROUTES, STUDIO_TRY_FILE_LIMITS as L, STUDIO_TRY_FILE_ROUTES, StudioKeptFile, StudioRuntimeMade, StudioTryLook, type StudioTryFile } from '@nexgile/platform-client'
 import { authHeaders } from '../../../../test/helpers/sign-in.ts'
 import { BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
-import { pdfFile } from '../../../knowledge/__tests__/pdf-file.ts'
+import { pdfFile } from '@nexgile/file-readers/testing/pdf-file'
 import { MadeUpRuntime, madeUpResult, REAL_AREA, TEST_AREA } from '../../runtimes/__tests__/made-up-runtime.ts'
 
 setDefaultTimeout(120_000)
@@ -32,7 +32,7 @@ const refusal = (sent: { status: number; body: any }) => [sent.status, sent.body
 async function connected(orgId = A, who: Person = c.members.A.admin): Promise<MadeUpRuntime> {
   const { pairing } = StudioRuntimeMade.parse((await w.call(who, 'POST', `/api/v1/orgs/${orgId}/studio/runtimes`, { name: `Plant ${++n}` })).body)
   const made = new MadeUpRuntime(w, w.clock)
-  made.areas = [REAL_AREA, { ...TEST_AREA, files: true }, { ...TEST_AREA, id: 'without', files: false }, { ...TEST_AREA, id: 'older' }]
+  made.areas = [REAL_AREA, { ...TEST_AREA, files: true, code: 'on' }, { ...TEST_AREA, id: 'without', files: false, code: 'off' }, { ...TEST_AREA, id: 'older' }]
   expect((await made.pair(pairing.code, {}, `10.8.0.${n}`)).status).toBe(200)
   await made.news()
   return made
@@ -266,7 +266,7 @@ describe('a try with files', () => {
   test('what a page is told of the areas', async () => {
     const { runtimes } = (await w.call(c.members.A.viewer, 'GET', `/api/v1/orgs/${A}/studio/runtimes`)).body
     const { areas } = runtimes.find(({ id }: { id: string }) => id === program.id)
-    expect(areas.map(({ id, files }: { id: string; files: boolean }) => [id, files])).toEqual([[REAL_AREA.id, false], ['try-out', true], ['without', false], ['older', false]])
+    expect(areas.map(({ id, files, code }: { id: string; files: boolean; code: string }) => [id, files, code])).toEqual([[REAL_AREA.id, false, 'not_here'], ['try-out', true, 'on'], ['without', false, 'off'], ['older', false, 'not_here']])
   })
 })
 

@@ -21,6 +21,8 @@ export interface XmlElement {
   children: XmlElement[]
   /** The text directly in it, as it stands there. */
   text: string
+  /** Only when it was asked for: what a prefix stands for here, for values such as `type="f:Weight"`. */
+  spaces?: XmlSpaces
 }
 export type XmlRead = { ok: true; root: XmlElement } | { ok: false; why: 'doctype' | 'not_xml' | 'too_large'; line: number }
 
@@ -37,13 +39,13 @@ const END = new RegExp(String.raw`</(${NAME})\s*>`, 'uy')
 const ATTRIBUTE = new RegExp(String.raw`(${NAME})\s*=\s*(?:"([^"]*)"|'([^']*)')`, 'gu')
 const BUILT_IN: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 /** The prefixes that hold in an element: its own, then those around it. A copy for each element would let a small file take minutes. */
-interface Spaces {
+export interface XmlSpaces {
   own: ReadonlyMap<string, string>
-  around: Spaces | null
+  around: XmlSpaces | null
 }
-const XML_SPACE: Spaces = { own: new Map([['xml', 'http://www.w3.org/XML/1998/namespace']]), around: null }
-function spaceOf(prefix: string, spaces: Spaces): string | undefined {
-  for (let at: Spaces | null = spaces; at !== null; at = at.around) {
+const XML_SPACE: XmlSpaces = { own: new Map([['xml', 'http://www.w3.org/XML/1998/namespace']]), around: null }
+function spaceOf(prefix: string, spaces: XmlSpaces): string | undefined {
+  for (let at: XmlSpaces | null = spaces; at !== null; at = at.around) {
     const space = at.own.get(prefix)
     if (space !== undefined) return space
   }
@@ -78,8 +80,13 @@ function plain(text: string, at: number): string {
   })
 }
 
-export function readXml(whole: string): XmlRead {
-  const work = readingXml(whole)
+export interface ReadXmlOptions {
+  /** Each element says what the prefixes stand for in it (`qualifiedName`). */
+  keepSpaces?: boolean
+}
+
+export function readXml(whole: string, options?: ReadXmlOptions): XmlRead {
+  const work = readingXml(whole, options)
   for (;;) {
     const { done, value } = work.next()
     if (done) return value
@@ -87,22 +94,43 @@ export function readXml(whole: string): XmlRead {
 }
 
 /** The same in pieces, for a text that can have 10 MB: it hands over now and then, so that whoever reads it can let others go on. */
-export function* readingXml(whole: string): Generator<undefined, XmlRead> {
+export function* readingXml(whole: string, { keepSpaces = false }: ReadXmlOptions = {}): Generator<undefined, XmlRead> {
   const source = whole.replace(/^\ufeff/, '').replaceAll(/\r\n?/g, '\n')
   try {
-    return { ok: true, root: yield* read(source) }
+    return { ok: true, root: yield* read(source, keepSpaces) }
   } catch (error) {
     if (!(error instanceof NotXml)) throw error
     return { ok: false, why: error.why, line: source.slice(0, error.at).split('\n').length }
   }
 }
 
-function* read(source: string): Generator<undefined, XmlElement> {
+/** Where an element stands that is one too many, or nothing. It is looked for first: until then, all those before it would fill the memory. */
+function tooMany(source: string): number | undefined {
+  let count = 0
+  for (let at = source.indexOf('<'); at >= 0; at = source.indexOf('<', at + 1)) {
+    const next = source[at + 1]
+    if (next === '/' || next === '?') continue
+    if (next !== '!') {
+      if (++count > MOST_ELEMENTS) return at
+      continue
+    }
+    // what stands in these two is a text
+    const end = source.startsWith('<!--', at) ? source.indexOf('-->', at + 4) : source.startsWith('<![CDATA[', at) ? source.indexOf(']]>', at) : at
+    if (end < 0) return undefined
+    at = end
+  }
+  return undefined
+}
+
+function* read(source: string, keepSpaces: boolean): Generator<undefined, XmlElement> {
+  const extra = tooMany(source)
+  if (extra !== undefined) throw new NotXml(extra, 'too_large')
+  yield
   for (const { index, 0: sign } of source.matchAll(/[\0-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]/g)) if (sign) throw new NotXml(index)
   yield
   let root: XmlElement | null = null
   let count = 0
-  const open: Array<{ element: XmlElement; tag: string; spaces: Spaces }> = []
+  const open: Array<{ element: XmlElement; tag: string; spaces: XmlSpaces }> = []
   const text = (from: number, to: number) => {
     const piece = plain(source.slice(from, to), from)
     const inside = open.at(-1)
@@ -139,8 +167,8 @@ function* read(source: string): Generator<undefined, XmlElement> {
       TAG.lastIndex = next
       const found = TAG.exec(source)
       if (!found || (root && open.length === 0)) throw new NotXml(next)
-      if (++count > MOST_ELEMENTS || open.length >= MOST_DEPTH) throw new NotXml(next, 'too_large')
-      if (count % AT_ONCE === 0) yield
+      if (open.length >= MOST_DEPTH) throw new NotXml(next, 'too_large')
+      if (++count % AT_ONCE === 0) yield
       const [, tag = '', said = '', closed] = found
       const before = open.at(-1)?.spaces ?? XML_SPACE
       let spaces = before
@@ -164,7 +192,7 @@ function* read(source: string): Generator<undefined, XmlElement> {
       const [prefix, local] = partsOf(tag)
       const space = spaceOf(prefix, spaces)
       if (prefix !== '' && space === undefined) throw new NotXml(next)
-      const element: XmlElement = { name: local, prefix, space: space ?? '', attributes, children: [], text: '' }
+      const element: XmlElement = { name: local, prefix, space: space ?? '', attributes, children: [], text: '', ...(keepSpaces ? { spaces } : {}) }
       open.at(-1)?.element.children.push(element)
       root ??= element
       if (closed === '') open.push({ element, tag, spaces })
@@ -173,6 +201,13 @@ function* read(source: string): Generator<undefined, XmlElement> {
   }
   if (!root || open.length > 0) throw new NotXml(source.length)
   return root
+}
+
+/** A value that names something in a namespace, such as `f:Weight`. Without a prefix it is in the one that has no prefix. Null: nothing says what the prefix is. */
+export function qualifiedName({ spaces = XML_SPACE }: XmlElement, value: string): { name: string; space: string } | null {
+  const [prefix, name] = partsOf(value.trim())
+  const space = spaceOf(prefix, spaces)
+  return prefix !== '' && space === undefined ? null : { name, space: space ?? '' }
 }
 
 /** For a text and for the value of an attribute. */

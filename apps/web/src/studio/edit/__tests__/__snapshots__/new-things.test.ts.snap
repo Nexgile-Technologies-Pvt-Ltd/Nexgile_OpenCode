@@ -80,6 +80,24 @@ exports[`a new step of the kind "wait" says what it is, and asks for everything 
 }
 `;
 
+exports[`a new step of the kind "data" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "results",
+  ],
+}
+`;
+
+exports[`a new step of the kind "script" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "language",
+    "script",
+    "output",
+  ],
+}
+`;
+
 exports[`a new step of the kind "code" says what it is, and asks for everything else 1`] = `
 {
   "missing": [
@@ -300,6 +318,26 @@ exports[`a new thing in "actions" is there under its name, and asks for what is 
 }
 `;
 
+exports[`a new thing in "numbers" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [
+    "object",
+    "formula",
+    "source",
+  ],
+  "value": {
+    "id": "something-new",
+    "owner": "person:mia@acme.test",
+    "state": "draft",
+    "title": "Something new",
+    "valid": {
+      "from": "2027-01-31",
+      "until": null,
+    },
+  },
+}
+`;
+
 exports[`a new thing in "policies" is there under its name, and asks for what is a decision 1`] = `
 {
   "missing": [],
@@ -310,6 +348,31 @@ permit (
   action == Action::"by-facts",
   resource
 );
+"
+,
+}
+`;
+
+exports[`a new thing in "python" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [],
+  "value": 
+"def run(input):
+    # Write here what the script works out. "input" has the fields of the step.
+    return {}
+"
+,
+}
+`;
+
+exports[`a new thing in "javascript" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [],
+  "value": 
+"export function run(input) {
+  // Write here what the script works out. "input" has the fields of the step.
+  return {}
+}
 "
 ,
 }
@@ -403,5 +466,13 @@ exports[`a new thing in "notes" is there under its name, and asks for what is a 
   "value": {
     "id": "something-new",
   },
+}
+`;
+
+exports[`a new step of the kind "remember" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "name",
+  ],
 }
 `;

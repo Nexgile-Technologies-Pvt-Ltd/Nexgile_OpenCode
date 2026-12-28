@@ -2,7 +2,7 @@
  * SAG-05's web test data: feedback items, themes, proposals and Suggest themes jobs as the platform client returns them,
  * a client that answers each route from a queue, and timers run by hand.
  */
-import type { AgentJob, FeedbackItem, FeedbackSummary, Theme, ThemeDetail, ThemeOften, ThemeProposal } from '@nexgile/platform-client'
+import type { AgentJob, FeedbackAlarm, FeedbackItem, FeedbackSummary, Theme, ThemeDetail, ThemeOften, ThemeProposal } from '@nexgile/platform-client'
 
 export const ORG = '01a2273d-97a2-7000-9e62-0000000000f1'
 export const PROJECT = '01a2273d-97a2-7000-9e62-0000000000a1'
@@ -59,6 +59,9 @@ export function often(people: number, weeks: readonly number[] = []): ThemeOften
 /** A theme nobody decided about yet, and that nothing covers (FDB-2). */
 export const NO_ANSWER: ThemeDetail['next'] = { current: null, workItem: null, fix: 'may', often: often(0) }
 
+/** A theme whose work is in no release, and that nobody called live (FDB-3). */
+export const NOT_LIVE: ThemeDetail['live'] = { now: null, back: null, told: null, tell: null }
+
 export function theme(n: number, o: Partial<Theme> = {}): Theme {
   return {
     id: uuid('7e00', n),
@@ -80,8 +83,11 @@ export function theme(n: number, o: Partial<Theme> = {}): Theme {
     verdict: null,
     people: 0,
     peopleThisWeek: 0,
+    alarms: null,
     cover: null,
     answered: null,
+    liveSince: null,
+    cameBack: false,
     createdAt: T0,
     updatedAt: T0,
     ...o,
@@ -115,6 +121,7 @@ export function summary(n: number, o: Partial<FeedbackSummary> = {}): FeedbackSu
     status: 'new',
     theme: null,
     kind: null,
+    alarm: null,
     times: 1,
     lastAt: T0,
     createdAt: T0,
@@ -137,6 +144,28 @@ export function item(n: number, o: Partial<FeedbackItem> = {}): FeedbackItem {
     ...o,
   } as unknown as FeedbackItem
 }
+
+/** An alarm of twelve minutes ago that came 38 times (BTN-4). */
+export const alarmOf = (o: Partial<FeedbackAlarm> = {}): FeedbackAlarm => ({
+  tool: 'alertmanager',
+  state: 'firing',
+  service: 'payment-service',
+  environment: 'production',
+  severity: 'critical',
+  text: null,
+  link: 'https://alerts.example/graph',
+  beganAt: '2026-12-02T09:48:00.000Z',
+  resolvedAt: null,
+  lastHour: [0, 0, 0, 0, 0, 0, 0, 0, 0, 20, 12, 6],
+  follows: null,
+  parts: [],
+  merges: null,
+  many: null,
+  ...o,
+})
+
+export const alarmItem = (n: number, o: Partial<FeedbackItem> = {}, alarm: Partial<FeedbackAlarm> = {}): FeedbackItem =>
+  item(n, { source: 'alarm', title: 'Payment service: 38 timeouts in 10 minutes', submitter: { kind: 'monitoring', tool: alarm.tool ?? 'alertmanager' }, times: 38, alarm: alarmOf(alarm), ...o })
 
 export interface Call {
   id: string

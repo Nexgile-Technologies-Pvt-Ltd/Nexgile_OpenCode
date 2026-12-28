@@ -15,9 +15,9 @@ export const tryArea = (more: object = {}) => ({ id: 'try-out', isTest: true, op
 export const REAL_AREA = { id: 'finance', isTest: false, open: 3, active: [] }
 
 export class TryRuntime extends MadeUpRuntime {
-  static async connect(request: APIRequestContext, org: StudioOrg, name: string, { areas = [REAL_AREA, tryArea()], takes = ['releases', 'try', 'tests'] }: { areas?: object[]; takes?: string[] } = {}): Promise<TryRuntime> {
+  static async connect(request: APIRequestContext, org: StudioOrg, name: string, { areas = [REAL_AREA, tryArea()], takes = ['releases', 'try', 'tests'], link = 1 }: { areas?: object[]; takes?: string[]; /** The version of the protocol that it speaks. */ link?: number } = {}): Promise<TryRuntime> {
     const runtime = new TryRuntime({ fetch: (url, init) => fetch(url.replace('http://api.test', stack.api), init) }, { get now() { return Date.now() } })
-    Object.assign(runtime, { areas, takes })
+    Object.assign(runtime, { areas, takes, link })
     const { pairing } = await platformClient(request).call('studio.runtimes.create', { params: { orgId: org.id }, body: { name } })
     expect((await runtime.pair(pairing.code)).status).toBe(200)
     expect((await runtime.ask()).status).toBe(200)

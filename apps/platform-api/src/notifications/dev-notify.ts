@@ -124,6 +124,7 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     // a spec project the person may view is needed for them to get these: pass its id with --data '{"projectId":"…"}'
     case 'specs.work_item.assigned':
     case 'specs.work_item.unassigned':
+    case 'specs.work_item.start_asked':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'NEX-1', actorName: 'A development owner' }
     case 'specs.work_item.blocked':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', itemKey: 'NEX-1', actorName: 'A development owner', reason: 'The mail provider needs MAIL_API_KEY, which is not set in this environment.' }
@@ -158,10 +159,14 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', dueOn: '2026-12-24' }
     case 'specs.open_point.overdue':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', dueOn: '2026-12-15', ownerName: 'A development owner' }
+    case 'specs.open_point.look_again':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', why: 'code_changed', dueOn: null }
     case 'specs.open_point.decided':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', pointKey: 'OP-1', actorName: 'A development owner', outcome: 'decided' }
     case 'specs.rule_checks.sent':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 12, actorName: 'A development owner' }
+    case 'specs.rule_samples.asked':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', systemId: crypto.randomUUID(), count: 160, actorName: 'A development owner' }
     case 'specs.expert_interview.sent':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 15, actorName: 'A development owner' }
     case 'specs.expert_interview.done':
@@ -187,6 +192,15 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     case 'specs.theme_case.value_check':
     case 'specs.theme_answer.returned':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', themeKey: 'THM-1' }
+    case 'specs.theme_live.ready':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', themeKey: 'THM-1', people: 6, byItself: false }
+    case 'specs.theme_live.back':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', themeKey: 'THM-1', version: '4.13', fixedIn: '4.12' }
+    case 'specs.feedback.live':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', themeKey: 'THM-1', subject: 'The basket no longer goes empty' }
+    // the email itself needs the row of a message that was sent (feedback/told.ts)
+    case 'feedback.live':
+      return { toldId: crypto.randomUUID(), subject: 'The basket no longer goes empty', words: 'You told us that your basket was empty. It is fixed since today.', wroteAt: '2026-12-02T09:30:00.000Z' }
     // a spec project whose tests the person may read is needed for them to get these: pass its id with --data '{"projectId":"…"}'
     case 'specs.test_case.assigned':
     case 'specs.test_case.mentioned':
@@ -225,7 +239,9 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     case 'specs.new_code.waiting':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', folders: 1, files: 10, days: 14 }
     case 'specs.drift.differences_waiting':
-      return { projectId: crypto.randomUUID(), projectKey: 'NEX', differences: 3, number: null }
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', differences: 3, number: null, elsewhere: 2 }
+    case 'specs.drift.person_left':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', personName: 'Kim Example', differences: 3, pages: 2 }
     case 'specs.release_fixes.missing':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', fixes: 2 }
     case 'specs.programme.joined':
@@ -267,6 +283,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
     case 'studio.lock.asked':
     case 'studio.lock.ended':
       return { projectId: crypto.randomUUID(), name: 'Refunds', actorName: 'A development editor', part: 'project' }
+    case 'studio.note.named':
+      return { projectId: crypto.randomUUID(), noteId: 'note-1', name: 'Refunds', actorName: 'A development editor' }
     case 'studio.access.let_in':
       return { projectId: crypto.randomUUID(), name: 'Payroll', actorName: 'A development owner', may: 'look' }
     default:

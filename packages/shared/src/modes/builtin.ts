@@ -9,8 +9,8 @@
  *
  * Picker order: Plan, Spec, Code, Chat, Debug, Spec Bootstrap, Spec Sync, Orchestrator,
  * Tester, Reviewer, Shipper; then the 21 specialist modes in the Coding Agent's order
- * (Refactor … Dev); then this app's own Bug Fix and Quick Spec modes; then custom modes. Explore, Coordinator and Greenfield are hidden: never listed, and
- * `switch_mode` refuses them.
+ * (Refactor … Dev); then this app's own Bug Fix and Quick Spec modes; then custom modes. Explore, Coordinator, Greenfield and Try out are
+ * hidden: never listed, and `switch_mode` refuses them.
  *
  * Pure data: safe to import from the renderer (the composer's mode picker).
  */
@@ -26,6 +26,8 @@ import { SPEC_ARCHITECT_PROMPT } from './prompts/spec-architect-prompt.ts';
 import { SPEC_SYNC_PROMPT } from './prompts/spec-sync-prompt.ts';
 import { SPEC_WORKFLOW_PROMPT } from './prompts/spec-workflow-prompt.ts';
 import { TESTER_PROMPT } from './prompts/tester-prompt.ts';
+import { TRY_OUT_DISALLOWED_TOOLS, TRY_OUT_PROMPT, TRY_OUT_TOOLS } from './prompts/try-out-prompt.ts';
+import { TRY_OUT_MODE_SLUG } from '../threads/try-out.ts';
 import { SPECIALIST_MODES } from './specialist-modes.ts';
 import { normalizeModeSlug } from '@nexgile/spec-model/mode-slugs';
 
@@ -273,7 +275,7 @@ export const CORE_BUILTIN_MODES: readonly ModeConfig[] = [
 
 /**
  * This app's own modes (➕, not in the Coding Agent): its Bug Fix and Quick Spec agents
- * as modes. Their spec-folder instructions are the agents' own (`getBugfixAgentPrompt`,
+ * as modes, and the hidden one of the agent that tries a cloud run's change out (CWK-4). Their spec-folder instructions are the agents' own (`getBugfixAgentPrompt`,
  * `getQuickSpecAgentPrompt`), added when the prompt is built (./session-prompt.ts),
  * since they name the project's specs folder.
  */
@@ -297,6 +299,22 @@ export const OPENCODE_MODES: readonly ModeConfig[] = [
       'Use this mode for a small, well-understood feature: requirements.md, design.md and tasks.md in .nexgile/specs/<name>/, written one after the other with no approval steps.',
     description: 'Write a whole spec in one pass',
     groups: ['read', ['edit', { fileRegex: SPEC_DOC_FILE_REGEX, description: 'Spec documents in .nexgile/specs/<name>/' }], 'mcp'],
+  },
+  {
+    // Only the app starts a chat in it (server-core `threads/try-out.ts`): it knows the application's address and what has to be
+    // true, never the change. No file, no search, no command of its own: it could read there what it is meant to find out.
+    slug: TRY_OUT_MODE_SLUG,
+    name: 'Tries it out',
+    roleDefinition: 'You are Nexgile Code, trying a change out in the running application as a person who uses it.',
+    whenToUse: 'Used only by a cloud run, which starts a chat in this mode to try the change out in the running application. Never switch to this mode or delegate to it.',
+    description: 'Try a change out in the running application',
+    groups: ['mcp'],
+    tools: [...TRY_OUT_TOOLS],
+    disallowedTools: [...TRY_OUT_DISALLOWED_TOOLS],
+    maxTurns: 120,
+    model: 'inherit',
+    customInstructions: TRY_OUT_PROMPT,
+    hidden: true,
   },
 ];
 

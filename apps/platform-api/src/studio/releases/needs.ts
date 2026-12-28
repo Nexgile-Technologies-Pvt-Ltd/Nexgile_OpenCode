@@ -1,5 +1,6 @@
 /** What a release still needs, and what to do about it (STU-8). Pure: `service.ts` finds the facts, and asks again at every step. */
 import { STUDIO_RELEASE_LIMITS as L, type StudioFinding, type StudioReleaseNeed } from '@nexgile/platform-client'
+import type { KnownAnswers } from '../ontology/catch-up.ts'
 import type { ReleasedNumber } from './store.ts'
 import type { Looked } from './tasks.ts'
 
@@ -14,6 +15,8 @@ export interface ReleaseFacts {
   notApproved: Looked['notApproved']
   /** The entries of the map by their files: approved in Studio for exactly what the file says, or not. */
   map: { approved: readonly string[]; notApproved: readonly string[] }
+  /** Numbers of the package with a known answer. Null: this organisation has no such numbers. */
+  known: KnownAnswers | null
   /** Null: nobody ran the tests with these files. */
   reasons: Looked['reasons'] | null
   /** The numbers that the organisation gave this package, the one that Runtimes have now first. */
@@ -23,6 +26,10 @@ export interface ReleaseFacts {
   isPersonal: boolean
   /** How many people may approve a release and changed nothing in this one. */
   others: number
+  /** The ready connections of the package that the rules of its unit do not allow, by their names (ORG-3). Null: no rule is about one of them. */
+  connections: { refused: readonly string[]; total: number } | null
+  /** The unit of which somebody has to approve it, by a rule. `name` null: the reader does not see it. */
+  approverOf: { name: string | null } | null
   /** Only some people see the project (ORG-1): others with the right to release are no help until they are among them. */
   isOfSome: boolean
   /** A second person has approved exactly these files. It stays so when they leave or lose the right: it is about what they saw. */
@@ -41,8 +48,8 @@ export function compareNumbers(a: string, b: string): number {
 
 /** In the order in which a page shows them. */
 export function needsFor(facts: ReleaseFacts, forTests: boolean): StudioReleaseNeed[] {
-  if (forTests) return [checkNeed(facts, true), numberNeed(facts, true), keyNeed(facts)]
-  return [checkNeed(facts, false), mapNeed(facts), testsNeed(facts), numberNeed(facts, false), ...ownersNeed(facts), personNeed(facts), keyNeed(facts)]
+  if (forTests) return [checkNeed(facts, true), numberNeed(facts, true), ...connectionsNeed(facts), keyNeed(facts)]
+  return [checkNeed(facts, false), mapNeed(facts), ...knownNeed(facts), testsNeed(facts), numberNeed(facts, false), ...ownersNeed(facts), ...connectionsNeed(facts), personNeed(facts), keyNeed(facts)]
 }
 
 /** A request needs everything but the key, which only the signature needs. */
@@ -62,6 +69,14 @@ function checkNeed({ errors: own, findings, warnings, warned, notApproved, map }
 function mapNeed({ map: { approved, notApproved } }: ReleaseFacts): StudioReleaseNeed {
   const message = notApproved.length === 0 ? '' : `${count(notApproved.length, 'entry of the business map is', 'entries of the business map are')} not approved. Ask ${notApproved.length === 1 ? 'its owner' : 'their owners'} to approve ${notApproved.length === 1 ? 'it' : 'them'} on the page of the map.`
   return { code: 'map', ok: notApproved.length === 0, message, waiting: notApproved.slice(0, L.entries), left: notApproved.length, total: approved.length + notApproved.length }
+}
+
+/** Only for a package with such numbers. A wrong one stands still in an area anyway, and until then an agent would say it to people. */
+function knownNeed({ known }: ReleaseFacts): StudioReleaseNeed[] {
+  if (!known || known.total === 0) return []
+  const { wrong, unchecked, total, at } = known
+  const message = wrong.length === 0 ? '' : `${count(wrong.length, 'number no longer gives', 'numbers no longer give')} the known answer: ${wrong.slice(0, 5).map(({ title }) => title).join(', ')}${wrong.length > 5 ? ' and others' : ''}. Repair the number, or the answer when the business has changed, and check it again.`
+  return [{ code: 'known_answers', ok: wrong.length === 0, message, wrong: wrong.slice(0, L.findings), left: wrong.length, unchecked, total, at }]
 }
 
 function testsNeed({ reasons }: ReleaseFacts): StudioReleaseNeed {
@@ -93,18 +108,29 @@ function ownersNeed({ owners }: ReleaseFacts): StudioReleaseNeed[] {
   return [{ code: 'owners', ok: nobody.length === 0, message, waiting: nobody.slice(0, L.entries), left: nobody.length, total }]
 }
 
+/** Also for tests: a connection that nobody may use is not to be tried either. */
+function connectionsNeed({ connections }: ReleaseFacts): StudioReleaseNeed[] {
+  if (!connections) return []
+  const { refused, total } = connections
+  const message = refused.length === 0 ? '' : `The rules of the organisation or of the unit do not allow ${refused.length === 1 ? 'the ready connection' : 'the ready connections'} ${refused.slice(0, 5).join(', ')}${refused.length > 5 ? ' and others' : ''}. Take ${refused.length === 1 ? 'it' : 'them'} out of "connections.yaml", or ask whoever manages the unit.`
+  return [{ code: 'connections', ok: refused.length === 0, message, refused: refused.slice(0, L.entries), total }]
+}
+
 const NOBODY = 'Nobody can approve this: everybody with the right to release has changed something in it.'
-function personNeed({ isPersonal, others, isApproved, isOfSome }: ReleaseFacts): StudioReleaseNeed {
+function personNeed({ isPersonal, others, isApproved, isOfSome, approverOf }: ReleaseFacts): StudioReleaseNeed {
+  const of = approverOf && !isApproved ? { of: approverOf.name } : {}
   if (isApproved) return { code: 'second_person', ok: true, message: '', people: 0 }
   const ok = !isPersonal && others > 0
   const message = ok
     ? ''
     : isPersonal
       ? 'You are alone in your personal space, and a release for the real work needs a second person. Make the project in an organisation, or release it for tests only.'
+      : approverOf
+        ? `Nobody can approve this: a rule wants somebody of ${approverOf.name ? `"${approverOf.name}"` : 'the unit of this project'}, and nobody there has the right to release and changed nothing in it. Give somebody of the unit that right, or release it for tests only.`
       : isOfSome
         ? `${NOBODY} Only some people see this project. Give somebody else the right to approve its releases (the project's page Members), or release it for tests only.`
         : `${NOBODY} Invite another Owner or Admin, make a member a Studio approver (Settings, Members), or release it for tests only.`
-  return { code: 'second_person', ok, message, people: isPersonal ? 0 : others }
+  return { code: 'second_person', ok, message, people: isPersonal ? 0 : others, ...of }
 }
 
 const keyNeed = ({ hasKey }: ReleaseFacts): StudioReleaseNeed => ({ code: 'key', ok: hasKey, message: hasKey ? '' : 'The organisation has no key to sign with yet. An Owner or Admin makes one.' })

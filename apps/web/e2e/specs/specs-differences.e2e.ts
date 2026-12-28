@@ -9,15 +9,24 @@
  * - DFT-3: the page of a difference (`…/differences/<number>`) and the same beside a document: what each side says with the words that
  *   differ marked, the answers, the ways past them, Before and Next through those that wait; two people at once, a refusal, slow answers;
  *   a Viewer; code that somebody may not see; it ends while it is open; phone, zoom, both themes, keyboard alone.
+ * - DFT-4: what follows from an answer: the bug with everything in it and its brief, taken back, done again, closed without a fix, and ended by
+ *   the push; Cowork with two presses, or by asking somebody who may; the suggestions of the agent in both documents and what it would change
+ *   in a test (needs runner containers: `NEXGILE_DEV_RUNNERS=provider`, with a scripted model), all accepted and all rejected; an agent that
+ *   cannot; a question with the person and the words written beforehand; phone, zoom, both themes.
  */
 import type { Browser, Page } from '@playwright/test'
 import type { Difference } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import type { FakeGithubHelpers } from '../support/fixtures.ts'
+import type { FakeGithubHelpers, StartScriptedModel } from '../support/fixtures.ts'
+import { runnerContainers } from '../support/runners.ts'
+import { startThreadsWithoutAsking } from '../support/scripted.ts'
+import { createReadyWorkspace, deleteWorkspaces } from '../support/workspace.ts'
+import { shareConnection } from './support/chat-turns.ts'
 import { BASKET_JOB, basketDifference, basketJob, basketShop, decideDifference, DESIGN, differenceOf, found, marksOn, QUESTION, reopenDifference, REQUIREMENT, type BasketShop, type NewDifference } from './support/differences.ts'
 import { bar, cards, chipsInText } from './support/findings.ts'
 import { editorContent, openDocument } from './support/spec-editor.ts'
-import { expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -29,7 +38,6 @@ const ROLES = { [EDITOR]: 'editor', [VIEWER]: 'viewer' } as const
 
 const soon = (timeout = 30_000) => ({ timeout, intervals: [100, 250, 500] })
 const openPage = (page: Page, team: SpecsTeam, shop: BasketShop, kind: 'requirements' | 'design') => openDocument(page, team, shop, kind)
-const commentsTab = (page: Page) => page.locator('[data-side-panel-tab="comments"]')
 const state = async (shop: BasketShop, documentId: string) => (await marksOn(shop, documentId)).map((t) => [t.status, t.difference?.number, t.difference?.state])
 
 test('DFT-2: both documents have a mark that says what the code says and opens the difference; it goes with an answer and with the code, and comes back', async ({ browser, specsTeam, fakeGithub }) => {
@@ -51,7 +59,7 @@ test('DFT-2: both documents have a mark that says what the code says and opens t
   await expect(bar(page)).toContainText('1 differs')
 
   // its card: what the code says, the question, and the way to the difference; no way to settle it here
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   const card = cards(page).first()
   await expect(card.locator('[data-finding-text]')).toContainText('The code says something else: 60 days.')
   await expect(card.locator('[data-finding-text]')).toContainText(`Difference 1: ${QUESTION}`)
@@ -70,7 +78,7 @@ test('DFT-2: both documents have a mark that says what the code says and opens t
   await openPage(viewer, team, shop, 'design')
   await expect.poll(() => chipsInText(viewer), soon()).toEqual(['Differs, 1 of 1'])
   await expect(editorContent(viewer).locator('.spec-finding-words')).toHaveText(DESIGN)
-  await commentsTab(viewer).click()
+  await openPanel(viewer, 'comments')
   await expect(cards(viewer).first().locator('[data-finding-actions] >> css=button')).toHaveCount(0)
   await cards(viewer).first().locator('[data-open-difference]').press('Enter')
   await expect(viewer.locator('[data-side-sheet] [data-difference-question]')).toHaveText(QUESTION)
@@ -115,8 +123,13 @@ test('DFT-2: on a phone the mark, its card and the way to the difference stay in
   await page.setViewportSize({ width: 390, height: 844 })
   await openPage(page, team, shop, 'requirements')
   await expect.poll(() => chipsInText(page), soon()).toEqual(['Differs, 1 of 1'])
+  // the number of the bar shows the words and covers nothing (RVW-4); the mark at them opens its card
   await bar(page).locator('[data-findings-kind="differs"]').click()
+  const mark = editorContent(page).locator('[data-finding-chip]')
+  await expect(mark).toBeInViewport()
   const open = page.locator('[data-open-difference="1"]').first()
+  await expect(open).toBeHidden()
+  await mark.click()
   await expect(open).toBeVisible()
   const box = (await open.boundingBox())!
   expect(box.x).toBeGreaterThanOrEqual(0)
@@ -135,7 +148,7 @@ test('DFT-2: without the new screens the comment says the same and has the same 
   const page = team.people[EDITOR]!.page
   await openPage(page, team, shop, 'requirements')
   await expect(bar(page)).toHaveCount(0)
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   await page.locator('[data-comment-thread-author]').first().click()
   const thread = page.locator('[data-comment-thread-view]')
   await expect(thread).toContainText('The code says something else: 60 days.')
@@ -394,7 +407,8 @@ test('DFT-3: two people at once, somebody else must say, giving it on, a refusal
   await give.locator('[data-person-input]').fill('Eddie')
   await give.locator('[data-person-option]').first().click()
   await give.locator('[data-difference-person-send]').click()
-  await expect(eddie.page.locator('[data-difference-responsible]')).toHaveText('Eddie Editor looks after it.')
+  await expect(eddie.page.locator('[data-difference-given="me"]')).toContainText('You took it (')
+  await expect(eddie.page.locator('[data-difference-responsible]')).toHaveCount(0)
   await press(eddie.page, 'text_wrong').click()
   await expect(result(eddie.page)).toContainText('The code is right')
   await expect(result(page)).toContainText('Eddie Editor decided this on', soon())
@@ -415,7 +429,7 @@ test('DFT-3: a Viewer reads it; it ends by itself while it is open, and in a sec
   await expect(viewer.locator('[data-difference-press], [data-difference-way]')).toHaveCount(0)
   const who = viewer.locator('[data-difference-who-can]')
   await expect(who).toContainText('You can read this question, but not answer it.')
-  await expect(who).toContainText('Olivia Owner looks after it.')
+  await expect(viewer.locator('[data-difference-responsible]')).toHaveText('Olivia Owner is asked first, because the drift checks of this project run in their name.')
   await expect(who).toContainText('can answer it.')
   await expectNoSeriousViolations(viewer)
 
@@ -487,7 +501,7 @@ test('DFT-3: the place of a side opens beside the page, and the question beside 
   // beside the document: from the comment to the question, and the answer there takes the mark away
   await openPage(page, team, shop, 'requirements')
   await expect.poll(() => chipsInText(page), soon()).toEqual(['Differs, 1 of 2', 'Differs, 2 of 2'])
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   await cards(page).locator('[data-open-difference="1"]').click()
   await expect(sheet(page).getByRole('heading', { name: QUESTION })).toBeVisible()
   await expect(sheet(page).locator('[data-difference-side]')).toHaveCount(3)
@@ -530,4 +544,307 @@ test('DFT-3: a phone, a narrow window and one that is enlarged to 200 %', async 
   await press(page, 'text_wrong').click()
   await expect(result(page)).toContainText('The code is right')
   await expect(result(page).getByRole('heading')).toBeInViewport()
+})
+
+// ── what follows from an answer (DFT-4) ─────────────────────────────────────
+
+const follows = (page: Page, answer: 'code_wrong' | 'text_wrong') => page.locator(`[data-difference-answer="${answer}"] [data-difference-follows]`)
+const runDialog = (page: Page) => page.locator('dialog[data-settings-dialog="run-in-cloud"]')
+const cowork = (page: Page) => page.locator('[data-difference-cowork]')
+const changes = (page: Page) => page.locator('[data-difference-changes]')
+const itemOf = (shop: BasketShop, key: string) => clientOf(shop.team).call('specs.workItems.get', { params: { orgId: shop.team.orgId, key }, query: { include: 'brief' } })
+const itemsOf = async (shop: BasketShop) => (await clientOf(shop.team).call('specs.workItems.list', { params: { orgId: shop.team.orgId, projectId: shop.project.id }, query: {} })).items
+/** On its light and its dark theme, without anything that scrolls sideways or that a screen reader cannot use. */
+async function wellMade(page: Page): Promise<void> {
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectNoSeriousViolations(page)
+  }
+  expect(await sideways(page)).toBeLessThanOrEqual(0)
+}
+
+test('DFT-4: Fix the code makes a bug with everything in it; it is taken back, done again, closed without a fix, and ended by the push', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(300_000)
+  const { team, shop } = await shopWith(browser, specsTeam, fakeGithub, (s) => [basketDifference(s)])
+  const { page } = team.owner
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openDifference(page, team, shop)
+  await expect(follows(page, 'code_wrong')).toHaveText('Makes a bug for the code that holds what each side says. Nobody has it yet. A test for 90 days is drafted.')
+  await expect(follows(page, 'text_wrong')).toHaveText('The agent suggests the change in the requirement and the design, and in the other documents and tests that say the same. Nothing changes until somebody accepts it.')
+  await wellMade(page)
+
+  // one press: the bug, and the draft of its test
+  await press(page, 'code_wrong').click()
+  const made = result(page).locator('[data-difference-item]')
+  await expect(made).toHaveText(/^The bug for it: SHOP-1 .+ \(Backlog\)$/)
+  await expect(result(page).locator('[data-difference-test]')).toHaveText(/^The draft of a test for it: TC-1 .+/)
+  await wellMade(page)
+  const item = await itemOf(shop, 'SHOP-1')
+  expect(item).toMatchObject({ type: 'bug', status: 'backlog' })
+  // the question, what is right and what the code says, the repository, the file, the line, the commit, the criterion, and who decided: in the bug, and in the agent's brief
+  for (const word of [QUESTION, REQUIREMENT, 'const KEEP_DAYS = 60', shop.repository.fullName, BASKET_JOB, 'line 5', shop.commit.slice(0, 7), 'Olivia Owner']) {
+    expect(item.description.purpose, word).toContain(word)
+    expect(item.brief, word).toContain(word)
+  }
+  expect(item.brief).toContain('1.2')
+  expect(item.description.acceptance.join('\n')).toContain('90 days')
+  // the link opens it, and the way back shows the same
+  await made.getByRole('link').click()
+  await expect(page.locator('[data-item-title]').first()).toContainText(QUESTION, { timeout: 30_000 })
+  await page.goBack()
+  await expect(made).toBeVisible({ timeout: 30_000 })
+
+  // taken back: the bug is canceled, and the same answer takes it up again
+  await page.locator('[data-difference-take-back]').click()
+  await expect(follows(page, 'code_wrong')).toHaveText(/^Takes the bug SHOP-1 up again\. A test for 90 days is drafted\.$/)
+  expect((await itemOf(shop, 'SHOP-1')).status).toBe('canceled')
+  await press(page, 'code_wrong').click()
+  await expect(made).toContainText('SHOP-1')
+  await expect(made).toContainText('(Backlog)')
+  expect(await itemsOf(shop)).toHaveLength(1)
+
+  // closed without a fix, by somebody else: the question is there again on the page that is open, and says why
+  await clientOf(team).call('specs.workItems.cancel', { params: { orgId: team.orgId, key: 'SHOP-1' }, body: {} })
+  await expect(page.locator('[data-difference-again="item"]')).toContainText('It is open again: the bug for it was closed, and the code still says something else', soon())
+  await expect(press(page, 'code_wrong')).toBeVisible()
+  await wellMade(page)
+
+  // the push that puts it right ends it, whoever still has the bug
+  await press(page, 'code_wrong').click()
+  await expect(made).toContainText('(Backlog)')
+  await shop.push({ [BASKET_JOB]: basketJob(90) }, 'Keep a basket for 90 days')
+  await expect(result(page)).toContainText('Both sides say the same now', soon(60_000))
+  await expect(made).toHaveText(/^The bug for it is still open: SHOP-1 /)
+  expect(await states(shop, 1)).toEqual(['gone'])
+})
+
+test('DFT-4: Send it to Cowork now opens the start of a run with one press; who may not start one asks somebody; slow and refused answers', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(300_000)
+  const { team, shop } = await shopWith(browser, specsTeam, fakeGithub, (s) => [basketDifference(s), devices(s)])
+  const { page } = team.owner
+  await openDifference(page, team, shop)
+  await expect(cowork(page)).toHaveText('Send it to Cowork now')
+
+  // three seconds: it says that it waits, and a second press does nothing more
+  let sent = 0
+  const decide = /\/differences\/1\/decide$/
+  await page.route(decide, async (route) => {
+    sent += 1
+    await new Promise((done) => setTimeout(done, 3_000))
+    await route.continue()
+  })
+  await cowork(page).dblclick()
+  await expect(cowork(page)).toHaveAttribute('aria-busy', 'true')
+  await expect(press(page, 'code_wrong')).toBeDisabled()
+  await expect(runDialog(page)).toBeVisible({ timeout: 30_000 })
+  expect(sent).toBe(1)
+  await page.unroute(decide)
+  await expect(runDialog(page).getByRole('heading').first()).toHaveText('Run SHOP-1 in the cloud')
+  await expect(runDialog(page).locator('[data-run-field="repository"]')).toHaveValue(shop.repository.id)
+  await wellMade(page)
+  // closed: it is decided, nothing runs, and the focus is at what was decided
+  await page.keyboard.press('Escape')
+  await expect(runDialog(page)).toHaveCount(0)
+  await expect(result(page).getByRole('heading')).toBeFocused()
+  await expect(result(page).locator('[data-difference-item]')).toContainText('SHOP-1')
+  expect((await clientOf(team).call('specs.cloudRuns.list', { params: { orgId: team.orgId, key: 'SHOP-1' }, query: {} })).runs).toEqual([])
+
+  // somebody who may not start a run sends it too: those who may are asked, on the bug
+  const eddie = team.people[EDITOR]!
+  const get = /\/api\/.*\/differences\/2$/
+  await eddie.page.route(get, async (route) => {
+    const answer = await route.fetch()
+    const body = (await answer.json()) as Difference
+    await route.fulfill({ response: answer, json: { ...body, plan: body.plan && { ...body.plan, start: 'ask' } } })
+  })
+  await openDifference(eddie.page, team, shop, 2)
+  await expect(eddie.page.locator('[data-difference-asks-to-start]')).toHaveText('You may not start Cowork yourself. "Send it to Cowork" asks somebody who may.')
+  await expect(cowork(eddie.page)).toHaveText('Send it to Cowork')
+  await wellMade(eddie.page)
+  await cowork(eddie.page).click()
+  await expect(result(eddie.page).locator('[data-difference-sent="asked"]')).toHaveText('Somebody who may start Cowork was asked to start it.')
+  await expect(runDialog(eddie.page)).toHaveCount(0)
+  const told = async () => (await clientOf(team).call('me.notifications.list', { query: { limit: 20 } })).items.filter((n) => n.type === 'specs.work_item.start_asked')
+  await expect.poll(async () => (await told()).length, soon()).toBe(1)
+  await eddie.page.unroute(get)
+})
+
+test('DFT-4: a question with the person and the words written beforehand, sent and taken back', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(300_000)
+  const { team, shop } = await shopWith(browser, specsTeam, fakeGithub, (s) => [basketDifference(s)])
+  const eddie = team.people[EDITOR]!.page
+  await openDifference(eddie, team, shop)
+  // Olivia wrote the requirement
+  await expect(eddie.locator('[data-difference-answer="asked"]')).toContainText('Ask Olivia Owner?')
+  await press(eddie, 'asked').click()
+  const form = eddie.locator('[data-difference-person-form]')
+  await expect(form).toContainText('Olivia Owner')
+  await expect(form.locator('[data-difference-words]')).toHaveValue(`${QUESTION} The requirement, the design, and the code say different things. Which one is right?`)
+  await wellMade(eddie)
+  await form.locator('[data-difference-person-send]').click()
+  await expect(eddie.locator('[data-difference-asked="other"]')).toContainText('You asked Olivia Owner to say which one is right')
+  await expect(eddie.locator('[data-difference-asked="other"]')).toBeFocused()
+  expect(await differenceOf(shop)).toMatchObject({ state: 'asked', asked: { person: { userId: team.owner.userId }, words: expect.stringContaining('Which one is right?') } })
+  await reloadShown(eddie, team, eddie.locator('[data-difference-asked="other"]'))
+  await eddie.locator('[data-difference-take-back]').click()
+  await expect(eddie.locator('[data-difference-asked]')).toHaveCount(0)
+  expect(await states(shop, 1)).toEqual(['open'])
+})
+
+test('DFT-4: the agent cannot suggest: the page says why, lists the documents, and tries again; on a phone and enlarged', async ({ browser, specsTeam, fakeGithub }) => {
+  test.setTimeout(300_000)
+  const { team, shop } = await shopWith(browser, specsTeam, fakeGithub, (s) => [basketDifference(s)])
+  const { page } = team.owner
+  await openDifference(page, team, shop)
+  // no AI connection in this organisation
+  await press(page, 'text_wrong').click()
+  await expect(result(page)).toContainText('The code is right')
+  await expect(changes(page)).toHaveAttribute('data-difference-changes', 'failed')
+  await expect(changes(page).locator('[data-changes-problem]')).toContainText('Change these documents yourself, or try again:')
+  await expect(changes(page).locator('[data-changes-document]')).toHaveText(['Saved basket › Requirements', 'Saved basket › Design'])
+  for (const [width, height] of [[390, 844], [320, 700], [720, 450], [1280, 800]] as const) {
+    await page.setViewportSize({ width, height })
+    await wellMade(page)
+    if (width < 700) for (const button of await difference(page).locator('button:visible').all()) expect((await button.boundingBox())!.height, await button.innerText()).toBeGreaterThanOrEqual(44)
+  }
+  const again = page.locator('[data-changes-again]')
+  await expect(again).toHaveText('Try again')
+  let sent = 0
+  await page.route(/\/differences\/1\/work$/, async (route) => {
+    sent += 1
+    await new Promise((done) => setTimeout(done, 1_000))
+    await route.continue()
+  })
+  await again.dblclick()
+  await expect(again).toHaveAttribute('aria-busy', 'true')
+  await expect(changes(page).getByRole('heading').first()).toBeFocused({ timeout: 15_000 })
+  expect(sent).toBe(1)
+  // the documents are there for a person: the link opens the text, which they change; the difference ends by itself
+  await changes(page).locator('[data-changes-document="design"] [data-changes-link]').click()
+  await expect(editorContent(page)).toContainText(DESIGN, { timeout: 30_000 })
+  await page.goBack()
+  // a Viewer reads the same, and cannot start it
+  const viewer = team.people[VIEWER]!.page
+  await openShown(viewer, team, pageOf(team, shop, 1), changes(viewer))
+  await expect(changes(viewer).locator('[data-changes-document]')).toHaveCount(2)
+  await expect(viewer.locator('[data-changes-again], [data-difference-take-back]')).toHaveCount(0)
+  await wellMade(viewer)
+})
+
+/** What the model answers to the job: every place it was given that says 90 days says 60. */
+function sixtyDays(body: unknown): { content: string } | undefined {
+  const text = JSON.stringify((body as { messages?: unknown })?.messages ?? [])
+  if (!text.includes('difference-changes')) return undefined
+  const prompt = (JSON.parse(text) as Array<{ role?: string; content?: unknown }>).flatMap((m) => (typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map((c: { text?: string }) => c.text ?? '') : [])).join('\n')
+  const places = [...prompt.matchAll(/\[place (\d+)\][^\n]*\n([\s\S]*?)\n\[end of place \1\]/g)].flatMap((m) => (/90/.test(m[2]!) ? [{ place: Number(m[1]), text: m[2]!.replace(/90/g, '60') }] : []))
+  return { content: ['These places say the old thing.', '', '```difference-changes', JSON.stringify({ places, left: [] }), '```'].join('\n') }
+}
+
+test.describe('DFT-4 with runner containers', () => {
+  test.skip(!runnerContainers(), 'needs NEXGILE_DEV_RUNNERS=provider')
+
+  const withAgent = async (browser: Browser, build: SpecsTeamBuilder, fakeGithub: FakeGithubHelpers, scriptedModel: StartScriptedModel) => {
+    const model = await scriptedModel(sixtyDays, { reply: 'ok' })
+    const both = await shopWith(browser, build, fakeGithub, (s) => [basketDifference(s)])
+    // runner containers coming and going make Chromium fail requests in flight
+    both.team.owner.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+    for (const person of Object.values(both.team.people)) person.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+    await shareConnection(both.team, model)
+    return both
+  }
+
+  test('Change the documents: the agent suggests it in both and in the test, nothing changes by itself, and it ends with the last accepted one', async ({ browser, specsTeam, fakeGithub, scriptedModel }) => {
+    test.setTimeout(600_000)
+    const { team, shop } = await withAgent(browser, specsTeam, fakeGithub, scriptedModel)
+    const { page } = team.owner
+    const client = clientOf(team)
+    const { testCase } = await client.call('specs.testCases.create', { params: { orgId: team.orgId, projectId: shop.project.id }, body: { title: 'A saved basket goes', steps: [{ action: 'Leave a saved basket for 90 days', expected: 'It is empty' }] } as never })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await openDifference(page, team, shop)
+    await press(page, 'text_wrong').click()
+    await expect(changes(page)).toHaveAttribute('data-difference-changes', 'writing')
+    await wellMade(page)
+    // it comes to the page that is open
+    const started = Date.now()
+    await expect(changes(page)).toHaveAttribute('data-difference-changes', 'written', { timeout: 300_000 })
+    console.log(`[dft-4] the suggestions stood on the open page ${Math.round((Date.now() - started) / 1000)} s after the answer`)
+    await expect(changes(page).locator('[data-changes-stand]')).toHaveText('2 suggestions wait for a decision. Nothing changes until somebody accepts them.')
+    await expect(changes(page).locator('[data-changes-document]')).toHaveText([/Saved basket › Requirements\s*1 waits/, /Saved basket › Design\s*1 waits/])
+    const changed = changes(page).locator('[data-changes-test="TC-1"]')
+    await expect(changed.locator('del')).toHaveText('Leave a saved basket for 90 days')
+    await expect(changed.locator('ins')).toHaveText('Leave a saved basket for 60 days')
+    expect(await states(shop, 1)).toEqual(['text_wrong'])
+    await wellMade(page)
+
+    // the test is taken over with one press, and only once
+    await changed.locator('[data-changes-take]').dblclick()
+    await expect(changed).toHaveAttribute('data-test-state', 'taken')
+    await expect(changed).toBeFocused()
+    expect((await client.call('specs.testCases.get', { params: { orgId: team.orgId, caseId: testCase.id } })).testCase.steps[0]!.action).toBe('Leave a saved basket for 60 days')
+
+    // each document opens at its suggestion, and a person accepts it there
+    for (const kind of ['requirements', 'design'] as const) {
+      await changes(page).locator(`[data-changes-document="${kind}"] [data-changes-link]`).click()
+      const card = page.locator('[data-suggestions-pending] > li').first()
+      await expect(card).toContainText('60', { timeout: 30_000 })
+      await card.locator('[data-suggestion-accept]').click()
+      await expect(page.locator('[data-suggestions-pending] > li')).toHaveCount(0, { timeout: 15_000 })
+      await page.goBack()
+      await expect(result(page)).toBeVisible({ timeout: 30_000 })
+    }
+    await expect(result(page)).toContainText('Both sides say the same now', soon(60_000))
+    expect(await states(shop, 1)).toEqual(['gone'])
+    await expect(page.locator('[data-difference-alone]')).toHaveCount(0)
+    await wellMade(page)
+  })
+
+  test('all suggestions rejected: it is open again and says why; the answer can be taken back while the agent writes', async ({ browser, specsTeam, fakeGithub, scriptedModel }) => {
+    test.setTimeout(600_000)
+    const { team, shop } = await withAgent(browser, specsTeam, fakeGithub, scriptedModel)
+    const { page } = team.owner
+    const client = clientOf(team)
+    const pending = async () => (await Promise.all([shop.requirements, shop.design].map(async (documentId) => (await client.call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'pending' } })).items))).flat()
+    await openDifference(page, team, shop)
+    // taken back at once: nothing is suggested
+    await press(page, 'text_wrong').click()
+    await expect(changes(page)).toHaveAttribute('data-difference-changes', 'writing')
+    await page.locator('[data-difference-take-back]').click()
+    await expect(press(page, 'text_wrong')).toBeVisible()
+    await expect(changes(page)).toHaveCount(0)
+    // answered again: now it writes, and a person rejects all of it
+    await press(page, 'text_wrong').click()
+    await expect(changes(page)).toHaveAttribute('data-difference-changes', 'written', { timeout: 300_000 })
+    const waiting = await pending()
+    expect(waiting).toHaveLength(2)
+    for (const { id } of waiting) await client.call('specs.suggestions.reject', { params: { orgId: team.orgId, suggestionId: id }, body: {} } as never)
+    await expect(page.locator('[data-difference-again="suggestions"]')).toContainText('the suggestions for the documents were decided, and the sides still say different things', soon(120_000))
+    expect(await states(shop, 1)).toEqual(['open'])
+    expect(await pending()).toEqual([])
+  })
+
+  test('from the decision to a started run it is two presses', async ({ browser, specsTeam, fakeGithub, scriptedModel }) => {
+    test.setTimeout(600_000)
+    const model = await scriptedModel(() => undefined, { reply: 'I looked at it.' })
+    const team = await specsTeam(browser, [...TEAM])
+    await setNewScreens(team, true)
+    const { page } = team.owner
+    team.owner.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
+    try {
+      const { workspace, installed, route } = await createReadyWorkspace(page, team.org, { fakeGithub, model }, { repository: 'specs-demo' })
+      await startThreadsWithoutAsking(page, route)
+      const shop = await basketShop(team, fakeGithub, ROLES, { repository: installed.repositories[0]! })
+      await found(shop, [basketDifference(shop)])
+      await openDifference(page, team, shop)
+      await cowork(page).click()
+      await expect(runDialog(page).locator('[data-run-field="workspace"]')).toHaveValue(workspace.id, { timeout: 30_000 })
+      await wellMade(page)
+      await runDialog(page).locator('[data-run-start]').click()
+      await expect(runDialog(page)).toHaveCount(0, { timeout: 60_000 })
+      await expect(result(page).locator('[data-difference-sent="started"]')).toHaveText('Cowork works on it now.')
+      expect((await clientOf(team).call('specs.cloudRuns.list', { params: { orgId: team.orgId, key: 'SHOP-1' }, query: {} })).runs).toHaveLength(1)
+    } finally {
+      await page.close()
+      await deleteWorkspaces(team.org)
+    }
+  })
 })

@@ -21,6 +21,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { DIALOG_SCROLL_LAYOUT, DIALOG_SURFACE, DialogSections, showDialog } from '../../settings/components/DialogSections'
 import type { SpecDocumentContext } from '../editor/registries'
 import { revealRange } from '../editor/reveal'
+import { useWordHelp } from '../help/useWordHelp'
 import { isSuggesting } from '../suggestions/suggest-remote'
 import { isStableRequirementId } from '@nexgile/spec-model/requirement-ids'
 import { criteriaPlaceAt, criterionItemText, earsCriterionText, insertEarsCriterion, type CriteriaPlace, type EarsFields } from './ears-insert'
@@ -137,6 +138,11 @@ export function InsertEarsDialog({ place, language = 'en', onInsert, onClose }: 
   const id = useId()
   const [pattern, setPattern] = useState<EarsPatternId>('event')
   const [fields, setFields] = useState<EarsFields>({})
+  const help = useWordHelp('criterion', true)
+  const close = () => {
+    help.seen()
+    onClose()
+  }
 
   useEffect(() => {
     const dialog = ref.current
@@ -148,7 +154,9 @@ export function InsertEarsDialog({ place, language = 'en', onInsert, onClose }: 
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    if (place) onInsert(text)
+    if (!place) return
+    help.seen()
+    onInsert(text)
   }
 
   return (
@@ -157,7 +165,7 @@ export function InsertEarsDialog({ place, language = 'en', onInsert, onClose }: 
       aria-labelledby={`${id}-title`}
       onCancel={(event) => {
         event.preventDefault()
-        onClose()
+        close()
       }}
       className={`${DIALOG_SURFACE} max-w-xl overflow-hidden`}
       data-insert-ears=""
@@ -167,13 +175,15 @@ export function InsertEarsDialog({ place, language = 'en', onInsert, onClose }: 
         <DialogSections
           titleId={`${id}-title`}
           title={t('specs.productDocs.insertEars.title')}
+          beside={help.button}
           actions={(
             <>
-              <SecondaryButton onClick={onClose}>{t('specs.productDocs.insertEars.cancel')}</SecondaryButton>
+              <SecondaryButton onClick={close}>{t('specs.productDocs.insertEars.cancel')}</SecondaryButton>
               {place && <PrimaryButton type="submit" data-insert-ears-submit="">{t('specs.productDocs.insertEars.insert')}</PrimaryButton>}
             </>
           )}
         >
+          {help.card}
           {!place ? (
             <p className="text-label-sm" data-insert-ears-nowhere="">{t('specs.productDocs.insertEars.nowhere')}</p>
           ) : (

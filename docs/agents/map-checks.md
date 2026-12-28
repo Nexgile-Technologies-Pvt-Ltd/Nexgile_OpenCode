@@ -16,6 +16,8 @@ The code is in `packages/agent-ontology/src/checks`, and for reads and actions i
 | | `age` | never. It says when the newest row is older than a year |
 | A link | `partner` | less than 90% of the rows with a value find their other side |
 | | `how many` | a row finds several partners, and the entry says that there is one |
+| A [number](questions.md#a-number-with-one-meaning) | `formula` | it cannot be worked out: a column that is not there, a sum of texts, or the database refuses it |
+| | `known answer` | the database gives another answer than the entry says for these days |
 | A rule | `rule` | it cannot be evaluated, because a field, an expression or a row of its table is wrong |
 | | `cases` | a past case gets no answer: no row of its table fits, several do, or an expression cannot be worked out |
 | | `decisions` | people decided something else in more than 10% of the cases. Only when the file says what they decided |
@@ -32,6 +34,7 @@ A check that passes can still say something. These are for the person who reads 
 - a field that is empty in 90% of the rows or more;
 - two fields that say the same in every row;
 - the rows of a link that find no partner, when they are 10% or fewer. Then the link is right, and these rows are wrong;
+- what a number without a known answer comes to over all rows, because nobody notices when that changes;
 - a table without a new row for more than a year. An archive is old on purpose, so nothing is said about it;
 - how often a rule says yes and how often no, or how often each of its few words comes;
 - a rule that says the same to every case, and rows of its table that decided none. Then the cases do not show whether they are right.
@@ -39,6 +42,20 @@ A check that passes can still say something. These are for the person who reads 
 **A blank text is nothing.** Many systems never write `null`: what nobody has filled in is a text without a letter there. It has no other side that a link could find, it is no second one of a key, and a key with such a part is empty. The drafts from a database count in the same way. A zero is a value: also the text `0`, which some systems write for "nothing", so a link that holds it fails, and the note shows the zero.
 
 Three results are possible: `passed`, `failed` and `not_run`. **`not_run` is not a pass.** A table without rows, a table that the account may not read, a database that does not answer, a rule for which no past case has what it needs, a rule that a person decides: nobody knows then, and the note says why.
+
+## A number and its known answer
+
+```sh
+nexgile-agents map check shop --from-sql WAREHOUSE_DATABASE_URL --entry number/turnover --time-zone Europe/Berlin
+```
+
+A [number with one meaning](questions.md#a-number-with-one-meaning) is worked out as an agent would do it later: the same query, with its conditions, for the days of its known answer. The two have to be equal up to as many digits as the known answer has: `"94.2"` fits 94.18.
+
+When they differ, the formula is wrong, or the system books something in another way than on the day on which somebody wrote the answer down. Both have to be known before an agent says the number, so the page of the next [release](studio-releases.md#what-a-release-needs) names the number, and no release is asked for until it is right.
+
+- `--time-zone` is the clock by which the database writes a time without a zone. The `time_zone` of the table is the clock by which a day begins. Without the first one it is UTC.
+- The rows of a role count for a question, and not here: the known answer is one for all rows.
+- A number goes through the whole table once. A query that takes longer than the time limit is `not_run`.
 
 ## The past cases of a rule
 
@@ -119,7 +136,7 @@ Each result then stands beside its entry, with the time of the check. A draft fo
 
 - **A result is only for what was checked.** The file has the digest of each entry. When somebody has changed the entry since, its result is not taken, and the page names it.
 - **An older file changes nothing** where a newer result is.
-- **No key and no value of a row is in the file**, because it leaves the place where the data is. `--with-examples` puts the examples into it all the same. The names of tables and fields are in it, and how many rows are wrong.
+- **No key, no value of a row and nothing that a number came to is in the file**, because it leaves the place where the data is. `--with-examples` puts the examples into it all the same. The names of tables and fields are in it, and how many rows are wrong.
 - The command never writes over a file that is not its own, and not into the package.
 
 ## What leaves the database

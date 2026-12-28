@@ -50,8 +50,9 @@ const TOLD_BY_OTHERS = new Set(['rule', 'action', 'read', 'ask', 'choose', 'each
 function isTold(event: RunEvent, index: RunIndex): boolean {
   switch (event.type) {
     case 'step.started':
-    case 'model.called':
       return false
+    case 'model.called':
+      return index.isOtherModel(event)
     case 'step.finished':
       // that the run goes back is told once, by the action that found out
       if (goesBack(event)) return index.steps.get(event.step)?.kind === 'action'

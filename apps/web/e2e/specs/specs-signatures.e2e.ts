@@ -19,9 +19,11 @@ import { NEEDS_LOCAL_STACK, localStack } from '../support/notifications.ts'
 import { atProvider, pressOnProvider } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { inDocumentMenu, pressStep } from './support/document-actions.ts'
 import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 import { closeGuests, letIn } from './support/specs-guests.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const REQUIREMENTS = ['# Requirements Document', '', '## Requirements', '', '### Requirement 1', '', '#### Acceptance Criteria', '', '1. WHEN a batch is released THEN the system SHALL keep its record', ''].join('\n')
 
@@ -69,7 +71,7 @@ test('SGN-11: an Owner asks for signatures, and an Editor approves with one: the
 
   await openDocument(owner, team, target, 'requirements')
   await expect(owner.locator('[data-signatures]')).toHaveCount(0)
-  await owner.locator('[data-approval-policy-open]').click()
+  await (await inDocumentMenu(owner, '[data-approval-policy-open]')).click()
   const settings = dialogOf(owner, 'approval-policy')
   await settings.locator('[data-policy-role="editor"]').check()
   await settings.locator('[data-policy-sign]').focus()
@@ -91,7 +93,7 @@ test('SGN-11: an Owner asks for signatures, and an Editor approves with one: the
   // the Editor chooses what the signature means: nothing is chosen for them
   const page = team.people[kim]!.page
   await openDocument(page, team, target, 'requirements')
-  await phase(page, 'requirements').locator('[data-step-action="approve"]').click()
+  await pressStep(page, 'requirements', 'approve')
   const approve = dialogOf(page, 'approve-phase')
   await expect(approve.locator('[data-sign-meaning]')).toHaveCount(2)
   const go = approve.locator('[data-approve-confirm]')
@@ -140,7 +142,7 @@ test('SGN-11: an Owner asks for signatures, and an Editor approves with one: the
 
   // the Owner reads the same without a reload, and the history says it too
   await expect(owner.locator('[data-signature] [data-signature-name]')).toHaveText(name)
-  await owner.locator('[data-side-panel-tab="approvals"]').click()
+  await openPanel(owner, 'approvals')
   await expect(owner.locator('[data-history-signature]')).toContainText('Approver')
   // loading the page again asks for nothing
   await page.reload()
@@ -160,7 +162,7 @@ test('SGN-11: without a new sign-in, after a cancel, and as somebody else, nothi
   const sign = dialogOf(page, 'sign-approval')
   const nothingApproved = async () => expect((await approvalsOf(team, target.spec.id)).phases[0]!.approvals).toEqual([])
   const start = async (): Promise<string> => {
-    await phase(page, 'requirements').locator('[data-step-action="approve"]').click()
+    await pressStep(page, 'requirements', 'approve')
     // the only meaning is chosen
     await expect(approve.locator('[data-sign-meaning="Approver"]')).toBeChecked()
     // the page that comes back after the sign-in names the request (the answer itself is gone with the page that asked)

@@ -5,6 +5,7 @@
 import { forNobody, type OrgTx } from '@nexgile/db'
 import { STUDIO_PROJECT_LIMITS as L, type OrgRole, type StudioFile, type StudioFileChange, type StudioFileInfo, type StudioMadeBy, type StudioPerson, type StudioProject, type StudioProjectAccessKind, type StudioVersion } from '@nexgile/platform-client'
 import { grantOf } from '../../authz/studio-project.ts'
+import { encodeCursor, type Cursor } from '../../modules/orgs/store.ts'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { intList, textList } from '../lists.ts'
 import type { PackageFile } from './files.ts'
@@ -33,10 +34,13 @@ export interface ProjectRow {
   deletedAt: Date | null
   deletedBy: string | null
   deletedByName: string | null
-  /** Who sees it (ORG-1), and what the reader of the transaction has there: an entry of its members page, 1 to 4, and a role in the organisation. */
+  /** Who sees it (ORG-1), and what the reader of the transaction has there: a right by its members page or in its unit, 1 to 4, and a role in the organisation. */
   access: StudioProjectAccessKind
   entry: number | null
   role: OrgRole | null
+  /** The unit that it belongs to (ORG-3). Null: the whole organisation. The name is null for whoever does not see the unit. */
+  unitId: string | null
+  unitName: string | null
 }
 
 export const projectJson = (p: ProjectRow): StudioProject => ({
@@ -51,25 +55,48 @@ export const projectJson = (p: ProjectRow): StudioProject => ({
   updatedAt: p.updatedAt.toISOString(),
   updatedBy: person(p.updatedBy, p.updatedByName),
   deleted: p.deletedAt ? { at: p.deletedAt.toISOString(), by: person(p.deletedBy, p.deletedByName), goneAt: new Date(p.deletedAt.getTime() + L.deletedDays * DAY_MS).toISOString() } : null,
-  ...(p.role && grantOf(p.access, p.entry, p.role)),
+  ...(p.role && grantOf({ access: p.access, inUnit: p.unitId !== null }, p.entry, p.role)),
+  ...(p.unitId !== null && { unit: { id: p.unitId, name: p.unitName } }),
 })
 
 const projectsWith = (tx: OrgTx) => tx.fragment`
   p.id, p.title, p.description, p.version, p.file_count as "fileCount", p.size_bytes as "sizeBytes", p.stored_bytes::float8 as "storedBytes",
   p.created_at as "createdAt", p.created_by as "createdBy", c.display_name as "createdByName", p.updated_at as "updatedAt",
   v.created_by as "updatedBy", u.display_name as "updatedByName", p.deleted_at as "deletedAt", p.deleted_by as "deletedBy", d.display_name as "deletedByName",
-  p.access, mine.may::int as entry, (select m.role from memberships m where m.org_id = ${tx.orgId} and m.user_id = studio_reader()) as role
-  from studio_projects p left join studio_project_rights(${tx.orgId}, studio_reader()) mine on mine.project_id = p.id join studio_versions v on v.org_id = p.org_id and v.project_id = p.id and v.version = p.version
+  p.access, mine.may::int as entry, (select m.role from memberships m where m.org_id = ${tx.orgId} and m.user_id = studio_reader()) as role, p.unit_id as "unitId", unit.name::text as "unitName"
+  from studio_projects p left join org_units unit on unit.org_id = p.org_id and unit.id = p.unit_id left join studio_project_rights(${tx.orgId}, studio_reader()) mine on mine.project_id = p.id join studio_versions v on v.org_id = p.org_id and v.project_id = p.id and v.version = p.version
     left join users c on c.id = p.created_by left join users u on u.id = v.created_by left join users d on d.id = p.deleted_by`
 
 /** What was deleted before this goes for good (`jobs.ts`). Nobody can bring it back, because parts of it may be gone already. */
 export const goneBefore = (nowMs: number): Date => new Date(nowMs - L.deletedDays * DAY_MS)
 
-/** The organisation's projects, or with `deletedSince` the ones that somebody deleted since then: the last changed first. */
-export function listProjects(tx: OrgTx, deletedSince: Date | null): Promise<ProjectRow[]> {
-  return tx.named('studio.projects.list')<ProjectRow>`
-    select ${projectsWith(tx)} where p.org_id = ${tx.orgId} and (p.deleted_at is not null) = ${deletedSince !== null} and (${deletedSince === null} or p.deleted_at >= ${deletedSince}::timestamptz)
-    order by coalesce(p.deleted_at, p.updated_at) desc, p.id limit ${L.projects}`
+/**
+ * How many open notes stand on the pictures of each project (FLW-8). A note is closed when its file has a field `closed` at its edge, or in
+ * a file that somebody wrote in one pair of braces, anywhere in it. The page of a project reads the notes themselves.
+ */
+export async function countOpenNotes(tx: OrgTx): Promise<Map<string, number>> {
+  const rows = await tx.named('studio.projects.open_notes')<{ id: string; n: number }>`
+    select p.id, notes.n from studio_projects p cross join lateral (
+      select count(*)::int as n from studio_files f where f.org_id = p.org_id and f.project_id = p.id and f.to_version is null and f.path >= 'notes/' and f.path < 'notes0'
+        and f.content !~ '(^|\\n)["'']?closed["'']?[ \\t]*:' and not (f.content ~ '^\\s*\\{' and f.content ~ '[{,]\\s*["'']?closed["'']?\\s*:')) notes
+    where p.org_id = ${tx.orgId} and p.deleted_at is null and notes.n > 0`
+  return new Map(rows.map(({ id, n }) => [id, n]))
+}
+
+/**
+ * The organisation's projects, or with `deletedSince` the ones that somebody deleted since then: the last changed first. With `limit` a page
+ * of them, and `next` is where the page after it begins. A project that somebody changes meanwhile comes to the front.
+ */
+export async function listProjects(tx: OrgTx, deletedSince: Date | null, { limit = L.projects, after = null }: { limit?: number; after?: Cursor | null } = {}): Promise<{ rows: ProjectRow[]; next: string | null }> {
+  const at = tx.fragment`coalesce(p.deleted_at, p.updated_at)`
+  const rows = await tx.named('studio.projects.list')<ProjectRow & { atUs: string }>`
+    select (extract(epoch from ${at}) * 1000000)::bigint::text as "atUs", ${projectsWith(tx)}
+    where p.org_id = ${tx.orgId} and (p.deleted_at is not null) = ${deletedSince !== null} and (${deletedSince === null} or p.deleted_at >= ${deletedSince}::timestamptz)
+      and (${after === null} or (extract(epoch from ${at}) * 1000000)::bigint < ${after?.us ?? '0'}::bigint or ((extract(epoch from ${at}) * 1000000)::bigint = ${after?.us ?? '0'}::bigint and p.id > ${after?.id ?? null}::uuid))
+    order by ${at} desc, p.id limit ${limit + 1}`
+  const page = rows.slice(0, limit)
+  const last = page.at(-1)
+  return { rows: page.map(({ atUs: _, ...row }) => row), next: rows.length > limit && last ? encodeCursor(last.atUs, last.id) : null }
 }
 
 export async function findProject(tx: OrgTx, id: string): Promise<ProjectRow | null> {
@@ -98,10 +125,10 @@ export interface PackageSize {
   sizeBytes: number
 }
 
-export async function insertProject(tx: OrgTx, p: { id: string; title: string; description: string; userId: string | null; at: Date; access: StudioProjectAccessKind }, size: PackageSize): Promise<void> {
+export async function insertProject(tx: OrgTx, p: { id: string; title: string; description: string; userId: string | null; at: Date; access: StudioProjectAccessKind; unitId: string | null }, size: PackageSize): Promise<void> {
   await tx.named('studio.projects.insert')`
-    insert into studio_projects (id, org_id, title, description, version, file_count, size_bytes, stored_bytes, created_by, created_at, updated_at, access)
-    values (${p.id}, ${tx.orgId}, ${p.title}, ${p.description}, 1, ${size.count}, ${size.sizeBytes}, ${size.sizeBytes}, ${p.userId}, ${p.at}, ${p.at}, ${p.access})`
+    insert into studio_projects (id, org_id, title, description, version, file_count, size_bytes, stored_bytes, created_by, created_at, updated_at, access, unit_id)
+    values (${p.id}, ${tx.orgId}, ${p.title}, ${p.description}, 1, ${size.count}, ${size.sizeBytes}, ${size.sizeBytes}, ${p.userId}, ${p.at}, ${p.at}, ${p.access}, ${p.unitId})`
 }
 
 /** Another name is no new version: when the project changed last, and by whom, stays what the newest version says. */
@@ -213,6 +240,15 @@ export async function advanceProject(tx: OrgTx, projectId: string, v: NewVersion
     where org_id = ${tx.orgId} and id = ${projectId}`
 }
 
+/** The version that has exactly the files that a program sent last (OPN-1), or null. Notes of people may stand beside them. */
+export async function sentVersionOf(tx: OrgTx, projectId: string): Promise<number | null> {
+  const [row] = await tx.named('studio.projects.sent_version')<{ sent: number | null }>`select sent_version as sent from studio_projects where org_id = ${tx.orgId} and id = ${projectId}`
+  return row?.sent ?? null
+}
+export async function setSentVersion(tx: OrgTx, projectId: string, version: number | null): Promise<void> {
+  await tx.named('studio.projects.set_sent_version')`update studio_projects set sent_version = ${version} where org_id = ${tx.orgId} and id = ${projectId}`
+}
+
 // ── files ────────────────────────────────────────────────────────────────────
 
 const standsIn = (tx: OrgTx, projectId: string, version: number) =>
@@ -234,6 +270,18 @@ export function readFiles(tx: OrgTx, projectId: string, version: number, paths: 
     select f.path, f.size_bytes as "sizeBytes", f.sha256, f.from_version as since, f.content from studio_files f
     where ${standsIn(tx, projectId, version)} and (${notes} or f.path not like 'notes/%') and (${paths === null} or f.path = any(${textList(tx, paths ?? [])}))
     order by f.path`
+}
+
+/**
+ * Each file that is different in two versions, or is only in one of them. `before` and `after` are the texts of files of the map, where a decision of
+ * a person is no change of what an entry says; of the others, and where the file is not there, they are null.
+ */
+export function differentFiles(tx: OrgTx, projectId: string, from: number, to: number): Promise<Array<{ path: string; before: string | null; after: string | null }>> {
+  return tx.named('studio.files.different')<{ path: string; before: string | null; after: string | null }>`
+    select path, case when path like 'ontology/%' then b.content end as before, case when path like 'ontology/%' then a.content end as after
+    from (select f.path, f.sha256, f.content from studio_files f where ${standsIn(tx, projectId, from)}) b
+    full join (select f.path, f.sha256, f.content from studio_files f where ${standsIn(tx, projectId, to)}) a using (path)
+    where a.sha256 is distinct from b.sha256 order by path`
 }
 
 /** What a version added, changed and deleted. A content that still stands has no `to_version`: `bool_and` would leave its null out. */

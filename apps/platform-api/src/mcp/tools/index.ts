@@ -82,6 +82,7 @@
  * the turn's `propose_structure` (chat-only); neither is listed while `specs.folders` is off.
  * DBR-7 added the turn's `propose_test_links` (chat-only), not listed while `specs.test_case_rules` is off.
  * OLD-8 added the turn's `propose_test_data` (chat-only), not listed while `specs.test_data` is off.
+ * KNW-5 added the turn's `propose_drawing` and `read_drawing` (chat-only), not listed while `specs.drawings` is off.
  * DFT-2 added `report_difference` (agent-only), not listed while `specs.drift_differences` is off.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -122,7 +123,7 @@ import { isProgrammeTool, programmeToolsOn, PROGRAMMES_OFF, readProgrammeStateTo
 import { noteForNextRunTool } from './note-for-next-run.ts'
 import { noteLearningPatternsTool, proposeImprovementTool, readLearningPlacesTool } from './skill-learning.ts'
 import { noteProgramTool, readProgramTool, recordScreenTool, recordTryTool } from './program.ts'
-import { proposePackageChangeTool, readBusinessMapTool, readDocumentsTool, readPackageFormatTool, readPackageTool, readTestReportTool } from './studio.ts'
+import { proposePackageChangeTool, proposeSystemsTool, READY_CONNECTIONS_OFF, readBusinessMapTool, readDocumentsTool, readPackageFormatTool, readPackageTool, readReadyConnectionsTool, readTestReportTool } from './studio.ts'
 import { checkPlatformUpgradeTool, PLATFORM_UPGRADES_OFF, platformUpgradeToolOn } from './check-platform-upgrade.ts'
 import { CLOSING_OFF, closingToolOn, proposeClosingTool } from './propose-closing.ts'
 import { MERGE_OFF, mergeToolOn, proposeMergeTool } from './propose-merge.ts'
@@ -136,6 +137,7 @@ import { CHANGE_REQUESTS_OFF, changeRequestsToolOn, listChangeRequestsTool } fro
 import { listOpenPointsTool, OPEN_POINTS_OFF, openPointsToolOn } from './list-open-points.ts'
 import { listTermsTool, TERMS_OFF, termsOn } from './list-terms.ts'
 import { proposeTestDataTool, TEST_DATA_OFF, testDataToolOn } from './propose-test-data.ts'
+import { DRAWINGS_OFF, drawingsToolOn, proposeDrawingTool, readDrawingTool } from './drawings.ts'
 import { proposeTestLinksTool, TEST_LINKS_OFF, testLinksToolOn } from './propose-test-links.ts'
 import { listTrackerItemsTool, TRACKER_ITEMS_OFF, trackerItemsOn } from './list-tracker-items.ts'
 import { readTicketFileTool } from './read-ticket-file.ts'
@@ -295,8 +297,10 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   proposeDemandLinksTool,
   proposeTestLinksTool,
   proposeTestDataTool,
+  proposeDrawingTool,
   proposeTestCasesTool,
   askQuestionsTool,
+  readDrawingTool,
   readWhatWaitsTool,
   reportSecurityFindingTool,
   getWorkflowStateTool,
@@ -312,6 +316,8 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   readBusinessMapTool,
   readDocumentsTool,
   readTestReportTool,
+  readReadyConnectionsTool,
+  proposeSystemsTool,
   proposePackageChangeTool,
   submitFeedbackTool,
   createWorkItemTool,
@@ -385,6 +391,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const termsOff = (name: string) => (name === 'list_terms' || name === 'propose_terms') && !termsOn(deps, ctx, ctx.agentTurn?.orgId)
   // DBR-7: links between test cases and rules only while their kill switch is on
   const testDataOff = (name: string) => name === 'propose_test_data' && !testDataToolOn(deps, ctx, ctx.agentTurn?.orgId)
+  // KNW-5: clickable designs and slides only while their kill switch is on
+  const drawingsOff = (name: string) => (name === 'propose_drawing' || name === 'read_drawing') && !drawingsToolOn(deps, ctx, ctx.agentTurn?.orgId)
   const testLinksOff = (name: string) => name === 'propose_test_links' && !testLinksToolOn(deps, ctx, ctx.agentTurn?.orgId)
   // SCP-5: the questions and the targets only while their kill switch is on
   const qualityOff = (name: string) => (name === 'list_quality_questions' || name === 'suggest_quality_targets') && !qualityToolsOn(deps, ctx, ctx.agentTurn?.orgId)
@@ -440,7 +448,10 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const outsidePart = (name: string) => ctx.agentTurn?.areas === true && !AREA_TOOLS.has(name)
   // CIX-8: processes and decision tables in words only while their kill switch is on
   const ruleFilesOff = (name: string) => name === 'read_code_file_as_rules' && !ruleFilesOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !differencesOff(name) && !waitsOff(name) && !termsOff(name) && !testLinksOff(name) && !testDataOff(name) && !qualityOff(name) && !variantsOff(name) && !measurementsOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !questionSetsOff(name) && !goalsOff(name) && !impactOff(name) && !foldersOff(name) && !pointsOff(name) && !changeRequestsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !systemsOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !platformUpgradesOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
+  // CNX-12: what the catalogue of ready connections has, only while its part of Studio is on
+  const readyConnectionsOff = (name: string) =>
+    (name === 'read_ready_connections' || name === 'propose_systems') && ctx.studioTurn != null && !deps.app.flags.isEnabled('studio.gaps.cnx', { orgId: ctx.studioTurn.orgId, userId: ctx.principal.userId })
+  const listed = (name: string) => listedWhenOn(name) && !readyConnectionsOff(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !drawingsOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !differencesOff(name) && !waitsOff(name) && !termsOff(name) && !testLinksOff(name) && !testDataOff(name) && !qualityOff(name) && !variantsOff(name) && !measurementsOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !questionSetsOff(name) && !goalsOff(name) && !impactOff(name) && !foldersOff(name) && !pointsOff(name) && !changeRequestsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !systemsOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !platformUpgradesOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
@@ -475,6 +486,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                             ? TEST_LINKS_OFF
                           : testDataOff(name)
                             ? TEST_DATA_OFF
+                          : drawingsOff(name)
+                            ? DRAWINGS_OFF
                           : qualityOff(name)
                             ? QUALITY_OFF
                             : variantsOff(name)
@@ -533,6 +546,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                                   ? CODE_RELEASES_OFF
                                   : ruleFilesOff(name)
                                   ? RULE_FILES_OFF
+                                  : readyConnectionsOff(name)
+                                  ? READY_CONNECTIONS_OFF
                                   : null
   // GRN-7: a write tool the chat's client has with specs:write, called in a Plan first turn (its token reads only)
   const turn = ctx.agentTurn

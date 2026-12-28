@@ -30,8 +30,8 @@ from nexgile_adk.part import (
     Part,
     Used,
     Value,
-    amount_text,
     checked_id,
+    maybe_amount,
     maybe_expression,
     place_of_caller,
     title_from,
@@ -92,7 +92,7 @@ def language(name: Language) -> Check:
 
 def number(*, min: Amount | None = None, max: Amount | None = None) -> Check:
     """The answer is a number within these two: ``judging.number(min="0", max="500.00")``."""
-    return Check(written(kind="number", min=None if min is None else amount_text(min), max=None if max is None else amount_text(max)))
+    return Check(written(kind="number", min=maybe_amount(min), max=maybe_amount(max)))
 
 
 def tool(used: Tool, *, min: int | None = None, max: int | None = None) -> Check:

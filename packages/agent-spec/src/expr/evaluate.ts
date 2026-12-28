@@ -7,7 +7,7 @@ import type { CheckedExpression } from './check.ts'
 import { dayIn, parseDay, parseMoment, writeDay } from './dates.ts'
 import { functionOf } from './functions.ts'
 import type { Tools } from './functions.ts'
-import { TooLarge, add, divide, multiply, negate, parseExact, subtract } from './number.ts'
+import { TooLarge, add, divide, multiply, negate, parseExact, subtract, writeExact } from './number.ts'
 import type { Exact } from './number.ts'
 import { ExprError } from './problem.ts'
 import type { ExprCode, ExprProblem } from './problem.ts'
@@ -24,9 +24,14 @@ export interface ExprValues {
   input?: unknown
   output?: unknown
   item?: unknown
+  /** One row of a table, by the names of its columns. */
+  row?: unknown
+  person?: { id: string; email: string | null }
   /** The place of the item in the list, from 0. */
   index?: number
   steps?: Readonly<Record<string, StepResult>>
+  /** What the workflow keeps, as this run has found it. A name that is not here has no value yet. */
+  kept?: Readonly<Record<string, unknown>>
   run?: {
     id: string
     caseId: string | null
@@ -36,7 +41,9 @@ export interface ExprValues {
     timeZone: string
   }
   /** The value of a hash key of the area. Where nothing gives them, no expression can use one. */
-  hashKey?: (name: string) => string | undefined
+  hashKey?: (name: string) => string | Uint8Array | undefined
+  /** Whether a text holds something that the area hides. A function that would write it in another form is an error then. */
+  hides?: (text: string) => boolean
   /** In the words of an email that says something waits, as its reader says a day and a time. */
   deadline?: { day: string; time: string }
 }
@@ -53,14 +60,23 @@ const MAX_WORK = 10_000_000
 
 class Evaluator {
   private work = 0
+  private workBefore = 0
   private readonly read = new Map<string, Value>()
 
   private readonly expression: CheckedExpression
-  private readonly values: ExprValues
+  private values: ExprValues
 
   constructor(expression: CheckedExpression, values: ExprValues) {
     this.expression = expression
     this.values = values
+  }
+
+  /** Goes on with another item. */
+  next(item: unknown, index: number): void {
+    this.values = { ...this.values, item, index }
+    this.workBefore += this.work
+    this.work = 0
+    for (const text of this.read.keys()) if (/^\$\{(?:item|index)\b/.test(text)) this.read.delete(text)
   }
 
   evaluate(expr: Expr): Value {
@@ -128,14 +144,16 @@ class Evaluator {
     const known = functionOf(expr.name)
     if (!known) return fail('unknown_function', `There is no function "${expr.name}".`, expr)
     const args = expr.args.map((arg) => this.evaluate(arg))
-    return known.run(args, this.toolsFor(expr))
+    const tools = this.toolsFor(expr)
+    if (this.values.hides && known.rewrites?.(args)) for (const arg of args) tools.rewritten(plainText(arg))
+    return known.run(args, tools)
   }
 
-  private toolsFor(at: Spot): Tools {
+  private toolsFor(at: Extract<Expr, { kind: 'call' }>): Tools {
     return {
       spend: (work) => {
         this.work += work
-        if (this.work > MAX_WORK) fail('too_much_work', 'This takes too much work: a long list or text is searched too often.', at)
+        if (this.work > MAX_WORK || this.workBefore + this.work > MAX_WORK_OF_ITEMS) fail('too_much_work', 'This takes too much work: a long list or text is searched too often.', at)
       },
       fail: (code, message) => fail(code, message, at),
       today: () => {
@@ -144,7 +162,11 @@ class Evaluator {
       },
       dayOf: (value) => (value.kind === 'date' ? value.day : value.kind === 'time' ? this.dayAt(value.at, at) : fail('wrong_type', 'A date or a time is expected here.', at)),
       timeZone: () => this.values.run?.timeZone ?? fail('bad_time_zone', 'The time zone of the workflow is not known here. Name one in the expression.', at),
-      hashKey: (name) => this.values.hashKey?.(name) ?? fail('missing', `The area has no hash key "${name}". An administrator adds it to the settings of the area under "hash_keys".`, at),
+      rewritten: (text) => {
+        if (!this.values.hides?.(text)) return
+        fail('hidden_value', `This holds something that the area hides, and ${at.name}(…) would write it in a form in which it could not be hidden any more.${at.name === 'hash' ? ' Name a hash key of the area, so that nobody can find it out by trying.' : ''}`, at)
+      },
+      hashKey: (name) => this.values.hashKey?.(name) ?? fail('missing', `The area has no hash key "${name}". An administrator adds it to the settings of the area under "hashKeys".`, at),
     }
   }
 
@@ -179,6 +201,13 @@ class Evaluator {
       case 'run': return { json: run?.[reference.field] }
       case 'deadline': return { json: this.values.deadline?.[reference.field] }
       case 'index': return { json: this.values.index }
+      case 'person': return { json: this.values.person?.[reference.field] }
+      case 'kept': {
+        const { name } = reference
+        const value = fieldOf(this.values.kept, name)
+        if (isMissing(value)) return { json: undefined, why: `Nothing is kept as "${name}" yet. Ask first with is_missing(\${kept.${name}}).` }
+        return { json: along(value, reference.path) }
+      }
       case 'steps': {
         const { step } = reference
         const result = fieldOf(this.values.steps, step) as StepResult | undefined
@@ -200,6 +229,15 @@ function fail(code: ExprCode, message: string, at: Spot): never {
   throw new ExprError(code, message, at.from, at.to)
 }
 
+/** What a function reads of a value, as text: enough to find in it what the area hides. */
+function plainText(value: Value): string {
+  if (value.kind === 'number' || value.kind === 'money') {
+    const written = writeExact(value.number)
+    return 'text' in written ? written.text : ''
+  }
+  return 'text' in value ? value.text : ''
+}
+
 function literal(expr: Extract<Expr, { kind: 'literal' }>): Value {
   if (expr.type === 'boolean') return { kind: 'boolean', is: expr.value }
   switch (expr.type) {
@@ -211,15 +249,29 @@ function literal(expr: Extract<Expr, { kind: 'literal' }>): Value {
 }
 
 /** The value of an expression, or the error that stops the run. It never throws. */
-export function evaluate(expression: CheckedExpression, values: ExprValues): ExprResult {
+export const evaluate = (expression: CheckedExpression, values: ExprValues): ExprResult => resultOf(expression, new Evaluator(expression, values))
+
+function resultOf(expression: CheckedExpression, evaluator: Evaluator): ExprResult {
   try {
-    const value = new Evaluator(expression, values).evaluate(expression.expr)
+    const value = evaluator.evaluate(expression.expr)
     const written = writeValue(value, expression.type)
     if (!written.ok) return { ok: false, problem: { code: written.code, message: written.message, from: expression.expr.from, to: expression.expr.to } }
     return { ok: true, value: written.json, type: expression.type, ...(value.kind === 'money' && { currency: value.currency }) }
   } catch (error) {
     if (error instanceof ExprError) return { ok: false, problem: error.problem }
     throw error
+  }
+}
+
+/** All items of one list together may do this much work: 100,000 items with a small calculation each are far below it. */
+const MAX_WORK_OF_ITEMS = 20 * MAX_WORK
+
+/** The same expression for one item of a list after the other. What it takes from elsewhere, such as a second list, is read once. */
+export function evaluatorOfItems(expression: CheckedExpression, values: ExprValues): (item: unknown, index: number) => ExprResult {
+  const evaluator = new Evaluator(expression, values)
+  return (item, index) => {
+    evaluator.next(item, index)
+    return resultOf(expression, evaluator)
   }
 }
 

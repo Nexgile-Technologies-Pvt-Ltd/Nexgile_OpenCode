@@ -1,0 +1,23 @@
+id: after-the-last-one
+title: Letters of earlier runs are left alone
+workflow: letters-of-a-day
+kept:
+  - { name: last-letter, is: 107 }
+  - { name: seen, has: [paper-a] }
+  - { name: letters-of-customer, workflow: one-letter, key: C-1, is: 4 }
+  - { name: customers, workflow: one-letter, is: [C-1] }
+input:
+  letters:
+    - { number: 107, customer: C-1, print: paper-0 }
+    - { number: 109, customer: C-1, print: paper-a }
+    - { number: 108, customer: C-1, print: paper-b }
+    - { number: 110, customer: C-2, print: paper-c }
+expect:
+  result: done
+  output: ["${output.taken} == 3", "${output.twice} == 1"]
+  kept:
+    - { name: last-letter, is: 110 }
+    - { name: seen, has: [paper-a, paper-b, paper-c], has_not: [paper-0] }
+    - { name: letters-of-customer, workflow: one-letter, key: C-1, is: 5 }
+    - { name: letters-of-customer, workflow: one-letter, key: C-2, is: 1 }
+    - { name: customers, workflow: one-letter, is: [C-1, C-2] }

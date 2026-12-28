@@ -3,7 +3,7 @@
  * PLT-14 tokens, the inbox, an item and its triage, themes (and the work item or spec made from one), links, and the
  * form's settings. The public form's two routes are in public-form.ts, an item's files in attachments.ts, Suggest
  * themes and its proposals in theme-proposal-routes.ts, the senders of a customer's own application in senders.ts and its
- * messages in send.ts (BTN-1). Quotes (FB-1): a theme's quotes, quoting an item's words in a
+ * messages in send.ts (BTN-1), the work item for an agent and test messages in connect.ts, forwarded emails in mail/ (BTN-3), the alarms of a monitoring tool and their address in alarms/ (BTN-4). Quotes (FB-1): a theme's quotes, quoting an item's words in a
  * theme, and removing a quote.
  *
  * Who may do what is PLT-04's `feedback.read`, `feedback.triage` and `feedback.submit`, given by the resolvers of
@@ -14,7 +14,7 @@
  * after an idempotent replay, which counts nothing), triage, theme, link and form writes 120 a minute per person,
  * reads 600 a minute.
  */
-import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, normalizeExternalUrl, REQUIREMENT_SOURCE_LIMITS, themeKey, workItemKey, type SPECS_FEEDBACK_ROUTES, type SPECS_FEEDBACK_SENDER_ROUTES, type ThemeFixWay } from '@nexgile/platform-client'
+import { FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, normalizeExternalUrl, REQUIREMENT_SOURCE_LIMITS, themeKey, workItemKey, type SPECS_FEEDBACK_ALARM_ROUTES, type SPECS_FEEDBACK_MAIL_ROUTES, type SPECS_FEEDBACK_ROUTES, type SPECS_FEEDBACK_SENDER_ROUTES, type ThemeFixWay } from '@nexgile/platform-client'
 import type { OrgTx } from '@nexgile/db'
 import { resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
 import { decide, orgScope } from '../authz/authorize.ts'
@@ -39,12 +39,17 @@ import {
   FEEDBACK_ITEM_RESOURCE,
   FEEDBACK_THEME_RESOURCE,
 } from './authz.ts'
+import { alarmAddressHandlers } from './alarms/address.ts'
+import { alarmHandlers } from './alarms/receive.ts'
+import { alarmsOfThemes } from './alarms/view.ts'
 import { answeredOf, THEME_WORK_ITEM_KEYS, themeNext, whoMayStart } from './answers.ts'
 import { caseIntroduction, caseOfTheme, caseStatement, caseStates, THEME_CASES_FLAG } from './cases.ts'
 import { coverageOf, coverWord, peopleBehind } from './evidence.ts'
 import { FEEDBACK_READS, MEMBER_POSTS, TOKEN_POSTS, TRIAGE_WRITES } from './limits.ts'
 import { feedbackAttachmentHandlers } from './attachments.ts'
 import { FEEDBACK_OWN_AUDIT, hitLimit, publicFormHandlers } from './public-form.ts'
+import { feedbackConnectHandlers } from './connect.ts'
+import { feedbackMailHandlers } from './mail/address.ts'
 import { sendFeedbackHandlers } from './send.ts'
 import { feedbackSenderHandlers } from './senders.ts'
 import { themeProposalHandlers } from './theme-proposal-routes.ts'
@@ -92,6 +97,9 @@ import {
   type LinkRow,
   type ThemeRow,
 } from './store.ts'
+import { holdMessage, liveState, markLive, takeBackLive, tellFromPage, toldBefore, TOLD_FLAG, type LiveEnv } from './live.ts'
+import { livesOfList } from './lives.ts'
+import { auditForgotten, forgetSender } from './told.ts'
 import { agentProblemOf, verdictEnvOf } from './verdict-work.ts'
 import { verdictState, verdictWords } from './verdicts.ts'
 
@@ -104,6 +112,11 @@ export function feedbackEnv(deps: AppDeps, ctx: RequestContext): FeedbackEnv {
     onItem: (source) => deps.metrics.feedbackItems.inc({ source }),
     onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
   }
+}
+
+/** What following a theme that is live needs: the same, who is notified, and what is switched on (FDB-3). */
+function liveEnv(deps: AppDeps, ctx: RequestContext): LiveEnv {
+  return { feedback: feedbackEnv(deps, ctx), notifier: deps.notifier, flagEnabled: (key, about) => deps.flags.isEnabled(key, about) }
 }
 
 /** The signed-in person a change is made by. */
@@ -133,6 +146,8 @@ async function themeDetail(deps: AppDeps, ctx: RequestContext, tx: OrgTx, theme:
   const businessCase = await caseOfTheme(tx, theme.id, deps.now())
   const covering = (await coverageOf(tx, theme.projectId, [theme.id])).get(theme.id)!
   const next = await themeNext(tx, theme, deps.now(), await fixWayOf(deps, ctx, tx, theme), covering.item)
+  const triager = (await canTriage(ctx, tx, theme.projectId)) ? viewerOf(ctx) : null
+  const live = await liveState(tx, theme, { viewer: triager, mayTell: triager !== null && deps.flags.isEnabled(TOLD_FLAG, { orgId: tx.orgId, userId: triager }), now: deps.now() })
   const look = await verdictState(tx, theme.id, agentProblemOf(tx, verdictEnvOf(deps), theme.projectId))
   return {
     ...base,
@@ -140,15 +155,27 @@ async function themeDetail(deps: AppDeps, ctx: RequestContext, tx: OrgTx, theme:
     verdict: look.verdict?.verdict ?? null,
     people: next.often.people,
     peopleThisWeek: next.often.weeks.at(-1)!.people,
+    alarms: (await alarmsOfThemes(tx, [theme.id])).get(theme.id) ?? null,
     cover: coverWord(covering),
     answered: next.current && { answer: next.current.answer, lookAgainOn: next.current.lookAgainOn, decidedAt: next.current.decidedAt },
     look,
     next,
     brief: theme.brief,
     links: await linksOf(tx, 'theme', theme.id),
+    liveSince: live.now?.since ?? null,
+    cameBack: live.back !== null,
+    live,
     case: businessCase,
     casesOn: casesOn(deps, ctx, tx.orgId),
   }
+}
+
+/** FDB-3: a change to whether the theme is live, under its row lock; answers the theme as it is then. */
+async function changeLive(deps: AppDeps, ctx: RequestContext, themeId: string, change: (tx: OrgTx, theme: ThemeRow) => Promise<void>) {
+  const { tx } = orgScope(ctx)
+  const theme = await liveTheme(ctx, tx, themeId, true)
+  await change(tx, theme)
+  return { theme: await themeDetail(deps, ctx, tx, (await readTheme(tx, theme.id))!) }
 }
 
 /** FDB-2: whether runs in the cloud are on for a person of the organisation. */
@@ -245,11 +272,15 @@ export async function specOfTheme(deps: AppDeps, ctx: RequestContext, tx: OrgTx,
   return { spec: { id: created.spec.id, slug: created.spec.slug }, link }
 }
 
-export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_ROUTES & typeof SPECS_FEEDBACK_SENDER_ROUTES> {
+export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_ROUTES & typeof SPECS_FEEDBACK_SENDER_ROUTES & typeof SPECS_FEEDBACK_ALARM_ROUTES & typeof SPECS_FEEDBACK_MAIL_ROUTES> {
   const check = specsCheckOf(deps)
   return {
     ...feedbackSenderHandlers(deps, (ctx) => feedbackEnv(deps, ctx), personOf),
+    ...feedbackConnectHandlers(deps, (ctx) => feedbackEnv(deps, ctx), personOf),
+    ...feedbackMailHandlers(deps, personOf),
     ...sendFeedbackHandlers(deps, (ctx) => feedbackEnv(deps, ctx)),
+    ...alarmAddressHandlers(deps, (ctx) => feedbackEnv(deps, ctx), personOf),
+    ...alarmHandlers(deps),
     ...publicFormHandlers(deps),
     ...feedbackAttachmentHandlers(deps),
     ...themeProposalHandlers(deps),
@@ -293,7 +324,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
         const row = await readItem(tx, params.itemId)
         if (!row) throw new ApiError('not_found')
         traceProject(ctx, row.projectId)
-        return { item: await itemJson(tx, row, await canTriage(ctx, tx, row.projectId), viewerOf(ctx)) }
+        return { item: await itemJson(tx, row, await canTriage(ctx, tx, row.projectId), viewerOf(ctx), deps.now()) }
       },
     },
 
@@ -306,7 +337,24 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
         const person = personOf(ctx)
         const row = await triageItem(tx, feedbackEnv(deps, ctx), person, params.itemId, body)
         traceProject(ctx, row.projectId)
-        return { item: await itemJson(tx, row, true, person.userId) }
+        return { item: await itemJson(tx, row, true, person.userId, deps.now()) }
+      },
+    },
+
+    // FDB-3: somebody asked the team to delete who they are: their name and address go from everything they sent to the project
+    'specs.feedback.forgetSender': {
+      authz: { action: 'feedback.triage', orgFrom: 'params.orgId', resource: feedbackItemResource },
+      rateLimit: TRIAGE_WRITES,
+      audit: { none: FEEDBACK_OWN_AUDIT },
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const person = personOf(ctx)
+        const row = await readItem(tx, params.itemId, { forUpdate: true })
+        if (!row) throw new ApiError('not_found')
+        traceProject(ctx, row.projectId)
+        const items = await forgetSender(tx, row, new Date(deps.now()))
+        if (items > 0) await auditForgotten(tx, deps.auditSink, { projectId: row.projectId, items, by: 'person', actorId: person.userId, requestId: ctx.requestId }, ctx.log)
+        return { item: await itemJson(tx, (await readItem(tx, row.id))!, true, person.userId, deps.now()), items }
       },
     },
 
@@ -318,7 +366,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
         const { tx } = orgScope(ctx)
         traceProject(ctx, params.projectId)
         // the form is made (off, with its link) the first time someone who may change it opens its settings
-        return formJson(await ensureForm(tx, params.projectId, new Date(deps.now())))
+        return formJson(await ensureForm(tx, params.projectId, new Date(deps.now())), await toldBefore(tx, params.projectId))
       },
     },
 
@@ -329,7 +377,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
         traceProject(ctx, params.projectId)
-        return formJson(await updateForm(tx, feedbackEnv(deps, ctx), personOf(ctx), params.projectId, body))
+        return formJson(await updateForm(tx, feedbackEnv(deps, ctx), personOf(ctx), params.projectId, body), await toldBefore(tx, params.projectId))
       },
     },
 
@@ -340,7 +388,7 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
       async handle(ctx, { params }) {
         const { tx } = orgScope(ctx)
         traceProject(ctx, params.projectId)
-        return formJson(await rotateForm(tx, feedbackEnv(deps, ctx), personOf(ctx), params.projectId))
+        return formJson(await rotateForm(tx, feedbackEnv(deps, ctx), personOf(ctx), params.projectId), await toldBefore(tx, params.projectId))
       },
     },
 
@@ -362,8 +410,10 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
         const states = await caseStates(tx, ids, deps.now())
         const verdicts = await verdictWords(tx, ids)
         const people = await peopleBehind(tx, ids, deps.now())
+        const alarms = await alarmsOfThemes(tx, ids)
         const covers = await coverageOf(tx, params.projectId, ids)
         const answered = await answeredOf(tx, ids, deps.now())
+        const lives = await livesOfList(tx, ids)
         return {
           items: items.map((t) => ({
             ...t,
@@ -371,8 +421,10 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
             verdict: verdicts.get(t.id) ?? null,
             people: people.get(t.id)!.people,
             peopleThisWeek: people.get(t.id)!.thisWeek,
+            alarms: alarms.get(t.id) ?? null,
             cover: coverWord(covers.get(t.id)),
             answered: answered.get(t.id) ?? null,
+            ...lives.get(t.id),
           })),
           labels,
         }
@@ -411,6 +463,34 @@ export function feedbackHandlers(deps: AppDeps): Handlers<typeof SPECS_FEEDBACK_
         traceProject(ctx, theme.projectId)
         return { theme: await themeDetail(deps, ctx, tx, theme) }
       },
+    },
+
+    'specs.themes.live': {
+      authz: { action: 'feedback.triage', orgFrom: 'params.orgId', resource: feedbackThemeResource },
+      rateLimit: TRIAGE_WRITES,
+      audit: { none: FEEDBACK_OWN_AUDIT },
+      handle: (ctx, { params, body }) => changeLive(deps, ctx, params.themeId, (tx, theme) => markLive(tx, liveEnv(deps, ctx), personOf(ctx), theme, body)),
+    },
+
+    'specs.themes.notLive': {
+      authz: { action: 'feedback.triage', orgFrom: 'params.orgId', resource: feedbackThemeResource },
+      rateLimit: TRIAGE_WRITES,
+      audit: { none: FEEDBACK_OWN_AUDIT },
+      handle: (ctx, { params }) => changeLive(deps, ctx, params.themeId, (tx, theme) => takeBackLive(tx, liveEnv(deps, ctx), personOf(ctx), theme)),
+    },
+
+    'specs.themes.tell': {
+      authz: { action: 'feedback.triage', orgFrom: 'params.orgId', resource: feedbackThemeResource },
+      rateLimit: TRIAGE_WRITES,
+      audit: { none: FEEDBACK_OWN_AUDIT },
+      handle: (ctx, { params, body }) => changeLive(deps, ctx, params.themeId, (tx, theme) => tellFromPage(tx, liveEnv(deps, ctx), personOf(ctx), theme, body)),
+    },
+
+    'specs.themes.holdMessage': {
+      authz: { action: 'feedback.triage', orgFrom: 'params.orgId', resource: feedbackThemeResource },
+      rateLimit: TRIAGE_WRITES,
+      audit: { none: 'what goes out by itself waits for a person instead; nothing was sent, and sending is recorded' },
+      handle: (ctx, { params }) => changeLive(deps, ctx, params.themeId, (tx, theme) => holdMessage(tx, theme.id)),
     },
 
     'specs.themes.createWorkItem': {

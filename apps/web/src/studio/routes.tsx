@@ -7,6 +7,7 @@
  */
 import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { StudioGapsGroup } from '@nexgile/platform-client'
 import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
 import { FeatureDisabledPage } from '../shell/FlagGate'
 import { useFlagOffByDefault } from '../shell/flags'
@@ -29,18 +30,18 @@ const OutsidePage = lazy(() => import('./agents/register/OutsidePage').then(({ O
 const StorePage = lazy(() => import('./store/StorePage'))
 const ReadyPage = lazy(() => import('./store/LookPage').then(({ ReadyPage: page }) => ({ default: page })))
 const EntryPage = lazy(() => import('./store/LookPage').then(({ EntryPage: page }) => ({ default: page })))
+const ProgramsPage = lazy(() => import('./programs/ProgramsPage'))
 const AccessPage = lazy(() => import('./access/AccessPage'))
 const GroupPage = lazy(() => import('./access/GroupPage'))
 const TextsPage = lazy(() => import('./texts/TextsPage'))
 const NewTextPage = lazy(() => import('./texts/TextPage').then(({ NewTextPage: page }) => ({ default: page })))
 const TextPage = lazy(() => import('./texts/TextPage').then(({ TextPage: page }) => ({ default: page })))
 
-/** The pages of LIB-1, which came with the switch `studio.gaps.lib`. */
-function WithRegistry({ children }: { children: ReactNode }) {
-  const { t } = useTranslation()
-  const state = useFlagOffByDefault('studio.gaps.lib', useCurrentOrg().orgId)
-  if (state === 'off') return <FeatureDisabledPage flag="studio.gaps.lib" />
-  const loading = <LoadingRows className="p-4 sm:p-8" label={t('studio.registry.page.loading')} />
+/** A page that came with the switch of a group of new parts (docs/agents/new-parts.md), here `studio.gaps.<group>`. */
+function WithGap({ group, loading: words, children }: { group: StudioGapsGroup; loading: string; children: ReactNode }) {
+  const state = useFlagOffByDefault(`studio.gaps.${group}`, useCurrentOrg().orgId)
+  if (state === 'off') return <FeatureDisabledPage flag={`studio.gaps.${group}`} />
+  const loading = <LoadingRows className="p-4 sm:p-8" label={words} />
   return state === 'wait' ? loading : <Suspense fallback={loading}>{children}</Suspense>
 }
 
@@ -56,17 +57,19 @@ function StudioPage({ route }: { route: StudioRoute }) {
     case 'agents':
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.agents.loading')} />}><AgentsPage /></Suspense>
     case 'agent':
-      return <WithRegistry><AgentPage projectId={route.projectId} agent={route.agent} /></WithRegistry>
+      return <WithGap group="lib" loading={t('studio.registry.page.loading')}><AgentPage projectId={route.projectId} agent={route.agent} /></WithGap>
     case 'newOutsideAgent':
-      return <WithRegistry><NewOutsidePage /></WithRegistry>
+      return <WithGap group="lib" loading={t('studio.registry.page.loading')}><NewOutsidePage /></WithGap>
     case 'outsideAgent':
-      return <WithRegistry><OutsidePage outsideId={route.outsideId} /></WithRegistry>
+      return <WithGap group="lib" loading={t('studio.registry.page.loading')}><OutsidePage outsideId={route.outsideId} /></WithGap>
     case 'store':
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.store.loading')} />}><StorePage /></Suspense>
     case 'ready':
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.store.loadingOne')} />}><ReadyPage readyId={route.readyId} /></Suspense>
     case 'storeEntry':
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.store.loadingOne')} />}><EntryPage key={route.entryId} entryId={route.entryId} /></Suspense>
+    case 'programs':
+      return <WithGap group="opn" loading={t('studio.programs.loading')}><ProgramsPage /></WithGap>
     case 'access':
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.access.loading')} />}><AccessPage /></Suspense>
     case 'group':

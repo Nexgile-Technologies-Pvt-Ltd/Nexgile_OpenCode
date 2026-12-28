@@ -46,6 +46,14 @@ describe('activate', () => {
     expect(error).toContain(said)
   })
 
+  test('names the knowledge bases whose owner has not approved them for decisions', async () => {
+    expect((await call('activate', 'refund@1.2.0', ...WHY)).error).not.toContain('knowledge base')
+    double.contents.missingBases = [{ base: 'refund-rules', connections: ['rules'], why: 'not_approved' }]
+    const { exit, error } = await call('activate', 'refund@1.0.0', ...WHY)
+    expect(exit).toBe(0)
+    expect(error).toContain('Its agents decide nothing by this knowledge base of Finance yet:\n  "refund-rules" is not approved for decisions. Its owner approves the version that is there.')
+  })
+
   test('the first release of a package replaces none, and says so', async () => {
     for (const one of double.contents.releases) one.isActive = false
     const { exit, error } = await call('activate', newest.toUpperCase(), ...WHY)
@@ -97,6 +105,25 @@ describe('activate', () => {
 })
 
 describe('install', () => {
+  test('names the knowledge bases that a release cannot use yet, with who sees to it, and those that stop nothing', async () => {
+    writeFileSync(join(cli.folder, 'bases.tar.gz'), Buffer.from([0x1f, 0x8b, 1]))
+    const said = async (missingBases: typeof double.contents.missingBases) => {
+      double.contents.missingBases = missingBases
+      const { exit, error, json } = await call('install', 'bases.tar.gz')
+      expect(exit).toBe(0)
+      return { error, json }
+    }
+    const [handbook, rules, prices] = [{ base: 'handbook', connections: ['handbook'], why: 'not_there' }, { base: 'refund-rules', connections: ['rules'], why: 'not_open' }, { base: 'prices', connections: ['prices'], why: 'not_approved' }] as const
+    const all = (await said([handbook, rules, prices].map((one) => ({ ...one, connections: [...one.connections] })))).error
+    expect(all).toContain('Before it can be activated, somebody has to see to the knowledge bases of Finance:\n  "handbook" is not there. An administrator or a builder of the area makes it.\n  "refund-rules" is not open to the package "refund". Whoever owns the base puts the package on its list.\n')
+    expect(all).toContain('Its agents decide nothing by this knowledge base of Finance yet:\n  "prices" is not approved for decisions. Its owner approves the version that is there.\n')
+    expect(all).not.toContain('So that they do')
+    const one = (await said([{ ...prices, connections: ['prices'] }])).error
+    expect(one).not.toContain('Before it can be activated')
+    expect(one).toContain('So that they do: nexgile-agents activate refund@1.2.0')
+    expect((await said([])).error).not.toContain('knowledge base')
+  })
+
   test('prints the id alone on the standard output, so that activate can take it', async () => {
     writeFileSync(join(cli.folder, 'a release.tar.gz'), new Uint8Array([0x1f, 0x8b, 1]))
     const { exit, out, error } = await call('install', 'a release.tar.gz')

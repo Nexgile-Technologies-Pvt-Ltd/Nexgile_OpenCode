@@ -1,0 +1,654 @@
+/**
+ * The knowledge bases of an area (KBS-2, #1995): documents that many agents share. Who may do what stands in each base, and whoever has nothing
+ * to do with one hears that it is not there. docs/agents/knowledge-bases.md is the page.
+ */
+import { MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
+import { type Asker, BASE_ID, type BaseRefusal, BaseRefused, type BaseView, EVERY_AGENT, type GivenDocument, giverOf, mayMake, MOST_IN_A_CHANGE, whyNotRead } from '@nexgile/agent-runtime/knowledge-bases'
+import type { BaseDocumentRow, ChangeRow, FileRow, MadeBy, VersionRow } from '@nexgile/agent-runtime/store'
+import { z } from 'zod'
+import type { Caller } from '../http/caller.ts'
+import { HttpError, type HttpErrorCode } from '../http/errors.ts'
+import { Day, Id, Name, reason, RoleName, Search, Time } from '../http/fields.ts'
+import { route, type RouteContext } from '../http/routes.ts'
+import { GivenFile, savedAs, viewOfFile } from '../inbox/given-file.ts'
+import { rolesOf, seesAllRuns } from '../runs/may-see.ts'
+import type { Runtime } from '../runtime.ts'
+import { contentOf, lengthOf, refusedFile } from './files.ts'
+import { namesIn, personOf } from './people.ts'
+
+const CODES: Record<BaseRefusal, HttpErrorCode> = {
+  not_there: 'not_found', not_allowed: 'forbidden', exists: 'conflict', too_many: 'too_many', too_many_files: 'too_many', in_use: 'conflict', bad_file: 'bad_request', file_too_large: 'too_large', twice: 'bad_request',
+  not_waiting: 'conflict', is_gone: 'conflict', no_difference: 'conflict', bad_day: 'bad_request',
+}
+/** What the desk refuses, as an answer of this program. `reason` says to programs what it was. */
+async function asked<T>(work: Promise<T>): Promise<T> {
+  try {
+    return await work
+  } catch (error) {
+    if (error instanceof BaseRefused) throw new HttpError(CODES[error.code], error.message, { reason: error.code, ...(error.code === 'too_many_files' && { headers: { 'retry-after': '10' } }) })
+    throw error
+  }
+}
+
+/** Who asks: a person, or a program with an access key, which has a role as well. */
+export function askerOf(caller: Caller, area: string): Asker {
+  if (caller.kind !== 'person' && caller.kind !== 'access_key') throw new HttpError('not_signed_in', 'Sign in first, or send an access key.')
+  return { kind: caller.kind, id: caller.id, roles: rolesOf(caller, area) }
+}
+
+const BASES = '/api/v1/areas/:area/knowledge-bases'
+const ONE = `${BASES}/:base`
+const who = { kind: 'any_role' } as const
+const feature = 'knowledge' as const
+const BasePath = z.object({ area: z.string(), base: z.string() })
+const BYTES = { type: 'application/octet-stream', max: MOST_OF_A_FILE }
+/** Texts of a change stand in its body. Whoever has more sends them as files. */
+const MOST_IN_A_BODY = 8 * 1024 * 1024
+const MOST_ROLES = 50
+
+const roles = z.array(RoleName).max(MOST_ROLES).transform((all) => [...new Set(all)])
+const Agents = z
+  .array(z.string().max(200).regex(/^(\*|[a-z][a-z0-9-]*)$/, `is not the name of a package. "${EVERY_AGENT}" stands for every package`))
+  .max(200)
+  .transform((all) => (all.includes(EVERY_AGENT) ? [EVERY_AGENT] : [...new Set(all)]))
+const About = z.string().trim().max(2000)
+const NewBase = z.strictObject({
+  /** The name under which packages know it: `base: refund-rules`. It stays. */
+  id: z.string().max(63).regex(BASE_ID, 'has to be like refund-rules: small letters, digits and "-", with a letter at the beginning'),
+  title: Name,
+  about: About.default(''),
+  /** The role whose people stand up for what the documents say. */
+  owner: RoleName,
+  /** Roles that bring documents and take them out. */
+  editors: roles.default([]),
+  /** Roles that search and read in it. */
+  searchers: roles.default([]),
+  /** Packages whose agents and workflows search in it. `*`: all of the area. */
+  agents: Agents.default([]),
+  /** A new version answers only after its owner has approved it, and agents may decide by it only then. */
+  needsApproval: z.boolean().default(false),
+  /** A draft that somebody tries may search in it. */
+  forTests: z.boolean().default(false),
+  /** So many days an old version can be opened and gone back to. */
+  keepDays: z.int().min(1).max(3650).default(365),
+})
+/** What a change does not name stays as it is. */
+const ChangedBase = z
+  .strictObject({ title: Name, about: About, owner: RoleName, editors: roles, searchers: roles, agents: Agents, needsApproval: z.boolean(), forTests: z.boolean(), keepDays: z.int().min(1).max(3650) })
+  .partial()
+  .refine((all) => Object.values(all).some((value) => value !== undefined), 'says nothing that shall change')
+
+const Maker = z.object({ kind: z.enum(['person', 'access_key', 'system']), id: z.string(), /** Null: it was no person, or nobody knows them here any more. */ name: z.string().nullable() })
+const May = z.object({ search: z.boolean(), change: z.boolean(), set: z.boolean(), give: z.boolean(), approve: z.boolean() })
+const Base = z.object({
+  id: z.string(),
+  title: z.string(),
+  about: z.string(),
+  owner: z.string(),
+  editors: z.array(z.string()),
+  searchers: z.array(z.string()),
+  agents: z.array(z.string()),
+  needsApproval: z.boolean(),
+  forTests: z.boolean(),
+  keepDays: z.int(),
+  /** `empty`: nothing was brought yet. `reads`: documents are being read, and what was there before answers. `waits`: a new version waits for the owner. `unreadable`: some documents could not be read, and all others answer. `ready`: all of it answers. */
+  state: z.enum(['empty', 'reads', 'waits', 'unreadable', 'ready']),
+  /** The version that answers. 0: there is none yet. */
+  inUse: z.int(),
+  /** The newest version. One that is newer than `inUse` waits for the owner. After a base with the same name was deleted, the numbers go on where they were. */
+  latest: z.int(),
+  /** Of the version that answers. */
+  documents: z.int(),
+  parts: z.int(),
+  /** Documents that are still being read. */
+  waiting: z.int(),
+  /** Documents that nobody could read. */
+  unreadable: z.int(),
+  /** What the caller may do with it. */
+  may: May,
+  /** The agents and workflows that search in it, for whoever looks after the base or sees the whole area. */
+  users: z.array(z.object({ package: z.string(), kind: z.enum(['agent', 'workflow', 'package']), id: z.string(), title: z.string() })),
+  madeBy: Maker,
+  madeAt: Time,
+  changedAt: Time,
+})
+const NamedDocument = z.object({ name: z.string(), title: z.string(), what: z.enum(['added', 'changed', 'removed']) })
+const Version = z.object({
+  number: z.int(),
+  /** `change`: documents came, changed or went. `back`: those of `backTo` once more. `refused`: what answered before, after the owner had refused what waited. */
+  what: z.enum(['change', 'back', 'refused']),
+  backTo: z.int().nullable(),
+  added: z.int(),
+  changed: z.int(),
+  removed: z.int(),
+  documents: z.int(),
+  parts: z.int(),
+  /** A few of the documents that are different. Empty for whoever does not change documents. */
+  named: z.array(NamedDocument),
+  by: Maker,
+  at: Time,
+  /** `answers`: the one that answers now. `waits`: its owner has not said anything. `refused`: it never answers. `before`: it answered once. */
+  state: z.enum(['answers', 'waits', 'refused', 'before']),
+  answersFrom: Time.nullable(),
+  /** What its owner has said: the last day on which agents may decide by it, or why they refused it. */
+  decision: z.object({ by: Maker, at: Time, note: z.string().nullable(), until: z.string().nullable() }).nullable(),
+  /** Its documents were deleted, because it is too old. */
+  isGone: z.boolean(),
+})
+const Change = z.object({
+  number: z.int(),
+  by: Maker,
+  at: Time,
+  /** Null: some of its documents are still being read. Nothing of it answers before all are. */
+  endedAt: Time.nullable(),
+  /** The version that it has made. Null: not yet, or nothing is different. */
+  version: z.int().nullable(),
+  /** Documents that it brought. */
+  put: z.int(),
+  /** Those of them that say the same as before. */
+  same: z.int(),
+  unreadable: z.int(),
+  removed: z.int(),
+  waiting: z.int(),
+})
+const Document = z.object({
+  /** It names the document: the next text under it is a new version of the same one. */
+  name: z.string(),
+  title: z.string(),
+  /** Where a person finds the original. */
+  address: z.string().nullable(),
+  /** When it was changed where it comes from. */
+  changedOn: z.string().nullable(),
+  /** The version in which this text came. */
+  version: z.int(),
+  /** Of its file, as somebody gave it. */
+  type: z.string(),
+  bytes: z.int(),
+  parts: z.int(),
+  words: z.int(),
+  /** Signs of what the reading left out, such as a picture without a text. */
+  notes: z.array(z.string()),
+  /** `role:hr`, `person:<id>`. Null: whoever may search in the base. Not there for whoever does not change documents. */
+  readers: z.array(z.string()).nullable().optional(),
+})
+
+/** "Rückgabe" from a Mac has other bytes than from Windows, and is the same document. */
+const DocumentName = z.string().normalize('NFC').trim().min(1).max(500).regex(/^[^\p{Cc}\p{Cs}]*$/u, 'has signs in it that nobody can see')
+const Title = Name
+const Address = z.url({ protocol: /^https?$/, error: 'is not the address of a page: https://intranet.example.com/rules' }).max(2000)
+const ChangedOn = z.iso.datetime({ offset: true, error: 'is not a time such as 2027-01-31T08:00:00Z' }).transform((text) => new Date(text)).refine((at) => at.getUTCFullYear() >= 1 && at.getUTCFullYear() <= 9999, 'is not a time such as 2027-01-31T08:00:00Z')
+const Reader = z.string().max(300).regex(/^(role:[a-z][a-z0-9-]{0,63}|person:[^\p{Cc}\p{Cs}]{1,200})$/u, 'is not a reader: role:hr, or person: and the id of a person')
+const Readers = z.array(Reader).min(1, 'names nobody. Say null or "all" when whoever searches in the base may read it').max(200).transform((all) => [...new Set(all)])
+const VersionNumber = z.coerce.number().int().min(1).max(2_147_483_647)
+const limit = (usual: number, most: number) => z.coerce.number().int().min(1).max(most).default(usual)
+/** So many seconds the answer waits for the end of the reading. Most documents are read in one. */
+const wait = z.coerce.number().int().min(0).max(30).default(10)
+const note = z.string().trim().max(2000).nullable().default(null).transform((text) => text || null)
+
+type Context = Pick<RouteContext<{ area: string; base: string }>, 'runtime' | 'area' | 'caller' | 'params'>
+const at = ({ area, caller, params: { base } }: Context) => [area, askerOf(caller, area), base] as const
+
+/** Makers with the names of the people among them. */
+async function makersIn(runtime: Runtime, area: string, all: ReadonlyArray<MadeBy | null>): Promise<(one: MadeBy) => z.input<typeof Maker>> {
+  const names = await namesIn(runtime, area, all.flatMap((one) => (one?.kind === 'person' ? [one.id] : [])))
+  return ({ kind, id }) => ({ kind, id, name: (kind === 'person' && names.get(id)) || null })
+}
+const person = (id: string): MadeBy => ({ kind: 'person', id })
+
+async function viewsOf({ runtime, area, caller }: Pick<Context, 'runtime' | 'area' | 'caller'>, all: readonly BaseView[]): Promise<Array<z.input<typeof Base>>> {
+  const maker = await makersIn(runtime, area, all.map(({ madeBy }) => madeBy))
+  return all.map(({ madeBy, users, ...base }) => ({ ...base, madeBy: maker(madeBy), users: base.may.change || base.may.set || seesAllRuns(caller, area) ? users : [] }))
+}
+const viewOf = async (ctx: Context, base: BaseView) => (await viewsOf(ctx, [base]))[0]!
+
+async function changesOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: readonly ChangeRow[]): Promise<Array<z.input<typeof Change>>> {
+  const maker = await makersIn(runtime, area, all.map(({ madeBy }) => madeBy))
+  return all.map(({ madeBy, madeAt, ...change }) => ({ ...change, by: maker(madeBy), at: madeAt }))
+}
+/** The change once its documents are read, or as it is when the caller has waited long enough. */
+async function afterReading(ctx: Context & Pick<RouteContext, 'request'>, change: ChangeRow, seconds: number) {
+  const [area, asker, base] = at(ctx)
+  return (await changesOf(ctx, [await asked(ctx.runtime.bases.whenRead(area, asker, base, change, seconds * 1000, ctx.request.signal))]))[0]!
+}
+
+async function versionsOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, all: readonly VersionRow[], inUse: number): Promise<Array<z.input<typeof Version>>> {
+  const maker = await makersIn(runtime, area, all.flatMap(({ madeBy, decidedBy }) => [madeBy, decidedBy === null ? null : person(decidedBy)]))
+  return all.map(({ madeBy, madeAt, decidedBy, decidedAt, note: said, approvedUntil, refusedAt, ...version }) => ({
+    ...version, by: maker(madeBy), at: madeAt,
+    state: refusedAt ? 'refused' : version.number === inUse ? 'answers' : version.answersFrom === null ? 'waits' : 'before',
+    decision: decidedBy === null ? null : { by: maker(person(decidedBy)), at: decidedAt!, note: said, until: approvedUntil },
+  }))
+}
+const documentOf = ({ name, title, about, parts, words, readers }: BaseDocumentRow, seesReaders: boolean): z.input<typeof Document> => ({
+  name, title, address: about.address, changedOn: about.changedAt, version: Number(about.version), type: about.type, bytes: about.bytes, parts, words, notes: about.notes, ...(seesReaders && { readers }),
+})
+const seesReaders = async (ctx: Context) => (await asked(ctx.runtime.bases.get(...at(ctx)))).may.change
+
+const ofDocument = z.object({ name: DocumentName, version: VersionNumber.optional() })
+
+export const knowledgeBaseRoutes = [
+  // ── The bases ──────────────────────────────────────────────────────────────
+  route({
+    id: 'knowledge_bases.list',
+    method: 'GET',
+    path: BASES,
+    who,
+    feature,
+    summary: 'The knowledge bases that the caller may see: all of them for a builder, an operator, an auditor and an administrator, and for others those in which a role of theirs is named.',
+    params: z.object({ area: z.string() }),
+    answer: z.object({ bases: z.array(Base), mayMake: z.boolean() }),
+    async handle(ctx) {
+      const { runtime, area, caller } = ctx
+      const asker = askerOf(caller, area)
+      return { bases: await viewsOf(ctx, await asked(runtime.bases.list(area, asker))), mayMake: mayMake(asker) }
+    },
+  }),
+  route({
+    id: 'knowledge_bases.make',
+    method: 'POST',
+    path: BASES,
+    who: { kind: 'roles', roles: ['administrator', 'builder'] },
+    feature,
+    summary: 'Makes a knowledge base, which is empty then. A package searches in it by its `id`. The record of the area names who made it.',
+    params: z.object({ area: z.string() }),
+    body: NewBase,
+    answer: Base,
+    status: 201,
+    errors: ['conflict', 'too_many'],
+    handle: async ({ runtime, area, caller, body, params }) => viewOf({ runtime, area, caller, params: { ...params, base: body.id } }, await asked(runtime.bases.make(area, askerOf(caller, area), body))),
+  }),
+  route({
+    id: 'knowledge_bases.get',
+    method: 'GET',
+    path: ONE,
+    who,
+    feature,
+    summary: 'One knowledge base: who may do what with it, how much is in it, and which agents and workflows search in it.',
+    params: BasePath,
+    answer: Base,
+    handle: async (ctx) => viewOf(ctx, await asked(ctx.runtime.bases.get(...at(ctx)))),
+  }),
+  route({
+    id: 'knowledge_bases.set',
+    method: 'PATCH',
+    path: ONE,
+    who,
+    feature,
+    summary: 'Changes the name, the roles, the packages or the rules of a knowledge base. For its owner and an administrator; only an administrator gives it another owner. The record of the area has what was before and after.',
+    params: BasePath,
+    body: ChangedBase,
+    answer: Base,
+    handle: async (ctx) => viewOf(ctx, await asked(ctx.runtime.bases.set(...at(ctx), ctx.body))),
+  }),
+  route({
+    id: 'knowledge_bases.delete',
+    method: 'DELETE',
+    path: ONE,
+    who,
+    feature,
+    summary: 'Deletes a knowledge base with all of its documents, files and versions. For its owner and an administrator. While an agent or a workflow searches in it, it is refused, and the answer names them.',
+    params: BasePath,
+    answer: null,
+    errors: ['conflict'],
+    handle: (ctx) => asked(ctx.runtime.bases.remove(...at(ctx))),
+  }),
+
+  // ── Documents ──────────────────────────────────────────────────────────────
+  route({
+    id: 'knowledge_bases.documents',
+    method: 'GET',
+    path: `${ONE}/documents`,
+    who,
+    feature,
+    summary: 'The documents of a version by their names: all of them for whoever changes documents, and for others those that they may read.',
+    params: BasePath,
+    query: z.object({ /** The one that answers, when it is left out. */ version: VersionNumber.optional(), /** A part of the title or of the name. */ search: Search.transform((text) => text.normalize('NFC')).optional(), /** `next` of the page before. */ after: z.string().min(1).max(500).optional(), limit: limit(50, 200) }),
+    answer: z.object({ version: z.int(), documents: z.array(Document), next: z.string().nullable() }),
+    errors: ['conflict'],
+    async handle(ctx) {
+      const { version, search, after, limit: most } = ctx.query
+      const sees = await seesReaders(ctx)
+      const { version: of, documents } = await asked(ctx.runtime.bases.documents(...at(ctx), { ...(version !== undefined && { version }), words: search ?? null, after: after ?? null, limit: most }))
+      return { version: of, documents: documents.map((one) => documentOf(one, sees)), next: documents.length < most ? null : documents.at(-1)!.name }
+    },
+  }),
+  route({
+    id: 'knowledge_bases.put_document',
+    method: 'PUT',
+    path: `${ONE}/documents`,
+    who,
+    feature,
+    summary: 'Brings one document: the body is its file, as PDF, Word, web page, Markdown, table or text. A document with this name gets a new version. It is read in the background, and answers when `version` of the change is there. For the owner, the editors and an administrator.',
+    params: BasePath,
+    query: z.object({
+      /** It names the document, also when its text is another one the next time. */
+      name: DocumentName,
+      /** What its file is called: rules.pdf. Left out: like the document. */
+      file: z.string().min(1).max(1000).optional(),
+      /** Left out: what the head of a Markdown file says, else as it is now, and for a new document the name of its file. */
+      title: Title.optional(),
+      /** Where a person finds the original. Left out: as it is now. */
+      address: Address.optional(),
+      /** When it was changed where it comes from. */
+      changed_on: ChangedOn.optional(),
+      /** Who may read it: `role:hr,person:<id>`, or `all`. Left out: as before. */
+      readers: z.string().max(10_000).transform((text) => (text === 'all' ? ('all' as const) : text.split(',').map((one) => one.trim()))).pipe(z.union([z.literal('all'), Readers])).optional(),
+      type: z.string().max(200).optional(),
+      /** SHA-256 of the file, in hexadecimal. When something else arrives, it is refused. */
+      digest: z.string().regex(/^[0-9a-fA-F]{64}$/, 'is not a SHA-256 in hexadecimal: 64 signs').transform((v) => v.toLowerCase()).optional(),
+      size: z.coerce.number().int().min(0).optional(),
+      wait,
+    }),
+    pieces: BYTES,
+    answer: Change,
+    errors: ['too_many'],
+    async handle(ctx) {
+      const { name, file = name, title, address, changed_on: changedOn, readers, type, digest, wait: seconds } = ctx.query
+      const size = ctx.query.size ?? lengthOf(ctx.request)
+      const change = await asked(ctx.runtime.bases.put(...at(ctx), { key: name, title, address, changedOn, readers }, { name: file, size, ...(type !== undefined && { type }), ...(digest !== undefined && { digest }), bytes: ctx.pieces }))
+      return afterReading(ctx, change, seconds)
+    },
+  }),
+  route({
+    id: 'knowledge_bases.document',
+    method: 'GET',
+    path: `${ONE}/document`,
+    who,
+    feature,
+    summary: 'One document with its text, as agents get it, in the version that answers or in an older one. For whoever searches in the base and may read this document.',
+    params: BasePath,
+    query: ofDocument,
+    answer: Document.extend({ inVersion: z.int(), /** What it says, part by part. The text comes from outside. */ texts: z.array(z.object({ place: z.string(), text: z.string() })), hasFile: z.boolean() }),
+    errors: ['conflict'],
+    async handle(ctx) {
+      const { name, version } = ctx.query
+      const sees = await seesReaders(ctx)
+      const document = await asked(ctx.runtime.bases.document(...at(ctx), name, version))
+      const file = await asked(ctx.runtime.bases.file(...at(ctx), name, version))
+      return { ...documentOf(document, sees), inVersion: document.inVersion, texts: document.texts, hasFile: file?.state === 'ready' }
+    },
+  }),
+  route({
+    id: 'knowledge_bases.document_file',
+    method: 'GET',
+    path: `${ONE}/document/file`,
+    who,
+    feature,
+    summary: 'The file of a document as somebody gave it, to be saved. For whoever searches in the base and may read this document.',
+    params: BasePath,
+    query: ofDocument,
+    answer: { own: 'The bytes of the file, as `application/octet-stream` with its name' },
+    errors: ['conflict'],
+    async handle(ctx) {
+      const file: FileRow | null = await asked(ctx.runtime.bases.file(...at(ctx), ctx.query.name, ctx.query.version))
+      const body = file?.state === 'ready' ? await contentOf(ctx.runtime, ctx.area, file) : null
+      if (body === null) throw new HttpError('not_found', 'The file of this document is not here any more. Its text still is.', { reason: 'file_lost' })
+      return new Response(body, { headers: savedAs(file!.name) })
+    },
+  }),
+  route({
+    id: 'knowledge_bases.set_readers',
+    method: 'PUT',
+    path: `${ONE}/document/readers`,
+    who,
+    feature,
+    summary: 'Says who may read a document from now on, in every version: a search of others does not find it, and says nothing about it. For the owner, the editors and an administrator.',
+    params: BasePath,
+    query: z.object({ name: DocumentName }),
+    body: z.strictObject({ /** Null: whoever may search in the base. */ readers: Readers.nullable() }),
+    answer: null,
+    handle: (ctx) => asked(ctx.runtime.bases.setReaders(...at(ctx), ctx.query.name, ctx.body.readers)),
+  }),
+  route({
+    id: 'knowledge_bases.erase',
+    method: 'DELETE',
+    path: `${ONE}/document`,
+    who,
+    feature,
+    summary: 'Takes a document out of every version for ever, with its files: what must not be kept, such as the data of a person. To take it out of the next version only, send a change with `remove`. For the owner and an administrator.',
+    params: BasePath,
+    query: z.object({ name: DocumentName }),
+    answer: null,
+    handle: (ctx) => asked(ctx.runtime.bases.erase(...at(ctx), ctx.query.name)),
+  }),
+
+  // ── Files and changes ──────────────────────────────────────────────────────
+  route({
+    id: 'knowledge_bases.begin_file',
+    method: 'POST',
+    path: `${ONE}/files`,
+    who,
+    feature,
+    summary: 'Takes in a file for a change, or its first bytes. The answer has its number, which the change names, and says how much is here. For whoever changes documents.',
+    params: BasePath,
+    query: z.object({
+      name: z.string().min(1).max(1000),
+      /** Of the whole file, in bytes. Left out: the file is what comes with this request. */
+      size: z.coerce.number().int().min(0).optional(),
+      digest: z.string().regex(/^[0-9a-fA-F]{64}$/, 'is not a SHA-256 in hexadecimal: 64 signs').transform((v) => v.toLowerCase()).optional(),
+      type: z.string().max(200).optional(),
+    }),
+    pieces: BYTES,
+    answer: GivenFile,
+    status: 201,
+    errors: ['too_many'],
+    async handle(ctx) {
+      const { runtime, area, query, request } = ctx
+      const [, asker, base] = at(ctx)
+      await asked(runtime.bases.mayChange(area, asker, base))
+      const begun = await runtime.files.begin({ areaId: area, by: giverOf(asker), ...query, size: query.size ?? lengthOf(request), forBase: true })
+      if (begun.kind === 'refused') throw refusedFile(begun)
+      return afterBytes(ctx, asker, begun.file.id, 0)
+    },
+  }),
+  route({
+    id: 'knowledge_bases.go_on_with_file',
+    method: 'PATCH',
+    path: `${ONE}/files/:file`,
+    who,
+    feature,
+    summary: 'Takes the next bytes of a file, which begin where the last ones ended (`received`), such as after a line that broke.',
+    params: BasePath.extend({ file: Id }),
+    query: z.object({ /** The place in the file at which these bytes begin. */ from: z.coerce.number().int().min(0) }),
+    pieces: BYTES,
+    answer: GivenFile,
+    errors: ['conflict'],
+    async handle(ctx) {
+      const [area, asker, base] = at(ctx)
+      await asked(ctx.runtime.bases.mayChange(area, asker, base))
+      return afterBytes(ctx, asker, ctx.params.file, ctx.query.from)
+    },
+  }),
+  route({
+    id: 'knowledge_bases.change',
+    method: 'POST',
+    path: `${ONE}/changes`,
+    who,
+    feature,
+    summary: `Brings documents and takes others out, up to ${MOST_IN_A_CHANGE} of them. All of it answers in one step, as the next version, when everything is read. What nobody can read is named under \`knowledge_bases.unreadable\`, and all the others come. For the owner, the editors and an administrator.`,
+    params: BasePath,
+    query: z.object({ wait }),
+    maxBody: MOST_IN_A_BODY,
+    body: z
+      .strictObject({
+        put: z
+          .array(
+            z
+              .strictObject({ name: DocumentName, /** Left out: what the head of a Markdown file says, else as it is now, and for a new document the name of its file. */ title: Title.optional(), /** Where a person finds the original. Left out: as it is now. Null: there is none. */ address: Address.nullable().optional(), changedOn: ChangedOn.optional(), readers: z.union([z.literal('all'), Readers], { error: 'is not "all", and no list of readers such as role:hr' }).optional(), /** In Markdown. */ text: z.string().min(1, 'is empty').optional(), /** The number of a file that the caller has handed in. */ file: Id.optional() })
+              .refine(({ text, file }) => (text === undefined) !== (file === undefined), 'needs "text" or "file", and not both'),
+          )
+          .default([]),
+        remove: z.array(DocumentName).default([]),
+      })
+      .refine(({ put, remove }) => put.length + remove.length > 0, 'names no document')
+      .refine(({ put, remove }) => put.length + remove.length <= MOST_IN_A_CHANGE, `names more than ${MOST_IN_A_CHANGE} documents. Send several changes`),
+    answer: Change,
+    status: 201,
+    errors: ['too_many'],
+    async handle(ctx) {
+      const { put, remove } = ctx.body
+      const change = await asked(ctx.runtime.bases.change(...at(ctx), { put: put.map(({ name, ...document }): GivenDocument => ({ key: name, ...document })), remove }))
+      return afterReading(ctx, change, ctx.query.wait)
+    },
+  }),
+  route({
+    id: 'knowledge_bases.changes',
+    method: 'GET',
+    path: `${ONE}/changes`,
+    who,
+    feature,
+    summary: 'What was brought and taken out, the newest first, with how far the reading is. For whoever changes documents.',
+    params: BasePath,
+    query: z.object({ /** The number of the last one of the page before. */ after: VersionNumber.optional(), limit: limit(50, 200) }),
+    answer: z.object({ changes: z.array(Change) }),
+    handle: async (ctx) => ({ changes: await changesOf(ctx, await asked(ctx.runtime.bases.changes(...at(ctx), { after: ctx.query.after ?? null, limit: ctx.query.limit }))) }),
+  }),
+  route({
+    id: 'knowledge_bases.get_change',
+    method: 'GET',
+    path: `${ONE}/changes/:change`,
+    who,
+    feature,
+    summary: 'One change: how many of its documents are still being read, and which version it has made.',
+    params: BasePath.extend({ change: VersionNumber }),
+    answer: Change,
+    handle: async (ctx) => (await changesOf(ctx, [await asked(ctx.runtime.bases.getChange(...at(ctx), ctx.params.change))]))[0]!,
+  }),
+  route({
+    id: 'knowledge_bases.unreadable',
+    method: 'GET',
+    path: `${ONE}/unreadable`,
+    who,
+    feature,
+    summary: 'The documents that nobody could read, and why. One is taken off the list when it comes again, or when a change takes it out.',
+    params: BasePath,
+    query: z.object({ after: z.string().min(1).max(500).optional(), limit: limit(50, 200) }),
+    answer: z.object({ documents: z.array(z.object({ name: z.string(), title: z.string().nullable(), /** A word for programs: `password`, `empty`, `damaged`. */ why: z.string(), message: z.string(), change: z.int(), at: Time })) }),
+    handle: async (ctx) => ({ documents: (await asked(ctx.runtime.bases.unreadable(...at(ctx), { after: ctx.query.after ?? null, limit: ctx.query.limit }))).map((one) => ({ ...one, message: whyNotRead(one.why) })) }),
+  }),
+
+  // ── Versions ───────────────────────────────────────────────────────────────
+  route({
+    id: 'knowledge_bases.versions',
+    method: 'GET',
+    path: `${ONE}/versions`,
+    who,
+    feature,
+    summary: 'The versions of a knowledge base, the newest first: what each changed, who made it, since when it answered, and what its owner said.',
+    params: BasePath,
+    query: z.object({ /** The number of the last one of the page before. */ after: VersionNumber.optional(), limit: limit(50, 200) }),
+    answer: z.object({ inUse: z.int(), versions: z.array(Version) }),
+    async handle(ctx) {
+      const { inUse } = await asked(ctx.runtime.bases.get(...at(ctx)))
+      return { inUse, versions: await versionsOf(ctx, await asked(ctx.runtime.bases.versions(...at(ctx), { after: ctx.query.after ?? null, limit: ctx.query.limit })), inUse) }
+    },
+  }),
+  route({
+    id: 'knowledge_bases.approve',
+    method: 'POST',
+    path: `${ONE}/approve`,
+    who: { kind: 'any_role', people: true },
+    feature,
+    summary: 'From now on this version answers, and agents may decide by it until the last day. For the owner of the base, who has read what is new in it.',
+    params: BasePath,
+    body: z.strictObject({ version: z.int().min(1).max(2_147_483_647), /** Left out: a year from today. */ until: Day.optional(), note }),
+    answer: null,
+    errors: ['conflict'],
+    async handle(ctx) {
+      const { version, until, note: said } = ctx.body
+      personOf(ctx.caller)
+      await asked(ctx.runtime.bases.approve(...at(ctx), version, { ...(until !== undefined && { until }), note: said }))
+    },
+  }),
+  route({
+    id: 'knowledge_bases.refuse',
+    method: 'POST',
+    path: `${ONE}/refuse`,
+    who: { kind: 'any_role', people: true },
+    feature,
+    summary: 'Nothing of what waits ever answers. The next change builds on what answers now. For the owner of the base.',
+    params: BasePath,
+    body: z.strictObject({ note: reason('is missing: say why, so that whoever brought the documents knows what to change') }),
+    answer: Version,
+    errors: ['conflict'],
+    async handle(ctx) {
+      personOf(ctx.caller)
+      const version = await asked(ctx.runtime.bases.refuse(...at(ctx), ctx.body.note))
+      return (await versionsOf(ctx, [version], version.number))[0]!
+    },
+  }),
+  route({
+    id: 'knowledge_bases.withdraw',
+    method: 'POST',
+    path: `${ONE}/withdraw`,
+    who,
+    feature,
+    summary: 'Agents do not decide any more by the version that answers. They still explain with it. For the owner of the base and an administrator.',
+    params: BasePath,
+    body: z.strictObject({ note }),
+    answer: null,
+    errors: ['conflict'],
+    handle: (ctx) => asked(ctx.runtime.bases.withdraw(...at(ctx), ctx.body.note)),
+  }),
+  route({
+    id: 'knowledge_bases.back',
+    method: 'POST',
+    path: `${ONE}/back`,
+    who,
+    feature,
+    summary: 'Makes the documents of an older version the next version. For the owner, the editors and an administrator. Where new versions have to be approved, it answers at once only when its owner goes back.',
+    params: BasePath,
+    body: z.strictObject({ version: z.int().min(1).max(2_147_483_647) }),
+    answer: Version,
+    errors: ['conflict'],
+    async handle(ctx) {
+      const version = await asked(ctx.runtime.bases.back(...at(ctx), ctx.body.version))
+      const { inUse } = await asked(ctx.runtime.bases.get(...at(ctx)))
+      return (await versionsOf(ctx, [version], inUse))[0]!
+    },
+  }),
+
+  // ── Search ─────────────────────────────────────────────────────────────────
+  route({
+    id: 'knowledge_bases.search',
+    method: 'POST',
+    path: `${ONE}/search`,
+    who,
+    feature,
+    summary: 'What an agent would find in the knowledge base with these words, and only what the caller may read. For the owner, the editors and those who search in it.',
+    params: BasePath,
+    body: z.strictObject({ question: Search, by: z.enum(['words', 'meaning', 'both']).default('both'), limit: z.int().min(1).max(50).default(5), version: z.int().min(1).max(2_147_483_647).optional() }),
+    answer: z.object({
+      version: z.int(),
+      parts: z.array(z.object({
+        document: z.object({ name: z.string(), title: z.string(), address: z.string().nullable(), version: z.int() }),
+        place: z.string(),
+        /** It comes from outside. */
+        text: z.string(),
+        by: z.enum(['words', 'meaning', 'both']),
+        /** Names of other documents that say the same. */
+        alsoIn: z.array(z.string()),
+      })),
+      /** There is more than this. */
+      more: z.boolean(),
+      /** Why only words were compared. Null: nothing was left out. */
+      withoutMeaning: z.string().nullable(),
+      ms: z.int(),
+    }),
+    errors: ['conflict'],
+    async handle(ctx) {
+      const { version, ...question } = ctx.body
+      const found = await asked(ctx.runtime.bases.search(...at(ctx), { ...question, ...(version !== undefined && { version }), signal: ctx.request.signal }))
+      return {
+        version: found.version, more: found.more, withoutMeaning: found.without, ms: found.ms,
+        parts: found.parts.map(({ document: { name, title, address, version: of }, place, text, by, alsoIn }) => ({ document: { name, title, address, version: Number(of) }, place, text, by, alsoIn })),
+      }
+    },
+  }),
+]
+
+async function afterBytes({ runtime, area, pieces }: Pick<RouteContext, 'runtime' | 'area' | 'pieces'>, asker: Asker, id: string, from: number) {
+  const result = await runtime.files.receive({ areaId: area, id, by: giverOf(asker), from, bytes: pieces })
+  if (result.kind === 'refused') throw refusedFile(result)
+  return viewOfFile(runtime, area, { kind: 'start', file: result.file })
+}

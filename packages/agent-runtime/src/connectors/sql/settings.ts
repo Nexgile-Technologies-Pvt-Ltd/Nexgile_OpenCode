@@ -3,27 +3,50 @@
  *
  * Each system has fields of its own beside the ones that all have. `databaseForms` (forms.ts) makes the form of a page from the same schemas.
  */
+import { usualWay } from '@nexgile/agent-connectors/secrets'
 import { z } from 'zod'
-import { isTimeZone } from '@nexgile/agent-spec/schema'
-import { problemIn } from '../settings.ts'
+import { isTimeZone, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
+import { AuthoritySchema, addressSchema, line as wordSchema, problemIn, TlsSchema } from '../settings.ts'
+
+/** The limits of one question at a warehouse when nothing is written. */
+export const MOST_SECONDS = 20
+export const MOST_MEGABYTES = 500
 
 const line = (max: number) => z.string().min(1).max(max).regex(/^[^\p{Cc}]*$/u, 'Write one line.')
 
-/** What every database on a machine with an address has. */
-const onMachine = {
-  host: line(255).regex(/^[^\s/@?#]+$/, 'Write only the name or the address of the machine, without "//" and without a port.'),
-  port: z.int().min(1).max(65_535).optional(),
-  database: line(128),
-  user: line(128).describe('An account that can only read, and only what agents may see.'),
-  /** `verify`: the connection is encrypted and the certificate is checked. `off`: only for a database on the same machine. */
-  tls: z.enum(['verify', 'off']).optional(),
-  /** The certificate of the company's own certificate authority, as PEM. */
-  ca: z.string().max(100_000).startsWith('-----BEGIN CERTIFICATE-----').optional(),
+const machine = line(255).regex(/^[^\s/@?#]+$/, 'Write only the name or the address of the machine, without "//" and without a port.')
+
+const port = z.int().min(1).max(65_535).optional()
+/** What all of them have at the end, wherever they are. */
+const everywhere = {
+  ca: AuthoritySchema.optional(),
   /** The zone of times that the database keeps without one. */
   time_zone: z.string().refine(isTimeZone, 'Write a name of the time zone database, such as "Europe/Berlin".').optional(),
   /** Reads at the same time. The others wait. */
   at_once: z.int().min(1).max(50).optional(),
 }
+/** The most rows that one read may ask for, whatever stands in its file. */
+const mostRows = { most_rows: z.int().min(1).max(PACKAGE_LIMITS.readRows).meta({ usual: PACKAGE_LIMITS.readRows }).optional() }
+
+/** What every database on a machine with an address has, in the order in which a page asks for it. */
+const onMachine = {
+  host: machine,
+  port,
+  database: line(128),
+  user: line(128).describe('An account that can only read, and only what agents may see.'),
+  /** `verify`: the connection is encrypted and the certificate is checked. `off`: only for a database on the same machine. */
+  tls: z.enum(['verify', 'off']).optional(),
+  ...everywhere,
+  ...mostRows,
+}
+
+/** The limits of one question at a warehouse in the cloud, where each one costs money: how long it works, how much it reads, how much it gives. */
+const mostSeconds = z.int().min(1).max(60).meta({ usual: MOST_SECONDS }).optional()
+/** Only for a system that says how much a question would read before it runs. */
+const mostMegabytes = z.int().min(1).max(100_000_000).meta({ usual: MOST_MEGABYTES }).optional()
+/** How a warehouse is reached. It is asked over HTTPS. */
+const overHttps = { port, tls: TlsSchema.optional(), ...everywhere }
+
 /**
  * The name under which the database gets the person: a setting such as `app.person` on PostgreSQL (`current_setting('app.person', true)`),
  * a key of the session context on SQL Server (`session_context(N'person')`).
@@ -51,13 +74,55 @@ const OracleSettings = z.strictObject({
   sign_in: z.enum(['password', 'wallet']).optional(),
 })
 
+const SnowflakeSettings = z.strictObject({
+  system: z.literal('snowflake'),
+  host: machine.describe('The address of the account, such as acme-eu1.snowflakecomputing.com.'),
+  /** The name of the account, when the address does not begin with it, as with a private line. */
+  account: line(255).regex(/^[\w.-]+$/, 'Write the name of the account, such as ACME-EU1.').optional(),
+  warehouse: line(255).describe('A small warehouse for the agents alone. Its size is what a second costs.'),
+  database: line(255),
+  schema: line(255).optional(),
+  role: line(255).describe('A role that can only read.').optional(),
+  sign_in: z.enum(['key_pair', 'oauth']).optional(),
+  user: line(255).optional(),
+  token_url: addressSchema('https://login.example.com/oauth2/token').optional(),
+  client_id: wordSchema.optional(),
+  scope: wordSchema.optional(),
+  most_seconds: mostSeconds,
+  most_megabytes: mostMegabytes,
+  ...mostRows,
+  ...overHttps,
+})
+
+const ALL = [PostgresSettings, SqlServerSettings, OracleSettings, MysqlSettings, MariaDbSettings, SnowflakeSettings] as const
+const NAMES = ALL.map(({ shape }) => `"${shape.system.value}"`)
+
+/** Fields that belong to one way to sign in alone. `true`: this way does not work without it. */
+export const FIELDS_OF_WAYS: Readonly<Record<string, Readonly<Record<string, Readonly<Record<string, boolean>>>>>> = {
+  snowflake: { key_pair: { user: true }, oauth: { token_url: true, client_id: true, scope: false } },
+}
+
 export const SqlSettingsSchema = z
-  .discriminatedUnion('system', [PostgresSettings, SqlServerSettings, OracleSettings, MysqlSettings, MariaDbSettings], { error: 'There are the systems "postgresql", "sqlserver", "oracle", "mysql" and "mariadb".' })
+  .discriminatedUnion('system', ALL, { error: `There are the systems ${NAMES.slice(0, -1).join(', ')} and ${NAMES.at(-1)}.` })
   .superRefine((settings, ctx) => {
+    const ways = FIELDS_OF_WAYS[settings.system]
+    if (ways) {
+      const way = wayOf(settings)
+      const of = ways[way] ?? {}
+      for (const name of new Set(Object.values(ways).flatMap((fields) => Object.keys(fields)))) {
+        const isThere = (settings as Record<string, unknown>)[name] !== undefined
+        if (of[name] === true && !isThere) ctx.addIssue({ code: 'custom', message: `This way to sign in needs it ("sign_in: ${way}").`, path: [name] })
+        if (of[name] === undefined && isThere) ctx.addIssue({ code: 'custom', message: `This way to sign in has no use for it ("sign_in: ${way}"). Take it out.`, path: [name] })
+      }
+      return
+    }
     if ('sign_in' in settings && settings.sign_in !== undefined && settings.sign_in !== 'password' && settings.tls === 'off') ctx.addIssue({ code: 'custom', message: 'A certificate is only shown on an encrypted connection. Take out "tls: off".', path: ['sign_in'] })
   })
 export type SqlSettings = z.infer<typeof SqlSettingsSchema>
 export type SystemName = SqlSettings['system']
+
+/** How the account signs in. */
+export const wayOf = (settings: { system: string; sign_in?: string | undefined }): string => settings.sign_in ?? usualWay(settings.system)
 export type SettingsOf<System extends SystemName> = Extract<SqlSettings, { system: System }>
 
 /** The setting on PostgreSQL and the key on SQL Server when nothing is written. */

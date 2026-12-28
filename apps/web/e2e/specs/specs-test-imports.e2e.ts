@@ -24,6 +24,7 @@ import { shareConnection } from './support/chat-turns.ts'
 import { seedDocument } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { askedChat, callTool, turnClient, turnToken } from './support/turn-tools.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -79,9 +80,9 @@ test('an Editor imports test cases of another tool, and again: what changed ther
   const open = page.locator('[data-import-cases-open]')
 
   await test.step('a Viewer has no button; a file that is no table is refused, and nothing is stored', async () => {
-    await openShown(reader, team, tests(team), reader.locator('[data-tests-empty]'))
+    await openShown(reader, team, tests(team), reader.locator('[data-tests-empty], [data-place-empty]'))
     await expect(reader.locator('[data-import-cases-open]')).toHaveCount(0)
-    await openShown(page, team, tests(team), page.locator('[data-tests-empty]'))
+    await openShown(page, team, tests(team), page.locator('[data-tests-empty], [data-place-empty]'))
     await open.press('Enter')
     await expect(submit(page)).toBeDisabled()
     await expectNoSeriousViolations(page)
@@ -330,7 +331,7 @@ test('the agent proposes which rules imported cases check; an Editor decides in 
 
     await test.step("the feature's page lists the cases that check its rules", async () => {
       await openShown(reader, team, `${specsPaths.project(team.orgSlug, KEY)}/features/vouchers`, reader.locator('[data-editor-ready="true"]'))
-      await reader.locator('[data-side-panel-tab="feature-connected"]').click()
+      await openPanel(reader, 'feature-connected')
       await expect(reader.locator('[data-connected-test-case]')).toHaveCount(3)
       await expect(reader.locator('[data-connected-test-case="1"]')).toContainText(en('specs.features.connected.testCase.rules_one', { count: 1 }))
     })

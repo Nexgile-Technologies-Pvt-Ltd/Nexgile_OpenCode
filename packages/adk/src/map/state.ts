@@ -17,7 +17,7 @@ import type { SignedApproval } from './approvals.ts'
 export const MAP_FILE = '.nexgile-map.json'
 const FORMAT = 'nexgile.agents-map/v1'
 
-const PARTS = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions' } as const satisfies Record<EntryKind, PartName>
+const PARTS = { object: 'objects', link: 'links', number: 'numbers', read: 'reads', rule: 'rules', action: 'actions' } as const satisfies Record<EntryKind, PartName>
 const KINDS = new Map<PartName, EntryKind>(Object.entries(PARTS).map(([kind, part]) => [part, kind as EntryKind]))
 export const pathOf = (kind: EntryKind, id: string): string => filePath(PARTS[kind], id)
 /** `object/invoice` as the path of its file. */
@@ -33,6 +33,8 @@ export const BY_HAND: Actor = { kind: 'person', id: 'person:by-hand', roles: [] 
 export interface Said {
   owner?: string
   valid?: Validity
+  /** For a database: the connection through which people may ask questions about its tables. */
+  ask?: string
 }
 
 export interface MapOnDisk {

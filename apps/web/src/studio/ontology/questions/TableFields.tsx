@@ -1,0 +1,182 @@
+/** The form of a table that agents may ask (DAT-4): what its columns are called and mean, what may be done with them, and which rows each role sees. */
+import { useDeferredValue, useId, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Trash2 } from 'lucide-react'
+import { written } from '@nexgile/agent-spec/signs'
+import { formatNumber } from '../../../format'
+import { SecondaryButton } from '../../../pages/page-parts'
+import { MoreButton } from '../../changes/parts'
+import { FIELD, LABEL } from '../parts'
+import { COLUMN_RIGHTS, type ColumnRight } from './asked-words'
+import { comparable, ConditionField, fieldsOf, INPUT, itemsOf, Labelled, textOf, TEXT_BUTTON, withField, WordsField, type Fields } from './form-parts'
+
+export interface AskedFieldsProps {
+  content: Fields
+  disabled: boolean
+  /** The column that the person came for, which is there however many stand before it. */
+  aboutColumn?: string | null
+  onChange(content: Record<string, unknown>): void
+}
+
+/** So many columns are drawn at first: each has a dozen fields. */
+const ROWS = 30
+
+export function TableFields({ content, disabled, aboutColumn = null, onChange }: AskedFieldsProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [words, setWords] = useState('')
+  const [rows, setRows] = useState(ROWS)
+  const wanted = useDeferredValue(words).normalize('NFC').trim().toLowerCase()
+  const columns = useMemo(() => Object.entries(fieldsOf(content.fields)).map(([name, value]) => [name, fieldsOf(value)] as const), [content.fields])
+  const found = wanted === '' ? columns : columns.filter(([name, { title, column }]) => `${name}\n${textOf(title)}\n${textOf(column)}`.normalize('NFC').toLowerCase().includes(wanted))
+  const drawn = Math.max(rows, wanted === '' && aboutColumn !== null ? found.findIndex(([name]) => name === aboutColumn) + 1 : 0)
+  const setColumn = (name: string, next: Fields) => onChange({ ...content, fields: { ...fieldsOf(content.fields), [name]: next } })
+  return (
+    <>
+      <RolesForm content={content} disabled={disabled} onChange={onChange} />
+      <section aria-labelledby={`${id}-columns`} className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-3" data-change-group="fields">
+        <h3 id={`${id}-columns`} className="text-label font-medium">{t('studio.map.questions.form.columns')}</h3>
+        {columns.length > ROWS && (
+          <Labelled label={t('studio.map.questions.form.findColumn')}>{(ids) => <input {...ids} type="search" dir="auto" value={words} onChange={({ target }) => { setWords(target.value); setRows(ROWS) }} className={INPUT} data-find-column="" />}</Labelled>
+        )}
+        <ul role="list" className="flex min-w-0 flex-col gap-3">
+          {found.slice(0, drawn).map(([name, field]) => <ColumnForm key={name} name={name} field={field} disabled={disabled} onChange={(next) => setColumn(name, next)} />)}
+        </ul>
+        {found.length > drawn && <MoreButton reading={false} onMore={() => setRows(drawn + ROWS)} className="self-start">{t('studio.map.more', { number: formatNumber(found.length - drawn) })}</MoreButton>}
+      </section>
+    </>
+  )
+}
+
+/** What a column can never do, whatever somebody presses: a text has no sum, and a list no group. */
+function possible({ type, format }: Fields): ReadonlySet<ColumnRight> {
+  const isAmount = type === 'integer' || (type === 'string' && format === 'decimal')
+  const isSingle = type !== 'array' && type !== 'object'
+  return new Set(COLUMN_RIGHTS.filter((right) => (right === 'add_up' ? isAmount : right === 'show' || isSingle)))
+}
+
+function ColumnForm({ name, field, disabled, onChange }: { name: string; field: Fields; disabled: boolean; onChange(field: Record<string, unknown>): void }) {
+  const { t } = useTranslation()
+  const { title, description, column, agents_may: may, also, examples, value_words: valueWords, personal, type, format } = field
+  const chosen = new Set(itemsOf(may))
+  const can = possible(field)
+  const isNever = may === 'never'
+  const say = (next: ColumnRight[] | 'never') => {
+    // a column that no question touches has no examples, and no words for its values
+    const { examples: _examples, value_words: _words, ...others } = field
+    onChange({ ...(next === 'never' ? others : field), agents_may: next })
+  }
+  const toggle = (right: ColumnRight) => {
+    const next = COLUMN_RIGHTS.filter((one) => can.has(one) && (one === right ? !chosen.has(one) : chosen.has(one)))
+    if (next.length > 0) return say(next)
+    const { agents_may: _gone, ...others } = field
+    onChange(others)
+  }
+  const hasValues = !isNever && personal !== true && (type === 'integer' || (type === 'string' && format === undefined))
+  const typed = (words: readonly string[]): (string | number)[] => (type === 'integer' ? words.filter((one) => /^-?\d+$/.test(one)).map(Number) : [...words])
+  return (
+    <li className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-background p-3" data-change-column={name}>
+      <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <Labelled label={t('studio.map.questions.form.columnTitle', { column: written(textOf(column) || name) })}>
+          {(ids) => <input {...ids} type="text" dir="auto" value={textOf(title)} disabled={disabled} onChange={({ target }) => onChange(withField(field, 'title', target.value || undefined))} className={INPUT} data-column-title="" />}
+        </Labelled>
+        <Labelled label={t('studio.map.questions.column.means')}>
+          {(ids) => <input {...ids} type="text" dir="auto" value={textOf(description)} disabled={disabled} onChange={({ target }) => onChange(withField(field, 'description', target.value || undefined))} className={INPUT} data-column-means="" />}
+        </Labelled>
+      </div>
+      <fieldset className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+        <legend className="sr-only">{t('studio.map.questions.column.may')}</legend>
+        <span aria-hidden="true" className={LABEL}>{t('studio.map.questions.column.may')}</span>
+        {COLUMN_RIGHTS.map((right) => (
+          <label key={right} className="inline-flex min-h-7 items-center gap-1.5 text-label-sm has-disabled:text-secondary">
+            <input type="checkbox" checked={chosen.has(right)} disabled={disabled || !can.has(right)} onChange={() => toggle(right)} className="size-4 shrink-0 accent-[color:var(--accent)]" data-column-may={right} />{t(`studio.map.questions.may.${right}`)}
+          </label>
+        ))}
+        <label className="inline-flex min-h-7 items-center gap-1.5 text-label-sm font-medium text-destructive">
+          <input type="checkbox" checked={isNever} disabled={disabled} onChange={() => { if (isNever) { const { agents_may: _gone, ...others } = field; onChange(others) } else say('never') }} className="size-4 shrink-0 accent-[color:var(--destructive)]" data-column-may="never" />{t('studio.map.questions.may.never')}
+        </label>
+        {personal === true && <span className="text-label-sm text-secondary">{t('studio.map.questions.column.personal')}</span>}
+      </fieldset>
+      {!isNever && (
+        <details className="min-w-0" data-column-words="">
+          <summary className="w-fit cursor-pointer rounded-sm text-label-sm font-medium text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('studio.map.questions.form.words')}</summary>
+          <div className="mt-2 grid min-w-0 gap-3 sm:grid-cols-2">
+            <WordsField name="also" label={t('studio.form.label.fields_also')} hint={t('studio.map.questions.form.comma')} value={itemsOf(also)} disabled={disabled} onChange={(words) => onChange(withField(field, 'also', words.length > 0 ? words : undefined))} />
+            {hasValues && <WordsField name="examples" label={t('studio.form.label.fields_examples')} hint={t('studio.map.questions.form.examplesHint')} value={itemsOf(examples)} disabled={disabled} onChange={(words) => onChange(withField(field, 'examples', typed(words).length > 0 ? typed(words) : undefined))} />}
+            {hasValues && <ValueWords value={itemsOf(valueWords).map(fieldsOf)} disabled={disabled} typed={typed} onChange={(next) => onChange(withField(field, 'value_words', next.length > 0 ? next : undefined))} />}
+          </div>
+        </details>
+      )}
+    </li>
+  )
+}
+
+/** "DACH" is DE, AT and CH. */
+function ValueWords({ value, disabled, typed, onChange }: { value: readonly Fields[]; disabled: boolean; typed(words: readonly string[]): (string | number)[]; onChange(value: Fields[]): void }) {
+  const { t } = useTranslation()
+  const change = (at: number, next: Fields) => onChange(value.map((one, index) => (index === at ? next : one)))
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-2 sm:col-span-2" data-value-words={value.length}>
+      <legend className={`${LABEL} mb-1`}>{t('studio.form.label.value_words')}</legend>
+      {value.map((one, index) => (
+        <div key={index} className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] items-end gap-2">
+          <Labelled label={t('studio.form.label.word')}>{(ids) => <input {...ids} type="text" dir="auto" value={textOf(one.word)} disabled={disabled} onChange={({ target }) => change(index, { ...one, word: target.value })} className={INPUT} data-value-word="" />}</Labelled>
+          <WordsField name="values" label={t('studio.map.questions.form.values')} value={itemsOf(one.values)} disabled={disabled} onChange={(words) => change(index, { ...one, values: typed(words) })} />
+          <Remove label={t('studio.map.questions.form.removeWord', { word: textOf(one.word) })} disabled={disabled} onClick={() => onChange(value.filter((_, at) => at !== index))} />
+        </div>
+      ))}
+      <button type="button" disabled={disabled} onClick={() => onChange([...value, { word: '', values: [] }])} className={TEXT_BUTTON} data-add-word="">{t('studio.map.questions.form.addWord')}</button>
+    </fieldset>
+  )
+}
+
+function Remove({ label, disabled, onClick }: { label: string; disabled: boolean; onClick(): void }) {
+  return <button type="button" aria-label={label} title={label} disabled={disabled} onClick={onClick} className="grid size-9 shrink-0 place-items-center rounded-lg text-secondary hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><Trash2 aria-hidden="true" className="size-4" /></button>
+}
+
+const NO_ROLE = { who: 'role:', where: '' }
+
+/** Which rows each role sees, and what else is said about the table for questions. */
+function RolesForm({ content, disabled, onChange }: AskedFieldsProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const questions = fieldsOf(content.questions)
+  const rows = itemsOf(questions.rows).map(fieldsOf)
+  const columns = useMemo(() => comparable(content.fields, { withPerson: true }), [content.fields])
+  const say = (next: Fields) => onChange({ ...content, questions: next })
+  const setRows = (next: readonly Fields[]) => say({ ...questions, rows: next })
+  const change = (at: number, next: Fields) => setRows(rows.map((one, index) => (index === at ? next : one)))
+  return (
+    <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-3" data-change-group="questions">
+      <h3 id={`${id}-title`} className="text-label font-medium">{t('studio.map.questions.rows.title')}</h3>
+      <p className="text-label-sm text-secondary">{t('studio.map.questions.form.rowsHint')}</p>
+      <ul role="list" className="flex min-w-0 flex-col gap-3">
+        {rows.map((one, index) => {
+          const isAll = one.all === true
+          const role = textOf(one.who).replace(/^role:/, '')
+          return (
+            <li key={index} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-3" data-role-form={index}>
+              <div className="flex min-w-0 flex-wrap items-end gap-3">
+                <div className="min-w-0 flex-1 basis-40"><Labelled label={t('studio.map.questions.form.role')}>{(ids) => <input {...ids} type="text" dir="ltr" autoComplete="off" spellCheck={false} maxLength={64} value={role} disabled={disabled} onChange={({ target }) => change(index, { ...one, who: `role:${target.value.trim()}` })} className={INPUT} data-role-name="" data-answer-here="" />}</Labelled></div>
+                <div className="min-w-0"><Labelled label={t('studio.map.questions.rows.rows')}>{(ids) => (
+                  <select {...ids} value={isAll ? 'all' : 'some'} disabled={disabled} onChange={({ target }) => { const { all: _all, where: _where, ...others } = one; change(index, target.value === 'all' ? { ...others, all: true } : { ...others, where: '' }) }} className={`${FIELD} h-9`} data-role-rows="">
+                    <option value="all">{t('studio.map.questions.rows.all')}</option>
+                    <option value="some">{t('studio.map.questions.form.someRows')}</option>
+                  </select>
+                )}</Labelled></div>
+                <Remove label={t('studio.map.questions.form.removeRole', { role })} disabled={disabled} onClick={() => setRows(rows.filter((_, at) => at !== index))} />
+              </div>
+              {!isAll && <ConditionField name="role" label={t('studio.form.label.rows_where')} value={textOf(one.where)} columns={columns} withPerson disabled={disabled} onChange={(where) => change(index, { ...one, where })} />}
+            </li>
+          )
+        })}
+      </ul>
+      <div><SecondaryButton disabled={disabled} onClick={() => setRows([...rows, NO_ROLE])} data-add-role="" data-answer-here="">{t('studio.map.questions.form.addRole')}</SecondaryButton></div>
+      <div className="grid min-w-0 gap-3 sm:grid-cols-3">
+        <WordsField name="questions-also" label={t('studio.form.label.questions_also')} hint={t('studio.map.questions.form.comma')} value={itemsOf(questions.also)} disabled={disabled} onChange={(words) => say(withField(questions, 'also', words.length > 0 ? words : undefined))} />
+        <Labelled label={t('studio.form.label.questions_connection')}>{(ids) => <input {...ids} type="text" dir="ltr" autoComplete="off" spellCheck={false} maxLength={64} value={textOf(questions.connection)} disabled={disabled} onChange={({ target }) => say({ ...questions, connection: target.value.trim() })} className={INPUT} data-questions-connection="" />}</Labelled>
+        <Labelled label={t('studio.map.questions.form.zone')} hint={t('studio.map.questions.form.zoneHint')}>{(ids) => <input {...ids} type="text" dir="ltr" autoComplete="off" spellCheck={false} maxLength={64} value={textOf(questions.time_zone)} disabled={disabled} onChange={({ target }) => say(withField(questions, 'time_zone', target.value.trim() || undefined))} className={INPUT} data-questions-zone="" />}</Labelled>
+      </div>
+    </section>
+  )
+}

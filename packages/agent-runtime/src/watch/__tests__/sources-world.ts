@@ -24,7 +24,7 @@ const HEAD = { title: 'An entry', state: 'approved', owner: 'role:finance-head',
 /** Another sum for each content, as an approval writes it. */
 const approved = (what: string) => ({ by: 'person:cora', at: '2026-01-01T00:00:00Z', digest: `sha256:${new Bun.CryptoHasher('sha256').update(what).digest('hex')}` })
 
-type Part = 'objects' | 'links' | 'rules' | 'reads' | 'actions'
+type Part = 'objects' | 'links' | 'numbers' | 'rules' | 'reads' | 'actions'
 /** Puts entries into a package, or takes them out with null. */
 export function withEntries(pkg: AgentPackage, parts: Partial<Record<Part, Record<string, object | null>>>): AgentPackage {
   const next = { ...pkg }

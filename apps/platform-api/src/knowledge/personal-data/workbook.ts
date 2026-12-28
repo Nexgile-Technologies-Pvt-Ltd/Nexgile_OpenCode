@@ -16,7 +16,7 @@
  */
 import { FindingList, findInText, judgeTable, PERSONAL_DATA_MARKERS, type CellTable, type JudgedTable, type PersonalDataKind } from '@nexgile/shared/personal-data'
 import { attributeOf, decodeEntities, encodeEntities, Hidden, hideLoose, readMarkup, type HideChoice } from './markup.ts'
-import type { ZipParts, ZipWriter } from './zip.ts'
+import type { ZipParts, ZipWriter } from '@nexgile/file-readers/zip-parts'
 
 const SHARED = 'xl/sharedStrings.xml'
 const CALC_CHAIN = 'xl/calcChain.xml'

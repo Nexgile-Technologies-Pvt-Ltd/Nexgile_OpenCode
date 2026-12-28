@@ -1,0 +1,27 @@
+{
+  "dashboardId": 1,
+  "evalMatches": [
+    {
+      "value": 100,
+      "metric": "High value",
+      "tags": null
+    },
+    {
+      "value": 200,
+      "metric": "Higher value",
+      "tags": null
+    }
+  ],
+  "imageUrl": "https://grafana.shop.example/assets/img/blog/mixed_styles.png",
+  "message": "Sign-in takes longer than 2 seconds",
+  "orgId": 1,
+  "panelId": 2,
+  "ruleId": 17,
+  "ruleName": "Slow sign-in",
+  "ruleUrl": "https://grafana.shop.example/d/hZ7BuVbWz/sign-in?fullscreen&edit&tab=alert&panelId=2&orgId=1",
+  "state": "alerting",
+  "tags": {
+    "service": "sign-in"
+  },
+  "title": "[Alerting] Slow sign-in"
+}

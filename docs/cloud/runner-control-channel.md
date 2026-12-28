@@ -103,6 +103,10 @@ installation tokens).
 | `POST /internal/v1/runner/file-transfers` | session | 60 per minute | none until the download is stored |
 | `PUT /internal/v1/runner/file-transfers/:transferId/parts/:partNumber` | session | 6,000 per minute (with the content reads) | none (a part shows nothing) |
 | `POST /internal/v1/runner/file-transfers/:transferId/complete` | session | 120 per minute | `workspace.file_downloaded` (the person as actor) |
+| `POST /internal/v1/runner/run-films` | session | 120 per minute (with the completes) | none: a film shows nothing until who may see the run opens it |
+| `PUT /internal/v1/runner/run-films/:filmId/pictures/:place` | session | 600 per minute (with the parts) | none |
+| `PUT /internal/v1/runner/run-films/:filmId/parts/:partNumber` | session | 600 per minute (with the pictures) | none |
+| `POST /internal/v1/runner/run-films/:filmId/complete` | session | 120 per minute (with the starts) | none |
 | `POST /internal/v1/runner/source-sign-ins` | session | 120 per minute | none: a recorded sign-in changes no setting; how it ends is `source.signed_in` ([sources.md](sources.md#routes)) |
 | `GET /internal/v1/runner/ai-settings` | session | 120 per hour | `ai_connection.delivered` (connection ids only), once per instance and version that hands out a key ([organisation-ai.md](organisation-ai.md#the-runners-side)) |
 | `GET /internal/v1/runner/library-skills` | session | 30 per hour | none (reads only): the Skills Library skills the workspace loads (SAG-03) |
@@ -393,6 +397,21 @@ workspace answers 404.
   platform-api about 30 MB above an idle process that has moved files before, and about 55 MB above a fresh one
   (`test/file-transfers.integration.ts`).
 
+### films of cloud runs
+
+CWK-5 sends the film of how the change of a cloud run was tried out ([run-in-cloud.md](../specs/run-in-cloud.md#how-your-application-is-started)): a video, a
+picture for each result, and what was done, in words. The schemas are in `packages/platform-client/src/internal/run-films.ts`. A run of another
+workspace, organisation or thread is 404.
+
+- `POST …/run-films` names the run, its thread, the round and which try of it (`time`, `at`, as `work_item_thread.tried` says them), and answers what is
+  still wanted: `{ id, video: { partBytes, partCount } | null, pictures: [place], arrived }`. The same film again goes on where it stopped. A film of
+  a later try of the round takes the place of the one before; one of an earlier try is 409 `film_outdated`, and one of a run that was stopped 409 `run_ended`.
+  When the storage of the organisation is full the film is kept without its video (`no_room`), and the run is not failed for it.
+- `PUT …/pictures/:place` takes a JPEG of at most 2 MiB, and `PUT …/parts/:n` a part of the video, as a part of a download above. Both have the SHA-256 of
+  the body in `X-Content-Sha256`.
+- `POST …/complete` joins the parts, checks the SHA-256 of the whole video and shows it; a missing part is 409 `parts_missing`. A second one answers the same.
+- The daily job `handoff.films.sweep` deletes videos whose days are over, films whose try was made again, what never arrived, and the files of deleted runs.
+
 ### Clean-up
 
 The daily job `runner.control_cleanup` (`control-cleanup.ts`, registered by the worker role even without a runner
@@ -478,7 +497,9 @@ HND-02's `handoff` service (`sub: platform:handoff`) calls `workspaces:get`, `th
 `threads:stopThread` and `threads:getProject`, acting for the person who asked for the cloud run; it receives no
 pushes (a run's thread reports back through the runner events `work_item_thread.changed` and, for a run that was
 asked for its steps, `work_item_thread.steps`: how each step of the round stands, with counts, a sentence each and what
-it cost, never a file's text; [handoff-cloud-runs.md](../runbooks/handoff-cloud-runs.md)).
+it cost, and once the thread has reported what the second agent's checks left for the person, never a file's text, and `work_item_thread.tried`: how its change was tried out in the running application, with
+a result, a sentence and the second of the recording for each "Done when" line;
+[handoff-cloud-runs.md](../runbooks/handoff-cloud-runs.md)).
 
 Each call:
 
@@ -494,7 +515,9 @@ Each call:
 3. connects to the runner's RPC endpoint (from the provider) with a `WsRpcClient` and a platform-call token, or reuses
    the open connection of the same runner instance, service and `act.sub`; callers that ask while that connection is
    still being opened share it too, so a subscription and the call made right after it are on one connection (a
-   runner answers some calls with a push to the connection that asked, such as SAG-01's `specs:agentJobFinished`). A connection never reconnects by itself
+   runner answers some calls with a push to the connection that asked, such as SAG-01's `specs:agentJobFinished`). The
+   call is sent only when that subscription listens, or could not be opened: a runner that has the answer already (a job
+   asked for again after a restart of the platform) pushes it in the same moment. A connection never reconnects by itself
    (a token is used once at the runner) and is closed after 60 s without a call or a subscription. A runner opens
    its RPC listener a moment after it registers and answers health (RUN-01's runner loads its engine first; about a
    second after the workspace is `running` in the live check), so during the first 30 s after the instance became

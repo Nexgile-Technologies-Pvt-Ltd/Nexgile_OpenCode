@@ -240,8 +240,8 @@ const COPIED = (tx: OrgTx) => tx.fragment`
 
 export interface PairTicket extends CopiedTicket {
   state: 'here' | 'gone'
-  /** What the pair said so far. */
-  before: { state: string; problems: WorkItemTicket['problems'] }
+  /** What the pair said so far. `labels`: the ticket's labels were compared with the item's before. */
+  before: { state: string; problems: WorkItemTicket['problems']; labels: boolean }
 }
 
 /**
@@ -252,7 +252,7 @@ export async function takePair(tx: OrgTx, pairId: string): Promise<PairTicket | 
   await tx.named('trackers.pairs.lock')`select 1 from tracker_links where org_id = ${tx.orgId} and id = ${pairId} for update`
   const [row] = await tx.named('trackers.pairs.take')<PairTicket>`
     select i.state, ${COPIED(tx)},
-      jsonb_build_object('state', l.state, 'problems', l.problems) as before
+      jsonb_build_object('state', l.state, 'problems', l.problems, 'labels', jsonb_exists(l.known, 'labels')) as before
     from tracker_links l join tracker_items i on i.org_id = l.org_id and i.tracker_id = l.tracker_id and i.external_id = l.external_id
     where l.org_id = ${tx.orgId} and l.id = ${pairId} and ${IS_DUE(tx)}`
   return row ?? null

@@ -3,9 +3,11 @@
 import type { DocumentUse, ObjectData } from '@nexgile/agent-spec/schema'
 import type {
   ActionGateway,
+  ContentAllowed,
   ContentChecks,
   Decimal,
   DurableContext,
+  HarmFinding,
   Json,
   JsonObject,
   ModelClient,
@@ -21,6 +23,7 @@ import type {
 import type { Budgets, SharedBudget } from './budget.ts'
 import type { StepHelper } from './helper-step.ts'
 import type { CaseFiles, InputFile } from './input-files.ts'
+import type { CasePictures } from './pictures.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { LimitCode, StepLimits, StepUse } from './limits.ts'
 import type { RulesInUse, RunTime, StepRule, StepSkill } from './own-tools.ts'
@@ -29,6 +32,7 @@ import type { KnowledgeEntry, SourceText, WithheldEntry, WrittenName } from './p
 import type { SameQuestions } from './same-questions.ts'
 import type { AnswerReader } from './live-answer.ts'
 import type { AnswerSource, Source } from './sources.ts'
+import type { ChatSummary, KeptAct, OlderMessage } from './older-messages.ts'
 import type { SourceAnswers } from '../knowledge/answers.ts'
 import type { AgentMemory } from '../agent-memory/index.ts'
 import type { StepMemory } from './memory-step.ts'
@@ -52,13 +56,55 @@ export interface ChatMessage {
   /** What was said before, the oldest first. The answers of the agent name `sources` by their signs. */
   history: ReadonlyArray<{ by: 'person'; text: string; sentAt: string } | { by: 'agent'; text: string }>
   sources: readonly Source[]
+  /** What stands before them. Left out: nothing does. */
+  older?: OlderMessages
   /** What the person says now. */
   text: string
   sentAt: string
 }
 
+/** The older messages of a long conversation (CHT-5), of which the model hears no word that was said, but a summary. */
+export interface OlderMessages {
+  /** Names the durable steps in which the summary is made: the same for every try of the step, so it is paid once. */
+  key: string
+  /** The number of the message that is answered now, and of the first one that the model hears word for word. */
+  turn: number
+  from: number
+  /** The summary that is there. */
+  summary: StoredSummary | null
+  /** Those that go into a summary now, the oldest first, with what a program keeps of them. */
+  messages: readonly OlderMessage[]
+  acts: readonly KeptAct[]
+  /** The role of the model that writes it, such as `small`. Left out: that of the agent. */
+  model?: string
+  /** The messages of which the model hears nothing, because the package says so: the first and the last. */
+  leftOut: [first: number, last: number] | null
+  /**
+   * Keeps a summary that goes up to this message.
+   *
+   * - Repeat: a run keeps one, and the same comes back.
+   * - Restart: it is there, or it is not.
+   * - Cancel: a conversation that was deleted takes none.
+   *
+   * Null: another one has come in between, such as that of the person, which counts from the next message on.
+   */
+  keep(summary: ChatSummary, upTo: number): Promise<{ number: number; digest: string } | null>
+}
+export interface StoredSummary {
+  /** Null: nobody keeps it, because another one came in between. */
+  number: number | null
+  /** SHA-256 of the encrypted summary. */
+  digest: string | null
+  /** The last message that is in it. */
+  upTo: number
+  /** The person has corrected it, or one of those that it goes on from. */
+  isCorrected: boolean
+  holds: ChatSummary
+}
+
 /** What the step gives in a conversation. */
-export type ChatAnswer = { text: string; sources: AnswerSource[] }
+/** `by`: the area has written it, and no model (SAF-4). A later answer does not hear of the message that it was for. */
+export type ChatAnswer = { text: string; sources: AnswerSource[]; by?: 'area' }
 
 /** A prompt of a server that belongs to the instructions of the agent. People have approved it with a sign in place of each value. */
 export interface StepPrompt {
@@ -98,6 +144,11 @@ export interface AgentStepRequest {
     /** The same as the package writes it: it also knows amounts, which a JSON Schema cannot compare. */
     output?: ObjectData
     maxOutputTokens: number
+    /** What its file asks for in place of what the role has. The area says how far that goes. */
+    temperature?: number
+    topP?: number
+    /** What has to hold for the connection of every model that it asks. */
+    modelLabels?: readonly string[]
     limits: StepLimits
   }
   /** The person in whose name the agent acts, or null. */
@@ -133,6 +184,8 @@ export interface AgentStepRequest {
   waitsForModel?: boolean
   /** So it waits too for whoever repairs one of these. The step fails at once with every other one, and without this with each of them. */
   waitsForRepair?: readonly ToRepair[]
+  /** What a person let through already for this run, before it began. */
+  allowed?: readonly ContentAllowed[]
   /** A person waits for the answer at this moment: they hear early that a model does not answer. */
   isWatched?: boolean
   /** Reads the answer in a conversation while the model writes it, and hears of the tools, also of those of a helper. Left out: nobody does. */
@@ -164,6 +217,8 @@ export interface AgentStepServices {
   sources: SourceAnswers
   /** The files that people gave with an answer in this case. */
   files: CaseFiles
+  /** The same files as pictures, for a model that can see. Without it, and in an area that does not allow it, an agent reads only their text. */
+  pictures?: CasePictures
   /** What agents remember from one case for the next one. */
   memory: AgentMemory
   /** Hears of what went wrong beside the work, such as an answer that could not be shown while it came. The work goes on. */
@@ -208,5 +263,6 @@ export type AgentStepResult = {
 } & (
   | { kind: 'done'; output: Json }
   /** `attemptId` is set for `action_unknown`. */
-  | { kind: 'failed'; code: AgentStepFailure; message: string; attemptId: string | null }
+  /** `harms`: what can hurt people in the messages, when the area did not let them go to a model for that. */
+  | { kind: 'failed'; code: AgentStepFailure; message: string; attemptId: string | null; harms?: readonly HarmFinding[] }
 )

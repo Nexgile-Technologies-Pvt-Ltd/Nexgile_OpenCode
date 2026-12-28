@@ -60,6 +60,7 @@ import { en } from '../support/session-checks.ts'
 import { editorSpec, seedDocument, writeFromOutside } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { expectOpenTab } from './support/project-tabs.ts'
+import { openPanel } from './support/side-panel.ts'
 
 /** The empty list says one or the other: the new screens name the button that makes the first one. */
 const NONE_YET = new RegExp(`^(?:${[en('specs.automations.empty'), en('specs.automations.home.othersEmpty')].join('|')})$`)
@@ -198,7 +199,7 @@ test.describe('automations with runner containers', () => {
     expect(suggestions.length).toBe(1)
     expect(suggestions[0]).toMatchObject({ source: 'automation', authorUserId: team.owner.userId, sourceRef: { automationId, automationName: NAME } })
     await page.locator('[data-run-job-link]').click()
-    await page.locator('[data-side-panel-tab="suggestions"]').click()
+    await openPanel(page, 'suggestions')
     const marked = page.locator('[data-suggestion-source="automation"]')
     await expect(marked).toHaveCount(1, { timeout: 10_000 })
     await expect(marked.locator('[data-source-badge="automation"]')).toHaveText(`${en('specs.suggestions.badge.automation')}${NAME}`)
@@ -341,7 +342,7 @@ test.describe('automations with runner containers', () => {
     expect(await pending(team, ids.design)).toHaveLength(0)
     // the design's comments panel names the automation and the person it runs as
     await page.goto(specsPaths.spec(team.orgSlug, project.key, target.spec.slug, 'design'))
-    await page.locator('[data-side-panel-tab="comments"]').click()
+    await openPanel(page, 'comments')
     const authorLabel = `Automation "${AP_NAME}" (runs as ${made[0]!.authorName})`
     const listedAuthor = page.locator('[data-comment-thread-author]').filter({ hasText: AP_NAME })
     await expect(listedAuthor).toHaveCount(1)

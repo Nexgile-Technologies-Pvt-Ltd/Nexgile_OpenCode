@@ -37,6 +37,9 @@ Where nobody is there to ask:
 - **What is typed into a note in the editor** is looked at a few seconds later. The note then says so in the list and
   waits for a decision like a file stored before; under **Refuse** it leaves the search until the values are taken out.
 
+These rules are not for the files that [test data](test-data.md#rows-made-harmless) is made from: there a person decides about each column,
+and the files are deleted after 24 hours at the latest.
+
 When two people change the rules at the same time, the second one's **Save** changes nothing: the page shows both changes
 together and asks to save again. A change of the rules counts from then on. A file that waits follows the rules of the moment of the decision.
 

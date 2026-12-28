@@ -11,18 +11,24 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { navigateShell } from '../../shell/router'
 import { ListSearch } from '../components/ListSearch'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_SELECT } from '../components/specs-styles'
+import { NewSpecDialog } from '../components/NewSpecDialog'
+import { NothingFound } from '../help/NothingFound'
+import { PlaceEmpty } from '../help/PlaceEmpty'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { contentsPath, projectPath, specPath } from '../paths'
+import { projectAllows } from '../permissions'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { DOCUMENT_NAME_KEYS, phaseWords } from '../phase'
 import { PartIcon } from './ContentsTable'
-import { folderPath, partHref, partRows, type PartItem, type PartRow } from './model'
+import { folderChoices, folderPath, partHref, partRows, type PartItem, type PartRow } from './model'
 import { downloadFolder, PartDownloadMenu, usePartDownloads } from './PartDownloads'
 import { contentsProblem } from './problems'
 import { useContents } from './useContents'
@@ -110,6 +116,12 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
   const withHeadings = depth === 'main' || depth === 'all' || words.length > 0
   const headings = useHeadings(client, org.orgId, project.id, wanted, withHeadings)
 
+  const newScreens = useNewScreens()
+  const [writing, setWriting] = useState(false)
+  const mayCreate = projectAllows(project, 'spec.create') && contents?.enabled === true
+  // HLP-3: the first row of a folder's page is the folder itself
+  const isEmptyFolder = newScreens && folder !== null && rows.length <= 1
+
   const has = (value: string) => words.every((w) => plain(value).includes(w))
   /** With words: the headings that hold them; else those of the chosen depth. */
   const headingsOf = (id: string) => (headings.of(id)?.headings ?? []).filter((h) => (words.length > 0 ? has(h.text) : depth === 'all' || (depth === 'main' && h.level <= 2)))
@@ -169,7 +181,7 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
   }
 
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="specs">
+    <ProjectFrame orgSlug={org.slug} project={project} current="specs" word="requirement-page">
       <section aria-labelledby="index-heading" className="print-sheet flex min-w-0 flex-col gap-4" data-print-sheet="" data-full-index-page="">
         <header className="flex min-w-0 flex-col gap-2">
           <nav aria-label={t('specs.contents.index.path')} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-label-sm text-muted-foreground print:hidden">
@@ -182,8 +194,18 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
         </header>
         {state.status === 'loading' && <SkeletonRows rows={8} label={t('specs.contents.loading')} />}
         {state.status === 'error' && <SpecsProblemNotice problem={contentsProblem(state.error)} onRetry={() => void reload()} />}
+        {isEmptyFolder && (
+          <PlaceEmpty
+            place="folder"
+            ways={[
+              mayCreate && { label: t('specs.help.empty.folder.write'), onPress: () => setWriting(true) },
+              { label: t('specs.help.empty.folder.all'), href: contentsPath(org.slug, project.key) },
+            ]}
+            mayMake={mayCreate}
+          />
+        )}
         {contents && rows.length === 0 && <ProjectEmpty icon={ListTree}><p className="text-label-sm text-foreground/70">{t('specs.contents.index.empty')}</p></ProjectEmpty>}
-        {rows.length > 0 && (
+        {rows.length > 0 && !isEmptyFolder && (
           <>
             <div className="flex min-w-0 flex-wrap items-center gap-2 print:hidden">
               <div className="min-w-[min(14rem,100%)] flex-1 [&_input]:h-9 [&_input]:rounded-md [&_input]:border-border">
@@ -204,10 +226,24 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
             <ol className="flex min-w-0 flex-col gap-2 [--index-step:0.5rem] sm:[--index-step:1.5rem] rounded-xl border border-border bg-raised p-4 text-label shadow-lift-1 sm:p-6 print:border-0 print:p-0 print:shadow-none" data-index-rows={shown.length} data-index-reading={headings.left}>
               {(folder ? shown.filter((r) => r.folder?.id !== folder.id) : shown).map(line)}
             </ol>
-            {words.length > 0 && shown.length === 0 && headings.left === 0 && <p className="text-label-sm text-foreground/70">{t('specs.contents.index.noMatch')}</p>}
+            {words.length > 0 && shown.length === 0 && headings.left === 0 && (newScreens ? <NothingFound words={text} onClear={() => setText('')} /> : <p className="text-label-sm text-foreground/70">{t('specs.contents.index.noMatch')}</p>)}
           </>
         )}
       </section>
+      {writing && contents && folder && items && (
+        <NewSpecDialog
+          orgId={org.orgId}
+          projectId={project.id}
+          client={client}
+          folders={contents.enabled && contents.mayEdit ? folderChoices(contents.tree.folders, items) : []}
+          folderId={folder.id}
+          onClose={() => setWriting(false)}
+          onCreated={(spec) => {
+            setWriting(false)
+            navigateShell(specPath(org.slug, project.key, spec.slug))
+          }}
+        />
+      )}
     </ProjectFrame>
   )
 }

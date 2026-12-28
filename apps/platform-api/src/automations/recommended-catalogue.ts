@@ -3,10 +3,11 @@
  * (`@nexgile/spec-model/automations/recommended`), which of their skills ship, and what an automation added from an
  * entry shows (its entry, its version and whether a newer one waits). Pure: `recommended.ts` adds and updates.
  */
-import { CreateAutomationBody, UpdateAutomationBody, type Automation } from '@nexgile/platform-client'
+import { AutomationTrigger, CreateAutomationBody, UpdateAutomationBody, type Automation } from '@nexgile/platform-client'
 import { entryAction, entryNeedsKnowledgeFile, entryNeedsRepository, listedEntries, RECOMMENDED_AUTOMATIONS, type RecommendedAutomationEntry } from '@nexgile/spec-model/automations/recommended'
 import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
 import type { z } from 'zod'
+import { sameJson } from './rules.ts'
 import type { AutomationRow } from './store.ts'
 
 /** The entries the API offers, and whether a built-in skill ships (an entry whose skill does not is not listed). */
@@ -48,12 +49,17 @@ export function entryCreateBody(
 }
 
 /**
- * The update an entry makes to an automation added from it: its action only (instructions, skill and tools). SYNC-5:
- * the knowledge file the automation checks against (`knowledgeFileId`, the person's choice) stays.
+ * The update an entry makes to an automation added from it: its action (instructions, skill and tools), and its trigger when the
+ * automation still has the entry's former one alone (CWK-6). SYNC-5: the knowledge file the automation checks against
+ * (`knowledgeFileId`, the person's choice) stays.
  */
-export function entryUpdateBody(e: RecommendedAutomationEntry, knowledgeFileId: string | null = null): z.output<typeof UpdateAutomationBody> {
-  return UpdateAutomationBody.parse({ action: knowledgeFileId ? { ...entryAction(e), knowledgeFileId } : entryAction(e) })
+export function entryUpdateBody(e: RecommendedAutomationEntry, now: { knowledgeFileId?: string | null; triggers?: readonly AutomationTrigger[] } = {}): z.output<typeof UpdateAutomationBody> {
+  return UpdateAutomationBody.parse({ action: now.knowledgeFileId ? { ...entryAction(e), knowledgeFileId: now.knowledgeFileId } : entryAction(e), ...(now.triggers && hasFormerTrigger(e, now.triggers) ? { trigger: e.trigger } : {}) })
 }
+
+/** Whether an automation still starts as the entry's former version did, so that its update changes that too. */
+export const hasFormerTrigger = (e: RecommendedAutomationEntry, triggers: readonly AutomationTrigger[]): boolean =>
+  e.formerTrigger !== undefined && sameJson(triggers, [AutomationTrigger.parse(e.formerTrigger)])
 
 /** What an automation shows of its entry (null: made from scratch). Pure. */
 export function recommendedViewOf(row: Pick<AutomationRow, 'recommendedId' | 'recommendedVersion'>, catalogue: RecommendedCatalogue): z.input<typeof Automation>['recommended'] {

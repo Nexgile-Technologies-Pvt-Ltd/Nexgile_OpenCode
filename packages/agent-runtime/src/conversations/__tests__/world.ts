@@ -3,17 +3,19 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { withChats } from '@nexgile/agent-spec/chats'
 import { readPackage } from '@nexgile/agent-spec/files'
-import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, type MeaningFinder, storedHiddenValues } from '../../content-checks/index.ts'
+import { BudgetDesk, type Budgets } from '../../budgets/index.ts'
+import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, harmDesk, type MeaningFinder, storedHiddenValues } from '../../content-checks/index.ts'
 import type { ModelClient } from '../../contracts/index.ts'
 import { type FileRules, Files, USUAL_FILE_RULES } from '../../files/index.ts'
 import { cancelRun } from '../../interpreter/index.ts'
 import { KEYS, RunsWorld } from '../../runs/__tests__/world.ts'
 import { activateRelease, deactivateRelease, type FileRow, getActiveRelease, setReleaseState, sha256 } from '../../store/index.ts'
 import { addTestRelease } from '../../store/testing/index.ts'
-import { MemoryGateway, type Reply, type ScriptedAnswer, ScriptedModel } from '../../testing/index.ts'
+import { MadeUpHarms, MemoryGateway, type Reply, type ScriptedAnswer, ScriptedModel } from '../../testing/index.ts'
 import { StartKeeper } from '../../triggers/index.ts'
 import { followRelease } from '../../triggers/rows.ts'
 import { Conversations, type ConversationsOptions, type MessageTaken, type MessageView, type TalkRefused } from '../index.ts'
+import type { SaidBefore } from '../texts.ts'
 
 const HELPDESK = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/helpdesk')
 const AGENT = 'agents/refunds.yaml'
@@ -26,13 +28,11 @@ export const DAY_MS = 86_400_000
 export interface TalkProgram {
   talks: Conversations
   keeper: StartKeeper
+  budgets: BudgetDesk
 }
 
-/** In the place of the small model: the only name that it knows is Rosa Winter's. */
-const ROSA: MeaningFinder = {
+const ROSA_ONLY: Pick<MeaningFinder, 'find'> = {
   find: async (texts) => texts.map((text) => [...text.matchAll(/Rosa Winter/g)].map(({ index }) => ({ kind: 'name', start: index, end: index + 11 }))),
-  whyNot: async () => null,
-  close: async () => {},
 }
 
 export interface MoreOfMessage {
@@ -40,6 +40,7 @@ export interface MoreOfMessage {
   person?: typeof MIA
   seenBy?: 'asker' | 'everyone'
   files?: string[]
+  before?: SaidBefore[]
   headers?: Headers
 }
 
@@ -47,10 +48,16 @@ export class TalkWorld {
   /** What the connections of the area pass on from the headers of a message. */
   passesOn: string[] = []
   private rules: ContentPolicy = DEFAULT_CONTENT_POLICY
+  /** It finds what a test writes as `<threats high>`, and the only name that it knows is Rosa Winter's. */
+  readonly meanings = Object.assign(new MadeUpHarms(), ROSA_ONLY)
   releaseDays = 30
   recordDays: number | null = null
+  messageDays: number | null = null
+  summaryDays: number | null = null
   /** Null: the area takes no files. */
   fileRules: FileRules | null = USUAL_FILE_RULES
+  /** Null: the area has the part not at all. */
+  budgets: Budgets | null = null
   readonly files: Files
   /** What the agent may read and change. */
   gateway = new MemoryGateway({})
@@ -61,7 +68,8 @@ export class TalkWorld {
 
   private constructor(readonly w: RunsWorld) {
     w.outside.shownToPeople = this.rules.shownToPeople
-    const content = createContentChecks({ values: storedHiddenValues({ store: w.t.store, keys: KEYS }), policyOf: () => this.policy, meanings: ROSA })
+    const content = createContentChecks({ values: storedHiddenValues({ store: w.t.store, keys: KEYS }), policyOf: () => this.policy, meanings: this.meanings })
+    w.outside.harm = harmDesk(() => this.policy)
     w.outside.content = content.check
     w.outside.reveal = content.reveal
     w.outside.settledTo = content.settledTo!
@@ -81,13 +89,18 @@ export class TalkWorld {
     const { w } = this
     const { store } = w.t
     const { clock } = w
+    const budgets = new BudgetDesk({
+      store, clock, releases: w.packageSource, budgetsOf: () => this.budgets, dearestOf: () => ({ input: '10', output: '50' }), onMore: () => keeper.wake(),
+      limitsOf: () => ({ budgetOf: ({ money, tokens }) => ({ costUsd: money.amount, tokens: tokens ?? null }), mostTokens: () => 1_000_000 }),
+    })
     const keeper: StartKeeper = new StartKeeper({
-      store, clock, engine: { start: (...args) => w.engine.start(...args), cancel: (...args) => w.engine.cancel(...args) }, log: { warn: (event, details) => void w.warnings.push(`${event} ${JSON.stringify(details)}`) },
+      store, clock, budgets, engine: { start: (...args) => w.engine.start(...args), cancel: (...args) => w.engine.cancel(...args) }, log: { warn: (event, details) => void w.warnings.push(`${event} ${JSON.stringify(details)}`) },
       cancel: (run) => cancelRun({ ...w.services, engine: w.engine }, run), startSchedules: () => Promise.resolve(), pauseMs: 100,
     })
     const talks = new Conversations({
-      store, releases: w.packageSource, content: { check: (...args) => w.outside.content(...args), reveal: (...args) => w.outside.reveal(...args) }, keys: KEYS, clock, settingsOf: () => ({ releaseDays: this.releaseDays, recordDays: this.recordDays, shownToPeople: this.policy.shownToPeople }), passesOn: () => this.passesOn,
+      store, budgets, releases: w.packageSource, content: { check: (...args) => w.outside.content(...args), reveal: (...args) => w.outside.reveal(...args) }, harm: w.harm, keys: KEYS, clock, settingsOf: () => ({ releaseDays: this.releaseDays, recordDays: this.recordDays, messageDays: this.messageDays, summaryDays: this.summaryDays, shownToPeople: this.policy.shownToPeople }), passesOn: () => this.passesOn,
       files: { isOn: () => this.fileRules !== null, whenAllLookedAt: (...args) => this.files.whenAllLookedAt(...args) },
+      engine: { forget: (runId) => w.engine.forget(runId) },
       onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), cancel: (run) => cancelRun({ ...w.services, engine: w.engine }, run),
       goOn: async (_area, runId, { person, reason }) => {
         const ended = await w.engine.result(runId)
@@ -96,7 +109,7 @@ export class TalkWorld {
       },
       ...more,
     })
-    return { talks, keeper }
+    return { talks, keeper, budgets }
   }
 
   /** The rules of the area for what may be read where. */
@@ -214,6 +227,20 @@ export class TalkWorld {
 function taken(result: MessageTaken | TalkRefused): MessageTaken {
   if (result.kind === 'refused') throw new Error(`Refused: ${result.reason}: ${result.message}`)
   return result
+}
+
+/** Every place in the database, of the program and of its engine, that holds this text, also inside of bytes. */
+export async function placesWith(t: TalkWorld, text: string): Promise<string[]> {
+  const tables = (await t.w.sql`
+    select n.nspname as schema, c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where c.relkind = 'r' and n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg_%' order by 1, 2`) as Array<{ schema: string; name: string }>
+  if (tables.length < 40) throw new Error('These are not all tables')
+  const found: string[] = []
+  for (const { schema, name } of tables) {
+    const [{ n }] = (await t.w.sql.unsafe(`select count(*)::int as n from "${schema}"."${name}" x where position($1 in to_jsonb(x)::text) > 0 or position($2 in to_jsonb(x)::text) > 0`, [text, Buffer.from(text).toString('hex')])) as [{ n: number }]
+    if (n > 0) found.push(`${schema}.${name}`)
+  }
+  return found
 }
 
 export const textOf = ({ parts }: MessageView): string | null => parts.find((part) => part.kind === 'text')?.text ?? null

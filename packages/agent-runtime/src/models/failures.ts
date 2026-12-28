@@ -67,11 +67,19 @@ export function retryAfterOf(headers: Headers, now: Date): number | null {
   return Number.isNaN(time) ? null : Math.max(0, time - now.getTime())
 }
 
+const inOneLine = (vendor: string): string => vendor.replaceAll(/[\s\p{Cc}]+/gu, ' ').trim().slice(0, 500).toWellFormed()
+
+/** A sentence, and what the vendor said, cut. */
+export function withAnswer(sentence: string, vendor: string): string {
+  const said = inOneLine(vendor)
+  return said === '' ? sentence : `${sentence} The answer was: ${said}`
+}
+
 /** One sentence for a person, and what the vendor said, cut. It holds no secret (`withoutSecrets` comes before). */
 export function sentenceFor(code: ModelFailure, place: { connection: string; model: string }, vendor: string): string {
   const where = `the model "${place.model}" of the connection "${place.connection}"`
-  const said = vendor.replaceAll(/[\s\p{Cc}]+/gu, ' ').trim().slice(0, 500).toWellFormed()
-  const more = said === '' ? '' : ` The answer was: ${said}`
+  const said = inOneLine(vendor)
+  const more = withAnswer('', vendor)
   switch (code) {
     case 'no_connection':
       return `There is no connection to ${where}.${more}`
@@ -95,6 +103,8 @@ export function sentenceFor(code: ModelFailure, place: { connection: string; mod
       return `${where[0]!.toUpperCase()}${where.slice(1)} is not set up.${more}`
     case 'stopped':
       return `${where[0]!.toUpperCase()}${where.slice(1)} is stopped.${said === '' ? '' : ` ${said}`}`
+    case 'not_for_agent':
+      return `${where[0]!.toUpperCase()}${where.slice(1)} is not for this agent.${said === '' ? '' : ` ${said}`}`
     case 'bad_request':
       return `The vendor did not take the request to ${where}.${more}`
   }

@@ -49,10 +49,11 @@ import { readJob, type AgentJobRow } from '../../specs/agent-jobs/store.ts'
 import { copyNames, shippedSkills } from '../../specs/builtin-skills.ts'
 import { projectRoleOf } from '../authz.ts'
 import { endRun, knowledgeFileReadable, type AutomationsEnv } from '../service.ts'
-import type { AgentChatTurnStart } from '../../specs/agent-chat/service.ts'
+import type { AgentChatTurnStart, AutomationTurnInput } from '../../specs/agent-chat/service.ts'
 import { readMessage } from '../../specs/agent-chat/store.ts'
 import { AGENT_FEEDBACK_WRITE_TOOLS, agentPromptMessage } from '../agent-prompt.ts'
 import { beginLearning, learnsSkills, READING_SHARE, secondAnswer } from '../../specs/skill-learning/runs.ts'
+import { recordUses } from '../../specs/skill-uses/record.ts'
 import { keepsNotes, notesForRun } from '../notes.ts'
 import { APPROVING_STALE_MS, closeOpenCalls, continuationMessage, failStaleApprovals, OPEN_CALL_STATUSES, runCalls } from '../pending-calls.ts'
 import {
@@ -227,6 +228,7 @@ export function cloudTaskInput(orgId: string, automation: AutomationRow, run: Ru
     runAs: p.runAsUserId,
     automationRunId: run.id,
     enabledSourceSlugs: [...p.allowedSourceSlugs],
+    ...(item && str(run.triggerSummary.labelStartId) ? { byLabel: true } : {}),
   }
 }
 
@@ -258,16 +260,19 @@ export function triggerContextOf(summary: RunRow['triggerSummary']): AgentChatCo
  * deleted and added back is found too: the deleted copy keeps its name for 30 days, so the new copy is `decision-log-2`
  * while the automation still names `decision-log`. The project's own skill of exactly that name comes first.
  */
-export async function projectSkillBody(tx: OrgTx, projectId: string, name: string): Promise<string | null> {
+export async function projectSkillNamed(tx: OrgTx, projectId: string, name: string): Promise<{ id: string; body: string } | null> {
   const source = shippedSkills().find((s) => s.name === name)?.source ?? null
-  const [doc] = await tx.named('automations.skill_text')<{ markdown: string }>`
-    select markdown from spec_documents
+  const [doc] = await tx.named('automations.skill_text')<{ id: string; markdown: string }>`
+    select id, markdown from spec_documents
     where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'skill' and deleted_at is null
       and (name = ${name} or (skill_source = ${source}::text and name = any(${`{${copyNames(name).join(',')}}`}::text[])))
     order by (name = ${name}) desc
     limit 1`
-  return doc ? bodyOfMarkdown(doc.markdown) : null
+  return doc ? { id: doc.id, body: bodyOfMarkdown(doc.markdown) } : null
 }
+
+/** The text alone. */
+export const projectSkillBody = async (tx: OrgTx, projectId: string, name: string): Promise<string | null> => (await projectSkillNamed(tx, projectId, name))?.body ?? null
 
 /**
  * The tools a run's first message names, from its effective permissions: FB-3's feedback writes are left out while the
@@ -281,11 +286,12 @@ export function runAgentTools(tools: Readonly<Record<string, AgentPromptToolPoli
 const mayNote = (env: Pick<AutomationsEnv, 'flagEnabled'>, run: Pick<RunRow, 'orgId' | 'test'>): boolean => !run.test && env.flagEnabled?.('specs.agent_writes', run.orgId) !== false
 
 /** The chat turn of an `agent_prompt` run: its first message, the run-as person, the document and the cost limit. */
-async function agentTurnInput(tx: OrgTx, env: AutomationsEnv, automation: AutomationRow, run: RunRow, p: AutomationEffectivePermissions) {
+async function agentTurnInput(tx: OrgTx, env: AutomationsEnv, automation: AutomationRow, run: RunRow, p: AutomationEffectivePermissions): Promise<{ input: AutomationTurnInput; skillId: string | null }> {
   const a = automation.action
   if (a.type !== 'agent_prompt' || !p.runAsUserId) throw new Error('automations: not an agent prompt run')
   const runAs = p.runAsUserId
   const names = await peopleNames(tx, [runAs])
+  const skill = a.skill ? await projectSkillNamed(tx, automation.projectId, a.skill) : null
   const text = agentPromptMessage({
     automationName: automation.name,
     runAsName: names.get(runAs)?.name ?? null,
@@ -293,11 +299,11 @@ async function agentTurnInput(tx: OrgTx, env: AutomationsEnv, automation: Automa
     instructions: a.instructions,
     triggerSummary: run.triggerSummary,
     tools: runAgentTools(p.agentTools ?? {}, env.flagEnabled?.('specs.feedback_agent', tx.orgId) !== false),
-    skill: a.skill ? { name: a.skill, body: await projectSkillBody(tx, automation.projectId, a.skill) } : null,
+    skill: a.skill ? { name: a.skill, body: skill?.body ?? null } : null,
     notes: await notesForRun(tx, automation.id, mayNote(env, run)),
     knowledgeFile: a.knowledgeFileId ? { id: a.knowledgeFileId, readable: await knowledgeFileReadable(tx, env, runAs, automation.projectId, a.knowledgeFileId) } : null,
   })
-  return {
+  const input = {
     projectId: automation.projectId,
     userId: runAs,
     automationId: automation.id,
@@ -309,6 +315,7 @@ async function agentTurnInput(tx: OrgTx, env: AutomationsEnv, automation: Automa
     maxCostUsd: learnsSkills(automation) ? Math.round(p.maxCostUsd * READING_SHARE * 10_000) / 10_000 : p.maxCostUsd,
     quickModel: automation.recommendedId !== null && entryOf(RECOMMENDED_AUTOMATIONS, automation.recommendedId)?.model === 'quick',
   }
+  return { input, skillId: skill?.id ?? null }
 }
 
 /** How a run ends with its chat's answer (null while it streams). Pure. */
@@ -396,7 +403,9 @@ async function claimRun(tx: OrgTx, env: AutomationRunEnv, runId: string, attempt
       return DONE
     }
     // a refusal throws: the transaction rolls back and the run job records it (`refused`)
-    const turn = await env.actions.storeAgentTurn(tx, await agentTurnInput(tx, env, automation, run, p))
+    const { input, skillId } = await agentTurnInput(tx, env, automation, run, p)
+    const turn = await env.actions.storeAgentTurn(tx, input)
+    if (skillId) await recordUses(tx, { projectId: automation.projectId, way: 'automation', useId: turn.messageId, automationId: automation.id, at: new Date(now) }, [skillId])
     const started = await markRunStarted(tx, run.id, new Date(now), { threadRef: { agentChatId: turn.chatId, agentChatMessageId: turn.messageId } })
     await enqueueWatchdog(tx, run.id, now)
     logStarted(env, started, automation)

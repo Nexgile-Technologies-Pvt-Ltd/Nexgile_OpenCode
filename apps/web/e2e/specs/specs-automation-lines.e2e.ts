@@ -13,7 +13,7 @@
  */
 import type { Page } from '@playwright/test'
 import type { AutomationLineId, AutomationRun, PlatformClient } from '@nexgile/platform-client'
-import { allMessagesText, autoModeVerdict, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { allMessagesText, autoModeVerdict, lastMessageRole, offeredToolName, toolResultTexts } from '../../../electron/e2e/support/fake-llm-server.ts'
 import { platformScript } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers, ScriptedModel } from '../support/fixtures.ts'
@@ -143,8 +143,9 @@ test('LRN-1: the six lines: what is missing, two presses, a slow answer, a secon
   await expect(line(owner, 'compare').locator('[data-line-missing] a')).toHaveAttribute('href', specsPaths.settings(team.orgSlug, 'ORD', 'repositories'))
   await button(owner, 'sort').click({ force: true })
   await expect(lines(owner).locator('[data-line-ask]')).toHaveCount(0)
-  for (const [id, text] of [['runs', '0'], ['ended_well', '0'], ['waited', '0'], ['cost', '$0']]) await expect(figure(owner, id!).locator('[data-figure-value]')).toHaveText(text!)
-  await expect(figure(owner, 'found')).toHaveCount(0)
+  // four zeros say nothing about a project without an automation: what automations are for stands in their place (HLP-3)
+  await expect(owner.locator('[data-place-empty="automations"]')).toBeVisible()
+  await expect(owner.locator('[data-automation-figure]')).toHaveCount(0)
 
   // with a repository and an AI connection only Build it still needs something, a workspace
   await connectModel(team, await scriptedModel(() => undefined, { reply: 'ok' }))
@@ -201,6 +202,9 @@ test('LRN-1: the six lines: what is missing, two presses, a slow answer, a secon
     }).toPass({ timeout: 20_000 })
     await expect(line(page, 'sort').locator('[data-line-switched]')).toContainText('by Eddie Editor')
   }
+  // with the first one the numbers are there: nothing ran yet, and Sort may cost $20 a month
+  for (const [id, text] of [['runs', '0'], ['ended_well', '0'], ['waited', '0'], ['cost', '$0 of $20']]) await expect(figure(owner, id!).locator('[data-figure-value]')).toHaveText(text!)
+  await expect(figure(owner, 'found')).toHaveCount(0)
 
   // by keyboard: Space opens the question on its button, Escape closes it on the switch; a limit that is none is said at the field
   await button(owner, 'weekly').focus()
@@ -482,6 +486,8 @@ function builds(body: unknown) {
   const by = askedBy(body)
   if (by === 'reviewer') return { content: autoModeVerdict('allow') }
   if (by === 'coordinator') return { content: 'NO_REPLY' }
+  // the second agent finds nothing that stops the change (CWK-3)
+  if (allMessagesText(body).startsWith('You check a change to a program')) return { content: JSON.stringify({ tool: 'verdict', findings: [] }) }
   if (by !== 'thread') return undefined
   const task = allMessagesText(body)
   if (!task.includes(BUILD)) return { content: 'Whose name is meant, the author or the person it is assigned to?' }
@@ -494,8 +500,12 @@ function builds(body: unknown) {
     { name: bash, arguments: { command: `git push -u origin ${branch}` } },
     { name: bash, arguments: { command: `printf '%s\\n' '${link}' | gh pr create --base main --head ${branch} --title '${BUILD}' --body-file -` } },
     { name: report, arguments: { outcome: 'finished', summary: 'Opened the pull request.', did: 'Committed, pushed, opened the pull request.' } },
+    // it had not tried its change out, so it is asked how the application starts (CWK-4); nothing here says it, and it reports again
+    { name: offeredToolName(body, /try_it_out$/)!, arguments: {} },
+    { name: report, arguments: { outcome: 'finished', summary: 'Opened the pull request.', did: 'Nothing says how the application starts.' } },
   ]
   const done = toolResultTexts(body).length
+  if (done === 4 && lastMessageRole(body) !== 'user') return { content: 'Reported.' }
   return done < steps.length ? { toolCalls: [steps[done]!] } : { content: 'Reported.' }
 }
 
@@ -543,12 +553,12 @@ test.describe('LRN-1: from idea to live code, with runner containers', () => {
 
       // what starts each: feedback, an item with the label, a push; the quiet minutes and the clock of the others are not waited for
       await client.call('specs.feedback.submit', { params: at, body: { title: 'The list is slow', body: 'It takes ten seconds with a hundred items.' } })
-      const item = await client.call('specs.workItems.create', { params: at, body: { title: BUILD, status: 'ready', labels: ['build it'] } })
+      const item = await client.call('specs.workItems.create', { params: at, body: { title: BUILD, status: 'ready', labels: ['build it'], description: { purpose: 'People ask for it.', acceptance: ['The number stands above the list.'] } } })
       await fakeGithub.pushCommit(demo.fullName, { 'src/todo.ts': 'export const LIMIT = 100\n' }, 'Change the todo code')
       expect((await fakeGithub.sendWebhook('push', undefined, { repo: demo.fullName })).status).toBeLessThan(300)
       await writeFromOutside(team, target, 'requirements', team.owner.email, 'The toggle keeps the choice.')
       for (const id of ['decide', 'design', 'weekly'] as const) await client.call('specs.automations.runNow', { params: { orgId: team.orgId, automationId: idOf[id] } }, { idempotencyKey: crypto.randomUUID() })
-      const started = { sort: ['feedback_created'], decide: ['manual'], build: ['work_item_created'], compare: ['code_push', 'first_run'], design: ['manual'], weekly: ['manual'] }
+      const started = { sort: ['feedback_created'], decide: ['manual'], build: ['work_item_labeled'], compare: ['code_push', 'first_run'], design: ['manual'], weekly: ['manual'] }
       for (const id of LINE_IDS) {
         await expect.poll(async () => (await runsOf(id)).map((r) => r.triggerSummary?.type).sort(), { message: `the runs of ${id}`, timeout: 60_000, intervals: [1_000] }).toEqual(started[id])
         await expect.poll(async () => [...new Set((await runsOf(id)).map((r) => [r.status, r.skippedReason, r.errorCode].filter(Boolean).join(' ')))], { message: `${id} ended`, timeout: 420_000, intervals: [2_000] }).toEqual(['succeeded'])
@@ -562,13 +572,13 @@ test.describe('LRN-1: from idea to live code, with runner containers', () => {
       await reloadShown(page, team, lines(page))
       await expect(figure(page, 'runs').locator('[data-figure-value]')).toHaveText('7')
       await expect(figure(page, 'ended_well').locator('[data-figure-value]')).toHaveText('7')
-      for (const id of LINE_IDS) await expect(line(page, id).locator('[data-line-runs]')).toHaveText(id === 'compare' ? '2 runs' : '1 run')
+      for (const id of LINE_IDS) await expect(line(page, id).locator('[data-line-runs]')).toHaveText(id === 'compare' ? '2 runs' : id === 'build' ? '1 run, 1 pull request' : '1 run')
 
       // an agent that stops with a question in the cloud waits for a person
-      await client.call('specs.workItems.create', { params: at, body: { title: ASKS, status: 'ready', labels: ['build it'] } })
+      await client.call('specs.workItems.create', { params: at, body: { title: ASKS, status: 'ready', labels: ['build it'], description: { purpose: 'People ask for it.', acceptance: ['The name stands beside the item.'] } } })
       await expect(async () => {
         await reloadShown(page, team, lines(page))
-        await expect(line(page, 'build').locator('[data-line-runs]')).toHaveText('2 runs, 1 waits', { timeout: 1_000 })
+        await expect(line(page, 'build').locator('[data-line-runs]')).toHaveText('2 runs, 1 pull request, 1 waits', { timeout: 1_000 })
       }).toPass({ timeout: 120_000, intervals: [3_000] })
       await expect(figure(page, 'waited').locator('[data-figure-value]')).toHaveText('1')
       await figure(page, 'waited').getByRole('link').click()

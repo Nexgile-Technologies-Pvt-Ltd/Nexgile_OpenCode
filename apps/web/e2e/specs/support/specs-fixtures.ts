@@ -46,6 +46,7 @@ import { CUT_IMPORT, loadUntilShown, NETWORK_CHANGED, rescueCutLoads } from '../
 import { signedInRequestContext, signInAs } from '../../support/people.ts'
 import { platformClient } from '../../support/platform.ts'
 import { buildBigProject, type BigProject, type BigProjectOptions } from './big-project.ts'
+import { commentsBeside } from './side-panel.ts'
 
 export { expect }
 
@@ -153,7 +154,7 @@ export const test = base.extend<{ specsTeam: SpecsTeamBuilder; specsPrs: SpecsPr
         if (me.id !== userId) throw new Error(`specsTeam: ${member.email} signed in as ${me.id}, accepted the invitation as ${userId}`)
         team.people[member.email] = person
       }
-      if (process.env.NEXGILE_E2E_NEW_SCREENS === '1') await setNewScreens(team, true)
+      if (HAS_NEW_SCREENS) await setNewScreens(team, true)
       return team
     })
     for (const person of opened) await person.context.close().catch(() => {})
@@ -229,6 +230,9 @@ export async function apiTokenOf(team: Pick<SpecsTeam, 'orgId'>, email: string, 
   }
 }
 
+/** Whether this run has the new screens on for every team. */
+export const HAS_NEW_SCREENS = process.env.NEXGILE_E2E_NEW_SCREENS === '1'
+
 /** Switches the new screens on or off for the team's organisation, and waits until its people are told so. An open page follows within a minute, a loaded one at once. */
 export async function setNewScreens(team: SpecsTeam, isOn: boolean): Promise<void> {
   await setFlag('specs.new_screens', ...(isOn ? ['--enabled', 'true', '--allow-org', team.orgSlug] : ['--deny-org', team.orgSlug]))
@@ -277,18 +281,20 @@ export async function reloadShown(page: Page, team: GuardedTeam, ready: Locator)
   await loadUntilShown(page, () => page.reload(), ready, { guard: guardOf(team, page), timeout: LOAD_MS })
 }
 
-/** Opens a spec's page (its document `doc`, else the one it opens on) and waits until the spec shows (`openShown`). */
+/**
+ * Opens a spec's page (its document `doc`, else the one it opens on) and waits until the spec shows (`openShown`). On the new screens the
+ * agent stands beside the text until somebody chooses otherwise: here the comments do (`side-panel.ts`).
+ */
 export async function openSpec(page: Page, team: Pick<SpecsTeam, 'orgSlug'> & GuardedTeam, projectKey: string, specSlug: string, doc?: string): Promise<void> {
   await openShown(page, team, specsPaths.spec(team.orgSlug, projectKey, specSlug, doc), page.locator(`[data-spec-page="${specSlug}"]`))
   if (doc) await expect(page.locator(`[data-document-tab="${doc}"]`)).toHaveAttribute('aria-current', 'page')
-  await showThisPage(page)
+  await commentsBeside(page)
 }
 
-/**
- * On a document's page of the new screens (PGE-1) the agent stands beside the text until somebody chooses otherwise. The
- * tools and panels of the page are on the tab This page. Does nothing on a page of before, and on a phone.
- */
-export async function showThisPage(page: Page): Promise<void> {
-  const tab = page.locator('[data-frame-tab="page"]')
-  if (await tab.isVisible()) await tab.click()
+/** The search over the tree. On the new screens the tree of a document is folded in a narrow window: then the keys open it. */
+export async function searchBox(page: Page): Promise<Locator> {
+  const box = page.locator('[data-search-input]')
+  if (!(await box.isVisible())) await page.keyboard.press('Control+Shift+F')
+  await expect(box).toBeVisible()
+  return box
 }

@@ -19,7 +19,7 @@ import { readFileSync } from 'node:fs'
 import type { Page } from '@playwright/test'
 import { DEMAND_LIMITS, type Demand, type DemandList } from '@nexgile/platform-client'
 import { strFromU8, unzipSync } from 'fflate'
-import { excelFile, formula } from '../../../platform-api/src/knowledge/__tests__/excel-file.ts'
+import { excelFile, formula } from '../../../../packages/file-readers/src/testing/excel-file.ts'
 import { tenderExcel } from '../../../platform-api/src/specs/demands/__tests__/tender-file.ts'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -28,6 +28,7 @@ import { literal, systemSql } from './support/chat-turns.ts'
 import { editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { goToProjectTab } from './support/project-tabs.ts'
 import { addProjectMember, clientOf, createProject, expect, guardOf, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { expectNoPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -235,7 +236,7 @@ test('a requirement that answers a demand: linked, shown in its document, and op
   const at = await setUp(team, { [EDITOR]: 'editor' })
   const editor = team.people[EDITOR]!.page
   await openDocument(editor, team, at.target, 'requirements')
-  await expect(editor.locator('[data-side-panel-tab="demands"]')).toHaveCount(0)
+  await expectNoPanel(editor, 'demands')
 
   await openList(page, team, at)
   await row(page, '1.1').locator('[data-demand-open]').click()

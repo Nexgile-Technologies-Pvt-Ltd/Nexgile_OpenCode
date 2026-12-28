@@ -1,10 +1,13 @@
 /**
  * The plan of a spec while a component shows it: read again when `refreshKey` changes, which the page does on each event
- * of the project. A read that fails keeps what is on the screen.
+ * of the project, and now and then while an agent works on it. A read that fails keeps what is on the screen.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SpecWorkPlan } from '@nexgile/platform-client'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useReadAgain } from '../items/run/run-live'
+import { RUN_OVER_POLL_MS } from '../items/run/run-model'
+import { isBeingBuilt } from './build-model'
 
 export type PlanState = { status: 'loading' } | { status: 'ready'; value: SpecWorkPlan } | { status: 'error'; error: unknown }
 
@@ -33,5 +36,6 @@ export function useWorkPlan(client: SpecsClient, orgId: string, specId: string, 
     if (first.current) first.current = false
     else void reload()
   }, [reload, refreshKey])
+  useReadAgain(reload, state.status === 'ready' && isBeingBuilt(state.value) ? RUN_OVER_POLL_MS : null)
   return { state, reload }
 }

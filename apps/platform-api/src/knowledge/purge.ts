@@ -32,9 +32,9 @@ export function createPurgeHandler(deps: PurgeDeps | (() => PurgeDeps)) {
     const objectIds = await ctx.db.withOrg(
       orgId,
       async (tx) => {
-        const file = await tx.named('knowledge.purge.lock')<{ status: string }>`select status from knowledge_files where id = ${fileId} and org_id = ${orgId} for update`
-        // Gone already (a second run), or not deleted (never queued for a live file): nothing to do.
-        if (file[0]?.status !== 'deleted') return null
+        const file = await tx.named('knowledge.purge.lock')<{ status: string; canComeBack: boolean }>`select status, deletion_id is not null as "canComeBack" from knowledge_files where id = ${fileId} and org_id = ${orgId} for update`
+        // Gone already (a second run), or not deleted (never queued for a live file, or one that can be brought back): nothing to do.
+        if (file[0]?.status !== 'deleted' || file[0].canComeBack) return null
         // a version refused for its personal data has no object any more
         const versions = await tx.named('knowledge.purge.versions')<{ objectId: string }>`
           select object_id as "objectId" from knowledge_versions where file_id = ${fileId} and org_id = ${orgId} and object_id is not null`

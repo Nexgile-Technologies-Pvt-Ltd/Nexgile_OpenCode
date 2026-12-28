@@ -112,7 +112,7 @@ export function SortStartDialog({ client, params, sort, onClose, onStale, onStar
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, send } = useSendOf(oldSystemProblem, onStale)
-  const [typed, setTyped] = useState(() => String(budgetOffered({ ...sort, estimate: sort.estimate && { ...sort.estimate, files: 0, runs: 0 } })))
+  const [typed, setTyped] = useState(() => String(budgetOffered(sort)))
   const [touched, setTouched] = useState(false)
   const fault = budgetFault(typed, sort.spentUsd)
   const shown = !touched || fault === null ? null : fault === 'wrong' ? t('specs.recovery.budget.wrong', { min: usd(CODE_SORT_LIMITS.budgetMinUsd), max: usd(CODE_SORT_LIMITS.budgetMaxUsd) }) : t('specs.oldSpecs.start.belowSpent', { spent: usd(sort.spentUsd) })

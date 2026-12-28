@@ -59,12 +59,15 @@ import { themeCaseHandlers } from './feedback/case-routes.ts'
 import { themeVerdictHandlers } from './feedback/verdict-routes.ts'
 import { themeAnswerHandlers } from './feedback/answer-routes.ts'
 import { aiTestHandlers } from './testing/ai-sets/routes.ts'
+import { lineTestHandlers } from './testing/line-tests-routes.ts'
+import { drawingHandlers } from './specs/drawings/routes.ts'
 import { ruleTestHandlers } from './testing/rule-tests-routes.ts'
 import { testsHandlers } from './testing/routes.ts'
 import { releasesHandlers } from './specs/releases/routes.ts'
 import { skillsLibraryHandlers } from './skills-library/routes.ts'
 import { skillsLibraryRunnerHandlers } from './skills-library/runner-routes.ts'
 import { coworkRunnerHandlers } from './cowork/routes.ts'
+import { filmRunnerHandlers } from './handoff/films/routes.ts'
 import { automationNoteHandlers } from './automations/notes-routes.ts'
 import { automationOverviewHandlers } from './automations/overview-routes.ts'
 import { skillProposalHandlers } from './specs/skill-learning/routes.ts'
@@ -85,16 +88,20 @@ import { subprocessorListHandlers } from './legal/subprocessor-handlers.ts'
 import { mcpHandlers } from './mcp/route.ts'
 import { studioAccessHandlers } from './studio/access/routes.ts'
 import { studioLockHandlers } from './studio/locks/routes.ts'
+import { studioUnitHandlers } from './studio/units/routes.ts'
+import { studioNoteHandlers } from './studio/notes/routes.ts'
 import { studioAssistantHandlers } from './studio/assistant/routes.ts'
 import { studioAgentHandlers } from './studio/agents/routes.ts'
 import { studioStoreHandlers } from './studio/store/routes.ts'
 import { studioJudgeHandlers } from './studio/judges/routes.ts'
+import { studioTablesHandlers } from './studio/tables/routes.ts'
 import { studioRegistryHandlers } from './studio/registry/routes.ts'
 import { studioTextHandlers } from './studio/texts/routes.ts'
 import { studioDocumentHandlers } from './studio/documents/routes.ts'
 import { studioGitHandlers } from './studio/git/routes.ts'
 import { studioMapHandlers } from './studio/ontology/routes.ts'
 import { studioProgressHandlers } from './studio/progress/routes.ts'
+import { studioPipelineHandlers } from './studio/programs/routes.ts'
 import { studioProjectHandlers } from './studio/projects/routes.ts'
 import { withPlaces } from './studio/reading/places.ts'
 import { studioLinkHandlers } from './studio/runtimes/link-routes.ts'
@@ -151,11 +158,14 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
     ...themeAnswerHandlers(deps),
     ...testsHandlers(deps),
     ...ruleTestHandlers(deps),
+    ...lineTestHandlers(deps),
+    ...drawingHandlers(deps),
     ...aiTestHandlers(deps),
     ...releasesHandlers(deps),
     ...skillsLibraryHandlers(deps),
     ...skillsLibraryRunnerHandlers(deps),
     ...coworkRunnerHandlers(deps),
+    ...filmRunnerHandlers(deps),
     ...automationHandlers(deps),
     ...automationNoteHandlers(deps),
     ...automationOverviewHandlers(deps),
@@ -189,10 +199,14 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioHandlers(deps),
       ...studioAccessHandlers(deps),
       ...studioLockHandlers(deps),
+      ...studioUnitHandlers(deps),
+      ...studioPipelineHandlers(deps),
+      ...studioNoteHandlers(),
       ...studioAssistantHandlers(deps),
       ...studioDocumentHandlers(deps),
       ...studioStoreHandlers(deps),
       ...studioJudgeHandlers(deps),
+      ...studioTablesHandlers(deps),
       ...studioTextHandlers(deps),
       ...studioRegistryHandlers(deps),
       ...studioAgentHandlers(deps),

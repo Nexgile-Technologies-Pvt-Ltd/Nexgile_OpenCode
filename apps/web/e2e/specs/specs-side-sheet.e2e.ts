@@ -23,6 +23,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { REPO_ROOT, signInAs } from '../support/people.ts'
 import { budgetCounts, onDevelopmentServer } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
+import { steady } from '../support/waits.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedLarge } from './support/work-items.ts'
 
@@ -91,7 +92,10 @@ test.describe('the side sheet', () => {
     const { team, list } = await shop(await specsTeam(browser, TEAM), 40)
     const { page, consoleGuard } = team.people[EDDIE]!
     await page.setViewportSize({ width: 1440, height: 900 })
-    await openShown(page, team, list, row(page, 'SHOP-3'))
+    // The table, which scrolls by itself inside the page
+    await openShown(page, team, `${list}?look=table`, row(page, 'SHOP-3'))
+    // … and a page that is higher than the window, as with a small window or many filters: its own place is kept too
+    await region(page).evaluate((element) => { element.style.marginBlockEnd = '300px' })
     await region(page).evaluate((element) => element.scrollBy(0, 211))
     await page.locator('main').evaluate((element) => element.scrollBy(0, 97))
     await expect.poll(() => places(page)).toEqual([211, 97])
@@ -247,7 +251,8 @@ test.describe('the side sheet', () => {
     await expect(sheet(victor)).toHaveCount(0)
     await expect(row(victor, 'SHOP-5')).toBeVisible()
     expect(new URL(victor.url()).search).toBe('?priority=high')
-    await expect(cell(victor, 'SHOP-3', 'key')).toBeFocused()
+    // a Viewer chooses no rows: the title is the first cell
+    await expect(row(victor, 'SHOP-3').locator('[data-list-stop$=":0"]')).toBeFocused()
 
     // Ctrl and a press: the item's page in a new tab, and nothing opens here
     await victor.keyboard.press('Escape')
@@ -260,7 +265,8 @@ test.describe('the side sheet', () => {
     await same(second)
     await second.close()
 
-    // After the reload the step of the list is still there. The list is sorted while the sheet is open: that stays with each way to close it
+    // The table is sorted while the sheet is open: that stays with each way to close it
+    await openShown(page, team, `${list}?priority=high&look=table`, row(page, 'SHOP-5'))
     for (const [column, close] of [['title', () => page.keyboard.press('Escape')], ['priority', () => page.goBack()]] as const) {
       if ((await sheet(page).count()) === 0) await link(page, 'SHOP-3').click()
       await expect(shows(page, 'SHOP-3')).toBeVisible()
@@ -329,7 +335,7 @@ test.describe('the side sheet', () => {
     await setNewScreens(team, true)
     const { page } = team.owner
     await page.setViewportSize({ width: 1440, height: 900 })
-    await openShown(page, team, `${specsPaths.project(team.orgSlug, 'BIG')}/items`, page.locator('[data-work-item-row]').first())
+    await openShown(page, team, `${specsPaths.project(team.orgSlug, 'BIG')}/items?look=table`, page.locator('[data-work-item-row]').first())
     // The last row of the first page (200): the next ones are read, and J goes on
     await expect(async () => {
       await region(page).evaluate((element) => element.scrollTo(0, 199 * 40))
@@ -352,6 +358,8 @@ test.describe('the side sheet', () => {
     const last = await page.locator('[aria-rowindex="501"]').getAttribute('data-work-item-row')
     await expect(shows(page, last!)).toBeVisible()
     await expect(page.locator('[data-sheet-neighbour="after"]')).toHaveAttribute('aria-disabled', 'true')
+    // a forced press does not wait until the button stands still: the line of the sheet moves once when the item is there
+    await steady(() => page.locator('[data-sheet-neighbour="after"]').boundingBox(), 300)
     await page.locator('[data-sheet-neighbour="after"]').click({ force: true })
     await page.keyboard.press('j')
     await expect(shows(page, last!)).toBeVisible()
@@ -445,7 +453,7 @@ test.describe('the side sheet', () => {
     await dragTo(30)
     await expect(sheet(page)).toHaveAttribute('data-sheet-width', 'full')
     // As wide as the page: the list behind cannot be reached
-    await expect(page.locator('[data-table-region]').locator('xpath=ancestor-or-self::*[@inert]')).not.toHaveCount(0)
+    await expect(row(page, 'SHOP-2').locator('xpath=ancestor-or-self::*[@inert]')).not.toHaveCount(0)
     await expectNoSeriousViolations(page)
     await reloadShown(page, team, text(page))
     await expect(sheet(page)).toHaveAttribute('data-sheet-width', 'full')
@@ -506,7 +514,7 @@ test.describe('the side sheet', () => {
     // Nobody can get behind it with Tab
     for (let n = 0; n < 12; n++) {
       await page.keyboard.press('Tab')
-      expect(await page.evaluate(() => document.activeElement?.closest('[data-table-region]') === null)).toBe(true)
+      expect(await page.evaluate(() => document.activeElement?.closest('[data-work-item-row], [data-table-region]') === null)).toBe(true)
     }
     // The browser's Back closes it on a phone too
     await page.goBack()

@@ -1,4 +1,4 @@
-/** The events of all runs of an area in one order, for programs that follow them (OPN-2). Why they get their numbers afterwards stands in the migration `0086`. */
+/** The events of all runs of an area in one order, for programs that follow them (OPN-2). Why they get their numbers afterwards stands in its migration (`…_programs.sql`). */
 import { all, one, partOf, sqlOf, type AreaTx } from './internal.ts'
 
 export interface NewsRow {
@@ -87,18 +87,20 @@ export async function listRunNews(tx: AreaTx, { after, limit, filter }: { after:
   const [sql, part] = [sqlOf(tx), partOf(tx)]
   const { package: name, workflow, startedBy, forPerson, withTries } = filter
   const nothing = part``
-  // a run that a step has started belongs to whoever started the first one
+  // A run that a step has started belongs to whoever started the first one. Each `offset 0` has the runs looked up one by one: else a database that
+  // does not know yet how large the table is goes through all runs of the area
   const rows = await sql<Omit<News, 'position'> & { position: string; fits: boolean }>`
-    with page as (select position, run_id, number, type, at from run_news where area_id = ${tx.area} and position > ${after}::bigint order by position limit ${limit}),
-    fits as (
-      select r.id, r.package, r.workflow from (select distinct run_id from page) p join runs r on r.area_id = ${tx.area} and r.id = p.run_id
+    with page as materialized (select position, run_id, number, type, at from run_news where area_id = ${tx.area} and position > ${after}::bigint order by position limit ${limit}),
+    fits as materialized (
+      select r.id, r.package, r.workflow from (select distinct run_id from page) p
+      cross join lateral (select o.area_id, o.id, o.case_id, o.parent_run_id, o.started_by, o.package, o.workflow from runs o where o.area_id = ${tx.area} and o.id = p.run_id offset 0) r
       where true ${withTries ? nothing : part`and not exists (select 1 from cases c where c.area_id = r.area_id and c.id = r.case_id and c.is_try)`}
         ${name === undefined ? nothing : part`and r.package = ${name}`}
         ${workflow === undefined ? nothing : part`and r.workflow = ${workflow}`}
         ${startedBy === undefined && forPerson === undefined ? nothing : part`and exists (
           with recursive up as (
             select r.id, r.parent_run_id, r.started_by
-            union all select o.id, o.parent_run_id, o.started_by from runs o join up on o.area_id = ${tx.area} and o.id = up.parent_run_id
+            union all select o.id, o.parent_run_id, o.started_by from up cross join lateral (select id, parent_run_id, started_by from runs where area_id = ${tx.area} and id = up.parent_run_id offset 0) o
           ) select 1 from up left join starts s on s.area_id = ${tx.area} and s.run_id = up.id where up.parent_run_id is null
             ${startedBy === undefined ? nothing : part`and (up.started_by = ${startedBy} or s.access_key = ${startedBy})`}
             ${forPerson === undefined ? nothing : part`and s.for_person = ${forPerson}`})`}

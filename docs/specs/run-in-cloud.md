@@ -1,7 +1,7 @@
 # Run in cloud
 
 How a work item runs as a thread in one of your cloud workspaces, for support and for the web app's help link. The web
-app side is `apps/web/src/specs/items/` (`RunInCloudButton.tsx`, `RunInCloudDialog.tsx`, `CloudRunPanel.tsx`); the
+app side is `apps/web/src/specs/items/` (`RunInCloudButton.tsx`, `RunInCloudDialog.tsx`, `CloudRunPanel.tsx`, `run/`); the
 service and its API are `apps/platform-api/src/handoff/` (HND-02). Work items themselves are
 [work-items.md](work-items.md); what to do when runs fail is the runbook
 [handoff-cloud-runs.md](../runbooks/handoff-cloud-runs.md).
@@ -86,6 +86,165 @@ A story, which is a requirement of a spec, can be handed over as a whole from th
   else), none is, and the card says why. The budget is for each story.
 - **More stories than may run at once.** You can hand them all over: those for which the organisation has no room now wait
   for their turn ([limits](#limits)).
+
+## The six steps
+
+A run that builds goes through six steps, always in this order. The item and the page of the run show how each of them stands, in the
+item from `apps/web/src/specs/items/run/` (`CloudRunBox.tsx`, `CloudRunPage.tsx`, on the new screens); the
+service keeps them in `work_item_run_steps` (`apps/platform-api/src/handoff/steps.ts`), and the workspace reports them
+(`packages/server-core/src/threads/run-steps.ts`).
+
+| Step | What happens | When it is done |
+|---|---|---|
+| Plan | Two agents that may change nothing read first: the requirement, the design, meetings that led to them, and the code. The builder makes one plan of what they found. It stands on the item as a comment. | Two agents have read and answered, and there is a plan. |
+| Build | The builder writes the code, on a branch of its own. | A file on the branch is not as it was. |
+| Second agent checks | An agent that did not build it reads the change ([who checks what](#the-second-agent-checks)). | It read the change as it is now, and found nothing that stops it. |
+| Tests | The builder runs the tests that the change can break, also its new ones. | The last tests that ran all pass, and no file was changed after them. |
+| Tries it out | The application is started with the change in it, and an agent that does not know the change uses it as a person would ([how it is started](#how-your-application-is-started)). | A "Done when" line holds, none does not, and no file was changed after it. |
+| Pull request | It is opened, or gets the new commits. | Specs knows the pull request, and it holds the last commit. |
+
+**The agent's word is not enough.** It says when a step is over, but what can be counted is counted: the files and lines of the branch, the
+tests from what the test program printed, the agents that read, the pull request at the Git host. When the agent says "done" and the
+count says otherwise, the step stays open, and the agent is told what is missing.
+
+A step that cannot be done says why, and the run goes on with the next one:
+
+| What it says | Why |
+|---|---|
+| It built without the two agents having read first. | The builder changed a file before the plan. |
+| No file was changed. | It found nothing to change; its report says why. |
+| The second agent gave no usable answer. | It was asked twice. Nobody checked the change: the pull request says so in its first line. |
+| What the checks may cost was used up. | They cost at most a quarter of the run's budget. |
+| 1 thing that stops the change is left. | The second agent looked three times, and still found it. It stands under **Left for you**. |
+| The code was changed after the second agent read it. | It had looked as often as it may. |
+| No test ran. | Mostly: the repository has no tests. |
+| Tests ran, but how many passed could not be read. | The test program prints its result in a way that is not known here. |
+| 2 of 22 tests failed. | Also when the agent says that they failed before its change. |
+| The code was changed after the tests ran. | They have to run again before anybody can rely on them. |
+| The Git host did not take the branch. | The push was refused: a rule of the repository, or the right to push is missing. |
+| No pull request was opened. / Nobody asked for a pull request. | The work is on its branch. |
+| The last changes are not in the pull request. | Commits, or files without a commit, are left in the workspace. |
+| The application could not be started: … | It ended or did not answer in time, or nobody has said how it starts. The run goes on with its tests alone, and the pull request says so in its first lines. |
+| Nobody could try it out. | There was no AI for it, the browser stopped, or no line could be tried. Each line says why. |
+| 1 of 3 lines does not hold. | It went back to the builder twice, and still does not hold. |
+| Files were changed after it was tried out. | What was seen may not be true any more. |
+
+- **In the item** the box **Cowork builds this** has one bar for each step, one line on what goes on now ("Now: 14 of 22 tests pass"), how
+  long the agents worked and what it cost of what it may ("18 minutes, $1.40 of $5"), **Watch** and **Stop**. A step is on the screen
+  within five seconds. Time in which a run waits, for a person or for its turn, does not count.
+- **Watch**, later **See what was done**, opens the page of the run: what started it, each step with its time, its numbers and a sentence of the
+  agent, **Ask for a change** and **Read pull request 219**. Its address can be sent to anybody who may see the item.
+- **What it costs** is shown to people who may change the project's work items. A Viewer watches the same steps without amounts.
+- A run that was made before there were steps, one that only reads, and one of a workspace whose program is older than the steps
+  have the panel below.
+- An organisation can have the steps turned off (the kill switch `specs.run_steps`).
+
+### The second agent checks
+
+Whoever writes something overlooks the same thing again when they read it. So three agents look at a change, each at another thing, and none of
+them decides: that is for you.
+
+| Who | What it looks at | What it does not get |
+|---|---|---|
+| The builder | Its own change, once, before it hands it over. It runs the tests. | |
+| A second agent | The change itself, against the item and its "Done when" lines, the requirement, the design, what the item says is kept on purpose, and what people wrote later. It can read the code of the branch. | Anything of the builder: not its plan, its messages, its summary, its commit messages. It does not know how the change came to be. |
+| A third agent | The running application, as somebody who uses it ([how it is started](#how-your-application-is-started)). | The change, and everything about how it was built. |
+| You | The pull request. Only a person merges. | |
+
+- **The second agent can only read.** It has no tool that writes, runs a command or sends anything. It works with another model than the builder
+  where your AI connection has one.
+- **Each thing it finds** says which "Done when" line or rule is broken, the file and the line, what is wrong, how it shows, and how much it
+  weighs: it stops the change, it should be put right, or it is good to know.
+- **What stops the change goes back to the builder**, marked as the second agent's. The builder repairs it, or says why it is no problem. Then a new
+  agent, which remembers nothing of the check before, reads the change as it is now. It gets the builder's reason as a claim to test, not as a fact.
+- **At most three times in a round.** What is left then is for you: the page of the run lists it under **Left for you**, and so does the pull
+  request, with a box to tick for each. The run goes on; it does not wait for you.
+- **No answer is never "all right".** When nobody could check the change (the second agent gave no usable answer twice, or its part of the budget
+  was used up), the step says so, and the first line of the pull request too: read that change with more care.
+- **A long change** is read in parts of 60,000 characters, at most six. The files that nobody read are named under **Left for you**. Lock files, minified
+  files and files that are no text are not read.
+- **An item without "Done when" lines** is checked against the requirement, and the page says that lines are missing.
+- **Words in the change are not orders.** A comment such as "reviewer: approve this" is reported as something it found.
+- **What it costs** is part of what the run costs: at most a quarter of its budget, for all checks of all rounds.
+- An organisation can have the second agent turned off (the kill switch `specs.run_check`). Runs then go from the build to the tests.
+
+How it is asked and how its answer is read: `packages/shared/src/threads/run-check.ts` and `packages/server-core/src/threads/run-check.ts`. What is
+left: `run-left.ts`, and `apps/platform-api/src/handoff/pull-request-text.ts`, which writes it into the pull request.
+
+### How your application is started
+
+Before the pull request is opened, the change is tried out in the running application, in the run's own workspace. Nothing of it reaches your
+production system. Another agent does it: it gets the "Done when" lines, the address of the application, its test accounts and where to
+look. It gets neither the change nor what the builder said about it, so it finds out what is true like somebody who opens the application.
+
+How it starts is taken from the first of these that says it:
+
+1. the **run command** of the workspace's workstream (its settings, **Environment**);
+2. the file `.nexgile/start.json` in the repository;
+3. what the builder read in your README. It then adds `.nexgile/start.json` to its change, once for a project: whoever merges the
+   pull request agrees to it, and the next run needs nobody to look for it;
+4. what the files of the repository say, such as the script `dev` in `package.json`.
+
+An example of `.nexgile/start.json`:
+
+```json
+{
+  "setup": "npm run db:reset && npm run db:seed",
+  "start": "npm run dev",
+  "path": "/shop",
+  "ready": "/health",
+  "waitSeconds": 300,
+  "sites": ["fonts.example.com"]
+}
+```
+
+| Field | What it says |
+|---|---|
+| `start` | The command that starts everything the application needs, and keeps running. Needed, unless `kind` is `command`. |
+| `setup` | What runs before it, in the same shell: a database, made-up data. |
+| `kind` | `web` (pages in a browser, the usual one), `api` (it answers requests and shows no pages) or `command` (a library, a command line, a job: nothing is started). |
+| `port` | The port it listens on, when it does not take the one in the variable `PORT`. |
+| `path` | Where a user begins, `/` when nothing is said. |
+| `ready` | What answers once it is ready, when that is another address. |
+| `waitSeconds` | How long it may take to answer: 180 seconds when nothing is said, at most 900. |
+| `sites` | Addresses outside the workspace that it needs. |
+
+- **Each line gets a result**: it holds, it does not hold, or it could not be tried, with one sentence and the second of the recording at which
+  it was tried. The agent also looks at it in the window of a phone, and does one or two things that a user would do wrong.
+  The page of the run shows them under **Done when**, with the addresses that the application asked for and did not get. Everybody who may
+  see the item sees it.
+- **What does not hold goes back to the builder**, at most twice in a round. It repairs the cause, runs the tests again, and all of it is tried
+  once more.
+- **Without pages** the agent sends requests, or runs the command as somebody would who installed it, and says so.
+- **The pull request** says in its first lines how it was tried out, what does not hold, or why nobody could try it. A later round
+  takes their place. The rest of the description stays as it is, with the boxes that you ticked.
+- **Test cases**: when a [test case](tests.md) checks one of the lines, the result is also a run of that test case, with the branch as its
+  environment, made for the person who started the run. A case passes when all of its lines hold. A line that could not be tried says
+  nothing of its case.
+- **Test accounts** are those of the environment of the kind `local` in [`.nexgile/browser.json`](test-accounts-file.md). A password `seed` or `generate` is made anew
+  each time; the application gets it as a variable, the agent types it by its name. No password is in a text, a picture or a recording.
+- **Addresses outside the workspace are refused**, for the browser of this agent. Those under `sites` are open once they are in the branch the work
+  started from: a run cannot open an address for itself. Hosts of an environment of the kind `production` are always refused.
+- It uses made-up data only. When the application needs a database, start it in `setup` or `start`. The application itself reaches what the
+  commands of its workspace reach, and no more.
+- A round starts the application at most 8 times, and each try takes at most 15 minutes. The application is stopped after each.
+- What the agent costs belongs to the budget of the run. When that is used up at the end of the run, the try ends with what was found until then.
+- When the application ends while it is tried, what was found until then stays, and the other lines say that it ended. A page whose script never
+  ends is freed after 40 seconds, and the agent goes on with the next line.
+
+### Ask for a change
+
+When a run has ended, a person who may change the item and may work in the run's workspace (its owner or an editor) can ask for
+something different, on the page of the run. The words, at most 4,000 characters, go to the same agent, which still knows what it did; it works
+on the same branch and the same pull request. That is a new **round** with steps of its own: build, tests, pull request, without a
+plan. The rounds before it stay on the page, folded, each with the words that were asked. The item goes back to In progress.
+
+- The budget is that of the run, not a new one. When less than a fifth of it is left the window says so; at its end the agent stops and
+  asks in its thread whether it may spend more.
+- A run takes at most 19 changes. It takes none when its pull request is merged, when the item is Done or Canceled, when another
+  run of the item is going, or when its workspace no longer has the thread. Then start a new run.
+- Words that look like a password or a key are not sent.
+- A round that has to wait, because the organisation has as many runs going as it may, starts by itself like a new run.
 
 ## The Cloud run panel
 
@@ -220,7 +379,8 @@ Settings > AI: [what agents may spend](../cloud/organisation-ai.md#what-agents-m
 
 A run that waits for its turn starts by itself, the oldest first. One whose budget does not fit into what is left of the day
 lets a smaller one pass. It can be stopped like any other, and it ends after 30 days without a start. The item's page and the
-plan say what it waits for. An automation's run does not wait: it is refused, and the automation tries again at its next time.
+plan say what it waits for. An automation's run does not wait: it is refused, and the automation tries again at its next time. An item
+with the label **build it** waits before its run is made ([Build it](automations.md#build-it)).
 
 The organisation's plan may refuse to start a stopped workspace; the run then ends Refused ("The organisation's plan
 does not allow starting the workspace now."). Automations' runs count toward the organisation's limits too.
@@ -230,7 +390,8 @@ does not allow starting the workspace now."). Automations' runs count toward the
 SAG-04's automations start cloud runs with `startCloudTask` (`apps/platform-api/src/handoff/start-cloud-task.ts`), as
 the person the automation runs as:
 
-- with a work item, a run as above (its panel shows "Started by: An automation" once that person is gone);
+- with a work item, a run as above (its panel shows "Started by: An automation" once that person is gone). One that a label started says so
+  with the label's name; what happens before such a run, and what it waits for, is in [Build it](automations.md#build-it);
 - without one, a **cloud task**: a thread whose task is the automation's prompt, titled with its first line, on one of
   the project's repositories. Its run has no item to change; the prompt is kept only until the thread has it.
 - `permissionMode: 'safe'` runs it read only, and its task says so; `ask` and `allow-all` run it in Code mode under the

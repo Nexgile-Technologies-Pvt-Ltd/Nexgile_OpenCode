@@ -274,6 +274,12 @@ export function redactSecretsInMarkup(text: string): string {
 }
 
 /**
+ * The small words with which a sentence goes on after a colon: "Signed in with a wrong password: the lamp is still in the basket." Only a
+ * bare one after `: `, with another word behind it, is no value; in quotes, after `=`, or alone it stays one.
+ */
+const SENTENCE_GOES_ON = String.raw`(?<=:\s{1,3})(?:the|an?|its?|this|that|these|those|he|she|they|we|you|i|no|not|nothing|nobody|there|then|still|der|die|das|den|ein|eine|es|er|sie|wir|man|nichts|kein|keine|le|la|les|une?|il|elle|on|rien|el|los|las|una|se|nada)\s{1,3}[a-zà-ÿ]`;
+
+/**
  * Value patterns that look like credentials inside free text (log lines,
  * stderr of MCP servers). Each match keeps its prefix (the key name or
  * scheme) so the line stays readable.
@@ -287,7 +293,7 @@ const TEXT_SECRET_PATTERNS: Array<[RegExp, string | ((all: string, prefix: strin
   // --password abc, of a command
   [/((?:^|\s)--(?:password|passwd|token|secret|api-key|access-token|client-secret)\s{1,20}\\{0,8}["']?)[^\s"'\\-][^\s"'\\]*/gi, `$1${REDACTED_VALUE}`],
   // api_key=..., "token": "...", password: ..., Passwort: ...; also in JSON that stands in a text of JSON, where backslashes stand before each quote
-  [/((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret(?:[_-]?access)?[_-]?key|secret|password|passwd|passwort|kennwort|contrase[nñ]a|mot de passe|token)(?:\\{0,8}["'])?\s*(?::=|=>|={1,3}|[:：])\s*(?:(?:u&|rb|br|[nebrfu@])(?=["']))?(?:\\{0,8}["'])?)(?:[^\s"',;&\\]|\\(?!\\{0,8}["']))+/gi, `$1${REDACTED_VALUE}`],
+  [new RegExp(String.raw`((?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|secret(?:[_-]?access)?[_-]?key|secret|password|passwd|passwort|kennwort|contrase[nñ]a|mot de passe|token)(?:\\{0,8}["'])?\s*(?::=|=>|={1,3}|[:：])\s*(?:(?:u&|rb|br|[nebrfu@])(?=["']))?(?:\\{0,8}["'])?)(?!${SENTENCE_GOES_ON})(?:[^\s"',;&\\]|\\(?!\\{0,8}["']))+`, 'gi'), `$1${REDACTED_VALUE}`],
   // 密码：…, 密钥=…: only a value in the letters of a keyboard, since a rule about passwords goes on in Chinese
   [/((?:密码|密碼|口令|密钥|密鑰|秘钥|令牌)["'”]?\s{0,20}(?:[:=：]|是|为|為)\s{0,20}["'“]?)[\x21\x23-\x25\x28-\x2b\x2d-\x3a\x3c-\x7e]{4,}/g, `$1${REDACTED_VALUE}`],
   // SAS and Oracle's loaders: pw=..., orapw="..."

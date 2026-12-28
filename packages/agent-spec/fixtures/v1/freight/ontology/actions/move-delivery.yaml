@@ -1,0 +1,40 @@
+id: move-delivery
+title: Move a delivery to another day
+object: delivery
+connection: yard
+call:
+  method: POST
+  path: /services/planning
+  soap:
+    version: "1.2"
+    action: http://freight.example/MoveDelivery
+    # the program writes the key into the empty element, so the system knows a repeat
+    header: |
+      <a:MessageID xmlns:a="http://www.w3.org/2005/08/addressing"/>
+    body: |
+      <f:MoveDelivery xmlns:f="http://freight.example/2009">
+        <f:Number>${input.number}</f:Number>
+        <f:Day>${input.day}</f:Day>
+      </f:MoveDelivery>
+input:
+  type: object
+  properties:
+    number: { type: string, title: Number of the delivery, minLength: 1, maxLength: 40 }
+    day: { type: string, format: date, title: New day }
+  required: [number, day]
+output:
+  type: object
+  properties:
+    Day: { type: string, format: date }
+  required: [Day]
+effect: reversible
+undo: cancel-move
+key: ["${run.caseId}", "${input.number}", "${input.day}"]
+key_sent_as: { field: MessageID }
+check: { read: delivery, with: { number: "${input.number}" }, expect: "${output.Day} == ${input.day}" }
+limit: { count_of: actions, max: 40, per: day, for: area }
+approval: { when: never, reason: "The day has room, and the customer has asked for it." }
+state: approved
+source: { kind: service, ref: planning-service.wsdl }
+owner: role:dispatch-lead
+valid: { from: 2026-01-01, until: null }

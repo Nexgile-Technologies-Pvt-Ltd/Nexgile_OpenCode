@@ -72,14 +72,14 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
       'id', 'org_id', 'project_id', 'spec_id', 'kind', 'name', 'title', 'markdown', 'markdown_sha256', 'size_bytes', 'revision', 'lock',
       'authors_since_version', 'sources_since_version', 'deleted_at', 'created_at', 'updated_at', 'design_scope', 'export_path', 'repository_id',
       'repository_path', 'approved_version_id', 'skill_source', 'skill_source_version', 'skill_kept_version', 'parent_id', 'position', 'retired_at',
-      'reviewed_at',
+      'reviewed_at', 'design_feature_id',
     ],
     pageRows: 25,
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_documents')<Row>`
         select t.id, t.org_id, t.project_id, t.spec_id, t.kind, t.name, t.title, t.markdown, t.markdown_sha256, t.size_bytes, t.revision::float8 as revision, t.lock,
           to_json(t.authors_since_version) as authors_since_version, to_json(t.sources_since_version) as sources_since_version, t.deleted_at, t.created_at,
           t.updated_at, t.design_scope, t.export_path, t.repository_id, t.repository_path, t.approved_version_id, t.skill_source, t.skill_source_version,
-          t.skill_kept_version, t.parent_id, t.position, t.retired_at, t.reviewed_at
+          t.skill_kept_version, t.parent_id, t.position, t.retired_at, t.reviewed_at, t.design_feature_id
         from spec_documents t
         where t.org_id = ${tx.orgId} and ${ofReadableDocument(tx, tx.fragment`t.id`)}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
@@ -109,17 +109,47 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
+  // KNW-5: a draft of the agent that nobody kept is for who asked for it alone, and in nobody's export
+  spec_drawings: {
+    columns: ['id', 'org_id', 'project_id', 'kind', 'title', 'document_id', 'requirement', 'created_by', 'created_at', 'updated_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_spec_drawings')<Row>`
+        select t.id, t.org_id, t.project_id, t.kind, t.title, t.document_id, t.requirement, t.created_by, t.created_at, t.updated_at
+        from spec_drawings t
+        where t.org_id = ${tx.orgId} and exists (select 1 from spec_drawing_versions v where v.org_id = t.org_id and v.drawing_id = t.id and v.kept_at is not null)
+          and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
+  spec_drawing_versions: {
+    columns: ['org_id', 'drawing_id', 'number', 'html', 'is_by_agent', 'note', 'marks', 'reaches', 'slides', 'made_by', 'made_at', 'kept_by', 'kept_at'],
+    // a page has at most 2 MB
+    pageRows: 10,
+    page: (tx, after, limit) => tx.named('privacy.export_t_spec_drawing_versions')<Row>`
+        select t.org_id, t.drawing_id, t.number, t.html, t.is_by_agent, t.note, t.marks, t.reaches, t.slides, t.made_by, t.made_at, t.kept_by, t.kept_at
+        from spec_drawing_versions t
+        where t.org_id = ${tx.orgId} and t.kept_at is not null
+          and (${afterKey(after, 'drawing_id')}::uuid is null or (t.drawing_id, t.number) > (${afterKey(after, 'drawing_id')}::uuid, ${afterKey(after, 'number')}::int))
+        order by t.drawing_id, t.number limit ${limit}`,
+  },
+  spec_drawing_comments: {
+    columns: ['id', 'org_id', 'drawing_id', 'version', 'body', 'place', 'author_id', 'created_at', 'done_by', 'done_at'],
+    pageRows: 200,
+    page: (tx, after, limit) => tx.named('privacy.export_t_spec_drawing_comments')<Row>`
+        select t.id, t.org_id, t.drawing_id, t.version, t.body, t.place, t.author_id, t.created_at, t.done_by, t.done_at
+        from spec_drawing_comments t
+        where t.org_id = ${tx.orgId} and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
+        order by t.id limit ${limit}`,
+  },
   spec_suggestions: {
     columns: [
       'id', 'org_id', 'project_id', 'document_id', 'author_user_id', 'source', 'source_ref', 'source_key', 'kind', 'anchor', 'before_text', 'after_text',
       'after_sha256', 'truncated', 'note', 'decision_note', 'status', 'marks_seen_at', 'decided_by', 'decided_at', 'created_at', 'updated_at',
-      'answers_thread_id', 'undo',
+      'answers_thread_id', 'undo', 'settles_thread_ids',
     ],
     pageRows: 200,
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_suggestions')<Row>`
         select t.id, t.org_id, t.project_id, t.document_id, t.author_user_id, t.source, t.source_ref, t.source_key, t.kind, t.anchor, t.before_text, t.after_text,
           t.after_sha256, t.truncated, t.note, t.decision_note, t.status, t.marks_seen_at, t.decided_by, t.decided_at, t.created_at, t.updated_at,
-          t.answers_thread_id, t.undo
+          t.answers_thread_id, t.undo, to_json(t.settles_thread_ids) as settles_thread_ids
         from spec_suggestions t
         where t.org_id = ${tx.orgId} and ${ofReadableDocument(tx, tx.fragment`t.document_id`)}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
@@ -129,23 +159,26 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
     columns: [
       'id', 'project_id', 'document_id', 'org_id', 'anchor', 'status', 'orphaned_at', 'resolved_at', 'created_at', 'updated_at', 'created_by',
       'resolved_by', 'agent_rating', 'rated_at', 'rated_skill_ids', 'rated_by', 'members_only', 'kind', 'kind_set_at', 'offer', 'other',
-      'not_a_problem', 'settled_by',
+      'not_a_problem', 'settled_by', 'asked_by', 'asked_at', 'offer_by',
     ],
     // RVW-1: of the place a finding contradicts only which it is: its words are in a text that the reader may not be able to open
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_comment_threads')<Row>`
         select t.id, t.project_id, t.document_id, t.org_id, t.anchor, t.status, t.orphaned_at, t.resolved_at, t.created_at, t.updated_at, t.created_by,
           t.resolved_by, t.agent_rating, t.rated_at, to_json(t.rated_skill_ids) as rated_skill_ids, t.rated_by, t.members_only, t.kind, t.kind_set_at, t.offer,
-          t.other - '{quote,range,offer}'::text[] as other, t.not_a_problem, t.settled_by
+          t.other - '{quote,range,offer}'::text[] as other, t.not_a_problem, t.settled_by,
+          t.asked_by, t.asked_at, t.offer_by
         from spec_comment_threads t
         where t.org_id = ${tx.orgId} and ${ofReadableDocument(tx, tx.fragment`t.document_id`)}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
         order by t.id limit ${limit}`,
   },
   spec_comments: {
-    columns: ['id', 'org_id', 'thread_id', 'author_user_id', 'source', 'source_ref', 'body', 'mentions', 'edited_at', 'deleted_at', 'created_at'],
+    columns: ['id', 'org_id', 'thread_id', 'author_user_id', 'source', 'source_ref', 'body', 'mentions', 'edited_at', 'deleted_at', 'created_at', 'verdict', 'read_places', 'might_know'],
+    // RVW-6: of the places that an answer of the agent rests on only which they are, as above
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_comments')<Row>`
         select t.id, t.org_id, t.thread_id, t.author_user_id, t.source, t.source_ref, t.body, to_json(t.mentions) as mentions, t.edited_at, t.deleted_at,
-          t.created_at
+          t.created_at, t.verdict, (select jsonb_agg(p - '{quote,range,offer}'::text[] order by i) from jsonb_array_elements(t.read_places) with ordinality as x(p, i)) as read_places,
+          t.might_know
         from spec_comments t
         where t.org_id = ${tx.orgId} and exists (select 1 from spec_comment_threads h where h.org_id = t.org_id and h.id = t.thread_id and ${ofReadableDocument(tx, tx.fragment`h.document_id`)})
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
@@ -370,14 +403,16 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
       'id', 'org_id', 'project_id', 'number', 'question', 'state', 'before_merge', 'sides', 'since', 'pr_repository_id', 'pr_number',
       'pr_title', 'pr_author', 'pr_merged_at', 'responsible_user_id', 'responsible_why', 'opinion_side', 'opinion_reason', 'asked_user_id', 'asked_by',
       'asked_at', 'asked_words', 'decided_by', 'decided_at', 'decide_reason', 'right_position', 'work_item_id', 'suggestion_ids', 'ended_at', 'ended_why', 'same_as',
-      'ended_repository_id', 'ended_commit', 'ended_document_id', 'ended_revision', 'told_at', 'version', 'created_at', 'updated_at',
+      'ended_repository_id', 'ended_commit', 'ended_document_id', 'ended_revision', 'told_at', 'version', 'created_at', 'updated_at', 'made_item_id',
+      'changes_job_id', 'changes_problem', 'reopened_by', 'reopened_at', 'responsible_document_id', 'responsible_at', 'responsible_by', 'responsible_words', 'waits_since', 'open_point_id',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_drift_differences')<Row>`
         select t.id, t.org_id, t.project_id, t.number, t.question, t.state, t.before_merge, to_json(t.sides) as sides, t.since, t.pr_repository_id,
           t.pr_number, t.pr_title, t.pr_author, t.pr_merged_at, t.responsible_user_id, t.responsible_why, t.opinion_side, t.opinion_reason, t.asked_user_id,
           t.asked_by, t.asked_at, t.asked_words, t.decided_by, t.decided_at, t.decide_reason, t.right_position, t.work_item_id, to_json(t.suggestion_ids) as suggestion_ids,
           t.ended_at, t.ended_why, t.same_as, t.ended_repository_id, t.ended_commit, t.ended_document_id, t.ended_revision::int as ended_revision, t.told_at,
-          t.version, t.created_at, t.updated_at
+          t.version, t.created_at, t.updated_at, t.made_item_id, t.changes_job_id, t.changes_problem, t.reopened_by, t.reopened_at,
+          t.responsible_document_id, t.responsible_at, t.responsible_by, t.responsible_words, t.waits_since, t.open_point_id
         from drift_differences t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
@@ -396,6 +431,15 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
         where t.org_id = ${tx.orgId}
           and (${afterKey(after, 'difference_id')}::uuid is null or (t.difference_id, t.position) > (${afterKey(after, 'difference_id')}::uuid, ${afterKey(after, 'position')}::smallint))
         order by t.difference_id, t.position limit ${limit}`,
+  },
+  drift_difference_asks: {
+    columns: ['org_id', 'project_id', 'difference_id', 'user_id', 'why', 'asked_at', 'told_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_drift_difference_asks')<Row>`
+        select t.org_id, t.project_id, t.difference_id, t.user_id, t.why, t.asked_at, t.told_at
+        from drift_difference_asks t
+        where t.org_id = ${tx.orgId}
+          and (${afterKey(after, 'difference_id')}::uuid is null or (t.difference_id, t.user_id) > (${afterKey(after, 'difference_id')}::uuid, ${afterKey(after, 'user_id')}::uuid))
+        order by t.difference_id, t.user_id limit ${limit}`,
   },
   drift_difference_findings: {
     columns: [
@@ -445,10 +489,10 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
   },
   open_point_code: {
     columns: [
-      'org_id', 'project_id', 'point_id', 'position', 'repository_id', 'repository', 'path', 'line_from', 'line_to', 'commit_sha', 'lines', 'created_at',
+      'org_id', 'project_id', 'point_id', 'position', 'repository_id', 'repository', 'path', 'line_from', 'line_to', 'commit_sha', 'lines', 'created_at', 'gone_at',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_open_point_code')<Row>`
-        select t.org_id, t.project_id, t.point_id, t.position, t.repository_id, t.repository, t.path, t.line_from, t.line_to, t.commit_sha, t.lines, t.created_at
+        select t.org_id, t.project_id, t.point_id, t.position, t.repository_id, t.repository, t.path, t.line_from, t.line_to, t.commit_sha, t.lines, t.created_at, t.gone_at
         from open_point_code t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after, 'point_id')}::uuid is null or (t.point_id, t.position) > (${afterKey(after, 'point_id')}::uuid, ${afterKey(after, 'position')}::smallint))

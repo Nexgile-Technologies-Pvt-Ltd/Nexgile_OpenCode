@@ -68,7 +68,11 @@ import { registerRunnerGitHubWakes } from './modules/runners/watches.ts'
 import { registerApprovalReminderJob } from './specs/approval-reminders.ts'
 import { caseRemindersEnv, registerThemeCasesJob } from './feedback/case-reminders.ts'
 import { openPointsEnv } from './specs/open-points/routes.ts'
+import { followOddityPushes, registerOddityPushJob } from './specs/open-points/oddity-follow.ts'
 import { openPointRemindersEnv, registerOpenPointsJob } from './specs/open-points/reminders.ts'
+import { deputiesNow } from './specs/deputies/store.ts'
+import { ODDITIES_FLAG } from './specs/open-points/oddities.ts'
+import { OPEN_POINTS_FLAG } from './specs/open-points/service.ts'
 import { closingRemindersEnv, registerClosingJob } from './specs/parity/closing/reminders.ts'
 import { registerRetirementJob, retirementJobEnv } from './specs/retirement/job.ts'
 import { registerStandardsJobs, standardsSweepEnv, startStandards } from './standards/sweep.ts'
@@ -110,8 +114,9 @@ import { registerLostProgramJobs } from './specs/lost-programs/session.ts'
 import { configureTestAgent, registerTestAgentJobs, testAgentEnvOf } from './testing/agent-run.ts'
 import { registerRulePointsJob } from './testing/rule-sightings.ts'
 import { registerTestDataJobs } from './testing/test-data/routes.ts'
+import { registerDrawingJobs, registerDrawingResolver } from './specs/drawings/routes.ts'
 import { documentFilesEnv, registerDocumentFileJobs } from './specs/doc-files/routes.ts'
-import { registerDifferences, registerDifferencesExportPart, startDifferencePushes } from './drift/differences/index.ts'
+import { registerDifferences, registerDifferencesExportPart, startDifferencePushes, startDifferenceWork } from './drift/differences/index.ts'
 import { driftEnv, registerDriftJobs, registerDriftResolver, startDrift } from './drift/index.ts'
 import { commentsEnv, registerCommentResolvers, startComments } from './specs/comments.ts'
 import { registerCommentsExportPart } from './specs/comments-export.ts'
@@ -140,6 +145,7 @@ import { registerDocumentJobKinds } from './specs/agent-jobs/document-kinds.ts'
 import { agentJobsEnvOf } from './specs/agent-jobs/env.ts'
 import { handoffEnvOf } from './handoff/env.ts'
 import { registerHandoffJobs } from './handoff/dispatcher.ts'
+import { registerFilmJobs } from './handoff/films/keep.ts'
 import { registerCloudRunResolver } from './handoff/handlers.ts'
 import { configureHandoff, registerHandoffClaimCheck } from './handoff/service.ts'
 import { watchWaitingRuns } from './handoff/stories.ts'
@@ -164,11 +170,15 @@ import { registerSkillTryKind } from './specs/skill-learning/tries.ts'
 import { codeOwnersOn } from './specs/code-owners/files.ts'
 import { readOwnersAfterPush } from './specs/code-owners/pushes.ts'
 import { startCodeOwners } from './specs/code-owners/service.ts'
+import { startCommentChecks } from './specs/comment-checks/env.ts'
+import { startFeatureDesigns } from './specs/feature-designs/env.ts'
+import { registerDesignUpdateJobs } from './specs/feature-designs/updates.ts'
+import { startReviewWalks } from './specs/review-walk/env.ts'
 import { startSecondLooks } from './specs/second-look/env.ts'
 import { expertInterviewsEnv } from './specs/expert-interviews/env.ts'
 import { startExpertInterviews } from './specs/expert-interviews/service.ts'
 import { FEATURE_RULES_FLAG, startFeatureRules } from './specs/feature-rules.ts'
-import { registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
+import { featureUpdatesEnv, registerFeatureUpdateJobs, startFeatureUpdates } from './specs/feature-updates.ts'
 import { apiLookEnv, registerApiCallerJobs } from './specs/api-callers/index.ts'
 import { IMPACT_FLAG, impactEnv, registerImpactJobs, registerImpactPushes, registerImpactPushJobs } from './specs/impact/index.ts'
 import { overlapsEnv, startOverlaps } from './specs/overlaps/index.ts'
@@ -197,7 +207,11 @@ import { automationActionsOf } from './automations/actions/env.ts'
 import { registerAutomationActionJobs, startAutomationRunWatch } from './automations/actions/index.ts'
 import { createFeedbackAttachmentMetrics, registerFeedbackAttachmentJobs } from './feedback/attachments.ts'
 import { registerGroupFeedbackKind } from './feedback/group-feedback-kind.ts'
+import { alarmLookEnvOf, registerAlarmLookJob } from './feedback/alarms/look.ts'
 import { registerThemeVerdictJob, startThemeVerdicts, verdictEnvOf } from './feedback/verdict-work.ts'
+import { registerTellByItselfJob, TOLD_FLAG } from './feedback/live.ts'
+import { registerForgetEmailsJob } from './feedback/told.ts'
+import { registerFeedbackTestsJob } from './feedback/connect.ts'
 import { extractUnisolated } from './knowledge/config.ts'
 import { registerEmbedJob } from './knowledge/embed/fill.ts'
 import { extractorFor } from './knowledge/extractor.ts'
@@ -480,6 +494,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   registerImportResolver()
   // SPC-17: an attachment resolves to its project; its storage class reads, inspects and refuses through the specs rules
   registerAttachmentResolver()
+  // KNW-5: a clickable design or slides, by the document it draws
+  registerDrawingResolver()
   registerSpecAttachmentHooks(specAttachmentHooks(specsCheckOf(deps)))
   // SPC-13: an exported document keeps its file name (SPC-08's name_locked)
   const removeExportedCheck = registerDocumentExportedCheck()
@@ -708,6 +724,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // the subscriber's job in the change's transaction; the worker runs it and the updates)
     const stopFeatureUpdates = startFeatureUpdates({ db, logger, flagEnabled: (key, ctx) => deps.flags.isEnabled(key, ctx), jobs: configuredAgentJobsEnv, now: deps.now })
     deps.lifecycle.onShutdown('specs.feature_updates', async () => stopFeatureUpdates())
+    // MAP-4: the agent brings the designs of features, parts and pieces up to date with finished specs
+    const stopFeatureDesigns = startFeatureDesigns()
+    deps.lifecycle.onShutdown('specs.feature_designs', async () => stopFeatureDesigns())
     // FDB-1: what a feedback theme is, again when something it hangs on changes (both roles enqueue the subscriber's job in
     // the change's transaction)
     const verdicts = verdictEnvOf(deps)
@@ -730,12 +749,21 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('specs.code_sorts', async () => stopCodeSorts())
     const stopRuleVerdicts = startRuleVerdicts(deps)
     deps.lifecycle.onShutdown('specs.rule_verdicts', async () => stopRuleVerdicts())
+    // DFT-4: what follows from the answer to a difference between code and documents, until it is carried out
+    const stopDifferenceWork = startDifferenceWork(deps)
+    deps.lifecycle.onShutdown('drift.differences.work', async () => stopDifferenceWork())
     // OLD-1: the steps of an old system that go on by themselves
     const stopOldSystems = watchOldSystems(deps)
     deps.lifecycle.onShutdown('specs.old_system', async () => stopOldSystems())
     // RPO-15: the agent reads what the fork of a customer does differently
     const stopProductForks = startProductForks(deps)
     deps.lifecycle.onShutdown('specs.product_forks', async () => stopProductForks())
+    // RVW-5: the agent writes a question with answers for each finding of a review
+    const stopReviewWalks = startReviewWalks(deps)
+    deps.lifecycle.onShutdown('specs.review_walk', async () => stopReviewWalks())
+    // RVW-6: a person asks the agent whether a comment is right
+    const stopCommentChecks = startCommentChecks(deps)
+    deps.lifecycle.onShutdown('specs.comment_checks', async () => stopCommentChecks())
     // RUL-6: the agent reads the code of a feature again without seeing its rules
     const stopSecondLooks = startSecondLooks(deps)
     deps.lifecycle.onShutdown('specs.second_look', async () => stopSecondLooks())
@@ -809,6 +837,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerThemeCasesJob(registry, () => caseRemindersEnv(deps))
     // FDB-1: what a theme is, some seconds after a change
     registerThemeVerdictJob(registry, () => verdictEnvOf(deps))
+    // FDB-3: the message to the people who wrote, where the project lets it go out by itself, and the copies of a deleted address
+    registerTellByItselfJob(registry, () => verdictEnvOf(deps))
+    registerForgetEmailsJob(registry)
+    // BTN-4: what was merged before an alarm began, some seconds after it came
+    registerAlarmLookJob(registry, () => alarmLookEnvOf(deps))
     // REG-1: the people whose open point is due in two days, hourly
     registerOpenPointsJob(registry, () => openPointRemindersEnv(deps))
     // RPL-9: the archives of closed systems, read once a year, and their data deleted at its end
@@ -837,6 +870,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('specs.code_imports.pushes', async () => removeComparisonPushes())
     // OLD-8: uploaded test data looked at and made harmless, and the sweep of what its time deletes
     registerTestDataJobs(registry, () => deps)
+    // KNW-5: the drafts of drawings that nobody kept
+    registerDrawingJobs(registry, () => deps)
     // IMP-9: what a project has on SAP or Salesforce, read from its repositories, and each upgrade held against the vendor's notes
     registerPlatformUpgradeJobs(registry, () => platformEnv(deps))
     // SGN-3: the files people ask for, each made by a process of its own, and the daily sweep of the old ones
@@ -866,6 +901,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerRulePointsJob(registry, () => ({ db: deps.db, logger: deps.logger, points: openPointsEnv(deps), ruleTests: testsJobEnv(deps).ruleTests }))
     // DOC-1.2: specs.feature_update (one feature's update of one finish of a spec)
     registerFeatureUpdateJobs(registry)
+    // MAP-4: specs.design_update (one design's update of one finish of a spec)
+    registerDesignUpdateJobs(registry, featureUpdatesEnv)
     // IMP-5: an urgent fix's pull request and draft, the daily look at open ones, and the reminders of owed specs
     registerUrgentFixJobs(registry, () => urgentFixesEnv(deps))
     registerRequestReminders(registry, () => requestRemindersEnv(deps))
@@ -875,6 +912,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerGuestJobs(registry, () => guestExpiryEnv(deps))
     // HND-02: handoff.dispatch, handoff.watchdog and handoff.resync
     registerHandoffJobs(registry)
+    // CWK-5: the videos of the runs whose days are over, once a day
+    registerFilmJobs(registry, () => deps)
     // SAG-04: automations.schedule, .event, .push and .debounce (the runs triggers start)
     registerAutomationJobs(registry, () => automationsEnvOf(deps))
     // SAG-04: automations.run, .run_watchdog, .stop, .webhook_retry and the daily .retention (the actions)
@@ -1063,6 +1102,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // SAG-05: outsiders' names and emails leave feedback items after FEEDBACK_SUBMITTER_RETENTION_DAYS; feedback is part
     // of the organisation export and of the sender's personal export; a deleted person's items show "Deleted user"
     registerFeedbackJobs(registry, { retentionDays: config.feedback.submitterRetentionDays })
+    // BTN-3: the test messages of feedback buttons, a day after they came
+    registerFeedbackTestsJob(registry)
     // SAG-05: each feedback file's inspection, and the daily sweep of abandoned and refused ones
     registerFeedbackAttachmentJobs(registry, () => ({ objects: deps.objects, auditSink: deps.auditSink, metrics: createFeedbackAttachmentMetrics(metrics.registry) }))
     registerFeedbackExportParts()
@@ -1126,6 +1167,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       publicUrl: config.publicUrl,
       maxPerMinute: config.email.maxPerMinute,
       unsubscribeKey: config.notifications.unsubscribeKey,
+      tellsPeople: (orgId) => deps.flags.isEnabled(TOLD_FLAG, { orgId }),
     })
     deps.lifecycle.onShutdown('email.provider', async () => deps.emailProvider.close?.())
     // OPS-14: the emails of the subprocessor-change list, and the daily deletion of entries left unconfirmed
@@ -1164,6 +1206,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerEvidencePushJobs(registry, { env: () => codeCheckEnv(deps), enabled: (orgId) => deps.flags.isEnabled('specs.rule_evidence', { orgId }) })
     const removeEvidencePushes = registerEvidencePushes({ bus: deps.git.bus, db, enabled: (orgId) => deps.flags.isEnabled('specs.rule_evidence', { orgId }) })
     deps.lifecycle.onShutdown('specs.rule_evidence.pushes', async () => removeEvidencePushes())
+    // MAP-5: the lines that must not be touched are followed by the same pushes; who looks after them hears when they are not what they were
+    const odditiesOn = (orgId: string) => deps.flags.isEnabled(OPEN_POINTS_FLAG, { orgId }) && deps.flags.isEnabled(ODDITIES_FLAG, { orgId })
+    registerOddityPushJob(registry, { env: () => ({ ...codeCheckEnv(deps), notifier: createSpecsNotifier(deps.notifier), deputies: (orgId) => deputiesNow(deps, orgId) }), enabled: odditiesOn })
+    const removeOddityPushes = followOddityPushes({ bus: deps.git.bus, db, enabled: odditiesOn })
+    deps.lifecycle.onShutdown('specs.oddities.pushes', async () => removeOddityPushes())
     // SGN-6: a new version of a shared requirement is told of and suggested where it is used
     registerSharedRequirementJobs(registry, () => {
       const { notifier, ...suggestions } = suggestionsEnv(deps)

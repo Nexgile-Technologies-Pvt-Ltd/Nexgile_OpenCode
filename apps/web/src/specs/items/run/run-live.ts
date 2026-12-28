@@ -3,18 +3,22 @@
  * moves and seldom when it is over, while somebody looks at the tab, and an answer never replaces one that was asked for after it.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { isActiveCloudRunStatus, type CloudRun } from '@nexgile/platform-client'
+import type { CloudRun, LabelStart } from '@nexgile/platform-client'
 import { serverNow } from '../../../server-clock'
+import { ReadSoon } from '../../home/use-agents-at-work'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../../specs-errors'
 import { CLOUD_RUN_POLL_MS } from '../cloud-run-model'
-import { hasSteps, isMoving, RUN_OVER_POLL_MS, RUN_STEPS_POLL_MS } from './run-model'
+import { hasSteps, isInSteps, isMoving, RUN_OVER_POLL_MS, RUN_STEPS_POLL_MS } from './run-model'
 
 /** How long after an answer a run is read again; null when nothing of it can move any more. */
-export function readAgainAfter(run: CloudRun | null | undefined, now: number): number | null {
+export function readAgainAfter(run: CloudRun | null | undefined, now: number, labelStart: LabelStart | null = null): number | null {
+  // CWK-6: a label was taken up and its run is not made yet; or the item waits for its turn, which may take a day
+  if (labelStart?.state === 'running' && labelStart.runId === null) return RUN_STEPS_POLL_MS
+  if (labelStart?.state === 'waiting' && !(run && isMoving(run, now))) return RUN_OVER_POLL_MS
   if (!run) return null
   if (!isMoving(run, now)) return hasSteps(run) ? RUN_OVER_POLL_MS : null
-  return hasSteps(run) && isActiveCloudRunStatus(run.status) ? RUN_STEPS_POLL_MS : CLOUD_RUN_POLL_MS
+  return isInSteps(run) ? RUN_STEPS_POLL_MS : CLOUD_RUN_POLL_MS
 }
 
 /**
@@ -81,6 +85,17 @@ export function keepReading(read: () => Promise<unknown>, everyMs: number, seen:
     if (timer) clearTimeout(timer)
     forget()
   }
+}
+
+/** `read` a moment after it is called, once for calls that come together: agents tell of every step. */
+export function useReadSoon(read: () => Promise<unknown>): () => void {
+  const reader = useRef<ReadSoon | null>(null)
+  useEffect(() => {
+    const own = new ReadSoon(read)
+    reader.current = own
+    return () => own.end()
+  }, [read])
+  return useCallback(() => reader.current?.tell(), [])
 }
 
 /** `keepReading` while `everyMs` is a number. */

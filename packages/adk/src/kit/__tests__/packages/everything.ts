@@ -4,7 +4,7 @@
  * Two things differ from the YAML on purpose, and the test that compares both names them: the kit takes an entry where the format takes a
  * name, so the object "person" that the link names is here although the YAML does not have it, and what the types rightly refuse is marked.
  */
-import { action, agent, agentPackage, boolean, decimal, document, facts, fields, file, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, skill, sql, testCase, text, type ActionEntry, type WorkflowEntry, uri, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, boolean, decimal, document, facts, fields, file, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, script, skill, sql, testCase, text, type ActionEntry, type WorkflowEntry, uri, workflow } from '@nexgile/adk'
 
 const DIGEST = 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
 const [LEAD, HEAD, MIA] = [role('shop-lead'), role('shop-head'), person('mia@acme.test')] as const
@@ -300,6 +300,10 @@ export const aboutAPerson = workflow(
 const THEN = { description: 'Then.', when: 'true' } as const
 
 // it starts itself as a step, so its type is written out
+const COUNTS = { input: { a: optional('integer') }, output: 'integer' } as const
+export const count = script('count', { ...COUNTS, language: 'python', text: 'def run(input):\n    return input.get("a", 0) + 1\n', limits: { seconds: 5, memoryMb: 128 } })
+export const countAgain = script('count-again', { ...COUNTS, language: 'javascript', text: 'export const run = ({ a = 0 }) => a + 1\n' })
+
 export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
   'everything',
   {
@@ -358,7 +362,8 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
     w.wait('morning', { until: ask.output.day })
     const news = w.wait('news', { event: 'order-paid', key: w.input.orderId, deadline: '2d', output: {} })
     const compute = w.code('compute', { ...THEN, after: [news], connection: 'own', function: 'sum', version: '1', with: { a: 1 }, output: 'integer', retry: { attempts: 1, wait: '1s' }, timeout: '5s', onFailure: 'stop' })
-    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [compute], onFailure: 'stop' })
+    const counted = w.script('counted', count, { a: 1 }, { ...THEN, title: 'Count again', after: [compute], retry: { attempts: 1, wait: '1s' }, onFailure: 'stop' })
+    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [counted], onFailure: 'stop' })
     w.end('closed', { id: 'over', description: 'Last.', after: [more], when: 'true', state: 'done', message: `Closed ${w.input.orderId}.` })
     return { text: think.output.text }
   },
@@ -393,7 +398,12 @@ export const all = testCase('all', {
 
 // the YAML leaves out the number of the order, which the action needs: the types say so
 export const oneAction = testCase('one-action', { title: 'The action alone', action: closeOrder, input: { amount: '1.00' } as never, expect: { state: 'failed', actions: [{ action: closeOrder, times: 0 }] } })
-export const oneAgent = testCase('one-agent', { title: 'The agent alone', agent: helper, memory: [{ agent: helper, about: 'o-1', text: 'Pack it in one box.' }], input: { orderId: 'o-1' }, expect: { state: 'done' } })
+export const oneAgent = testCase('one-agent', { title: 'The agent alone', agent: helper, memory: [{ agent: helper, about: 'o-1', text: 'Pack it in one box.' }], input: { orderId: 'o-1' }, recorded: [
+  { read: oneOrder, with: { orderId: 'o-1' }, gave: { status: 'open', lines: ['a lamp', 'a chair'] } },
+  { action: closeOrder, with: { orderId: 'o-1' }, after: '2h' },
+  { action: openOrder, refused: { code: 'not_found', message: 'There is no such order.' } },
+  { function: 'shop.count', gave: 2 },
+], expect: { state: 'done' } })
 export const oneRule = testCase('one-rule', { title: 'The rule alone', rule: mayClose, madeFrom: { digest: DIGEST, test: DIGEST }, input: { country: 'DE', amount: '9.99', days: 3 }, expect: { output: [({ output }) => output.yes.is(true)] } })
 
 export default agentPackage({
@@ -412,5 +422,5 @@ export default agentPackage({
     papers: { kind: 'documents', access: 'itself' },
   },
   models: { main: { description: 'Does the work.', testedWith: 'maker/model-large-1', reserve: 'small' }, small: { testedWith: 'maker/model-small-1' } },
-  contents: [everything, aboutAPerson, orderBuyer, byTable, byQuery, bySearch, byOwnDocuments, byFacts, closingOrders, closingFacts, lookByFunction, lookByTool, byWords, byPerson, byFunction, byTool, policy('all', 'permit (principal == Agent::"helper", action, resource);\n'), all, oneAction, oneAgent, oneRule],
+  contents: [everything, countAgain, aboutAPerson, orderBuyer, byTable, byQuery, bySearch, byOwnDocuments, byFacts, closingOrders, closingFacts, lookByFunction, lookByTool, byWords, byPerson, byFunction, byTool, policy('all', 'permit (principal == Agent::"helper", action, resource);\n'), all, oneAction, oneAgent, oneRule],
 })

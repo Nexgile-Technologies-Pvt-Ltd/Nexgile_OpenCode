@@ -2,18 +2,20 @@
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { Clock, ModelClient, Stops } from '@nexgile/agent-runtime/contracts'
-import { NetworkProblem, openNetwork, type Network } from '@nexgile/agent-runtime/http'
-import { createModelClient, localSecrets, SecretMissing, tellOperators, type KeyPlace, type SecretSource } from '@nexgile/agent-runtime/models'
+import { NetworkProblem, openNetwork, type Network, type OpenNetwork } from '@nexgile/agent-runtime/http'
+import { askOne, type AzureTokens, createModelClient, localSecrets, ModelTests, SecretMissing, tellOperators, statesInStore, type KeyPlace, type ModelStates, type SecretSource } from '@nexgile/agent-runtime/models'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
+import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
+import { hasFeature } from './features.ts'
 import type { Log } from './log.ts'
 import { SettingsError, type Settings } from './settings.ts'
 
 export type Environment = Record<string, string | undefined>
 
 /** Before anything of the program calls the outside: it sets the proxy and the certificates for the whole process. */
-export async function openOutside({ network, folder }: Pick<Settings, 'network' | 'folder'>, env: Environment): Promise<Network> {
+export async function openOutside({ network, folder }: Pick<Settings, 'network' | 'folder'>, env: Environment): Promise<OpenNetwork> {
   const secrets = localSecrets(env, folder)
   try {
     return await openNetwork({ settings: network, secret: (place) => secrets.read(place), readFile: (path) => readFile(resolve(folder, path), 'utf8'), env })
@@ -37,7 +39,8 @@ function keysOf(value: unknown, field: string): Array<{ field: string; place: Ke
  * first call that needs the key makes an entry for the operators.
  */
 async function warnOfMissing(settings: Settings, secrets: SecretSource, log: Log): Promise<void> {
-  for (const { field, place } of keysOf(settings.models.connections, 'models.connections')) {
+  const { connections, areaConnections = {} } = settings.models
+  for (const { field, place } of [...keysOf(connections, 'models.connections'), ...keysOf(areaConnections, 'models.areaConnections')]) {
     try {
       await secrets.read(place)
     } catch (err) {
@@ -47,17 +50,64 @@ async function warnOfMissing(settings: Settings, secrets: SecretSource, log: Log
   }
 }
 
-export async function createModels(base: { settings: Settings; areaSettings: AreaSettingsNow; env: Environment; network: Network; store: Store; stops: Stops; releases: Pick<StoredReleases, 'reserveTested'>; clock: Clock; /** For the signatures that a vendor checks. */ machineClock: Clock; log: Log }): Promise<ModelClient> {
-  const { settings, areaSettings, env, network, store, stops, releases, clock, machineClock, log } = base
-  const secrets = localSecrets(env, settings.folder)
+interface ModelsBase {
+  settings: Settings
+  areaSettings: AreaSettingsNow
+  /** Of the settings file, and what administrators have given on a page. */
+  secrets: SecretSource
+  network: Network
+  azure: AzureTokens
+  store: Store
+  stops: Stops
+  releases: Pick<StoredReleases, 'reserveTested' | 'load'>
+  /** What the units in Studio say about models (ORG-3). */
+  rules?: Pick<StudioRules, 'whyNotModel' | 'whyNotModelIn'>
+  clock: Clock
+  /** For the signatures that a vendor checks. */
+  machineClock: Clock
+  log: Log
+}
+
+const statesOf = ({ store, log }: Pick<ModelsBase, 'store' | 'log'>): ModelStates =>
+  statesInStore({ store, say: (error) => log.warn('model_states_failed', { error: (error as Error).message, says: 'What is known of models that are away could not be read or written. This copy of the program remembers for itself until it can.' }) })
+
+/** It is of one area, whose administrator has saved it on a page, now or before somebody has put it into the settings file. */
+const isOfArea = ({ models }: Settings) => (_area: string, connection: string): boolean => !Object.hasOwn(models.connections, connection)
+
+export async function createModels(base: ModelsBase): Promise<ModelClient> {
+  const { settings, areaSettings, secrets, network, azure, store, stops, releases, rules, clock, machineClock, log } = base
   await warnOfMissing(settings, secrets, log)
   return createModelClient({
-    settings: async ({ areaId, runId }) => ({ ...settings.models, areas: { [areaId]: await areaSettings.ofRun(areaId, runId, 'models') } }),
+    settings: async ({ areaId, runId }) => ({ ...settings.models, connections: areaSettings.of(areaId, 'modelConnections'), areas: { [areaId]: await areaSettings.ofRun(areaId, runId, 'models') } }),
     secrets,
     network,
+    azure,
+    ...(rules && {
+      async refuses({ areaId, releaseDigest }, names) {
+        const pkg = releaseDigest === '' ? null : await releases.load(areaId, releaseDigest)
+        // the check of a topic works for all packages of the area, and reads what any of them writes
+        return pkg ? rules.whyNotModel(pkg.manifest.name, names) : rules.whyNotModelIn(areaId, names)
+      },
+    }),
     reserveTested: (question) => releases.reserveTested(question),
+    states: statesOf(base),
     stops,
     tell: tellOperators({ store, clock }),
     clock: machineClock,
+    hasNewWays: (area) => hasFeature(settings, area, 'models'),
+    staysAtItsAddress: isOfArea(settings),
+  })
+}
+
+/** The tests of the models of a list: by the program itself, and when an administrator asks for one. */
+export function createModelTests(base: Omit<ModelsBase, 'releases' | 'rules'>): ModelTests {
+  const { settings, areaSettings, secrets, network, azure, store, stops, clock, machineClock } = base
+  const connectionsOf = (area: string) => areaSettings.of(area, 'modelConnections')
+  return new ModelTests({
+    store,
+    clock: machineClock,
+    states: statesOf(base),
+    ask: askOne({ connectionsOf, secrets, network, azure, stops, tell: tellOperators({ store, clock }), clock: machineClock, hasNewWays: (area) => hasFeature(settings, area, 'models'), staysAtItsAddress: isOfArea(settings) }),
+    settingsOf: (area) => ({ connections: connectionsOf(area), roles: areaSettings.of(area, 'models') }),
   })
 }

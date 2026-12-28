@@ -106,6 +106,8 @@ test.describe('a work item beside its list', () => {
       if (i === 3 || i === 6) {
         // The groups are by priority: a change of the state leaves the row where it is, but not in the filter
         await give(page, 'status', i === 3 ? 'in_progress' : 'done')
+        // Its line has no test: Done is asked first (WRK-3)
+        if (i === 6) await page.getByRole('button', { name: en('specs.workItems.doneWaits.confirm') }).click()
         await expect(cell(page, was, 'status').locator('select')).toHaveValue(i === 3 ? 'in_progress' : 'done')
         await expect(page.locator('[data-item-stray="filter"]')).toBeVisible()
         await expect(row(page, was)).toBeVisible()
@@ -332,6 +334,7 @@ test.describe('a work item beside its list', () => {
     await expect(page.locator('[data-item-stray]')).toHaveCount(0)
     // Done is folded: the card is not to be seen any more, the item stays open, and the next one is the one that was next
     await give(page, 'status', 'done')
+    await page.getByRole('button', { name: en('specs.workItems.doneWaits.confirm') }).click()
     await expect(card(page, 'SHOP-4')).toHaveCount(0)
     await expect(ready(page, 'SHOP-4')).toBeVisible()
     await expect(field(page, 'status')).toHaveValue('done')
@@ -579,6 +582,7 @@ test.describe('a work item beside its list', () => {
     await expect(ready(page, second)).toBeVisible()
     // Its story is folded: it is passed over
     await give(page, 'status', 'done')
+    await page.getByRole('button', { name: en('specs.workItems.doneWaits.confirm') }).click()
     await expect(task('2.1').locator('[data-plan-status]')).toHaveText(en('specs.workItems.status.done'))
     await expect(epic.locator('.plan-epic [data-plan-progress]')).toHaveText(en('specs.plan.doneOf_other', { done: 1, count: 3 }))
     // Its button lies under the sheet
@@ -651,7 +655,7 @@ test.describe('a work item beside its list', () => {
     await link(guest.page, 'SHOP-2').click()
     await expect(ready(guest.page, 'SHOP-2')).toContainText('What task 2 is for.')
     await give(guest.page, 'priority', 'urgent')
-    await expect(cell(guest.page, 'SHOP-2', 'priority').locator('select')).toHaveValue('urgent')
+    await expect(cell(guest.page, 'SHOP-2', 'priority')).toHaveText(en('specs.workItems.priority.urgent'))
     await expect.poll(async () => (await client.call('specs.workItems.get', { params: { orgId: team.orgId, key: 'SHOP-2' } })).priority).toBe('urgent')
     await guest.page.keyboard.press('Escape')
     await expect(sheet(guest.page)).toHaveCount(0)
@@ -767,7 +771,9 @@ test.describe('a work item beside its list', () => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.emulateMedia({ colorScheme: 'light' })
     await openShown(page, team, list, row(page, 'SHOP-1'))
-    await cell(page, 'SHOP-1', 'title').focus()
+    /** The key and the title are one cell of the list, after the one with the box. */
+    const name = row(page, 'SHOP-1').locator('[data-list-stop$=":1"]')
+    await name.focus()
     await page.keyboard.press('Enter')
     await expect(ready(page, 'SHOP-1')).toBeVisible()
     for (let n = 0; n < 40; n++) {
@@ -777,7 +783,7 @@ test.describe('a work item beside its list', () => {
     await expect(field(page, 'status')).toBeFocused()
     for (const key of ['ArrowDown', 'ArrowDown', 'Enter']) await page.keyboard.press(key)
     await expect.poll(async () => (await item('SHOP-1')).status).toBe('ready')
-    await expect(cell(page, 'SHOP-1', 'status').locator('select')).toHaveValue('ready')
+    await expect(cell(page, 'SHOP-1', 'status')).toHaveText(en('specs.workItems.status.ready'))
     await expect(field(page, 'status')).toBeFocused()
     for (let n = 0; n < 60; n++) {
       if (await comment(page).evaluate((at) => at === document.activeElement)) break
@@ -792,7 +798,7 @@ test.describe('a work item beside its list', () => {
     await expect(comment(page)).toHaveValue('')
     await page.keyboard.press('Escape')
     await expect(sheet(page)).toHaveCount(0)
-    await expect(cell(page, 'SHOP-1', 'title')).toBeFocused()
+    await expect(name).toBeFocused()
   })
 
   test('@speed what the row knows is there at once and the rest soon after; answers of three seconds show a waiting state, and a double press does it once', async ({ browser, specsTeam }) => {

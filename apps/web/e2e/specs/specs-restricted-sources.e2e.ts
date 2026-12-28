@@ -20,6 +20,7 @@ import { editorSpec, openDocument, seedDocument, type EditorSpec } from './suppo
 import { clientOf, expect, openShown, reloadShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { downloadMenu, specDownload } from './support/spec-download.ts'
 import { askedChat, callTool, turnClient, turnToken } from './support/turn-tools.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -128,7 +129,7 @@ test('what an agent wrote from a file that only its person may read waits for th
       await expect(mark(viewer)).toContainText(r('says.project_one', { readers: 1, people: 3 }))
       await expect(viewer.getByText(FILE)).toHaveCount(0)
       await expect(mark(viewer).locator('[data-document-mark-remove]')).toHaveCount(0)
-      await viewer.locator('[data-side-panel-tab="suggestions"]').click()
+      await openPanel(viewer, 'suggestions')
       await expect(suggestions(viewer)).toHaveCount(1)
       await expectNoSeriousViolations(viewer)
     })
@@ -169,9 +170,9 @@ test('what an agent wrote from a file that only its person may read waits for th
       await expect(question(viewer).locator('[data-restricted-leave-out]')).toHaveCount(0)
       await question(viewer).locator('[data-restricted-cancel]').click()
       await expect(question(viewer)).toHaveCount(0)
-      // back where the person was, with the menu still open
-      await expect(link).toBeFocused()
-      await link.click()
+      // back where the person was: on the entry of the menu that is still open, on the new screens on the button of the menu
+      await expect(link.or(viewer.locator('[data-page-bar-menu]')).and(viewer.locator(':focus'))).toHaveCount(1)
+      await (await specDownload(viewer)).click()
       const download = viewer.waitForEvent('download')
       await question(viewer).locator('[data-restricted-send]').click()
       await download

@@ -5,7 +5,7 @@ import type { JudgeResult } from '@nexgile/agent-spec/judges'
 import type { PackageTest } from '@nexgile/agent-spec/schema'
 import { withDecisions, writeReport } from '@nexgile/agent-spec/test-report'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
-import { DRAFTS, REFUND } from '../../ontology/__tests__/map-world.ts'
+import { DRAFTS, REFUND, SALES } from '../../ontology/__tests__/map-world.ts'
 import { closePackageReading } from '../../reading/index.ts'
 import { DAY, ENTRIES, HEAD, reportOf, releasesWorld, teamOf, textOf, type ReleasesWorld, type ReportOptions } from './releases-world.ts'
 
@@ -75,6 +75,41 @@ describe('each condition', () => {
     expect(many!.code === 'check' && many!.warned.length).toBe(L.findings)
     // and none
     expect((await r.page(await r.ready())).needs[0]).toMatchObject({ ok: true, warnings: 0, warned: [] })
+  })
+
+  test('a number that no longer gives the answer that is known to be right (DAT-4)', async () => {
+    const id = await r.m.project(SALES)
+    const known = async () => (await r.page(id)).needs.find((need) => need.code === 'known_answers')
+    const check = async (results: Record<string, { name: string; outcome: string; note?: string }[]>, ago = 60_000) => {
+      const entries = await Promise.all(Object.entries(results).map(async ([number, said]) => ({ kind: 'number', id: number, digest: (await r.m.entry(id, `number/${number}`)).digest, results: said })))
+      expect((await r.m.w.call(A.editor, 'POST', r.m.url(id, '/checks'), { from: 'map-check', at: new Date(r.m.w.clock.now - ago).toISOString(), entries })).status).toBe(200)
+      return new Date(r.m.w.clock.now - ago).toISOString()
+    }
+    const right = [{ name: 'formula', outcome: 'passed' }, { name: 'known answer', outcome: 'passed' }]
+    // nobody has compared them: that is said, and stops nothing
+    const { total } = (await known()) as { total: number }
+    expect(total).toBeGreaterThan(1)
+    expect(await known()).toMatchObject({ ok: true, unchecked: total, wrong: [], at: null })
+    const first = await check({ turnover: right }, 120_000)
+    expect(await known()).toMatchObject({ ok: true, unchecked: total - 1, at: first })
+
+    await check({ turnover: [right[0]!, { name: 'known answer', outcome: 'failed', note: 'It gives 4,900,000.00, and 4,812,330.10 is known to be right.' }] })
+    expect(await known()).toMatchObject({ ok: false, left: 1, wrong: [{ id: 'turnover', title: 'Turnover', note: expect.stringContaining('4,900,000.00') }], message: expect.stringMatching(/1 number no longer gives the known answer: Turnover\. Repair/) })
+    const { version } = await r.page(id)
+    expect((await r.conflict(r.call(A.editor, 'POST', id, '/releases', { version, words: 'New.' }))).needs).toContainEqual(expect.objectContaining({ code: 'known_answers', left: 1 }))
+    // a release for tests is a try
+    expect((await r.page(id)).needsForTests.map(({ code }) => code)).not.toContain('known_answers')
+
+    // one that cannot be worked out gives no answer at all
+    await check({ turnover: [{ name: 'formula', outcome: 'failed', note: 'There is no column "net".' }, { name: 'known answer', outcome: 'not_run', note: 'The number could not be worked out.' }] })
+    expect(await known()).toMatchObject({ ok: false, wrong: [{ id: 'turnover', note: 'There is no column "net".' }] })
+
+    // whoever changes the number makes the comparison one of before
+    const turnover = await r.m.entry(id, 'number/turnover')
+    await r.m.decide(id, 'number/turnover', { decision: 'change', revision: turnover.revision, content: { ...turnover.content, description: 'Changed.' } }, A.admin)
+    expect(await known()).toMatchObject({ ok: true, unchecked: total })
+    // a package without such numbers is not asked for it
+    expect((await r.page(await r.m.project())).needs.map(({ code }) => code)).not.toContain('known_answers')
   })
 
   test('an entry of the map that nobody approved for what it says now, whatever its file says', async () => {

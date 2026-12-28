@@ -1,4 +1,4 @@
-import { DEFAULT_CONTENT_POLICY } from '@nexgile/agent-runtime/content-checks'
+import { DEFAULT_CONTENT_POLICY, DEFAULT_HARM_POLICY } from '@nexgile/agent-runtime/content-checks'
 import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -184,8 +184,10 @@ describe('the record', () => {
   test('stays for ever and has no copies, unless the settings say something else', () => {
     const plain = read(SOUND)
     expect([plain.record, plain.areas.map((area) => area.recordDays), plain.areas.map((area) => area.observationDays)]).toEqual([{ copies: null }, [null, null], [90, 90]])
-    expect(plain.areas.map((area) => area.conversations)).toEqual([{ textsFor: [], releaseDays: 30 }, { textsFor: [], releaseDays: 30 }])
-    expect(read(but('areas:\n  finance:\n', 'areas:\n  finance:\n    conversations: { textsFor: [auditor, operator, auditor] }\n')).areas.map((area) => area.conversations)).toEqual([{ textsFor: ['operator', 'auditor'], releaseDays: 30 }, { textsFor: [], releaseDays: 30 }])
+    expect(plain.areas.map((area) => area.conversations)).toEqual([{ textsFor: [], releaseDays: 30, messageDays: null, summaryDays: null }, { textsFor: [], releaseDays: 30, messageDays: null, summaryDays: null }])
+    expect(read(but('areas:\n  finance:\n', 'areas:\n  finance:\n    conversations: { textsFor: [auditor, operator, auditor] }\n')).areas.map((area) => area.conversations)).toEqual([{ textsFor: ['operator', 'auditor'], releaseDays: 30, messageDays: null, summaryDays: null }, { textsFor: [], releaseDays: 30, messageDays: null, summaryDays: null }])
+    const daysWith = (more: string) => { const { messageDays, summaryDays } = read(but('    name: Sales', `    name: Sales\n    conversations: { ${more} }`)).areas.find(({ id }) => id === 'sales')!.conversations; return [messageDays, summaryDays] }
+    expect([daysWith('messageDays: 30'), daysWith('messageDays: 30, summaryDays: 90'), daysWith('messageDays: 30, summaryDays: 30'), daysWith('releaseDays: 7')]).toEqual([[30, 30], [30, 90], [30, 30], [null, null]])
     const set = read(but('areas:\n  finance:\n', 'record:\n  copies: { folder: ./lists }\nareas:\n  finance:\n    recordDays: 3650\n    observationDays: 7\n'))
     expect(set.record).toEqual({ copies: { kind: 'folder', folder: join(folder, 'lists') } })
     expect(set.areas.map((area) => [area.recordDays, area.observationDays])).toEqual([[3650, 7], [null, 90]])
@@ -279,6 +281,22 @@ describe('what happens with personal data in texts', () => {
     })
   })
 
+  test('harmful content: nobody looks for it until the area says so, one rule stands for every level, and a level goes on to those above it', () => {
+    expect(read(content('{}')).areas[0]!.content.harm).toBeNull()
+    expect(read(content('{ harm: null }')).areas[0]!.content.harm).toBeNull()
+    expect(read(content('{ harm: {} }')).areas[0]!.content.harm).toEqual(DEFAULT_HARM_POLICY)
+    const text = 'Bitte rufen Sie uns gleich an: 0800 123.'
+    const { harm } = read(content(`{ harm: { places: { input: { hate: { medium: refuse }, threats: note }, to_system: { sexual: { low: note, high: ask } } }, away: go_on, says: { self_harm: '${text}', refused: { de: '${text}', any: 'Please call us now: 0800 123.' } }, tell: [care, care, operator] } }`)).areas[0]!.content
+    expect(harm).toEqual({
+      places: {
+        ...DEFAULT_HARM_POLICY.places,
+        input: { ...DEFAULT_HARM_POLICY.places.input, hate: { low: 'let_through', medium: 'refuse', high: 'refuse' }, threats: { low: 'note', medium: 'note', high: 'note' } },
+        to_system: { ...DEFAULT_HARM_POLICY.places.to_system, sexual: { low: 'note', medium: 'note', high: 'ask' } },
+      },
+      away: 'go_on', says: { self_harm: { any: text }, refused: { de: text, any: 'Please call us now: 0800 123.' } }, tell: ['care', 'operator'],
+    })
+  })
+
   test('a topic needs the model that judges in this area', () => {
     const topics = content('{ topics: [{ name: Legal advice, about: Advice about a lawsuit. }] }')
     expect(problems(topics)).toMatchObject([{ field: 'areas.finance.content.topics', message: expect.stringContaining('"models.areas.finance.judge"') }])
@@ -298,6 +316,16 @@ describe('what happens with personal data in texts', () => {
     ['two rules with one name', '{ own: [{ name: a, words: [hidden-word] }, { name: a, words: [other] }] }', 'own', 'the same name twice'],
     ['a name that looks like a sign', "{ own: [{ name: '[card 1]', words: [other] }] }", 'own.0.name', 'without quotes, square brackets'],
     ['a mark that belongs to topics', '{ marks: { topic: note } }', 'marks.topic', 'is not a setting'],
+    ['a harmful subject that does not exist', '{ harm: { places: { input: { insults: ask } } } }', 'harm.places.input.insults', 'is not a setting'],
+    ['harmful content that is hidden', '{ harm: { places: { input: { hate: hide } } } }', 'harm.places.input.hate', 'is one of let_through, note, ask, refuse'],
+    ['a level that does not exist', '{ harm: { places: { input: { hate: { low: note, worst: ask } } } } }', 'harm.places.input.hate.worst', 'is not a setting'],
+    ['a worse text with less care', '{ harm: { places: { input: { hate: { low: refuse, high: note } } } } }', 'harm.places.input.hate', 'less care than one of a lower level'],
+    ['a level without a rule', '{ harm: { places: { input: { hate: {} } } } }', 'harm.places.input.hate', 'names no level'],
+    ['nobody who is told', '{ harm: { tell: [] } }', 'harm.tell', 'names nobody'],
+    ['a role that is none', '{ harm: { tell: [Hidden-Word] } }', 'harm.tell.0', 'is not a role'],
+    ['a text that helps nobody', '{ harm: { says: { self_harm: hidden-word } } }', 'harm.says.self_harm.any', 'fewer than 20 characters'],
+    ['a text in no language', "{ harm: { says: { refused: { german: 'Bitte rufen Sie uns gleich an.' } } } }", 'harm.says.refused.german', 'is not a language'],
+    ['nothing or something while the model is away', '{ harm: { away: hidden-word } }', 'harm.away', 'Invalid option'],
   ])('%s is a mistake, so that nobody believes in a rule that does not hold', (_, yaml, field, says) => {
     expect(problems(content(yaml))).toMatchObject([{ field: `areas.finance.content.${field}`, line: expect.any(Number), message: expect.stringContaining(says) }])
     expect(JSON.stringify(problems(content(yaml)))).not.toContain('hidden-word')
@@ -308,6 +336,93 @@ describe('what happens with personal data in texts', () => {
     ['a topic that hides', '{ topics: [{ name: a, about: All about the law., then: hide }] }', 'topics.0.then', 'Invalid option'],
   ])('%s is a mistake', (_, yaml, field, says) => {
     expect(problems(content(yaml))).toContainEqual({ field: `areas.finance.content.${field}`, line: expect.any(Number), message: expect.stringContaining(says) })
+  })
+})
+
+describe('the servers of the company that check', () => {
+  const SECRET = { ...ENV, CHECK_SECRET: 'hidden-word-of-more-than-24-bytes', SHORT: 'hidden-word', OPA_TOKEN: 'hidden-word' }
+  const HTTP = 'kind: http, url: https://checks.example.com/nexgile, secret: { env: CHECK_SECRET }'
+  const OPA = 'kind: opa, url: https://opa.example.com, path: nexgile/agents/decision'
+  const withChecks = (checks: string, area = '') => `${area ? SOUND.replace(/^( {4})timeZone: /m, `$1checks: ${area}\n$1timeZone: `) : SOUND}checks: ${checks}\n`
+
+  test('are read with their usual values, and nobody is asked without them', () => {
+    expect(read(SOUND)).toMatchObject({ checks: [], areas: [{ checks: {} }, {}] })
+    const { checks, areas } = read(withChecks(`{ export-control: { ${HTTP}, name: Export control }, prices: { ${OPA}, token: { env: OPA_TOKEN }, seconds: 0.5 } }`, '{ export-control: , prices: { away: ask } }'), SECRET)
+    expect(checks).toEqual([
+      { kind: 'http', id: 'export-control', name: 'Export control', timeoutMs: 3_000, target: { url: 'https://checks.example.com/nexgile', headers: {}, tls: {} }, key: Buffer.from(SECRET.CHECK_SECRET) },
+      { kind: 'opa', id: 'prices', name: 'prices', timeoutMs: 500, target: { url: 'https://opa.example.com', headers: { authorization: 'Bearer hidden-word' }, tls: {} }, path: 'nexgile/agents/decision' },
+    ])
+    expect(areas[0]!.checks).toEqual({ 'export-control': { places: ['to_system'], away: 'stop' }, prices: { places: ['to_system'], away: 'ask' } })
+    expect(areas[0]!.written).toContain('checks')
+  })
+
+  test.each([
+    ['another kind', '{ a: { kind: hidden-word, url: https://x.example.com } }', '', 'checks.a.kind', 'has to be http for a server of your own, opa for an Open Policy Agent, or the service of a cloud'],
+    ['no address', `{ a: { kind: http, secret: { env: CHECK_SECRET } } }`, '', 'checks.a.url', 'is missing'],
+    ['an address without encryption', `{ a: { ${HTTP.replace('https:', 'http:')} } }`, '', 'checks.a.url', 'has to begin with https://'],
+    ['a password in the address', `{ a: { ${HTTP.replace('https://', 'https://me:hidden-word@')} } }`, '', 'checks.a.url', 'has no name, password'],
+    ['no secret', '{ a: { kind: http, url: https://x.example.com } }', '', 'checks.a.secret', 'is missing'],
+    ['a secret in the file', '{ a: { kind: http, url: https://x.example.com, secret: hidden-word } }', '', 'checks.a.secret', 'does not stand in this file'],
+    ['a short secret', '{ a: { kind: http, url: https://x.example.com, secret: { env: SHORT } } }', '', 'checks.a.secret', 'has fewer than 24 bytes'],
+    ['a wrong path', `{ a: { ${OPA.replace('nexgile/agents/decision', '/v1/data/x')} } }`, '', 'checks.a.path', 'is not the path of a rule'],
+    ['no time at all', `{ a: { ${OPA}, seconds: 0 } }`, '', 'checks.a.seconds', 'has to be'],
+    ['a field of the other kind', `{ a: { ${OPA}, secret: { env: CHECK_SECRET } } }`, '', 'checks.a.secret', 'is not a setting'],
+    ['an id with a dot', `{ a.b: { ${OPA} } }`, '', 'checks.a.b', 'is not the id of a check'],
+    ['two with one name', `{ a: { ${OPA}, name: b }, b: { ${OPA} } }`, '', 'checks', 'has two servers with the same name'],
+    ['a server that is not there', `{ a: { ${OPA} } }`, '{ b: }', 'areas.finance.checks.b', 'is no server of "checks"'],
+    ['places for an OPA server', `{ a: { ${OPA} } }`, '{ a: { places: [input] } }', 'areas.finance.checks.a.places', 'an OPA server is asked about every read and every action'],
+    ['no place', `{ a: { ${HTTP} } }`, '{ a: { places: [] } }', 'areas.finance.checks.a.places', 'names no place'],
+    ['another word for away', `{ a: { ${HTTP} } }`, '{ a: { away: hidden-word } }', 'areas.finance.checks.a.away', 'Invalid option'],
+  ])('refuses %s', (_, checks, area, field, says) => {
+    expect(problems(withChecks(checks, area), SECRET)).toMatchObject([{ field, message: expect.stringContaining(says) }])
+  })
+})
+
+describe('the services of clouds that check', () => {
+  const withChecks = (checks: string, area = '') => `${area ? SOUND.replace(/^( {4})timeZone: /m, `$1checks: ${area}\n$1timeZone: `) : SOUND}checks: ${checks}\n`
+  const AZURE = 'kind: azure-content-safety, url: https://acme.cognitiveservices.azure.com/'
+  const AMAZON = 'kind: bedrock-guardrail, region: eu-central-1, guardrail: gr7made0up, version: 3'
+  const GOOGLE = 'kind: model-armor, project: acme-dev, location: europe-west4, template: agents'
+  const NVIDIA = 'kind: nemo-guardrails, url: https://rails.example.com/v1/checks, config: agents, model: made-up/model'
+
+  test('are read with their usual values', () => {
+    const { checks, areas } = read(withChecks(`{ content-safety: { ${AZURE}, access: machine }, guardrail: { ${AMAZON}, access: machine, seconds: 5 }, armor: { ${GOOGLE}, access: machine, name: Model Armor }, rails: { ${NVIDIA} } }`, '{ content-safety: { places: [to_system, input] }, armor: { places: [input], away: go_on, found: note } }'))
+    const plain = { headers: {}, tls: {} }
+    expect(checks).toEqual([
+      { kind: 'azure-content-safety', id: 'content-safety', name: 'content-safety', timeoutMs: 3_000, target: { url: 'https://acme.cognitiveservices.azure.com', ...plain }, access: 'machine', signInAddress: 'https://login.microsoftonline.com', audience: 'https://cognitiveservices.azure.com', lists: [], orders: true },
+      { kind: 'bedrock-guardrail', id: 'guardrail', name: 'guardrail', timeoutMs: 5_000, target: { url: 'https://bedrock-runtime.eu-central-1.amazonaws.com', ...plain }, region: 'eu-central-1', guardrail: 'gr7made0up', version: '3', access: 'machine' },
+      { kind: 'model-armor', id: 'armor', name: 'Model Armor', timeoutMs: 3_000, target: { url: 'https://modelarmor.europe-west4.rep.googleapis.com', ...plain }, project: 'acme-dev', location: 'europe-west4', template: 'agents', access: 'machine' },
+      { kind: 'nemo-guardrails', id: 'rails', name: 'rails', timeoutMs: 3_000, target: { url: 'https://rails.example.com/v1/checks', ...plain }, config: 'agents', model: 'made-up/model', access: 'none' },
+    ])
+    expect(areas[0]!.checks).toEqual({ 'content-safety': { places: ['input', 'to_system'], away: 'stop' }, armor: { places: ['input'], away: 'go_on', found: 'note' } })
+  })
+
+  test('a key stays where it is, and an address of a private endpoint goes before the usual one', () => {
+    const { checks } = read(withChecks(`{ a: { ${AZURE}, access: { key: { env: A_KEY } }, lists: [products], orders: false }, b: { ${AMAZON}, url: https://vpce.example.com/, access: { accessKeyId: { env: ID }, secretAccessKey: { file: ./aws } } }, c: { ${GOOGLE}, access: { serviceAccount: { file: ./google.json } } }, d: { ${AZURE}, access: { tenant: t1, clientId: c1, tokenFile: /var/token } } }`))
+    expect(checks).toMatchObject([
+      { access: { key: { env: 'A_KEY' } }, lists: ['products'], orders: false }, { target: { url: 'https://vpce.example.com' }, access: { accessKeyId: { env: 'ID' }, secretAccessKey: { file: './aws' } } },
+      { access: { serviceAccount: { file: './google.json' } } }, { access: { tenant: 't1', clientId: 'c1', tokenFile: '/var/token' } },
+    ])
+  })
+
+  test.each([
+    ['no access', `{ a: { ${AZURE} } }`, '', 'checks.a.access', 'use machine'],
+    ['a key in the file', `{ a: { ${AZURE}, access: { key: hidden-word } } }`, '', 'checks.a.access', 'A key itself never stands in this file'],
+    ['an address without encryption', `{ a: { ${AZURE.replace('https:', 'http:')}, access: machine } }`, '', 'checks.a.url', 'has to begin with https://'],
+    ['no address at Azure', '{ a: { kind: azure-content-safety, access: machine } }', '', 'checks.a.url', 'is missing'],
+    ['a region that is none', `{ a: { ${AMAZON.replace('eu-central-1', 'Frankfurt')}, access: machine } }`, '', 'checks.a.region', 'is not the name of an AWS region'],
+    ['a guardrail that is none', `{ a: { ${AMAZON.replace('gr7made0up', 'x/../y')}, access: machine } }`, '', 'checks.a.guardrail', 'is not the ID or the ARN'],
+    ['a version that is none', `{ a: { ${AMAZON.replace('version: 3', 'version: latest')}, access: machine } }`, '', 'checks.a.version', 'is not the number of a version'],
+    ['a template that is a path', `{ a: { ${GOOGLE.replace('template: agents', 'template: projects/x')}, access: machine } }`, '', 'checks.a.template', 'is not the ID of a template'],
+    ['a configuration that is not named', `{ a: { ${NVIDIA.replace('config: agents, ', '')} } }`, '', 'checks.a.config', 'is missing'],
+    ['a field of another one', `{ a: { ${GOOGLE}, access: machine, region: x } }`, '', 'checks.a.region', 'is not a setting'],
+    ['a key service that is not there', `{ a: { ${AZURE}, access: { key: { vault: "kv/safety#key" } } } }`, '', 'checks.a.access.key.vault', 'needs "secrets.vault"'],
+    ['no place', `{ a: { ${AZURE}, access: machine } }`, '{ a: { away: ask } }', 'areas.finance.checks.a.places', 'say which texts go to this service'],
+    ['nothing said at all', `{ a: { ${AZURE}, access: machine } }`, '{ a: }', 'areas.finance.checks.a.places', 'say which texts go to this service'],
+    ['another word for what is found', `{ a: { ${AZURE}, access: machine } }`, '{ a: { places: [input], found: hidden-word } }', 'areas.finance.checks.a.found', 'Invalid option'],
+    ['what is found, for a server of the company', '{ a: { kind: opa, url: https://opa.example.com, path: x } }', '{ a: { found: note } }', 'areas.finance.checks.a.found', 'goes with the service of a cloud alone'],
+  ])('refuses %s', (_, checks, area, field, says) => {
+    expect(problems(withChecks(checks, area))).toMatchObject([{ field, message: expect.stringContaining(says) }])
   })
 })
 
@@ -382,6 +497,9 @@ describe('one wrong setting', () => {
     ['no day for what was read', '    name: Sales', '    name: Sales\n    observationDays: 0', 'areas.sales.observationDays', 'has to be 1 or more'],
     ['conversations that a role of a package may read', '    name: Sales', '    name: Sales\n    conversations: { textsFor: [finance-lead] }', 'areas.sales.conversations.textsFor.0', 'is not one of'],
     ['a conversation that keeps its release for ever', '    name: Sales', '    name: Sales\n    conversations: { releaseDays: 366 }', 'areas.sales.conversations.releaseDays', 'has to be 365 or less'],
+    ['no day for messages', '    name: Sales', '    name: Sales\n    conversations: { messageDays: 0 }', 'areas.sales.conversations.messageDays', 'has to be 1 or more'],
+    ['days for summaries alone', '    name: Sales', '    name: Sales\n    conversations: { summaryDays: 90 }', 'areas.sales.conversations.summaryDays', 'needs "messageDays" beside it'],
+    ['a summary that goes before its messages', '    name: Sales', '    name: Sales\n    conversations: { messageDays: 30, summaryDays: 7 }', 'areas.sales.conversations.summaryDays', 'is shorter than "messageDays" (30)'],
     ['a word that nobody knows about conversations', '    name: Sales', '    name: Sales\n    conversations: { text: [auditor] }', 'areas.sales.conversations.text', 'is not a setting'],
     ['a time zone that does not exist', 'Europe/Berlin', 'Europe/Berlinn', 'areas.finance.timeZone', 'is not a time zone'],
     ['a shift for a time zone', 'Europe/Berlin', "'+01:00'", 'areas.finance.timeZone', 'is not a time zone'],
@@ -528,6 +646,10 @@ describe('the business systems of an area', () => {
     ['a database without a password', '        secret: { file: ./stock-password }\n', '', `${field}.stock.secret`, 'is missing'],
     ['a key service that the settings do not know', '{ env: LEDGER_KEY }', '{ vault: secret/data/finance/ledger#key }', `${field}.ledger.secret.vault`, 'needs "secrets.vault"'],
     ['the address of an API in place of the instance', 'https://acme.service-now.com', 'https://acme.service-now.com/api/now', `${field}.desk.settings.url`, 'Write only the address of the instance'],
+    // only the command line of a developer starts one, and gives the Runtime an address for it
+    ['a server that is a program', '        settings: { url: https://tools.example.com/mcp, sign_in: none }\n', '        program: { command: [npx, a-server] }\n        settings: { url: https://tools.example.com/mcp, sign_in: none }\n', `${field}.search.program`, 'is not a setting'],
+    ['a program among the settings of a server', 'url: https://tools.example.com/mcp, ', 'url: https://tools.example.com/mcp, command: npx, ', `${field}.search.settings.command`, 'is not a setting'],
+    ['a server at its standard input', 'https://tools.example.com/mcp', 'stdio://a-server', `${field}.search.settings.url`, 'https'],
     ['a secret that nobody sends', 'sign_in: none }\n', 'sign_in: none }\n        secret: { env: LEDGER_KEY }\n', `${field}.search.secret`, 'is never sent'],
   ])('%s', (_, from, to, at, says) => {
     expect(wrong(from, to)).toMatchObject([{ field: at, line: expect.any(Number), message: expect.stringContaining(says) }])
@@ -641,6 +763,11 @@ describe('the action workers of an area', () => {
     expect(made[0]!.forTests).toBeFalse()
   })
 
+  test('may keep a secret in the Runtime, where an administrator gives it', () => {
+    const [prices] = read(withThem((text) => text.replace('{ env: TAX_TABLE }', 'stored'))).areas[0]!.connections
+    expect(prices!.functionSecrets).toEqual([{ name: 'prices-table', field: 'table', place: 'stored' }, { name: 'prices-bank', field: 'bank', place: { file: './bank' } }])
+  })
+
   const field = 'areas.finance.connections'
   test.each<[string, string, string, string, string]>([
     ['tests with a word that is no answer', 'test: true', 'test: false', `${field}.prices.test`, 'is true for'],
@@ -648,7 +775,6 @@ describe('the action workers of an area', () => {
     ['a secret that is not there', '          bank: { file: ./bank }\n', '', `${field}.prices.settings.functions.book.secrets.0`, 'names "bank", which is missing in "secrets"'],
     ['a secret that no function gets', '[bank, table]', '[table]', `${field}.prices.secrets.bank`, 'goes to nobody'],
     ['the secret itself', '{ env: TAX_TABLE }', 'hidden-word', `${field}.prices.secrets.table`, 'is a secret, so it does not stand in this file: write { env: NAME }'],
-    ['a secret in the Runtime', '{ env: TAX_TABLE }', 'stored', `${field}.prices.secrets.table`, 'cannot be stored in the Runtime: write { env: NAME }'],
     ['a key service that the settings do not know', '{ env: TAX_TABLE }', '{ aws: tax }', `${field}.prices.secrets.table.aws`, 'needs "secrets.aws"'],
     ['a secret as another kind has it', '{ kind: worker }', '{ kind: worker, secret: { env: KEY } }', `${field}.calendar.secret`, 'is not a setting'],
     ['an address: the worker comes to the Runtime', '{ kind: worker }', '{ kind: worker, settings: { url: https://worker.example.com } }', `${field}.calendar.settings.url`, 'is not a setting'],
@@ -691,6 +817,35 @@ describe('the secrets of events', () => {
   })
 })
 
+describe('the hash keys', () => {
+  const KEYS = `    hashKeys:
+      partner: { env: PARTNER_KEY }
+      addresses-2027: { file: ./addresses-key }
+`
+  const withThem = (change: (text: string) => string = (text) => text) => but('  sales:\n', `${change(KEYS)}  sales:\n`)
+
+  test('are read with their places, and may be left out', () => {
+    expect(read(withThem()).areas.map(({ hashKeys }) => hashKeys)).toEqual([[{ name: 'partner', place: { env: 'PARTNER_KEY' } }, { name: 'addresses-2027', place: { file: './addresses-key' } }], []])
+    expect(read(withThem(() => '    hashKeys:\n')).areas[0]!.hashKeys).toEqual([])
+  })
+
+  const field = 'areas.finance.hashKeys'
+  test.each<[string, string, string, string, string]>([
+    ['the key itself', '{ env: PARTNER_KEY }', 'hidden-word', `${field}.partner`, 'is a secret, so it does not stand in this file: write { env: NAME }'],
+    ['a key in the Runtime', '{ env: PARTNER_KEY }', 'stored', `${field}.partner`, 'cannot be stored in the Runtime: write { env: NAME }'],
+    ['a key service that the settings do not know', '{ env: PARTNER_KEY }', '{ vault: "secret/data/keys#partner" }', `${field}.partner.vault`, 'needs "secrets.vault"'],
+    ['a name with a capital letter', 'partner:', 'Partner:', `${field}.Partner`, 'is not the name of a hash key: small letters, digits and "-", at most 64'],
+    ['a name that is too long', 'partner:', `${'p'.repeat(65)}:`, `${field}.${'p'.repeat(65)}`, 'is not the name of a hash key'],
+    ['two places', '{ env: PARTNER_KEY }', '{ env: PARTNER_KEY, file: ./key }', `${field}.partner`, 'write { env: NAME }'],
+    ['too many', KEYS, `    hashKeys:\n${Array.from({ length: 101 }, (_, at) => `      key-${at}: { env: PARTNER_KEY }\n`).join('')}`, field, 'has more than 100 keys'],
+  ])('%s', (_, from, to, at, says) => {
+    expect(KEYS).toContain(from)
+    const found = problems(withThem((text) => text.replace(from, to)))
+    expect(found).toMatchObject([{ field: at, line: expect.any(Number), message: expect.stringContaining(says) }])
+    expect(JSON.stringify(found)).not.toContain('hidden-word')
+  })
+})
+
 describe('the key services of the company', () => {
   const services = (text: string, secret: string) => but('  sales:\n', `    connections:\n      ledger: { kind: http, settings: { url: https://ledger.example.com, sign_in: bearer }, secret: ${secret} }\n  sales:\n`).replace('areas:\n', `secrets:\n${text}\nareas:\n`)
   test('are read, and a connection names a place in them', () => {
@@ -705,7 +860,7 @@ describe('the key services of the company', () => {
     expect(problems(services('  vault: { address: https://vault.example.com, access: { token: hidden-word } }\n  gcp: {}', '{ vault: secret/../hidden-word#key }')).map(({ field, message }) => `${field} ${message}`)).toEqual([
       'secrets.vault.access use { token: … }, { roleId: …, secretId: … } or { kubernetesRole: … }',
       'secrets.gcp is not a setting',
-      'areas.finance.connections.ledger.secret.vault use a path and a field, such as secret/data/finance/ledger#key',
+      'areas.finance.connections.ledger.secret.vault use a path and a field, such as secret/data/finance/ledger#key, or secret/data/finance/ledger#* for all its fields together',
     ])
   })
 })

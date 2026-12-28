@@ -283,7 +283,7 @@ class Checker {
   /** An amount whose currency stands in the field beside it cannot be read without that field. */
   private currency(text: string, reference: Reference, { type, holder }: Found, at: Spot, there: ReadonlySet<string>): void {
     this.withoutCurrency(text, type, at)
-    if (type.kind !== 'money' || type.currency !== null || type.currencyField === undefined || !holder || !('path' in reference)) return
+    if (type.kind !== 'money' || type.currency !== null || type.currencyField === undefined || !holder || !('path' in reference) || reference.root === 'row') return
     if (!fieldIn(holder, type.currencyField)?.optional) return
     const name = writeReference({ ...reference, path: [...reference.path.slice(0, -1), type.currencyField] })
     if (there.has(name) || this.missing.has(name)) return
@@ -305,8 +305,19 @@ class Checker {
       case 'deadline': return this.types.hasDeadline ? { type: TEXT, optional: [] } : unknown(`"\${deadline.${reference.field}}" is only known in the words of an email that says something waits ("mail").`)
       case 'index': return this.types.item ? { type: WHOLE, optional: [] } : unknown('"${index}" is only known inside "each".')
       case 'item': return this.types.item ? this.inside({ type: this.types.item, optional: this.types.optional?.item }, '${item', reference.path, at) : unknown('"${item}" is only known inside "each".')
+      case 'row': return this.column(reference.path[0]!, at)
+      case 'person': return this.types.person ? this.inside({ type: this.types.person }, '${person', [reference.field], at) : unknown('The person who asks is only known where it stands which rows a role sees.')
       case 'input': return this.types.input ? this.inside({ type: this.types.input }, '${input', reference.path, at) : unknown('There is no input here, because no input schema is written.')
       case 'output': return this.types.output ? this.inside({ type: this.types.output, optional: this.types.optional?.output }, '${output', reference.path, at) : unknown('"${output}" is only known where a result is checked, such as in the "check" of an action. The result of a step is ${steps.<id>.output}.')
+      case 'kept': {
+        const { kept, keptLists = [] } = this.types
+        const { name } = reference
+        if (!kept) return unknown('What a workflow keeps for its next run is only known in the steps and in the output of the workflow.')
+        if (Object.hasOwn(kept, name)) return this.inside(kept[name]!, `\${kept.${name}`, reference.path, at)
+        if (keptLists.includes(name)) return unknown(`${shown(name)} is a long list that only answers whether something is in it. Ask it in a step of the kind "remember" with "look".`)
+        const near = this.guess(name, Object.keys(kept))
+        return unknown(`This workflow keeps nothing with the name ${shown(name)}.${near ? ` Did you mean "${near}"?` : ' Name it in "kept" of the workflow.'}`)
+      }
       case 'steps': {
         const steps = this.types.steps ?? {}
         const step = Object.hasOwn(steps, reference.step) ? steps[reference.step] : undefined
@@ -322,6 +333,22 @@ class Checker {
         return unknown(this.types.otherSteps ? `There is no step ${shown(reference.step)} in this workflow.${hint}` : `No step ${shown(reference.step)} is finished before this place.${hint}`)
       }
     }
+  }
+
+  /** A column of the table. That it can be empty is no question here: a database answers a comparison with nothing by "no". */
+  private column(name: string, at: Spot): Found | null {
+    const { row } = this.types
+    if (row?.kind !== 'object') {
+      this.complain('unknown_reference', `${shown(name)} would be a column, and there is no table here.`, at)
+      return null
+    }
+    const field = fieldIn(row, name)
+    if (field) return { type: field.type, optional: [], holder: row }
+    const names = Object.keys(row.fields)
+    const near = this.guess(name, names)
+    const some = `${names.slice(0, 12).join(', ')}${names.length > 12 ? ` and ${names.length - 12} more` : ''}`
+    this.complain('unknown_field', `This table has no column ${shown(name)}.${near ? ` Did you mean "${near}"?` : names.length > 0 ? ` It has ${some}.` : ''}`, at)
+    return null
   }
 
   private inside(root: ExprField, start: string, path: readonly string[], at: Spot): Found | null {
@@ -392,7 +419,7 @@ function knownOfLength({ op, left, right }: Extract<Expr, { kind: 'compare' }>):
 
 /** `${input.a.b}` is there only when `${input.a}` and `${input}` are. */
 function prefixesOf(reference: Reference): string[] {
-  if (reference.root === 'run' || reference.root === 'index' || reference.root === 'deadline') return [writeReference(reference)]
+  if (!('path' in reference) || reference.root === 'row') return [writeReference(reference)]
   return Array.from({ length: reference.path.length + 1 }, (_, length) => writeReference({ ...reference, path: reference.path.slice(0, length) }))
 }
 
@@ -401,7 +428,7 @@ function prefixesOf(reference: Reference): string[] {
  * follow from another one.
  */
 export function checkExpression(text: string, types: ExprTypes, options: ExprCheckOptions = {}): ExprCheck {
-  const parsed = parseExpression(text)
+  const parsed = parseExpression(text, { inRows: types.row !== undefined })
   if (!parsed.ok) return { type: null, references: [], errors: [parsed.problem], warnings: [], expression: null, known: NOTHING_KNOWN }
   return checkTree(parsed.expr, text, types, options)
 }

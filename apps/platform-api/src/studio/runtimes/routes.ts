@@ -49,7 +49,7 @@ export function studioRuntimeHandlers(deps: AppDeps): Handlers<typeof STUDIO_RUN
       audit: OWN_ROWS,
       handle(ctx, { body }) {
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return createRuntime(env, orgScope(ctx).tx, actorOf(ctx), body.name)
+        return createRuntime(env, orgScope(ctx).tx, actorOf(ctx), body)
       },
     },
     'studio.runtimes.get': {

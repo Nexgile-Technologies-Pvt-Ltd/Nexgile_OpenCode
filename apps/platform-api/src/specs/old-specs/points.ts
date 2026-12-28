@@ -8,7 +8,8 @@
  *   difference names it.
  * - Everybody of the project reads a point. So a file that not all of them may read, or whose confidentiality label asks first (TRC-9),
  *   makes none by itself: the difference stays with those who may read the file, and one of them can add the point.
- * - When as many proposed points wait as may, the plan pauses until there is room (work.ts).
+ * - What a person decided already, with the same words on both sides, makes no point (OLD-4).
+ * - When as many proposed points wait as may, the others are made once there is room (work.ts).
  */
 import type { OrgTx } from '@nexgile/db'
 import { OPEN_POINT_LIMITS, RESTRICTED_SOURCES_REASON, type OpenPointSideBody } from '@nexgile/platform-client'
@@ -18,6 +19,8 @@ import { ruleDecisionsOn } from '../open-points/behaviour.ts'
 import { peopleOf, restrictedAmong } from '../restricted/files.ts'
 import { RESTRICTED_FLAG } from '../restricted/switch.ts'
 import { addSide, createPoint, OpenPointExists, SidesRefused, type NewSide, type OpenPointsEnv } from '../open-points/service.ts'
+import { decisionsOf } from './differences.ts'
+import { standOf } from './known.ts'
 import { nextWithoutPoint, pointOfPassage, readPlan, setPoint, type FindingRow, type PlanRow } from './store.ts'
 
 type Difference = FindingRow & { fileId: string }
@@ -70,6 +73,10 @@ async function raiseNext(env: PointsEnv, tx: OrgTx, planId: string, userId: stri
   const same = plan ? await nextWithoutPoint(tx, planId) : []
   const waiting = same.filter((f) => f.pointState === 'waiting')
   if (!plan || waiting.length === 0) return false
+  if (await isSaid(tx, plan, waiting[0]!)) {
+    await setPoint(tx, waiting.map((f) => f.id), { pointId: null, pointState: 'refused', pointError: 'decided' })
+    return true
+  }
   if (env.switchOn(RESTRICTED_FLAG, { orgId: tx.orgId, userId })) {
     const restricted = new Set((await restrictedAmong(tx, plan.projectId, await peopleOf(tx, plan.projectId), waiting.map((f) => f.fileId))).map((f) => f.id))
     const closed = waiting.filter((f) => restricted.has(f.fileId))
@@ -87,6 +94,12 @@ async function raiseNext(env: PointsEnv, tx: OrgTx, planId: string, userId: stri
     if (err instanceof ApiError && OWN.has(err.code)) throw new Refused(reasonOf(err), waiting.map((f) => f.id))
     throw err
   }
+}
+
+/** OLD-4: a person decided it, or asked an expert, in an earlier comparison or before there was room for its point: nobody has to be asked again. */
+async function isSaid(tx: OrgTx, plan: PlanRow, f: Difference): Promise<boolean> {
+  const sides = { oldKeys: f.oldKeys, nowSide: 'said' as const, nowKeys: f.nowKeys }
+  return sides.oldKeys.length > 0 && sides.nowKeys.length > 0 && standOf(sides, null, await decisionsOf(tx, plan.projectId)).state !== 'open'
 }
 
 function reasonOf(err: ApiError): string {

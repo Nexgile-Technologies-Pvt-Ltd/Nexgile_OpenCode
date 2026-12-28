@@ -1,15 +1,18 @@
 /**
- * One theme beside the list (FDB-2): the question first, then what people said, how often, and what it is connected with. The
+ * One theme beside the list (FDB-2): the question first, then what people said, how often, and what it is connected with. While
+ * it is live, the message to the people who wrote stands in the place of the question (FDB-3). The
  * fields, the business case, the links and the history of the page of before stand in "More", which is open when it holds something.
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, FileText, History, Link2, ListChecks, Pencil, SquareKanban, WandSparkles } from 'lucide-react'
+import { ChevronDown, FileText, History, Link2, ListChecks, Pencil, Rocket, RotateCcw, SquareKanban, WandSparkles } from 'lucide-react'
 import { createIdempotencyKey, THEME_STATUSES, type GivenThemeAnswer, type SpecProjectDetail, type ThemeReport, type ThemeStatus, type ThemeVerdictAnswerKind, type WorkItemDetail } from '@nexgile/platform-client'
 import { Notice } from '../../../pages/page-parts'
 import { usePagedList } from '../../../settings/components/use-paged-list'
+import { usePeriodicRefresh } from '../../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { navigateShell } from '../../../shell/router'
+import { typingIn } from '../../../shell/page-heading'
 import { serverNow } from '../../../server-clock'
 import type { RowAction } from '../../components/ListRow'
 import { ShellLink, SkeletonRows } from '../../components/parts'
@@ -20,6 +23,7 @@ import { runWords } from '../../items/model'
 import { RunInCloudDialog } from '../../items/RunInCloudDialog'
 import { specPath, workItemPath } from '../../paths'
 import { Submitter } from '../../submission'
+import { ALARMS_REFRESH_MS } from '../alarm-model'
 import { FeedbackLinksView } from '../FeedbackLinks'
 import { feedbackProblem, THEME_STATUS_KEYS, type FeedbackProblem } from '../model'
 import { FeedbackProblemNotice, LabelledSelect, ThemeStatusBadge } from '../parts'
@@ -28,17 +32,20 @@ import { ThemeDetails } from '../theme-fields'
 import { countsWords } from '../ThemesPage'
 import { Connected } from './Connected'
 import { HowOften } from './HowOften'
+import { isUnderWay } from './live-model'
+import { CameBackBox, LiveBox, MarkLiveDialog } from './LiveBox'
 import { answerProblem, holdsMore } from './model'
 import type { Movable, Moves } from './moves'
 import { DotsMenu } from './parts'
 import { ThemeHistory } from './ThemeHistory'
+import { useThemeLive } from './use-theme-live'
 import { WhatNext, type AnswerInput } from './WhatNext'
 import { WhatPeopleSaid } from './WhatPeopleSaid'
 
 /** What people said: a few to begin with, so that the rest of the theme stays near, then many at a time. */
 const FIRST_REPORTS = 8
 const MORE_REPORTS = 50
-/** While the agent looks into it, the theme is read again; after this many times somebody has to ask. */
+/** While the agent looks into it, or emails are on their way, the theme is read again; after this many times somebody has to ask. */
 const LOOKING_MS = 4_000
 const LOOKING_READS = 75
 
@@ -148,6 +155,10 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
   }, [read, reportList])
   // a work item that was finished, a new message, a decision in another window
   useProjectEvents(org.orgId, project.id, () => void refresh())
+  usePeriodicRefresh(() => {
+    if (theme && isUnderWay(theme)) void read().then(() => setNow(serverNow()))
+    if (reports.items.some((report) => report.source === 'alarm')) void reportList.refresh().then(() => setNow(serverNow()))
+  }, ALARMS_REFRESH_MS)
   // what was moved belongs to another theme now
   const moved = useRef(moves.result)
   useEffect(() => {
@@ -156,7 +167,7 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
     if (moves.result) void refresh()
   }, [moves.result, refresh])
 
-  const isLooking = theme?.look.pending ?? false
+  const isLooking = theme !== null && (theme.look.pending || (theme.live.told?.waiting ?? 0) > 0)
   const looks = useRef(0)
   useEffect(() => {
     if (!isLooking) {
@@ -176,7 +187,8 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
   useEffect(() => onTitle(title), [title, onTitle])
   const isThere = theme !== null
   useEffect(() => {
-    if (isThere && takesFocus) heading.current?.focus({ preventScroll: true })
+    // the agent beside it can be what took the list's room, with a question in its box
+    if (isThere && takesFocus && !typingIn(document.activeElement)) heading.current?.focus({ preventScroll: true })
   }, [isThere, takesFocus])
 
   // **Link something** of the sheet of connections, which is closed by then
@@ -194,6 +206,25 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
       },
     })
   }, [isThere, canTriage])
+
+  const live = useThemeLive({
+    client,
+    orgId: org.orgId,
+    theme,
+    onTheme: (next) => {
+      change(() => next)
+      setNow(serverNow())
+    },
+    onDone: () => {
+      void refresh()
+      onChanged()
+    },
+  })
+  const [isMarking, setIsMarking] = useState(false)
+  const mark = canTriage && theme !== null && theme.status !== 'archived' && theme.live.now === null ? () => {
+    live.clear()
+    setIsMarking(true)
+  } : undefined
 
   // one request at a time, and the same one again keeps its key: a lost answer makes one decision
   const [submitter] = useState(() => new Submitter<{ themeId: string; input: AnswerInput }, GivenThemeAnswer>(({ themeId, input }, idempotencyKey) => client.call('specs.themeAnswers.give', { params: { orgId: org.orgId, themeId }, body: input }, { idempotencyKey })))
@@ -287,6 +318,7 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
     ...(canTriage
       ? [
           ...(theme.status !== 'archived' ? [{ id: 'look', label: t('specs.feedback.desk.menu.look'), icon: WandSparkles, run: () => void ask() }] : []),
+          ...(mark ? [{ id: 'mark-live', label: t('specs.feedback.desk.menu.markLive'), icon: Rocket, run: mark }] : theme.live.now ? [{ id: 'not-live', label: t('specs.feedback.desk.menu.notLive'), icon: RotateCcw, run: () => live.unmark() }] : []),
           { id: 'work-item', label: t('specs.feedback.desk.menu.workItem'), icon: SquareKanban, apart: true, run: () => view.onCreateWorkItem() },
           { id: 'spec', label: t('specs.feedback.desk.menu.spec'), icon: FileText, run: () => view.onCreateSpec() },
         ]
@@ -311,7 +343,15 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
         {started && <Notice tone="info">{t('specs.feedback.desk.started')} <ShellLink href={workItemPath(org.slug, project.key, started)} className={`${SPECS_LINK} font-mono`} data-desk-started="">{started}</ShellLink></Notice>}
         <FeedbackProblemNotice problem={view.problem ?? null} />
       </div>
-      <WhatNext orgSlug={org.slug} projectKey={project.key} theme={theme} canTriage={canTriage} now={now} giving={giving} problem={problem} wasDecided={wasDecided} isAsking={isAsking} onAnswer={(input) => void give(input)} onAsk={() => void ask()} onStart={openRun} />
+      {theme.live.back && <CameBackBox back={theme.live.back} orgSlug={org.slug} projectKey={project.key} now={now} />}
+      {theme.live.now ? (
+        <LiveBox orgSlug={org.slug} projectKey={project.key} theme={theme} canTriage={canTriage} now={now} busy={live.busy} problem={live.problem} onSend={live.send} onHold={live.hold} />
+      ) : (
+        <>
+          {!isMarking && <FeedbackProblemNotice problem={live.problem} />}
+          <WhatNext orgSlug={org.slug} projectKey={project.key} theme={theme} canTriage={canTriage} now={now} giving={giving} problem={problem} wasDecided={wasDecided} isAsking={isAsking} onAnswer={(input) => void give(input)} onAsk={() => void ask()} onStart={openRun} />
+        </>
+      )}
       <div className="grid min-w-0 grid-cols-1 items-start gap-4 @xl:grid-cols-[minmax(0,1fr)_minmax(14rem,20rem)]">
         <WhatPeopleSaid
           orgSlug={org.slug}
@@ -332,10 +372,22 @@ export function ThemePane({ org, project, client, themeKey, canTriage, moves, ch
         />
         <div className="flex min-w-0 flex-col gap-4">
           <HowOften often={theme.next.often} />
-          <Connected org={org} project={project} theme={theme} client={client} />
+          <Connected org={org} project={project} theme={theme} client={client} onMark={mark} />
         </div>
       </div>
       <div ref={moreRef} className="scroll-mt-16"><More view={view} isOpen={isMoreOpen} onToggle={() => setMore(!isMoreOpen)} /></div>
+      {isMarking && (
+        <MarkLiveDialog
+          busy={live.busy === 'mark'}
+          problem={live.problem}
+          now={now}
+          onMark={(body) => void live.mark(body).then((isLive) => { if (isLive) setIsMarking(false) })}
+          onClose={() => {
+            live.clear()
+            setIsMarking(false)
+          }}
+        />
+      )}
       {showsHistory && <ThemeHistory orgId={org.orgId} themeId={theme.id} orgSlug={org.slug} projectKey={project.key} client={client} onClose={() => setShowsHistory(false)} />}
       {dialog?.kind === 'loading' && <p role="status" className="sr-only">{t('specs.pieces.waiting')}</p>}
       {dialog?.kind === 'run' && (

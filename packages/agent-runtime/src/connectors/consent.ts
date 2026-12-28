@@ -16,6 +16,9 @@ import { openSecret, type SealedPlace, sealSecret, SecretUnreadable } from '../s
 import { type AccessRow, type AreaTx, type ConnectionRow, getConnection, isAway, type Store } from '../store/index.ts'
 import { CallFailure, SETTINGS_AWAY, whyNoSettings } from './failure.ts'
 import { Gate } from './http/gate.ts'
+import type { HttpSettings } from './http/settings.ts'
+import { showing, trusting } from './http/sign-ins/certificate.ts'
+import { clientCertificate, partsIn } from './http/sign-ins/secret.ts'
 import { issuerProblem } from './mcp/sign-in/answer.ts'
 import { type ConsentSignIn, needsNoSecret } from './settings.ts'
 import { addressOf } from './sign-in.ts'
@@ -80,6 +83,11 @@ export interface Kept extends GivenTokens {
 interface Renewed {
   before: string
   now: Kept
+}
+
+interface Asking {
+  secret: string | null
+  fetch: Fetch
 }
 
 /** A connection on which somebody agrees, with the service where they do it. */
@@ -152,7 +160,7 @@ export class Consents {
 
   private async exchanged(areaId: string, found: Found, { code, verifier }: Came): Promise<Exchanged> {
     try {
-      const given = await this.asked(found, await this.clientSecret(areaId, found.row), { grant_type: 'authorization_code', code, redirect_uri: this.deps.redirectUri, code_verifier: verifier })
+      const given = await this.asked(found, await this.clientOf(areaId, found.row), { grant_type: 'authorization_code', code, redirect_uri: this.deps.redirectUri, code_verifier: verifier })
       return { kind: 'given', kept: { ...given, of: fingerprint(found), scope: scopeOf(found, given, found.signIn.scope ?? null) } }
     } catch (error) {
       if (!(error instanceof CallFailure)) throw error
@@ -234,7 +242,7 @@ export class Consents {
       throw new CallFailure('not_sent', 'sign_in_not_possible', `The service that signs in to "${connection}" is too slow at the moment.`, true)
     })
     // a secret that cannot be read is no hindrance as long as the old token holds
-    const secret = await this.clientSecret(areaId, row).then((value) => () => value, (error: unknown) => () => { throw error })
+    const client = await this.clientOf(areaId, row).then((value) => () => value, (error: unknown) => () => { throw error })
     let asking: Promise<Renewed> | null = null
     const renewed = await store.inArea(areaId, async (tx): Promise<Kept | null> => {
       const { found, ...kept } = await this.keptIn(tx, holder, { hold: true })
@@ -244,7 +252,7 @@ export class Consents {
       try {
         if (kept.refresh !== null) {
           if (found.row.secret !== row.secret) throw new CallFailure('not_sent', SETTINGS_AWAY, `The settings of the connection "${connection}" have just changed.`, true)
-          asking = this.asked(found, secret(), { grant_type: 'refresh_token', refresh_token: kept.refresh })
+          asking = this.asked(found, client(), { grant_type: 'refresh_token', refresh_token: kept.refresh })
             .then((given) => ({ before: kept.access, now: { ...given, refresh: given.refresh ?? kept.refresh, of: kept.of, scope: scopeOf(found, given, kept.scope ?? null) } }))
           news = await asking
         }
@@ -292,20 +300,27 @@ export class Consents {
     return late
   }
 
-  private async clientSecret(areaId: string, row: ConnectionRow): Promise<string | null> {
-    if (needsNoSecret(row.settings)) return null
+  /** What the Runtime proves itself with at the service: a secret, and on the line a certificate, when the connection shows one. */
+  private async clientOf(areaId: string, row: ConnectionRow): Promise<Asking> {
+    const fetch = typeof row.settings.url === 'string' ? trusting(this.deps.fetch, row.settings as Pick<HttpSettings, 'url' | 'ca'>) : this.deps.fetch
+    if (needsNoSecret(row.settings)) return { secret: null, fetch }
     if (row.secret === null) throw new CallFailure('not_sent', 'no_secret', `The connection "${row.name}" needs the secret of its client, and none is stored.`)
+    let secret: string
     try {
-      return await this.deps.secretOf(areaId, row.secret)
+      secret = await this.deps.secretOf(areaId, row.secret)
     } catch (error) {
       // why stays out of the message: it can name where the secret is
       const { code, mayPass } = whyNoSettings(error)
       throw new CallFailure('not_sent', code, `The secret of the connection "${row.name}" cannot be read at the moment.`, mayPass)
     }
+    if (row.settings.client_certificate !== true) return { secret, fetch }
+    const system = `"${row.name}"`
+    const parts = partsIn(row.settings, secret, system)
+    return { secret: parts.secret ?? null, fetch: showing(fetch, clientCertificate(parts, system)) }
   }
 
-  private asked({ row, signIn }: Found, secret: string | null, grant: Record<string, string>): Promise<GivenTokens> {
-    return askForTokens({ settings: signIn, secret, system: `"${row.name}"` }, grant, { fetch: this.deps.fetch, now: () => this.deps.clock.now(), sign: this.deps.sign, withinMs: SERVICE_WITHIN_MS })
+  private asked({ row, signIn }: Found, { secret, fetch }: Asking, grant: Record<string, string>): Promise<GivenTokens> {
+    return askForTokens({ settings: signIn, secret, system: `"${row.name}"` }, grant, { fetch, now: () => this.deps.clock.now(), sign: this.deps.sign, withinMs: SERVICE_WITHIN_MS })
   }
 }
 

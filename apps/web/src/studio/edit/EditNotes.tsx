@@ -3,10 +3,10 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { LoaderCircle, Redo2, Undo2, X } from 'lucide-react'
 import { lookAt } from '@nexgile/agent-spec/files'
+import { nameOfStep, pictureOf } from '@nexgile/agent-picture'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
-import { nameOfStep, pictureOf } from '../canvas/picture'
 import { FOCUS, LINK, SaidHere } from '../changes/parts'
 import { DecideFile } from '../code/Decide'
 import { KeptDrafts, LINE, Refused, SecretsDialog } from '../code/notes'
@@ -20,9 +20,9 @@ const TOOL = `inline-flex h-8 min-w-8 items-center justify-center gap-1.5 rounde
 /** Undo and redo, and in a few words whether everything is saved. */
 export function EditTools({ editing: { now, isLocked, undo, redo, store } }: { editing: Editing }) {
   const { t } = useTranslation()
-  const { code, isSaving, isWaiting } = now
+  const { code, isSaving, isWaiting, isWriting } = now
   const isChanged = code.changes.size > 0
-  const state = isLocked ? 'decide' : isWaiting ? 'waiting' : !isChanged ? 'saved' : isSaving ? 'saving' : 'notSaved'
+  const state = isLocked ? 'decide' : isWaiting || (isWriting && !isChanged) ? 'waiting' : !isChanged ? 'saved' : isSaving ? 'saving' : 'notSaved'
   const [undoWords, redoWords] = [now.undo ? t('studio.edit.undo.what', { what: now.undo }) : t('studio.edit.undo.nothing'), now.redo ? t('studio.edit.redo.what', { what: now.redo }) : t('studio.edit.redo.nothing')]
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1" role="group" aria-label={t('studio.edit.tools')}>

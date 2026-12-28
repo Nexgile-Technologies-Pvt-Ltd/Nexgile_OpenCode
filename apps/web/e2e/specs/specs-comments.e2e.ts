@@ -21,8 +21,9 @@ import type { NotificationItem, SpecCommentThread } from '@nexgile/platform-clie
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
-import { clientOf, expect, openInbox, showThisPage, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openInbox, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
+import { expectPanelOpen, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -54,7 +55,6 @@ const soon = (timeout = 10_000) => ({ timeout, intervals: [20] })
 const highlighted = (page: Page) => editorContent(page).locator('.spec-comment-range')
 const highlightText = (page: Page) => highlighted(page).allTextContents().then(texts => texts.join(''))
 const threadView = (page: Page) => page.locator('[data-comment-thread-view]')
-const commentsTab = (page: Page) => page.locator('[data-side-panel-tab="comments"]')
 
 async function setUp(team: SpecsTeam, roles: Parameters<typeof editorSpec>[1]): Promise<{ target: EditorSpec; documentId: string }> {
   const target = await editorSpec(team, roles)
@@ -175,7 +175,7 @@ test('AC1: a Commenter comments with Ctrl+Alt+M; an Editor sees it within 1 s, o
   await marker.focus()
   await expect(marker).toBeFocused()
   await editor.keyboard.press('Enter')
-  await expect(commentsTab(editor)).toHaveAttribute('aria-selected', 'true')
+  await expectPanelOpen(editor, 'comments')
   const view = threadView(editor)
   await expect(view).toBeVisible()
   await expect(view.locator('[data-comment-quote]')).toHaveText(new RegExp(WORDS))
@@ -229,8 +229,7 @@ test('AC1: a Commenter comments with Ctrl+Alt+M; an Editor sees it within 1 s, o
   await expect(owner.locator(`[data-comment-thread-item="${stored!.id}"]`)).not.toHaveAttribute('data-comment-unread', /.*/)
   await owner.goto(specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements'))
   await expect(owner.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-  await showThisPage(owner)
-  await commentsTab(owner).click()
+  await openPanel(owner, 'comments')
   await expect(owner.locator(`[data-comment-thread-item="${stored!.id}"]`)).toBeVisible()
   await expect(owner.locator(`[data-comment-thread-item="${stored!.id}"]`)).not.toHaveAttribute('data-comment-unread', /.*/)
   await expectNoSeriousViolations(editor)
@@ -247,7 +246,7 @@ test('AC3, AC4: Resolve hides the highlight and Reopen brings it back; deleting 
   })
   await openDocument(editor, team, target, 'requirements')
   await expect.poll(() => highlightText(editor), soon()).toBe(WORDS)
-  await commentsTab(editor).click()
+  await openPanel(editor, 'comments')
   await editor.locator(`[data-comment-thread-item="${made.id}"] button`).click()
   const view = threadView(editor)
 
@@ -302,7 +301,7 @@ test('AC9, AC12, AC5: Copy link opens the thread for another member; unsafe Mark
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => void ((window as unknown as { __copied?: string }).__copied = text) } })
   })
   await openDocument(owner, team, target, 'requirements')
-  await commentsTab(owner).click()
+  await openPanel(owner, 'comments')
   await owner.locator(`[data-comment-thread-item="${made.id}"] button`).click()
   await owner.locator('[data-comment-copy-link]').click()
   await expect(owner.locator('[data-comment-copy-link]')).toHaveText(en('specs.comments.thread.linkCopied'))
@@ -396,7 +395,7 @@ test('#1500: what is written while a reply is sent, and in the moment its answer
     body: { anchor: { type: 'quote', quote: { exact: WORDS, prefix: '', suffix: '' } }, body: 'Too short?' },
   })
   await openDocument(page, team, target, 'requirements')
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   await page.locator('[data-comment-thread-item] button').first().click()
   const view = threadView(page)
   const reply = view.locator('[data-comment-input]').last()
@@ -435,7 +434,7 @@ test('#1116: Delete asks before the words of a comment are gone for good, and Ke
   })
   const bodies = async () => (await threads(team, documentId)).flatMap(thread => thread.comments.map(c => c.body))
   await openDocument(page, team, target, 'requirements')
-  await commentsTab(page).click()
+  await openPanel(page, 'comments')
   await page.locator(`[data-comment-thread-item="${made.id}"] button`).click()
   const view = threadView(page)
 
@@ -468,4 +467,64 @@ test('#1123: the mark of a comment in a table stands beside the words of the cel
     return marker.closest('td')!.querySelector('.spec-comment-range')!.getBoundingClientRect().left - end
   })
   expect(room).toBeGreaterThanOrEqual(-1)
+})
+
+test('beside a criterion the mark of a comment and the bar of a suggestion stand left of its number, and nothing stands on the words', async ({ page, browser, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const target = await editorSpec(team, {})
+  const documentId = target.documents.requirements!
+  await seedDocument(team, documentId, REQUIREMENTS)
+  const params = { orgId: team.orgId, documentId }
+  await clientOf(team).call('specs.comments.createThread', { params, body: { anchor: { type: 'quote', quote: { exact: WORDS, prefix: '', suffix: '' } }, body: 'Long enough?' } })
+  const measure = () =>
+    editorContent(page).locator('li .spec-comment-marker').evaluate((marker) => {
+      const line = marker.closest('p')!
+      const box = (of: Element, part: string) => {
+        const drawn = getComputedStyle(of, part)
+        const left = of.getBoundingClientRect().left + parseFloat(drawn.left)
+        return { left, end: left + parseFloat(drawn.width) }
+      }
+      const texts = document.createTreeWalker(line, NodeFilter.SHOW_TEXT)
+      const words = document.createRange()
+      while (texts.nextNode()) {
+        if (texts.currentNode.nodeValue?.trim() && !texts.currentNode.parentElement!.closest('button')) {
+          words.selectNodeContents(texts.currentNode)
+          break
+        }
+      }
+      const text = words.getClientRects()[0]!.left
+      const number = marker.closest('li')!.querySelector('.spec-place-number')?.getBoundingClientRect()
+      return {
+        mark: box(marker, '::before'),
+        bar: line.classList.contains('spec-suggest-block') ? box(line, '::before') : null,
+        // the number that the list counts is drawn by the browser: it takes the last 20 pixels before the words
+        number: number ? { left: number.left, end: number.right } : { left: text - 20, end: text },
+        text,
+        isPressed: document.elementFromPoint(box(marker, '::before').left + 2, marker.getBoundingClientRect().top + 12) === marker,
+      }
+    })
+  for (const isSuggested of [false, true]) {
+    if (isSuggested) await clientOf(team).call('specs.suggestions.create', { params, body: { kind: 'replace', anchor: { quote: { exact: WORDS } }, text: `${WORDS} at most` } })
+    for (const newScreens of [false, true]) {
+      await setNewScreens(team, newScreens)
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 })
+        await openDocument(page, team, target, 'requirements')
+        await expect(highlighted(page).first()).toBeVisible()
+        if (isSuggested) await expect(editorContent(page).locator('li .spec-suggest-block')).toHaveCount(1)
+        // LNK-3: a button takes the place of the number that the list counts, a moment after the page is there
+        await expect(editorContent(page).locator('.spec-place-number').first()).toBeVisible({ visible: newScreens })
+        await editorContent(page).locator('li .spec-comment-marker').scrollIntoViewIfNeeded()
+        const at = await measure()
+        const where = `new screens ${newScreens}, ${width} pixels, ${JSON.stringify(at)}`
+        expect(at.mark.left, where).toBeGreaterThanOrEqual(0)
+        expect(at.isPressed, `${where}: the mark can be pressed`).toBe(true)
+        expect(at.bar === null, where).toBe(!isSuggested)
+        // the mark may stand on the bar, as a flag on its pole: both are left of the number
+        for (const one of [at.mark, ...(at.bar ? [at.bar] : [])]) expect(one.end, where).toBeLessThanOrEqual(at.number.left + 1)
+        expect(at.number.end, where).toBeLessThanOrEqual(at.text + 1)
+      }
+    }
+  }
 })

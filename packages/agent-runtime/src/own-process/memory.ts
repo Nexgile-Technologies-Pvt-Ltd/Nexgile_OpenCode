@@ -1,11 +1,19 @@
 /** The memory of a process and of the container, where the system tells it (Linux). */
-import { readFile, writeFile } from 'node:fs/promises'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 
 const read = (path: string): Promise<string> => readFile(path, 'utf8').catch(() => '')
 
 /** What a process has in memory, in bytes. 0: nobody tells it. */
 export async function usedBy(pid: number): Promise<number> {
   return Number(/^VmRSS:\s+(\d+)\s+kB/m.exec(await read(`/proc/${pid}/status`))?.[1] ?? 0) * 1024
+}
+
+/** The same for a process and all that it has started. */
+export async function usedByAll(pid: number): Promise<number> {
+  const threads = await readdir(`/proc/${pid}/task`).catch(() => [])
+  const started = (await Promise.all(threads.map((thread) => read(`/proc/${pid}/task/${thread}/children`)))).flatMap((line) => line.split(' ').map(Number).filter((one) => one > 0))
+  const all = await Promise.all([usedBy(pid), ...started.map(usedByAll)])
+  return all.reduce((sum, bytes) => sum + bytes, 0)
 }
 
 /** When the machine or the container has no memory left, the system ends this process first, and not the Runtime. */

@@ -164,6 +164,33 @@ with a copied key, and what its owner does then, is in [feedback-senders.md](../
   `source = 'application' and sender_id = '<sender>'`.
 - **Everybody's at once**: `specs.feedback_button` ([kill-switches.md](kill-switches.md#specsfeedback_button)).
 
+## Alarms from customers' monitoring
+
+A project has at most one address for alarms (BTN-4), with a secret in it: `POST /api/v1/feedback/alarms/:secret` (`specs.feedback.alarm`), in
+`apps/platform-api/src/feedback/alarms/`: `receive.ts` (the route and the order of its checks), `read.ts` (the forms of the tools), `same.ts`
+(which alarms are the same), `count.ts` (what becomes of them), `look.ts` (what was merged before). The guide is
+[feedback.md](../specs/feedback.md#alarms-from-production).
+
+- **What comes in**: `sum by (tool, outcome) (increase(feedback_alarms_total{job="nexgile-platform-api"}[1h]))`: `new`, `again`, `back`,
+  `resolved`, `many` (beyond 50 different ones an hour), `repeated` (the tool sent a message twice), `unknown` (over, and never heard of).
+- **Refusals by reason**: `sum by (reason) (increase(feedback_alarm_rejected_total{job="nexgile-platform-api"}[1h]))`, and the log line
+  `feedback.alarm_rejected`. `secret`: no such address, replaced, switched off, or its project is closed. `off`: `specs.feedback_alarms` or
+  `specs.enabled`. `rate_limited`: more than 600 calls a minute. `json`: not JSON. `form`: JSON that is no alarm we know.
+- **"Our alarms do not arrive."** Ask for what the tool shows as the answer of the webhook, and look when the address last heard something:
+  `begin; set local app.org_id = '<org>'; select enabled, ends, made_at, last_heard_at, last_heard_from from feedback_alarm_addresses where
+  project_id = '<project>'; rollback;`. `ends` are the last four characters of the address that counts. After a 422 compare the message
+  with the examples in `alarms/__tests__/examples`: a new version of a tool may have another form. Never ask for the whole address.
+- **"Two alarms became one"** or **"one became two"**: the mark is made in `same.ts`, of the tool's own mark where it has one. The customer
+  can give their own (`same` in our form; the labels of the rule in Alertmanager and Grafana). `select fingerprint, tool, service,
+  environment from feedback_alarms where item_id = '<item>'` shows which are the same; the words it was made of are not kept.
+- **"It says nothing of what was merged."** The alarm has no service, no repository of the project is connected and no work item is linked to a
+  pull request, or the job `feedback.alarm_look` did not run: `select status, attempts, last_error from jobs where kind = 'feedback.alarm_look'
+  order by created_at desc limit 5`. It runs 15 seconds after an alarm began, at most every five minutes for a project, and asks a host that is
+  down three times (`feedback.alarm_look_failed`). It reads with `specs.pr_sync` and the switch of the Git host.
+- **A wave through one address**: tell the organisation. Its Editors make a new address or switch it off. A project makes at most 50 items an
+  hour, and one with the list of the rest.
+- **Everybody's at once**: `specs.feedback_alarms` ([kill-switches.md](kill-switches.md#specsfeedback_alarms)).
+
 ## Suggest themes
 
 **Suggest themes** (`POST .../spec-projects/:projectId/feedback/suggest-themes`, for people who may triage) is an
@@ -204,6 +231,30 @@ agent job of the kind `theme_verdict` does, on the quick model, as the person th
 - **It costs too much.** A look costs at most US$0.10, and under a cent on a small model. Without a small model in the default
   connection it runs on the default one: add one under Settings, AI. Turning the automation off stops the looks nobody asked for.
 - A verdict changes no requirement, no work item and no theme. A wrong one does no harm beyond the page.
+
+## Messages to the people who wrote
+
+When a theme is live, somebody of the team sends one message to the people who wrote about it (FDB-3,
+[feedback.md](../specs/feedback.md#when-it-is-live)): `apps/platform-api/src/feedback/live.ts` (when a theme is live, and when it came back),
+`tell.ts` (who is told), `told.ts` (what became of each message, and the end of an address). An outsider gets the email `feedback.live`
+through the outbox; a member the notification `specs.feedback.live`.
+
+- **How many go out**: `sum by (result) (increase(emails_sent_total{job="nexgile-platform-api",template="feedback.live"}[1h]))`, and the log
+  line `feedback.people_told` with the two counts. At most 300 an hour and 1,000 a day of one organisation, and 3 a day to one address;
+  the rest wait (`deferred`).
+- **"It says on its way, and nothing arrives."** The page counts the rows that are not sent yet: `begin; set local app.org_id = '<org>'; select
+  t.state, t.problem, count(*) from feedback_told t join feedback_theme_lives l on l.id = t.live_id where l.theme_id = '<theme>' group by 1, 2;
+  rollback;`. `waiting` with `refused`: the mail server said no and is asked again, up to 8 times. `failed` with `refused`: it was asked 8 times,
+  and the page offers to send those again. `bounced` and `blocked`: the address does not exist, or is on the
+  [suppression list](email-delivery.md); it is not written to again.
+- **"Somebody got a message who never wrote."** Whoever filled in the form typed that address. The link in the email deletes it from
+  everything of the organisation; `bun run admin feedback-find --email <address> --erase` does it everywhere
+  ([privacy-requests.md](privacy-requests.md)). When it is many, switch the form off or change its link.
+- **"I got it twice."** One message for each theme is all there is, and a report is answered once. Two themes are two messages. Look for two rows:
+  `select told_id, theme_id, item_id from feedback_told_items where item_id = '<item>'`.
+- **"It is not live, but people were told."** Release dates and versions decide; look at the newest row of `feedback_theme_lives` of the theme:
+  `source` and `release_id` say why. **It is not live** in the menu of the theme stops what has not gone out.
+- **Everybody's at once**: `specs.feedback_told` ([kill-switches.md](kill-switches.md#specsfeedback_told)).
 
 ## The project agent's triage (FB-3)
 

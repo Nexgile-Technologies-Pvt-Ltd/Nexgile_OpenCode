@@ -22,6 +22,7 @@ export class SecretMissing extends Error {
 export function localSecrets(env: Record<string, string | undefined> = process.env, folder = '.'): SecretSource {
   return {
     async read(place) {
+      if ('kept' in place) throw new SecretMissing(`The key of the connection "${place.kept}" is kept in the database, and nothing here can read it.`)
       if ('env' in place) {
         const value = env[place.env]?.trim()
         if (!value) throw new SecretMissing(`The variable ${place.env} is empty or not set.`)

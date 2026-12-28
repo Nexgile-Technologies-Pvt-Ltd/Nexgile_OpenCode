@@ -9,8 +9,9 @@ import { untilContinued } from '../stops/index.ts'
 import { type Budgets, type CallUse, type SharedBudget, unweighable } from './budget.ts'
 import type { ContentNote } from '../content-checks/note.ts'
 import type { CheckedRequest } from './content-step.ts'
-import { type LimitHit, limitForModelCall, moneyToBillionths, outOfTime, type StepLimits, type StepUse } from './limits.ts'
+import { type HighestUse, type LimitHit, limitForModelCall, moneyToBillionths, outOfTime, type StepLimits, type StepUse } from './limits.ts'
 import type { AnswerEnd } from './pi-messages.ts'
+import { allPictures, type ShownFile, withPictures } from './pictures.ts'
 import { modelOptions, RECORD_OPTIONS } from './steps.ts'
 
 /**
@@ -34,9 +35,10 @@ const RETRIED = new Set(['no_connection', 'rate_limited', 'server_error', 'broke
 const AWAY = new Set(['no_connection', 'rate_limited', 'server_error'])
 /**
  * What an administrator repairs in the settings or at the vendor, and is told: the key is refused, the role has no model, the vendor has none of
- * this name, or nobody says what the model costs or what the currency of a budget is worth. It costs nothing to ask until then.
+ * this name, nobody says what the model costs or what the currency of a budget is worth, or the model lacks a label that the agent asks for. It
+ * costs nothing to ask until then.
  */
-export const TO_REPAIR = ['not_allowed', 'not_set_up', 'model_gone', 'price_unknown'] as const
+export const TO_REPAIR = ['not_allowed', 'not_set_up', 'model_gone', 'price_unknown', 'not_for_agent'] as const
 export type ToRepair = (typeof TO_REPAIR)[number]
 /** Between two calls of a model that is away for longer: a quarter of the time that it has been away, and not less or more than this. */
 const AWAY_PAUSE_MS = { least: 300_000, most: 1_800_000 }
@@ -61,7 +63,7 @@ type SavedCall = {
   | { kind: 'not_wanted' }
   /** The rules of the area hold the request back. */
   | { kind: 'held'; note: ContentNote }
-  | { kind: 'called'; answer: ModelAnswer; note: ContentNote; /** Somebody has read a part of it. */ isShown?: true }
+  | { kind: 'called'; answer: ModelAnswer; note: ContentNote; /** Somebody has read a part of it. */ isShown?: true; /** Of which files the model could see pages as pictures. */ shown?: ShownFile[] }
 )
 
 export type Watch = ModelWatch & {
@@ -98,6 +100,8 @@ export interface ModelStepInput {
   waitsForRepair: readonly ToRepair[]
   /** A person waits for the answer at this moment. */
   isWatched: boolean
+  /** The step can go on without this answer, so nobody waits until the model can be asked again. */
+  isAskedOnce?: boolean
   /** Asked for each time that a model is about to be called. It shows them the words, and says when they want no more of the answer. */
   watch?(): Promise<Watch>
   /** Is changed by the call: what it used is added. */
@@ -108,7 +112,7 @@ export interface ModelStepInput {
    * Writes down what was found in the request and what the call used; `answer` is null when there was no call. A step of its
    * own: when it fails, the paid answer is not lost with it.
    */
-  report: (key: string, answer: ModelAnswer | null, note: ContentNote) => Promise<void>
+  report: (key: string, answer: ModelAnswer | null, note: ContentNote, shown?: readonly ShownFile[]) => Promise<void>
 }
 
 export type ModelStepResult =
@@ -149,6 +153,7 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
     }
     if (saved.kind === 'not_wanted') return saved
     if (saved.kind === 'crowded') {
+      if (input.isAskedOnce) return { kind: 'limit', hit: { code: 'budget_reached', message: 'Other agents have taken what is left of a shared budget.' } }
       await ctx.sleepUntil(latest(later(ctx.now(), CROWDED_MS[Math.min(crowded++, CROWDED_MS.length - 1)]!)))
       continue
     }
@@ -164,7 +169,7 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
     }
     const { answer } = saved
     hasWaited = false
-    await report(key, answer, saved.note)
+    await report(key, answer, saved.note, saved.shown)
     if (answer.kind === 'answer') return answer.ended === 'enough' ? { kind: 'not_wanted' } : { kind: 'answered', answer: { ...answer, ended: answer.ended } }
     if (answer.code === 'stopped') {
       // The next question names the model and finds the stop. When it finds none, the client could not ask, and may ask again after a while
@@ -178,7 +183,7 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
     if (what === null && !RETRIED.has(answer.code)) return { kind: 'failed', answer, triedOften: false }
     if (what === null) waiting.for = null
     const isTooLong = input.isWatched && (answer.retryAfterMs ?? 0) > LONGEST_WATCHED_MS
-    const wait = what !== null ? pauseFor(what) : isTooLong ? undefined : (input.isWatched ? WATCHED_RETRY_AFTER_MS : RETRY_AFTER_MS)[retries++]
+    const wait = what !== null ? pauseFor(what) : isTooLong || input.isAskedOnce ? undefined : (input.isWatched ? WATCHED_RETRY_AFTER_MS : RETRY_AFTER_MS)[retries++]
     if (wait === undefined) return { kind: 'failed', answer, triedOften: true }
     await ctx.sleepUntil(latest(later(ctx.now(), retryWait(wait, answer.retryAfterMs))))
   }
@@ -192,9 +197,13 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
   const saved = await ctx.step(
     key,
     async (_attempt, stepSignal, interrupted): Promise<Json> => {
-      const mostOf = async (request: ModelRequest) => {
+      const mostOf = async (request: ModelRequest, pictureTokens: number) => {
         const price = await models.highestCost(request)
-        const highest = { cost: price.kind === 'cost' ? moneyToBillionths(price.usd, 'up') : null, tokens: highestTokens(request, input.counted) }
+        const tokens = highestTokens(request, input.counted, pictureTokens)
+        const ofOne = { cost: price.kind === 'cost' ? moneyToBillionths(price.usd, 'up') : null, tokens }
+        // a model can be left for the next one of its list after it began to work, and then two are paid
+        const ofTwo = price.kind === 'cost' && price.usdOfTwo !== undefined ? { cost: moneyToBillionths(price.usdOfTwo, 'up'), tokens: 2 * tokens } : null
+        const highest = ofTwo ?? ofOne
         // A program that stopped in the middle of the call has paid for it, and could not write down how much. It is no call of the agent: a
         // new version of the Runtime must not take one from it
         if (interrupted > lost.interrupted) {
@@ -202,24 +211,50 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
           lost.cost += interrupted * (highest.cost ?? 0)
           lost.tokens += interrupted * highest.tokens
         }
-        return highest
+        return { ofOne, ofTwo }
       }
-      if (interrupted > 0) await mostOf(input.request)
+      if (interrupted > 0) {
+        const pictures = allPictures(input.request).map((one) => ({ ...one, jpeg: '' }))
+        await mostOf(withPictures(input.request, pictures), pictures.length === 0 ? 0 : ((await models.takesPictures?.(input.request)) ?? 0))
+      }
       const watch = await input.watch?.()
       if (watch?.enough.aborted) return { kind: 'not_wanted', ms: 0, lost, taken }
       for (const agentId of who.agentIds) {
         const stop = await stops.covering({ areaId: scope.areaId, runId: scope.runId, agentId, workflowId: who.workflowId, ...stopped }, { scope, step: input.key, again })
         if (stop) return { kind: 'stopped', stopId: stop.stopId, ms: 0, lost, taken }
       }
-      const { request, note } = await input.check(input.request, stepSignal)
+      const checked = await input.check(input.request, stepSignal)
+      const { note, pictureTokens = 0 } = checked
       if (note.verdict !== 'pass') return { kind: 'held', note: note as unknown as Json, ms: 0, lost, taken }
-      const highest = await mostOf(request)
-      const hit = limitForModelCall(withLost(use, lost), limits, highest)
-      if (hit) return { kind: 'limit', hit: { ...hit }, ms: 0, lost, taken }
-      const most = { cost: highest.cost ?? 0, tokens: highest.tokens }
+      let { request } = checked
+      const weigh = async () => {
+        const { ofOne, ofTwo } = await mostOf(request, pictureTokens)
+        // no money for two is no reason to stop: then the model that is asked keeps its time
+        const highest = ofTwo !== null && limitForModelCall(withLost(use, lost), limits, ofTwo) === null ? ofTwo : ofOne
+        return { ofOne, ofTwo, highest, hit: limitForModelCall(withLost(use, lost), limits, highest) }
+      }
+      let weight = await weigh()
+      // the text of the pages is there too, so no step ends because of its pictures
+      const goesWithout = async () => {
+        if (allPictures(request).length === 0) return false
+        request = withPictures(request, [])
+        weight = await weigh()
+        return true
+      }
+      if (weight.hit) await goesWithout()
+      if (weight.hit) return { kind: 'limit', hit: { ...weight.hit }, ms: 0, lost, taken }
+      let { highest } = weight
+      let most = { cost: highest.cost ?? 0, tokens: highest.tokens }
       if (shared.length > 0) {
         const blocked = unweighable(shared, highest)
-        const answer = blocked ? ({ kind: 'reached', hit: blocked } as const) : await budgets.take({ areaId: scope.areaId, budgets: shared, most, lastsMs: leftMs + GRACE_MS })
+        const take = (next: HighestUse) => {
+          highest = next
+          most = { cost: next.cost ?? 0, tokens: next.tokens }
+          return budgets.take({ areaId: scope.areaId, budgets: shared, most, lastsMs: leftMs + GRACE_MS })
+        }
+        let answer = blocked ? ({ kind: 'reached', hit: blocked } as const) : await take(highest)
+        if (answer.kind !== 'taken' && highest === weight.ofTwo) answer = await take(weight.ofOne)
+        if (answer.kind === 'reached' && !blocked && (await goesWithout())) answer = await take(weight.ofOne)
         if (answer.kind === 'reached') return { kind: 'limit', hit: { ...answer.hit }, ms: 0, lost, taken }
         if (answer.kind === 'wait') return { kind: 'crowded', ms: 0, lost, taken }
         // until the call says what it used, it counts with the most
@@ -235,10 +270,10 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
         lost.tokens += most.tokens
       }
       try {
-        const answer = await models.call({ ...request, ...(awaySince && { awaySince }) }, AbortSignal.any([stepSignal, timer.signal]), watch)
+        const answer = await models.call({ ...request, ...(awaySince && { awaySince }), ...(weight.ofTwo !== null && highest !== weight.ofTwo && { onePaid: true as const }) }, AbortSignal.any([stepSignal, timer.signal]), watch)
         await watch?.ends(answer)
         if (taken.length > 0) Object.assign(taken.at(-1)!, useOf(answer))
-        const kept = { answer, note } as unknown as { [key: string]: Json }
+        const kept = { answer, note, ...(answer.hadPictures && { shown: checked.shown }) } as unknown as { [key: string]: Json }
         return { kind: 'called', ...kept, ms: since(started), lost, taken, ...(watch?.hasShown() && { isShown: true }) }
       } catch (error) {
         // The call was cut off, so nobody says what it cost. It counts with the most that it can have cost.
@@ -265,11 +300,9 @@ function addUse(use: StepUse, saved: SavedCall, waitsForModel: boolean): void {
   Object.assign(use, plus(use, { calls: saved.kind === 'called' && isUsed ? 1 : 0, cost, tokens, ms: isUsed || !waitsForModel ? saved.ms : 0 }))
 }
 
-function useOf({ usage, costUsd }: ModelAnswer): CallUse {
-  return {
-    cost: costUsd === null ? 0 : moneyToBillionths(costUsd, 'up'),
-    tokens: usage ? usage.input + usage.output + usage.cacheRead + usage.cacheWrite : 0,
-  }
+function useOf({ usage, costUsd, left }: ModelAnswer): CallUse {
+  const tokensOf = (one: typeof usage | undefined) => (one ? one.input + one.output + one.cacheRead + one.cacheWrite : 0)
+  return { cost: costUsd === null ? 0 : moneyToBillionths(costUsd, 'up'), tokens: tokensOf(usage) + tokensOf(left?.usage) }
 }
 
 /** The shared budgets get back what the call did not need. A step of its own: when it fails, the paid answer is not lost with it. */
@@ -300,14 +333,14 @@ function plus(use: StepUse, more: { calls: number; cost: number; tokens: number;
 
 /**
  * The most tokens that a call can use. What the provider has counted is taken as it is. For the rest, one token for
- * two bytes: real texts have three to four bytes for each token, also in Arabic and Chinese.
+ * two bytes: real texts have three to four bytes for each token, also in Arabic and Chinese. Pictures count each time:
+ * nobody says whether the last call, whose tokens are known, had them.
  */
-export function highestTokens(request: ModelRequest, counted: { messages: number; tokens: number }): number {
-  const rest =
-    counted.messages === 0
-      ? [request.instructions, request.tools, request.messages]
-      : request.messages.slice(counted.messages)
-  return counted.tokens + Math.ceil(Buffer.byteLength(JSON.stringify(rest)) / 2) + request.maxOutputTokens
+export function highestTokens(request: ModelRequest, counted: { messages: number; tokens: number }, pictureTokens = 0): number {
+  const pictures = allPictures(request)
+  const texts = withPictures(request, pictures.map(({ jpeg: _, ...named }) => named)).messages
+  const rest = counted.messages === 0 ? [request.instructions, request.tools, texts] : texts.slice(counted.messages)
+  return counted.tokens + Math.ceil(Buffer.byteLength(JSON.stringify(rest)) / 2) + pictures.length * pictureTokens + request.maxOutputTokens
 }
 
 /** How long a step waits before it asks a model again that has been away for so long. */

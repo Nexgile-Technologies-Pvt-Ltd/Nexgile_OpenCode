@@ -4,6 +4,7 @@
  */
 import type { CommentOffer, OfferReason, OfferSide, PlatformClient, SpecCommentThread, TakeBackReason, TakenOffer } from '@nexgile/platform-client'
 import { suggestionErrorKey } from '../suggestions/errors'
+import { lastCheck } from './ask-agent'
 import type { ReadablePlace } from './other-place'
 import type { CommentStore } from './store'
 
@@ -18,7 +19,8 @@ export interface OfferedChange {
 
 /** The change of one side of an open finding. The mark of a difference between code and documents has none: its question is answered there. */
 export function changeOn(thread: SpecCommentThread, side: OfferSide): OfferedChange | null {
-  if (thread.status !== 'open' || thread.kind === null || thread.difference) return null
+  // RVW-6: a normal comment offers a change once the agent found it right
+  if (thread.status !== 'open' || (thread.kind === null && !lastCheck(thread)) || thread.difference) return null
   const { anchor, offer, other } = thread
   if (side === 'here') return offer && anchor.type === 'range' ? { side, offer, before: anchor.quote.exact, place: null } : null
   return other?.readable && other.offer && other.document ? { side, offer: other.offer, before: other.quote ?? '', place: other } : null
@@ -40,6 +42,7 @@ export const OFFER_REASON_WORDS: Readonly<Record<OfferReason, string>> = {
   changed: 'specs.comments.offers.reason.changed',
   rewritten: 'specs.comments.offers.reason.rewritten',
   other_waits: 'specs.comments.offers.reason.otherWaits',
+  not_waiting: 'specs.comments.offers.reason.notWaiting',
   may_not_suggest: 'specs.comments.offers.reason.mayNotSuggest',
   full: 'specs.comments.offers.reason.full',
 }
@@ -58,6 +61,15 @@ export interface OfferPick {
   change: OfferedChange
   /** "Missing, 2 of 3", for the answer that is about several. */
   name: string
+}
+
+/** What one press does with a finding: the change that it offers (`text`), or the one that waits for it already. */
+interface Pressed {
+  thread: SpecCommentThread
+  name: string
+  side: OfferSide
+  text: string
+  waiting?: string
 }
 
 export interface OfferStep {
@@ -88,6 +100,8 @@ export interface OfferDesk {
   putAway(): void
   /** Takes the change of each finding; answers those that are settled or wait now. A finding whose change is being taken already is left out. */
   take(picks: readonly OfferPick[], accept: boolean): Promise<string[]>
+  /** Accepts the change that waits for a finding, whoever made it from whatever: its own, or an answer to its question (RVW-5). */
+  accept(thread: SpecCommentThread, name: string): Promise<string[]>
   /** Takes back what `suggestionIds` did; answers their findings. */
   takeBack(suggestionIds: readonly string[]): Promise<string[]>
   /** Undoes the last step. */
@@ -99,6 +113,17 @@ export interface OfferDeskDeps {
   store: CommentStore
   /** The person who presses, for what the page shows until the threads are read again. */
   me(): { id: string; name: string | null }
+}
+
+/** The finding as the page shows it once its change was taken by `person`, until the threads are read again. */
+export function settledBy(thread: SpecCommentThread, item: TakenOffer, side: OfferSide | null, person: { id: string; name: string | null }): SpecCommentThread {
+  const isAccepted = item.state === 'accepted'
+  const author = thread.suggestion ?? { authorUserId: person.id, authorName: person.name }
+  return {
+    ...thread,
+    ...(isAccepted ? { status: 'resolved' as const, resolvedBy: person.id, resolvedByName: person.name, resolvedAt: new Date().toISOString() } : {}),
+    suggestion: { id: item.suggestionId, documentId: item.documentId, status: isAccepted ? 'accepted' : 'pending', side, authorUserId: author.authorUserId, authorName: author.authorName, canUndo: isAccepted },
+  }
 }
 
 const EMPTY: OfferStep = { accepted: 0, waits: 0, back: 0, notes: [], isOfSeveral: false, undo: [], failed: null }
@@ -118,15 +143,51 @@ export function createOfferDesk({ client, store, me }: OfferDeskDeps): OfferDesk
     for (const listener of [...listeners]) listener()
   }
 
-  const settledBy = (thread: SpecCommentThread, item: TakenOffer, side: OfferSide): SpecCommentThread => {
-    const { id, name } = me()
-    const isAccepted = item.state === 'accepted'
-    const author = thread.suggestion ?? { authorUserId: id, authorName: name }
-    return {
-      ...thread,
-      ...(isAccepted ? { status: 'resolved' as const, resolvedBy: id, resolvedByName: name, resolvedAt: new Date().toISOString() } : {}),
-      suggestion: { id: item.suggestionId, documentId: item.documentId, status: isAccepted ? 'accepted' : 'pending', side, authorUserId: author.authorUserId, authorName: author.authorName, canUndo: isAccepted },
+  /** One press, on one finding or on several. */
+  const press = async (all: readonly Pressed[], accept: boolean): Promise<string[]> => {
+    const picks = all.filter((pick) => !busy.has(pick.thread.id))
+    if (picks.length === 0) return []
+    for (const { thread } of picks) busy.add(thread.id)
+    names = new Map(picks.map((pick) => [pick.thread.id, pick.name]))
+    step = null
+    emit()
+    const taken: { pick: Pressed; item: TakenOffer }[] = []
+    let failed: string | null = null
+    try {
+      // the findings of one request are about the same side
+      for (const side of ['here', 'there'] as const) {
+        const theirs = picks.filter((pick) => pick.side === side)
+        if (theirs.length === 0) continue
+        const waiting = theirs.flatMap((pick) => pick.waiting ?? [])
+        const { items } = await client.call('specs.offers.take', {
+          params: { orgId: store.orgId, documentId: store.documentId },
+          body: { threadIds: theirs.map((pick) => pick.thread.id), ...(waiting.length > 0 ? { waiting } : { texts: theirs.map((pick) => pick.text) }), side, accept },
+        })
+        const byThread = new Map(items.map((item) => [item.threadId, item]))
+        for (const pick of theirs) {
+          const item = byThread.get(pick.thread.id)
+          if (item) taken.push({ pick, item })
+        }
+      }
+    } catch (error) {
+      failed = suggestionErrorKey(error)
     }
+    const done = taken.filter(({ item }) => item.state !== 'refused')
+    for (const { pick, item } of taken) if (item.reason === 'changed') old.set(`${pick.thread.id}:${pick.side}`, pick.thread.updatedAt)
+    for (const { thread } of picks) busy.delete(thread.id)
+    step = {
+      ...EMPTY,
+      accepted: done.filter(({ item }) => item.state === 'accepted').length,
+      waits: done.filter(({ item }) => item.state === 'waits').length,
+      notes: taken.flatMap(({ pick, item }) => (item.reason ? [{ name: pick.name, key: OFFER_REASON_WORDS[item.reason] }] : [])),
+      isOfSeveral: picks.length > 1,
+      undo: done.flatMap(({ item }) => (item.suggestionId ? [item.suggestionId] : [])),
+      failed,
+    }
+    // a finding that somebody changed meanwhile is read again too, and so is one whose request failed: it may have gone through
+    store.change(done.map(({ pick, item }) => settledBy(store.get(pick.thread.id) ?? pick.thread, item, pick.side, me())))
+    emit()
+    return done.map(({ pick }) => pick.thread.id)
   }
 
   const desk: OfferDesk = {
@@ -143,49 +204,10 @@ export function createOfferDesk({ client, store, me }: OfferDeskDeps): OfferDesk
       step = null
       emit()
     },
-    async take(all, accept) {
-      const picks = all.filter((pick) => !busy.has(pick.thread.id))
-      if (picks.length === 0) return []
-      for (const { thread } of picks) busy.add(thread.id)
-      names = new Map(picks.map((pick) => [pick.thread.id, pick.name]))
-      step = null
-      emit()
-      const taken: { pick: OfferPick; item: TakenOffer }[] = []
-      let failed: string | null = null
-      try {
-        // the findings of one request are about the same side
-        for (const side of ['here', 'there'] as const) {
-          const theirs = picks.filter((pick) => pick.change.side === side)
-          if (theirs.length === 0) continue
-          const { items } = await client.call('specs.offers.take', {
-            params: { orgId: store.orgId, documentId: store.documentId },
-            body: { threadIds: theirs.map((pick) => pick.thread.id), texts: theirs.map((pick) => pick.change.offer.text), side, accept },
-          })
-          const byThread = new Map(items.map((item) => [item.threadId, item]))
-          for (const pick of theirs) {
-            const item = byThread.get(pick.thread.id)
-            if (item) taken.push({ pick, item })
-          }
-        }
-      } catch (error) {
-        failed = suggestionErrorKey(error)
-      }
-      const done = taken.filter(({ item }) => item.state !== 'refused')
-      for (const { pick, item } of taken) if (item.reason === 'changed') old.set(`${pick.thread.id}:${pick.change.side}`, pick.thread.updatedAt)
-      for (const { thread } of picks) busy.delete(thread.id)
-      step = {
-        ...EMPTY,
-        accepted: done.filter(({ item }) => item.state === 'accepted').length,
-        waits: done.filter(({ item }) => item.state === 'waits').length,
-        notes: taken.flatMap(({ pick, item }) => (item.reason ? [{ name: pick.name, key: OFFER_REASON_WORDS[item.reason] }] : [])),
-        isOfSeveral: picks.length > 1,
-        undo: done.flatMap(({ item }) => (item.suggestionId ? [item.suggestionId] : [])),
-        failed,
-      }
-      // a finding that somebody changed meanwhile is read again too, and so is one whose request failed: it may have gone through
-      store.change(done.map(({ pick, item }) => settledBy(store.get(pick.thread.id) ?? pick.thread, item, pick.change.side)))
-      emit()
-      return done.map(({ pick }) => pick.thread.id)
+    take: (picks, accept) => press(picks.map(({ thread, change, name }) => ({ thread, name, side: change.side, text: change.offer.text })), accept),
+    async accept(thread, name) {
+      const { id, status, side } = thread.suggestion ?? {}
+      return id && side && status === 'pending' ? press([{ thread, name, side, text: '', waiting: id }], true) : []
     },
     async takeBack(suggestionIds) {
       const findingOf = (suggestionId: string) => store.list().find((thread) => thread.suggestion?.id === suggestionId)

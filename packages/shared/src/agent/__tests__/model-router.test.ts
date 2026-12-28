@@ -4,6 +4,7 @@ import { resolveModelForProvider } from '../backend/factory.ts'
 import {
   AUTO_MODEL_ID,
   isAutoModel,
+  modelBeside,
   modelCapabilityRank,
   resolveAutoModelTiers,
   routeTurnModel,
@@ -99,5 +100,30 @@ describe('routeTurnModel', () => {
   it('falls back to the only model', () => {
     expect(routeTurnModel(custom(['only-model']), { demand: 0, source: 'heuristic' })).toEqual({ model: 'only-model', tier: 'strong', source: 'single' })
     expect(routeTurnModel({ providerType: 'pi_compat', models: [] }, { demand: 0, source: 'heuristic' })).toBeNull()
+  })
+})
+
+/** CWK-3: whoever checks the work is asked with another model than the one that wrote it, where there is one that can judge it. */
+describe('modelBeside', () => {
+  it('is the strong model for a builder on the mid-sized one, and the mid-sized one for a builder on the strong one', () => {
+    expect(modelBeside(anthropic, 'claude-sonnet-5-6')).toBe('claude-opus-5-6')
+    expect(modelBeside(anthropic, 'claude-opus-5-6')).toBe('claude-sonnet-5-6')
+    expect(modelBeside(anthropic, 'claude-haiku-5-5')).toBe('claude-opus-5-6')
+    expect(modelBeside(anthropic, undefined)).toBe('claude-opus-5-6')
+  })
+
+  it('is never a small one, nor one whose size nobody knows: then the builder\'s own is asked', () => {
+    expect(modelBeside(custom(['fake-pro', 'fake-mini']), 'fake-pro')).toBeUndefined()
+    expect(modelBeside(custom(['fake-pro', 'fake-mini']), 'fake-mini')).toBe('fake-pro')
+    expect(modelBeside(custom(['fake-pro', 'something', 'fake-mini']), 'fake-pro')).toBeUndefined()
+  })
+
+  it('is another one of at least that size when the connection names no family, the strongest and newest first', () => {
+    expect(modelBeside(custom(['vendor-pro-2', 'other-pro-3', 'other-pro-4', 'fake-mini']), 'vendor-pro-2')).toBe('other-pro-4')
+  })
+
+  it('is none on a connection of one model or of none', () => {
+    expect(modelBeside(custom(['only-model']), 'only-model')).toBeUndefined()
+    expect(modelBeside({ providerType: 'pi_compat', models: [] }, undefined)).toBeUndefined()
   })
 })

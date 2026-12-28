@@ -34,7 +34,7 @@ import { OffNotice } from '../database/parts'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { designPath, uploadedCodePath, uploadedFilePath, type ImportedFilePlace } from '../paths'
+import { designTextPath, uploadedCodePath, uploadedFilePath, type ImportedFilePlace } from '../paths'
 import { projectAllows } from '../permissions'
 import { comparedVersions, fileCount, LEFT_OUT_KEYS, readyVersions, uploadProblem } from './model'
 import { DeleteUploadDialog, formatDay, PendingCode, UploadCode, UploadFullName } from './parts'
@@ -131,7 +131,7 @@ function CodeView({ org, project, item, asked, client, onChanged }: { org: Curre
           <VersionDetails key={shown.number} orgId={org.orgId} projectId={project.id} importId={item.id} number={shown.number} link={link} client={client} />
         </section>
       )}
-      {deleting && <DeleteUploadDialog orgId={org.orgId} item={item} client={client} onClose={() => setDeleting(false)} onDeleted={() => navigateShell(designPath(org.slug, project.key), { replace: true })} />}
+      {deleting && <DeleteUploadDialog orgId={org.orgId} item={item} client={client} onClose={() => setDeleting(false)} onDeleted={() => navigateShell(designTextPath(org.slug, project.key), { replace: true })} />}
     </div>
   )
 }

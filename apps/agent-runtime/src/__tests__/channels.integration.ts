@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { Turn } from '@nexgile/agent-runtime/channels'
+import { saying } from '@nexgile/agent-runtime/channels/testing'
 import { listAreaEvents, linkChannelPerson, listTroubles, setGroupRoles, takeEveryRole } from '@nexgile/agent-runtime/store'
 import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import { startFakeSignIn, type FakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
@@ -87,7 +88,7 @@ async function press(browser: TestBrowser, visit: Visit, origin = new URL(addres
 const codeOn = ({ text }: { text: string }): string => /<p class="code">([^<]+)<\/p>/.exec(text)![1]!
 
 describe('from the first message to the first answer', () => {
-  test('Mia writes, gets the link, signs in, writes the number, and asks again', async () => {
+  test('Mia writes, gets the link, signs in, writes the number, and her question is answered', async () => {
     const mia = somebody('Mia M.')
     await mia.writes('What is open for ACME?')
     const link = await mia.link()
@@ -108,12 +109,10 @@ describe('from the first message to the first answer', () => {
     const code = codeOn(claimed)
     await mia.writes(`${(Number(code[0]) + 1) % 10}${code.slice(1)}`)
     expect((await mia.hears(2)).at(-1)).toBe('This is not the number that the page shows. Look at it again.')
-    await mia.writes(code)
-    expect((await mia.hears(3)).at(-1)).toBe('You are linked with the account of Mia Member. Now ask your question.')
     // with two agents in the channel, the bot asks once who should answer
     made.talks.offered = [{ id: 'help.desk', title: 'Help desk' }, { id: 'refunds.agent', title: 'Refunds' }]
-    await mia.writes('What is open for ACME?')
-    expect((await mia.hears(4)).at(-1)).toStartWith('Who should answer? Choose one, or write the number.')
+    await mia.writes(code)
+    expect((await mia.hears(4)).slice(2)).toEqual(['You are linked with the account of Mia Member. I am looking at your question now.', expect.stringMatching(/^Who should answer\? Choose one, or write the number\./)])
     await mia.writes('1')
     expect((await mia.hears(5)).at(-1)).toBe('About "What is open for ACME?"')
     await mia.writes('And for Globex?')
@@ -292,7 +291,8 @@ describe('the page Channels', () => {
     await mia.writes('Hello')
     const browser = new TestBrowser()
     await mia.writes(codeOn(await press(browser, await openAs(browser, await mia.link(), PEOPLE.mia.email))))
-    await mia.hears(2)
+    // the question from before the link is answered too
+    await mia.hears(3)
     const { body } = await call(program, admin, 'GET', `${AREA}/channel-links?search=mia&limit=1`)
     const { id } = body.links[0]
     expect((await call(program, admin, 'DELETE', `${AREA}/my-channel-links/${id}`)).status).toBe(404)
@@ -302,8 +302,8 @@ describe('the page Channels', () => {
     expect(pressed.map(({ status }) => status).sort()).toEqual([204, 404])
     await Bun.sleep(5)
     await mia.writes('And now?')
-    expect((await mia.hears(3)).at(-1)).toStartWith('First we have to know who you are.')
-    expect(atService((await browser.open(await mia.link(3), atService)).url)).toBe(true)
+    expect((await mia.hears(4)).at(-1)).toStartWith('First we have to know who you are.')
+    expect(atService((await browser.open(await mia.link(4), atService)).url)).toBe(true)
     expect(made.talks.said.map(({ text }) => text)).not.toContain('And now?')
   })
 
@@ -357,7 +357,7 @@ test('in an area without channels, everything says that there are none, and in o
   expect((await call(program, await addKey(program, 'finance', 'auditor'), 'GET', `${AREA}/channel-links`)).status).toBe(200)
 })
 
-test('nothing that somebody wrote, and no secret of a link, stands in the log or in the database when all is done', async () => {
+test('nothing that somebody wrote, and no secret of a link, stands in the log or in clear words in the database', async () => {
   const one = somebody('Mia M.')
   await one.writes('The unusual word is Donaudampfschifffahrt')
   const link = new URL(await one.link()).searchParams.get('link')!
@@ -365,7 +365,7 @@ test('nothing that somebody wrote, and no secret of a link, stands in the log or
   const lines = JSON.stringify(t.lines)
   for (const secret of ['Donaudampfschifffahrt', link, 'made-up secret']) expect(lines).not.toContain(secret)
   const tables = (await t.owner`select tablename as name from pg_tables where schemaname = 'public' and tablename like 'channel%'`) as Array<{ name: string }>
-  expect(tables).toHaveLength(6)
+  expect(tables).toHaveLength(7)
   for (const { name } of tables) expect(JSON.stringify(await t.owner.unsafe(`select to_jsonb(x)::text as row from ${name} x`))).not.toMatch(new RegExp(`Donaudampfschifffahrt|${link}`))
 })
 
@@ -393,7 +393,7 @@ test('the database is away in the middle: what was taken is answered once, and w
   const second = made.chat.event({ key: 'away-2', person: { id: mia.id, name: 'Mia M.' }, place: { id: mia.dm, isPrivate: true }, text: 'Two' })
   const send = async () => (await sendEvent(program, second)).status
   expect(await send()).toBeGreaterThanOrEqual(500)
-  const done = (text: string): Turn => ({ kind: 'done', answer: { text: `About "${text}"`, sources: [], link: null, seenBy: 'asker' } })
+  const done = (text: string): Turn => ({ kind: 'done', answer: saying(`About "${text}"`) })
   for (const turn of made.talks.turns.values()) turn.turn = done(turn.said.text)
   made.talks.answer = ({ text }) => done(text)
   await Bun.sleep(AWAY_MS)

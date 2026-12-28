@@ -44,8 +44,8 @@ const SPEC_CASES: Array<{ kind: SpecDocKind; type: SpecType; level?: DesignLevel
 ];
 
 describe('the catalogue', () => {
-  test('24 types, unique, each a short lower-case name in one group', () => {
-    expect(TEMPLATE_TYPES).toHaveLength(24);
+  test('25 types, unique, each a short lower-case name in one group', () => {
+    expect(TEMPLATE_TYPES).toHaveLength(25);
     expect(new Set(TEMPLATE_TYPES).size).toBe(TEMPLATE_TYPES.length);
     for (const t of TEMPLATE_TYPES) {
       expect(t).toMatch(/^[a-z][a-z-]{0,63}$/);
@@ -56,7 +56,7 @@ describe('the catalogue', () => {
     expect(TEMPLATE_TYPES.map(templateGroup)).toEqual([
       ...Array(12).fill('spec'),
       ...Array(7).fill('product'),
-      ...Array(4).fill('design'),
+      ...Array(5).fill('design'),
       'work_item',
     ]);
   });
@@ -70,7 +70,7 @@ describe('the catalogue', () => {
     expect(starterTemplateType('readme')).toBeNull();
     expect(starterOfTemplateType('spec-tasks')).toBeNull();
     // DOC-3: a decision has a template; a category starts from its own starting text
-    expect(DESIGN_SCOPES.map(designTemplateType)).toEqual(['system-design-overview', 'system-design-service', 'system-design-module', 'system-design-decision', null]);
+    expect(DESIGN_SCOPES.map(designTemplateType)).toEqual(['system-design-overview', 'system-design-service', 'system-design-module', 'system-design-decision', null, 'system-design-feature']);
   });
 
   test('a spec document picks the type of the branch buildStarterDocument takes', () => {

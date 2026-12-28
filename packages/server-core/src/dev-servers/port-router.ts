@@ -11,7 +11,8 @@
  *
  * - **Order:** the sockets of `preferOwner` (the session whose browser asks) first, newest first, then all the
  *   others, newest first: as two desktop windows share `localhost`, a session whose own sandboxes have nothing on
- *   the port reaches another session's dev server of the same workspace (one runner serves one workspace).
+ *   the port reaches another session's dev server of the same workspace (one runner serves one workspace). With
+ *   `onlyOwner` nobody else is asked: the application a change is tried out in, never an older one on the same port.
  * - **Limits:** each attempt has 1 s for its answer; a socket that refuses the connection (its bridge was killed) is
  *   dropped until its dev server starts again; a socket that is not there yet (its bridge is still starting) is
  *   skipped and asked again next time; at most 64 streams are open through one socket (the bridge's own limit), and
@@ -70,9 +71,9 @@ export interface PortRouterOptions {
 
 export interface PortRouter {
   /** A stream to the first dev server that listens on `port` (see the order above), or null when none does. */
-  connect(port: number, options?: { preferOwner?: string | null }): Promise<Duplex | null>
-  /** Whether a dev server answers on `port` now (the stream is closed at once). */
-  answers(port: number): Promise<boolean>
+  connect(port: number, options?: { preferOwner?: string | null; onlyOwner?: string }): Promise<Duplex | null>
+  /** Whether a dev server answers on `port` now, of `onlyOwner` when it is given (the stream is closed at once). */
+  answers(port: number, onlyOwner?: string): Promise<boolean>
   /** Whether something in a dev server's sandbox listens on `port` (thread apps' "is this port free"). */
   listening(port: number): Promise<boolean>
 }
@@ -199,7 +200,7 @@ export function createPortRouter(source: InboundSocketSource, options: PortRoute
   const open = new Map<string, number>()
   const keyOf = (entry: InboundSocket) => `${entry.socket}@${entry.startedAt}`
 
-  const candidates = (preferOwner: string | null): InboundSocket[] => {
+  const candidates = (preferOwner: string | null, onlyOwner?: string): InboundSocket[] => {
     let listed: readonly InboundSocket[]
     try {
       listed = source.inboundSockets()
@@ -209,6 +210,7 @@ export function createPortRouter(source: InboundSocketSource, options: PortRoute
     const live = new Set(listed.map(keyOf))
     for (const key of dropped) if (!live.has(key)) dropped.delete(key)
     const newestFirst = listed.filter(entry => !dropped.has(keyOf(entry))).sort((a, b) => b.startedAt - a.startedAt)
+    if (onlyOwner !== undefined) return newestFirst.filter(entry => entry.owner === onlyOwner)
     if (!preferOwner) return newestFirst
     return [...newestFirst.filter(entry => entry.owner === preferOwner), ...newestFirst.filter(entry => entry.owner !== preferOwner)]
   }
@@ -235,9 +237,9 @@ export function createPortRouter(source: InboundSocketSource, options: PortRoute
     }
   }
 
-  const connect = async (port: number, connectOptions: { preferOwner?: string | null } = {}): Promise<Duplex | null> => {
+  const connect = async (port: number, connectOptions: { preferOwner?: string | null; onlyOwner?: string } = {}): Promise<Duplex | null> => {
     const started = now()
-    const preferOwner = connectOptions.preferOwner ?? null
+    const preferOwner = connectOptions.onlyOwner ?? connectOptions.preferOwner ?? null
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
       report({ port, result: 'no_listener', ms: 0, asked: 0, preferOwner })
       return null
@@ -245,7 +247,7 @@ export function createPortRouter(source: InboundSocketSource, options: PortRoute
     let asked = 0
     let timedOut = false
     let limited = false
-    for (const entry of candidates(preferOwner)) {
+    for (const entry of candidates(preferOwner, connectOptions.onlyOwner)) {
       if ((open.get(entry.socket) ?? 0) >= maxPerSocket) {
         limited = true
         continue
@@ -265,12 +267,12 @@ export function createPortRouter(source: InboundSocketSource, options: PortRoute
     return null
   }
 
-  const answers = async (port: number): Promise<boolean> => {
-    const stream = await connect(port)
+  const answers = async (port: number, onlyOwner?: string): Promise<boolean> => {
+    const stream = await connect(port, onlyOwner === undefined ? {} : { onlyOwner })
     if (!stream) return false
     stream.destroy()
     return true
   }
 
-  return { connect, answers, listening: answers }
+  return { connect, answers, listening: port => answers(port) }
 }

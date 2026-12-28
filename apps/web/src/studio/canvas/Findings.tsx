@@ -1,8 +1,8 @@
 /** What the check of a package found: folded in, and each entry leads to its step in the workflow that is shown. */
 import { useTranslation } from 'react-i18next'
+import { isError, type Finding, type Picture } from '@nexgile/agent-picture'
 import { SUMMARY } from '../layout'
 import { PlaceInCode } from './in-code'
-import { isError, type Finding, type Picture } from './picture'
 
 /** `leadsToCode`: the place is a link where the page offers it (`InCode`). Not inside a button. */
 export function FindingLine({ finding, leadsToCode = false }: { finding: Finding; leadsToCode?: boolean }) {

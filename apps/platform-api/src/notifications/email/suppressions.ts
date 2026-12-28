@@ -15,6 +15,7 @@
 import { createHash } from 'node:crypto'
 import type { Db, Tx } from '@nexgile/db'
 import type { AuditSink } from '../../audit/sink.ts'
+import { noteTold } from '../../feedback/told.ts'
 
 export type SuppressionReason = 'bounce' | 'complaint' | 'unsubscribed_all'
 export type SuppressionSource = 'provider' | 'send' | 'operator'
@@ -70,6 +71,9 @@ export async function recordEmailEvent(deps: { db: Db; auditSink: AuditSink }, e
     async (tx) => {
       await suppressIn(tx, deps.auditSink, event.address, event.type, actor.type === 'operator' ? 'operator' : 'provider', actor)
       if (event.providerMessageId) {
+        // FDB-3: the page says of a message to somebody who wrote feedback that it did not arrive
+        const rows = await tx.named('email.provider_event_rows')<{ id: string }>`select id from email_outbox where provider_message_id = ${event.providerMessageId} and status = 'sent' and template = 'feedback.live'`
+        if (rows.length > 0) await noteTold(tx, rows.map((r) => r.id), event.type === 'bounce' ? 'bounced' : 'blocked', new Date())
         await tx.named('email.provider_event')`
           update email_outbox set status = 'failed', last_error = ${event.type === 'bounce' ? 'bounced (reported by the provider)' : 'complaint (reported by the provider)'}
           where provider_message_id = ${event.providerMessageId} and status = 'sent'`

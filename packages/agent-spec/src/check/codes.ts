@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'chats' | 'documents' | 'given' | 'judges' | 'mails'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'kept' | 'chats' | 'documents' | 'given' | 'judges' | 'mails' | 'questions' | 'scripts'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -28,11 +28,14 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   tables: { title: 'Decision tables', about: 'What the rows of a rule forget together. A rule with several inputs is seldom complete at the first try, and a run finds out only when such a case comes.' },
   teams: { title: 'Teams of agents', about: 'An agent that asks others can never give them more than it has itself, and only one of them changes an object at a time.' },
   memory: { title: 'What agents remember', about: 'What an agent knows of one customer never stands in the case of another one.' },
+  kept: { title: 'What a workflow keeps for its next run', about: 'Two runs at the same time never write over what the other one has kept without anybody hearing of it.' },
   chats: { title: 'Agents that people talk with', about: 'In a conversation no workflow stands around the agent. What it may do there has to be decided in the files of its tools.' },
+  questions: { title: 'Questions about tables', about: 'What the business map says about the tables that agents are asked about, and about the numbers with one meaning ([Questions about data](questions.md)).' },
   given: { title: 'Files that people give', about: 'What a step hands on is the number of the file. An agent reads the text behind it when [its field says that it holds a file](agent-step.md#a-file-in-the-input).' },
   judges: { title: 'Judges', about: 'A judge says whether an answer is good, where no business system shows it ([Judges](judges.md)). One that cannot judge leaves its test without a result.' },
   mails: { title: 'Emails, and answers from outside', about: 'An email that says something waits can be read by many people, and whoever answers from outside the company has no account here. [The guide of the answers from outside](outside-answers.md) says what they see.' },
   documents: { title: 'Documents', about: 'What an agent has read in a document leads to an action only when approved documents say it. Else a person looks first.' },
+  scripts: { title: 'Scripts', about: 'A script is read before the release, and never run by the check. It runs in a sealed box, and finds there only what [the guide of the box](sealed-box.md) lists.' },
 }
 
 const codes = <Code extends string>(all: Readonly<Record<Code, CodeInfo>>) => all
@@ -109,6 +112,11 @@ export const CODES = codes({
     group: 'order', severity: 'error',
     says: 'Steps wait for each other in a circle.',
     why: 'None of them would ever begin.',
+  },
+  RESULT_CIRCLE: {
+    group: 'order', severity: 'error',
+    says: 'Results of a "data" step need each other in a circle.',
+    why: 'None of them could be calculated.',
   },
   UNKNOWN_STEP: {
     group: 'order', severity: 'error',
@@ -205,6 +213,11 @@ export const CODES = codes({
     group: 'judges', severity: 'error',
     says: 'The pattern of a judge cannot be read.',
     why: 'The test could never have a result.',
+  },
+  RECORDED_DOES_NOT_FIT: {
+    group: 'names', severity: 'warning',
+    says: 'What a test holds as the recorded answer of a business system does not fit the read or the action any more.',
+    why: 'The answer is refused, or nobody ever asks for it, so the test says nothing about the case.',
   },
   TEST_ONLY_JUDGED: {
     group: 'names', severity: 'warning',
@@ -330,6 +343,22 @@ export const CODES = codes({
     why: 'Nobody could say whose memory it is. What the agent knows of one customer could stand in the case of another one.',
   },
 
+  KEPT_DOES_NOT_FIT: {
+    group: 'kept', severity: 'error',
+    says: 'A step or a test uses what a workflow keeps in a way that its shape does not allow: it counts a text, looks for something in a value that is no list, or does not say which key.',
+    why: 'The step could never be done, or the test would say nothing about the workflow.',
+  },
+  KEPT_WRITTEN_OVER: {
+    group: 'kept', severity: 'warning',
+    says: 'A step makes a new value from the old one and writes it without a look at what stands there by now.',
+    why: 'Two runs at the same time both begin with the old value. The one that is slower writes over what the other one has kept, and nobody hears of it.',
+  },
+  KEPT_NEVER_CHANGED: {
+    group: 'kept', severity: 'warning',
+    says: 'A workflow keeps a value that none of its steps changes.',
+    why: 'It is the same in every run, so nothing is remembered. A step was forgotten, or the name is written in two ways.',
+  },
+
   CHAT_ACTS_FREELY: {
     group: 'chats', severity: 'error',
     says: 'People can talk with an agent, and it or a helper of it can use an action that has neither a limit nor an approval.',
@@ -344,6 +373,32 @@ export const CODES = codes({
     group: 'chats', severity: 'error',
     says: 'People can talk with an agent whose memory, or that of a helper, is about a field of its input, or whose prompt takes a value from there.',
     why: 'Nobody gives an input in a conversation, so nobody could say whose memory it is or what the value is. The agent could not answer one message.',
+  },
+
+  TABLE_NOT_ASKED: {
+    group: 'questions', severity: 'error',
+    says: 'A number is worked out over an object that agents are not asked about.',
+    why: 'Nobody has said in which database its table lies and which rows a person sees. The number could never be worked out.',
+  },
+  TABLE_ANSWERS_NOTHING: {
+    group: 'questions', severity: 'warning',
+    says: 'Agents may be asked about a table, and no role sees a row of it, or no field says what they may do with it.',
+    why: 'What nobody allows is refused. People ask, and the answer is always that there is nothing.',
+  },
+  SAME_WORD: {
+    group: 'questions', severity: 'warning',
+    says: 'One word means two tables, two columns of a table, two numbers, or a number and a table or one of its columns.',
+    why: 'Whoever asks for "sales" gets one of the two, and the answer does not look wrong.',
+  },
+  NUMBER_WITHOUT_ANSWER: {
+    group: 'questions', severity: 'warning',
+    says: 'A number has no known answer.',
+    why: 'With one right answer, the checks of the map see before a release that a number is worked out in a wrong way. Without it, somebody has to see it in an answer.',
+  },
+  LINK_NOT_JOINED: {
+    group: 'questions', severity: 'warning',
+    says: 'A link joins two tables that agents are asked about, and one of its columns may not be used for that.',
+    why: 'A question that needs both tables is refused, although the map shows that they belong together.',
   },
 
   NO_DOCUMENTS: {
@@ -432,6 +487,46 @@ export const CODES = codes({
     says: 'What the page shows as a file is no file that a person gave.',
     why: 'The page would show a file that nobody can open.',
   },
+  SCRIPT_UNREADABLE: {
+    group: 'scripts', severity: 'error',
+    says: 'A script is not written as its language wants it.',
+    why: 'Every run would fail at this step, before the first line of the script.',
+  },
+  SCRIPT_WITHOUT_RUN: {
+    group: 'scripts', severity: 'error',
+    says: 'A script has no function "run" that takes the input and gives a result.',
+    why: 'The step would have nothing to call, or no result for the steps after it.',
+  },
+  SCRIPT_WRONG_RESULT: {
+    group: 'scripts', severity: 'error',
+    says: 'A result that stands in a script does not fit the output of its step.',
+    why: 'The step would fail each time that the script takes this way.',
+  },
+  SCRIPT_RESULT_LEFT_OUT: {
+    group: 'scripts', severity: 'warning',
+    says: 'A script gives a field that the output of its step does not name.',
+    why: 'The field is left out, and no later step ever sees it.',
+  },
+  SCRIPT_UNKNOWN_FIELD: {
+    group: 'scripts', severity: 'error',
+    says: 'A script takes a field from its input that the step does not give it.',
+    why: 'The field is never there, so the script fails or works with nothing.',
+  },
+  SCRIPT_NOT_IN_BOX: {
+    group: 'scripts', severity: 'error',
+    says: 'A script takes a package or a file that is not in the sealed box.',
+    why: 'Nothing can be installed in a box, so every run would fail at this step.',
+  },
+  SCRIPT_NEEDS_NETWORK: {
+    group: 'scripts', severity: 'warning',
+    says: 'A script takes something that speaks over the network.',
+    why: 'A sealed box has no network. The script fails as soon as it uses it.',
+  },
+  SCRIPT_UNUSED: {
+    group: 'scripts', severity: 'warning',
+    says: 'No step uses a script.',
+    why: 'A second person has to read every script before a release, and this one for nothing.',
+  },
 })
 export type CheckCode = keyof typeof CODES
 
@@ -461,6 +556,7 @@ export const EXPRESSION_CODES = {
   wrong_value: 'A fixed value is not possible here.',
   wrong_currency: 'Amounts in two currencies are compared or added.',
   never_equal: 'A field is compared with a value that it never has.',
+  not_allowed: 'A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it.',
   unknown_function: 'There is no function with this name.',
   wrong_arguments: 'A function gets too much or too little.',
   bad_pattern: 'The pattern of `matches` cannot be read.',

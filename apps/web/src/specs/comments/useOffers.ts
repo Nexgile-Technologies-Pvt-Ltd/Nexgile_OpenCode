@@ -58,6 +58,8 @@ export interface Offers {
   isOld(finding: SpecCommentThread, change: OfferedChange): boolean
   /** Answers the findings that are settled or wait now. */
   onTake(picks: readonly OfferPick[], accept?: boolean): Promise<readonly string[]>
+  /** Accepts the change that waits for the finding. */
+  onAccept(finding: SpecCommentThread, name: string): Promise<readonly string[]>
   onTakeBack(suggestionId: string): void
   onUndo(): void
   onPutAway(): void
@@ -122,9 +124,11 @@ export function useOffers(client: Pick<PlatformClient, 'call'>, ctx: SpecDocumen
   useSyncExternalStore(desk.subscribe, desk.version, desk.version)
   const { session } = useSession()
   const right = useDecideRight(client, ctx)
-  const isOn = useFlag('specs.suggestion_answers', ctx.orgId)
-  const hasChat = useFlag('specs.agent_chat', ctx.orgId)
-  const hasWrites = useFlag('specs.agent_writes', ctx.orgId)
+  // a guest is not of the organisation, whose switches are not theirs to read
+  const flagsOf = ctx.guest ? null : ctx.orgId
+  const isOn = useFlag('specs.suggestion_answers', flagsOf)
+  const hasChat = useFlag('specs.agent_chat', flagsOf)
+  const hasWrites = useFlag('specs.agent_writes', flagsOf)
   // what was chosen, until the session that is read again says so
   const [chosen, setChosen] = useState<boolean | null>(null)
   const [isNotSaved, setIsNotSaved] = useState(false)
@@ -164,11 +168,16 @@ export function useOffers(client: Pick<PlatformClient, 'call'>, ctx: SpecDocumen
       if (first && picks.length === 1 && first.change.side === 'here') showThreadText(ctx.editor, store, first.thread.id)
       return goOnAfter(desk.take(picks, accept))
     },
+    onAccept: (finding, name) => {
+      if (finding.suggestion?.side === 'here') showThreadText(ctx.editor, store, finding.id)
+      return goOnAfter(desk.accept(finding, name))
+    },
     onTakeBack: (suggestionId) => void desk.takeBack([suggestionId]),
     onUndo: () => void goBackTo(desk.undo()),
     onPutAway: desk.putAway,
     // the agent writes the change of a finding of its own again, never that of a person's comment
-    mayWriteAgain: (finding) => mayAsk && finding.byAgent && finding.suggestion === null,
+    // (RVW-6: a comment without a kind has "Ask agent" for that)
+    mayWriteAgain: (finding) => mayAsk && finding.byAgent && finding.kind !== null && finding.suggestion === null,
     onWriteAgain: (finding, change) => {
       const from = document.activeElement
       const place = store.placed().get(finding.id)

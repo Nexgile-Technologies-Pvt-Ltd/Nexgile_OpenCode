@@ -225,7 +225,7 @@ Each answer of a tool has a `state`, as text and as structured content:
 | --- | --- | --- |
 | `done` | It is done, or it was done before with the same input. `output` is the result | Go on |
 | `waits_for_approval` | A person has to say yes first. Nothing has happened. `approvalId` names the request | Ask later with the tool `state_of_approval`. When the person has said yes, that call does the action and gives its result |
-| `refused` | A rule says no, and this call did nothing: `code` and `message` say which rule, such as `over_limit`, `stopped`, `data_changed` | Do not try it another way. Tell a person |
+| `refused` | A rule says no, and this call did nothing: `code` and `message` say which rule, such as `over_limit`, `stopped`, `data_changed`. `budget_over`: a [budget](budgets.md) of the area lets no new case begin now, and the message says when one can | Do not try it another way. Tell a person |
 | `needs_access` | An account that the call needs is not connected, or a business system [asks a person something](mcp.md#a-server-that-asks-back) first. This call has done nothing yet | Ask again later with the same input |
 | `failed` | This call did nothing. `code` and `message` say why | You may ask again |
 | `not_known_yet` | The Runtime could not check now, for example because its database did not answer. This call did nothing, or nobody looked at what it did. **An earlier call for the same may have done it.** With the `code` `takes_long`: the call [takes longer than the door waits](#a-call-is-answered-within-25-seconds), and it may have happened or may still happen | Do not tell anybody that it did not happen. Ask for the same again later: it is done at most once, and that call says how it stands |

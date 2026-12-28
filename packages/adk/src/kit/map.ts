@@ -1,17 +1,23 @@
-/** The business map in code: objects, links, reads, rules and actions (`ontology/` of a package). */
-import { dataOf, objectOf, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
+/** The business map in code: objects, links, numbers, reads, rules and actions (`ontology/` of a package). */
+import { dataOf, objectOf, type Day, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
 import { CIRCLE, DescriptionError, fieldsOf, headOf, inWords, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type EntryFields, type Money, type Ref, type Role, type Sha256 } from './entry.ts'
 import { askingOf, type MailSpec, type OutsideSpec } from './asks.ts'
-import { conditionText, describing, expressionText, passedOn, root, runRoot, templateText, touch, type AnyExpr, type BooleanExpr, type Condition, type DateExpr, type DecimalExpr, type ExprOf, type FixedOf, type IntegerExpr, type ObjectExpr, type ReferenceText, type RunExpr, type TextExpr, type TimeExpr, type UnknownExpr, type ValueFor } from './expr.ts'
+import { conditionText, describing, expressionText, ofRows, passedOn, root, rowOf, runRoot, templateText, touch, type AnyExpr, type BooleanExpr, type Condition, type DateExpr, type DecimalExpr, type ExprOf, type FixedOf, type IntegerExpr, type ObjectExpr, type ReferenceText, type RunExpr, type TextExpr, type TimeExpr, type UnknownExpr, type ValueFor } from './expr.ts'
 
 const ENTRY_FIELDS = ['title', 'description', 'state', 'source', 'owner', 'valid', 'approved'] as const
 
 /** The names that the kit takes for each thing of the format. A test compares them with the schema, field by field. */
 export const MAP_FIELDS = {
-  object: ['table', 'key', 'fields', 'columns', 'personal', 'ignoreChanges', ...ENTRY_FIELDS],
+  object: ['table', 'key', 'fields', 'columns', 'personal', 'ignoreChanges', 'questions', ...ENTRY_FIELDS],
+  questions: ['connection', 'also', 'columns', 'rows', 'timeZone'],
+  asked: ['agentsMay', 'also', 'examples', 'valueWords'],
+  valueWord: ['word', 'values'],
+  roleRows: ['who', 'where', 'all'],
   link: ['from', 'to', 'many', 'when', ...ENTRY_FIELDS],
   linkEnd: ['object', 'fields'],
   linkWhen: ['field', 'equals'],
+  number: ['object', 'formula', 'where', 'unit', 'day', 'also', 'known', ...ENTRY_FIELDS],
+  known: ['from', 'to', 'where', 'is'],
   read: ['object', 'connection', 'call', 'use', 'input', 'output', ...ENTRY_FIELDS],
   rule: ['input', 'output', 'expressions', 'table', 'decidedBy', ...ENTRY_FIELDS],
   table: ['fits', 'rows', 'otherwise'],
@@ -26,7 +32,9 @@ export const MAP_FIELDS = {
   approval: ['when', 'by', 'people', 'deadline', 'standIn', 'giveUp', 'own', 'together', 'mail', 'outside'],
   noApproval: ['when', 'reason'],
   together: ['maxAmount', 'reason'],
-  httpCall: ['method', 'path', 'query', 'headers', 'body', 'isError'],
+  httpCall: ['method', 'path', 'query', 'headers', 'body', 'xml', 'soap', 'answer', 'isError'],
+  soap: ['version', 'action', 'header', 'body'],
+  answer: ['kind', 'namespaces', 'separator', 'columns', 'decimalSign', 'limit'],
   toolCall: ['tool', 'digest'],
   resourceCall: ['resource'],
   promptCall: ['prompt', 'digest', 'values'],
@@ -42,6 +50,52 @@ export const MAP_FIELDS = {
 
 // --- Objects and links --------------------------------------------------------------------------------------------------------------------
 
+/** What agents may do with a column in an answer: show its values, group by it, add its amounts up, join two tables by it. */
+export type ColumnRight = 'show' | 'group' | 'add_up' | 'join'
+
+/** What a column means for a question in plain language. */
+export interface AskedColumn {
+  /** What agents may do with it. "never": no question ever touches it. Without this, agents may do nothing with it. */
+  agentsMay: 'never' | readonly ColumnRight[]
+  /** Other words that people use for it. */
+  also?: readonly string[]
+  /** A few values that it can have. A model reads them, so made-up ones are as good. Not for personal data. */
+  examples?: readonly (string | number)[]
+  /** Words that people use for one or several of its values: `{ word: 'DACH', values: ['DE', 'AT', 'CH'] }`. */
+  valueWords?: readonly { word: string; values: readonly (string | number)[] }[]
+}
+
+/** Whoever asks, in a condition for rows: `row.sales_person.is(person.email)`. */
+export type PersonExpr = ObjectExpr<{ id: 'text'; email: 'text' }>
+
+/** Which rows a role sees. */
+export type RoleRows<F extends Shape> = { who: Role } & (
+  | {
+      /** The rows for which this is true: `({ row }) => row.region.is('DE')`, or the condition as a text. */
+      where: Condition | ((values: { row: ObjectExpr<F>; person: PersonExpr }) => Condition)
+      all?: never
+    }
+  | {
+      /** Every row. */
+      all: true
+      where?: never
+    }
+)
+
+/** Agents may answer questions out of the table of this object. */
+export interface QuestionsSpec<F extends Shape> {
+  /** A database of the connections of the package. */
+  connection: string
+  /** Other words that people use for these rows. */
+  also?: readonly string[]
+  /** For each field what it means and what agents may do with it. A field that is not here is never in an answer. */
+  columns: { readonly [Name in keyof F]?: AskedColumn }
+  /** Which rows each role sees. Who has several of these roles sees the rows of all of them. A role that is not here sees none. */
+  rows: readonly RoleRows<F>[]
+  /** By which clock a day begins, for columns that hold a time: "Europe/Berlin". UTC when nothing stands here. */
+  timeZone?: string
+}
+
 export interface ObjectSpec<F extends Shape> extends EntryFields {
   /** Where it lies in its source, exactly as it is written there: "finance.invoices". */
   table?: string
@@ -55,6 +109,8 @@ export interface ObjectSpec<F extends Shape> extends EntryFields {
   personal?: readonly (keyof F & string)[] | { readonly [Name in keyof F]?: boolean }
   /** The fields that change all the time and decide nothing, such as the time of the last look: a list, or for each field true or false. */
   ignoreChanges?: readonly (keyof F & string)[] | { readonly [Name in keyof F]?: boolean }
+  /** Agents may answer questions in plain language out of its table: whose rows, which columns, and what people call them. */
+  questions?: QuestionsSpec<F>
 }
 export interface ObjectEntry<F extends Shape = Shape> extends Entry<'objects'> {
   // named again and first: when an entry of another kind is given, TypeScript then says which kind it is and which one is asked for
@@ -70,6 +126,18 @@ export interface ObjectEntry<F extends Shape = Shape> extends Entry<'objects'> {
  *   key: ['id'],
  *   fields: { id: 'text', customerId: 'text', total: decimal({ currencyField: 'currency' }), currency: oneOf('EUR', 'USD') },
  *   state: 'approved', source: { kind: 'service', ref: 'ledgerly' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
+ * })
+ *
+ * @example
+ * export const order = object('order', {
+ *   table: 'sales.orders', key: ['id'],
+ *   fields: { id: 'text', day: 'date', region: 'text', netAmount: decimal({ currency: 'EUR' }), state: oneOf('open', 'shipped', 'cancelled') },
+ *   questions: {
+ *     connection: 'warehouse',
+ *     columns: { day: { agentsMay: ['show', 'group'] }, region: { agentsMay: ['show', 'group'], also: ['country'] }, netAmount: { agentsMay: ['show', 'add_up'] } },
+ *     rows: [{ who: role('sales-de'), where: ({ row }) => row.region.is('DE') }, { who: role('finance-lead'), all: true }],
+ *   },
+ *   state: 'approved', source: { kind: 'database', ref: 'warehouse' }, owner: role('sales-head'), valid: { from: '2026-01-01', until: null },
  * })
  */
 export function object<const F extends Shape>(id: string, spec: ObjectSpec<F>): ObjectEntry<F> {
@@ -87,8 +155,39 @@ export function object<const F extends Shape>(id: string, spec: ObjectSpec<F>): 
       Array.isArray(given) ? given.map((name: string) => [name, true]) : Object.entries(given ?? {}).filter((mark): mark is [string, boolean] => mark[1] !== undefined)
     for (const [name, mark] of marks(spec.personal)) known(name, 'personal').personal = mark
     for (const [name, mark] of marks(spec.ignoreChanges)) known(name, 'ignoreChanges').ignore_changes = mark
-    return { ...headOf(id, spec), ...said({ table: spec.table }), key: [...spec.key], fields, ...fieldsOf(spec) }
+    const questions = spec.questions && questionsOf(spec.questions, spec.fields, `the object "${id}"`, (name) => known(name, 'questions.columns'))
+    return { ...headOf(id, spec), ...said({ table: spec.table }), key: [...spec.key], fields, ...said({ questions }), ...fieldsOf(spec) }
   })
+}
+
+/** Writes what is said about a column to its field, and gives the rest. */
+function questionsOf<F extends Shape>(spec: QuestionsSpec<F>, shape: F, of: string, field: (name: string) => Record<string, unknown>) {
+  only(spec, '"questions"', MAP_FIELDS.questions)
+  needs(spec, 'connection', 'columns', 'rows')
+  if (!isGroup(spec.columns)) throw new DescriptionError(`"questions.columns" says for each field what agents may do with it: { region: { agentsMay: ['show', 'group'] } }. This is ${inWords(spec.columns)}.`)
+  for (const [name, column] of Object.entries(spec.columns as Record<string, AskedColumn | undefined>)) {
+    if (column === undefined) continue
+    const into = field(name)
+    only(column, `questions.columns.${name}`, MAP_FIELDS.asked)
+    needs(column, 'agentsMay')
+    const words = column.valueWords?.map((one, at) => only(one, `questions.columns.${name}.valueWords[${at}]`, MAP_FIELDS.valueWord) ?? { word: one.word, values: [...one.values] })
+    Object.assign(into, said({ also: column.also && [...column.also], agents_may: Array.isArray(column.agentsMay) ? [...column.agentsMay] : column.agentsMay, examples: column.examples && [...column.examples], value_words: words }))
+  }
+  if (!Array.isArray(spec.rows)) throw new DescriptionError(`"questions.rows" is a list that says which rows each role sees: [{ who: role('sales-de'), where: ({ row }) => row.region.is('DE') }]. This is ${inWords(spec.rows)}.`)
+  const rows = (spec.rows as readonly RoleRows<F>[]).map((one, at) => {
+    const where = `questions.rows[${at}]`
+    only(one, where, MAP_FIELDS.roleRows)
+    needs(one, 'who')
+    return said({ who: one.who, where: one.where === undefined ? undefined : ofRow(one.where, shape, of, `${where}.where`), all: one.all })
+  })
+  return said({ connection: spec.connection, also: spec.also && [...spec.also], rows, time_zone: spec.timeZone })
+}
+
+/** A condition about one row, as a text of the format. */
+function ofRow(given: unknown, shape: Shape, of: string, where: string): string {
+  if (typeof given !== 'function') return conditionText(given, where)
+  const values = { row: rowOf(shape, of), person: root('person', { id: 'text', email: 'text' }, 'the person who asks') }
+  return conditionText(describing(() => (given as (values: object) => unknown)(values), (value) => conditionText(value, where)), where)
 }
 
 export interface LinkEnd<F extends Shape = Shape> {
@@ -131,12 +230,118 @@ export function link<const From extends Shape, const To extends Shape>(id: strin
   })
 }
 
+// --- Numbers ------------------------------------------------------------------------------------------------------------------------------
+
+type Amount = IntegerExpr | DecimalExpr
+/** What a formula can say about all rows that count. `only`: of these rows only those for which this is true. */
+export interface FormulaWords {
+  /** All values added up. Of no row it is 0. */
+  sum(value: Amount, only?: BooleanExpr): DecimalExpr
+  /** The sum divided by the number of rows that have a value. */
+  average(value: Amount, only?: BooleanExpr): DecimalExpr
+  smallest(value: Amount, only?: BooleanExpr): DecimalExpr
+  largest(value: Amount, only?: BooleanExpr): DecimalExpr
+  /** How many rows there are. */
+  count(only?: BooleanExpr): IntegerExpr
+  /** How many different values a column has. An empty one does not count. */
+  countDifferent(value: AnyExpr, only?: BooleanExpr): IntegerExpr
+}
+const FORMULA_WORDS: FormulaWords = {
+  sum: (value, only) => ofRows('sum', 'decimal', value, only),
+  average: (value, only) => ofRows('average', 'decimal', value, only),
+  smallest: (value, only) => ofRows('min', 'decimal', value, only),
+  largest: (value, only) => ofRows('max', 'decimal', value, only),
+  count: (only) => ofRows('count', 'integer', undefined, only),
+  countDifferent: (value, only) => ofRows('count_different', 'integer', value, only),
+}
+
+type RowCondition<F extends Shape> = Condition | ((values: { row: ObjectExpr<F> }) => Condition)
+export interface NumberSpec<F extends Shape> extends EntryFields {
+  /** The object over whose rows it is worked out. It has "questions". */
+  object: Ref<ObjectEntry<F>>
+  /** How it is worked out: `({ row, sum }) => sum(row.net_amount)`, or the formula as a text. */
+  formula: string | ((values: { row: ObjectExpr<F> } & FormulaWords) => Amount | string)
+  /** Which rows count, always. Without it, every row counts. */
+  where?: RowCondition<F>
+  /** What it is counted in: a currency such as "EUR", "days", "%". */
+  unit?: string
+  /** The field that says on which day a row counts, for "in 2025" or "last month". */
+  day?: keyof F & string
+  /** Other words that people use for it. */
+  also?: readonly string[]
+  /** One answer that somebody knows to be right, of a time that is over. The checks of the map work the number out and compare. */
+  known?: { from?: Day; to?: Day; where?: RowCondition<F>; is: DecimalText }
+}
+
+/**
+ * A number that means one thing for the whole company, such as turnover.
+ *
+ * @example
+ * export const turnover = number('turnover', {
+ *   object: order, formula: ({ row, sum }) => sum(row.netAmount), where: ({ row }) => row.state.isNot('cancelled'),
+ *   unit: 'EUR', day: 'day', also: ['sales', 'revenue'], known: { from: '2025-01-01', to: '2025-12-31', is: '4812330.10' },
+ *   state: 'approved', source: { kind: 'person', ref: 'The head of finance' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
+ * })
+ */
+export function number<const F extends Shape>(id: string, spec: NumberSpec<F>): Entry<'numbers'> {
+  return makeEntry('numbers', id, {}, (compiler) => {
+    needs(spec, 'object', 'formula')
+    only(spec, 'A number', MAP_FIELDS.number)
+    const object = compiler.use(spec.object, 'object', 'objects')
+    const of = `the object "${object.id}"`
+    const { formula, known } = spec
+    const text = typeof formula !== 'function' ? expressionText(formula, 'formula') : describing(() => expressionText(formula({ row: rowOf(object.fields, of), ...FORMULA_WORDS }), 'formula'), () => {})
+    const where = (given: unknown, at: string) => (given === undefined ? undefined : ofRow(given, object.fields, of, at))
+    if (known) only(known, '"known"', MAP_FIELDS.known)
+    return {
+      ...headOf(id, spec),
+      object: object.id,
+      formula: text,
+      ...said({ where: where(spec.where, 'where'), unit: spec.unit, day: spec.day, also: spec.also && [...spec.also], known: known && said({ from: known.from, to: known.to, where: where(known.where, 'known.where'), is: known.is }) }),
+      ...fieldsOf(spec),
+    }
+  })
+}
+
 // --- Calls ----------------------------------------------------------------------------------------------------------------------------------
 
 /** A value that is sent: fixed values, values of the case, and lists and objects of them. */
 export type Sent = string | number | boolean | null | AnyExpr | readonly Sent[] | { readonly [name: string]: Sent }
 
-interface HttpCall<Method extends string> {
+interface SoapMessage {
+  version: '1.1' | '1.2'
+  /** The name of the operation, as the description of the service (WSDL) says it. */
+  action?: string
+  /** What stands inside of "Header", when the service asks for something there. */
+  header?: string
+  /** What stands inside of "Body". The program writes the envelope. */
+  body: string
+}
+interface XmlAnswer {
+  kind: 'xml'
+  /** Short names of namespaces, for elements that have the same name in two of them: { bank: 'http://bank.example/2024' }. */
+  namespaces?: { readonly [short: string]: string }
+}
+/** How a system answers. Without it: in XML when XML is sent, and else in JSON. */
+type ReadAs = { kind: 'json' } | XmlAnswer
+interface TextAnswer {
+  kind: 'text'
+  /** The most characters. What comes after them is left out, and the answer says so. */
+  limit: number
+}
+interface CsvAnswer {
+  kind: 'csv'
+  /** What stands between two columns: "," when nothing is written. */
+  separator?: ',' | ';' | '|' | 'tab'
+  /** For each field the title of its column. When the first line is a row already: the fields in the order of the columns. */
+  columns?: { readonly [field: string]: string } | readonly string[]
+  /** What stands before the cents in a number: "." when nothing is written. */
+  decimalSign?: '.' | ','
+  /** The most rows. What comes after them is left out, and the answer says so. */
+  limit: number
+}
+
+interface HttpCall<Method extends string, As = ReadAs> {
   method: Method
   /** The path behind the address of the connection. A field of the input stands in braces: "/invoices/{invoiceId}". */
   path: `/${string}`
@@ -144,8 +349,14 @@ interface HttpCall<Method extends string> {
   query?: { readonly [name: string]: Sent }
   /** Headers with a fixed value. */
   headers?: { readonly [name: string]: string }
-  /** What is sent. Without it, each input that is not in the path. */
+  /** What is sent, as JSON. Without it and without "xml" and "soap", each input that is not in the path. */
   body?: Sent
+  /** What is sent, as one element of XML. A field of the input stands where its value belongs: `<No>${input.no}</No>`. */
+  xml?: string
+  /** What is sent, as a message of SOAP. */
+  soap?: SoapMessage
+  /** How the system answers. */
+  answer?: As
   /** True when an answer with a good code is an error all the same. Only the answer is known here. */
   isError?: Condition
 }
@@ -238,7 +449,7 @@ interface RecordCall {
   values: { readonly [column: string]: Sent }
 }
 
-export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST'> | ToolCall | ResourceCall | PromptCall | TableCall | QueryCall | SearchCall | FactsCall | FunctionCall | AppReadCall
+export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | TableCall | QueryCall | SearchCall | FactsCall | FunctionCall | AppReadCall
 export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | RecordCall | FunctionCall | AppCall
 
 /** The call as it is, or a function that gets the input and gives the call, so that fields of the input can be sent. */
@@ -254,7 +465,16 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
   if ('method' in call) {
     only(call, 'A call with "method"', MAP_FIELDS.httpCall)
     const query = call.query === undefined ? undefined : textsOf(call.query as object, 'call.query')
-    return said({ method: call.method, path: call.path, query, headers: call.headers, body: sent(call.body, 'call.body'), is_error: call.isError === undefined ? undefined : conditionText(call.isError, 'call.isError') })
+    const text = (value: unknown, where: string) => (value === undefined ? undefined : templateText(value, where))
+    const { soap, answer } = call
+    if (isGroup(soap)) only(soap, '"soap" of a call', MAP_FIELDS.soap)
+    if (isGroup(answer)) only(answer, '"answer" of a call', MAP_FIELDS.answer)
+    return said({
+      method: call.method, path: call.path, query, headers: call.headers, body: sent(call.body, 'call.body'), xml: text(call.xml, 'call.xml'),
+      soap: isGroup(soap) ? said({ version: soap.version, action: soap.action, header: text(soap.header, 'call.soap.header'), body: text(soap.body, 'call.soap.body') }) : soap,
+      answer: isGroup(answer) ? said({ kind: answer.kind, namespaces: answer.namespaces, separator: answer.separator, columns: answer.columns, decimal_sign: answer.decimalSign, limit: answer.limit }) : answer,
+      is_error: call.isError === undefined ? undefined : conditionText(call.isError, 'call.isError'),
+    })
   }
   if ('tool' in call) return only(call, 'A call with "tool"', MAP_FIELDS.toolCall) ?? { tool: call.tool, digest: call.digest }
   if ('resource' in call) return only(call, 'A call with "resource"', MAP_FIELDS.resourceCall) ?? { resource: call.resource }

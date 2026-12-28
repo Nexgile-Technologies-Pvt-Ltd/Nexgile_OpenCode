@@ -1,6 +1,7 @@
 /** Where the objects of a map lie: their tables in a database, as that one describes them now. */
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import type { EntryContent } from '../entry/entry.ts'
+import { rowsNote } from '../entry/rows-note.ts'
 import { databaseEvidence, findNeeded, tablesNeeded, type DatabaseNow } from '../evidence/database.ts'
 import { placeOf, type DatabaseReader, type TableDescription } from '../from-sql/describe.ts'
 import { failed, fieldsAt, namesIn, notRun, passed, type Checked } from './look.ts'
@@ -9,6 +10,8 @@ import type { RowQuestions } from './rows.ts'
 export interface DatabaseToCheck {
   reader: DatabaseReader
   rows: RowQuestions
+  /** By which clock it writes a time without a zone: `Europe/Berlin`. UTC when nobody says it. */
+  zone?: string
 }
 
 /** What the check of the table said, and the table when everything that the object needs is there. */
@@ -21,8 +24,11 @@ export const sourcesIn = (content: EntryContent): { kind?: string; ref?: string;
   const { source } = content
   return (Array.isArray(source) ? source : [source]).filter((one) => typeof one === 'object' && one !== null)
 }
-/** The names of the databases that an entry names as its source. */
-export const databasesOf = (content: EntryContent): string[] => sourcesIn(content).flatMap(({ kind, ref }) => (kind === 'database' && ref !== undefined ? [ref] : []))
+/** The names of the databases that an entry names as its source, and the connection by which agents may ask for its rows. */
+export function databasesOf(content: EntryContent): string[] {
+  const { connection } = (typeof content.questions === 'object' && content.questions !== null ? content.questions : {}) as { connection?: unknown }
+  return [...new Set([...sourcesIn(content).flatMap(({ kind, ref }) => (kind === 'database' && ref !== undefined ? [ref] : [])), ...(typeof connection === 'string' ? [connection] : [])])]
+}
 const tableOf = (object: EntryContent): string | undefined => (typeof object.table === 'string' ? object.table : sourcesIn(object).find(({ kind }) => kind === 'database')?.place)
 
 /** Looks up every table of these objects at once, and says for each whether it is as the entry describes it. */
@@ -35,6 +41,10 @@ export async function tablesOf(reader: DatabaseReader, objects: readonly EntryCo
   const why = new Map(notRead.map((one) => [placeOf(one.table), one.message]))
   return new Map(objects.map((object) => [object.id, tableAt(object, now, why)]))
 }
+
+/** Who lets agents ask a table wants to know how much there is to ask. */
+const rowsIn = ({ questions }: EntryContent, table: TableDescription | null): string | undefined =>
+  typeof questions === 'object' && questions !== null && table !== null && table.rows.count !== null ? rowsNote(table.rows.count, table.rows.how === 'statistics') : undefined
 
 function tableAt(object: EntryContent, now: DatabaseNow, why: ReadonlyMap<string, string>): TableAt {
   const written = tableOf(object)
@@ -49,5 +59,5 @@ function tableAt(object: EntryContent, now: DatabaseNow, why: ReadonlyMap<string
   if (!look.ok) return { result: notRun('table', look.why), table: null }
   const { missing, wrong } = look.evidence
   const says = [...missing.map(({ what }) => `${what[0]!.toUpperCase()}${what.slice(1)} is not there.`), ...wrong.map(({ text }) => text)]
-  return says.length > 0 ? { result: failed('table', [], says.slice(0, 10).join(' ')), table: null } : { result: passed('table'), table }
+  return says.length > 0 ? { result: failed('table', [], says.slice(0, 10).join(' ')), table: null } : { result: passed('table', [], rowsIn(object, table)), table }
 }

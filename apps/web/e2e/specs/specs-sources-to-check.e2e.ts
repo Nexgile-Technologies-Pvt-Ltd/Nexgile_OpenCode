@@ -15,8 +15,10 @@ import type { Locator, Page } from '@playwright/test'
 import type { SourcesToCheck } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { pressStep } from './support/document-actions.ts'
 import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -229,7 +231,7 @@ test('the bar and the dialog count what changed, the policy blocks until somebod
   await expect(bar.locator('[data-step-changed-sources="1"]')).toHaveText('1 source to check')
   await expect(bar.locator('[data-step-changed-sources] a')).toHaveAttribute('href', `${pagePath(team, target)}?document=${documentId}`)
 
-  await bar.locator('[data-step-action="approve"]').click()
+  await pressStep(page, 'requirements', 'approve')
   const dialog = page.locator('[data-settings-dialog="approve-phase"]')
   await expect(dialog.locator('[data-approve-changed-sources="1"]')).toContainText('1 source changed, was withdrawn, or ends, and nobody has looked at it since.')
   await expectNoSeriousViolations(page)
@@ -238,7 +240,7 @@ test('the bar and the dialog count what changed, the policy blocks until somebod
   await expect(dialog.getByRole('alert')).toContainText('Check them before approving.')
   await page.keyboard.press('Escape')
 
-  await page.locator('[data-side-panel-tab="sources"]').click()
+  await openPanel(page, 'sources')
   const source = page.locator('[data-sources-panel] [data-source-kind="knowledge"]')
   await expect(source.locator('[data-source-passage="now"]')).toContainText(PERIOD_NOW)
   await expectNoSeriousViolations(page)
@@ -250,7 +252,7 @@ test('the bar and the dialog count what changed, the policy blocks until somebod
   await expect(editor.locator('[data-check-empty]')).toBeVisible()
   await expect(bar.locator('[data-step-changed-sources]')).toHaveCount(0)
 
-  await bar.locator('[data-step-action="approve"]').click()
+  await pressStep(page, 'requirements', 'approve')
   await expect(dialog.locator('[data-approve-changed-sources]')).toHaveCount(0)
   await dialog.locator('[data-approve-confirm]').click()
   await expect(bar).toHaveAttribute('data-state', 'approved')

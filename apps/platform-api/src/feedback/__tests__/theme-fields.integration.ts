@@ -148,8 +148,9 @@ describe("a theme's fields", () => {
     // the labels are the project's work item labels now
     const labels = (await w.t.admin`select name from work_item_labels where project_id = ${p.id} order by lower(name)`) as Array<{ name: string }>
     expect(labels.map((l) => l.name)).toEqual(['Mobile', 'payments'])
-    // a Viewer reads them all, on the theme and on the list (the brief only on the theme)
-    expect(ThemeAnswer.parse((await themeOf(P.viewer, theme.id)).body).theme).toEqual(set)
+    // a Viewer reads them all, on the theme and on the list (the brief only on the theme); `next.fix` is what the reader may do (FDB-2)
+    expect(set.next.fix).toBe('may')
+    expect(ThemeAnswer.parse((await themeOf(P.viewer, theme.id)).body).theme).toEqual({ ...set, next: { ...set.next, fix: 'ask' } })
     const list = ThemeList.parse((await themesOf(P.viewer, p)).body)
     expect(list.items[0]).toMatchObject({ key: theme.key, type: 'bug', priority: 'high', feature: { name: 'checkout' }, assignee: { userId: P.second.userId }, hasBrief: true })
     expect('brief' in list.items[0]!).toBe(false)

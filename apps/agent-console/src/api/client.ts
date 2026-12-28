@@ -6,6 +6,9 @@ import { API_ROUTES, type ApiRoutes, type RouteId } from './routes.ts'
 
 export type Answer<Id extends RouteId> = ApiRoutes[Id]['answer']
 
+/** A budget as whoever starts something may know it: without an amount. */
+export type BudgetTold = NonNullable<Answer<'runs.get'>['budget']>
+
 type Given<Name extends string, Value> = [Value] extends [undefined] ? { [K in Name]?: undefined } : Record<never, never> extends Value ? { [K in Name]?: Value } : { [K in Name]: Value }
 export type CallInput<Id extends RouteId> = Given<'params', ApiRoutes[Id]['params']> & Given<'query', ApiRoutes[Id]['query']> & Given<'body', ApiRoutes[Id]['body']>
 type CallArguments<Id extends RouteId> = Record<never, never> extends CallInput<Id> ? [input?: CallInput<Id>, options?: CallOptions] : [input: CallInput<Id>, options?: CallOptions]
@@ -31,6 +34,10 @@ export class ApiError extends Error {
     readonly requestId: string | null,
     /** A word that says more than the code, for some routes: `unknown_key`. */
     readonly reason: string | null = null,
+    /** What the area says to whoever sent it, in their language. */
+    readonly say: string | null = null,
+    /** Which budget of the area holds it back, with the reason `budget_over`. */
+    readonly budget: BudgetTold | null = null,
   ) {
     super(message)
   }
@@ -88,7 +95,7 @@ function errorIn(status: number, body: unknown): ApiError | null {
   const error = isObject(body) ? body.error : null
   if (!isObject(error) || typeof error.code !== 'string' || typeof error.message !== 'string') return null
   const fields = Array.isArray(error.fields) ? error.fields.filter(isObject).map((one) => ({ field: String(one.field), message: String(one.message), ...(typeof one.code === 'string' && { code: one.code }) })) : []
-  return new ApiError(status, error.code, error.message, fields, typeof error.requestId === 'string' ? error.requestId : null, typeof error.reason === 'string' ? error.reason : null)
+  return new ApiError(status, error.code, error.message, fields, typeof error.requestId === 'string' ? error.requestId : null, typeof error.reason === 'string' ? error.reason : null, typeof error.say === 'string' ? error.say : null, isObject(error.budget) ? (error.budget as BudgetTold) : null)
 }
 
 /** A route whose answer stays open, and tells what happens in pieces (`text/event-stream`). */

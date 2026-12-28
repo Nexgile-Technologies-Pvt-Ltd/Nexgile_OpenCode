@@ -20,7 +20,7 @@ import {
   FeatureRuleList,
   MyRuleChecks,
   OLD_SYSTEM_LIMITS,
-  OldSpecFindings,
+  OldSpecDifferences,
   OldSpecPlan,
   OldSystemView,
   RecoveryRun,
@@ -58,7 +58,7 @@ import { projectRuleCounts, wordingKey } from '../../rule-certainty.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { startSuggestions, suggestionsEnv } from '../../suggestions.ts'
 import { oldSystemEnv } from '../env.ts'
-import { OLD_SYSTEM_STEPS_SUBSCRIBER } from '../go-on.ts'
+import { goOn, OLD_SYSTEM_STEPS_SUBSCRIBER } from '../go-on.ts'
 import { registerOldSystemJobs, watchOldSystems } from '../index.ts'
 import { AFTER_DOCUMENT_MS, OLD_SYSTEM_GO_ON_JOB } from '../queue.ts'
 import { viewOf } from '../service.ts'
@@ -330,7 +330,7 @@ async function compared(id: string, spentUsd: number, differs = 2): Promise<void
     const plan = (await readPlan(tx, id))!
     const files = await readFiles(tx, id)
     await writeFiles(tx, plan, files.map((f) => ({ ...f, state: 'done' as const, version: 1, covered: true, run: 1, comparedAt: at })), at)
-    const finding = { headingPath: ['Premiums'], documentId: null, ruleId: null, documentHeading: null, pointId: null, pointError: null, agentJobId: null, code: [] }
+    const finding = { difference: 'value' as const, silent: null, page: null, amount: null, oldKeys: [], nowKeys: [], headingPath: ['Premiums'], documentId: null, ruleId: null, documentHeading: null, pointId: null, pointError: null, agentJobId: null, code: [] }
     const same = Bun.randomUUIDv7()
     await insertFindings(
       tx,
@@ -338,7 +338,7 @@ async function compared(id: string, spentUsd: number, differs = 2): Promise<void
       files.flatMap((f) => [
         ...Array.from({ length: differs }, (_, i) => ({ ...finding, id: Bun.randomUUIDv7(), sameId: Bun.randomUUIDv7(), planFileId: f.id, kind: 'differs' as const, title: `Which number ${i}?`, quote: `It is ${i}.`, documentQuote: `It is ${i + 1}.`, pointState: 'waiting' as const, codeState: null })),
         // the same in every file: one thing
-        { ...finding, id: Bun.randomUUIDv7(), sameId: same, planFileId: f.id, kind: 'only_old' as const, title: null, quote: 'A bonus after ten years.', documentQuote: null, pointState: null, codeState: 'not_found' as const },
+        { ...finding, id: Bun.randomUUIDv7(), sameId: same, planFileId: f.id, kind: 'only_old' as const, title: null, quote: 'A bonus after ten years.', documentQuote: null, pointState: null, codeState: 'not_found' as const, difference: null },
       ]),
       at,
     )
@@ -451,15 +451,16 @@ describe('one page with the seven steps', () => {
     expect(numbers(now, 'check')).toMatchObject({ looked: 2, same: 3, different: 1, onlyDocument: 1, onlyCode: 2 })
 
     const plan = OldSpecPlan.parse((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/old-specs/${planId}`)).body)
-    const list = async (kind: string) => OldSpecFindings.parse((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/old-specs/${planId}/findings?kind=${kind}`)).body).findings.length
-    expect(numbers(now, 'compare')).toEqual({ planId, name: plan.name, files: plan.files.length, compared: 3, differs: await list('differs'), onlyHandbook: await list('only_old') })
-    expect(numbers(now, 'compare')).toMatchObject({ files: 3, differs: 6, onlyHandbook: 1 })
+    const found = OldSpecDifferences.parse((await app.call(P.viewer, 'GET', `${org()}/spec-projects/${s.projectId}/old-specs/${planId}/differences`)).body)
+    expect(numbers(now, 'compare')).toEqual({ planId, name: plan.name, files: plan.files.length, compared: 3, rules: { all: 0, looked: 0 }, kinds: found.kinds, same: found.same })
+    expect(numbers(now, 'compare')).toMatchObject({ files: 3, same: 0 })
+    expect(found.kinds.filter((k) => k.open + k.asked + k.decided > 0)).toEqual([{ kind: 'value', open: 6, asked: 0, decided: 0 }, { kind: 'only_handbook', open: 1, asked: 0, decided: 0 }])
 
     const progress = RuleCheckProgress.parse((await app.call(P.editor, 'GET', checks)).body)
-    expect(numbers(now, 'experts')).toEqual({ asked: progress.rules, confirmed: progress.confirmed, waiting: 3, toRead: progress.attention.nobody + progress.attention.wrong + progress.attention.disagree })
+    expect(numbers(now, 'experts')).toEqual({ asked: progress.rules, confirmed: progress.confirmed, waiting: 3, toRead: progress.attention.nobody + progress.attention.wrong + progress.attention.disagree, sample: null })
     expect(numbers(now, 'experts')).toMatchObject({ asked: 5, confirmed: 1, toRead: 1 })
 
-    expect(says(now)).toEqual({ read: 'done', sort: 'not_begun', write: 'needs_you: documents_to_review', check: 'done', compare: 'done', experts: 'needs_you: answers_to_read', publish: 'coming' })
+    expect(says(now)).toEqual({ read: 'done', sort: 'not_begun', write: 'needs_you: documents_to_review', check: 'done', compare: 'needs_you: differences_to_decide', experts: 'needs_you: answers_to_read', publish: 'coming' })
     // 3.21 for the run, 1.50 for the comparison and four looks at 0.40; its own page says the same of the sorting that is next
     expect([now.spentUsd, nextOf(now), now.next!.id, now.next!.money]).toEqual([6.31, 'sort start', sortId, { budgetUsd: null, spentUsd: 0, estimate: sort.estimate }])
   })
@@ -492,6 +493,26 @@ describe('one page with the seven steps', () => {
     expect((await remove(s, one.id)).status).toBe(204)
     await change(s, two.id, { repositoryIds: [s.repositories.alpha!, s.repositories.beta!] })
     expect(numbers((await get(s)).system, 'write')).toMatchObject({ rules: 4, features: 3 })
+  })
+
+  test('a run that is paused: what is left of it costs what its own page says, less what it cost', async () => {
+    const s = await scene('alpha')
+    const sortId = await sorted(s, 'alpha', { 'a.cbl': { 'A-1': 'business' } })
+    const { runId } = numbers(await create(s), 'write')
+    await plannedRun(s, 'alpha', ['src/a', 'src/b'])
+    const is = async (spentUsd: number) => {
+      await inOrg(async (tx) => writeRun(tx, { ...(await readRun(tx, runId!))!, state: 'paused', pause: 'person', budgetUsd: 100, spentUsd, startedAt: new Date(w.clock.now) }, new Date(w.clock.now)))
+      const { estimate } = (await app.call(P.owner, 'GET', `${org()}/spec-projects/${s.projectId}/recovery-runs/${runId}`)).body as { estimate: { lowUsd: number; highUsd: number } }
+      const { next } = (await get(s)).system!
+      expect([next!.step, next!.action]).toEqual(['write', 'continue'])
+      expect(next!.money).toMatchObject({ budgetUsd: 100, spentUsd, estimate: { lowUsd: Math.max(0, estimate.lowUsd - spentUsd), highUsd: Math.max(0, estimate.highUsd - spentUsd) } })
+      return next!.money!.estimate!.lowUsd
+    }
+    // none of its areas is over: all of them still cost what they did before
+    const all = await is(0)
+    expect(all).toBeGreaterThan(0)
+    expect(await is(3)).toBeCloseTo(all, 6)
+    expect((await sortOf(sortId))!.spentUsd).toBe(0)
   })
 
   test('a created document counts once its text is accepted: until then the page says that it waits, and which is the first', async () => {
@@ -561,6 +582,67 @@ describe('one page with the seven steps', () => {
     expect(await rules()).toEqual([2, 0])
   })
 
+  test('a rule that left its text, a fork, and a repository that the organisation no longer has count nowhere', async () => {
+    const s = await scene('alpha', 'beta', 'gamma')
+    const free = async () => (await get(s)).free.map((r) => r.fullName)
+    await w.t.admin`insert into project_forks (org_id, project_id, repository_id, base_id, name, position) values (${A}, ${s.projectId}, ${s.repositories.beta}, ${s.repositories.alpha}, 'North', 1)`
+    expect(await free()).toEqual(['acme/alpha', 'acme/gamma'])
+    await w.t.admin`update repositories set removed_at = now() where id = ${git.gamma}`
+    try {
+      expect(await free()).toEqual(['acme/alpha'])
+      // without a choice the system has what is free, and one that is gone cannot be named
+      expect(answered(await post(s, { name: 'Gone', repositoryIds: [s.repositories.gamma] })).slice(0, 2)).toEqual([400, 'validation_failed'])
+      expect((await create(s)).repositories.map((r) => r.fullName)).toEqual(['acme/alpha'])
+    } finally {
+      await w.t.admin`update repositories set removed_at = null where id = ${git.gamma}`
+    }
+    const doc = await feature(s, 'one', [rule('ONE', 1), rule('ONE', 2)], 'alpha')
+    const rules = async () => numbers((await get(s)).system, 'write').rules
+    expect(await rules()).toBe(2)
+    await applyServerChange(A, doc, { kind: 'api', actorUserId: P.editor.userId }, ({ doc: d, adapter, kind }) => adapter.applyMarkdown(d, FEATURE(rule('ONE', 1)), kind, 'api'))
+    await until(async () => (await rules()) === 1)
+    expect(await w.t.admin`select 1 from feature_rules where document_id = ${doc} and gone_at is not null`).toHaveLength(1)
+  })
+
+  test('a sorting that two systems share: each has the files and pieces of its own code', async () => {
+    const s = await scene('alpha', 'beta')
+    const [both, other] = [await sorted(s, 'alpha', { 'a.cbl': { 'A-1': 'business' } }), await sorted(s, 'beta', { 'b.cbl': { 'B-1': 'technical', 'B-2': null } })]
+    for (const table of ['code_sort_repositories', 'code_sort_pieces']) await w.t.admin`update ${w.t.admin(table)} set sort_id = ${both} where sort_id = ${other}`
+    const one = await create(s, { name: 'One', repositoryIds: [s.repositories.alpha!] })
+    const two = await create(s, { name: 'Two' })
+    for (const [system, pieces, waiting] of [[one, 1, 0], [two, 2, 1]] as const) {
+      expect(numbers(system, 'read')).toMatchObject({ files: 1, repositories: { all: 1, read: 1, failed: 0 } })
+      expect(numbers(system, 'sort')).toMatchObject({ pieces, waiting, sortIds: [both] })
+    }
+  })
+
+  test('without a sorting the files are those that the plan of the run found; one that could not be read is not among them', async () => {
+    on['specs.code_sorts'] = false
+    const s = await scene('alpha', 'beta')
+    const system = await create(s)
+    const { runId } = numbers(system, 'write')
+    const found = { branch: 'main', commitSha: 'a'.repeat(40), files: 12, covered: 0, tests: 0, notText: 0, unused: 0, truncated: false, error: null }
+    await inOrg((tx) => writePlanned(tx, runId!, [{ ...found, id: s.repositories.alpha!, name: 'acme/alpha' }, { ...found, id: s.repositories.beta!, name: 'acme/beta', files: 7, error: 'unreachable' }] as never, new Date(w.clock.now)))
+    expect(numbers((await get(s)).system, 'read')).toMatchObject({ files: 12, repositories: { all: 2, read: 1, failed: 0 } })
+  })
+
+  test('a run that somebody stopped: what its areas proposed until then waits, also where an area was not over', async () => {
+    const s = await scene('alpha')
+    const { runId } = numbers(await create(s), 'write')
+    await plannedRun(s, 'alpha', ['src/a', 'src/b'])
+    const waits = async () => [numbers((await get(s)).system, 'write').toReview, (await app.call(P.owner, 'GET', `${org()}/spec-projects/${s.projectId}/recovery-runs/${runId}`)).body.toReview.documents]
+    const run = async (more: Partial<RunRow>) => inOrg(async (tx) => writeRun(tx, { ...(await readRun(tx, runId!))!, ...more }, new Date(w.clock.now)))
+    await inOrg(async (tx) => {
+      const [area] = await readAreas(tx, runId!)
+      await claimDocument(tx, { runId: runId!, areaId: area!.id, kind: 'feature', name: 'one', title: 'One', parent: null, messageId: runId!, proposalId: 'one' }, new Date(w.clock.now))
+    })
+    await run({ state: 'running', budgetUsd: 10, startedAt: new Date(w.clock.now) })
+    // the area still works on it
+    expect(await waits()).toEqual([0, 0])
+    await run({ state: 'stopped', endedAt: new Date(w.clock.now) })
+    expect(await waits()).toEqual([1, 1])
+  })
+
   test('a step that cannot be read says so, the others keep their numbers, and nothing is offered', async () => {
     const s = await scene('alpha')
     const sortId = await sorted(s, 'alpha', { 'a.cbl': { 'A-1': 'business', 'A-2': null } })
@@ -589,6 +671,12 @@ describe('one page with the seven steps', () => {
       expect(nextOf(now!)).toBe(broken === 'check' || broken === 'experts' ? 'sort start' : null)
     }
     expect(log.lines.filter((l) => l.includes('specs.old_system.step_failed') && l.includes(system.id))).toHaveLength(6)
+    // also when it is the database that refuses: what comes after asks it again
+    const { system: refused } = await inOrg((tx) => {
+      const broken = new Proxy(tx, { get: (of, key) => (key === 'named' ? (name: string) => (name === 'specs.old_system.languages' ? () => tx.named('broken')`select 1 / 0` : tx.named(name)) : Reflect.get(of, key)) })
+      return viewOf(env, broken, s.projectId, viewer)
+    })
+    expect(refused!.steps.map((x) => x.state)).toEqual(before.system!.steps.map((x) => (x.step === 'read' ? 'unavailable' : x.state)))
     expect(sortId).toBe(before.system!.next!.id!)
   })
 
@@ -750,6 +838,29 @@ describe('a group of repositories', () => {
     // one sorting, one run
     expect(numbers(made, 'sort').sortIds).toHaveLength(1)
     expect(((await w.t.admin`select id from recovery_runs where project_id = ${t.projectId}`) as unknown[]).length).toBe(1)
+  })
+
+  test('two systems want the same repository at the same moment: one gets it, the other is told', async () => {
+    const s = await scene('alpha', 'beta', 'gamma')
+    const one = await create(s, { name: 'One', repositoryIds: [s.repositories.alpha!] })
+    const two = await create(s, { name: 'Two', repositoryIds: [s.repositories.beta!] })
+    for (let i = 0; i < 5; i++) {
+      const both = await Promise.all([patch(s, one.id, { repositoryIds: [s.repositories.alpha, s.repositories.gamma] }), patch(s, two.id, { repositoryIds: [s.repositories.beta, s.repositories.gamma] })])
+      expect(both.map((r) => r.status).toSorted()).toEqual([200, 409])
+      expect(answered(both.find((r) => r.status === 409)!)).toEqual([409, 'conflict', 'repository_taken'])
+      for (const [id, repo] of [[one.id, 'alpha'], [two.id, 'beta']] as const) await change(s, id, { repositoryIds: [s.repositories[repo]!] })
+    }
+  })
+
+  test('the run that wrote its documents is over: other repositories plan no second one by themselves', async () => {
+    const s = await scene('alpha', 'beta')
+    const system = await create(s, { repositoryIds: [s.repositories.alpha!] })
+    const { runId } = numbers(system, 'write')
+    await plannedRun(s, 'alpha', ['src/a'])
+    await runEnds(s, runId!, { spentUsd: 1 })
+    const now = await change(s, system.id, { repositoryIds: Object.values(s.repositories) })
+    expect(numbers(now, 'write').runId).toBe(runId)
+    expect(await w.t.admin`select id from recovery_runs where project_id = ${s.projectId}`).toHaveLength(1)
   })
 
   test('two people change it at the same moment: both changes stand', async () => {
@@ -950,6 +1061,11 @@ describe('"go on by yourself up to $…"', () => {
     expect((await app.call(P.admin, 'PUT', `${org()}/spec-projects/${s.projectId}/recovery-runs/${runId}/budget`, { budgetUsd: 7 })).status).toBeLessThan(300)
     await settle()
     expect(await runOf(runId)).toMatchObject({ state: 'running', budgetUsd: 43 })
+    // what it cost until now is part of its budget: 6, and 50 less 2, less 6, less the 5 of its last area
+    await inOrg(async (tx) => writeRun(tx, { ...(await readRun(tx, runId))!, state: 'paused', pause: 'budget', budgetUsd: 6, spentUsd: 6 }, new Date(w.clock.now)))
+    await queue.enqueue({ kind: OLD_SYSTEM_GO_ON_JOB, orgId: A, payload: { projectId: s.projectId } })
+    await settle()
+    expect(await runOf(runId)).toMatchObject({ state: 'running', budgetUsd: 43 })
     await inOrg(async (tx) => writeRun(tx, { ...(await readRun(tx, runId))!, state: 'paused', pause: 'budget', spentUsd: 43.5 }, new Date(w.clock.now)))
     await queue.enqueue({ kind: OLD_SYSTEM_GO_ON_JOB, orgId: A, payload: { projectId: s.projectId } })
     await settle()
@@ -969,6 +1085,48 @@ describe('"go on by yourself up to $…"', () => {
     await settle()
     expect(await sortOf(sortId)).toMatchObject({ state: 'running', budgetUsd: 40, startedBy: P.owner.userId })
     expect((await now()).auto!.error).toBeNull()
+  })
+
+  test('somebody else allows it while it is looked at: nothing starts as the person of before', async () => {
+    const { s, id, sortId } = await ready({ budgetUsd: 50 })
+    let read = 0
+    const db: AppDeps['db'] = {
+      ...deps.db,
+      async withOrg(orgId, fn, opts) {
+        const answer = await deps.db.withOrg(orgId, fn, opts)
+        if (opts?.name === 'specs.old_system.go_on_read' && ++read === 1) await change(s, id, { auto: { budgetUsd: 10 } }, P.owner)
+        return answer
+      },
+    }
+    await goOn({ ...deps, db }, A, id)
+    expect([read, (await sortOf(sortId))!.state]).toEqual([1, 'draft'])
+    await settle()
+    expect(await sortOf(sortId)).toMatchObject({ state: 'running', budgetUsd: 10, startedBy: P.owner.userId })
+  })
+
+  test('one at a time: while a person has the comparison at work the sorting waits, and one that used up its budget goes on with more', async () => {
+    const { s, sortId, runId, planId } = await ready({ budgetUsd: 50 })
+    const plan = (more: object) => inOrg(async (tx) => writePlan(tx, { ...(await readPlan(tx, planId))!, startedAt: new Date(w.clock.now), ...more }, new Date(w.clock.now)))
+    const looked = async () => {
+      await queue.enqueue({ kind: OLD_SYSTEM_GO_ON_JOB, orgId: A, payload: { projectId: s.projectId } })
+      await settle()
+    }
+    await w.t.admin`delete from jobs where status = 'queued'`
+    await plan({ state: 'running', budgetUsd: 5 })
+    await looked()
+    expect((await sortOf(sortId))!.state).toBe('draft')
+    await plan({ state: 'paused', pause: 'budget', budgetUsd: 3, spentUsd: 3 })
+    await looked()
+    expect(await sortOf(sortId)).toMatchObject({ state: 'running', budgetUsd: 47 })
+
+    await sortAll(sortId)
+    await sortIs(sortId, { state: 'done', spentUsd: 1 }, 'done')
+    await settle()
+    await runEnds(s, runId, { spentUsd: 2, documents: ['one'] })
+    await created(runId, await feature(s, 'one', [rule('ONE', 1)]), 'one')
+    await settle()
+    // it cost 3, and 50 less 3, less 1, less 2 are left
+    expect(await planOf(planId)).toMatchObject({ state: 'running', budgetUsd: 47 })
   })
 
   test('no agent: nothing starts and nothing is lost, and it goes on once there is one', async () => {
@@ -998,8 +1156,10 @@ describe('"go on by yourself up to $…"', () => {
     await connect(s, 'beta')
     const old = await sorted(s, 'beta', { 'b.cbl': { 'B-1': 'business' } })
     await sortIs(old, { state: 'done', spentUsd: 30 }, 'done')
-    expect((await change(s, id, { repositoryIds: Object.values(s.repositories) }, P.editor)).auto!.spentUsd).toBe(4)
-    await sortIs(old, { spentUsd: 31 }, 'done')
+    // what was spent since somebody looked last counts, too
+    await sortIs(sortId, { spentUsd: 4.5 }, 'done')
+    expect((await change(s, id, { repositoryIds: Object.values(s.repositories) }, P.editor)).auto!.spentUsd).toBe(4.5)
+    await sortIs(old, { spentUsd: 30.5 }, 'done')
     await settle()
     expect((await now()).auto!.spentUsd).toBe(5)
     expect((await app.call(P.editor, 'DELETE', `${org()}/spec-projects/${s.projectId}/code-sorts/${old}`)).status).toBe(204)
@@ -1007,7 +1167,7 @@ describe('"go on by yourself up to $…"', () => {
     expect((await now()).auto!.spentUsd).toBe(5)
     await sortIs(sortId, { spentUsd: 6 }, 'done')
     await settle()
-    expect((await now()).auto!.spentUsd).toBe(7)
+    expect((await now()).auto!.spentUsd).toBe(6.5)
   })
 
   test('two systems that go on by themselves share the one recovery run a project has', async () => {

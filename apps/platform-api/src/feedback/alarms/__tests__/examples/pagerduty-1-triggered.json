@@ -1,0 +1,71 @@
+{
+  "event": {
+    "id": "5ac64822-4adc-4fda-ade0-410becf0de4f",
+    "event_type": "incident.triggered",
+    "resource_type": "incident",
+    "occurred_at": "2026-12-28T09:48:00.123Z",
+    "agent": {
+      "html_url": "https://shop.pagerduty.com/users/PTUXL6G",
+      "id": "PTUXL6G",
+      "self": "https://api.pagerduty.com/users/PTUXL6G",
+      "summary": "On call",
+      "type": "user_reference"
+    },
+    "client": {
+      "name": "PagerDuty"
+    },
+    "data": {
+      "id": "PGR0VU2",
+      "type": "incident",
+      "self": "https://api.pagerduty.com/incidents/PGR0VU2",
+      "html_url": "https://shop.pagerduty.com/incidents/PGR0VU2",
+      "number": 2126,
+      "status": "triggered",
+      "incident_key": "d3640fbd41094207a1c11e58e46b1662",
+      "created_at": "2026-12-28T09:47:59Z",
+      "title": "Card payments fail for 12 % of customers",
+      "service": {
+        "html_url": "https://shop.pagerduty.com/services/PF9KMXH",
+        "id": "PF9KMXH",
+        "self": "https://api.pagerduty.com/services/PF9KMXH",
+        "summary": "Payment service",
+        "type": "service_reference"
+      },
+      "assignees": [
+        {
+          "html_url": "https://shop.pagerduty.com/users/PTUXL6G",
+          "id": "PTUXL6G",
+          "self": "https://api.pagerduty.com/users/PTUXL6G",
+          "summary": "On call",
+          "type": "user_reference"
+        }
+      ],
+      "escalation_policy": {
+        "html_url": "https://shop.pagerduty.com/escalation_policys/PUS0KTE",
+        "id": "PUS0KTE",
+        "self": "https://api.pagerduty.com/escalation_policys/PUS0KTE",
+        "summary": "Default",
+        "type": "escalation_policy_reference"
+      },
+      "teams": [
+        {
+          "html_url": "https://shop.pagerduty.com/teams/PFCVPS0",
+          "id": "PFCVPS0",
+          "self": "https://api.pagerduty.com/teams/PFCVPS0",
+          "summary": "Payments",
+          "type": "team_reference"
+        }
+      ],
+      "priority": {
+        "html_url": "https://shop.pagerduty.com/priorities/PSO75BM",
+        "id": "PSO75BM",
+        "self": "https://api.pagerduty.com/priorities/PSO75BM",
+        "summary": "P1",
+        "type": "prioritie_reference"
+      },
+      "urgency": "high",
+      "conference_bridge": null,
+      "resolve_reason": null
+    }
+  }
+}

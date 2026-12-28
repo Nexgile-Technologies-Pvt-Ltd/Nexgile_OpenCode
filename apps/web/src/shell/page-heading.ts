@@ -8,7 +8,8 @@ import { useEffect, useRef } from 'react'
 /** Input types that are not typed in (a person who clicked one has not started typing). */
 const NOT_TYPED = new Set(['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit'])
 
-function typingIn(element: Element | null): boolean {
+/** Whether somebody types in it. */
+export function typingIn(element: Element | null): boolean {
   if (!element || typeof HTMLElement === 'undefined' || !(element instanceof HTMLElement)) return false
   if (element instanceof HTMLInputElement) return !NOT_TYPED.has(element.type)
   return element instanceof HTMLTextAreaElement || element.isContentEditable

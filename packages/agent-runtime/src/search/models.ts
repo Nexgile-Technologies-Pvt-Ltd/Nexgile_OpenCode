@@ -1,6 +1,7 @@
 /** Which model makes the vectors of an area, as the settings of the models say it for the role `embedding`. */
 import type { Network } from '../http/index.ts'
 import type { Clock } from '../contracts/index.ts'
+import { azureTokens, type AzureTokens } from '../models/azure.ts'
 import { googleAccess, type GoogleAccess } from '../models/google-access.ts'
 import type { ConnectionSettings, ModelChoice, ModelSettings } from '../models/settings.ts'
 import type { SecretSource } from '../secrets/local.ts'
@@ -16,18 +17,20 @@ export interface VectorModels {
    * The model that made the vectors of a shelf before the settings named another one, for as long as its connection is in them. `uses` is what
    * was kept beside the vectors. Null: it cannot be asked any more.
    */
-  again(name: string, uses: JsonObject): VectorModel | null
+  again(areaId: string, name: string, uses: JsonObject): VectorModel | null
   close(): Promise<void>
 }
 
 export interface VectorModelsParts {
-  connections: ModelSettings['connections']
+  /** Those of an area. A page of the Console can add some. */
+  connectionsOf(areaId: string): ModelSettings['connections']
   /** The model that an area has for the role `embedding`. It is asked each time, because a page of the Console can change it. */
   choiceOf(areaId: string): ModelChoice | undefined
   secrets: SecretSource
   network: Network
   clock: Clock
   google?: GoogleAccess
+  azure?: AzureTokens
   /** Tests: another program in place of the model on this machine. */
   here?: Pick<HereOptions, 'command' | 'freeBytes' | 'processes'>
 }
@@ -35,7 +38,7 @@ export interface VectorModelsParts {
 /** What has to be known to ask the same model again: nothing of it is a secret. */
 type Uses = Pick<ModelChoice, 'connection' | 'model' | 'knownAs' | 'dimensions'>
 
-export function createVectorModels({ connections, choiceOf, secrets, network, clock, google = googleAccess({ fetch: network.fetch, clock }), here }: VectorModelsParts): VectorModels {
+export function createVectorModels({ connectionsOf, choiceOf, secrets, network, clock, google = googleAccess({ fetch: network.fetch, clock }), azure = azureTokens({ fetch: network.fetch, own: secrets, now: () => clock.now() }), here }: VectorModelsParts): VectorModels {
   const made = new Map<string, VectorModel>()
   const onThisMachine = new Map<string, ReturnType<typeof modelHere>>()
 
@@ -50,22 +53,25 @@ export function createVectorModels({ connections, choiceOf, secrets, network, cl
     }
     const key = JSON.stringify([connection, uses])
     let one = made.get(key)
-    if (!one) made.set(key, (one = vendorModel(uses.connection, connection, { ...uses, thinking: 'off' }, { fetch: network.fetch, secrets, google, now: () => clock.now() })))
+    if (!one) made.set(key, (one = vendorModel(uses.connection, connection, { ...uses, thinking: 'off' }, { fetch: network.fetch, secrets, google, azure, now: () => clock.now() })))
     return one
   }
   const usesOf = ({ connection, model, knownAs, dimensions }: Uses): Uses => ({ connection, model, ...(knownAs !== undefined && { knownAs }), ...(dimensions !== undefined && { dimensions }) })
-  const find = (uses: Uses): VectorModel | null => (Object.hasOwn(connections, uses.connection) ? modelOf(connections[uses.connection]!, uses) : null)
+  const find = (areaId: string, uses: Uses): VectorModel | null => {
+    const connections = connectionsOf(areaId)
+    return Object.hasOwn(connections, uses.connection) ? modelOf(connections[uses.connection]!, uses) : null
+  }
 
   return {
     of(areaId) {
       const choice = choiceOf(areaId)
       if (!choice) return null
       const uses = usesOf(choice)
-      const model = find(uses)
+      const model = find(areaId, uses)
       return model && { model, uses: uses as JsonObject }
     },
-    again(name, uses) {
-      const model = find(uses as unknown as Uses)
+    again(areaId, name, uses) {
+      const model = find(areaId, uses as unknown as Uses)
       // the address behind the connection can be another one now, and then its vectors are of another model
       return model?.name === name ? model : null
     },

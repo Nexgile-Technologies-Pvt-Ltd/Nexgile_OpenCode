@@ -5,7 +5,7 @@
  * nothing about it is different but its days: then somebody has said yes to just this, for longer.
  */
 import { isDeepStrictEqual } from 'node:util'
-import { type Action, type AgentPackage, type BusinessObject, holdsOn, type Link, type Read, type Rule, type Validity, whyNotInUse } from '@nexgile/agent-spec/schema'
+import { type Action, type AgentPackage, type BusinessObject, holdsOn, type Link, type PackageNumber, type Read, type Rule, type Validity, whyNotInUse } from '@nexgile/agent-spec/schema'
 
 /** Where the release is that new runs of a package take. */
 export interface ActivePackages {
@@ -13,10 +13,10 @@ export interface ActivePackages {
   active(areaId: string, packageName: string): Promise<AgentPackage | null>
 }
 
-const PARTS = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions' } as const
+const PARTS = { object: 'objects', link: 'links', number: 'numbers', read: 'reads', rule: 'rules', action: 'actions' } as const
 type Kind = keyof typeof PARTS
 type Entries = Pick<AgentPackage, (typeof PARTS)[Kind]>
-type MapEntry = Action | BusinessObject | Link | Read | Rule
+type MapEntry = Action | BusinessObject | Link | PackageNumber | Read | Rule
 
 /** Whether `active` says that this approved entry of `own` can be used on this day. `entry`: its kind and its name, such as `rule/refund-allowed`. */
 export function holdsByActive(own: Entries, active: Entries, entry: string, day: string): boolean {

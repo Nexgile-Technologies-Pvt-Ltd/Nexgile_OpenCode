@@ -123,7 +123,8 @@ import { FINDING_KINDS, kindOfLabel, sameFinding, withoutLabel, type FindingKind
 import type { SkillRun, SkillRunAnswer, SkillRunDemand, SkillRunDemandList, SkillRunDocument, SkillRunParityFeature, SkillRunProposal, SkillRunTopics } from '@nexgile/spec-model/skills/rubric-checks'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { knowledgeActionsIn } from '../../src/knowledge/authz.ts'
-import { leaveOut, withoutUnseenMarks } from '../../src/knowledge/left-out/leave-out.ts'
+import { withoutUnseenMarks } from '@nexgile/file-readers/unseen-words'
+import { leaveOut } from '../../src/knowledge/left-out/leave-out.ts'
 import { readingNoteTexts } from '../../src/knowledge/reading-report.ts'
 import { allowedToolsOf, SPECS_AGENT_CLIENT_ID } from '../../src/mcp/client-tools.ts'
 import { upgradeNextStep } from '../../src/mcp/tools/check-platform-upgrade.ts'
@@ -135,6 +136,7 @@ import { pickRule } from '../../src/specs/open-points/behaviour.ts'
 import { passageOf } from '../../src/specs/open-points/service.ts'
 import { neededBy, neededText, rulesOfDrafts, type DraftableRule, type NamedRuleOfCase } from '../../src/testing/rule-drafts.ts'
 import { wordingKey } from '../../src/specs/rule-certainty.ts'
+import { changeLines, nearlySame } from '../../src/specs/agent-chat/new-change.ts'
 import { quoteForms, type QuotedPassage } from '../../src/mcp/tools/quote-forms.ts'
 import { nameTaken, PROTOTYPE_NOT_LIVE, refuseKeysOfPrototype, takenInRun, ticketTwice } from '../../src/mcp/tools/propose.ts'
 import { turnHidesTool, type AgentTurnRef } from '../../src/mcp/agent-turn.ts'
@@ -152,6 +154,8 @@ import { leftOutOf, type KnownQuestions, type LeftOutQuestion } from '../../src/
 import { copyAnswer, writtenOf } from '../../src/mcp/tools/suggest-from-copy.ts'
 import { variantNamed } from '../../src/mcp/tools/variants.ts'
 import { copyDifferences, copyGroup, type SuggestedDifferences } from '../../src/specs/variants/copies.ts'
+import { drawnText } from '../../src/specs/drawings/store.ts'
+import { drawnPage, DRAWINGS_FORBIDDEN, DRAWINGS_OFF, missingIn } from '../../src/mcp/tools/drawings.ts'
 import { goalLinksAnswer, GOALS_FORBIDDEN, NO_GOALS } from '../../src/mcp/tools/goal-links.ts'
 import type { ProposedResult } from '../../src/specs/goals/agent.ts'
 import { projectGoals } from '@nexgile/spec-model/goals'
@@ -263,6 +267,8 @@ export interface SkillChatSwitches {
   itemChanges: boolean
   /** UX-1: `specs.agent_wireframes`, `propose_wireframe` (UX-3: and `read_wireframe`, which answers `feature_disabled`). */
   wireframes?: boolean
+  /** KNW-5: `specs.drawings`, `propose_drawing` and `read_drawing`, which answer `feature_disabled`. */
+  drawings?: boolean
   /** DSI-1: `specs.contracts`, `propose_contract`. */
   contracts?: boolean
   /** DSI-4: `specs.terms`, `list_terms`, `propose_terms` and the terms in the prompt. */
@@ -659,6 +665,8 @@ export interface SkillChatOptions {
    * proposes: accepted when their document's text holds their embed.
    */
   wireframes?: readonly SkillDocumentWireframe[]
+  /** KNW-5: the comments that people left in the chat's drawings, asked for at each `read_drawing`. */
+  drawingComments?: () => readonly SkillDrawingComment[]
   /** DSI-5: the frames in Figma that places of the project's documents rest on, which `read_frames` reads; default none. */
   frames?: ReadonlyArray<FrameBeside & { documentId: string }>
   /** DBR-2: the project's configuration tables with their rows, and what the code graph says of the tables of its repository; default none. */
@@ -779,6 +787,26 @@ export interface SkillWireframe {
   turn: number
 }
 
+/** KNW-5: a version of a clickable design or of slides (`propose_drawing`). */
+export interface SkillDrawing {
+  id: string
+  version: number
+  kind: 'clickable' | 'slides'
+  title: string
+  documentId: string | null
+  requirement: string | null
+  html: string
+  note: string
+}
+
+/** KNW-5: a comment that people left in a drawing, which `read_drawing` answers. */
+export interface SkillDrawingComment {
+  drawing: string
+  by: string
+  text: string
+  criterion?: string
+}
+
 /** WI-2: a comment in a work item's discussion (`add_comment`). */
 export interface SkillItemComment {
   id: string
@@ -812,6 +840,8 @@ export interface SkillTurn {
   itemComments: SkillItemComment[]
   /** UX-1: the wireframe versions it proposed (`propose_wireframe`), in order. */
   wireframes: SkillWireframe[]
+  /** KNW-5: the versions of clickable designs and slides it proposed (`propose_drawing`), in order. */
+  drawings: SkillDrawing[]
   /** IMP-10: the reports it made with `report_security_finding`, in order (a repeated one too). */
   findings: SkillSecurityFinding[]
   /** DFT-2: the differences it wrote down with `report_difference`, in order (not the known ones). */
@@ -839,6 +869,8 @@ export interface SkillCardAnswers {
 export interface SkillAskOptions {
   /** A skill of the project, by name, that the question chooses (the "/" menu, or Ask on the skill's page). */
   chosen?: string | null
+  /** HLP-2: the question is one of the page **New change**: before the person agreed to its card, or after. */
+  newChange?: 'card' | 'draft'
   /** Steps of the model at most (default 40). */
   maxSteps?: number
   /**
@@ -931,6 +963,8 @@ export function skillRunAnswers(turns: readonly SkillTurn[]): SkillRunAnswer[] {
       ...(c.name === 'report_difference' && (c.result as { is?: string } | null)?.is === 'known' ? { existing: true } : {}),
       // REG-1.2: a point that was there already
       ...(c.name === 'propose_open_point' && (c.result as { result?: string } | null)?.result === 'exists' ? { existing: true } : {}),
+      // KNW-5: the drawing and the version it made
+      ...(c.name === 'propose_drawing' && c.result ? { drawing: { id: (c.result as { drawing: { id: string } }).drawing.id, version: (c.result as { drawing: { version: number } }).drawing.version } } : {}),
       // UX-1: the version a wireframe proposal stored
       ...(c.name === 'propose_wireframe' && c.result ? { wireframe: { version: (c.result as { wireframe: { version: number } }).wireframe.version, attachment: (c.result as { wireframe: { attachment: { id: string } } }).wireframe.attachment.id } } : {}),
     })),
@@ -1027,11 +1061,21 @@ class Refusal extends Error {
   }
 }
 
+/** What a check of the server answers, or the tool's refusal that it throws. */
+function asRefusal<T>(ask: () => T): T {
+  try {
+    return ask()
+  } catch (error) {
+    throw error instanceof McpToolFailure ? new Refusal(error.code, error.message) : error
+  }
+}
+
 interface PersonMessage {
   role: 'person'
   text: string
   chosen: FixtureSkill | null
   attachments: FixtureAttachment[]
+  newChange?: SkillAskOptions['newChange']
 }
 
 interface AgentMessage {
@@ -1233,6 +1277,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       project: fixture.language,
       document: contextDocument?.markdown ? writingLanguageOf({ kind: contextDocument.kind, markdown: contextDocument.markdown }, [], fixture.language) : null,
     })
+    // HLP-2: how a new change is answered, from the project's copy of Get started (turns.ts)
+    const taskLines = person.newChange ? changeLines(fixture.skills.find((s) => s.skillSource === 'builtin/get-started')?.markdown ?? null, { agreed: person.newChange === 'draft', canAsk: switches.tools && switches.questions }) : []
     const prompts = area?.prompts ?? agentChatTurnPrompts({
       base: {
         project: { name: fixture.name, key: fixture.key, orgId: fixture.org.id, orgSlug: fixture.org.slug, projectId: fixture.projectId },
@@ -1269,6 +1315,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // RPL-7: a project that says where its features are live (turns.ts)
         ...(switches.tools && store.places ? { placesAvailable: true } : {}),
         ...(switches.tools && store.programme ? { programmeAvailable: true } : {}),
+        // KNW-5 (turns.ts)
+        ...(switches.tools && switches.drawings !== false ? { drawingsAvailable: true } : {}),
         // RPO-10: the releases whose code can be opened (turns.ts)
         ...(switches.codeReleases !== false && fixture.releases?.length ? { codeReleases: fixture.releases.map((r) => ({ name: r.name, repositories: [releaseCode(r).fullName] })) } : {}),
       },
@@ -1286,8 +1334,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       questionSets: switches.tools && switches.questionSets !== false,
       openPoints: switches.tools && switches.points !== false,
       messages: conversation(),
-      skill: (withTools) => [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, withTools).lines],
-      followUpSkill: [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, true).lines],
+      skill: (withTools) => [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...(withTools ? taskLines : [])],
+      followUpSkill: [...languageLines, ...termLines, ...agentChatTurnSkillLines(skillInput, true).lines, ...taskLines],
       references: (withTools, budget) =>
         agentChatReferenceLines(
           person.attachments.map((a) => ({ kind: 'attachment' as const, attachment: { id: a.id, name: a.name, contentType: a.contentType, sizeBytes: a.sizeBytes, width: a.width, height: a.height, text: a.text, ...ticketExportField(a.text) } })),
@@ -1310,6 +1358,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       comments: [],
       itemComments: [],
       wireframes: [],
+      drawings: [],
       findings: [],
       differences: [],
       terms: [],
@@ -1340,6 +1389,10 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     messages.push({ role: 'agent', text: turn.answer, card: turn.card })
     return turn
   }
+
+  /** KNW-5: every version of the chat's drawings, in order. */
+  const drawings = (): SkillDrawing[] => turns.flatMap((t) => t.drawings)
+  const drawingUrl = (id: string) => `https://app.test/knowledge/drawings/${id}`
 
   /** The conversation the prompt carries: every message before, then the question (turns.ts). */
   function conversation(): AgentChatTurnMessage[] {
@@ -1485,6 +1538,23 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
       if (type === 'spec') store.proposals.push({ turn, type, name: slugifySpecName(String(input.title)), title: String(input.title).toLowerCase() })
     }
     return { proposal: { id, kind } }
+  }
+
+  /** HLP-2: the one card of a new change (propose.ts `changeProposal`): it writes nothing, so it needs no writing rules. */
+  function proposeChange(turn: SkillTurn, input: Record<string, unknown>): unknown {
+    const { existing } = input.change as NonNullable<SpecsMcpToolInput<'propose_document'>['change']>
+    if (input.type !== 'spec') throw new Refusal('invalid_input', 'type: a new change is a spec.')
+    if (String(input.markdown).trim()) throw new Refusal('invalid_input', 'markdown: leave it empty. The person agrees to the card first, and you write the draft after that.')
+    const specs = docs().flatMap((d) => (d.spec ? [{ id: d.spec.id, slug: d.spec.slug, title: d.spec.title }] : []))
+    if (existing !== undefined) {
+      if (!may('document.suggest')) throw new Refusal('forbidden', "The person's role in this project does not allow them to suggest changes.")
+      if (!specs.some((s) => s.slug === existing)) throw new Refusal('not_found', `change.existing: this project has no spec "${existing}".`)
+      return propose(turn, 'propose_document', input, 'document')
+    }
+    if (!may('spec.create')) throw new Refusal('forbidden', "The person's role in this project does not allow them to create specs or project documents, so you cannot propose it. Tell them so in your answer.")
+    const same = nearlySame(specs, String(input.title))
+    if (same) throw new Refusal('invalid_input', `title: the project has the spec "${same.title}" (${same.slug}) already.`)
+    return propose(turn, 'propose_document', input, 'document')
   }
 
   function simulate(turn: SkillTurn, name: SpecsMcpToolName, input: Record<string, unknown>): unknown {
@@ -2085,6 +2155,27 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         turn.suggestions.push({ id, documentId: doc.id, input, turn: turn.index })
         return { wireframe: { id: wireframe, version, attachment: { id: attachment, url: `/api/v1/orgs/${fixtureId(fixture.folder, 'org')}/attachments/${attachment}` } }, suggestion: { id, status: 'pending', url: `https://app.test/suggestions/${id}` } }
       }
+      case 'propose_drawing': {
+        // KNW-5 (mcp/tools/drawings.ts): a page of its own, checked as the tool does; with `drawing` the next version of one of this chat
+        if (switches.drawings === false) throw new Refusal('feature_disabled', DRAWINGS_OFF)
+        const all = drawings()
+        const ref = str('drawing')
+        const before = ref ? all.findLast((d) => d.id === ref) : undefined
+        if (ref && !before) throw new Refusal('not_found', 'The drawing or the document was not found in this project, or the person cannot open it.')
+        if (!ref && (!str('kind') || !str('title'))) throw new Refusal('invalid_input', 'A new one needs its kind (clickable or slides) and a title.')
+        if (!may('document.edit')) throw new Refusal('forbidden', DRAWINGS_FORBIDDEN)
+        if (before && input.version !== before.version) throw new Refusal('version_conflict', 'There is a newer version: read it with read_drawing, and make your change on that one.')
+        const kind = before?.kind ?? (str('kind') as SkillDrawing['kind'])
+        const [documentId, requirement] = before ? [before.documentId, before.requirement] : [str('document') ?? null, str('requirement') ?? null]
+        const doc = documentId ? documentOf(documentId) : null
+        const criteria = doc ? drawnText(doc.kind, doc.markdown, requirement).criteria.map((c) => c.id) : []
+        const { marks, slides } = asRefusal(() => drawnPage(kind, str('html')!))
+        const missing = asRefusal(() => missingIn({ kind, requirement }, criteria, marks))
+        const id = before?.id ?? fixtureId(fixture.folder, 'drawing', String(turn.index), String(turn.drawings.length))
+        const made: SkillDrawing = { id, version: (before?.version ?? 0) + 1, kind, title: before?.title ?? str('title')!, documentId, requirement, html: str('html')!, note: str('note') ?? '' }
+        turn.drawings.push(made)
+        return { drawing: { id, kind, title: made.title, version: made.version, url: drawingUrl(id) }, marked: marks, missing, slides }
+      }
       case 'comment_on_document': {
         const doc = documentOf(str('document')!)
         if (!may('document.comment')) throw new Refusal('forbidden', 'Your role in this project does not allow comments.')
@@ -2115,6 +2206,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         if (sections.length > SPECS_MCP_LIMITS.proposalSections) throw new Refusal('invalid_input', `The Markdown has ${sections.length} top-level sections; at most ${SPECS_MCP_LIMITS.proposalSections}.`)
         const type = str('type')!
         const title = str('title')!
+        if (input.change) return proposeChange(turn, input)
         if (type === 'note') {
           const problem = knowledgeNameProblem(title)
           if (problem) throw new Refusal('invalid_input', `title: a note's title is its name, which ${problem}.`)
@@ -2542,6 +2634,35 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const name = `${(given?.label ?? proposed!.label).replace(/[^\p{L}\p{M}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'wireframe'}.html`
         return { attachmentId: id, name, wireframe, accepted: embedsWireframe(doc.markdown, id), html: page, total: html.length, next }
       }
+      case 'read_drawing': {
+        // KNW-5 (mcp/tools/drawings.ts): the drawings of this chat, with the comments that people left
+        if (switches.drawings === false) throw new Refusal('feature_disabled', DRAWINGS_OFF)
+        const all = drawings()
+        const commentsOn = (id: string) => (options.drawingComments?.() ?? []).filter((c) => c.drawing === id)
+        const short = (d: SkillDrawing) => ({ id: d.id, kind: d.kind, title: d.title, document: d.documentId, requirement: d.requirement, version: d.version, draft: true, openComments: commentsOn(d.id).length, url: drawingUrl(d.id) })
+        const ref = str('drawing')
+        if (!ref) return { drawings: [...new Map(all.map((d) => [d.id, d])).values()].map(short), page: null }
+        const latest = all.findLast((d) => d.id === ref)
+        const asked = input.version === undefined ? latest : all.find((d) => d.id === ref && d.version === input.version)
+        if (!latest || !asked) throw new Refusal('not_found', 'The drawing or the document was not found in this project, or the person cannot open it.')
+        const doc = latest.documentId ? documentOf(latest.documentId) : null
+        const { marks } = drawnPage(asked.kind, asked.html)
+        const from = Number(str('cursor') ?? 0)
+        const html = asked.html.slice(from, from + SPECS_MCP_LIMITS.wireframePageChars)
+        const next = from + html.length < asked.html.length ? String(from + html.length) : null
+        return {
+          drawings: [short(latest)],
+          page: {
+            version: asked.version,
+            latest: latest.version,
+            criteria: (doc ? drawnText(doc.kind, doc.markdown, latest.requirement).criteria : []).map((c) => ({ ...c, marked: marks.includes(c.id) })),
+            comments: commentsOn(latest.id).map((c) => ({ version: asked.version, by: c.by, text: c.text, on: null, criterion: c.criterion ?? null, slide: null })),
+            html,
+            total: asked.html.length,
+            next,
+          },
+        }
+      }
       case 'read_frames': {
         // DSI-5 (mcp/tools/read-frames.ts): what the frames beside the places of a document show
         const doc = documentOf(str('document')!)
@@ -2841,6 +2962,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             status: item.status,
             source: 'web_form',
             createdAt: new Date(item.createdAt).toISOString(),
+            alarm: null,
             theme: theme ? { key: theme.key, title: theme.title, status: theme.status } : null,
             duplicateOf: null,
             quotes: item.quote && item.theme ? [{ theme: item.theme, text: item.quote }] : [],
@@ -3498,7 +3620,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         if (!a) throw new Error(`no attachment ${name} in the fixture ${fixture.folder}`)
         return a.text === null ? a : { ...a, text: kept(a.text) }
       })
-      return run({ role: 'person', text: question, chosen: chosen ?? null, attachments }, model, opts.maxSteps ?? 40)
+      return run({ role: 'person', text: question, chosen: chosen ?? null, attachments, newChange: opts.newChange }, model, opts.maxSteps ?? 40)
     },
     async answer(given, model, opts = {}) {
       const last = turns.at(-1)
@@ -3523,7 +3645,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         ...(given.note !== undefined ? { note: given.note } : {}),
       }
       const checked = checkedAnswers(card, answers)
-      return run({ role: 'person', text: renderAgentChatAnswers(card, checked), chosen: null, attachments: [] }, model, opts.maxSteps ?? 40)
+      return run({ role: 'person', text: renderAgentChatAnswers(card, checked), chosen: null, attachments: [], newChange: opts.newChange }, model, opts.maxSteps ?? 40)
     },
     apply(proposalId, turnIndex) {
       const turn = turnIndex === undefined ? turns.at(-1) : turns[turnIndex]
@@ -3746,6 +3868,7 @@ export function offeredTools(switches: SkillChatSwitches): string[] {
       (switches.itemChanges || t !== 'propose_work_item_changes') &&
       (switches.differences !== false || t !== 'report_difference') &&
       (switches.wireframes !== false || t !== 'propose_wireframe') &&
+      (switches.drawings !== false || t !== 'propose_drawing') &&
       (switches.contracts !== false || t !== 'propose_contract') &&
       (switches.terms !== false || (t !== 'list_terms' && t !== 'propose_terms')) &&
       (switches.quality !== false || (t !== 'list_quality_questions' && t !== 'suggest_quality_targets')) &&

@@ -199,6 +199,28 @@ describe('readOffByDefault (STU-1)', () => {
     stop()
   })
 
+  test('what came with the session says nothing about the other flags: their pages wait, and are not called "turned off" meanwhile', async () => {
+    const products = { 'specs.enabled': true, 'studio.enabled': true }
+    for (const [answer, then] of [
+      [{ status: 200, body: { flags: { ...products, 'studio.gaps.opn': true } } }, 'on'],
+      [{ status: 200, body: { flags: products } }, 'off'],
+      [errorAnswer(500, 'internal'), 'on'],
+    ] as const) {
+      const { store } = setup(() => answer)
+      let changes = 0
+      store.setSession({ ...meBody(), productFlags: { [IDS.acme]: products } })
+      store.subscribe(() => changes++)
+      expect(store.readOffByDefault(IDS.acme, 'studio.enabled')).toBe('on')
+      expect(store.readOffByDefault(IDS.acme, 'studio.gaps.opn')).toBe('wait')
+      const stop = store.watch(IDS.acme)
+      expect(store.readOffByDefault(IDS.acme, 'studio.gaps.opn')).toBe('wait')
+      await settle()
+      // whoever waits hears of it, also when the answer holds nothing new
+      expect([store.readOffByDefault(IDS.acme, 'studio.gaps.opn'), changes]).toEqual([then, 1])
+      stop()
+    }
+  })
+
   test('a first read that fails does not leave the page waiting; the next answer counts', async () => {
     let fail = true
     const { store, tick } = setup(() => (fail ? errorAnswer(500, 'internal') : { status: 200, body: { flags: { 'studio.enabled': false } } }))

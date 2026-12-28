@@ -2,7 +2,7 @@
  * The personal data of one file (DSI-6.2), in the converter's process (ingest-worker.ts): what the finder says of its
  * bytes, and the same file with the chosen values hidden.
  *
- * - Texts (CSV, Markdown, plain text, and the transcripts of DRD-14, line by line) as the converter reads them (convert/encoding.ts), written back in their own
+ * - Texts (CSV, Markdown, plain text, and the transcripts of DRD-14, line by line) as the converter reads them (file-readers/encoding.ts), written back in their own
  *   encoding, so that everything beside the hidden values keeps its bytes. One in an encoding this cannot write (two bytes
  *   a character), or with broken bytes, is stored as UTF-8 with its mark.
  * - HTML, Word, PowerPoint and Excel in their own markup (markup.ts, workbook.ts), with every part of the zip file a
@@ -14,10 +14,10 @@
  */
 import { KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { FindingList, findPersonalData, maskPersonalData, type PersonalDataFinding, type PersonalDataKind } from '@nexgile/shared/personal-data'
-import { decodeEncoded, withLineFeeds } from '../convert/encoding.ts'
+import { decodeEncoded, withLineFeeds } from '@nexgile/file-readers/encoding'
 import { Hidden, HTML, hideInMarkup, hideLoose, scanMarkup, SLIDE, WORD, type HideChoice, type MarkupProfile } from './markup.ts'
 import { hideInWorkbook, scanWorkbook } from './workbook.ts'
-import { ZipParts, ZipWriter } from './zip.ts'
+import { ZipParts, ZipWriter } from '@nexgile/file-readers/zip-parts'
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation'

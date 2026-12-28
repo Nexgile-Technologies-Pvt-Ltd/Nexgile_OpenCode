@@ -5,7 +5,7 @@
  * Several Runtimes with one database share the work, document by document. What one of them holds is given to nobody else until it says nothing any
  * more, and what it has made is written down batch by batch: after a stop at any place, the next one goes on behind the last batch.
  */
-import { pause } from '../clock/index.ts'
+import { Ones, pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import {
   addShelfModel, addVectors, copyVectors, deleteOldVectors, endSearchWork, giveUpSearchWork, holdSearchWork, letGoSearchWork, listShelfModels, listShelfStates, listShelves, partsWithoutVector, type SearchWork, setModelUses, settleTroubles, type ShelfState, type Store, takeSearchWork, takeShelf,
@@ -46,7 +46,7 @@ export interface SearchIndexerParts {
   areas(): readonly string[]
   releases(areaId: string): Promise<SearchedRelease[]>
   /** What of a text may go to a model over the network, by the rules of the area. Null: nothing of it. */
-  forVendor(areaId: string, text: string): Promise<string | null>
+  forVendor(areaId: string, text: string, model: VectorModel): Promise<string | null>
   /** Somebody has stopped the area, or everything: then no text of it is read. */
   isStopped(areaId: string): Promise<boolean>
   /** Whether PostgreSQL finds the nearest vectors itself. */
@@ -166,7 +166,7 @@ export class SearchIndexer {
       try {
         // with the time in it, so that nobody answers it from memory
         const question = `Is anybody there at ${clock.now().toISOString()}?`
-        const text = model.isHere ? question : await this.parts.forVendor(areaId, question)
+        const text = model.isHere ? question : await this.parts.forVendor(areaId, question, model)
         if (text !== null) await model.question(text, outer)
       } catch (err) {
         if (outer.aborted) return
@@ -274,7 +274,7 @@ export class SearchIndexer {
         parts.map(async ({ number, place, text }) => {
           const heading = [title, place].filter((one) => one !== '').join('\n')
           if (model.isHere) return { number, heading, text }
-          const [above, own] = [await this.parts.forVendor(areaId, heading), await this.parts.forVendor(areaId, text)]
+          const [above, own] = [await this.parts.forVendor(areaId, heading, model), await this.parts.forVendor(areaId, text, model)]
           return own === null ? null : { number, heading: above ?? '', text: own }
         }),
       )
@@ -370,34 +370,6 @@ interface PartToRead {
   number: number
   place: string
   text: string
-}
-
-/** For each area one work at a time. Whoever asks while it goes on has it done once more after that. */
-class Ones {
-  private readonly going = new Map<string, { again: boolean; end: Promise<void> }>()
-  constructor(private readonly signal: AbortSignal) {}
-
-  async run(areaId: string, work: () => Promise<void>): Promise<void> {
-    const known = this.going.get(areaId)
-    if (known) {
-      known.again = true
-      return known.end
-    }
-    const one = { again: true, end: Promise.resolve() }
-    this.going.set(areaId, one)
-    one.end = (async () => {
-      while (one.again && !this.signal.aborted) {
-        one.again = false
-        await work()
-      }
-      this.going.delete(areaId)
-    })()
-    return one.end
-  }
-
-  async all(): Promise<void> {
-    await Promise.all([...this.going.values()].map(({ end }) => end))
-  }
 }
 
 /** Whether this is only the word that others have stopped, too. */

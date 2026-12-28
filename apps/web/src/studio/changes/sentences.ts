@@ -9,6 +9,7 @@ import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioChange, StudioTextPiece } from '@nexgile/platform-client'
+import { resultWords } from '../data-words'
 import type { StepTitles } from '../words'
 import * as v from './values'
 import type { Phrase, Speaker } from './values'
@@ -36,39 +37,40 @@ const PLAIN: How = { as: v.plain }
 
 const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // names, titles, versions and references by their id
-  ...all('action.connection action.object action.depends_on.value agent.model agent.skills agent.title branch.title', PLAIN),
+  ...all('action.connection action.object action.depends_on.value agent.model agent.model_labels agent.skills agent.temperature agent.top_p agent.title branch.title', PLAIN),
   ...all('fact.from fact.link fact.to thing.about thing.also thing.kind thing.name', PLAIN),
-  ...all('call.action call.columns call.digest call.function call.method call.path call.resource call.table call.tool call.version check.read connection.app connection.title document.source document.title trigger.connection trigger.start trigger.version', PLAIN),
+  ...all('call.action call.columns call.digest call.function call.method call.path call.resource call.table call.tool call.version check.read connection.app connection.base connection.test_documents.value connection.title document.source document.title trigger.connection trigger.start trigger.version', PLAIN),
   ...all('data.currency data.currency_field data.title data.types.value entry.title form_field.label form_field.types.value', PLAIN),
   ...all('prompt.prompt prompt.digest', PLAIN),
+  ...all('number.also number.day number.object number.unit object.questions.also object.questions.connection object.questions.time_zone object_field.also object_field.examples', PLAIN),
   ...all('link.from.object link.to.object manifest.name manifest.title manifest.version model.reserve model.tested_with object.table object_field.column', PLAIN),
-  ...all('read.connection read.object step.action step.agent step.connection step.event step.function step.read step.result step.rule step.title', PLAIN),
+  ...all('read.connection read.object step.action step.agent step.connection step.event step.function step.name step.read step.result step.rule step.script step.title', PLAIN),
   ...all('step.version step.workflow test.action test.agent test.expect.judge test.expect.result test.rule test.title test.workflow trigger.time_zone trigger.title', PLAIN),
   ...all('workflow.time_zone workflow.title', PLAIN),
   // the sentence says it all
   ...all('document facts thing manifest model skill test test.made_from data.required', {}),
   // texts for people and for models
   ...all('agent.description agent.instructions agent.role connection.description data.description entry.description form_field.help manifest.description', TEXT),
-  ...all('agent.memory.what agent.sign_of_life.question', TEXT),
-  ...all('model.description policy policy.statement row.note document.body fact.words skill.body skill.description step.description step.message step.question test.description', TEXT),
+  ...all('agent.memory.what agent.sign_of_life.question kept.description', TEXT),
+  ...all('call.xml model.description policy policy.statement row.note document.body fact.words script skill.body skill.description step.description step.message step.question test.description', TEXT),
   ...all('action.limit.reason approval.reason workflow.description', TEXT),
   ...all('mail.subject mail.text mail.page', TEXT),
-  ...all('call.body mail.fields test.start', DATA),
+  ...all('call.answer call.body call.soap mail.fields test.start', DATA),
   // numbers, times and money
   ...all('agent.budget.money agent.chat.budget.money workflow.budget.money', { as: v.money }),
   ...all('agent.budget.tokens agent.chat.budget.tokens agent.max_answer_tokens workflow.budget.tokens', { as: v.count('tokens') }),
-  ...all('agent.chat.time_zone agent.memory.about', PLAIN),
+  ...all('agent.chat.history.model agent.chat.time_zone agent.memory.about', PLAIN),
   ...all('agent.max_model_calls agent.max_tool_calls step.max step.retry.attempts', { as: v.count('times') }),
   ...all('data.maxItems data.minItems', { as: v.count('items') }),
   ...all('data.maxLength data.minLength form_field.max_length', { as: v.count('characters') }),
   ...all('trigger.limit.at_once trigger.limit.per_hour', { as: v.count('runs') }),
   ...all('call.limit', { as: v.count('results') }),
-  ...all('agent.chat.max_turns', { as: v.count('messages') }),
+  ...all('agent.chat.history.last agent.chat.max_turns', { as: v.count('messages') }),
   ...all('approval.people', { as: v.count('people') }),
   ...all('agent.team.at_once call.steps step.at_once', { as: v.number }),
   ...all('data.maximum data.minimum form_field.max form_field.min', { as: v.bound }),
   ...all('data.max_bytes form_field.max_bytes', { as: v.bytes }),
-  ...all('agent.chat.keep agent.memory.keep agent.timeout approval.deadline approval.give_up call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline', { as: v.duration }),
+  ...all('agent.chat.keep agent.memory.keep kept.keep agent.timeout approval.deadline approval.give_up call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline', { as: v.duration }),
   ...all('document.date entry.valid.from', { as: v.day }),
   ...all('entry.valid.until', { as: v.lastDay }),
   ...all('test.at', { as: v.moment }),
@@ -76,6 +78,10 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // conditions, and values with references in them
   ...all('branch.when call.is_error check.expect rule.expressions step.items step.until step.when test.expect.output', { as: v.condition }),
   ...all('call.headers call.query call.record call.search call.facts call.to call.values check.times check.with prompt.values row.then step.key step.output step.with table.otherwise test.input', { as: v.any }),
+  ...all('kept.begin kept.key step.add step.only_if step.put step.set', { as: v.any }),
+  ...all('step.forget step.look', { as: v.keptEntry }),
+  ...all('kept.entries kept.schema', { as: v.dataType }),
+  ...all('test.kept test.expect.kept', { as: v.keptInTest }),
   ...all('trigger.case_key trigger.input trigger.with workflow.case.key workflow.output', { as: v.any }),
   ...all('row.when', { as: v.cell }),
   ...all('call.where', { as: v.where }),
@@ -129,6 +135,8 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // agents, connections and the business map
   ['agent', { facts: { mode: inside('mode', v.word('mode')), tools: v.toolsOfTeam, money: (value, say) => v.money(of(of(value, 'budget'), 'money'), say) } }],
   ['agent.chat', { as: v.chat }],
+  ['agent.chat.history', { as: v.history }],
+  ['agent.chat.history.older', { as: v.word('older') }],
   ['agent.input', { as: v.fieldNames }],
   ['agent.memory', { as: v.memory }],
   ['agent.prompts', { as: v.prompt }],
@@ -143,7 +151,15 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['entry.source', { as: v.sources }],
   ['fact', { facts: { from: inside('from', v.plain), link: inside('link', v.plain), to: inside('to', v.plain) } }],
   ['link', { as: v.link }],
+  ['number', { facts: { formula: inside('formula', v.formula), object: inside('object', v.plain) } }],
+  ['number.formula', { as: v.formula }],
+  ['number.known', { as: v.known }],
+  ['number.where', { as: v.rowsCondition }],
   ['object', { as: v.objectFields }],
+  ['object.questions', { as: v.asked }],
+  ['object.questions.rows', { as: v.rowsOfRole }],
+  ['object_field.agents_may', { as: v.rights }],
+  ['object_field.value_words', { as: v.wordOfValues }],
   ['object_field', { as: v.dataType }],
   ['read', { facts: { connection: inside('connection', v.plain) } }],
   ['row', { as: v.row }],
@@ -155,13 +171,20 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['form_field.kind', { as: v.formField }],
   ['form_field.options', { as: v.choices }],
   ['step', { as: v.step }],
+  ['step.input', { as: v.fieldNames }],
+  ['step.language', { as: v.scriptLanguage }],
+  ['step.limits', { as: v.scriptLimits }],
+  ['step.limits.memory_mb', { as: v.megabytes }],
+  ['step.limits.seconds', { as: v.seconds }],
   ['step.after', { as: v.after }],
   ['step.kind', { as: v.step }],
   ['step.otherwise', { as: v.otherwiseTitle }],
+  ['step.results', { as: resultWords }],
   ['step.retry', { as: v.retry }],
   ['trigger', { as: v.trigger }],
   ['trigger.cron', { as: v.schedule }],
   ['trigger.kind', { as: v.trigger }],
+  ['kept', { as: v.kept }],
   ['workflow', { facts: { steps: v.steps } }],
   ['workflow.budget', { as: inside('money', v.money) }],
   ['workflow.decides_about', { as: v.decidesAbout }],
@@ -174,6 +197,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['test.faults', { as: v.fault }],
   ['test.memory', { as: v.remembered }],
   ['test.person', { as: v.testPerson }],
+  ['test.recorded', { as: v.recorded }],
   // judges
   ...all('judge judge.own_model', {}),
   ...all('judge.description judge.question', TEXT),
@@ -228,8 +252,7 @@ export function sentenceOf(change: StudioChange, t: TFunction, titles?: StepTitl
       ;[was, is] = part && words[0] !== words[1] ? words : [asData(b), asData(a)]
     }
     if (!below && (was.length > LONGEST_VALUE || is.length > LONGEST_VALUE)) below = { form: 'text', ...(before !== undefined && { before: was }), ...(after !== undefined && { after: is }) }
-    values.before = short(was)
-    values.after = short(is)
+    ;[values.before, values.after] = shortOfBoth(was, is)
     values.value = kind === 'removed' ? values.before : values.after
   }
   if (kind === 'added' && how?.facts) for (const [name, fact] of Object.entries(how.facts)) values[name] = short(fact(after, say))
@@ -298,6 +321,17 @@ function different(before: Json | undefined, after: Json | undefined): [Json | u
 function asData(value: Json | undefined, room = false): string {
   return value === undefined ? '…' : typeof value === 'string' ? value : JSON.stringify(value, null, room ? 2 : undefined)
 }
+
+/** Two long values that are different only behind their beginning are shown from a few words before the difference on. */
+function shortOfBoth(before: string, after: string): [string, string] {
+  const both: [string, string] = [short(before), short(after)]
+  if (both[0] !== both[1] || before === after) return both
+  let at = 0
+  while (before[at] === after[at]) at++
+  const from = before.lastIndexOf(' ', at - WORDS_BEFORE) + 1
+  return [`…${short(before.slice(from))}`, `…${short(after.slice(from))}`]
+}
+const WORDS_BEFORE = 60
 
 function short(text: string): string {
   if (text.length <= LONGEST_VALUE) return text

@@ -1,6 +1,6 @@
 /** Pulling a step (#1506) without a page: what each place says, what is over what, and how fast the view scrolls. */
 import { describe, expect, test } from 'bun:test'
-import type { PictureStep } from '../picture'
+import type { PictureStep } from '@nexgile/agent-picture'
 import { byDistance, inSight, markAt, markOf, PullStore, scrollSpeed, type Pulling } from '../pull'
 
 const step = (key: string, title = key) => ({ key, title }) as PictureStep

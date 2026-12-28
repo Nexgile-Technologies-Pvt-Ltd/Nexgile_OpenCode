@@ -11,7 +11,7 @@ import { policyHeads, type PolicyScope } from '../policy/index.ts'
 import { type Agent, type AgentPackage, type AskStep, type DataSchema, formShape, listsInside, type Money, type ObjectData, type Rule, type Step, type Workflow } from '../schema/index.ts'
 import { helpersOf } from './at-work.ts'
 import { Impossible } from './impossible.ts'
-import { limitsOf, modelOf, notesOnModel, partFor, type Share, toolsOf, words } from './join.ts'
+import { labelsOf, limitsOf, modelOf, notesOnModel, partFor, type Share, toolsOf, words } from './join.ts'
 
 /** When no `end` was reached, and when something failed for good. */
 const NO_END = 'no-end'
@@ -40,7 +40,8 @@ export function aloneInCase(pkg: AgentPackage, workflow: Workflow): Alone {
     id,
     title: workflow.title,
     ...words('You do a whole case of a company alone, from its start to its end. You are exact, and you never say that something is done when no tool has done it.', instructionsOf(workflow, work, agents)),
-    model,
+    ...model,
+    ...labelsOf(agents),
     ...toolsOf(agents, [...work.tools]),
     input: workflow.input,
     output: {
@@ -76,7 +77,7 @@ export function aloneInCase(pkg: AgentPackage, workflow: Workflow): Alone {
   return {
     step,
     steps: work.steps,
-    notes: [...notesOnModel(model, agents), ...work.notes],
+    notes: [...notesOnModel(model.model, agents), ...work.notes],
     into: (into) => ({
       ...into,
       agents: { ...into.agents, [id]: agent },
@@ -101,6 +102,8 @@ class Work {
   readonly notes: string[] = []
   /** The most calls of tools that the steps make in one case. */
   calls = 0
+  /** A step reshapes data, which one agent has to calculate by itself. */
+  calculates = false
   private readonly pkg: AgentPackage
 
   constructor(pkg: AgentPackage, workflow: Workflow) {
@@ -136,10 +139,16 @@ class Work {
       case 'rule': return use(`rule:${step.rule}`)
       case 'action': return use(`action:${step.action}`)
       case 'ask': return use(`rule:${this.question(step)}`)
+      // it takes what is there into another form, and an agent does that by itself
+      case 'data':
+        this.calculates = true
+        return
       case 'end':
         if (!this.ends.has(step.result)) this.ends.set(step.result, { ...(step.state && { state: step.state }), ...(step.message !== undefined && { message: step.message }) })
         return
+      case 'remember': throw new Impossible('keeps', `The step "${step.id}" uses what the workflow keeps for its next run, and an agent has no tool for that.`)
       case 'wait': throw new Impossible('waits', `The step "${step.id}" waits for a time or for an event, and an agent has no tool for that.`)
+      case 'script': throw new Impossible('own_code', `The step "${step.id}" runs the script "${step.script}", and an agent has no tool for that.`)
       case 'code': throw new Impossible('own_code', `The step "${step.id}" calls the function "${step.function}" of the company, and an agent has no tool for that.`)
       case 'workflow': throw new Impossible('own_code', `The step "${step.id}" starts the workflow "${step.workflow}", and an agent has no tool for that.`)
     }
@@ -178,6 +187,7 @@ function instructionsOf({ title, description, steps, output }: Workflow, work: W
       '- "read", "rule" and "action" are tools of yours, with the names that stand there. Fill in their input as "with" says.',
       '- "agent" is work that you do yourself. How it is done stands below, under the name of the agent.',
       ...(work.asked.size > 0 ? [`- "ask" is a question to a person. Ask it with a tool: ${[...work.asked].map(([step, tool]) => `rule:${tool} for the step "${step}"`).join(', ')}.`] : []),
+      ...(work.calculates ? ['- "data" is a calculation that you do yourself. Each of its results is what the expression beside its name says, and you use it as `${steps.a.output.<name>}`.'] : []),
       '- "choose" takes the first branch whose "when" is true, and otherwise "otherwise". A step whose "when" is false is left out. "repeat" does its steps again until "until" is true.',
       '- When a tool says no or fails, do what stands under "on_failure" of its step.',
       `- At "end" the case is over: write its "result" into "result". When something failed and nothing under "on_failure" says what to do, write "${CANNOT}".`,

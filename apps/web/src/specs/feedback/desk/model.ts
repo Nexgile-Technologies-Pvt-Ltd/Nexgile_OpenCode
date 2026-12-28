@@ -28,6 +28,7 @@ import { STATUS_KEYS as ITEM_STATUS_KEYS } from '../../items/model'
 import { trackerOfKey } from '../../trackers/words'
 import { isDocumentKind, ownDocPath, releasePath, specPath, workItemPath } from '../../paths'
 import { detailsOf, feedbackProblem, SOURCE_KEYS, type FeedbackProblem } from '../model'
+import { dayOf } from './live-model'
 
 type T = (key: string, values?: Record<string, unknown>) => string
 export interface Words {
@@ -44,23 +45,31 @@ export const NEW_ITEMS_PAGE = 20
 /** From this width of the page on, the list and the theme stand beside each other. */
 export const BESIDE_FROM = 880
 
+const WEEK_MS = 7 * 86_400_000
+
 /**
- * The themes that may need a decision, those that most people wrote about this week first. An archived theme is no question any
- * more, and one that is live only becomes one when people write again. "Not now" waits at the end until its day.
+ * The themes that may need a decision, those that most people wrote about this week first; an alarm from production that came
+ * this week counts like one person here (BTN-4). An archived theme is no question any more, and one that is live only
+ * becomes one when somebody writes again; it stays at the end for its first week, because the people who wrote are to be told
+ * (FDB-3). "Not now" waits at the end until its day.
  */
-export function growingThemes(themes: readonly Theme[]): Theme[] {
-  const waits = (theme: Theme) => (theme.answered?.answer === 'not_now' ? 1 : 0)
+export function growingThemes(themes: readonly Theme[], now: number): Theme[] {
+  const isNews = (theme: Theme) => theme.liveSince !== null && now - Date.parse(theme.liveSince) < WEEK_MS
+  const waits = (theme: Theme) => (theme.liveSince !== null ? 2 : theme.answered?.answer === 'not_now' ? 1 : 0)
+  const grows = (theme: Theme) => theme.peopleThisWeek + (theme.alarms && now - Date.parse(theme.alarms.lastAt) < WEEK_MS ? 1 : 0)
   return themes
-    .filter((theme) => theme.status !== 'archived' && (theme.status !== 'shipped' || theme.peopleThisWeek > 0))
-    .sort((a, b) => waits(a) - waits(b) || b.peopleThisWeek - a.peopleThisWeek || b.people - a.people || b.number - a.number)
+    .filter((theme) => theme.status !== 'archived' && (theme.status !== 'shipped' || isNews(theme) || grows(theme) > 0))
+    .sort((a, b) => waits(a) - waits(b) || grows(b) - grows(a) || b.people - a.people || b.number - a.number)
 }
 
-/** "14 people, 6 this week"; without the week when nobody wrote in it. */
-export function peopleWords(theme: Pick<Theme, 'people' | 'peopleThisWeek'>, t: T): string {
-  const { people, peopleThisWeek } = theme
-  if (people === 0) return t('specs.feedback.desk.people.none')
+/** "14 people, 6 this week"; without the week when nobody wrote in it, and with the alarms that came from production. */
+export function peopleWords(theme: Pick<Theme, 'people' | 'peopleThisWeek' | 'alarms'>, t: T): string {
+  const { people, peopleThisWeek, alarms: came } = theme
+  const alarms = came && t('specs.feedback.desk.people.alarms', { count: came.times, n: formatNumber(came.times) })
+  if (people === 0) return alarms ?? t('specs.feedback.desk.people.none')
   const all = t('specs.feedback.desk.people.all', { count: people, n: formatNumber(people) })
-  return peopleThisWeek > 0 ? t('specs.feedback.desk.people.withWeek', { all, n: formatNumber(peopleThisWeek) }) : all
+  const wrote = peopleThisWeek > 0 ? t('specs.feedback.desk.people.withWeek', { all, n: formatNumber(peopleThisWeek) }) : all
+  return alarms ? t('specs.feedback.desk.people.withAlarms', { people: wrote, alarms }) : wrote
 }
 
 export type ChipTone = 'good' | 'wait' | 'neutral' | 'accent'
@@ -81,11 +90,13 @@ export function coverChip(cover: ThemeCover | null): Chip {
   return { tone: 'accent', words: { key: 'specs.feedback.desk.cover.planned', values } }
 }
 
-/** The one chip of a theme's line: until when it was put off, else what covers it. */
-export function themeChip(theme: Pick<Theme, 'answered' | 'cover'>): Chip {
-  const { answered } = theme
+/** The one chip of a theme's line: since when it is live, until when it was put off, that it came back (until something new is planned for it), else what covers it. */
+export function themeChip(theme: Pick<Theme, 'answered' | 'cover' | 'liveSince' | 'cameBack'>, now: number): Chip {
+  const { answered, liveSince, cameBack, cover } = theme
+  if (liveSince) return { tone: 'good', words: { key: 'specs.feedback.desk.live.since', values: { day: dayOf(liveSince, now) } } }
   if (answered?.answer === 'not_now' && answered.lookAgainOn) return { tone: 'neutral', words: { key: 'specs.feedback.desk.cover.notNow', values: { day: formatDay(answered.lookAgainOn) } } }
-  return coverChip(theme.cover)
+  if (cameBack && (cover === null || (cover.kind === 'work_item' && cover.status === 'done'))) return { tone: 'wait', words: { key: 'specs.feedback.desk.cover.cameBack' } }
+  return coverChip(cover)
 }
 
 // ── the question ───────────────────────────────────────────────────────────
@@ -163,6 +174,10 @@ export function decisionWords(given: Pick<ThemeAnswerGiven, 'answer' | 'workItem
       return lookAgainOn ? { key: 'specs.feedback.desk.decision.notNow', values: { day: formatDay(lookAgainOn) } } : { key: 'specs.feedback.desk.decision.notNowNoDay' }
   }
 }
+
+/** Why the question was asked again: the day of a "Not now" came, or something that was live came back (FDB-3). */
+export const returnedKey = ({ lookAgainOn, endedAt }: Pick<ThemeAnswerGiven, 'lookAgainOn' | 'endedAt'>): string =>
+  lookAgainOn !== null && endedAt !== null && endedAt.slice(0, 10) >= lookAgainOn ? 'specs.feedback.desk.history.returned' : 'specs.feedback.desk.history.cameBack'
 
 /** The same day next month, or its last one: what the server takes when nobody names a day. UTC, as the server counts. */
 export function monthAhead(now: number): string {

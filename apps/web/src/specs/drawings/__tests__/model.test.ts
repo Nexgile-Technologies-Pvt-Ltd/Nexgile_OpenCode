@@ -1,0 +1,97 @@
+/** KNW-5: what the address says of a drawing, its criteria and comments, a page of one's own, and the sentence of each refusal. */
+import { describe, expect, test } from 'bun:test'
+import { DRAWINGS_LIMITS, PlatformApiError, type DrawingComment, type DrawingVersion } from '@nexgile/platform-client'
+import { en } from '../../__tests__/fixtures'
+import { criteriaOf, drawingProblem, drawingViewOf, drawnOf, kindOfPage, nameOfFile, numberedComments, PAGE_FAULT_KEYS, pageFault, pinsOf, readPage, searchOfView, shownVersion, START_VIEW } from '../model'
+
+describe('the address', () => {
+  test('says the version, the size, the criterion and the slide, and nothing of what is so anyway', () => {
+    expect(searchOfView(START_VIEW)).toBe('')
+    const view = { version: 2, size: 'tablet' as const, criterion: '4.1', slide: 3 }
+    expect(searchOfView(view)).toBe('?version=2&size=tablet&criterion=4.1&slide=3')
+    expect(drawingViewOf(searchOfView(view))).toEqual(view)
+    // what else stands there stays, and what is no longer said goes
+    expect(searchOfView({ ...START_VIEW, size: 'computer' }, '?drawing=x&version=4&sheet=item:SHOP-1')).toBe('?drawing=x&sheet=item%3ASHOP-1&size=computer')
+  })
+  test('with nonsense in it is the start', () => {
+    for (const search of ['', '?version=0', '?version=-1', '?version=1e3', '?version=x', '?size=watch', '?size=toString', '?size=__proto__', '?criterion=<img>', '?criterion=', `?criterion=${'1'.repeat(41)}`, '?slide=0', '?slide=21', '?slide=2.5']) {
+      expect(drawingViewOf(search)).toEqual(START_VIEW)
+    }
+  })
+})
+
+const version = (number: number, marks: string[] = []) => ({ number, marks }) as unknown as DrawingVersion
+test('the version of the address when it is there, else the newest', () => {
+  const drawing = { versions: [version(3), version(2), version(1)] }
+  expect([null, 2, 9].map((asked) => shownVersion(drawing, asked).number)).toEqual([3, 2, 3])
+})
+
+test('what it draws: nothing, a document, or a requirement of it', () => {
+  const document = { id: 'd', kind: 'requirements' as const, name: null, title: 'Sign-in', specSlug: 'sign-in' } as never
+  expect([drawnOf({ document: null, requirement: null }), drawnOf({ document, requirement: null }), drawnOf({ document, requirement: '4' })]).toEqual([null, 'Sign-in', 'Sign-in 4'])
+})
+
+test('the criteria that its parts carry and those that none does, in the order of the requirement; slides owe none', () => {
+  const criteria = [{ id: '4.1', text: 'a' }, { id: '4.2', text: 'b' }, { id: '4.3', text: 'c' }]
+  const ids = (kind: 'clickable' | 'slides', marks: string[]) => {
+    const { shown, missing } = criteriaOf({ kind, criteria }, version(1, marks))
+    return [shown.map((c) => c.id), missing.map((c) => c.id)]
+  }
+  // one that the text has no more is no criterion
+  expect(ids('clickable', ['4.3', '9.9', '4.1'])).toEqual([['4.1', '4.3'], ['4.2']])
+  expect(ids('slides', ['4.1'])).toEqual([[], []])
+})
+
+const comment = (id: string, over: Partial<DrawingComment> = {}) => ({ id, body: id, place: { x: 0.1, y: 0.2, words: '', criterion: null, slide: null }, doneAt: null, ...over }) as DrawingComment
+test('a comment keeps its number, and only open ones at a place, or the chosen one, stand in the drawing', () => {
+  const comments = numberedComments([comment('a'), comment('b', { doneAt: '2026-12-28T09:00:00.000Z' }), comment('c', { place: null }), comment('d')])
+  expect(comments.map((c) => c.number)).toEqual([1, 2, 3, 4])
+  const numbers = (chosen: string | null) => pinsOf(comments, (c) => `No ${c.number}`, chosen).map((pin) => [pin.number, pin.label, pin.isOpen])
+  expect(numbers(null)).toEqual([[1, 'No 1', true], [4, 'No 4', true]])
+  expect(numbers('b')).toEqual([[1, 'No 1', true], [2, 'No 2', false], [4, 'No 4', true]])
+  // about all of it: there is no place to show
+  expect(numbers('c')).toHaveLength(2)
+})
+
+describe('a page of one’s own', () => {
+  test('what can be said before it is sent', () => {
+    expect([['a.html', 10], ['A.HTM', 1], ['a.html', 0], ['a.pdf', 10], ['html', 10], ['a.html', DRAWINGS_LIMITS.htmlBytes], ['a.html', DRAWINGS_LIMITS.htmlBytes + 1]].map(([name, size]) => pageFault({ name: String(name), size: Number(size) })))
+      .toEqual([null, null, 'empty', 'type', 'type', null, 'tooLarge'])
+  })
+  test('its text, its name and its kind', async () => {
+    expect(await readPage(new Blob(['<p>Größe</p>']))).toBe('<p>Größe</p>')
+    expect(await readPage(new Blob([new Uint8Array([0xff, 0xfe, 0x00])]))).toBeNull()
+    expect([nameOfFile('sign_in  page.HTML'), nameOfFile('.html'), nameOfFile(`${'x'.repeat(300)}.html`).length]).toEqual(['sign in page', '', 200])
+    expect([kindOfPage('<section data-slide>a</section>'), kindOfPage('<p>a</p>'), kindOfPage('<section data-slide data-criterion="1.1">a</section>')]).toEqual(['slides', 'clickable', 'clickable'])
+  })
+})
+
+describe('refusals', () => {
+  const failed = (status: number, code: string, details?: Record<string, unknown>) => new PlatformApiError({ status, code: code as never, message: 'x', requestId: 'r', ...(details ? { details } : {}) })
+  const words = (error: unknown) => {
+    const { key, values, stale } = drawingProblem(error)
+    return [en(key, values), stale === true]
+  }
+  test('each has a sentence of its own', () => {
+    const all = [
+      failed(403, 'feature_disabled'), failed(413, 'payload_too_large'), failed(400, 'validation_failed', { reason: 'too_large' }), failed(400, 'validation_failed', { reason: 'empty' }), failed(400, 'validation_failed', { reason: 'not_html' }),
+      failed(400, 'validation_failed', { reason: 'secret', rule: 'x' }), failed(400, 'validation_failed', { reason: 'no_slides' }), failed(400, 'validation_failed', { reason: 'too_many_slides' }), failed(409, 'conflict', { reason: 'newer_version' }),
+      failed(422, 'limit_reached', { limit: 'drawings_per_project', max: 200 }), failed(422, 'limit_reached', { limit: 'drawing_versions', max: 50 }), failed(422, 'limit_reached', { limit: 'drawing_comments', max: 200 }),
+    ].map(words)
+    for (const [sentence] of all) expect(sentence).toMatch(/^[A-Z“].*[.]$/)
+    expect(all.map(([sentence]) => sentence).filter((sentence) => /\{\{|specs\./.test(String(sentence)))).toEqual([])
+    // the first two mean the same
+    expect(new Set(all.map(([sentence]) => sentence)).size).toBe(all.length - 1)
+    expect(all.filter(([, stale]) => stale)).toHaveLength(2)
+    expect(all[9]![0]).toContain('200')
+  })
+  test('one that went away, or that the person may not do any more, is read again; another is said as everywhere', () => {
+    expect(words(failed(404, 'not_found'))[1]).toBe(true)
+    expect(words(failed(403, 'forbidden'))[1]).toBe(true)
+    expect(words(new TypeError('Failed to fetch'))[1]).toBe(false)
+    expect(drawingProblem(failed(400, 'validation_failed', { reason: 'toString' })).key).not.toContain('drawings.upload')
+  })
+  test('the faults of a file have words', () => {
+    for (const key of Object.values(PAGE_FAULT_KEYS)) expect(en(key, { max: 2 })).not.toBe(key)
+  })
+})

@@ -84,3 +84,6 @@ function headOf(bytes: Buffer): Frame['head'] & { bytes: number } {
   if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0 || size > MOST_BODY) throw new BadFrame('A frame does not say how long it is.')
   return head as Frame['head'] & { bytes: number }
 }
+
+/** What a request or an answer brings, piece by piece. A browser's own types do not know that its body can be gone through. */
+export const piecesOf = (body: ReadableStream<Uint8Array> | null): AsyncIterable<Uint8Array> => (body ?? []) as unknown as AsyncIterable<Uint8Array>

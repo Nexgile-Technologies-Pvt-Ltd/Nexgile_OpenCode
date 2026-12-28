@@ -1,0 +1,72 @@
+/**
+ * What stands behind the three dots of a document (PGE-2). Nothing but the bar stands above the text, so whatever a person
+ * can do with a document is an entry of this menu, in the order of `DOCUMENT_MENU_GROUPS`.
+ *
+ * An entry comes from one of two places:
+ *
+ * - an action of a feature, registered with `registerSpecDocumentAction` (`registries.ts`), whose `place` is the menu,
+ *   or which adds something to the text;
+ * - a component of the page that has a window of its own (rename, export to a repository, approve): it stays where it is,
+ *   with its window, and gives its entries with `useInDocumentMenu(…)` instead of drawing buttons.
+ *
+ * The bar waits for what a press answers (`DocumentPageBar.tsx`): meanwhile a second press does nothing. A string is said
+ * under the bar ("Link copied"), and so is a failure: throw a `SaidProblem` to choose its words.
+ */
+import { createContext, useContext } from 'react'
+import type { PageBarEntry, PageBarGroup } from '../components/PageBar'
+import type { SpecsProblem } from '../specs-errors'
+import { PageList, useGiven, usePageList, type Maybe } from './page-list'
+import { DOCUMENT_MENU_GROUPS, type DocumentMenuGroup } from './registries'
+
+export type DocumentMenuEntry = PageBarEntry & {
+  group: DocumentMenuGroup
+  /** Lower first in its group; the actions of the features have 100. */
+  order?: number
+}
+
+const FEATURE_ORDER = 100
+
+export class SaidProblem extends Error {
+  constructor(readonly problem: SpecsProblem) {
+    super(problem.key)
+  }
+}
+
+export class DocumentMenu extends PageList<DocumentMenuEntry> {
+  /** Says something under the bar, for a window that was opened from the menu and is done (`DocumentPageBar` puts it here). */
+  say: (words: string) => void = () => {}
+}
+
+/** The menu of the page around, or null on the screens of before. */
+export const DocumentMenuContext = createContext<DocumentMenu | null>(null)
+
+/** The entries that the components of the page gave; a press runs what the component drew last. */
+export function useDocumentMenuEntries(): DocumentMenuEntry[] {
+  const menu = useContext(DocumentMenuContext)
+  return usePageList(menu).map((entry) => (entry.href !== undefined ? entry : { ...entry, onSelect: (from) => menu?.now(entry.id)?.onSelect?.(from) }))
+}
+
+/**
+ * Puts the entries into the menu of the document for as long as the component is there. Answers whether there is such a
+ * menu: on the screens of before the component draws its buttons itself.
+ */
+export function useInDocumentMenu(owner: string, entries: ReadonlyArray<Maybe<DocumentMenuEntry>>): boolean {
+  const menu = useContext(DocumentMenuContext)
+  useGiven(menu, owner, entries)
+  return menu !== null
+}
+
+/** The same for a page that draws the `DocumentFrame`, and so the menu, itself. */
+export function InDocumentMenu({ owner, entries }: { owner: string; entries: ReadonlyArray<Maybe<DocumentMenuEntry>> }): null {
+  useInDocumentMenu(owner, entries)
+  return null
+}
+
+/** Whether the page has such a menu: a component whose buttons are all in it may have nothing left to draw. */
+export const useHasDocumentMenu = (): boolean => useContext(DocumentMenuContext) !== null
+
+/** The entries in the groups of the menu. A group without an entry is not there. */
+export function menuGroups(entries: readonly DocumentMenuEntry[], labelOf: (group: DocumentMenuGroup) => string): PageBarGroup[] {
+  const orderOf = (entry: DocumentMenuEntry) => entry.order ?? FEATURE_ORDER
+  return DOCUMENT_MENU_GROUPS.map((id) => ({ id, label: labelOf(id), entries: entries.filter((entry) => entry.group === id).sort((a, b) => orderOf(a) - orderOf(b)) })).filter((group) => group.entries.length > 0)
+}

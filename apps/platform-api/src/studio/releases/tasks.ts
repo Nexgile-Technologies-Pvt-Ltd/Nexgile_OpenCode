@@ -4,6 +4,7 @@
  */
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
+import { appsNamed } from '@nexgile/agent-spec/apps'
 import { checkPackage, type Finding } from '@nexgile/agent-spec/check'
 import { readPackage, type PackageModel } from '@nexgile/agent-spec/files'
 import { packPackage, prepareRelease, sha256, verifyRelease } from '@nexgile/agent-spec/release'
@@ -42,6 +43,8 @@ export interface Looked {
   warned: StudioFinding[]
   /** Those that only say that an entry of the map is not approved in its file. */
   notApproved: Array<{ file: string; finding: StudioFinding }>
+  /** The ready connections that the package has, by their ids. */
+  apps: string[]
   /** Null: there is no report, or it cannot be read. */
   report: ShownReport | null
   /** Why the report proves nothing about these files now. */
@@ -103,6 +106,7 @@ async function look({ files, digest, report: bytes, locked, now }: Extract<Relea
     findings: own.slice(0, L.findings).map(findingJson),
     warnings: check.warnings,
     warned: warnings.slice(0, L.findings).map(findingJson),
+    apps: appsNamed(read.package.model as Partial<AgentPackage>),
     notApproved: errors.filter(({ code }) => WAITS_FOR_AN_APPROVAL.has(code)).slice(0, L.entries).map((one) => ({ file: one.file, finding: findingJson(one) })),
   }
   if (!bytes) return { ...base, report: null, reasons: [] }

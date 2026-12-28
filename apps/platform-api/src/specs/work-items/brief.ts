@@ -3,7 +3,8 @@
  * HND-02 hand to coding agents. Its own sections: the key and title, status and people, the purpose, the acceptance
  * criteria (each linked criterion with its text in the requirements document now, then the item's own lines), what is
  * out of scope, its sub-tasks with what each asks for (a task with sub-tasks often holds nothing but its title), the
- * spec's name and files (`.nexgile/specs/<slug>/…`, its API contracts among them), and what the item waits for.
+ * spec's name and files (`.nexgile/specs/<slug>/…`, its API contracts among them), and what the item waits for. Under each
+ * criterion and line stand the tests that check it, with their last result (WRK-3).
  *
  * The brief of a run that does a whole story (`BriefInput.story`) is about the story: its criteria, then its tasks.
  *
@@ -14,9 +15,10 @@
  * The brief is at most 64 KB: past that, the text is cut and says so.
  */
 import type { OrgTx } from '@nexgile/db'
-import { WORK_ITEM_LIMITS, type WorkItem, type WorkItemCriterion } from '@nexgile/platform-client'
+import { WORK_ITEM_LIMITS, type LineTest, type LineTests, type WorkItem, type WorkItemCriterion } from '@nexgile/platform-client'
 import { contractPath } from '@nexgile/spec-model/contracts/files'
 import type { Logger } from '../../observability/logger.ts'
+import type { LinesOf } from './lines.ts'
 import { criterionName, type DependencyView, type SpecInfo, type SubItemView } from './records.ts'
 
 /** A registered section: Markdown (with its own `##` heading) or null to leave it out. */
@@ -66,6 +68,19 @@ export interface BriefInput {
   /** The items under it, without the canceled ones. */
   subItems?: readonly SubItemView[]
   story?: StoryBrief
+  /** WRK-3: the lines of these items with their tests, by the item's key; absent while Tests are off, or not for the reader. */
+  tests?: ItemTests
+}
+
+type ItemTests = ReadonlyMap<string, readonly LineTests[]>
+/** WRK-3: reads the tests of the lines of items for a reader; null: tests are off, or not for them. */
+export type BriefTestsReader = (tx: OrgTx, projectId: string, viewerId: string, items: readonly LinesOf[]) => Promise<ItemTests | null>
+
+let readTests: BriefTestsReader | null = null
+
+/** WRK-3: from now on briefs name the tests of each line (null: they do not). testing/line-tests-routes.ts gives the reader. */
+export function setBriefTests(reader: BriefTestsReader | null): void {
+  readTests = reader
 }
 
 /** A story (requirement) of the spec that one run does as a whole; the brief's item is the first of its tasks that is left. */
@@ -89,8 +104,35 @@ function statusWords(status: WorkItem['status'], name: string | null | undefined
 
 const criterionLine = (c: WorkItemCriterion) => (c.text ? `**${criterionName(c)}** ${oneLine(c.text)}` : `**${c.id}** (not in the requirements document any more)`)
 
+/** Tests a line of a brief names; the others are a number. */
+const TESTS_NAMED = 8
+const RESULT_WORDS = { pass: 'passed', fail: 'failed', blocked: 'blocked', skipped: 'skipped', invalid: 'invalid', untested: 'not run yet' } as const
+
+function testWords(test: LineTest, isHidden: boolean): string {
+  const how = test.status === 'draft' ? 'a draft' : isHidden ? null : RESULT_WORDS[test.last?.result ?? 'untested']
+  const said = [how, ...(test.changed ? ['written for other words of this line'] : [])].filter((x) => x !== null)
+  return `${test.key} ${oneLine(test.title)}${said.length > 0 ? ` (${said.join(', ')})` : ''}`
+}
+
+/** The tests of a line, as a point under it; nothing where nobody knows them. */
+function testsUnder(line: LineTests | undefined): string[] {
+  if (!line) return []
+  if (line.tests.length === 0) return ['  - Tests: none yet']
+  const [named, all] = [line.tests.slice(0, TESTS_NAMED), line.counts.active + line.counts.drafts]
+  return [`  - Tests: ${named.map((test) => testWords(test, line.state === 'hidden')).join('; ')}${all > named.length ? `; and ${all - named.length} more` : ''}`]
+}
+
+/** What `items` ask for, as a list: their criteria, then the lines of their own, each with its tests. */
+function asks(criteria: readonly WorkItemCriterion[], own: ReadonlyArray<{ key: string; acceptance: readonly string[] }>, keys: readonly string[], tests: ItemTests | undefined): string[] {
+  const known = keys.flatMap((key) => tests?.get(key) ?? [])
+  return [
+    ...criteria.flatMap((c) => [`- ${criterionLine(c)}`, ...testsUnder(known.find((line) => line.criterion === c.id))]),
+    ...own.flatMap(({ key, acceptance }) => acceptance.flatMap((text) => [`- ${oneLine(text)}`, ...testsUnder(tests?.get(key)?.find((line) => line.criterion === null && line.text === text))])),
+  ]
+}
+
 /** The sub-tasks: each one that is left with what it asks for, then the keys of those that are done already. */
-function subTasks(item: WorkItem, subItems: readonly SubItemView[]): string[] {
+function subTasks(item: WorkItem, subItems: readonly SubItemView[], tests: ItemTests | undefined): string[] {
   if (subItems.length === 0) return []
   const open = subItems.filter((s) => s.status !== 'done')
   const done = subItems.filter((s) => s.status === 'done')
@@ -102,8 +144,8 @@ function subTasks(item: WorkItem, subItems: readonly SubItemView[]): string[] {
     for (const sub of open) {
       out.push('', `### ${sub.key}: ${oneLine(sub.title)} (${statusWords(sub.status, sub.statusName)})`)
       if (sub.purpose.trim()) out.push('', sub.purpose.trim())
-      const asks = [...sub.criteria.map((c) => `- ${criterionLine(c)}`), ...sub.acceptance.map((line) => `- ${oneLine(line)}`)]
-      if (asks.length > 0) out.push('', 'Acceptance criteria:', '', ...asks)
+      const lines = asks(sub.criteria, [sub], [sub.key], tests)
+      if (lines.length > 0) out.push('', 'Acceptance criteria:', '', ...lines)
     }
   }
   if (done.length > 0) out.push(...(open.length > 0 ? [''] : []), `Done already: ${done.map((s) => s.key).join(', ')}.`)
@@ -136,14 +178,14 @@ function storyCore(input: BriefInput, story: StoryBrief): string {
   out.push(open.length > 1
     ? `This run does the whole story with one pull request. ${item.key} is the first of its ${open.length} tasks and stands for all of them: what is asked of ${item.key} is asked of each.`
     : `This run does what is left of the story with one pull request: ${item.key}.`)
-  out.push('', '## Acceptance criteria', '', ...(story.criteria.length > 0 ? story.criteria.map((c) => `- ${criterionLine(c)}`) : ['_None listed._']))
+  out.push('', '## Acceptance criteria', '', ...(story.criteria.length > 0 ? asks(story.criteria, [], story.tasks.map((task) => task.key), input.tests) : ['_None listed._']))
   out.push('', '## Tasks', '')
   if (open.length > 1) out.push(`Do them in this order. Name each one that you finished in the pull request's description, as in "Closes ${open.slice(0, 2).map((task) => task.key).join(', ')}": its status follows the pull request then.`, '')
   for (const task of open) {
     out.push(`### ${task.key}: ${oneLine(task.title)} (${statusWords(task.status, task.statusName)})`, '')
     if (task.purpose.trim()) out.push(task.purpose.trim(), '')
     if (task.criteria.length > 0) out.push(`Criteria: ${task.criteria.map(criterionName).join(', ')}`, '')
-    if (task.acceptance.length > 0) out.push(...task.acceptance.map((line) => `- ${oneLine(line)}`), '')
+    if (task.acceptance.length > 0) out.push(...asks([], [task], [], input.tests), '')
   }
   if (done.length > 0) out.push(`Done already: ${done.map((task) => task.key).join(', ')}.`, '')
   out.pop()
@@ -169,14 +211,12 @@ export function briefCore(input: BriefInput): string {
   out.push('', '## Purpose', '', item.description.purpose.trim() || '_Not written._')
 
   out.push('', '## Acceptance criteria', '')
-  const lines: string[] = []
-  for (const c of criteria) lines.push(`- ${criterionLine(c)}`)
-  for (const line of item.description.acceptance) lines.push(`- ${oneLine(line)}`)
+  const lines = asks(criteria, [{ key: item.key, acceptance: item.description.acceptance }], [item.key], input.tests)
   out.push(lines.length > 0 ? lines.join('\n') : '_None listed._')
 
   if (item.description.outOfScope.trim()) out.push('', '## Out of scope', '', item.description.outOfScope.trim())
 
-  out.push(...subTasks(item, subItems), ...filesAndWaits(input))
+  out.push(...subTasks(item, subItems, input.tests), ...filesAndWaits(input))
   return out.join('\n')
 }
 
@@ -230,10 +270,31 @@ async function runSection(id: string, build: BriefSectionBuild, tx: OrgTx, item:
   }
 }
 
+/** The tests of the lines of the brief's items, or nothing: a brief is made without them rather than not at all. */
+async function testsOf(tx: OrgTx, input: BriefInput, viewerId: string, opts: BriefOptions): Promise<ItemTests | undefined> {
+  if (!readTests) return undefined
+  const { item, story } = input
+  const views = (story ? story.tasks.filter((task) => task.id !== item.id) : (input.subItems ?? [])).filter((view) => view.status !== 'done')
+  const items: LinesOf[] = [
+    { id: item.id, key: item.key, specId: item.specId, acceptance: item.description.acceptance, requirementIds: item.requirementIds },
+    ...views.map((view) => ({ id: view.id, key: view.key, specId: view.specId, acceptance: view.acceptance, requirementIds: view.criteria.map((c) => c.id) })),
+  ]
+  // a criterion of the story that none of its tasks names has its tests all the same
+  if (story) items.push({ ...items[0]!, acceptance: [], requirementIds: story.criteria.map((c) => c.id) })
+  try {
+    const read = await readTests(tx, item.projectId, viewerId, items)
+    return read ?? undefined
+  } catch (err) {
+    opts.logger.warn('The tests of a work item brief could not be read', { event: 'specs.work_items.brief_section_failed', section_id: 'tests', item_id: item.id, reason: 'error', error_name: err instanceof Error ? err.name : typeof err })
+    return undefined
+  }
+}
+
 /** The whole brief: the built-in sections, then each registered one, cut at 64 KB. */
 export async function buildBrief(tx: OrgTx, input: BriefInput, viewerId: string, opts: BriefOptions): Promise<string> {
   const max = opts.maxBytes ?? WORK_ITEM_LIMITS.briefBytes
-  const parts = [briefCore(input)]
+  const tests = input.tests ?? (await testsOf(tx, input, viewerId, opts))
+  const parts = [briefCore(tests ? { ...input, tests } : input)]
   for (const [id, build] of SECTIONS) {
     const said = new Set<string>()
     for (const item of [input.item, ...(input.story?.others ?? [])]) {

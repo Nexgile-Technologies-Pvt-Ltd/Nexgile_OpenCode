@@ -37,7 +37,8 @@ export function progressWords(t: TFunction, progress: StudioProgress): string {
   const where = whereWords(t, progress)
   if (where !== null) return where
   if (release?.isNewest) return t('studio.progress.released', { version: release.version })
-  if (!done.includes('procedure')) return t('studio.progress.empty')
+  // a project can begin with its rules, for example with what the tables of a database mean
+  if (!done.includes('procedure') && rules.total === 0) return t('studio.progress.empty')
   if (!done.includes('rules')) return t('studio.progress.rules', { count: rules.total, checked: formatNumber(rules.checked), number: formatNumber(rules.total) })
   if (tests === 'failed') return t('studio.progress.testsFailed')
   if (tests === 'too_old') return t('studio.progress.testsTooOld')

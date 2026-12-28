@@ -19,7 +19,7 @@ import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
-const DRAWN = join(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures/pictures.pdf')
+const DRAWN = join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures/pictures.pdf')
 const VIEWER = 'viewer@acme.test'
 /** A file is read, or a confirmed description stored, within this on the local stack. */
 const STORED_MS = 60_000

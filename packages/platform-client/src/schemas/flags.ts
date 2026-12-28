@@ -159,6 +159,7 @@ export const FLAG_KEYS = [
   'specs.code_imports',
   'specs.code_uploads',
   'specs.test_data',
+  'specs.drawings',
   'specs.contracts',
   'specs.returned_files',
   'specs.repository_templates',
@@ -192,6 +193,8 @@ export const FLAG_KEYS = [
   'specs.knowledge_automations',
   'specs.feedback_form',
   'specs.feedback_button',
+  'specs.feedback_alarms',
+  'specs.feedback_told',
   'specs.feedback_agent',
   'specs.skill_learning',
   'specs.skills_library',
@@ -215,8 +218,10 @@ export const FLAG_KEYS = [
   'specs.rule_tests',
   'specs.ai_features',
   'specs.old_specs',
+  'specs.old_specs_from_code',
   'specs.code_sorts',
   'specs.rule_verdicts',
+  'specs.rule_samples',
   // RPO-11: submodules and large files kept in Git LFS
   'specs.submodules',
   'specs.gitlab_code',
@@ -229,6 +234,8 @@ export const FLAG_KEYS = [
   'specs.cowork_connected',
   // CWK-2: a run that builds a work item has six steps that everybody can follow
   'specs.run_steps',
+  // CWK-3: a second agent checks what a run built
+  'specs.run_check',
   // UIK-1: the new screens of Specs, off until all of them are there (SHL-6)
   'specs.new_screens',
   'cloud.uploads',

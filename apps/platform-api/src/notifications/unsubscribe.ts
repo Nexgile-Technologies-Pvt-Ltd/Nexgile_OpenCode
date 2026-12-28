@@ -11,7 +11,9 @@
  *
  * Scope `type` writes the person's email switch of that type in that organisation; `digest` the switches of every
  * batched type; `all` those of every type that is not mandatory, so it stops what its page names ("Stop all emails from
- * Acme?") and neither another organisation's emails nor the ones the account needs. Audited `email.unsubscribed` in the
+ * Acme?") and neither another organisation's emails nor the ones the account needs. `feedback` (FDB-3) is somebody without an
+ * account: their name and address are deleted from everything they wrote to that organisation, so nothing can be sent to them
+ * (`feedback.sender_forgotten`). Audited `email.unsubscribed` in the
  * organisation's chain, with the person as the actor, when something changed. 30 requests a minute per IP address.
  */
 import type { Db, Tx } from '@nexgile/db'
@@ -20,6 +22,7 @@ import type { AuditSink } from '../audit/sink.ts'
 import type { HandlerDef } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
+import { auditForgotten, stopTelling } from '../feedback/told.ts'
 import { ApiError } from '../http/errors.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { NOTIFICATION_TYPES, notificationTypeSpec, titleKey, type NotificationType } from './catalogue.ts'
@@ -51,6 +54,18 @@ export interface UnsubscribeDeps {
 /** Turns the token's emails off; true when something changed. */
 export async function applyUnsubscribe(deps: UnsubscribeDeps, c: UnsubscribeClaims, via: 'one_click' | 'page', request: { requestId?: string | null; ip?: string | null; userAgent?: string | null } = {}): Promise<boolean> {
   const at = deps.now()
+  if (c.scope === 'feedback') {
+    return deps.db.withOrg(
+      c.orgId,
+      async (tx) => {
+        const items = await stopTelling(tx, c.userId, at)
+        if (items > 0) await auditForgotten(tx, deps.auditSink, { projectId: null, items, by: 'link', actorId: null, requestId: request.requestId ?? null })
+        return items > 0
+      },
+      { name: 'feedback.stop_telling' },
+    )
+  }
+  const scope = c.scope
   const audit = async (tx: Tx) =>
     deps.auditSink.record(
       {
@@ -59,7 +74,7 @@ export async function applyUnsubscribe(deps: UnsubscribeDeps, c: UnsubscribeClai
         actor: { type: 'user', id: c.userId },
         target: { type: 'user', id: c.userId },
         outcome: 'success',
-        details: { scope: c.scope, type: c.type, via },
+        details: { scope, type: c.type, via },
         requestId: request.requestId ?? null,
         ip: request.ip ?? null,
         userAgent: request.userAgent ?? null,

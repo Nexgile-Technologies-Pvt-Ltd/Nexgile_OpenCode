@@ -66,8 +66,10 @@ It answers 201 for a new release, and 200 when exactly this release was there, s
 | --- | --- | --- |
 | `package_invalid` | 400 | Signed, and it cannot run here all the same. The Runtime checks every package [again](checks.md), because the check on the machine of its builder could be missing or old. `fields` names the files with their lines. A package that nobody can check [in time](#how-long-the-check-may-take) is refused with it too |
 | `version_taken` | 409 | This version is installed with other files. A version never changes: give the new one a new number |
+| `code_not_allowed` | 409, also when it is activated | It has [scripts](scripts.md), and no code runs in this area: the settings do not turn the part `sealed_box` on or name no service for it, or no administrator has [allowed it](sealed-box.md#allow-it-in-an-area). The message says which. A file in the folder is tried again each minute |
 | `missing_connections` | 409, when it is activated | The area has no connection of a name in `connections.yaml`, or has it as another `kind`. The message says which |
 | `missing_models` | 409, when it is activated | The settings of the area name no model for a role that an agent uses |
+| `missing_labels` | 409, when it is activated | An agent asks for models with a label (`model_labels` in its file), and the first model of its role lacks it in this area. The message says which, and `missingLabels` of its page and of the installation too. [Models](models.md#labels) says where a label is written |
 | `missing_features` | 409, when it is activated | It uses a [part of the Runtime](runtime.md#new-parts-of-an-area) that is switched off in this area. The message says which, and `missingFeatures` of its page and of the installation too |
 | `tests_not_passed` | 409, when it is activated | [Its tests](#its-tests) are no proof here and now. `fields` has a line `tests.<reason>` for each reason |
 | `another_is_active` | 409, when it is activated | Somebody else was faster. The message says which release is active |
@@ -160,7 +162,7 @@ Below `/api/v1/areas/<area>`, described in [runtime-openapi.json](runtime-openap
 | `GET /releases/<release>/changes` | `builder`, `operator`, `auditor`, `administrator` | What it does that the active release of its package does not, or that the one `from` does not: `changes` as [changes.md](changes.md) describes them, at most 300, with what lets it do more first, and `total` for each risk. For the active one it compares with the release that it replaced. The words of a source of the business map are left out |
 | `GET /studio/releases` | every role | `connection`: how the Runtime is known in Studio and when it answered last, or null. `releases`: those that Studio has, each with its `state` there and with the same one of this area (`installed`) |
 | `POST /studio/releases/<digest>/install` | `operator` | Fetches it from Studio and installs it; answers like `POST /releases`. 503 with `studio_away`: the file did not arrive. 409 with `taken_back`: it was taken back |
-| `POST /releases` | `operator` | `{ release, missingConnections, missingModels, missingReserves, missingAccess, missingAsks, missingFeatures?, missingAccounts? }` |
+| `POST /releases` | `operator` | `{ release, missingConnections, missingModels, missingReserves, missingAccess, missingAsks, missingLabels?, missingFeatures?, missingAccounts? }` |
 | `POST /releases/<release>/activate` | `operator` | Takes `{ reason, instead? }`, answers `{ release, before, missingReserves, missingAccess, missingAsks, missingAccounts?, warnings }` |
 | `POST /releases/<release>/retire` | `operator` | Takes `{ reason }`, answers `{ release, openRuns }` |
 | `POST /releases/<release>/delete` | `operator` | Takes `{ reason }`, answers 204 |

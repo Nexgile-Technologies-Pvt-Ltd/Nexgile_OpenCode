@@ -10,7 +10,7 @@ import type { Program } from '../program.ts'
 import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
 import { doubles, EventReader } from './event-reader.ts'
 import { activate } from './orders.ts'
-import { calls, type CallingWorld, callingWorld, FOLLOWS, STARTS, TWO_WORKFLOWS } from './programs-world.ts'
+import { calls, type CallingWorld, callingWorld, FOLLOWS, STARTS, WORKFLOWS } from './programs-world.ts'
 import { recordedRun } from './recorded-run.ts'
 import { until } from './test-runs.ts'
 
@@ -27,10 +27,10 @@ let olga: TestCaller
 const readers = new Set<EventReader>()
 
 beforeAll(async () => {
-  w = await callingWorld()
+  w = await callingWorld((text) => text.replace('areas:\n  finance:\n', '$&    content: { own: [{ name: Code names, words: [Bluebird], then: hide }] }\n'))
   works = await w.t.start({ fetch: undefined })
   shows = await w.t.start({ fetch: undefined, parts: ({ programs }) => [programs] })
-  await activate(works, TWO_WORKFLOWS)
+  await activate(works, WORKFLOWS)
   shop = await addKey(works, 'finance', 'operator')
   lead = await addPerson(works, 'Lena', { finance: ['finance-lead'] })
   olga = await addPerson(works, 'Olga', { finance: ['operator'] })
@@ -243,17 +243,18 @@ describe('whoever may no longer', () => {
     await program.stop()
   })
 
-  test('see the area, because the role was taken, hears nothing more either', async () => {
-    const pat = await addPerson(works, 'Pat', { finance: ['operator'] })
+  test.each(['the role was taken', 'the key was revoked'])('see the area, because %s, hears nothing of what happens 15 seconds later', async (why) => {
+    const isKey = why === 'the key was revoked'
+    const who = isKey ? await addKey(works, 'finance', 'operator') : await addPerson(works, 'Pat', { finance: ['operator'] })
     let isLater = false
     const { clock } = shows.runtime
     const now = clock.now.bind(clock)
     clock.now = () => new Date(now().getTime() + (isLater ? 20_000 : 0))
-    const one = reader(`${FOLLOWS}?of=all`, { who: pat })
+    const one = reader(`${FOLLOWS}?of=all`, { who })
     await one.open()
     await start()
     await until('they hear of it', () => one.types().includes('run.done'))
-    await works.runtime.store.inArea('finance', (tx) => takeRole(tx, { personId: pat.id, role: 'operator' }))
+    await works.runtime.store.inArea('finance', async (tx) => void (isKey ? await revokeAccessKey(tx, who.id, { at: new Date(), by: 'test' }) : await takeRole(tx, { personId: who.id, role: 'operator' })))
     isLater = true
     const before = one.events.length
     await start()
@@ -323,6 +324,31 @@ describe('a start that names an address', () => {
     expect((await start({ order })).body).toEqual({ runId: both[0]!.run, isNew: false })
   })
 
+  test('hears of a run that somebody cancels, or that was held back in the middle, as soon as it is over', async () => {
+    const stops = '/api/v1/areas/finance/stops'
+    const [canceled, held] = [await start({ workflow: 'asks', webhook: { address: w.receiver.address('stopped') } }), await start({ workflow: 'asks', webhook: { address: w.receiver.address('stopped') } })]
+    const said = (run: string): unknown[] => w.receiver.got.filter(({ path, body: { data } }) => path === '/stopped' && data.run === run).map(({ body: { type, data } }) => [type, data.result ?? data.for])
+    const follows = reader(eventsOf(canceled.run))
+    await until('both wait', () => said(canceled.run).length + said(held.run).length === 2)
+    expect((await call(works, olga, 'POST', stops, { covers: 'run', id: canceled.run, form: 'end', reason: 'It was a mistake' })).status).toBe(201)
+    expect((await follows.open(), await follows.end()).events.at(-1)).toMatchObject({ type: 'run.failed', data: { result: 'canceled' } })
+    await until('it is told', () => said(canceled.run).length === 2)
+    expect(said(canceled.run)).toEqual([['run.waits', 'question'], ['run.failed', 'canceled']])
+
+    // a stop holds the work back, and neither the stream nor the calls
+    const { stop } = (await call(works, olga, 'POST', stops, { covers: 'area', form: 'pause', reason: 'Odd amounts' })).body
+    const others = reader(eventsOf(held.run))
+    await others.open()
+    await until('it follows', () => others.types().includes('run.waits'))
+    await answer(held.run)
+    await Bun.sleep(500)
+    expect([said(held.run), others.types().includes('run.done')]).toEqual([[['run.waits', 'question']], false])
+    expect((await call(works, olga, 'DELETE', `${stops}/${stop.stopId}`, { reason: 'They are right' })).status).toBe(204)
+    expect((await others.end()).types().at(-1)).toBe('run.done')
+    await until('it is told', () => said(held.run).length === 2)
+    expect(said(held.run)[1]).toEqual(['run.done', 'done'])
+  })
+
   test('starts nothing when it is refused, or when its host is taken away in between', async () => {
     const [host] = (await works.runtime.programs.webhooks.list('finance')).filter(({ kind }) => kind === 'host')
     const { forRun } = works.runtime.programs.webhooks
@@ -337,6 +363,20 @@ describe('a start that names an address', () => {
     expect(refused).toMatchObject({ status: 400, body: { error: { fields: [{ field: 'webhook.address' }] } } })
     expect((await start({ order: 'in between' })).body.isNew).toBe(true)
   })
+})
+
+test('a value that a content rule hides is in no call and in no stream, also when the call brings what the run brought out', async () => {
+  await calls(works, w.receiver, { path: 'with-output', workflows: ['orders.tells'], withOutput: true })
+  const all = reader(FOLLOWS, { keepsText: true })
+  await all.open()
+  w.receiver.got.length = 0
+  const { body: { runId: run } } = await call(works, shop, 'POST', STARTS('tells'), { input: { order: 'A-hidden', note: 'It is for Bluebird.' } })
+  await until('it is told', () => w.receiver.got.length === 1 && all.types().includes('run.done'))
+  const [{ body, text }] = w.receiver.got as [(typeof w.receiver.got)[0]]
+  expect([body.data.run, body.data.case, body.data.output]).toEqual([run, 'A-hidden', { told: expect.stringMatching(/^It is for \[.+\]\.$/) }])
+  expect(`${text}${all.raw}`).not.toContain('Bluebird')
+  const [{ rows }] = (await w.t.owner`select count(*)::int as rows from webhook_calls c where c::text ilike '%bluebird%'`) as [{ rows: number }]
+  expect(rows).toBe(0)
 })
 
 describe('for administrators', () => {
@@ -370,16 +410,17 @@ describe('for administrators', () => {
     expect((await ask('POST', `${HOOKS}/${id}/switch`, { on: true, seen: (await row()).version, reason: 'It is back.' })).status).toBe(200)
     const renewed = (await ask('POST', `${HOOKS}/${id}/secret`, { secret: null, seen: (await row()).version, reason: 'Somebody left.' })).body.secret
     expect(renewed).not.toBe(secret)
-    w.receiver.got.length = 0
     const { run } = await start()
-    await until('it is called', () => w.receiver.said.includes('run.done'))
-    const [got] = w.receiver.got
-    expect([got!.body.data.run, isSigned(got!, secret, new Date()), isSigned(got!, renewed, new Date())]).toEqual([run, 'right', 'right'])
+    // a call about a run of the test before can still be on its way
+    const ofRun = () => w.receiver.got.filter(({ body }) => body.data.run === run)
+    await until('it is called', () => ofRun().length > 0)
+    const [got] = ofRun()
+    expect([got!.body.type, isSigned(got!, secret, new Date()), isSigned(got!, renewed, new Date())]).toEqual(['run.done', 'right', 'right'])
     const [sent] = (await ask('GET', `/api/v1/areas/finance/webhook-calls?webhook=${id}&run=${run}`)).body.calls
     expect(sent).toMatchObject({ event: 'run.done', state: 'sent', status: 200, tries: 1, canSendAgain: true })
     expect((await ask('POST', `/api/v1/areas/finance/webhook-calls/${sent.id}/again`, {}, olga)).status).toBe(200)
-    await until('it comes again', () => w.receiver.got.length === 2)
-    expect(w.receiver.got[1]!.id).toBe(got!.id)
+    await until('it comes again', () => ofRun().length === 2)
+    expect(ofRun()[1]!.id).toBe(got!.id)
     expect((await ask('POST', `${HOOKS}/${id}/remove`, { reason: 'The ERP is gone.' })).status).toBe(200)
     expect(await row()).toBeUndefined()
     const said = JSON.stringify(await works.runtime.store.inArea('finance', (tx) => listAreaEvents(tx)))

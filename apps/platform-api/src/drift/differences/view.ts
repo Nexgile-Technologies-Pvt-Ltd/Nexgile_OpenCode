@@ -8,17 +8,23 @@
  * outside a reader's parts is not in the rows that they read, and the side it stands for is there as `readable: false`.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { Difference, DifferenceDocument, DifferencePlace, GitProvider } from '@nexgile/platform-client'
+import { DIFFERENCE_LIMITS, type Difference, type DifferenceDocument, type DifferencePlace, type DifferencePlan } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { uuidArray } from '../../modules/storage/lifecycle.ts'
 import { approvedTextChanged } from '../../specs/approvals.ts'
-import { repositoryUrlSql } from '../../specs/code-imports/address.ts'
 import { deciderName } from '../../specs/decider-names.ts'
 import { pointDocuments } from '../../specs/open-points/store.ts'
 import { commitPage, filePage, pullRequestPage } from '../../specs/repo-sync/host-pages.ts'
 import type { SpecsAction } from '../../specs/authz.ts'
-import { EITHER, RIGHT_FOR } from './decide.ts'
-import { findingsOf, placesOf, waitingOf, type DifferenceRow, type PlaceRow } from './store.ts'
+import { readDriftSettings } from '../settings.ts'
+import { nextStep } from './asked-too.ts'
+import { reportOf } from './changes.ts'
+import type { DifferencesEnv } from './env.ts'
+import { repositoriesOf } from './repositories.ts'
+import { EITHER, RIGHT_FOR } from './rights.ts'
+import { asksOf, findingsOf, placesOf, waitingOf, type AskRow, type DifferenceRow, type PlaceRow } from './store.ts'
+import { whoFits } from './who.ts'
+import { changesOf, draftsOf, workOf } from './work-view.ts'
 
 export interface DifferenceReader {
   actions: ReadonlySet<SpecsAction>
@@ -28,23 +34,17 @@ export interface DifferenceReader {
   repositories: ReadonlySet<string> | null
   /** They have a role on parts of the project: a side that is not in their rows is in another part. */
   isForParts: boolean
+  /** A guest of the project. */
+  isGuest: boolean
 }
 
-interface RepositoryRow {
-  id: string
-  fullName: string
-  provider: GitProvider | null
-  htmlUrl: string | null
-  isConnected: boolean
-}
-
-async function repositoriesOf(tx: OrgTx, projectId: string, ids: readonly string[]): Promise<Map<string, RepositoryRow>> {
-  if (ids.length === 0) return new Map()
-  const rows = await tx.named('drift.differences.repositories_of')<RepositoryRow>`
-    select r.id, r.full_name as "fullName", r.provider, ${repositoryUrlSql(tx)} as "htmlUrl",
-      r.removed_at is null and exists (select 1 from spec_project_repositories c where c.org_id = r.org_id and c.project_id = ${projectId} and c.git_repository_id = r.id) as "isConnected"
-    from repositories r where r.org_id = ${tx.orgId} and r.id = any(${uuidArray([...new Set(ids)])}::uuid[])`
-  return new Map(rows.map((r) => [r.id, r]))
+/** What only the page of one difference has. */
+export interface DifferencePage {
+  planOf(row: DifferenceRow): Promise<z.input<typeof DifferencePlan>>
+  mayTakeTests(): Promise<boolean>
+  /** For who is asked too next (asked-too.ts). */
+  deputies: DifferencesEnv['deputies']
+  now: number
 }
 
 async function namesOf(tx: OrgTx, ids: ReadonlyArray<string | null>): Promise<Map<string, string | null>> {
@@ -73,28 +73,56 @@ async function agreedOf(tx: OrgTx, documentIds: readonly string[]): Promise<Map<
   return new Map(rows.map((r) => [r.documentId, { by: { userId: r.userId, name: r.name }, at: iso(r.at), others: r.others }]))
 }
 
+/** The oddities that keep the code of these differences as it is. */
+async function odditiesOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, NonNullable<Difference['mustStay']>>> {
+  if (ids.length === 0) return new Map()
+  const rows = await tx.named('drift.differences.oddities')<{ id: string; number: number; title: string }>`select id, number, title from open_points where org_id = ${tx.orgId} and id = any(${uuidArray([...new Set(ids)])}::uuid[])`
+  return new Map(rows.map(({ id, ...p }) => [id, p]))
+}
+
 async function numbersOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, number>> {
   if (ids.length === 0) return new Map()
   const rows = await tx.named('drift.differences.numbers')<{ id: string; number: number }>`select id, number from drift_differences where org_id = ${tx.orgId} and id = any(${uuidArray([...new Set(ids)])}::uuid[])`
   return new Map(rows.map((r) => [r.id, r.number]))
 }
 
+/** Who is asked too next, and when, for those that wait: on the page of one difference only. */
+async function nextSteps(tx: OrgTx, projectId: string, page: DifferencePage | undefined, rows: readonly DifferenceRow[], asks: ReadonlyMap<string, AskRow[]>): Promise<Map<string, { userId: string | null; name: string | null; afterDays: number; at: Date }>> {
+  const out = new Map<string, { userId: string | null; name: string | null; afterDays: number; at: Date }>()
+  const days = page && rows.length > 0 ? await readDriftSettings(tx, projectId) : null
+  if (!page || !days) return out
+  const fits = await whoFits(tx, projectId, rows.map((r) => r.id))
+  for (const row of rows) {
+    const step = await nextStep(tx, page, row, days, fits, asks.get(row.id) ?? [], page.now)
+    if (step) out.set(row.id, { ...step, name: step.userId ? (fits.deciders.get(step.userId)?.name ?? null) : null })
+  }
+  return out
+}
+
 const iso = (d: Date) => new Date(d).toISOString()
 const HIDDEN = { readable: false, says: null, value: null, gone: false, document: null, anchor: null, heading: null, code: null, since: null, by: null, agreed: null } as const
 
-/** These differences for the reader, in the order of `rows`. */
-export async function differencesFor(tx: OrgTx, projectId: string, rows: readonly DifferenceRow[], reader: DifferenceReader): Promise<z.input<typeof Difference>[]> {
+/**
+ * These differences for the reader, in the order of `rows`. `page`: for the page of one difference, which also says what the answers would
+ * do, and which texts the agent has for tests.
+ */
+export async function differencesFor(tx: OrgTx, projectId: string, rows: readonly DifferenceRow[], reader: DifferenceReader, page?: DifferencePage): Promise<z.input<typeof Difference>[]> {
   if (rows.length === 0) return []
   const ids = rows.map((r) => r.id)
   const places = await placesOf(tx, ids)
   const all = [...places.values()].flat()
-  const documents = await pointDocuments(tx, [...all.flatMap((p) => p.documentId ?? []), ...rows.flatMap((r) => r.endedDocumentId ?? [])])
+  const work = await workOf(tx, rows, page !== undefined)
+  const changed = [...work.jobs.values()].flatMap((j) => (reportOf(j.result).documents ?? []).map((d) => d.documentId))
+  const documents = await pointDocuments(tx, [...all.flatMap((p) => p.documentId ?? []), ...rows.flatMap((r) => [r.endedDocumentId, r.responsibleDocumentId].flatMap((id) => id ?? [])), ...changed])
   const agreed = await agreedOf(tx, all.flatMap((p) => (p.documentId && documents.has(p.documentId) ? [p.documentId] : [])))
   const repositories = await repositoriesOf(tx, projectId, [...all.flatMap((p) => p.repositoryId ?? []), ...rows.flatMap((r) => [r.prRepositoryId, r.endedRepositoryId].flatMap((id) => id ?? []))])
-  const names = await namesOf(tx, [...all.map((p) => p.byUserId), ...rows.flatMap((r) => [r.responsibleId, r.askedId, r.askedBy, r.decidedBy])])
+  const asks = await asksOf(tx, ids)
+  const names = await namesOf(tx, [...all.map((p) => p.byUserId), ...rows.flatMap((r) => [r.responsibleId, r.responsibleBy, r.askedId, r.askedBy, r.decidedBy]), ...[...asks.values()].flat().map((a) => a.userId)])
   const findings = await findingsOf(tx, ids)
   const items = await itemsOf(tx, rows.flatMap((r) => r.workItemId ?? []))
+  const drafts = await draftsOf(tx, rows.flatMap((r) => r.workItemId ?? []))
   const others = await numbersOf(tx, rows.flatMap((r) => r.sameAs ?? []))
+  const oddities = reader.isForParts || reader.isGuest ? new Map<string, never>() : await odditiesOf(tx, rows.flatMap((r) => r.openPointId ?? []))
   const waiting = await waitingOf(tx, projectId, ids, reader.me)
 
   const person = (userId: string | null) => ({ userId, name: userId ? (names.get(userId) ?? null) : null })
@@ -124,8 +152,24 @@ export async function differencesFor(tx: OrgTx, projectId: string, rows: readonl
     }
   }
 
+  const plans = new Map<string, z.input<typeof DifferencePlan>>()
+  for (const r of page ? rows : []) {
+    if ((r.state !== 'open' && r.state !== 'asked') || !EITHER.some((a) => reader.actions.has(a))) continue
+    plans.set(r.id, await page!.planOf(r))
+  }
+  // it follows from rows that somebody of a part of the project, or a guest, does not see
+  const steps = await nextSteps(tx, projectId, page, reader.isForParts || reader.isGuest ? [] : rows.filter((r) => waiting.has(r.id)), asks)
+
+  const nextOf = (r: DifferenceRow): z.input<typeof Difference>['next'] => {
+    const step = steps.get(r.id)
+    return step ? { person: step.userId ? { userId: step.userId, name: step.name } : null, afterDays: step.afterDays, at: iso(step.at) } : null
+  }
+
+  const mayTakeTests = page !== undefined && [...work.versions].length > 0 && (await page.mayTakeTests())
+
   return rows.map((r) => {
     const own = places.get(r.id) ?? []
+    const changes = changesOf(r, own, work, documentOf)
     const sides = own.map(placeFor)
     // sides that are in no row: outside the reader's parts, else of a document that was deleted for good
     const left = own.map((p) => p.kind)
@@ -153,12 +197,19 @@ export async function differencesFor(tx: OrgTx, projectId: string, rows: readonl
       since: iso(r.since),
       pullRequest: r.prNumber === null ? null : { number: r.prNumber, url: pr && mayOpenPr ? pullRequestPage(pr, r.prNumber) : null, title: mayOpenPr ? r.prTitle : null, author: r.prAuthor, mergedAt: r.prMergedAt ? iso(r.prMergedAt) : null },
       places: [...sides, ...hidden].slice(0, 5),
-      responsible: r.responsibleId ? { ...person(r.responsibleId), why: r.responsibleWhy } : null,
+      responsible: r.responsibleId ? { ...person(r.responsibleId), why: r.responsibleWhy, document: documentOf(r.responsibleDocumentId), at: r.responsibleAt ? iso(r.responsibleAt) : null, by: r.responsibleBy ? person(r.responsibleBy) : null, words: r.responsibleWords } : null,
+      askedToo: (asks.get(r.id) ?? []).slice(0, DIFFERENCE_LIMITS.askedToo).map((a) => ({ person: person(a.userId), why: a.why, at: iso(a.at) })),
+      next: nextOf(r),
       opinion: r.opinionSide ? { side: r.opinionSide, reason: isWhole ? r.opinionReason : null } : null,
       asked: r.askedAt ? { person: person(r.askedId), by: person(r.askedBy), at: iso(r.askedAt), words: r.askedWords } : null,
       decision: r.decidedAt ? { by: person(r.decidedBy), at: iso(r.decidedAt), reason: r.decideReason, right: r.rightPosition } : null,
       item: r.workItemId ? (items.get(r.workItemId) ?? null) : null,
+      mustStay: r.openPointId ? (oddities.get(r.openPointId) ?? null) : null,
+      test: r.workItemId ? (drafts.get(r.workItemId) ?? null) : null,
       suggestions: r.suggestionIds,
+      changes,
+      plan: plans.get(r.id) ?? null,
+      openedAgain: isOpen && r.reopenedBy && r.reopenedAt ? { by: r.reopenedBy, at: iso(r.reopenedAt) } : null,
       ended: r.endedAt
         ? {
             at: iso(r.endedAt),
@@ -178,6 +229,8 @@ export async function differencesFor(tx: OrgTx, projectId: string, rows: readonl
         ask: isOpen && can(EITHER),
         handOver: r.state !== 'gone' && r.state !== 'not_a_difference' && can(EITHER),
         reopen: r.state !== 'open' && !(r.state === 'gone' && r.endedWhy !== 'agree') && can(EITHER),
+        again: !r.beforeMerge && ((r.state === 'text_wrong' && !reader.isForParts && !reader.isGuest && (changes?.status === 'failed' || changes?.outdated === true) && can(RIGHT_FOR.text_wrong)) || (r.state === 'code_wrong' && r.workItemId === null && can(RIGHT_FOR.code_wrong))),
+        takeTests: mayTakeTests && (r.state === 'text_wrong' || r.state === 'gone') && changes?.tests.some((x) => x.state === 'waiting') === true,
       },
       version: r.version,
       updatedAt: iso(r.updatedAt),

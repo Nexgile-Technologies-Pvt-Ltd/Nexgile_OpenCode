@@ -1,0 +1,494 @@
+/**
+ * Who may begin, who waits and who is refused by the budgets of an area (ORG-2, #2054). docs/agents/budgets.md is the page.
+ *
+ * What a run may use at most is set aside in the transaction in which it begins, and one start after the other asks for it. So many starts at
+ * once, also in several programs, never get more together than there is. What a run did not need is free again when it is over, or while it
+ * waits for a person. A run that began goes on to its own limits: a budget stops none in the middle.
+ */
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { Clock, JsonObject } from '../contracts/index.ts'
+import { dayAfter, dayOf } from '../ledger/window.ts'
+import { addAreaEvent } from '../record/index.ts'
+import {
+  addBudgetExtra, addBudgetMarks, addBudgetRun, type AreaActor, type AreaTx, beginBudgetRuns, beginStarts, type BudgetExtra, type BudgetMark, type BudgetMarkName, type BudgetNumbers, type BudgetWhat, type ClosedBudgets, countBudgetDays, countWaitingTurns, type DearestPrice, deleteOldBudgetRows,
+  getArea, hasBudgetExtra, hasCountedBudgetDays, holdBudgets, type LineLimit, listBudgetExtras, listBudgetLines, listBudgetMarks, listLines, listUnknownRuns, listWaitingRuns, readBudgets, readBudgetSubjects, setDearestPrice, settleTroubles, startsThatMayBegin, type Store, turnsThatMayBegin, waitForBudgets, type WaitsFor,
+} from '../store/index.ts'
+import { amountOf, askedOf, type Budget, type Budgets, type BudgetStop, type BudgetWindow, isForEach, kindOf, limitOfBudget, nameOfBudget, type RunOfBudgets, sentenceOf, subjectOf, type UnitBudget, whatOf, windowOfBudget } from './budget.ts'
+import { type LimitsOfPackages, type MostOfRun, mostOfRun } from './most.ts'
+
+/** A sum of decimals in a number of JavaScript can be too large by less than this. */
+const DUST = 1e-9
+/** The first day of a week can lie in the month before. */
+const DAYS_BACK = 38
+/** While all that wait wait for a budget with nothing free, the lines are gone through only so often. */
+const LOOK_THROUGH_MS = 10_000
+const MARKS = [50, 80, 100] as const
+/** Of a budget for each person: so many are looked at. */
+const MOST_SUBJECTS = 1_000
+
+export interface BudgetDeskOptions {
+  store: Store
+  clock: Pick<Clock, 'now'>
+  /** Null: this area has no budgets at all, and everything is as if they were not there. */
+  budgetsOf(areaId: string): Budgets | null
+  limitsOf(areaId: string): LimitsOfPackages
+  releases: { load(areaId: string, digest: string): Promise<AgentPackage | null> }
+  /** US dollars for a million tokens of the dearest model of the area, for calls whose price nobody knows. */
+  dearestOf(areaId: string): DearestPrice
+  /** There may be something free now: whoever waits is looked at again. */
+  onMore?(): void
+}
+
+/** A run that wants to begin. */
+export interface RunToBegin {
+  runId: string
+  pkg: Pick<AgentPackage, 'manifest' | 'agents' | 'workflows'>
+  workflow: string
+  personId: string | null
+  accessKey: string | null
+  at: Date
+  until: Date | null
+  /** An agent outside of the Runtime does the work, and its models are none of ours: the run counts, and has nothing set aside. */
+  isOutside?: boolean
+}
+
+export type MayBegin =
+  | { kind: 'begins' }
+  /** Null: it waits for something else, and its budgets are looked at when that is over. */
+  | { kind: 'waits'; stop: BudgetStop | null }
+  | { kind: 'refused'; stop: BudgetStop }
+
+export interface MoreBudget {
+  id: string
+  budget: string
+  subject?: string
+  amount: string
+  reason: string
+  by: { id: string }
+  seen?: { until: Date; /** With what was given on top. */ limit: string }
+}
+
+/** `over`: the day, the week or the month that the page showed is over. `changed`: somebody gave more meanwhile, or changed the budget. `of_unit`: it comes from Studio. */
+export type WhyNotMore = 'no_such_budget' | 'no_such_subject' | 'over' | 'changed' | 'of_unit'
+
+/** To leave a transaction that must not write anything. */
+export class OverBudget extends Error {
+  override readonly name = 'OverBudget'
+  constructor(readonly stop: BudgetStop) {
+    super('The budget has nothing free')
+  }
+}
+
+/** A budget that a run counts for. */
+interface Asked {
+  id: string
+  budget: Budget | UnitBudget
+  subject: string
+  window: BudgetWindow
+}
+interface Standing {
+  limit: number
+  used: number
+  held: number
+  use: BudgetNumbers
+  /** Somebody waits for it, so nobody else begins before. */
+  isClosed: boolean
+}
+
+const keyOf = (id: string, subject: string): string => `${id} ${subject}`
+
+export class BudgetDesk {
+  /** Areas whose days are counted, with the time zone. */
+  private readonly counted = new Map<string, string>()
+  private readonly lookedThrough = new Map<string, number>()
+  private readonly cleaned = new Map<string, string>()
+
+  constructor(private readonly options: BudgetDeskOptions) {}
+
+  isOn(areaId: string): boolean {
+    return this.options.budgetsOf(areaId) !== null
+  }
+
+  /** Before the first look at an area: counts what was used before it had budgets. Null: the area has none. */
+  async ready(areaId: string): Promise<{ budgets: Budgets; timeZone: string } | null> {
+    const budgets = this.options.budgetsOf(areaId)
+    if (!budgets) return null
+    const known = this.counted.get(areaId)
+    if (known !== undefined) return { budgets, timeZone: known }
+    const { store, clock } = this.options
+    const { timeZone, isCounted } = await store.inArea(areaId, async (tx) => ({ timeZone: (await getArea(tx))!.timeZone, isCounted: await hasCountedBudgetDays(tx) }), 'budgets.look')
+    const at = clock.now()
+    if (!isCounted) await store.inArea(areaId, (tx) => countBudgetDays(tx, { timeZone, from: dayAfter(dayOf(at, timeZone), -DAYS_BACK), at, dearest: this.options.dearestOf(areaId) }), 'budgets.count')
+    this.counted.set(areaId, timeZone)
+    return { budgets, timeZone }
+  }
+
+  mostOf(areaId: string, pkg: RunToBegin['pkg'], workflow: string): MostOfRun {
+    return mostOfRun(pkg, workflow, this.options.limitsOf(areaId))
+  }
+
+  // --- A new run ----------------------------------------------------------------------------------------------------------------------------
+
+  /** Whether a budget could hold a run of this area back, so that `enter` has to be asked before the run is let in. */
+  stops(areaId: string): boolean {
+    return Object.values(this.options.budgetsOf(areaId) ?? {}).some(({ atEnd }) => atEnd !== 'warn')
+  }
+
+  /**
+   * In the transaction that writes the run, after its row and that of its start and as the last thing: one start of the area after the other passes here. One that `begins` has begun then. `isInLine`: it
+   * waits for something else first. `mayWait`: false for one whose asker sits there, such as a try. `refused`: the caller throws `OverBudget`,
+   * so that nothing of the run stays, and tells `noteRefused`.
+   */
+  async enter(tx: AreaTx, run: RunToBegin, { isInLine = false, mayWait = true }: { isInLine?: boolean; mayWait?: boolean } = {}): Promise<MayBegin> {
+    const area = tx.area
+    const budgets = this.options.budgetsOf(area)
+    const timeZone = this.counted.get(area)
+    if (!budgets || timeZone === undefined) return isInLine ? { kind: 'waits', stop: null } : { kind: 'begins' }
+    const name = run.pkg.manifest.name
+    const most: MostOfRun = run.isOutside ? { usd: '0', tokens: 0, agents: {} } : this.mostOf(area, run.pkg, run.workflow)
+    const row = { runId: run.runId, package: name, personId: run.personId, accessKey: run.accessKey, most, agents: most.agents, at: run.at, until: run.until }
+    if (isInLine) {
+      await addBudgetRun(tx, row)
+      return { kind: 'waits', stop: null }
+    }
+    const asked = stoppingBudgets(budgets, { package: name, agents: Object.keys(most.agents), personId: run.personId, accessKey: run.accessKey }, run.at, timeZone)
+    if (asked.length > 0) {
+      // sent together, and the second one is looked at when the first one is done
+      const [, standings] = await Promise.all([holdBudgets(tx), this.standingsOf(tx, budgets, asked, run.at)])
+      const no = asked.filter((one) => !hasRoom(standings.get(keyOf(one.id, one.subject))!, one, most))
+      if (no.length > 0) {
+        const refuses = no.find(({ budget }) => budget.atEnd === 'refuse') ?? (mayWait ? undefined : no[0])
+        const one = refuses ?? no[0]!
+        const stop = stopOf(one, standings.get(keyOf(one.id, one.subject))!, run.at)
+        if (refuses) return { kind: 'refused', stop }
+        await addBudgetRun(tx, row, waitsFor(stop))
+        await this.noteStop(tx, stop, { runId: run.runId })
+        return { kind: 'waits', stop }
+      }
+    }
+    // one behind the other on the same connection, without waiting in between
+    await Promise.all([addBudgetRun(tx, row), beginBudgetRuns(tx, [run.runId], run.at), beginStarts(tx, [run.runId], run.at)])
+    return { kind: 'begins' }
+  }
+
+  /** The record gets the first refusal of each window, in a transaction of its own: that of the run wrote nothing. */
+  async noteRefused(areaId: string, stop: BudgetStop): Promise<void> {
+    await this.options.store.inArea(areaId, (tx) => this.noteStop(tx, stop, {}), 'budgets.refused')
+  }
+
+  private async noteStop(tx: AreaTx, stop: BudgetStop, by: { runId?: string }): Promise<void> {
+    const window = windowOfBudget(stop.per, new Date(stop.at), this.counted.get(tx.area)!)
+    const isNew = (await addBudgetMarks(tx, [{ budget: stop.budget, subject: stop.subject, window: window.key, limit: stop.limit, mark: 'stopped', used: stop.used, at: new Date(stop.at) }])).length > 0
+    if (isNew) await addAreaEvent(tx, this.options.clock, { type: 'budget.stopped', v: 1, actor: { kind: 'system' }, details: { ...stop, ...by } as unknown as JsonObject })
+  }
+
+  // --- The line -----------------------------------------------------------------------------------------------------------------------------
+
+  /**
+   * Lets in what waits, the oldest first, as far as the limits of the starts and the budgets allow. A run that has to wait for a budget holds back
+   * all others behind it that need the same one, so that they begin in the order in which they came. Null: the area has no budgets.
+   */
+  async letIn(areaId: string, { limitsOf, most }: { limitsOf(triggerId: string): LineLimit; most: number }): Promise<{ letIn: string[]; waiting: number } | null> {
+    const there = await this.ready(areaId)
+    if (!there) return null
+    const { store, clock } = this.options
+    const { lines, turns, held, unknown } = await store.inArea(areaId, async (tx) => ({ lines: await listLines(tx), turns: await countWaitingTurns(tx), held: await listBudgetLines(tx), unknown: await listUnknownRuns(tx, most) }), 'budgets.lines')
+    const waiting = lines.reduce((sum, line) => sum + line.waiting, turns)
+    if (waiting === 0) return { letIn: [], waiting }
+    if (unknown.length > 0) await this.learn(areaId, unknown)
+    const now = clock.now()
+    const closed = held.length === 0 ? [] : await store.inArea(areaId, (tx) => this.closedOf(tx, there, held, now), 'budgets.closed')
+    const isHeld = (budget: string, subject: string): boolean => closed.some((one) => one.budget === budget && one.subject === subject)
+    const onlyHeld = held.filter(({ budget, subject }) => isHeld(budget, subject)).reduce((sum, line) => sum + line.waiting, 0)
+    // a run whose time is over or that somebody canceled leaves the line too, only not at once
+    if (onlyHeld >= waiting && now.getTime() - (this.lookedThrough.get(areaId) ?? 0) < LOOK_THROUGH_MS) return { letIn: [], waiting }
+    const letIn = await store.inArea(areaId, async (tx) => {
+      await holdBudgets(tx)
+      const now = clock.now()
+      const closed = await this.closedOf(tx, there, await listBudgetLines(tx), now)
+      const [over, next]: [string[], string[]] = [[], []]
+      for (const { triggerId } of lines) {
+        const may = await startsThatMayBegin(tx, triggerId, { ...limitsOf(triggerId), most, now, closed })
+        over.push(...may.over)
+        next.push(...may.next)
+      }
+      if (turns > 0) next.push(...(await turnsThatMayBegin(tx, { most, now, closed })))
+      return this.letInOf(tx, there, { over, next, now })
+    }, 'budgets.let_in')
+    if (letIn.length === 0) this.lookedThrough.set(areaId, now.getTime())
+    return { letIn, waiting: waiting - letIn.length }
+  }
+
+  /** Of runs that were asked for before the area had budgets: what each may use. */
+  private async learn(areaId: string, runs: Awaited<ReturnType<typeof listUnknownRuns>>): Promise<void> {
+    const { store, releases } = this.options
+    const known: Array<Parameters<typeof addBudgetRun>[1]> = []
+    for (const { workflow, releaseDigest, ...run } of runs) {
+      // of a release that cannot be read the run ends without any call
+      const pkg = await releases.load(areaId, releaseDigest)
+      const most: MostOfRun = pkg ? this.mostOf(areaId, pkg, workflow) : { usd: '0', tokens: 0, agents: {} }
+      known.push({ ...run, most, agents: most.agents })
+    }
+    await store.inArea(areaId, async (tx) => {
+      for (const run of known) await addBudgetRun(tx, run)
+    }, 'budgets.learn')
+  }
+
+  /** The lines whose budget has nothing free at all. One that is no budget any more, or that only warns now, holds nobody. */
+  private async closedOf(tx: AreaTx, { budgets, timeZone }: { budgets: Budgets; timeZone: string }, lines: ClosedBudgets, now: Date): Promise<ClosedBudgets> {
+    const asked = lines.flatMap(({ budget: id, subject }): Asked[] => {
+      const budget = Object.hasOwn(budgets, id) ? budgets[id]! : undefined
+      return budget && budget.atEnd !== 'warn' ? [{ id, budget, subject, window: windowOfBudget(budget.per, now, timeZone) }] : []
+    })
+    const standings = await this.standingsOf(tx, budgets, asked, now)
+    return asked.filter((one) => hasNothingFree(standings.get(keyOf(one.id, one.subject))!)).map(({ id, subject }) => ({ budget: id, subject }))
+  }
+
+  private async letInOf(tx: AreaTx, { budgets, timeZone }: { budgets: Budgets; timeZone: string }, { over, next, now }: { over: readonly string[]; next: readonly string[]; now: Date }): Promise<string[]> {
+    const runs = (await listWaitingRuns(tx, next)).map((run) => ({ run, asked: stoppingBudgets(budgets, { ...run, agents: Object.keys(run.agents) }, now, timeZone) }))
+    const each = new Map(runs.flatMap(({ asked }) => asked.map((one) => [keyOf(one.id, one.subject), one] as const)))
+    const standings = await this.standingsOf(tx, budgets, [...each.values()], now)
+    // everybody here is in the line already, and stands in its order
+    for (const standing of standings.values()) standing.isClosed = false
+    const begin: string[] = []
+    const wait: Array<{ runId: string } & WaitsFor> = []
+    const stops = new Map<string, { stop: BudgetStop; runId: string }>()
+    for (const { run, asked } of runs) {
+      const most: MostOfRun = { ...run.most, agents: run.agents }
+      const no = asked.find((one) => !hasRoom(standings.get(keyOf(one.id, one.subject))!, one, most))
+      if (no) {
+        const key = keyOf(no.id, no.subject)
+        const standing = standings.get(key)!
+        standing.isClosed = true
+        const stop = stopOf(no, standing, now)
+        wait.push({ runId: run.runId, ...waitsFor(stop) })
+        if (!stops.has(key)) stops.set(key, { stop, runId: run.runId })
+        continue
+      }
+      begin.push(run.runId)
+      for (const one of asked) take(standings.get(keyOf(one.id, one.subject))!, one, most)
+    }
+    // those whose time is over begin only to end, and are asked about nothing
+    const letIn = [...over, ...(await beginStarts(tx, begin, now))]
+    await beginBudgetRuns(tx, letIn, now)
+    await waitForBudgets(tx, wait)
+    for (const { stop, runId } of stops.values()) await this.noteStop(tx, stop, { runId })
+    return letIn
+  }
+
+  private async standingsOf(tx: AreaTx, budgets: Budgets, asked: readonly Asked[], now: Date): Promise<Map<string, Standing>> {
+    const uses = await readBudgets(tx, asked.map(({ id, budget, subject, window }) => askedOf(id, budget, budgets, subject, window)), now)
+    return new Map(uses.map((use, index) => {
+      const { budget, window } = asked[index]!
+      // what a unit has used in other areas and other Runtimes counts here too, and nobody here can say more about it
+      const used = Number(use.used) + (budget.for === 'unit' ? budget.elsewhere(window.from.slice(0, 7)) : 0)
+      return [keyOf(use.id, use.subject), { use: budget.for === 'unit' ? { ...use, used: plain(used) } : use, limit: Number(limitOfBudget(budget)) + Number(use.more), used, held: Number(use.held), isClosed: use.hasLine }]
+    }))
+  }
+
+  // --- What was reached ---------------------------------------------------------------------------------------------------------------------
+
+  /** From time to time: says what was reached, once each, and gives what is new. */
+  async round(areaId: string): Promise<BudgetMark[]> {
+    const { store, clock } = this.options
+    // the time zone of an area changes only with a new start of the program, and another one may count in the new one already
+    const there = await this.ready(areaId)
+    if (!there) return []
+    const { budgets, timeZone } = there
+    const now = clock.now()
+    const today = dayOf(now, timeZone)
+    if (this.cleaned.get(areaId) !== today) {
+      await store.inArea(areaId, (tx) => deleteOldBudgetRows(tx, today), 'budgets.clean')
+      this.cleaned.set(areaId, today)
+    }
+    await this.priceUnknown(areaId)
+    return store.inArea(areaId, async (tx) => {
+      const asked: Asked[] = []
+      for (const [id, budget] of Object.entries(budgets)) {
+        const window = windowOfBudget(budget.per, now, timeZone)
+        const subjects = isForEach(budget) ? (await readBudgetSubjects(tx, askedOf(id, budget, budgets, '', window), { least: String(Number(limitOfBudget(budget)) * 0.5), limit: MOST_SUBJECTS })).map(({ subject }) => subject) : [subjectOfAll(budget)]
+        asked.push(...subjects.map((subject) => ({ id, budget, subject, window })))
+      }
+      const standings = await this.standingsOf(tx, budgets, asked, now)
+      const reached = asked.map((one) => ({ one, standing: standings.get(keyOf(one.id, one.subject))! })).map(({ one, standing }) => ({ one, standing, percent: (100 * (standing.used + DUST)) / standing.limit }))
+      const marks = reached.flatMap(({ one, standing, percent }) => MARKS.filter((mark) => percent >= mark).map((mark): BudgetMark => ({ budget: one.id, subject: one.subject, window: one.window.key, limit: plain(standing.limit), mark: String(mark) as BudgetMarkName, used: standing.use.used, at: now })))
+      const fresh = await addBudgetMarks(tx, marks)
+      for (const [code, isIt] of [['budget.near', (percent: number) => percent >= 80 && percent < 100], ['budget.used_up', (percent: number) => percent >= 100]] as const) {
+        const those = Map.groupBy(reached.filter(({ percent }) => isIt(percent)), ({ one }) => one.id)
+        await settleTroubles(tx, code, [...those].map(([id, all]) => ({ about: { budget: id, window: all[0]!.one.window.key }, message: troubleOf(code, all[0]!.one, all[0]!.standing, timeZone) })), now, { firstWordsStay: true })
+      }
+      return fresh
+    }, 'budgets.marks')
+  }
+
+  private async priceUnknown(areaId: string): Promise<void> {
+    await this.options.store.inArea(areaId, (tx) => setDearestPrice(tx, this.options.dearestOf(areaId)), 'budgets.price')
+  }
+
+  // --- Give more ----------------------------------------------------------------------------------------------------------------------------
+
+  /**
+   * Only for the window that runs now. `subject`: of a budget for each person or each key, whose; empty for all of them. `seen`: what whoever
+   * gives it had before them, so that two people do not both give more without knowing of each other. The same `id` again changes nothing.
+   */
+  async giveMore(areaId: string, { id, budget: name, subject = '', amount, reason, by, seen }: MoreBudget): Promise<{ kind: 'given'; isNew: boolean } | { kind: 'refused'; why: WhyNotMore }> {
+    const there = await this.ready(areaId)
+    const budget = there && Object.hasOwn(there.budgets, name) ? there.budgets[name]! : undefined
+    if (!there || !budget || (subject !== '' && !isForEach(budget))) return { kind: 'refused', why: 'no_such_budget' }
+    if (budget.for === 'unit') return { kind: 'refused', why: 'of_unit' }
+    const { store, clock } = this.options
+    const at = clock.now()
+    const window = windowOfBudget(budget.per, at, there.timeZone)
+    const what = whatOf(budget)
+    const extra: BudgetExtra = { id, budget: name, subject, window: window.key, what, amount, reason, by: by.id, at }
+    const why = await store.inArea(areaId, async (tx): Promise<WhyNotMore | 'again' | null> => {
+      await holdBudgets(tx)
+      if (await hasBudgetExtra(tx, id)) return 'again'
+      const one: Asked = { id: name, budget, subject: isForEach(budget) ? subject : subjectOfAll(budget), window }
+      const standing = (await this.standingsOf(tx, there.budgets, [one], at)).get(keyOf(name, one.subject))!
+      if (subject !== '' && standing.used + standing.held === 0 && !standing.isClosed) return 'no_such_subject'
+      if (seen && seen.until.getTime() !== window.end.getTime()) return 'over'
+      if (seen && Math.abs(Number(seen.limit) - standing.limit) > DUST) return 'changed'
+      await addBudgetExtra(tx, extra)
+      const actor: AreaActor = { kind: 'person', id: by.id }
+      await addAreaEvent(tx, clock, { type: 'budget.given', v: 1, actor, details: { budget: name, ...(subject !== '' && { subject }), window: window.key, what, amount, limit: limitOfBudget(budget), reason } })
+      return null
+    }, 'budgets.give')
+    if (why === null) this.options.onMore?.()
+    return why === null || why === 'again' ? { kind: 'given', isNew: why === null } : { kind: 'refused', why }
+  }
+
+  // --- For a page ---------------------------------------------------------------------------------------------------------------------------
+
+  /** Everything about the budgets of an area as they are now. */
+  async list(areaId: string): Promise<{ timeZone: string; budgets: BudgetToSee[] } | null> {
+    const there = await this.ready(areaId)
+    if (!there) return null
+    const { budgets, timeZone } = there
+    const now = this.options.clock.now()
+    const windows = new Map((['day', 'week', 'month'] as const).map((per) => [per, windowOfBudget(per, now, timeZone)]))
+    const keys = [...windows.values()].map(({ key }) => key)
+    return this.options.store.inArea(areaId, async (tx) => {
+      const all = Object.entries(budgets).map(([id, budget]) => ({ id, budget, window: windows.get(budget.per)! }))
+      const asked = all.filter(({ budget }) => !isForEach(budget)).map((one): Asked => ({ ...one, subject: subjectOfAll(one.budget) }))
+      const lines = await listBudgetLines(tx)
+      const [marks, extras] = [await listBudgetMarks(tx, keys), await listBudgetExtras(tx, keys)]
+      // of a budget for each of them: those who have used the most, and all for whom a run waits
+      const highest = new Map<string, { count: number; subjects: string[] }>()
+      for (const { id, budget, window } of all.filter(({ budget }) => isForEach(budget))) {
+        const top = await readBudgetSubjects(tx, { kind: kindOf(budget), what: whatOf(budget), from: window.from, to: window.to }, { limit: TOP_SUBJECTS })
+        const subjects = [...new Set([...lines.filter((line) => line.budget === id).map(({ subject }) => subject), ...top.map(({ subject }) => subject)])]
+        highest.set(id, { count: top[0]?.of ?? 0, subjects })
+        // the empty one is the part of whoever has used nothing yet: with what was given to everybody
+        asked.push(...['', ...subjects].map((subject) => ({ id, budget, subject, window })))
+      }
+      const standings = await this.standingsOf(tx, budgets, asked, now)
+      const see = ({ id, budget, window }: (typeof all)[number], subject: string): BudgetSeen => {
+        const { use, limit, used, held } = standings.get(keyOf(id, subject))!
+        const line = lines.find((one) => one.budget === id && one.subject === subject)
+        const isOfThis = (one: { budget: string; subject: string; window: string }): boolean => one.budget === id && one.window === window.key && (one.subject === subject || one.subject === '')
+        const warned = marks.filter((one) => isOfThis(one) && one.subject === subject && Number(one.limit) <= limit + DUST)
+        return {
+          subject, limit: plain(limit), used: use.used, guessed: use.guessed, held: use.held, isFull: used + DUST >= limit, hasNothingFree: used + held + DUST >= limit,
+          warnedAt: warned.findLast(({ mark, limit: of }) => mark === '80' && Number(of) >= limit - DUST)?.at ?? null, stoppedAt: warned.findLast(({ mark }) => mark === 'stopped')?.at ?? null,
+          waiting: line?.waiting ?? 0, waitingSince: line?.since ?? null, given: extras.filter((one) => isOfThis(one) && one.what === whatOf(budget)),
+        }
+      }
+      return {
+        timeZone,
+        budgets: all.map((one) => {
+          const { id, budget, window } = one
+          const each = highest.get(id)
+          const base = { id, budget, what: whatOf(budget), window: { start: window.start, end: window.end } }
+          return each ? { ...base, all: null, each: { count: each.count, limit: plain(standings.get(keyOf(id, ''))!.limit), those: each.subjects.map((subject) => see(one, subject)) } } : { ...base, all: see(one, subjectOfAll(budget)), each: null }
+        }),
+      }
+    }, 'budgets.list')
+  }
+}
+
+const TOP_SUBJECTS = 20
+
+/** One budget, or the part of one person or key in it, as it is now. */
+export interface BudgetSeen {
+  subject: string
+  /** With what was given on top. */
+  limit: string
+  used: string
+  /** The part of it for calls whose price nobody knows, at the price of the dearest model. */
+  guessed: string
+  held: string
+  isFull: boolean
+  /** Used up, or set aside: whoever comes now waits. */
+  hasNothingFree: boolean
+  warnedAt: Date | null
+  stoppedAt: Date | null
+  waiting: number
+  waitingSince: Date | null
+  given: Array<BudgetExtra & { byName: string | null }>
+}
+
+export interface BudgetToSee {
+  id: string
+  budget: Budget | UnitBudget
+  what: BudgetWhat
+  window: { start: Date; end: Date }
+  /** Null for a budget for each person or each key. */
+  all: BudgetSeen | null
+  /** `count`: how many have used something. `limit`: what each of them has, with what was given to everybody. `those`: for whom a run waits, and those who have used the most. */
+  each: { count: number; limit: string; those: BudgetSeen[] } | null
+}
+
+const subjectOfAll = (budget: Budget | UnitBudget): string => (budget.for === 'package' ? budget.package! : budget.for === 'agent' ? `${budget.package}/${budget.agent}` : '')
+
+function stoppingBudgets(budgets: Budgets, run: RunOfBudgets, at: Date, timeZone: string): Asked[] {
+  return Object.entries(budgets).flatMap(([id, budget]) => {
+    const subject = budget.atEnd === 'warn' ? null : subjectOf(budget, budgets, run)
+    return subject === null ? [] : [{ id, budget, subject, window: windowOfBudget(budget.per, at, timeZone) }]
+  })
+}
+
+/** What a run may use of this budget at most. */
+const mostFor = ({ budget }: Asked, most: MostOfRun): number => {
+  const what = whatOf(budget)
+  if (what === 'runs') return 1
+  const use = budget.for === 'agent' ? most.agents[budget.agent!]! : most
+  return what === 'money' ? Number(use.usd) : use.tokens
+}
+
+const hasNothingFree = ({ limit, used, held }: Standing): boolean => used + held + DUST >= limit
+
+/** A run that may use more than the whole budget begins alone, when nothing is set aside: else it would never begin. One that can use nothing of it never waits. */
+function hasRoom(standing: Standing, asked: Asked, most: MostOfRun): boolean {
+  const needs = mostFor(asked, most)
+  if (needs === 0) return true
+  if (standing.isClosed || hasNothingFree(standing)) return false
+  return standing.used + standing.held + needs <= standing.limit + DUST || standing.held < DUST
+}
+
+function take(standing: Standing, asked: Asked, most: MostOfRun): void {
+  if (whatOf(asked.budget) === 'runs') standing.used += 1
+  else standing.held += mostFor(asked, most)
+}
+
+const plain = (value: number): string => String(Number(value.toFixed(9)))
+
+function stopOf({ id, budget, subject, window }: Asked, { limit, used, held }: Standing, at: Date): BudgetStop {
+  return {
+    budget: id, for: budget.for, ...(budget.package !== undefined && { package: budget.package }), ...(budget.agent !== undefined && { agent: budget.agent }), ...(budget.for === 'unit' && { unit: budget.unit }), subject, per: budget.per, what: whatOf(budget),
+    limit: plain(limit), used: plain(used), held: plain(held), until: window.end.toISOString(), at: at.toISOString(),
+  }
+}
+
+const waitsFor = (stop: BudgetStop): WaitsFor => ({ budget: stop.budget, subject: stop.subject, said: stop as unknown as JsonObject })
+
+const END: Record<Budget['atEnd'], string> = { warn: 'Nothing is held back.', wait: 'New runs wait.', refuse: 'New runs are refused.' }
+
+function troubleOf(code: 'budget.near' | 'budget.used_up', { budget, id, subject, window }: Asked, standing: Standing, timeZone: string): string {
+  const what = whatOf(budget)
+  const stop = stopOf({ id, budget, subject, window }, standing, window.start)
+  const many = budget.for === 'person' ? 'person' : 'access key'
+  const name = isForEach(budget) ? `At least one ${many}: the budget of each ${many} (${amountOf(what, limitOfBudget(budget))} for each ${budget.per})` : `${nameOfBudget(stop)} (${amountOf(what, stop.limit)})`
+  const next = sentenceOf({ ...stop, used: stop.limit }, { timeZone, does: 'refused' }).split('. ').at(-1)!
+  return code === 'budget.near' ? `${name}: at least 80 % is used.` : `${name}: all of it is used. ${END[budget.atEnd]}${budget.atEnd === 'warn' ? '' : ` ${next}`}`
+}

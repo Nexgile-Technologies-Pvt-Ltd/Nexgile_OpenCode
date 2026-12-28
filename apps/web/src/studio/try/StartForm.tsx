@@ -13,6 +13,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, Reading } from '../changes/parts'
+import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { usePress, type TakeFocus } from '../meanwhile'
 import { useOnce } from '../once'
@@ -25,7 +26,7 @@ import { FileDeskContext, isSending, useFileDesk, useKeptFiles } from '../given/
 import { draftOf, isKeptInput, isToKeep, readInput, type FilesHere, type InputDraft, type ReadInput } from './input'
 import { InputForm } from './InputForm'
 import { Refused, Section } from './parts'
-import { areasFor, inputOfStep, NOTHING, thingsOf, type OutOfUse, type Thing, type TryArea } from './start'
+import { areasFor, inputOfStep, keyOfStart as keyOf, NOTHING, startOfThing, thingsOf, type OutOfUse, type Thing, type TryArea } from './start'
 import { NOT_READY, tryProblem } from './words'
 
 /** The try before the new one, with its input and, when the new one begins at a step, what this step got. */
@@ -56,7 +57,7 @@ export interface StartFormProps {
   onRefused(): void
 }
 
-const keyOf = ({ kind, id }: Pick<Thing, 'kind' | 'id'>) => `${kind}:${id}`
+const GROUPS = [['workflow', 'studio.try.start.workflows'], ['agent', 'studio.try.start.agents'], ['step', 'studio.try.start.steps']] as const
 const placeKey = ({ runtimeId, area }: Pick<TryArea, 'runtimeId' | 'area'>) => `${runtimeId} ${area}`
 
 /** What stands in the form: the workflow or the agent, and what goes into each that somebody typed something for. */
@@ -66,7 +67,8 @@ const isWritten = (kept: unknown): kept is Written => isGroup(kept) && isText(ke
 export function StartForm({ client, params, orgSlug, model, version, runtimes, before, mayManageRuntimes, heading, onStarted, onRefused }: StartFormProps) {
   const { t } = useTranslation()
   const id = useId()
-  const things = useMemo(() => thingsOf(model), [model])
+  const hasScripts = useGap('sbx', params.orgId)
+  const things = useMemo(() => thingsOf(model).filter((one) => one.kind !== 'step' || hasScripts || before?.one.start.kind === 'step'), [model, hasScripts, before])
   const { ready, notReady } = useMemo(() => areasFor(runtimes), [runtimes])
   const begin = before?.step ?? null
   const unsent = `try.start.${params.projectId}.${before?.one.id ?? 'new'}.${begin?.step.id ?? ''}`
@@ -131,7 +133,7 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, b
     }
     const files = given.files.length > 0 && { files: given.files }
     const body: StudioNewTry = {
-      runtimeId: area.runtimeId, area: area.area, version, start: { kind: thing.kind, id: thing.id }, models: taken,
+      runtimeId: area.runtimeId, area: area.area, version, start: startOfThing(thing), models: taken,
       ...(begin ? { from: { tryId: before!.one.id, step: begin.step.id, ...(!isAsBefore && { input: { ...given.input }, ...files }) } } : { input: given.input, ...files }),
     }
     const now = press()
@@ -163,9 +165,9 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, b
             <div className="flex min-w-0 flex-col gap-1">
               <label htmlFor={`${id}-what`} className={LABEL}>{t('studio.try.start.what')}</label>
               <select id={`${id}-what`} value={keyOf(thing)} disabled={busy || begin !== null} onChange={(event) => { write({ chosen: event.target.value }); setRead(null); setError(null) }} className={`${FIELD} h-9 w-full`} data-try-what="">
-                {(['workflow', 'agent'] as const).map((kind) => things.some((one) => one.kind === kind) && (
-                  <optgroup key={kind} label={t(kind === 'workflow' ? 'studio.try.start.workflows' : 'studio.try.start.agents')}>
-                    {things.filter((one) => one.kind === kind).map((one) => <option key={one.id} value={keyOf(one)}>{one.title}</option>)}
+                {GROUPS.map(([kind, label]) => things.some((one) => one.kind === kind) && (
+                  <optgroup key={kind} label={t(label)}>
+                    {things.filter((one) => one.kind === kind).map((one) => <option key={keyOf(one)} value={keyOf(one)}>{one.of === undefined ? one.title : t('studio.try.start.stepOf', { title: one.title, workflow: one.of })}</option>)}
                   </optgroup>
                 ))}
               </select>

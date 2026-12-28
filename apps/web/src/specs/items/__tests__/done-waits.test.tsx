@@ -44,6 +44,29 @@ describe('readOpenWaits', () => {
     expect(calls.map((c) => [c.id, c.query.id.length])).toEqual([['specs.workItems.myWork', 50], ['specs.workItems.myWork', 50], ['specs.workItems.myWork', 20]])
   })
 
+  test('WRK-3: the lines without a test or with a failed one, of each project apart, 50 items a read; a refusal says nothing of them', async () => {
+    const line = (state: string, words: string, ticked = false) => ({ criterion: null, text: words, state, ticked, counts: {}, tests: [] })
+    const calls: Array<{ id: string; projectId?: string; items: number }> = []
+    const client = { call: async (id: string, input: { params: { projectId?: string }; query: { id?: string[]; item?: string[] } }) => {
+      calls.push({ id, ...(input.params.projectId ? { projectId: input.params.projectId } : {}), items: (input.query.id ?? input.query.item)!.length })
+      if (id !== 'specs.lineTests.list') return { items: [], nextCursor: null }
+      if (input.params.projectId === 'closed') throw new Error('403')
+      return { items: input.query.item!.map((itemId) => ({ itemId, key: 'X-1', lines: itemId === 'a0' ? [line('none', 'No basket is lost'), line('passed', 'Fine'), line('failed', 'It is quick', true), line('none', 'By eye', true)] : [line('passed', 'Fine')] })), runs: true, allowed: [] }
+    } } as unknown as Pick<PlatformClient, 'call'>
+    const items = [...Array.from({ length: 60 }, (_, n) => ({ id: `a${n}`, key: `A-${n}`, projectId: 'a' })), { id: 'b', key: 'B-1', projectId: 'closed' }]
+    expect(await readOpenWaits(client, { orgId: 'o', projectId: null }, items, { withLines: true })).toEqual([{ key: 'A-0', items: [], requests: 0, lines: [{ text: 'No basket is lost', why: 'none' }, { text: 'It is quick', why: 'failed' }] }])
+    expect(calls.filter((c) => c.id === 'specs.lineTests.list')).toEqual([{ id: 'specs.lineTests.list', projectId: 'a', items: 50 }, { id: 'specs.lineTests.list', projectId: 'a', items: 10 }, { id: 'specs.lineTests.list', projectId: 'closed', items: 1 }])
+    // Nobody asked for the lines: they are not read
+    calls.length = 0
+    await readOpenWaits(client, { orgId: 'o', projectId: 'a' }, items.slice(0, 1))
+    expect(calls.map((c) => c.id)).toEqual(['specs.workItems.list'])
+  })
+
+  test('an item that waits for something and has open lines is named once, with both', async () => {
+    const { client } = clientOf((id) => (id === 'specs.lineTests.list' ? { items: [{ itemId: 'a', key: 'NEX-1', lines: [{ criterion: '1.2', text: 'WHEN …', state: 'draft', ticked: false }] }] } : { items: [{ id: 'a', key: 'NEX-1', waitsFor: [wait(2, 'ready')] }], nextCursor: null }))
+    expect(await readOpenWaits(client, { orgId: 'o', projectId: 'p' }, [{ id: 'a', key: 'NEX-1' }], { withLines: true })).toEqual([{ key: 'NEX-1', items: [{ key: 'NEX-2', status: 'ready' }], requests: 0, lines: [{ text: 'WHEN …', why: 'none' }] }])
+  })
+
   test('when it cannot be read, what the page has is used', async () => {
     const { client } = clientOf(() => { throw new Error('offline') })
     expect(await readOpenWaits(client, { orgId: 'o', projectId: 'p' }, [{ id: 'a', key: 'NEX-1', waitsFor: [wait(2, 'ready')] }, { id: 'b', key: 'NEX-3' }])).toEqual([{ key: 'NEX-1', items: [{ key: 'NEX-2', status: 'ready' }], requests: 0 }])
@@ -65,5 +88,14 @@ describe('the dialog', () => {
     expect(many).toContain('and 3 more')
     expect(many.match(/<li>/g)).toHaveLength(11)
     expect(en('specs.workItems.doneWaits.title', { key: 'NEX-1' })).toBe('NEX-1 waits for work that is not done')
+  })
+
+  test('WRK-3: a line says why it is named, and of which item when there are several; a long one is cut', () => {
+    const lines = [{ text: 'No basket is lost', why: 'none' as const }, { text: `It is quick ${'and quicker '.repeat(20)}`, why: 'failed' as const }]
+    const one = render(<DoneWaitsList waits={[{ key: 'NEX-1', items: [], requests: 0, lines }]} />)
+    expect(one).toContain('<li>No test: No basket is lost</li>')
+    expect(one).toMatch(/<li>A test failed: It is quick [a-z ]{100,140}…<\/li>/)
+    const many = render(<DoneWaitsList waits={[{ key: 'NEX-1', items: [{ key: 'NEX-2', status: 'ready' }], requests: 0, lines: lines.slice(0, 1) }, { key: 'NEX-3', items: [], requests: 0, lines: lines.slice(0, 1) }]} />)
+    expect(many).toContain('<li>NEX-1 waits for NEX-2 (Ready)</li><li>NEX-1: No test: No basket is lost</li><li>NEX-3: No test: No basket is lost</li>')
   })
 })

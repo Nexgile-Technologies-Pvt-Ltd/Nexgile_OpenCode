@@ -16,8 +16,8 @@ person still decides at each step.
 | Line | Starts | What it does | It needs | The Recommended automation behind it |
 |---|---|---|---|---|
 | **Sort new feedback** | When feedback arrives | Proposes the theme a piece of feedback belongs to and the work item that covers it | An AI connection | [Triage feedback](#triage-feedback-fb-3) |
-| **Decide what to do with it** | Every weekday at 06:00 (UTC), for themes that grew | Prepares the decision about each in a few lines (raise the work item, fix it now, write a requirement, or not now), which waits for somebody to approve it | An AI connection | [Decide on feedback](#decide-on-feedback-and-build-it-lrn-1) |
-| **Build it** | When a work item is made with the label "build it" | Builds the item in the cloud, on a branch of its own, and opens a pull request | A repository, and a cloud workspace of the person who switches it on with one of the project's repositories | [Build it](#decide-on-feedback-and-build-it-lrn-1) |
+| **Decide what to do with it** | Every weekday at 06:00 (UTC), for themes that grew | Prepares the decision about each in a few lines (raise the work item, fix it now, write a requirement, or not now), which waits for somebody to approve it | An AI connection | [Decide on feedback](#decide-on-feedback-lrn-1) |
+| **Build it** | When a work item gets the label "build it" | Builds the item in the cloud, on a branch of its own, and opens a pull request | A repository, and a cloud workspace of the person who switches it on with one of the project's repositories | [Build it](#build-it) |
 | **Compare code and documents** | When code is pushed that a document links to | Reports each place where code and documents say something else | A repository whose host tells Nexgile of pushes, and an AI connection | [Detect code drift](#recommended) |
 | **Keep the design in step** | When requirements or a design are changed | Proposes what the other document needs now | An AI connection | [Requirements and design in step](#requirements-and-design-in-step-sync-22) |
 | **Weekly notes of what changed** | Fridays at 16:00 (UTC) | Writes what became ready in the week | An AI connection | [Release notes each Friday](#recommended) |
@@ -78,6 +78,7 @@ editor names the second.
 | A document is created | A spec document, a product or steering document, a system design document or a feature document is created | The kinds of document, none for every kind of these. |
 | A document is edited | A document of one of these kinds was edited and then left alone; not a skill, a knowledge note or an API contract | The kinds of document and the quiet minutes (5 to 240, default 10). It runs once nobody has edited the document for that long, and at most once an hour for each document. |
 | A work item is created | A work item is created | A spec, and labels (the item needs one of them). |
+| A label is added to a work item | Somebody puts one of the labels on a work item, when they make it or later | The labels, and if you want a spec, a phase and the kinds of work item. For an automation that builds the item also who may start it ([Build it](#build-it)). `Build It`, `build-it` and `build_it` are the same label. Once for each time the label is put on: to start it again, take the label off and add it again. |
 | A work item changes status | A work item moves | The statuses it moves from (none for any) and to. |
 | A knowledge file is added | A knowledge file is added to the project (its first version) | — |
 | A knowledge file has a new version | A later version of a project's file was uploaded, pushed or copied by a sync, **and its text was read**, so the agent finds the new words. Once for each version. Not for a version that could not be read, for a file of the organisation, or for edits of a note in the editor | — |
@@ -448,7 +449,8 @@ design for the rest (below).
 - Each recommended automation has a version. When Nexgile ships a newer one, the automations added from it show
   **Update available**. **Update** replaces the instructions, the skill and the tools' settings with the new
   version's, after you confirm what changes; the name, the trigger, the restrictions, the knowledge file, the person it runs as
-  and whether it is on stay yours. If the version changed again while you were looking, you are asked to look again. The person it
+  and whether it is on stay yours. When the new version starts at something else (Build it, version 2), yours does too if nobody
+  changed its trigger, and the page says so before you confirm. If the version changed again while you were looking, you are asked to look again. The person it
   runs as must still be allowed what the new version sets to **Allow**, else the update is refused and nothing
   changes.
 - The catalogue is the same for every organisation; it is not shared or edited between organisations.
@@ -639,17 +641,69 @@ work item that already covers it and the theme's new brief ([feedback.md](feedba
 - Every other automation that runs the agent has the three feedback writes too, at **Confirm** unless its tools say
   otherwise (AUTO-1's default for a write): set them to **Deny** where they do not belong.
 
-### Decide on feedback and Build it (LRN-1)
+### Decide on feedback (LRN-1)
 
 - **Decide on feedback** looks each working day at 06:00 (UTC) at the themes of the project's [feedback](feedback.md) that
   grew since the day before, and prepares the decision about each in a few lines: what covers it already, and what the agent
   would do (raise the work item, fix it now, write a requirement, or not now). Each of these briefs waits under **Needs
   attention** until somebody who may triage feedback approves it.
-- **Build it** starts a [cloud task](run-in-cloud.md) on each work item that is made with the label **build it**, in a
-  cloud workspace of the person it runs as, and opens a pull request for a person to review. Its settings let the agent
-  work without asking and open pull requests, so only Owners and Admins of the project can add it: an Editor reads so on
-  its card. A run may cost 1 US dollar and at most ten start in a day. Without a workspace that holds a repository of the
-  project its runs are skipped.
+
+### Build it
+
+**Build it** lets the agent build a work item when somebody puts the label **build it** on it (CWK-6). It starts a
+[run in the cloud](run-in-cloud.md) in a workspace of the person the automation runs as, on a branch of its own, and opens a pull
+request for a person to review. Its settings let the agent work without asking and open pull requests, so only Owners and Admins of the
+project add it: an Editor reads so on its card. The same holds for an automation of your own with the trigger **A label is added to a
+work item** and the action **Start a cloud task** that works on the work item that fired it.
+
+**While the agent works**, the item has the label **agent works** in the place of the one that started it. It goes when the run ends,
+however it ends. The item's page shows the run, "started when the label “build it” was added".
+
+**Before it starts**, Nexgile looks at the item. The agent guesses nothing: when something is missing, nothing starts, the item gets one
+comment that says what, and the label comes off again. Put it on again when it is settled.
+
+| What it needs | Otherwise |
+|---|---|
+| A person put the label on: in the app, or in a tracker with an account that is linked to a member | A program, an agent or another automation starts nothing with it |
+| That person may start it: see below | The comment says who may |
+| The item is open, and no agent works on it | It says so |
+| One line at least that says when it is done: the item's **Done when**, the criteria it is linked to, or those of its sub-items | "Nothing says when it is done" |
+| Everything it waits for is done | It names those items |
+| It is one piece of work: an item whose sub-items have sub-items of their own is more than one pull request | Put the label on the items under it |
+| The repository is clear: the project has one, or an earlier run of this item or of its spec used one of several | Connect one, or start the first run with **Run in cloud** and choose it there |
+| The person the automation runs as has a workspace with that repository | Make one, or let somebody else take the automation over |
+
+**Who may start it with the label**: the Owners, Admins and Editors of the project, unless the automation says otherwise. Choose fewer
+roles, or people by name. A guest starts it only when they are named. Only Owners and Admins of the project let more people start it.
+
+**Its limits** (under **Limits**; what **Build it** starts with in brackets):
+
+| Limit | What happens at it |
+|---|---|
+| Most a run may cost ($5) | The run stops, and its pull request says so |
+| Most runs a day (5), most a day may cost ($25), most a month may cost (none): days and months in UTC | The item waits for the next day or month. It starts only when a whole run still fits into what is left |
+| Most items at once (2) | The item waits until one of the others is done |
+| Start only at certain hours (none), in a time zone you choose; "22:00 until 06:00" goes over midnight | The item waits for the hour. A run that started goes on |
+
+**An item that waits** keeps its label, and its page says what for, since when, and how many are before it. The items start in the order in
+which their labels were put on. Take the label off, and the item does not start. While the automation is paused or turned off, or your
+organisation's automations are, what waits stays and goes on afterwards; a label that is put on while the automation is off
+or paused starts nothing, also not later.
+
+**Nothing starts by itself** for items that had the label before the automation was turned on, in a copy of a project, or that come with
+the label from a tracker when Nexgile begins to read it.
+
+**From Jira, GitHub, GitLab and Azure Boards.** When work items follow the tickets of a tracker, with their labels, a label that is put on
+there starts it too. Jira has no label with a space in it: `build-it` does. Nexgile must know who put it on:
+
+- The account in the tracker must be linked to a member, in the project's settings under **Tickets**, **People**. That member's rights
+  count.
+- Only the tracker's **webhook** says who it was (for Jira: [a webhook](connect-jira.md#a-webhook-when-your-colleague-asks-for-one)). A label that Nexgile finds when it asks the
+  tracker by itself starts nothing, and the comment says so. For Azure Boards made by hand, the service hook **Work item updated** needs
+  **Resource details to send** set to **All**.
+- The labels of such an item are the tracker's: Nexgile does not change them. To try again, take the label off there.
+
+**An older "Build it"** (version 1) starts only for an item that is made with the label. Open it and press **Update**.
 
 ### Improve our skills (LRN-4)
 
@@ -742,6 +796,8 @@ restrictions allow. Every run records both, as **What this run was allowed** on 
 |---|---|---|
 | Most a run may cost (USD) | 1 | Editors, Admins and Owners |
 | Most runs a day (counted per UTC day) | 24, at most 288 | Editors, Admins and Owners |
+| Most a day may cost, most items at once, start only at certain hours: only for an automation that builds the items its label is put on ([Build it](#build-it)) | None | Editors, Admins and Owners |
+| Who may start it with the label: the same | Owners, Admins and Editors | Fewer: Editors, Admins and Owners. More: Admins and Owners |
 | Most a month may cost (USD): all its runs of a calendar month (UTC) together, tests too | None; at least what one run may cost | Editors, Admins and Owners |
 | Cloud task permissions: Safe, Ask or Allow all. Safe: the task only reads. Ask and Allow all: it also changes code and runs commands, both under the thread approvals of the project in its workspace ([run-in-cloud.md](run-in-cloud.md)): in Auto, unless auto mode is turned off there | Safe | Allow all: Admins and Owners |
 | May change a work item's status | Off | Turning it on: Admins and Owners |

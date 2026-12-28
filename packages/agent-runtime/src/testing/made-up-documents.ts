@@ -36,6 +36,8 @@ export interface PdfPage {
   lines?: string[]
   /** A picture over the whole page, as a scanner makes it. */
   isScan?: boolean
+  /** The same with this picture. */
+  photo?: { jpeg: Uint8Array; width: number; height: number }
   isDamaged?: boolean
 }
 
@@ -43,10 +45,12 @@ export interface PdfPage {
 export function pdfFile(pages: readonly PdfPage[], { password }: { password?: string } = {}): Uint8Array {
   const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>', '<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 1 >>\nstream\n0\nendstream']
   const kids: string[] = []
-  for (const { lines = [], isScan = false, isDamaged = false } of pages) {
-    const content = `${isScan ? 'q 595 0 0 842 0 0 cm /Scan Do Q ' : ''}BT /F 12 Tf 60 780 Td 16 TL ${lines.map((line) => `(${line.replace(/[()\\]/g, '\\$&')}) Tj T*`).join(' ')} ET`
+  for (const { lines = [], isScan = false, photo, isDamaged = false } of pages) {
+    if (photo) objects.push(`<< /Type /XObject /Subtype /Image /Width ${photo.width} /Height ${photo.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${photo.jpeg.length} >>\nstream\n${Buffer.from(photo.jpeg).toString('latin1')}\nendstream`)
+    const scan = photo ? objects.length : 4
+    const content = `${isScan || photo ? 'q 595 0 0 842 0 0 cm /Scan Do Q ' : ''}BT /F 12 Tf 60 780 Td 16 TL ${lines.map((line) => `(${line.replace(/[()\\]/g, '\\$&')}) Tj T*`).join(' ')} ET`
     objects.push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`)
-    objects.push(isDamaged ? '(not a page)' : `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F 3 0 R >> /XObject << /Scan 4 0 R >> >> /Contents ${objects.length} 0 R >>`)
+    objects.push(isDamaged ? '(not a page)' : `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F 3 0 R >> /XObject << /Scan ${scan} 0 R >> >> /Contents ${objects.length} 0 R >>`)
     kids.push(`${objects.length} 0 R`)
   }
   objects[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`

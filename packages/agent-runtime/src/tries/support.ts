@@ -1,11 +1,14 @@
 /** What a run of a draft needs beside what every run has: which connections it may reach, and what an earlier try did when it begins in the middle. */
 import { type AgentPackage, type Step, walkSteps } from '@nexgile/agent-spec/schema'
-import type { ContentChecks, Json, RunScope } from '../contracts/index.ts'
+import type { Clock, ContentChecks, Json, RunScope } from '../contracts/index.ts'
 import { type DoneBefore, type Releases, StepProblem, type TrySupport } from '../interpreter/index.ts'
+import { stepOfRequest, takeKeptOver } from '../kept-values/index.ts'
+import { innerRunId } from '../runs/index.ts'
 import { getConnection, getRun, getRunFacts, isTryCase, listSteps, type StepRow, type Store } from '../store/index.ts'
 
 export interface TrySupportOptions {
   store: Store
+  clock: Pick<Clock, 'now'>
   content: Pick<ContentChecks, 'check' | 'reveal'>
   releases: Pick<Releases, 'open'>
 }
@@ -52,6 +55,20 @@ export class StoredTrySupport implements TrySupport {
       done.push({ id, end: 'finished', result: { output: (await content.check({ areaId, caseId, place: 'input', value })).value } })
     }
     return done
+  }
+
+  async takeKept({ areaId, caseId, runId }: RunScope, earlier: string, ids: readonly string[]): Promise<void> {
+    const { store, clock } = this.options
+    const taken = new Set(ids)
+    await store.inArea(areaId, async (tx) => {
+      const { caseId: from } = (await getRun(tx, earlier))!
+      await takeKeptOver(tx, { from, to: caseId, runId, at: clock.now() }, async () => {
+        // the runs that its steps have started, each with the step of the first one that is behind it
+        const startedBy = new Map<string, string | null>([[earlier, null]])
+        for (const [id, step] of startedBy) for (const row of await listSteps(tx, id)) if (row.kind === 'workflow') startedBy.set(innerRunId(id, row.key), step ?? row.step)
+        return ({ runId: id, requestKey }) => taken.has(startedBy.get(id) ?? stepOfRequest(requestKey))
+      })
+    }, 'tries.kept')
   }
 }
 

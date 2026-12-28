@@ -246,6 +246,10 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     get workItemStepsChanged() {
       return sessionRuntimeHooks.workItemThreadStepsChanged
     },
+    // CWK-4: and how its change was tried out
+    get workItemTried() {
+      return sessionRuntimeHooks.workItemThreadTried
+    },
     // ART-47: each project's status board.
     statusBoards: true,
     // THR-20: a GitHub event a project's scheduled task's trigger matched runs the task.
@@ -260,6 +264,8 @@ export function registerThreadsHandlers(server: RpcServer, deps: HandlerDeps): v
     ...(deps.threads?.trustRefusal ? { trustRefusal: deps.threads.trustRefusal } : {}),
     // RUN-17: the cloud runner checks a thread's app and its port in the dev servers' sandboxes
     ...(deps.threads?.apps ? { apps: { ...deps.threads.apps } } : {}),
+    // CWK-4: only a host whose browser keeps such a session to the application
+    ...(deps.threads?.triesOut ? { tryOutBrowser: () => deps.browserPaneManager ?? null } : {}),
     log: { info: (m) => log.info(m), warn: (m) => log.warn(m) },
   }))
 

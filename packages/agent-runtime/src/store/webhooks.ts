@@ -352,9 +352,14 @@ export async function listWebhookCalls(tx: AreaTx, by: { webhookId?: string; run
     order by c.created_at desc, c.id desc limit ${pageSize(by.limit)}`)
 }
 
-/** Calls that are over since a while, or that wait for an address which is off since a while, and the secrets of before whose day is over. */
+/** Calls that are over since a while, or that wait for an address which is off since a while, the secrets of before whose day is over, and the addresses of runs that are over since a while. */
 export async function deleteOldWebhookCalls(tx: AreaTx, { before, now }: { before: Date; now: Date }): Promise<number> {
   const sql = sqlOf(tx)
   await sql`delete from webhook_secrets where area_id = ${tx.area} and good_until <= ${now}`
-  return (await sql`delete from webhook_calls where area_id = ${tx.area} and (ended_at < ${before} or (state = 'waits' and since < ${before})) returning 1 as ok`).length
+  const calls = (await sql`delete from webhook_calls where area_id = ${tx.area} and (ended_at < ${before} or (state = 'waits' and since < ${before})) returning 1 as ok`).length
+  // the address of one run can hold the number of a case, and nobody needs it any more
+  await sql`
+    delete from run_webhooks o using runs r where o.area_id = ${tx.area} and r.area_id = o.area_id and r.id = o.run_id and r.ended_at < ${before}
+      and not exists (select 1 from webhook_calls c where c.area_id = o.area_id and c.run_id = o.run_id and c.webhook_id = o.webhook_id)`
+  return calls
 }

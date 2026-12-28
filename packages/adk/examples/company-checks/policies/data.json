@@ -1,0 +1,9 @@
+{
+  "nexgile": {
+    "usual_reads": ["get-order", "get-invoice", "get-refund"],
+    "price_reads": ["get-prices"],
+    "price_roles": ["sales", "sales-lead"],
+    "changes": ["book-refund", "change-price", "send-parcel"],
+    "most_amount": 1000
+  }
+}

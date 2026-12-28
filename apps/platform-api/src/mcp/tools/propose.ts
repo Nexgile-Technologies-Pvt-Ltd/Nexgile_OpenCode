@@ -68,6 +68,9 @@
  * makes the checks first and refuses a design whose code links are not in the repositories, while the agent can still
  * correct it.
  *
+ * HLP-2: with `change` it is the one card of a new change: a spec without a text yet (specs/agent-chat/new-change.ts), or the spec
+ * that is about it already.
+ *
  * The epic BRN (#615): the answer to a system design proposal names its code links that are no file or folder of the
  * default branch of the project's first connected repository (`designLinksOffBranch`, design-docs/proposal-links.ts),
  * so the agent proposes it again with the right paths; nothing is said when that cannot be told.
@@ -88,6 +91,7 @@ import {
 import { SPECS_MCP_LIMITS, type SpecsMcpToolInput } from '@nexgile/platform-client/mcp-tools'
 import { holdsMixedRun } from '@nexgile/shared/artifacts/secret-patterns'
 import { agentChatDocumentSections, agentChatProposalLinkProblem } from '@nexgile/shared/specs/agent-chat-prompt'
+import { isSpecFlow } from '@nexgile/spec-model/flows'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { projectDocNameOf, starterProjectDocCalled } from '@nexgile/spec-model/project-docs'
 import { phaseOrderProblems, phaseOrderProblemText } from '@nexgile/spec-model/phase-order'
@@ -96,6 +100,7 @@ import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../http/errors.ts'
 import { readMessage } from '../../specs/agent-chat/store.ts'
+import { namedSpecs, nearlySame } from '../../specs/agent-chat/new-change.ts'
 import { codeRunOfChat } from '../../specs/agent-chat/workflow-caps.ts'
 import {
   addTurnProposal,
@@ -128,7 +133,9 @@ import { linksOfMarkdown } from '../../specs/design-docs/links.ts'
 import { designLinkProblems, designLinksNote, REFUSED_AGAIN, REPLACES, unconnectedNamesIn, unconnectedNote } from '../../specs/design-docs/proposal-links.ts'
 import { coverageEnv } from '../../specs/design-docs/routes.ts'
 import { getSpecBySlug } from '../../specs/reads.ts'
-import { hasLetterOrDigit, liveSpecSlugWithTitle } from '../../specs/store.ts'
+import { getSpecRow, hasLetterOrDigit, liveSpecSlugWithTitle } from '../../specs/store.ts'
+import { findItem, keyOf, readItem } from '../../specs/work-items/records.ts'
+import { wordingKey } from '../../specs/rule-certainty.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
 import { claimDocument, proposedAgain } from '../../specs/recovery/work-store.ts'
 import { scopeOn } from '../../specs/scope/flag.ts'
@@ -256,6 +263,7 @@ const RIGHT_WORDS: Partial<Record<SpecsAction, string>> = {
   'document.edit': 'rename specs or documents',
   'spec.delete': 'delete specs or documents (a project Admin or Owner may)',
   'workItem.delete': 'delete work items (a project Admin or Owner may)',
+  'document.suggest': 'suggest changes',
   'document.comment': 'comment',
 }
 
@@ -324,6 +332,8 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
   return {
     async check(tx) {
       const made = await documentProposal(tx)
+      // the card of a new change writes nothing yet
+      if (made.change) return made
       await requireRulesRead(deps, ctx, tx, place.projectId, DOCUMENT_TYPE_RULES[input.type])
       if (made.documentType === 'feature' && ruleIdsOn(deps, ctx, place.org.id)) {
         ruleIds = await ownRuleIds(tx, { projectId: place.projectId, chatId: place.turn.chatId, name: made.name ?? '', title: made.title, markdown: input.markdown })
@@ -364,6 +374,28 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
     return { sources, ...(named.length > 0 ? { sourceCount: named.length } : {}), ...(pieces.length > 0 ? { evidenceCount: pieces.length } : {}), ...(concluded.length > 0 ? { concludedCount: concluded.length } : {}) }
   }
 
+  /** HLP-2: the card of a new change: the spec that is about it already, or a new one whose name no page has, or nearly. */
+  async function changeProposal(tx: OrgTx, { why, template, existing }: NonNullable<ProposeDocumentInput['change']>): Promise<NewDocumentProposal> {
+    if (input.type !== 'spec') throw new McpToolFailure('invalid_input', 'type: a new change is a spec.')
+    if (input.markdown.trim()) throw new McpToolFailure('invalid_input', 'markdown: leave it empty. The person agrees to the card first, and you write the draft after that.')
+    if (!hasLetterOrDigit(input.title)) throw new McpToolFailure('invalid_input', 'title: a spec needs a title with letters or digits.')
+    const base = { kind: 'document' as const, summary: input.summary, documentType: 'spec' as const, name: null, scope: null, markdown: '' }
+    if (existing !== undefined) {
+      const found = await findSpec(tx, place.projectId, existing)
+      const spec = found && (await getSpecRow(tx, found.id))
+      if (!spec) throw new McpToolFailure('not_found', `change.existing: this project has no spec "${existing}". Name one from the list in your prompt, or leave it out for a new one.`)
+      await checkRight(deps, tx, ctx, 'document.suggest', { projectId: place.projectId, specId: spec.id })
+      const flow = spec.workflow?.flow
+      return { ...base, title: spec.title, specType: spec.type, flow: spec.type !== 'bugfix' && isSpecFlow(flow) ? flow : null, change: { why, template: null, existing: { specId: spec.id, slug: spec.slug } } }
+    }
+    await checkRight(deps, tx, ctx, 'spec.create', { projectId: place.projectId })
+    const same = nearlySame(await namedSpecs(tx, place.projectId), input.title)
+    if (same) throw new McpToolFailure('invalid_input', `title: the project has the spec "${same.title}" (${same.slug}) already. When it is about the same, offer to change that one: change.existing "${same.slug}". When it is about something else, give the new one a name that tells the two apart.`)
+    const specType = input.specType ?? 'feature'
+    const isFeature = specType === 'feature'
+    return { ...base, title: input.title, specType, flow: isFeature ? (input.flow ?? 'requirements-first') : null, ...(await folderOf(tx)), change: { why, template: (isFeature && template) || null, existing: null } }
+  }
+
   /** #1443: whether the answer writes down what live code does: an area of a long run, or a chat that follows a Reverse engineering run. */
   async function followsLiveCode(tx: OrgTx): Promise<boolean> {
     return Boolean(place.turn.recovery) || (await codeRunOfChat(tx, { projectId: place.projectId, chatId: place.turn.chatId })) === 'code'
@@ -373,7 +405,7 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
   async function folderOf(tx: OrgTx): Promise<{ folder?: string[] }> {
     if (!input.folder) {
       // an answer that wrote a whole specification forgot the folders, though its instructions name them: it is told while it can still give them
-      if (input.type !== 'note' && input.type !== 'feature' && !place.turn.recovery && ctx.agentTurn && !ctx.agentTurn.areas && deps.app.flags.isEnabled(FOLDERS_FLAG, { orgId: tx.orgId, userId: ctx.principal.userId })) folderSaid = NO_FOLDER_SAID
+      if (!input.change && input.type !== 'note' && input.type !== 'feature' && !place.turn.recovery && ctx.agentTurn && !ctx.agentTurn.areas && deps.app.flags.isEnabled(FOLDERS_FLAG, { orgId: tx.orgId, userId: ctx.principal.userId })) folderSaid = NO_FOLDER_SAID
       return {}
     }
     if (input.type === 'note' || input.type === 'feature') {
@@ -408,6 +440,7 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
   }
 
   async function documentProposal(tx: OrgTx): Promise<NewDocumentProposal> {
+    if (input.change) return changeProposal(tx, input.change)
     const base = { kind: 'document' as const, summary: input.summary, title: input.title, markdown: input.markdown, ...(await folderOf(tx)) }
     // BRN-1.2: a feature goes under another feature, by name
     if (input.parent !== undefined && input.type !== 'feature') throw new McpToolFailure('invalid_input', 'parent: only a feature document goes under another feature.')
@@ -995,6 +1028,7 @@ export const proposeTestCasesTool = defineSpecsTool('propose_test_cases', async 
     ...(c.preconditions?.trim() ? { preconditions: c.preconditions } : {}),
     steps: c.steps.map((st) => ({ action: st.action.trim(), expected: st.expected.trim() })),
     criteria: c.criteria ?? [],
+    ...(c.lines?.length ? { lines: c.lines } : {}),
   }))
   for (const [i, c] of cases.entries()) {
     const problem = checkTestCaseFields(c, `cases[${i}]`)[0]
@@ -1004,7 +1038,9 @@ export const proposeTestCasesTool = defineSpecsTool('propose_test_cases', async 
   if (total > SPECS_MCP_LIMITS.proposalTestCasesChars) {
     throw new McpToolFailure('invalid_input', `The cases have ${total} characters of text in all; one proposal holds at most ${SPECS_MCP_LIMITS.proposalTestCasesChars}. Propose them in two or more proposals.`)
   }
+  if (input.workItem === undefined && cases.some((c) => c.lines)) throw new McpToolFailure('invalid_input', 'workItem: name the work item whose lines the cases check.')
   if (input.feature !== undefined) {
+    if (input.workItem !== undefined) throw new McpToolFailure('invalid_input', 'feature: give workItem for the lines of a work item or feature for the rules of a feature document, not both; propose the others in another proposal.')
     if (input.spec !== undefined) throw new McpToolFailure('invalid_input', 'feature: give spec for acceptance criteria or feature for the rules of a feature document, not both; propose the others in another proposal.')
     requireFeatureTests(deps, ctx, place.org)
   } else if (input.cases.some((c) => c.rules?.length)) throw new McpToolFailure('invalid_input', 'feature: name the feature document whose rules the cases test.')
@@ -1020,7 +1056,8 @@ export const proposeTestCasesTool = defineSpecsTool('propose_test_cases', async 
       // TST-7: the case it updates (as it is now) and the bug the cases guard against, of this project
       const target = input.update !== undefined ? await proposedCase(tx, place.projectId, input.update) : null
       const bug = input.bug !== undefined ? await proposedBug(tx, place.projectId, input.bug) : null
-      const extra = { ...(target ? { update: target } : {}), ...(bug ? { bug } : {}) }
+      const item = input.workItem !== undefined ? await proposedLines(tx, place.projectId, input.workItem, cases) : null
+      const extra = { ...(target ? { update: target } : {}), ...(bug ? { bug } : {}), ...(item ? { item } : {}) }
       if (input.feature !== undefined) {
         const feature = await draftableFeature(tx, place.projectId, input.feature, new Date())
         if (!feature) throw notInProject(`The feature document ${input.feature}`)
@@ -1077,6 +1114,21 @@ async function proposedCase(tx: OrgTx, projectId: string, ref: string): Promise<
   const row = id ? await readCase(tx, id) : null
   if (!row || row.projectId !== projectId) throw notInProject(`The test case ${ref} (search with list_test_cases)`)
   return { caseId: row.id, number: row.number, version: row.version, title: [...row.title].slice(0, TEST_LIMITS.titleChars).join('') }
+}
+
+/** WRK-3: the work item of the project `ref` names, whose own lines the cases check; each line in the item's words, `invalid_input` for one that it has not. */
+async function proposedLines(tx: OrgTx, projectId: string, ref: string, cases: AgentChatProposedTestCase[]): Promise<{ id: string; key: string; title: string }> {
+  const found = await findItem(tx, ref)
+  const row = found?.projectId === projectId ? await readItem(tx, found.id) : null
+  if (!row) throw notInProject(`The work item ${ref}`)
+  const own = new Map(row.acceptance.map((text) => [wordingKey(text), text]))
+  const unknown = cases.flatMap((c, i) => (c.lines ?? []).filter((text) => !own.has(wordingKey(text))).map((text) => `"${text.slice(0, 200)}" (cases[${i}])`))
+  if (unknown.length > 0) {
+    const listed = own.size === 0 ? 'it has no lines of its own' : `its lines are: ${[...own.values()].slice(0, 50).map((text) => `"${text.slice(0, 200)}"`).join('; ')}`
+    throw new McpToolFailure('invalid_input', `lines: ${unknown.slice(0, 10).join(', ')} ${unknown.length === 1 ? 'is not a line' : 'are not lines'} of ${keyOf(row)} (${listed}). Correct them and propose again: nothing was proposed.`)
+  }
+  for (const c of cases) if (c.lines) c.lines = [...new Set(c.lines.map((text) => own.get(wordingKey(text))!))]
+  return { id: row.id, key: keyOf(row), title: [...row.title].slice(0, 300).join('') }
 }
 
 /** TST-7: the live bug of the project `ref` names (`BUG-3` or an id); `not_found` otherwise. */

@@ -72,7 +72,7 @@ describe('a file comes in', () => {
     const { status, body } = await handIn(shop, bytes, 'Rechnung „Müller“.exe')
     expect([status, body]).toEqual([201, {
       id: expect.stringMatching(/^file-[0-9a-f-]{36}$/), name: 'Rechnung „Müller“.exe', type: 'application/pdf', size: bytes.length, received: bytes.length, state: 'ready', digest: sha256(bytes), problem: null, hasPassword: false,
-      lookedBy: 'ClamAV', givenBy: 'builder of finance', addedAt: expect.any(String), until: expect.any(String), question: null, run: null,
+      lookedBy: 'ClamAV', givenBy: 'builder of finance', addedAt: expect.any(String), until: expect.any(String), question: null, run: null, read: null, recognised: null, hasPictures: true,
     }])
     expect(Buffer.from(scanner.seen.at(-1)!).equals(Buffer.from(bytes))).toBe(true)
     // a day later it is gone
@@ -94,6 +94,9 @@ describe('a file comes in', () => {
     expect([back.status, sha256(new Uint8Array(await back.arrayBuffer()))]).toEqual([200, sha256(bytes)])
     // the last bytes once more, because the answer to them did not arrive
     expect((await goOn(shop, begun.id, 30_000, bytes.subarray(30_000))).status).toBe(200)
+    // or only the question whether that was all
+    expect((await goOn(shop, begun.id, bytes.length, new Uint8Array())).body).toMatchObject({ id: begun.id, state: 'ready', received: bytes.length })
+    expect(reasonOf(await goOn(shop, begun.id, bytes.length + 1, new Uint8Array()))).toEqual([409, 'other_place'])
     // and more than was said at the beginning
     const { body: short } = await handIn(shop, new Uint8Array(), 'short.txt', { size: 10 })
     expect(reasonOf(await goOn(shop, short.id, 0, new Uint8Array(11).fill(65)))).toEqual([400, 'more_than_said'])
@@ -116,6 +119,9 @@ describe('a file comes in', () => {
     const [ben, anna, sue] = [await addPerson(program, 'Bea', { finance: ['approver'] }), await addPerson(program, 'Anna', { finance: ['auditor'] }), await addPerson(program, 'Sue', { sales: ['operator'] })]
     for (const caller of [ben, anna, await addKey(program, 'finance', 'auditor')]) expect((await handIn(caller, pdf())).status).toBe(403)
     expect([(await handIn(sue, pdf())).status, (await handIn(NOBODY, pdf())).status]).toEqual([404, 401])
+    // a role of a package that no start is open to: the answer does not say that others may
+    const { status, body } = await handIn(await addPerson(program, 'Rita', { finance: ['cleaner'] }), pdf())
+    expect([status, body.error]).toMatchObject([404, { code: 'not_found', message: 'There is no start and no agent here that is open to you.' }])
     // another site makes the browser of Olga send one
     expect((await handIn({ ...olga, headers: { ...olga.headers, origin: 'https://evil.example.com' } }, pdf())).status).toBe(403)
 
@@ -199,7 +205,7 @@ describe('a run begins with files', () => {
     const id = await askApproval(program, { run: inner, role, standIn: `${role}-head` })
     const approval = async (caller: TestCaller) => (await call(program, caller, 'GET', `${AREA}/approvals/${id}`)).body
     expect([await seen(lena), await seen(head), await seen(other)]).toEqual([[200, 200], [404, 404], [404, 404]])
-    expect((await approval(lena)).files).toEqual([{ id: file.id, name: 'invoice.pdf', type: 'application/pdf', size: file.size, givenBy: 'Clara', lookedBy: 'ClamAV' }])
+    expect((await approval(lena)).files).toEqual([{ id: file.id, name: 'invoice.pdf', type: 'application/pdf', size: file.size, givenBy: 'Clara', lookedBy: 'ClamAV', read: null, recognised: null, hasPictures: true }])
     expect([(await approval(head)).values, (await approval(head)).files]).toEqual(['not_yet', []])
     const nora = await addPerson(program, 'Nora', { finance: [`${role}-self`] })
     const ofItself = await askApproval(program, { run: body.runId, role: `${role}-self` })

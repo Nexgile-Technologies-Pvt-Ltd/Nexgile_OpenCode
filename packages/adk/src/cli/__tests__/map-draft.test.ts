@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createLedgerly } from '../../../../../infra/dev/fake-business/ledgerly.ts'
+import { YARDLY_SERVICES, yardlyWsdl } from '../../../../../infra/dev/fake-business/yardly.ts'
 import { buildCli, type TestCli } from './cli.ts'
 import { edit } from './exit-codes.ts'
 
@@ -93,6 +94,18 @@ describe('drafts from examples of calls', () => {
     expect(error).toContain('Keys and passwords were taken out of the header X-Api-Key. They belong to the connection, and no draft holds them.')
     expect(read('shop/ontology/actions/create-refund.yaml')).toContain('title: Give money back')
     expect([...everything().values()].some((text) => text.includes(secret))).toBe(false)
+  })
+})
+
+describe('drafts from a WSDL file', () => {
+  test('an action of a SOAP service becomes a file that the check of the package accepts', async () => {
+    writeFileSync(join(cwd, 'planning.wsdl'), yardlyWsdl(YARDLY_SERVICES[1]!, 'https://api.yardly.test'))
+    const { exit, json } = await cli.call(['map', 'draft', 'shop', '--from-openapi', 'planning.wsdl', '--choose', 'POST *#MoveDelivery', '--connection', 'yard', '--json'], { cwd })
+    expect([exit, json.added]).toEqual([0, ['action/move-delivery']])
+    const file = read('shop/ontology/actions/move-delivery.yaml')
+    expect(file).toContain('<m:MoveDelivery xmlns:m="http://freight.example/2009">')
+    // the question about the number of a message comes with the draft
+    expect(file).toContain('MessageID')
   })
 })
 

@@ -24,7 +24,7 @@ export interface PartInput {
   /** The role whose model was away in these runs, so that its reserve did the work. */
   reserveFor?: string
   /** The model that did the work of each role: its exact name, and the version that the vendor named. */
-  models: Record<string, { name: string; version: string | null }>
+  models: ReportPart['models']
   firstRunAt: Date
   lastRunAt: Date
   results: readonly TestedRun[]

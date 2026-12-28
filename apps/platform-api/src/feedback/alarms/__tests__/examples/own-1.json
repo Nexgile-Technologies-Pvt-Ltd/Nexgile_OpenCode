@@ -1,0 +1,12 @@
+{
+  "name": "PaymentTimeouts",
+  "title": "38 timeouts in 10 minutes",
+  "service": "Payment service",
+  "environment": "production",
+  "severity": "critical",
+  "link": "https://status.shop.example/payments",
+  "began": "2026-12-28T09:48:00Z",
+  "labels": {
+    "region": "eu-west-1"
+  }
+}

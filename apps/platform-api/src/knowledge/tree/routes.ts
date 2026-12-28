@@ -15,7 +15,12 @@ import { traceProject } from '../../specs/http.ts'
 import { KNOWLEDGE_ORG_RESOURCE, KNOWLEDGE_PLACE_RESOURCE } from '../authz.ts'
 import { createNote, fileJson, lockKnowledge, readsAs, requireFile, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
 import { freeName } from '../sources.ts'
-import { becomePage, folderToWriteIn, moveInTree, roomForPage } from './place.ts'
+import { bringBack } from './bringing-back.ts'
+import { copyTogether } from './copying.ts'
+import { deleteForGood, deleteTogether } from './deleting.ts'
+import { listDeletions } from './deletions.ts'
+import { lookInside } from './inside.ts'
+import { becomePage, folderToWriteIn, moveInTree, roomFor } from './place.ts'
 import { readItem, readLevel, setPositions } from './store.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 240, windowSeconds: 60 }
@@ -26,6 +31,7 @@ const projectOf = (placeId: string): string | null => (placeId === 'org' ? null 
 const placeOf = ({ params: { orgId, placeId } }: InPlace) => (placeId === 'org' ? { type: KNOWLEDGE_ORG_RESOURCE, id: orgId, orgId } : { type: KNOWLEDGE_PLACE_RESOURCE, id: placeId, orgId })
 
 const OWN_ROWS = 'writes specs.knowledge.file_added, file_filed, folder_created and folder_moved in the transaction of the change (never a name)'
+const TOGETHER_ROWS = 'writes specs.knowledge.tree_copied, tree_deleted, tree_restored or tree_purged in the transaction of the change (numbers, never a name)'
 
 /** Somebody else gave the folder a page meanwhile. */
 class HasPage extends Error {
@@ -77,7 +83,7 @@ export function treeHandlers(deps: AppDeps, env: { context(ctx: RequestContext):
         let position: string | null = null
         const file = await store(ctx, params.orgId, params.placeId, { name: body.name, markdown: body.markdown, keep: body.keepPersonalData ?? null }, {
           async room(tx) {
-            const at = await roomForPage(tx, env.context(ctx), env.actor(ctx), projectId, body)
+            const at = await roomFor(tx, env.context(ctx), env.actor(ctx), projectId, body)
             position = at.position
             return { folderId: at.folderId, name: await freeName(tx, projectId, body.name, null) }
           },
@@ -135,6 +141,83 @@ export function treeHandlers(deps: AppDeps, env: { context(ctx: RequestContext):
         const { folderId } = await moveInTree(tx, env.context(ctx), env.actor(ctx), projectId, body)
         const item = await readItem(tx, projectId, folderId, body.item)
         return { item, folderId }
+      },
+    },
+
+    'specs.knowledge.tree.copy': {
+      // its own transactions: the bytes are stored between them
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: placeOf, transaction: 'authz-only' },
+      rateLimit: CHANGES,
+      audit: { none: TOGETHER_ROWS },
+      async handle(ctx, { params, body }) {
+        trace(ctx, params.placeId)
+        checkOn(ctx, params.orgId)
+        const [actor, projectId] = [env.actor(ctx), projectOf(params.placeId)]
+        const copied = await copyTogether({ db: deps.db, objects: deps.objects, knowledge: env.context(ctx), documents: documentsOn(params.orgId, actor.userId), now: clock }, actor, params.orgId, projectId, body)
+        ctx.log.info('Knowledge copied together', { event: 'knowledge.tree_copied', project_id: projectId, ...copied.counts, hidden: copied.hidden, left_out: copied.leftOut })
+        return copied
+      },
+    },
+
+    'specs.knowledge.tree.inside': {
+      authz: { action: 'knowledge.read', orgFrom: 'params.orgId', resource: placeOf },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        trace(ctx, params.placeId)
+        return lookInside(orgScope(ctx).tx, projectOf(params.placeId), query.folderId === undefined ? { fileId: query.fileId! } : { folderId: query.folderId })
+      },
+    },
+
+    'specs.knowledge.tree.deleted': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: placeOf },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        trace(ctx, params.placeId)
+        return listDeletions(orgScope(ctx).tx, projectOf(params.placeId), query, clock())
+      },
+    },
+
+    'specs.knowledge.tree.delete': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: placeOf },
+      rateLimit: CHANGES,
+      audit: { none: TOGETHER_ROWS },
+      async handle(ctx, { params, body }) {
+        trace(ctx, params.placeId)
+        const { tx } = orgScope(ctx)
+        await lockKnowledge(tx)
+        const deletion = await deleteTogether(tx, env.context(ctx), env.actor(ctx), projectOf(params.placeId), body.item, body.counts, clock())
+        ctx.log.info('Knowledge deleted together', { event: 'knowledge.tree_deleted', deletion_id: deletion.id, project_id: projectOf(params.placeId), ...deletion.counts })
+        return { deletion }
+      },
+    },
+
+    'specs.knowledge.tree.restore': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: placeOf },
+      rateLimit: CHANGES,
+      audit: { none: TOGETHER_ROWS },
+      async handle(ctx, { params, body }) {
+        trace(ctx, params.placeId)
+        const { tx } = orgScope(ctx)
+        await lockKnowledge(tx)
+        const restored = await bringBack(tx, env.context(ctx), env.actor(ctx), projectOf(params.placeId), params.deletionId, body.openToAll, clock())
+        ctx.log.info('Knowledge brought back together', { event: 'knowledge.tree_restored', deletion_id: params.deletionId, project_id: projectOf(params.placeId), moved_to_top: restored.movedToTop, renamed: restored.renamed })
+        return restored
+      },
+    },
+
+    'specs.knowledge.tree.purge': {
+      authz: { action: 'knowledge.manage', orgFrom: 'params.orgId', resource: placeOf },
+      rateLimit: CHANGES,
+      audit: { none: TOGETHER_ROWS },
+      async handle(ctx, { params }) {
+        trace(ctx, params.placeId)
+        const { tx } = orgScope(ctx)
+        await lockKnowledge(tx)
+        await deleteForGood(tx, env.context(ctx), env.actor(ctx), projectOf(params.placeId), params.deletionId, clock())
+        ctx.log.info('Knowledge deleted for good', { event: 'knowledge.tree_purged', deletion_id: params.deletionId, project_id: projectOf(params.placeId) })
+        return undefined
       },
     },
   }

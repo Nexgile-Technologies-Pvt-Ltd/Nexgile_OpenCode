@@ -1,0 +1,34 @@
+id: write-note
+title: Write a note for the driver
+object: delivery
+connection: yard
+call:
+  method: PUT
+  path: /deliveries/{number}/note
+  headers: { Content-Type: text/xml; charset=utf-8 }
+  xml: |
+    <Note language="${input.language}">
+      <Text>${input.text}</Text>
+      <!-- without a phone number, this element is not sent -->
+      <Phone>${input.phone}</Phone>
+    </Note>
+  answer: { kind: json }
+input:
+  type: object
+  properties:
+    number: { type: string, minLength: 1, maxLength: 40 }
+    text: { type: string, title: Note, maxLength: 500 }
+    phone: { type: string, maxLength: 40 }
+    language: { type: string, maxLength: 5 }
+  required: [number, text]
+effect: final
+undo: null
+key: ["${run.caseId}", "${input.number}"]
+key_sent_as: { header: Idempotency-Key }
+check: { read: note, with: { number: "${input.number}" }, expect: "not is_missing(${output.Note}) and ${output.Note} == ${input.text}" }
+limit: { count_of: actions, max: 200, per: day, for: area }
+approval: { when: never, reason: "The customer has written it, and only the driver reads it." }
+state: approved
+source: { kind: service, ref: deliveries.xsd }
+owner: role:dispatch-lead
+valid: { from: 2026-01-01, until: null }

@@ -1,7 +1,8 @@
 /** Channels for tests: a chat program that lies in memory, in which two agents answer. */
 import type { RawEvent } from '@nexgile/agent-runtime/channels'
 import { MadeUpChannel, MadeUpTalks } from '@nexgile/agent-runtime/channels/testing'
-import { getChannelPerson, linkChannelPerson, seeChannelPerson } from '@nexgile/agent-runtime/store'
+import { DEV_ENTRA } from '../../../../infra/dev/fake-apps.ts'
+import { getChannelPerson, linkChannelPerson, listAreaPeople, seeChannelPerson } from '@nexgile/agent-runtime/store'
 import type { ChannelsOf } from '../channels-part.ts'
 import type { Program } from '../program.ts'
 
@@ -37,4 +38,15 @@ export async function seenThere({ runtime: { store, clock } }: Program, more: { 
     if (person) await linkChannelPerson(tx, id, person, at)
     return (await getChannelPerson(tx, id))!.id
   })
+}
+
+/** What an administrator writes on the page of Microsoft Teams. */
+export const TEAMS = { appId: DEV_ENTRA.bot.clientId, tenant: DEV_ENTRA.tenantId, name: 'Finance agents', agents: ['helpdesk.refunds'] }
+
+/** The address of this channel on the page, where it is set up with a secret. */
+export async function teamsThere({ runtime: { savedChannels, areaSettings, store } }: Program): Promise<string> {
+  const by = (await store.inArea('finance', (tx) => listAreaPeople(tx)))[0]!.id
+  if (Object.keys(areaSettings.of('finance', 'channels')).length === 0) await savedChannels.save('finance', { kind: 'teams', settings: TEAMS, secrets: {}, replaces: null, reason: 'For a test', by })
+  await savedChannels.putSecret('finance', 'teams', 'secret', 'a-made-up-secret', by)
+  return '/api/v1/areas/finance/channels/teams'
 }

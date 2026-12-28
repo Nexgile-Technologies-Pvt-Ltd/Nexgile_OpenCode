@@ -48,7 +48,7 @@ export function SaidBefore({ view, times }: { view: Approval; times: Times }) {
   )
 }
 
-function DecisionLine({ decision: { person, answer, reason, wanted, at }, fields, times }: { decision: Decision; fields: Fields; times: Times }) {
+export function DecisionLine({ decision: { person, answer, reason, wanted, at }, fields, times }: { decision: Decision; fields: Fields; times: Times }) {
   const { t } = useTexts()
   return (
     <>

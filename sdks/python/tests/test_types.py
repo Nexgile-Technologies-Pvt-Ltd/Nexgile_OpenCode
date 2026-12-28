@@ -55,6 +55,11 @@ WRONG = [
     (but('money("5000.00", "EUR")', 'money(5000.00, "EUR")'), 'Argument 1 to "money" has incompatible type "float"; expected "str | int | Decimal"'),
     (but('money("5000.00", "EUR")', '"5000.00"'), 'Argument 2 to "sum" has incompatible type "str"; expected "Money"'),
     (but('call.http("POST"', 'call.http("GET"'), 'Argument "call" to "action" has incompatible type "ReadCall"; expected "ActionCall | AnyCall"'),
+    (
+        but('"/refunds")', '"/refunds", xml="<R/>", answer=call.as_csv(limit=5))'),
+        'Argument "call" to "action" has incompatible type "ReadCall"; expected "ActionCall | AnyCall"',
+    ),
+    (but('"/refunds")', '"/refunds", soap="<R/>")'), 'No overload variant of "http" matches argument types "str", "str", "str"'),
     (but('by=lead', 'by="lead"'), 'Argument "by" to "needed" has incompatible type "str"; expected "Role"'),
     (but('c.output.status', 'c.result.status'), '"Found" has no attribute "result"'),
     (but('c.input.amount) > 500', 'c.input.amount) > 500.0'), 'Unsupported operand types for > ("Expr" and "float")'),

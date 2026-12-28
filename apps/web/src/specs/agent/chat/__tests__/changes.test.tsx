@@ -39,6 +39,8 @@ const doc = (over: Partial<AgentChatChangedDocument> = {}): AgentChatChangedDocu
   locked: false,
   suggestions: counts({ pending: 2 }),
   comments: 0,
+  adds: 0,
+  takes: 0,
   firstChangeAt: AT,
   lastChangeAt: AT,
   ...over,

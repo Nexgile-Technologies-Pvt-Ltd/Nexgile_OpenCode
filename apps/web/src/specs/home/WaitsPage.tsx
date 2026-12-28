@@ -150,7 +150,7 @@ function Waits({ org, project, client }: { org: CurrentOrg; project: SpecProject
   useProjectEvents(org.orgId, project.id, () => void refresh())
   usePeriodicRefresh(() => void refresh(), PROJECT_REFRESH_MS)
   const at = { client, orgId: org.orgId, projectId: project.id }
-  const puts = usePutOffs(at, refresh)
+  const puts = usePutOffs(at, shown === 'put_off' ? 'put_off' : 'waiting', snapshot.status === 'ready' ? snapshot.items : null, refresh)
   const title = t('specs.project.waits.heading')
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="home" title={title} bar={<PageBar title={title} headingRef={heading} actions={actions} />}>

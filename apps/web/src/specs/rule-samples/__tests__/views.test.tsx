@@ -1,0 +1,129 @@
+/** OLD-5: what the panel, the card of a rule and the card of the step show. Presses, the code and the handbook are in `specs-rule-queue.e2e.ts`. */
+import { describe, expect, test } from 'bun:test'
+import type { RuleSample } from '@nexgile/platform-client'
+import { en, render, textOf } from '../../__tests__/fixtures'
+import { cardOf } from '../../old-system/model'
+import { step } from '../../old-system/__tests__/fixtures'
+import type { SpecsClient } from '../../hooks/useSpecsProject'
+import { GradeCard, type GradeCardProps } from '../GradeCard'
+import { SurePanel, type SurePanelProps } from '../SurePanel'
+import { rule, SAMPLE, sample, uid } from './world'
+
+const nothing = () => {}
+const RAW_KEY = /specs\.[a-z]+[A-Z]?[\w.]*\.[\w.]+/
+const headOf = ({ id, number, createdAt, state, goal, size, graded, figure }: RuleSample) => ({ id, number, createdAt, state, goal, size, graded, figure })
+const panel = (over: Partial<RuleSample> = {}, props: Partial<SurePanelProps> = {}) => render(<SurePanel sample={sample(over)} samples={[headOf(sample(over))]} mayDraw onSample={nothing} onDraw={nothing} onPeople={nothing} onEnd={nothing} {...props} />)
+
+describe('How sure can we be?', () => {
+  test('the share never stands without its range, with the goal and what is left', () => {
+    const text = textOf(panel())
+    expect(text).toStartWith('How sure can we be? 94% of the rules are right, between 89% and 97% 148 of 208 rules are graded. Your goal is 97%. About 60 more rules to grade, chosen by chance, most of them where money moves.')
+    expect(text).toContain('Not right, and counted so: 4 nearly right 3 wrong 2 where the handbook is right')
+    expect(text).toContain('Two people graded 15 rules without knowing it. They agree on 14.')
+    expect(text).not.toMatch(RAW_KEY)
+  })
+  test('each area that has enough grades has a figure of its own, also with its range', () => {
+    const rows = [...panel().matchAll(/<li[^>]*data-sure-layer="([^"]+)"[^>]*>(.*?)<\/li>/gs)].map((m) => [m[1], textOf(m[2]!)])
+    expect(rows).toEqual([
+      ['74/104/2100', 'Premiums · money moves 95% are right, between 87% and 98%. 74 of 104 graded, 2,100 rules in all.'],
+      ['70/100/6300', 'Claims 94% are right, between 86% and 98%. 70 of 100 graded, 6,300 rules in all.'],
+      ['4/4/20', 'Small areas together Too few are graded for a figure. 4 of 4 graded, 20 rules in all.'],
+    ])
+  })
+  test('no figure before there are enough grades, and what is missing', () => {
+    const html = panel({ figure: null, layers: sample().layers.map((l) => ({ ...l, figure: null })), graded: 12, size: 140, more: 128, twice: { graded: 0, agree: 0 }, answers: { right: 12, nearly: 0, wrong: 0, handbook: 0 } })
+    const text = textOf(html)
+    expect(text).toStartWith('How sure can we be? The figure comes once 20 rules are graded. 12 of 140 rules are graded.')
+    expect(html).toContain('role="progressbar"')
+    expect(html).not.toContain('data-sure-bar')
+    expect(text).not.toContain('Not right')
+    expect(text).not.toContain('Two people')
+    // no share of anything but the goal
+    expect(text.replace('97%', '').match(/%/g)).toBeNull()
+  })
+  test('at the end: enough, with the range and of how many', () => {
+    const html = panel({ state: 'enough', stand: 'met', graded: 160, size: 160, more: 0, figure: { share: 0.975, from: 0.94, to: 0.99 } })
+    expect(textOf(html)).toStartWith('How sure can we be? 98% of the rules are right, between 94% and 99% 160 of 8,420 rules were graded. Enough: the range is as narrow as you wanted. Your goal of 97% is reached.')
+    // nobody grades it, so nobody is chosen or ends it
+    expect([...html.matchAll(/data-sure-act="(\w+)"/g)].map((m) => m[1])).toEqual(['draw'])
+  })
+  test('every rule graded: one number is all there is to say', () => {
+    const text = textOf(panel({ state: 'all', stand: 'missed', population: 30, graded: 30, size: 30, more: 0, figure: { share: 0.9, from: 0.9, to: 0.9 } }))
+    expect(text).toStartWith('How sure can we be? 90% of the rules are right 30 of 30 rules were graded. Enough: every rule was graded, so there is no doubt left. Your goal of 97% is missed: at most 90% are right.')
+  })
+  test('a reader sees no names and draws nothing', () => {
+    const html = panel({ people: [] }, { mayDraw: false })
+    expect(html).not.toContain('data-sure-act')
+    expect(html).not.toContain('data-sure-people')
+    expect(textOf(panel())).toContain('2 people grade Anna Actuary 100 graded Ben Broker · grades no more 63 graded')
+  })
+  test('earlier samples can be looked at, each with its own range', () => {
+    expect(panel()).not.toContain('data-sure-samples')
+    const before = headOf(sample({ id: uid(101), number: 1, state: 'enough', figure: { share: 0.82, from: 0.76, to: 0.87 } }))
+    const now = headOf(sample({ figure: null, graded: 3, size: 140 }))
+    expect(textOf(panel({}, { samples: [now, before] }))).toContain('Sample 2, Dec 28, 2026: 2 % graded 1, Dec 28, 2026: 82%, between 76% and 87%')
+  })
+  test('says how it was drawn, with the number that it follows from', () => {
+    expect(textOf(panel())).toContain('Drawn on Dec 28, 2026 from 8,420 business rules that rest on code. Number that the draw follows from: 0123456789abcdef0123456789abcdef')
+    expect(textOf(panel({ unknown: 2 }))).toContain('Nobody who grades knows 2 of the rules. The next ones of the draw take their place.')
+  })
+})
+
+const client = { call: () => new Promise(() => undefined) } as unknown as SpecsClient
+const card = (over: Partial<GradeCardProps> = {}) =>
+  render(<GradeCard rule={rule()} size={40} client={client} place={{ orgId: uid(8), orgSlug: 'acme', projectId: uid(9), projectKey: 'NEX' }} keysOn busy={false} problem={null} focus={false} before={null} onGrade={nothing} {...over} />)
+
+describe('one rule', () => {
+  test('stands in large words with its place in the sample, and five answers with their keys', () => {
+    const html = card()
+    const text = textOf(html)
+    expect(text).toStartWith('Rule REQ-POL-117, for you to grade 12 of 40 Premiums · Reminders A policy that was unpaid for 61 days ends. In the code')
+    expect(text).toEndWith('1 Right 2 Nearly, let me correct it 3 Wrong 4 The handbook is right 5 I do not know')
+    expect([...html.matchAll(/aria-keyshortcuts="(\d)"[^>]*data-grade="(\w+)"/g)].map((m) => [m[1], m[2]])).toEqual([['1', 'right'], ['2', 'nearly'], ['3', 'wrong'], ['4', 'handbook'], ['5', 'unknown']])
+    expect(text).not.toMatch(RAW_KEY)
+  })
+  test('nobody is told that somebody else grades it too, or that money moves', () => {
+    expect(textOf(card({ rule: rule({ money: true }) }))).toBe(textOf(card({ rule: rule({ money: false }) })))
+  })
+  test('one that was changed since the draw is graded with its words of then, and says so', () => {
+    const text = textOf(card({ rule: rule({ now: 'words', nowText: 'A policy that was unpaid for 90 days ends.' }) }))
+    expect(text).toContain('A policy that was unpaid for 61 days ends. The rule was changed after it was drawn. Grade the words above: the sample is about them. Now it says: A policy that was unpaid for 90 days ends.')
+    expect(textOf(card({ rule: rule({ now: 'code' }) }))).toContain('The code was changed after the rule was drawn. These are the lines of today.')
+    const gone = textOf(card({ rule: rule({ now: 'gone', ruleId: null, feature: null, ref: null, heading: null }) }))
+    expect(gone).toStartWith('A rule for you to grade 12 of 40 Premiums A policy that was unpaid for 61 days ends. The rule is no longer in the document. Grade the words above: the sample is about them.')
+  })
+  test('while an answer is on its way no button can be pressed, and the page says so', () => {
+    const html = card({ busy: true })
+    expect(html.match(/<button[^>]* disabled=""[^>]*data-grade="/g)).toHaveLength(5)
+    expect(textOf(html)).toEndWith('Storing your answer…')
+  })
+  test('an answer that is changed says what it was, and can stay', () => {
+    const text = textOf(card({ before: { answer: 'nearly', right: 'x', onKeep: nothing } }))
+    expect(text).toContain('You said: Nearly right. Your new answer takes its place.')
+    expect(text).toEndWith('Keep my answer')
+  })
+  test('without the keys the buttons do not name them', () => {
+    expect(card({ keysOn: false })).not.toContain('aria-keyshortcuts')
+  })
+  test('a rule whose sample got smaller meanwhile is not "25 of 20"', () => {
+    expect(textOf(card({ rule: rule({ place: 25 }), size: 20 }))).toContain('25 of 25')
+  })
+})
+
+describe('the card of the step', () => {
+  const t = (key: string, values?: Record<string, string | number>) => en(key, values)
+  const experts = (over: Partial<RuleSample>) => cardOf(step('experts', 'going', { sample: headOf(sample(over)) }), t)
+  test('how much of the sample is graded, then the share with its range', () => {
+    expect(experts({ figure: null, graded: 59, size: 159 })).toEqual({ main: '37%', line: 'of the sample is graded' })
+    expect(experts({ graded: 158, size: 159 }).main).toBe('99%')
+    expect(experts({ state: 'enough' })).toEqual({ main: '94%', line: 'are right, between 89% and 97%' })
+    expect(experts({ state: 'all', figure: { share: 0.9, from: 0.9, to: 0.9 } })).toEqual({ main: '90%', line: 'are right, and all were graded' })
+  })
+  test('a sample that ended before it said anything leaves the card as it was', () => {
+    expect(experts({ state: 'ended', figure: null })).toEqual({ main: '148', line: 'of 400 asked rules are confirmed' })
+  })
+})
+
+test('the sample of the page is the one of this file', () => {
+  expect(panel()).toContain(`data-sure-sample="${SAMPLE}"`)
+})

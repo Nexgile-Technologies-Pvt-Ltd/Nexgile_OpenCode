@@ -4,7 +4,7 @@
  * selected range there), the status, error, time and cost words, who may cancel, and the sentence of each refusal.
  */
 import { describe, expect, test } from 'bun:test'
-import { ERROR_CODES, type AgentJob, type Suggestion } from '@nexgile/platform-client'
+import { AGENT_JOB_ERROR_CODES, ERROR_CODES, type AgentJob, type Suggestion } from '@nexgile/platform-client'
 import { proposeSuggestion, yjsAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorState } from '@tiptap/pm/state'
@@ -19,6 +19,7 @@ import {
   elapsedSeconds,
   firstChars,
   jobErrorKey,
+  jobProblem,
   lastChars,
   namedSourceProblem,
   selectionQuote,
@@ -369,5 +370,21 @@ describe('the sentence of a refused request', () => {
       'specs.agent.errors.selectionEmpty',
     ]
     for (const key of keys) expect(en(key, { name: 'Ann', minutes: 2 })).not.toBe(key)
+  })
+})
+
+describe('why a job left nothing', () => {
+  test('each code of a job and each refusal has a sentence', () => {
+    const codes = [...AGENT_JOB_ERROR_CODES, 'agent_not_ready', 'job_running', 'document_too_large', 'quota_exceeded', 'forbidden', 'rate_limited', 'something_new']
+    for (const code of codes) {
+      const { key, values } = jobProblem({ code, reason: null })
+      expect(en(key, values)).not.toBe(key)
+    }
+  })
+
+  test('the reason chooses between the sentences of a code', () => {
+    const key = (code: string, reason: string | null) => jobProblem({ code, reason }).key
+    expect(key('agent_not_ready', 'connection_failing')).not.toBe(key('agent_not_ready', null))
+    expect(key('quota_exceeded', 'specs.agent_jobs.daily')).not.toBe(key('quota_exceeded', null))
   })
 })

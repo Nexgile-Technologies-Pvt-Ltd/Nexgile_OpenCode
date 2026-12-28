@@ -49,6 +49,13 @@ export function runFilesOf(input: WorkItemThreadInput): RunFile[] {
   return files
 }
 
+/** The "Done when" lines of a run's `item.md`. */
+export function criteriaOfItemFile(text: string): string[] {
+  const section = text.split('\n## Acceptance criteria\n').at(-1)
+  if (section === undefined || section === text) return []
+  return section.split('\n').flatMap(line => /^\d+\. (.+)$/.exec(line.trim())?.[1] ?? [])
+}
+
 function keptIn(root: string, projectSlug: string, runId: string): string | null {
   return RUN_ID.test(runId) ? join(getProjectThreadsPath(root, projectSlug), 'run-files', runId) : null
 }
@@ -64,6 +71,18 @@ export function keepRunFiles(root: string, projectSlug: string, runId: string, f
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, text)
   }
+}
+
+/** The files kept for a run, as they were sent: what an agent did to the ones in its checkout is not in them. */
+export function keptRunFiles(root: string, projectSlug: string, runId: string | undefined): RunFile[] {
+  const dir = runId ? keptIn(root, projectSlug, runId) : null
+  if (!dir || !existsSync(dir)) return []
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile() && entry.name.endsWith('.md'))
+    .map(entry => {
+      const file = join(entry.parentPath, entry.name)
+      return { path: relative(dir, file).split(sep).join('/'), text: readFileSync(file, 'utf-8') }
+    })
 }
 
 /** Lets go of a run's files (its thread was refused). */

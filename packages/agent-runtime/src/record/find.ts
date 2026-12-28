@@ -6,15 +6,19 @@
 import type { Json } from '../contracts/index.ts'
 import { CannotDecrypt, type RuntimeKeys, unwrapCaseKey } from './case-keys.ts'
 import { BadEvent } from './event-schemas.ts'
+import { opinionsOf } from './judged.ts'
 import { type PersonText, textsIn } from './person-text.ts'
 import { PrivatePartLost } from './private-part.ts'
 import { openRow, readCaseKey } from './run-record.ts'
-import { spokenIn } from './talk.ts'
+import { spokenIn, summariesIn } from './talk.ts'
 import { createSealer, type Sealer } from '../content-checks/seal.ts'
 import { signOf } from '../content-checks/signs.ts'
 import { openHiddenValue } from '../content-checks/stored-hidden-values.ts'
+import { openPage } from '../recognition/kept.ts'
+import { linesOf } from '../recognition/text.ts'
+import { wordsOf } from '../recognition/words.ts'
 import {
-  countRuns, followAreaEvents, type HeldIn, type HeldOfRun, type HeldValue, listHeldEvents, listHeldNotes, listHeldValues, listHiddenValues, listRunEvents, listRunsByCase, type RunEventRow, type RunOfCase, type Store, StoreError,
+  countRuns, followAreaEvents, type HeldIn, type HeldOfRun, type HeldValue, listHeldEvents, listHeldNotes, listHeldValues, listHiddenValues, listReadPagesOfRun, listRunEvents, listRunsByCase, type RunEventRow, type RunOfCase, type Store, StoreError,
 } from '../store/index.ts'
 
 /** Where it stands. `row`: only there, and in no event of the run. */
@@ -23,7 +27,7 @@ export type FoundPlace =
   | { in: 'hidden'; sign: string }
   | { in: 'name'; runId: string }
   | { in: 'event'; runId: string; number: number; type: string }
-  | { in: 'row'; runId: string; what: HeldIn | 'sender' | 'note' | 'title' | 'message' | 'reply'; name: string }
+  | { in: 'row'; runId: string; what: HeldIn | 'sender' | 'note' | 'title' | 'message' | 'reply' | 'scan' | 'summary' | 'judge' | 'mark'; name: string }
 
 export interface FoundCase {
   areaId: string
@@ -177,6 +181,28 @@ async function lookInto({ store, keys }: FindOptions, areaId: string, run: RunOf
       // without the key of the case it was said above
       else if (caseKey) seen.notRead.push({ ...about(`${what} ${number} of the conversation ${name}`), message: 'its bytes are lost' })
     }
+  }
+
+  for (const one of await opinionsOf(store, { areaId, runId }, caseKey)) {
+    const [what, name] = one.by === 'judge' ? (['judge', one.title] as const) : (['mark', one.personId] as const)
+    if (one.text !== null) add(seen, texts, one.text, { in: 'row', runId, what, name })
+    else if (one.isLost && caseKey) seen.notRead.push({ ...about(`what ${name} said of the run`), message: 'its bytes are lost' })
+  }
+
+  // what a program has read from the scans and photos that belong to the run
+  if (caseKey) {
+    for (const row of await store.inArea(areaId, (tx) => listReadPagesOfRun(tx, runId), 'record.find')) {
+      const name = `${row.fileId}, page ${row.page}`
+      await orSay(seen, about(`the scan ${name}`), () => {
+        const page = openPage(areaId, row, caseKey).content!
+        add(seen, texts, [...linesOf(page, { saysUnsure: false }), ...wordsOf(page).flatMap(({ corrected }) => corrected?.was ?? [])], { in: 'row', runId, what: 'scan', name })
+      })
+    }
+  }
+
+  for (const { conversationId, number, holds } of await summariesIn(store, { areaId, runId }, caseKey)) {
+    if (holds) add(seen, texts, holds as unknown as Json, { in: 'row', runId, what: 'summary', name: `${number}` })
+    else if (caseKey) seen.notRead.push({ ...about(`summary ${number} of the conversation ${conversationId}`), message: 'its bytes are lost' })
   }
 
   // the rows say mostly the same once more: only what no event has is named

@@ -65,6 +65,7 @@ import {
   type CommentAgentRating,
   type CommentAnchor,
   type CommentAnchorInput,
+  type CommentCheck,
   type CommentOffer,
   type CommentPlace,
   type CommentPlaceInput,
@@ -75,6 +76,7 @@ import {
   type OfferSide,
   type SPECS_COMMENTS_ROUTES,
   type SuggestionSourceRef,
+  type ThreadAsked,
   type ThreadDifference,
   type ThreadQuestion,
   type AttachmentSummary,
@@ -99,6 +101,7 @@ import { attachmentsOfComments } from './attachments.ts'
 import { allowedSpecsActions, documentAccess, findLiveDocumentProject, specsResolver } from './authz.ts'
 import { readLiveDocument } from './collab/index.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
+import { askedOf, checksOf, type StoredCheck } from './comment-checks/store.ts'
 import { changeOf, changesOf, checkedPlace, checkOfferPlace, dismissedFindings, dismissedThatSays, openFindingCounts, openThreadsOn, placeOfInput, placesOf, stillFits, textsOfOffer, threadThatSays, wordsAround, type OnlyOnce, type OpenThread, type StoredPlace } from './comment-kinds.ts'
 import { documentLink } from './document-link.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
@@ -213,6 +216,8 @@ export interface CommentRow {
   editedAt: Date | null
   deletedAt: Date | null
   createdAt: Date
+  /** RVW-6: it is what the agent answered to "is this comment right?". */
+  isCheck: boolean
   /** Its ready attachments, oldest first (SPC-17); read with the comment. */
   attachments?: AttachmentSummary[]
 }
@@ -229,7 +234,7 @@ const THREAD_COLUMNS = (tx: OrgTx) => tx.fragment`
 const COMMENT_COLUMNS = (tx: OrgTx) => tx.fragment`
   c.id, c.thread_id as "threadId", c.author_user_id as "authorUserId", u.display_name as "authorName", c.source,
   c.source_ref as "sourceRef", c.body, c.mentions::text[] as mentions, c.edited_at as "editedAt", c.deleted_at as "deletedAt",
-  c.created_at as "createdAt"`
+  c.created_at as "createdAt", c.verdict is not null as "isCheck"`
 
 async function readThread(tx: OrgTx, id: string): Promise<ThreadRow | null> {
   const rows = await tx.named('specs.comments.thread')<ThreadRow>`
@@ -264,7 +269,7 @@ async function commentsOf(tx: OrgTx, threadIds: readonly string[]): Promise<Map<
   return out
 }
 
-/** Which of these threads someone else wrote in since `userId` last opened them. */
+/** Which of these threads someone else wrote in since `userId` last opened them; the agent's answer to the person's own question is news to them too. */
 async function unreadOf(tx: OrgTx, userId: string, threadIds: readonly string[]): Promise<Set<string>> {
   if (threadIds.length === 0) return new Set()
   const rows = await tx.named('specs.comments.unread')<{ threadId: string }>`
@@ -272,14 +277,15 @@ async function unreadOf(tx: OrgTx, userId: string, threadIds: readonly string[])
     from spec_comments c
     left join spec_comment_reads r on r.org_id = c.org_id and r.thread_id = c.thread_id and r.user_id = ${userId}
     where c.org_id = ${tx.orgId} and c.thread_id = any(${uuidArray(threadIds)}::uuid[]) and c.deleted_at is null
-      and c.author_user_id is distinct from ${userId}::uuid and c.created_at > coalesce(r.last_read_at, '-infinity'::timestamptz)
+      and (c.author_user_id is distinct from ${userId}::uuid or c.verdict is not null) and c.created_at > coalesce(r.last_read_at, '-infinity'::timestamptz)
     group by c.thread_id`
   return new Set(rows.map((r) => r.threadId))
 }
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
 
-export function commentJson(c: CommentRow) {
+/** `check`: what the agent found out, of a comment that is its answer (`checksOf`). */
+export function commentJson(c: CommentRow, check?: CommentCheck) {
   return {
     id: c.id,
     threadId: c.threadId,
@@ -293,6 +299,7 @@ export function commentJson(c: CommentRow) {
     deletedAt: iso(c.deletedAt),
     createdAt: c.createdAt.toISOString(),
     attachments: c.deletedAt ? [] : [...(c.attachments ?? [])],
+    ...(check ? { check } : {}),
   }
 }
 
@@ -303,8 +310,21 @@ export function writtenByAgent(c: Pick<CommentRow, 'source' | 'sourceRef'> | und
   return c.source === 'automation' && !!(c.sourceRef?.agentRunId || c.sourceRef?.agentChatMessageId)
 }
 
-/** `place`: the thread's other place as the reader may see it (`placesOf`). `suggestion`: the one that waits for it, or settled it (`changesOf`). */
-export function threadJson(t: ThreadRow, comments: readonly CommentRow[], unread: boolean, question?: ThreadQuestion, place?: CommentPlace, difference?: ThreadDifference, suggestion?: CommentSuggestion) {
+/** What a thread shows besides its own row and its comments, as the reader may see it. */
+interface ThreadDetails {
+  unread: boolean
+  question?: ThreadQuestion | undefined
+  /** Its other place (`placesOf`). */
+  place?: CommentPlace | undefined
+  difference?: ThreadDifference | undefined
+  /** The one that waits for it, or settled it (`changesOf`). */
+  suggestion?: CommentSuggestion | undefined
+  /** RVW-6: who asked the agent about it (`askedOf`), and the agent's answers by comment (`checksOf`). */
+  asked?: ThreadAsked | undefined
+  checks?: ReadonlyMap<string, CommentCheck>
+}
+
+export function threadJson(t: ThreadRow, comments: readonly CommentRow[], { unread, question, place, difference, suggestion, asked, checks }: ThreadDetails) {
   return {
     id: t.id,
     projectId: t.projectId,
@@ -333,18 +353,34 @@ export function threadJson(t: ThreadRow, comments: readonly CommentRow[], unread
     other: t.other ? (place ?? { readable: false as const, type: t.other.type }) : null,
     notAProblem: t.notAProblem,
     suggestion: suggestion ?? null,
-    comments: comments.map(commentJson),
+    ...(asked ? { asked } : {}),
+    comments: comments.map((c) => commentJson(c, checks?.get(c.id))),
   }
 }
 
 export type ThreadView = ReturnType<typeof threadJson>
 
+/** These threads (of one project) as the person sees them, in the same order. */
+async function viewsOf(tx: OrgTx, userId: string, rows: readonly ThreadRow[]): Promise<ThreadView[]> {
+  const ids = rows.map((t) => t.id)
+  const comments = await commentsOf(tx, ids)
+  const unread = await unreadOf(tx, userId, ids)
+  const questions = await questionsOfThreads(tx, userId, ids)
+  const differences = await differencesOfThreads(tx, userId, ids)
+  const places = await placesOf(tx, userId, rows)
+  const changes = await changesOf(tx, userId, rows)
+  const asked = await askedOf(tx, ids)
+  const checks = await checksOf(tx, userId, rows)
+  return rows.map((t) =>
+    threadJson(t, comments.get(t.id) ?? [], { unread: unread.has(t.id), question: questions.get(t.id), place: places.get(t.id), difference: differences.get(t.id), suggestion: changes.get(t.id), asked: asked.get(t.id), checks }),
+  )
+}
+
 async function threadView(tx: OrgTx, userId: string, id: string): Promise<ThreadView> {
   const t = await readThread(tx, id)
-  if (!t) throw new ApiError('not_found')
-  const comments = await commentsOf(tx, [id])
-  const unread = await unreadOf(tx, userId, [id])
-  return threadJson(t, comments.get(id) ?? [], unread.has(id), (await questionsOfThreads(tx, userId, [id])).get(id), (await placesOf(tx, userId, [t])).get(id), (await differencesOfThreads(tx, userId, [id])).get(id), (await changesOf(tx, userId, [t])).get(id))
+  const [view] = t ? await viewsOf(tx, userId, [t]) : []
+  if (!view) throw new ApiError('not_found')
+  return view
 }
 
 // ── the service ─────────────────────────────────────────────────────────────
@@ -737,7 +773,7 @@ async function writeOfferAgain(
       const place = old.has('there') && now.other?.type === 'document' ? { ...now.other, offer: await enforceOffer(tx, now.other.offer!) } : thread.other
       await tx.named('specs.comments.offer_again')`
         update spec_comment_threads
-        set anchor = ${anchor as unknown as Record<string, unknown>}::jsonb, offer = ${offer as unknown as Record<string, unknown> | null}::jsonb, other = ${place as unknown as Record<string, unknown> | null}::jsonb,
+        set anchor = ${anchor as unknown as Record<string, unknown>}::jsonb, offer = ${offer as unknown as Record<string, unknown> | null}::jsonb, offer_by = null, other = ${place as unknown as Record<string, unknown> | null}::jsonb,
           orphaned_at = null, updated_at = ${new Date(env.now())}
         where id = ${thread.id} and org_id = ${tx.orgId}`
       await addNote(env, tx, actor, thread, 'The change that is offered was written again, for the words that stand here now.')
@@ -834,7 +870,7 @@ async function rate(env: Pick<CommentsEnv, 'now'>, tx: OrgTx, actor: CommentActo
  * organisation's rules for personal data (DSI-6), the limit of the thread, the mentions, the comment, its event and its
  * notifications.
  */
-export async function insertReply(env: CommentsEnv, tx: OrgTx, actor: CommentActor, threadId: string, input: { body: string; mentions: readonly string[]; reopen?: boolean | undefined }): Promise<ThreadView> {
+export async function insertReply(env: CommentsEnv, tx: OrgTx, actor: CommentActor, threadId: string, input: { body: string; mentions: readonly string[]; reopen?: boolean | undefined; check?: StoredCheck }): Promise<ThreadView> {
   const t = await lockThread(tx, threadId)
   if (input.reopen && t.status === 'resolved') await checkAuthorOrModerator(tx, actor, t.createdBy, t.projectId)
   const before = await participants(tx, threadId)
@@ -848,9 +884,9 @@ export async function insertReply(env: CommentsEnv, tx: OrgTx, actor: CommentAct
 }
 
 /** The comment of a reply on a locked thread, with its checks and its event; nobody is told. */
-async function writeReply(env: CommentsEnv, tx: OrgTx, actor: CommentActor, t: ThreadRow & { specId: string | null }, input: { body: string; mentions: readonly string[] }): Promise<string> {
+async function writeReply(env: CommentsEnv, tx: OrgTx, actor: CommentActor, t: ThreadRow & { specId: string | null }, input: { body: string; mentions: readonly string[]; check?: StoredCheck }): Promise<string> {
   const ids = { thread_id: t.id }
-  const { mentions } = input
+  const { mentions, check } = input
   const body = await enforceText(tx, input.body, COMMENT_LIMITS.bodyChars)
   const count = await tx.named('specs.comments.comment_count')<{ n: number }>`select count(*)::int as n from spec_comments where org_id = ${tx.orgId} and thread_id = ${t.id}`
   if ((count[0]?.n ?? 0) >= COMMENT_LIMITS.commentsPerThread) {
@@ -860,15 +896,34 @@ async function writeReply(env: CommentsEnv, tx: OrgTx, actor: CommentActor, t: T
   const now = new Date(env.now())
   const commentId = Bun.randomUUIDv7()
   await tx.named('specs.comments.insert')`
-    insert into spec_comments (id, org_id, thread_id, author_user_id, source, source_ref, body, mentions, created_at)
-    values (${commentId}, ${tx.orgId}, ${t.id}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${body}, ${uuidArray(mentions)}::uuid[], ${now})`
+    insert into spec_comments (id, org_id, thread_id, author_user_id, source, source_ref, body, mentions, created_at, verdict, read_places, might_know)
+    values (${commentId}, ${tx.orgId}, ${t.id}, ${actor.userId}, ${actor.source}, ${sourceRefOf(actor)}::jsonb, ${body}, ${uuidArray(mentions)}::uuid[], ${now},
+      ${check?.verdict ?? null}, ${(check?.read ?? null) as unknown as Record<string, unknown>[] | null}::jsonb, ${check?.mightKnow ?? null}::uuid)`
   await tx.named('specs.comments.touch')`update spec_comment_threads set updated_at = ${now} where id = ${t.id} and org_id = ${tx.orgId}`
+  if (check?.offered) await offerFrom(tx, t.id, commentId, check.offered)
+  // the change of its answer of before was for a comment that it took to be right
+  else if (check && check.verdict !== 'right') await dropCheckedOffer(tx, t.id, null)
   await recordSpecsEvent(tx, env.events, {
     ...commentEvent('specs.comment.replied', { thread: t, specId: t.specId, comment: { id: commentId, source: actor.source, body, mentions } }),
     ...eventActor(actor),
     meta: actor.meta,
   })
   return commentId
+}
+
+/** RVW-6: the thread offers the change of this comment from now on, for the passage as it stands. */
+async function offerFrom(tx: OrgTx, threadId: string, commentId: string, { offer, anchor }: NonNullable<StoredCheck['offered']>): Promise<void> {
+  await tx.named('specs.comments.offer_from')`
+    update spec_comment_threads set offer = ${offer as unknown as Record<string, unknown>}::jsonb, offer_by = ${commentId}, anchor = ${anchor as unknown as Record<string, unknown>}::jsonb, orphaned_at = null
+    where id = ${threadId} and org_id = ${tx.orgId}`
+}
+
+/** RVW-6: takes back the change that an answer of the agent offered: that of the comment `by`, or (null) of any, unless it waits as a suggestion. */
+async function dropCheckedOffer(tx: OrgTx, threadId: string, by: string | null): Promise<void> {
+  await tx.named('specs.comments.offer_gone')`
+    update spec_comment_threads t set offer = null, offer_by = null
+    where t.id = ${threadId} and t.org_id = ${tx.orgId} and t.offer_by is not null
+      and (t.offer_by = ${by}::uuid or (${by}::uuid is null and not exists (select 1 from spec_suggestions s where s.org_id = t.org_id and s.answers_thread_id = t.id and s.status = 'pending')))`
 }
 
 /** A reply, in the order it arrived; it reopens a resolved thread only with `reopen: true`. */
@@ -905,7 +960,8 @@ export async function editComment(env: CommentsEnv, actor: CommentActor, orgId: 
       const { comment, thread } = await lockComment(tx, commentId)
       const body = await enforceText(tx, written, COMMENT_LIMITS.bodyChars)
       if (comment.deletedAt) throw new ApiError('not_found')
-      if (comment.authorUserId !== actor.userId) throw new ApiError('forbidden')
+      // what the agent found is not rewritten by the person who asked: it stays under the agent's name
+      if (comment.authorUserId !== actor.userId || comment.isCheck) throw new ApiError('forbidden')
       if (env.now() - comment.createdAt.getTime() > EDIT_WINDOW_MS) throw new ApiError('edit_window_closed')
       await checkMentions(env, tx, thread, mentions, ids)
       const added = mentions.filter((id) => !comment.mentions.includes(id))
@@ -934,7 +990,9 @@ export async function deleteComment(env: CommentsEnv, actor: CommentActor, orgId
       if (comment.deletedAt) return comment
       const now = new Date(env.now())
       await tx.named('specs.comments.delete')`
-        update spec_comments set body = '', mentions = '{}', deleted_at = ${now} where id = ${commentId} and org_id = ${tx.orgId}`
+        update spec_comments set body = '', mentions = '{}', verdict = null, read_places = null, might_know = null, deleted_at = ${now} where id = ${commentId} and org_id = ${tx.orgId}`
+      // the change that the agent offered with its answer goes with it
+      if (comment.isCheck) await dropCheckedOffer(tx, thread.id, commentId)
       await recordSpecsEvent(tx, env.events, {
         ...commentEvent('specs.comment.deleted', { thread, specId: thread.specId, comment: { id: commentId, source: comment.source, body: '', mentions: [] } }),
         ...eventActor(actor),
@@ -1191,6 +1249,16 @@ export function decodeThreadCursor(cursor: string | undefined): { at: Date; id: 
   return { at, id: m[2] as string }
 }
 
+/** These threads of the document, oldest first. */
+export async function threadViews(tx: OrgTx, userId: string, documentId: string, ids: readonly string[]): Promise<ThreadView[]> {
+  const rows = await tx.named('specs.comments.threads')<ThreadRow>`
+    select ${THREAD_COLUMNS(tx)}
+    from spec_comment_threads t left join users ur on ur.id = t.resolved_by left join users uc on uc.id = t.created_by left join users urt on urt.id = t.rated_by
+    where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and t.id = any(${uuidArray(ids)}::uuid[])
+    order by t.created_at, t.id`
+  return viewsOf(tx, userId, rows)
+}
+
 /** A document's threads of a status with their comments, oldest first (the panel sorts them by where they point). */
 export async function listThreads(tx: OrgTx, userId: string, documentId: string, query: ListThreadsQuery): Promise<{ items: ThreadView[]; nextCursor: string | null; reviewedAt: string | null }> {
   const after = decodeThreadCursor(query.cursor)
@@ -1205,16 +1273,9 @@ export async function listThreads(tx: OrgTx, userId: string, documentId: string,
     limit ${query.limit + 1}`
   const more = rows.length > query.limit
   const page = rows.slice(0, query.limit)
-  const threadIds = page.map((t) => t.id)
-  const comments = await commentsOf(tx, threadIds)
-  const unread = await unreadOf(tx, userId, threadIds)
-  const questions = await questionsOfThreads(tx, userId, threadIds)
-  const differences = await differencesOfThreads(tx, userId, threadIds)
-  const places = await placesOf(tx, userId, page)
-  const changes = await changesOf(tx, userId, page)
   const last = page[page.length - 1]
   const reviewed = await tx.named('specs.comments.reviewed_at')<{ at: Date | null }>`select reviewed_at as at from spec_documents where org_id = ${tx.orgId} and id = ${documentId}`
-  return { items: page.map((t) => threadJson(t, comments.get(t.id) ?? [], unread.has(t.id), questions.get(t.id), places.get(t.id), differences.get(t.id), changes.get(t.id))), nextCursor: more && last ? encodeThreadCursor(last) : null, reviewedAt: iso(reviewed[0]?.at ?? null) }
+  return { items: await viewsOf(tx, userId, page), nextCursor: more && last ? encodeThreadCursor(last) : null, reviewedAt: iso(reviewed[0]?.at ?? null) }
 }
 
 // ── orphans ─────────────────────────────────────────────────────────────────

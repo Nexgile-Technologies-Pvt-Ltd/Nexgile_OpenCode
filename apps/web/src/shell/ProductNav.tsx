@@ -29,6 +29,9 @@ export function productNavTarget(path: string, snap: SessionSnapshot): { org: Me
   return org ? { org, userId: snap.session.user.id, area: productAreaOf(path) } : null
 }
 
+/** The page that the person opened comes first. */
+const WARM_AFTER_MS = 2_000
+
 function ProductNavFor({ org, area, userId }: { org: Membership; area: ProductArea | null; userId: string }) {
   const { pending, specsOn, studioOn } = useProductFlags(org.orgId)
   const direct = useSetFlag('cloud.cowork.direct', org.orgId) && canCreateWorkspace(org.role)
@@ -41,12 +44,19 @@ function ProductNavFor({ org, area, userId }: { org: Membership; area: ProductAr
   }, [area, path, search])
   useEffect(() => {
     if (!area || !window.requestIdleCallback) return
-    const idle = window.requestIdleCallback(() => {
-      if (area !== 'agents') warmProduct('agents')
-      if (area !== 'specs' && specsOn) warmProduct('specs')
-      if (area !== 'studio' && studioOn) warmProduct('studio')
-    })
-    return () => window.cancelIdleCallback(idle)
+    let idle = 0
+    // Not at once: while a page waits for its first answer the browser is idle too, and the code and words of the other areas made that page late
+    const later = setTimeout(() => {
+      idle = window.requestIdleCallback(() => {
+        if (area !== 'agents') warmProduct('agents')
+        if (area !== 'specs' && specsOn) warmProduct('specs')
+        if (area !== 'studio' && studioOn) warmProduct('studio')
+      })
+    }, WARM_AFTER_MS)
+    return () => {
+      clearTimeout(later)
+      window.cancelIdleCallback(idle)
+    }
   }, [area, specsOn, studioOn])
   if (pending) return null
   // Read the existing cache at click time. A workspace may have connected since the header rendered.

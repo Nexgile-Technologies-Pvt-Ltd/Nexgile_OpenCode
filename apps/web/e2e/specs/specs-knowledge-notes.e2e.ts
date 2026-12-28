@@ -27,6 +27,7 @@ import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { caretAtEndOf, editorContent, editorSpec, openDocument, selectText, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const ADMIN = 'admin@acme.test'
 const MEMBER = 'editor@acme.test'
@@ -133,11 +134,11 @@ test('KB-3: two people write an organisation note together; a comment mentioning
   await expect(admin.locator('[data-comment-marker]')).toHaveCount(1, { timeout: 10_000 })
 
   // a named version, seen by the Admin
-  await page.locator('[data-side-panel-tab="history"]').click()
+  await openPanel(page, 'history')
   await page.locator('[data-history-panel] [data-name-current-version]').click()
   await page.locator('[data-version-name-input]').fill('Reviewed 📘')
   await page.locator('[data-version-name-input]').press('Enter')
-  await admin.locator('[data-side-panel-tab="history"]').click()
+  await openPanel(admin, 'history')
   await expect(admin.locator('[data-history-panel] [data-history-name]', { hasText: 'Reviewed 📘' })).toBeVisible({ timeout: 15_000 })
   await expectNoSeriousViolations(page)
 
@@ -147,7 +148,7 @@ test('KB-3: two people write an organisation note together; a comment mentioning
   await expect(member.locator('[data-editor-editable="true"]')).toHaveCount(0)
   await expect(editorContent(member)).toContainText('Amaranth from the owner.')
   await expect(member.locator('[data-comment-marker]')).toHaveCount(1)
-  await member.locator('[data-side-panel-tab="history"]').click()
+  await openPanel(member, 'history')
   await expect(member.locator('[data-history-panel] [data-history-name]', { hasText: 'Reviewed 📘' })).toBeVisible()
   await expect(member.locator('[data-name-current-version]')).toHaveCount(0)
   await expectNoSeriousViolations(member)
@@ -295,7 +296,7 @@ test.describe('a chat reads a note (KB-3) with runner containers', () => {
 
     // the chat
     await openDocument(page, team, target, 'requirements')
-    await page.locator('[data-side-panel-tab="agent-chat"]').click()
+    await openPanel(page, 'agent-chat')
     const chat = page.locator('[data-agent-chat]')
     await chat.locator('[data-chat-question]').fill(QUESTION)
     await chat.locator('[data-chat-send]').click()

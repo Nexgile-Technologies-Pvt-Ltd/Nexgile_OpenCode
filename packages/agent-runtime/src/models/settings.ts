@@ -1,19 +1,24 @@
 /**
  * The settings of the models: which connections a Runtime has, and which model each area uses for the roles that a
- * package names (`main`, `reserve`, `judge`). They hold the names of variables and files, never a key.
+ * package names (`main`, `reserve`, `judge`), with those that step in when it does not answer. They hold the names of
+ * variables and files, never a key.
  *
  * `readModelSettings` gives all problems at once, each with the name of its field.
  */
+import type { ReportValues } from '@nexgile/agent-spec/test-report'
 import { EMBEDDING_MODEL } from '@nexgile/text-vectors/model'
 import { z } from 'zod'
 import { isDecimal } from './decimal.ts'
 import type { ModelPrices } from './prices.ts'
-import { keyPlace } from '../secrets/places.ts'
+import type { JsonObject } from '../contracts/index.ts'
+import { azureAccessWith, type KeptPlace, keyPlace, type KeyPlace, type PlaceOf, secretAddress } from '../secrets/places.ts'
 
 export type { KeyPlace } from '../secrets/places.ts'
 
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 const id = z.string().regex(ID, 'use small letters, digits and "-", at most 64 characters')
+
+const isWithoutTwice = (list: readonly string[]): boolean => new Set(list).size === list.length
 
 const address = z.string().max(2000).superRefine((text, context) => {
   let url: URL
@@ -35,25 +40,52 @@ const address = z.string().max(2000).superRefine((text, context) => {
 })
 
 const seconds = z.number().int().min(1).max(3600)
+/** What holds for all that is sent there, in the customer's own words: where it is worked on and under which contract, such as `eu`. */
+export const labelsOfModels = z.array(id).max(20).refine(isWithoutTwice, 'has the same label twice')
+const labels = labelsOfModels.default([])
 const common = {
   /** Seconds until the first piece of an answer, and between two pieces. */
   firstAnswerWithin: seconds.default(120),
   nextPieceWithin: seconds.default(120),
+  labels,
 }
 
-const connection = z.discriminatedUnion(
+const connectionWith = (place: PlaceOf, isOfArea: boolean) => z.discriminatedUnion(
   'kind',
   [
     z.strictObject({
       kind: z.literal('openai-compatible'),
       address,
-      key: z.union([keyPlace, z.literal('none')], { error: 'use { env: NAME }, { file: /path }, or none for a server that asks for no key' }),
+      key: z.union([place('key'), z.literal('none')], { error: `use { env: NAME }, { file: /path }${isOfArea ? ', stored' : ''}, or none for a server that asks for no key` }),
       /** `chat` is /chat/completions, which every such server has. `responses` is /responses. */
       api: z.enum(['chat', 'responses']).default('chat'),
       ...common,
     }),
-    z.strictObject({ kind: z.literal('anthropic'), address: address.default('https://api.anthropic.com'), key: keyPlace, ...common }),
-    z.strictObject({ kind: z.literal('azure-openai'), address, key: keyPlace, apiVersion: z.string().min(1).max(40).default('v1'), ...common }),
+    z.strictObject({ kind: z.literal('anthropic'), address: address.default('https://api.anthropic.com'), key: place('key'), ...common }),
+    z
+      .strictObject({
+        kind: z.literal('azure-openai'),
+        address,
+        /** One of the two. With `access` no key is stored: the program signs in as who it is in Azure. */
+        key: place('key').optional(),
+        access: azureAccessWith(place).optional(),
+        /** Where it signs in and which service the token is for. Without them, the address of the resource says in which cloud of Azure it is. */
+        signInAddress: secretAddress('https://login.microsoftonline.com').optional(),
+        audience: secretAddress('https://cognitiveservices.azure.com').optional(),
+        /** `responses` is the way to OpenAI's models, `chat` to those that have no other, and `messages` to Claude in Azure. */
+        api: z.enum(['responses', 'chat', 'messages']).optional(),
+        apiVersion: z.string().min(1).max(40).default('v1'),
+        ...common,
+      })
+      .superRefine(({ key, access, signInAddress, audience, api = 'responses', apiVersion, address }, context) => {
+        const wrong = (at: string, message: string) => context.addIssue({ code: 'custom', path: [at], message })
+        if (key === undefined && access === undefined) wrong('key', 'is missing: write "key", or "access" for a sign-in without a key, such as access: machine')
+        if (key !== undefined && access !== undefined) wrong('access', 'stands beside "key". Take one of the two')
+        if (access === undefined && signInAddress !== undefined) wrong('signInAddress', 'is for a connection with "access"')
+        if (access === undefined && audience !== undefined) wrong('audience', 'is for a connection with "access"')
+        if (access !== undefined && !secretAddress('').safeParse(address).success) wrong('address', 'has to begin with https://, because a token goes there')
+        if (api !== 'responses' && apiVersion !== 'v1') wrong('apiVersion', `is for the way "responses". With "${api}" leave it out`)
+      }),
     z.strictObject({
       kind: z.literal('amazon-bedrock'),
       region: z.string().regex(/^[a-z]{2}(-[a-z]+)+-\d$/, 'use the name of an AWS region, such as eu-central-1'),
@@ -63,8 +95,8 @@ const connection = z.discriminatedUnion(
       access: z.union(
         [
           z.literal('machine'),
-          z.strictObject({ key: keyPlace }),
-          z.strictObject({ accessKeyId: keyPlace, secretAccessKey: keyPlace, sessionToken: keyPlace.optional() }),
+          z.strictObject({ key: place('key') }),
+          z.strictObject({ accessKeyId: place('accessKeyId'), secretAccessKey: place('secretAccessKey'), sessionToken: place('sessionToken').optional() }),
         ],
         { error: 'use machine, { key: … } for a Bedrock key, or { accessKeyId: …, secretAccessKey: … }' },
       ),
@@ -75,7 +107,7 @@ const connection = z.discriminatedUnion(
       project: z.string().regex(/^[a-z][a-z0-9.:-]{3,99}$/, 'use the id of a Google Cloud project'),
       location: z.string().regex(/^[a-z]+(-[a-z]+\d+)?$/, 'use a Google Cloud location, such as europe-west4 or global'),
       address: address.optional(),
-      access: z.union([z.literal('machine'), z.strictObject({ serviceAccount: keyPlace })], {
+      access: z.union([z.literal('machine'), z.strictObject({ serviceAccount: place('serviceAccount') })], {
         error: 'use machine, or { serviceAccount: … } for the JSON key of a service account',
       }),
       ...common,
@@ -87,17 +119,75 @@ const connection = z.discriminatedUnion(
       folder: z.string().min(1).max(4096),
       /** Processes that read documents side by side, each on one processor. Without it, as many as there is room for, at most 4. */
       processes: z.number().int().min(1).max(64).optional(),
+      labels,
     }),
   ],
   { error: 'use one of the kinds openai-compatible, anthropic, azure-openai, amazon-bedrock, google-vertex and on-this-machine' },
 )
+const connection = connectionWith(() => keyPlace, false)
 export type ConnectionSettings = z.output<typeof connection>
+
+const STORED = 'stored'
+const NOWHERE = { area: '', kept: '' }
+/**
+ * The same for one area alone, whose administrators save it on a page. Where it says `stored`, one of them gives the value to the Runtime. Which area
+ * and which connection it is stands around it (`ofArea`).
+ */
+export const areaConnection = connectionWith(
+  part =>
+    z
+      .union([z.literal(STORED), ...keyPlace.options], { error: 'is a secret, so it does not stand here: write stored when an administrator of the area gives it to the Runtime, { env: NAME } or { file: /path }' })
+      .transform((place): KeyPlace => (place === STORED ? { ...NOWHERE, part } : place)),
+  true,
+)
+
+/** Every secret in it, with its place in the value. */
+export function keysIn(connection: ConnectionSettings): Array<{ path: string[]; place: KeyPlace }> {
+  const look = (value: unknown, path: string[]): Array<{ path: string[]; place: KeyPlace }> => {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return []
+    if ('env' in value || 'file' in value || 'kept' in value) return [{ path, place: value as KeyPlace }]
+    return Object.entries(value).flatMap(([name, inner]) => look(inner, [...path, name]))
+  }
+  return look(connection, [])
+}
+
+const replaced = (value: unknown, by: (place: KeptPlace) => unknown): unknown => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return value
+  if ('kept' in value) return by(value as KeptPlace)
+  return Object.fromEntries(Object.entries(value).map(([name, inner]) => [name, replaced(inner, by)]))
+}
+/** Says whose secrets those are that are `stored`. */
+export const ofArea = (connection: ConnectionSettings, area: string, name: string): ConnectionSettings => replaced(connection, ({ part }) => ({ area, kept: name, part }) satisfies KeptPlace) as ConnectionSettings
+/** As it is written, without whose they are. */
+export const writtenOf = (connection: ConnectionSettings): JsonObject => replaced(connection, () => STORED) as JsonObject
 export type ConnectionKind = ConnectionSettings['kind']
 /** A connection to models that write texts. */
 export type WritingConnection = Exclude<ConnectionSettings, { kind: 'on-this-machine' }>
 
 /** The role of the model that makes vectors for the search by meaning. */
 export const EMBEDDING_ROLE = 'embedding'
+
+/**
+ * How a model on Google Vertex is asked: Google's own as `gemini`, and those of other makers each in the form of their maker, or as most of them,
+ * in that of OpenAI's chat. A model without a maker is Google's, and so is one that the customer has trained there (`endpoints/…`).
+ */
+export type VertexForm = 'gemini' | 'messages' | 'raw_chat' | 'chat'
+export function vertexModel(model: string): { form: VertexForm; maker: string; name: string } {
+  const [, maker, name] = /^(?:projects\/[^/]+\/locations\/[^/]+\/)?publishers\/([^/]+)\/models\/(.+)$/.exec(model) ?? /^(?!projects\/|publishers\/|endpoints\/)([^/]+)\/(.+)$/.exec(model) ?? []
+  if (maker === undefined || maker === 'google') return { form: 'gemini', maker: 'google', name: name ?? model }
+  return { form: maker === 'anthropic' ? 'messages' : maker === 'mistralai' || maker === 'ai21' ? 'raw_chat' : 'chat', maker, name: name! }
+}
+
+/** It is Claude, wherever it runs: one form for the requests, and the same limits. */
+export const isClaude = (connection: Pick<ConnectionSettings, 'kind'> & { api?: string | undefined }, model: string): boolean =>
+  connection.kind === 'anthropic' || (connection.kind === 'azure-openai' && connection.api === 'messages') || (connection.kind === 'google-vertex' && vertexModel(model).form === 'messages') || (connection.kind === 'amazon-bedrock' && /anthropic|claude/i.test(model))
+
+/** Why an area without the part `models` cannot use this model: a way to it that came with that part. Null: it was always there. */
+export function newWay(connection: ConnectionSettings, model: string): string | null {
+  if (connection.kind === 'azure-openai' && connection.access !== undefined) return 'has a sign-in without a key'
+  if (connection.kind === 'azure-openai' && connection.api !== undefined && connection.api !== 'responses') return `has the way "${connection.api}"`
+  return connection.kind === 'google-vertex' && vertexModel(model).form !== 'gemini' ? 'leads to a model of another maker than Google' : null
+}
 
 const price = z.string({ error: 'write a price as text, such as "2.50"' }).refine(isDecimal, 'write a price such as "2.50"')
 const rates = { input: price, output: price, cacheRead: price.optional(), cacheWrite: price.optional() }
@@ -107,8 +197,8 @@ const prices = z.strictObject({
 })
 
 const tokens = z.number().int().min(1).max(100_000_000)
-/** Which model a role of an area has. */
-export const modelChoice = z.strictObject({
+/** What says which model it is, and what it costs and can. */
+const whichModel = {
   connection: id,
   /** The name that is sent to the vendor: a model, a deployment, an ARN. */
   model: z.string().min(1).max(2048).refine(text => !hasControlCharacter(text) && text.trim() === text, 'use a name without spaces around it'),
@@ -118,7 +208,45 @@ export const modelChoice = z.strictObject({
   prices: prices.optional(),
   contextTokens: tokens.optional(),
   maxOutputTokens: tokens.optional(),
+  /** It takes pictures. Without it, the list that comes with the program says so, and for a model that is not there: no. */
+  sees: z.boolean().optional(),
+  /** The most tokens that its vendor counts for one picture, for the check of a budget. Without it, the highest number that vendors name. */
+  pictureTokens: tokens.optional(),
+}
+
+/** Why the next model of a list steps in: those before it do not answer, their first word takes too long, or their vendor takes no more requests. */
+export const STEP_IN_REASONS = ['away', 'slow', 'limit'] as const
+export type StepInReason = (typeof STEP_IN_REASONS)[number]
+/** With the first model of a role, a list has at most ten. */
+export const MOST_NEXT_MODELS = 9
+/** A model without a first word after so many seconds is too slow, when the settings say no other number. */
+export const SLOW_AFTER_SECONDS = 30
+
+const nextModel = z.strictObject({
+  ...whichModel,
+  /** For which of the reasons it steps in. Never because an answer is bad. */
+  when: z.array(z.enum(STEP_IN_REASONS)).min(1, 'names no reason').refine(isWithoutTwice, 'names a reason twice').default([...STEP_IN_REASONS]),
+})
+export type NextModel = z.output<typeof nextModel>
+
+/** How freely a model chooses its next word. No vendor takes more than 2. */
+const temperature = z.number().min(0).max(2)
+/** From how much of all likely words it chooses: 0.9 leaves out the least likely ones. */
+const topP = z.number().min(0).max(1)
+const range = (value: z.ZodNumber) => z.strictObject({ from: value, to: value }).refine(({ from, to }) => from <= to, 'begins above its end')
+
+/** Which model a role of an area has. */
+export const modelChoice = z.strictObject({
+  ...whichModel,
   thinking: z.enum(['off', 'low', 'medium', 'high']).default('off'),
+  temperature: temperature.optional(),
+  topP: topP.optional(),
+  /** What an agent may ask for in its package in place of the two above. Without it, whatever its model takes. */
+  agentsMaySet: z.strictObject({ temperature: range(temperature).optional(), topP: range(topP).optional() }).optional(),
+  /** The models that step in, in their order. They get the same thinking, temperature and top-p. */
+  next: z.array(nextModel).min(1, 'is empty').max(MOST_NEXT_MODELS, `has more than ${MOST_NEXT_MODELS} models`).optional(),
+  /** A model without a first word after so many seconds is too slow. */
+  slowAfter: z.number().int().min(1).max(600).optional(),
   /** For the role `embedding`: how many numbers a vector has. Without it, as many as the model gives by itself. */
   dimensions: z.number().int().min(64).max(3072).optional(),
 })
@@ -138,41 +266,132 @@ export const modelSettings = z
     /** What one unit of a currency is worth in US dollars. A package may name its budgets in the customer's currency, and prices are in dollars. */
     exchangeRates: z.record(z.string().regex(/^[A-Z]{3}$/, 'use the three letters of a currency, such as EUR').refine(name => name !== 'USD', 'prices are in US dollars already'), rate).default({}),
     connections: z.record(id, connection),
+    /** Area, then name: the connections that one area has alone, beside those above. */
+    areaConnections: z
+      .record(id, z.record(id, areaConnection))
+      .transform(byArea => Object.fromEntries(Object.entries(byArea).map(([area, all]) => [area, Object.fromEntries(Object.entries(all).map(([name, one]) => [name, ofArea(one, area, name)]))])))
+      .optional(),
     /** Area, then role. */
     areas: z.record(id, roles),
   })
   .superRefine((settings, context) => {
+    for (const [area, all] of Object.entries(settings.areaConnections ?? {})) {
+      for (const name of Object.keys(all)) if (Object.hasOwn(settings.connections, name)) context.addIssue({ code: 'custom', path: ['areaConnections', area, name], message: 'has the name of one of "models.connections", which every area has' })
+    }
     for (const [area, byRole] of Object.entries(settings.areas)) {
+      const connections = connectionsIn(settings, area)
       for (const [role, chosen] of Object.entries(byRole)) {
-        if (!Object.hasOwn(settings.connections, chosen.connection)) {
-          context.addIssue({
-            code: 'custom',
-            path: ['areas', area, role, 'connection'],
-            message: `there is no connection "${chosen.connection}"`,
-          })
-          continue
-        }
-        const problem = roleProblem(role, settings.connections[chosen.connection]!.kind, chosen)
-        if (problem) context.addIssue({ code: 'custom', path: ['areas', area, role, problem.at], message: problem.message })
+        for (const { path, message } of choiceProblems(role, connections, chosen)) context.addIssue({ code: 'custom', path: ['areas', area, role, ...path], message })
       }
       if (isSameReserve(byRole)) context.addIssue({ code: 'custom', path: ['areas', area, 'reserve'], message: SAME_RESERVE })
     }
   })
 export type ModelSettings = z.output<typeof modelSettings>
 
-/** Why this model cannot have this role: one that makes vectors writes no texts, and the other way round. */
-export const roleProblem = (role: string, kind: ConnectionKind, chosen: ModelChoice): { at: string; message: string } | null => (role === EMBEDDING_ROLE ? embeddingProblem(kind, chosen) : writingProblem(kind, chosen))
+/** All that the settings file names for an area. What its administrators have saved on a page comes on top. */
+export const connectionsIn = ({ connections, areaConnections }: Pick<ModelSettings, 'connections' | 'areaConnections'>, area: string): ModelSettings['connections'] =>
+  areaConnections && Object.hasOwn(areaConnections, area) ? { ...connections, ...areaConnections[area] } : connections
 
-function embeddingProblem(kind: ConnectionKind, { model, dimensions }: ModelChoice): { at: string; message: string } | null {
-  if (kind === 'anthropic') return { at: 'connection', message: 'Anthropic has no model that makes vectors. Take the one on this machine (kind: on-this-machine), or a model of another connection' }
+interface ChoiceProblem {
+  path: Array<string | number>
+  message: string
+}
+
+/** What is wrong with the models of a role beside the form of each field. `noConnection` says it for whoever does not see the settings file. */
+export function choiceProblems(role: string, connections: ModelSettings['connections'], chosen: ModelChoice, noConnection = (name: string): string => `there is no connection "${name}"`): ChoiceProblem[] {
+  const named = (name: string): ConnectionSettings | null => (Object.hasOwn(connections, name) ? connections[name]! : null)
+  const first = named(chosen.connection)
+  if (first === null) return [{ path: ['connection'], message: noConnection(chosen.connection) }]
+  const problem = roleProblem(role, first, chosen)
+  if (problem) return [{ path: [problem.at], message: problem.message }]
+  const { next = [] } = chosen
+  if (chosen.slowAfter !== undefined && next.length === 0) return [{ path: ['slowAfter'], message: 'says when the next model steps in, and "next" names none' }]
+  const problems: ChoiceProblem[] = []
+  const seen = new Set([JSON.stringify([chosen.connection, chosen.model])])
+  for (const [index, one] of next.entries()) {
+    const connection = named(one.connection)
+    const name = JSON.stringify([one.connection, one.model])
+    if (connection === null) problems.push({ path: ['next', index, 'connection'], message: noConnection(one.connection) })
+    else {
+      const wrong = writingProblem(connection, { ...chosen, ...one, dimensions: undefined })
+      if (wrong) problems.push({ path: wrong.at === 'connection' ? ['next', index, 'connection'] : [wrong.at], message: wrong.at === 'connection' ? wrong.message : `${wrong.message}. The connection "${one.connection}" of "next" is one of them` })
+    }
+    if (seen.has(name)) problems.push({ path: ['next', index], message: 'is a model that stands before it already, so both would be down at the same time' })
+    seen.add(name)
+  }
+  return problems
+}
+
+/** Why this model cannot have this role: one that makes vectors writes no texts, and the other way round. */
+export const roleProblem = (role: string, connection: ConnectionSettings, chosen: ModelChoice): { at: string; message: string } | null => (role === EMBEDDING_ROLE ? embeddingProblem(connection, chosen) : writingProblem(connection, chosen))
+
+/** What only a model that writes has. */
+const OF_WRITING = ['temperature', 'topP', 'agentsMaySet', 'next', 'slowAfter'] as const
+
+function embeddingProblem(connection: ConnectionSettings, chosen: ModelChoice): { at: string; message: string } | null {
+  const { model, dimensions } = chosen
+  const { kind } = connection
+  if (isClaude(connection, model) && kind !== 'amazon-bedrock') return { at: 'connection', message: 'Anthropic has no model that makes vectors. Take the one on this machine (kind: on-this-machine), or a model of another connection' }
+  const other = OF_WRITING.find(name => chosen[name] !== undefined)
+  // the vectors of two models cannot be compared, so none can step in for another one
+  if (other) return { at: other, message: `is for models that write texts, and not for the role "${EMBEDDING_ROLE}"` }
   if (kind !== 'on-this-machine') return null
   if (model !== EMBEDDING_MODEL.name) return { at: 'model', message: `the model that runs on this machine is "${EMBEDDING_MODEL.name}"` }
   return dimensions === undefined ? null : { at: 'dimensions', message: 'the model on this machine has vectors of one length' }
 }
 
-function writingProblem(kind: ConnectionKind, { dimensions }: ModelChoice): { at: string; message: string } | null {
+function writingProblem(connection: ConnectionSettings, { model, dimensions, temperature: value }: Pick<ModelChoice, 'model' | 'dimensions' | 'temperature'>): { at: string; message: string } | null {
+  const { kind } = connection
+  const most = mostTemperature(connection, model)
   if (kind === 'on-this-machine') return { at: 'connection', message: `the model on this machine makes vectors and writes no texts: it is for the role "${EMBEDDING_ROLE}"` }
+  // beyond 2 no kind takes it, and its form says so already
+  if (value !== undefined && value > most && value <= 2) return { at: 'temperature', message: `is more than ${most}, the most that ${kind === 'anthropic' || kind === 'amazon-bedrock' ? `a connection of the kind ${kind}` : 'Claude'} takes` }
   return dimensions === undefined ? null : { at: 'dimensions', message: `is for the role "${EMBEDDING_ROLE}" alone` }
+}
+
+/** Claude and Amazon Bedrock take 0 to 1, the others 0 to 2. */
+export const mostTemperature = (connection: ConnectionSettings, model: string): number => (connection.kind === 'amazon-bedrock' || isClaude(connection, model) ? 1 : 2)
+
+/** What only an area with the part `models` has: a list of models, and temperature and top-p. */
+const PART_MODELS = ['next', 'slowAfter', 'temperature', 'topP', 'agentsMaySet'] as const
+
+/**
+ * The first thing of this role that came with the part `models`, for an area that has it off. `isFile`: a model of another maker at Google passed the
+ * start of an older Runtime too, so it does not stop one now, and the call says it.
+ */
+export function partOfRole(connections: ModelSettings['connections'], chosen: ModelChoice, { isFile = false } = {}): ChoiceProblem | null {
+  const field = PART_MODELS.find(name => chosen[name] !== undefined)
+  if (field) return { path: [field], message: 'is a new part of the models' }
+  const connection = Object.hasOwn(connections, chosen.connection) ? connections[chosen.connection]! : null
+  const way = connection && !(isFile && connection.kind === 'google-vertex') ? newWay(connection, chosen.model) : null
+  return way === null ? null : { path: ['connection'], message: `is "${chosen.connection}", which ${way}, a new part of the models` }
+}
+
+/** The labels that this connection lacks of those that are asked for. What stays on this machine goes to nobody, so it needs none. */
+export const lacksLabels = ({ kind, labels: has }: Pick<ConnectionSettings, 'kind' | 'labels'>, asked: readonly string[] = []): string[] => (kind === 'on-this-machine' ? [] : asked.filter(label => !has.includes(label)))
+export const labelsInWords = (labels: readonly string[]): string => `the label${labels.length === 1 ? '' : 's'} ${labels.map(label => `"${label}"`).join(', ')}`
+
+/**
+ * What the model of a role lacks of these labels. The first one of a list has to have them all: it does the work, and the tests of a release run
+ * with it. The others only step in, and one that lacks a label is left out.
+ */
+export const lacksInRole = (connections: ModelSettings['connections'], { connection: name }: Pick<ModelChoice, 'connection'>, asked: readonly string[]): string[] =>
+  Object.hasOwn(connections, name) ? lacksLabels(connections[name]!, asked) : [...asked]
+
+/** With which values a model of this role works, as a test report names them: a change of one of them asks for new tests. */
+export const reportValuesOf = ({ thinking, temperature, topP, agentsMaySet }: Pick<ModelChoice, 'thinking' | 'temperature' | 'topP' | 'agentsMaySet'>): ReportValues => ({
+  thinking,
+  ...(temperature !== undefined && { temperature }),
+  ...(topP !== undefined && { top_p: topP }),
+  ...(agentsMaySet && { agents_may_set: { ...(agentsMaySet.temperature && { temperature: agentsMaySet.temperature }), ...(agentsMaySet.topP && { top_p: agentsMaySet.topP }) } }),
+})
+
+/** The models of a role whose connections lack a label that the area asks for. */
+export function labelProblems(connections: ModelSettings['connections'], chosen: ModelChoice, asked: readonly string[]): ChoiceProblem[] {
+  return [chosen, ...(chosen.next ?? [])].flatMap(({ connection: name }, at) => {
+    const lacks = Object.hasOwn(connections, name) ? lacksLabels(connections[name]!, asked) : []
+    return lacks.length === 0 ? [] : [{ path: at === 0 ? ['connection'] : ['next', at - 1, 'connection'], message: `is "${name}", which lacks ${labelsInWords(lacks)}. Each model of this area needs ${asked.length === 1 ? 'it' : 'them'} ("modelLabels")` }]
+  })
 }
 
 export interface SettingsProblem {

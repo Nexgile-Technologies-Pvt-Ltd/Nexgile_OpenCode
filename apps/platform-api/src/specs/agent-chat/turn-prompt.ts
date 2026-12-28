@@ -87,6 +87,8 @@ export interface AgentChatTurnPromptInput {
   ruleFiles?: boolean
   /** The conversation, the question last. */
   messages: AgentChatTurnMessage[]
+  /** LIV-6: the summary with which the chat began, when it goes on from an earlier one. */
+  summary?: string | null
   /** The lines before the question, with and without the tools (`agentChatTurnSkillLines`). */
   skill: (withTools: boolean) => string[]
   /** The same for a session that holds the chat (the rules only when they changed since its last answer). */
@@ -101,13 +103,13 @@ export interface AgentChatTurnPromptInput {
 
 /** The turn's three prompts, each within `maxChars`. */
 export function agentChatTurnPrompts(input: AgentChatTurnPromptInput): { prompt: string; promptWithoutTools: string; followUp: string } {
-  const { base, messages } = input
+  const { base, messages, summary = null } = input
   const withTools = buildAgentChatInstructions({ ...base, toolsAvailable: true, writesAvailable: input.writes, writeLimits: input.writeLimits, questionsAvailable: input.questions, testCasesAvailable: input.testCases, itemChangesAvailable: input.itemChanges, wireframesAvailable: input.wireframes === true, contractsAvailable: input.contracts === true, termsAvailable: input.terms === true, qualityAvailable: input.quality === true, demandsAvailable: input.demands === true, topicsAvailable: input.topics === true, questionSetsAvailable: input.questionSets === true, openPointsAvailable: input.openPoints === true, changeRequestsAvailable: input.changeRequests === true, impactAvailable: input.impact === true, ruleFilesAvailable: input.ruleFiles === true })
   const withoutTools = buildAgentChatInstructions({ ...base, toolsAvailable: false, knowledgeAvailable: false })
   const fit = (tools: boolean, render: (references: string[]) => string) => agentChatFitSources((budget) => render(input.references(tools, budget)), input.maxChars)
   return {
-    prompt: fit(true, (references) => renderAgentChatTurn({ instructions: withTools, messages, continued: false, references, skill: input.skill(true) })),
-    promptWithoutTools: fit(false, (references) => renderAgentChatTurn({ instructions: withoutTools, messages, continued: false, references, skill: input.skill(false) })),
+    prompt: fit(true, (references) => renderAgentChatTurn({ instructions: withTools, messages, summary, continued: false, references, skill: input.skill(true) })),
+    promptWithoutTools: fit(false, (references) => renderAgentChatTurn({ instructions: withoutTools, messages, summary, continued: false, references, skill: input.skill(false) })),
     followUp: fit(true, (references) => renderAgentChatTurn({ instructions: withTools, messages, continued: true, contextNow: input.contextNow, references, skill: input.followUpSkill })),
   }
 }

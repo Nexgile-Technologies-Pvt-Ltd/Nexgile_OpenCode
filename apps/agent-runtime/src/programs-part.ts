@@ -10,6 +10,7 @@ import type { KeyCaller } from './http/caller.ts'
 import type { Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Runtime } from './runtime.ts'
+import { SharedReads } from './runs/shared-reads.ts'
 import { toldOf } from './runs/told.ts'
 import type { Settings } from './settings.ts'
 
@@ -18,12 +19,14 @@ export interface Programs {
   news: RunNews
   /** The addresses that are called, for administrators. */
   webhooks: WebhookDesk
+  /** What those who follow read from the database. */
+  reads: SharedReads
   /** The program stops: whoever follows comes again, to another one. */
   closing: AbortSignal
 }
 
 export interface ProgramsBase {
-  settings: Pick<Settings, 'address' | 'areas' | 'development' | 'encryptionKeys' | 'network'>
+  settings: Pick<Settings, 'address' | 'areas' | 'database' | 'development' | 'encryptionKeys' | 'network'>
   store: Store
   record: StoredRunRecord
   secrets: AreaSecrets
@@ -55,7 +58,8 @@ export function createPrograms({ settings, store, record, secrets, network, cloc
   const [stopped, closing] = [new AbortController(), new AbortController()]
   let work: Promise<unknown> = Promise.resolve()
   return {
-    programs: { news, webhooks, closing: closing.signal },
+    // a third of the connections, so that two of three are there for everybody else
+    programs: { news, webhooks, reads: new SharedReads(Math.max(1, Math.floor(settings.database.connections / 3))), closing: closing.signal },
     part: {
       name: 'programs',
       start: async () => {

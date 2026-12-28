@@ -1,7 +1,7 @@
 /** Every event once and in one order, and every call signed, in the order of its run, again until it is taken, and never to a place inside. */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import type { RunScope } from '../../contracts/index.ts'
-import { type AreaTx, beginNewSeries, beginRecoveries, deleteOldRunNews, getNewsState, getWebhook, listAreaEvents, listRunNews, listTroubles, listWebhookCalls, listWebhooks } from '../../store/index.ts'
+import type { RunEvent, RunScope } from '../../contracts/index.ts'
+import { type AreaTx, beginNewSeries, beginRecoveries, deleteOldRunNews, deleteOldWebhookCalls, getNewsState, getWebhook, listAreaEvents, listRunNews, listRunWebhooks, listTroubles, listWebhookCalls, listWebhooks, moveRun } from '../../store/index.ts'
 import { type Changed, MOST_WEBHOOKS, OLD_SECRET_MS, pauseAfter, TRIED_FOR_MS } from '../index.ts'
 import { isSigned, Receiver } from '../testing/index.ts'
 import { asked, BY, decided, HOUR, OTTO, type Program, type ProgramsWorld, programsWorld } from './world.ts'
@@ -150,10 +150,21 @@ describe('a call', () => {
       { ...same, number: 3, result: 'done' },
     ])
     expect(there.got.map(({ text }) => text).join()).not.toMatch(/Ada|case|otto/i)
-    expect(await calls()).toMatchObject([{ event: 'run.done', state: 'sent', status: 200, tries: 1, webhookId: id }, { event: 'approval.decided' }, { event: 'run.waits' }])
+    // the clock stands still here, so all three came at the same moment
+    expect((await calls()).toSorted((a, b) => b.number! - a.number!)).toMatchObject([{ event: 'run.done', state: 'sent', status: 200, tries: 1, webhookId: id }, { event: 'approval.decided' }, { event: 'run.waits' }])
     // once, also when somebody looks again
     await w.settle(p)
     expect(there.got).toHaveLength(3)
+  })
+
+  test('names the role that is asked, and nobody who is asked by name', async () => {
+    await hook()
+    const run = await w.newRun()
+    await w.tell(run, { ...asked, role: 'role:finance-lead' } as RunEvent)
+    await w.tell(run, { ...asked, approvalId: 'approval-2', requestKey: 'pay/2', role: 'person:ada@acme.test' } as RunEvent)
+    await w.settle(p)
+    expect(there.got.map(({ body }) => [body.type, body.data.id, body.data.role])).toEqual([['run.waits', 'approval-1', 'finance-lead'], ['run.waits', 'approval-2', null]])
+    expect(there.got[1]!.text).not.toContain('ada')
   })
 
   test('says why a run failed by its code alone, and brings what it brought out only when an administrator said so', async () => {
@@ -209,6 +220,15 @@ describe('a call', () => {
     await w.ends(await w.newRun())
     await w.settle(p)
     expect(there.got.map(({ path, body }) => [path, body.type, body.data.run])).toEqual([['/one', 'run.done', run.runId]])
+    // it can hold the number of a case, so it does not stay for ever
+    await inFinance((tx) => moveRun(tx, run.runId, { from: ['queued', 'running'], to: 'done', at: w.clock.now(), output: { inline: null } }))
+    const left = async (days: number) => {
+      const before = new Date(w.clock.now().getTime() + days * 24 * HOUR)
+      await inFinance((tx) => deleteOldWebhookCalls(tx, { before, now: w.clock.now() }))
+      return [(await inFinance((tx) => listRunWebhooks(tx, [run.runId]))).length, (await calls()).length]
+    }
+    expect(await left(-1)).toEqual([1, 1])
+    expect(await left(1)).toEqual([0, 0])
   })
 })
 

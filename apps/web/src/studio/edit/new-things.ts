@@ -2,9 +2,9 @@
  * What a new step and a new thing say before the person has filled them in. Only what follows from their kind, or from the project, stands
  * there. Everything that is a decision is missing, and the form says so: nobody should overlook a value that looks harmless.
  */
-import { idFrom, type NewStep } from '@nexgile/agent-spec/edit'
+import { idFrom, type Command, type NewStep } from '@nexgile/agent-spec/edit'
 import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
-import { filePath, PACKAGE_PARTS, PART_NAMES, partOfPath, type Json, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
+import { filePath, isScriptLanguage, PACKAGE_PARTS, PART_NAMES, partOfPath, type Json, type PartName, type ScriptLanguage, type StepKind } from '@nexgile/agent-spec/schema'
 import { newFile } from '@nexgile/agent-spec/starters'
 
 /** Steps with others inside have a place for them from the beginning. */
@@ -16,10 +16,18 @@ const INSIDE: Partial<Record<StepKind, Record<string, Json>>> = {
 }
 export const newStep = (kind: StepKind, title: string, more: Record<string, Json> = {}): NewStep => ({ title, kind, ...more, ...structuredClone(INSIDE[kind]) })
 
+/** A new step with code begins with its file, whose first lines a person goes on with. Both have the name that comes from the title. */
+export function newScript(language: ScriptLanguage, title: string, files: PackageFiles, day: string): { file: Command; step: NewStep } {
+  const id = idOf(title, language, new Set(idsOf(files, language)))
+  return { file: { do: 'addThing', part: language, id, value: newFile(language, id, files, day) }, step: newStep('script', title, { language, script: id }) }
+}
+
 /** The kinds that a person makes on the canvas, in the order of a new project. The head and what stands in one file are there once. */
 export const isNamed = (part: PartName): boolean => PACKAGE_PARTS[part].after !== undefined || part === 'connections' || part === 'models'
 /** The kinds in the lists of what a project has, and of what can be made. A note is written on the picture, where it stands (`../notes`). */
 export const LISTED_PARTS: readonly PartName[] = PART_NAMES.filter((part) => part !== 'notes')
+/** Those of a project. A script belongs to a step that runs it, so where such steps are not offered, only a project that has one lists its kind. */
+export const partsListed = (files: PackageFiles, hasScripts: boolean): PartName[] => LISTED_PARTS.filter((part) => hasScripts || !isScriptLanguage(part) || idsOf(files, part).length > 0)
 
 const NO_FIELDS = { type: 'object', properties: {}, required: [] } satisfies Json
 
@@ -54,6 +62,8 @@ export function newThing(part: PartName, id: string, { title, files, day, workfl
     case 'reads':
     case 'actions':
     case 'rules': return { title, input: NO_FIELDS, output: NO_FIELDS, ...entry }
+    // What is counted, and over which rows, is the decision itself
+    case 'numbers':
     case 'links': return { title, ...entry }
     case 'connections': return { title }
     case 'models': return title === id ? {} : { description: title }
@@ -63,15 +73,17 @@ export function newThing(part: PartName, id: string, { title, files, day, workfl
     case 'judges': return { title }
     case 'facts': return { things: {}, facts: [] }
     case 'tests': return { title, ...(workflow !== undefined && { workflow }), input: {}, expect: {} }
-    // Texts of their own kind, which name what is there: an agent and a read, a workflow
+    // Texts of their own kind. A policy and a note name what is there: an agent and a read, a workflow.
     case 'policies':
+    case 'python':
+    case 'javascript':
     case 'notes': return newFile(part, id, files, day)
     case 'manifest': return { format: 'nexgile.agents/v1', name: id, version: '0.1.0', title }
   }
 }
 
-/** The id that a title gives, such as `book-refund`. */
-export const idOf = (title: string, part: PartName, taken: ReadonlySet<string>): string => idFrom(title, part === 'policies' ? 'policy' : part.replace(/s$/, ''), taken)
+/** The id that a title gives, such as `book-refund`. A title without a letter for it has the word of its kind. */
+export const idOf = (title: string, part: PartName, taken: ReadonlySet<string>): string => idFrom(title, isScriptLanguage(part) ? 'script' : part === 'policies' ? 'policy' : part.replace(/s$/, ''), taken)
 
 /** The ids of the things of this kind that the package has. */
 export function idsOf(files: PackageFiles, part: PartName): string[] {

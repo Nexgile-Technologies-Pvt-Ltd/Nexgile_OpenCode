@@ -804,6 +804,17 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
   next heartbeat (within a minute) and checks the submodules out again; the next change to a document, or "Check again",
   checks its links.
 
+### specs.old_specs_from_code
+
+- **When**: looking for the rules of the code in the old specs (OLD-4) misbehaves: the agents cost more than they should, or say "only in
+  the code" of rules that a handbook has.
+- **What stops**: a comparison of old specs ends once its files are compared, as it did before. What an agent at work answers then is not
+  used, although it was paid for.
+- **What stays**: the comparison itself, every difference that was found, also those that are only in the code, and what people decided
+  about them. To stop the comparison too: `specs.old_specs`.
+- **Command and back on**: `kill specs.old_specs_from_code`, then `set specs.old_specs_from_code --enabled true`. A comparison that is done
+  offers "Continue" for the rules that nobody looked for. Guide: [../specs/old-specs.md](../specs/old-specs.md).
+
 ### specs.code_sorts
 
 - **When**: sorting code into business and technical (OLD-2) misbehaves: the agents cost more than they should, they call rules
@@ -826,6 +837,16 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
 - **What stays**: what was found can be read on the page of the run. Suggestions and open points that came of it stay.
 - **Command and back on**: `kill specs.rule_verdicts`, then `set specs.rule_verdicts --enabled true`. The rules that were left are
   checked by the next run. Guide: [../specs/rule-verdicts.md](../specs/rule-verdicts.md).
+
+### specs.rule_samples
+
+- **When**: the samples of rules that experts grade (OLD-5) misbehave: a figure that cannot be right, rules that nobody gets, or a draw that
+  slows the database down.
+- **What stops**: nobody draws a sample, grades a rule or reads a figure (403 `feature_disabled`). The step "Experts" of an old system shows the
+  rules that were confirmed, as it did before. Turning off `specs.rule_checks` or `specs.rule_certainty` stops this too.
+- **What stays**: every sample, its rules and all answers. What an answer did (a confirmed rule, a suggestion, an open point) stays.
+- **Command and back on**: `kill specs.rule_samples`, then `set specs.rule_samples --enabled true`. Grading goes on where it was.
+  Guide: [../specs/rule-checks.md](../specs/rule-checks.md#how-sure-can-we-be).
 
 ### specs.gitlab_code
 
@@ -974,7 +995,7 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
 - **What people see**: the page **Oddities** and its link are gone, **Keep it**, **Fix the code**, **Not known yet** and **Plan
   a test that holds it** are gone for them, their routes answer `feature_disabled`, and the agent is told that it can propose none. The impact report
   has no **Looks wrong, and somebody may rely on it** on top, and the brief and the page of a work item no longer say what is kept on purpose: **a coding agent is
-  not warned while this is off**. **Keeps working**: the points that are there are read, commented on and dismissed on
+  not warned while this is off**. Neither the map nor a drift check names a **Do not touch**, and pushes are not followed until it is on again. **Keeps working**: the points that are there are read, commented on and dismissed on
   the page **Open points**, their bugs and test items go on, and decisions about rules (`specs.rule_decisions`).
   `specs.open_points` turns this off too.
 - **Command and back on**: `kill specs.oddities` (or `set specs.oddities --deny-org <slug>` for one organisation), then
@@ -1144,6 +1165,8 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
 
 Not a kill switch: emails that people forward to a project (SRC-13, [ADR 0030](../adr/0030-incoming-mail.md)), off by default. While
 it is on for an organisation, its projects can have an address, and an email that an Editor or above sends there becomes a file.
+The same switch is for the address of a project's feedback (BTN-3): an email that a member forwards there becomes a message in
+the inbox.
 
 - **Before it is on for anybody**: the mail domain and the Worker are set up ([fly.md](../cloud/fly.md#emails-to-projects)),
   `PLATFORM_INBOUND_MAIL_DOMAIN` and its secret are set, Cloudflare is named to customers as a subprocessor for emails
@@ -1153,7 +1176,7 @@ it is on for an organisation, its projects can have an address, and an email tha
   `set specs.knowledge_mail --enabled true --percent 100`.
 - **When to take it away**: emails come in that nobody meant to send, or a forged sender got through (then for everyone, at once).
   `kill specs.knowledge_mail`, or `--remove-allow-org <slug>` for one organisation.
-- **What people see**: **Forwarded emails** is gone from the page after a reload, and every email is refused for good, so its sender
+- **What people see**: **Forwarded emails** is gone from the page of Knowledge, and **Email** from the page Connect of Feedback, after a reload, and every email is refused for good, so its sender
   is told. **Keeps working**: the files that came by email, and saved emails that people upload. The addresses are kept: back on,
   they work again.
 
@@ -1241,12 +1264,12 @@ down on our own servers and then deleted.
 
 ### specs.feature_updates
 
-- **When**: the feature updates of finished specs (DOC-1.2) misbehave: the agent's suggestions on feature documents
-  are wrong or too many, or the jobs cost too much.
+- **When**: the feature updates of finished specs (DOC-1.2), or those of the designs of features, parts and pieces (MAP-4), misbehave: the
+  agent's suggestions on them are wrong or too many, or the jobs cost too much.
 - **What people see**: a spec that is finished is still recorded as finished, and its features list it in their
   **Changes**, but no agent job starts for them: each says it was not updated automatically. **Keeps working**: feature
   documents, their links and their changes; Draft and Refine; a person can still start one feature's update (an agent
-  job of kind `feature_update`). `specs.agent_drafting` turns off every agent job, these included.
+  job of kind `feature_update`) and let the agent write the design of a feature. `specs.agent_drafting` turns off every agent job, these included.
 - **Command and back on**: `kill specs.feature_updates`, then `set specs.feature_updates --enabled true`; the next
   finish updates its features again (a finish while it was off is not run again). Runbook:
   [specs-agent-jobs.md](specs-agent-jobs.md).
@@ -1409,8 +1432,8 @@ down on our own servers and then deleted.
 
 - **When**: differences between code and documents (DFT-1) misbehave: the same one is written down twice, right ones end or
   come back by themselves, people are told too often, or following pushes reads the Git hosts too much.
-- **What people see**: the differences are gone from the pages, their routes answer 403 `feature_disabled`, and nobody is
-  told. The agent no longer has `report_difference` and comments on the documents instead, and the check of a pull request compares
+- **What people see**: the differences are gone from the pages, with **Looks after this** and the days of "When nobody answers"; their
+  routes answer 403 `feature_disabled`, and nobody is told or asked too. The agent no longer has `report_difference` and comments on the documents instead, and the check of a pull request compares
   as before without naming differences. No document gets a new mark of a difference; the marks that are there stay until their
   difference ends. **Keeps working**: the checks of pull requests (`specs.drift_checks`) and the automation that
   looks for drift (`specs.code_drift`), with their comments; every difference, who looks after it and what was decided are kept.
@@ -1981,6 +2004,29 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
   organisation), then `set specs.feedback_button --enabled true`; senders that are on take messages again at once.
   Runbook: [specs-feedback.md](specs-feedback.md#messages-from-customers-applications).
 
+### specs.feedback_alarms
+
+- **When**: alarms of customers' monitoring (BTN-4) come as a wave that their own limits do not hold, are joined wrongly, or the reading of
+  what was merged before them is in the way of a Git host.
+- **What people see**: `POST /api/v1/feedback/alarms/:secret` answers 403 `feature_disabled` and stores nothing; the tools show a failed
+  webhook, and most of them send again later. No repository is read for an alarm. **Keeps working**: the inbox with every alarm that
+  came before, everything else of feedback, and making, switching and removing an address.
+- **Command and back on**: `kill specs.feedback_alarms` (or `set specs.feedback_alarms --deny-org <slug>` for one
+  organisation), then `set specs.feedback_alarms --enabled true`; the addresses take alarms again at once.
+  Runbook: [specs-feedback.md](specs-feedback.md#alarms-from-customers-monitoring).
+
+### specs.feedback_told
+
+- **When**: messages to the people who wrote feedback (FDB-3) go to the wrong people, go out twice, say something wrong, or are used to
+  send mail to people who never wrote.
+- **What people see**: **Send** on a theme answers 403 `feature_disabled`; no message goes out by itself; emails that wait in the outbox stay
+  there and are looked at again each hour (after seven days the outbox gives them up). **Keeps working**: a theme becomes live and comes back
+  as before, and the link in an email that was sent still deletes the person's address.
+- **Command and back on**: `kill specs.feedback_told` (or `set specs.feedback_told --deny-org <slug>` for one organisation), then
+  `set specs.feedback_told --enabled true`; emails that waited go out within the hour. A message that should have gone out by itself meanwhile
+  waits for a person.
+  Runbook: [specs-feedback.md](specs-feedback.md#messages-to-the-people-who-wrote).
+
 ### specs.feedback_agent
 
 - **When**: the project agent's feedback changes (FB-3) do harm: triage that puts items in the wrong themes at scale,
@@ -2378,6 +2424,18 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
 - **Command and back on**: `kill specs.test_case_rules`, then `set specs.test_case_rules --enabled true`. Guide:
   [../specs/tests.md](../specs/tests.md#cases-and-rules).
 
+### specs.drawings
+
+- **When**: clickable designs and slides (KNW-5) misbehave: they are made in great numbers, or the page of one harms who opens it.
+- **What stops**: none is made, changed, kept, renamed or deleted, and nobody comments on one (every such route answers 403
+  `feature_disabled`). The agent's tools `propose_drawing` and `read_drawing` are not listed, and **Make a clickable design** and
+  **Make slides** are gone from the menu of a document.
+- **What people see**: the drawings that are there still open and can be pressed through, with the versions and comments they have. To
+  keep the page of one from opening too, somebody of its project deletes it before the switch, or restores an earlier version.
+- **What stays**: every drawing. What the agent drafted and nobody kept is still deleted after 7 days.
+- **Command and back on**: `kill specs.drawings`, then `set specs.drawings --enabled true`. Guide:
+  [../specs/clickable-designs.md](../specs/clickable-designs.md).
+
 ### specs.test_data
 
 - **When**: test data (OLD-8) misbehaves: sets are made in great numbers, personal data comes through where it was made harmless, or the
@@ -2705,13 +2763,27 @@ platform's key (`PLATFORM_HOSTED_MODEL_API_KEY`); without the key the flag chang
 
 ### specs.run_steps
 
-Not a kill switch yet: the six steps of a cloud run and **Ask for a change** (CWK-2), off by default until the screens that show them
-are there.
+The six steps of a cloud run that builds a work item, and **Ask for a change** (CWK-2,
+[run-in-cloud.md](../specs/run-in-cloud.md#the-six-steps)).
 
-- **While it is off**: a new run works as before and has no steps, no run shows any, and a change is refused (403
-  `feature_disabled`). Runs that work go on, with their steps kept. Runbook of the runs: [handoff-cloud-runs.md](handoff-cloud-runs.md).
-- **To look at them**: for one organisation, `set specs.run_steps --enabled true --allow-org <slug>`; for everyone,
-  `set specs.run_steps --enabled true --percent 100`.
+- **When**: the plan of two agents costs too much, steps say "done" and are not, or changes go wrong. When runs themselves are the
+  trouble, turn `specs.run_in_cloud` off instead.
+- **What people see**: a new run works as before the steps: one agent, no plan, no steps. No run shows any, so the item has the panel
+  of before, and a change is refused (403 `feature_disabled`, "Run in cloud is turned off for now."). Runs that work go on, and their
+  steps are kept: they are there again when the switch is back on.
+- **Command and back on**: `kill specs.run_steps` (or `set specs.run_steps --deny-org <slug>` for one organisation), then
+  `set specs.run_steps --enabled true --percent 100`. Runbook of the runs: [handoff-cloud-runs.md](handoff-cloud-runs.md).
+
+### specs.run_check
+
+The second agent that checks the change of a cloud run (CWK-3, [run-in-cloud.md](../specs/run-in-cloud.md#the-second-agent-checks)).
+
+- **When**: the checks cost too much or take too long, or they send good work back again and again. When all steps are the trouble, turn
+  `specs.run_steps` off instead.
+- **What people see**: a new run, and a change that somebody asks for, has five steps: "Second agent checks" is not among them, and
+  nothing is sent back to the builder before the tests. Runs that work go on with it, and what was checked stays on their pages.
+- **Command and back on**: `kill specs.run_check` (or `set specs.run_check --deny-org <slug>` for one organisation), then
+  `set specs.run_check --enabled true --percent 100`.
 
 ### specs.new_screens
 
@@ -2766,11 +2838,17 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   package that uses it can still be opened, checked, released and run: what a Runtime does is switched in that Runtime
   (`areas.<id>.features`).
 - **Back on**: `set studio.gaps.cht --enabled true` (with the earlier `--percent` or allow-list).
-- **`studio.gaps.cnx`** (epic CNX, #1966) gates the routes `studio.map.serviceFile`, `studio.map.source` and
-  `studio.map.compare`, and the web app shows "Take in a service" in the business map only while it is on. Take it away when
+- **`studio.gaps.cnx`** (epic CNX, #1966) gates the routes `studio.map.serviceFile` and `studio.map.source`, and
+  `studio.map.compare` as long as `studio.gaps.dat` is off too, and the web app shows "Take in a service" in the business map only while it is on. Take it away when
   Studio asks hosts at addresses that people type and that harms somebody, or when the page takes in what it should not. An
   open page of it then says "This feature is turned off for now." **Keeps working**: every entry that was taken in, its
   review and its approval, and the commands `draft-map` and `nexgile-adk map draft` with "A file for the map".
+- **`studio.gaps.dat`** (epic DAT, #1965) gates every route whose id begins with `studio.tables.`
+  ([questions about data](../agents/questions.md#in-studio)). While it is off, the business map has no "Tables and numbers", no "Draft from the
+  database" and no "Compare with the database now", and no release asks whether the known answers of numbers are still right. Take it away when
+  Runtimes are asked too much of their databases, or when drafts of databases show what they should not. **Keeps working**: every table and
+  number that is in the map or in a package, its review and its approval, the command `map draft --from-sql`, and what a Runtime
+  was asked already: its answer is kept and goes after 30 days.
 - **`studio.gaps.fil`** (epic FIL, #1967) gates every route whose id begins with `studio.tryFiles.`
   ([files to try a draft with](../agents/try-a-draft.md#files)), and a try or an answer to one that has a file. Take it away when the files
   that people hand in fill the storage or harm somebody. The page then has a field for text in the place of a file, as before. **Keeps working**: a
@@ -2785,11 +2863,12 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   the list is slow or wrong, or when an address that a customer wrote down is asked too often. The page Agents is then as it was
   before, without folders, tags, people who answer and agents of other platforms, and no release is refused because nobody
   answers for an agent. **Keeps working**: what people noted stays stored, and somebody who leaves is still taken out of it.
-- **`studio.gaps.org`** (epic ORG, #1972) gates every route whose id begins with `studio.access.`, `studio.groups.` or
-  `studio.locks.` ([members of a project](../agents/project-members.md), [locks](../agents/project-locks.md)), and making a project
+- **`studio.gaps.org`** (epic ORG, #1972) gates every route whose id begins with `studio.access.`, `studio.groups.`,
+  `studio.locks.` or `studio.units.` ([members of a project](../agents/project-members.md), [locks](../agents/project-locks.md),
+  [units](../agents/units.md)), and making a project
   that only some people see. Take it away when changing who sees a project goes wrong, or when locks hold up work and nobody can
   end them. **Keeps working**: a project that only some people see stays shut for everybody else, with the same people and groups
-  as before. The database keeps the rule, and no switch opens a project. **Rests**: locks hold nothing while it is off, because
+  as before, and what belongs to a unit stays shut for everybody outside it. The database keeps the rule, and no switch opens a project. **Rests**: locks hold nothing while it is off, because
   nobody could unlock, and hold again when it is on and their time is not over.
 
 The flags expire on 2027-06-20: the issue that opens a group for everyone removes its flag, and the last one this section.

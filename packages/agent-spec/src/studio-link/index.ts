@@ -16,9 +16,10 @@
  * **Every request but the first is signed** (`STUDIO_LINK_HEADERS`) with the Runtime's own key (Ed25519), over `studioLinkSignedText`: the
  * method, the path, the time, a word that is used once and the SHA-256 of the body. So a recorded request cannot be sent again or changed.
  *
- * **There are three orders and one list, and nothing else** (`StudioLinkOrder`, `StudioLinkReleases`). Studio cannot approve, stop, activate
- * or read anything in a Runtime: there is no message for it. The list says which releases exist; what is installed and activated, the
- * operators of the Runtime decide. An order names a test area, and the Runtime's own settings decide whether it takes orders at all. While a
+ * **There are four orders, one list and one set of rules, and nothing else** (`StudioLinkOrder`, `StudioLinkReleases`, `StudioLinkRules`).
+ * Studio cannot approve, stop, activate or read anything in a Runtime: there is no message for it. The list says which releases exist; what is
+ * installed and activated, the operators of the Runtime decide. The rules can only take something away: a Runtime whose settings take them
+ * holds them beside its own settings, and the stricter of the two counts. An order names a test area, and the Runtime's own settings decide whether it takes orders at all. While a
  * try runs, the person who started it answers what it asks (`said`): that reaches the made-up people of this one try, and nobody else.
  *
  * **What a Runtime tells** is `StudioLinkAsk`, `StudioLinkNumbers` and `StudioLinkAgents`: its version, whether it is ready, the ids of its
@@ -32,13 +33,17 @@
  */
 import { z } from 'zod'
 import { ID_PATTERN } from '../schema/text.ts'
+import { StudioLinkRules } from './rules.ts'
+import { TablesWork } from './tables.ts'
 import { StudioLinkFile, TRY_LIMITS } from './tries.ts'
 
 export { type FileAt, type PlaceOfFile, putFilesIn, takeFilesOut } from './files.ts'
+export * from './rules.ts'
+export * from './tables.ts'
 export * from './tries.ts'
 
-/** The messages of this file. 2: the order `judge`. */
-export const STUDIO_LINK_VERSION = 2
+/** The messages of this file. 2: the order `judge`. 3: the order `tables`. 4: a try of one step alone. */
+export const STUDIO_LINK_VERSION = 4
 
 export const STUDIO_LINK_LIMITS = {
   /** How long a request stays open when there is nothing new. */
@@ -52,8 +57,9 @@ export const STUDIO_LINK_LIMITS = {
   /** Areas of a Runtime, and packages that are active in one. */
   areas: 200,
   packages: 1_000,
-  /** Roles of models of an area. */
+  /** Roles of models of an area, and its databases. */
   models: 100,
+  databases: 100,
   /** Lines of one request with numbers. A Runtime that has more sends several. */
   numbers: 1_000,
   /** Lines that Studio keeps for one Runtime and day: a package in an area is one. Five packages in each of 200 areas have room. */
@@ -129,7 +135,7 @@ export type StudioLinkPaired = z.infer<typeof StudioLinkPaired>
 // ── what a Runtime tells ─────────────────────────────────────────────────────
 
 /** What a Runtime takes, as its settings say. */
-export const STUDIO_LINK_TAKES = ['releases', 'try', 'tests'] as const
+export const STUDIO_LINK_TAKES = ['releases', 'try', 'tests', 'tables', 'rules'] as const
 export type StudioLinkTakes = (typeof STUDIO_LINK_TAKES)[number]
 
 export const StudioLinkArea = z.object({
@@ -143,6 +149,10 @@ export const StudioLinkArea = z.object({
   models: z.array(z.object({ role: Id, model: z.string().max(2_048) })).max(L.models).optional(),
   /** A try can begin with a file, and a question of it can be answered with one. Only of an area for tests. */
   files: z.boolean().optional(),
+  /** Whether code of a draft runs there, in a sealed box: `off`, when no administrator of the area has turned it on; `not_here`, when its settings have no box. Only of an area for tests. */
+  code: z.enum(['on', 'off', 'not_here']).optional(),
+  /** The connections of an area for tests to databases that are there for tests, when the settings take the order `tables`. */
+  databases: known(Id, L.databases).optional(),
 })
 export type StudioLinkArea = z.infer<typeof StudioLinkArea>
 
@@ -160,6 +170,8 @@ export const StudioLinkAsk = z.object({
   areas: z.array(StudioLinkArea).max(L.areas),
   /** The digest of the list of releases that the Runtime has; null: none yet, or its settings do not take releases. */
   releases: Digest.nullable(),
+  /** The same for what the units say (`StudioLinkRules`). Left out: the settings do not take rules, or the program is older than they are. */
+  rules: Digest.nullable().optional(),
   /** How far the clock of the Runtime's server is behind Studio's, in milliseconds. The Runtime signs with Studio's time then. */
   clockBehindMs: z.int().default(0),
   /** The orders that this program works on. Nobody else gets them meanwhile. */
@@ -257,7 +269,9 @@ const order = {
 export const StudioLinkOrder = z.discriminatedUnion('do', [
   /** One run of a draft (STU-10). */
   z.object({
-    do: z.literal('try'), ...order, start: z.union([z.object({ workflow: Id }), z.object({ agent: Id })]), input: z.unknown(),
+    do: z.literal('try'), ...order, input: z.unknown(),
+    /** `step`: one step alone, with `input` in place of what it gets in its workflow. Only a step with code of the package. From the number 4 on. */
+    start: z.union([z.object({ workflow: Id }), z.object({ agent: Id }), z.object({ step: z.object({ workflow: Id, step: Id }) })]),
     /** The files of `input`, whose places are empty in it. A Runtime from before #2022 does not see them, and refuses the input. */
     files: z.array(StudioLinkFile).max(TRY_LIMITS.files).optional(),
     /** The role of a model of the area (`StudioLinkArea.models`) that every agent gets in place of its own. */
@@ -293,11 +307,13 @@ export const StudioLinkOrder = z.discriminatedUnion('do', [
       known: z.string().optional(),
     })).min(1).max(L.judgeAnswers),
   }),
+  /** What is in a test database, for the entries of the business map about its tables (DAT-4). Nobody runs a package for it. */
+  z.object({ do: z.literal('tables'), ...order, connection: Id, work: TablesWork }),
 ])
 export type StudioLinkOrder = z.infer<typeof StudioLinkOrder>
 export type StudioLinkOrderKind = StudioLinkOrder['do']
 /** What the settings of a Runtime have to take for an order of this kind: one of these. */
-export const STUDIO_LINK_TAKEN_AS = { try: ['try'], tests: ['tests'], judge: ['tests', 'try'] } as const satisfies Record<StudioLinkOrderKind, readonly StudioLinkTakes[]>
+export const STUDIO_LINK_TAKEN_AS = { try: ['try'], tests: ['tests'], judge: ['tests', 'try'], tables: ['tables'] } as const satisfies Record<StudioLinkOrderKind, readonly StudioLinkTakes[]>
 export const takesOrder = (takes: readonly string[], kind: StudioLinkOrderKind): boolean => STUDIO_LINK_TAKEN_AS[kind].some((one) => takes.includes(one))
 
 export const StudioLinkNews = z.object({
@@ -309,6 +325,8 @@ export const StudioLinkNews = z.object({
   said: z.array(z.object({ order: Uuid, number: z.int().min(1), what: z.unknown() })).max(L.atOnce * TRY_LIMITS.said).optional(),
   /** The newest list, when the Runtime has another one; else null. */
   releases: StudioLinkReleases.nullable(),
+  /** What the units say, when the Runtime takes rules and has others. */
+  rules: StudioLinkRules.optional(),
 })
 export type StudioLinkNews = z.infer<typeof StudioLinkNews>
 

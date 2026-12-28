@@ -13,16 +13,16 @@
  *   nobody gave). Without it, the run stops as failed. PKG-4 asks for it at every action.
  */
 import { z } from 'zod'
+import { LANGUAGE_NAMES } from '../expr/languages.ts'
 import { type AskMail, mailForOutside, type Outside, OutsideSchema, QuestionMailSchema } from './asks.ts'
+import { checkData } from './data-check.ts'
 import { ObjectDataSchema, DataSchemaSchema, type DataSchema, type ObjectData } from './data.ts'
 import { AppVersionSchema } from './calls.ts'
 import { FormSchema, type FormField } from './forms.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
+import { STEP_KINDS, type StepKind } from './step-kinds.ts'
 import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, RoleSchema, TitleSchema, text } from './text.ts'
 import { AnswerTimeSchema, DurationSchema, ExpressionSchema, JsonSchema, MoneySchema, TemplateSchema, TimeZoneSchema, durationMs, type Json, type Money } from './values.ts'
-
-export const STEP_KINDS = ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'each', 'repeat', 'wait', 'code', 'workflow', 'end'] as const
-export type StepKind = (typeof STEP_KINDS)[number]
 
 export interface Retry {
   /** All attempts, with the first one. */
@@ -91,12 +91,82 @@ export interface WaitStep extends Failing {
   /** For an event: what it brings. */
   output?: ObjectData
 }
+/** What a cell of a table can be. A `time` is a day with a time by the clock of the workflow. */
+export const COLUMN_TYPES = ['text', 'whole', 'decimal', 'date', 'time', 'boolean'] as const
+export type ColumnType = (typeof COLUMN_TYPES)[number]
+/** One column of a table in a file. Found by its heading, which is the name of the field when nothing is written, or by its letter. */
+export interface TableColumn {
+  heading?: string
+  column?: string
+  /** `text` when nothing is written. */
+  type?: ColumnType
+  /** A cell of it may be empty. */
+  optional?: true
+}
+/** Which rows of a file are wanted, and what stands in them. */
+export interface FileTable {
+  /** Its name, or its number among those that are shown: 1 is the first, and the usual one. */
+  sheet?: string | number
+  /** The number of the row with the headings. Without it, the first row that has all of them. */
+  header?: number
+  /** How numbers are written that stand in the file as a text. */
+  language?: string
+  columns: Record<string, TableColumn>
+}
+/** One result: what an expression gives, that with its shape, a list in which each item gets fields, or the rows of a file. */
+export type DataResult = string | { value: string; schema: DataSchema } | { each: string; fields: Record<string, string>; only?: true } | ({ rows_of: string } & FileTable)
+/** Reshapes what is there: joins lists, groups them, turns dates and numbers into another form. It reads and changes nothing outside. */
+export interface DataStep extends Failing { kind: 'data'; results: Record<string, DataResult> }
+/** The languages of the programs that a package can bring. Each is a part of the package: `scripts/<id>.py` and `scripts/<id>.js`. */
+export const SCRIPT_LANGUAGES = ['python', 'javascript'] as const
+export type ScriptLanguage = (typeof SCRIPT_LANGUAGES)[number]
+/** Whether a part of a package, or what a step says, is one of them. */
+export const isScriptLanguage = (name: unknown): name is ScriptLanguage => (SCRIPT_LANGUAGES as readonly unknown[]).includes(name)
+export interface ScriptLimits { seconds?: number; memory_mb?: number }
+/** What a script may have when its step says nothing. */
+export const USUAL_SCRIPT_LIMITS = { seconds: 10, memory_mb: 256 } as const satisfies Required<ScriptLimits>
+/** A short program of the package, in a sealed box: no network, no secret, no file. It gives a result and changes nothing outside. */
+export interface ScriptStep extends Failing {
+  kind: 'script'
+  language: ScriptLanguage
+  /** The id of the file. */
+  script: string
+  /** The shape of what the script gets. Without it, it gets nothing. */
+  input?: ObjectData
+  with?: StepInput
+  output: DataSchema
+  limits?: ScriptLimits
+  retry?: Retry
+}
 export interface CodeStep extends Working { kind: 'code'; connection: string; function: string; version: string; with?: StepInput; output: DataSchema }
+/** The ways in which a step `remember` works with a value that the workflow keeps. */
+export const REMEMBER_WAYS = ['set', 'add', 'put', 'look', 'forget'] as const
+export type RememberWay = (typeof REMEMBER_WAYS)[number]
+/** Works with one value that the workflow keeps from one run for the next one (`kept`). It has exactly one of the ways. */
+export interface RememberStep extends Failing {
+  kind: 'remember'
+  /** A name in `kept` of the workflow. */
+  name: string
+  /** Which one, when each key has a value of its own. The key of `kept` when nothing is written. */
+  key?: string
+  /** The new value. */
+  set?: Json
+  /** With `set`: only when this is still the value. */
+  only_if?: Json
+  /** Adds this to a number. */
+  add?: Json
+  /** Puts this into a list, when it is not there. */
+  put?: Json
+  /** `true`: gives the value as it is now. Of a list: whether this is in it. */
+  look?: Json
+  /** `true`: deletes the value. Of a list: takes this out. */
+  forget?: Json
+}
 export interface WorkflowStep extends Failing { kind: 'workflow'; workflow: string; with?: StepInput }
 export interface EndStep extends StepBase { kind: 'end'; result: string; state?: 'done' | 'failed'; message?: string }
 
 export type Step =
-  | AgentStep | ReadStep | RuleStep | ActionStep | AskStep | ChooseStep | ParallelStep | EachStep | RepeatStep | WaitStep | CodeStep | WorkflowStep | EndStep
+  | AgentStep | ReadStep | RuleStep | ActionStep | AskStep | ChooseStep | ParallelStep | EachStep | RepeatStep | WaitStep | DataStep | ScriptStep | CodeStep | RememberStep | WorkflowStep | EndStep
 
 const withSchema = z.record(FieldNameSchema, JsonSchema).describe('The input: for each field a fixed value or a reference, { invoiceId: "${input.invoiceId}" }.').optional()
 const outputMap = z.record(FieldNameSchema, JsonSchema)
@@ -142,6 +212,49 @@ const branchList = <T extends z.ZodType<{ id: string }>>(branch: T) =>
       seen.add(id)
     })
   })
+
+/** A map with at least and at most so many entries. */
+const atMost = <T extends z.ZodType<Record<string, unknown>>>(map: T, least: number, most: number, what: string): T =>
+  map.superRefine((value, ctx) => {
+    const count = Object.keys(value).length
+    if (count < least) ctx.addIssue({ code: 'custom', message: `Write at least one of the ${what}.` })
+    if (count > most) ctx.addIssue({ code: 'custom', message: `These are ${count} ${what}. At most ${most} are possible.` })
+  }).meta({ minProperties: least, maxProperties: most })
+
+/** The rows of a sheet of Excel, which has no more. */
+const MOST_SHEET_ROWS = 1_048_576
+
+const TableColumnSchema: z.ZodType<TableColumn> = z.strictObject({
+  heading: z.string().trim().min(1).max(255).describe('What stands above the column. The name of the field when nothing is written.').optional(),
+  column: z.string().regex(/^[A-Z]{1,3}$/, 'The letter of a column is written like "C" or "AB".').describe('Its letter, where a heading is missing or is there twice.').optional(),
+  type: z.enum(COLUMN_TYPES).describe('What stands in its cells: text (when nothing is written), whole, decimal, date, time (a day with a time) or boolean.').optional(),
+  optional: z.literal(true).describe('True: a cell may be empty. The field is left out then.').optional(),
+}).refine(({ heading, column }) => heading === undefined || column === undefined, 'A column is found by its heading or by its letter. Write one of them.')
+
+const DataResultSchema: z.ZodType<DataResult> = z
+  .union(
+    [
+      ExpressionSchema.describe('An expression: "group_sum(${steps.look.output.lines}, "plant", "amount")".'),
+      z.strictObject({
+        value: ExpressionSchema.describe('An expression whose type nobody knows before, such as "parse_json(${input.body})".'),
+        schema: DataSchemaSchema.describe('The shape that it has to have. Fields that are not named here are left out.'),
+      }),
+      z.strictObject({
+        each: ExpressionSchema.describe('The list. Inside, "${item}" is one of its items and "${index}" its place, from 0.'),
+        fields: atMost(z.record(FieldNameSchema, ExpressionSchema), 1, PACKAGE_LIMITS.resultFields, 'fields').describe('What each item gets: a new field, or one that is written in another way.'),
+        only: z.literal(true).describe('True: an item has these fields and no others.').optional(),
+      }),
+      z.strictObject({
+        rows_of: ExpressionSchema.describe('A file: "${input.order}". Its rows become a list. It is an Excel workbook, or a table that is written as text (CSV).'),
+        sheet: z.union([z.string().trim().min(1).max(31), z.int().min(1).max(1000)], { error: 'A sheet is its name, or its number: 1 is the first.' }).describe('The name of the sheet, or its number among those that Excel shows. The first one when nothing is written.').optional(),
+        header: z.int().min(1).max(MOST_SHEET_ROWS).describe('The number of the row with the headings. Without it, the first row that has all of them.').optional(),
+        language: z.enum(LANGUAGE_NAMES as [string, ...string[]]).describe('How numbers are written that stand in the file as a text: "de" for 1.234,50. Without it: 1234.50.').optional(),
+        columns: atMost(z.record(FieldNameSchema, TableColumnSchema), 1, PACKAGE_LIMITS.resultFields, 'columns').describe('The columns that are needed. Each one becomes a field of the item.'),
+      }),
+    ],
+    { error: 'A result is an expression, { value, schema } for something whose shape has to be said, { each, fields } for a list whose items get new fields, or { rows_of, columns } for the rows of a file.' },
+  )
+  .meta({ id: 'DataResult' })
 
 const giveUpAfterDeadline = (value: { deadline: string; give_up?: string }, ctx: z.core.$RefinementCtx<unknown>) => {
   const [deadline, giveUp] = [durationMs(value.deadline), value.give_up === undefined ? null : durationMs(value.give_up)]
@@ -240,6 +353,32 @@ const STEP_SCHEMAS = [
       }
     }),
   z.strictObject({
+    ...head('data'),
+    results: atMost(z.record(FieldNameSchema, DataResultSchema), 1, PACKAGE_LIMITS.results, 'results').describe('Each result with its name. A later step uses it as "${steps.<id>.output.<name>}", and so does another result of this step.'),
+    on_failure,
+  }),
+  z
+    .strictObject({
+      ...head('script'),
+      language: z.enum(SCRIPT_LANGUAGES).describe('The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 22.'),
+      script: IdSchema.describe('A file in scripts/: "days-late" is scripts/days-late.py, or scripts/days-late.js for JavaScript. It has a function "run" that gets the input and gives the result.'),
+      input: ObjectDataSchema.describe('The shape of what the script gets. Without it, it gets nothing.').optional(),
+      with: withSchema,
+      output: DataSchemaSchema.describe('The shape of what the script gives. Fields that are not named here are left out.'),
+      limits: z
+        .strictObject({
+          seconds: z.int().min(1).max(PACKAGE_LIMITS.scriptSeconds).describe(`The longest time. ${USUAL_SCRIPT_LIMITS.seconds} when nothing is written.`).optional(),
+          memory_mb: z.int().min(PACKAGE_LIMITS.scriptLeastMemoryMb).max(PACKAGE_LIMITS.scriptMemoryMb).describe(`The most memory, in MB. ${USUAL_SCRIPT_LIMITS.memory_mb} when nothing is written.`).optional(),
+        })
+        .describe('What the script may have at most. A script that needs more is ended, and the step fails with the name of the limit.')
+        .optional(),
+      retry: RetrySchema.omit({ errors: true }).describe('Trying again when no box could be had. A mistake of the script itself comes again each time, so it is not tried again.').optional(),
+      on_failure,
+    })
+    .superRefine((value, ctx) => {
+      if (value.with !== undefined && Object.keys(value.with).length > 0 && value.input === undefined) ctx.addIssue({ code: 'custom', message: 'Say which shape the input of the script has: "input".', path: ['input'] })
+    }),
+  z.strictObject({
     ...head('code'),
     connection: IdSchema.describe('A connection of the kind "worker" in connections.yaml.'),
     function: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('The name of a function that only reads or calculates. One that changes something is an action.'),
@@ -247,6 +386,24 @@ const STEP_SCHEMAS = [
     output: DataSchemaSchema.describe('The shape of what the function gives.'),
     ...working,
   }),
+  z
+    .strictObject({
+      ...head('remember'),
+      name: IdSchema.describe('What it works with: a name in "kept" of this workflow.'),
+      key: ExpressionSchema.describe('Which one, when each key has a value of its own: "${item.customer}". Without it, the key that stands in "kept" counts.').optional(),
+      set: JsonSchema.describe('The new value: "${steps.letters.output.last}".').optional(),
+      only_if: JsonSchema.describe('For "set": only when this is still the value, such as "${kept.last-letter}". When another run has changed it meanwhile, this step fails and nothing is written over.').optional(),
+      add: JsonSchema.describe('Adds this to a number: 1. Several runs at the same time all count.').optional(),
+      put: JsonSchema.describe('Puts this into a list when it is not there. The step then says in "wasThere" whether it was.').optional(),
+      look: JsonSchema.describe('true: gives the value as it is now. For a list: says whether this is in it, "${item.number}".').optional(),
+      forget: JsonSchema.describe('true: deletes the value. For a list: takes this out of it.').optional(),
+      on_failure,
+    })
+    .superRefine((value, ctx) => {
+      const given = REMEMBER_WAYS.filter((way) => value[way] !== undefined)
+      if (given.length !== 1) ctx.addIssue({ code: 'custom', message: `A "remember" has exactly one of ${REMEMBER_WAYS.slice(0, -1).map((way) => `"${way}"`).join(', ')} and "forget". ${given.length === 0 ? 'None is there.' : `Here are ${given.map((way) => `"${way}"`).join(' and ')}.`}` })
+      if (value.only_if !== undefined && value.set === undefined) ctx.addIssue({ code: 'custom', message: '"only_if" belongs to "set".', path: ['only_if'] })
+    }),
   z.strictObject({ ...head('workflow'), workflow: IdSchema.describe('Another file in workflows/.'), with: withSchema, on_failure }),
   z.strictObject({
     ...head('end'),
@@ -354,6 +511,24 @@ export type AppTrigger = Extract<Trigger, { kind: 'app' }>
 
 // --- The workflow -----------------------------------------------------------------------------------------------------------------------
 
+/**
+ * What a workflow keeps from one run for the next one (docs/agents/kept-values.md): a value with a shape, or a long list that only answers
+ * whether something is in it. Exactly one of `schema` and `entries`.
+ */
+export interface KeptValue {
+  description?: string
+  schema?: DataSchema
+  entries?: DataSchema
+  /** What it is before the first run. */
+  begin?: Json
+  /** Each key has a value of its own. */
+  key?: string
+  keep: string
+}
+
+/** An array whose items are texts or numbers can take one more, too. */
+export const itemsOfKept = ({ schema, entries }: KeptValue): DataSchema | null => entries ?? (schema?.type === 'array' ? schema.items : null)
+
 export interface Workflow {
   id: string
   title: string
@@ -362,6 +537,7 @@ export interface Workflow {
   case: { key: string; keep?: string }
   triggers: Trigger[]
   input: ObjectData
+  kept?: Record<string, KeptValue>
   steps: Step[]
   output?: StepInput
   deadline: string
@@ -381,6 +557,29 @@ export interface DecidesAbout {
     how: string
   }
 }
+
+const KeptValueSchema: z.ZodType<KeptValue> = z
+  .strictObject({
+    description: DescriptionSchema.optional(),
+    schema: DataSchemaSchema.describe('The shape of the value.').optional(),
+    entries: DataSchemaSchema.describe('The shape of one entry of a long list, a text or a whole number. The list takes up to a million of them, keeps only a digest of each one, and answers whether something is in it.').optional(),
+    begin: JsonSchema.describe('What it is before the first run: 0. Without it there is no value then, and "is_missing(${kept.last-letter})" is true.').optional(),
+    key: ExpressionSchema.describe('Each key has a value of its own: "${input.customerId}". Without it there is one value for all runs.').optional(),
+    keep: DurationSchema.describe('For how long, such as "400d", counted from its last change. After it, the value is gone. Of a long list each entry has its own time.'),
+  })
+  .superRefine((value, ctx) => {
+    if ((value.schema === undefined) === (value.entries === undefined)) {
+      ctx.addIssue({ code: 'custom', message: 'Say what is kept: either "schema" for a value, or "entries" for a long list that only answers whether something is in it.' })
+      return
+    }
+    if (value.entries && !isKeptItem(value.entries)) ctx.addIssue({ code: 'custom', message: 'An entry of a long list is a text or a whole number.', path: ['entries', 'type'] })
+    if (value.schema && holdsFile(value.schema)) ctx.addIssue({ code: 'custom', message: 'A file belongs to the case in which somebody gave it, and is deleted with it. Keep its number in your system, or what you have read in it.', path: ['schema'] })
+    if (value.begin === undefined) return
+    if (value.entries) ctx.addIssue({ code: 'custom', message: 'A long list begins empty. Take "begin" out.', path: ['begin'] })
+    else for (const problem of checkData(value.schema!, value.begin)) ctx.addIssue({ code: 'custom', message: problem.message, path: ['begin', ...problem.path] })
+  })
+const holdsFile = (schema: DataSchema): boolean => (schema.type === 'object' ? Object.values(schema.properties).some(holdsFile) : schema.type === 'array' ? holdsFile(schema.items) : schema.type === 'string' && schema.format === 'file')
+const isKeptItem = (schema: DataSchema): boolean => (schema.type === 'string' && schema.format !== 'file') || schema.type === 'integer'
 
 export const WorkflowSchema: z.ZodType<Workflow> = z
   .strictObject({
@@ -406,6 +605,9 @@ export const WorkflowSchema: z.ZodType<Workflow> = z
       })
       .describe('What starts it. An empty list for a workflow that only other workflows use.'),
     input: ObjectDataSchema.describe('What is known at the start.'),
+    kept: atMost(z.record(IdSchema, KeptValueSchema), 1, PACKAGE_LIMITS.keptValues, 'values')
+      .describe('What this workflow keeps from one run for the next one, by its name. A step of the kind "remember" changes it, and "${kept.last-letter}" is the value as this run has found it when it began.')
+      .optional(),
     steps: StepsSchema.describe('One after the other, unless "after" says something else.'),
     output: outputMap.describe('What the workflow gives: { refundId: "${steps.book.output.refundId}" }.').optional(),
     deadline: DurationSchema.describe('After this time the case is overdue: the run ends, and "on_failure" is done.'),

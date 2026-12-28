@@ -3,8 +3,8 @@
  * file with macros, one that is no Word file and one that unpacks to too much are refused before anything in it is read.
  */
 import { unzipSync } from 'fflate'
-import { openPackage, partText, relationships, type Parts } from '../knowledge/convert/office-package.ts'
-import { attribute, children, parseXml } from '../knowledge/convert/xml.ts'
+import { openPackage, partText, relationships, type Parts } from '@nexgile/file-readers/office-package'
+import { attribute, children, parseXml } from '@nexgile/file-readers/xml'
 
 /** `too_many`: of a returned file only. */
 export const WORD_REFUSALS = ['not_word', 'macros', 'too_large', 'unreadable', 'too_many'] as const

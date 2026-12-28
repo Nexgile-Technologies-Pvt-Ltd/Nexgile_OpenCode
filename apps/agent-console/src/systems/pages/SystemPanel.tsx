@@ -1,0 +1,172 @@
+/** One system below the catalogue: its connections in this area, whose account each has, and what they may do. */
+import type { AppSummary } from '@nexgile/agent-connectors/catalogue'
+import type { ReactNode, RefObject } from 'react'
+import type { AreaOfMe } from '../../pages/index.ts'
+import { useAnswer, useNow, useTexts, type Shown } from '../../state/console.tsx'
+import { Link, LinkButton } from '../../ui/Link.tsx'
+import { visible } from '../../ui/outside.ts'
+import { Pill } from '../../ui/Pill.tsx'
+import { agoIn, momentIn } from '../../ui/time.ts'
+import { systemPath } from '../address.ts'
+import { Mark, StatePill } from '../parts.tsx'
+import { askedBefore, isAllowed, type Connected, type PackageUse, stateOf } from '../state.ts'
+import { mayTest, TestConnection } from '../TestConnection.tsx'
+
+export interface SystemPanelProps {
+  heading: RefObject<HTMLHeadingElement>
+  area: AreaOfMe
+  app: AppSummary
+  connections: readonly Connected[]
+  known: Pick<Shown<unknown>, 'refresh'>
+}
+
+export function SystemPanel({ heading, area, app, connections, known }: SystemPanelProps) {
+  const { t, language } = useTexts()
+  const columns = ['account', 'whose', 'allowed', 'last'] as const
+  const isTester = mayTest(area.roles)
+  return (
+    <section aria-labelledby="system" className="mt-6 rounded-xl border bg-paper">
+      <div className="flex flex-wrap items-center gap-3 px-4 pt-4">
+        <Mark name={app.name} />
+        <div className="min-w-0 grow">
+          <h2 ref={heading} id="system" tabIndex={-1} className="text-title break-words">
+            {app.name}
+          </h2>
+          <p className="text-label break-words text-secondary">{app.short[language]}</p>
+        </div>
+        <LinkButton look={connections.length === 0 ? 'main' : 'usual'} to={systemPath(area.id, app.id)} aria-label={t('connections.open.of', { system: app.name })}>
+          {t('connections.open')}
+        </LinkButton>
+      </div>
+      {connections.length === 0 ? (
+        <div className="space-y-1 px-4 py-4">
+          <p>{t('connections.none', { system: app.name })}</p>
+          <p className="text-label text-secondary">
+            {t('connections.none.ask')}{' '}
+            <Link to={systemPath(area.id, app.id, { tab: 'accounts' })} className="underline underline-offset-2">
+              {t('connections.setUp')}
+            </Link>
+          </p>
+        </div>
+      ) : (
+        <>
+          {/* a phone is too narrow for the columns: each connection is a block there, and the roles say that it is a table all the same */}
+          <table role="table" aria-labelledby="system" className="mt-3 w-full border-collapse text-start text-label max-md:block">
+            <thead role="rowgroup" className="max-md:sr-only">
+              <tr role="row" className="text-secondary">
+                {[...columns, ...(isTester ? (['test'] as const) : [])].map((column) => (
+                  <th key={column} role="columnheader" scope="col" className="border-0 px-4 py-1.5 text-start font-normal">
+                    {t(column === 'test' ? 'connections.test' : `connections.column.${column}`)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody role="rowgroup" className="max-md:block">
+              {connections.map((one) => (
+                <Row key={one.name} area={area.id} app={app} connection={one} isAsking={connections.length <= MOST_ASKED} test={isTester ? <Tests area={area.id} connection={one} refresh={known.refresh} /> : null} />
+              ))}
+            </tbody>
+          </table>
+          <p className="border-t border-subtle px-4 py-3 text-label text-secondary">{t('connections.account.several')}</p>
+        </>
+      )}
+      {app.triedWith === 'made_up_service' && (
+        <p className="border-t border-subtle px-4 py-3 text-label text-secondary">
+          {t('connections.tried.made_up_service')}. {t('connections.tried.made_up_service.more')}
+        </p>
+      )}
+    </section>
+  )
+}
+
+/** For each of them the Runtime is asked who works with it. */
+const MOST_ASKED = 20
+
+const Tests = ({ area, connection, refresh }: { area: string; connection: Connected; refresh(): Promise<void> }) =>
+  connection.ready.way === 'person' ? <span className="text-secondary">{'–'}</span> : <TestConnection area={area} connection={connection} refresh={refresh} />
+
+const CELL = 'border-0 px-4 py-3 align-top max-md:flex max-md:flex-wrap max-md:gap-x-2 max-md:p-0 max-md:py-0.5'
+
+function Row({ area, app, connection, isAsking, test }: { area: string; app: AppSummary; connection: Connected; isAsking: boolean; test: ReactNode }) {
+  const { t, language } = useTexts()
+  const now = useNow()
+  const { name, ready } = connection
+  const used = ready.usedAt === null ? null : Date.parse(ready.usedAt)
+  const cell = (column: 'whose' | 'allowed' | 'last', content: ReactNode): ReactNode => (
+    <td role="cell" className={CELL}>
+      <span aria-hidden className="text-secondary md:hidden">
+        {t(`connections.column.${column}`)}:
+      </span>
+      {content}
+    </td>
+  )
+  return (
+    <tr role="row" className="border-t border-subtle max-md:block max-md:space-y-1 max-md:px-4 max-md:py-3">
+      <th role="rowheader" scope="row" className="border-0 px-4 py-3 text-start align-top font-normal max-md:block max-md:p-0">
+        <Link to={systemPath(area, app.id, { tab: 'accounts' })} className="block font-medium break-words underline-offset-2 hover:underline">
+          {name}
+        </Link>
+        {ready.look?.account && <span className="block break-words text-secondary">{visible(ready.look.account.name)}</span>}
+        <span className="mt-1 block">
+          <StatePill state={stateOf(connection)} />
+        </span>
+      </th>
+      {cell('whose', <Whose connection={connection} />)}
+      {cell('allowed', isAsking ? <AllowedWithUses area={area} app={app} connection={connection} /> : <Allowed area={area} app={app} connection={connection} uses={[]} />)}
+      {cell('last', <span>{used === null ? t('connections.last.never') : now - used < DAY_MS ? agoIn(language, now - used) : momentIn(language, used)}</span>)}
+      {test !== null && (
+        <td role="cell" className="border-0 px-4 py-3 align-top max-md:block max-md:p-0 max-md:pt-1">
+          {test}
+        </td>
+      )}
+    </tr>
+  )
+}
+const DAY_MS = 24 * 60 * 60_000
+
+export function Whose({ connection: { ready: { way, people } } }: { connection: Connected }) {
+  const { t } = useTexts()
+  return <span>{way === 'person' ? people ? t('connections.whose.people', { count: people }) : t('connections.whose.nobody') : t(way === 'area' ? 'connections.whose.area' : `connections.whose.${way}`)}</span>
+}
+
+function AllowedWithUses({ connection, ...rest }: Omit<AllowedProps, 'uses'>) {
+  const known = useAnswer('connections.uses', { params: { area: rest.area, connection: connection.name } }, { every: USES_MS })
+  return <Allowed connection={connection} uses={known.data?.packages ?? []} {...rest} />
+}
+/** Who works with a connection changes with a release. */
+const USES_MS = 5 * 60_000
+
+interface AllowedProps {
+  area: string
+  app: AppSummary
+  connection: Connected
+  uses: readonly PackageUse[]
+}
+/** So many stand there. The others are behind the link. */
+const MOST = 4
+
+/** First what a person has to agree to, then what changes something, then what only reads. */
+function Allowed({ area, app, connection: { name, ready: { allows } }, uses }: AllowedProps) {
+  const { t, language } = useTexts()
+  const actions = app.actions
+    .filter(({ id }) => isAllowed(allows.actions, id))
+    .map((action) => ({ ...action, asks: askedBefore(uses, action.id) }))
+  const rank = ({ changes, asks }: (typeof actions)[number]): number => (asks === 'always' || asks === 'sometimes' ? 0 : changes ? 1 : 2)
+  const sorted = actions.toSorted((a, b) => rank(a) - rank(b))
+  const shown = sorted.length <= MOST + 1 ? sorted : sorted.slice(0, MOST)
+  if (actions.length === 0) return <span>{t('connections.actions.none')}</span>
+  return (
+    <span className="flex min-w-0 flex-wrap items-center gap-1">
+      {shown.map(({ id, title, asks }) => (
+        <Pill key={id} tone={asks === 'always' || asks === 'sometimes' ? 'info' : 'none'}>
+          {asks === 'always' || asks === 'sometimes' ? t(`connections.actions.asks.${asks}.short`, { action: title[language] }) : title[language]}
+        </Pill>
+      ))}
+      {shown.length < sorted.length && (
+        <Link to={systemPath(area, app.id, { connection: name })} className="px-1 underline underline-offset-2">
+          {t('connections.actions.more', { count: sorted.length - shown.length })}
+        </Link>
+      )}
+    </span>
+  )
+}

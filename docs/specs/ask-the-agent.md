@@ -122,13 +122,39 @@ The list of your chats (AGT-5) is the same in the drawer and on the **Agent** pa
     it. A question asked in an archived chat brings it back. Archiving unpins; pinning unarchives.
   - **Download as Markdown** saves `<the chat's name>.md`: the project, when the chat started, every question and
     answer in order with its time (in your time zone), the items, files and skill it carried, what the answer
-    proposed, and each citation as a link to the web app.
+    proposed, and each citation as a link to the web app. A chat that goes on from another one begins with its summary.
 - **Show more** reads the next 30 chats.
 - **Tabs (drawer only):** each chat you open in the drawer becomes a tab above the list, with its mark, kept in this
   browser for you and the project (at most 8; the oldest goes). **×** closes the tab only, never the chat; closing the
   open one opens the tab beside it. A chat deleted or archived elsewhere leaves the tabs.
 - Your history is yours alone like the chats: nobody else can rename, pin, archive, mark or download your chat (the
   server answers "not found"). Viewers have the same history as everyone else.
+
+## Going on in a new chat
+
+LIV-6. The agent gets the newest 50,000 characters of a chat with each question. What came before that it no longer reads. On the
+new screens you see it and can do something about it:
+
+- **The ring** beside the chat's menu fills with the chat. Its words say how much the agent has: "The agent knows all of this
+  chat", or "The agent still knows 60% of this chat". From 80 % on it is orange. It counts what the next answer is really told:
+  your questions, the answers, the names of the items and files, not an answer that failed.
+- **The line** "The agent no longer reads what is above this line." stands in the chat exactly before the first message that the
+  agent still gets. You read what is above it as before.
+- **Go on in a new chat** stands under the ring, in the chat's menu, and in place of the question box when the chat is full (200
+  messages). The agent writes a summary of the whole chat, also of what it no longer reads there: **What we want**, **What was
+  decided**, **What is still open** and **Documents**. The new chat starts with it, has the old one's name with a number, its
+  document and its model, and links to it. The old chat stays as it is and links to the new one.
+- **Correct the summary** before your first question: **Edit** opens it as text. From your first question on it stays as it is. It
+  is never cut from what the agent knows, however long the new chat gets.
+- When a chat is 80 % full, by its length or by its number of messages, the panel offers this once. **Not now** closes the offer for
+  this chat; the ring and the menu still have it.
+- **The summary counts as one of your answers of the day.** The project's quick model writes it (a small model of the default
+  connection, such as a Haiku, a mini or a Flash; without one the default model), with no tool and no file open. The summary changes
+  nothing in the project.
+- **When it fails**, or you stop it, the new chat starts empty and says so, with the link to the old one. **Try again** has it written.
+- Only you can go on from your chat. What a [confidentiality label](confidentiality-labels.md#what-the-agent-gets) keeps from the
+  model, or what you left out of the chat yourself, is not in the summary. When a rule gets stricter later, the agent no longer gets a
+  summary that rests on such a file; you still read it.
 
 ## Choosing the model
 
@@ -205,8 +231,10 @@ the question box's **Model**, beside **Ask**:
   document is in that document's language, and a new document or work item in the project's.
 - **Code that stands in a file need not run.** Before the agent says that a job, a listener or a check does something, it looks at
   what switches it on (an annotation, a registration, a setting, a caller), and says so when nothing does.
-- The agent remembers the chat: each question is sent with the conversation before it (its newest 50,000 characters).
-  Two people asking at once get separate answers; nothing of one chat reaches another.
+- **The agent remembers the chat**, up to a point: each question is sent with the conversation before it, its newest 50,000 characters
+  (about 8,000 words, or 20 pages). A long chat shows how much of it the agent still knows, and you can
+  [go on in a new chat](#going-on-in-a-new-chat) with a summary. Files of the chat stay with it: the agent opens them again when it
+  needs them. Two people asking at once get separate answers; nothing of one chat reaches another.
 - **Many questions at once** share the memory of the project's agent. When it is taken by the answers that work, the next one
   waits and says so ("The agent works on other answers now. This one starts as soon as one of them is done."); **Stop**
   ends the wait. Agent jobs and automations of the project wait in the same way.
@@ -608,6 +636,18 @@ the project's Agent page (EDT-1):
 
 The box reads the chat's two routes, described under [From an agent chat](suggestions.md#from-an-agent-chat).
 
+### The documents of an answer, while it works
+
+On the [new screens](screen-pieces.md#the-switch) (`specs.new_screens`) the box looks different and fills while the agent works (LIV-5): "3 documents changed, 9 changes", and
+a line for each document with what is added and what is replaced or removed (**+3 −1**), a mark when the agent commented there, and its state: being
+written, waits for you, all decided. A change shows there within a second.
+
+- A press on a document opens it with its first change in view, and the
+  [bar over several documents](suggestions.md#the-bar-over-several-documents) leads from there through all of them.
+- **Accept all** and **Reject all** for every document are in the menu (⋯) of the box and of the bar. They ask once, with the numbers. Below the list the box says
+  what was decided, as above, with **Undo** for all of it.
+- The numbers in the box, in the bar and in the text are the same at every moment, also when somebody else decides at the same time.
+
 ### What an answer changed
 
 Under an answer that suggested or commented in documents, **What this answer changed** lists each document, the first
@@ -708,6 +748,35 @@ there. The chat shows an amber dot in the list ("Needs your input") until you re
 - Questions of a card that was sent back without an answer to them are not lost: below the chat, **Keep as assumptions**
   adds each as an open point of the project with the question as its title ([open-points.md](open-points.md#assumptions)),
   for people who may comment.
+
+### One question for each finding of a review
+
+What a review found on a document can be gone through **one question at a time** (RVW-5,
+[comments.md](comments.md#go-through-them-one-question-at-a-time)): **Start** in the row "Go through all 7, one question at a time" at the lower end
+of the **Comments** tab. Here the agent writes the questions of all findings before the first one is shown, and each answer already holds the
+change that it makes in the text. One card:
+
+> **3 of 7** · 2 settled, 0 skipped
+>
+> **What happens to an item that is no longer sold?**
+> 1.3 says nothing about it. Mia asked it in the weekly of 12 December.
+>
+> 1. **It stays, greyed out, and is not counted** · *I would take this*
+>    \+ Nobody loses sight of what they wanted
+>    − The basket can fill with old things
+> 2. **It is taken out, with a note**
+>    \+ The basket is clean
+>    − People ask where it went
+> 3. **It is taken out silently**
+>    \+ Least work
+>    − Looks like a mistake, 6 people wrote about lost items
+>
+> *Or say it in your own words*
+>
+> **Take 1 and go on** · Skip · Ask somebody · Stop here
+
+The answer that is chosen is shown in the text beside the card, in green, before anything is written. **Take 1 and go on** makes it a
+suggestion with the question, the answer and its reason as the source, and the next card comes. The number keys choose an answer and Enter goes on.
 
 ## Plan first
 
@@ -817,7 +886,8 @@ The rules:
 | Limit | Value |
 |---|---|
 | A question | 4,000 characters (the box counts them and refuses more) |
-| Messages of one chat, questions and answers | 200; then start a new chat |
+| Messages of one chat, questions and answers | 200; then [go on in a new chat](#going-on-in-a-new-chat) |
+| What the agent gets of a chat | its newest 50,000 characters, and the summary with which it began (LIV-6), at most 10,000 |
 | Answers at a time | one per chat; while it is written, up to 3 more messages wait (**Queue**) or go into it (**Steer**, text only), [AGT-9](#asking-while-the-agent-answers) |
 | One answer's model cost | 0.50 USD, then it stops with "The answer stopped at its cost limit." |
 | One answer's time | 3 minutes. An agent that still looks things up in the last quarter of it (at most a minute) is stopped there and asked for its answer, so the answer has what it found and says what it did not get to. One that has written none by the end stops with "The answer took too long and was stopped. Ask for one part at a time. To have a whole document written, open it and choose Draft with agent." (a draft may run 10 minutes). |

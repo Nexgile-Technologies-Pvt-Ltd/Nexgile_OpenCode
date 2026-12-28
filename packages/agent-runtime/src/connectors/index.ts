@@ -8,7 +8,8 @@ import { type ComingFile, createFileFetcher, createHttpConnector, type FetchedFi
 import { type AppConnector, createAppConnector } from './app/index.ts'
 import type { AreaAccess } from './area/index.ts'
 import type { PersonAccess } from './person/index.ts'
-import { createMcpConnector, type McpConnector, type McpConnectorOptions } from './mcp/index.ts'
+import { createMcpConnector, type McpConnector, type McpConnectorOptions, notAllowed } from './mcp/index.ts'
+import { baseOfAccount } from './knowledge/account.ts'
 import { createServiceNowConnector } from './servicenow/index.ts'
 import { createSharePointConnector } from './sharepoint/index.ts'
 import { areaSignInOf, personSignInOf, settingsAt } from './sign-in.ts'
@@ -26,6 +27,8 @@ export interface ConnectorsParts {
   toolChanged?: McpConnectorOptions['changed']
   /** Whether the new parts of MCP are on in this area: texts, prompts, and what a server asks back. */
   hasNewMcp?(areaId: string): boolean
+  /** The area reads Excel, PowerPoint, emails and more in documents that it finds (FIL-3). */
+  readsEveryKind?(areaId: string): boolean
   /** With what the program shows at a sign-in service that its client is its own. */
   sign?: McpConnectorOptions['sign']
   /** When something was read. The actions of a run have the same time, so that it is known what was read before and after them. */
@@ -34,6 +37,8 @@ export interface ConnectorsParts {
   fetch?: McpConnectorOptions['fetch']
   /** In the tests of a package, what answers in place of Microsoft: the documents stand in the test. */
   documentsFetch?: McpConnectorOptions['fetch']
+  /** The knowledge bases of the area (`KNOWLEDGE`). They stand in no settings, so their names are those of `baseAccount`. Null: they are switched off there. */
+  basesOf?(areaId: string): ToolConnector | null
   /** The connectors of the other kinds of connections, such as `worker`. */
   others?: Partial<Record<string, ToolConnector>>
   /** For systems that are made for one try: where each connection leads there. One without an address there does not exist: it may lead to a real system. */
@@ -58,6 +63,8 @@ export interface Connectors {
   mcpPrompt: McpConnector['prompt']
   /** For the watch: what a database says about the tables, columns and queries that entries rest on. */
   lookAtDatabase: SqlConnector['look']
+  /** For the drafts and checks of the business map: what a database says about its tables. */
+  catalogueOf: SqlConnector['catalogue']
   /** For the watch: what a service says about itself. */
   descriptionOf: HttpConnector['description']
   /**
@@ -69,14 +76,18 @@ export interface Connectors {
   close(): Promise<void>
 }
 
+export { type CertificateEndsDeps, tellCertificateEnds } from './certificate-ends.ts'
+export { type ShownCertificate, showsCertificate } from './certificates.ts'
+export { certificateIn, lookAtSecret, partsOf, type SecretLook, secretText } from './secret-look.ts'
 export { CallFailure } from './failure.ts'
 export { needsNoSecret } from './settings.ts'
 export { areaSignInOf, type Lacking, personSignInOf, rightsLacking, settingsAt } from './sign-in.ts'
-export { databaseForms, type DatabaseForm, type FormField } from './sql/index.ts'
+export type { FormField } from './form-fields.ts'
+export { type ConnectionForm, type ConnectionForms, connectionForms, type WayToSignIn } from './forms.ts'
 export { shelvedDocuments } from './own-documents/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
-export function connectorsOf({ store, secretOf, people, accounts, toolChanged, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, urlOf, now }: ConnectorsParts): Connectors {
+export function connectorsOf({ store, secretOf, people, accounts, toolChanged, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, basesOf, urlOf, readsEveryKind, now }: ConnectorsParts): Connectors {
   const rowOf = async (areaId: string, name: string): Promise<ConnectionRow | null> => {
     const url = urlOf?.(name)
     if (url === null) return null
@@ -90,6 +101,7 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, h
       return { settings: row.settings, password: await secretOf(areaId, row.secret) }
     },
     addressOf: async (areaId, person) => (await store.inArea(areaId, (tx) => getPersonInArea(tx, person), 'connectors.person'))?.email ?? null,
+    fetch,
     now,
   })
   const connectionsOf = (kind: 'http' | 'mcp' | 'servicenow' | 'sharepoint' | 'app') => async (areaId: string, name: string, forPerson: string | null) => {
@@ -100,7 +112,9 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, h
       // the account of the connection never stands in for a person. The connector refuses a call that mixes the two ways
       if (!personSignInOf(settings) || forPerson === null || !people) return { settings, secret: null }
       const secret = await people.tokenOf(areaId, name, forPerson)
-      return { settings, secret, renew: () => people.tokenOf(areaId, name, forPerson, secret) }
+      // the line needs the certificate of the connection, whoever the call is for
+      const own = settings.client_certificate === true && row.secret !== null ? await secretOf(areaId, row.secret) : null
+      return { settings, secret, own, renew: () => people.tokenOf(areaId, name, forPerson, secret) }
     }
     if (areaSignInOf(settings)) {
       if (!accounts) return { settings, secret: null }
@@ -112,7 +126,7 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, h
   const http = createHttpConnector({ connectionOf: connectionsOf('http'), fetch, now })
   const fileFetcher = createFileFetcher({ connectionOf: connectionsOf('http'), fetch, now })
   const servicenow = createServiceNowConnector({ connectionOf: connectionsOf('servicenow'), fetch, now })
-  const sharepoint = createSharePointConnector({ connectionOf: connectionsOf('sharepoint'), fetch: documentsFetch, now })
+  const sharepoint = createSharePointConnector({ connectionOf: connectionsOf('sharepoint'), fetch: documentsFetch, now, ...(readsEveryKind && { readsEveryKind }) })
   const mcp = createMcpConnector({
     connectionOf: connectionsOf('mcp'),
     confirmed: ({ areaId, connection, tool, digest }) => store.inArea(areaId, (tx) => confirmedToolDigests(tx, { connection, tool, pinnedDigest: digest }), 'connectors.confirmed_tools'),
@@ -126,7 +140,9 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, h
   const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['http', http], ['sql', sql], ['mcp', mcp], ['servicenow', servicenow], ['sharepoint', sharepoint], ['app', app]])
   return {
     async of(areaId, connection) {
+      if (baseOfAccount(connection) !== null) return basesOf?.(areaId) ?? null
       const row = await rowOf(areaId, connection)
+      if (row?.kind === 'mcp') return { ...mcp, notAllowed: (operation) => notAllowed(row.settings, operation) }
       return (row && byKind.get(row.kind)) ?? null
     },
     inspectDatabase: sql.inspect,
@@ -137,6 +153,7 @@ export function connectorsOf({ store, secretOf, people, accounts, toolChanged, h
     surveyMcp: mcp.survey,
     mcpPrompt: mcp.prompt,
     lookAtDatabase: sql.look,
+    catalogueOf: sql.catalogue,
     descriptionOf: http.description,
     async fetchFile({ areaId, from, address, signal }, take) {
       const rows = await Promise.all(from.map(async (name) => ({ name, row: await rowOf(areaId, name) })))

@@ -1,10 +1,11 @@
 /** Conditions, limits, approvals and times as a person reads them. */
 import { describe, expect, test } from 'bun:test'
-import { checkExpression, evaluate, typeOfData, type ExprValues } from '@nexgile/agent-spec/expr'
+import { checkExpression, evaluate, FUNCTION_NAMES, typeOfData, type ExprValues } from '@nexgile/agent-spec/expr'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { randomFrom, type Random } from '@nexgile/agent-spec/testing'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import { amountWords, approvalWords, conditionWords, dayWords, durationWords, expressionWords, limitWords, numberWords, scheduleWords, templateWords } from '../words'
+import { isReshape, reshapeFact } from '../reshape/words'
+import { amountWords, approvalWords, COLUMNS, conditionWords, dayWords, durationWords, expressionWords, limitWords, numberWords, scheduleWords, templateWords, type StepTitles } from '../words'
 
 setupI18n()
 const { t } = i18n
@@ -37,6 +38,8 @@ describe('a condition in words', () => {
     ['len(where(${input.lines}, "discount")) > 0', 'the length of (the items of “lines” from the start that have “discount”) is more than 0'],
     ['contains(pick(${input.lines}, "customer.country"), "DE")', '(“customer.country” of each item of “lines” from the start) contains “DE”'],
     ['join(${input.tags}, ", ") == "a, b"', '“tags” from the start as one text with “, ” between them is “a, b”'],
+    ['max(${input.prices}) > min(${input.total}, 7)', '(the largest of “prices” from the start) is more than (the smallest of “total” from the start and 7)'],
+    ['${input.total} - max(${input.a}, max(${input.b}, 2)) > 0', '“total” from the start − (the largest of “a” from the start and (the largest of “b” from the start and 2)) is more than 0'],
     ['sum(${input.prices}) >= sum(first(sort(${input.prices}, "down"), 3))', 'the sum of “prices” from the start is the sum of (the first 3 of (“prices” from the start in order, the largest first)) or more'],
     ['len(unique(${input.lines}, "customer")) == len(unique(${input.tags}))', 'the length of (the first item of “lines” from the start for each “customer”) is the length of (each value of “tags” from the start once)'],
     ['sum(${input.lines}, "amount", 3) > 1', 'sum(${input.lines}, "amount", 3) > 1'],
@@ -67,6 +70,32 @@ function madeUp(random: Random, isNumber: boolean, depth: number): string {
     : [() => `(${number()} ${pick(['<', '<=', '==', '!='])} ${number()})`, () => `(${condition()} ${pick(['and', 'or', '==', '!='])} ${condition()})`, () => `(${condition()} ${pick(['and', 'or'])} ${condition()})`, () => `(not ${condition()})`]
   return pick([() => pick(plain), ...ways])()
 }
+
+describe('over the rows of a table', () => {
+  const columns: StepTitles = { columns: new Map([['region', 'Region'], ['net_amount', 'Net amount'], ['state', 'State'], ['shipped_day', 'Shipped day'], ['promised_day', 'Promised day'], ['not', 'Not']]) }
+  const conditions = [
+    ['region == "DE"', 'Region is “DE”'],
+    ['one_of(region, "DE", "AT") and state != "cancelled"', 'Region is one of “DE” or “AT” and State is not “cancelled”'],
+    ['is_missing(shipped_day) or net_amount * 2 > 100', 'Shipped day is missing or Net amount × 2 is more than 100'],
+    ['sales_person == ${person.email} or ${row.not} == ${person.id}', 'sales_person is the email address of the person who asks or Not is the person who asks'],
+    ['days_between(promised_day, today()) > 14', 'the days from Promised day to today is more than 14'],
+  ] as const
+  for (const [source, words] of conditions) test(source, () => expect(conditionWords(t, source, columns)).toBe(words))
+  const formulas = [
+    ['sum(net_amount)', 'the sum of Net amount'],
+    ['100 * count(shipped_day <= promised_day) / count()', '100 × (the number of rows where Shipped day is Promised day or less) ÷ the number of rows'],
+    ['sum(net_amount, region == "DE") / sum(net_amount)', '(the sum of Net amount where Region is “DE”) ÷ the sum of Net amount'],
+    ['average(days_between(promised_day, shipped_day))', 'the average of the days from Promised day to Shipped day'],
+    ['max(net_amount) - min(net_amount)', 'the largest Net amount − the smallest Net amount'],
+    ['count_different(region)', 'the number of different values of Region'],
+    // what is wrong stands there as it is written
+    ['sum(net_amount', 'sum(net_amount'],
+    ['sum(net_amount, region, state)', 'sum(net_amount, region, state)'],
+  ] as const
+  for (const [source, words] of formulas) test(source, () => expect(expressionWords(t, source, columns)).toBe(words))
+  test('a column whose title nobody knows has its name', () => expect(conditionWords(t, 'region == "DE"', COLUMNS)).toBe('region is “DE”'))
+  test('in a workflow a name without a sign is no column', () => expect(conditionWords(t, 'region == "DE"')).toBe('region == "DE"'))
+})
 
 test('two conditions with the same words mean the same', () => {
   const input: ObjectData = {
@@ -106,6 +135,59 @@ test('a list that is put in order', () => {
   expect(expressionWords(t, 'sort(${input.lines}, "amount", "down")')).toBe('“lines” from the start in the order of “amount”, the largest first')
   expect(expressionWords(t, 'sort(${input.lines}, "amount")')).toBe('“lines” from the start in the order of “amount”')
   expect(expressionWords(t, 'sort(${input.prices})')).toBe('“prices” from the start in order')
+})
+
+test('the functions that give data another shape', () => {
+  const words: readonly (readonly [string, string])[] = [
+    ['merge(${input.lines}, ${input.prices}, "part")', '“lines” from the start and “prices” from the start as one list by “part”, with every item of both'],
+    ['merge(${input.lines}, ${input.prices}, "part = number, plant", "both")', '“lines” from the start and “prices” from the start as one list by “part” = “number” and “plant”, with only the items that stand in both'],
+    ['merge(sort(${input.lines}), ${input.prices}, "part", "left")', '(“lines” from the start in order) and “prices” from the start as one list by “part”, with every item of the first'],
+    ['group(${input.lines}, "plant")', '“lines” from the start in groups by “plant”'],
+    ['group_sum(${input.lines}, "plant, currency", "amount")', 'the sums of “amount” in “lines” from the start for each “plant” and “currency”'],
+    ['len(chunk(${input.lines}, 100))', 'the length of (“lines” from the start in parts of at most 100)'],
+    ['flatten(${input.lists})', 'the lists in “lists” from the start as one list'],
+    ['flatten(${input.orders}, "lines")', 'the lists in “lines” of each item of “orders” from the start as one list'],
+    ['keys(${input.a})', 'the names of the fields of “a” from the start'],
+    ['values(${input.a})', 'what stands in the fields of “a” from the start'],
+    ['date_add(${input.day}, 1, "months")', '“day” from the start + 1 month'],
+    ['date_add(${input.day}, -2, "days")', '“day” from the start − 2 days'],
+    ['date_add(${input.day}, ${input.n}, "working_days", ${input.free})', '“day” from the start + “n” from the start working days, without the holidays in “free” from the start'],
+    ['working_days_between(${input.a}, ${input.b}) > 3', '(the working days from “a” from the start to “b” from the start) is more than 3'],
+    ['month_end(${input.day})', 'the last day of the month of “day” from the start'],
+    ['month_start(today())', 'the first day of the month of today'],
+    ['format_date(${input.at}, "dd.MM.yyyy HH:mm", "Europe/Berlin", "de")', '“at” from the start written as “dd.MM.yyyy HH:mm”, in Berlin time, in German'],
+    ['format_date(${input.at}, "yyyy", "America/Argentina/Buenos_Aires")', '“at” from the start written as “yyyy”, in Buenos Aires time'],
+    ['parse_date(${input.text}, "d MMMM yyyy", "de")', 'the date in “text” from the start, written there as “d MMMM yyyy”, in German'],
+    ['hash(${input.text})', 'the SHA-256 of “text” from the start'],
+    ['hash(${input.text}, "partner", "base64")', 'the signature of “text” from the start with the key “partner”, as base64'],
+    ['base64_encode(${input.text})', '“text” from the start in base64'],
+    ['base64_decode(${input.text})', '“text” from the start read from base64'],
+    ['url_encode(${input.text})', '“text” from the start written for an address'],
+    ['url_decode(${input.text})', '“text” from the start read from an address'],
+    ['parse_json(${input.text})', 'what the JSON text “text” from the start holds'],
+    ['parse_csv(${input.text}, "part, price: decimal", ";", "de")', 'the rows of the table in “text” from the start with the columns “part, price: decimal”, with “;” between the cells, in German'],
+    ['to_csv(${input.lines}, "part, price")', '“lines” from the start as a table in CSV with the columns “part, price”'],
+    ['format_number(${input.n}, "de", 2)', '“n” from the start as a number in German, with 2 digits after the point'],
+    ['parse_number(${input.text}, "de") * 2', '(the number in “text” from the start, written there in German) × 2'],
+  ]
+  for (const [source, said] of words) expect(expressionWords(t, source), source).toBe(said)
+  // Each of them is here, so that a new one is not forgotten
+  const calls = new Set(words.flatMap(([source]) => source.match(/[a-z0-9_]+(?=\()/g) ?? []))
+  expect(FUNCTION_NAMES.filter((name) => isReshape(name) && !calls.has(name))).toEqual([])
+  // Something that is no fixed text has no words: it stays as it is written
+  for (const source of ['merge(${input.a}, ${input.b}, ${input.key})', 'format_date(${input.at}, ${input.pattern})', 'date_add(${input.day}, 1, "ages")', 'merge(${input.a}, ${input.b})']) expect(expressionWords(t, source)).toBe(source)
+})
+
+test('what a step "data" does, in short', () => {
+  const fact = (...results: unknown[]) => reshapeFact(t, Object.fromEntries(results.map((result, index) => [`r${index + 1}`, result])))
+  expect(fact('merge(${input.a}, ${input.b}, "part = number")', 'group_sum(${input.a}, "plant", "amount")', { each: '${input.a}', fields: { at: 'format_date(${item.at}, "HH:mm", "Europe/Berlin")' } })).toBe('merge by “part” · group by plant · dates in Berlin time')
+  // The same is said once, and what is inside of another call too
+  expect(fact('sort(where(${input.a}, "b"))', 'where(${input.a}, "c")', 'to_csv(flatten(${input.a}), "b")')).toBe('one list of many · writes a CSV table · only some items · in order')
+  expect(fact({ value: 'parse_json(${input.a})', schema: { type: 'object' } }, 'hash(${input.a}, "partner")', 'hash(${input.a})', 'parse_number(${input.a}, "de")')).toBe('reads JSON · signature · SHA-256 · numbers in German')
+  // Nothing but calculations: what it gives
+  expect(fact('${input.a} + 1', '${input.b}')).toBe('gives r1 and r2')
+  for (const half of [undefined, null, {}, [], 'x']) expect(reshapeFact(t, half)).toBe('…')
+  for (const half of [{ a: null }, { a: 1 }, { a: { each: null, fields: [] } }, { a: 'merge(' }, { a: 'merge()' }]) expect(reshapeFact(t, half)).toBe('gives a')
 })
 
 test('times', () => {

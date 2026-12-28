@@ -3,7 +3,7 @@
  * Markdown `read_shared_chats` gives of it (`sharedChatMarkdown`).
  */
 import { describe, expect, test } from 'bun:test'
-import { AGENT_CHAT_LIMITS, type AgentChatQuestions, type SharedAgentChatSummary } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, type AgentChatQuestions, type SharedAgentChatMessage, type SharedAgentChatSummary } from '@nexgile/platform-client'
 import { sharedChatMarkdown } from '../../../mcp/tools/read-shared-chats.ts'
 import { snapshotOf } from '../shares.ts'
 import type { AgentChatMessageRow } from '../store.ts'
@@ -53,6 +53,8 @@ function row(over: Partial<AgentChatMessageRow>): AgentChatMessageRow {
     steeredInto: null,
     queuedAt: null,
     planOnly: false,
+    isSummary: false,
+    editedAt: null,
     task: null,
     createdAt: at(seq),
     finishedAt: null,
@@ -114,6 +116,24 @@ describe('the copy a share keeps', () => {
     // a message as long as one may be is kept whole, an emoji at its end too
     const long = `${'x'.repeat(AGENT_CHAT_LIMITS.textChars - 2)}🔒`
     expect(snapshotOf([row({ text: 'Q' }), row({ role: 'agent', text: long })]).messages[1]!.text).toBe(long)
+  })
+})
+
+describe('LIV-6: a chat that goes on from another one', () => {
+  const asked = row({ text: 'Summary of the chat "Baskets"', isSummary: true })
+  const failed = row({ role: 'agent', status: 'failed', isSummary: true })
+  const summary = row({ role: 'agent', text: 'The higher number is kept.', isSummary: true })
+  const talk = [row({ text: 'Which number?' }), row({ role: 'agent', text: 'The higher one.' })]
+
+  test('its copy begins with the summary, without how it came to be', () => {
+    const { messages, textChars } = snapshotOf([asked, failed, asked, summary, ...talk])
+    expect(messages.map((m) => [m.role, m.summary, m.text])).toEqual([['agent', true, summary.text], ['person', undefined, 'Which number?'], ['agent', undefined, 'The higher one.']])
+    expect(textChars).toBe(summary.text.length + 'Which number?The higher one.'.length)
+    expect(sharedChatMarkdown({ title: 'Baskets (2)', sharedByName: 'Olivia Owner', sharedAt: '2026-12-28T10:00:00Z' } as SharedAgentChatSummary, messages as SharedAgentChatMessage[])).toContain('### Summary of the chat before this one\n\nThe higher number is kept.\n\n### Person')
+  })
+
+  test('a summary that failed, was stopped or is still written is not in it', () => {
+    for (const status of ['failed', 'canceled', 'streaming'] as const) expect(snapshotOf([asked, row({ role: 'agent', text: 'Half', isSummary: true, status }), ...talk]).messages.map((m) => m.text)).toEqual(['Which number?', 'The higher one.'])
   })
 })
 

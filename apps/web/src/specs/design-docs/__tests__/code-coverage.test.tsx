@@ -279,8 +279,12 @@ describe('the Code coverage panel', () => {
   test('a repository with no code, paused, and no repository', () => {
     expect(view({ repositories: [{ ...REPO, files: 0, covered: 0, folders: [], uncovered: [], rootFiles: { files: 0, covered: 0 } }] })).toContain('This repository has no code files to count.')
     expect(view({ paused: true })).toContain('Code coverage is paused while repository sync is switched off for this organisation.')
-    const none = view({ repositories: [], totals: { files: 0, covered: 0, documents: 0 } })
+    const nothing = { repositories: [], totals: { files: 0, covered: 0, documents: 0 } }
+    const none = view(nothing, { canConnect: true })
     expect(none).toContain('No repository is connected to this project')
     expect(none).toContain('href="/o/acme/specs/NEX/settings/repositories"')
+    // nobody is sent to settings that they cannot change
+    expect(view(nothing)).toContain('No repository is connected to this project')
+    expect(view(nothing)).not.toContain('<a ')
   })
 })

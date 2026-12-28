@@ -3,6 +3,7 @@
  * It is made from the record of the run, for the workflows that say that they decide about a person (`decides_about`), and nothing in it
  * was written by a model for this purpose.
  */
+import { partsOfResult } from '@nexgile/agent-spec/data-step'
 import { checkExpression, checkValue, type ExprReference } from '@nexgile/agent-spec/expr'
 import { type AgentPackage, type DataSchema, listsInside, type ObjectData, type Step, type StepKind, walkSteps, type Workflow } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, KeptEvent } from '../contracts/index.ts'
@@ -340,14 +341,42 @@ export class DecisionReader {
   }
 
   private kindsOf(references: readonly ExprReference[]): Array<StepKind | undefined> {
-    return references.map(({ reference }) => (reference.root === 'steps' ? this.steps.get(reference.step)?.kind : undefined))
+    return this.behind(references).map(({ reference }) => (reference.root === 'steps' ? this.steps.get(reference.step)?.kind : undefined))
+  }
+
+  /** These, and what stands behind them: a step `data` or a script only calculates with what others gave, so what an AI wrote down is still from an AI. */
+  private behind(references: readonly ExprReference[], seen: Set<string> = new Set()): ExprReference[] {
+    return references.flatMap((one) => {
+      const { reference } = one
+      const step = reference.root === 'steps' ? this.steps.get(reference.step) : undefined
+      if (step?.kind === 'script' && !seen.has(step.id)) {
+        seen.add(step.id)
+        return [one, ...this.behind(checkValue((step.with ?? {}) as Json, { steps: {} }).references, seen)]
+      }
+      // what stands there now is what this step has taken from others
+      if (step?.kind === 'remember' && !seen.has(step.id)) {
+        seen.add(step.id)
+        return [one, ...this.behind(checkValue(step.set ?? step.put ?? step.add ?? null, { steps: {} }).references, seen)]
+      }
+      if (step?.kind !== 'data' || reference.root !== 'steps') return [one]
+      const all = Object.keys(step.results)
+      const names = all.filter((name) => name === reference.path[0])
+      const parts = (names.length > 0 ? names : all).filter((name) => !seen.has(`${step.id}.${name}`)).flatMap((name) => {
+        seen.add(`${step.id}.${name}`)
+        return partsOfResult(name, step.results[name]!)
+      })
+      // an item inside of it is one of a list that is named beside it
+      const inside = parts.flatMap(({ text }) => checkExpression(text, { steps: {} }).references).filter(({ reference: { root } }) => root === 'steps' || root === 'input')
+      return [one, ...this.behind(inside, seen)]
+    })
   }
 
   private sourcesOf(value: Json | undefined): Source[] {
     if (value === undefined) return [{ kind: 'fixed', title: null }]
     const { references } = checkValue(value, { steps: {} })
-    const sources = references.map(({ reference }): Source => {
+    const sources = this.behind(references).map(({ reference }): Source => {
       const step = reference.root === 'steps' ? this.steps.get(reference.step) : undefined
+      if (reference.root === 'kept') return { kind: 'remember', title: this.workflow.kept?.[reference.name]?.description ?? inWords(reference.name) }
       return step ? { kind: step.kind, title: step.title } : { kind: 'start', title: null }
     })
     return sources.length === 0 ? [{ kind: 'fixed', title: null }] : [...new Map(sources.map((source) => [JSON.stringify(source), source])).values()]

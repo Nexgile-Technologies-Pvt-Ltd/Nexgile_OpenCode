@@ -18,7 +18,7 @@ import { whoWords } from '../who'
 import { MakeTest } from './MakeTest'
 import { Shown } from './parts'
 import type { TryPlace } from './place'
-import { areasFor, thingOf } from './start'
+import { areasFor, keyOfStart, thingOf } from './start'
 import { namesOf } from './steps'
 import { TryColumn } from './TryColumn'
 import { TryStore, type SeenTry } from './try-store'
@@ -77,11 +77,12 @@ export function TryPage({ client, params, tryId, read, version, mayEdit, heading
 
   const { model } = read.package
   const start = seen?.try.start
-  const [kind, id] = [start?.kind, start?.id]
   const title = start && (thingOf(model, start)?.title ?? start.id)
   // Every try of a workflow has the same words, so the time tells them apart
   useNameInTitle(title === undefined ? (error === null ? undefined : null) : `${t('studio.try.page.title', { title })}, ${formatDateTime(seen!.try.startedAt)}`)
-  const nameOf = useMemo(() => namesOf(model, { kind: kind ?? 'workflow', id: id ?? '' }), [model, kind, id])
+  const started = start && keyOfStart(start)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- each look has a new one that says the same
+  const nameOf = useMemo(() => namesOf(model, start ?? { kind: 'workflow', id: '' }), [model, started])
   const readTyped = useCallback((signal: AbortSignal) => client.call('studio.tries.input', { params: { ...params, tryId } }, { signal }), [client, params, tryId])
   const typed = useRead(readTyped)
   const [toTest, setToTest] = useState<SeenTry | null>(null)
@@ -110,7 +111,7 @@ export function TryPage({ client, params, tryId, read, version, mayEdit, heading
         </p>
         {one.from && (
           <p className="wrap-anywhere" data-try-from="">
-            {t('studio.try.page.from', { step: model.workflows && kind === 'workflow' && Object.hasOwn(model.workflows, start.id) ? nameOf({ key: one.from.step, id: one.from.step }).title : one.from.step })}{' '}
+            {t('studio.try.page.from', { step: model.workflows && start.kind === 'workflow' && Object.hasOwn(model.workflows, start.id) ? nameOf({ key: one.from.step, id: one.from.step }).title : one.from.step })}{' '}
             {one.from.tryId && <ShellLink href={hrefOf({ open: one.from.tryId })} onClick={onMove} className={LINK} data-try-before="">{t('studio.try.page.before')}</ShellLink>}
           </p>
         )}

@@ -4,7 +4,7 @@
  * without any word keeps its name.
  */
 import type { TFunction } from 'i18next'
-import type { PartName, StepPath } from '@nexgile/agent-spec/schema'
+import { isScriptLanguage, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
 import { READY } from '@nexgile/agent-spec/judges'
 import { i18n } from '@nexgile/shared/i18n'
 import { formatLanguageName } from '../../format'
@@ -13,7 +13,7 @@ import { formatLanguageName } from '../../format'
 const said = (t: TFunction, key: string): string => (i18n.exists(key) ? t(key) : '')
 
 /** Names that a person chose stand between two fields: `connections › ledger › kind`. */
-const FREE_BELOW = new Set(['properties', 'fields', 'connections', 'models', 'things'])
+const FREE_BELOW = new Set(['properties', 'fields', 'connections', 'models', 'things', 'results', 'kept', 'columns'])
 
 /** The names around a field, from the inside to the outside, without places in lists and names that a person chose. */
 function around(part: PartName, path: StepPath): string[] {
@@ -38,7 +38,7 @@ const wordOf = (t: TFunction, key: string): string | null => capital(said(t, key
 
 /** The words of STU-7 that say the same, by the name of the field. */
 const SAID_ALREADY: Readonly<Record<string, string>> = {
-  access: 'access', answer: 'answer', call_by: 'searchBy', change: 'change', connections_kind: 'connection', database: 'database', direction: 'direction', effect: 'effect', errors: 'errors', fault: 'fault', fits: 'fits', format: 'format', is: 'is',
+  access: 'access', answer: 'answer', call_by: 'searchBy', change: 'change', connections_kind: 'connection', database: 'database', direction: 'direction', effect: 'effect', errors: 'errors', fault: 'fault', fits: 'fits', format: 'format', history_older: 'older', is: 'is',
   many: 'many', mode: 'mode', person: 'person', proof: 'proof', sent_as: 'sentAs', state: 'state', steps_state: 'end', expect_state: 'end', then: 'failure', when_missed: 'missed',
 }
 
@@ -47,17 +47,18 @@ export function choiceWord(t: TFunction, part: PartName, path: StepPath, value: 
   const name = String(path.at(-1))
   const [parent = part] = around(part, path)
   const group = SAID_ALREADY[`${parent}_${name}`] ?? SAID_ALREADY[name]
+  if (typeof value === 'boolean') return wordOf(t, `studio.form.choice.${name}_${String(value)}`) ?? t(value ? 'studio.form.yes' : 'studio.form.no')
   if (typeof value !== 'string' && typeof value !== 'number') return String(value)
   // an entry of a list of words: the list has the name
   if (typeof path.at(-1) === 'number') return wordOf(t, `studio.form.choice.${parent}_${value}`) ?? String(value)
-  if (name === 'language') return formatLanguageName(String(value))
+  if (name === 'language' && !isScriptLanguage(value)) return formatLanguageName(String(value))
   if (name === 'ready') return READY.find(({ id }) => id === value)?.title ?? String(value)
   return (group && wordOf(t, `studio.changes.word.${group}.${value}`))
     ?? wordOf(t, `studio.form.choice.${parent}_${name}_${value}`) ?? wordOf(t, `studio.form.choice.${name}_${value}`) ?? String(value)
 }
 
 /** By the first of the forms that a place can have, and where that is not enough by the name of the field. */
-const WAYS: Readonly<Record<string, string>> = { manual: 'start', stop: 'failure', kind: 'source', method: 'call', row_rules: 'person', none: 'key', sum_of: 'limit', never: 'approval', contains: 'check', yes_no: 'scale' }
+const WAYS: Readonly<Record<string, string>> = { step: 'note', manual: 'start', stop: 'failure', kind: 'source', method: 'call', row_rules: 'person', none: 'key', sum_of: 'limit', never: 'approval', contains: 'check', yes_no: 'scale', json: 'answer', map: 'columns' }
 
 /** The word for one of several forms: "In money" or "How often" for a limit. */
 export function wayWord(t: TFunction, ids: readonly string[], id: string, path: StepPath): string {
@@ -67,10 +68,26 @@ export function wayWord(t: TFunction, ids: readonly string[], id: string, path: 
   if (first === 'agent') return wordOf(t, `studio.canvas.kind.${id}`) ?? id
   return wordOf(t, `studio.form.way.${groupOf(ids, path)}.${id}`) ?? id
 }
-const groupOf = ([first = '', ...more]: readonly string[], path: StepPath): string => WAYS[first] ?? ([first, ...more].includes('expr') ? 'cell' : path.at(-1) === 'undo' ? 'undo' : 'until')
+const groupOf = (ids: readonly string[], path: StepPath): string => (path.at(-1) === 'agents_may' ? 'agents_may' : WAYS[ids[0] ?? '']) ?? (ids.includes('expr') ? 'cell' : ids.includes('each') ? 'result' : path.at(-1) === 'undo' ? 'undo' : 'until')
 
-/** What comes with the ready connections (CNX-3): a form offers it only where they are switched on. */
-const OF_CONNECTIONS: ReadonlySet<string> = new Set(['call.action', 'key.connection', 'start.app'])
-export const isOfConnections = (ids: readonly string[], id: string, path: StepPath): boolean => OF_CONNECTIONS.has(`${groupOf(ids, path)}.${id}`)
-/** The same for the kind of a connection, which is one word. */
-export const isKindOfConnections = (part: PartName, path: StepPath, kind: unknown): boolean => part === 'connections' && path.at(-1) === 'kind' && kind === 'app'
+/** What a form offers only where a new part is switched on: what comes with the ready connections (CNX-3), and the rows of a file (FIL-3). */
+export interface NewParts {
+  hasConnections?: boolean
+  hasFiles?: boolean
+}
+const NEW_WAYS: Readonly<Record<string, keyof NewParts>> = { 'call.action': 'hasConnections', 'key.connection': 'hasConnections', 'start.app': 'hasConnections', 'result.rows_of': 'hasFiles' }
+export function isOfferedWay(ids: readonly string[], id: string, path: StepPath, parts: NewParts): boolean {
+  const needs = NEW_WAYS[`${groupOf(ids, path)}.${id}`]
+  return needs === undefined || parts[needs] === true
+}
+/** The kinds of a connection that came with a new part, by the switch that a form asks for them, and their own fields. */
+const NEW_KINDS: Readonly<Record<string, { needs: 'hasConnections' | 'hasBases'; fields: readonly string[] }>> = {
+  app: { needs: 'hasConnections', fields: ['app'] },
+  knowledge: { needs: 'hasBases', fields: ['base', 'test_documents'] },
+}
+/** What has to be switched on before a form offers this kind of a connection. */
+export const kindNeeds = (part: PartName, path: StepPath, kind: unknown): 'hasConnections' | 'hasBases' | undefined => (part === 'connections' && path.at(-1) === 'kind' ? NEW_KINDS[String(kind)]?.needs : undefined)
+/** The field without which a connection of this kind says nothing, such as which knowledge base it is. A form shows it at once. */
+export const fieldOfKind = (kind: unknown): readonly string[] => NEW_KINDS[String(kind)]?.fields.slice(0, 1) ?? []
+/** Whether a field of a connection belongs only to another kind than its own. */
+export const isOfOtherKind = (field: unknown, kind: unknown): boolean => Object.entries(NEW_KINDS).some(([one, { fields }]) => one !== kind && fields.includes(String(field)))

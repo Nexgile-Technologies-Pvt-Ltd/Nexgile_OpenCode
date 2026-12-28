@@ -11,10 +11,13 @@ export interface Fact {
   values: Array<{ name: string; value: string }>
   /** Said when there are more values than these. */
   more?: string
+  /** Pages of the Console about them, by their addresses below that of the Runtime. */
+  pages?: Array<{ name: string; to: string }>
 }
 
 const MAX_VALUES = 8
 const MAX_LENGTH = 300
+export const shortened = (text: string, longest = MAX_LENGTH): string => (text.length > longest ? `${text.slice(0, longest).trimEnd()}…` : text)
 
 /**
  * `book/2/3`: the step `book`, its places from the outside to the inside. `assess/credit/1`: the helper `credit` of the step `assess`.
@@ -52,6 +55,10 @@ export function placeOf(key: string): StepPlace {
   return { id: parts[at - 1]!, places: parts.slice(at).map(Number), callerKey: at > 1 ? stepOfKey(parts.slice(0, at - 1).join('/')) : null, again: Number(AGAIN.exec(stepKey)?.[1] ?? 0) }
 }
 
+/** Who asks for a person when it is no rule and no action of the package. */
+const OWN_CHECKS = ['company-check', 'content-check', 'documents-check', 'taken-back-check'] as const
+const isOwnCheck = (id: string): id is (typeof OWN_CHECKS)[number] => (OWN_CHECKS as readonly string[]).includes(id)
+
 export class Words {
   private readonly people: Intl.ListFormat
   constructor(
@@ -84,7 +91,7 @@ export class Words {
   role = (role: string): string => role.startsWith('person:') ? this.person(role.slice('person:'.length)) : this.quoted(role.replace(/^role:/, '').replaceAll('-', ' '))
 
   /** What a rule or a policy is called. */
-  rule = (id: string): string => this.quoted(nameIn(this.names.rules, id.replace(/^rule:/, ''))?.title ?? id)
+  rule = (id: string): string => isOwnCheck(id) ? this.t(`runs.asker.${id}`) : this.quoted(nameIn(this.names.rules, id.replace(/^rule:/, ''))?.title ?? id)
 
   stepTitle(stepKey: string): string {
     const { id } = placeOf(stepKey)
@@ -110,19 +117,28 @@ export class Words {
     return known ? this.t(known) : `(${problem.code})`
   }
 
-  /** What the program said beside the reason, and its numbers. */
+  /** What the program said beside the reason, and its numbers. Of a check that has a name, its own words are enough. */
   problemFacts(problem: Problem | null): Fact[] {
     if (!problem) return []
-    const said = problem.message === '' ? null : this.fact('runs.fact.details', problem.message)
-    return [said, this.fact('runs.fact.details', problem.details ?? null)].filter((fact) => fact !== null)
+    const said = this.companyFact(whoSaidNo(problem))
+    const { checks: _, by, reason, found, ...others } = (problem.details ?? {}) as Record<string, Json | undefined>
+    const isFound = Array.isArray(found) && found.length > 0
+    if (said) return [said, this.fact('runs.fact.details', { ...(isFound && { found }), ...others } as Json)].filter((fact) => fact !== null)
+    return [problem.message === '' ? null : this.fact('runs.fact.details', problem.message), this.fact('runs.fact.details', problem.details ?? null)].filter((fact) => fact !== null)
   }
 
-  /** Null when there is nothing to say. */
-  fact(label: TextKey, value: Json, values: Record<string, string> = {}): Fact | null {
+  /** What servers of the company said, in their words. One without a reason has said nothing that a person can read. */
+  companyFact(checks: ReadonlyArray<{ check: string; reason: string | null }>): Fact | null {
+    const values = checks.flatMap(({ check, reason }) => (reason === null ? [] : [{ name: check, value: reason }]))
+    return values.length === 0 ? null : { label: this.t('runs.fact.companyChecks'), values }
+  }
+
+  /** The single values in one, each with its way to it, `order.lines 2.amount`, and at most so many characters. `count`: how many there are, when `most` of them stand here. */
+  leaves(value: Json, most = MAX_VALUES, longest = MAX_LENGTH): { leaves: Fact['values']; count: number } {
     const leaves: Fact['values'] = []
     let count = 0
     const add = (name: string, text: string): void => {
-      if (++count <= MAX_VALUES) leaves.push({ name, value: text.length > MAX_LENGTH ? `${text.slice(0, MAX_LENGTH).trimEnd()}…` : text })
+      if (++count <= most) leaves.push({ name, value: shortened(text, longest) })
     }
     const walk = (at: Json, name: string): void => {
       if (at === null) {
@@ -137,6 +153,12 @@ export class Words {
       } else for (const [key, item] of Object.entries(at)) walk(item, name === '' ? key : `${name}.${key}`)
     }
     if (value !== '') walk(value, '')
+    return { leaves, count }
+  }
+
+  /** Null when there is nothing to say. */
+  fact(label: TextKey, value: Json, values: Record<string, string> = {}): Fact | null {
+    const { leaves, count } = this.leaves(value)
     if (leaves.length === 0) return null
     return { label: this.t(label, values), values: leaves, ...(count > MAX_VALUES ? { more: this.t('runs.fact.more', { count: count - MAX_VALUES }) } : {}) }
   }
@@ -154,6 +176,13 @@ export class Words {
   decisionFacts(decisions: readonly ApprovalDecision[]): Fact[] {
     return decisions.flatMap(({ person, reason, wanted }) => this.facts(this.fact('runs.fact.reasonOf', reason, { who: this.person(person) }), this.fact('runs.fact.wanted', wanted, { who: this.person(person) })))
   }
+}
+
+/** The checks with a name that said no: those of a company, and those that the people who run this program have added. */
+function whoSaidNo({ code, details }: Problem): Array<{ check: string; reason: string | null }> {
+  const { checks, by, reason } = (details ?? {}) as { checks?: Array<{ check: string; reason: string | null }>; by?: string | null; reason?: string }
+  if (code === 'not_allowed') return checks ?? []
+  return code === 'content' && by ? [{ check: by, reason: reason ?? null }] : []
 }
 
 /** The text for a known reason. */

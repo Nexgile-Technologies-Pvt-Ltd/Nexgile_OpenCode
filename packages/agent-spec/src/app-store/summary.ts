@@ -47,7 +47,10 @@ export function summaryOf(pkg: AgentPackage): StoreSummary {
     asked.add(name)
     model(pkg.models?.models[name]?.reserve)
   }
-  for (const agent of Object.values(pkg.agents)) model(agent.model)
+  for (const agent of Object.values(pkg.agents)) {
+    model(agent.model)
+    model(agent.chat?.history?.model)
+  }
 
   const main = largest && pkg.workflows[largest.id]!
   return {

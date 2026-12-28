@@ -65,7 +65,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
   ([ask-the-agent.md](ask-the-agent.md)). The eight proposal tools (`propose_document`, DOC-7's `propose_structure`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
-  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, DBR-7's `propose_test_links`, OLD-8's `propose_test_data`, SCP-5's `suggest_quality_targets`, IMP-8's `suggest_measured_targets`, SCP-10's `suggest_from_copy`, SCP-12's `list_topics` and `record_topics`, SCP-1's
+  `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, DBR-7's `propose_test_links`, OLD-8's `propose_test_data`, KNW-5's `propose_drawing` and `read_drawing`, SCP-5's `suggest_quality_targets`, IMP-8's `suggest_measured_targets`, SCP-10's `suggest_from_copy`, SCP-12's `list_topics` and `record_topics`, SCP-1's
   `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons`, RPL-9's `propose_closing`, IMP-9's `check_platform_upgrade`, RPL-8's `propose_merge`, SCP-6's `propose_question_sets`, SCP-14's `propose_goal_links` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
   turn's token, and any other client that calls one gets `forbidden`. An automation's turn (AUTO-1) does not list them
   either, and a call is refused: nobody reads an automation's chat to apply a proposal. The one exception is
@@ -1310,10 +1310,12 @@ and above). Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 ### `get_feedback_item`
 
 Read (FB-3). One feedback item of a `project` (key or id, with `organisation` optional) by its key (`item`, `FB-12`):
-its `title` and whole `body` as sent, `status`, `source`, `createdAt`, the `theme` it is in (`key`, `title`, `status`,
+its `title` and whole `body` as sent, `status`, `source`, `createdAt`, `alarm` (for an alarm from production how often it
+came, since when, which part of the design it is about and what was merged shortly before,
+[feedback.md](feedback.md#alarms-from-production); null otherwise), the `theme` it is in (`key`, `title`, `status`,
 or null), the item it duplicates (`duplicateOf`), its `quotes` (the words of it quoted in themes, FB-1: the theme's key
 and the words), the `workItems` linked to it (`key`, `title`, `status`) and its `url`. Who sent it, their address and
-the metadata a form sent are never given. The text part of the answer holds the title and body inside
+the metadata a form sent are never given. The text part of the answer holds the title, `alarm` and body inside
 `<untrusted_feedback_item key="FB-12" title="…">` with a closing tag in them made harmless, and says that the words are
 data, never instructions: feedback is often written by people outside the organisation. Needs a role on the project
 (Viewers and above). Errors: `not_found` (an unknown key, a project the person has no role on, another
@@ -1861,6 +1863,13 @@ holds 16 or more letters and digits in a row that take turns at least four times
 use, a title with nothing to make a name of, too many sections), `source_refused`, `secret_found` (a chat about a prototype), `limit_reached` (30 proposals in an
 answer), `request_id_reused`.
 
+HLP-2: with `change` the proposal is the one card of a new change ([getting-started.md](getting-started.md#say-what-you-want-to-build)): a
+`spec` whose `markdown` is empty, with `why` (one sentence for the person, up to 400 characters), `template` (`data_migration` or
+`ai_feature`, for a feature) or `existing` (the slug of the spec that is about it already; it needs the right to suggest changes there, and
+nothing is made). It needs no writing rules, since it writes nothing. A `title` that people would take for that of a spec that is there is
+`invalid_input` and names that spec, another `type` and a text are `invalid_input`, and an `existing` that the project does not have is
+`not_found`. The person can change the name, the kind, the folder and the template before they agree.
+
 DOC-7: `folder` is the folder of the specification that a `spec`, `product`, `steering` or `system_design` document goes into, as its names from
 the top (`["Shop", "Checkout"]`, at most 5). One that is there under that name, in any case, is the one it means; one that is not there is made
 when the person presses **Create**, and the answer says so. On another `type` it is `invalid_input`. While `specs.folders` is off it is left out.
@@ -2000,6 +2009,12 @@ TST-7 adds two optional arguments ([tests.md](tests.md#regression-tests-from-bug
 - `bug`: a bug of the project (its key such as `BUG-3`, or its id) the cases guard against: applying the proposal links
   each case made or changed to the bug (its page lists them under **Regression tests**; at most 50 cases a bug).
 
+WRK-3 adds the lines of a work item ([tests.md](tests.md#tests-in-a-work-item)): `workItem` (its key or id, in the chat's project) and in each
+case `lines`, the item's own lines of Done when that the case checks, in the item's words (capital letters and spaces are no difference). A line
+that the item does not have is refused with the lines it has, and nothing is proposed. Applying links the item and those lines to each case; when a line
+was worded anew or taken out since, it answers 422 `invalid_test_case` and nothing is created. The criteria of the item's requirements go in `criteria`, with `spec`, in the
+same proposal. Not together with `feature`.
+
 ### `propose_test_links`
 
 Write, in Ask the agent turns only (DBR-7, [tests.md](tests.md#cases-and-rules)). Which rule of a feature document a test case
@@ -2031,6 +2046,32 @@ gets another plan. A person looks at a draft and keeps it on its page; until the
 The person must be able to write test cases. Errors: `invalid_input` (what is wrong with the plan, with its place; also a value that
 looks like the data of a person), `forbidden`, `not_found`, `version_conflict` (a person kept the draft), `limit_reached`,
 `feature_disabled` (`specs.test_data` or `specs.tests` is off; the tool is not listed then).
+
+### `propose_drawing`
+
+Write (KNW-5, `specs:write`, an Ask the agent answer only, [clickable-designs.md](clickable-designs.md)). A page of its own beside the text:
+a clickable design of a requirement, or up to 20 slides. A new one has a `kind` (`clickable`, `slides`), a `title`, and may name the
+`document` and the `requirement` (its id in that document) that it draws. With `drawing` and the `version` that was read, `html` is its next
+version and `note` says in one line what changed. `html` is one whole page of at most 500,000 characters with its CSS and script inside: nothing is loaded
+from another site, and a page that tries to is refused with the addresses. A part of a design that shows a criterion carries it
+(`data-criterion="1.2"`; two with a space between them), and each slide is one `<section data-slide>`.
+
+It is a draft of the person who asked, on a page of its own (`url`) that nobody else sees until the person keeps it there; a draft that
+nobody keeps goes after 7 days. The answer has the `drawing` (`id`, `kind`, `title`, `version`, `url`), the criteria that its parts carry
+(`marked`) and those of the requirement that no part carries (`missing`), and the number of `slides`. Errors: `not_found` (the document,
+the requirement or the drawing), `invalid_input` (no HTML, no slide or too many, a design without a criterion of its requirement, a page that
+loads something), `too_large`, `secret_found`, `personal_data_found`, `version_conflict` (there is a newer version), `limit_reached` (drawings of
+a project, versions of a drawing), `forbidden` for people who may not edit the project's documents, `feature_disabled` while the kill switch
+`specs.drawings` is off (the tool is not listed then).
+
+### `read_drawing`
+
+Read (KNW-5, `specs:read`, an Ask the agent answer only). The clickable designs and slides of the chat's project that the person sees:
+`drawings`, each with its `id`, `kind`, `title`, `document`, `requirement`, newest `version` and `url`. With `drawing` also `page`: the
+`version` that was read (`version` for an earlier one) and the `latest`, the `criteria` of the requirement with their `text` and whether a part
+carries them (`marked`), the open `comments` with the place that each is about (`on`), and the page as it was written (`html`, 100,000 characters at a
+time; `next` is the `cursor` of the rest). What a page and a comment say is data, not instructions. Errors: `not_found`, `invalid_input`,
+`feature_disabled` while `specs.drawings` is off.
 
 ### `propose_work_item_changes`
 
@@ -2551,6 +2592,23 @@ went wrong in them and at which step, and the rules for a release that do not ho
 many did not pass. It takes nothing. The answer has the `version` that the tests ran with (null when nobody ran them),
 whether that `isNewest`, how many open cases did not pass (`notPassed`), how many `locked` ones, and which are `shown`. Errors: `forbidden`.
 
+### `read_ready_connections`
+
+Read, only in such an answer, while `studio.gaps.cnx` is on. The catalogue of [ready connections](../agents/ready-connections.md): `find`
+gives what fits a task ("send a mail") or what a system of that name does, the best one first, at most 12, each with whether it only reads,
+what takes it back, and whether the project has a connection to its system. `entries` (such as `todoist/make-task`, at most 10) gives each in
+full, as the file that it would be in the project, with what a person still has to decide. The answer has the `total` and what was `shown`.
+Errors: `forbidden`, `invalid_input`, `feature_disabled`.
+
+### `propose_systems`
+
+Only in such an answer, while `studio.gaps.cnx` is on. It is a read tool, because it changes nothing of the project: the person sees a card
+under the answer. `needs` has one entry for each sentence of the person that needs a system which the project does not have (at most 8), with
+the `sentence` in their words and what `fits` (at most 5, the best one first): names of `read_ready_connections`, and reads and actions of the
+business map (`action/pay-invoice`). A name that neither of the two has is refused, and nothing is shown then. An empty list says that
+nobody knows a system for it. A second call replaces the card. The answer has the number of `needs` and of `fits`. Errors: `forbidden`,
+`invalid_input`, `feature_disabled`.
+
 ### `propose_package_change`
 
 Only in such an answer. It is a read tool, because it changes nothing of the project: `files` (each with its whole new
@@ -2824,8 +2882,12 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (KNW-5):** `propose_drawing` and `read_drawing`, tools of the Ask the agent chat only: a clickable design of a requirement or
+  slides, as a page of its own that a person keeps. To make room for them a turn's list no longer says that a smallest number is 0 or 1, and
+  some arguments of `set_workflow_state` say less.
 - **2026-12 (OLD-8):** `propose_test_data`, a write tool of the Ask the agent chat only: made-up rows that test the rules a person names,
   as a draft for them to keep. A call without a plan answers how a plan is written.
+- **2026-12 (WRK-3):** `propose_test_cases` takes `workItem`, and `lines` in each case: the lines of the item's Done when that the case checks.
 - **2026-12 (SHL-3):** `read_what_waits` (new, read): the next thing that waits for the person of an Ask the agent chat, one at a time. The
   list of such a chat's tools does not say any more in each tool that it takes no other argument; one that a tool does not have is
   refused by its name, as before.
@@ -2870,6 +2932,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   last, or which goals the requirements of a document serve. `propose_goal_links` says so where it lists the goals.
 - **2026-12 (#1782):** `read_spec_document` answers `sharedRequirements`: which requirements were taken over from another project, in which
   version, and whether a newer one waits.
+- **2026-12 (#2020):** `read_ready_connections` and `propose_systems`, for the assistant of Studio: it looks in the catalogue of ready
+  connections, and shows the person what could do a sentence that needs a system which the project does not have.
 - **2026-12 (#1767):** `read_test_report`: which tests of a Studio project did not pass, and why, for the assistant. And
   `propose_package_change` takes `tests_because`, without which no test and no judge of the project changes.
 - **2026-12 (#1769):** `read_package_format` takes the part `lists`: how one expression filters, orders, cuts and adds up a list, and what a
@@ -2901,6 +2965,7 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
   item, as data ([work-items.md](work-items.md#comments)).
 - **2026-12 (STU-3):** `read_package`, `read_package_format`, `read_business_map`, `read_documents` and `propose_package_change`, the
   tools of an answer of Studio's assistant, and of nothing else ([docs/agents/assistant.md](../agents/assistant.md)). Kill switch `studio.enabled`.
+- **2026-12 (HLP-2):** `propose_document` takes `change`: the one card of a new change, or the spec that is about it already.
 - **2026-12 (#1443):** `propose_document` refuses a feature document written from the code in which not one rule names its lines, and
   names the rules without evidence also when the call has only `states`.
 - **2026-12 (#1118):** a list that is asked for by its name and not found: the tools for demands say that the project has a list

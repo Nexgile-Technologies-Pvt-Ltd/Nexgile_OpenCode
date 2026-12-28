@@ -1,7 +1,8 @@
 /** Made-up workflows on the real engine, many at once: each ends as the plain reading of its steps says, also when the process ends again and again. */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { MadeUpBoxes } from '../../box/testing/index.ts'
 import type { JsonObject } from '../../contracts/index.ts'
-import { expected, fateOf, INPUT, type MadeUp, madeUpWorkflow, outsideOf, RUN } from '../../interpreter/__tests__/random-workflows.ts'
+import { countedIn, expected, fateOf, INPUT, type MadeUp, madeUpWorkflow, outsideOf, RUN } from '../../interpreter/__tests__/random-workflows.ts'
 import { verifyRecord } from '../../record/index.ts'
 import { innerRunId } from '../index.ts'
 import { RunsWorld } from './world.ts'
@@ -48,12 +49,18 @@ async function accompany(runs: readonly Running[], meanwhile: () => Promise<void
   }
 }
 
+const rounds = async (): Promise<number> => (await w.sql`select value from kept_values where workflow = 'flow' and name = 'rounds'`)[0]?.value ?? 0
+
 async function play(seeds: readonly number[], meanwhile: () => Promise<void> = async () => {}): Promise<void> {
   const names = new Map<string, { name: string; outside: ReturnType<typeof outsideOf> }>()
   const of = (runId: string) => names.get(runId)!
   w.outside.gateway = { act: (call, signal) => of(call.scope.runId).outside.gateway.act(call, signal) }
   w.outside.functions = (call, signal) => of(call.scope.runId).outside.functions(call, signal)
+  // a box knows of no run, and these scripts get its id in their input
+  await w.services.code!.turn('finance', true, 'For the tests.', { kind: 'person', id: 'hugo' })
+  w.outside.boxes = new MadeUpBoxes((input, call) => of(String(input.run)).outside.boxes.answer(input, call))
   const runs: Running[] = []
+  const before = await rounds()
   for (const seed of seeds) {
     const made = madeUpWorkflow(seed, { most: 12 })
     const outside = outsideOf(made, runId => of(runId).name)
@@ -73,6 +80,8 @@ async function play(seeds: readonly number[], meanwhile: () => Promise<void> = a
     expect(kept.at(-1)).toBe('run.finished')
   }
   expect(await w.sql`select * from event_waits`).toHaveLength(0)
+  // all of them count in one value: nothing is lost between them, and no stop counts twice
+  expect(await rounds()).toBe(before + runs.reduce((sum, { made }) => sum + countedIn(made, expected(made).steps), 0))
 }
 
 test('60 of them side by side', async () => {

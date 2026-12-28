@@ -22,16 +22,17 @@ const idsOf = (words: string) => words.trim().split(/\s+/).map((id) => `studio.$
 /** What a lock of the whole project refuses, as docs/agents/project-locks.md says it. */
 const REFUSED = idsOf(`
   projects.update projects.delete versions.save versions.restore store.take texts.take tests.make map.settings map.decide map.approve map.drafts
-  judges.use assistant.start assistant.send assistant.accept releases.ask releases.approve releases.sign releases.allow`)
+  pipeline.send judges.use assistant.start assistant.send assistant.accept releases.ask releases.approve releases.sign releases.allow`)
 /** What goes on: reading, trying, testing, comparing, talking about it, saying no, taking a release back, and who sees the project. */
 const GOES_ON = idsOf(`
-  projects.get projects.bringBack versions.list versions.sittings versions.get versions.files versions.file versions.package versions.compare
-  access.get access.open access.find access.add access.change access.remove locks.list locks.lock locks.unlock locks.ask
+  projects.get projects.bringBack versions.list versions.sittings versions.get versions.files versions.file versions.package versions.compare versions.download notes.people
+  access.get access.open access.find access.add access.change access.remove units.placeProject locks.list locks.lock locks.unlock locks.ask
   store.origin texts.ofProject git.get git.connect git.look git.decide git.disconnect
   map.list map.reviewers map.get map.history map.source map.compare map.serviceFile map.checks documents.read
+  tables.asked tables.places tables.ask tables.work tables.stop
   assistant.get assistant.addDocument assistant.removeDocument assistant.chat assistant.events assistant.stop assistant.delete assistant.draft assistant.refuse
   tests.get tests.files tests.cases tests.createSet tests.updateSet tests.deleteSet tests.lookPast tests.keepPast tests.decide tests.lock
-  judges.ofProject judges.measure judges.stop
+  pipeline.check pipeline.tests pipeline.release judges.ofProject judges.measure judges.stop
   tries.list tries.look tries.input tries.start tries.say tries.stop tryFiles.list tryFiles.add tryFiles.text tryFiles.delete
   releases.page releases.list releases.get releases.file releases.refuse releases.withdraw releases.statement releases.takeBack releases.addReport releases.runTests releases.stopTests`)
 

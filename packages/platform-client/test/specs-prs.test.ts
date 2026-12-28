@@ -13,7 +13,10 @@ describe('pull request settings', () => {
   test('a change names at least one switch, as a boolean, and nothing else', () => {
     expect(UpdateProjectSettingsBody.parse({ prSync: { commentOnPr: true } })).toEqual({ prSync: { commentOnPr: true } })
     expect(UpdateProjectSettingsBody.parse({ prSync: { moveItems: false, doneOnMerge: false } })).toEqual({ prSync: { moveItems: false, doneOnMerge: false } })
-    for (const body of [{}, { prSync: {} }, { prSync: { moveItems: 'yes' } }, { prSync: { moveItems: 1 } }, { prSync: { other: true } }, { prSync: { commentOnPr: true }, other: true }]) {
+    // CWK-5: the videos of runs on the same route
+    expect(UpdateProjectSettingsBody.parse({ runVideos: { days: 30 } })).toEqual({ runVideos: { days: 30 } })
+    expect(UpdateProjectSettingsBody.parse({ prSync: { moveItems: true }, runVideos: { pictureInPullRequest: false } })).toEqual({ prSync: { moveItems: true }, runVideos: { pictureInPullRequest: false } })
+    for (const body of [{}, { prSync: {} }, { runVideos: {} }, { runVideos: { days: 0 } }, { runVideos: { days: 366 } }, { runVideos: { days: 30, more: 1 } }, { prSync: { commentOnPr: true }, runVideos: {} }, { prSync: { moveItems: 'yes' } }, { prSync: { moveItems: 1 } }, { prSync: { other: true } }, { prSync: { commentOnPr: true }, other: true }]) {
       expect({ body, ok: UpdateProjectSettingsBody.safeParse(body).success }).toEqual({ body, ok: false })
     }
   })

@@ -5,16 +5,17 @@
  * to those of `VALUES_FOR` (`src/runs/may-see.ts`): for all others the server empties them before they leave, so no page has to hide anything.
  * Somebody whose roles only a package names reads the runs in their own name. Of every other one they hear that it is not there (`runsOf`).
  */
+import { type BudgetStop as BudgetStopOfRun, toldOf as toldOfBudget } from '@nexgile/agent-runtime/budgets'
 import { personIn } from '@nexgile/agent-runtime/people'
 import { exportRecords, type IsLeftOut, verifyRecord } from '@nexgile/agent-runtime/record'
-import { factsOfRuns, findRuns, getArea, getRunFacts, listDoorOfRuns, listRuns, listWaitsFor, namesOfIds, searchRuns, type AreaTx, type KnownOfRun, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
+import { budgetWaitOf, factsOfRuns, findRuns, getArea, getRunFacts, listDoorOfRuns, listRuns, listWaitsFor, namesOfIds, searchRuns, type AreaTx, type KnownOfRun, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
 import { whoAskedWhom } from '@nexgile/agent-runtime/teams'
 import { z } from 'zod'
 import { hasFeature } from '../features.ts'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { wantsStream } from '../http/event-streams.ts'
-import { Cursor, cursorOf, Id, RunNames, runNames, Time } from '../http/fields.ts'
+import { BudgetStop, Cursor, cursorOf, Id, RunNames, runNames, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 import { asksMore, FINDER, finderOf, STARTS, STATES } from '../runs/finder.ts'
@@ -264,6 +265,8 @@ export const runRoutes = [
       names: PackageNames,
       /** Only in an area with the part `runs`. Null for a run from before an update that is not counted yet. */
       facts: Facts.nullable().optional(),
+      /** Only in an area with the part `budgets`, or with budgets from Studio: the budget for which the run waits before it begins. Null: for none. */
+      budget: BudgetStop.nullable().optional(),
     }),
     handle: async ({ runtime, area, caller, params }) => {
       const isFound = hasFeature(runtime.settings, area, 'runs')
@@ -273,10 +276,11 @@ export const runRoutes = [
         const facts = run && (await getRunFacts(tx, run.id))
         if (!facts) return null
         const known = isFound ? (await factsOfRuns(tx, [run.id])).get(run.id) : undefined
-        return { run, facts, more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area)))[0]! }
+        const waits = runtime.budgets.isOn(area) && run.state === 'queued' ? await budgetWaitOf(tx, run.id) : null
+        return { run, facts, stop: waits?.budget == null ? null : (waits.said as unknown as BudgetStopOfRun), more: isFound ? { facts: known ? shownFacts(known, run, titlesIn(packages), seesAllRuns(caller, area)) : null } : {}, described: (await described(tx, [run], maySeeValues(caller, area)))[0]! }
       }, 'runs.get')
       if (!found) throw noSuchRun()
-      const { run, facts } = found
+      const { run, facts, stop } = found
       const pack = await packageOf(runtime, area, facts.release.digest)
       return {
         ...found.described,
@@ -291,6 +295,7 @@ export const runRoutes = [
         values: facts.valuesDeleted ? ('deleted' as const) : await valuesFor(runtime, area, run.id, caller),
         recordDeleted: facts.recordDeleted,
         hasDecisionRecord: await hasDecisionRecord(runtime, pack, run, facts, caller, area),
+        ...(runtime.budgets.isOn(area) && { budget: stop && toldOfBudget(stop, { timeZone: (await runtime.budgets.ready(area))!.timeZone, does: 'waits', isTheirs: caller.kind === 'person' && stop.subject === caller.id }) }),
         names: pack ? namesOfPackage(pack, run.workflow) : NO_NAMES,
       }
     },

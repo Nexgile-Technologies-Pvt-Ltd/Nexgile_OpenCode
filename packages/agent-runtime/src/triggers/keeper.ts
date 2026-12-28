@@ -6,6 +6,7 @@
  * that wait for the answer to an earlier one, and schedules. The engine takes a run
  * once, however often it hears of it, so several programs can do this at the same time.
  */
+import type { BudgetDesk } from '../budgets/index.ts'
 import { pause } from '../clock/index.ts'
 import type { Clock, DurableEngine, Json, JsonObject } from '../contracts/index.ts'
 import type { ContentNote } from '../content-checks/note.ts'
@@ -28,6 +29,7 @@ const MOST_READY = 200
 const MOST_ANSWERS = 4
 /** ...but never by more than this, so that runs go on under any load. */
 const LONGEST_REST_MS = 1_000
+const NO_LIMIT = { atOnce: null, perHour: null } as const
 
 export interface StartKeeperOptions {
   store: Store
@@ -40,6 +42,8 @@ export interface StartKeeperOptions {
   log: { warn(event: string, details: Record<string, string | number | null>): void }
   /** Starts what the schedules of an area have for now. */
   startSchedules(areaId: string): Promise<void>
+  /** The budgets of the areas (ORG-2). Left out: no area has one. */
+  budgets?: Pick<BudgetDesk, 'isOn' | 'letIn'>
   /** How many starts are asked for at this moment and have no answer yet. */
   openAnswers?(): number
   pauseMs?: number
@@ -124,7 +128,13 @@ export class StartKeeper {
   // --- The line ---------------------------------------------------------------------------------------------------------------------------
 
   private async moveLines(areaId: string): Promise<{ letIn: string[]; waiting: number }> {
-    const { store, clock } = this.options
+    const { store, clock, budgets } = this.options
+    if (budgets?.isOn(areaId)) {
+      // as below: a trigger that is gone limits nothing
+      const limits = new Map((await store.inArea(areaId, (tx) => listTriggers(tx), 'starts.triggers')).map((row) => [row.id, limitOf(row)]))
+      const moved = await budgets.letIn(areaId, { limitsOf: (id) => limits.get(id) ?? NO_LIMIT, most: PAGE })
+      if (moved) return moved
+    }
     const lines = await store.inArea(areaId, listLines, 'starts.lines')
     const turns = await store.inArea(areaId, (tx) => letTurnsIn(tx, { most: PAGE, now: clock.now() }), 'starts.turns')
     if (lines.length === 0) return turns
@@ -134,7 +144,7 @@ export class StartKeeper {
     for (const line of lines) {
       // A trigger that the active release has no more limits nothing: what waits for it was accepted, and goes on
       const row = rows.get(line.triggerId)
-      const limits = row ? limitOf(row) : { atOnce: null, perHour: null }
+      const limits = row ? limitOf(row) : NO_LIMIT
       const now = await store.inArea(areaId, (tx) => letStartsIn(tx, line.triggerId, { ...limits, most: PAGE, now: clock.now() }), 'starts.let_in')
       letIn.push(...now)
       waiting += line.waiting - now.length

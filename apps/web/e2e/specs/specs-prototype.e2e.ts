@@ -22,6 +22,7 @@ import { buildSkillProject } from './support/skill-projects.ts'
 import { editorContent, storedMarkdown } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { askedChat, callTool, turnClient, turnToken, type ToolAnswer } from './support/turn-tools.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const ANA = 'editor@acme.test'
 const VIC = 'viewer@acme.test'
@@ -31,7 +32,6 @@ const box = (page: Page) => chat(page).locator('[data-chat-question]')
 const card = (page: Page) => chat(page).locator('[data-chat-questions]').last()
 const option = (page: Page, question: string, choice: string) => card(page).locator(`[data-question-option="${question}:${choice}"] input`)
 const lastAnswer = (page: Page) => chat(page).locator('[data-chat-message="agent"]').last()
-const sideTab = (page: Page, id: string) => page.locator(`[data-side-panel-tab="${id}"]`)
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
 /** The calls an answer of `email` makes, one after the other, each with what the platform said. */
@@ -143,7 +143,7 @@ test('SCP-13: Prototype to product from the "/" menu: one card, three specs with
       await expect(table).toContainText(TESTS_QUESTION)
       await expectNoSeriousViolations(page)
     }
-    await sideTab(vic, 'sources').click()
+    await openPanel(vic, 'sources')
     const pieces = vic.locator('[data-source-kind="code"]')
     await expect(pieces).toHaveCount(SPECS[0]!.evidence.length, { timeout: 15_000 })
     const stored = pieces.filter({ hasText: 'shortcut: no storage' })

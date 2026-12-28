@@ -142,6 +142,8 @@ describe('Test on a real record', () => {
     const err = (status: number, code: string, details?: unknown) => new PlatformApiError({ status, code: code as PlatformApiError['code'], message: 'x', ...(details === undefined ? {} : { details }) })
     expect(testProblem(err(404, 'not_found'))).toEqual({ key: 'specs.automations.test.errors.recordGone', recordGone: true })
     expect(testProblem(err(400, 'validation_failed', [{ path: 'body.recordId', message: 'is a test run this trigger does not fire for (it has not ended)' }]))).toEqual({ key: 'specs.automations.test.errors.recordNotFit', recordGone: true })
+    // CWK-6: an item that a label could not start either
+    expect(testProblem(err(400, 'validation_failed', [{ path: 'body.recordId', message: 'is a work item that cannot be built yet. Nothing says when it is done.' }]))).toEqual({ key: 'specs.automations.test.errors.cannotBuild' })
     expect(testProblem(err(400, 'validation_failed', [{ path: 'body.triggerIndex', message: 'x' }])).key).toBe('specs.automations.test.errors.trigger')
     expect(testProblem(err(403, 'feature_disabled')).key).toBe('specs.automations.errors.featureDisabled')
   })

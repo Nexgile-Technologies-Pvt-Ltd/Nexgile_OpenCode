@@ -9,6 +9,7 @@ import type { Json } from '../contracts/json.ts'
 import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
 import type { ToldFile } from './files.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
+import { tellOfRun } from './conversation-events.ts'
 import { runFamily } from './run-family.ts'
 import { FINAL_RUN_STATES, type RunState } from './runs.ts'
 import { OUTSIDE, outsideIdOf } from './outside.ts'
@@ -48,6 +49,15 @@ export async function getPersonInArea(tx: AreaTx, personId: string): Promise<Per
       (select array_agg(distinct r.role) from area_roles r where r.area_id = ${tx.area} and r.person_id = p.id) as roles
     from people p where p.id = ${personId}`
   return row ? toPerson(row) : null
+}
+
+/** The one whom the directory of the company knows under this number (`people.directory_id`). Null: nobody, or several, whose accounts come from different sign-in services. */
+export async function findPersonOfDirectory(tx: AreaTx, directoryId: string): Promise<PersonInArea | null> {
+  const rows = await sqlOf(tx)<RawPerson>`
+    select p.id, p.name, p.email, p.deactivated_at is null as active,
+      (select array_agg(distinct r.role) from area_roles r where r.area_id = ${tx.area} and r.person_id = p.id) as roles
+    from people p where p.directory_id = ${directoryId} limit 2`
+  return rows.length === 1 ? toPerson(rows[0]!) : null
 }
 
 /** Everybody with one of these roles in the area, and those of `people` (ids or email addresses) who have any role here. */
@@ -149,6 +159,7 @@ export async function addApproval(tx: AreaTx, a: NewApproval, ended?: { state: '
       ${request.json}::text::jsonb, ${request.digest}, ${request.size}, ${a.role}, ${a.standIn},
       array(select jsonb_array_elements_text(${JSON.stringify(a.notBy)}::text::jsonb)), ${a.ownAllowed}, array(select jsonb_array_elements_text(${JSON.stringify(a.wantedBy)}::text::jsonb)),
       ${a.retries}, ${a.peopleNeeded}, ${ended?.state ?? 'open'}, ${a.askedAt}, ${a.remindAt}, ${a.deadlineAt}, ${a.remindStandInAt}, ${a.endsAt}, ${ended ? null : a.remindAt}, ${ended ? a.askedAt : null}, ${ended?.reason ?? null})`
+  await tellOfRun(tx, a.runId)
 }
 
 async function listApprovalsById(tx: AreaTx, ids: readonly string[]): Promise<ApprovalRow[]> {
@@ -177,6 +188,13 @@ export async function listApprovalsOfRequest(tx: AreaTx, request: { runId: strin
   const rows = await sqlOf(tx)<{ id: string }>`
     select id from approvals where area_id = ${tx.area} and run_id = ${request.runId} and request_key = ${request.requestKey} order by created_at desc, id desc limit 20`
   return await listApprovalsById(tx, rows.map(row => row.id))
+}
+
+/** Every approval that a run asked for, the first one first. */
+export async function listApprovalsOfRun(tx: AreaTx, runId: string): Promise<ApprovalRow[]> {
+  const rows = await sqlOf(tx)<{ id: string }>`select id from approvals where area_id = ${tx.area} and run_id = ${runId} order by created_at, id`
+  const place = new Map(rows.map((row, index) => [row.id, index]))
+  return (await listApprovalsById(tx, [...place.keys()])).sort((a, b) => place.get(a.id)! - place.get(b.id)!)
 }
 
 /** Open approvals that the same rule asked the same people for, in runs of the same workflow: those that could be decided together. */
@@ -213,6 +231,7 @@ export async function moveApproval(tx: AreaTx, id: string, times: InboxTimes & {
       stand_in_asked_at = ${times.standInAskedAt}, next_at = ${times.nextAt}, handed_over_by = coalesce(${times.handedOverBy ?? null}::text, handed_over_by),
       reminded_at = case when ${times.lastStep}::text in ('remind', 'remind_stand_in') then ${times.at}::timestamptz else reminded_at end
     where area_id = ${tx.area} and id = ${id} and state = 'open'`
+  await tellOfAsked(tx, 'approval', id)
 }
 
 /** Ends an approval, and with it what was asked back about it. A signal is due unless the run itself took it back. */
@@ -224,6 +243,14 @@ export async function endApproval(tx: AreaTx, id: string, end: { state: 'given' 
   await sql`
     update questions set state = 'withdrawn', ended_at = ${end.at}, ended_reason = 'The approval is closed.', next_at = null
     where area_id = ${tx.area} and about_approval = ${id} and state = 'open'`
+  await tellOfAsked(tx, 'approval', id)
+}
+
+/** The window hears it that shows the conversation for which somebody was asked. */
+export async function tellOfAsked(tx: AreaTx, kind: InboxKind, id: string): Promise<void> {
+  const part = partOf(tx)
+  const [found] = await sqlOf(tx)<{ runId: string }>`select run_id as "runId" from ${kind === 'approval' ? part`approvals` : part`questions`} where area_id = ${tx.area} and id = ${id}`
+  if (found) await tellOfRun(tx, found.runId)
 }
 
 /** Why a yes led to nothing so far. It goes when the yes is used after all. */
@@ -317,6 +344,7 @@ export async function addQuestion(tx: AreaTx, q: NewQuestion, ended?: { state: '
       ${q.about?.approvalId ?? null}, ${q.about?.askedBy ?? null}, ${ended?.state ?? 'open'}, ${q.askedAt}, ${q.remindAt}, ${q.deadlineAt}, ${q.remindStandInAt}, ${q.endsAt},
       ${ended ? null : q.remindAt}, ${ended ? q.askedAt : null}, ${ended?.reason ?? null}, ${q.sameAs ?? null})
     on conflict (area_id, run_id, request_key) do nothing returning id`
+  await tellOfRun(tx, q.runId)
   return rows.length > 0
 }
 
@@ -342,7 +370,12 @@ export async function listQuestionsAbout(tx: AreaTx, approvalId: string): Promis
   return await listQuestionsWhere(tx, { approvalId })
 }
 
-async function listQuestionsWhere(tx: AreaTx, by: { id?: string; approvalId?: string }): Promise<QuestionRow[]> {
+/** Every question of a run, the first one first. */
+export async function listQuestionsOfRun(tx: AreaTx, runId: string): Promise<QuestionRow[]> {
+  return await listQuestionsWhere(tx, { runId })
+}
+
+async function listQuestionsWhere(tx: AreaTx, by: { id?: string; approvalId?: string; runId?: string }): Promise<QuestionRow[]> {
   const rows = await sqlOf(tx)<RawQuestion>`
     select q.id, q.run_id as "runId", r.case_id as "caseId", rel.digest as "releaseDigest", q.request_key as "requestKey", q.title,
       q.request::text as "requestJson", q.request_digest as "requestDigest", q.request_size as "requestSize", q.role, q.to_people as "toPeople", q.stand_in_role as "standIn",
@@ -356,7 +389,7 @@ async function listQuestionsWhere(tx: AreaTx, by: { id?: string; approvalId?: st
       left join people asker on asker.id = q.asked_by
       left join decisions d on d.area_id = q.area_id and d.question_id = q.id
       left join people answerer on answerer.id = d.person_id
-    where q.area_id = ${tx.area} and (q.id = ${by.id ?? null}::text or q.about_approval = ${by.approvalId ?? null}::text)
+    where q.area_id = ${tx.area} and (q.id = ${by.id ?? null}::text or q.about_approval = ${by.approvalId ?? null}::text or q.run_id = ${by.runId ?? null}::text)
     order by q.created_at, q.id`
   return rows.map(toQuestion)
 }
@@ -387,6 +420,7 @@ export async function moveQuestion(tx: AreaTx, id: string, times: InboxTimes & {
       stand_in_asked_at = ${times.standInAskedAt}, next_at = ${times.nextAt},
       reminded_at = case when ${times.lastStep}::text in ('remind', 'remind_stand_in') then ${times.at}::timestamptz else reminded_at end
     where area_id = ${tx.area} and id = ${id} and state = 'open'`
+  await tellOfAsked(tx, 'question', id)
 }
 
 /** Ends a question. The run hears of it, unless it took the question back itself, or an approver had asked. */
@@ -397,6 +431,7 @@ export async function endQuestion(tx: AreaTx, q: Pick<QuestionRow, 'id' | 'runId
     update questions set state = ${end.state}, ended_at = ${end.at}, ended_reason = ${end.reason}, answer = ${answer.json}::text::jsonb, answer_digest = ${answer.digest}, answer_size = ${answer.size}, is_looked_at = ${end.answer !== undefined},
       next_at = null, signal_due = ${end.state !== 'withdrawn' && q.about === null}
     where area_id = ${tx.area} and id = ${q.id} and state = 'open'`
+  await tellOfRun(tx, q.runId)
 }
 
 export interface QuestionFile {
@@ -429,12 +464,18 @@ export async function listQuestionFiles(tx: AreaTx, questionId: string): Promise
 }
 
 /** One of them, with the run that asked for it. */
-export async function getQuestionFile(tx: AreaTx, id: string): Promise<(QuestionFile & { runId: string; caseId: string; givenBy: string | null }) | null> {
-  return one(await sqlOf(tx)<QuestionFile & { runId: string; caseId: string; givenBy: string | null }>`
+/** `isAnswered`: until then it is a draft of whoever has put it into the form. */
+export type AnswerFile = QuestionFile & { runId: string; caseId: string; givenBy: string | null; isAnswered: boolean }
+export const getQuestionFile = async (tx: AreaTx, id: string): Promise<AnswerFile | null> => one(await answerFiles(tx, partOf(tx)`f.id = ${id}`))
+/** Those of all questions of a case, the oldest first. */
+export const listQuestionFilesOfCase = (tx: AreaTx, caseId: string): Promise<AnswerFile[]> => answerFiles(tx, partOf(tx)`q.run_id in (select id from runs where area_id = ${tx.area} and case_id = ${caseId})`)
+
+async function answerFiles(tx: AreaTx, which: ReturnType<ReturnType<typeof partOf>>): Promise<AnswerFile[]> {
+  return all(await sqlOf(tx)<AnswerFile>`
     select f.id, f.question_id as "questionId", coalesce('outside:' || f.outside_id, f.person_id) as "personId", f.field, f.name, f.type, f.digest, f.size::float8 as size, f.told, f.added_at as "addedAt",
-      q.run_id as "runId", r.case_id as "caseId", (select p.name from people p where p.id = f.person_id) as "givenBy"
+      q.run_id as "runId", q.state <> 'open' as "isAnswered", r.case_id as "caseId", (select p.name from people p where p.id = f.person_id) as "givenBy"
     from question_files f join questions q on q.area_id = f.area_id and q.id = f.question_id join runs r on r.area_id = q.area_id and r.id = q.run_id
-    where f.area_id = ${tx.area} and f.id = ${id}`)
+    where f.area_id = ${tx.area} and ${which} order by f.added_at, f.id`)
 }
 
 /**
@@ -496,6 +537,7 @@ export async function addDecision(tx: AreaTx, d: NewDecision): Promise<void> {
     insert into decisions (area_id, id, approval_id, question_id, person_id, outside_id, answer, reason, wanted, role, own_reason, saw, seen_digest, as_stand_in, at)
     values (${tx.area}, ${d.id}, ${d.approvalId ?? null}, ${d.questionId ?? null}, ${outsideId === null ? d.person : OUTSIDE}, ${outsideId}, ${d.answer}, ${d.reason}, ${d.wanted === null ? null : JSON.stringify(d.wanted)}::text::jsonb,
       ${d.role}, ${d.ownReason}, ${d.saw}, ${d.seenDigest}, ${d.asStandIn}, ${d.at})`
+  if (d.approvalId) await tellOfAsked(tx, 'approval', d.approvalId)
 }
 
 /** Everything that was said about an approval, in the order of time. */
@@ -503,6 +545,29 @@ export async function listDecisions(tx: AreaTx, approvalId: string): Promise<Dec
   return all(await sqlOf(tx)<DecisionRow>`
     select d.id, coalesce('outside:' || d.outside_id, d.person_id) as person, p.name as "personName", d.answer, d.reason, d.wanted, d.role, d.own_reason as "ownReason", d.saw, d.at
     from decisions d join people p on p.id = d.person_id where d.area_id = ${tx.area} and d.approval_id = ${approvalId} order by d.at, d.id`)
+}
+
+/** What one person said, to an approval or to a question. */
+export interface DecisionOfRun extends Pick<DecisionRow, 'person' | 'answer' | 'reason' | 'wanted' | 'role' | 'at'> {
+  /** The id of the approval or of the question. */
+  about: string
+  asStandIn: boolean
+}
+
+/** Everything that was said to what a run asked, in the order of time. */
+export async function listDecisionsOfRun(tx: AreaTx, runId: string): Promise<DecisionOfRun[]> {
+  return all(await sqlOf(tx)<DecisionOfRun>`
+    select coalesce(d.approval_id, d.question_id) as about, coalesce('outside:' || d.outside_id, d.person_id) as person, d.answer, d.reason, d.wanted, d.role, d.as_stand_in as "asStandIn", d.at
+    from decisions d where d.area_id = ${tx.area} and (d.approval_id in (select id from approvals where area_id = ${tx.area} and run_id = ${runId}) or d.question_id in (select id from questions where area_id = ${tx.area} and run_id = ${runId}))
+    order by d.at, d.id`)
+}
+
+/** Who said yes and who said no to each of these approvals, in the order of time. */
+export async function listVotes(tx: AreaTx, approvalIds: readonly string[]): Promise<Array<{ approvalId: string; person: string; personName: string; answer: 'yes' | 'no'; at: Date }>> {
+  if (approvalIds.length === 0) return []
+  return all(await sqlOf(tx)<{ approvalId: string; person: string; personName: string; answer: 'yes' | 'no'; at: Date }>`
+    select d.approval_id as "approvalId", coalesce('outside:' || d.outside_id, d.person_id) as person, p.name as "personName", d.answer, d.at from decisions d join people p on p.id = d.person_id
+    where d.area_id = ${tx.area} and d.approval_id = any(array(select jsonb_array_elements_text(${JSON.stringify(approvalIds)}::text::jsonb))) and d.answer in ('yes', 'no') order by d.at, d.id`)
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -646,8 +711,8 @@ export async function countInbox(tx: AreaTx, q: Pick<InboxQuestion, 'personId' |
 // The outbox of the emails
 
 export type NoticeKind = 'asked' | 'remind' | 'stand_in' | 'answered' | 'nobody' | 'nobody_else' | 'still_stopped' | 'not_done' | 'changed' | 'no_look'
-/** What an email is about: what waits in the inbox, a stop that still holds, entries of the business map whose source has changed, or approved pages that have a new version. */
-export type NoticeAbout = InboxKind | 'stop' | 'map' | 'page'
+/** What an email is about: what waits in the inbox, a stop that still holds, entries of the business map whose source has changed, approved pages that have a new version, a text that can hurt somebody, or a knowledge base whose new version waits. */
+export type NoticeAbout = InboxKind | 'stop' | 'map' | 'page' | 'harm' | 'base'
 export type NoticeResult = 'sent' | 'not_needed' | 'no_address' | 'refused' | 'given_up'
 
 /** One notice of a kind for a person and a thing, however often it is asked for. */
@@ -688,10 +753,10 @@ const MOST_NOTICES = 10_000
 
 /**
  * Takes the notices of one person that are due, so that one email says all of them: whose oldest one has waited longest, and who got no
- * email after `quietSince`. Nobody else takes them until `leaseUntil`; when this process stops before it is done, somebody tries again
+ * email after `quietSince`. Where somebody may be in danger, that is short (`quietForHarmSince`), and those come before all others. Nobody else takes them until `leaseUntil`; when this process stops before it is done, somebody tries again
  * then.
  */
-export async function takeNotices(tx: AreaTx, now: Date, quietSince: Date, leaseUntil: Date): Promise<{ person: string; notices: NoticeRow[] } | null> {
+export async function takeNotices(tx: AreaTx, now: Date, quietSince: Date, leaseUntil: Date, quietForHarmSince = quietSince): Promise<{ person: string; notices: NoticeRow[] } | null> {
   const sql = sqlOf(tx)
   // one program after the other, or two would share what waits for a person, and send two emails
   await sql`select pg_advisory_xact_lock(hashtextextended(${`notices:${tx.area}`}, 0))`
@@ -699,8 +764,8 @@ export async function takeNotices(tx: AreaTx, now: Date, quietSince: Date, lease
   const [next] = await sql<{ person: string }>`
     select person_id as person from notices
     where area_id = ${tx.area} and next_at <= ${now}
-      and person_id not in (select s.person_id from notices s where s.area_id = ${tx.area} and s.ended_at > ${quietSince} and s.result = 'sent')
-    order by next_at, id limit 1`
+      and person_id not in (select s.person_id from notices s where s.area_id = ${tx.area} and s.ended_at > case when notices.about = 'harm' then ${quietForHarmSince}::timestamptz else ${quietSince}::timestamptz end and s.result = 'sent')
+    order by about = 'harm' desc, next_at, id limit 1`
   if (!next) return null
   const notices = await sql<NoticeRow>`
     update notices set next_at = ${leaseUntil}, tries = tries + 1

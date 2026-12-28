@@ -1,19 +1,27 @@
 /** From tables to business objects, and from links between columns to links between objects. */
-import { PACKAGE_LIMITS, textProblem, type Source } from '@nexgile/agent-spec/schema'
+import { PACKAGE_LIMITS, textProblem, type Questions, type Source } from '@nexgile/agent-spec/schema'
 import type { EntryContent } from '../entry/entry.ts'
 import { idFrom } from '../entry/map.ts'
 import type { Find } from '../entry/merge.ts'
 import type { OpenPoint } from '../entry/open.ts'
 import { columnOf, columnsPlace, placeOf, tableKey, type DatabaseReader, type TableDescription, type TableName } from './describe.ts'
-import { descriptionFrom, fieldsOf, shapeOf } from './fields.ts'
+import { descriptionFrom, fieldsOf, isOrder, shapeOf, type FieldDraft } from './fields.ts'
 import { shareOf, type OpenQuestion, type Reason, type TableLink } from './links.ts'
+import { proposedRight } from './meanings.ts'
 import { Names, plainName, titleFrom } from './names.ts'
+
+/** What people say for some values of a column, as texts whatever the column holds. */
+export interface ValueWord {
+  word: string
+  values: string[]
+}
 
 /** What the model said about a table, after every name in it was looked up (model.ts). */
 export interface TableMeaning {
   title?: string
   description?: string
-  columns: Map<string, { title?: string; description?: string }>
+  also?: string[]
+  columns: Map<string, { title?: string; description?: string; also?: string[]; valueWords?: ValueWord[] }>
   /** From the column of an amount to the column of its currency. */
   currencies: Map<string, string>
   model: string
@@ -85,8 +93,12 @@ const sourceOf = (reader: Pick<DatabaseReader, 'name'>, place: string, at: strin
  * One table as a draft. `key` is the key that was found by counting when the table declares none. A draft without a key can be read and
  * changed; it can only be approved with one, because the format asks for it.
  */
-export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, table: TableDescription, options: { key: FoundKey | null; linked: ReadonlySet<string>; questions?: readonly OpenQuestion[]; meaning?: TableMeaning; at: string }): Find {
-  const { key, linked, meaning, at } = options
+export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, table: TableDescription, options: {
+  key: FoundKey | null; linked: ReadonlySet<string>; questions?: readonly OpenQuestion[]; meaning?: TableMeaning; at: string
+  /** The connection through which agents shall answer questions out of this table. Without it, the draft says nothing about questions. */
+  ask?: string
+}): Find {
+  const { key, linked, meaning, at, ask } = options
   const { fields, names: fieldNames, leftOut } = fieldsOf(table, new Set([...(key?.columns ?? []), ...linked]))
   const place = placeOf(table)
   const open: OpenPoint[] = []
@@ -111,6 +123,9 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
   const unknown = leftOut.filter((one) => one.why !== 'too_many')
   if (unknown.length > 0) open.push({ kind: 'warning', code: 'no_shape', field: 'fields', risk: 'low', text: `${unknown.length === 1 ? 'One column holds' : `${unknown.length} columns hold`} something that an agent cannot read, such as a picture, or a name that no file may hold: ${some(unknown.map((one) => one.column))}.` })
   for (const question of options.questions ?? []) open.push({ kind: 'question', code: question.code, risk: 'middle', text: question.text })
+  const ordering = [...(isOrder(table.comment) ? ['the table'] : []), ...table.columns.filter(({ comment }) => isOrder(comment)).map(({ name }) => `"${name}"`)]
+  if (ordering.length > 0) open.push({ kind: 'warning', code: 'orders', risk: 'high', text: `A comment in the database speaks to a program and not to people, so it was left out: ${listed(ordering)}. Say yourself what is meant, and ask who wrote it.` })
+  if (ask !== undefined) open.push(...addRights(table, fields, fieldNames, new Set([...(key?.columns ?? []), ...linked]), meaning))
   const words = names.tableWords(table)
   const described = descriptionFrom(table.comment)
   return {
@@ -122,11 +137,43 @@ export function objectDraft(reader: Pick<DatabaseReader, 'name'>, names: Names, 
       table: place,
       ...(hasKey ? { key: keyFields } : {}),
       fields,
+      ...(ask === undefined ? {} : { questions: { connection: ask, ...(meaning?.also ? { also: meaning.also } : {}), rows: [] } satisfies Questions }),
       source: sourceOf(reader, place, at, meaning ? { method: 'model', model: meaning.model, prompt: meaning.prompt } : { method: key?.by ?? 'key' }),
     },
     ...(open.length > 0 ? { open } : {}),
   }
 }
+
+/** What agents may do with each field, what people say for it and for its values, and a few values. Gives what only a person can answer. */
+function addRights(table: TableDescription, fields: Record<string, FieldDraft>, names: ReadonlyMap<string, string>, joins: ReadonlySet<string>, meaning: TableMeaning | undefined): OpenPoint[] {
+  const unsaid: string[] = []
+  for (const column of table.columns) {
+    const name = names.get(column.name)
+    const field = name === undefined ? undefined : fields[name]
+    if (!field) continue
+    const right = proposedRight(table, column, joins.has(column.name))
+    // An amount with more digits than a package has is a text there, and texts are not added up
+    const isAmount = field.type === 'integer' || (field.type === 'string' && field.format === 'decimal')
+    if (right === null) unsaid.push(name!)
+    else field.agents_may = right === 'never' || isAmount ? right : right.filter((one) => one !== 'add_up')
+    if (right === 'never') continue
+    const said = meaning?.columns.get(column.name)
+    if (said?.also) field.also = said.also
+    if (field.type !== 'integer' && (field.type !== 'string' || field.format !== undefined)) continue
+    const typed = (values: readonly string[]) => (field.type === 'integer' ? values.map(Number).filter(Number.isSafeInteger) : values.filter((value) => value.trim() !== '' && textProblem(value, 'one') === null && [...value].length <= PACKAGE_LIMITS.value))
+    const examples = field.enum === undefined ? typed(column.examples ?? []).slice(0, SHOWN_EXAMPLES) : []
+    if (examples.length > 0) field.examples = examples
+    const valueWords = (said?.valueWords ?? []).map(({ word, values }) => ({ word, values: typed(values) })).filter(({ values }) => values.length > 0)
+    if (valueWords.length > 0) field.value_words = valueWords
+  }
+  return [
+    ...(unsaid.length === 0 ? [] : [{ kind: 'question' as const, code: 'agents_may', field: 'fields', risk: 'middle' as const, text: `What may agents do with ${listed(unsaid.map((name) => `"${name}"`))}? People may write anything there, also about others, so no question touches ${unsaid.length === 1 ? 'it' : 'them'} until you say so.` }]),
+    { kind: 'question', code: 'rows_of_roles', field: 'questions', risk: 'high', text: 'Which rows may each role see? Until you say it, nobody gets an answer out of this table.' },
+  ]
+}
+
+/** Values of a column that a draft holds: enough to see what is in it. */
+const SHOWN_EXAMPLES = 5
 
 /** A key that the database declares, or one that was found by counting `rows` rows. */
 export interface FoundKey {
@@ -136,6 +183,7 @@ export interface FoundKey {
 }
 
 const upTo = (text: string, max: number): string => ([...text].length <= max ? text : `${[...text].slice(0, max - 1).join('')}…`)
+const listed = (names: readonly string[]): string => (names.length <= 5 ? new Intl.ListFormat('en').format(names) : `${names.slice(0, 5).join(', ')} and ${names.length - 5} more`)
 const some = (names: readonly string[]): string => names.slice(0, 3).map((name) => `"${name}"`).join(', ')
 
 /** The id comes from the name of the table and not from the title, so that another title of a model does not make another id. */

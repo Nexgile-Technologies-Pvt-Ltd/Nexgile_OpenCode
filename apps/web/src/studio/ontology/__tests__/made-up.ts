@@ -5,12 +5,12 @@ import { valueOfFile } from '@nexgile/agent-spec/files'
 import type { StudioMapEntry, StudioMapItem, StudioMapKind, StudioMapList } from '@nexgile/platform-client'
 
 const FIXTURES = join(import.meta.dirname, '../../../../../../packages/agent-spec/fixtures/v1')
-const FOLDERS: Readonly<Record<StudioMapKind, string>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions' }
+const FOLDERS: Readonly<Record<StudioMapKind, string>> = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions', number: 'numbers' }
 const KINDS = Object.keys(FOLDERS) as StudioMapKind[]
 
 export interface Example { from: string; kind: StudioMapKind; content: Record<string, unknown> }
-/** Every entry of the three larger examples: each kind, and each way in which the format lets one be written. */
-export const EXAMPLES: readonly Example[] = ['everything', 'refund', 'complaints'].flatMap((name) => KINDS.flatMap((kind) => {
+/** Every entry of the larger examples: each kind, and each way in which the format lets one be written. */
+export const EXAMPLES: readonly Example[] = ['everything', 'refund', 'complaints', 'sales'].flatMap((name) => KINDS.flatMap((kind) => {
   const folder = join(FIXTURES, name, 'ontology', FOLDERS[kind])
   const files = readdirSync(join(FIXTURES, name, 'ontology')).includes(FOLDERS[kind]) ? readdirSync(folder) : []
   return files.map((file) => {

@@ -1,6 +1,6 @@
 /**
  * `get_feedback_item` (FB-3): one feedback item of a project (`FB-<n>`), whole, for the skill Triage feedback: its title
- * and text, status, source, when it came, its theme, the item it duplicates, the words of it quoted in themes and the
+ * and text, status, source, when it came, what is known of an alarm from production (BTN-4), its theme, the item it duplicates, the words of it quoted in themes and the
  * work items linked to it. Who sent it (name, email, metadata) is never given. Needs `specs:read` and a role on the
  * project (`feedback.read`: Viewers and above); a project the person cannot open, or a key the project does not have,
  * is not found.
@@ -10,6 +10,7 @@
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model'
+import { alarmFactsOf } from '../../feedback/alarms/view.ts'
 import { mayOnFeedback } from '../../feedback/authz.ts'
 import { itemByNumber, linkedWorkItems, quotesOfItem, readItem, readTheme } from '../../feedback/store.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -39,6 +40,7 @@ export const getFeedbackItemTool = defineSpecsTool('get_feedback_item', async (d
       status: row.status,
       source: row.source,
       createdAt: new Date(row.createdAt).toISOString(),
+      alarm: row.source === 'alarm' ? ((await alarmFactsOf(tx, row.projectId, [row.id])).get(row.id) ?? null) : null,
       theme: theme ? { key: `THM-${theme.number}`, title: theme.title, status: theme.status } : null,
       duplicateOf: duplicate ? `FB-${duplicate.number}` : null,
       quotes: quotes.map((q) => ({ theme: q.theme.key, text: q.text })),
@@ -62,6 +64,7 @@ export const getFeedbackItemTool = defineSpecsTool('get_feedback_item', async (d
     ...quoted,
     '',
     `<untrusted_feedback_item key="${item.key}" title="${attrLine(item.title)}">`,
+    ...(item.alarm ? [escapeUntrustedData(item.alarm), ''] : []),
     escapeUntrustedData(item.body),
     '</untrusted_feedback_item>',
     '',

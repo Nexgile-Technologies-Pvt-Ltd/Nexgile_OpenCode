@@ -5,10 +5,8 @@
  * the file is written out. An empty sheet says so. Pure.
  */
 import { strFromU8, unzipSync } from 'fflate'
-import { columnLetter, parseCellKey } from './refs.ts'
+import { cellFormats, columnLetter, parseCellKey, sharedStrings, shownNumber, storedCells, xmlAttribute, type CellFormat, type StoredCell } from '@nexgile/sheet-cells'
 import { XlsxImportError } from './xlsx-import.ts'
-import { cellFormats, sharedStrings, storedCells, xmlAttribute, type CellFormat, type StoredCell } from './xlsx-parts.ts'
-import { shownNumber } from './xlsx-values.ts'
 
 interface Workbook {
   shared: string[]

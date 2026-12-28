@@ -13,7 +13,9 @@
  *   text (not even a heading) and never an item's title. A public repository gets the uncovered files' count only;
  * - DFT-2: the differences between code and documents that this pull request's checks found, each with its link, its question
  *   (the agent's words), where the code is and what it comes to, and how it stands **when this is written**: a person's
- *   decision is written there again (`differences/comment.ts`). What the document says is named by its kind only.
+ *   decision is written there again (`differences/comment.ts`). What the document says is named by its kind only;
+ * - MAP-5: what is not to be touched in the files it changes, each with its link, what the product does in the team's words, and where.
+ *   Never why it stays or who relies on it; a public repository's page has how many.
  *
  * The agent's words come from a model that read untrusted pull request text: each sits in a code span (no mention,
  * link, image, HTML or issue reference renders), with `|` escaped for the table. The caller masks the whole output
@@ -26,6 +28,7 @@ import type { DriftEnv } from './env.ts'
 import { OUTPUT_MAX_CHARS } from './github-writes.ts'
 import { contractDiffers, type DriftContract } from './contracts.ts'
 import { differencesOfPullRequest, type ShownDifference } from './differences/shown.ts'
+import { marksShown, type ShownMark } from './do-not-touch.ts'
 import type { DriftHeld } from './held.ts'
 import type { CheckOutput } from './output.ts'
 import { DRIFT_MAX_FILES } from './pull-request-job.ts'
@@ -86,7 +89,9 @@ export function countsLine(c: DriftCounts): string {
   const contracts = c.contractChanges === undefined ? '' : `; ${plural(c.contractChanges, 'breaking difference from an API contract', 'breaking differences from an API contract')}`
   // DFT-2: absent when the check looked for none
   const differences = c.differences === undefined ? '' : `; ${plural(c.differences, 'difference between code and documents', 'differences between code and documents')}`
-  return `${itemsLine(c)}: ${parts.join(', ')}. ${plural(c.specUpdates, 'spec section would change', 'spec sections would change')}; ${plural(c.unexpected, 'change no linked item covers', 'changes no linked item covers')}${differences}${uncovered}${contracts}.`
+  // MAP-5: absent when it changes no file with such a place
+  const marks = c.doNotTouch === undefined ? '' : `; ${plural(c.doNotTouch, 'thing not to be touched in the files it changes', 'things not to be touched in the files it changes')}`
+  return `${itemsLine(c)}: ${parts.join(', ')}. ${plural(c.specUpdates, 'spec section would change', 'spec sections would change')}; ${plural(c.unexpected, 'change no linked item covers', 'changes no linked item covers')}${differences}${uncovered}${contracts}${marks}.`
 }
 
 /** The heading of DSI-1's list of API files compared with their contracts. */
@@ -162,6 +167,17 @@ export function differenceLine(d: ShownDifference): string {
   return `- [Difference ${d.number}](${d.url}) ${codeSpan(d.question)}${where} ${standing(d)}`
 }
 
+/** The heading of MAP-5's list. */
+export const MARKS_HEADING = '**Do not touch**'
+
+const TOUCHES: Record<ShownMark['touch'], string> = { lines: 'This pull request changes it', file: 'This pull request changes other lines of the file', unknown: 'This pull request changes the file' }
+
+/** "[OP-7](…) `The clearing job runs at 03:10, not at midnight`, in `src/clearing.ts`, lines 12 to 14. It is kept on purpose. This pull request changes it: ask before you merge." */
+export function markLine(m: ShownMark): string {
+  const lines = m.lineFrom === null ? '' : m.lineTo === null || m.lineTo === m.lineFrom ? `, line ${m.lineFrom}` : `, lines ${m.lineFrom} to ${m.lineTo}`
+  return `- [${m.key}](${m.url}) ${codeSpan(m.title)}, in ${codeSpan(m.path, 200)}${lines}. ${m.isKept ? 'It is kept on purpose.' : 'Nobody has decided yet whether it stays.'} ${TOUCHES[m.touch]}${m.touch === 'file' ? '.' : ': ask before you merge.'}`
+}
+
 /** The heading of SYNC-6's list of changed files no document covers. */
 export const UNCOVERED_HEADING = '**Not covered by any document**'
 
@@ -177,6 +193,8 @@ export interface VerdictSummaryInput {
   reviewUrl: string | null
   /** DFT-2: what the checks of this pull request found, as it stands now. */
   differences?: readonly ShownDifference[]
+  /** MAP-5: what is not to be touched in the files it changes, as it stands now. */
+  marks?: readonly ShownMark[]
 }
 
 /** The completed check run's output (and the comment's body without its marker). */
@@ -216,6 +234,21 @@ export function verdictOutput(input: VerdictSummaryInput): CheckOutput {
     }
     lines.push(row)
     used += row.length + 1
+  }
+  const marks = input.marks ?? []
+  if (marks.length > 0) {
+    lines.push('', MARKS_HEADING)
+    used += MARKS_HEADING.length + 2
+    let shown = 0
+    for (const m of marks) {
+      const line = markLine(m)
+      if (!fits(line)) break
+      lines.push(line)
+      used += line.length + 1
+      shown++
+    }
+    const more = marks.length - shown + Math.max(0, (verdict.doNotTouch?.total ?? 0) - (verdict.doNotTouch?.items.length ?? 0))
+    if (more > 0) lines.push(`- and ${more} more`)
   }
   const differences = input.differences ?? []
   if (differences.length > 0) {
@@ -338,5 +371,6 @@ export async function driftVerdictOutput(env: DriftEnv, tx: OrgTx, row: DriftChe
   const updated = verdict?.specUpdates.find((u) => u.suggestions > 0)?.document ?? null
   const links = await outputLinks(env, tx, row, found?.specId ?? null, updated)
   const differences = row.repositoryPrivate && counts.differences !== undefined && env.differences?.enabled(tx.orgId) ? await differencesOfPullRequest(tx, env.publicUrl, row) : []
-  return verdictOutput({ repositoryPrivate: row.repositoryPrivate, counts, verdict, detailsUrl, ...links, differences })
+  const marks = row.repositoryPrivate && verdict?.doNotTouch && env.oddities?.(tx.orgId) ? await marksShown(tx, env.publicUrl, row.projectId, verdict.doNotTouch) : []
+  return verdictOutput({ repositoryPrivate: row.repositoryPrivate, counts, verdict, detailsUrl, ...links, differences, marks })
 }

@@ -12,7 +12,6 @@
  * - The forms of a step, of an action and of the workflow in the light and in the dark theme, and on a phone (320 px).
  * - A viewer sees the picture as before.
  */
-import { STEP_KINDS } from '@nexgile/agent-spec/schema'
 import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { copyElsewhere } from '../support/clipboard.ts'
@@ -22,7 +21,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { colleagueSaves } from './support/code.ts'
 import { example, makeProject, projectPath, workflow } from './support/projects.ts'
-import { leaveStudio, expectNoSidewaysScroll, openStudio, type StudioOrg } from './support/studio.ts'
+import { leaveStudio, expectNoSidewaysScroll, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -221,7 +220,8 @@ test('everything with the keyboard alone, also moving a step', async ({ page, or
   await page.keyboard.press('Tab')
   await page.keyboard.press('Space')
   // To the last one. Safari does not go from the first to the last with one press.
-  for (let place = 1; place < STEP_KINDS.length; place++) await page.keyboard.press('ArrowDown')
+  const kinds = await page.locator('[data-new-step-kind]').count()
+  for (let place = 1; place < kinds; place++) await page.keyboard.press('ArrowDown')
   await expect(page.locator('[data-new-step-kind="end"]')).toBeChecked()
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('ArrowUp')
@@ -501,6 +501,39 @@ test('a new action asks its four questions, fills in nothing, and a policy allow
   await expect(questions.locator('[data-action-needs-more]')).toBeVisible()
   await questions.locator('[data-open-action]').click()
   await expect(page.locator('[data-thing="actions/write-a-note"]').getByRole('heading', { level: 3 })).toBeFocused()
+})
+
+test('a knowledge base of the area is offered as the kind of a connection with its switch, and not without', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  const connection = page.locator('[data-thing="connections/ledgerly"]')
+  const kinds = async (): Promise<string[]> => {
+    await page.goto(projectPath(org, project, { workflow: 'refund', step: 'book' }))
+    await form(page, 'book').locator('[data-open-action="book-refund"]').click()
+    await field(page.locator('[data-thing="actions/book-refund"]'), 'connection').locator('[data-open-thing]').click()
+    await expect(connection).toBeVisible()
+    return field(connection, 'kind').locator('option').evaluateAll(options => options.map(option => (option as HTMLOptionElement).value))
+  }
+  const without = await kinds()
+  expect(without).toContain('http')
+  expect(without).not.toContain('knowledge')
+  await expect(field(connection, 'base')).toHaveCount(0)
+  await setGaps(page.request, org, 'kbs', true)
+  try {
+    expect((await kinds()).filter(kind => !without.includes(kind))).toEqual(['knowledge'])
+    // another kind of a system has no field for it
+    await expect(field(connection, 'base')).toHaveCount(0)
+    await field(connection, 'kind').locator('select').selectOption('knowledge')
+    await field(connection, 'base').getByRole('textbox').fill('refund-rules')
+    await page.keyboard.press('Enter')
+    await expect.poll(async () => (await filesOf(page, org, project)).files.get('connections.yaml')).toMatch(/kind: knowledge[\s\S]*base: refund-rules/)
+    await expectAccessible(page)
+    await shot(page, 'knowledge-base')
+  } finally {
+    await setGaps(page.request, org, 'kbs', false)
+  }
+  // what is in the project stays as it is without the switch, and can be read
+  await page.reload()
+  await expect(field(connection, 'base').getByRole('textbox')).toHaveValue('refund-rules')
 })
 
 test('a value of an earlier step is chosen from a list with its type', async ({ page, org }) => {

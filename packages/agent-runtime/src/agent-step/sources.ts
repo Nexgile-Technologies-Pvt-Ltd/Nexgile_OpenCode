@@ -78,6 +78,9 @@ export class Sources {
   }
 }
 
+/** The words alone, for whoever has not the list of the sources beside them. */
+export const withoutSigns = (text: string): string => text.replace(SIGNS, '')
+
 /** An earlier answer as the model reads it again: with the signs that `sources` has for what it names. */
 export function withSigns({ text, sources }: { text: string; sources: readonly AnswerSource[] }, all: Sources): string {
   const numbers = new Map(sources.map(({ number, ...source }) => [number, all.add(source)]))

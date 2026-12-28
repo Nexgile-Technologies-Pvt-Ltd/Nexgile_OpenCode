@@ -2,6 +2,8 @@
 
 Some steps are code: a price formula, a call to an old library. An action worker runs them, on your machines and with your accounts, and the [Runtime](runtime.md) still decides when they run, with which limits and approvals, and writes down what happened.
 
+If a step only calculates with the values that it gets, it needs no worker: a [script](scripts.md) is a part of the package and runs in a sealed box. A worker is for what needs your network, an account, or a package that the box does not have.
+
 A worker only calls out, over HTTPS. It listens nowhere, so no firewall has to be opened for it.
 
 The first part of this page is in TypeScript. [In Python](#in-python) it is the same worker.
@@ -100,7 +102,7 @@ prices:
     tariff-key: { file: /run/secrets/tariff-key }
 ```
 
-`computeTax` finds it in `secrets['tariff-key']`, and no other function gets it. The places are those of [every other secret](secrets.md#where-a-secret-can-lie), except `stored`. It is read for each call and travels only with it. The Runtime takes it out of the result and out of the words of an error before anybody sees them, and keeps it encrypted with the call until then: so it also finds the old one when you change a secret while a function runs. When it cannot be read, the call does not leave, and the operators of the area hear why.
+`computeTax` finds it in `secrets['tariff-key']`, and no other function gets it. The places are those of [every other secret](secrets.md#where-a-secret-can-lie). With `tariff-key: stored` an administrator gives it to the Runtime: `PUT …/connections/<name>/secret` with `{ "parts": { "tariff-key": "…" } }`. It is read for each call and travels only with it. The Runtime takes it out of the result and out of the words of an error before anybody sees them, and keeps it encrypted with the call until then: so it also finds the old one when you change a secret while a function runs. When it cannot be read, the call does not leave, and the operators of the area hear why.
 
 What a worker needs for itself, such as the password of its own database, can also stay in its own environment. The Runtime does not have to know it.
 

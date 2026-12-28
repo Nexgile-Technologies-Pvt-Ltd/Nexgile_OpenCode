@@ -43,6 +43,8 @@ export interface TreeDocumentRow {
   title: string
   parentId: string | null
   position: string | null
+  /** MAP-4: the feature that it is the design of. */
+  featureId: string | null
   updatedAt: string
   /** The digest of its text. */
   sha: string
@@ -63,7 +65,7 @@ const TEXT_AT_ONCE = 24_000_000
 export async function readTree(tx: OrgTx, projectId: string, known: readonly string[]): Promise<TreeRows> {
   const [head, ...documents] = await tx.named('specs.tree.read')<{ data: unknown; markdown: string | null }>`
     with docs as (
-      select d.id, d.spec_id, d.kind, d.name, d.title, d.parent_id, d.position, d.updated_at, d.markdown_sha256, d.markdown,
+      select d.id, d.spec_id, d.kind, d.name, d.title, d.parent_id, d.position, d.design_feature_id, d.updated_at, d.markdown_sha256, d.markdown,
         d.kind = any(${`{${WITH_PARTS.join(',')}}`}::text[]) and not d.markdown_sha256 = any(${`{${known.join(',')}}`}::text[]) as wanted
       from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
       where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and d.retired_at is null
@@ -76,7 +78,7 @@ export async function readTree(tx: OrgTx, projectId: string, known: readonly str
       'specs', (select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'slug', s.slug, 'title', s.title, 'type', s.type, 'workflow', s.workflow)), '[]')
         from specs s where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.deleted_at is null)) as data, null as markdown, 0 as part
     union all
-    select jsonb_build_object('id', d.id, 'specId', d.spec_id, 'kind', d.kind, 'name', d.name, 'title', d.title, 'parentId', d.parent_id, 'position', d.position, 'updatedAt', d.updated_at, 'sha', d.markdown_sha256),
+    select jsonb_build_object('id', d.id, 'specId', d.spec_id, 'kind', d.kind, 'name', d.name, 'title', d.title, 'parentId', d.parent_id, 'position', d.position, 'featureId', d.design_feature_id, 'updatedAt', d.updated_at, 'sha', d.markdown_sha256),
       case when d.wanted and sum(case when d.wanted then octet_length(d.markdown) else 0 end) over (order by d.id) <= ${TEXT_AT_ONCE} then d.markdown end, 1
     from docs d
     order by part`

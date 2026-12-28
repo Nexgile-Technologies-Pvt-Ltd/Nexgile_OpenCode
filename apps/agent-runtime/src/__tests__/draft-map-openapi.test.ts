@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createLedgerly } from '../../../../infra/dev/fake-business/ledgerly.ts'
+import { YARDLY_SERVICES, yardlyWsdl } from '../../../../infra/dev/fake-business/yardly.ts'
 import { changeContent, type BusinessMap } from '@nexgile/agent-ontology/entry'
 import { main } from '../main.ts'
 
@@ -73,6 +74,14 @@ test('reads YAML, and names it after the file', async () => {
   expect(map().entries.map(({ kind, content }) => [kind, content.id, (content['source'] as { ref: string }).ref])).toEqual([['object', 'thing', 'my service'], ['read', 'get-thing', 'my service']])
 })
 
+test('the WSDL file of a SOAP service: each operation has the address and its element as its place', async () => {
+  const wsdl = join(folder, 'planning.wsdl')
+  writeFileSync(wsdl, yardlyWsdl(YARDLY_SERVICES[1]!, 'http://yardly.test'))
+  expect((await draft('--openapi', wsdl)).said.slice(0, 2)).toEqual(['POST /services/planning#MoveDelivery  action, Move delivery', 'POST /services/planning#CancelMove  action, Cancel move'])
+  expect((await draft('--openapi', wsdl, '--operations', 'POST *#Move*', '--connection', 'yard', '--out', out)).said[0]).toBe('Found: 0 objects, 0 links, 0 reads and 1 action in 1 chosen operation of 2.')
+  expect(map().entries).toMatchObject([{ kind: 'action', content: { id: 'move-delivery', call: { method: 'POST', path: '/services/planning', soap: { version: '1.2', action: 'http://freight.example/MoveDelivery' } }, source: { ref: 'planning', place: 'POST /services/planning#MoveDelivery' } } }])
+})
+
 test('a mistake ends with 2 and a sentence, and writes nothing', async () => {
   const wrong = async (...args: string[]) => { const { code, err, said } = await draft(...args); expect([args, code, said]).toEqual([args, 2, []]); return err }
   expect(await wrong('--openapi')).toStartWith('Or, for a service instead of a database: draft-map --openapi <file>')
@@ -84,7 +93,7 @@ test('a mistake ends with 2 and a sentence, and writes nothing', async () => {
   expect(await wrong('--openapi', file, '--operations', '*', '--connection', 'ledgerly')).toBe('Say where to write the map: --out <file>')
   expect(await wrong('--openapi', file, '--operations', '*', '--connection', 'My Service', '--out', out)).toStartWith('--connection: An id has only small letters')
   expect(await wrong('--openapi', file, '--name', 'a\nb')).toStartWith('Give the description a name of one line')
-  for (const [text, says] of [['', 'This file is empty.'], ['{"swagger":"1.2"}', 'This file is written in version 1.2.'], ['<html>', 'This file does not describe a service: it is no OpenAPI file, no Postman collection and no cURL command.']] as const) {
+  for (const [text, says] of [['', 'This file is empty.'], ['{"swagger":"1.2"}', 'This file is written in version 1.2.'], ['[1]', 'This file does not describe a service: it is no OpenAPI file, no Postman collection, no WSDL file and no cURL command.'], ['<html>', 'This file is neither JSON nor YAML. It is a web page.']] as const) {
     writeFileSync(file, text)
     expect(await wrong('--openapi', file)).toStartWith(`${file}: ${says}`)
   }

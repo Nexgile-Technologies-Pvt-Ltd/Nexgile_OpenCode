@@ -66,6 +66,31 @@ function untilStopped(endsWithInput = false): AbortSignal {
   return told.signal
 }
 
+/** The first line of the standard input, from the program that has started this one. What comes after it is only its end. */
+function lineOfInput(stopped: AbortSignal): Promise<string> {
+  const { stdin } = process
+  return new Promise((resolve, reject) => {
+    const pieces: Buffer[] = []
+    const over = (then: () => void): void => {
+      stdin.off('data', take)
+      stopped.removeEventListener('abort', end)
+      stdin.unref()
+      then()
+    }
+    const end = (): void => over(() => reject(new Error('The standard input ended before its first line.')))
+    const take = (piece: Buffer): void => {
+      const at = piece.indexOf(10)
+      pieces.push(at < 0 ? piece : piece.subarray(0, at))
+      if (at >= 0) over(() => resolve(Buffer.concat(pieces).toString('utf8')))
+    }
+    // the program would end before the line is there
+    stdin.ref()
+    stdin.on('data', take)
+    if (stopped.aborted) end()
+    else stopped.addEventListener('abort', end, { once: true })
+  })
+}
+
 interface OwnCommand {
   settings?: string
   run(settings: Settings, output: Output, env: Environment): Promise<number>
@@ -85,7 +110,10 @@ const OWN_ARGUMENTS: Record<string, ReturnType<typeof withArguments>> = {
   settings: withArguments(SETTINGS_USAGE, readSettingsCommand, settingsCommand),
   recovery: withArguments(RECOVERY_USAGE, readRecoveryCommand, recoveryCommand),
   studio: withArguments(STUDIO_USAGE, readStudioCommand, studioCommand),
-  test: withArguments(TEST_USAGE, readTestCommand, (command, settings, output, env) => testCommand(command, settings, output, env, untilStopped(command.area !== undefined || settings.development?.endsWithInput))),
+  test: withArguments(TEST_USAGE, readTestCommand, (command, settings, output, env) => {
+    const stopped = untilStopped(command.area !== undefined || settings.development?.endsWithInput)
+    return testCommand(command, settings, output, env, stopped, command.modelsOnInput ? lineOfInput(stopped) : null)
+  }),
 }
 
 /** Runs one command; the answer is the exit code. */

@@ -18,16 +18,29 @@ export interface Block {
   isHead?: boolean
 }
 
+/** Pages that are pictures of a text, which this reader does not read. A program that recognises text can. */
+export interface Scans {
+  pages: number[]
+  /** So many pages has the document. */
+  of: number
+}
+
 /**
  * - `password`: it opens only with one, or with rights that a server of the company gives
  * - `scan`: pictures of pages, without a text
  * - `empty`: there is no text in it at all
  * - `damaged`: it is not what its name says, or a part of it is missing
- * - `old_word`: a Word file of the time before 2007 (`.doc`)
+ * - `old_word`: a Word file of the time before 2007 (`.doc`), and nothing here opens it
+ * - `old_office`: the same for the other files of old offices
  * - `other_kind`: no text is read from this kind of file here
+ * - `other_file`: the same, where Excel, PowerPoint, emails and more are read (FIL-3)
  * - `too_much`: reading it took too long or too much memory
+ * - `archive_size`: an archive with too many files, or one that becomes too large when it is unpacked
+ * - `archive_depth`: an archive in an archive in an archive
+ * - `archive_names`: an archive in which a file wants to lie outside of the folder into which somebody unpacks it
+ * - `unclear`: a picture in which a program finds nothing that it can read for sure
  */
-export const UNREADABLE = ['password', 'scan', 'empty', 'damaged', 'old_word', 'other_kind', 'too_much'] as const
+export const UNREADABLE = ['password', 'scan', 'empty', 'damaged', 'old_word', 'old_office', 'other_kind', 'other_file', 'too_much', 'archive_size', 'archive_depth', 'archive_names', 'unclear'] as const
 export type Unreadable = (typeof UNREADABLE)[number]
 
 /** For an agent, and for whoever reads what it was told. */
@@ -37,8 +50,14 @@ export const WHY_UNREADABLE: Readonly<Record<Unreadable, string>> = {
   empty: 'There is no text in it.',
   damaged: 'The file is damaged, or it is not what its name says.',
   old_word: 'It is a Word file of the time before 2007 (".doc"). Somebody has to save it as ".docx" first.',
+  old_office: 'It is a file of an old office program, such as ".xls" or ".ppt", and nothing here opens it. Somebody has to save it as ".xlsx", ".pptx", ".docx" or PDF first.',
   other_kind: 'No text is read from this kind of file. PDF, Word, web pages and plain text are read.',
+  other_file: 'No text is read from this kind of file. PDF, Word, Excel, PowerPoint, emails, web pages, drawings of processes, plain text, pictures and zip files with them are read.',
   too_much: 'It is too large or too complicated to be read in time.',
+  archive_size: 'It is an archive that holds more than 10,000 files, or more than 500 MB when it is unpacked. Such a file can be made to do harm, so nothing of it was read.',
+  archive_depth: 'It is an archive in which an archive lies that holds another archive. Such a file can be made to do harm, so nothing of it was read. Somebody has to send the files without so many archives.',
+  archive_names: 'It is an archive with a file that wants to be put outside of its own folder. Such a file can be made to do harm, so nothing of it was read.',
+  unclear: 'It is a picture in which a program finds no text that it can read for sure: a photo of something else, handwriting, or a dark or blurred picture. A person has to look.',
 }
 
 export interface FileText {
@@ -50,14 +69,25 @@ export interface FileText {
   tables?: string[]
   /** What of the file is not in the blocks, in plain words. */
   notes: string[]
+  scans?: Scans
 }
 export interface NotRead {
   kind: 'unreadable'
   why: Unreadable
+  scans?: Scans
 }
 export type Converted = FileText | NotRead
 
 export const unreadable = (why: Unreadable): NotRead => ({ kind: 'unreadable', why })
+
+/** For whoever hears of a document of which nobody reads these pages. */
+export const noteOfScans = ({ pages, of }: Scans): string => `${pagesOf(pages)} of ${of} ${pages.length === 1 ? 'is a picture' : 'are pictures'} without a text. What stands there is not known.`
+
+/** "The pages 1, 2 and 7", and not more than ten of them. */
+export function pagesOf(numbers: readonly number[]): string {
+  const some = numbers.slice(0, 10).join(', ')
+  return numbers.length === 1 ? `Page ${some}` : `The pages ${some}${numbers.length > 10 ? ` and ${numbers.length - 10} more` : ''}`
+}
 
 /** More text than this is not kept: about 2,000 pages. */
 export const MOST_CHARACTERS = 6_000_000
@@ -93,8 +123,8 @@ export class Blocks {
   }
 
   /** `notes`: what else is to be said about it. */
-  result(notes: string[] = []): Converted {
+  result(notes: string[] = [], scans?: Scans): Converted {
     if (this.all.length === 0) return unreadable('empty')
-    return { kind: 'text', blocks: this.all, ...(this.tables.some((head) => head !== '') ? { tables: this.tables } : {}), notes: this.isFull ? [...notes, 'The document is very long. Only its first 6 million characters were read.'] : notes }
+    return { kind: 'text', blocks: this.all, ...(this.tables.some((head) => head !== '') ? { tables: this.tables } : {}), ...(scans && { scans }), notes: this.isFull ? [...notes, 'The document is very long. Only its first 6 million characters were read.'] : notes }
   }
 }

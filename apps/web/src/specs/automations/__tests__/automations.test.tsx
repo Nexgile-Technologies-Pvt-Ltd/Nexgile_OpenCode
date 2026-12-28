@@ -843,7 +843,7 @@ describe('the editor form', () => {
     expect(textOf(form({ draft: d }))).toContain('The person it runs as now')
   })
 
-  test.each(['schedule', 'once', 'code_push', 'document_created', 'document_edited', 'work_item_created', 'work_item_status', 'knowledge_file_added', 'knowledge_file_changed', 'feedback_created', 'test_case_created', 'test_case_edited', 'test_run_completed', 'bug_reported', 'review_requested', 'phase_approved', 'phase_reopened', 'release_frozen'] as const)(
+  test.each(['schedule', 'once', 'code_push', 'document_created', 'document_edited', 'work_item_created', 'work_item_labeled', 'work_item_status', 'knowledge_file_added', 'knowledge_file_changed', 'feedback_created', 'test_case_created', 'test_case_edited', 'test_run_completed', 'bug_reported', 'review_requested', 'phase_approved', 'phase_reopened', 'release_frozen'] as const)(
     'every control of a %s trigger has a label',
     (triggerType) => {
       for (const actionType of ['agent_job', 'agent_prompt', 'cloud_task', 'webhook'] as const) {

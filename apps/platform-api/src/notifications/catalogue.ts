@@ -15,6 +15,7 @@
  * secret, a password or content; a type sent to an address (`allowExternalRecipient`) is mandatory email only.
  */
 import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_KEY_PATTERN, CLOSING_DATE_KINDS, GUEST_GRANT_ROLES, GUEST_PROJECT_ROLES, GUEST_ROLES, KNOWLEDGE_CONNECTION_KINDS, OPEN_POINT_KEY_PATTERN, PARITY_LEVELS, PROJECT_REQUEST_KEY_PATTERN, RECOVERY_PAUSES, SETUP_HANDOVER_STEPS, SOURCE_VALIDITY_STEPS, STUDIO_LOCK_PARTS, STUDIO_PROJECT_RIGHTS, THEME_ANSWER_LIMITS, THEME_KEY_PATTERN, WORK_ITEM_KEY_PATTERN, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
+import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Action } from '../authz/actions.ts'
 import type { ResourceRef } from '../authz/authorize.ts'
@@ -37,6 +38,11 @@ export interface NotificationTypeSpec<P extends z.ZodType = z.ZodType> {
   batch?: true
   /** May be sent to an email address that has no account yet (`{ email }` recipients). */
   allowExternalRecipient?: true
+  /**
+   * FDB-3: it goes to somebody outside who has no account and no switch, so its footer has a link of its own to say no more,
+   * and an address that wanted no more emails at all gets it neither. Only with `allowExternalRecipient`.
+   */
+  ownStopLink?: true
   /** The email's data is encrypted in the outbox (step 4): it carries a link with a secret. */
   sensitive?: true
   /** Still sent when the organisation is deleted (OPS-07's `org.deletion_scheduled`, which says how to restore it). */
@@ -108,6 +114,12 @@ export const ThemeCasePayload = z.strictObject({
 })
 /** FDB-2: a theme for which somebody wants Cowork to build a work item, and who. */
 export const ThemeAnswerAskedPayload = ThemeCasePayload.extend({ itemKey: z.string().regex(WORK_ITEM_KEY_PATTERN), actorName: Display.nullable() })
+/** FDB-3: a theme that is live: how many people wait to hear it, and whether they are told without a person who presses Send. */
+export const ThemeLiveReadyPayload = ThemeCasePayload.extend({ people: z.number().int().min(0), byItself: z.boolean() })
+/** FDB-3: a theme that came back: the version somebody reported it on, and the one it was fixed in (null: nobody said). */
+export const ThemeLiveBackPayload = ThemeCasePayload.extend({ version: Display.nullable(), fixedIn: Display.nullable() })
+/** FDB-3: to a member who wrote about it: the subject of the message that a person of the team sent. */
+export const FeedbackLivePayload = ThemeCasePayload.extend({ subject: Display })
 /**
  * SRC-5: a connected document source, by its name, and where it is: a project, or (both null) the organisation's own
  * knowledge. Never the name of a file.
@@ -206,6 +218,9 @@ const OpenPointRef = z.strictObject({
 export const OpenPointAssignedPayload = OpenPointRef.extend({ actorName: z.string().max(200).nullable(), ...StandsInFor })
 export const OpenPointDecidedPayload = OpenPointRef.extend({ actorName: z.string().max(200).nullable(), outcome: z.enum(['decided', 'confirmed', 'wrong', 'dismissed']) })
 export const OpenPointDuePayload = OpenPointRef.extend({ dueOn: z.iso.date(), ...StandsInFor })
+/** MAP-5: why somebody is asked whether an oddity still stays as it is: its date is over, or a push changed its lines or took them away. */
+export const OPEN_POINT_LOOK_AGAIN = ['date_over', 'code_changed', 'code_gone'] as const
+export const OpenPointLookAgainPayload = OpenPointRef.extend({ why: z.enum(OPEN_POINT_LOOK_AGAIN), dueOn: z.iso.date().nullable(), ...StandsInFor })
 /** RUL-3: how many rules wait for the recipient, for the link `/o/:orgSlug/specs/:projectKey/checks`. Never a rule's words. */
 export const RuleChecksReminderPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1).max(100_000) })
 /** LRN-5: a proposed automation for the recipient, for the link `/o/:orgSlug/specs/:projectKey/automations?sheet=proposal::proposalId`. Never what it says. */
@@ -219,6 +234,8 @@ export const SourceQuestionsReminderPayload = RuleChecksReminderPayload
 /** SCP-7: how many controls of a regulation went back, for the link `/o/:orgSlug/specs/:projectKey/demands?list=:listId&view=gaps`. Never their words or the list's name. */
 export const ControlsWentBackPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), listId: Id, count: z.number().int().min(1).max(100_000) })
 export const RuleChecksSentPayload = RuleChecksReminderPayload.extend({ actorName: z.string().max(200).nullable() })
+/** OLD-5: rules of an old system to grade (at `…/old-system?system=…&step=experts`): about how many, and who asks. */
+export const RuleSamplesAskedPayload = RuleChecksSentPayload.extend({ systemId: Id })
 /** RUL-5: questions that wait for the recipient (at `…/checks`, as rules do), and an interview whose person answered everything (`…/checks/interviews/:interviewId`). Never a question or an answer. */
 export const ExpertInterviewSentPayload = RuleChecksSentPayload
 export const ExpertInterviewDonePayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), interviewId: Id, count: z.number().int().min(0).max(100_000), actorName: z.string().max(200).nullable() })
@@ -825,6 +842,41 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // FDB-3: a theme that is live. `ready`: a message to the people who wrote waits for the person who looks after the theme, or
+  // goes out by itself; `back`: it is reported again on a version that has the fix, once.
+  'specs.theme_live.ready': {
+    category: 'specs',
+    owner: 'FDB-3',
+    payload: ThemeLiveReadyPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  'specs.theme_live.back': {
+    category: 'specs',
+    owner: 'FDB-3',
+    payload: ThemeLiveBackPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // To a member who wrote about it: in Nexgile, and by email only when they want it.
+  'specs.feedback.live': {
+    category: 'specs',
+    owner: 'FDB-3',
+    payload: FeedbackLivePayload,
+    defaults: { inApp: true, email: false },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // To somebody outside who wrote and said that the team may write back: one email for a theme, in the words of the person who
+  // sent it (feedback/tell.ts). `toldId` is the message's row, asked again before it goes out.
+  'feedback.live': {
+    category: 'specs',
+    owner: 'FDB-3',
+    payload: z.strictObject({ toldId: Id, subject: z.string().min(1).max(200), words: z.string().min(1).max(8_000), wroteAt: z.iso.datetime() }),
+    defaults: { inApp: false, email: true },
+    mandatory: true,
+    allowExternalRecipient: true,
+    ownStopLink: true,
+  },
   // SRC-5: a connected document source. `failing`: three syncs in a row failed, once until one ends well, to the
   // organisation's Owners and Admins; `withdrawal`: a sync stopped because it would have marked many files as withdrawn,
   // to everyone who may answer it.
@@ -941,6 +993,15 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // MAP-5: something not to be touched whose date is over, or whose code a push changed or took away, to who looks after it,
+  // else who added it: once for a date and for a push. Never its title, a path or a line of code.
+  'specs.open_point.look_again': {
+    category: 'specs',
+    owner: 'MAP-5',
+    payload: OpenPointLookAgainPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   'specs.open_point.decided': {
     category: 'specs',
     owner: 'REG-1',
@@ -961,6 +1022,14 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'RUL-3',
     payload: RuleChecksReminderPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // OLD-5: the recipient is asked to grade rules that were drawn by chance; one for a sample. Never a rule's words.
+  'specs.rule_samples.asked': {
+    category: 'specs',
+    owner: 'OLD-5',
+    payload: RuleSamplesAskedPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
@@ -1061,6 +1130,15 @@ export const NOTIFICATION_TYPES = {
     category: 'specs',
     owner: 'SPC-10',
     payload: SpecsWorkItemPayload.extend({ reason: z.string().max(WORK_ITEM_LIMITS.blockedReasonChars) }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+    part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
+  },
+  // DFT-4: somebody who may not start Cowork asks for the item to be built. To somebody who may.
+  'specs.work_item.start_asked': {
+    category: 'specs',
+    owner: 'DFT-4',
+    payload: SpecsWorkItemPayload,
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
     part: (p: { itemKey: string }) => ({ itemKey: p.itemKey }),
@@ -1232,11 +1310,21 @@ export const NOTIFICATION_TYPES = {
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
   // DFT-1: places where code and documents say different things and somebody has to say which one is right (counts and the
-  // difference's number, never what they say): to who looks after them, else to the project's Owners and Admins.
+  // difference's number, never what they say): to who looks after them and who was asked too, one message a day for each person
+  // (DFT-5). `elsewhere`: how many wait for them in other projects of the organisation.
   'specs.drift.differences_waiting': {
     category: 'specs',
     owner: 'DFT-1',
-    payload: z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), differences: z.number().int().min(1), number: z.number().int().min(1).nullable() }),
+    payload: z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), differences: z.number().int().min(1), number: z.number().int().min(1).nullable(), elsewhere: z.number().int().min(1).optional() }),
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
+  // DFT-5: somebody may not answer differences any more (they left the project, or have another role), and what they looked after
+  // has the next person of the rule: how many differences, and how many pages. To the project's Owners and Admins, once.
+  'specs.drift.person_left': {
+    category: 'specs',
+    owner: 'DFT-5',
+    payload: z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), personName: z.string().max(200).nullable(), differences: z.number().int().min(0), pages: z.number().int().min(0) }),
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
@@ -1470,6 +1558,16 @@ export const NOTIFICATION_TYPES = {
     owner: 'ORG-4',
     payload: z.strictObject({ projectId: Id, name: Display, actorName: Display.nullable(), part: z.enum(STUDIO_LOCK_PARTS) }),
     defaults: { inApp: true, email: true },
+    resource: ofStudioProject,
+  },
+  // FLW-8 (#2069): a note on a picture of a project, or an answer to one, names the recipient. Never its words: they are read beside the
+  // picture. Batched: several notes are often written at one sitting.
+  'studio.note.named': {
+    category: 'agents',
+    owner: 'FLW-8',
+    payload: z.strictObject({ projectId: Id, noteId: z.string().max(PACKAGE_LIMITS.id), name: Display, actorName: Display.nullable() }),
+    defaults: { inApp: true, email: true },
+    batch: true,
     resource: ofStudioProject,
   },
   // LIB-1 (#2076): somebody who answered for agents left: to the Owners and Admins, once. How many agents, never which ones.

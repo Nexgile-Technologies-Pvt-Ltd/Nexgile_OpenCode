@@ -7,6 +7,7 @@ import type { PackageJudge, ProblemPath } from '../schema/index.ts'
 import type { Read } from '../schema/reads.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { Here } from './here.ts'
+import { fieldNamesAt } from './names.ts'
 import { askingOf, dataOf, isNamed, objectOf, workflowOf } from './half-written.ts'
 import { isFields } from './json-schema.ts'
 
@@ -29,7 +30,7 @@ export interface Around {
 const DEEPEST = 3
 const MOST = 2_000
 
-function referencesOf({ input, output, steps, item, hasNoRun, hasDeadline }: ExprTypes): Referred[] {
+function referencesOf({ input, output, steps, kept, item, hasNoRun, hasDeadline }: ExprTypes): Referred[] {
   const found: Referred[] = []
   const add = (name: string, { type, optional = false }: ExprField, deep = 0) => {
     if (found.length >= MOST) return
@@ -43,6 +44,7 @@ function referencesOf({ input, output, steps, item, hasNoRun, hasDeadline }: Exp
   // The step right before is the one that is used most
   for (const [id, step] of Object.entries(steps ?? {}).reverse()) if (isNamed(id)) add(`steps.${id}.output`, step)
   if (output) add('output', { type: output })
+  for (const [name, one] of Object.entries(kept ?? {})) add(`kept.${name}`, one)
   // The input as a whole is a way to hand everything on, and is seldom meant
   if (input) add('input', { type: input })
   if (!hasNoRun) for (const [name, kind] of [['run.id', 'text'], ['run.caseId', 'text'], ['run.startedAt', 'time']] as const) add(name, { type: { kind } })
@@ -97,6 +99,16 @@ export function dataFor(place: Place, path: ProblemPath): DataSchema | null {
   return into ?? null
 }
 
+/**
+ * What the one who gets the value takes. What a system of the catalogue takes, or a workflow from a start in such a system, stands in no place
+ * of the list: the check of the package looks at them (`../check/apps.ts`).
+ */
+export function wantedAt(here: Here, place: Place, path: ProblemPath): DataSchema | null {
+  const said = dataFor(place, path)
+  if (said || place.form !== 'value' || place.into || !here.systems || path.length !== place.path.length + 1) return said
+  return dataOf(fieldNamesAt(here, place.path)?.find(({ name }) => name === path.at(-1))?.shape)
+}
+
 /** Null when no expression and no reference can stand here. */
 export function around(here: Here, path: ProblemPath): Around | null {
   const place = placeFor(here, path)
@@ -105,10 +117,11 @@ export function around(here: Here, path: ProblemPath): Around | null {
     if (here.part === 'rules' && path.at(-1) === 'expr') return { form: 'expression', references: referencesOf({ input: typeOfData(objectOf((here.file as { input?: unknown }).input)), hasNoRun: true }), into: null, kinds: null }
     return null
   }
-  return { form: place.form, references: referencesOf(place.types), into: dataFor(place, path), kinds: kindsFor(place) }
+  return { form: place.form, references: referencesOf(place.offers ?? place.types), into: wantedAt(here, place, path), kinds: kindsFor(place) }
 }
 
 function kindsFor(place: Place): Around['kinds'] {
+  if (place.form === 'xml') return null
   if (place.form === 'value') return place.kinds ?? null
   if (place.result.length === 0 || place.result.includes('boolean')) return null
   // A text can hold an amount, but nobody knows whether this one does

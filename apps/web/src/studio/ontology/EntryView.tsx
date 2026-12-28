@@ -6,17 +6,20 @@ import { SUMMARY } from '../layout'
 import { usesOf, type Use } from '@nexgile/agent-spec/changes'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { written } from '@nexgile/agent-spec/signs'
-import type { StudioMapDecide, StudioMapEntry, StudioMapKey, StudioMapPoint, StudioMapSource } from '@nexgile/platform-client'
+import type { StudioAsked, StudioMapDecide, StudioMapEntry, StudioMapKey, StudioMapPoint, StudioMapSource } from '@nexgile/platform-client'
 import { focusSoon } from '@nexgile/ui/focus-soon'
 import { formatDate, formatDateTime, formatPercent } from '../../format'
-import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { useKeptOpen } from '../kept-place'
 import { changeLines, PART, withSide } from './entry-changes'
-import { checkWords, entryName, fieldLabel, ownerWords, rowsOf, sourceWords, valueWords, type EntryRow } from './entry-words'
+import { approveWords, checkWords, entryName, fieldLabel, ownerWords, rowsOf, sourceWords, valueWords, type EntryRow } from './entry-words'
 import { EntryHistory, type EntryHistoryProps } from './EntryHistory'
 import { Changes, LABEL, LINK, Marks, Problem, Section } from './parts'
+import { canApprove, waits } from './map-store'
 import { keyText } from './place'
+import { NumberCard, TableCards } from './questions/AskedCards'
+import { isAsked } from './questions/asked-words'
 import './rule-pair.css'
 
 /** More lines than this in one field are folded in, so that an object with 60 fields does not hide what comes behind them. */
@@ -104,7 +107,8 @@ export function Points({ points, entry, onAnswer }: { points: readonly StudioMap
           <p dir="auto" className="whitespace-pre-line wrap-anywhere">{written(text)}</p>
           {value !== undefined && <p dir="auto" className="wrap-anywhere">{t('studio.map.point.value', { value: valueWords(t, value) })}</p>}
           {reason && <p dir="auto" className="whitespace-pre-line text-secondary wrap-anywhere">{t('studio.map.point.reason', { reason: written(reason) })}</p>}
-          {onAnswer && kind !== 'warning' && <SecondaryButton onClick={() => onAnswer(field?.split('.')[0] ?? null)} className="mt-2" data-answer-point={field ?? ''}>{t(kind === 'question' ? 'studio.map.point.answer' : 'studio.map.point.correct')}</SecondaryButton>}
+          {onAnswer && kind === 'guess' && <p data-guess-right="">{t('studio.map.point.guessRight')}</p>}
+          {onAnswer && kind !== 'warning' && <SecondaryButton onClick={() => onAnswer(field ?? null)} className="mt-2" data-answer-point={field ?? ''}>{t(kind === 'question' ? 'studio.map.point.answer' : 'studio.map.point.correct')}</SecondaryButton>}
         </li>
       ))}
     </ul>
@@ -161,6 +165,10 @@ export interface EntryViewProps extends Pick<EntryHistoryProps, 'client' | 'para
   hrefOf(key: StudioMapKey): string
   /** Where the table of a rule can be tried and changed. */
   tableHref?: string
+  /** The tables and numbers beside it. Missing while that part of Studio is off: then an entry looks as any other. */
+  asked?: StudioAsked | null
+  /** Beside the results of the checks of a table or a number: the way to compare it with its database now. */
+  checkNow?: ReactNode
   onDecide(body: StudioMapDecide): void
   onSeen(): void
   /** Opens the form to change the entry, at this field. */
@@ -169,7 +177,7 @@ export interface EntryViewProps extends Pick<EntryHistoryProps, 'client' | 'para
 }
 
 /** The reference is its heading, which gets the focus when the entry opens. */
-export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ client, params, entry, was, refused, busy, mayDecide, model, hrefOf, tableHref, onDecide, onSeen, onAnswer, children }, heading) {
+export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ client, params, entry, was, refused, busy, mayDecide, model, hrefOf, tableHref, asked, checkNow, onDecide, onSeen, onAnswer, children }, heading) {
   const { t } = useTranslation()
   const id = useId()
   const sinceSeen = useMemo(() => (was ? changeLines(t, entry.kind, was.content, entry.content) : null), [t, was, entry])
@@ -191,14 +199,26 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
   )
   // What speaks against the entry stands before what it says, and what speaks for it behind that
   const hasFailed = failedChecks(entry).length > 0
+  const isDrawn = asked !== undefined && isAsked(entry)
+  // what is open about one column stands at that column, and how a number was guessed stands in its card
+  const open = !isDrawn ? entry.open : entry.open.filter(({ field }) => !field?.startsWith('fields.')).map((point) => (entry.kind === 'number' && point.field === 'formula' ? { ...point, value: undefined } : point))
+  const cards = isDrawn && {
+    entry, asked, heading, hrefOf, onAnswer,
+    beside: (
+      <>
+        <span className={`rounded-full px-2.5 py-0.5 text-label-sm font-medium ${entry.state === 'approved' ? 'bg-success-tint text-success' : 'bg-info-tint text-info'}`} data-map-state={entry.state}>{t(waits(entry) && entry.state !== 'outdated' ? 'studio.map.questions.waits' : `studio.map.state.${entry.state}`)}</span>
+        {mayDecide && canApprove(entry) && <PrimaryButton disabled={busy} onClick={() => onDecide({ decision: 'approve', seen: entry.digest!, revision: entry.revision, note: '' })} data-decide="approve">{approveWords(t, entry)}</PrimaryButton>}
+      </>
+    ),
+  }
   return (
     <article aria-label={name} className="flex min-w-0 flex-col" data-map-entry={`${entry.kind}/${entry.id}`} data-entry-revision={entry.revision}>
       <div className="@container flex min-w-0 flex-col gap-4 p-3 text-label sm:p-5">
-        <header className="flex min-w-0 flex-col gap-1.5">
+        {!isDrawn && <header className="flex min-w-0 flex-col gap-1.5">
           <Marks item={entry} />
           <h2 ref={heading} tabIndex={-1} dir="auto" className="text-title font-semibold outline-none wrap-anywhere">{name}</h2>
           <p className="text-label-sm text-secondary">{t(`studio.map.about.${entry.kind}`)}</p>
-        </header>
+        </header>}
 
         {(was || refused !== null) && (
           <div className="flex min-w-0 flex-col gap-3" data-entry-news={was ? 'changed' : 'refused'}>
@@ -236,7 +256,20 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
         )}
         {hasFailed && checks}
 
-        <div className="rule-pair">
+        {cards && (
+          <>
+            {open.length > 0 && <div data-entry-part="open"><Points points={open} entry={entry} {...(onAnswer && { onAnswer })} /></div>}
+            {entry.kind === 'number' ? <NumberCard {...cards} /> : <TableCards {...cards} />}
+            <details className="min-w-0" data-entry-says="">
+              <summary className={SUMMARY}>{t('studio.map.questions.everything')}</summary>
+              <div className="mt-3 rounded-xl border border-border bg-raised p-4"><Says entry={entry} /></div>
+            </details>
+            <Section title={t('studio.map.part.source')} name="source">
+              {entry.origins.length > 0 ? <ul role="list" className="flex min-w-0 flex-col gap-4">{entry.origins.map((source, index) => <Origin key={index} source={source} />)}</ul> : <p>{t('studio.map.refused.no_source')}</p>}
+            </Section>
+          </>
+        )}
+        {!isDrawn && <div className="rule-pair">
           <section aria-labelledby={`${id}-source`} data-entry-part="source">
             <h3 id={`${id}-source`}>{t(entry.origins.some(({ kind }) => kind === 'document') ? 'studio.map.part.procedure' : 'studio.map.part.source')}</h3>
             {entry.origins.length > 0 ? <ul role="list" className="flex min-w-0 flex-col gap-4">{entry.origins.map((source, index) => <Origin key={index} source={source} />)}</ul> : <p>{t('studio.map.refused.no_source')}</p>}
@@ -249,7 +282,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
               {tableHref && <p><ShellLink href={tableHref} className={LINK} data-entry-table="">{t('studio.map.openTable')}</ShellLink></p>}
             </div>
           </section>
-        </div>
+        </div>}
         {entry.names.length > 0 && (
           <Section title={t('studio.map.part.names')} name="names">
             <ul role="list" className="flex min-w-0 flex-col gap-1">
@@ -287,6 +320,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
           </Section>
         )}
         {!hasFailed && checks}
+        {isDrawn && checkNow}
         <Section title={t('studio.map.part.uses')} name="uses"><Uses model={model} entry={entry} /></Section>
         <EntryHistory key={keyText(entry)} client={client} params={params} entry={entry} />
         <p className="text-label-sm text-secondary wrap-anywhere">{t(entry.inPackage ? 'studio.map.inFile' : 'studio.map.willBeInFile')} <span dir="ltr" className="rounded-md bg-sunken px-1.5 py-0.5 font-mono">{entry.file}</span></p>

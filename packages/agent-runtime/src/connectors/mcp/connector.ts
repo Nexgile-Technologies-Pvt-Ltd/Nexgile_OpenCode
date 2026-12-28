@@ -69,6 +69,8 @@ export type McpLook = { ok: true; at: string; tools: SeenTool[] } | NoLook
 /** Everything that a server offers, for whoever adds it. */
 export interface McpOffer {
   about: ServerAbout
+  /** The program has signed in for itself, and so long the token holds, in seconds. Null: it has none. */
+  tokenHoldsS: number | null
   tools: ReadTool[]
   texts: ReadResource[]
   prompts: ReadPrompt[]
@@ -132,11 +134,11 @@ export function createMcpConnector({ connectionOf, confirmed, changed, isNew: is
   const tokens = new Tokens(fetch, now, sign)
 
   /** What the server gets, and how it gets another one. A program that signs in for itself has a token for its secret. */
-  async function signedIn(settings: McpSettings, { secret, renew }: Pick<McpConnection, 'secret' | 'renew'>, system: string): Promise<Pick<Server, 'secrets' | 'renew'> & { secret: string | null }> {
-    if (typeof settings.sign_in !== 'object' || !('oauth' in settings.sign_in)) return { secret, renew: renew ?? null, secrets: secret === null ? [] : [secret] }
+  async function signedIn(settings: McpSettings, { secret, renew }: Pick<McpConnection, 'secret' | 'renew'>, system: string): Promise<Pick<Server, 'secrets' | 'renew'> & { secret: string | null; endsAt: number | null }> {
+    if (typeof settings.sign_in !== 'object' || !('oauth' in settings.sign_in)) return { secret, renew: renew ?? null, secrets: secret === null ? [] : [secret], endsAt: null }
     const client = { settings: settings.sign_in.oauth, secret, system }
-    const { access: token } = await tokens.of(client)
-    return { secret: token, renew: async () => (await tokens.of(client, token)).access, secrets: secret === null ? [token] : [token, secret] }
+    const { access: token, endsAt } = await tokens.of(client)
+    return { endsAt, secret: token, renew: async () => (await tokens.of(client, token)).access, secrets: secret === null ? [token] : [token, secret] }
   }
 
   async function serverOf(areaId: string, name: string, forPerson: string | null): Promise<Server> {
@@ -294,7 +296,7 @@ export function createMcpConnector({ connectionOf, confirmed, changed, isNew: is
   }
 
   /** A client for one look, with settings that may be those of nobody yet. */
-  const once = <T>({ settings: given, secret }: Pick<McpConnection, 'settings' | 'secret'>, outer: AbortSignal | undefined, work: (client: McpClient, signal: AbortSignal) => Promise<T>): Promise<T | NoLook> =>
+  const once = <T>({ settings: given, secret }: Pick<McpConnection, 'settings' | 'secret'>, outer: AbortSignal | undefined, work: (client: McpClient, signal: AbortSignal, endsAt: number | null) => Promise<T>): Promise<T | NoLook> =>
     looking('The server', outer, async (signal, secrets, within) => {
       const problem = mcpSettingsProblem(given)
       if (problem !== null) throw new CallFailure('not_sent', 'bad_connection', `These settings are not right. ${problem}`)
@@ -305,7 +307,7 @@ export function createMcpConnector({ connectionOf, confirmed, changed, isNew: is
       secrets.push(...signed.secrets)
       const client = new McpClient({ fetch, settings, secret: signed.secret, system: 'the server' })
       try {
-        return await work(client, signal)
+        return await work(client, signal, signed.endsAt)
       } finally {
         await client.end()
       }
@@ -333,8 +335,9 @@ export function createMcpConnector({ connectionOf, confirmed, changed, isNew: is
         return { ok: true as const, at: at.toISOString(), tools: withoutSecretIn(tools, server.secrets) }
       }),
     survey: (connection, outer) =>
-      once(connection, outer, async (client, signal) => {
+      once(connection, outer, async (client, signal, endsAt) => {
         const about = await client.about(signal)
+        const tokenHoldsS = endsAt === null ? null : Math.max(0, Math.round((endsAt - now().getTime()) / 1000))
         // a server that says nothing about it is asked for each
         const { offers } = about
         const isSilent = !offers.tools && !offers.resources && !offers.prompts
@@ -345,7 +348,7 @@ export function createMcpConnector({ connectionOf, confirmed, changed, isNew: is
             throw error
           })
         }
-        return { ok: true as const, about, tools: await each(offers.tools, () => client.list(signal)), texts: await each(offers.resources, () => client.resources(signal)), prompts: await each(offers.prompts, () => client.prompts(signal)) }
+        return { ok: true as const, about, tokenHoldsS, tools: await each(offers.tools, () => client.list(signal)), texts: await each(offers.resources, () => client.resources(signal)), prompts: await each(offers.prompts, () => client.prompts(signal)) }
       }),
     prompt: (connection, ask, outer) =>
       once(connection, outer, async (client, signal) => {

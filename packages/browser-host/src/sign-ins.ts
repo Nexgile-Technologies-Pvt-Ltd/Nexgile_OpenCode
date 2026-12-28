@@ -197,10 +197,12 @@ export class SignIns {
     if (!state.accountsNoted) {
       state.accountsNoted = true
       // #793: a test run's session of the project's agent workspace hears what a project admin approved
-      const note = project.project ? projectTestAccountsNote(project) : project.approved ? testAccountsNote(project.parsed) : unapprovedAccountsNote(project.parsed)
-      if (note) notes.push(`${note}\nIn the cloud, a test account whose value is a \`secret:<key>\` can also be typed as that \`secret:<key>\`.`)
+      const note = project.project || project.tryOut ? projectTestAccountsNote(project) : project.approved ? testAccountsNote(project.parsed) : unapprovedAccountsNote(project.parsed)
+      if (note && project.tryOut) notes.push(note)
+      else if (note) notes.push(`${note}\nIn the cloud, a test account whose value is a \`secret:<key>\` can also be typed as that \`secret:<key>\`.`)
     }
-    if (!project.approved) return notes
+    // CWK-4: whoever tries a change out starts signed out, and with nobody's sign-in
+    if (!project.approved || project.tryOut) return notes
     const environment = environmentForUrl(project.parsed, url)
     if (!environment || environment.kind === 'production' || state.checked.has(environment.name)) return notes
     const context = this.host.context(browser)
@@ -246,7 +248,7 @@ export class SignIns {
   pageCommitted(browser: SignInBrowser): void {
     const project = this.projectOf(browser)
     const existing = this.states.get(browser.id)
-    if (!project?.approved) {
+    if (!project?.approved || project.tryOut) {
       if (existing) existing.currentEnvironment = null
       return
     }

@@ -25,6 +25,7 @@ import { Needs, Warnings } from './Needs'
 import type { ReleasesProps } from './Overview'
 import { LABEL, Marks, Part, Refused, Step, useStep, WordsField } from './parts'
 import { Report } from './Report'
+import { Scripts } from './Scripts'
 import { Sign } from './Sign'
 import { keepUnsent, useUnsentText } from '../unsent'
 import { elsewhereWords, nameOf, nameOr } from './words'
@@ -32,7 +33,7 @@ import { elsewhereWords, nameOf, nameOr } from './words'
 /** The person who asked waits for somebody else here. */
 const LOOK_AGAIN_MS = 15_000
 const NOT: Readonly<Record<Exclude<StudioReviewRefusal, 'not_open'>, string>> = {
-  role: 'studio.releases.review.not.role', edited_by_you: 'studio.releases.review.not.editedByYou', asked_by_you: 'studio.releases.review.not.askedByYou', personal_space: 'studio.releases.review.not.personalSpace',
+  role: 'studio.releases.review.not.role', other_unit: 'studio.releases.review.not.otherUnit', edited_by_you: 'studio.releases.review.not.editedByYou', asked_by_you: 'studio.releases.review.not.askedByYou', personal_space: 'studio.releases.review.not.personalSpace',
 }
 
 interface ReleasePageProps extends ReleasesProps {
@@ -58,6 +59,7 @@ function Different({ client, params, orgSlug, details: { release, before, needs 
       <ShellLink href={pathOf({})} className={`${LINK} w-fit`} data-open-comparison="">{t('studio.releases.different.link')}</ShellLink>
       {error !== null && <Problem error={error} onRetry={again} />}
       {!comparison && error === null && <Reading text={t('studio.changes.reading')} />}
+      {comparison && <Scripts comparison={comparison} hrefOf={(file) => pathOf({ form: 'files', file })} />}
       {comparison && talk && (from === null
         // everything is new: a list of all of it says less than the picture
         ? <details data-first-release=""><summary className="w-fit cursor-pointer rounded-sm font-medium">{t('studio.releases.different.all')}</summary><div className="mt-2"><InWords comparison={comparison} talk={talk} titles={titles} /></div></details>

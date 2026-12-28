@@ -7,7 +7,7 @@ import {
   autoFault, cardOf, nameFault, numberOfPieces, oldSystemProblem, oldSystemSearch, PIECE_FILTERS, pieceFilterSearch, pieceQuery, readOldSystemQuery, readPieceFilter, reasonWords, repositoryErrorKey, shownSteps,
   sizeOf, sortWords, standsAt, stateKey, STEP_KEYS, stepInFocus, whatKey, type Translate,
 } from '../model'
-import { checked, sort, step, steps, STEPS, system, SYSTEM, uid } from './fixtures'
+import { checked, kinds, sort, step, steps, STEPS, system, SYSTEM, uid } from './fixtures'
 
 const t: Translate = (key, values) => en(key, values)
 const card = (s: OldSystemStep) => {
@@ -42,7 +42,7 @@ describe('the cards', () => {
       '2,140 programs and jobs',
       '61% is business, the rest is technical',
       '8,420 rules in plain words',
-      '8,102 agree with the code, 318 written again',
+      '8,102 in line with the code, 318 written again',
       '266 differ from the handbook',
       '148 of 400 asked rules are confirmed',
       'coming pages, Excel, JSON',
@@ -54,7 +54,7 @@ describe('the cards', () => {
       step('sort', 'not_begun', { pieces: 0, sorted: 0, businessShare: null, sortIds: [] }),
       step('write', 'not_begun', { rules: 0, features: 0, runId: null, areas: { all: 0, done: 0, failed: 0 } }),
       step('check', 'not_begun', { rules: null, runId: null, features: 0, looked: 0, same: 0, different: 0, onlyDocument: 0, onlyCode: 0 }),
-      step('compare', 'not_begun', { planId: null, name: null, files: 0, compared: 0, differs: 0, onlyHandbook: 0 }, 'no_handbook'),
+      step('compare', 'not_begun', { planId: null, name: null, files: 0, compared: 0, rules: null, kinds: [], same: 0 }, 'no_handbook'),
       step('experts', 'not_begun', { asked: 0, confirmed: 0, waiting: 0, toRead: 0 }),
     )
     expect(fresh.map(card)).toEqual(['not yet programs and jobs', 'not yet business or technical', 'not yet rules in plain words', 'not yet a second look at the code', 'not yet No handbook given', 'not yet confirm the rules', 'coming pages, Excel, JSON'])
@@ -66,25 +66,31 @@ describe('the cards', () => {
     // read, and there was none: that is a result
     expect(card(step('read', 'done', { programs: 0, jobs: 0, files: 0 }, 'no_code'))).toBe('0 files of code')
     expect(card(step('check', 'done', { rules: null, same: 1, different: 0, onlyDocument: 0, onlyCode: 0 }))).toBe('1 rule agrees with the code')
-    expect(card(step('check', 'done', { rules: null, same: 9, different: 1, onlyDocument: 0, onlyCode: 0 }))).toBe('9 agree with the code, 1 does not')
-    expect(card(step('compare', 'done', { differs: 1 }))).toBe('1 differs from the handbook')
+    expect(card(step('check', 'done', { rules: null, same: 9, different: 1, onlyDocument: 0, onlyCode: 0 }))).toBe('9 in line with the code, 1 is not')
+    expect(card(step('compare', 'done', { kinds: kinds({ period: 1 }) }))).toBe('1 differs from the handbook')
     // compared, and nothing differs
-    expect(card(step('compare', 'done', { differs: 0 }))).toBe('0 differ from the handbook')
-    expect(card(step('compare', 'not_begun', { differs: 0, compared: 0 }))).toBe('not yet with the old handbook')
+    expect(card(step('compare', 'done', { kinds: kinds() }))).toBe('0 differ from the handbook')
+    expect(card(step('compare', 'not_begun', { kinds: kinds(), compared: 0 }))).toBe('not yet with the old handbook')
+    expect(card(step('compare', 'not_begun', { kinds: [], compared: 0 }))).toBe('not yet with the old handbook')
+    // the number is the sum of the bars; what is with an expert or decided is said beside it
+    expect(card(step('compare', 'needs_you', { kinds: kinds({ value: [104, 3, 7], only_code: [71, 0, 2] }) }))).toBe('175 differ from the handbook, 12 settled')
+    expect(card(step('compare', 'done', { kinds: kinds({ value: [0, 0, 9] }) }))).toBe('0 differ from the handbook, 9 settled')
+    // one file of many is compared, and it has differences: that is a number already
+    expect(card(step('compare', 'going', { compared: 0, kinds: kinds({ value: 2 }) }))).toBe('2 differ from the handbook')
   })
   test('of the check have the rules that were read beside their code, before the second look', () => {
     const check = (over: Parameters<typeof checked>[0]) => card(step('check', 'done', checked(over)))
-    expect(check({ again: 1 })).toBe('8,102 agree with the code, 1 written again')
+    expect(check({ again: 1 })).toBe('8,102 in line with the code, 1 written again')
     expect(check({ agree: 1, again: 0 })).toBe('1 rule agrees with the code')
-    expect(check({ person: 12 })).toBe('8,102 agree with the code, 12 wait for a person')
-    expect(check({ person: 1 })).toBe('8,102 agree with the code, 1 waits for a person')
+    expect(check({ person: 12 })).toBe('8,102 in line with the code, 12 wait for a person')
+    expect(check({ person: 1 })).toBe('8,102 in line with the code, 1 waits for a person')
     // checked, and none agrees: that is a result
-    expect(check({ withCode: 3, agree: 0, again: 0, person: 3 })).toBe('0 agree with the code, 3 wait for a person')
+    expect(check({ withCode: 3, agree: 0, again: 0, person: 3 })).toBe('0 in line with the code, 3 wait for a person')
     expect(check({ withCode: 10, agree: 4, again: 0, left: 6 })).toBe('4 rules agree with the code')
     // nothing is checked yet, so there is no zero, also when somebody had a second look at a feature
     expect(card(step('check', 'not_begun', checked({ withCode: 10, agree: 0, again: 0, left: 10 })))).toBe('not yet each rule beside its code')
     // no rule has a line of code: only the second look can say something
-    expect(card(step('check', 'done', { ...checked({ withCode: 0, agree: 0, again: 0 }), same: 9, different: 1, onlyDocument: 0, onlyCode: 0 }))).toBe('9 agree with the code, 1 does not')
+    expect(card(step('check', 'done', { ...checked({ withCode: 0, agree: 0, again: 0 }), same: 9, different: 1, onlyDocument: 0, onlyCode: 0 }))).toBe('9 in line with the code, 1 is not')
   })
   test('say what waits for a person', () => {
     expect(card(step('sort', 'needs_you', { person: 2, businessShare: 38.5 }, 'pieces_to_decide'))).toBe('39% is business, 2 pieces to decide')
@@ -123,6 +129,7 @@ describe('the words', () => {
     expect(said(step('check', 'needs_you', checked({ person: 1 }), 'rules_to_decide'))).toBe('1 rule waits for somebody to say what is right.')
     expect(said(step('check', 'needs_you', checked({ left: 1_200 }), 'rules_left'))).toBe('1,200 rules were not checked yet, as they are now and with their code of now.')
     expect(said(step('experts', 'needs_you', { toRead: 4 }, 'answers_to_read'))).toBe('4 rules have an answer that somebody has to read.')
+    expect(said(step('experts', 'needs_you', {}, 'below_goal'))).toBe('Fewer rules are right than the team wants. Look at what was not right, then have the rules checked again.')
     expect(reasonWords(step('read'))).toBeNull()
   })
   test('the system is named by its languages and its size', () => {

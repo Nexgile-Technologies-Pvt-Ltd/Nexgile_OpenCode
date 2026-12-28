@@ -35,7 +35,8 @@ export interface NewSearchDocument {
   digest: string
   about: JsonObject
   parts: readonly NewSearchPart[]
-  fromEdition?: number
+  /** Null: it stands in no edition yet, so nobody finds it until somebody says from which one on it does. */
+  fromEdition?: number | null
 }
 
 /** One part, by the document and its number there. */
@@ -96,7 +97,7 @@ export async function addSearchDocument(tx: AreaTx, shelf: string, document: New
   const { id, name, title, digest, about, parts, fromEdition = 1 } = document
   await sql`
     insert into search_documents (area_id, id, shelf_id, name, title, digest, about, parts, words, editions)
-    values (${tx.area}, ${id}::uuid, ${shelf}::uuid, ${name}, ${madeSaveable(title)}, ${digest}, ${JSON.stringify(about)}::text::jsonb, ${parts.length}, ${parts.reduce((sum, part) => sum + part.length, 0)}, int4multirange(int4range(${fromEdition}::int, null)))`
+    values (${tx.area}, ${id}::uuid, ${shelf}::uuid, ${name}, ${madeSaveable(title)}, ${digest}, ${JSON.stringify(about)}::text::jsonb, ${parts.length}, ${parts.reduce((sum, part) => sum + part.length, 0)}, case when ${fromEdition}::int is null then '{}'::int4multirange else int4multirange(int4range(${fromEdition}::int, null)) end)`
   const word = shelfWord(shelf)
   for (let from = 0; from < parts.length; from += PARTS_AT_ONCE) {
     const rows = parts.slice(from, from + PARTS_AT_ONCE).map(({ place, text, length, words }, i) => ({ number: from + i + 1, place: madeSaveable(place), text: madeSaveable(text), length, words: [...words, word] }))
@@ -174,16 +175,29 @@ export interface SearchWork {
   parts: number
 }
 
+/** A shelf on which fewer documents wait goes before every larger one. A change of a knowledge base (200) and the documents of a package fit. */
+const FEW_WAITING = 500
+
 /**
  * Takes the next document that needs vectors of this model, for `holder` until `until`: no other program works on it meanwhile. One whose program
- * was stopped comes again after that. The newest shelf goes first, because somebody waits for the release that was just installed.
+ * was stopped comes again after that. A shelf with few of them goes first, so that a corrected document does not wait until the hundred thousand
+ * of another knowledge base are read. Among these the newest shelf goes first, because somebody waits for the release that was just installed.
  */
 export async function takeSearchWork(tx: AreaTx, model: string, holder: string, now: Date, until: Date): Promise<SearchWork | null> {
   const sql = sqlOf(tx)
-  const next = one(await sql<{ document: string }>`
-    select w.document_id::text as document from search_work w join search_shelves s on s.area_id = w.area_id and s.id = w.shelf_id
-    where w.area_id = ${tx.area} and w.model = ${model} and not w.gave_up and (w.held_until is null or w.held_until <= ${now})
-    order by s.made_at desc, w.since, w.document_id limit 1 for update of w skip locked`)
+  const isFree = partOf(tx)`not w.gave_up and (w.held_until is null or w.held_until <= ${now})`
+  const shelves = all(await sql<{ id: string }>`
+    select s.id::text as id from search_shelves s cross join lateral (
+      select count(*)::int as waiting from (select 1 from search_work w where w.area_id = ${tx.area} and w.model = ${model} and w.shelf_id = s.id and ${isFree} limit ${FEW_WAITING}) few) n
+    where s.area_id = ${tx.area} and n.waiting > 0 order by n.waiting >= ${FEW_WAITING}, s.made_at desc, s.id`)
+  let next: { document: string } | null = null
+  // another program can have the last one of a shelf by now
+  for (const { id } of shelves) {
+    next = one(await sql<{ document: string }>`
+      select w.document_id::text as document from search_work w where w.area_id = ${tx.area} and w.model = ${model} and w.shelf_id = ${id}::uuid and ${isFree}
+      order by w.since, w.document_id limit 1 for update of w skip locked`)
+    if (next) break
+  }
   if (!next) return null
   return one(await sql<SearchWork>`
     update search_work w set held_by = ${holder}, held_until = ${until} from search_documents d
@@ -287,11 +301,22 @@ export interface WordHit extends PartKey {
   asked: number
 }
 
+/**
+ * What somebody who searches is, such as `role:hr` and `person:<id>`: they find a document that names one of them, or that names nobody. Null: whoever
+ * asks may read every document of the shelf, as with those of a release.
+ */
+export type Reader = readonly string[] | null
+const list = (tx: AreaTx, words: readonly string[]) => partOf(tx)`array(select jsonb_array_elements_text(${JSON.stringify(words)}::text::jsonb))`
+/** Of the documents `d`, those that this one may read. */
+const readBy = (tx: AreaTx, reader: Reader) => (reader === null ? partOf(tx)`true` : partOf(tx)`(d.readers is null or d.readers && ${list(tx, reader)})`)
+
 /** `asked`: searches for the index of PostgreSQL, each for one word or for several together. At most `most` parts for each. */
-export async function partsWithWords(tx: AreaTx, shelf: string, edition: number, asked: readonly string[], most: number): Promise<WordHit[]> {
+export async function partsWithWords(tx: AreaTx, { shelf, edition, asked, most, reader = null }: { shelf: string; edition: number; asked: readonly string[]; most: number; reader?: Reader }): Promise<WordHit[]> {
   const word = `'${shelfWord(shelf)}'`
-  return all(await sqlOf(tx)<WordHit>`
-    select asked, document_id::text as document, number from parts_with_words(${shelf}::uuid, ${edition}::int, array(select jsonb_array_elements_text(${JSON.stringify(asked.map((one) => `${word} & (${one})`))}::text::jsonb)), ${most}::int)`)
+  const [sql, part] = [sqlOf(tx), partOf(tx)]
+  const what = part`${shelf}::uuid, ${edition}::int, ${list(tx, asked.map((one) => `${word} & (${one})`))}, ${most}::int`
+  return all(await sql<WordHit>`
+    select asked, document_id::text as document, number from ${reader === null ? part`parts_with_words(${what})` : part`parts_with_words_for(${what}, ${list(tx, reader)})`}`)
 }
 
 export interface FoundPartRow extends PartKey {
@@ -308,12 +333,12 @@ export interface FoundDocumentRow {
   words: number
 }
 
-/** The texts of these parts, in no order. */
+/** The texts of these parts, in no order. Each one by itself, as in `readSearchDocuments`. */
 export async function readParts(tx: AreaTx, keys: readonly PartKey[]): Promise<FoundPartRow[]> {
   if (keys.length === 0) return []
   return all(await sqlOf(tx)<FoundPartRow>`
-    select p.document_id::text as document, p.number, p.place, p.text from jsonb_to_recordset(${keysJson(keys)}::text::jsonb) as k (d uuid, n int)
-    join search_parts p on p.area_id = ${tx.area} and p.document_id = k.d and p.number = k.n`)
+    select p.document, p.number, p.place, p.text from jsonb_to_recordset(${keysJson(keys)}::text::jsonb) as k (d uuid, n int) cross join lateral (
+      select document_id::text as document, number, place, text from search_parts where area_id = ${tx.area} and document_id = k.d and number = k.n limit 1) p`)
 }
 
 /** All parts of one document, in their order. */
@@ -323,8 +348,10 @@ export async function readDocumentParts(tx: AreaTx, document: string): Promise<F
 
 export async function readSearchDocuments(tx: AreaTx, ids: readonly string[]): Promise<FoundDocumentRow[]> {
   if (ids.length === 0) return []
+  // each one by itself, whatever PostgreSQL believes about the size of the table: right after thousands came, it would read all of them
   const rows = await sqlOf(tx)<Omit<FoundDocumentRow, 'about'> & { about: string }>`
-    select id::text as id, name, title, digest, about::text as about, parts, words from search_documents where area_id = ${tx.area} and id in (select jsonb_array_elements_text(${JSON.stringify([...new Set(ids)])}::text::jsonb)::uuid)`
+    select d.id, d.name, d.title, d.digest, d.about, d.parts, d.words from (select distinct value::uuid as id from jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)) k cross join lateral (
+      select id::text as id, name, title, digest, about::text as about, parts, words from search_documents where area_id = ${tx.area} and id = k.id limit 1) d`
   return all(rows).map((row) => ({ ...row, about: JSON.parse(row.about) as JsonObject }))
 }
 
@@ -346,7 +373,7 @@ const LOOKED_AT = 1000
 const TAKEN_AT_LEAST = 50
 
 /** The parts nearest to the vector of a question, the nearest first. Only with pgvector; without it, `readVectors` gives them all. */
-export async function nearestParts(tx: AreaTx, { shelf, edition, model, vector, most, parts }: { shelf: string; edition: number; model: string; vector: ArrayLike<number>; most: number; parts: number }): Promise<NearPart[]> {
+export async function nearestParts(tx: AreaTx, { shelf, edition, model, vector, most, parts, reader = null }: { shelf: string; edition: number; model: string; vector: ArrayLike<number>; most: number; parts: number; reader?: Reader }): Promise<NearPart[]> {
   const [sql, part] = [sqlOf(tx), partOf(tx)]
   const size = vectorSizeOf(vector.length)
   const asked = `[${sized(vector)}]`
@@ -360,7 +387,7 @@ export async function nearestParts(tx: AreaTx, { shelf, edition, model, vector, 
   }[size satisfies VectorSize]
   const from = part`
     from search_vectors v join search_documents d on d.area_id = v.area_id and d.id = v.document_id
-    where v.area_id = ${tx.area} and v.shelf_id = ${shelf}::uuid and v.model = ${model} and d.editions @> ${edition}::int and ${isOfSize}`
+    where v.area_id = ${tx.area} and v.shelf_id = ${shelf}::uuid and v.model = ${model} and d.editions @> ${edition}::int and ${readBy(tx, reader)} and ${isOfSize}`
   const exactly = async () =>
     all(await sql<NearPart>`
       with near as materialized (select v.document_id, v.number, ${distance} as distance ${from})
@@ -381,10 +408,11 @@ export async function nearestParts(tx: AreaTx, { shelf, edition, model, vector, 
 /** The vectors of these documents, for a program that compares them itself. In the order of the documents, `most` after `after`. */
 export async function readVectors(tx: AreaTx, documents: readonly string[], model: string, after: PartKey | null, most: number): Promise<Array<PartKey & { embedding: Float32Array }>> {
   const rows = await sqlOf(tx)<PartKey & { embedding: Uint8Array }>`
-    select document_id::text as document, number, array_send(embedding) as embedding from search_vectors
-    where area_id = ${tx.area} and document_id in (select jsonb_array_elements_text(${JSON.stringify(documents)}::text::jsonb)::uuid) and model = ${model}
-      and (${after?.document ?? null}::uuid is null or (document_id, number) > (${after?.document ?? null}::uuid, ${after?.number ?? 0}::int))
-    order by document_id, number limit ${most}`
+    select v.document_id::text as document, v.number, array_send(v.embedding) as embedding
+    from (select distinct value::uuid as id from jsonb_array_elements_text(${JSON.stringify(documents)}::text::jsonb)) k cross join lateral (
+      select document_id, number, embedding from search_vectors where area_id = ${tx.area} and document_id = k.id and model = ${model}
+        and (${after?.document ?? null}::uuid is null or (document_id, number) > (${after?.document ?? null}::uuid, ${after?.number ?? 0}::int)) offset 0) v
+    order by v.document_id, v.number limit ${most}`
   return all(rows).map(({ embedding, ...key }) => ({ ...key, embedding: numbersOf(embedding) }))
 }
 
@@ -396,19 +424,20 @@ function numbersOf(sent: Uint8Array): Float32Array {
   return vector
 }
 
-/** The documents of an edition that have the vectors of this model that they will ever have. */
-export async function documentsWithVectors(tx: AreaTx, shelf: string, edition: number, model: string): Promise<Array<{ id: string; parts: number }>> {
-  return all(await sqlOf(tx)<{ id: string; parts: number }>`
-    select d.id::text as id, d.parts from search_documents d where d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.editions @> ${edition}::int
+/** The documents of an edition that have the vectors of this model that they will ever have. `mayRead`: this reader finds it. */
+export async function documentsWithVectors(tx: AreaTx, { shelf, edition, model, reader = null }: { shelf: string; edition: number; model: string; reader?: Reader }): Promise<Array<{ id: string; parts: number; mayRead: boolean }>> {
+  return all(await sqlOf(tx)<{ id: string; parts: number; mayRead: boolean }>`
+    select d.id::text as id, d.parts, ${readBy(tx, reader)} as "mayRead" from search_documents d where d.area_id = ${tx.area} and d.shelf_id = ${shelf}::uuid and d.editions @> ${edition}::int
       and not exists (select 1 from search_work w where w.area_id = d.area_id and w.document_id = d.id and w.model = ${model} and not w.gave_up)`)
 }
 
-/** The documents of an edition whose parts are the same as those of one of these digests. */
-export async function documentsWithDigest(tx: AreaTx, shelf: string, edition: number, digests: readonly string[]): Promise<FoundDocumentRow[]> {
+/** The documents of an edition whose parts are the same as those of one of these digests. The index of the digests is the way to them, and never the whole shelf. */
+export async function documentsWithDigest(tx: AreaTx, { shelf, edition, digests, reader = null }: { shelf: string; edition: number; digests: readonly string[]; reader?: Reader }): Promise<FoundDocumentRow[]> {
   if (digests.length === 0) return []
   const rows = await sqlOf(tx)<Omit<FoundDocumentRow, 'about'> & { about: string }>`
-    select id::text as id, name, title, digest, about::text as about, parts, words from search_documents
-    where area_id = ${tx.area} and digest in (select jsonb_array_elements_text(${JSON.stringify([...new Set(digests)])}::text::jsonb)) and shelf_id = ${shelf}::uuid and editions @> ${edition}::int`
+    select f.id, f.name, f.title, f.digest, f.about, f.parts, f.words from (select distinct value as digest from jsonb_array_elements_text(${JSON.stringify(digests)}::text::jsonb)) k cross join lateral (
+      select d.id::text as id, d.name, d.title, d.digest, d.about::text as about, d.parts, d.words from search_documents d
+      where d.area_id = ${tx.area} and d.digest = k.digest and coalesce(d.shelf_id = ${shelf}::uuid, false) and d.editions @> ${edition}::int and ${readBy(tx, reader)} offset 0) f`
   return all(rows).map((row) => ({ ...row, about: JSON.parse(row.about) as JsonObject }))
 }
 

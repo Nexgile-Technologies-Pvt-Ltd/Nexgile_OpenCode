@@ -25,14 +25,16 @@
  *   the project's lists without a usable id;
  * - questions about sources (TRC-5, `specs.source_questions.*`): those that wait for the person, `/o/<slug>/specs/<KEY>/questions?mine=1`;
  * - rules to check (RUL-3, `specs.rule_checks.*`): the person's queue, `/o/<slug>/specs/<KEY>/checks`;
+ * - rules of a sample to grade (OLD-5, `specs.rule_samples.asked`): the step Experts of the old system, `/o/<slug>/specs/<KEY>/
+ *   old-system?system=<id>&step=experts`, or of the project's first one without a usable id;
  * - a drop of a parity plan to agree to (RPL-1, `specs.parity.asked`): the plan with what waits, `/o/<slug>/specs/<KEY>/
  *   parity?plan=<id>&show=waiting`, or the project's parity plans without a usable id;
  * - security finding types (IMP-10, `specs.security_finding.*`): the finding, `/o/<slug>/specs/<KEY>/security/<id>`, or
  *   the project's findings without a usable id;
  * - business case types (SCP-8, `specs.theme_case.*`): the theme's Business case, `/o/<slug>/specs/<KEY>/feedback/themes/
  *   <THM-n>#case`, or the project's themes without a usable key;
- * - feedback themes (FDB-2): one whose Not now is over opens the theme, `/o/<slug>/specs/<KEY>/feedback/themes/<THM-n>`;
- *   somebody asked to start Cowork (`specs.theme_answer.asked`) the work item with what that costs, `/o/<slug>/specs/<KEY>/
+ * - feedback themes (FDB-2, FDB-3): one whose Not now is over, is live or came back opens the theme, `/o/<slug>/specs/<KEY>/feedback/themes/<THM-n>`;
+ *   somebody asked to start Cowork (`specs.theme_answer.asked`, DFT-4's `specs.work_item.start_asked`) the work item with what that costs, `/o/<slug>/specs/<KEY>/
  *   items/<KEY-n>?runInCloud=1`;
  * - exceptions from the standards (DSI-2): one asked for opens the organisation's Standards page, where the rule's owner
  *   decides without a role on the project; a decided or ending one the project's Standards settings;
@@ -44,7 +46,8 @@
  *   `/o/<slug>/specs/<KEY>/releases#release-fixes`;
  * - proposed automations (LRN-5, `specs.skill_proposal.*`): the proposal beside the project's Automations page,
  *   `/o/<slug>/specs/<KEY>/automations?sheet=proposal:<id>`;
- * - differences between code and documents (DFT-1, `specs.drift.*`): the project's home;
+ * - differences between code and documents (DFT-1, `specs.drift.*`): the one that waits, `/o/<slug>/specs/<KEY>/differences/<n>`, or the project's
+ *   home when there are several;
  * - long recovery runs (RPO-7.3, `specs.recovery_run.*`): the run, `/o/<slug>/specs/<KEY>/recovery?run=<id>`, or without a
  *   usable id the project's newest;
  * - document source types (SRC-5, `specs.knowledge_source.*`): the sources on the project's Knowledge page, or in the
@@ -74,7 +77,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, documentFilePath, expertInterviewPath, featurePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, librarySkillPath, openPointPath, openPointsPath, knowledgePath, myWorkPath, newCodePath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath, sourceQuestionsPath, securityFindingPath, securityFindingsPath, skillProposalPath, skillsLibraryPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, sourcesToCheckPath, releaseFixesPath } from './paths'
+import { automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, differencePath, documentFilePath, expertInterviewPath, featurePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, knowledgePath, librarySkillPath, myWorkPath, newCodePath, oldSystemPath, openPointPath, openPointsPath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, releaseFixesPath, ruleCheckProgressPath, ruleChecksPath, securityFindingPath, securityFindingsPath, skillProposalPath, skillsLibraryPath, sourceQuestionsPath, sourcesToCheckPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath } from './paths'
 import { memberQuestionsPath } from '../guest/paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
@@ -109,11 +112,12 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   if (item.type.startsWith('specs.work_item.') || item.type === 'specs.theme_answer.asked') {
     const itemKey = payloadString(item, 'itemKey')
     if (!itemKey || !isItemKeyOf(key, itemKey)) return home
-    // FDB-2: asked to start Cowork on it: the item opens with what that costs
-    return `${workItemPath(org.slug, key, itemKey)}${item.type === 'specs.theme_answer.asked' ? '?runInCloud=1' : ''}`
+    // FDB-2, DFT-4: asked to start Cowork on it: the item opens with what that costs
+    const isToStart = item.type === 'specs.theme_answer.asked' || item.type === 'specs.work_item.start_asked'
+    return `${workItemPath(org.slug, key, itemKey)}${isToStart ? '?runInCloud=1' : ''}`
   }
-  // FDB-2: a theme whose Not now is over
-  if (item.type === 'specs.theme_answer.returned') {
+  // FDB-2: a theme whose Not now is over; FDB-3: one that is live, or came back
+  if (item.type === 'specs.theme_answer.returned' || item.type === 'specs.feedback.live' || item.type.startsWith('specs.theme_live.')) {
     const themeKey = payloadString(item, 'themeKey')
     return themeKey && isThemeKey(themeKey) ? themePath(org.slug, key, themeKey) : themesPath(org.slug, key)
   }
@@ -150,6 +154,11 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   }
   // RUL-3: rules that wait for the recipient
   if (item.type.startsWith('specs.rule_checks.')) return ruleChecksPath(org.slug, key)
+  // OLD-5: rules to grade, which chance picked
+  if (item.type.startsWith('specs.rule_samples.')) {
+    const systemId = payloadString(item, 'systemId')
+    return `${oldSystemPath(org.slug, key)}?${systemId && isDocumentId(systemId) ? `system=${systemId.toLowerCase()}&` : ''}step=experts`
+  }
   // RUL-5: questions that wait for the recipient; one whose questions are all answered, for who asked
   if (item.type === 'specs.expert_interview.done') {
     const interviewId = payloadString(item, 'interviewId')
@@ -216,7 +225,10 @@ export function specsNotificationLink(item: Pick<InboxItem, 'type' | 'payload'>,
   // RPO-14: fixes on a release branch that the default branch does not have
   if (item.type.startsWith('specs.release_fixes.')) return releaseFixesPath(org.slug, key)
   // DFT-1: places where code and documents say different things
-  if (item.type.startsWith('specs.drift.')) return home
+  if (item.type.startsWith('specs.drift.')) {
+    const number = item.payload?.number
+    return typeof number === 'number' && Number.isSafeInteger(number) && number > 0 ? differencePath(org.slug, key, number) : home
+  }
   // RPO-7.3: a long run whose areas are ready, or that paused or ended
   if (item.type.startsWith('specs.recovery_run.')) {
     const runId = payloadString(item, 'runId')

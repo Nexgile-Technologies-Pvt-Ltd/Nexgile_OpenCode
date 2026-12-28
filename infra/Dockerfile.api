@@ -36,6 +36,7 @@ COPY apps/relay/package.json apps/relay/
 COPY apps/web/package.json apps/web/
 COPY packages/adk/package.json packages/adk/
 COPY packages/agent-connectors/package.json packages/agent-connectors/
+COPY packages/agent-picture/package.json packages/agent-picture/
 COPY packages/agent-ontology/package.json packages/agent-ontology/
 COPY packages/agent-resources/package.json packages/agent-resources/
 COPY packages/agent-runtime/package.json packages/agent-runtime/
@@ -46,6 +47,8 @@ COPY packages/code-graph/package.json packages/code-graph/
 COPY packages/core/package.json packages/core/
 COPY packages/curry/package.json packages/curry/
 COPY packages/db/package.json packages/db/
+COPY packages/feedback-button/package.json packages/feedback-button/
+COPY packages/file-readers/package.json packages/file-readers/
 COPY packages/pi-agent-server/package.json packages/pi-agent-server/
 COPY packages/platform-client/package.json packages/platform-client/
 COPY packages/protocol/package.json packages/protocol/
@@ -55,8 +58,10 @@ COPY packages/server-core/package.json packages/server-core/
 COPY packages/session-mcp-server/package.json packages/session-mcp-server/
 COPY packages/session-tools-core/package.json packages/session-tools-core/
 COPY packages/shared/package.json packages/shared/
+COPY packages/sheet-cells/package.json packages/sheet-cells/
 COPY packages/spec-editor/package.json packages/spec-editor/
 COPY packages/spec-model/package.json packages/spec-model/
+COPY packages/text-recognition/package.json packages/text-recognition/
 COPY packages/text-vectors/package.json packages/text-vectors/
 COPY packages/ui/package.json packages/ui/
 
@@ -65,7 +70,7 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
     bun install --frozen-lockfile --production --ignore-scripts --omit=optional --filter '@nexgile/platform-api'
 
-# DRD-5: the packages of text recognition hold several builds of the same thing; only what apps/platform-api/src/knowledge/recognise
+# DRD-5: the packages of text recognition hold several builds of the same thing; only what packages/text-recognition
 # loads stays (44 MB less; infra/api/smoke-test.sh reads a page in the finished image). Cedar comes in three builds too (9 MB less).
 RUN set -eu; cd node_modules; \
     rm -rf tesseract.js-core/*.wasm.js tesseract.js-core/*-lstm.* tesseract.js-core/*relaxedsimd* \
@@ -190,19 +195,24 @@ COPY packages/core/src packages/core/src
 COPY packages/curry/src packages/curry/src
 COPY packages/db/src packages/db/src
 COPY packages/db/migrations packages/db/migrations
+COPY packages/feedback-button/src packages/feedback-button/src
+COPY packages/feedback-button/released/versions.json packages/feedback-button/released/versions.json
+COPY packages/file-readers/src packages/file-readers/src
 COPY packages/platform-client/src packages/platform-client/src
 COPY packages/protocol/src packages/protocol/src
 COPY packages/redaction/src packages/redaction/src
 COPY packages/server-core/src packages/server-core/src
 COPY packages/session-tools-core/src packages/session-tools-core/src
 COPY packages/shared/src packages/shared/src
+COPY packages/sheet-cells/src packages/sheet-cells/src
 COPY packages/spec-editor/src packages/spec-editor/src
 COPY packages/spec-model/src packages/spec-model/src
+COPY packages/text-recognition/src packages/text-recognition/src
 COPY packages/text-vectors/src packages/text-vectors/src
 COPY packages/ui/src packages/ui/src
 COPY apps/platform-api/src apps/platform-api/src
 # STU-3: the guide of the package format, which Studio's assistant reads
-COPY docs/agents/package-format.md docs/agents/expressions.md docs/agents/
+COPY docs/agents/package-format.md docs/agents/expressions.md docs/agents/questions.md docs/agents/scripts.md docs/agents/
 # OPS-10: the launch status, run as a one-off task of this image (`bun scripts/launch-status.ts`) for launch:check
 COPY apps/platform-api/scripts/launch-status.ts apps/platform-api/scripts/launch-status.ts
 # OPS-13: the abuse detector's blocklist, read when the worker starts (so a deploy reloads it)

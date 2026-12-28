@@ -12,14 +12,18 @@ export type EmptyWaysProps = {
   /** The heading is the page's own (1), or one inside the page (2). */
   level?: 1 | 2
   sentence: string
+  /** Who can do it, for a person who cannot. */
+  note?: string | undefined
   others?: OtherWays
+  /** Below all of them, for the few who need it. */
+  after?: ReactNode
 } & (
   | { main: PieceAction; children?: never }
   /** A field in the place of the main way, with a main button of its own. */
   | { main?: never; children: ReactNode }
 )
 
-export function EmptyWays({ icon: Icon, heading, level = 2, sentence, main, others = [] as unknown as OtherWays, children }: EmptyWaysProps) {
+export function EmptyWays({ icon: Icon, heading, level = 2, sentence, note, main, others = [] as unknown as OtherWays, after, children }: EmptyWaysProps) {
   const presses = usePiecePresses()
   const Heading = level === 1 ? 'h1' : 'h2'
   return (
@@ -29,11 +33,13 @@ export function EmptyWays({ icon: Icon, heading, level = 2, sentence, main, othe
       </span>
       <Heading className="text-title text-balance"><PieceText limit={TITLE_LIMIT}>{heading}</PieceText></Heading>
       <p className="max-w-sm text-label text-pretty text-secondary"><PieceText limit={SENTENCE_LIMIT}>{sentence}</PieceText></p>
+      {note && <p className="max-w-sm text-label-sm text-pretty text-secondary" data-empty-note="">{note}</p>}
       {children && <div className="w-full min-w-0 pt-1 text-start">{children}</div>}
       <div className="flex min-w-0 max-w-full flex-wrap justify-center gap-2 pt-1">
         {main && <PieceButton action={main} presses={presses} main size="usual" />}
         {others.map(way => <PieceButton key={way.label} action={way} presses={presses} size="usual" />)}
       </div>
+      {after}
     </div>
   )
 }

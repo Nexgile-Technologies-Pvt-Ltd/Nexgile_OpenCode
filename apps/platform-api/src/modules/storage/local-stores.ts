@@ -86,6 +86,19 @@ const mediaType = (value: string | null | undefined) => (value ?? '').split(';')
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 const refuse = (status: number, code: string) => new Response(`<Error><Code>${code}</Code></Error>`, { status, headers: { 'Content-Type': 'application/xml' } })
 
+/**
+ * The part of an object that a request asks for: a video that is jumped in is read like that. One range, as the cloud stores take it; null for
+ * all of it (no `Range`, several, or one that is no range of bytes), `none` for one behind the end.
+ */
+export function askedRange(header: string | null, sizeBytes: number): ByteRange | 'none' | null {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header?.trim() ?? '')
+  if (!m || (!m[1] && !m[2])) return null
+  const last = sizeBytes - 1
+  const [from, until] = m[1] ? [Number(m[1]), m[2] ? Math.min(Number(m[2]), last) : last] : [Math.max(0, sizeBytes - Number(m[2])), last]
+  if (m[1] && m[2] && Number(m[2]) < from) return null
+  return from > last || (!m[1] && Number(m[2]) === 0) ? 'none' : { offset: from, length: until - from + 1 }
+}
+
 /** A failure of the file system itself (an errno code such as ENOTDIR, EACCES or ENOSPC), not a refusal of the store. */
 const fsCode = (err: unknown): string | null => {
   const code = (err as { code?: unknown } | null)?.code
@@ -296,16 +309,11 @@ function storeOn(driver: 'fs' | 'memory', backend: Backend, options: LocalStoreO
       const found = await backend.read(g.b, g.k, g.v).catch((err: unknown) => (fsCode(err) ? ('unavailable' as const) : Promise.reject(err)))
       if (found === 'unavailable') return refuse(503, 'ServiceUnavailable')
       if (!found) return refuse(404, 'NoSuchKey')
-      return new Response(found.body(), {
-        status: 200,
-        headers: {
-          'Content-Type': g.t,
-          'Content-Length': String(found.sizeBytes),
-          'Content-Disposition': g.d ?? 'attachment',
-          'Cache-Control': 'no-store',
-          'X-Content-Type-Options': 'nosniff',
-        },
-      })
+      const headers = { 'Content-Type': g.t, 'Content-Disposition': g.d ?? 'attachment', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Accept-Ranges': 'bytes' }
+      const range = askedRange(request.headers.get('range'), found.sizeBytes)
+      if (range === 'none') return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': `bytes */${found.sizeBytes}` } })
+      if (!range) return new Response(found.body(), { status: 200, headers: { ...headers, 'Content-Length': String(found.sizeBytes) } })
+      return new Response(found.body(range), { status: 206, headers: { ...headers, 'Content-Length': String(range.length), 'Content-Range': `bytes ${range.offset}-${range.offset + range.length - 1}/${found.sizeBytes}` } })
     },
   }
   return store

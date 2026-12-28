@@ -1,10 +1,14 @@
 /**
  * The routes of SRC-13's emails (schemas/knowledge-mail.ts): the address of a project, for who may add files to it, and the
  * one our mail service hands each email to (receive.ts). The switch `specs.knowledge_mail` closes making an address and the
- * receiving; while it is off, or this deployment has no mail service, the address is not shown.
+ * receiving; while it is off, or this deployment has no mail service, the address is not shown. An email to a project's address for
+ * feedback (BTN-3) comes the same way, and feedback/mail/receive.ts takes it.
  */
 import { KNOWLEDGE_MAIL_LIMITS, MAIL_SECRET_HEADER, MAIL_TO_HEADER, type KNOWLEDGE_MAIL_ROUTES, type KnowledgeMailAddressResult } from '@nexgile/platform-client'
 import { authorize, orgScope } from '../../authz/authorize.ts'
+import { feedbackMailOn, isFeedbackAddress } from '../../feedback/mail/address.ts'
+import { receiveFeedbackMail } from '../../feedback/mail/receive.ts'
+import { feedbackEnv } from '../../feedback/routes.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
@@ -14,7 +18,7 @@ import { actorOf, traceProject } from '../../specs/http.ts'
 import { holdsSecret } from '../../trackers/azure/webhooks.ts'
 import { KNOWLEDGE_PROJECT_RESOURCE } from '../authz.ts'
 import { findMailAddress, mailAddressJson, makeMailAddress, removeMailAddress, type MailAddressRow } from './address.ts'
-import { isForLater, isTaken, receiveMail } from './receive.ts'
+import { isForLater, isTaken, receiveMail, type IncomingMail } from './receive.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 300, windowSeconds: 60 }
 const CHANGES: RateLimitRule = { key: 'user', limit: 30, windowSeconds: 3600 }
@@ -83,10 +87,24 @@ export function knowledgeMailHandlers(deps: AppDeps): Handlers<typeof KNOWLEDGE_
       // anyone may call it: the secret is checked before the body is read
       authz: async () => 'allow' as const,
       rateLimit: { key: 'global', limit: 100, windowSeconds: 1 },
-      audit: { none: 'mail/receive.ts writes specs.knowledge.file_added for an email that becomes a file; one that is refused changes nothing' },
+      audit: { none: 'mail/receive.ts writes specs.knowledge.file_added for an email that becomes a file, feedback/mail/receive.ts feedback.item_created for one that is feedback; one that is refused changes nothing' },
       async handle(ctx, { bodyStream }) {
         const sent = ctx.headers.get(MAIL_SECRET_HEADER)
         if (!inboundMail?.secrets.some((secret) => holdsSecret(sent, secret) === 'valid')) throw new ApiError('unauthenticated', 'The mail service is not known here.')
+        const mail: IncomingMail = {
+          to: addressIn(ctx.headers.get(MAIL_TO_HEADER)),
+          domain: inboundMail.domain,
+          raw: new Uint8Array(await new Response(bodyStream ?? null).arrayBuffer()),
+          log: ctx.log,
+          overLimit: async (orgId) => !(await deps.rateLimitStore.hit(`webhooks.mail:${orgId}`, KNOWLEDGE_MAIL_LIMITS.perOrgMinute, 60)).allowed,
+        }
+        if (isFeedbackAddress(mail.to)) {
+          const found = await receiveFeedbackMail(
+            { db: deps.db, objects: deps.objects, enabled: (orgId) => feedbackMailOn(deps, orgId), feedback: feedbackEnv(deps, ctx), now: deps.now, mails: deps.metrics.knowledgeMails },
+            mail,
+          )
+          return { taken: isTaken(found), ...(isForLater(found) ? { later: true as const } : {}) }
+        }
         const found = await receiveMail(
           {
             db: deps.db,
@@ -103,13 +121,7 @@ export function knowledgeMailHandlers(deps: AppDeps): Handlers<typeof KNOWLEDGE_
             now: deps.now,
             mails: deps.metrics.knowledgeMails,
           },
-          {
-            to: addressIn(ctx.headers.get(MAIL_TO_HEADER)),
-            domain: inboundMail.domain,
-            raw: new Uint8Array(await new Response(bodyStream ?? null).arrayBuffer()),
-            log: ctx.log,
-            overLimit: async (orgId) => !(await deps.rateLimitStore.hit(`webhooks.mail:${orgId}`, KNOWLEDGE_MAIL_LIMITS.perOrgMinute, 60)).allowed,
-          },
+          mail,
         )
         return { taken: isTaken(found), ...(isForLater(found) ? { later: true as const } : {}) }
       },

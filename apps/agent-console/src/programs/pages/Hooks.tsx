@@ -77,7 +77,7 @@ function Row({ area, hook }: { area: string; hook: Hook }) {
   const { t } = useTexts()
   return (
     <li className={`py-3 text-label ${COLUMNS}`}>
-      <h3 className="min-w-0 break-all">
+      <h3 className="min-w-0 wrap-anywhere">
         <Link to={areaPath(area, 'programs', hook.id)} className="font-medium text-link underline underline-offset-2 hover:no-underline">
           {hook.kind === 'host' ? t('programs.host.any', { host: visible(hook.address) }) : visible(shortOf(hook.address))}
         </Link>

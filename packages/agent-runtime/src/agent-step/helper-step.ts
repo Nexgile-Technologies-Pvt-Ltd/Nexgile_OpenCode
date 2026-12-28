@@ -18,6 +18,8 @@ export interface StepHelper {
   agentId: string
   /** The name by which the model calls it. */
   name: string
+  /** As people call it. */
+  title?: string
   description: string
   /** JSON Schema of what it is given, and the same as the package writes it: it also knows amounts, which a JSON Schema cannot compare. */
   input: JsonObject
@@ -112,7 +114,7 @@ export async function askHelper(asking: Asking, { helper, key, input, observatio
   const of = helper.requestFor({ key, input, observationIds })
   const { limits } = of.agent
   const result = await run(
-    { ...of, until, waitsForModel, waitsForRepair, ...(request.isWatched && { isWatched: true }), ...(request.reader && { reader: request.reader }), calledBy: agent.id, budgets, sameQuestions, agent: { ...of.agent, limits: { ...limits, activeMs: Math.min(limits.activeMs, leftMs) } } },
+    { ...of, until, allowed: request.allowed, waitsForModel, waitsForRepair, ...(request.isWatched && { isWatched: true }), ...(request.reader && { reader: request.reader }), calledBy: agent.id, budgets, sameQuestions, agent: { ...of.agent, limits: { ...limits, activeMs: Math.min(limits.activeMs, leftMs) } } },
     services,
   )
   await ctx.step(

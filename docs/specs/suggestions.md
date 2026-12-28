@@ -138,6 +138,50 @@ pending suggestions, or when the address names a filter, and stays at the top of
 - Each button's tooltip and `aria-keyshortcuts` name its key. The keys and the browsers that keep keys for
   themselves are in [supported-browsers.md](../cloud/supported-browsers.md#keyboard-shortcuts-the-browser-keeps).
 
+## The bar over several documents
+
+On the [new screens](screen-pieces.md#the-switch) (`specs.new_screens`) one dark bar stands under the text in place of the review bar above
+it (LIV-5). It leads through the changes of a document and on to the next document, so an answer of the agent that changed three documents
+is decided in one go, also without the mouse.
+
+- **At the change.** The change that is decided has a frame, with a line below it: who suggested it and why ("Agent, for Olivia Owner. As
+  the meeting decided."), what it rests on ("Source: Weekly of 12 December, line 8", a link), and **Reject** and **Accept**. After a decision the next
+  change is shown with the focus on the same button. Whoever may not decide sees "Editors of this project accept or reject them." in place of the buttons.
+- **In the bar:** the previous change, **1** of 4 changes, the next change, **Reject all** and **Accept all** for this document, **Undo**, "Document
+  1 of 3", and **Next: Checkout service (design)**. The menu (⋯) has **Accept all** and **Reject all** for every document of the chat, which ask once with the
+  numbers, and shows the changes that a filter hides. After the last one the bar says "All decided", with what was accepted and rejected.
+- **Documents** go in the order of [Next document](#the-review-bar): with a chat's filter, the documents that the chat changed.
+- **Undo** takes back your last decision, also **Accept all**, then the one before it, up to 100 decisions of the last day. It knows what you decided in
+  this browser tab, also in the Suggestions panel and in another document, and also after a reload; it says in which document changes wait again and
+  leads there. What the server refuses is under [Undo a decision](#undo-a-decision).
+- **While you decide.** You can decide while the agent still writes. When a change goes without you, because somebody decided it, the agent took it back or
+  its text was deleted, the bar shows the next one and says why ("The agent took back its change “…”."). A press in the moment in which the change under your
+  finger was replaced does nothing.
+- **When it fails.** The change comes back, the bar stays at it, and **Retry** decides it again. In an approved document the owner is asked before **Accept** opens it again.
+- **Keys** are the ones [below the review bar](#keys). **Alt+\\** (⌥\\) leads from the text into the bar and back.
+- In a low window, such as a laptop at a zoom of 200 %, the bar is one line, so that the change and its buttons fit above it.
+
+Without the new screens the review bar stays as it is described above.
+
+## Undo a decision
+
+Whoever accepted or rejected suggestions can undo that decision for a day (LIV-5): with **Undo** in [the bar](#the-bar-over-several-documents), or over the API. `POST /api/v1/orgs/:orgId/documents/:documentId/suggestions/undo`
+with `{ "ids": [...] }` undoes the decisions that you made on these suggestions, each as a whole: of an **Accept all**, one id is
+enough.
+
+- The document has the text of before, with the marks of the suggestions, and they wait for a decision again. So do those that an accepted
+  one had taken along because they wrote other words for the same text.
+- The sources that a suggestion named wait with it again, and those whose place they had taken count again. A comment that an accepted
+  suggestion had settled is open again.
+- What somebody changed since stays as it is: a suggestion whose place has other words now stays decided (`changed`), and the rest of the
+  same decision comes back. Text elsewhere in the document does not matter.
+- Only you can undo your decision (`not_yours`), and only for 24 hours (`not_kept`). A decision that changes more than 2 MB of text
+  is not kept at all. Undoing twice does nothing the second time (`waiting`).
+- Accepted text of an approved document is not undone: open the document again first (409 `document_locked`). A rejection is.
+- If accepting opened an approved document again, it stays open.
+- The activity and the audit log say who undid it (`specs.suggestion.reopened`). Nobody is notified; whoever wrote the suggestion hears of
+  the next decision.
+
 ## From an agent chat
 
 The suggestions and comments an **Ask the agent** chat makes in the project's documents carry the chat on their badge.

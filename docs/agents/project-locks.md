@@ -34,7 +34,8 @@ When somebody unlocks, everybody who asked hears it (`studio.lock.ended`), and s
 | | The whole project is locked | A folder or a file is locked |
 | --- | --- | --- |
 | Save on a page, in the code view, on the canvas or through the API | refused | refused when a locked file would change, be new, go away or get another name |
-| Go back to an old version | refused | refused when a locked file would change with it |
+| Go back to an old version, take in [a file](package-as-file.md) as a new version | refused | refused when a locked file would change with it |
+| Write, answer, move or close a [note](notes.md) on the picture | refused | goes on, except when `notes/` itself is locked |
 | A commit from [Git](git.md) | waits, and is taken when the lock ends | the same, when a locked file is in it |
 | The [assistant](assistant.md) | takes no message. An answer that is being written reads on, and its draft is refused | keeps locked files out of its draft and says so |
 | Take a newer version from the [app store](app-store.md) or of a [shared text](shared-texts.md), turn a [judge](judges.md) on or off or take its newer version, make tests from the map | refused | refused when a locked file would change |
@@ -43,7 +44,7 @@ When somebody unlocks, everybody who asked hears it (`studio.lock.ended`), and s
 | Ask for, approve or sign a [release](studio-releases.md), allow an exception | refused | goes on: a release changes no file |
 | Delete the project | refused | refused |
 
-These go on in every case: read, compare, copy into a new project, try, run tests, test cases, measure a judge, comments of a review; withdraw or refuse a request for a release, take a release back; say who sees the
+These go on in every case: read, compare, copy into a new project, save as a file, try, run tests, test cases, measure a judge, comments of a review; withdraw or refuse a request for a release, take a release back; say who sees the
 project; connect it with Git. A draft of the assistant from before the lock waits, and can be taken after it.
 
 Whoever is refused gets 409 `conflict` with `details.reason: locked`, the lock (by whom, why, until when) and the files that it is about, the first 20 of them. Nothing of the change is lost: the page

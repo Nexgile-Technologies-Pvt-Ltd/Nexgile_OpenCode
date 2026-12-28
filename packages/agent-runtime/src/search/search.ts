@@ -8,7 +8,7 @@ import { pause } from '../clock/index.ts'
 import type { SearchWay } from '@nexgile/agent-spec/schema'
 import type { Clock } from '../contracts/index.ts'
 import {
-  type AreaTx, documentsWithDigest, type FoundDocumentRow, listShelfModels, type NearPart, nearestParts, type PartKey, readParts, readSearchDocuments, type ShelfKind, type ShelfModelRow, sizeOfEdition, type Store, StoreError, takeShelf, vectorSupport,
+  type AreaTx, documentsWithDigest, type FoundDocumentRow, listShelfModels, type NearPart, nearestParts, type PartKey, type Reader, readParts, readSearchDocuments, type ShelfKind, type ShelfModelRow, sizeOfEdition, type Store, StoreError, takeShelf, vectorSupport,
 } from '../store/index.ts'
 import { codesOf, hasCode, saysSomething } from './codes.ts'
 import { type FoundBy, joinByRank } from './join.ts'
@@ -36,6 +36,8 @@ export interface SearchQuestion {
   shelf: { kind: ShelfKind; owner: string }
   /** Of the shelf. Without it, the first one, which is the only one of a release. */
   edition?: number
+  /** Who asks: only what they may read is found, and nothing says that there is more. Without it, everything on the shelf. */
+  reader?: Reader
   question: string
   by: SearchWay
   /** Parts in the answer. */
@@ -87,7 +89,7 @@ export interface DocumentSearchParts {
   clock: Clock
   models: VectorModels
   /** What of a text may go to a model over the network, by the rules of the area. Null: nothing of it. */
-  forVendor(areaId: string, text: string): Promise<string | null>
+  forVendor(areaId: string, text: string, model: VectorModel): Promise<string | null>
   /** Hears why a search went without the meaning, for the log. Never a word of the question. */
   onWithout?(areaId: string, why: WithoutMeaning, details: string): void
   /** Tests: as if pgvector was not there. */
@@ -100,53 +102,75 @@ interface MeaningHit extends PartKey {
   likeness: number
 }
 
+interface Where {
+  edition: number
+  reader: Reader
+}
+
+type Size = Awaited<ReturnType<typeof sizeOfEdition>>
+const SIZES_KEPT = 500
+
 export class DocumentSearch {
   private readonly oneByOne = new OneByOne()
   private readonly questions = new Map<string, Float32Array>()
   /** How often in a row the model of an area came too late. */
   private readonly late = new Map<string, number>()
   private looked: { at: number; isReady: boolean } | null = null
+  /** An edition never changes, and to count a large one takes longer than to search in it. */
+  private readonly sizes = new Map<string, Size>()
 
   constructor(private readonly parts: DocumentSearchParts) {}
 
   /** Null: there is no such shelf (yet). */
-  async ask({ areaId, shelf: { kind, owner }, edition = 1, question, by, limit, signal }: SearchQuestion): Promise<SearchAnswer | null> {
+  async ask({ areaId, shelf: { kind, owner }, edition = 1, reader = null, question, by, limit, signal }: SearchQuestion): Promise<SearchAnswer | null> {
     const begun = performance.now()
     const { store } = this.parts
     const shelf = await store.inArea(areaId, async (tx) => {
       const row = await takeShelf(tx, kind, owner)
-      return row && { ...row, models: await listShelfModels(tx, row.id), size: await sizeOfEdition(tx, row.id, edition) }
+      return row && { ...row, models: await listShelfModels(tx, row.id), size: await this.sizeOf(tx, row.id, edition) }
     }, 'search.shelf')
     if (!shelf) return null
+    const where = { edition, reader }
 
     const wantsWords = by !== 'meaning'
     const [words, meaning] = await Promise.all([
-      wantsWords ? this.byWords(areaId, shelf, edition, question, signal) : null,
-      by === 'words' ? null : this.byMeaning(areaId, shelf, edition, question, signal),
+      wantsWords ? this.byWords(areaId, shelf, where, question, signal) : null,
+      by === 'words' ? null : this.byMeaning(areaId, shelf, where, question, signal),
     ])
     const without = meaning && 'without' in meaning ? meaning.without : null
     // whoever asked for the meaning alone gets the words when it cannot be had: nothing at all would say that there is nothing
-    const found = words ?? (without === null ? { parts: [], more: false } : await this.byWords(areaId, shelf, edition, question, signal))
+    const found = words ?? (without === null ? { parts: [], more: false } : await this.byWords(areaId, shelf, where, question, signal))
     const near = meaning && 'near' in meaning ? meaning.near : []
-    const { parts, more } = await store.inArea(areaId, (tx) => this.joined(tx, { shelf: shelf.id, edition, question, limit, words: found, near }), 'search.join')
+    const { parts, more } = await store.inArea(areaId, (tx) => this.joined(tx, { shelf: shelf.id, ...where, question, limit, words: found, near }), 'search.join')
     signal?.throwIfAborted()
     const counts = { words: 0, meaning: 0, both: 0 }
     for (const one of parts) counts[one.by]++
     return { parts, more, counts, without, model: meaning && 'near' in meaning ? meaning.model : null, ms: performance.now() - begun }
   }
 
-  private byWords(areaId: string, shelf: { id: string; size: { parts: number; words: number } }, edition: number, question: string, signal?: AbortSignal): Promise<ByWords> {
-    return this.parts.store.inArea(areaId, (tx) => findByWords(tx, { shelf: shelf.id, edition, question, most: NEAREST, size: shelf.size, ...(signal && { signal }) }), 'search.words')
+  private async sizeOf(tx: AreaTx, shelf: string, edition: number): Promise<Size> {
+    const key = `${shelf} ${edition}`
+    const known = this.sizes.get(key)
+    if (known) return known
+    const size = await sizeOfEdition(tx, shelf, edition)
+    // an empty one may be one that is still to come
+    if (size.documents > 0) this.sizes.set(key, size)
+    if (this.sizes.size > SIZES_KEPT) this.sizes.delete(this.sizes.keys().next().value!)
+    return size
   }
 
-  private async byMeaning(areaId: string, shelf: { id: string; models: readonly ShelfModelRow[]; size: { parts: number } }, edition: number, question: string, signal?: AbortSignal): Promise<{ near: MeaningHit[]; model: string } | { without: WithoutMeaning }> {
+  private byWords(areaId: string, shelf: { id: string; size: { parts: number; words: number } }, where: Where, question: string, signal?: AbortSignal): Promise<ByWords> {
+    return this.parts.store.inArea(areaId, (tx) => findByWords(tx, { shelf: shelf.id, ...where, question, most: NEAREST, size: shelf.size, ...(signal && { signal }) }), 'search.words')
+  }
+
+  private async byMeaning(areaId: string, shelf: { id: string; models: readonly ShelfModelRow[]; size: { parts: number } }, where: Where, question: string, signal?: AbortSignal): Promise<{ near: MeaningHit[]; model: string } | { without: WithoutMeaning }> {
     if (!saysSomething(question)) return { without: 'only_codes' }
     const model = this.modelFor(areaId, shelf.models)
     if (typeof model === 'string') return this.without(areaId, model, '')
     const asked = await this.vectorOf(areaId, model, question, signal)
     if ('without' in asked) return this.without(areaId, asked.without, asked.why)
     const { vector } = asked
-    const what = { shelf: shelf.id, edition, model: model.name, vector, most: NEAREST, parts: shelf.size.parts }
+    const what = { shelf: shelf.id, ...where, model: model.name, vector, most: NEAREST, parts: shelf.size.parts }
     const near = await this.nearest(areaId, what, signal)
     return { near: near.filter(({ likeness }) => likeness >= (model.least ?? -1)), model: model.name }
   }
@@ -164,7 +188,7 @@ export class DocumentSearch {
     const ready = there.filter(({ readyAt }) => readyAt !== null)
     if (ready.some(({ model }) => model === wanted.model.name)) return wanted.model
     for (const { model, uses } of ready.reverse()) {
-      const before = models.again(model, uses)
+      const before = models.again(areaId, model, uses)
       if (before) return before
     }
     return 'not_ready'
@@ -173,7 +197,7 @@ export class DocumentSearch {
   private async vectorOf(areaId: string, model: VectorModel, question: string, signal?: AbortSignal): Promise<{ vector: Float32Array } | { without: 'away' | 'late' | 'kept' | 'no_vector'; why: string }> {
     let text: string | null = question
     try {
-      if (!model.isHere) text = await this.parts.forVendor(areaId, question)
+      if (!model.isHere) text = await this.parts.forVendor(areaId, question, model)
     } catch (err) {
       if (!(err instanceof VectorProblem)) throw err
       return { without: 'away', why: err.message }
@@ -239,7 +263,7 @@ export class DocumentSearch {
     return this.looked.isReady
   }
 
-  private async joined(tx: AreaTx, { shelf, edition, question, limit, words, near }: { shelf: string; edition: number; question: string; limit: number; words: ByWords; near: readonly MeaningHit[] }): Promise<Pick<SearchAnswer, 'parts' | 'more'>> {
+  private async joined(tx: AreaTx, { shelf, edition, reader, question, limit, words, near }: Where & { shelf: string; question: string; limit: number; words: ByWords; near: readonly MeaningHit[] }): Promise<Pick<SearchAnswer, 'parts' | 'more'>> {
     const known = new Map(words.parts.map((hit) => [keyOf(hit), hit]))
     const missing = near.filter((hit) => !known.has(keyOf(hit)))
     const documents = new Map(words.parts.map(({ of }) => [of.id, of]))
@@ -262,7 +286,7 @@ export class DocumentSearch {
     const codes = codesOf(question)
     const joined = joinByRank<PartHit>({ words: words.parts, meaning: nearest, keyOf: sameText, isFaint: ({ share }) => share < ENOUGH_WORDS, isFirst: ({ of, place, text }) => hasCode(`${of.title}\n${place}\n${text}`, codes) })
     const shown = joined.slice(0, limit)
-    const others = await documentsWithDigest(tx, shelf, edition, shown.map(({ hit }) => hit.of.digest))
+    const others = await documentsWithDigest(tx, { shelf, edition, reader, digests: shown.map(({ hit }) => hit.of.digest) })
     return {
       more: joined.length > limit || words.more,
       parts: shown.map(({ hit, by, inWords, inMeaning, score }) => ({

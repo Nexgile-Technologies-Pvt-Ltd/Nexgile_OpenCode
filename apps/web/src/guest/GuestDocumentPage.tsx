@@ -6,6 +6,8 @@
  *
  * The page reads the document again every minute, on window focus, and at once when the live connection says that the
  * rights changed: an access that ended closes the document within seconds, in place, with a sentence that says so.
+ *
+ * KNW-5: the clickable designs and slides of the document stand above it, and open in its place (`?drawing=<id>`).
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -17,6 +19,7 @@ import { platform } from '../shell/platform'
 import { useSession } from '../shell/session'
 import { useShellTitle } from '../shell/titles'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../specs/components/parts'
+import { DrawingsOfSharedDocument, SharedDrawing, useDrawingOfAddress } from '../specs/drawings/DrawingsOfDocument'
 import { SpecDocumentEditor } from '../specs/editor/SpecDocumentEditor'
 import type { SpecsClient } from '../specs/hooks/useSpecsProject'
 import { sharedFileName } from '../specs/shares/model'
@@ -26,7 +29,7 @@ import { DocumentSignatures } from '../specs/signatures/DocumentSignatures'
 import { GuestSigning } from './GuestSigning'
 import { GUEST_MAY_KEYS, lastDay } from './model'
 import type { GuestOrg } from './orgs'
-import { guestHomePath } from './paths'
+import { guestDocumentPath, guestHomePath } from './paths'
 import { GUEST_RECHECK_MS } from './recheck'
 import { setGuestWelcome, useGuestWelcome } from './welcome'
 // the one panel a guest has (registered with `guest: true`)
@@ -84,8 +87,10 @@ export function GuestDocumentPage({ org, documentId, client = platform }: { org:
   }, [load])
 
   const ready = doc.status === 'ready' ? doc.value : null
+  const drawing = useDrawingOfAddress()
   const title = ready ? ready.title : doc.status === 'gone' ? doc.title : null
   useShellTitle(title !== null ? 'web.guest.document.pageTitle' : null, title !== null ? { title: shortName(title, 80) } : undefined)
+  if (drawing !== null && ready) return <SharedDrawing client={client} orgId={org.orgId} orgSlug={org.slug} drawingId={drawing} path={guestDocumentPath(org.slug, ready.documentId)} />
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-6 font-sans text-foreground sm:py-8" data-guest-document={documentId}>
       <nav aria-label={t('web.guest.home.title')} className="text-label-sm">
@@ -118,6 +123,7 @@ export function GuestDocumentPage({ org, documentId, client = platform }: { org:
               <SecondaryButton className="h-8 px-3 text-label-sm" onClick={() => setGuestWelcome(null)}>{t('common.close')}</SecondaryButton>
             </div>
           )}
+          <DrawingsOfSharedDocument client={client} orgId={org.orgId} documentId={ready.documentId} path={guestDocumentPath(org.slug, ready.documentId)} />
           <GuestSigning orgId={org.orgId} orgSlug={org.slug} doc={ready} client={client} onChanged={value => { round.current += 1; setDoc({ status: 'ready', value }) }} onReload={() => void load(true)} />
           <SpecDocumentEditor
             key={ready.documentId}
@@ -126,6 +132,7 @@ export function GuestDocumentPage({ org, documentId, client = platform }: { org:
             allowed={ready.allowed}
             specId={ready.specId}
             document={{ id: ready.documentId, kind: ready.kind, lock: ready.lock, title: ready.title, fileName: sharedFileName(ready), ...(ready.name ? { name: ready.name } : {}) }}
+            {...(ready.specTitle ? { specTitle: ready.specTitle } : {})}
             approvedAt={null}
             user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
             onRightsChanged={reload}

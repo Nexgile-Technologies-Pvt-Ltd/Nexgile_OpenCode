@@ -9,7 +9,8 @@
  * - With an agent in the cloud (`NEXGILE_DEV_RUNNERS=provider`; skipped otherwise) and no workspace: two stories, the second
  *   after the first. Start building makes the workspace, whose page asks what its repository brings along, and the runs
  *   start when the person comes back. The first story's pull request names both of its tasks; its merge starts the second
- *   story, which nobody touched again.
+ *   story, which nobody touched again. On the new screens the first one is one box in both of its tasks, with the steps that were
+ *   done and those that were not.
  */
 import { randomBytes } from 'node:crypto'
 import type { Page } from '@playwright/test'
@@ -21,7 +22,7 @@ import { askedBy } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
 import { deleteWorkspaces, shareModel } from '../support/workspace.ts'
 import { editorSpec, seedDocument, type EditorSpec } from './support/spec-editor.ts'
-import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const [EDITOR, VIEWER] = ['editor@acme.test', 'viewer@acme.test']
 
@@ -237,6 +238,24 @@ test('two stories go to agents in the cloud: the merge of the first one starts t
     expect(asked['1']).toContain('### SHOP-2: Join an older basket')
     await expect(run(page, '2')).toHaveAttribute('data-plan-run', 'waits')
     await testInfo.attach('review.png', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' })
+
+    // The new screens (CWK-2): one run, in each of its tasks. Its agent reported no plan and ran no test: that is what they say
+    await setNewScreens(team, true)
+    const built = page.locator('section.run-box')
+    await openShown(page, team, specsPaths.item(team.orgSlug, 'SHOP', 'SHOP-2'), built)
+    await expect(built).toHaveAttribute('data-stage', 'ready')
+    await expect(built.locator('[data-run-story="1"]')).toContainText('The basket survives sign-in')
+    await expect(built.locator('[data-run-story="1"] a')).toHaveText(['SHOP-1', 'SHOP-2'])
+    expect(await built.locator('[data-run-bar]').evaluateAll(bars => bars.map(b => `${b.getAttribute('data-run-bar')} ${b.getAttribute('data-state')}`))).toEqual(['plan not_possible', 'build done', 'check not_possible', 'tests not_possible', 'try not_possible', 'pull_request done'])
+    await built.locator('[data-run-watch]').click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('The basket survives sign-in')
+    await expect(page.locator('.run-page')).toContainText('It builds the whole story, 2 items:')
+    await expect(page.locator('[data-run-step="tests"] [data-run-step-reason]')).toHaveText('No test ran.')
+    await expect(page.locator('[data-run-step="build"] [data-run-step-facts]')).toHaveText('1 file changed, 1 line, on a branch of its own')
+    await expect(page.getByRole('link', { name: `Read pull request ${first!.number}` })).toBeVisible()
+    await expectNoSeriousViolations(page)
+    await setNewScreens(team, false)
+    await openShown(page, team, planPath(team, target), run(page, '1'))
 
     // A person merges it: the story is done, and the next one starts by itself
     await fakeGithub.mergePullRequest(repo!.fullName, first!.number)

@@ -22,6 +22,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { caretAtEndOf, editorContent, seedDocument, selectText, untilStored } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const COMMENTER = 'commenter@links.test'
 const VIEWER = 'viewer@links.test'
@@ -41,7 +42,6 @@ const ready = (page: Page) => page.locator('[data-editor-ready="true"]')
 const picker = (page: Page) => page.locator('[data-link-picker]')
 const choice = (page: Page) => page.locator('[data-link-picker-repository]')
 const query = (page: Page) => page.locator('[data-link-picker-query]')
-const sideTab = (page: Page, id: string) => page.locator(`[data-side-panel-tab="${id}"]`)
 const linksPanel = (page: Page) => page.locator('[data-links-panel]')
 const badge = (page: Page, kind: string) => editorContent(page).locator(`[data-link-badge="${kind}"]`)
 const note = (page: Page) => page.locator('[data-missing-here]')
@@ -134,7 +134,7 @@ test('the picker: one repository as before; with two, a path of the second goes 
   await untilStored(team, doc.id, (md) => md.includes('Charged in [charges.ts](../../src/billing/charges.ts), not #[[file:acme-dev/nowhere//src/a.ts]].'), 'the own link and a repository that is not connected')
 
   // the Links tab: each link with its repository, the shop's own check, and the one that is not connected
-  await sideTab(page, 'design-docs.links').click()
+  await openPanel(page, 'design-docs.links')
   const links = linksPanel(page)
   await expect(links.locator('[data-link-row]')).toHaveCount(5, { timeout: 30_000 })
   await links.locator('[data-link-check-again]').click()
@@ -152,7 +152,7 @@ test('the picker: one repository as before; with two, a path of the second goes 
   // coverage counts each repository with its own links
   const coverage = async () => (await clientOf(team).call('specs.designDocs.coverage', { params })).repositories.map((r) => [r.fullName, r.covered])
   await expect.poll(coverage, { timeout: 30_000 }).toEqual([[billing.fullName, 2], [shop.fullName, 2]])
-  await openShown(page, team, designPage(team, 'LR'), page.locator('[data-code-coverage]'))
+  await openShown(page, team, `${designPage(team, 'LR')}?view=text`, page.locator('[data-code-coverage]'))
   await expect(page.locator(`[data-coverage-repo="${shop.fullName}"] [data-coverage-summary]`)).toHaveAttribute('data-coverage-summary', /^2\/\d+\/1$/)
   // both files exist where their links point, so there is nothing to look for elsewhere
   await expect(note(page)).toHaveCount(0)
@@ -162,13 +162,13 @@ test('the picker: one repository as before; with two, a path of the second goes 
   const { 'src/checkout/cart.ts': cart, ...rest } = shopFiles()
   const moved = await fakeGithub.pushCommit(shop.fullName, { ...rest, 'src/checkout/basket.ts': cart! }, 'Rename the cart', { replace: true })
   expect((await fakeGithub.sendWebhook('push', undefined, { repo: shop.fullName })).status).toBeLessThan(300)
-  await sideTab(page, 'suggestions').click()
+  await openPanel(page, 'suggestions')
   const pending = page.locator('[data-suggestions-pending] > li')
   await expect(pending).toHaveCount(1, { timeout: 120_000 })
   await expect(pending.first()).toContainText(`${shop.fullName}//src/checkout/basket.ts`)
   await pending.first().locator('[data-suggestion-accept]').click()
   await untilStored(team, doc.id, (md) => md.includes(`The cart (#[[file:${shop.fullName}//src/checkout/basket.ts]]) holds the lines.`), 'the moved file')
-  await sideTab(page, 'design-docs.links').click()
+  await openPanel(page, 'design-docs.links')
   await expect(links.locator('[data-link-row="ok"]').filter({ hasText: 'src/checkout/basket.ts' })).toHaveCount(1, { timeout: 120_000 })
   await expect(links.locator(`[data-link-check-repository="${shop.fullName}"]`)).toContainText(moved.slice(0, 7))
 
@@ -209,7 +209,7 @@ test('links that are missing here: the Design page counts them; a Viewer reads t
   await expect(badge(page, 'notOnMain')).toHaveCount(3, { timeout: 90_000 })
 
   // one repository: nowhere else to look, so no note
-  await openShown(page, team, designPage(team, 'LE'), page.locator('[data-design-doc="shop"]'))
+  await openShown(page, team, `${designPage(team, 'LE')}?view=text`, page.locator('[data-design-doc="shop"]'))
   await expect(page.locator('[data-code-coverage] [data-coverage-summary]')).toBeVisible()
   await expect(note(page)).toHaveCount(0)
 
@@ -222,7 +222,7 @@ test('links that are missing here: the Design page counts them; a Viewer reads t
 
   // a Viewer reads the note and has no button
   const viewer = team.people[VIEWER]!.page
-  await openShown(viewer, team, designPage(team, 'LE'), note(viewer))
+  await openShown(viewer, team, `${designPage(team, 'LE')}?view=text`, note(viewer))
   await expect(note(viewer)).toHaveAttribute('data-missing-here', '3/1')
   await expect(note(viewer).getByRole('button')).toHaveCount(0)
   await note(viewer).screenshot({ path: test.info().outputPath('missing-here-viewer.png') })
@@ -245,7 +245,7 @@ test('links that are missing here: the Design page counts them; a Viewer reads t
   await commenter.setViewportSize({ width: 320, height: 720 })
   await expect
     .poll(async () => {
-      await openShown(commenter, team, designPage(team, 'LE'), commenter.locator('[data-design-doc="shop"]'))
+      await openShown(commenter, team, `${designPage(team, 'LE')}?view=text`, commenter.locator('[data-design-doc="shop"]'))
       return await note(commenter).count()
     }, { timeout: 60_000, intervals: [2_000] })
     .toBe(1)
@@ -265,7 +265,7 @@ test('links that are missing here: the Design page counts them; a Viewer reads t
 
   // the document: both accepted, the links name the shop and are found; the one that is nowhere stays missing
   await openShown(page, team, `${designPage(team, 'LE')}/shop`, ready(page))
-  await sideTab(page, 'suggestions').click()
+  await openPanel(page, 'suggestions')
   const pending = page.locator('[data-suggestions-pending] > li')
   await expect(pending).toHaveCount(2)
   await pending.first().screenshot({ path: test.info().outputPath('elsewhere-suggestion.png') })

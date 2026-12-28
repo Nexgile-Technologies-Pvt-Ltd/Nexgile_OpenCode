@@ -6,7 +6,7 @@
  */
 import { z } from 'zod'
 import { JsonSchema, text } from '@nexgile/agent-spec/schema'
-import { LANGUAGES } from './app.ts'
+import { LANGUAGES } from './parts.ts'
 
 const line = text({ max: 2_000, lines: 'one' })
 const values = z.record(z.string(), JsonSchema)

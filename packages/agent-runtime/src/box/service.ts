@@ -5,7 +5,7 @@
  */
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
-import { BadFrame, fileFrames, frameOf, FrameReader } from './frames.ts'
+import { BadFrame, fileFrames, frameOf, FrameReader, piecesOf } from './frames.ts'
 import { type BoxKeeper, MOST_PROGRAM } from './keeper.ts'
 import { BOX_LANGUAGES, type BoxCall, type BoxEnd } from '../contracts/index.ts'
 
@@ -31,7 +31,7 @@ async function callOf(body: ReadableStream<Uint8Array> | null, mostBytes: number
   let call: Omit<BoxCall, 'files'> | null = null
   const files = new Map<string, Uint8Array[]>()
   let room = mostBytes
-  for await (const piece of body ?? []) {
+  for await (const piece of piecesOf(body)) {
     room -= piece.byteLength
     if (room < 0) throw new BadFrame('The call is larger than a box.')
     for (const { head, body: bytes } of reader.push(piece)) {
@@ -63,7 +63,7 @@ function framesOfEnd(end: BoxEnd): Uint8Array[] {
 const sameKey = (one: string, other: string): boolean => timingSafeEqual(createHash('sha256').update(one).digest(), createHash('sha256').update(other).digest())
 
 export interface ServiceOptions {
-  keeper: BoxKeeper
+  keeper: Pick<BoxKeeper, 'run' | 'state' | 'stop'> & { hasTried?: boolean }
   /** The Runtime sends it with each request. */
   key: string
   listen: { host: string; port: number }
@@ -84,7 +84,7 @@ export function serveBoxes({ keeper, key, listen, onError }: ServiceOptions): { 
       // whether it lives, and not whether boxes work: a new start of the service makes no Docker
       if (pathname === '/health/live') return new Response('ok')
       if (!sameKey(request.headers.get('authorization') ?? '', `Bearer ${key}`)) return Response.json({ error: 'This key is not right.' }, { status: 401 })
-      if (pathname === '/v1/state' && request.method === 'GET') return Response.json(keeper.state)
+      if (pathname === '/v1/state' && request.method === 'GET') return Response.json({ ...keeper.state, hasTried: keeper.hasTried })
       if (pathname !== '/v1/run' || request.method !== 'POST') return Response.json({ error: 'There is nothing here.' }, { status: 404 })
       // a program may take longer than a line may be silent
       own.timeout(request, 0)

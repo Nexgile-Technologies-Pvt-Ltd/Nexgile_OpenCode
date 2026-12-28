@@ -17,6 +17,8 @@
  *
  * RVW-4: a finding with an offered change has the button that takes it, and says what settled it, with the way back.
  *
+ * RVW-6: **Ask agent** stands beside Reply, and the agent's answer says what it found and where (`AskAgent.tsx`).
+ *
  * Where guests read the document, a thread says whether they read it too. Its author and moderators keep it for members,
  * or show it to guests, which asks first: what was written before is then theirs to read.
  */
@@ -31,15 +33,18 @@ import { DangerButton, LOCKED, Notice, SecondaryButton } from '../../pages/page-
 import { shownText } from '../editor/shown-text'
 import { askedWords, reasonWords } from '../source-questions/model'
 import { KindChip } from '../components/KindChip'
+import { AskAgentButton, AskedHere, CheckedLine, VerdictChip } from './AskAgent'
+import { COMMENT_BUTTON, SMALL_COMMENT_BUTTON } from './buttons'
 import { AttachPicker, CommentAttachmentList } from './CommentAttachments'
 import { KindField } from './KindField'
 import { CommentMarkdown } from './markdown'
-import { CommentComposer, type SendAgain } from './MentionPicker'
+import { CommentComposer, type MentionHere, type SendAgain } from './MentionPicker'
 import { commentAuthor, commentBadge, draftKey, type DraftStore, type MentionCandidate } from './model'
 import { NotAProblemButton, NotAProblemForm } from './NotAProblem'
 import { changeWords, OfferActions, SettledLine, WaitingLine } from './OfferActions'
 import { mainChange } from './offers'
 import { DifferenceLine, OpenDifference } from './OpenDifference'
+import type { AskAgent } from './useAskAgent'
 import type { Offers } from './useOffers'
 
 export interface ThreadViewProps {
@@ -90,6 +95,8 @@ export interface ThreadViewProps {
   sendAgain?: SendAgain
   /** RVW-2: the thread says what kind of finding it is; absent where the kinds are not shown. */
   finding?: ThreadFinding
+  /** RVW-6: asks the agent about the comment; absent for whom there is none. */
+  ask?: AskAgent | undefined
 }
 
 export interface ThreadFinding {
@@ -134,7 +141,7 @@ function UseAsSource({ comment, author, props }: { comment: SpecComment; author:
   if (!props.onUseAsSource) return null
   return (
     <SecondaryButton
-      className="h-6 w-fit px-1.5 text-label-sm"
+      className={`w-fit ${SMALL_COMMENT_BUTTON}`}
       disabled={props.busy}
       aria-label={t('specs.sourceQuestions.thread.useOf', { name: author })}
       title={t('specs.sourceQuestions.thread.useHint')}
@@ -171,24 +178,26 @@ export function DeleteAsk({ author, busy, onDelete, onKeep }: { author: string; 
       <span id={labelId} className="text-label-sm text-foreground/80">
         {t('specs.comments.thread.deleteAsk')}
       </span>
-      <DangerButton className="h-6 px-1.5 text-label-sm" disabled={busy} onClick={onDelete} aria-label={t('specs.comments.thread.deleteYesOne', { name: author })} data-comment-delete-yes="">
+      <DangerButton className={SMALL_COMMENT_BUTTON} disabled={busy} onClick={onDelete} aria-label={t('specs.comments.thread.deleteYesOne', { name: author })} data-comment-delete-yes="">
         {t('specs.comments.thread.deleteYes')}
       </DangerButton>
-      <SecondaryButton ref={keep} className="h-6 px-1.5 text-label-sm" disabled={busy} onClick={onKeep} data-comment-delete-no="">
+      <SecondaryButton ref={keep} className={SMALL_COMMENT_BUTTON} disabled={busy} onClick={onKeep} data-comment-delete-no="">
         {t('specs.comments.thread.deleteNo')}
       </SecondaryButton>
     </div>
   )
 }
 
-function CommentItem({ comment, props, editing, onEditing }: { comment: SpecComment; props: ThreadViewProps; editing: boolean; onEditing(on: boolean): void }) {
+function CommentItem({ comment, props, editing, onEditing, onAskPerson }: { comment: SpecComment; props: ThreadViewProps; editing: boolean; onEditing(on: boolean): void; onAskPerson: ((person: MentionCandidate) => void) | null }) {
   const { t } = useTranslation()
   const [asking, setAsking] = useState(false)
   const author = commentAuthor(comment, t)
   const badge = commentBadge(comment)
   const deleted = comment.deletedAt !== null
   const mine = comment.authorUserId !== null && comment.authorUserId === props.userId
-  const editable = mine && !deleted && props.canComment && props.now - Date.parse(comment.createdAt) <= COMMENT_LIMITS.editDays * 86_400_000
+  const { check } = comment
+  // what the agent found out is nobody's to rewrite
+  const editable = mine && !deleted && !check && props.canComment && props.now - Date.parse(comment.createdAt) <= COMMENT_LIMITS.editDays * 86_400_000
   const deletable = !deleted && ((mine && props.canComment) || props.canModerate)
   return (
     <li className="flex flex-col gap-1 px-2 py-2" data-comment-id={comment.id} data-comment-source={comment.source} data-comment-deleted={deleted ? '' : undefined}>
@@ -201,6 +210,7 @@ function CommentItem({ comment, props, editing, onEditing }: { comment: SpecComm
             {t(badge)}
           </span>
         )}
+        {check && !deleted && <VerdictChip verdict={check.verdict} />}
         <When at={comment.createdAt} now={props.now} />
         {comment.sourceRef.wordAt && !deleted && (
           <span className="text-label-sm text-foreground/70" data-comment-word-at="">
@@ -234,6 +244,7 @@ function CommentItem({ comment, props, editing, onEditing }: { comment: SpecComm
         <>
           <CommentMarkdown body={comment.body} mentionLabel={(name) => t('specs.comments.thread.mention', { name })} mayFollow={props.mayFollow} />
           <CommentAttachmentList attachments={comment.attachments ?? []} />
+          {check && <CheckedLine check={check} userId={props.userId} onAsk={onAskPerson} />}
         </>
       )}
       {!editing && answers(props.thread, comment) && <UseAsSource comment={comment} author={author} props={props} />}
@@ -251,12 +262,12 @@ function CommentItem({ comment, props, editing, onEditing }: { comment: SpecComm
       {!deleted && !editing && !asking && (editable || deletable) && (
         <div className="flex gap-1.5">
           {editable && (
-            <SecondaryButton className="h-6 px-1.5 text-label-sm" disabled={props.busy} onClick={() => onEditing(true)} aria-label={t('specs.comments.thread.editOne', { name: author })} data-comment-edit="">
+            <SecondaryButton className={SMALL_COMMENT_BUTTON} disabled={props.busy} onClick={() => onEditing(true)} aria-label={t('specs.comments.thread.editOne', { name: author })} data-comment-edit="">
               {t('specs.comments.thread.edit')}
             </SecondaryButton>
           )}
           {deletable && (
-            <SecondaryButton className="h-6 px-1.5 text-label-sm" disabled={props.busy} onClick={() => setAsking(true)} aria-label={t('specs.comments.thread.deleteOne', { name: author })} data-comment-delete="">
+            <SecondaryButton className={SMALL_COMMENT_BUTTON} disabled={props.busy} onClick={() => setAsking(true)} aria-label={t('specs.comments.thread.deleteOne', { name: author })} data-comment-delete="">
               {t('specs.comments.thread.delete')}
             </SecondaryButton>
           )}
@@ -282,11 +293,11 @@ function RateAndResolve({ busy, onResolve }: { busy: boolean; onResolve(rating?:
         {t('specs.comments.thread.rate.question')}
       </span>
       {(['up', 'down'] as const).map((rating) => (
-        <SecondaryButton key={rating} className="h-7 gap-1 px-2 text-label-sm" disabled={busy} onClick={() => onResolve(rating)} aria-label={t(RATING_KEYS[rating].label)} data-comment-resolve-rating={rating}>
+        <SecondaryButton key={rating} className={`gap-1 ${COMMENT_BUTTON}`} disabled={busy} onClick={() => onResolve(rating)} aria-label={t(RATING_KEYS[rating].label)} data-comment-resolve-rating={rating}>
           <span aria-hidden="true">{RATING_KEYS[rating].mark}</span> {t(RATING_KEYS[rating].button)}
         </SecondaryButton>
       ))}
-      <SecondaryButton className="h-7 px-2 text-label-sm" disabled={busy} onClick={() => onResolve()} aria-label={t('specs.comments.thread.rate.skipLabel')} data-comment-resolve="">
+      <SecondaryButton className={COMMENT_BUTTON} disabled={busy} onClick={() => onResolve()} aria-label={t('specs.comments.thread.rate.skipLabel')} data-comment-resolve="">
         {t('specs.comments.thread.rate.skip')}
       </SecondaryButton>
     </div>
@@ -358,20 +369,20 @@ function AudienceButton({ membersOnly, busy, onAudience }: { membersOnly: boolea
           {t('specs.comments.audience.showAsk')}
         </span>
         <SecondaryButton
-          className="h-7 px-2 text-label-sm"
+          className={COMMENT_BUTTON}
           disabled={busy}
           onClick={() => onAudience(false)}
           data-comment-show-yes=""
         >
           {t('specs.comments.audience.showYes')}
         </SecondaryButton>
-        <SecondaryButton ref={keep} className="h-7 px-2 text-label-sm" disabled={busy} onClick={() => setAsking(false)} data-comment-show-no="">
+        <SecondaryButton ref={keep} className={COMMENT_BUTTON} disabled={busy} onClick={() => setAsking(false)} data-comment-show-no="">
           {t('specs.comments.audience.showNo')}
         </SecondaryButton>
       </div>
     )
   return (
-    <SecondaryButton ref={button} className="h-7 px-2 text-label-sm" disabled={busy} onClick={() => (membersOnly ? setAsking(true) : onAudience(true))} data-comment-audience={membersOnly ? 'members' : 'all'}>
+    <SecondaryButton ref={button} className={COMMENT_BUTTON} disabled={busy} onClick={() => (membersOnly ? setAsking(true) : onAudience(true))} data-comment-audience={membersOnly ? 'members' : 'all'}>
       {t(membersOnly ? 'specs.comments.audience.show' : 'specs.comments.audience.keep')}
     </SecondaryButton>
   )
@@ -381,7 +392,7 @@ function AudienceButton({ membersOnly, busy, onAudience }: { membersOnly: boolea
 function OfferedHere({ thread, name, offers, isGone }: { thread: SpecCommentThread; name: string | null; offers: Offers; isGone: boolean }) {
   const { t } = useTranslation()
   const id = useId()
-  const change = isGone || !name ? null : mainChange(thread)
+  const change = isGone ? null : mainChange(thread)
   if (!change && thread.suggestion?.status !== 'pending') return null
   return (
     <div className="flex flex-col gap-1.5" data-thread-offer="">
@@ -409,6 +420,7 @@ export function ThreadView(props: ThreadViewProps) {
   const [editing, setEditing] = useState<string | null>(null)
   const [reopen, setReopen] = useState(false)
   const [files, setFiles] = useState<File[]>([])
+  const mentionHere: MentionHere = useRef(null)
   const [dismissing, setDismissing] = useState<string | null>(null)
   const isDismissing = dismissing === thread.id
   const setIsDismissing = (isOpen: boolean) => setDismissing(isOpen ? thread.id : null)
@@ -442,13 +454,13 @@ export function ThreadView(props: ThreadViewProps) {
     <section className="flex flex-col gap-2 rounded-md border border-border p-2" aria-labelledby={headingId} data-comment-thread-view={thread.id} data-comment-status={thread.status} data-comment-orphaned={removed ? '' : undefined}>
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-          <h3 id={headingId} className="text-label-sm font-semibold">
+          <h3 id={headingId} tabIndex={-1} className="rounded-sm text-label-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent">
             {resolved ? t('specs.comments.thread.resolvedHeading') : t('specs.comments.thread.heading')}
           </h3>
           {props.finding && thread.kind && <KindChip kind={thread.kind} />}
           {thread.membersOnly && <MembersOnlyBadge />}
         </div>
-        <SecondaryButton className="h-6 px-1.5 text-label-sm" onClick={props.onClose} data-comment-close="">
+        <SecondaryButton className={SMALL_COMMENT_BUTTON} onClick={props.onClose} data-comment-close="">
           {t('specs.comments.thread.close')}
         </SecondaryButton>
       </div>
@@ -458,7 +470,7 @@ export function ThreadView(props: ThreadViewProps) {
           {quote && <blockquote className="border-l-2 border-border pl-2 italic text-foreground/80">{quote}</blockquote>}
         </div>
       ) : quote !== null ? (
-        <button type="button" className="rounded-sm border-l-2 border-accent pl-2 text-left text-label-sm italic text-foreground/80 outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default" onClick={props.onShow} disabled={!props.placed} data-comment-quote="">
+        <button type="button" className="min-h-6 rounded-sm border-l-2 border-accent pl-2 text-left text-label-sm italic pointer-coarse:min-h-11 text-foreground/80 outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-accent disabled:cursor-default" onClick={props.onShow} disabled={!props.placed} data-comment-quote="">
           <span className="sr-only">{t('specs.comments.thread.showInDocument')} </span>
           {quote}
         </button>
@@ -492,7 +504,7 @@ export function ThreadView(props: ThreadViewProps) {
                 <span>{t(props.error, props.errorValues)}</span>
               )}
               {props.errorRetry !== false && (
-                <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onRetry} disabled={props.busy} data-comment-retry="">
+                <SecondaryButton className={COMMENT_BUTTON} onClick={props.onRetry} disabled={props.busy} data-comment-retry="">
                   {t('specs.comments.panel.retry')}
                 </SecondaryButton>
               )}
@@ -502,9 +514,10 @@ export function ThreadView(props: ThreadViewProps) {
       )}
       <ol className="flex flex-col divide-y divide-border rounded-md border border-border" aria-label={t('specs.comments.thread.comments')} data-comment-list="">
         {thread.comments.map((c) => (
-          <CommentItem key={c.id} comment={c} props={props} editing={editing === c.id} onEditing={(on) => setEditing(on ? c.id : null)} />
+          <CommentItem key={c.id} comment={c} props={props} editing={editing === c.id} onEditing={(on) => setEditing(on ? c.id : null)} onAskPerson={props.canComment && !resolved ? (person) => mentionHere.current?.(person) : null} />
         ))}
       </ol>
+      <AskedHere thread={thread} ask={props.ask} userId={props.userId} />
       {props.finding?.offers && <OfferedHere thread={thread} name={props.finding.name} offers={props.finding.offers} isGone={removed} />}
       {props.guestsRead && (
         <p className="text-label-sm text-foreground/70" data-comment-readers={thread.membersOnly ? 'members' : 'all'}>
@@ -527,6 +540,9 @@ export function ThreadView(props: ThreadViewProps) {
               return ok
             }}
             sendAgain={props.sendAgain}
+            mentionHere={mentionHere}
+            hasAgent={props.ask !== undefined}
+            beside={props.ask && !resolved && <AskAgentButton thread={thread} ask={props.ask} />}
           />
           {props.canAttach !== false && <AttachPicker files={files} disabled={props.busy} onChange={setFiles} />}
           {resolved && canStatus && (
@@ -547,20 +563,20 @@ export function ThreadView(props: ThreadViewProps) {
         </div>
       )}
       <div ref={statusRow} className="flex flex-wrap gap-1.5">
-        {thread.difference && <OpenDifference difference={thread.difference} name={props.finding?.name ?? t('specs.comments.thread.heading')} className="h-7 px-2 text-label-sm" />}
+        {thread.difference && <OpenDifference difference={thread.difference} name={props.finding?.name ?? t('specs.comments.thread.heading')} className={COMMENT_BUTTON} />}
         {canStatus &&
           (resolved ? (
-            <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={reopenThread} data-comment-reopen="">
+            <SecondaryButton className={COMMENT_BUTTON} disabled={props.busy} onClick={reopenThread} data-comment-reopen="">
               {t('specs.comments.thread.reopen')}
             </SecondaryButton>
           ) : thread.byAgent ? (
             <RateAndResolve busy={props.busy} onResolve={resolve} />
           ) : (
-            <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={() => resolve()} data-comment-resolve="">
+            <SecondaryButton className={COMMENT_BUTTON} disabled={props.busy} onClick={() => resolve()} data-comment-resolve="">
               {t('specs.comments.thread.resolve')}
             </SecondaryButton>
           ))}
-        <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onCopyLink} data-comment-copy-link="">
+        <SecondaryButton className={COMMENT_BUTTON} onClick={props.onCopyLink} data-comment-copy-link="">
           {props.copied ? t('specs.comments.thread.linkCopied') : t('specs.comments.thread.copyLink')}
         </SecondaryButton>
         {props.onAudience && canStatus && <AudienceButton key={thread.id} membersOnly={thread.membersOnly === true} busy={props.busy} onAudience={props.onAudience} />}

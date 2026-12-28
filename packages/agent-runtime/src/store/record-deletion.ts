@@ -8,6 +8,9 @@ import type { RecordListRun } from './record-lists.ts'
 import { forgetMemoryOf } from './agent-memory.ts'
 import { forgetAsked } from './asked-back.ts'
 import { forgetTurns, holdConversationOfCase } from './conversations.ts'
+import { forgetScores } from './quality.ts'
+import { forgetReadPages } from './read-pages.ts'
+import { forgetKeptChanges, forgetKeptOfTry } from './kept-values.ts'
 import { forgetNotes } from './source-answers.ts'
 import { endTeams } from './teams.ts'
 
@@ -47,7 +50,10 @@ export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): P
   await forgetHeaders(tx, runIds)
   await forgetAsked(tx, runIds)
   await forgetNotes(tx, runIds)
+  await forgetReadPages(tx, runIds)
   await forgetTurns(tx, runIds)
+  await forgetScores(tx, runIds)
+  await forgetKeptChanges(tx, runIds)
 }
 
 /** What the start of these runs brought for the systems that they call: such a header can name a customer. */
@@ -86,15 +92,41 @@ export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: st
   await forgetHeaders(tx, runs)
   await forgetAsked(tx, runs)
   await forgetNotes(tx, runs)
+  await forgetReadPages(tx, runs)
   await forgetTurns(tx, runs)
+  await forgetScores(tx, runs)
   await forgetMemoryOf(tx, caseId, runs)
+  await forgetKeptChanges(tx, runs)
+  await forgetKeptOfTry(tx, caseId)
   return { runs, wasForgotten: before.was }
 }
 
-/** Whether the record of this run or the personal data of its case was deleted. Then it never goes on: what it would write, nobody deletes. */
+/**
+ * Deletes the values of some runs of a case that goes on, such as the oldest messages of a conversation. The key of the case stays for the others.
+ * Gives those of them that are of this case. Null: one of them is not over, and nothing was deleted. The caller holds the conversation.
+ */
+export async function forgetRuns(tx: AreaTx, caseId: string, runIds: readonly string[]): Promise<string[] | null> {
+  const sql = sqlOf(tx)
+  // before their runs, as everybody who settles one
+  await sql`select id from action_attempts where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)) order by id for update`
+  const [row] = await sql<{ runs: string | null }>`select to_jsonb(forget_runs(${caseId}, array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))))::text as runs`
+  const runs = row!.runs === null ? null : (JSON.parse(row!.runs) as string[])
+  if (!runs) return null
+  await sql`delete from worker_calls where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runs)}::text::jsonb))`
+  await forgetHeaders(tx, runs)
+  await forgetAsked(tx, runs)
+  await forgetNotes(tx, runs)
+  await forgetReadPages(tx, runs)
+  await forgetTurns(tx, runs)
+  await forgetScores(tx, runs)
+  await forgetMemoryOf(tx, caseId, runs)
+  return runs
+}
+
+/** Whether the record of this run, its values or the personal data of its case were deleted. Then it never goes on: what it would write, nobody deletes. */
 export async function isRunDeleted(tx: AreaTx, runId: string): Promise<boolean> {
   const [row] = await sqlOf(tx)<{ is: boolean }>`
-    select r.record_deleted_by is not null or c.data_key_destroyed_at is not null as is from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
+    select r.record_deleted_by is not null or c.data_key_destroyed_at is not null or r.values_deleted_at is not null as is from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
     where r.area_id = ${tx.area} and r.id = ${runId}`
   return row?.is ?? false
 }
@@ -104,7 +136,14 @@ export async function deleteOldCaseKeys(tx: AreaTx, at: Date): Promise<void> {
   await sqlOf(tx)`update cases set key = 'deleted ' || id where area_id = ${tx.area} and data_key_destroyed_at is not null and key_until <= ${at} and key <> 'deleted ' || id`
 }
 
-export type CleanUp = 'values' | 'record'
+/** `engine`: only what the engine keeps of it goes. The run and its values stay. */
+export type CleanUp = 'engine' | 'values' | 'record'
+
+/** The engine forgets these runs as soon as they are over. None of them can be tried again then. */
+export async function letEngineForget(tx: AreaTx, runIds: readonly string[]): Promise<void> {
+  if (runIds.length === 0) return
+  await sqlOf(tx)`update runs set cleanup_due = 'engine' where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) and cleanup_due is null`
+}
 
 /** Runs that still have bytes in the object store, or rows in the engine, which have to go. By their ids, after the run `after`. */
 export async function listCleanUps(tx: AreaTx, page: { after?: string; limit?: number } = {}): Promise<Array<{ runId: string; what: CleanUp }>> {

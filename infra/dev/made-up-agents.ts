@@ -1,7 +1,7 @@
 /**
  * The scripted model plays the agents of three examples, so that somebody without a key can try them from the letter to the refund: the return
  * desk and its two helpers in packages/adk/examples/returned-goods, the reader of letters in packages/agent-runtime/examples/refund, and the
- * help desk in packages/agent-runtime/examples/helpdesk, with which people talk. It is a program of a few rules and does what their instructions say, with what their tools give. Whoever asks something else gets the fixed
+ * help desk in packages/agent-runtime/examples/helpdesk, with which people talk. It also keeps the minutes of a conversation that has become long. It is a program of a few rules and does what their instructions say, with what their tools give. Whoever asks something else gets the fixed
  * sentence.
  */
 import { messageText, offeredToolName, type FakeResponder, type FakeTurn } from '../../apps/electron/e2e/support/fake-llm-server.ts'
@@ -49,8 +49,8 @@ function amountIn(letter: string): string | undefined {
   return `${whole!.replace(/[.,]/g, '')}.${cents.padEnd(2, '0')}`
 }
 
-/** What a help desk hears: what the person has said in this conversation, and what its tools have answered to the last message. */
-interface Talk { said: string[]; before: string[]; answers: string[] }
+/** What a help desk hears: what the person has said in this conversation, and what its tools have answered to the last message. `older`: what stands before a long one in place of its first messages. */
+interface Talk { said: string[]; before: string[]; answers: string[]; older: string }
 const INVOICE = /\binv-\d+\b/gi
 const invoicesIn = (texts: readonly string[]): string[] => [...new Set(texts.flatMap((text) => text.match(INVOICE) ?? []).map((id) => id.toLowerCase()))]
 const signIn = (text: string | undefined): string => /\[source \d+\]/.exec(text ?? '')?.[0] ?? ''
@@ -62,6 +62,46 @@ function invoiceOf({ said, before }: Talk): string | undefined {
   if (named) return named
   if (/\b(other|andere\w*)\b/i.test(last)) return all.findLast((id) => !before.at(-1)?.toLowerCase().includes(id))
   return /\b(it|that|this|them|sie|die|diese|davon|daf\u00fcr)\b/i.test(last) ? all.at(-1) : undefined
+}
+
+/** The Runtime puts it before the first message that the agent hears word for word. */
+const OLDER = /^(?:<(data-[0-9a-f]+) source="(?:summary of the earlier messages|from messages that are left out)[^"]*">\n[\s\S]*?\n<\/\1>\s+)*(?:\[(?:This conversation is long|Messages? \d|The messages \d)[^\]]*\]\s+)+/
+const FIRST = /\b(first|erste[nrms]?)\b/i
+const DECIDED = /\bwhat (?:did|have) we (?:decide|agree|do)|\bwhat became of|\bwas (?:haben|hatten) wir\b.*\b(?:entschieden|beschlossen|vereinbart|gemacht)|\bwas wurde aus/i
+
+/** What became of a refund that was wanted, in English and German. A newer answer says it itself, and of an older one the record in the summary does. */
+function decidedAbout({ said, before, older }: Talk): [string, string] {
+  const [last, all] = [said.at(-1)!, invoicesIn([older, ...said])]
+  const invoiceId = invoicesIn([last])[0] ?? (FIRST.test(last) ? all[0] : all.at(-1))
+  if (invoiceId === undefined) return ['We have not talked about an invoice yet.', 'Wir haben noch \u00fcber keine Rechnung gesprochen.']
+  const answer = before.findLast((text) => invoicesIn([text]).includes(invoiceId) && /is booked|ist gebucht/.test(text))
+  if (answer) return [`We decided this: ${answer}`, `Das haben wir entschieden: ${answer}`]
+  const act = [...older.matchAll(/^- (\d+): book-(?:large-)?refund \((.*)\): (.*)\.$/gm)].findLast(([, , input]) => invoicesIn([input!]).includes(invoiceId))
+  if (!act) return [`We have decided nothing about ${invoiceId} yet.`, `Zu ${invoiceId} haben wir noch nichts entschieden.`]
+  const [, turn, input, state] = act
+  const amount = /\bamount: ([\d.]+)/.exec(input!)?.[1]
+  const [english, german] = BECAME[state!] ?? ['did not come to its end', 'kam nicht zu Ende']
+  return [`About ${invoiceId}, in your message ${turn}: the refund of ${amount} EUR ${english}.`, `Zu ${invoiceId}, in Ihrer Nachricht ${turn}: Die Erstattung von ${amount} EUR ${german}.`]
+}
+/** By the words of the Runtime (`STATES` in packages/agent-runtime/src/agent-step/older-messages.ts). */
+const BECAME: Record<string, [string, string]> = {
+  'it was done': ['was booked', 'wurde gebucht'], 'a person has refused it': ['was refused by a person', 'wurde von einem Menschen abgelehnt'], 'a person has not decided yet': ['still waits for a person', 'wartet noch auf einen Menschen'],
+}
+
+/** The minutes of a conversation that has become long, as the Runtime asks for them (docs/agents/conversations.md): one line for each message. */
+function playMinutes(text: string): FakeTurn {
+  const short = (words: string, most: number): string => {
+    const line = words.replace(/\[source \d+\]/g, '').replace(/\s+/g, ' ').replace(/ ([.,])/g, '$1').trim()
+    return line.length <= most ? line : `${line.slice(0, line.lastIndexOf(' ', most)).trim()} \u2026`
+  }
+  const messages = new Map<number, { said?: string; answer?: string }>()
+  for (const [, , before, ofPerson, ofAgent, words] of text.matchAll(/<(data-[0-9a-f]+) source="(?:(the minutes until now)|message (\d+) of the person|the answer of the agent to message (\d+))">\n([\s\S]*?)\n<\/\1>/g)) {
+    if (before) continue
+    const turn = Number(ofPerson ?? ofAgent)
+    messages.set(turn, { ...messages.get(turn), [ofPerson ? 'said' : 'answer']: words! })
+  }
+  const lines = [...messages].map(([turn, { said = '', answer }]) => `- "${short(said, 160)}"${answer === undefined ? '' : ` The agent answered: "${short(answer, 160)}"`} (message ${turn})`)
+  return { content: lines.length === 0 ? 'NOTHING' : lines.join('\n') }
 }
 
 /** Long enough to read along, and to press Stop in the middle. */
@@ -88,10 +128,11 @@ Was ich nicht kann: eine Rechnung \u00e4ndern, einem Kunden schreiben oder in ei
 function playHelpDesk(talk: Talk, tools: { rules: string; invoice: string; small: string; large: string }): FakeTurn {
   const { said, answers } = talk
   const last = said.at(-1)!
-  const isGerman = /[\u00e4\u00f6\u00fc\u00df]|\b(ist|der|die|das|und|wie|bitte|rechnung|ich)\b/i.test(last)
+  const isGerman = /[\u00e4\u00f6\u00fc\u00df]|\b(ist|der|die|das|und|wie|bitte|rechnung|ich|wir|zu)\b/i.test(last)
   const say = (english: string, german: string): FakeTurn => ({ content: isGerman ? german : english })
   const call = (name: string, values: Record<string, unknown>): FakeTurn => ({ toolCalls: [{ name, arguments: values }] })
   if (/\b(everything|alles)\b/i.test(last)) return say(EVERYTHING, ALLES)
+  if (DECIDED.test(last)) return say(...decidedAbout(talk))
   const invoiceId = invoiceOf(talk)
   const wantsMoney = invoiceId !== undefined && /refund|pay[^.?!]* back|money back|erstatt|zur\u00fcckzahl|zahl[^.?!]* zur\u00fcck|geld zur\u00fcck/i.test(last)
   const wantsRules = !wantsMoney && /how long|\brules?\b|\breturn|\bdays\b|regel|frist|r\u00fcckgabe|zur\u00fcckgeb|wie lange/i.test(last)
@@ -133,6 +174,7 @@ export const playMadeUpAgents: FakeResponder = (body) => {
   const seen = messages.filter(({ role }) => role === 'tool')
   const found = dataIn(seen)
   const tool = (name: string) => offeredToolName(body, new RegExp(name))
+  if (messages.some((message) => message.role !== 'user' && messageText(message).startsWith('You keep the minutes of a conversation'))) return playMinutes(messages.filter(({ role }) => role === 'user').map(messageText).join('\n\n'))
   const call = (name: string, values: Record<string, unknown>): FakeTurn => ({ toolCalls: [{ name, arguments: values }] })
   const say = (output: Record<string, unknown>): FakeTurn => ({ content: JSON.stringify(output) })
 
@@ -154,8 +196,10 @@ export const playMadeUpAgents: FakeResponder = (body) => {
   if (rules && invoice && small && large) {
     const place = messages.findLastIndex(({ role }) => role === 'user')
     const texts = (role: string, from: readonly Message[]) => from.filter((message) => message.role === role).map(messageText).filter((text) => text !== '')
+    const said = texts('user', messages)
+    const [older = ''] = OLDER.exec(said[0] ?? '') ?? []
     // the Runtime writes behind each message when it was sent
-    const turn = playHelpDesk({ said: texts('user', messages).map((text) => text.replace(/\n+\[Sent on [^\]]*\]\s*$/, '')), before: texts('assistant', messages.slice(0, place)), answers: texts('tool', messages.slice(place)) }, { rules, invoice, small, large })
+    const turn = playHelpDesk({ older, said: said.map((text, index) => (index === 0 ? text.slice(older.length) : text).replace(/\n+\[Sent on [^\]]*\]\s*$/, '')), before: texts('assistant', messages.slice(0, place)), answers: texts('tool', messages.slice(place)) }, { rules, invoice, small, large })
     // somebody reads along
     return { ...turn, ...(turn.content !== undefined && { everyMs: 40 }) }
   }

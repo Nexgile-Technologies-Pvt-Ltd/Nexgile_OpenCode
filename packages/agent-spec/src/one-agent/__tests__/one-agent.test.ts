@@ -179,6 +179,22 @@ when { context.input.amount.lessThan(decimal("50.00")) };`)
     expect(made(cheap).notes).toEqual(['The one agent works with the model "main" alone. In the team, "small" did a part of the work.'])
     expect(made(handover).notes).toEqual([])
   })
+
+  test('its models need the labels of every agent, and it answers as the agent with the most to spend', () => {
+    const labelled: AgentPackage = { ...handover, agents: Object.fromEntries(Object.entries(handover.agents).map(([id, agent], index) => [id, { ...agent, model_labels: index === 0 ? ['eu'] : ['eu', `label-${index}`], temperature: index === 0 ? '0.2' : '1', budget: { money: { amount: index === 0 ? '9.00' : '0.01', currency: 'EUR' } } }])) }
+    const one = Object.values(made(labelled).package.agents).at(-1)!
+    expect(one.model_labels).toEqual(['eu', ...Object.keys(handover.agents).slice(1).map((_, index) => `label-${index + 1}`)])
+    expect([one.temperature, one.top_p]).toEqual(['0.2', undefined])
+    // and a supervisor that works alone needs those of its helpers
+    const { 'case-lead': lead, purchases, ...rest } = supervisor.agents
+    const alone = made({ ...supervisor, agents: { ...rest, 'case-lead': { ...lead!, model_labels: ['eu'], top_p: '0.9' }, purchases: { ...purchases!, model_labels: ['no-training', 'eu'], temperature: '1' } } }).package.agents['case-lead']!
+    expect([alone.model_labels, alone.temperature, alone.top_p, alone.model]).toEqual([['eu', 'no-training'], undefined, '0.9', lead!.model])
+    // nothing is written where nobody has said something
+    for (const agent of Object.values(made(handover).package.agents)) for (const name of ['model_labels', 'temperature', 'top_p']) expect(agent).not.toHaveProperty(name)
+    const many = (from: number) => Array.from({ length: 15 }, (_, index) => `label-${from + index}`)
+    const tooMany: AgentPackage = { ...handover, agents: Object.fromEntries(Object.entries(handover.agents).map(([id, agent], index) => [id, { ...agent, model_labels: many(index * 15) }])) }
+    expect(oneAgentOf(tooMany)).toMatchObject({ ok: false, leftOut: [{ code: 'too_long' }], message: expect.stringMatching(/^Together their models need \d+ labels, and one agent asks for at most 20\.$/) })
+  })
 })
 
 describe('a question to a person', () => {

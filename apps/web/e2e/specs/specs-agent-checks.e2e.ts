@@ -28,6 +28,7 @@ import { en } from '../support/session-checks.ts'
 import { documentAction, expectDocumentAction, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, createSpec, expect, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { expectPanelOpen, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -126,7 +127,6 @@ async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'base
 
 const analyzePanel = (page: Page) => page.locator('[data-analyze-panel]')
 const analyzeStatus = (page: Page) => analyzePanel(page).locator('[data-analyze-status]')
-const analyzeTab = (page: Page) => page.locator('[data-side-panel-tab="agent-analyze"]')
 const ACTION = 'agent.analyze'
 const checkPanel = (page: Page) => page.locator('[data-check-panel]')
 const checkStatus = (page: Page) => checkPanel(page).locator('[data-check-status]')
@@ -218,7 +218,7 @@ test.describe('agent checks with runner containers', () => {
     // A1: the press; the checks' findings are drawn from the route's answer while the model holds the agent's
     const pressedAt = Date.now()
     await runDocumentAction(editor, ACTION)
-    await expect(analyzeTab(editor)).toHaveAttribute('aria-selected', 'true')
+    await expectPanelOpen(editor, 'agent-analyze')
     await expect(analyzePanel(editor).locator('[data-analyze-group]').first()).toBeVisible()
     const checksMs = Date.now() - pressedAt
     await expect(analyzeStatus(editor)).toHaveAttribute('role', 'status')
@@ -507,7 +507,7 @@ test('Analyze and Check against code: a Viewer sees no button and the route refu
   team.people[VIEWER]!.consoleGuard.allow(/\/spec-projects\/[^/]+\/agent-jobs$/)
   await openDocument(viewer, team, target, 'requirements')
   await expectNoDocumentAction(viewer, ACTION)
-  await analyzeTab(viewer).click()
+  await openPanel(viewer, 'agent-analyze')
   await expect(analyzeStatus(viewer)).toHaveText(en('specs.agent.analyze.none'))
   await expect(analyzePanel(viewer).locator('[data-analyze-start]')).toHaveCount(0)
   await expectNoSeriousViolations(viewer)

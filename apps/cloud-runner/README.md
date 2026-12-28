@@ -1162,6 +1162,13 @@ import leaves nothing behind. Every platform call is retried on 5xx and network 
 one `runner.file_transfer` line per transfer (direction, outcome, transfer id, bytes, reason), never a name or a path.
 Without `NEXGILE_PLATFORM_URL` both channels answer `CAPABILITY_UNAVAILABLE`.
 
+**The film of a run's try** (`src/run-films.ts`, CWK-5). When the change of a cloud run was tried out, its video, a picture for each result and what was
+done go to the platform (`POST /internal/v1/runner/run-films`, `PUT …/pictures/:place`, `PUT …/parts/:n`, `POST …/complete`), one film at a time and each
+request with the SHA-256 of what it carries. The platform says what is still missing, so a film that broke off goes on from there: after 1 s at first,
+then up to a minute later, for an hour at the most, and after a restart of the runner. A later try of the same thread takes the place of the one before.
+A film that the platform refuses is not sent again. The run never waits for any of it. The log has a `runner.run_film` line for each attempt (outcome,
+run id, round, bytes, reason), never a word of the film, a file name or a path.
+
 **The trash** (`src/platform.ts`). The runner's `PlatformServices` add `trashItem`: a deleted custom mode's file
 (`modes:delete`) moves to `${NEXGILE_CONFIG_DIR}/.trash/<yyyy-mm-dd>/` (UTC day), never overwriting (`name (2).ext`),
 across volumes by copy then delete, and logs `runner.trash` with the name and day only. `openPath`, `openExternal`,
@@ -1180,6 +1187,7 @@ across volumes by copy then delete, and logs `runner.trash` with the name and da
 | `notifyThreads` | installed | Runner events to PLT-15 (RUN-08), turned into notifications by PLT-12 and shown by WEB-15. |
 | `workItemThreadChanged` | installed | Runner-only: a work item thread's changes as the runner event `work_item_thread.changed` (HND-02), which moves the item on the platform. The desktop installs none. |
 | `workItemThreadStepsChanged` | installed | Runner-only: the steps of a work item thread's run as the runner event `work_item_thread.steps` (CWK-2). The desktop installs none. |
+| `workItemThreadTried` | installed | Runner-only: how a work item thread's change was tried out in the running application, as the runner event `work_item_thread.tried` (CWK-4), and the film of it in parts (CWK-5, `run-films.ts`). The desktop installs none. |
 | `setBrowserPaneManager`, `setProjectFolderResolver` | installed | The agent's browser on headless Chromium (RUN-06): `browser.ts`, set up by index.ts, with the project folder from the session's workspace. |
 | `setChromeBrowserBridge`, `setBrowserPaneFnsOverride`, `setComputerUseHost`, `setArtifactWebHost` | not installed | The person's Chrome, computer use and the desktop's artifact web host are not offered. |
 | `setPageThumbnailer`, `setArtifactThumbnailer`, `setArtifactVisualExporter`, `setArtifactRenderChecker` | installed | Sealed pages on a Chromium of their own (RUN-15): `artifacts.ts` `installRunnerArtifactHosts`, set up by index.ts with the session manager; posters push the same events as on desktop. |

@@ -80,7 +80,7 @@ function wanted({ who, keys, status, onlyFor, saysNo }: RouteFixture, { signedIn
   if (isKey && keys === false) return 403
   if (who !== 'any_role' && !who.some((role) => roles.includes(role))) return 403
   if (!onlyFor || onlyFor.some((role) => roles.includes(role))) return status
-  return saysNo === 'to_all' || (saysNo && ROLES.some((role) => roles.includes(role))) ? 403 : 404
+  return saysNo === 'to_all' || (saysNo === 'to_auditor' && roles.includes('auditor')) || (saysNo === true && ROLES.some((role) => roles.includes(role))) ? 403 : 404
 }
 
 describe('every route', () => {

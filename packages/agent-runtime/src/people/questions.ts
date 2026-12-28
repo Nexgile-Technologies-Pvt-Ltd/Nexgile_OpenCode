@@ -4,22 +4,24 @@
  */
 import { takesType } from '@nexgile/agent-spec/file-kinds'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
-import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
+import { type ContentNote, noteEvent, ofAnswer, saysSomething } from '../content-checks/note.ts'
 import type { Json, JsonObject, Question, QuestionRequest, Questions } from '../contracts/index.ts'
 import { fileName, ScannerAway, whyRefused } from '../files/index.ts'
 import {
-  addDecision, addNotices, addQuestion, addQuestionFile, getOutside, getQuestion, listQuestionFiles, listSameQuestions, lockInboxOfRun, outsidePerson, packageBehind, sha256,
+  addDecision, addNotices, addQuestion, addQuestionFile, getOutside, getQuestion, listQuestionFiles, listSameQuestions, lockInboxOfRun, outsidePerson, packageBehind, settleRunState, sha256,
   type AreaTx, type OutsideRow, type PersonInArea, type QuestionFile, type QuestionRow,
 } from '../store/index.ts'
-import { askedOfQuestion, askFirst, finishQuestion, stepQuestion } from './change.ts'
+import { askFirst, finishQuestion, stepQuestion } from './change.ts'
 import { type PeopleDeps, scopeOf } from './deps.ts'
 import { addressesOf, answeredOutside, askOutside, lookedAt, noteLooked, tellNotAsked } from './outside/invite.ts'
+import { harmRefused } from './harm.ts'
 import { checkAnswer, detailsOf, FORM_LIMITS, formProblem, isFileField, takesKind, type AnswerProblem } from './form.ts'
 import { MAY_NOT, NOT_FOUND, refused, whyNotTaken, type Refused } from './refusals.ts'
+import { mayAnswerNow } from './sight.ts'
 import { askedIn, tellRun, toQuestion } from './signals.ts'
 import { personIn, TESTER_ROLE } from './testers.ts'
 import { planOf } from './times.ts'
-import { mayDecide, whoOf } from './who.ts'
+import { whoOf } from './who.ts'
 
 /** Who answers: a person of the area, or somebody outside, on the page that a code has opened. `saw`: what stood there. */
 type Who = { person: string } | { outsideId: string; saw: string }
@@ -65,8 +67,9 @@ export class PostgresQuestions implements Questions {
         actor: { kind: 'system' },
         event: { type: 'question.asked', v: 1, questionId: newId, step: request.requestKey, title: row.title, role, deadline: row.deadlineAt.toISOString() },
       })
+      if (request.beforeFirstStep) await settleRunState(tx, runId, true)
       await noteLooked(this.deps, tx, row, note)
-      if (note?.verdict === 'refuse' && given.outside && !isTry) await tellNotAsked(tx, await packageBehind(tx, runId), 'content', '', now)
+      if ((note?.verdict === 'refuse' || note?.verdict === 'ask') && given.outside && !isTry) await tellNotAsked(tx, await packageBehind(tx, runId), 'content', '', now)
       // Whoever knows it is outside. Half of the time later, people of the area hear of it too
       const isOutside = !isTry && request.outside !== undefined && (await askOutside(this.deps, tx, row, request.outside, people, new Date(deadline), now))
       if (!isOutside) await askFirst(tx, 'question', row, now)
@@ -117,8 +120,11 @@ export class PostgresQuestions implements Questions {
     const fits = asked.system !== undefined && input.answer === null ? { ok: true as const, answer: null } : checkAnswer(asked.form as unknown as ObjectData, input.answer, files, asked.details)
     if (!fits.ok) return refusedAnswer(fits.problems)
     // Only what the area lets in is kept: the answer goes into its row, into the record and to the engine (SHP-3)
-    const { value: answer, ...note } = await content.check({ areaId, caseId: seen.row.caseId, place: 'input', value: fits.answer })
-    if (note.verdict === 'refuse') return refusedContent(note)
+    const { value: answer, ...note } = await content.check({ areaId, caseId: seen.row.caseId, place: 'input', value: fits.answer, about: { run: seen.row.runId } })
+    if (note.verdict === 'refuse') {
+      const words = await harmRefused(this.deps, areaId, seen.row, note, fits.answer)
+      return refusedContent(note, words, 'outsideId' in who)
+    }
     // A large answer goes to the object store before its row names it
     const kept = await store.keep(areaId, `runs/${seen.row.runId}`, answer)
 
@@ -133,7 +139,7 @@ export class PostgresQuestions implements Questions {
       })
       if (may.one) await answeredOutside(this.deps, tx, row, may.one, asked.outside!.people[may.one.place]!.email, saw, now)
       const after = await finishQuestion(this.deps, tx, row, { state: 'answered', reason: null, answer: kept, value: answer, person: may.person }, now)
-      if (saysSomething(note)) await record.appendIn(tx, { scope: scopeOf(tx, row), actor: { kind: 'system' }, ...noteEvent(row.requestKey, 'input', note) })
+      if (saysSomething(note)) await record.appendIn(tx, { scope: scopeOf(tx, row), actor: { kind: 'system' }, ...noteEvent(row.requestKey, 'input', ofAnswer(note)) })
       // Who asked back hears that they can go on, after each answer: so it is about the question, and the email leads to the approval
       if (row.about) await addNotices(tx, { about: 'question', id: row.id }, 'answered', [row.about.askedBy], now)
       return { row: after, no: null }
@@ -218,21 +224,19 @@ export class PostgresQuestions implements Questions {
     }
     const personId = who.person
     const person = await personIn(tx, personId)
-    if (person === null || !person.active) return { may: false, why: 'not_here' }
-    if (row.toPeople?.includes(personId) && person.roles.length > 0) return { may: true, role: `person:${personId}`, person }
-    const may = mayDecide(askedOfQuestion(row), person)
-    if (may.may) return { may: true, role: may.role, person }
-    return { may: false, why: may.why === 'not_yet' ? 'not_yet' : 'not_asked' }
+    if (person === null) return { may: false, why: 'not_here' }
+    const may = mayAnswerNow(row, person)
+    return may.may ? { may: true, role: may.role, person } : may
   }
 }
 
 const NOT_TAKEN = 'The rules of this area do not take what stands here, such as the number of a card.'
-/** Nothing of it is kept, so the person can write it in another way. */
-function refusedContent(note: ContentNote): Refused {
+/** Nothing of it is kept, so the person can write it in another way. `words`: what the area says to whoever wrote a text that can hurt somebody. */
+function refusedContent(note: ContentNote, words: string | null, isOutside: boolean): Refused {
   // the place is a JSON pointer such as `/lines/0`, and the name of a field has no other characters than letters, digits and underscores
   const fields = [...new Set(note.found.filter(({ rule }) => rule === 'refuse').flatMap(({ paths }) => paths.map(path => path.split('/')[1] ?? '')))]
   const problems: AnswerProblem[] = fields.map(field => ({ field, code: 'not_taken', message: NOT_TAKEN }))
-  return { kind: 'refused', problem: { code: 'content_refused', message: `The answer was not kept. ${whyNotTaken(note)}`, details: { problems: problems as unknown as Json } } }
+  return { kind: 'refused', problem: { code: 'content_refused', message: words !== null && isOutside ? words : [`The answer was not kept. ${whyNotTaken(note)}`, ...(words === null ? [] : [words])].join(' '), details: { problems: problems as unknown as Json } } }
 }
 const refusedAnswer = (problems: ReadonlyArray<AnswerProblem>): Refused => ({
   kind: 'refused',

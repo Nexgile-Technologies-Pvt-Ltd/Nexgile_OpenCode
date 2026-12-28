@@ -1,0 +1,16 @@
+id: four-days
+title: Four days late are a claim
+workflow: late-delivery
+start:
+  shop:
+    deliveries:
+      - { deliveryId: DEL-1, supplier: Miller, due: 2027-02-26, came: 2027-03-02, value: "1250.50" }
+      - { deliveryId: DEL-2, supplier: Miller, due: 2027-01-11, came: 2027-01-11, value: "80.00" }
+      - { deliveryId: DEL-3, supplier: Miller, due: 2027-01-20, came: 2027-01-30, value: "300.00" }
+      - { deliveryId: DEL-4, supplier: Baker, due: 2027-01-20, came: 2027-02-20, value: "10.00" }
+input: { deliveryId: DEL-1 }
+expect:
+  result: claim
+  output:
+    - ${output.days} == 4
+    - ${output.claim} == 25.01

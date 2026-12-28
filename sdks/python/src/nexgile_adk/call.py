@@ -29,8 +29,8 @@ from nexgile_adk._yaml import Json
 from nexgile_adk.part import Answered, Condition, Duration, Requested, Value, maybe_duration, maybe_expression, value_with, written
 
 __all__ = [
-    "ActionCall", "AnyCall", "Comparison", "ReadCall", "Where", "app", "create", "facts", "function", "http", "prompt", "query", "resource", "search", "table",
-    "tool", "update", "where",
+    "ActionCall", "AnyAnswer", "AnyCall", "Comparison", "ReadAnswer", "ReadCall", "Soap", "Where", "app", "as_csv", "as_json", "as_text", "as_xml", "create",
+    "facts", "function", "http", "prompt", "query", "resource", "search", "soap", "table", "tool", "update", "where",
 ]  # fmt: skip
 
 
@@ -59,6 +59,80 @@ Texts: TypeAlias = Mapping[str, Value]
 Asked: TypeAlias = Callable[[Requested], Texts] | Texts
 
 
+@dataclass(frozen=True, slots=True)
+class Soap:
+    """A message of SOAP, from :func:`soap`."""
+
+    value: Mapping[str, Json]
+
+
+@dataclass(frozen=True, slots=True)
+class ReadAnswer:
+    """How a system answers a read, from :func:`as_text` or :func:`as_csv`."""
+
+    value: Mapping[str, Json]
+
+
+@dataclass(frozen=True, slots=True)
+class AnyAnswer:
+    """How a system answers a read or an action, from :func:`as_json` or :func:`as_xml`."""
+
+    value: Mapping[str, Json]
+
+
+Xml: TypeAlias = Callable[[Requested], str] | str
+
+
+def soap(version: Literal["1.1", "1.2"], body: Xml, *, action: str | None = None, header: Xml | None = None) -> Soap:
+    """What is sent to a service that speaks SOAP: ``call.soap("1.1", lambda c: f"<No>{c.input.no}</No>", action="http://…/GetOrder")``.
+
+    ``body`` stands inside of "Body" and ``header`` inside of "Header". The program writes the envelope. ``action`` is the name of the
+    operation, as the description of the service (WSDL) says it.
+    """
+    return Soap(
+        written(
+            version=version,
+            action=action,
+            header=None if header is None else value_with(header, Requested()),
+            body=value_with(body, Requested()),
+        )
+    )
+
+
+def as_json() -> AnyAnswer:
+    """The system answers in JSON, although it gets XML."""
+    return AnyAnswer({"kind": "json"})
+
+
+def as_xml(namespaces: Mapping[str, str] | None = None) -> AnyAnswer:
+    """The system answers in XML. A read or an action that sends XML or SOAP needs no word about it.
+
+    ``namespaces`` has short names for elements that have the same name in two namespaces: with ``{"bank": "http://bank.example/2024"}``, the
+    "Id" of the bank is the field ``bank_Id``.
+    """
+    return AnyAnswer(written(kind="xml", namespaces=namespaces))
+
+
+def as_text(limit: int) -> ReadAnswer:
+    """The system answers with a text, and the output of the read is ``data.text()``. ``limit`` is the most characters."""
+    return ReadAnswer({"kind": "text", "limit": limit})
+
+
+def as_csv(
+    limit: int,
+    *,
+    separator: Literal[",", ";", "|", "tab"] | None = None,
+    columns: Mapping[str, str] | Sequence[str] | None = None,
+    decimal_sign: Literal[".", ","] | None = None,
+) -> ReadAnswer:
+    """The system answers with a table in a text (CSV), and the output of the read is a list of objects. ``limit`` is the most rows.
+
+    ``columns`` has for each field the title of its column. When the first line is a row already, it has the fields in the order of the
+    columns: ``["number", "town"]``.
+    """
+    return ReadAnswer(written(kind="csv", separator=separator, columns=columns, decimal_sign=decimal_sign, limit=limit))
+
+
 @overload
 def http(
     method: Literal["GET", "HEAD"],
@@ -66,6 +140,7 @@ def http(
     *,
     query: Asked | None = None,
     headers: Mapping[str, str] | None = None,
+    answer: ReadAnswer | AnyAnswer | None = None,
     is_error: Condition[Answered] | None = None,
 ) -> ReadCall: ...
 @overload
@@ -76,6 +151,22 @@ def http(
     query: Asked | None = None,
     headers: Mapping[str, str] | None = None,
     body: Value | Callable[[Requested], Value] = None,
+    xml: Xml | None = None,
+    soap: Soap | None = None,
+    answer: ReadAnswer,
+    is_error: Condition[Answered] | None = None,
+) -> ReadCall: ...
+@overload
+def http(
+    method: Literal["POST"],
+    path: str,
+    *,
+    query: Asked | None = None,
+    headers: Mapping[str, str] | None = None,
+    body: Value | Callable[[Requested], Value] = None,
+    xml: Xml | None = None,
+    soap: Soap | None = None,
+    answer: AnyAnswer | None = None,
     is_error: Condition[Answered] | None = None,
 ) -> AnyCall: ...
 @overload
@@ -86,6 +177,8 @@ def http(
     query: Asked | None = None,
     headers: Mapping[str, str] | None = None,
     body: Value | Callable[[Requested], Value] = None,
+    xml: Xml | None = None,
+    answer: AnyAnswer | None = None,
     is_error: Condition[Answered] | None = None,
 ) -> ActionCall: ...
 def http(
@@ -95,6 +188,9 @@ def http(
     query: Asked | None = None,
     headers: Mapping[str, str] | None = None,
     body: Value | Callable[[Requested], Value] = None,
+    xml: Xml | None = None,
+    soap: Soap | None = None,
+    answer: ReadAnswer | AnyAnswer | None = None,
     is_error: Condition[Answered] | None = None,
 ) -> ReadCall | AnyCall | ActionCall:
     """A request. A field of the input stands in the path in braces: ``"/invoices/{invoiceId}"``.
@@ -102,13 +198,20 @@ def http(
     Without ``body`` and ``query``, each input that is not in the path is sent by itself. A GET is a read, a PUT, PATCH or DELETE an action, and
     a POST can be both: as a read, it is a search that changes nothing.
 
+    ``body`` is sent as JSON. ``xml`` is one element of XML, in which the values of the input stand where they belong:
+    ``xml=lambda c: f"<Order><No>{c.input.no}</No></Order>"``. ``soap`` is a message of SOAP, from :func:`soap`. Only one of the three is
+    possible. ``answer`` says how the system answers when it is not in JSON: :func:`as_xml`, :func:`as_text` or :func:`as_csv`.
+
     ``is_error`` is for a system that answers an error with a good code: ``lambda c: none_of(is_missing(c.output.error))``.
     """
     value = written(
         method=method, path=path, query=None if query is None else value_with(query, Requested()), headers=headers,
-        body=value_with(body, Requested()), is_error=maybe_expression(is_error, Answered()),
+        body=value_with(body, Requested()), xml=None if xml is None else value_with(xml, Requested()), soap=None if soap is None else soap.value,
+        answer=None if answer is None else answer.value, is_error=maybe_expression(is_error, Answered()),
     )  # fmt: skip
-    return ReadCall(value) if method in ("GET", "HEAD") else AnyCall(value) if method == "POST" else ActionCall(value)
+    if method in ("GET", "HEAD") or isinstance(answer, ReadAnswer):
+        return ReadCall(value)
+    return AnyCall(value) if method == "POST" else ActionCall(value)
 
 
 def tool(name: str, digest: str) -> AnyCall:
@@ -204,8 +307,9 @@ def query(text: str, *, limit: int, person: Literal["row_rules", "in_query"] | N
 def search(text: str | Callable[[Requested], Value], *, limit: int, by: Literal["words", "meaning", "both"] | None = None) -> ReadCall:
     """Parts of documents: ``call.search(lambda c: c.input.question, by="both", limit=5)``.
 
-    ``by`` says what of the question is compared with the documents of the package. ``"words"``, when nothing is written: the words.
-    ``"meaning"``: what it says, also in other words and in another language. ``"both"``: what stands high in one of the two comes first.
+    ``by`` says what of the question is compared with the documents of the package or of the knowledge base.
+    ``"words"``, when nothing is written: the words. ``"meaning"``: what it says, also in other words and in another language. ``"both"``:
+    what stands high in one of the two comes first.
     """
     return ReadCall(written(search=value_with(text, Requested()), by=by, limit=limit))
 

@@ -15,7 +15,7 @@ const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
 const TRY_AGAIN_MS = 5 * MINUTE_MS
 
-export function recordPart(base: { settings: Settings; store: Store; engine: ForgettingEngine; conversations: Pick<Conversations, 'deleteOld'>; log: Log; clock: Clock }, copies: ObjectStore | null): Part {
+export function recordPart(base: { settings: Settings; store: Store; engine: ForgettingEngine; conversations: Pick<Conversations, 'deleteOld' | 'deleteOldMessages'>; log: Log; clock: Clock }, copies: ObjectStore | null): Part {
   const { settings, store, engine, conversations, log, clock } = base
   const options = { store, clock, engine, keys: settings.encryptionKeys, signer: currentSigner(settings.encryptionKeys), ...(copies ? { copies } : {}) }
   const over = new AbortController()
@@ -33,6 +33,8 @@ export function recordPart(base: { settings: Settings; store: Store; engine: For
   }
 
   async function keep(areaId: string): Promise<void> {
+    const old = await conversations.deleteOldMessages(areaId)
+    if (old.messages + old.summaries > 0) log.info('messages_deleted', { area: areaId, ...old })
     const ended = await conversations.deleteOld(areaId)
     if (ended > 0) log.info('conversations_deleted', { area: areaId, conversations: ended })
     const { lists, copied, deletedRuns, problems } = await keepRecords(options, areaId, over.signal)

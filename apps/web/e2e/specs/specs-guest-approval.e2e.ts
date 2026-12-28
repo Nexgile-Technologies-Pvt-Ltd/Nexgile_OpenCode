@@ -27,6 +27,7 @@ import { runDocumentAction } from './support/document-actions.ts'
 import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
 import { closeGuests, letIn, newAddress, newGuest, sharedPath, signedInNow } from './support/specs-guests.ts'
+import { openPanel, panelsOffered } from './support/side-panel.ts'
 
 const WORDS = 'send the invoice within three days'
 const REQUIREMENTS = [
@@ -166,7 +167,7 @@ test('a customer approves one document: invited from the Share dialog, four step
   await expect(page.locator('[data-guest-welcome]')).toHaveCount(0)
   // the text is only read; the comments are the one panel
   await expect(editorContent(page)).toHaveAttribute('contenteditable', 'false')
-  expect(await page.locator('[data-side-panel-tab]').evaluateAll(els => els.map(e => e.getAttribute('data-side-panel-tab')))).toEqual(['comments'])
+  expect(await panelsOffered(page)).toEqual(['comments'])
   // a link into the organisation is text for a guest, one to another site stays
   await expect(editorContent(page).locator('[data-guest-plain-link]')).toHaveText('design')
   await expect(editorContent(page).locator('a[href="https://example.com/law"]')).toHaveCount(1)
@@ -198,7 +199,7 @@ test('a customer approves one document: invited from the Share dialog, four step
   // the Owner, at the address of the spec, answers them and finds them among the people to mention
   await owner.goto(`/o/${team.orgSlug}/specs/${target.project.key}/s/${target.spec.slug}`)
   await expect(owner.locator('[data-document-tab="requirements"]')).toHaveAttribute('aria-current', 'page')
-  await owner.locator('[data-side-panel-tab="comments"]').click()
+  await openPanel(owner, 'comments')
   await owner.locator('[data-comment-thread-item]').first().click()
   const thread = owner.locator('[data-comment-thread-view]')
   const reply = thread.locator('[data-comment-input]').last()

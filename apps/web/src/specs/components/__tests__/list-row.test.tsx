@@ -27,6 +27,13 @@ describe('a row', () => {
     expect(bare).not.toMatch(/data-symbol|data-row-second|data-row-chip|data-row-fact|data-row-choose/)
   })
 
+  test('a narrow list says the first fact in short, once for a screen reader', () => {
+    const brief = render(<ListRow row={row(1, { facts: ['78 uses this month'], brief: '78 uses' })} />)
+    expect(brief).toMatch(/<span class="[^"]*@xl:hidden[^"]*" data-row-brief="">78 uses<\/span>/)
+    expect(render(<ListRow row={row(1, { told: '78 uses this month', facts: ['78 uses this month'], brief: '78 uses' })} />)).toMatch(/<span aria-hidden="true"[^>]*data-row-brief="">78 uses</)
+    expect(render(<ListRow row={row(1, { facts: ['78 uses this month'] })} />)).not.toContain('data-row-brief')
+  })
+
   test('the button of the menu names the row, and is not there when there is nothing to do', () => {
     expect(render(<ListRow row={row(1)} />)).toContain('aria-label="Actions for “Row 1”"')
     const still = { id: 'r1', name: 'Row 1', onOpen: nothing }

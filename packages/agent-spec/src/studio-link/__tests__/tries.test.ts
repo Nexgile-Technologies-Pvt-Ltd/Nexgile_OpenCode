@@ -23,6 +23,17 @@ describe('what the Runtime tells', () => {
     expect(TryResult.parse(result)).toEqual(result as never)
   })
 
+  test('is read with the programs of a step, and without them as an older Runtime tells it', () => {
+    const printed = { text: 'KeyError', bytes: 8 }
+    const code = {
+      key: 'days-late', language: 'python', state: 'failed', limit: null, refusal: null, limits: { seconds: 2, memoryBytes: 134_217_728 }, times: { waitedMs: 0, startMs: 180, tookMs: 21 }, output: { text: '', bytes: 0 }, errors: printed, line: 7,
+    }
+    const of = (change: object) => ({ ...progress, steps: [{ ...step, problem: { code: 'script_failed', message: 'It failed in line 7.' }, code: [{ ...code, ...change }] }] })
+    for (const change of [{}, { state: 'refused', refusal: 'not_allowed', limits: null, times: null }, { state: 'broke_off', limit: 'time' }]) expect(TryProgress.parse(of(change))).toEqual(of(change) as never)
+    expect(TryProgress.parse(progress).steps[0]).not.toHaveProperty('code')
+    for (const wrong of [{ state: 'dancing' }, { errors: { ...printed, text: 'x'.repeat(TRY_LIMITS.toolValueBytes + 1) } }, { errors: 'KeyError' }, { line: 0 }]) expect([wrong, TryProgress.safeParse(of(wrong)).success]).toEqual([wrong, false])
+  })
+
   test('is read with a tool that does not exist, under the name that the model made up', () => {
     for (const id of ['_displayName', 'functions.search documents', '', '…'.repeat(300)]) expect(TryProgress.safeParse({ ...progress, steps: [{ ...step, tools: [{ ...step.tools[0], id, state: 'refused' }] }] }).success).toBe(true)
   })

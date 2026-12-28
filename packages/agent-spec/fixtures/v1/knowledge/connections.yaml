@@ -1,0 +1,14 @@
+# Names only. The knowledge bases are in the area, and its people change them there. A try of a draft reads the documents of this package instead.
+connections:
+  rules:
+    kind: knowledge
+    base: refund-rules
+    title: The rules for refunds
+    access: itself
+    test_documents: [refund-rules]
+  handbook:
+    kind: knowledge
+    base: handbook
+    title: The handbook of the shop
+    access: person
+    test_documents: [handbook]

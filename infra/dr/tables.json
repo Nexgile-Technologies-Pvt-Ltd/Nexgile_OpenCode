@@ -215,6 +215,9 @@
   "drift_checks": {
     "optional": true
   },
+  "drift_difference_asks": {
+    "optional": true
+  },
   "drift_difference_findings": {
     "optional": true
   },
@@ -307,6 +310,12 @@
   "feedback_attachments": {
     "optional": true
   },
+  "feedback_alarm_addresses": {
+    "optional": true
+  },
+  "feedback_alarms": {
+    "optional": true
+  },
   "feedback_counters": {
     "optional": true
   },
@@ -319,10 +328,16 @@
   "feedback_links": {
     "optional": true
   },
+  "feedback_mail_addresses": {
+    "optional": true
+  },
   "feedback_quotes": {
     "optional": true
   },
   "feedback_senders": {
+    "optional": true
+  },
+  "feedback_tests": {
     "optional": true
   },
   "feedback_theme_cases": {
@@ -337,7 +352,16 @@
   "feedback_theme_labels": {
     "optional": true
   },
+  "feedback_theme_lives": {
+    "optional": true
+  },
   "feedback_theme_verdicts": {
+    "optional": true
+  },
+  "feedback_told": {
+    "optional": true
+  },
+  "feedback_told_items": {
     "optional": true
   },
   "feedback_themes": {
@@ -405,6 +429,9 @@
     "optional": true
   },
   "knowledge_connections": {
+    "optional": true
+  },
+  "knowledge_deletions": {
     "optional": true
   },
   "knowledge_files": {
@@ -576,6 +603,9 @@
   "objects": {
     "optional": true
   },
+  "old_spec_decisions": {
+    "optional": true
+  },
   "old_spec_files": {
     "optional": true
   },
@@ -583,6 +613,9 @@
     "optional": true
   },
   "old_spec_plans": {
+    "optional": true
+  },
+  "old_spec_rules": {
     "optional": true
   },
   "old_system_repositories": {
@@ -655,6 +688,15 @@
     "optional": true
   },
   "org_slugs": {
+    "optional": true
+  },
+  "org_unit_people": {
+    "optional": true
+  },
+  "org_unit_rules": {
+    "optional": true
+  },
+  "org_units": {
     "optional": true
   },
   "org_word_templates": {
@@ -896,6 +938,21 @@
   "rule_verdicts": {
     "optional": true
   },
+  "rule_sample_grades": {
+    "optional": true
+  },
+  "rule_sample_layers": {
+    "optional": true
+  },
+  "rule_sample_people": {
+    "optional": true
+  },
+  "rule_sample_rules": {
+    "optional": true
+  },
+  "rule_samples": {
+    "optional": true
+  },
   "rule_sightings": {
     "optional": true
   },
@@ -1015,6 +1072,10 @@
   "spec_comments": {
     "optional": true
   },
+  "spec_decision_undos": {
+    "optional": true,
+    "counts": false
+  },
   "spec_design_categories": {
     "optional": true
   },
@@ -1022,6 +1083,9 @@
     "optional": true
   },
   "spec_design_files": {
+    "optional": true
+  },
+  "spec_design_updates": {
     "optional": true
   },
   "spec_doc_clients": {
@@ -1055,6 +1119,15 @@
     "optional": true
   },
   "spec_documents": {
+    "optional": true
+  },
+  "spec_drawing_comments": {
+    "optional": true
+  },
+  "spec_drawing_versions": {
+    "optional": true
+  },
+  "spec_drawings": {
     "optional": true
   },
   "spec_exports": {
@@ -1150,7 +1223,16 @@
   "spec_releases": {
     "optional": true
   },
+  "spec_review_passes": {
+    "optional": true
+  },
+  "spec_review_questions": {
+    "optional": true
+  },
   "spec_review_requests": {
+    "optional": true
+  },
+  "spec_review_walks": {
     "optional": true
   },
   "spec_rule_changes": {
@@ -1166,6 +1248,9 @@
     "optional": true
   },
   "spec_security_contacts": {
+    "optional": true
+  },
+  "spec_skill_uses": {
     "optional": true
   },
   "spec_suggestions": {
@@ -1370,6 +1455,9 @@
   "test_case_import_tools": {
     "optional": true
   },
+  "test_case_item_lines": {
+    "optional": true
+  },
   "test_case_labels": {
     "optional": true
   },
@@ -1515,6 +1603,9 @@
   "work_item_label_links": {
     "optional": true
   },
+  "work_item_label_starts": {
+    "optional": true
+  },
   "work_item_labels": {
     "optional": true
   },
@@ -1524,16 +1615,28 @@
   "work_item_run_changes": {
     "optional": true
   },
+  "work_item_run_film_pictures": {
+    "optional": true
+  },
+  "work_item_run_films": {
+    "optional": true
+  },
   "work_item_run_items": {
     "optional": true
   },
   "work_item_run_steps": {
     "optional": true
   },
+  "work_item_run_tries": {
+    "optional": true
+  },
   "work_item_runs": {
     "optional": true
   },
   "work_item_status_proposals": {
+    "optional": true
+  },
+  "work_item_ticks": {
     "optional": true
   },
   "work_items": {

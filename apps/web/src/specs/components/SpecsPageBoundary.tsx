@@ -15,7 +15,7 @@ import { SPECS_PAGE } from './specs-styles'
 // Standalone file viewers have no project tabs.
 type ProjectPage = Extract<SpecsRoute, { key: string }>['page']
 const pagePlaces: Record<ProjectPage, PlaceId | null> = {
-  project: 'specs', requirements: 'specs', tools: 'specs', contents: 'specs', spec: 'specs', contract: 'specs', specImpact: 'specs', specPlan: 'specs',
+  project: 'specs', requirements: 'specs', newChange: 'specs', tools: 'specs', contents: 'specs', spec: 'specs', contract: 'specs', specImpact: 'specs', specPlan: 'specs',
   programme: 'programme', programmeReleases: 'programme', programmeRelease: 'programme', programmeWeeks: 'programme', programmeWeek: 'programme',
   items: 'items', epics: 'items', item: 'items', itemRun: 'items', projectRequests: 'items', projectRequest: 'items', urgentFixes: 'items', urgentFix: 'items',
   tests: 'tests', testCase: 'tests', testRuns: 'tests', testRun: 'tests', testBugs: 'tests', testBug: 'tests',
@@ -28,7 +28,7 @@ const pagePlaces: Record<ProjectPage, PlaceId | null> = {
   lostPrograms: 'features', lostProgram: 'features', whatChanged: 'features', forks: 'features',
   design: 'design', designDoc: 'design', designComponent: 'design', databaseImport: 'design', uploadedCode: 'design',
   codeUses: 'design', unusedCode: 'design', configTables: 'design', configTable: 'design', recovery: 'design', oldSystem: 'design',
-  skills: 'skills', skill: 'skills', knowledge: 'knowledge', oldSpecs: 'knowledge', knowledgeFile: null, documentFile: null,
+  skills: 'skills', skill: 'skills', knowledge: 'knowledge', oldSpecs: 'knowledge', drawings: 'knowledge', drawing: 'knowledge', knowledgeFile: null, documentFile: null,
   ask: 'ask', waitingTexts: 'ask', automations: 'automations', automation: 'automations', automationRun: 'automations', automationRuns: 'automations',
   securityFindings: 'security', securityFinding: 'security', openPoints: 'openPoints', openPoint: 'openPoints', oddities: 'openPoints',
   questionSets: 'questionSets', questionSet: 'questionSets', questionAnswers: 'questionSets', topics: 'topics',
@@ -37,11 +37,14 @@ const pagePlaces: Record<ProjectPage, PlaceId | null> = {
   changes: 'changes', change: 'changes', history: 'history', settings: 'settings',
 }
 
-/** Pages that show a file and nothing else: no tabs, no menu. */
-const isViewer = (page: SpecsRoute['page']) => page === 'documentFile' || page === 'knowledgeFile'
+/** Pages that show a file and nothing else: no tabs, no menu. On the new screens a knowledge file is open beside the others (KNW-1). */
+const isViewer = (page: SpecsRoute['page'], newScreens: boolean) => page === 'documentFile' || (page === 'knowledgeFile' && !newScreens)
 
 /** PGE-1: the pages that are a `DocumentFrame` on the new screens. */
-const DOCUMENT_PAGES: ReadonlySet<SpecsRoute['page']> = new Set(['spec', 'contract', 'specImpact', 'specPlan'])
+const DOCUMENT_PAGES: ReadonlySet<SpecsRoute['page']> = new Set(['spec', 'contract', 'specImpact', 'specPlan', 'knowledge', 'knowledgeFile', 'drawings', 'drawing'])
+
+/** KNW-1, KNW-5: the files and drawings of a project open beside their tree, which stays. */
+const KNOWLEDGE_PAGES: ReadonlySet<SpecsRoute['page']> = new Set(['knowledgeFile', 'drawings', 'drawing'])
 
 /** SHL-1: where a page stands on the new screens. A few that stood under a tab have a place of their own. */
 export function placeOf(route: SpecsRoute): PlaceId | null {
@@ -60,6 +63,8 @@ export function placeOf(route: SpecsRoute): PlaceId | null {
       return 'recovery'
     case 'requirementsWithoutSource':
       return 'specs'
+    case 'knowledgeFile':
+      return 'knowledge'
     case 'stageList':
       return ({ requirements: 'specs', designs: 'design', tests: 'tests' } as const)[route.stage]
     case 'settings':
@@ -78,14 +83,15 @@ export function SpecsPageBoundary({ route, above, children }: { route: SpecsRout
   const isDocument = newScreens && DOCUMENT_PAGES.has(route.page)
   const place = newScreens ? placeOf(route) : 'key' in route ? pagePlaces[route.page] : null
   const placeholder = useMemo(() => {
-    if (!frame || frame.org !== org || frame.key !== key || isViewer(route.page)) return null
+    if (!frame || frame.org !== org || frame.key !== key || isViewer(route.page, newScreens)) return null
     return frame.render(place, isDocument)
-  }, [frame, isDocument, key, org, route.page, place])
+  }, [frame, isDocument, key, org, route.page, place, newScreens])
   // Documents, contracts, Impact and Plan share a live editor. Keep it mounted within the same spec.
   // On the new screens a theme and a message open beside the list of Feedback, which stays (FDB-2).
-  const page = 'specSlug' in route ? 'spec' : newScreens && (route.page === 'theme' || route.page === 'feedbackItem') ? 'feedback' : route.page
+  // In the same way a knowledge file opens beside the tree of the others (KNW-1).
+  const page = 'specSlug' in route ? 'spec' : !newScreens ? route.page : route.page === 'theme' || route.page === 'feedbackItem' ? 'feedback' : KNOWLEDGE_PAGES.has(route.page) ? 'knowledge' : route.page
   const isInProject = org !== null && key !== null && frame !== null && (!frame || (frame.org.orgId === org.orgId && frame.key === key))
-  const isWithMenu = newScreens && isInProject && !isViewer(route.page)
+  const isWithMenu = newScreens && isInProject && !isViewer(route.page, newScreens)
   const address = Object.values(route).join('/')
   const project = isWithMenu && frame ? frame.project : null
   // HLP-1: the steps to the first change that is built

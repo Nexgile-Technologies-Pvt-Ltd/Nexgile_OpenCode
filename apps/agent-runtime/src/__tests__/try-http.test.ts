@@ -46,6 +46,8 @@ test('what stands in the way is said in a sentence', async () => {
 test('without a read, only the settings are looked at', async () => {
   const before = business.calls.length
   expect(await run(file())).toMatchObject({ code: 0, out: '', err: expect.stringContaining('Nothing was called') })
+  // the machine says itself who it is
+  expect(await run(file('{ aws: { service: execute-api, region: eu-central-1, access: machine } }', ''))).toMatchObject({ code: 0, err: expect.stringContaining('Nothing was called') })
   expect(business.calls).toHaveLength(before)
 })
 
@@ -54,6 +56,7 @@ test('a file or an argument that is wrong ends with 2 and says what to write', a
   writeFileSync(table, `id: order\ntitle: One\nconnection: x\ncall: { table: t, columns: { a: A }, limit: 1 }\ninput: { type: object, properties: {} }\noutput: { type: array, items: { type: object, properties: { a: { type: string } } } }\nstate: tested\nsource: { kind: code, ref: x }\nowner: role:x\nvalid: { from: 2027-01-01, until: 2027-12-31 }\n`)
   const cases: [string, string[], string][] = [
     [file('{ header: X-Api-Key }', ''), INVOICE, 'ledger.yaml: "sign_in" needs a secret.'],
+    ['kind: http\nsettings: { url: "https://ledger.example.com", sign_in: none, client_certificate: true }', INVOICE, 'ledger.yaml: "client_certificate" needs a secret. Write "secret: { env: NAME }"'],
     [file('digest'), INVOICE, 'ledger.yaml: "sign_in": Say how the Runtime signs in'],
     ['kind: http\nsettings: { url: "ledger.example.com", sign_in: none }', INVOICE, 'ledger.yaml: "url": This is not a full address.'],
     [`${file()}password: { env: KEY }\n`, INVOICE, 'ledger.yaml: it needs "kind: http"'],

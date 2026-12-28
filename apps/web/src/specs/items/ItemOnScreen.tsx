@@ -1,22 +1,30 @@
 /**
- * What `ItemScreen` (WRK-2) needs beside the item itself, read and saved here: its Context, the sections under the talk, which come with
- * their numbers, and where a ticket can be made of it.
+ * What `ItemScreen` (WRK-2) needs beside the item itself, read and saved here: its Context, the tests at its lines (WRK-3), the sections
+ * under the talk, which come with their numbers, and where a ticket can be made of it.
  */
-import { useRef } from 'react'
+import { useCallback, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
+import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { MentionedIn } from '../design-docs/MentionedIn'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ItemRequests } from '../requests/ItemRequests'
+import { draftFlagsOn, draftTestCasesWithAgent } from '../tests/draft-with-agent'
 import { ItemAttachments } from './ItemAttachments'
 import { useItemContext } from './ItemContext'
+import type { LinesTests } from './ItemLines'
 import { ItemScreen, type ItemScreenProps } from './ItemScreen'
 import { ItemSharedChats } from './ItemSharedChats'
+import { draftRequest } from './line-tests'
 import { TicketForm, useTicketTargets } from './MakeTicket'
 import { itemRights } from './model'
+import { useLineTests } from './use-line-tests'
 
-export interface ItemOnScreenProps extends Omit<ItemScreenProps, 'orgSlug' | 'project' | 'contextLinks' | 'onAttach' | 'ticketForm' | 'folds'> {
+/** Test cases that a search for one shows. */
+const FOUND = 20
+
+export interface ItemOnScreenProps extends Omit<ItemScreenProps, 'orgSlug' | 'project' | 'contextLinks' | 'lineTests' | 'onAttach' | 'ticketForm' | 'folds'> {
   org: CurrentOrg
   project: SpecProjectDetail
   client: SpecsClient
@@ -29,12 +37,23 @@ export interface ItemOnScreenProps extends Omit<ItemScreenProps, 'orgSlug' | 'pr
 }
 
 export function ItemOnScreen({ org, project, client, part, contextTick, onRead, ...view }: ItemOnScreenProps) {
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { item, now } = view
   const input = useRef<HTMLInputElement>(null)
   const canWrite = itemRights(project.allowed).edit
   const context = useItemContext({ orgId: org.orgId, projectId: project.id, itemKey: item.key, canWrite, feedback: !part, client, reload: contextTick, onChanged: onRead })
   const targets = useTicketTargets({ orgId: org.orgId, itemKey: item.key, client, on: canWrite && !part && item.ticket === null && item.status !== 'canceled' })
+  const testsOn = useFlag('specs.tests', org.orgId)
+  const lines = useLineTests({ orgId: org.orgId, projectId: project.id, item, isOn: testsOn, reload: contextTick, client, onStale: onRead })
+  const find = useCallback<LinesTests['find']>(
+    async (words, signal) => (await client.call('specs.testCases.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: FOUND, groupBy: 'none', ...(words ? { q: words } : {}) } }, { signal })).items,
+    [client, org.orgId, project.id],
+  )
+  const lineTests: LinesTests = {
+    state: lines,
+    find,
+    onDraft: draftFlagsOn(org.orgId) ? (rest, from) => void draftTestCasesWithAgent({ orgId: org.orgId, projectId: project.id, request: draftRequest(item, rest, t), from }) : null,
+  }
   const at = { orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key, client }
   return (
     <ItemScreen
@@ -42,6 +61,7 @@ export function ItemOnScreen({ org, project, client, part, contextTick, onRead, 
       orgSlug={org.slug}
       project={project}
       contextLinks={context}
+      lineTests={lineTests}
       onAttach={() => input.current?.click()}
       ticketForm={targets.length > 0 ? <TicketForm key={item.key} orgId={org.orgId} itemKey={item.key} client={client} targets={targets} onMade={onRead} /> : null}
       folds={

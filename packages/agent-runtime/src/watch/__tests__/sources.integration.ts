@@ -135,6 +135,33 @@ This email was sent by a program. Answers to it are not read.
     expect(await w.round()).toEqual({ ...NOTHING, looked: 1 })
     expect(w.mails).toHaveLength(1)
   })
+  test('a number whose formula names the column is stopped too, and its owner reads its name; one that does not name it goes on', async () => {
+    const { invoiceId, total } = financePackage().objects.invoice!.fields
+    const invoice = { questions: { connection: 'erp', rows: [] }, fields: { invoiceId: { ...invoiceId, agents_may: ['show'] }, total: { ...total, agents_may: ['add_up'] } } }
+    const number = (formula: string, title: string) => ({ object: 'invoice', formula, title })
+    w.packages = [withEntries(w.packages[0]!, { objects: { invoice }, numbers: { billed: number('sum(total)', 'Billed'), bills: number('count()', 'Bills') } })]
+    await w.round()
+    expect(await outdated()).toEqual([])
+    await alter('alter table finance.invoices rename column total to amount')
+    w.clock.forward(DAY)
+    await w.round()
+    expect((await outdated()).sort()).toEqual(['number/billed', 'object/invoice'])
+    expect(w.mails[0]!.text).toContain('- "Billed" (number/billed): The column "total" of the table "finance.invoices" is gone. Perhaps it is "amount" now: that is new, and also "decimal".')
+    await alter('alter table finance.invoices rename column amount to total')
+    w.clock.forward(30 * MINUTE)
+    expect(await w.round()).toMatchObject({ freed: 2 })
+    expect(await outdated()).toEqual([])
+  })
+  test('the last day of a number is near like the one of any entry', async () => {
+    w.packages = [withEntries(w.packages[0]!, { numbers: { billed: { object: 'invoice', formula: 'count()', title: 'Billed', valid: { from: '2026-01-01', until: '2027-01-10' } } } })]
+    await w.round()
+    expect(w.mails[0]!.text).toContain('"Billed" (number/billed)')
+    // and an older release, which open runs still use, is compared with the active one
+    w.packages = [withEntries(w.packages[0]!, { numbers: { billed: { title: 'Billed, all', valid: { from: '2026-01-01', until: null } } } }), w.packages[0]!]
+    w.clock.forward(DAY)
+    await w.round()
+    expect(w.logged.map(([event]) => event)).not.toContain('watch_failed')
+  })
   test('and lets it be used again when the source is as it was', async () => {
     await w.round()
     await alter('alter table finance.invoices rename column total to amount')

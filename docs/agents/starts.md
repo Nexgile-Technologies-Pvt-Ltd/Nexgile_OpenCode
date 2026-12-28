@@ -88,7 +88,7 @@ The answer is `{ "runId", "isNew" }`: 201 when the run is new, 200 when the case
 | `input_wrong` | 400 | Repair the fields of `error.fields` |
 | `no_case_key` | 400 | Give the fields of `error.fields` a value: `case.key` is made of them. Without `fields`, the workflow makes the key of something else |
 | `case_key_hidden` | 400 | Let the workflow make the key of another field |
-| `content_refused` | 400 | The rules of the area do not let this input in |
+| `content_refused` | 400 | The rules of the area do not let this input in. When it is [a text that hurts people](harmful-content.md), `say` holds the words of the area for whoever sent it |
 | `header_wrong` | 400 | [A header that goes on to a system](#headers-that-go-on-to-the-systems) has a line break or another sign that no header holds, more than 1,000 characters, or something that the area hides |
 | `say_which` | 400 | Name `package` or `trigger` |
 | `no_such_workflow` | 404 | No active release has it, or it has no start for you |
@@ -98,6 +98,7 @@ The answer is `{ "runId", "isNew" }`: 201 when the run is new, 200 when the case
 | `release_revoked`, `release_unusable` | 409 | An operator has to look at the release |
 | `other_input` | 409 | Take a new `Idempotency-Key` |
 | `busy` | 503 | Send it again |
+| `budget_over` | 429 | A [budget](budgets.md) of the area is used up, or set aside for runs at work. `budget` says which, and `Retry-After` when to send it again. Where new runs wait for it, the answer is 201 with `waitsFor` |
 | `files_wait` | 503 | Nobody has looked into [its files](files.md#what-a-start-says-about-its-files) yet. Send it again after the seconds in `Retry-After` |
 
 Each of `error.fields` has its way in the input as `field` (`customer.id`, `letters.0.text`), a sentence as `message`, and a word for programs as `code`: `missing`, `unknown_field`, `wrong_kind`, `not_an_option`, `too_small`, `too_large`, `too_short`, `too_long`, `not_possible` (it is written in a way that its format does not know) or `hidden` (the value was right, the area hides it, and the workflow cannot take the sign that stands there now).
@@ -107,6 +108,10 @@ What a program sent wrong, in a request or in an event, is also in the [list of 
 ### With a file
 
 A field with `format: file` takes a file that came in before: hand it in, and name its number in the input. A small program can send both [in one request](files.md#a-start-with-its-files-in-one-request), and [an event](files.md#an-event-with-a-file) names the address of the file or brings it along. [Files](files.md) has the requests, what is refused and who looks for viruses.
+
+### To hear when the run is over
+
+With `webhook` in the request, the Runtime calls an address when this run waits for a person or is over: [an address in the start of a run](programs.md#an-address-in-the-start-of-a-run). Or your program [follows the run](programs.md#follow-one-run) with one request that stays open.
 
 ### Headers that go on to the systems
 
@@ -180,6 +185,7 @@ With `proof: access_key`, the sender shows an access key of the area with the ro
 | 404 | The proof is right, and no active release has this start any more (`no_such_workflow`) |
 | 409 | An operator has to look at the release |
 | 413, 415 | More than 1 MB (8 MB in an area that takes [files](files.md#an-event-with-a-file)), or another `Content-Type` than `application/json` |
+| 429 | A [budget](budgets.md) of the area is used up (`budget_over`). Send it again after `Retry-After` |
 | 503 | The key service or the database does not answer, or a file of the event is not here yet (`files_wait`). Send it again |
 
 The operators of the area see each of these but the last two in their [list](runtime.md#what-an-operator-has-to-repair), with the reason that the sender does not get: `event.refused` for the proof, at most once a minute, and `start.refused` for the rest.
@@ -269,6 +275,8 @@ With `limit`, a start lets in at most `at_once` runs that are open at the same t
 - When the release is retired, or the new one no longer has this start, the line is let in without a limit, and each run keeps the release that it was accepted with.
 - A run that is canceled in the line never begins.
 - The deadline of the workflow counts from the moment the start was accepted, so a run can end as `overdue` in the line. It does not wait for a place to end, and it takes none: the places are for the runs that still have time. What `on_failure` says is done as after every deadline.
+
+A [budget](budgets.md) of the area makes runs wait in the same line. A run begins when its start has a place and its budgets have room.
 
 ## Many at once
 

@@ -112,6 +112,19 @@ describe('without a model', () => {
   })
 })
 
+test('--ask names the connection: each column says what may be done with it, no role sees a row yet, and an object of before keeps the words of a person', async () => {
+  await run([...ALL, out])
+  expect(map().entries.some(({ content }) => 'questions' in content)).toBe(false)
+  const { code, out: said, err } = await run([...ALL, out, '--ask', 'warehouse'])
+  expect({ code, err }).toEqual({ code: 0, err: [] })
+  expect(said).toContain('Objects: 0 new, 12 changed, 0 as before, 0 proposed beside what a person wrote, 0 stay removed.')
+  expect(said).toContain('Numbers: 0 new, 0 changed, 0 as before, 0 proposed beside what a person wrote, 0 stay removed.')
+  const customers = map().entries.find(({ content }) => content.table === 'sales.customers')!.content as unknown as { questions: unknown; fields: Record<string, { agents_may?: unknown }> }
+  expect(customers.questions).toEqual({ connection: 'warehouse', rows: [] })
+  expect(Object.values(customers.fields).every(({ agents_may: may }) => may !== undefined)).toBe(true)
+  expect((await run([...ALL, out, '--ask', 'warehouse'])).out).toContain('Objects: 0 new, 0 changed, 12 as before, 0 proposed beside what a person wrote, 0 stay removed.')
+})
+
 describe('after a break', () => {
   test('the same command goes on from what was read, and another setting begins anew', async () => {
     await admin.unsafe(`create view sales.breaks as select n as order_no, pg_sleep(0.02)::text as nap from generate_series(1, 400) n; grant select on sales.breaks to ${role}`)
@@ -177,6 +190,20 @@ describe('with a model', () => {
     expect(readFileSync(out, 'utf8') + all).not.toMatch(/sales\.invoices|discount/)
   })
 
+  test('with --ask it proposes numbers too, and says how many of them nobody could work out', async () => {
+    const columns = [{ column: 'id', title: 'Order number' }]
+    vendors.plan({ kind: 'text', text: [JSON.stringify({
+      tables: [{ table: 'sales.order', title: 'Orders', meaning: 'What a customer wants.', also: ['purchase'], columns, currencies: [] }],
+      numbers: [{ table: 'sales.order', title: 'Orders', formula: 'count()', meaning: 'How many orders there are.', also: [] }, { table: 'sales.order', title: 'Made up', formula: 'sum(nothing_such)', meaning: 'x', also: [] }],
+      links: [],
+    })] })
+    const { code, out: said } = await run([...ALL, out, ...settings(), '--ask', 'warehouse', '--yes'])
+    expect(code).toBe(0)
+    expect(said).toContain('Numbers: 1 new, 0 changed, 0 as before, 0 proposed beside what a person wrote, 0 stay removed.')
+    const numbers = map().entries.filter(({ kind }) => kind === 'number')
+    expect(numbers.map(({ content }) => [content.title, content.formula, (content.source as { found_by: { prompt: string } }).found_by.prompt])).toEqual([['Orders', 'count()', 'from-sql-questions/1']])
+  })
+
   test('a model that refuses ends it with 1, and the next try reads nothing twice', async () => {
     vendors.plan({ kind: 'error', status: 401, message: `wrong key made-up-key-of-a-model` })
     const { code, err } = await run([...ALL, out, ...settings(), '--yes'])
@@ -198,8 +225,9 @@ describe('a wrong call', () => {
     for (const args of [['--database', env.ORDERS!], ['--database', 'ORDERS', '--name', env.ORDERS!], [env.ORDERS!], ['--password', password]]) expect(await wrong(args)).toMatchObject({ code: 2, said: [] })
     expect((await wrong(['--database', env.ORDERS!])).err).toStartWith('An address stays in the history of the shell')
     expect(await wrong(['--database', 'NOT_THERE'])).toMatchObject({ code: 2, err: 'The variable NOT_THERE is empty or not set.' })
-    expect(await wrong(['--database', 'X'], { X: 'my secret address' })).toMatchObject({ code: 2, err: 'X holds no address, such as postgres://name:password@host/database or sqlserver://name:password@host/database.' })
-    expect((await wrong(['--database', 'X'], { X: 'mysql://a:b@127.0.0.1/x' })).err).toStartWith('X is the address of something else.')
+    expect(await wrong(['--database', 'X'], { X: 'my secret address' })).toMatchObject({ code: 2, err: 'X holds no address, such as postgres://name:password@host/database, and in the same way sqlserver://, oracle:// (with the service in place of the database), mysql:// or mariadb://.' })
+    expect(await wrong(['--database', 'ORDERS', '--tables', 'sales.*', '--out', out, '--ask', 'My warehouse'])).toMatchObject({ code: 2, err: expect.stringContaining('--ask: ') })
+    expect((await wrong(['--database', 'X'], { X: 'redis://a:b@127.0.0.1/0' })).err).toStartWith('X is the address of something else.')
     expect((await wrong(['--database', 'X'], { X: 'sqlserver://a:b@127.0.0.1/x?trust=yes' })).err).toStartWith('X: Nobody knows "trust" in the address of the database.')
     expect((await wrong(['--database', 'ORDERS', '--tables', '*'])).err).toBe('Say where to write the map: --out <file>')
     expect((await wrong(['--database', 'ORDERS', '--tables', 'sale.*', '--out', out])).err).toBe('No table fits "sale.*". Without --tables, this command lists them all.')

@@ -31,6 +31,7 @@ function row(markdown: string, over: Partial<ProjectDocRow> = {}): ProjectDocRow
     deletedAt: null,
     designScope: null,
     designCategoryId: null,
+    designFeatureId: null,
     exportPath: null,
     repositoryId: null,
     skillSource: null,

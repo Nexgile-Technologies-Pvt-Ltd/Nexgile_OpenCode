@@ -11,16 +11,18 @@ import type { Handlers, RateLimitRule } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { decodeCursor } from '../../modules/orgs/store.ts'
 import { contentDisposition } from '../../modules/storage/object-store.ts'
 import { compareProject } from '../comparison/service.ts'
 import { studioEnv } from '../env.ts'
 import { locksNow } from '../locks/check.ts'
 import { lockJson } from '../locks/store.ts'
+import { tellNamed } from '../notes/people.ts'
 import { copyProject } from './copy.ts'
 import { downloadVersion } from './download.ts'
 import { bringBackProject, createProject, deleteProject, knownVersion, openProject, restoreVersion, saveVersion, updateProject, type StudioActor } from './service.ts'
 import { keepVersions, listSittings } from './sittings.ts'
-import { changesOf, filesOf, goneBefore, listProjects, listVersions, projectJson, readFiles, versionJson } from './store.ts'
+import { changesOf, countOpenNotes, filesOf, goneBefore, listProjects, listVersions, projectJson, readFiles, versionJson } from './store.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
 /** Answers with all files of a package, or made of them. */
@@ -57,6 +59,7 @@ export function standingIn(ctx: RequestContext): ProjectStanding {
 
 export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PROJECT_ROUTES> {
   const env = studioEnv(deps)
+  const hasNotes = (orgId: string, userId: string) => deps.flags.isEnabled('studio.gaps.flw', { orgId, userId })
   /** A version of a project that is not deleted. */
   const readable = async (ctx: RequestContext, projectId: string, version: number) => {
     const { tx } = orgScope(ctx)
@@ -69,19 +72,25 @@ export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PRO
       authz: VIEW,
       rateLimit: READS,
       audit: null,
-      handle: async (ctx, { query }) => ({ projects: (await listProjects(orgScope(ctx).tx, query.deleted === 'true' ? goneBefore(deps.now()) : null)).map(projectJson), limit: L.projects }),
+      async handle(ctx, { query: { deleted, limit, cursor } }) {
+        const { tx, orgId } = orgScope(ctx)
+        const { rows, next } = await listProjects(tx, deleted === 'true' ? goneBefore(deps.now()) : null, { limit, after: decodeCursor(cursor) })
+        const notes = deleted !== 'true' && hasNotes(orgId, actorOf(ctx).userId) ? await countOpenNotes(tx) : new Map<string, number>()
+        const projects = rows.map(projectJson).map((project) => ({ ...project, ...(notes.has(project.id) && { openNotes: notes.get(project.id)! }) }))
+        return { projects, limit: L.projects, nextCursor: next }
+      },
     },
     'studio.projects.create': {
       authz: CREATE,
       rateLimit: CHANGES,
       audit: OWN_ROWS,
-      handle(ctx, { body: { from, access, ...input } }) {
+      handle(ctx, { body: { from, access, unitId, ...input } }) {
         const { tx, orgId } = orgScope(ctx)
         const actor = actorOf(ctx)
         if (access !== undefined && !deps.flags.isEnabled('studio.gaps.org', { orgId, userId: actor.userId })) {
           throw new ApiError('feature_disabled', 'Projects for some people only are not open yet.', { details: { flag: 'studio.gaps.org' } })
         }
-        return from ? copyProject(env, tx, actor, from, { ...input, access }) : createProject(env, tx, actor, input, { access })
+        return from ? copyProject(env, tx, actor, from, { ...input, access, unitId }) : createProject(env, tx, actor, input, { access, unitId })
       },
     },
     'studio.projects.get': {
@@ -142,7 +151,13 @@ export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PRO
       authz: EDIT,
       rateLimit: SAVES,
       audit: OWN_ROWS,
-      handle: (ctx, { params, body }) => saveVersion(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, body),
+      async handle(ctx, { params, body }) {
+        const { tx, orgId } = orgScope(ctx)
+        const actor = actorOf(ctx)
+        const saved = await saveVersion(env, tx, actor, params.projectId, body)
+        if (hasNotes(orgId, actor.userId)) await tellNamed(deps, tx, actor, params.projectId, saved, body.files)
+        return saved
+      },
     },
     'studio.versions.get': {
       authz: VIEW,

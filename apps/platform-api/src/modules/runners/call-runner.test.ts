@@ -569,6 +569,73 @@ describe('subscribeRunner', () => {
     expect(await pending).toEqual({ value: undefined, done: true })
   })
 
+  it('listens before the call that follows it is sent, also when looking up the runner takes longer for the subscription', async () => {
+    let asked = 0
+    const h = harness({
+      ensure: async () => {
+        if (++asked === 1) await Bun.sleep(150)
+        return { endpoint: runner.endpoint(), runnerInstanceId: RID, readyAt: null }
+      },
+    })
+    // a runner that has the answer already pushes it in the moment it answers the call
+    runner.handle('test:echo', (...args) => {
+      setTimeout(() => runner.push('test:tick', { answer: args[0] }), 0)
+      return args
+    })
+    const abort = new AbortController()
+    try {
+      const first = h.calls.subscribeRunner(target, 'test:tick', { ...asUser, signal: abort.signal })[Symbol.asyncIterator]().next()
+      expect(await h.calls.callRunner(target, 'test:echo', ['job 1'], asUser)).toEqual(['job 1'])
+      expect(await Promise.race([first, Bun.sleep(1_000).then(() => 'the answer was lost')])).toEqual({ value: { answer: 'job 1' }, done: false })
+      expect(h.lines().map((l) => l.outcome)).toEqual(['subscribed', 'ok'])
+      expect(h.calls.openConnections()).toBe(1)
+      // the next call waits for nothing
+      expect(await h.calls.callRunner(target, 'test:echo', ['job 2'], asUser)).toEqual(['job 2'])
+    } finally {
+      abort.abort()
+      runner.handle('test:echo', (...args) => args)
+    }
+  })
+
+  it('that cannot be opened does not hold the call, and one that hangs holds it no longer than its own time', async () => {
+    let asked = 0
+    const instance = () => ({ endpoint: runner.endpoint(), runnerInstanceId: RID, readyAt: null })
+    const h = harness({
+      ensure: async () => {
+        if (++asked !== 1) return instance()
+        await Bun.sleep(50)
+        throw new WorkspaceUnavailableError('timeout')
+      },
+    })
+    const lost = failure(h.calls.subscribeRunner(target, 'test:tick', asUser)[Symbol.asyncIterator]().next())
+    expect(await h.calls.callRunner(target, 'test:echo', ['sent'], asUser)).toEqual(['sent'])
+    expect((await lost).reason).toBe('workspace_unavailable')
+
+    let heard = 0
+    let free = () => {}
+    asked = 0
+    const h2 = harness({ ensure: () => (++asked === 1 ? new Promise((resolve) => (free = () => resolve(instance()))) : Promise.resolve(instance())) })
+    runner.handle('test:echo', (...args) => (heard++, args))
+    try {
+      const abort = new AbortController()
+      const pending = h2.calls.subscribeRunner(target, 'test:tick', { ...asUser, signal: abort.signal })[Symbol.asyncIterator]().next()
+      const started = Date.now()
+      expect((await failure(h2.calls.callRunner(target, 'test:echo', ['late'], { ...asUser, timeoutMs: 120 }))).reason).toBe('timeout')
+      expect(Date.now() - started).toBeLessThan(1_000)
+      // another person's call, and another workspace's, do not wait for it
+      expect(await h2.calls.callRunner(target, 'test:echo', ['other person'], { ...asUser, actingFor: { userId: crypto.randomUUID() } })).toEqual(['other person'])
+      free()
+      await until(() => h2.lines().some((l) => l.outcome === 'subscribed'))
+      expect(await h2.calls.callRunner(target, 'test:echo', ['again'], asUser)).toEqual(['again'])
+      // the call whose time was up was never sent
+      expect(heard).toBe(2)
+      abort.abort()
+      expect(await pending).toEqual({ value: undefined, done: true })
+    } finally {
+      runner.handle('test:echo', (...args) => args)
+    }
+  })
+
   it('keeps a subscribed connection open past the idle time', async () => {
     const h = harness({ idleConnectionMs: 50 })
     const abort = new AbortController()

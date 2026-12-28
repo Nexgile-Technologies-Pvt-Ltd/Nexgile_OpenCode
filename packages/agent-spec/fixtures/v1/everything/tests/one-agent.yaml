@@ -3,4 +3,9 @@ title: The agent alone
 agent: helper
 memory: [{ agent: helper, about: o-1, text: Pack it in one box. }]
 input: { orderId: o-1 }
+recorded:
+  - { read: one-order, with: { orderId: o-1 }, gave: { status: open, lines: [a lamp, a chair] } }
+  - { action: close-order, with: { orderId: o-1 }, after: 2h }
+  - { action: open-order, refused: { code: not_found, message: There is no such order. } }
+  - { function: shop.count, gave: 2 }
 expect: { state: done }

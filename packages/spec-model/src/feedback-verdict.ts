@@ -4,9 +4,9 @@
  * Two things say it, and they never mix:
  *
  * - **The server** (`ruleVerdict`), from dates and links alone, without a model. `back_again` comes only from here: every
- *   work item of the theme is finished, a release or a merge date says since when it is live, and somebody reported it
- *   after that, on a version that has it. Finished without such a date and reported again: nobody knows whether it is live
- *   yet, so it asks that.
+ *   work item of the theme is finished, a release, a merge date or a person (FDB-3) says since when it is live, and somebody
+ *   reported it after that, on a version that has it. Finished without such a date and reported again: nobody knows whether
+ *   it is live yet, so it asks that.
  * - **The agent** (`buildVerdictPrompt`, `parseVerdictReply`), for the rest: it reads the theme, its newest reports and the
  *   requirements and work items that may be about it, and answers one of the other four. Its answer can name only what the
  *   prompt gave it, and an answer that says `known_gap` without naming what asks for it is no answer.
@@ -45,6 +45,8 @@ export const VERDICT_PROMPT_LIMITS = {
   sentenceChars: 600,
   questionChars: 300,
   restsOn: 10,
+  /** What is said of an alarm besides its words (`alarmFacts`). */
+  alarmChars: 900,
 } as const;
 
 const L = VERDICT_PROMPT_LIMITS;
@@ -123,24 +125,82 @@ const listed = (keys: readonly string[]): string => (keys.length <= 1 ? (keys[0]
 const named = (keys: readonly string[]): string => (keys.length <= 3 ? listed(keys) : `${keys.slice(0, 2).join(', ')} and ${keys.length - 2} more`);
 const count = (n: number, one: string, many: string): string => (n === 1 ? `one ${one}` : `${n} ${many}`);
 
-/**
- * What the dates say, or null when they say nothing: `back_again` for what was finished, is live and is reported again;
- * `not_clear` for what was finished and is reported again while no release and no merge says that it is live.
- */
-export function ruleVerdict(input: { workItems: readonly VerdictWorkItem[]; reports: readonly VerdictReport[] }): DecidedVerdict | null {
+/** What a person said by hand: since when it is live, and in which version (null: they named none). For a project without releases. */
+export interface VerdictLiveMark {
+  at: number;
+  version: string | null;
+  /** When they said it: the reports from before that were there to be read, so they say nothing new (`at` without it). */
+  saidAt?: number;
+}
+
+export interface CameBack {
+  /** Since when it was live. */
+  since: number;
+  /** What brought it: the name of the release, or the version that a person named. */
+  fixedIn: string | null;
+  release: { id: string; name: string } | null;
+  /** The reports that say that it is there again, the oldest first; never empty. */
+  reports: VerdictReport[];
+  /** The version of the newest of them that names one. */
+  version: string | null;
+}
+
+interface Dates {
+  done: VerdictWorkItem[];
+  live: VerdictWorkItem[];
+  /** A release, a merge or a person says that it is live. */
+  isLive: boolean;
+  since: number;
+  after: VerdictReport[];
+  back: CameBack | null;
+}
+
+/** What was finished and is live, and what was reported after that; null when something is still to do, or nothing was done. */
+function readDates(input: DatedTheme): Dates | null {
   const items = input.workItems.filter((w) => w.status !== 'canceled');
   const done = items.filter((w) => w.status === 'done').sort((a, b) => keyNumber(a.key) - keyNumber(b.key));
   // an open item covers what is left to do: that is no return
-  if (done.length === 0 || done.length < items.length) return null;
-  const keys = done.map((w) => w.key);
-  const is = done.length === 1 ? 'is' : 'are';
+  if (done.length < items.length) return null;
   const live = done.filter((w) => w.liveAt !== null);
   // an item that was opened and finished again after its merge counts from then: its first reports were answered by that
-  const since = Math.max(...done.map((w) => Math.max(w.liveAt ?? 0, w.doneAt ?? 0)));
-  const after = input.reports.filter((r) => r.at > since).sort((a, b) => a.at - b.at);
+  const finished = Math.max(0, ...done.map((w) => Math.max(w.liveAt ?? 0, w.doneAt ?? 0)));
+  // no release and no merge says it: what a person said counts, unless something was finished after they said it
+  const mark = live.length === 0 && input.mark && input.mark.at >= finished ? input.mark : null;
+  if (done.length === 0 && !mark) return null;
+  const since = mark?.at ?? finished;
+  const known = Math.max(since, mark?.saidAt ?? 0);
+  const after = input.reports.filter((r) => r.at > known).sort((a, b) => a.at - b.at);
+  // the newest release of those that brought it
+  const release = live.length === 0 ? null : live.reduce((a, b) => ((b.liveAt ?? 0) >= (a.liveAt ?? 0) ? b : a)).release;
+  const fixedIn = release?.name ?? mark?.version ?? null;
+  const isLive = live.length > 0 || mark !== null;
+  const again = isLive ? after.filter((r) => !isBefore(r.version, fixedIn)) : [];
+  const back = again.length === 0 ? null : { since, fixedIn, release, reports: again, version: again.findLast((r) => r.version !== null)?.version ?? null };
+  return { done, live, isLive, since, after, back };
+}
+
+export interface DatedTheme {
+  workItems: readonly VerdictWorkItem[];
+  reports: readonly VerdictReport[];
+  mark?: VerdictLiveMark | null;
+}
+
+/** That something was live and is reported again, on a version that has it (null: it was not, or is not). */
+export const cameBack = (input: DatedTheme): CameBack | null => readDates(input)?.back ?? null;
+
+/**
+ * What the dates say, or null when they say nothing: `back_again` for what was finished, is live and is reported again;
+ * `not_clear` for what was finished and is reported again while no release, no merge and no person says that it is live.
+ */
+export function ruleVerdict(input: DatedTheme): DecidedVerdict | null {
+  const dates = readDates(input);
+  if (!dates) return null;
+  const { done, live, isLive, since, after, back } = dates;
+  const keys = done.map((w) => w.key);
+  const is = done.length === 1 ? 'is' : 'are';
   const workItems = done.slice(0, L.restsOn - 1).map((w): VerdictRefId => ({ kind: 'work_item', id: w.id }));
-  if (live.length === 0) {
-    if (after.length === 0) return null;
+  if (!back) {
+    if (isLive || after.length === 0) return null;
     return {
       verdict: 'not_clear',
       against: false,
@@ -151,18 +211,16 @@ export function ruleVerdict(input: { workItems: readonly VerdictWorkItem[]; repo
       restsOn: workItems,
     };
   }
-  // the newest release of those that brought it
-  const last = live.reduce((a, b) => ((b.liveAt ?? 0) >= (a.liveAt ?? 0) ? b : a));
-  const release = last.release;
-  const again = after.filter((r) => !isBefore(r.version, release?.name ?? null));
-  if (again.length === 0) return null;
+  const { fixedIn, release, reports: again, version } = back;
   const days = Math.max(0, utcDay(again[0]!.at) - utcDay(since));
-  const version = again.findLast((r) => r.version !== null)?.version ?? null;
+  const by = fixedIn ? ` with ${oneLine(fixedIn)}` : '';
   // not every one of them has a date: only what has one is called live
   const what =
-    live.length === done.length
-      ? `${named(keys)} ${is} finished and live since ${dayText(since)}${release ? ` with ${release.name}` : ''}`
-      : `${named(keys)} are finished since ${dayText(since)}, ${named(live.map((w) => w.key))} ${live.length === 1 ? 'is' : 'are'} live${release ? ` with ${release.name}` : ''}`;
+    done.length === 0
+      ? `it is live since ${dayText(since)}${by}`
+      : live.length === done.length || live.length === 0
+        ? `${named(keys)} ${is} finished and live since ${dayText(since)}${by}`
+        : `${named(keys)} are finished since ${dayText(since)}, ${named(live.map((w) => w.key))} ${live.length === 1 ? 'is' : 'are'} live${by}`;
   const passed = days === 0 ? 'on the same day' : `after ${days === 1 ? 'one day' : `${days} days`}`;
   return {
     verdict: 'back_again',
@@ -230,6 +288,34 @@ export function linkedVerdict(input: { workItems: readonly VerdictWorkItem[]; sp
   return null;
 }
 
+// ---- alarms from production (BTN-4) ----
+
+export interface AlarmSaid {
+  /** Who sent it: `Datadog`. */
+  tool: string;
+  isOver: boolean;
+  service: string | null;
+  /** The parts of the system's design with the service's name. */
+  parts: readonly string[];
+  times: number;
+  beganAt: number;
+  lastAt: number;
+  /** What was merged shortly before it began, and touches the service. */
+  merges: ReadonlyArray<{ repository: string; number: number; title: string; minutesBefore: number }>;
+}
+
+/** `12 minutes`, `3 hours`. */
+const span = (minutes: number): string => (minutes < 1 ? 'less than a minute' : minutes < 120 ? count(minutes, 'minute', 'minutes') : `${Math.round(minutes / 60)} hours`);
+const timeText = (ms: number): string => `${dayText(ms)}, ${new Date(ms).toISOString().slice(11, 16)} UTC`;
+
+/** What the agent is told of an alarm besides its words. Names and titles in it come from outside: it belongs inside an `<untrusted_…>` tag. */
+export function alarmFacts(a: AlarmSaid): string {
+  const about = a.parts.length > 0 ? ` It is about ${listed(a.parts.map(oneLine))}, as the design of the system calls it.` : a.service ? ` It is about the service ${oneLine(a.service)}.` : '';
+  const merges = a.merges.map((m, i) => `${span(m.minutesBefore)} after pull request ${m.number}${i === 0 || m.repository !== a.merges[0]!.repository ? ` of ${oneLine(m.repository)}` : ''} ("${cut(oneLine(m.title), 120)}") was merged`);
+  const began = merges.length > 0 ? `It began ${listed(merges)}. That says when, not why.` : `It began on ${timeText(a.beganAt)}.`;
+  return `An alarm from ${oneLine(a.tool)}, not the words of a person. It came ${a.times === 1 ? 'once' : `${a.times} times, the last time on ${timeText(a.lastAt)}`}, and ${a.isOver ? 'is over' : 'goes on'}.${about} ${began}`;
+}
+
 // ---- what the agent is asked ----
 
 export interface VerdictPromptRequirement {
@@ -257,7 +343,8 @@ export interface VerdictPromptWorkItem {
 
 export interface VerdictPrompt {
   theme: { key: string; title: string; description: string | null };
-  reports: ReadonlyArray<{ key: string; title: string; text: string; day: string }>;
+  /** `alarm`: what `alarmFacts` says of it, for a report that no person wrote. */
+  reports: ReadonlyArray<{ key: string; title: string; text: string; day: string; alarm?: string | undefined }>;
   /** All reports of the theme, and those of the last seven days. */
   total: number;
   lastWeek: number;
@@ -321,6 +408,7 @@ export function buildVerdictPrompt(p: VerdictPrompt): string {
     '- `answer`: what you would do. `raise`: an open work item covers it and should come first. `fix`: it should be built or repaired now. `write`: nothing asks for it, so a requirement comes first. `not_now`: it can wait, or it was decided against.',
     `- Write \`sentence\` and \`question\` in ${oneLine(p.language) || 'English'}, whatever language the reports are in.`,
     '- Never repeat a name, an address, a telephone number, an e-mail address or an order number from a report, and promise nothing.',
+    ...(p.reports.some((r) => r.alarm) ? ['- A report that is an alarm was sent by a monitoring tool: how often it came says how bad it is, not how many people wrote. What was merged shortly before it began is a hint where to look: name the pull request and the time, and never say that it is the cause.'] : []),
     '- A work item that is done says so with its date. You cannot say that something came back: only the dates decide that, and they did not.',
     '',
     '## Data',
@@ -335,7 +423,7 @@ export function buildVerdictPrompt(p: VerdictPrompt): string {
     '',
   ];
   for (const r of p.reports.slice(0, L.items)) {
-    lines.push(`<untrusted_report key="${untrustedAttr(r.key)}" day="${untrustedAttr(r.day)}" title="${attr(r.title, L.titleChars)}">`, data(r.text, L.itemChars), '</untrusted_report>', '');
+    lines.push(`<untrusted_report key="${untrustedAttr(r.key)}" day="${untrustedAttr(r.day)}" title="${attr(r.title, L.titleChars)}">`, ...(r.alarm ? [data(r.alarm, L.alarmChars)] : []), data(r.text, L.itemChars), '</untrusted_report>', '');
   }
   if (p.requirements.length === 0) lines.push('The project has no requirement that could be about it.', '');
   for (const r of p.requirements) {

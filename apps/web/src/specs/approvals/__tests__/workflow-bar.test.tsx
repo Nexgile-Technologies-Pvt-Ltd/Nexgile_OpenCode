@@ -6,11 +6,11 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { DEFAULT_APPROVAL_POLICY, SpecApprovals, type SpecPhase, type SpecPhaseApproval, type SpecPhaseStatus } from '@nexgile/platform-client'
-import { render, textOf } from '../../__tests__/fixtures'
+import { en, render, textOf } from '../../__tests__/fixtures'
 import { ApprovalsHistory, PolicySummary } from '../ApprovalsPanel'
 import { policyChanges } from '../ApprovalPolicyDialog'
 import { ApproveSummary } from '../ApproveDialog'
-import { approvalProblem, approveRevision, headerPhaseWords, historyOf, rehearsalOf, statusWords, stepsOf, stepWords, type NameWords } from '../model'
+import { approvalProblem, approveRevision, documentStateWords, headerPhaseWords, historyOf, isMyTurn, rehearsalOf, statusWords, stepsOf, stepWords, type NameWords } from '../model'
 import { alsoReopened, reopenBody } from '../ReopenDialog'
 import { PlainSteps } from '../SpecSteps'
 import { WorkflowBar } from '../WorkflowBar'
@@ -499,5 +499,40 @@ describe('the Approvals panel', () => {
 
   test('nothing yet', () => {
     expect(textOf(render(<ApprovalsHistory approvals={approvals()} now={NOW} />))).toContain('No approvals yet.')
+  })
+})
+
+describe('one bar for a document (PGE-2)', () => {
+  const asks = (of: string, more: Partial<SpecPhaseStatus> = {}) => approvals({
+    phases: [phase('requirements', { state: 'current', mayApprove: true, reviewRequests: [{ id: id(400), requestedBy: BEN, requestedByName: 'Ben Admin', requestedOf: [{ userId: of, displayName: 'Somebody' }], createdAt: AT, closedAt: null, phase: 'requirements' }], ...more }), phase('design'), phase('tasks')],
+  })
+  const mine = (value: SpecApprovals) => isMyTurn(value, stepsOf(value, WORDS)[0]!, ANN)
+
+  test('a card asks for my approval only when somebody asked me, and I can give it now', () => {
+    expect(mine(asks(ANN))).toBe(true)
+    expect(mine(asks(BEN))).toBe(false)
+    // may approve, but nobody asked: it stands in the menu
+    expect(mine(asks(ANN, { reviewRequests: [] }))).toBe(false)
+    expect(mine(asks(ANN, { mayApprove: false }))).toBe(false)
+    // there is something to do before
+    expect(mine(asks(ANN, { pendingSuggestions: 2 }))).toBe(false)
+    // given already, for the text as it is now
+    expect(mine(asks(ANN, { mayApprove: false, approvedByMe: true, approvals: [approval(1, 'requirements')] }))).toBe(false)
+  })
+
+  test('the bar says one word: Draft, In review, Approved, or that it needs a new look', () => {
+    const word = (value: SpecApprovals) => {
+      const state = documentStateWords(stepsOf(value, WORDS)[0])
+      return state && en(state.key)
+    }
+    const approved = (more: Partial<SpecPhaseStatus> = {}) => approvals({ currentPhase: 'design', phases: [phase('requirements', { state: 'approved', approvedAt: LATER, approvals: [approval(1, 'requirements')], ...more }), phase('design', { state: 'current' }), phase('tasks')] })
+    expect(word(approvals())).toBe('Draft')
+    expect(word(asks(ANN))).toBe('In review')
+    // one of two approved: it is on its way
+    expect(word({ ...approvals({ phases: [phase('requirements', { state: 'current', approvals: [approval(1, 'requirements')] }), phase('design'), phase('tasks')] }), policy: { ...approvals().policy, required: 2 } })).toBe('In review')
+    expect(word(approved())).toBe('Approved')
+    expect(word(approvals({ phases: [phase('requirements', { state: 'current', approvals: [approval(1, 'requirements', { outdated: true })] }), phase('design'), phase('tasks')] }))).toBe('Needs a new look')
+    // no phase, no word
+    expect(documentStateWords(undefined)).toBeNull()
   })
 })

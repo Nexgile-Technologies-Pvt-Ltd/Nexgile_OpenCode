@@ -2,7 +2,7 @@
  * The list of the review (ONT-6): the entries that the filters leave, page by page, and which one comes next. A decision changes its row at
  * once, so the person goes on without waiting for the list; the numbers beside the filters follow with the next read.
  */
-import type { StudioMapItem, StudioMapKey, StudioMapList, StudioMapState } from '@nexgile/platform-client'
+import type { StudioMapEntry, StudioMapItem, StudioMapKey, StudioMapList, StudioMapState } from '@nexgile/platform-client'
 import type { StudioClient } from '../home-store'
 import { askFor, keyText, NO_FILTERS, sameKey, type MapFilters, type MapState } from './place'
 
@@ -25,6 +25,8 @@ const SOON = 10
 const WAITS: readonly StudioMapState[] = ['draft', 'tested', 'outdated']
 /** Whether an entry waits for a decision. */
 export const waits = ({ state }: Pick<StudioMapItem, 'state'>): boolean => WAITS.includes(state)
+/** Nothing is in the way of an approval by this person. */
+export const canApprove = ({ state, blocks, digest }: Pick<StudioMapEntry, 'state' | 'blocks' | 'digest'>): boolean => WAITS.includes(state) && blocks.length === 0 && digest !== null
 const inState = (item: StudioMapItem, state: MapState): boolean => state === 'all' || (state === 'open' ? waits(item) : item.state === state)
 
 export class MapStore {

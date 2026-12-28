@@ -5,6 +5,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeFileNeed, KnowledgePlaceState } from '@nexgile/platform-client'
 import { copiesOn } from './copies/switch.ts'
+import { LABEL_RULE } from './labels/read.ts'
 import { PERSONAL_DATA_RULE } from './personal-data/store.ts'
 import { countsInstead } from './shared/rule.ts'
 import { statesOn } from './states/switch.ts'
@@ -31,9 +32,9 @@ const isOld = (tx: OrgTx) => tx.fragment`(
   or (f.valid_to is not null and ${validityOn(tx.orgId)}::boolean and f.valid_to < ${todaySql(tx)})
   or (f.superseded_by is not null and exists (select 1 from knowledge_files w where ${replacesIt(tx)})))`
 
-/** Why the file `f` with its current version `v` needs somebody; null: nothing is the matter. */
+/** Why the file `f` with its current version `v` needs somebody; null: nothing is the matter, or its label forbids to copy it, as somebody wanted. */
 export const NEEDS = (tx: OrgTx) => tx.fragment`(case
-  when f.status = 'refused' then case when split_part(f.refused_reason, ':', 1) = ${PERSONAL_DATA_RULE} then 'personal_data' else 'secret' end
+  when f.status = 'refused' then case split_part(f.refused_reason, ':', 1) when ${PERSONAL_DATA_RULE} then 'personal_data' when ${LABEL_RULE} then null else 'secret' end
   when f.status = 'failed' or ${UPLOAD_LOST(tx)} then 'unread'
   when v.personal_data in ('held', 'listed') then 'personal_data'
   when f.status = 'ready' and ${isOld(tx)} then 'old' end)`

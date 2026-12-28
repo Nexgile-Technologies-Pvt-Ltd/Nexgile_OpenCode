@@ -1398,7 +1398,7 @@ describe("EDT-2: the documents with pending suggestions (the review bar's Next d
   const list = async (query = '', who: Person = P.viewer) => {
     const res = await w.call(who, 'GET', pendingPath(query))
     expect(res.status).toBe(200)
-    return res.body as { documents: Listed[]; total: number }
+    return res.body as { documents: Listed[]; total: number; place: { position: number; documents: number } | null }
   }
   const ids = (r: { documents: Listed[] }) => r.documents.map((d) => d.documentId)
   const chatAgent: SuggestionActor = { userId: P.owner?.userId ?? '', source: 'agent', sourceRef: `chat:${CHAT}`, sourceDetails: { agentChatId: CHAT, model: 'test-model' } }
@@ -1500,7 +1500,7 @@ describe("EDT-2: the documents with pending suggestions (the review bar's Next d
     expect(ids(await list(`author=${P.commenter.userId}`))).toEqual([docs.s1Tasks])
     expect(ids(await list(`author=${P.editor.userId}&source=mcp`))).toEqual([docs.tech])
     expect(ids(await list(`author=${P.editor.userId}&source=agent`))).toEqual([])
-    expect(await list(`drift=${crypto.randomUUID()}`)).toEqual({ documents: [], total: 0 })
+    expect(await list(`drift=${crypto.randomUUID()}`)).toEqual({ documents: [], total: 0, place: null })
     expect(ids(await list(`source=agent&after=${docs.s2Design}`))).toEqual([docs.tech, docs.s1Requirements])
   })
 
@@ -1517,10 +1517,50 @@ describe("EDT-2: the documents with pending suggestions (the review bar's Next d
     expect(ids(await list(`chat=${CHAT.toUpperCase()}`))).toEqual([docs.s2Design, docs.tech])
     // a document the chat never changed: from the chat's first
     expect(ids(await list(`chat=${CHAT}&after=${docs.s1Tasks}`))).toEqual([docs.s2Design, docs.tech])
-    expect(await list(`chat=${OTHER_CHAT}`)).toEqual({ documents: [], total: 0 })
+    expect(await list(`chat=${OTHER_CHAT}`)).toEqual({ documents: [], total: 0, place: null })
     // with its comment deleted, the steering document was changed first
     await deleteComment(commentsEnv(w.deps), chatAgent, A, chatThread)
     expect(ids(await list(`chat=${CHAT}`))).toEqual([docs.tech, docs.s2Design])
+  })
+
+  test('LIV-5: which one of them the open document is; without a chat only those where something waits, and itself', async () => {
+    const place = async (query: string) => (await list(query)).place
+    expect(await place('')).toBeNull()
+    // the order: the first spec's requirements, its tasks, the second spec's design, the steering document
+    expect(await place(`after=${docs.s1Requirements}`)).toEqual({ position: 1, documents: 4 })
+    expect(await place(`after=${docs.tech}&limit=1`)).toEqual({ position: 4, documents: 4 })
+    // nothing waits in the first spec's design: it is counted while it is open
+    expect(await place(`after=${docs.s1Design}`)).toEqual({ position: 2, documents: 5 })
+    // under a filter, only what it lets through
+    expect(await place(`author=${P.commenter.userId}&after=${docs.s1Tasks}`)).toEqual({ position: 1, documents: 1 })
+    expect(await place(`source=agent&after=${docs.s2Design}`)).toEqual({ position: 2, documents: 3 })
+    // another project's document, and one that is not there, have no place
+    expect(await place(`after=${(await newDoc('Another project')).id}`)).toBeNull()
+    expect(await place(`after=${crypto.randomUUID()}`)).toBeNull()
+  })
+
+  test("LIV-5: of a chat every document it suggested in has its place, also once all is decided there; one it only commented in, or took everything back in, has none", async () => {
+    const place = async (after: string) => (await list(`chat=${CHAT}&after=${after}`)).place
+    // the steering document was changed first (the chat's comment in the design is deleted)
+    expect([await place(docs.tech), await place(docs.s2Design)]).toEqual([{ position: 1, documents: 2 }, { position: 2, documents: 2 }])
+    // it only commented here, and suggested nothing there
+    const thread = await createThread(commentsEnv(w.deps), chatAgent, A, docs.s1Tasks, { anchor: { type: 'document' }, body: 'Another note' })
+    expect([await place(docs.s1Tasks), await place(docs.s1Design), await place(docs.tech)]).toEqual([null, null, { position: 1, documents: 2 }])
+    await deleteComment(commentsEnv(w.deps), chatAgent, A, thread.comments[0]!.id)
+
+    const mine = (await w.t.admin`select id, status from spec_suggestions where document_id = ${docs.tech} and source_ref->>'agentChatId' = ${CHAT}`) as Array<{ id: string; status: string }>
+    expect(mine).toHaveLength(1)
+    const as = (status: string) => w.t.admin`update spec_suggestions set status = ${status}, decided_at = ${status === 'pending' ? null : new Date()} where id = ${mine[0]!.id}`
+    for (const status of ['accepted', 'rejected']) {
+      await as(status)
+      const left = await list(`chat=${CHAT}&after=${docs.s2Design}`)
+      expect({ status, ids: ids(left), total: left.total, place: left.place }).toEqual({ status, ids: [], total: 0, place: { position: 2, documents: 2 } })
+      // and the next after the decided one is the other
+      expect(ids(await list(`chat=${CHAT}&after=${docs.tech}`))).toEqual([docs.s2Design])
+    }
+    await as('withdrawn')
+    expect([await place(docs.tech), await place(docs.s2Design)]).toEqual([null, { position: 1, documents: 1 }])
+    await as('pending')
   })
 
   test('approved documents say so; a deleted spec or document leaves the list', async () => {

@@ -1,7 +1,8 @@
 /**
  * CWK-2 on PostgreSQL: the six steps of a cloud run that builds a work item, and Ask for a change.
  *
- * Covers: the steps of a new run (and none for a run that only reads, for an old runner, while the switch is off), the steps moving
+ * Covers: the steps of a new run (and none for a run that only reads, for an old runner, while the switch is off), the second agent's step
+ * (CWK-3: with its switch, in an older workspace, said to be done and not), the steps moving
  * one after the other to a pull request with their times, numbers and costs, the plan on the item once, what is said to be done and
  * is not (six ways), a stop and a failure in the middle, reports that come late, twice, for another round, from another workspace or
  * another thread, who sees the costs, a person's stop, a change that begins the second round (the same thread, branch and pull request),
@@ -27,7 +28,7 @@ afterAll(async () => {
   await h?.close()
 }, 60_000)
 afterEach(async () => {
-  Object.assign(h.flags, { 'specs.run_in_cloud': true, 'specs.contracts': true, 'specs.run_steps': true, 'specs.knowledge': true })
+  Object.assign(h.flags, { 'specs.run_in_cloud': true, 'specs.contracts': true, 'specs.run_steps': true, 'specs.run_check': true, 'specs.knowledge': true })
   Object.assign(h.config, { activePerOrg: 1000, orgDailyBudgetUsd: 1_000_000 })
   h.answer.start = null
   await h.w.t.admin`update work_item_runs set status = 'stopped', finished_at = now(), held_by = null where org_id = ${h.A} and status in ('queued', 'starting', 'running', 'needs_you')`
@@ -69,7 +70,7 @@ async function finished(n: number, body: Record<string, unknown> = {}, who = h.P
 }
 
 describe('the steps of a new run', () => {
-  test('a run that builds has six, all waiting; the two that do not exist here yet say so; the runner is asked for them', async () => {
+  test('a run that builds has six, all waiting; the one that does not exist here yet says so; the runner is asked for them', async () => {
     const { key } = await h.newItem()
     const res = await h.create(h.P.dana, key)
     expect(res.status, res.text).toBe(202)
@@ -78,13 +79,13 @@ describe('the steps of a new run', () => {
     expect((steps as CloudRunStep[]).map((s) => [s.step, s.state, s.reason])).toEqual([
       ['plan', 'waits', null],
       ['build', 'waits', null],
-      ['check', 'not_possible', 'not_set_up'],
+      ['check', 'waits', null],
       ['tests', 'waits', null],
-      ['try', 'not_possible', 'not_set_up'],
+      ['try', 'waits', null],
       ['pull_request', 'waits', null],
     ])
     await h.jobs(DISPATCH_JOB, id)
-    expect(h.starts.at(-1)).toMatchObject({ steps: true })
+    expect(h.starts.at(-1)).toMatchObject({ steps: true, check: true })
     expect(h.starts.at(-1)!.change).toBeUndefined()
     expect(await rowsOf(id)).toBe(6)
   })
@@ -112,6 +113,31 @@ describe('the steps of a new run', () => {
     await tell({ ...run, threadId: 'thread-old' }, DONE)
     expect(await rowsOf(run.id)).toBe(0)
     expect(h.w.lines.some((l) => l.includes('handoff.steps_ignored') && l.includes('no_steps'))).toBe(true)
+  })
+
+  test('the second agent has a switch of its own: off, there is no such step and the workspace is not asked for it', async () => {
+    h.flags['specs.run_check'] = false
+    const run = await h.running(h.P.dana, (await h.newItem()).key)
+    expect(of(await shown(run.id), 'check')).toMatchObject({ state: 'not_possible', reason: 'not_set_up' })
+    expect([h.starts.at(-1)!.steps, h.starts.at(-1)!.check]).toEqual([true, undefined])
+    // a workspace that checks all the same does not bring the step back
+    await tell(run, [DONE[0]!, DONE[1]!, step('check', 'done', { numbers: { rounds: 1, findings: 0, left: 0 } })])
+    expect(of(await shown(run.id), 'check')).toMatchObject({ state: 'not_possible', reason: 'not_set_up' })
+    // it is asked for again by the next round, once the switch is back on
+    await h.event(run, { state: 'finished', pr: h.pr(305) })
+    h.flags['specs.run_check'] = true
+    await h.change(h.P.dana, run.id, 'Name the order')
+    await h.jobs(DISPATCH_JOB, run.id)
+    expect(h.starts.at(-1)).toMatchObject({ steps: true, check: true, change: { round: 2 } })
+    expect(of(await shown(run.id), 'check', 2)).toMatchObject({ state: 'waits', reason: null })
+  })
+
+  test('a workspace whose program has no second agent: its step is none of the run\'s, and nothing waits for ever', async () => {
+    const run = await h.running(h.P.dana, (await h.newItem()).key)
+    expect(of(await shown(run.id), 'check').state).toBe('waits')
+    await h.event(run, { state: 'working' })
+    await tell(run, [step('plan', 'running', { activeSince: at(0) }), step('build', 'waits'), step('tests', 'waits'), step('pull_request', 'waits')])
+    expect(of(await shown(run.id), 'check')).toMatchObject({ state: 'not_possible', reason: 'not_set_up', endedAt: null })
   })
 
   test('the switch off hides the steps of runs that have them, and brings them back', async () => {
@@ -157,6 +183,35 @@ describe('the steps go on', () => {
     expect((await h.item(key)).status).toBe('in_review')
   })
 
+  test('the second agent finds something, it is fixed, and nothing is left; what it cost and found is on its step', async () => {
+    const run = await h.running(h.P.dana, (await h.newItem()).key)
+    await h.event(run, { state: 'working' })
+    const waits = [step('tests', 'waits'), step('pull_request', 'waits')]
+    await tell(run, [DONE[0]!, DONE[1]!, step('check', 'running', { startedAt: at0(1500), activeSince: at0(1500), costUsd: 0.1 }), ...waits])
+    expect(of(await shown(run.id), 'check')).toMatchObject({ state: 'running', activeSince: at0(1500) })
+    // it goes back: the build is at work again, and the step waits with what it found
+    await tell(run, [DONE[0]!, step('build', 'running', { activeSince: at0(1560) }), step('check', 'waits', { startedAt: at0(1500), seconds: 60, costUsd: 0.2, numbers: { rounds: 1, findings: 1, left: 1 } }), ...waits])
+    expect(of(await shown(run.id), 'check')).toMatchObject({ state: 'waits', seconds: 60, numbers: { rounds: 1, findings: 1, left: 1 } })
+    const summary = 'Found that a failed merge emptied the basket. The builder fixed it, then nothing was found.'
+    await tell(run, [DONE[0]!, DONE[1]!, step('check', 'done', { startedAt: at0(1500), endedAt: at0(1700), seconds: 110, costUsd: 0.3, summary, numbers: { rounds: 2, findings: 1, left: 0, files: 6, filesRead: 6 } }), ...waits])
+    expect(of(await shown(run.id), 'check')).toMatchObject({ state: 'done', reason: null, seconds: 110, costUsd: 0.3, summary, numbers: { rounds: 2, findings: 1, left: 0, files: 6, filesRead: 6 } })
+  })
+
+  test('what the second agent could not do or left is said, each with its reason', async () => {
+    const run = await h.running(h.P.dana, (await h.newItem()).key)
+    await h.event(run, { state: 'working' })
+    const cases: Array<[Told, CloudRunStep['state'], CloudRunStep['reason']]> = [
+      [step('check', 'not_possible', { reason: 'not_checked' }), 'not_possible', 'not_checked'],
+      [step('check', 'not_possible', { reason: 'check_budget' }), 'not_possible', 'check_budget'],
+      [step('check', 'failed', { reason: 'findings_left', numbers: { rounds: 3, findings: 4, left: 2 } }), 'failed', 'findings_left'],
+      [step('check', 'not_possible', { reason: 'check_outdated', numbers: { rounds: 3, findings: 4, left: 0 } }), 'not_possible', 'check_outdated'],
+    ]
+    for (const [told, state, reason] of cases) {
+      await tell(run, [DONE[0]!, DONE[1]!, told])
+      expect(of(await shown(run.id), 'check')).toMatchObject({ state, reason })
+    }
+  })
+
   test('a step that cannot be done says why, and the run goes on', async () => {
     const { key } = await h.newItem()
     const run = await h.running(h.P.dana, key)
@@ -171,19 +226,21 @@ describe('the steps go on', () => {
     expect(of(await shown(run.id), 'tests').summary).toBe('The project has no tests.')
   })
 
-  test('six steps that are said to be done and are not: none is taken as done', async () => {
+  test('eight steps that are said to be done and are not: none is taken as done', async () => {
     const run = await h.running(h.P.dana, (await h.newItem()).key)
     await h.event(run, { state: 'working' })
     const cases: Array<[string, Told, CloudRunStep['state'], CloudRunStep['reason']]> = [
       ['no reader answered', step('plan', 'done', { numbers: { readers: 1 } }), 'not_possible', 'no_plan'],
       ['no file was changed', step('build', 'done', { numbers: { files: 0 }, summary: 'All built.' }), 'not_possible', 'nothing_changed'],
+      ['nobody checked it', step('check', 'done', { summary: 'It is all right.' }), 'not_possible', 'not_checked'],
+      ['a finding that stops is left', step('check', 'done', { numbers: { rounds: 3, findings: 2, left: 1 } }), 'failed', 'findings_left'],
       ['no test ran', step('tests', 'done', { summary: 'All tests pass.' }), 'not_possible', 'no_tests'],
       ['a test failed', step('tests', 'done', { numbers: { passed: 21, failed: 1, total: 22 } }), 'failed', 'tests_failed'],
       ['every test was skipped', step('tests', 'done', { numbers: { passed: 0, failed: 0, skipped: 22, total: 22 } }), 'failed', 'tests_failed'],
       ['there is no pull request', step('pull_request', 'done'), 'running', 'awaits_pull_request'],
     ]
     for (const [what, told, state, reason] of cases) {
-      await tell(run, [told])
+      await tell(run, [told, ...(told.step === 'check' ? [] : [step('check', 'waits')])])
       expect([what, of(await shown(run.id), told.step).state, of(await shown(run.id), told.step).reason]).toEqual([what, state, reason])
     }
     expect((await shown(run.id)).filter((s) => s.state === 'done')).toEqual([])
@@ -440,7 +497,7 @@ describe('Ask for a change', () => {
     expect(asked.body.run.changes).toEqual([{ round: 2, text: 'The mail should name the order.', askedBy: h.P.dana.userId, askedByName: expect.any(String), at: expect.any(String) }])
     // the first round stays as it was; the second has no plan
     expect(states(asked.body.run.steps, 1)).toMatchObject({ plan: 'done', build: 'done', tests: 'done', pull_request: 'done' })
-    expect(states(asked.body.run.steps, 2)).toEqual({ build: 'waits', check: 'not_possible', tests: 'waits', try: 'not_possible', pull_request: 'waits' })
+    expect(states(asked.body.run.steps, 2)).toEqual({ build: 'waits', check: 'waits', tests: 'waits', try: 'waits', pull_request: 'waits' })
 
     await h.jobs(DISPATCH_JOB, run.id)
     expect(h.starts.at(-1)).toMatchObject({ steps: true, change: { round: 2, text: 'The mail should name the order.', askedBy: expect.any(String) }, input: { item: { runId: run.id } } })

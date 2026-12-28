@@ -10,8 +10,12 @@ export interface KeyService {
 
 /** Agents wait for this. A service that needs longer is away. */
 export const ASK_WITHIN_MS = 10_000
-/** An access of the Runtime to a key service is renewed this long before its end, or after three quarters of a short life. */
-const BEFORE_END_MS = 60_000
+/** An access of the Runtime is renewed this long before its end, or after three quarters of a short life. */
+const BEFORE_END_MS = 5 * 60_000
+/** In its last moments it is not used: it could end while a request is on its way. */
+const LAST_MS = 10_000
+/** When whoever gives them does not answer, and the one that is there still holds. */
+const AGAIN_AFTER_MS = 20_000
 
 export interface Answer {
   status: number
@@ -30,11 +34,11 @@ export async function ask(fetch: Fetch, service: string, url: string, init: Requ
     ;({ status } = response)
     const decoder = new TextDecoder()
     let bytes = 0
-    for await (const chunk of response.body ?? []) {
-      bytes += (chunk as Uint8Array).length
+    for await (const chunk of (response.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
+      bytes += chunk.length
       // a secret as JSON can be longer than the secret
       if (bytes > 8 * MOST_BYTES) throw new SecretUnreadable('not_usable', `${service} gave an answer that is too long.`)
-      text += decoder.decode(chunk as Uint8Array, { stream: true })
+      text += decoder.decode(chunk, { stream: true })
     }
     text += decoder.decode()
   } catch (error) {
@@ -65,9 +69,12 @@ export function codeOf(error: unknown): string {
 
 export const inside = (value: unknown, ...names: string[]): unknown => names.reduce((at, name) => (typeof at === 'object' && at !== null && Object.hasOwn(at, name) ? (at as Record<string, unknown>)[name] : undefined), value)
 
-/** The access of the Runtime to a key service: asked for once for all calls at the same moment, and again before it ends. */
+/**
+ * An access of the Runtime, such as a token: asked for once for all calls at the same moment, and again before it ends. The one that is there is used
+ * until the new one has come, so nobody waits for that, and nobody notices when whoever gives them is away for a few minutes.
+ */
 export class Access {
-  private known: { token: string; renewAt: number } | null = null
+  private known: { token: string; renewAt: number; endsAt: number } | null = null
   private asked: Promise<string> | null = null
 
   constructor(
@@ -75,13 +82,31 @@ export class Access {
     private readonly now: () => Date,
   ) {}
 
+  /** The one that is there and still holds, or null. Nobody is asked for it. */
+  held(): string | null {
+    return this.known !== null && this.now().getTime() < this.known.endsAt ? this.known.token : null
+  }
+
   /** `refused`: this one was not accepted, although it should still hold. */
   token(refused: string | null = null): Promise<string> {
-    if (this.known && this.known.token !== refused && this.now().getTime() < this.known.renewAt) return Promise.resolve(this.known.token)
+    const at = this.now().getTime()
+    const { known } = this
+    if (known === null || known.token === refused || at >= known.endsAt) return this.renew()
+    if (at >= known.renewAt) {
+      this.renew().catch(() => {
+        // whoever needs it after its end hears why there is none
+        if (this.known === known) known.renewAt = this.now().getTime() + AGAIN_AFTER_MS
+      })
+    }
+    return Promise.resolve(known.token)
+  }
+
+  private renew(): Promise<string> {
     this.asked ??= this.signIn()
       .then(({ token, seconds }) => {
         const life = Math.max(0, seconds) * 1000
-        this.known = { token, renewAt: this.now().getTime() + Math.max(life - BEFORE_END_MS, life * 0.75) }
+        const from = this.now().getTime()
+        this.known = { token, renewAt: from + Math.max(life - BEFORE_END_MS, life * 0.75), endsAt: from + Math.max(life - LAST_MS, life * 0.9) }
         return token
       })
       .finally(() => (this.asked = null))

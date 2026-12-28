@@ -2,7 +2,7 @@
 import { withDecisions } from './check.ts'
 import { comparedWithOneAgent, dollars, percent, seconds } from './decide.ts'
 import { judgesOf } from './judges.ts'
-import { type GateRules, mainPart, type ReportCase, type ReportPart, type Rule, type RuleResult, START_RULES, type TestReportFile } from './report.ts'
+import { type GateRules, mainPart, type ReportCase, type ReportPart, type ReportValues, type Rule, type RuleResult, START_RULES, type TestReportFile } from './report.ts'
 
 const RESULTS = { passed: 'passed its tests', failed: 'did not pass its tests', passed_with_exception: 'passed its tests with an exception' } as const
 const OUTCOMES: Record<RuleResult['outcome'], string> = { held: 'Yes', broken: '**No**', excused: 'No, with an exception', not_checked: 'Not checked' }
@@ -50,7 +50,15 @@ const count = (number: number, what: string): string => `${number} ${what}${numb
 const day = (time: string): string => time.slice(0, 10)
 const sayDays = ({ first_run_at, last_run_at }: ReportPart): string => (day(first_run_at) === day(last_run_at) ? `On ${day(first_run_at)}` : `From ${day(first_run_at)} to ${day(last_run_at)}`)
 const sayModels = ({ models }: ReportPart): string =>
-  Object.entries(models).map(([role, { name, version }]) => `${name}${version === null || version === name ? '' : ` (version ${version})`} as "${role}"`).join(' and ') || 'no model'
+  Object.entries(models).map(([role, { name, version, values }]) => `${name}${version === null || version === name ? '' : ` (version ${version})`} as "${role}"${sayValues(values)}`).join(' and ') || 'no model'
+function sayValues(values: ReportValues | undefined): string {
+  const said = [
+    ...(values && values.thinking !== 'off' ? [`thinking "${values.thinking}"`] : []),
+    ...(values?.temperature === undefined ? [] : [`temperature ${values.temperature}`]),
+    ...(values?.top_p === undefined ? [] : [`top-p ${values.top_p}`]),
+  ]
+  return said.length === 0 ? '' : ` with ${said.join(', ')}`
+}
 
 /** Rules that are weaker than those that a project starts with: nobody may have to find this in a number. */
 function sayRules({ runs, extra_cost_percent: cost, max_age_days: age }: GateRules): string[] {

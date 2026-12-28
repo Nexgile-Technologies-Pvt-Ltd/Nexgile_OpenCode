@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { answer as said, blocksOf, isComparison, placed, REFUNDS, REFUNDS_COMPARED, row, rule, value } from '@nexgile/agent-ontology/bench'
 import { STUDIO_ASSISTANT_LIMITS as L } from '@nexgile/platform-client'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
-import { pdfFile } from '../../../knowledge/__tests__/pdf-file.ts'
+import { pdfFile } from '@nexgile/file-readers/testing/pdf-file'
 import { deleteStudioChatsOf, studioPersonalPart } from '../../privacy.ts'
 import { purgeAssistantChats } from '../jobs.ts'
 import { resetAssistantTurnsForTests, stopAssistantTurns } from '../turns.ts'
@@ -36,7 +36,7 @@ beforeEach(() => {
 afterAll(() => world?.close(), 60_000)
 
 const code = (answer: { status: number; body: any }) => [answer.status, answer.body?.error?.code, answer.body?.error?.details?.reason ?? answer.body?.error?.details?.limit ?? null]
-const FIXTURES = join(import.meta.dir, '../../../knowledge/__tests__/fixtures')
+const FIXTURES = join(import.meta.dir, '../../../../../../packages/file-readers/src/__tests__/fixtures')
 const fixture = (name: string) => new Uint8Array(readFileSync(join(FIXTURES, name)))
 
 /** The procedure for refunds as a PDF: four pages, each with its header and footer. */

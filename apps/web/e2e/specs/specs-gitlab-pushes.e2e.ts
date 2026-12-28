@@ -19,8 +19,10 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { FAKE_GITLAB_PROJECT, fakeGitlabAnswers, fakeGitlabRequest, fakeGitlabToken, NEEDS_FAKE_GITLAB, newGitlabSigningToken, signedGitlabDelivery } from '../support/gitlab.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { inDocumentMenu, isInDocumentMenu } from './support/document-actions.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, openSpec, reloadShown, specsPaths, test, userIdOf } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@gitlab-pushes.test'
 const KEY = 'GLP'
@@ -121,7 +123,7 @@ test('pushes to a GitLab repository: what the page says without and with the web
   // a seeded text has no links stored until its file moves (the same folder, so nothing else changes)
   await client.call('specs.projectDocs.update', { params: { orgId: team.orgId, documentId: doc.id }, body: { exportPath: '.nexgile/steering/design-orders-service.md' } })
   await openShown(page, team, `${specsPaths.project(team.orgSlug, KEY)}/design/orders`, ready(page))
-  await page.locator('[data-side-panel-tab="design-docs.links"]').click()
+  await openPanel(page, 'design-docs.links')
   const links = page.locator('[data-links-panel]')
   await links.locator('[data-link-check-again]').click()
   await expect(links.locator('[data-link-row="ok"]')).toHaveCount(2, { timeout: 120_000 })
@@ -161,7 +163,7 @@ test('pushes to a GitLab repository: what the page says without and with the web
   // the specs in the repository are imported
   await openSpec(page, team, KEY, slug, 'requirements')
   const row = page.locator(`[data-repo-row="${FAKE_GITLAB_PROJECT}"]`)
-  await row.locator(`[data-repo-import="${FAKE_GITLAB_PROJECT}"]`).click()
+  await (await inDocumentMenu(page, `[data-repo-import="${FAKE_GITLAB_PROJECT}"]`)).click()
   const importing = dialog(page, 'spec-import')
   await importing.locator('[data-import-preview]').click()
   const file = importing.locator(`[data-import-file=".nexgile/specs/${slug}/requirements.md"]`)
@@ -183,8 +185,8 @@ test('pushes to a GitLab repository: what the page says without and with the web
   expect(userIdOf(team, EDITOR)).toBeTruthy()
   const editor = team.people[EDITOR]!.page
   await openSpec(editor, team, KEY, slug, 'requirements')
-  await expect(editor.locator(`[data-repo-export="${FAKE_GITLAB_PROJECT}"]`)).toBeVisible()
-  await expect(editor.locator(`[data-repo-import="${FAKE_GITLAB_PROJECT}"]`)).toHaveCount(0)
+  await expect.poll(() => isInDocumentMenu(editor, `[data-repo-export="${FAKE_GITLAB_PROJECT}"]`)).toBe(true)
+  expect(await isInDocumentMenu(editor, `[data-repo-import="${FAKE_GITLAB_PROJECT}"]`)).toBe(false)
 
   // no page of the project says GitHub ("GitHub or GitLab" is said where a new repository can be made on either)
   const home = specsPaths.project(team.orgSlug, KEY)
@@ -192,7 +194,7 @@ test('pushes to a GitLab repository: what the page says without and with the web
   const named = main.getByText(FAKE_GITLAB_PROJECT).first()
   const pages = [
     [home, main.getByText(`Pay ${run}`).first()],
-    [`${home}/design`, card(page).locator('[data-coverage-summary]')],
+    [`${home}/design?view=text`, card(page).locator('[data-coverage-summary]')],
     [`${home}/design/orders`, ready(page)],
     [specsPaths.settings(team.orgSlug, KEY, 'repositories'), named],
     [specsPaths.settings(team.orgSlug, KEY, 'pull-requests'), main.getByRole('heading').first()],

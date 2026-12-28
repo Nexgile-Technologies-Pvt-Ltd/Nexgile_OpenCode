@@ -9,7 +9,7 @@
  */
 import { KNOWLEDGE_READING_PLACES_MAX, type KnowledgeReadingNote, type KnowledgeReadingNoteCode } from '@nexgile/platform-client/schemas/specs-knowledge'
 import { HIDDEN_SECRET_LINE } from '@nexgile/shared/artifacts/secret-patterns'
-import { PICTURE_WORDS, UNREAD_PICTURES } from './convert/pictures.ts'
+import { PICTURE_WORDS, UNREAD_PICTURES } from '@nexgile/file-readers/pictures'
 import { isKnowledgeImageType } from './limits.ts'
 import { hiddenNote, type HiddenLines } from './hidden-lines.ts'
 import { HARD_TO_READ_BELOW } from './recognise/pages.ts'
@@ -79,7 +79,7 @@ export const wordsOf = (p: KnowledgePage): string | null => p.correctedText ?? p
 /** Whether the text is the engine's and it was unsure of it. */
 export const isUnsure = (p: KnowledgePage): boolean => !isCorrected(p) && p.confidence !== null && p.confidence < HARD_TO_READ_BELOW
 const hasWords = (text: string) => /[\p{L}\p{N}]/u.test(text.replace(UNREAD_PICTURES, ''))
-/** Something is on the picture of the page, and no word of it was read: it is blurred, or a signature or a drawing (recognise/ink.ts). */
+/** Something is on the picture of the page, and no word of it was read: it is blurred, or a signature or a drawing (`hasInk`). */
 const isWordless = (p: KnowledgePage): boolean => p.state === 'read' && isUnsure(p) && !hasWords(p.readText ?? '') && !hasWords(p.text)
 /** The pages on which text from a picture is part of the file's text. */
 export const readPages = (pages: readonly KnowledgePage[]) => pages.filter((p) => hasWords(wordsOf(p) ?? ''))

@@ -10,6 +10,9 @@
  * The secret key (`nfs_…`, 32 random bytes) signs messages of applications that are no web pages, on the customer's own
  * server. It is stored encrypted with the organisation's key and shown once, when it is made.
  *
+ * What was chosen for the button (`look`, BTN-3) stands in the sender's two lines, which the page Connect and the work item for an
+ * agent write out; a button that is in a page already changes only when its lines are copied again.
+ *
  * Who: `feedback.read` sees the senders without their keys, `feedback.triage` (Editors and above) sees the keys and changes
  * them, as it does the public form.
  */
@@ -19,10 +22,14 @@ import {
   FEEDBACK_KEY_OF_SENDER,
   FEEDBACK_SENDER_LIMITS,
   FEEDBACK_SENDER_SECRET,
+  PLAIN_LOOK,
   senderAddress,
   SENT_FEEDBACK_LIMITS,
+  workItemKey,
   type CreateFeedbackSenderBody,
   type FeedbackSender,
+  type FeedbackSenderWorkItem,
+  type SenderLook,
   type SPECS_FEEDBACK_SENDER_ROUTES,
   type UpdateFeedbackSenderBody,
 } from '@nexgile/platform-client'
@@ -35,6 +42,7 @@ import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg 
 import { readOnlyRow } from '../specs/authz.ts'
 import { traceProject } from '../specs/http.ts'
 import { textArray } from '../specs/requirement-sources.ts'
+import { OPEN_STATUSES } from '../specs/work-items/rules.ts'
 import { feedbackActionsOn, feedbackProjectResource, feedbackSenderResource } from './authz.ts'
 import { FEEDBACK_READS, TRIAGE_WRITES } from './limits.ts'
 import { FEEDBACK_OWN_AUDIT } from './public-form.ts'
@@ -89,8 +97,11 @@ export interface SenderRow {
   enabled: boolean
   secretEncrypted: Uint8Array | null
   secretMadeAt: Date | null
+  look: Partial<SenderLook> | null
+  firstHeardAt: Date | null
   lastHeardAt: Date | null
   lastHeardFrom: string | null
+  workItem: { id: string; projectKey: string; number: number; title: string; status: string } | null
   createdBy: string | null
   createdAt: Date
   updatedAt: Date
@@ -98,17 +109,20 @@ export interface SenderRow {
 
 const COLUMNS = (tx: OrgTx) => tx.fragment`
   s.id, s.org_id as "orgId", s.project_id as "projectId", s.name, s.public_key as "publicKey", s.key_made_at as "keyMadeAt", s.addresses,
-  s.enabled, s.secret_encrypted as "secretEncrypted", s.secret_made_at as "secretMadeAt", s.last_heard_at as "lastHeardAt",
-  s.last_heard_from as "lastHeardFrom", s.created_by as "createdBy", s.created_at as "createdAt", s.updated_at as "updatedAt"`
+  s.enabled, s.secret_encrypted as "secretEncrypted", s.secret_made_at as "secretMadeAt", s.look, s.first_heard_at as "firstHeardAt",
+  s.last_heard_at as "lastHeardAt", s.last_heard_from as "lastHeardFrom",
+  (select jsonb_build_object('id', w.id, 'projectKey', wp.key, 'number', w.number, 'title', w.title, 'status', w.status)
+    from work_items w join spec_projects wp on wp.org_id = w.org_id and wp.id = w.project_id where w.org_id = s.org_id and w.id = s.work_item_id) as "workItem", s.created_by as "createdBy", s.created_at as "createdAt", s.updated_at as "updatedAt"`
 
 export async function sendersOfProject(tx: OrgTx, projectId: string): Promise<SenderRow[]> {
   return await tx.named('feedback.senders')<SenderRow>`
     select ${COLUMNS(tx)} from feedback_senders s where s.org_id = ${tx.orgId} and s.project_id = ${projectId} order by s.created_at, s.id`
 }
 
-async function lockSender(tx: OrgTx, id: string): Promise<SenderRow> {
-  const rows = await tx.named('feedback.sender_lock')<SenderRow>`
-    select ${COLUMNS(tx)} from feedback_senders s where s.org_id = ${tx.orgId} and s.id = ${id} for update`
+export async function lockSender(tx: OrgTx, id: string): Promise<SenderRow> {
+  // locked first and read then: one statement for both would see the work items as they were before the wait
+  await tx.named('feedback.sender_lock')`select 1 from feedback_senders s where s.org_id = ${tx.orgId} and s.id = ${id} for update`
+  const rows = await tx.named('feedback.sender_read')<SenderRow>`select ${COLUMNS(tx)} from feedback_senders s where s.org_id = ${tx.orgId} and s.id = ${id}`
   if (!rows[0]) throw new ApiError('not_found')
   return rows[0]
 }
@@ -126,14 +140,27 @@ export async function openSender(tx: OrgTx, key: string, opts: { forUpdate?: boo
   return rows[0] ?? null
 }
 
-/** A message came: when, and from where (the allowed address, or `signed`). */
+/** A message came, or a test: when, and from where (the allowed address, or `signed`). */
 export async function senderHeard(tx: OrgTx, id: string, from: string, now: Date): Promise<void> {
   await tx.named('feedback.sender_heard')`
-    update feedback_senders set last_heard_at = ${now}, last_heard_from = ${from} where org_id = ${tx.orgId} and id = ${id}`
+    update feedback_senders set first_heard_at = coalesce(first_heard_at, last_heard_at, ${now}), last_heard_at = ${now}, last_heard_from = ${from}
+    where org_id = ${tx.orgId} and id = ${id}`
 }
 
 const iso = (d: Date): string => new Date(d).toISOString()
 const isoOrNull = (d: Date | null): string | null => (d ? iso(d) : null)
+
+export const lookOf = (s: Pick<SenderRow, 'look'>): SenderLook => ({ ...PLAIN_LOOK, ...s.look })
+
+/** The work item that was made of the sender, as its row has it. */
+export const workItemOf = (s: Pick<SenderRow, 'workItem'>): FeedbackSenderWorkItem | null =>
+  s.workItem && {
+    id: s.workItem.id,
+    key: workItemKey(s.workItem.projectKey, s.workItem.number),
+    title: s.workItem.title,
+    status: s.workItem.status,
+    open: (OPEN_STATUSES as readonly string[]).includes(s.workItem.status),
+  }
 
 export function senderJson(s: SenderRow, withKey: boolean): FeedbackSender {
   return {
@@ -145,8 +172,11 @@ export function senderJson(s: SenderRow, withKey: boolean): FeedbackSender {
     enabled: s.enabled,
     secretMadeAt: isoOrNull(s.secretMadeAt),
     keyMadeAt: iso(s.keyMadeAt),
+    look: lookOf(s),
+    firstHeardAt: isoOrNull(s.firstHeardAt ?? s.lastHeardAt),
     lastHeardAt: isoOrNull(s.lastHeardAt),
     lastHeardFrom: s.lastHeardFrom,
+    workItem: workItemOf(s),
     createdBy: s.createdBy,
     createdAt: iso(s.createdAt),
     updatedAt: iso(s.updatedAt),
@@ -170,7 +200,14 @@ const orNameTaken = (err: unknown): never => {
   throw sqlState(err) === '23505' ? nameTaken() : err
 }
 
-async function auditSender(
+/** The look with what is given changed; null when nothing is chosen any more. */
+function changedLook(before: SenderLook, given: Partial<SenderLook>): SenderLook | null {
+  const look = { ...before, ...Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined)) }
+  return Object.values(look).some((value) => value !== null) ? look : null
+}
+const sameLook = (a: SenderLook, b: SenderLook): boolean => (Object.keys(PLAIN_LOOK) as Array<keyof SenderLook>).every((key) => a[key] === b[key])
+
+export async function auditSender(
   tx: OrgTx,
   env: FeedbackEnv,
   actor: FeedbackActor,
@@ -206,28 +243,31 @@ export async function createSender(tx: OrgTx, env: FeedbackEnv, actor: FeedbackA
   if (there.some((s) => s.name.toLowerCase() === input.name.toLowerCase())) throw nameTaken()
   const addresses = addressesOf(input.addresses)
   const rows = await tx.named('feedback.sender_insert')<SenderRow>`
-    insert into feedback_senders as s (id, org_id, project_id, name, public_key, addresses, key_made_at, created_by, created_at, updated_at)
-    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${projectId}, ${input.name}, ${newSenderKey(tx.orgId)}, ${textArray(addresses)}::text[], ${now}, ${actor.userId}, ${now}, ${now})
+    insert into feedback_senders as s (id, org_id, project_id, name, public_key, addresses, look, key_made_at, created_by, created_at, updated_at)
+    values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${projectId}, ${input.name}, ${newSenderKey(tx.orgId)}, ${textArray(addresses)}::text[],
+      ${changedLook(PLAIN_LOOK, input.look ?? {}) as never}::jsonb, ${now}, ${actor.userId}, ${now}, ${now})
     returning ${COLUMNS(tx)}`.catch(orNameTaken)
   const row = rows[0]!
   await auditSender(tx, env, actor, 'feedback.sender_added', row, { addresses: addresses.length })
   return row
 }
 
-/** Name, addresses, on or off: only what is given, and only when it differs. */
+/** Name, addresses, look, on or off: only what is given, and only when it differs. */
 export async function updateSender(tx: OrgTx, env: FeedbackEnv, actor: FeedbackActor, id: string, input: UpdateFeedbackSenderBody): Promise<SenderRow> {
   const row = await lockSender(tx, id)
   const name = input.name ?? row.name
   const addresses = input.addresses ? addressesOf(input.addresses) : row.addresses
   const enabled = input.enabled ?? row.enabled
+  const look = changedLook(lookOf(row), input.look ?? {})
   const fields = [
     ...(name !== row.name ? ['name'] : []),
     ...(addresses.join(' ') !== row.addresses.join(' ') ? ['addresses'] : []),
+    ...(sameLook(look ?? PLAIN_LOOK, lookOf(row)) ? [] : ['look']),
     ...(enabled !== row.enabled ? ['enabled'] : []),
   ]
   if (fields.length === 0) return row
   const rows = await tx.named('feedback.sender_update')<SenderRow>`
-    update feedback_senders s set name = ${name}, addresses = ${textArray(addresses)}::text[], enabled = ${enabled}, updated_at = ${new Date(env.now())}
+    update feedback_senders s set name = ${name}, addresses = ${textArray(addresses)}::text[], look = ${look as never}::jsonb, enabled = ${enabled}, updated_at = ${new Date(env.now())}
     where s.org_id = ${tx.orgId} and s.id = ${id} returning ${COLUMNS(tx)}`.catch(orNameTaken)
   await auditSender(tx, env, actor, 'feedback.sender_changed', row, { fields, enabled })
   return rows[0]!
@@ -293,7 +333,7 @@ export async function deleteSender(tx: OrgTx, env: FeedbackEnv, actor: FeedbackA
 // ---- the routes ----
 
 type R = typeof SPECS_FEEDBACK_SENDER_ROUTES
-type SenderRoutes = Exclude<keyof R, 'specs.feedback.send' | 'specs.feedback.sendFile'>
+type SenderRoutes = Exclude<keyof R, 'specs.feedback.send' | 'specs.feedback.sendFile' | 'specs.feedbackSenders.workItem' | 'specs.feedbackSenders.tests'>
 
 export function feedbackSenderHandlers(deps: AppDeps, envOf: (ctx: RequestContext) => FeedbackEnv, personOf: (ctx: RequestContext) => FeedbackActor): Pick<Handlers<R>, SenderRoutes> {
   const change = { rateLimit: TRIAGE_WRITES, audit: { none: FEEDBACK_OWN_AUDIT } } as const

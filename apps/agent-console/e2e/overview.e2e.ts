@@ -4,8 +4,8 @@ import { expect, test } from './support/bench.ts'
 
 test('what is looked for in texts, and what not', async ({ browser, bench }) => {
   for (const { locale, title, nobody, limit, card } of [
-    { locale: 'en-GB', title: 'What is looked for in texts', nobody: 'Nobody looks for this', limit: 'Text in pictures, scans, sound and video.', card: 'Hidden everywhere' },
-    { locale: 'de-DE', title: 'Wonach in Texten gesucht wird', nobody: 'Danach sucht niemand', limit: 'Text in Bildern, Scans, Ton und Video.', card: 'Überall verborgen' },
+    { locale: 'en-GB', title: 'What is looked for in texts', nobody: 'Nobody looks for this', limit: 'Sound and video, and the text of pictures that no program has read.', card: 'Hidden everywhere' },
+    { locale: 'de-DE', title: 'Wonach in Texten gesucht wird', nobody: 'Danach sucht niemand', limit: 'Ton und Video, und der Text von Bildern, die kein Programm gelesen hat.', card: 'Überall verborgen' },
   ]) {
     const context = await browser.newContext({ locale, viewport: { width: 320, height: 700 } })
     await bench.signInAs(context, 'Ada', { finance: ['approver'] })
@@ -14,8 +14,9 @@ test('what is looked for in texts, and what not', async ({ browser, bench }) => 
     const section = page.getByRole('region', { name: title })
     await expect(section.getByRole('heading', { name: nobody })).toBeVisible()
     await expect(section.getByRole('listitem').filter({ hasText: limit })).toBeVisible()
-    await expect(section.getByRole('term')).toHaveCount(6)
-    await expect(section.getByRole('definition').first()).toHaveText(card)
+    // six rules, three servers of the company and three services of clouds that the settings of the tests name, and the one that they do not
+    await expect(section.getByRole('term')).toHaveCount(13)
+    await expect(section.getByRole('definition').filter({ hasText: card })).toHaveText([card])
     await expect(section.getByRole('table').getByRole('row').nth(1)).toContainText(card)
     // nothing is cut off on a narrow page
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)

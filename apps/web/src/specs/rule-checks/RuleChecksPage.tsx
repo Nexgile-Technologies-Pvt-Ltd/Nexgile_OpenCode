@@ -29,6 +29,7 @@ import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { loadOrgPeople } from '../org-people'
 import { asksNow, ExpertQuestions, MyAnswersToQuestions, QuestionsLoading, useMyExpertQuestions } from '../expert-interviews/MyExpertQuestions'
+import { HandbookOfCheck } from '../old-specs/RuleHandbook'
 import { WithProject } from '../pages/ProjectHomePage'
 import { asksForRulesFirst, featurePath, openPointPath, ruleCheckProgressPath } from '../paths'
 import { projectAllows } from '../permissions'
@@ -296,7 +297,12 @@ function RuleChecks({ org, project, client }: { org: CurrentOrg; project: SpecPr
                 people={people ?? { status: 'loading' }}
                 me={me}
                 featureHref={featurePath(org.slug, project.key, check.feature.name)}
-                code={<RuleCode client={client} orgId={org.orgId} check={check} />}
+                code={
+                  <>
+                    <RuleCode client={client} orgId={org.orgId} check={check} />
+                    <HandbookOfCheck source={{ client, orgId: org.orgId, projectId: project.id }} ruleId={check.rule.id} at={{ orgSlug: org.slug, projectKey: project.key }} />
+                  </>
+                }
                 focus={focus}
                 onAnswer={(body) => {
                   acted.current = true

@@ -126,7 +126,7 @@ function OneCall({ area, call, mayAgain, at, refresh }: { area: string; call: Ca
     <li className="gap-4 px-4 py-3 text-label sm:grid sm:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_9rem]">
       <div className="min-w-0">
         <h3 className="font-semibold break-words">{name}</h3>
-        <p className="break-all text-secondary">{visible(shortOf(call.address))}</p>
+        <p className="wrap-anywhere text-secondary">{visible(shortOf(call.address))}</p>
         <p className="text-secondary">
           {momentIn(language, Date.parse(call.at))}
           {call.run !== null && (
@@ -149,8 +149,9 @@ function OneCall({ area, call, mayAgain, at, refresh }: { area: string; call: Ca
       </div>
       {mayAgain && (
         <div className="mt-2 sm:mt-0 sm:justify-self-end">
+          {/* it stays while the call is on its way, because the keyboard is there. Another press does no harm */}
           {(call.canSendAgain || pressed !== null) && (
-            <Button disabled={!call.canSendAgain || isBlocked(state, at)} onClick={sendAgain} aria-label={t('programs.again.label', { event: name })}>
+            <Button disabled={isBlocked(state, at)} onClick={sendAgain} aria-label={t('programs.again.label', { event: name })}>
               {t('programs.again')}
             </Button>
           )}

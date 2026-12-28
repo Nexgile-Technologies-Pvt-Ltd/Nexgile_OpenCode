@@ -39,7 +39,7 @@ export function shorten(text: string, where = '', max = MAX_TOOL_TEXT): ShortTex
 }
 
 /** Never cuts an emoji in half: half of one is no valid text, and a provider refuses the whole request for it. */
-function wholeCharacters(text: string, side: 'start' | 'end'): string {
+export function wholeCharacters(text: string, side: 'start' | 'end'): string {
   if (side === 'end') {
     const last = text.charCodeAt(text.length - 1)
     return last >= 0xd800 && last <= 0xdbff ? text.slice(0, -1) : text

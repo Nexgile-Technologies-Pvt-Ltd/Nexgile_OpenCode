@@ -4,13 +4,14 @@
  */
 import { readFile } from 'node:fs/promises'
 import type { Clock } from '../../contracts/index.ts'
+import { modelAt } from '../../models/__tests__/setup.ts'
 import { createModelClient, localSecrets, readModelSettings } from '../../models/index.ts'
 import { networkSettings, openNetwork } from '../index.ts'
 
 const input = JSON.parse(await Bun.stdin.text()) as { network: unknown; connections: Record<string, unknown> }
 const reading = readModelSettings({
   connections: input.connections,
-  areas: { finance: Object.fromEntries(Object.keys(input.connections).map(id => [id, { connection: id, model: 'made-up-main' }])) },
+  areas: { finance: Object.fromEntries(Object.keys(input.connections).map(id => [id, { connection: id, model: modelAt(id, 'made-up-main') }])) },
 })
 if (!reading.ok) throw new Error(JSON.stringify(reading.problems))
 

@@ -32,7 +32,7 @@ function gaps(schema: Schema, shape: Shape, where: string, seen = new Set<string
       const form = formName(option, forms, shape)
       found.add(form)
       const own = forms.shapes[form]
-      return own ? compare(shapeOf(option), { ...known, ...own.fields }, `${where}(${form})`, seen) : [`${where}: the table does not know the form "${form}"`]
+      return own ? compare(shapeOf(option), { ...Object.fromEntries(Object.entries(known).filter(([, field]) => (field as { types?: readonly string[] }).types?.includes(form) ?? true)), ...own.fields }, `${where}(${form})`, seen) : [`${where}: the table does not know the form "${form}"`]
     })
     if (options.length > 1) for (const form of Object.keys(forms.shapes)) if (!found.has(form)) lines.push(`${where}: the format has no form "${form}"`)
     return lines
@@ -95,7 +95,7 @@ function matches(schema: Schema, field: Field, here: string, seen: Set<string>):
 }
 
 const allGaps = (parts: Partial<Record<PartName, z.ZodType>> = {}) =>
-  (Object.keys(PACKAGE_PARTS) as PartName[]).filter((part) => part !== 'policies' && part !== 'notes').flatMap((part) => gaps(parts[part] ?? PACKAGE_PARTS[part].schema, FILES[part as keyof typeof FILES].shape as Shape, part))
+  (Object.keys(PACKAGE_PARTS) as PartName[]).filter((part) => !['policies', 'python', 'javascript', 'notes'].includes(part)).flatMap((part) => gaps(parts[part] ?? PACKAGE_PARTS[part].schema, FILES[part as keyof typeof FILES].shape as Shape, part))
 
 describe('the table of fields', () => {
   test('has a line for each field of the format, and none for a field that is not there', () => {

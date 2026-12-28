@@ -7,7 +7,7 @@ import { systemOf } from '../systems.ts'
 import { ATTACKS } from './attacks.ts'
 import { expectFortyReads } from './forty-reads.ts'
 import { expectReadsLikeAList, madeRows } from './random-reads.ts'
-import { BY_ID, ROWS, SECRET, callOf, openShop, rows, type Shop } from './world.ts'
+import { AROUND, BY_ID, ROWS, SECRET, callOf, openShop, rows, type Shop } from './world.ts'
 
 let shop: Shop
 beforeAll(async () => {
@@ -318,7 +318,7 @@ describe('nothing can change the query or the data', () => {
 
   test('the database takes one statement and no second one behind it, whatever our own check of a query says', async () => {
     const settings = SqlSettingsSchema.parse(shop.settings)
-    const session = await systemOf(settings).open(settings, { password: SECRET }, AbortSignal.timeout(5_000))
+    const session = await systemOf(settings).open(settings, { password: SECRET }, AbortSignal.timeout(5_000), AROUND)
     try {
       for (const text of ['select 1 as id; delete from shop.log', 'select 1 as id; commit; select 2']) {
         const question = { kind: 'query' as const, parts: [text], values: new Map() }

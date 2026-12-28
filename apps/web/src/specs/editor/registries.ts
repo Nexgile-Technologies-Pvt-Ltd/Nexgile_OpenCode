@@ -4,7 +4,7 @@
  * - `registerSpecSidePanel`: a tab of the side panel (SPC-04 Suggestions, SPC-05 Comments, SPC-06 History, SPC-07
  *   Approvals, SPC-08 Checks).
  * - `registerSpecDocumentAction`: a button of the document toolbar (`placement: 'toolbar'`) or of the selection menu
- *   (`'selection'`), for SAG-01, SAG-08 and SAG-09.
+ *   (`'selection'`), for SAG-01, SAG-08 and SAG-09. On the new screens its `place` says where it stands (PGE-2).
  * - `registerSuggestModeController`: what Suggesting does (SPC-04). Until one is registered, Suggesting is shown
  *   disabled with "Coming soon".
  * - `registerSpecDocumentBar`: a bar above the document, in the editor's area (EDT-2's review bar of suggestions). It
@@ -25,6 +25,7 @@
 import { useSyncExternalStore } from 'react'
 import type { Editor } from '@tiptap/core'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
+import type { LucideIcon } from 'lucide-react'
 
 export type SpecEditorMode = 'editing' | 'suggesting' | 'viewing'
 
@@ -38,6 +39,9 @@ export interface SpecDocumentContext {
   kind: SpecDocumentKind
   /** A project document's name (SPC-08: `product`, `tech`, `structure`, …); null or absent for a spec's document. */
   name?: string | null
+  /** The document's title and that of its spec, for a sentence that names the document. */
+  title?: string
+  specTitle?: string | null
   editor: Editor | null
   /** The selected text, or null without a selection. */
   selection: { from: number; to: number; text: string } | null
@@ -54,6 +58,8 @@ export interface SpecDocumentContext {
   guest?: boolean
   /** SGN-7: the person has a role on a part of the project only: what is about all of it is not theirs. */
   part?: boolean
+  /** PGE-2: there is no agent for this person here, because the organisation keeps it from its guests. */
+  withoutAgent?: boolean
   /**
    * KB-3: whom a comment may @-mention on a document opened as `shared` that is not shared with the person (a knowledge
    * note): its project's members, or the organisation's members for one of the organisation's own notes. Without it,
@@ -86,6 +92,11 @@ export interface SpecSidePanel {
   visible(ctx: SpecDocumentContext): boolean
   /** Whether the page's address asks for this tab when the page opens (`location.search`; SAG-06's `?drift=<id>`). */
   openOnLoad?(search: string): boolean
+  /**
+   * LIV-5: whether the address that asks for this tab leaves what stands beside the text of a `DocumentFrame` as it is: the tab is
+   * chosen, and seen once the person opens the panel.
+   */
+  openBehind?(search: string): boolean
   /** EDT-7: also shown on a document shared with the person (`ctx.shared`): it reads only the document's own routes. */
   shared?: boolean
   /** SGN-2.2: also shown to a guest (`ctx.guest`): it reads only routes that let guests in. */
@@ -94,11 +105,43 @@ export interface SpecSidePanel {
   part?: boolean
 }
 
+/**
+ * PGE-2: where an action stands on the new screens.
+ *
+ * - `bar`: a button of the bar. There is room for two on each document (a test counts them).
+ * - `menu`: an entry behind the three dots. An action that names no place goes there.
+ * - `selection`: the small bar at selected text.
+ * - `slash`: adds something at the caret: in the list that `/` opens in the text, and in the menu under Add to the text.
+ * - `panel`: the panel beside the text has it already, so it is a button nowhere else.
+ */
+export const DOCUMENT_ACTION_PLACES = ['bar', 'menu', 'selection', 'slash', 'panel'] as const
+export type DocumentActionPlace = (typeof DOCUMENT_ACTION_PLACES)[number]
+
+/** The groups of the menu behind the three dots, in their order. */
+export const DOCUMENT_MENU_GROUPS = ['work', 'insert', 'agent', 'see', 'take', 'place', 'repository', 'danger'] as const
+export type DocumentMenuGroup = (typeof DOCUMENT_MENU_GROUPS)[number]
+
 export interface SpecDocumentAction {
   id: string
   /** The i18n key of the button's name. */
   labelKey: string
-  placement: 'toolbar' | 'selection'
+  /** Where it stands on the screens of before. Without it, it is on the new screens only. */
+  placement?: 'toolbar' | 'selection'
+  /** Where it stands on the new screens. */
+  place?: DocumentActionPlace
+  /** Its group in the menu; without one it goes to Work on it. An action with the place `slash` is under Add to the text. */
+  group?: DocumentMenuGroup
+  icon?: LucideIcon
+  /** Other words for the menu, where the button's name does not say enough beside the others. */
+  menuKey?: string
+  /** Lower first, in the bar over the document and in the one at selected text (there bold has 30 and link 40); 100 without one. */
+  order?: number
+  /** At selected text: behind More, because the small bar has room for a few. */
+  isMore?: boolean
+  /** PGE-2: it asks the agent, so it is not there on a page without one (`ctx.withoutAgent`). */
+  needsAgent?: boolean
+  /** The keys that do the same, as the person reads them. The one who registers it listens for them. */
+  keys?(mac: boolean): string
   /** EDT-7: also shown on a document shared with the person (`ctx.shared`): it reads only the document's own routes. */
   shared?: boolean
   /** SGN-2.2: also shown to a guest (`ctx.guest`): it reads only routes that let guests in. */
@@ -113,6 +156,8 @@ export interface SpecDocumentAction {
 export interface SpecDocumentBar {
   id: string
   component: (props: { ctx: SpecDocumentContext }) => unknown
+  /** PGE-2: as at an action. */
+  needsAgent?: boolean
   visible(ctx: SpecDocumentContext): boolean
   /** EDT-7: also shown on a document shared with the person (`ctx.shared`): it reads only the document's own routes. */
   shared?: boolean
@@ -197,7 +242,8 @@ export function refreshSpecSidePanels(): void {
 }
 
 export function registerSpecDocumentAction(action: SpecDocumentAction): () => void {
-  if (action.placement !== 'toolbar' && action.placement !== 'selection') throw new Error(`Document action "${action.id}" needs placement toolbar or selection`)
+  if (action.placement !== 'toolbar' && action.placement !== 'selection' && !(action.placement === undefined && action.place)) throw new Error(`Document action "${action.id}" needs placement toolbar or selection, or a place on the new screens`)
+  if (action.place !== undefined && !DOCUMENT_ACTION_PLACES.includes(action.place)) throw new Error(`Document action "${action.id}" has no place "${String(action.place)}"`)
   return documentActions.register(action)
 }
 
@@ -230,14 +276,16 @@ export interface SidePanelRequest {
   isQuiet: boolean
   /** The link that led to the page asked, not something the person pressed in it. */
   isByLink?: boolean
+  /** PGE-3: what is shown belongs to a line of the text, and stands beside that where the page has room. */
+  isAtLine?: boolean
 }
 
 let panelRequest: SidePanelRequest | null = null
 const panelRequestListeners = new Set<() => void>()
 
 /** Opens the side panel's tab `id` on the page (an action shows its result there). An id not shown is ignored. */
-export function showSpecSidePanel(id: string, { isQuiet = false, isByLink = false }: { isQuiet?: boolean; isByLink?: boolean } = {}): void {
-  panelRequest = { id, seq: (panelRequest?.seq ?? 0) + 1, isQuiet, ...(isByLink ? { isByLink } : {}) }
+export function showSpecSidePanel(id: string, { isQuiet = false, isByLink = false, isAtLine = false }: { isQuiet?: boolean; isByLink?: boolean; isAtLine?: boolean } = {}): void {
+  panelRequest = { id, seq: (panelRequest?.seq ?? 0) + 1, isQuiet, ...(isByLink ? { isByLink } : {}), ...(isAtLine ? { isAtLine } : {}) }
   for (const listener of [...panelRequestListeners]) listener()
 }
 
@@ -278,10 +326,11 @@ export function useSuggestModeController(): SuggestModeController | null {
  * blank page). On a shared document (EDT-7) only those registered with `shared: true`, for a guest (SGN-2.2) only those
  * registered with `guest: true`, with a role on a part of the project (SGN-7) only those with `part: true`.
  */
-export function isShown(item: { id: string; shared?: boolean; guest?: boolean; part?: boolean; visible(ctx: SpecDocumentContext): boolean }, ctx: SpecDocumentContext, report: (error: unknown, id: string) => void): boolean {
+export function isShown(item: { id: string; shared?: boolean; guest?: boolean; part?: boolean; visible(ctx: SpecDocumentContext): boolean; needsAgent?: boolean }, ctx: SpecDocumentContext, report: (error: unknown, id: string) => void): boolean {
   if (ctx.shared === true && item.shared !== true) return false
   if (ctx.guest === true && item.guest !== true) return false
   if (ctx.part === true && item.part !== true) return false
+  if (ctx.withoutAgent === true && item.needsAgent === true) return false
   try {
     return item.visible(ctx) === true
   } catch (error) {
@@ -291,8 +340,13 @@ export function isShown(item: { id: string; shared?: boolean; guest?: boolean; p
 }
 
 /** The actions of a placement that show in `ctx`, in registration order. */
-export function shownActions(actions: readonly SpecDocumentAction[], placement: SpecDocumentAction['placement'], ctx: SpecDocumentContext, report: (error: unknown, id: string) => void): SpecDocumentAction[] {
+export function shownActions(actions: readonly SpecDocumentAction[], placement: 'toolbar' | 'selection', ctx: SpecDocumentContext, report: (error: unknown, id: string) => void): SpecDocumentAction[] {
   return actions.filter(action => action.placement === placement && (placement !== 'selection' || ctx.selection !== null) && isShown(action, ctx, report))
+}
+
+/** PGE-2: the actions of a place of the new screens that show in `ctx`, in registration order. */
+export function actionsAt(actions: readonly SpecDocumentAction[], place: DocumentActionPlace, ctx: SpecDocumentContext, report: (error: unknown, id: string) => void): SpecDocumentAction[] {
+  return actions.filter(action => (action.place ?? 'menu') === place && (place !== 'selection' || ctx.selection !== null) && isShown(action, ctx, report))
 }
 
 /**

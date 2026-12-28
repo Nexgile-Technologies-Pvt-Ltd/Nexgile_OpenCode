@@ -44,7 +44,7 @@ Each epic of [the plan](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_
 | `qua` | Judges, marks and samples |
 | `obs` | What agents do and cost, and who hears of it |
 | `org` | Units, rights for each project, budgets |
-| `opn` | Interfaces for programs, pipelines and agents of other makers |
+| `opn` | Interfaces for programs, pipelines and agents of other makers: [tokens with rights](studio-for-programs.md), and [a package from a build server](build-server.md) |
 | `flw` | New steps, new starts, new ways to repair a flow, a project as a file, notes on the picture |
 | `sbx` | Code and a computer in a closed place |
 | `lib` | Finding, sharing and beginning |
@@ -82,7 +82,8 @@ The lists come out of that file. After a change of it: `bun scripts/agent-new-pa
 
 <!-- recipe: step -->
 
-- [ ] [`packages/agent-spec/src/schema/workflows.ts`](../../packages/agent-spec/src/schema/workflows.ts): The name in `STEP_KINDS`, a type of its own in `Step`, and its fields in `STEP_SCHEMAS`. A step that holds other steps also goes into `listsInside`.
+- [ ] [`packages/agent-spec/src/schema/step-kinds.ts`](../../packages/agent-spec/src/schema/step-kinds.ts): The name in `STEP_KINDS`.
+- [ ] [`packages/agent-spec/src/schema/workflows.ts`](../../packages/agent-spec/src/schema/workflows.ts): A type of its own in `Step`, and its fields in `STEP_SCHEMAS`. A step that holds other steps also goes into `listsInside`.
 - [ ] [`packages/agent-spec/src/schema/__tests__/examples.ts`](../../packages/agent-spec/src/schema/__tests__/examples.ts): One step that is right.
 - [ ] [`packages/agent-spec/fixtures/v1`](../../packages/agent-spec/fixtures/v1): The step with every field of it in `everything`, or a new folder. `smallest`, `refund`, `complaints` and `credit` stay as they are: a test holds their digests.
 - [ ] [`packages/agent-spec/src/places/index.ts`](../../packages/agent-spec/src/places/index.ts): What a step gives to those after it, and every place in it where a value or an expression can stand.
@@ -118,11 +119,11 @@ The lists come out of that file. After a change of it: `bun scripts/agent-new-pa
 - [ ] [`apps/agent-console/src/runs/run-index.ts`](../../apps/agent-console/src/runs/run-index.ts): Whether the step is done more than once: its rounds are counted.
 - [ ] [`packages/adk/src/kit/workflow.ts`](../../packages/adk/src/kit/workflow.ts): A method that writes the step, with types for what it gives, a sentence and an example.
 - [ ] [`packages/adk/src/kit/__tests__/doc-examples.ts`](../../packages/adk/src/kit/__tests__/doc-examples.ts): The example of the method once more, as code that compiles.
-- [ ] [`packages/adk/src/kit/__tests__/packages/everything.ts`](../../packages/adk/src/kit/__tests__/packages/everything.ts): The step in the package `everything`, as it stands in the fixture.
+- [ ] [`packages/adk/src/kit/__tests__/packages`](../../packages/adk/src/kit/__tests__/packages): The step with every field of it in the package that has it in the fixtures: `everything`, or one of its own.
 - [ ] [`packages/adk/src/kit/__tests__/packages/each-kind.ts`](../../packages/adk/src/kit/__tests__/packages/each-kind.ts): The step in the package that has every kind. `packages/adk/src/kit/__tests__/editor.test.ts` counts them.
 - [ ] [`sdks/python/src/nexgile_adk/workflows.py`](../../sdks/python/src/nexgile_adk/workflows.py): The same method for Python, with the same words.
-- [ ] [`sdks/python/tests/packages/everything.py`](../../sdks/python/tests/packages/everything.py): The step in the package that both kits write alike.
-- [ ] [`apps/web/src/studio/canvas/shapes.ts`](../../apps/web/src/studio/canvas/shapes.ts): Its icon and its shape on the canvas.
+- [ ] [`sdks/python/tests/packages`](../../sdks/python/tests/packages): The step in the same package: both kits write it alike.
+- [ ] [`packages/agent-picture/src/page/shapes.ts`](../../packages/agent-picture/src/page/shapes.ts): Its icon and its shape on the canvas.
 - [ ] [`apps/web/src/studio/canvas/facts.ts`](../../apps/web/src/studio/canvas/facts.ts): Its name, what it is and what this one does, in words.
 - [ ] [`apps/web/src/studio/edit/new-things.ts`](../../apps/web/src/studio/edit/new-things.ts): What a new one begins with.
 - [ ] [`apps/web/src/studio/try/standing.ts`](../../apps/web/src/studio/try/standing.ts): Where a try stands on the canvas while it is in this step.

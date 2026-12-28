@@ -54,9 +54,10 @@ import { runnerContainers } from '../support/runners.ts'
 import { gate } from '../support/scripted.ts'
 import { holds } from '../support/waits.ts'
 import { en } from '../support/session-checks.ts'
-import { expectDocumentAction, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
+import { chooseMode, expectDocumentAction, expectNoDocumentAction, runDocumentAction } from './support/document-actions.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, storedMarkdown, untilStored, type EditorSpec } from './support/spec-editor.ts'
 import { clientOf, createSpec, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { expectPanelOpen, openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -155,7 +156,6 @@ async function shareConnection(team: SpecsTeam, model: Pick<ScriptedModel, 'base
 
 const panel = (page: Page) => page.locator('[data-agent-panel]')
 const status = (page: Page) => panel(page).locator('[data-agent-status]')
-const agentTab = (page: Page) => page.locator('[data-side-panel-tab="agent"]')
 /**
  * Draft, Refine and Ask: the agent buttons that change the document. SAG-08's Analyze requirements (`agent.analyze`)
  * is left out: it shows to everyone who may suggest, in every mode (`analyzeActionShown`, specs-agent-checks.e2e.ts);
@@ -213,7 +213,7 @@ async function expectTabOrder(page: Page, area: Locator): Promise<string[]> {
 }
 
 /** KB-1.2: the 80-page handbook (one section a page; sections 72 and 80 hold facts the first pages do not). */
-const HANDBOOK = readFileSync(join(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures/handbook-80-pages.pdf'))
+const HANDBOOK = readFileSync(join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures/handbook-80-pages.pdf'))
 const HANDBOOK_NAME = 'session-handbook.pdf'
 const HANDBOOK_SPEC = 'Session handbook rules'
 const HANDBOOK_INSTRUCTION = `Use ${HANDBOOK_NAME}: add its rule for sign-ins that keep failing`
@@ -438,7 +438,7 @@ test.describe('agent drafting with runner containers', () => {
     // Draft with agent: the Agent tab opens on its box (GRN-6.2), the instruction focused; Draft starts the job,
     // Queued while the three others run
     await runDocumentAction(editor, 'agent.draft')
-    await expect(agentTab(editor)).toHaveAttribute('aria-selected', 'true')
+    await expectPanelOpen(editor, 'agent')
     await expect(panel(editor).locator('[data-agent-instruction="draft"]')).toBeVisible()
     await expect(panel(editor).locator('#spec-agent-instruction')).toBeFocused()
     await expect(panel(editor).locator('[data-agent-submit]')).toHaveText(en('specs.agent.instruction.submitDraft'))
@@ -459,7 +459,7 @@ test.describe('agent drafting with runner containers', () => {
     expect((await jobsOf(team, target.project.id, documentId))[0]?.status).toBe('queued')
     await expectNoSeriousViolations(editor)
     // the owner's page was open before the job was started: it shows the same job, with Cancel for an Admin
-    await agentTab(owner).click()
+    await openPanel(owner, 'agent')
     await expect(status(owner)).toHaveText(statusLine('Draft', en('specs.agent.status.queued')))
     await expect(panel(owner).locator('[data-agent-cancel]')).toHaveText(en('specs.agent.panel.cancel'))
 
@@ -498,7 +498,7 @@ test.describe('agent drafting with runner containers', () => {
     await expect(panel(editor).locator('[data-agent-cost]')).toBeVisible()
     await expectNoSeriousViolations(editor)
     expect(await expectTabOrder(editor, panel(editor))).toEqual([en('specs.agent.panel.acceptRun'), en('specs.agent.panel.rejectRun')])
-    await owner.locator('[data-side-panel-tab="suggestions"]').click()
+    await openPanel(owner, 'suggestions')
     const ownerItems = owner.locator('[data-suggestion-source="agent"]')
     await expect(ownerItems).toHaveCount(job!.suggestionCount, { timeout: 10_000 })
     await expect(ownerItems.first().locator('[data-source-badge="agent"]')).toHaveText(`${en('specs.suggestions.badge.agent')}${job!.model}`)
@@ -676,7 +676,7 @@ test.describe('agent drafting with runner containers', () => {
     // the refused requests below, which the browser reports about their address
     team.people[EDITOR]!.consoleGuard.allow(/\/spec-projects\/[^/]+\/agent-jobs$/)
     await openDocument(editor, team, sourcesSpec, 'requirements')
-    await agentTab(editor).click()
+    await openPanel(editor, 'agent')
     const ask = (sources: unknown[]) => postJobFromPage(editor, team.orgId, target.project.id, { kind: 'draft', target: 'requirements', specId: spec.id, sources })
 
     // AC3: a source the Editor cannot read is refused, naming which one, and nothing is queued
@@ -695,7 +695,7 @@ test.describe('agent drafting with runner containers', () => {
     ])
     // the Agent tab reads the document's newest job when it opens (the job was started outside the page)
     await openDocument(editor, team, sourcesSpec, 'requirements')
-    await agentTab(editor).click()
+    await openPanel(editor, 'agent')
     await expect(status(editor)).toHaveText(/Draft: Done, \d+ suggestions?/, { timeout: 300_000 })
     const [draft] = await jobsOf(team, target.project.id, documentId)
     expect(draft).toMatchObject({ kind: 'draft', status: 'succeeded', requestedBy: team.people[EDITOR]!.userId })
@@ -722,7 +722,7 @@ test.describe('agent drafting with runner containers', () => {
       const cites = [lockout, unlock].filter(c => r.afterText.includes(c))
       expect(r.note ?? '', 'a suggestion notes the sources it cites, and only those').toBe(cites.join(' '))
     }
-    await editor.locator('[data-side-panel-tab="suggestions"]').click()
+    await openPanel(editor, 'suggestions')
     await expect(editor.locator('[data-suggestion-note]').filter({ hasText: lockout })).toHaveCount(1)
     await expect(editor.locator('[data-suggestion-note]').filter({ hasText: unlock })).toHaveCount(1)
     await expectNoSeriousViolations(editor)
@@ -840,7 +840,7 @@ test.describe('agent drafting with runner containers', () => {
     await expectNoSeriousViolations(editor)
     await panel(editor).locator('[data-agent-open-comments]').focus()
     await editor.keyboard.press('Enter')
-    await expect(editor.locator('[data-side-panel-tab="comments"]')).toHaveAttribute('aria-selected', 'true')
+    await expectPanelOpen(editor, 'comments')
     await expect(editor.locator('[data-comment-thread-item]')).toHaveCount(2, { timeout: 15_000 })
     await expect(editor.locator('[data-comments-list]')).toContainText(guesses[0]!.text)
     await expect(editor.locator('[data-comments-list]')).toContainText(guesses[1]!.text)
@@ -1146,7 +1146,7 @@ test('a Viewer, a Commenter and anyone in Viewing mode see no agent button; the 
   const owner = team.owner.page
   await openDocument(owner, team, target, 'requirements')
   await expectDocumentAction(owner, 'agent.draft')
-  await owner.locator('[data-mode="viewing"]').click()
+  await chooseMode(owner, 'viewing')
   await expect(owner.locator('[data-editor-mode]')).toHaveAttribute('data-editor-mode', 'viewing')
   await expectNoAgentAction(owner)
 
@@ -1159,7 +1159,7 @@ test('a Viewer, a Commenter and anyone in Viewing mode see no agent button; the 
     await selectText(page, 'Sessions end after a period of inactivity.')
     await expect(page.locator('[data-selection-menu] [data-document-action="agent.ask"]')).toHaveCount(0)
     // the Agent tab reads the document's jobs, without a button
-    await agentTab(page).click()
+    await openPanel(page, 'agent')
     await expect(panel(page)).toContainText(en('specs.agent.panel.emptyReader'))
     await expect(panel(page).locator('button')).toHaveCount(0)
     await expectNoSeriousViolations(page)

@@ -6,9 +6,11 @@ import type { Decimal } from '../contracts/json.ts'
 import type { ToolRef } from '../contracts/scope.ts'
 import { addTalkEvents, holdTurnOfRun, type NewTalkEvent, tellOfConversation } from './conversation-events.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
-import type { AttemptState } from '../contracts/index.ts'
+import type { AttemptState, JsonObject } from '../contracts/index.ts'
+import type { ApprovalRow, ApprovalRowState, QuestionRowState } from './inbox.ts'
 import type { ReleaseState } from './releases.ts'
 import type { RunState } from './runs.ts'
+import { type ClosedBudgets, waitsForNone } from './starts.ts'
 
 // --- Who can be talked with ------------------------------------------------------------------------------------------------------------------
 
@@ -202,6 +204,7 @@ export async function emptyConversation(tx: AreaTx, id: string): Promise<void> {
   await sql`update conversations set state = 'deleting', title = null, begin_key = null where area_id = ${tx.area} and id = ${id}`
   await sql`update conversation_turns set said = '', answered = case when answered is null then null else ''::bytea end, shown = null, body = '' where area_id = ${tx.area} and conversation_id = ${id}`
   await sql`delete from conversation_events where area_id = ${tx.area} and conversation_id = ${id}`
+  await sql`delete from conversation_summaries where area_id = ${tx.area} and conversation_id = ${id}`
   // the windows that show it close, and an answer that is being written ends
   await tellOfConversation(tx, id, all(await sql<{ runId: string }>`select run_id as "runId" from conversation_turns where area_id = ${tx.area} and conversation_id = ${id} and writer is not null`).map(({ runId }) => runId))
 }
@@ -241,10 +244,72 @@ export async function getTurnOfRun(tx: AreaTx, runId: string): Promise<TurnOfRun
   return row && { ...row, said: new Uint8Array(row.said), answered: row.answered && new Uint8Array(row.answered), shown: row.shown && new Uint8Array(row.shown), title: row.title && new Uint8Array(row.title) }
 }
 
-/** Those whose time is over and that have no open work, and those whose deletion has begun: the oldest first. */
+/** Conversations of which a message was sent before this moment, by their ids, after `after`. */
+export async function listConversationsWithOldTurns(tx: AreaTx, before: Date, page: { after?: string; limit?: number } = {}): Promise<string[]> {
+  const rows = all(await sqlOf(tx)<{ id: string }>`
+    select id from conversations c where area_id = ${tx.area} and id > ${page.after ?? ''} and state <> 'deleting' and created_at < ${before}
+      and (select t.said_at from conversation_turns t where t.area_id = c.area_id and t.conversation_id = c.id order by t.number limit 1) < ${before}
+    order by id limit ${pageSize(page.limit)}`)
+  return rows.map(({ id }) => id)
+}
+
+/** A turn that is over, with all runs that belong to it. */
+export interface OldTurn {
+  number: number
+  runIds: string[]
+}
+
+/**
+ * The turns of a conversation that came to their end before this moment, the oldest first. They stay while an answer of it is open, because it can
+ * rest on them, and while nobody knows yet whether an action of theirs happened.
+ */
+export async function listOldTurns(tx: AreaTx, conversationId: string, before: Date): Promise<OldTurn[]> {
+  const rows = await sqlOf(tx)<{ number: number; runIds: string }>`
+    with recursive family as (
+      select t.number, t.run_id as id from conversation_turns t cross join lateral (select r.ended_at from runs r where r.area_id = t.area_id and r.id = t.run_id offset 0) r
+      where t.area_id = ${tx.area} and t.conversation_id = ${conversationId} and t.said_at < ${before} and r.ended_at < ${before} and coalesce(t.answered_at, r.ended_at) < ${before}
+        and not exists (select 1 from conversations c join runs o on o.area_id = c.area_id and o.case_id = c.case_id where c.area_id = ${tx.area} and c.id = ${conversationId} and (c.state = 'deleting' or o.ended_at is null))
+      union all select f.number, r.id from family f join runs r on r.area_id = ${tx.area} and r.parent_run_id = f.id
+    )
+    select number, jsonb_agg(id order by id)::text as "runIds" from family f group by number
+    having not exists (select 1 from action_attempts a where a.area_id = ${tx.area} and a.run_id = any (array_agg(f.id)) and a.ended_at is null)
+    order by number`
+  return all(rows).map(({ number, runIds }) => ({ number, runIds: JSON.parse(runIds) as string[] }))
+}
+
+/** The answers that came behind one of these runs with files, and that have read them too. */
+export async function listAnswersWithFilesOf(tx: AreaTx, conversationId: string, runIds: readonly string[]): Promise<string[]> {
+  const rows = all(await sqlOf(tx)<{ id: string }>`
+    select t.run_id as id from conversation_turns t where t.area_id = ${tx.area} and t.conversation_id = ${conversationId} and t.number > (
+      select min(o.number) from conversation_turns o join files f on f.area_id = o.area_id and f.run_id = o.run_id
+      where o.area_id = ${tx.area} and o.conversation_id = ${conversationId} and o.run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))
+    ) order by t.number`)
+  return rows.map(({ id }) => id)
+}
+
+/** When the messages up to this one were sent. */
+export async function listSaidTimes(tx: AreaTx, conversationId: string, upTo: number): Promise<Array<{ number: number; saidAt: Date }>> {
+  return all(await sqlOf(tx)<{ number: number; saidAt: Date }>`select number, said_at as "saidAt" from conversation_turns where area_id = ${tx.area} and conversation_id = ${conversationId} and number <= ${upTo} order by number`)
+}
+
+/** How many messages of the person are still there, and the number of the first one. */
+export async function countTurns(tx: AreaTx, conversationId: string): Promise<{ count: number; first: number | null }> {
+  const [row] = await sqlOf(tx)<{ count: number; first: number | null }>`select count(*)::int as count, min(number) as first from conversation_turns where area_id = ${tx.area} and conversation_id = ${conversationId}`
+  return row!
+}
+
+/** All its messages are deleted, and what the summaries said of them too. */
+export async function isNothingLeft(tx: AreaTx, conversationId: string): Promise<boolean> {
+  const [row] = await sqlOf(tx)<{ is: boolean }>`
+    select not exists (select 1 from conversation_turns where area_id = ${tx.area} and conversation_id = ${conversationId}) and not exists (select 1 from conversation_summaries where area_id = ${tx.area} and conversation_id = ${conversationId}) as is`
+  return row!.is
+}
+
+/** Those whose time is over and that have no open work, those of which nothing is left, and those whose deletion has begun: the oldest first. */
 export async function listConversationsToDelete(tx: AreaTx, now: Date, limit = 100): Promise<Array<Pick<ConversationRow, 'id' | 'state'>>> {
   return all(await sqlOf(tx)<Pick<ConversationRow, 'id' | 'state'>>`
-    select id, state from conversations c where area_id = ${tx.area} and (state = 'deleting' or (until <= ${now} and not exists (select 1 from runs r where r.area_id = c.area_id and r.case_id = c.case_id and r.ended_at is null)))
+    select id, state from conversations c where area_id = ${tx.area} and (state = 'deleting' or (until <= ${now} and not exists (select 1 from runs r where r.area_id = c.area_id and r.case_id = c.case_id and r.ended_at is null))
+      or (not exists (select 1 from conversation_turns t where t.area_id = c.area_id and t.conversation_id = c.id) and not exists (select 1 from conversation_summaries s where s.area_id = c.area_id and s.conversation_id = c.id)))
     order by until, id limit ${limit}`)
 }
 
@@ -318,19 +383,22 @@ export interface TurnRow {
   errorCode: string | null
   /** The run has not been let in, because an earlier one is at work. */
   isInLine: boolean
+  /** What the budget held for which it waits (`budgets.ts`). */
+  waitsForBudget: JsonObject | null
   waitsForPerson: boolean
   costUsd: Decimal
   endedAt: Date | null
 }
 
 const turnsWhere = async (tx: AreaTx, conversationId: string, which: ReturnType<ReturnType<typeof partOf>>): Promise<TurnRow[]> => {
-  const rows = await sqlOf(tx)<Omit<TurnRow, 'tokens'> & { tokens: string }>`
+  const rows = await sqlOf(tx)<Omit<TurnRow, 'tokens' | 'waitsForBudget'> & { tokens: string; waitsForBudget: string | null }>`
     select t.number, t.run_id as "runId", t.body, t.said, t.said_at as "saidAt", t.answered, t.answered_at as "answeredAt", t.stopped_at as "stoppedAt", t.shown, t.tokens::text as tokens, t.is_newer as "isNewer", l.version as "releaseVersion", l.digest as "releaseDigest", s.for_person is not null as "isInTheirName",
-      r.state, r.error->>'code' as "errorCode", s.begun_at is null and r.ended_at is null as "isInLine", (r.cost_usd + r.cost_rest)::text as "costUsd", r.ended_at as "endedAt",
+      r.state, r.error->>'code' as "errorCode", s.begun_at is null and r.ended_at is null as "isInLine", case when b.waits_budget is not null and s.begun_at is null and r.ended_at is null then b.waits::text end as "waitsForBudget", (r.cost_usd + r.cost_rest)::text as "costUsd", r.ended_at as "endedAt",
       r.ended_at is null and (exists (select 1 from approvals a where a.area_id = r.area_id and a.state = 'open' and a.run_id = r.id) or exists (select 1 from questions q where q.area_id = r.area_id and q.state = 'open' and q.run_id = r.id)) as "waitsForPerson"
     from conversation_turns t join runs r on r.area_id = t.area_id and r.id = t.run_id join starts s on s.area_id = r.area_id and s.run_id = r.id join releases l on l.area_id = r.area_id and l.id = r.release_id
+      left join budget_runs b on b.area_id = r.area_id and b.run_id = r.id
     where t.area_id = ${tx.area} and t.conversation_id = ${conversationId} ${which}`
-  return rows.map(({ tokens, said, answered, shown, ...row }) => ({ ...row, said: new Uint8Array(said), answered: answered && new Uint8Array(answered), shown: shown && new Uint8Array(shown), tokens: Number(tokens) }))
+  return rows.map(({ tokens, said, answered, shown, waitsForBudget, ...row }) => ({ ...row, waitsForBudget: waitsForBudget === null ? null : (JSON.parse(waitsForBudget) as JsonObject), said: new Uint8Array(said), answered: answered && new Uint8Array(answered), shown: shown && new Uint8Array(shown), tokens: Number(tokens) }))
 }
 
 /** In their order: the first ones after a number, or the last ones before one, or the newest. */
@@ -339,6 +407,11 @@ export async function listTurns(tx: AreaTx, conversationId: string, page: { afte
   if ('after' in page) return turnsWhere(tx, conversationId, partOf(tx)`and t.number > ${page.after} order by t.number limit ${limit}`)
   const { before = null } = page
   return (await turnsWhere(tx, conversationId, partOf(tx)`and (${before}::int is null or t.number < ${before}) order by t.number desc limit ${limit}`)).reverse()
+}
+
+/** These, in their order. */
+export async function listTurnsNumbered(tx: AreaTx, conversationId: string, numbers: readonly number[]): Promise<TurnRow[]> {
+  return numbers.length === 0 ? [] : turnsWhere(tx, conversationId, partOf(tx)`and t.number = any(array(select jsonb_array_elements_text(${JSON.stringify(numbers)}::text::jsonb)::int)) order by t.number`)
 }
 
 export async function getTurn(tx: AreaTx, conversationId: string, by: { number: number } | { keys: readonly string[] }): Promise<TurnRow | null> {
@@ -365,18 +438,37 @@ const atWork = (tx: AreaTx) => partOf(tx)`t.answered is null and t.stopped_at is
  */
 export async function letTurnsIn(tx: AreaTx, { most, now }: { most: number; now: Date }): Promise<{ letIn: string[]; waiting: number }> {
   const sql = sqlOf(tx)
-  await sql`
-    update starts s set given_at = ${now} from runs r
-    where s.area_id = ${tx.area} and s.trigger_id is null and s.begun_at is null and s.given_at is null and r.area_id = s.area_id and r.id = s.run_id and r.ended_at is not null`
+  await leaveLineOfTurns(tx, now)
   const rows = await sql<{ run_id: string }>`
     update starts set begun_at = ${now} where area_id = ${tx.area} and begun_at is null and run_id = any(array(
       select s.run_id from starts s join conversation_turns n on n.area_id = s.area_id and n.run_id = s.run_id
-      where s.area_id = ${tx.area} and s.trigger_id is null and s.begun_at is null and s.given_at is null
-        and not exists (select 1 from conversation_turns t where t.area_id = n.area_id and t.conversation_id = n.conversation_id and t.number < n.number and ${atWork(tx)})
-      order by s.asked_at, s.run_id limit ${most} for update of s skip locked)) returning run_id`
-  const [left] = await sql<{ n: number }>`select count(*)::int as n from starts where area_id = ${tx.area} and trigger_id is null and begun_at is null and given_at is null`
-  return { letIn: all(rows).map((row) => row.run_id), waiting: left!.n }
+      where ${turnsInLine(tx)} order by s.asked_at, s.run_id limit ${most} for update of s skip locked)) returning run_id`
+  return { letIn: all(rows).map((row) => row.run_id), waiting: await countWaitingTurns(tx) }
 }
+
+/** As `letTurnsIn`, for an area with budgets: the turns that may begin, the oldest first, without those that wait for a budget that is `closed`. */
+export async function turnsThatMayBegin(tx: AreaTx, { most, now, closed }: { most: number; now: Date; closed: ClosedBudgets }): Promise<string[]> {
+  await leaveLineOfTurns(tx, now)
+  const rows = await sqlOf(tx)<{ run_id: string }>`
+    select s.run_id from starts s join conversation_turns n on n.area_id = s.area_id and n.run_id = s.run_id
+    where ${turnsInLine(tx)} and ${waitsForNone(tx, closed)} order by s.asked_at, s.run_id limit ${most} for update of s skip locked`
+  return rows.map((row) => row.run_id)
+}
+
+export async function countWaitingTurns(tx: AreaTx): Promise<number> {
+  const [left] = await sqlOf(tx)<{ n: number }>`select count(*)::int as n from starts where area_id = ${tx.area} and trigger_id is null and begun_at is null and given_at is null`
+  return left!.n
+}
+
+async function leaveLineOfTurns(tx: AreaTx, now: Date): Promise<void> {
+  await sqlOf(tx)`
+    update starts s set given_at = ${now} from runs r
+    where s.area_id = ${tx.area} and s.trigger_id is null and s.begun_at is null and s.given_at is null and r.area_id = s.area_id and r.id = s.run_id and r.ended_at is not null`
+}
+
+/** The start `s` of the turn `n` waits, and no earlier turn of its conversation is at work. */
+const turnsInLine = (tx: AreaTx) => partOf(tx)`s.area_id = ${tx.area} and s.trigger_id is null and s.begun_at is null and s.given_at is null
+  and not exists (select 1 from conversation_turns t where t.area_id = n.area_id and t.conversation_id = n.conversation_id and t.number < n.number and ${atWork(tx)})`
 
 // --- What the agent did for its answers ------------------------------------------------------------------------------------------------------
 
@@ -384,22 +476,56 @@ export interface TurnTool {
   runId: string
   /** The number of the observation or of the attempt. */
   id: string
+  /** The key of an action within its run. Null for a read. */
+  call: string | null
   tool: ToolRef
   /** `read`: something was read. The others are the states of an action in the ledger. */
   state: 'read' | AttemptState
   at: Date
+  /** Of an action that has ended: from its beginning to its end. */
+  ms: number | null
+  /** The numbers of all reads of the run that asked the same, with this one. Empty for an action. */
+  same: string[]
 }
 
-export interface TurnApproval {
+/** Whom an approval or a question waits for. */
+interface TurnAsked {
   runId: string
   id: string
+  /** The key of what it was asked for, within its run. */
+  call: string
+  /** A role, or `person:` with an id or an address. Null: somebody named is asked (`toPeople`). */
+  role: string | null
+  standIn: string | null
+  /** Since when the stand-in is asked too. */
+  standInAskedAt: Date | null
+  at: Date
+  /** Until then, or the stand-in is asked. */
+  until: Date
+  endedAt: Date | null
+}
+
+export interface TurnApproval extends TurnAsked {
+  role: string
   /** Null: its request is deleted, or too large for the row. */
   action: string | null
-  /** Who is asked. */
-  role: string
-  state: 'open' | 'given' | 'refused' | 'over' | 'withdrawn' | 'used'
-  at: Date
-  until: Date
+  effect: ApprovalRow['effect']
+  amount: { value: string; currency: string } | null
+  notBy: string[]
+  ownAllowed: string | null
+  wantedBy: string[]
+  peopleNeeded: number
+  state: ApprovalRowState
+}
+
+export interface TurnQuestion extends TurnAsked {
+  title: string
+  toPeople: string[] | null
+  /** Of a question that an approver has asked back. */
+  about: string | null
+  askedBy: string | null
+  answeredBy: { id: string; name: string } | null
+  state: QuestionRowState
 }
 
 /** What these runs have read and changed, the oldest first. The same question to the same system stands there once: a program that was killed asks it again. */
@@ -407,20 +533,53 @@ export async function listTurnTools(tx: AreaTx, runIds: readonly string[]): Prom
   if (runIds.length === 0) return []
   const ids = JSON.stringify(runIds)
   const rows = await sqlOf(tx)<Omit<TurnTool, 'tool'> & { kind: ToolRef['kind']; name: string }>`
-    select "runId", id, kind, name, state, at from (
-      select distinct on (run_id, tool, input) run_id as "runId", id, tool_kind as kind, tool as name, 'read' as state, at from observations
+    select "runId", id, null as call, kind, name, state, at, null::int as ms, same from (
+      select distinct on (run_id, tool, input) run_id as "runId", id, tool_kind as kind, tool as name, 'read' as state, at, array_agg(id) over (partition by run_id, tool, input) as same from observations
       where area_id = ${tx.area} and tool_kind = 'read' and run_id = any(array(select jsonb_array_elements_text(${ids}::text::jsonb))) and position('~' in id) = 0
       order by run_id, tool, input, at desc, id) reads
     union all
-    select run_id, id, 'action', action, state, claimed_at from action_attempts where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${ids}::text::jsonb)))
+    select run_id, id, request_key, 'action', action, state, claimed_at, least(greatest(extract(epoch from ended_at - claimed_at) * 1000, 0), 2147483647)::int, array[]::text[]
+    from action_attempts where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${ids}::text::jsonb)))
     order by at, id`
   return rows.map(({ kind, name, ...row }) => ({ ...row, tool: { kind, id: name } }))
+}
+
+/** What an answer of this conversation has read or done under this number, and its run. Null: there is none. */
+export async function findTurnTool(tx: AreaTx, conversationId: string, id: string): Promise<Pick<TurnTool, 'id' | 'runId' | 'tool'> | null> {
+  const row = one(await sqlOf(tx)<{ runId: string; kind: ToolRef['kind']; name: string }>`
+    select t.run_id as "runId", u.kind, u.name from (
+      select run_id, 'read' as kind, tool as name from observations where area_id = ${tx.area} and id = ${id} and tool_kind = 'read'
+      union all select run_id, 'action', action from action_attempts where area_id = ${tx.area} and id = ${id}) u
+    join conversation_turns t on t.area_id = ${tx.area} and t.run_id = u.run_id where t.conversation_id = ${conversationId} limit 1`)
+  return row && { id, runId: row.runId, tool: { kind: row.kind, id: row.name } }
+}
+
+/** How these attempts and approvals stand now. One that is not there any more is left out. */
+export async function statesOfActs(tx: AreaTx, ids: readonly string[]): Promise<Array<{ id: string; state: AttemptState | ApprovalRowState }>> {
+  if (ids.length === 0) return []
+  const named = JSON.stringify(ids)
+  return all(await sqlOf(tx)<{ id: string; state: AttemptState | ApprovalRowState }>`
+    select id, state from action_attempts where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${named}::text::jsonb)))
+    union all select id, state from approvals where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${named}::text::jsonb))) order by id`)
 }
 
 /** What people were asked to approve in these runs, the oldest first. */
 export async function listTurnApprovals(tx: AreaTx, runIds: readonly string[]): Promise<TurnApproval[]> {
   if (runIds.length === 0) return []
-  return all(await sqlOf(tx)<TurnApproval>`
-    select run_id as "runId", id, request->>'actionId' as action, role, state, created_at as at, ends_at as until
-    from approvals where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) order by created_at, id`)
+  const rows = await sqlOf(tx)<Omit<TurnApproval, 'amount' | 'notBy' | 'wantedBy'> & { value: string | null; currency: string | null; notBy: string[] | null; wantedBy: string[] | null }>`
+    select run_id as "runId", id, request_key as call, request->>'actionId' as action, effect, amount::text as value, currency, role, stand_in_role as "standIn", stand_in_asked_at as "standInAskedAt",
+      not_by as "notBy", own_allowed as "ownAllowed", wanted_by as "wantedBy", people_needed as "peopleNeeded", state, created_at as at, case when stand_in_asked_at is null then due_at else ends_at end as until, ended_at as "endedAt"
+    from approvals where area_id = ${tx.area} and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) order by created_at, id`
+  return rows.map(({ value, currency, notBy, wantedBy, ...row }) => ({ ...row, amount: value === null ? null : { value, currency: currency ?? '' }, notBy: notBy ?? [], wantedBy: wantedBy ?? [] }))
+}
+
+/** What people were asked in these runs, the oldest first: by the agent, by one of its rules, by a system, or back by whoever has to approve something. */
+export async function listTurnQuestions(tx: AreaTx, runIds: readonly string[]): Promise<TurnQuestion[]> {
+  if (runIds.length === 0) return []
+  const rows = await sqlOf(tx)<Omit<TurnQuestion, 'answeredBy'> & { answeredById: string | null; answeredByName: string | null }>`
+    select q.run_id as "runId", q.id, q.request_key as call, q.title, q.role, q.to_people as "toPeople", q.stand_in_role as "standIn", q.stand_in_asked_at as "standInAskedAt", q.about_approval as about, q.asked_by as "askedBy",
+      q.state, q.created_at as at, case when q.stand_in_asked_at is null then q.due_at else q.ends_at end as until, q.ended_at as "endedAt", coalesce('outside:' || d.outside_id, d.person_id) as "answeredById", p.name as "answeredByName"
+    from questions q left join decisions d on d.area_id = q.area_id and d.question_id = q.id left join people p on p.id = d.person_id
+    where q.area_id = ${tx.area} and q.run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) order by q.created_at, q.id`
+  return rows.map(({ answeredById, answeredByName, ...row }) => ({ ...row, answeredBy: answeredById === null ? null : { id: answeredById, name: answeredByName ?? '' } }))
 }

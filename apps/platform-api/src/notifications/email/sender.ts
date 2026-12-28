@@ -10,7 +10,9 @@
  *    invitation, it is still open with the same token. A row that fails a check ends `cancelled` (or `suppressed`);
  * 2. applies the limits: 3 invitation emails per address a day (a fourth is `cancelled`, `daily_invitation_limit`),
  *    20 emails per person an hour (the rest join their next digest), 1,000 per organisation an hour (the rest wait),
- *    and `PLATFORM_EMAIL_MAX_PER_MINUTE` for the deployment;
+ *    and `PLATFORM_EMAIL_MAX_PER_MINUTE` for the deployment. The messages to people who wrote feedback (FDB-3) are at most
+ *    300 of an organisation's thousand an hour, 1,000 a day and 3 to one address a day, so that a team with many of them
+ *    still gets its other emails in time; the rest wait;
  * 3. for a batched row, takes every pending batched row of the same person and organisation into one digest;
  * 4. renders at send time (templates/), sends with a 10 s limit, and records the result: `sent` (data cleared),
  *    `failed` for `EmailPermanentError` (a bounce also suppresses the address), or back to `pending` with PLT-02's
@@ -25,6 +27,7 @@ import type { Authorizer } from '../../authz/authorize.ts'
 import { invitationTokenHash } from '../../modules/orgs/invitation-token.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { isNotificationType, notificationTypeSpec, type NotificationPayload, type NotificationType } from '../catalogue.ts'
+import { mayStillTell, noteTold, type ToldResult } from '../../feedback/told.ts'
 import { unpackEncrypted, type DecryptForOrg } from '../email-data.ts'
 import { guestReceives } from '../guests.ts'
 import { partMayReceive } from '../parts.ts'
@@ -42,6 +45,10 @@ export const EMAIL_LIMITS = {
   perRecipientPerHour: 20,
   perOrgPerHour: 1000,
   invitationsPerAddressPerDay: INVITATION_EMAILS_PER_DAY,
+  /** FDB-3's messages to people outside who wrote feedback. */
+  toldPerOrgPerHour: 300,
+  toldPerOrgPerDay: 1000,
+  toldPerAddressPerDay: 3,
   maxAttempts: 8,
   /** How long a claimed row is this worker's before another may claim it again. */
   leaseMs: 60_000,
@@ -76,6 +83,8 @@ export interface EmailSenderOptions {
   limits?: Partial<EmailLimits>
   /** PLATFORM_UNSUBSCRIBE_KEY: signs the unsubscribe links of every email that is not mandatory (none without it). */
   unsubscribeKey?: Uint8Array
+  /** FDB-3: whether messages to people who wrote feedback are sent for the organisation (`specs.feedback_told`); they wait while not. */
+  tellsPeople?: (orgId: string) => boolean
 }
 
 export interface SendSummary {
@@ -103,6 +112,13 @@ interface OutboxRow {
 /** `guest`: the person is not a member but a guest of the organisation (SGN-2): the links are those of their own page. */
 type Check = { ok: true; data: unknown; guest: boolean } | { ok: false; status: 'cancelled'; reason: string }
 
+interface UnsubscribeLinks {
+  page: string
+  /** Null for an email with one link of its own. */
+  pageAll: string | null
+  headers: Record<string, string>
+}
+
 interface OrgInfo {
   name: string
   slug: string
@@ -112,6 +128,7 @@ interface OrgInfo {
 }
 
 const HOUR = 3_600_000
+const DAY = 24 * HOUR
 
 /** PLT-02's backoff after attempt `n` (1 for the first), or the provider's own wait. */
 export function retryDelayMs(attempt: number, retryAfterSeconds?: number): number {
@@ -148,31 +165,36 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
   }
 
   /** Ends rows with a final status; their data is cleared. */
-  async function finish(ids: string[], status: 'sent' | 'failed' | 'suppressed' | 'cancelled', fields: { lastError?: string | null; providerMessageId?: string | null; at: Date }): Promise<void> {
+  async function finish(ids: string[], status: 'sent' | 'failed' | 'suppressed' | 'cancelled', fields: { lastError?: string | null; providerMessageId?: string | null; at: Date; told?: ToldResult | undefined }): Promise<void> {
     if (ids.length === 0) return
-    await system('email.finish', (tx) =>
-      tx.named('email.finish')`
+    await system('email.finish', async (tx) => {
+      if (fields.told) await noteTold(tx, ids, fields.told, fields.at)
+      await tx.named('email.finish')`
         update email_outbox set status = ${status}, locked_until = null, data = null, data_encrypted = null,
           last_error = ${fields.lastError ?? null},
           provider_message_id = coalesce(${fields.providerMessageId ?? null}, provider_message_id),
           sent_at = ${status === 'sent' ? fields.at : null}
-        where id = any(${uuidArray(ids)}::uuid[])`,
-    )
+        where id = any(${uuidArray(ids)}::uuid[])`
+    })
   }
 
   /** Puts rows back to `pending` (a retry of the leader; a digest's other rows as they were). */
-  async function release(ids: string[], fields: { sendAfter?: Date; lastError?: string | null; uncount?: boolean; digest?: boolean }): Promise<void> {
+  async function release(ids: string[], fields: { sendAfter?: Date; lastError?: string | null; uncount?: boolean; digest?: boolean; told?: ToldResult | undefined }): Promise<void> {
     if (ids.length === 0) return
-    await system('email.release', (tx) =>
-      tx.named('email.release')`
+    await system('email.release', async (tx) => {
+      if (fields.told) await noteTold(tx, ids, fields.told, o.now())
+      await tx.named('email.release')`
         update email_outbox set status = 'pending', locked_until = null, sent_with = null,
           send_after = coalesce(${fields.sendAfter ?? null}, send_after),
           last_error = coalesce(${fields.lastError ?? null}, last_error),
           attempts = case when ${fields.uncount === true} then greatest(attempts - 1, 0) else attempts end,
           digest = digest or ${fields.digest === true}
-        where id = any(${uuidArray(ids)}::uuid[])`,
-    )
+        where id = any(${uuidArray(ids)}::uuid[])`
+    })
   }
+
+  /** FDB-3: what the message's own row is told; nothing for every other type. */
+  const told = (template: string, result: ToldResult): ToldResult | undefined => (template === 'feedback.live' ? result : undefined)
 
   function count(template: string, result: string, n = 1): void {
     o.metrics?.sent.inc({ template, result }, n)
@@ -223,6 +245,11 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
         if (!decision.allow && !(await partMayReceive(tx, row.user_id, type, payload))) return { ok: false, status: 'cancelled', reason: 'no_access' }
       }
     }
+    if (type === 'feedback.live') {
+      // the theme came back, or the person's address was deleted since
+      const may = await mayStillTell(tx, (data as NotificationPayload<'feedback.live'>).toldId, row.to_address)
+      if (!may.ok) return { ok: false, status: 'cancelled', reason: may.reason }
+    }
     if (type === 'setup.step_ending') {
       // taken back, finished, or given 7 more days since
       const { handoverId, expiresAt } = data as NotificationPayload<'setup.step_ending'>
@@ -259,12 +286,32 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
           where user_id = ${row.user_id} and status = 'sent' and sent_with is null and sent_at > ${new Date(now.getTime() - HOUR)}`
         if ((r?.n ?? 0) >= limits.perRecipientPerHour) return { later: new Date((r?.first ?? now).getTime() + HOUR), digest: true }
       }
+      if (type === 'feedback.live') {
+        const later = await toldLimit(tx, row, now)
+        if (later) return { later, digest: false }
+      }
       const [r] = await tx.named('email.org_count')<{ n: number; first: Date | null }>`
         select count(*)::int as n, min(sent_at) as first from email_outbox
         where org_id = ${row.org_id} and status = 'sent' and sent_with is null and sent_at > ${new Date(now.getTime() - HOUR)}`
       if ((r?.n ?? 0) >= limits.perOrgPerHour) return { later: new Date((r?.first ?? now).getTime() + HOUR), digest: false }
       return null
     })
+  }
+
+  /** When the next message to people who wrote feedback may go out, if not now (see the file comment). */
+  async function toldLimit(tx: Tx, row: OutboxRow, now: Date): Promise<Date | null> {
+    if (o.tellsPeople && !o.tellsPeople(row.org_id)) return new Date(now.getTime() + HOUR)
+    const [r] = await tx.named('email.told_count')<{ hour: number; firstOfHour: Date | null; day: number; firstOfDay: Date | null; address: number; firstToAddress: Date | null }>`
+      select (count(*) filter (where e.sent_at > ${new Date(now.getTime() - HOUR)}))::int as hour, min(e.sent_at) filter (where e.sent_at > ${new Date(now.getTime() - HOUR)}) as "firstOfHour",
+        count(*)::int as day, min(e.sent_at) as "firstOfDay",
+        (count(*) filter (where e.to_address = ${row.to_address}::citext))::int as address, min(e.sent_at) filter (where e.to_address = ${row.to_address}::citext) as "firstToAddress"
+      from email_outbox e
+      where e.org_id = ${row.org_id} and e.template = 'feedback.live' and e.status = 'sent' and e.sent_with is null and e.sent_at > ${new Date(now.getTime() - DAY)}`
+    if (!r) return null
+    const next = (first: Date | null, ms: number) => new Date(new Date(first ?? now).getTime() + ms)
+    if (r.address >= limits.toldPerAddressPerDay) return next(r.firstToAddress, DAY)
+    if (r.day >= limits.toldPerOrgPerDay) return next(r.firstOfDay, DAY)
+    return r.hour >= limits.toldPerOrgPerHour ? next(r.firstOfHour, HOUR) : null
   }
 
   /**
@@ -304,8 +351,8 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
     // 1. the suppression list, then the checks of the row in its organisation
     const suppressed = await system('email.suppression_check', (tx) => suppressionOf(tx, row.to_address))
     // somebody who wanted no more emails still gets the ones their account needs
-    if (suppressed && !(suppressed === 'unsubscribed_all' && notificationTypeSpec(type).mandatory)) {
-      await finish([row.id], 'suppressed', { lastError: `suppressed: ${suppressed}`, at: now })
+    if (suppressed && !(suppressed === 'unsubscribed_all' && notificationTypeSpec(type).mandatory && !notificationTypeSpec(type).ownStopLink)) {
+      await finish([row.id], 'suppressed', { lastError: `suppressed: ${suppressed}`, at: now, told: told(type, 'blocked') })
       summary.suppressed++
       count(type, 'suppressed')
       logSend(row, type, 'suppressed', { reason: suppressed })
@@ -326,7 +373,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
     }
     if (!leaderCheck.ok || !org) {
       const reason = leaderCheck.ok ? 'organization_deleted' : leaderCheck.reason
-      await finish([row.id], 'cancelled', { lastError: reason, at: now })
+      await finish([row.id], 'cancelled', { lastError: reason, at: now, told: told(type, reason === 'not_live' ? 'not_live' : 'address_gone') })
       summary.cancelled++
       count(type, 'cancelled')
       logSend(row, type, 'cancelled', { reason })
@@ -343,7 +390,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
       return
     }
     if (limit) {
-      await release([row.id], { sendAfter: limit.later, uncount: true, digest: limit.digest })
+      await release([row.id], { sendAfter: limit.later, uncount: true, digest: limit.digest, told: told(type, 'later') })
       summary.deferred++
       count(type, 'deferred')
       logSend(row, type, 'deferred', { send_after: limit.later.toISOString(), digest: limit.digest })
@@ -376,7 +423,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
     // oldest first: the statement that takes them answers in no order (ids are UUIDv7, so in the order they were made)
     items.sort((a, b) => (a.row.id < b.row.id ? -1 : 1))
     const template = items.length > 1 ? 'digest' : type
-    const links = unsubscribeLinks(row, type, items.length > 1, now)
+    const links = unsubscribeLinks(row, type, items.length > 1, now, leaderCheck.data)
 
     // 4. render, send, record
     let email: RenderedEmail
@@ -398,7 +445,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
     } catch (err) {
       // a payload that no longer parses or a link off PLATFORM_PUBLIC_URL: a bug, not worth retrying
       const reason = err instanceof TemplateLinkError ? `render: ${err.message}` : `render: ${errorText(err)}`
-      await finish([row.id, ...carried], 'failed', { lastError: reason, at: now })
+      await finish([row.id, ...carried], 'failed', { lastError: reason, at: now, told: told(type, 'failed') })
       summary.failed += 1 + carried.length
       count(template, 'failed')
       logSend(row, template, 'failed', { reason: 'render', items: items.length })
@@ -422,7 +469,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
       )
       o.metrics?.sendSeconds.observe(undefined, (performance.now() - started) / 1000)
       const at = o.now()
-      await finish([row.id, ...carried], 'sent', { providerMessageId: providerMessageId.slice(0, 500), at })
+      await finish([row.id, ...carried], 'sent', { providerMessageId: providerMessageId.slice(0, 500), at, told: told(type, 'sent') })
       summary.sent++
       count(template, 'sent')
       logSend(row, template, 'sent', { items: items.length })
@@ -434,29 +481,40 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
   /**
    * The unsubscribe links of an email to a person that is not mandatory (RFC 8058): the footer's links to WEB-15's
    * page (the token in the fragment), and with an https PLATFORM_PUBLIC_URL the List-Unsubscribe headers (exactly
-   * one https URI, with the token in the query string, and List-Unsubscribe-Post).
+   * one https URI, with the token in the query string, and List-Unsubscribe-Post). FDB-3: a message to somebody outside who
+   * wrote feedback has one of its own, to be forgotten.
    */
-  function unsubscribeLinks(row: OutboxRow, type: NotificationType, digest: boolean, now: Date): { page: string; pageAll: string; headers: Record<string, string> } | null {
-    if (!o.unsubscribeKey || !row.user_id || notificationTypeSpec(type).mandatory) return null
+  function unsubscribeLinks(row: OutboxRow, type: NotificationType, digest: boolean, now: Date, data: unknown): UnsubscribeLinks | null {
+    if (!o.unsubscribeKey) return null
     const key = o.unsubscribeKey
+    if (type === 'feedback.live') {
+      if (!data) return null
+      const own = signUnsubscribeToken(key, { userId: (data as NotificationPayload<'feedback.live'>).toldId, orgId: row.org_id, scope: 'feedback', type: null }, now)
+      return linksFor(own, null)
+    }
+    if (!row.user_id || notificationTypeSpec(type).mandatory) return null
     const token = (scope: UnsubscribeScope) => signUnsubscribeToken(key, { userId: row.user_id as string, orgId: row.org_id, scope, type: scope === 'type' ? type : null }, now)
+    return linksFor(token(digest ? 'digest' : 'type'), token('all'))
+  }
+
+  function linksFor(t: string, all: string | null): UnsubscribeLinks {
     const base = o.publicUrl.replace(/\/+$/, '')
-    const t = token(digest ? 'digest' : 'type')
     const headers: Record<string, string> = base.startsWith('https://')
       ? { 'List-Unsubscribe': `<${base}/api/v1/notifications/unsubscribe?t=${encodeURIComponent(t)}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }
       : {}
-    return { page: `${base}/unsubscribe#t=${t}`, pageAll: `${base}/unsubscribe#t=${token('all')}`, headers }
+    return { page: `${base}/unsubscribe#t=${t}`, pageAll: all && `${base}/unsubscribe#t=${all}`, headers }
   }
 
   async function retryOrFail(row: OutboxRow, carried: string[], template: string, err: unknown, summary: SendSummary): Promise<void> {
     const now = o.now()
     const text = errorText(err)
     if (err instanceof EmailPermanentError || row.attempts >= limits.maxAttempts) {
-      await finish([row.id, ...carried], 'failed', { lastError: text, at: now })
+      const bounced = err instanceof EmailPermanentError && err.kind === 'bounced'
+      await finish([row.id, ...carried], 'failed', { lastError: text, at: now, told: told(row.template, bounced || (err instanceof EmailPermanentError && err.kind === 'invalid_address') ? 'bounced' : 'failed') })
       summary.failed += 1 + carried.length
       count(template, 'failed')
       logSend(row, template, 'failed', { reason: err instanceof EmailPermanentError ? err.kind : 'attempts' })
-      if (err instanceof EmailPermanentError && err.kind === 'bounced') {
+      if (bounced) {
         const added = await system('email.suppress_bounce', (tx) => suppressIn(tx, o.auditSink, row.to_address, 'bounce', 'send', { type: 'system', id: null }))
         if (added) o.metrics?.suppressed.inc({ reason: 'bounce' })
       }
@@ -464,7 +522,7 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
     }
     const retryAfter = err instanceof EmailTransientError ? err.retryAfterSeconds : undefined
     const sendAfter = new Date(now.getTime() + retryDelayMs(row.attempts, retryAfter))
-    await release([row.id], { sendAfter, lastError: text })
+    await release([row.id], { sendAfter, lastError: text, told: told(row.template, 'refused') })
     await release(carried, {})
     summary.retried++
     count(template, 'retry')

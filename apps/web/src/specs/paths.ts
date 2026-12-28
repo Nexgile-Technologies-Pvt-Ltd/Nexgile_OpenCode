@@ -63,6 +63,7 @@
  *   '<KEY>/knowledge'                    the project's knowledge files (SAG-02)
  *   '<KEY>/knowledge/<fileId>'           the text of a file, at a passage with `?version=` and `?passage=` (TRC-6);
  *                                        'knowledge/file/<fileId>' is the same outside a project
+ *   '<KEY>/knowledge/drawings[/<id>]'    the clickable designs and slides, and one of them (KNW-5)
  *   '<KEY>/ask'                          the Agent page: the person's chats in the project (SAG-09, AGT-1)
  *   '<KEY>/automations'                  the project's automations (SAG-04)
  *   '<KEY>/automations/new'              a new automation (SAG-04)
@@ -178,6 +179,7 @@ export type SpecsRoute =
   | { page: 'project'; key: string }
   /** SHL-1: the specs of the project, and the places that are not in its menu. */
   | { page: 'requirements'; key: string }
+  | { page: 'newChange'; key: string }
   | { page: 'tools'; key: string }
   /** `tab` null: `/settings` alone, which shows the first tab the person may see. */
   | { page: 'settings'; key: string; tab: SettingsTab | null }
@@ -232,6 +234,9 @@ export type SpecsRoute =
   | { page: 'knowledge'; key: string }
   /** TRC-6: the text of a knowledge file; `orgKnowledgeFile` outside a project. */
   | { page: 'knowledgeFile'; key: string; fileId: string }
+  /** KNW-5: clickable designs and slides, and one of them. */
+  | { page: 'drawings'; key: string }
+  | { page: 'drawing'; key: string; drawingId: string }
   | { page: 'orgKnowledgeFile'; fileId: string }
   /** Ask the agent: the person's own chats in the project (SAG-09). */
   | { page: 'ask'; key: string }
@@ -430,10 +435,15 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
   const key = first
   if (second === undefined) return { page: 'project', key }
   if (second === 'requirements') return third === undefined ? { page: 'requirements', key } : NOT_FOUND
+  if (second === 'new') return third === undefined ? { page: 'newChange', key } : NOT_FOUND
   if (second === 'tools') return third === undefined ? { page: 'tools', key } : NOT_FOUND
   if (second === 'history') return third === undefined ? { page: 'history', key } : NOT_FOUND
   if (second === 'knowledge') {
     if (third === undefined) return { page: 'knowledge', key }
+    if (third === 'drawings') {
+      if (fourth === undefined) return { page: 'drawings', key }
+      return parts.length === 4 && UUID.test(fourth) ? { page: 'drawing', key, drawingId: fourth.toLowerCase() } : NOT_FOUND
+    }
     return parts.length === 3 && UUID.test(third) ? { page: 'knowledgeFile', key, fileId: third.toLowerCase() } : NOT_FOUND
   }
   if (second === 'ask') return third === undefined ? { page: 'ask', key } : NOT_FOUND
@@ -752,6 +762,12 @@ export function projectPath(orgSlug: string, key: string): string {
 /** SHL-1: the project's specs. Its home stands at `projectPath`. */
 export const requirementsPath = (orgSlug: string, key: string): string => `${projectPath(orgSlug, key)}/requirements`
 
+/** HLP-2: a new change of the project. `folderId`: where its page goes; `chatId`: the chat that proposes the page; `isFromCode`: it begins with the code. */
+export function startChangePath(orgSlug: string, key: string, { folderId = null, chatId = null, isFromCode = false }: { folderId?: string | null; chatId?: string | null; isFromCode?: boolean } = {}): string {
+  const query = new URLSearchParams({ ...(folderId ? { folder: folderId } : {}), ...(chatId ? { chat: chatId } : {}), ...(isFromCode ? { from: 'code' } : {}) }).toString()
+  return `${projectPath(orgSlug, key)}/new${query && `?${query}`}`
+}
+
 /** SHL-1: the steps to get started, on the project's home. */
 export const GET_STARTED_HASH = '#get-started'
 export const getStartedPath = (orgSlug: string, key: string): string => `${projectPath(orgSlug, key)}${GET_STARTED_HASH}`
@@ -914,6 +930,8 @@ export function isDocumentFileId(value: string): boolean {
 export function designPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/design`
 }
+/** The same as documents instead of a map (MAP-2), with everything that is read from the code and the database. */
+export const designTextPath = (orgSlug: string, key: string): string => `${designPath(orgSlug, key)}?view=text`
 
 /** RPO-8: the new code that no document of the project links, on that page. */
 export const NEW_CODE_ANCHOR = 'new-code'
@@ -978,6 +996,44 @@ export function projectHistoryPath(orgSlug: string, key: string, documentId?: st
 /** The project's knowledge files (SAG-02). */
 export function knowledgePath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/knowledge`
+}
+
+/** KNW-5: the clickable designs and slides of the project. */
+export const drawingsPath = (orgSlug: string, key: string): string => `${knowledgePath(orgSlug, key)}/drawings`
+
+/** KNW-5: one of them; what its page shows of it is `drawings/model.ts`. */
+export const drawingPath = (orgSlug: string, key: string, drawingId: string): string => `${drawingsPath(orgSlug, key)}/${enc(drawingId)}`
+
+/** KNW-1: the page of a folder: what is in it (KB-2's address). */
+export function knowledgeFolderPath(orgSlug: string, key: string, folderId: string): string {
+  return `${knowledgePath(orgSlug, key)}?folder=${enc(folderId)}`
+}
+
+/** KNW-1: the page of a connected source. */
+export function knowledgeSourcePath(orgSlug: string, key: string, sourceId: string): string {
+  return `${knowledgePath(orgSlug, key)}?source=${enc(sourceId)}`
+}
+
+/** KNW-1: where a connection is asked for what it copies here. */
+export const knowledgeConnectPath = (orgSlug: string, key: string): string => `${knowledgePath(orgSlug, key)}?source=new`
+
+/** KNW-1: what the texts of the files say about `text`. */
+export function knowledgeSearchPath(orgSlug: string, key: string, text: string): string {
+  return text === '' ? knowledgePath(orgSlug, key) : `${knowledgePath(orgSlug, key)}?q=${enc(text)}`
+}
+
+/** KNW-1: what an address of the Knowledge page names. `file`: DOC-4's address of a file from before it had a page. */
+export type KnowledgeAddress = { is: 'folder' | 'source' | 'file'; id: string } | { is: 'search'; text: string } | { is: 'connect' } | { is: 'start' }
+
+export function knowledgeAddressOf(search: string): KnowledgeAddress {
+  const query = new URLSearchParams(search)
+  for (const is of ['file', 'folder', 'source'] as const) {
+    const id = query.get(is)?.toLowerCase()
+    if (id && UUID.test(id)) return { is, id }
+  }
+  if (query.get('source') === 'new') return { is: 'connect' }
+  const text = (query.get('q') ?? '').trim()
+  return text === '' ? { is: 'start' } : { is: 'search', text }
 }
 
 /** TRC-6: what an address of a file's text names: the version, and the passage by its id (a search hit's by its number). */
@@ -1114,6 +1170,9 @@ export function requirementsWithoutSourcePath(orgSlug: string, key: string): str
 
 /** A document's page with a comment thread open (SPC-05's `?thread=`). */
 export const threadHref = (documentHref: string, threadId: string): string => `${documentHref}${documentHref.includes('?') ? '&' : '?'}thread=${encodeURIComponent(threadId)}`
+
+/** A document's page on which its findings are gone through, one question at a time (RVW-5; read back by `isWalkAddress`). */
+export const reviewWalkHref = (documentHref: string): string => `${documentHref}${documentHref.includes('?') ? '&' : '?'}walk=1`
 
 /** A document's page with its Sources tab open at a place (TRC-2). */
 export const placeHref = (documentHref: string, anchor: string): string => `${documentHref}${documentHref.includes('?') ? '&' : '?'}place=${encodeURIComponent(anchor)}`

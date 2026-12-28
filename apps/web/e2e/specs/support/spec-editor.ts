@@ -27,7 +27,8 @@ import { platformScript } from '../../support/admin.ts'
 import { REPO_ROOT } from '../../support/people.ts'
 import { stack } from '../../support/stack.ts'
 import { steady } from '../../support/waits.ts'
-import { addProjectMember, createProject, createSpec, expect, openShown, openSpec, showThisPage, type SpecsTeam } from './specs-fixtures.ts'
+import { commentsBeside } from './side-panel.ts'
+import { addProjectMember, createProject, createSpec, expect, openShown, openSpec, type SpecsTeam } from './specs-fixtures.ts'
 
 export const SPEC_NAME = 'Dark mode toggle'
 
@@ -54,7 +55,7 @@ export const editorContent = (page: Page) => page.locator('[data-spec-editor-con
  */
 export const documentText = (page: Page) => editorContent(page).evaluate((element) => {
   const copy = element.cloneNode(true) as HTMLElement
-  for (const drawn of copy.querySelectorAll('[data-criterion-tests], [data-source-mark]')) drawn.remove()
+  for (const drawn of copy.querySelectorAll('[data-criterion-tests], [data-source-mark], [data-under-title]')) drawn.remove()
   return copy.textContent
 })
 export const collabStatus = (page: Page) => page.locator('[data-collab-status]')
@@ -68,7 +69,7 @@ export async function openDocument(page: Page, team: SpecsTeam, target: Pick<Edi
     await openSpec(page, team, target.project.key, target.spec.slug, kind)
   }
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
-  if (query) await showThisPage(page)
+  if (query) await commentsBeside(page)
 }
 
 /** The stored Markdown, read as the organisation's owner. */
@@ -100,13 +101,16 @@ export async function seedDocument(team: SpecsTeam, documentId: string, markdown
   }
 }
 
-/** `seedDocument` for many documents at once: a project's worth of texts in the time of one. */
-export async function seedDocuments(team: Pick<SpecsTeam, 'orgId'>, texts: ReadonlyArray<{ document: string; markdown: string }>): Promise<void> {
+/**
+ * `seedDocument` for many documents at once: a project's worth of texts in the time of one. With `links`, their links and the blocks in them
+ * are read out too, as after a change of an opened document.
+ */
+export async function seedDocuments(team: Pick<SpecsTeam, 'orgId'>, texts: ReadonlyArray<{ document: string; markdown: string }>, { links = false } = {}): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'spec-seed-'))
   try {
     const file = join(dir, 'documents.json')
     writeFileSync(file, JSON.stringify(texts))
-    await platformScript(['scripts/spec-document.ts', 'seed-all', '--org', team.orgId, '--file', file])
+    await platformScript(['scripts/spec-document.ts', 'seed-all', '--org', team.orgId, '--file', file, ...(links ? ['--links', 'yes'] : [])])
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

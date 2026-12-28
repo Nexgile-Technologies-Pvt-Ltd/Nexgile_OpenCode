@@ -28,8 +28,10 @@ export interface Docker {
   labels: string[]
 }
 
-export type DockerNeed = 'database' | 'runtime'
+export type DockerNeed = 'boxes' | 'database' | 'runtime'
+const NEEDS: Record<DockerNeed, string> = { boxes: 'a sealed box for the scripts of this package', database: 'a database', runtime: 'a Runtime' }
 const WITHOUT: Record<DockerNeed, string> = {
+  boxes: 'name a service that makes sealed boxes below "boxes" in .nexgile-dev.yaml (docs/agents/sealed-box.md)',
   database: 'give the address of a PostgreSQL 16 with --database',
   runtime: 'start the Runtime as a program with --program',
 }
@@ -37,7 +39,7 @@ const WITHOUT: Record<DockerNeed, string> = {
 /** What stands in the way, in words. The message of Docker itself is different on each system. */
 function whyNot({ isMissing, error }: Ended, needs: readonly DockerNeed[]): CommandError {
   const or = `or ${needs.map((need) => WITHOUT[need]).join(', and ')}`
-  if (isMissing) return problem('no_docker', `There is no Docker on this machine, and this command needs ${needs.map((need) => (need === 'database' ? 'a database' : 'a Runtime')).join(' and ')}. Install Docker (https://docs.docker.com/get-started/get-docker/), ${or}.`)
+  if (isMissing) return problem('no_docker', `There is no Docker on this machine, and this command needs ${needs.map((need) => NEEDS[need]).join(' and ')}. Install Docker (https://docs.docker.com/get-started/get-docker/), ${or}.`)
   if (/permission denied/i.test(error)) return problem('no_docker', `Docker is here, and you may not use it: ${lastWords(error)}. On Linux, add yourself to the group "docker" and sign in again, ${or}.`)
   return problem('no_docker', `Docker is installed and not started: ${lastWords(error)}. Start it (Docker Desktop, or "sudo systemctl start docker"), ${or}.`)
 }

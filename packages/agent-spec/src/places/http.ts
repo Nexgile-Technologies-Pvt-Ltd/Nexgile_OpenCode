@@ -7,6 +7,9 @@ import type { ExprField, ExprProblem, ExprType } from '../expr/index.ts'
 import type { Action } from '../schema/actions.ts'
 import { pathFields } from '../schema/calls.ts'
 import type { Read } from '../schema/reads.ts'
+import type { Soap } from '../schema/xml.ts'
+import { emptyElements, readTemplate } from '../xml/template.ts'
+import { checkAnswer } from './answers.ts'
 import type { PlacePath } from './index.ts'
 
 type Problem = ExprProblem & { path: PlacePath }
@@ -31,6 +34,11 @@ export function checkHttpCall(entry: Read | Action): { errors: Problem[]; warnin
   const { call } = entry
   if (!('method' in call)) return { errors, warnings }
   const isAction = 'check' in entry
+  if (entry.output) {
+    const about = checkAnswer(call, entry.output)
+    errors.push(...about.errors)
+    warnings.push(...about.warnings)
+  }
   const input = typeOfData(entry.input)
   const fields: Readonly<Record<string, ExprField>> = input.kind === 'object' ? input.fields : {}
   const add = (to: Problem[], code: ExprProblem['code'], path: PlacePath, message: string, from = 0, length = 0) => to.push({ code, message, from, to: from + length, path })
@@ -54,12 +62,16 @@ export function checkHttpCall(entry: Read | Action): { errors: Problem[]; warnin
     for (const [name, field] of Object.entries(type.fields)) if (!isWritable(field.type)) add(errors, 'wrong_type', [...path, name], `${where} stands one value, or a list of single values. This is ${said(field.type)}.`)
   }
   // without "query" and "body", the inputs that are not in the path are what is sent
-  const isWritten = call.query !== undefined || call.body !== undefined
+  const isWritten = call.query !== undefined || call.body !== undefined || call.xml !== undefined || call.soap !== undefined
   const others: ExprType = { kind: 'object', fields: Object.fromEntries(Object.entries(fields).filter(([name]) => !inPath.includes(name))) }
   if (call.query !== undefined) each(typeOf(call.query), ['call', 'query'], 'Behind "?"')
   else if (!isAction && !isWritten) each(others, ['input', 'properties'], 'This call has no "query", so this field stands behind "?". There')
 
   const keyField = isAction && typeof entry.key_sent_as === 'object' && 'field' in entry.key_sent_as ? entry.key_sent_as.field : undefined
+  if (call.xml !== undefined || call.soap !== undefined) {
+    if (keyField !== undefined) errors.push(...keyInXml(keyField, call))
+    return { errors, warnings }
+  }
   const nothing: ExprType | null = keyField === undefined ? null : { kind: 'object', fields: { [keyField]: { type: { kind: 'text' } } } }
   const sent = call.body !== undefined ? typeOf(call.body) : isAction && !isWritten && Object.keys(others.fields).length > 0 ? others : nothing
   if (sent === null || sent.kind === 'unknown') return { errors, warnings }
@@ -74,4 +86,14 @@ export function checkHttpCall(entry: Read | Action): { errors: Problem[]; warnin
     add(errors, 'wrong_type', call.body !== undefined ? path : ['call', 'headers'], `The service gets "${type}". ${as === 'form' ? 'That is made of fields, or it is a finished text' : 'That is a text'}, and this is ${sayType(sent)}.`)
   }
   return { errors, warnings }
+}
+
+/** Our key goes into an element that the package has left empty for it, so that it stands where the system looks for it. */
+function keyInXml(field: string, { xml, soap }: { xml?: string | undefined; soap?: Soap | undefined }): Problem[] {
+  const texts = [xml, soap?.header, soap?.body].filter((one) => one !== undefined).map(readTemplate)
+  if (texts.some(({ ok }) => !ok)) return []
+  const count = texts.reduce((sum, read) => sum + (read.ok ? emptyElements(read.elements, field).length : 0), 0)
+  if (count === 1) return []
+  const message = count === 0 ? `The key is written into an empty element of this name, and there is none. Write "<${field}/>" where the system looks for it.` : `There are ${count} empty elements of this name, and the key belongs into one of them. Take the others out, or give them a value.`
+  return [{ code: 'wrong_value', message, from: 0, to: field.length, path: ['key_sent_as', 'field'] }]
 }

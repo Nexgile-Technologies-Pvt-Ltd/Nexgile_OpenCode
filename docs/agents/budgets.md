@@ -1,0 +1,98 @@
+# Budgets for a day, a week and a month
+
+For whoever pays for the models. A budget says how much an area, a package, an agent, a person or an access key may use in a day, a week or a month, and what happens at its end: new runs wait, are refused with a sentence, or somebody is warned.
+
+It limits what **begins**. A run that has begun goes on to its own limits, so a budget never stops an agent in the middle of a booking. What one step and one case may cost at most is written in the package ([the budget of an agent](agent-step.md#limits), [one budget for several agents](teams.md#one-budget)).
+
+This part is off until the settings file names it for an area:
+
+```yaml
+areas:
+  finance:
+    features: [budgets, settings]   # "settings": administrators change budgets in the Console
+    budgets:
+      finance-day: { for: area, per: day, money: "20.00", atEnd: wait }
+      help-desk: { for: agent, package: help-desk, agent: clerk, per: day, money: "5.00", atEnd: wait }
+      each-person: { for: person, per: day, runs: 50, atEnd: refuse }
+```
+
+Without it nothing here holds: nothing waits, nothing is counted, and its page and routes are not there. Only [a budget of a unit](#what-a-budget-says) holds in every area.
+
+## What a budget says
+
+| Field | Means |
+| --- | --- |
+| `for` | `area`: everything in it. `package` with `package`: its runs. `agent` with `package` and `agent`: the runs that can ask this agent, and what it uses in them. `other_packages`: all packages without a budget of their own for the same time share this one. `person`, `access_key`: **each** of them has as much |
+| `per` | `day`, `week` (from Monday) or `month`, of the calendar and in the time zone of the area. A day with 23 or 25 hours is one day |
+| `money`, `tokens` or `runs` | One of them. Money in US dollars, as text: `"20.00"`. Tokens: those that go to a model and those that come back. Runs: those that begin, without the ones that a step of a run starts |
+| `atEnd` | `wait`: new runs wait and begin by themselves. `refuse`: they are refused with a sentence. `warn`: nothing is held back |
+
+A run counts for every budget that is about it, and begins when all of them have room. The name of a budget (`finance-day`) has small letters, digits and `-`. An area can have as many as it needs.
+
+Whose budget a run uses:
+
+- **A person**: the one in whose name the run works, or who started it by hand, or who writes in a [conversation](conversations.md). A run of a schedule or an event belongs to nobody.
+- **An access key**: the program that started the run with it.
+- **A helper, a run that a step starts, an answer that is tried again**: they count for the budgets of the run at the top, and for the agent that does the work.
+- **An agent of another kit** at the [open door](open-door.md): its case counts as a run. The Runtime does not see its model, so there is no money and no tokens.
+
+A package that is installed under another name has another budget. When it matters, write one for the area or for `other_packages`, which hold for every name.
+
+**A budget of a unit** comes from Studio, where a [unit of the organisation](units.md#in-a-runtime) or the whole organisation may cost so much in a month. A Runtime whose settings take `rules` holds it beside its own, by the
+same rules, and with what other Runtimes of the unit have used. New runs wait at its end. It has the name `studio:<unit>` and the word `unit` for `for`, and nobody changes it or gives more here: that is done in Studio (403 `of_unit`).
+
+## When a run may begin
+
+Before a run begins, the Runtime **sets aside** the most that it may use: the `budget` and the `max_model_calls` of its agents say how much that is, with what tries, loops and helpers can add. What a run did not need is free again when it is over. While it waits for a person nothing is set aside.
+
+A run begins when what is used, what is set aside and what it may use itself fit into the limit. So 1,000 starts at the same moment, also in several programs, never get more than there is.
+
+- A run that may use more than the whole limit begins when nothing else is at work and something is left. Such a run can pass the limit, and it is the only one that does.
+- Whoever comes while others wait for the same budget waits behind them. They begin in the order in which they came.
+- A run that uses nothing of a budget never waits for it. Without a model it costs nothing.
+- Runs that were at work when somebody switched this part on have nothing set aside. What they use counts.
+- A call for which nobody knows a [price](models.md) counts with the price of the dearest model of the area. The page says how much of a budget that is.
+
+## What whoever starts a run gets
+
+| `atEnd` | Answer | |
+| --- | --- | --- |
+| `wait` | 201, or 202 for an event, with the run and `waitsFor` | The run is there and stays in line: `GET …/runs/<run>` has the same in `budget`. It begins when a new day, week or month begins, when something is free again, or when an administrator gives more. Its [deadline](starts.md#limits-and-the-line) goes on |
+| `refuse` | 429 with the reason `budget_over`, `budget` and `Retry-After` | Nothing was started. Send the same again later |
+
+```json
+{ "error": { "code": "too_many", "reason": "budget_over",
+  "message": "The budget of the package \"help-desk\" for today is used up. New runs can begin on 2027-01-05 at 00:00 (Europe/Berlin), or when an administrator gives more.",
+  "budget": { "for": "package", "package": "help-desk", "per": "day", "until": "2027-01-04T23:00:00.000Z", "isHeld": false } } }
+```
+
+`isHeld` says that the budget is not used up, and only set aside for runs that are at work. Then something can be free in a minute.
+
+An event that another system sends again starts its run then. A [ready connection](starts.md#something-that-happens-in-a-ready-connection) is asked again until its run has begun, and a schedule makes its start the next time. In a conversation the message stays with a sentence that it waits, or is not taken. A [try](try-a-draft.md) of a draft never waits: it is refused with the sentence. **Nobody who starts something reads an amount**, nor who has used how much.
+
+## Who sees it, and who gives more
+
+`GET /api/v1/areas/<area>/budgets` answers builders, operators, auditors and administrators: each budget with its limit, what is used, what is set aside, how many runs wait and since when. Of a budget for each person or each key, how many have used something, those for whom a run waits, the 20 who have used the most, and what each of them has now (`each.limit`).
+
+- **For good**: change the budget. It is a [setting of the area](area-settings.md) with the name `budgets.<name>`: administrators make, change and take away budgets with a reason, every change stands in a list, and there is a way back.
+- **Only for now**: `POST …/budgets/<name>/more` gives more for the day, the week or the month that runs, with a reason. Administrators, signed in as a person. Runs that wait begin at once. With `subject`, one person or one key alone gets it. The request says which limit and which end it has seen, so two administrators do not both give more without knowing of each other (409).
+
+When the file has `locked: [budgets]`, nobody changes one in the Console or gives more. With `twoPeople: [budgets]`, another administrator agrees to each change, and nobody gives more alone.
+
+At 80 % the page **Problems** of the Console says that a budget is nearly used up (`budget.near`), at 100 % that it is (`budget.used_up`). The first run that a budget holds back stands in the [record](record.md) of the area (`budget.stopped`), and so does everything that somebody gives (`budget.given`).
+
+## The page
+
+The page **Cost** of the Console has the budgets below what the models cost, at `areas/<area>/cost/budgets`. Whoever sees the cost sees them. Administrators change them, when the area has the part [`settings`](area-settings.md) too.
+
+- **New budget** asks for whom, how much, in which time and what happens at the end, and says how it has read the number. The name of the budget comes from that: `help-desk-clerk-day`.
+- **Each row** says how much is used, what is set aside, how many runs wait and when somebody was warned. The bar is amber from 80 % on and red at the end, and the words below it say the same. A row opens to who has used how much, what was given on top, by whom and why, and what of it is a guess because nobody knows the price.
+- **A budget at its end** stands beside the page, on a phone above it: how many runs wait and when they begin by themselves. **Give more** adds something for the day, the week or the month that runs now. When somebody else was faster, nothing is given, and the card says what there is now. With more than three such budgets, those with the most waiting runs stand there, and the list has all.
+- **Change** and **Take it away** stand in the open row. Only a budget that was made in the Console can be taken away there. What stands in the settings file is taken away in the file.
+- **Whoever starts a run** by hand reads on that page why nothing was started. A run that waits says on its own page whose budget it is and when it begins, without an amount.
+
+## What it counts
+
+The sums come from the record of the runs, like the page **Cost**, so both say the same for the same days. They are added up in the transaction that writes the call of a model down, once, also when a program is killed and another one goes on. When the part is switched on, the days since the first of the month before are counted from the record.
+
+[The tables](database.md) keep days and what was given for 62 days. A limit is for money, and no safety: what an agent may do is decided by its [approvals and limits](approvals.md).

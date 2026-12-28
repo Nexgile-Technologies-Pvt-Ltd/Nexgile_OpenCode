@@ -60,6 +60,78 @@ describe('each finished change', () => {
   })
 })
 
+describe('a text that was typed', () => {
+  const SCRIPT = 'scripts/days.py'
+  const CODE = 'def run(input):\n    days = 1\n    rate = 2\n\n    return {"days": days}\n'
+  const files = bytes({ ...Object.fromEntries(textsOf(FILES)), [SCRIPT]: CODE })
+  const code = (service: Service) => service.versions.at(-1)!.get(SCRIPT)
+
+  test('is one change, however long the person wrote, and can be taken back', async () => {
+    const service = new Service(files)
+    const olivia = service.person()
+    expect(olivia.store.write(SCRIPT, CODE, CODE.replace('days = 1', 'days = 3'), 'Changed the code of "Days".')).toBe(true)
+    await until(isSaved(olivia))
+    expect([service.versions.length, code(service), service.messages[1], olivia.now().undo]).toEqual([2, CODE.replace('days = 1', 'days = 3'), 'Changed the code of "Days".', 'Changed the code of "Days".'])
+    expect(olivia.store.undo(back)).toBe('done')
+    await until(isSaved(olivia))
+    expect(code(service)).toBe(CODE)
+    expect(olivia.store.redo(again)).toBe('done')
+    expect(textsOf(olivia.now().code.files).get(SCRIPT)).toContain('days = 3')
+  })
+  test('that is the same as before is no change, and one for a file that is gone is not done', async () => {
+    const service = new Service(files)
+    const olivia = service.person()
+    expect([olivia.store.write(SCRIPT, CODE, CODE, 'Nothing.'), olivia.now().undo, service.requests]).toEqual([true, null, []])
+    expect([olivia.store.write('scripts/gone.py', 'a', 'b', 'Gone.'), olivia.now().undo]).toEqual([false, null])
+  })
+  test('is joined with what somebody else saved in the meantime, and taking it back leaves that', async () => {
+    const service = new Service(files)
+    const olivia = service.person()
+    const theirs = CODE.replace('def run(input):\n', '# days\ndef run(input):\n')
+    service.add(bytes({ ...Object.fromEntries(textsOf(FILES)), [SCRIPT]: theirs }))
+    olivia.store.follow(service.newest)
+    olivia.store.write(SCRIPT, CODE, CODE.replace('"days": days', '"days": days * rate'), 'Mine.')
+    expect(textsOf(olivia.now().code.files).get(SCRIPT)).toBe(theirs.replace('"days": days', '"days": days * rate'))
+    olivia.store.undo(back)
+    expect(textsOf(olivia.now().code.files).get(SCRIPT)).toBe(theirs)
+  })
+  test('is asked about where both changed the same line, and nothing is saved before the answer', async () => {
+    const service = new Service(files)
+    const olivia = service.person()
+    service.add(bytes({ ...Object.fromEntries(textsOf(FILES)), [SCRIPT]: CODE.replace('days = 1', 'days = 7') }))
+    olivia.store.follow(service.newest)
+    olivia.store.write(SCRIPT, CODE, CODE.replace('days = 1', 'days = 3'), 'Mine.')
+    expect(olivia.now().code.toDecide.get(SCRIPT)).toMatchObject({ kind: 'places', places: [{ theirs: '    days = 7\n' }] })
+    expect(await olivia.store.whenSaved()).toBeNull()
+    expect(service.requests).toEqual([])
+    olivia.store.decidePlace(SCRIPT, 0, true)
+    expect(textsOf(olivia.now().code.files).get(SCRIPT)).toContain('days = 7')
+  })
+})
+
+describe('the version that holds everything', () => {
+  test('is there at once when nothing is waiting, and after the last save otherwise', async () => {
+    const service = new Service(FILES)
+    const olivia = service.person()
+    expect(await olivia.store.whenSaved()).toBe(1)
+    olivia.store.do(title('look', 'One'), 'One.')
+    olivia.store.do(title('look', 'Two'), 'Two.')
+    const version = await olivia.store.whenSaved()
+    expect([version, service.versions.length]).toEqual([service.versions.length, version!])
+    expect(flow(service)).toContain('title: Two\n')
+  })
+  test('is none while the service refuses, or does not answer', async () => {
+    for (const answer of [errorAnswer(403, 'forbidden'), errorAnswer(503, 'unavailable')]) {
+      const service = new Service(FILES)
+      service.answers = [answer]
+      const olivia = service.person({ wait: () => new Promise(() => {}) })
+      olivia.store.do(title('look', 'One'), 'One.')
+      expect(await olivia.store.whenSaved()).toBeNull()
+      olivia.store.close()
+    }
+  })
+})
+
 describe('undo and redo', () => {
   test('go back and forth, and a new change ends what could be done again', async () => {
     const service = new Service(FILES)
@@ -206,6 +278,17 @@ describe('two people', () => {
     expect(withPlace('ab12cd34ef', places, 1, false)).toMatchObject({ text: 'ab12cd34ef', places: [{ from: 2, to: 4 }, { from: 9, to: 9 }] })
     expect(withPlace('ab12cd34ef', places, 2, true)).toMatchObject({ text: 'ab12cd34e!f', places: [{ from: 2, to: 4 }, { from: 6, to: 8 }] })
   })
+})
+
+test('while somebody writes a text that is saved when they leave it, the store says so', () => {
+  const olivia = new Service(FILES).person()
+  let times = 0
+  olivia.store.subscribe(() => { times++ })
+  olivia.store.writing(true)
+  olivia.store.writing(true)
+  expect([olivia.now().isWriting, times]).toEqual([true, 1])
+  olivia.store.writing(false)
+  expect([olivia.now().isWriting, times]).toEqual([false, 2])
 })
 
 describe('without a network', () => {

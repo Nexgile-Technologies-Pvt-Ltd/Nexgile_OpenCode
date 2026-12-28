@@ -123,10 +123,18 @@ export class CodeStore {
     this.isClosed = false
     try {
       const kept = await this.deps.keeper.list()
-      if (!this.isClosed) this.set({ kept: kept.filter(({ id, table }) => !table && id !== this.draft?.id) })
+      if (!this.isClosed) this.set({ kept: this.notSaved(kept.filter(({ id, table }) => !table && id !== this.draft?.id)) })
     } catch {
       this.set({ keeps: false })
     }
+  }
+
+  /** Without the drafts that the newest version has already: the page went away before it heard that its last save had arrived. */
+  private notSaved(kept: readonly KeptDraft[]): readonly KeptDraft[] {
+    const { files } = this.newest
+    const left = kept.filter(({ changes }) => changes.some(([path, text]) => (text ?? undefined) !== textOf(files, path)))
+    for (const draft of kept) if (!left.includes(draft)) void this.deps.keeper.forget(draft.id).catch(() => undefined)
+    return left
   }
 
   /** The page goes away. What is not saved is written before, and can be offered by another tab from then on. */
@@ -145,7 +153,8 @@ export class CodeStore {
   follow(newest: PackageVersion): void {
     if (newest.version <= this.newest.version) return
     this.newest = newest
-    const { changes, saving } = this.snapshot
+    const { changes, saving, kept } = this.snapshot
+    if (kept.length > 0) this.set({ kept: this.notSaved(kept) })
     if (changes.size === 0 && !saving) this.set(this.on(newest, NOTHING))
     else this.set({ newer: newest.version })
   }

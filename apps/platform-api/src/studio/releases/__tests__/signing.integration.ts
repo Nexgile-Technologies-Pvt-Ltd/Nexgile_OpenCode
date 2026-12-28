@@ -37,7 +37,10 @@ async function approved(id?: string): Promise<{ id: string; release: StudioRelea
 }
 const signs = (id: string, release: string, body: object, who = A.owner) => r.call(who, 'POST', id, `/releases/${release}/sign`, body)
 const setKey = (body: object, who = A.owner) => r.signing(who, 'POST', '/key', body)
-const listOf = () => r.m.inA((tx) => RELEASES.list(tx))
+/** A Runtime that stands in no unit hears of every release; the ones of units are in studio/units/__tests__/things.integration.ts. */
+const RUNTIME = crypto.randomUUID()
+const listOf = () => r.m.inA((tx) => RELEASES.list(tx, RUNTIME))
+const fileOf = (digest: string) => r.m.inA((tx) => RELEASES.file(tx, RUNTIME, digest))
 const pemOf = (key: KeyObject): string => key.export({ type: 'spki', format: 'pem' }) as string
 
 /** A key that the customer keeps, in the place of the one that signs now. */
@@ -259,8 +262,8 @@ describe('what the connected Runtimes hear', () => {
     const signed = await r.sign(id, release.id)
     expect(release.digest).toBe(forTests.digest)
     expect((await listOf()).filter(({ digest }) => digest === release.digest)).toEqual([expect.objectContaining({ file: signed.published!.file, state: 'published' })])
-    expect(await r.m.inA((tx) => RELEASES.file(tx, release.digest))).toEqual(await r.file(id, release.id))
-    expect(await r.m.inA((tx) => RELEASES.file(tx, 'f'.repeat(64)))).toBeNull()
+    expect(await fileOf(release.digest)).toEqual(await r.file(id, release.id))
+    expect(await fileOf('f'.repeat(64))).toBeNull()
   })
 })
 
@@ -280,7 +283,7 @@ test('a project with a published release stays, and what was taken back leaves i
   const rows = await r.m.w.t.admin`select r.state, r.project_id, f.release_id from studio_releases r left join studio_release_files f on f.release_id = r.id where r.package = ${release.package}`
   expect(rows.map((row: object) => ({ ...row }))).toEqual([{ state: 'taken_back', project_id: null, release_id: null }])
   expect((await listOf()).find(({ digest }) => digest === release.digest)).toMatchObject({ state: 'taken_back' })
-  expect(await r.m.inA((tx) => RELEASES.file(tx, release.digest))).toBeNull()
+  expect(await fileOf(release.digest)).toBeNull()
   // nobody gives the number to other files, and the page still says that it came from another project
   const head = textOf(new Map((await r.files(await r.m.project(named()))).files), HEAD)
   const next = await r.m.project(REFUND.map((file) => (file.path === HEAD ? { ...file, content: head.replace(/^name: .*$/m, `name: ${release.package}`) } : file)))

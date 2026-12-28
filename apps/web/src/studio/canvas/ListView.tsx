@@ -2,22 +2,38 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
+import type { PackageNote } from '@nexgile/agent-spec/schema'
+import { isWrong, nameOfStep, type PictureLane, type PictureStep } from '@nexgile/agent-picture'
+import { iconOf, START_ICON } from '@nexgile/agent-picture/page'
+import { stepOf } from '../notes/model'
+import { NoteRow } from '../notes/NotesList'
 import { factsInWords, kindWord, laneWords, startWords } from './facts'
-import { isWrong, nameOfStep, type PictureLane, type PictureStep } from './picture'
 import { FactIcon, InsertButton, Mark, type StepsViewProps } from './PictureView'
 import { isInHand, PullMark, useHeldKey } from './PullMarks'
-import { iconOf, START_ICON } from './shapes'
 
 interface ListProps extends Omit<StepsViewProps, 'active'> {
   /** Everything about a step, below it when it is open. */
   renderDetails(step: PictureStep): ReactNode
+  notes?: readonly PackageNote[]
+  onNote?(id: string): void
+}
+
+/** What people wrote about a step, below it. `isAtEnd`: about no step that is there. */
+function Notes({ of, isAtEnd = false, onNote }: { of: readonly PackageNote[]; isAtEnd?: boolean; onNote: ListProps['onNote'] }) {
+  const { t } = useTranslation()
+  if (of.length === 0 || !onNote) return null
+  return (
+    <ul role="list" className="ms-2 flex min-w-0 flex-col gap-2 sm:ms-4">
+      {of.map((note) => <li key={note.id} className="min-w-0"><NoteRow note={note} place={isAtEnd && 'step' in note.at ? { words: t('studio.notes.stepGoneOf', { step: note.at.step }), isGone: true } : null} onOpen={({ id }) => onNote(id)} /></li>)}
+    </ul>
+  )
 }
 
 /** In the room between two steps, for the step that is pulled. */
 const PULL_LINE = 'inset-x-0 -bottom-1.5 h-1'
 
 function Step({ step, lane, insert, ...props }: ListProps & { step: PictureStep; lane: string; insert: ReactNode }) {
-  const { context, words, open, found, onActive, onOpen, renderDetails } = props
+  const { context, words, open, found, onActive, onOpen, renderDetails, notes, onNote, picture } = props
   const word = words.get(step.key)
   const Icon = iconOf(step.known)
   const wrong = isWrong(step)
@@ -47,6 +63,7 @@ function Step({ step, lane, insert, ...props }: ListProps & { step: PictureStep;
         ))}
       </button>
       {step.key === open && renderDetails(step)}
+      {notes && <Notes of={notes.filter((note) => stepOf(picture, note) === step)} onNote={onNote} />}
       {[...step.lanes, ...(step.failure ? [step.failure] : [])].map((lane) => <Lane key={lane.key} {...props} lane={lane} />)}
       {insert}
       <PullMark lane={lane} after={step.key} className={PULL_LINE} />
@@ -100,7 +117,8 @@ function Steps({ lane, ...props }: ListProps & { lane: PictureLane }) {
 
 export function ListView(props: ListProps) {
   const { t } = useTranslation()
-  const { picture, onStart } = props
+  const { picture, onStart, notes = [], onNote } = props
+  const free = notes.filter((note) => stepOf(picture, note) === null)
   return (
     <div role="group" aria-label={t('studio.canvas.listOf', { title: picture.title })} data-keeps-place="page" className="min-w-0 flex-1 bg-navigator p-3 sm:p-4 min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto" data-canvas-list="">
       <div className="flex w-full max-w-full min-w-0 flex-col gap-3">
@@ -111,6 +129,12 @@ export function ListView(props: ListProps) {
         </div>
         <Steps {...props} lane={picture.main} />
         {picture.failure && <Lane {...props} lane={picture.failure} isWhole />}
+        {free.length > 0 && (
+          <section aria-label={t('studio.notes.elsewhere')} className="flex min-w-0 flex-col gap-2 border-t border-border pt-3" data-free-notes={free.length}>
+            <h3 className="text-label-sm font-medium text-secondary">{t('studio.notes.elsewhere')}</h3>
+            <Notes of={free} isAtEnd onNote={onNote} />
+          </section>
+        )}
       </div>
     </div>
   )

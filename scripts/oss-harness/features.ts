@@ -77,14 +77,14 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'writing',
     title: 'Writing specs together: documents, designs, contracts, templates, versions, files',
     pages: [
-      'specs/getting-started', 'specs/screen-pieces', 'specs/editing', 'specs/attachments', 'specs/comments', 'specs/suggestions', 'specs/versions', 'specs/templates',
+      'specs/getting-started', 'specs/good-examples', 'specs/screen-pieces', 'specs/editing', 'specs/attachments', 'specs/comments', 'specs/suggestions', 'specs/versions', 'specs/templates',
       'specs/terms', 'specs/word-and-pdf', 'specs/checks', 'specs/product-documents', 'specs/design-documents', 'specs/api-contracts', 'specs/standards',
       'specs/spec-folders',
     ],
     routes: [
       'specs.projects', 'specs.specs', 'specs.connections', 'specs.designMap', 'specs.contents', 'specs.document', 'specs.documentFiles', 'specs.documentMarks', 'specs.activity', 'specs.workflows', 'specs.collab', 'specs.events',
       'specs.suggestions', 'specs.projectDocs', 'specs.designDocs', 'specs.designCategories', 'specs.templates', 'specs.orgTemplates', 'specs.writingStandard',
-      'specs.contracts', 'specs.terms', 'specs.orgTerms', 'specs.comments', 'specs.offers', 'specs.versions', 'specs.attachments', 'specs.wordTemplate', 'specs.returnedFiles',
+      'specs.contracts', 'specs.terms', 'specs.orgTerms', 'specs.comments', 'specs.offers', 'specs.reviewWalk', 'specs.commentChecks', 'specs.versions', 'specs.attachments', 'specs.wordTemplate', 'specs.returnedFiles',
       'specs.checks', 'specs.traceability', 'specs.standards', 'activity',
     ],
     channels: ['specs'],
@@ -127,12 +127,12 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'Knowledge: files, document systems, sources, feedback, designs in Figma, old specs',
     pages: [
       'specs/knowledge', 'specs/private-area', 'specs/knowledge-sources', 'specs/sources', 'specs/share-a-source', 'specs/old-specs', 'specs/missing-topics', 'specs/past-versions',
-      'specs/figma-frames', 'specs/feedback', 'specs/connect-confluence', 'specs/connect-figma', 'specs/connect-google-drive', 'specs/connect-notion',
+      'specs/figma-frames', 'specs/clickable-designs', 'specs/feedback', 'specs/connect-confluence', 'specs/connect-figma', 'specs/connect-google-drive', 'specs/connect-notion',
       'specs/connect-relay', 'specs/connect-sharepoint', 'specs/connect-slack', 'specs/connect-teams', 'specs/connect-mcp', 'specs/other-systems',
     ],
     routes: [
-      'specs.knowledge', 'specs.knowledgeConnections', 'specs.knowledgeMail', 'specs.knowledgeShared', 'specs.sources', 'specs.sourceQuestions', 'specs.figma', 'specs.systems', 'specs.feedback',
-      'specs.feedbackLinks', 'specs.feedbackSenders', 'specs.themes', 'specs.themeQuotes', 'specs.themeProposals', 'specs.themeCases', 'specs.themeVerdicts', 'specs.themeAnswers', 'specs.oldSpecs', 'specs.pastVersions', 'specs.topics', 'specs.ownTopics',
+      'specs.knowledge', 'specs.knowledgeConnections', 'specs.knowledgeMail', 'specs.knowledgeShared', 'specs.sources', 'specs.sourceQuestions', 'specs.figma', 'specs.drawings', 'specs.systems', 'specs.feedback',
+      'specs.feedbackLinks', 'specs.feedbackSenders', 'specs.feedbackAlarms', 'specs.feedbackMail', 'specs.themes', 'specs.themeQuotes', 'specs.themeProposals', 'specs.themeCases', 'specs.themeVerdicts', 'specs.themeAnswers', 'specs.oldSpecs', 'specs.pastVersions', 'specs.topics', 'specs.ownTopics',
     ],
     channels: [],
   },
@@ -158,7 +158,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
       'specs/oddities', 'specs/feature-flags', 'specs/config-tables', 'specs/measurements', 'specs/quality-targets', 'specs/open-points', 'specs/phase-4-acceptance',
     ],
     routes: [
-      'specs.recovery', 'specs.codeSorts', 'specs.oldSystem', 'specs.ruleVerdicts', 'specs.features', 'specs.featureRules', 'specs.ruleChanges', 'specs.ruleChecks', 'specs.ruleIds', 'specs.ruleWhy', 'specs.rechecks', 'specs.configTables',
+      'specs.recovery', 'specs.codeSorts', 'specs.oldSystem', 'specs.ruleVerdicts', 'specs.ruleSamples', 'specs.features', 'specs.featureDesigns', 'specs.featureRules', 'specs.ruleChanges', 'specs.ruleChecks', 'specs.ruleIds', 'specs.ruleWhy', 'specs.rechecks', 'specs.configTables',
       'specs.measurements', 'specs.quality', 'specs.openPoints',
     ],
     channels: [],
@@ -193,12 +193,12 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     id: 'tests-and-operation',
     title: 'Test cases, test runs and bugs; plans, limits, operation of the cloud',
     pages: [
-      'specs/tests', 'specs/test-accounts-file', 'cloud/billing', 'cloud/usage-and-quotas', 'cloud/limits', 'cloud/feature-flags', 'cloud/rest-api', 'cloud/supported-browsers', 'cloud/platform-api',
+      'specs/tests', 'specs/test-accounts-file', 'specs/test-data', 'cloud/billing', 'cloud/usage-and-quotas', 'cloud/limits', 'cloud/feature-flags', 'cloud/rest-api', 'cloud/supported-browsers', 'cloud/platform-api',
       'cloud/observability', 'cloud/slo', 'cloud/capacity-and-cost', 'cloud/database', 'cloud/object-storage', 'cloud/backups', 'cloud/deploy', 'cloud/fly',
       'cloud/infrastructure', 'cloud/runner-hosting', 'cloud/runner-gateway', 'cloud/runner-control-channel', 'cloud/local-stack',
     ],
     routes: [
-      'health', 'openapi', 'usage', 'plan', 'billing', 'flags', 'ops', 'specs.testRuns', 'specs.testAccounts', 'specs.testCases', 'specs.testCaseRules', 'specs.testData', 'specs.testExecutions',
+      'health', 'openapi', 'usage', 'plan', 'billing', 'flags', 'ops', 'specs.testRuns', 'specs.testAccounts', 'specs.testCases', 'specs.testCaseRules', 'specs.lineTests', 'specs.testData', 'specs.testExecutions',
       'specs.testBugs',
     ],
     channels: [],

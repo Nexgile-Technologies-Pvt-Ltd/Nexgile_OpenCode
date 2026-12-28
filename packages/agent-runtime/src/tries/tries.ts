@@ -10,6 +10,7 @@
 import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, type Step } from '@nexgile/agent-spec/schema'
 import { type StudioLinkFile, type StudioLinkOrder, TRY_LIMITS, type TryProgress, type TryResult, TrySaid, type TryStep } from '@nexgile/agent-spec/studio-link'
 import { whyInputHeld } from '../agent-step/index.ts'
+import { type BudgetDesk, OverBudget, toldOf } from '../budgets/index.ts'
 import { saysSomething } from '../content-checks/note.ts'
 import { pause } from '../clock/index.ts'
 import type { Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, Problem, Questions } from '../contracts/index.ts'
@@ -21,7 +22,7 @@ import { folderOf, openByDigest } from '../releases/releases.ts'
 import { addRelease, addRun, addTryCase, type AreaTx, findReleaseByDigest, forgetHiddenValues, getRun, giveFilesToRun, isTryCase, type Kept, keepTries, listLeftTries, listOldTries, listTryWorlds, putPerson, type RunRow, sha256, shareTryWorlds, type Store } from '../store/index.ts'
 import { OrderFailed, OrderLeft, type OrderInput, type OrderRunner } from '../studio-link/orders.ts'
 import { runStart } from '../triggers/starts.ts'
-import { aloneId, asTried, draftDigest } from './draft.ts'
+import { aloneId, aloneStepId, asTried, draftDigest } from './draft.ts'
 import { bringIn, type FetchKept, fileOfAnswer, FileNotTaken, type TryFiles, withPlaces } from './given-files.ts'
 import { TrySteps, type StepsOptions, shown } from './steps.ts'
 
@@ -54,6 +55,8 @@ export interface TriesOptions extends StepsOptions {
   clock: Clock
   /** The areas of the settings that are for tests, with the roles of their models. */
   areas: ReadonlyArray<{ id: string; forTests: boolean; models: readonly string[] }>
+  /** The budgets of the areas (ORG-2): a try costs what a run costs. Left out: no area has one. */
+  budgets?: BudgetDesk
   cancel(request: CancelRequest): Promise<boolean>
 }
 
@@ -150,7 +153,7 @@ export class Tries {
     const opened = await openByDigest(archive)
     if (!opened.ok) throw new OrderFailed('package_refused', opened.message)
     const pkg = asTried(opened.model)
-    const workflow = 'agent' in start ? aloneId(start.agent) : start.workflow
+    const workflow = 'agent' in start ? aloneId(start.agent) : 'step' in start ? aloneStepId(start.step.workflow, start.step.step) : start.workflow
 
     const { there, isTry } = await store.inArea(areaId, async (tx) => {
       const run = await getRun(tx, runId)
@@ -163,7 +166,7 @@ export class Tries {
     if (there && there.state !== 'queued') return begun
     const [problem] = await problemsInArchive(archive)
     if (problem) throw new OrderFailed('package_refused', `The check of the package finds an error: ${sayProblem(problem)}`)
-    if (!Object.hasOwn(pkg.workflows, workflow)) throw new OrderFailed('package_refused', 'agent' in start ? `The draft has no agent "${start.agent}".` : `The draft has no workflow "${start.workflow}".`)
+    if (!Object.hasOwn(pkg.workflows, workflow)) throw new OrderFailed('package_refused', `The draft has no ${nameOf(start)}.`)
     if (model !== undefined && !area.models.includes(model)) throw new OrderFailed('input_refused', `The settings of the Runtime name no model "${model}" for the area "${areaId}".`)
 
     const at = there?.createdAt ?? clock.now()
@@ -225,7 +228,9 @@ export class Tries {
 
   /** The files of the draft, the case, the run and the people who answer for it, all at once. */
   private async write({ areaId, runId, workflow, pkg }: Begun, { archive, digest, version, format, caseId, earlierCase, input, files, at }: { archive: Uint8Array; digest: string; version: string; format: string; caseId: string; earlierCase: string | undefined; input: Kept; files: Array<{ id: string; field: string }>; at: Date }): Promise<void> {
-    const { store } = this.options
+    const { store, budgets } = this.options
+    const deadlineAt = new Date(at.getTime() + checkedWorkflow(pkg, workflow).deadlineMs)
+    const there = await budgets?.ready(areaId)
     const sum = sha256(archive)
     const name = pkg.manifest.name
     await store.asAdministrator(async (tx) => {
@@ -244,11 +249,20 @@ export class Tries {
       // two programs that got the same order: the run is there already, and it is the same
       if (await addTryCase(tx, { package: name, workflow, key: `try ${runId}`, caseId, runId, until: new Date(at.getTime() + this.times.leftMs), at, fromTry: earlierCase })) {
         if (earlierCase !== undefined) await shareTryWorlds(tx, { from: earlierCase, to: caseId })
-        await addRun(tx, { id: runId, caseId, releaseId: draft, package: name, workflow, state: 'queued', startedBy: STUDIO, isTest: true, input, at, deadlineAt: new Date(at.getTime() + checkedWorkflow(pkg, workflow).deadlineMs) })
+        await addRun(tx, { id: runId, caseId, releaseId: draft, package: name, workflow, state: 'queued', startedBy: STUDIO, isTest: true, input, at, deadlineAt })
         await giveFilesToRun(tx, files, { runId, caseId })
+        // the person who tries it sits there: it does not wait in a line
+        const may = await budgets?.enter(tx, { runId, pkg, workflow, personId: null, accessKey: null, at, until: deadlineAt }, { mayWait: false })
+        if (may?.kind === 'refused') throw new OverBudget(may.stop)
       }
       return draft
-    }, 'tries.begin')
+    }, 'tries.begin').catch(async (error: unknown) => {
+      if (!(error instanceof OverBudget)) throw error
+      if (!known) await store.objects.deleteUnder(folderOf(areaId, releaseId))
+      await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
+      await budgets!.noteRefused(areaId, error.stop)
+      throw new OrderFailed('could_not_run', toldOf(error.stop, { timeZone: there!.timeZone, does: 'refused' }).message)
+    })
     if (used !== releaseId) await store.objects.deleteUnder(folderOf(areaId, releaseId))
   }
 
@@ -348,6 +362,9 @@ export class Tries {
   }
 }
 
+const nameOf = (start: TryOrder['start']): string =>
+  'agent' in start ? `agent "${start.agent}"` : 'step' in start ? `step with code "${start.step.step}" in the workflow "${start.step.workflow}"` : `workflow "${start.workflow}"`
+
 /** What a step gets with `with`, or null for one that has no such input. */
 function inputOf(pkg: AgentPackage, step: Step): ObjectData | null {
   switch (step.kind) {
@@ -361,6 +378,8 @@ function inputOf(pkg: AgentPackage, step: Step): ObjectData | null {
       return pkg.rules[step.rule]?.input ?? null
     case 'workflow':
       return pkg.workflows[step.workflow]?.input ?? null
+    case 'script':
+      return step.input ?? NOTHING
     default:
       return null
   }

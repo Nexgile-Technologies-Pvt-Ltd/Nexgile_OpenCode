@@ -1,0 +1,9 @@
+connections:
+  shop:
+    kind: http
+    title: The shop, which has the orders
+    access: itself
+  price-book:
+    kind: http
+    title: The price book
+    access: itself

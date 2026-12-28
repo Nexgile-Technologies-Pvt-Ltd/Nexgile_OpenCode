@@ -36,8 +36,11 @@ export interface ToolCall {
   key: string | null
   /** For a write: the version that the record must still have (`If-Match`). A system that sees another one refuses with the code `version_changed`. */
   expectVersion: string | null
-  /** The run that asks, and its request, for a system that takes calls over a restart of this program, such as an action worker. Every call of the gateway has it. */
-  from?: { runId: string; requestKey: string }
+  /**
+   * The run that asks, and its request, for a system that takes calls over a restart of this program, such as an action worker. Every call of
+   * the gateway has it. `agentId`: for a system that writes beside each question who asked it.
+   */
+  from?: { runId: string; requestKey: string; agentId?: string }
   /** What the system asked about this same work in calls before, with the answers, the first one first. */
   answers?: readonly AnsweredBack[]
   /** The answers belong to another call that is over, such as the same read a while ago. The system asks once more, and hears the same. */
@@ -46,6 +49,8 @@ export interface ToolCall {
   passOn?: Readonly<Record<string, string>>
   /** For the whole call, the repeats of a read included. When it is over, the outcome is `not_known` with the code `timeout`, or `not_sent` when nothing left. */
   timeoutMs: number
+  /** For so much longer the caller waits when the system was asleep and has to wake up first, such as a warehouse in the cloud. */
+  wakeMs?: number
   /**
    * For a read of documents: only these may be in the answer, each in exactly this version. Every other one that the person may read is
    * named in `documents`, and nothing of its text is anywhere in the outcome. Not there: every document. A connector that reads no documents
@@ -80,6 +85,18 @@ export const SYSTEM_AWAY = 'system_away'
 /** With one of these, nobody has answered. A system that is started again is back in a few minutes. */
 export const NOBODY_ANSWERED: ReadonlySet<string> = new Set([SYSTEM_AWAY, 'not_reachable', 'connection_lost', 'no_answer'])
 
+/** For so long a caller waits on top of its time for a system that has to wake up (`ToolCall.wakeMs`). */
+export const WAKE_WITHIN_MS = 60_000
+
+export interface ReadUse {
+  /** How many bytes it would read, as the system said it before the question ran. Null: it does not say it for this one. */
+  statedBytes: number | null
+  /** How many it has read. Null: the system does not say it. */
+  readBytes: number | null
+  /** From the question to its last row. */
+  ms: number
+}
+
 /** What is known after a call. There is no fifth way: a connector that cannot tell answers `not_known`. */
 export type ToolOutcome =
   | {
@@ -98,6 +115,8 @@ export type ToolOutcome =
       notes: string[]
       /** From a read of documents: those that it has found, the best ones first. Another read has none. */
       documents?: FoundDocument[]
+      /** What the read took over there, from a system where each question costs money. */
+      used?: ReadUse
     }
   /** The system answered no, so nothing was changed. */
   | ({ kind: 'refused'; code: string; message: string; asks?: AskedBack } & AboutAttempt)
@@ -117,7 +136,7 @@ export interface AboutAttempt {
 }
 
 /** One document, for whoever reads it as a whole or wants to know whether it is still the same. */
-export interface DocumentCall extends Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs'> {
+export interface DocumentCall extends Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs' | 'from'> {
   /** `FoundDocument.page`. */
   page: string
   /** False: only its name and its version. */
@@ -178,6 +197,18 @@ export interface ToolConnector {
    * - Cancel: does not concern it.
    */
   isSameRecord?(read: Pick<ToolCall, 'operation' | 'input'>, write: Pick<ToolCall, 'operation' | 'input'>): boolean
+
+  /**
+   * Why an administrator of the area does not let this operation be used, for a connection that says what of a system is open: words for a person,
+   * or null. The gateway asks before it asks anybody for an approval; a call of it is refused as well. A connector without this method has no such list.
+   *
+   * It only compares and asks no system.
+   *
+   * - Repeat: the same answer.
+   * - Restart: call again.
+   * - Cancel: does not concern it.
+   */
+  notAllowed?(operation: ToolCall['operation']): string | null
 
   /**
    * Looks for what a write has done, by the number of the attempt (`attemptId`) that the connector left beside the record. It gets the same

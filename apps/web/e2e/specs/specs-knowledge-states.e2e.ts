@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto'
 import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { pressStep } from './support/document-actions.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
 
@@ -20,7 +21,7 @@ const VIEWER = 'viewer@acme.test'
 const READY_MS = 60_000
 /** Made up: its page header is "DRAFT", its text says "not a draft agreement". */
 const DRAFT = 'word-draft.docx'
-const FIXTURES = join(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures')
+const FIXTURES = join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures')
 const PRICE = 'A licence costs 40 euros for each person and year.'
 
 const panel = (page: Page) => page.locator('[data-knowledge-panel]')
@@ -138,7 +139,7 @@ test('a requirement that rests on a draft says so at its mark, in its sources an
   await expect(page.locator('[data-sources-panel] [data-source-kind="knowledge"] [data-knowledge-state="draft"]')).toHaveText('Draft')
   await expectNoSeriousViolations(page)
 
-  await page.locator('[data-workflow-phase="requirements"] [data-step-action="approve"]').click()
+  await pressStep(page, 'requirements', 'approve')
   const dialog = page.locator('[data-settings-dialog="approve-phase"]')
   await expect(dialog.locator('[data-approve-rests-on="draft"]')).toHaveText('1 requirement rests on a draft')
   await expectNoSeriousViolations(page)

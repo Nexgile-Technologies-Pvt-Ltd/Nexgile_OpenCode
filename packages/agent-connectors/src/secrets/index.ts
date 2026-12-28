@@ -1,0 +1,87 @@
+/**
+ * What a person has to give as the secret of a connection, for each kind and each way to sign in (docs/agents/sign-ins.md). The page asks for these
+ * parts, and the Runtime looks for the same ones. For most ways it is one word, which is the secret as it stands. Several parts are JSON with a
+ * field for each.
+ */
+export interface SecretPart {
+  name: string
+  isRequired: boolean
+  /** Several lines, such as a certificate with its key. */
+  isLong: boolean
+}
+
+/** The settings that say which parts there are. The kinds of connections without the new ways have the first field alone. */
+export interface SignsIn {
+  sign_in?: unknown
+  client_certificate?: boolean | undefined
+}
+
+export type PartName = 'token' | 'key' | 'password' | 'secret' | 'key_password' | 'certificate' | 'certificate_key' | 'certificate_password' | 'access_key_id' | 'secret_access_key' | 'session_token'
+interface Part extends SecretPart {
+  name: PartName
+}
+
+const need = (name: PartName, isLong = false): Part => ({ name, isRequired: true, isLong })
+const may = (name: PartName, isLong = false): Part => ({ name, isRequired: false, isLong })
+/** Where the certificate has the key beside it, no other key is needed. */
+const signing = (as: unknown): Part[] => (as === undefined ? [need('key', true), may('key_password')] : [need('certificate', true), may('key', true), may('key_password')])
+
+/** None: nothing, and the connection has no secret. */
+export function partsFor({ sign_in: signIn, client_certificate: shows = false }: SignsIn): Part[] {
+  const own = ofWay(signIn)
+  if (!shows) return own
+  // one certificate serves both: the line and the head of a token
+  return [...own.filter(({ name }) => name !== 'certificate'), need('certificate', true), may('certificate_key', true), may('certificate_password')]
+}
+
+function ofWay(signIn: unknown): Part[] {
+  if (signIn === 'none' || signIn === undefined) return []
+  if (typeof signIn !== 'object' || signIn === null) return [need('token')]
+  const [[way, said] = ['', {}]] = Object.entries(signIn) as [string, unknown][]
+  // a page asks before anybody has checked the settings
+  const given = (typeof said === 'object' && said !== null ? said : {}) as Record<string, unknown>
+  switch (way) {
+    case 'header': return [need('key')]
+    case 'basic':
+    case 'soap_header': return [need('password')]
+    case 'signed_body': return [need('key')]
+    case 'signed_token': return signing(given.certificate_as)
+    case 'aws': return given.access === 'machine' ? [] : [need('access_key_id'), need('secret_access_key'), may('session_token')]
+    case 'oauth': {
+      const signed = given.signed as { as?: string; certificate_as?: string } | undefined
+      // an MCP server gets what the key of the program itself has signed
+      const secret = given.client_in === 'certificate' || given.client_in === 'signed' || (signed && given.client_in === undefined) ? [] : [need('secret')]
+      return signed ? [...signing(signed.certificate_as), ...secret] : secret
+    }
+    // of a person, and what a later version brings
+    default: return ['none', 'signed', 'certificate'].includes(String(given.client_in)) ? [] : [need('secret')]
+  }
+}
+
+/** How an account signs in to a database when the settings do not name a way. */
+export const usualWay = (system: unknown): string => (system === 'snowflake' ? 'key_pair' : 'password')
+
+const ofDatabase = (way: string): SecretPart[] =>
+  way === 'password'
+    ? [{ name: 'password', isRequired: true, isLong: false }]
+    : way === 'oauth'
+    ? [{ name: 'client_secret', isRequired: true, isLong: false }]
+    : way === 'key_pair'
+    ? [{ name: 'private_key', isRequired: true, isLong: true }, { name: 'private_key_password', isRequired: false, isLong: false }]
+    : [{ name: way, isRequired: true, isLong: true }, { name: `${way}_password`, isRequired: false, isLong: false }, { name: 'password', isRequired: false, isLong: false }]
+
+/** Every secret that a function of a worker needs, by the names that the functions have for them. */
+export function secretsOfFunctions(functions: unknown): string[] {
+  const all = typeof functions === 'object' && functions !== null ? Object.values(functions as Record<string, { secrets?: unknown }>) : []
+  return [...new Set(all.flatMap(({ secrets }) => (Array.isArray(secrets) ? secrets.map(String) : [])))]
+}
+
+/**
+ * The same for every kind of connection. Those of a worker are secrets of their own, one for each that its functions name. Of a ready connection,
+ * `settings` are those that its description makes of them (`openApp`): what it signs in with stands there.
+ */
+export function partsOfKind(kind: string, settings: Readonly<Record<string, unknown>>): SecretPart[] {
+  if (kind === 'sql') return ofDatabase(typeof settings.sign_in === 'string' ? settings.sign_in : usualWay(settings.system))
+  if (kind === 'worker') return secretsOfFunctions(settings.functions).map((name) => ({ name, isRequired: true, isLong: true }))
+  return partsFor(settings)
+}

@@ -39,7 +39,7 @@ function noText({ path, content }: StudioFileInput): StudioFileProblem | null {
  * What was sent, read file by file: a file that nobody could read, neither the canvas nor the check of a release, is refused. A half-written
  * file is a draft and no problem. The size of the whole package is checked once it is put together (`checkPackage`).
  */
-export async function readSent(files: readonly StudioFileInput[], deleted: readonly string[]): Promise<{ files: PackageFile[]; deleted: string[] }> {
+export async function readSent(files: readonly StudioFileInput[], deleted: readonly string[], areRead = false): Promise<{ files: PackageFile[]; deleted: string[] }> {
   const problems: StudioFileProblem[] = []
   const seen = new Set<string>()
   // A deleted file needs no good name: a project can hold a file that a later version of the format does not know any more.
@@ -52,7 +52,7 @@ export async function readSent(files: readonly StudioFileInput[], deleted: reado
     if (problem) problems.push(problem)
     return !problem
   })
-  for (const { file, line, column, code, message } of await packageReading().problems(texts)) {
+  for (const { file, line, column, code, message } of areRead ? [] : await packageReading().problems(texts)) {
     problems.push({ file, code: line !== undefined ? 'not_readable' : code === 'too_large' ? 'too_large' : 'path', message, ...(line !== undefined && { line, column }) })
   }
   refuseFiles(problems)

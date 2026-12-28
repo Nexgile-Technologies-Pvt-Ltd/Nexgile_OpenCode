@@ -4,8 +4,11 @@
  * or a file; what they share, on request; and **We have agreed**, with how, for people who may edit the spec. A pair that
  * was agreed on is quiet below the others until a wording changes. A spec of another project that the person may not see
  * is named as such. Nothing is shown when no other spec changes the same.
+ *
+ * On the page of a document of the new screens (PGE-2) it stands in the panel, and a card leads people there who may edit the
+ * spec while there is a pair that nobody agreed on.
  */
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecOverlap } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
@@ -13,6 +16,9 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { nameOf } from '../approvals/model'
 import { ShellLink } from '../components/parts'
+import { useClosedAlert } from '../editor/closed-alerts'
+import { useDocumentAlerts } from '../editor/DocumentAlerts'
+import { useDocumentFrame } from '../editor/DocumentFrame'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specPath } from '../paths'
 import { AgreeDialog } from './AgreeDialog'
@@ -114,13 +120,37 @@ export function OverlapsView({ items, total, place, mayEdit, onAgree }: { items:
 
 export function SpecOverlaps({ client, orgId, specId, place, mayEdit, refreshKey, onChanged }: { client: SpecsClient; orgId: string; specId: string; place: OverlapPlace; mayEdit: boolean; refreshKey: unknown; onChanged?(): void }) {
   const { list, reload } = useOverlaps(client, orgId, specId, refreshKey)
+  const { t } = useTranslation()
   const [target, setTarget] = useState<SpecOverlap | null>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const frame = useDocumentFrame()
+  const open = mayEdit && list ? list.items.filter((o) => !isAgreed(o)) : []
+  const [isClosed, close] = useClosedAlert(`overlaps ${specId} ${open.map((o) => o.id).sort().join(' ')}`)
+  useDocumentAlerts('overlaps', [
+    open.length > 0 && !isClosed && {
+      id: 'overlaps',
+      weight: open.some((o) => o.rules[0]?.verdict === 'contradict') ? 65 : 40,
+      kind: 'warning',
+      title: t('specs.overlaps.title'),
+      text: t('specs.frame.alert.overlaps.text', { count: open.length }),
+      main: {
+        label: t('specs.frame.alert.overlaps.main'),
+        onPress: () => {
+          frame?.reveal('connections')
+          requestAnimationFrame(() => box.current?.focus())
+        },
+      },
+      quiet: { label: t('specs.frame.alert.notNow'), onPress: close },
+    },
+  ])
   if (!list) return null
   // the pair as it was read last: a wording may change while the dialog is open
   const current = target && (list.items.find(o => o.id === target.id) ?? target)
   return (
     <>
-      <OverlapsView items={list.items} total={list.total} place={place} mayEdit={mayEdit} onAgree={setTarget} />
+      <div ref={box} tabIndex={-1} className="rounded-md outline-none empty:hidden focus-visible:ring-2 focus-visible:ring-accent">
+        <OverlapsView items={list.items} total={list.total} place={place} mayEdit={mayEdit} onAgree={setTarget} />
+      </div>
       {current && (
         <AgreeDialog
           key={current.id}

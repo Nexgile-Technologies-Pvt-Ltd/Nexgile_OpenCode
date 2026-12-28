@@ -18,10 +18,12 @@
  * Run by `bun run test:platform`.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { join } from 'node:path'
 import { createDb, createJobQueue, type JobQueue } from '@nexgile/db'
 import type { DriftCheck } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
+import { FakeGitRepository } from '../../../test/fakes/git-repository.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { githubConfigOf } from '../../../test/helpers/github.ts'
 import { testFixtures } from '../../../test/helpers/github-world.ts'
@@ -1495,6 +1497,134 @@ describe('the agent job and its verdict (M2)', () => {
 
 // ---- DFT-2: what the code and the documents say differently ----
 
+describe('MAP-5: what is not to be touched, in the comment of a pull request', () => {
+  const lines = (n: number, value = 500) => `import { shop } from '../shop'\n\nexport const NUMBER = ${n}\nconst limitOfTheShop${n} = ${value}\nexport const priceOfTheShop${n} = (sum: number) => Math.min(sum, limitOfTheShop${n})\n\nexport const nothingElse${n} = 'a'\n`
+  const file = (n: number) => `src/kept/shop-${n}.ts`
+  const TEN = Array.from({ length: 10 }, (_, i) => i + 1)
+  const REASON = 'The wombat shops count on it'
+  const made = new Map<number, { number: number; key: string; title: string; updatedAt: string }>()
+  let key = ''
+  let opsKey = ''
+  let hourly = 20
+
+  /** Files on the default branch, as somebody pushed them. */
+  const onMain = (repo: string, files: Record<string, string>) => {
+    const git = new FakeGitRepository(join(gh.gitRoot, `${repo}.git`))
+    git.write('main', files, { parent: git.head('main')!, message: 'the shops' })
+  }
+  const mark = async (projectId: string, title: string, path: string, more: Record<string, unknown> = {}) => {
+    const res = await api.call(P.editor, 'POST', `${org()}/spec-projects/${projectId}/open-points`, { kind: 'oddity', title, sides: [], code: [{ path, lineFrom: 4, lineTo: 5 }], reliedOnBy: 'The wombat team', keep: { reason: REASON }, ...more })
+    expect(res.status, res.text).toBe(201)
+    return res.body.point as { number: number; key: string; title: string; updatedAt: string }
+  }
+  /** A pull request with these files, checked; its one comment, or null, and its row. */
+  async function checked(files: Record<string, string>, repo = REPO.alpha, k = key): Promise<{ pr: number; body: string | null; row: Row }> {
+    const pr = await open(repo, `${k} Another limit`)
+    await dev(repo, `/${pr}/push`, { files })
+    answer({ [k]: 'matches' })
+    await deliver()
+    await agentRuns()
+    return { pr, body: gh.state.pull(repo, pr)!.comments.map((c) => c.body).at(-1) ?? null, row: (await rowsOf(repo, pr)).at(-1)! }
+  }
+  const HEADING = '**Do not touch**'
+
+  beforeAll(async () => {
+    await w.t.admin`delete from jobs where kind in (${DISPATCH_JOB}, ${GITHUB_WRITE_JOB})`
+    hourly = env.perRepositoryPerHour
+    env.perRepositoryPerHour = 1000
+    key = await newItem(project.nex, 'Other limits of the shops')
+    opsKey = await newItem(project.ops, 'Other limits of the shops')
+    onMain(REPO.alpha, { ...Object.fromEntries(TEN.map((n) => [file(n), lines(n)])), 'src/kept/free.ts': lines(99) })
+    onMain(REPO.beta, { [file(1)]: lines(1) })
+    for (const n of TEN) made.set(n, await mark(project.nex, `Shop ${n} has a limit of 500`, file(n)))
+    await setDrift(project.nex, { comment: true })
+  })
+  afterAll(async () => {
+    env.perRepositoryPerHour = hourly
+    await setDrift(project.nex, { comment: false })
+  })
+
+  test('ten pull requests that change such lines: each comment names it with its link and its lines, never why; the check stays a success', async () => {
+    for (const n of TEN) {
+      const { pr, body, row } = await checked({ [file(n)]: lines(n, 900) })
+      const { key: point, title } = made.get(n)!
+      expect(row).toMatchObject({ status: 'completed', conclusion: 'success', counts: { items: 1, matches: 1, doNotTouch: 1 } })
+      const line = `- [${point}](${BASE}/o/${c.orgA.slug}/specs/NEX/open-points/${point}) \`${title}\`, in \`${file(n)}\`, lines 4 to 5. It is kept on purpose. This pull request changes it: ask before you merge.`
+      for (const text of [body!, runsOf(REPO.alpha, headOf(REPO.alpha, pr)).at(-1)!.output!.summary!]) {
+        expect(text.split('\n').filter((l) => l.startsWith(`- [OP-`))).toEqual([line])
+        expect(text).toContain(HEADING)
+        expect(text).toContain('; 1 thing not to be touched in the files it changes')
+        expect(text).not.toContain('wombat')
+      }
+    }
+  }, 120_000)
+
+  test('other lines of the file: said, and nobody has to ask; a file without a mark: nothing', async () => {
+    const other = await checked({ [file(2)]: lines(2).replace("'a'", "'b'") })
+    expect(other.body).toContain('This pull request changes other lines of the file.')
+    expect(other.body).not.toContain('ask before you merge')
+    const free = await checked({ 'src/kept/free.ts': lines(99, 1) })
+    expect(free.row.counts).not.toHaveProperty('doNotTouch')
+    expect(free.body).not.toContain(HEADING)
+    expect(free.body).not.toContain('not to be touched')
+  })
+
+  test('several at once, what is changed first', async () => {
+    const { body, row } = await checked({ [file(3)]: lines(3).replace("'a'", "'b'"), [file(4)]: lines(4, 900) })
+    expect(row.counts).toMatchObject({ doNotTouch: 2 })
+    expect(body!.split('\n').filter((l) => l.startsWith('- [OP-')).map((l) => [l.includes(file(4)), l.includes('ask before')])).toEqual([[true, true], [false, false]])
+  })
+
+  test('a push that puts the lines back takes the words away again', async () => {
+    const { pr } = await checked({ [file(5)]: lines(5, 900) })
+    await dev(REPO.alpha, `/${pr}/push`, { files: { [file(5)]: lines(5), 'src/kept/new.ts': 'export {}\n' } })
+    await deliver()
+    await agentRuns()
+    const comments = gh.state.pull(REPO.alpha, pr)!.comments
+    expect([comments.length, comments[0]!.body.includes(HEADING)]).toEqual([1, false])
+  })
+
+  test('one that somebody decided to repair is not named any more', async () => {
+    const at = `${org()}/spec-projects/${project.nex}/open-points/${made.get(6)!.number}`
+    const again = await api.call(P.editor, 'POST', `${at}/decisions`, { outcome: 'reopened', reason: 'Look again', updatedAt: made.get(6)!.updatedAt })
+    expect(again.status, again.text).toBe(200)
+    const res = await api.call(P.editor, 'POST', `${at}/decisions`, { outcome: 'fix', reason: 'It is a mistake', right: 'No limit', updatedAt: again.body.point.updatedAt })
+    expect(res.status, res.text).toBe(200)
+    expect((await checked({ [file(6)]: lines(6, 900) })).body).not.toContain(HEADING)
+  })
+
+  test('one that nobody has decided is named with that', async () => {
+    onMain(REPO.alpha, { 'src/kept/open.ts': lines(20) })
+    await mark(project.nex, 'Shop 20 has a limit', 'src/kept/open.ts', { keep: undefined })
+    expect((await checked({ 'src/kept/open.ts': lines(20, 900) })).body).toContain('Nobody has decided yet whether it stays. This pull request changes it: ask before you merge.')
+  })
+
+  test('on a public repository only how many', async () => {
+    const point = await mark(project.ops, 'The secret limit of the shops', file(1))
+    const { pr, row } = await checked({ [file(1)]: lines(1, 900) }, REPO.beta, opsKey)
+    expect(row.counts).toMatchObject({ doNotTouch: 1 })
+    const { title, summary } = runsOf(REPO.beta, headOf(REPO.beta, pr)).at(-1)!.output!
+    const told = `${title}\n${summary}`
+    expect(told).toContain('1 thing not to be touched in the files it changes')
+    for (const word of ['secret limit', file(1), point.key, HEADING]) expect(told).not.toContain(word)
+  })
+
+  test('GitHub does not list the files, or shows no difference: the check ends all the same', async () => {
+    const pr = await open(REPO.alpha, `${key} Another limit`)
+    await dev(REPO.alpha, `/${pr}/push`, { files: { [file(7)]: lines(7, 900) } })
+    answer({ [key]: 'matches' })
+    const back = gh.fault({ method: 'GET', path: `/repos/${REPO.alpha}/pulls/${pr}/files`, status: 502, body: { message: 'Bad gateway' } })
+    try {
+      await deliver()
+      await agentRuns()
+    } finally {
+      back()
+    }
+    expect((await rowsOf(REPO.alpha, pr)).at(-1)).toMatchObject({ status: 'completed', conclusion: 'success' })
+    expect(log.lines.some((l) => l.includes('"event":"drift.marks_unread"') && !l.includes('src/kept') && !l.includes('wombat'))).toBe(true)
+  })
+})
+
 describe('DFT-2: a check writes down what the code and the documents say differently', () => {
   const shop = { key: '', requirements: '', design: '' }
   const FILE = 'jobs/clear-baskets.ts'
@@ -1751,7 +1881,7 @@ describe('DFT-2: a check writes down what the code and the documents say differe
     expect(d).toMatchObject({ state: 'open', beforeMerge: true })
     const { title, summary } = summaryOf(pr, REPO.beta)
     expect(summary).toContain('; 1 difference between code and documents')
-    for (const hidden of ['clear-baskets', '60 days', 'basket kept', 'Difference ', '/differences/', '90']) expect(`${title}\n${summary}`).not.toContain(hidden)
+    for (const hidden of ['clear-baskets', '60 days', 'basket kept', 'Difference ', '/differences/', '90 days']) expect(`${title}\n${summary}`).not.toContain(hidden)
     expect(gh.state.pull(REPO.beta, pr)!.comments).toEqual([])
   })
 

@@ -11,7 +11,7 @@ import { jsonSchemaOf, type JsonSchema } from '../../hints/json-schema.ts'
 import { PACKAGE_PARTS, partOfPath, readPart, type Json, type PartName, type StepPath } from '../../schema/index.ts'
 import { formAt, isComplete, isSettled, isWord, namedAt, newEntry, referencesFor, textOfValue, valueInWay, valueOfText, waysOfEntry, type FormField, type Input } from '../index.ts'
 
-const EXAMPLES = (['refund', 'everything', 'credit', 'complaints', 'judges', 'offer', 'servers', 'tasks', 'notes'] as const).map(good)
+const EXAMPLES = (['refund', 'everything', 'credit', 'complaints', 'judges', 'letters', 'offer', 'orders', 'bulk-order', 'region', 'sales', 'knowledge', 'servers', 'tasks', 'notes', 'freight'] as const).map(good)
 const refund = EXAMPLES[0]!
 const FLOW = 'workflows/refund.yaml'
 const ACTION = 'ontology/actions/book-refund.yaml'
@@ -65,15 +65,15 @@ function filled({ input, value, name }: FormField): Json | undefined {
     case 'name': return input.names.find((one) => one.name !== value)?.name
     case 'text': return {
       line: 'Something else', lines: 'Some words.\nAnd a second line.', expression: 'true', duration: '3h', amount: '12.50', currency: 'USD', date: '2028-02-29', moment: '2028-02-29T10:00:00Z', role: 'role:somebody',
-      owner: 'person:mia', time_zone: 'Asia/Tokyo', schedule: '5 4 * * 1', id: 'another-id', field_name: 'other_name', code: undefined,
+      owner: 'person:mia', time_zone: 'Asia/Tokyo', schedule: '5 4 * * 1', id: 'another-id', field_name: 'other_name', code: undefined, xml: '<Another><No>${input.no}</No></Another>',
     }[input.form]
     default: return undefined
     case 'any': return typeof name === 'string' ? 'a fixed text' : undefined
   }
 }
 
-/** What only two fields together make wrong, or a query that is no query: the check says it when both are there. */
-const BETWEEN = /is larger than the largest|longer than the deadline|"GET" sends no body|Write either "more"|begins with "select"|for_person|Only a read of documents|There is no "another-id" in "things"|Only a connection of the kind "app"|the same one on both sides|every answer would be good/
+/** What only two fields together make wrong, such as a value and its shape, or a query that is no query: the check says it when both are there. */
+const BETWEEN = /^Here has to be a (?:whole number|list), not a text\.$|holds several values in one row|Say which rows .* Here are both|is larger than the largest|longer than the deadline|"GET" sends no body|Write either "more"|begins with "select"|for_person|Only a read of documents|There is no "another-id" in "things"|Only a connection of the kind "(?:app|knowledge)"|the same one on both sides|every answer would be good|What is sent is XML/
 
 describe('every field of the format', () => {
   const shown = new Map(EXAMPLES.map((files) => [files, [...files.keys()].filter((file) => !file.endsWith('.cedar')).map((file) => ({ file, fields: whole(files, file) }))]))
@@ -130,7 +130,7 @@ describe('a field with several forms', () => {
     for (const files of EXAMPLES) for (const file of files.keys()) {
       if (file.endsWith('.cedar')) continue
       for (const field of whole(files, file)) {
-        const place = `${partOfPath(file)!.part} ${field.path.map((one) => (typeof one === 'number' ? '*' : one)).join('.').replace(/^.*steps\.\*/, 'step').replace(/(?:properties|fields)\.\w+$/, 'field')}`
+        const place = `${partOfPath(file)!.part} ${field.path.map((one) => (typeof one === 'number' ? '*' : one)).join('.').replace(/^.*steps\.\*/, 'step').replace(/(?:properties|fields)\.\w+$/, 'field').replace(/^fields\.\w+(?=\.agents_may$)/, 'field')}`
         if (field.ways.length === 0 || found.has(place)) continue
         found.set(place, field.ways.map(({ id }) => id))
         expect([place, new Set(field.ways.map(({ id }) => id)).size]).toEqual([place, field.ways.length])
@@ -289,6 +289,16 @@ describe('what goes into a step', () => {
     const [helper, sent] = ['agents/helper.yaml', ['output', 'properties', 'price', 'sent_as']] as const
     expect(fieldAt(EXAMPLES[1]!, helper, [...sent])).toMatchObject({ value: 'number', isRequired: false, input: { kind: 'choice', options: ['number'] } })
     expect([isSettled(fieldAt(EXAMPLES[1]!, helper, [...sent])), isSettled(fieldAt(refund, FLOW, ['triggers', 0, 'kind'])), isSettled(fieldAt(refund, 'agent-package.yaml', ['format']))]).toEqual([false, true, true])
+  })
+  test('is settled in a group that is not there yet, because it comes with the first field', () => {
+    const flow = 'workflows/late-delivery.yaml'
+    const gone = edit(good('deliveries'), { do: 'setField', file: flow, step: 'days-late', path: ['input'] })
+    if (!gone.ok) throw new Error(gone.problem.message)
+    const group = fieldAt(gone.files, flow, [...gone.step!, 'input'])
+    const type = (group.input as Extract<Input, { kind: 'group' }>).fields.find(({ name }) => name === 'type')!
+    expect([group.value, type.isRequired, isSettled(type, group), isSettled(type)]).toEqual([undefined, true, true, false])
+    // a group that somebody has written without it says that it is missing
+    expect(isSettled(type, { ...group, value: { properties: {} } })).toBe(false)
   })
   test('has the form of the group that was chosen, from the first moment', () => {
     const file = 'ontology/reads/by-query.yaml'
@@ -483,4 +493,17 @@ describe('whether a question is answered', () => {
     // The check says that it is wrong. An answer it is
     ['a value that is wrong', ['approval'], { by: 'role:finance-lead', when: 'tomorrow', deadline: 'soon', stand_in: 'x' }, true],
   ])('%s', (_, path, value, isAnswer) => expect(at(path, value)).toBe(isAnswer))
+})
+
+describe('conditions over rows and formulas', () => {
+  const sales = good('sales')
+  test('a formula and a condition are expressions, and get the columns by their names', () => {
+    for (const [file, path] of [['ontology/numbers/turnover.yaml', ['formula']], ['ontology/numbers/turnover.yaml', ['where']], ['ontology/objects/order.yaml', ['questions', 'rows', 0, 'where']]] as const) {
+      expect([file, fieldAt(sales, file, [...path])]).toMatchObject([file, { input: { kind: 'text', form: 'expression' }, takes: { form: 'expression', into: null } }])
+    }
+    const names = (file: string, path: StepPath) => referencesFor(sales, file, path).map(({ text }) => text)
+    expect(names('ontology/numbers/new-customers.yaml', ['formula'])).toEqual(['customer_no', 'name', 'segment', 'since', 'blocked', 'address', 'labels', 'contact'])
+    expect(names('ontology/objects/order.yaml', ['questions', 'rows', 1, 'where']).slice(-2)).toEqual(['${person.email}', '${person.id}'])
+    expect(referencesFor(sales, 'ontology/numbers/turnover.yaml', ['formula']).find(({ name }) => name === 'net_amount')?.type.kind).toBe('decimal')
+  })
 })

@@ -1,5 +1,6 @@
 /** Starts with the real store, releases and content checks on a PostgreSQL of this machine. The engine only notes what it gets, and the test moves the clock. */
 import { SQL } from 'bun'
+import { BudgetDesk, type Budgets } from '../../budgets/index.ts'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, hidesInNames, storedHiddenValues, type ContentPolicy } from '../../content-checks/index.ts'
 import type { AskedForStart, AskForStart, DurableEngine, EventFound } from '../../contracts/index.ts'
 import { BroughtFiles, type FetchFile, Files, type FileRules, USUAL_FILE_RULES } from '../../files/index.ts'
@@ -39,6 +40,7 @@ export interface TestProgram {
   hold: Promise<void> | null
   /** So many callers wait for an answer. */
   openAnswers: number
+  budgets: BudgetDesk
 }
 
 /** The start of `returns` by an event, and what its sender signs with. */
@@ -79,6 +81,10 @@ export class TestArea {
   isForTests = false
   /** What the connections of the area pass on from the headers of a start. */
   passesOn: string[] = []
+  /** Null: the area has the part not at all. */
+  budgets: Budgets | null = null
+  /** Dollars for a million tokens of its dearest model. */
+  dearest = { input: '10', output: '50' }
   /** Null: runs of this area begin without files, as before there were any. */
   fileRules: FileRules | null = null
   readonly files: Files
@@ -87,6 +93,8 @@ export class TestArea {
   /** By the trigger: what the settings of the area name. */
   readonly secrets = new Map<string, Array<() => Promise<string>>>([[SHOP, [() => Promise.resolve(SECRET)]]])
   /** What a ready connection of the area answers, and what it says about an event. */
+  /** Why no agent may use a system of the catalogue. */
+  whyNotApp: (name: string, app: string) => string | null = () => null
   happened: (ask: AskForStart, signal?: AbortSignal) => Promise<AskedForStart> = () => Promise.resolve({ ok: false, code: 'no_connection', message: 'There is no such connection.' })
   proven: (waiting: readonly { trigger: string }[]) => Promise<EventFound> = () => Promise.resolve({ kind: 'not_proven', reason: null })
   /** The connections whose account somebody looked at, because nobody could ask with it. */
@@ -129,21 +137,25 @@ export class TestArea {
       cancel: async (runId) => void canceled.push(runId),
     }
     const log = { warn: (event: string, details: object) => void warnings.push(`${event} ${JSON.stringify(details)}`) }
+    const budgets = new BudgetDesk({
+      store, clock, releases, budgetsOf: (areaId) => (areaId === this.id ? this.budgets : null), dearestOf: () => this.dearest, onMore: () => keeper.wake(),
+      limitsOf: () => ({ budgetOf: ({ money, tokens }) => ({ costUsd: money.amount, tokens: tokens ?? null }), mostTokens: () => 1_000_000 }),
+    })
     const keeper: StartKeeper = new StartKeeper({
-      store, engine, clock, log, isTest,
+      store, engine, clock, log, isTest, budgets,
       cancel: ({ runId, reason }) => this.inArea((tx) => moveRun(tx, runId, { from: ['queued'], to: 'canceled', at: clock.now(), error: { code: 'canceled', message: reason } })),
       startSchedules: (areaId) => schedules.startDue(areaId),
       openAnswers: () => program.openAnswers,
     })
     const content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf: () => this.policy })
-    const starts = new Starts({ store, releases, content, hidesInName: hidesInNames(() => this.policy), keys, clock, passesOn: () => this.passesOn, files: { isOn: () => this.fileRules !== null, whenAllLookedAt: this.files.whenAllLookedAt.bind(this.files), broughtBy: (areaId, by) => new BroughtFiles(this.files, (...args) => this.fetchFile(...args), areaId, by) }, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), isTest, onNew })
+    const starts = new Starts({ store, releases, content, hidesInName: hidesInNames(() => this.policy), keys, clock, passesOn: () => this.passesOn, files: { isOn: () => this.fileRules !== null, whenAllLookedAt: this.files.whenAllLookedAt.bind(this.files), broughtBy: (areaId, by) => new BroughtFiles(this.files, (...args) => this.fetchFile(...args), areaId, by) }, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), budgets, isTest, onNew })
     const stops = new StoredStops({ store, clock, record: { appendIn: () => Promise.reject(new Error('Nothing is written down here')) } })
     const schedules = new Schedules({ store, clock, starts, stops, log })
     const asker = new AppAsker({ store, clock, starts, stops, // a program looks after all areas, also after those of the tests before
-      happened: (ask, signal) => (ask.areaId === this.id ? this.happened(ask, signal) : Promise.resolve({ ok: false, code: 'elsewhere', message: 'Another test has this area.' })), lookAtAccount: async (_area, connection) => this.lookedAt.push(connection), log })
+      happened: (ask, signal) => (ask.areaId === this.id ? this.happened(ask, signal) : Promise.resolve({ ok: false, code: 'elsewhere', message: 'Another test has this area.' })), lookAtAccount: async (_area, connection) => this.lookedAt.push(connection), whyNotApp: (name, app) => this.whyNotApp(name, app), log })
     const appDoor = new AppEventDoor({ store, clock, starts, asker, read: (_area, _connection, _sent, waiting) => this.proven(waiting) })
     const eventDoor = new EventDoor({ store, clock, starts, secretsOf: (_, trigger) => this.secrets.get(trigger) ?? [] })
-    return Object.assign(program, { keeper, starts, eventDoor, asker, appDoor })
+    return Object.assign(program, { keeper, starts, eventDoor, asker, appDoor, budgets })
   }
 
   /** Installs and activates a package of these files. Without a workflow of its own, it has `returns`. */

@@ -1,0 +1,86 @@
+/** What the map says in words (MAP-2): on a box, in the list and for a screen reader; and what the forms send. */
+import { beforeAll, describe, expect, test } from 'bun:test'
+import i18n, { type TFunction } from 'i18next'
+import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
+import { readingLines } from '../FromCode'
+import { changeOf, fieldFor, firstValues } from '../MapForm'
+import { inOrder, shownMap } from '../map-model'
+import { spokenWords } from '../map-words'
+import { partsThatRun, sharedPieces } from '../MapTree'
+import { arrow, box, CHECKOUT, many, SHOP, system } from './a-system'
+
+let t: TFunction
+beforeAll(async () => {
+  t = await i18n.createInstance().init({ lng: 'en', keySeparator: false, nsSeparator: false, interpolation: { escapeValue: false }, resources: { en: { translation: en } } })
+})
+const say = (map = SHOP, id = 'name:orders', part: string | null = 'name:checkoutservice') => {
+  const shown = shownMap(map, part ? CHECKOUT : null, { part, groups: [] })
+  return spokenWords(t, shown, inOrder(shown).find((i) => i.id === id)!, 'en')
+}
+
+describe('a box says', () => {
+  test('the words that stand in it, then its kind and its arrows', () => {
+    expect(say(SHOP, 'name:checkoutservice', null)).toBe('Checkout service. Basket, prices and orders. 1 difference. Service. Has 4 pieces. Sends to Payment gateway (takes the money), Baskets and orders, and Card provider. Used by Web shop')
+    expect(say(SHOP, 'name:orders')).toBe('Orders. Makes the order once. Piece. Sends to Baskets and orders and Card provider')
+    expect(say(SHOP, 'name:webshop', null)).toBe('Web shop. Pages of the shop. Matches the code. Application. Sends to Checkout service. Used by Customer')
+  })
+  test('a line that ends in a full stop has one', () => {
+    expect(say(system([box('Shop', { line: 'Sells things.' })]), 'name:shop', null)).toBe('Shop. Sells things. Not checked. Service')
+  })
+  test('what is joined says how many, and what a press does', () => {
+    const map = many(60)
+    expect(say(map, 'group:service', null)).toStartWith('49 more services. Press to show them. ')
+  })
+})
+
+test('the tree has the parts that run, and the pieces that several use', () => {
+  expect(partsThatRun(SHOP).map((b) => b.name)).toEqual(['Web shop', 'Checkout service', 'Payment gateway'])
+  const shop = system([...SHOP.boxes, box('Money', { kind: 'piece', level: 'piece' })], [arrow('webshop', 'pricecheck'), arrow('orders', 'pricecheck'), arrow('orders', 'basketmerge'), arrow('clearingjob', 'basketmerge')])
+  // the price check is used from two parts; the basket merge only from inside its own; the money is in no part
+  expect(sharedPieces(shop).map((b) => b.name)).toEqual(['Price check', 'Money'])
+})
+
+describe('the forms send', () => {
+  test('a new part, and a new piece in its part', () => {
+    expect(changeOf({ what: 'part' }, { ...firstValues({ what: 'part' }), name: '  Mail service ', line: ' Sends the mails ' })).toEqual({ what: 'box', name: 'Mail service', kind: 'service', line: 'Sends the mails', partOf: null })
+    const piece = { what: 'piece', partOf: 'name:shop' } as const
+    expect(changeOf(piece, { ...firstValues(piece), name: 'Basket' })).toEqual({ what: 'box', name: 'Basket', kind: 'piece', line: null, partOf: 'name:shop' })
+  })
+  test('of other words only what is another', () => {
+    const of = { what: 'words', box: box('Shop', { line: 'Sells' }) } as const
+    expect(firstValues(of)).toMatchObject({ name: 'Shop', line: 'Sells' })
+    expect(changeOf(of, { ...firstValues(of), name: 'Shop ' })).toBeNull()
+    expect(changeOf(of, { ...firstValues(of), line: 'Sells more' })).toEqual({ what: 'words', box: 'name:shop', line: 'Sells more' })
+    expect(changeOf(of, { ...firstValues(of), name: 'Store', line: '' })).toEqual({ what: 'words', box: 'name:shop', name: 'Store', line: null })
+  })
+  test('nothing of words that stand elsewhere', () => {
+    const of = { what: 'words', box: box('Shop', { changes: ['line'] }) } as const
+    expect(changeOf(of, { ...firstValues(of), name: 'Store' })).toBeNull()
+  })
+  test('what is refused is said at a field that the form has', () => {
+    expect(fieldFor({ what: 'part' }, 'name')).toBe('name')
+    expect(fieldFor({ what: 'arrow', from: null }, 'line')).toBe('to')
+    expect(fieldFor({ what: 'words', box: box('Shop', { changes: ['line'] }) }, 'name')).toBe('line')
+    expect(fieldFor({ what: 'words', box: box('Shop', { changes: ['name', 'line'] }) }, 'name')).toBe('name')
+  })
+  test('an arrow, with its word or without', () => {
+    const of = { what: 'arrow', from: 'name:a' } as const
+    expect(changeOf(of, { ...firstValues(of), to: 'name:b' })).toEqual({ what: 'arrow', from: 'name:a', to: 'name:b', word: null })
+    expect(changeOf(of, { ...firstValues(of), to: 'name:b', word: ' mail ' })).toMatchObject({ word: 'mail' })
+  })
+})
+
+describe('what was found in the code', () => {
+  const answer = { document: null, isDocumentNew: false, suggested: [], known: 0, waiting: 0, rejected: 0, read: 1, notRead: [], more: false }
+  const say = (more: Partial<Parameters<typeof readingLines>[0]>) => readingLines({ ...answer, ...more }).map((line) => t(line.key, line.values ?? {}))
+  const suggested = { suggestionId: 's', documentId: 'd', name: 'Shop', kind: 'service' as const, line: null, isNew: true, arrows: [], seenIn: [] }
+  test('is said in sentences', () => {
+    expect(say({ suggested: [suggested, suggested], waiting: 1, rejected: 3, more: true })).toEqual(['2 parts of the code are suggested for the map. They are there when somebody accepts them.', '1 earlier suggestion waits for an answer.', '3 parts were rejected earlier, and are not suggested again.', 'There is more. Answer these suggestions first, then update again.'])
+    expect(say({ known: 4 })).toEqual(['The map has all 4 parts that were found in the code.'])
+    expect(say({})).toEqual(['No part that runs was found in the code.'])
+  })
+  test('nothing when there is no repository, or none could be read', () => {
+    expect(say({ read: 0 })).toEqual(['This project has no repository yet, so there is no code to read.'])
+    expect(say({ read: 0, notRead: [{ fullName: 'acme/shop', provider: 'github', error: 'not_found' as never }] })).toEqual(['Could not be read: acme/shop'])
+  })
+})

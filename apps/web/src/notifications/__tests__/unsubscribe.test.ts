@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
-import { describeToken, questionOf, readUnsubscribeToken, takeUnsubscribeToken, unsubscribeWithToken, type Description } from '../unsubscribe'
+import { aboutOf, describeToken, questionOf, readUnsubscribeToken, takeUnsubscribeToken, unsubscribeWithToken, type Description } from '../unsubscribe'
 import { refused, scriptedClient } from './fixtures'
 
 const TOKEN = 'v1.eyJ1IjoiYWJjIiwidCI6InRocmVhZC5mYWlsZWQifQ.c2lnbmF0dXJl' // gitleaks:allow: a test value, not a secret (OPS-05)
@@ -77,6 +77,20 @@ describe('describe, then unsubscribe on the press', () => {
     })
     expect(await unsubscribeWithToken(down, TOKEN)).toEqual({ step: 'failed' })
   })
+
+  test('FDB-3: somebody outside who wrote feedback is never sent to settings, which they do not have', async () => {
+    const about = description({ scope: 'feedback', type: null, typeTitleKey: null })
+    expect(aboutOf(about)).toEqual({ isFeedback: true })
+    expect(aboutOf(description())).toEqual({})
+    expect(await describeToken(scriptedClient({ 'notifications.unsubscribe.describe': () => ({ ...about, expired: true }) }), TOKEN)).toEqual({ step: 'expired', isFeedback: true })
+    expect(await unsubscribeWithToken(scriptedClient({ 'notifications.unsubscribe': () => undefined }), TOKEN, aboutOf(about))).toEqual({ step: 'done', isFeedback: true })
+    const down = scriptedClient({
+      'notifications.unsubscribe': () => {
+        throw refused(500, 'internal')
+      },
+    })
+    expect(await unsubscribeWithToken(down, TOKEN, aboutOf(about))).toEqual({ step: 'failed', isFeedback: true })
+  })
 })
 
 describe('questionOf', () => {
@@ -85,6 +99,7 @@ describe('questionOf', () => {
     expect(questionOf(description(), title)).toEqual({ key: 'web.notifications.unsubscribe.question.type', values: { type: '<web.notifications.types.thread.failed.title>', org: 'Acme Dev' } })
     expect(questionOf(description({ scope: 'all', type: null, typeTitleKey: null }), title)).toEqual({ key: 'web.notifications.unsubscribe.question.all', values: { org: 'Acme Dev' } })
     expect(questionOf(description({ scope: 'digest', type: null, typeTitleKey: null }), title)).toEqual({ key: 'web.notifications.unsubscribe.question.digest', values: { org: 'Acme Dev' } })
+    expect(questionOf(description({ scope: 'feedback', type: null, typeTitleKey: null }), title)).toEqual({ key: 'web.notifications.unsubscribe.question.feedback', values: { org: 'Acme Dev' } })
     expect(questionOf(description({ orgName: null }), title).key).toBe('web.notifications.unsubscribe.question.typeNoOrg')
     expect(questionOf(description({ orgName: null, scope: 'all' }), title).key).toBe('web.notifications.unsubscribe.question.allNoOrg')
   })

@@ -2,7 +2,7 @@
  * The web app's Vite config (WEB-01): the shared screens of `packages/app-ui` in a browser, with
  * the web shell of `src/` around them.
  *
- * Shims for Node and Electron modules: none. FND-03 moved every Electron module (`electron-log`,
+ * Shims for Node and Electron modules: none, but for one package that wants Node's Buffer to decode a text (`iconv-lite`, below). FND-03 moved every Electron module (`electron-log`,
  * `@sentry/electron`) behind `packages/app-ui/src/renderer/host/desktop/`, which this app never
  * imports, and `bun run check:app-ui-browser` fails on any Electron module, `ws` or Node built-in
  * in the shared app's browser graph. A Node built-in that a shared module still names in code the
@@ -21,6 +21,7 @@ import { webBuildGuards } from './build/guards'
 import { localeSplitChunk, webLocaleSplit } from './build/locale-split'
 import { noEvalChunk } from './build/no-eval-chunk'
 import { webSecurity } from './build/csp-plugin'
+import { webFeedbackButton } from './build/feedback-button'
 import { webFontNotices } from './build/font-notices'
 import { devRunnerProxyEntry, sharedFlyProxyEntry, viteProxyEntries } from './build/dev-proxy'
 import { webThirdPartyLicenses } from './vite-plugins/third-party-licenses'
@@ -67,6 +68,8 @@ export default defineConfig(({ command }): UserConfig => ({
     webBuildGuards(),
     // WEB-10: the page's policy and headers (dist/_headers.json; the development policy on the dev server)
     webSecurity(),
+    // BTN-2: the script of the feedback button for customers' own pages, every released version, at /button/
+    webFeedbackButton(),
     webFontNotices(),
     notices.plugin(),
     notices.devPlugin(),
@@ -112,6 +115,8 @@ export default defineConfig(({ command }): UserConfig => ({
       // One React: the root copy (Bun hoists dependencies there), as the desktop renderer does
       react: resolve(ROOT, 'node_modules/react'),
       'react-dom': resolve(ROOT, 'node_modules/react-dom'),
+      // Asked for by the reader of Outlook's messages alone, and made for Node (FIL-3)
+      'iconv-lite': resolve(__dirname, 'src/studio/documents/iconv-lite.ts'),
     },
     // One zod: the MCP SDK's own copy would probe for eval, which no-eval.ts turns off in the root one (WEB-10)
     dedupe: ['react', 'react-dom', 'zod'],
@@ -122,11 +127,12 @@ export default defineConfig(({ command }): UserConfig => ({
     // reloading the page in the middle of it. The separator is used only by the Shortcuts page,
     // which the scan does not reach. The terminal's xterm modules load with the lazily loaded terminal panel
     // (WEB-08): found only when it first opens, they reloaded the page and closed the panel again. So do the two
-    // that check an API contract (DSI-1), which its page loads when it first opens, and the text editor of Studio (STU-6).
+    // that check an API contract (DSI-1), which its page loads when it first opens, the text editor of Studio (STU-6), and what opens an
+    // archive or an email that somebody adds as a document (FIL-3).
     include: [
       '@codemirror/autocomplete', '@codemirror/commands', '@codemirror/lang-yaml', '@codemirror/language', '@codemirror/lint', '@codemirror/search',
       '@codemirror/state', '@codemirror/view', '@lezer/highlight', '@lezer/markdown',
-      'react', 'react-dom', 'jotai', 'pdfjs-dist', '@radix-ui/react-separator', '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-unicode11', '@xterm/addon-web-links', '@cfworker/json-schema', '@readme/openapi-schemas',
+      'react', 'react-dom', 'jotai', 'pdfjs-dist', '@radix-ui/react-separator', '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-unicode11', '@xterm/addon-web-links', '@cfworker/json-schema', '@readme/openapi-schemas', '@kenjiuno/msgreader', 'fflate', 'postal-mime',
     ],
     // It finds its 4 MB beside itself, and only a worker loads it (STU-6)
     exclude: ['@cedar-policy/cedar-wasm'],

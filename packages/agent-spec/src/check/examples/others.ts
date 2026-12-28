@@ -5,6 +5,8 @@ const REFUND = 'workflows/refund.yaml'
 const OFFER = 'workflows/offer.yaml'
 const PUBLISH = 'ontology/actions/publish-report.yaml'
 const COMPLAINT = 'workflows/complaint.yaml'
+const LETTERS_OF_A_DAY = 'workflows/letters-of-a-day.yaml'
+const ONE_LETTER = 'workflows/one-letter.yaml'
 
 const REFUND_RULE = 'ontology/rules/refund-allowed.yaml'
 const LEAD = 'agents/lead.yaml'
@@ -15,6 +17,8 @@ const LIMIT_OF_NOTE = 'limit: { count_of: actions, max: 100, per: day, for: area
 const employees = (...tools: string[]) => swap('policies/finance.cedar', 'permit (principal == Agent::"payments"', `permit (principal in Role::"employee", action in [${tools.map((id) => `Action::"${id}"`).join(', ')}], resource);\npermit (principal == Agent::"payments"`)
 const TALKS = `chat:\n  open_to: [role:employee]\n  time_zone: Europe/Berlin\n  keep: 30d\n  max_turns: 50\n  budget: { money: { amount: "5.00", currency: USD } }\n`
 const READER = 'agents/letter-reader.yaml'
+const DAYS_LATE = 'scripts/days-late.py'
+const RECORD = 'scripts/supplier-record.js'
 const LETTERS = 'agents/letters.yaml'
 const FIND_LETTERS = 'ontology/reads/find-letters.yaml'
 const POLITE = `id: polite
@@ -34,11 +38,34 @@ title: It names the invoice
 check: { kind: pattern, pattern: "INV-[0-9]{1,6}" }
 for: every_test
 `
+/** The invoice as the shop gave it when the case happened. */
+const REAL_CASE = `id: real-case
+title: A lamp that arrived broken
+workflow: refund
+input: { invoiceId: INV-1, letter: The lamp arrived broken. I want my money back. }
+recorded:
+  - { read: get-invoice, with: { invoiceId: INV-1 }, gave: { invoiceId: INV-1, total: "120.00", status: paid } }
+  - { action: book-refund, with: { invoiceId: INV-1, amount: "120.00" }, gave: { refundId: RF-1 } }
+expect: { result: booked, actions: [{ action: book-refund, times: 1 }] }
+`
 /** The letters lie in a document system. */
 const HTTP_LETTERS = 'connection: ledgerly\ncall: { method: GET, path: "/customers/{customerId}/letters" }\n'
 const SEARCHED_LETTERS = 'connection: handbook\ncall: { search: "${input.customerId}", limit: 5 }\n'
 const HANDBOOK = 'connections:\n  handbook: { kind: sharepoint, title: The letters, access: person }\n'
 const OWN_DOCUMENTS = 'connections:\n  handbook: { kind: documents, access: itself }\n'
+const ORDER = 'ontology/objects/order.yaml'
+const TURNOVER = 'ontology/numbers/turnover.yaml'
+const KNOWN = 'known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }\n'
+const ROWS = `  rows:
+    - { who: role:sales-de, where: region == "DE" }
+    - { who: role:sales-person, where: "sales_person == \${person.email}" }
+    - { who: role:finance-lead, all: true }
+`
+const ORDER_QUESTIONS = `questions:
+  connection: warehouse
+  also: [sales orders]
+  time_zone: Europe/Berlin
+${ROWS}`
 /** Another agent hears what was decided by these. */
 const FACTS = 'facts/depots.yaml'
 /** What the examples with facts need beside the facts. */
@@ -194,6 +221,23 @@ export const OTHER_EXAMPLES: readonly Example[] = [
     ],
   },
   {
+    code: 'RESULT_CIRCLE', name: 'two-results-need-each-other', base: 'refund', at: { file: REFUND, path: 'steps[2].results.total' },
+    changes: [
+      swap(REFUND, `  - id: decide
+    title: Is the refund allowed?
+`, `  - id: sums
+    title: Put the numbers together
+    kind: data
+    results:
+      total: "\${steps.sums.output.tax} * 2"
+      tax: "\${steps.sums.output.total} / 2"
+
+  - id: decide
+    title: Is the refund allowed?
+`),
+    ],
+  },
+  {
     code: 'UNKNOWN_STEP', name: 'a-letter-is-missing', base: 'refund', at: { file: REFUND, path: 'steps[2].after[0]' },
     changes: [swap(REFUND, `    title: Is the refund allowed?
     kind: rule
@@ -341,6 +385,11 @@ deadline`)),
       swap('ontology/reads/get-letter.yaml', 'connection: post-room\n', 'connection: archive\n'),
     ],
     repair: [swap('ontology/reads/get-letter.yaml', 'connection: archive\n', 'connection: post-room\n')],
+  },
+  {
+    code: 'RECORDED_DOES_NOT_FIT', name: 'an-answer-from-before-the-field-had-another-name', base: 'refund', at: { file: 'tests/real-case.yaml', path: 'recorded[0].gave.amount' },
+    changes: [write('tests/real-case.yaml', REAL_CASE)],
+    repair: [swap('tests/real-case.yaml', 'total: "120.00"', 'amount: "120.00"')],
   },
   {
     code: 'TEST_ONLY_JUDGED', name: 'only-a-model-says-whether-it-is-good', base: 'complaints', at: { file: 'tests/answered.yaml', path: 'expect' },
@@ -651,5 +700,93 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
   {
     code: 'OUTSIDE_NO_FILE', name: 'the-month-in-place-of-the-report', base: 'offer', at: { file: PUBLISH, path: 'approval.outside.files[0]' },
     changes: [swap(PUBLISH, 'files: ["${input.report}"]', 'files: ["${input.month}"]')],
+  },
+
+  // Questions about tables
+  {
+    code: 'TABLE_NOT_ASKED', name: 'a-number-over-an-object-nobody-asks', base: 'sales', at: { file: TURNOVER, path: 'object' },
+    changes: [swap(ORDER, ORDER_QUESTIONS, ''), swap('ontology/numbers/orders-on-time.yaml', 'object: order\nformula: 100 * count(shipped_day <= promised_day) / count()\nwhere: state == "shipped"', 'object: customer\nformula: count(segment == "key")'), swap('ontology/numbers/orders-on-time.yaml', 'day: shipped_day', 'day: since')],
+    repair: [swap(ORDER, 'state: approved\n', `${ORDER_QUESTIONS}state: approved\n`)],
+  },
+  {
+    code: 'TABLE_ANSWERS_NOTHING', name: 'nobody-sees-a-row', base: 'sales', at: { file: ORDER, path: 'questions.rows' },
+    changes: [swap(ORDER, ROWS, '  rows: []\n')],
+    repair: [swap(ORDER, '  rows: []\n', ROWS)],
+  },
+  {
+    code: 'SAME_WORD', name: 'sales-means-two-numbers', base: 'sales', at: { file: ORDER, path: 'fields.net_amount.also[0]' },
+    changes: [swap(ORDER, 'column: net_amt, agents_may', 'column: net_amt, also: [sales], agents_may')],
+  },
+  {
+    code: 'NUMBER_WITHOUT_ANSWER', name: 'nobody-said-a-right-answer', base: 'sales', at: { file: TURNOVER, path: '' },
+    changes: [swap(TURNOVER, KNOWN, '')],
+    repair: [swap(TURNOVER, 'also: [sales, revenue]\n', `also: [sales, revenue]\n${KNOWN}`)],
+  },
+  {
+    code: 'LINK_NOT_JOINED', name: 'the-customer-may-only-be-shown', base: 'sales', at: { file: 'ontology/links/order-customer.yaml', path: 'from.fields[0]' },
+    changes: [swap(ORDER, 'column: cust_id, agents_may: [show, join]', 'column: cust_id, agents_may: [show]')],
+  },
+  {
+    code: 'SCRIPT_UNREADABLE', name: 'a-bracket-is-not-closed', base: 'deliveries', at: { file: DAYS_LATE },
+    changes: [swap(DAYS_LATE, 'max((came - due).days, 0)', 'max((came - due.days, 0)')],
+  },
+  {
+    code: 'SCRIPT_UNREADABLE', name: 'a-line-is-indented-differently', base: 'deliveries', at: { file: DAYS_LATE },
+    changes: [swap(DAYS_LATE, '    days = max(', '   days = max(')],
+  },
+  {
+    code: 'SCRIPT_UNREADABLE', name: 'a-word-too-much', base: 'deliveries', at: { file: RECORD },
+    changes: [swap(RECORD, 'const late = input', 'const late be input')],
+  },
+  {
+    code: 'SCRIPT_WITHOUT_RUN', name: 'the-function-has-another-name', base: 'deliveries', at: { file: DAYS_LATE },
+    changes: [swap(DAYS_LATE, 'def run(input):', 'def days_late(input):')],
+  },
+  {
+    code: 'SCRIPT_WITHOUT_RUN', name: 'the-result-is-printed', base: 'deliveries', at: { file: DAYS_LATE },
+    changes: [swap(DAYS_LATE, 'return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}', 'print(days, claim.quantize(Decimal("0.01"), ROUND_HALF_UP))')],
+  },
+  {
+    code: 'SCRIPT_WRONG_RESULT', name: 'a-field-is-forgotten', base: 'deliveries', at: { file: DAYS_LATE },
+    changes: [swap(DAYS_LATE, 'return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}', 'return {"days": days}')],
+  },
+  {
+    code: 'SCRIPT_WRONG_RESULT', name: 'an-amount-is-a-number', base: 'deliveries', at: { file: DAYS_LATE },
+    changes: [swap(DAYS_LATE, '    # Half a percent', '    if days == 0:\n        return {"days": 0, "claim": 0.0}\n    # Half a percent')],
+    repair: [swap(DAYS_LATE, '"claim": 0.0}', '"claim": "0.00"}')],
+  },
+  {
+    code: 'SCRIPT_RESULT_LEFT_OUT', name: 'nobody-sees-the-reason', base: 'deliveries', at: { file: DAYS_LATE },
+    changes: [swap(DAYS_LATE, 'return {"days": days,', 'return {"days": days, "reason": "late",')],
+  },
+  {
+    code: 'SCRIPT_UNKNOWN_FIELD', name: 'the-day-has-another-name', base: 'deliveries', at: { file: DAYS_LATE },
+    changes: [swap(DAYS_LATE, 'input["due"]', 'input["due_date"]')],
+  },
+  {
+    code: 'SCRIPT_NOT_IN_BOX', name: 'a-package-that-nobody-installs', base: 'deliveries', at: { file: DAYS_LATE },
+    changes: [swap(DAYS_LATE, 'from decimal import Decimal, ROUND_HALF_UP\n', 'from decimal import Decimal, ROUND_HALF_UP\nimport workalendar\n')],
+  },
+  {
+    code: 'SCRIPT_NEEDS_NETWORK', name: 'it-wants-to-ask-a-web-page', base: 'deliveries', at: { file: RECORD },
+    changes: [swap(RECORD, 'const DAY =', "import { get } from 'node:https'\n\nconst DAY =")],
+  },
+  {
+    code: 'SCRIPT_UNUSED', name: 'an-old-script', base: 'deliveries', at: { file: 'scripts/old.py' },
+    changes: [copy(DAYS_LATE, 'scripts/old.py')],
+  },
+
+  // What a workflow keeps for its next run
+  {
+    code: 'KEPT_DOES_NOT_FIT', name: 'which-letter-is-forgotten', base: 'letters', at: { file: LETTERS_OF_A_DAY, path: 'steps[1].steps[0].forget' },
+    changes: [swap(LETTERS_OF_A_DAY, 'name: seen, forget: "${item}"', 'name: seen, forget: true')],
+  },
+  {
+    code: 'KEPT_WRITTEN_OVER', name: 'nobody-asks-whether-another-run-was-faster', base: 'letters', at: { file: LETTERS_OF_A_DAY, path: 'steps[7].set' },
+    changes: [swap(LETTERS_OF_A_DAY, '    only_if: ${steps.now.output.value}\n', '')],
+  },
+  {
+    code: 'KEPT_NEVER_CHANGED', name: 'nobody-writes-down-who-wrote', base: 'letters', at: { file: ONE_LETTER, path: 'kept.customers' },
+    changes: [swap(ONE_LETTER, 'name: customers, put: "${input.customer}"', 'name: customers, look: "${input.customer}"')],
   },
 ]

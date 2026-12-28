@@ -1,10 +1,10 @@
 # Files
 
-A run can begin with a file: an invoice as a PDF, a photo of a damaged parcel, a table. The file comes in first and gets a number. The Runtime looks into it, and then a start names the number in its input. An agent [reads its text](agent-step.md#a-file-in-the-input), and a person can open it wherever the case names it.
+A run can begin with a file: an invoice as a PDF, a photo of a damaged parcel, a table. The file comes in first and gets a number. The Runtime looks into it, and then a start names the number in its input. An agent [reads its text](agent-step.md#a-file-in-the-input), also when it is [a scan or a photo](#scans-and-photos), and a person can open it wherever the case names it.
 
 This is a [new part of an area](runtime.md#new-parts-of-an-area): it is there when the settings of the area have `features: [files]`. Without it, there is nothing at the addresses for handing in files, and a field with `format: file` takes any text, as before.
 
-The code is `packages/agent-runtime/src/files`, and the routes stand in `apps/agent-runtime/src/routes/files.ts`.
+The code is `packages/agent-runtime/src/files`, for scans and photos `packages/agent-runtime/src/recognition` with `packages/text-recognition`, and the routes stand in `apps/agent-runtime/src/routes/files.ts`.
 
 ## A field for a file
 
@@ -177,6 +177,122 @@ Without `viruses` nobody looks, and every page and every answer about a file say
 A file with a virus is refused, its bytes are deleted, and no agent and no person gets it. The [list of what has to be repaired](runtime.md#what-an-operator-has-to-repair) has it as `files.virus`, and the record of the area says who handed it in, its digest and what was found. While the program is away, the list has `files.scanner_away`.
 
 **What this cannot do.** Such a program finds what it knows. A new virus, and one inside a file with a password, passes. The Runtime opens no file on the machine of a person: it gives it to be saved, as bytes, and shows none of it in a page of its own.
+
+## What an agent reads of a file
+
+In an area with `files` among its `features`, an agent gets the text of every file that Specs reads, and both products read a file with the same program (`packages/file-readers`), so its text is the same in both. In an area without it, an agent gets the text of PDF, Word, web pages, Markdown, CSV and text, as before.
+
+| File | What the agent gets |
+| --- | --- |
+| Excel (`.xlsx`, `.xlsm`) | Every sheet by its name, with the number of each row. Values as a person sees them: dates, amounts, percentages. The value of a formula with the formula beside it, joined cells in each of their places, comments, and the text of drawings |
+| PowerPoint (`.pptx`) | Every slide in its order, with its title, its tables, its comments and the notes of the speaker |
+| Word (`.docx`) | Headings with their numbers, tables, headers, footnotes, comments, and what somebody deleted or inserted and nobody accepted yet |
+| Emails (`.eml`, `.msg`) | Who wrote to whom, when and about what, the text, and then each attached file, as one in an archive |
+| Archives (`.zip`) | Each file in it, by its way in the archive, such as `photos/receipt 1.jpg`, read as if it had come alone. See [below](#archives-and-emails-with-files) |
+| PDF | Its pages with their numbers. Pages that are pictures are [recognised](#scans-and-photos) |
+| Web pages, Markdown, CSV, text, drawings of processes (`.vsdx`, `.drawio`), transcripts (`.vtt`, `.srt`) | Their text. Of a drawing, its boxes and arrows |
+| Old files (`.doc`, `.xls`, `.ppt`) and `.rtf`, `.odt`, `.ods`, `.odp` | The same as of the files of today, where LibreOffice is installed on the machine. The image of the Runtime does not have it, for the reasons of [ADR 0024](../adr/0024-old-office-files.md). There the agent hears that somebody has to save the file in a new format |
+
+- **What was not read is said.** Behind the text, the agent hears in sentences what is missing: `2 pictures have no text here`, `1 file in it opens only with a password, and was not read: "secret.pdf"`, `These cells are missing: "Orders" from row 40,000 on`. It also hears what a person would not see at once, such as a hidden sheet, and which words were left out because nobody sees them, such as white ones on white. So an agent does not take a part for the whole.
+- **A file that cannot be read has a reason:** it needs a password, it is damaged, it is not what its name says, or nothing here reads this kind. The agent hears the reason, and gets no text.
+- **A sheet that is protected against changes** is read as a whole: everybody who opens it can read it. Only a file that opens with a password is not read.
+- **Nothing in a file runs.** Macros are not started, links to other files and to the internet are not followed, and a cell that says `=1+1` as a text stays that text.
+- **A table can go to a step instead of an agent:** its rows become a list whose fields have their kinds, and no model takes part ([the rows of an Excel or CSV file](reshape-data.md#the-rows-of-an-excel-or-csv-file)).
+- **It goes the same way as every text from outside:** through the [content checks](content-checks.md) of the area, with the same limits for length, and never into the log.
+- **How long it takes:** a tenth of a second to a second for most files. A file is read in a process of its own that has no secret, and that ends after 60 seconds or 1 GB of memory. The agent hears then that the file is too large.
+
+The record of the run has `file.read` once for each file that an agent has got: how many sheets, rows, slides or pages are in it, what was missing, or why there was no text. It has numbers there, no word of the file and no name of a file in an archive. In the Console, the tab Files of a run shows it as a line: `4 sheets, 212 rows, formulas read as values`, or `7 files inside · 1 file has a password`. Files with something for a person to look at, such as one with a password, say **Look**.
+
+### Archives, and emails with files
+
+An agent that gets `claim.zip` gets the text of every file in it, in the order of the archive. Before each text stands the way of the file, and behind the last one a sentence for everything that was not read: `1 file in it opens only with a password, and was not read: "secret.pdf"`. An email is read first, and then the files that are attached to it. A picture in a signature is no file.
+
+- **Photos and scans in it** are [recognised](#scans-and-photos) like others, and shown to a model that can see, where the area says so. In the Console a person chooses in the tab Files which file of the archive they look at, and corrects a word there.
+- **One file that cannot be read** is named with its reason, and all others are read: one with a password, one that is damaged, one of a kind that nothing here reads. A file that brings its reader down does not end the reading of the others.
+- **An archive in an archive** is opened. A third one in that is not, and then nothing of the whole archive is read.
+
+An archive is refused as a whole, in under a second and without unpacking it, when one of these is true. The agent hears which:
+
+| What | Limit |
+| --- | --- |
+| All files in it together, unpacked | 500 MB. The archive says how large its files are, and a file that is larger than it says is damaged |
+| Entries | 10,000 |
+| Archives in archives | 2 |
+| The way of a file | No `..`, and no beginning with `/` or with a drive such as `C:`. A second file with the same way gets a number |
+
+These limits do not refuse the archive. What is beyond them is named as not read: a file with more than 100 MB, files after the 200th, and what is left when three minutes are over.
+
+The same readers work for the documents of a [knowledge base](knowledge-bases.md), for files on [SharePoint](sharepoint.md), and for the [documents of a package](knowledge.md#documents-of-a-package) in Studio.
+
+## Scans and photos
+
+Many papers come as a picture: a scan of a contract, a fax, a photo of a delivery note. In an area that has this part on, a program on your own machine recognises the text in them when an agent needs it. Nothing is sent to anybody for that.
+
+- **What is read:** PNG, JPEG, WebP, GIF, BMP, TIFF with all its pages (as fax machines and archives write it), photos of phones (HEIC), and every page of a PDF that is a picture. In a PDF of both kinds, the written pages stay as they are, and the recognised ones stand between them in their order.
+- **How it is put right first:** a page that lies on its side or stands on its head, one that is a few degrees askew, a shadow, a dark photo. Columns are read one after the other, and a table keeps its rows, with ` | ` between two cells.
+- **What is not sure is told.** The program reads every page twice in different ways. A word on which both agree is sure. Every other one is named behind its line as `[not sure: 640.00]`, and the agent hears that it must not rely on it. Of 40 made-up scans and photos, 119 of 120 fields (number, date, sum) were right and sure, and no wrong one was called sure.
+- **What nobody can read is no text.** Handwriting, a photo without words, or one that is too dark or blurred: the agent hears that a person has to look, and gets none of the guessed words.
+- **What is recognised goes through the same [content checks](content-checks.md)** as every text from outside. An IBAN in a photo gets a sign in its place, and an order to the model that somebody wrote on a paper makes the next action wait for a person.
+
+In the record of the run, [`file.read`](#what-an-agent-reads-of-a-file) says for such a file how many pages and words were recognised, how many words are not sure, and how many pages nobody could read. The words lie in the database, encrypted with the key of the case, and go with [its personal data](record.md#delete-the-personal-data-of-one-case). The [search for a person](record.md) looks into them too, and the copy of a case has them as `file-text`.
+
+```yaml
+areas:
+  finance:
+    features: [files]
+    files:
+      pictures:
+        languages: [eng, deu, fra]
+        languageFolder: ./languages
+        toModels: checked
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `languages` | In what the papers are written, 1 to 10 of the [codes of the recognition program](https://github.com/tesseract-ocr/tessdata_best). Without it English and German (`eng`, `deu`), which come with the Runtime. Each more one makes a page slower |
+| `languageFolder` | Where `fra.traineddata` lies for every language that does not come with the Runtime. The start of the Runtime says when one is missing |
+| `toModels` | Which pages a [model that can see](#a-model-that-can-see) gets as pictures too: `off` (without it), `checked` or `all` |
+
+**How long it takes.** 3 to 6 seconds for an A4 page at 300 dots an inch on one processor. Two pages are read at the same time, each in a process of its own that has no secret, and ends after 90 seconds or 1 GB of memory. Such a page counts as not read, and the others go on. A page is read once: a second agent, a step that is tried again and a second copy of the Runtime get what was kept. So change `languages` before the papers come: a page that was read stays as it is.
+
+### A person says what a word is
+
+**Where:** the page of a run has the tab **Files**, and the page of an approval the button **Look at the pages** at each file of the run that holds pages.
+
+- **What came in** stands on the left, with what was read in each file: `Text recognised, 98% sure · 1 word to check`. **Look** marks a file with a word to check or a page that nobody could read. The first such file is open.
+- **The page** stands beside it, upright. A dashed line is around each word that is not sure. A press on a word shows it large, with the field in which the person writes what stands there. The words to check are buttons above the page too, so all of it works with the keyboard, and **The text of this page** finds every other word by a few letters.
+- **Values that the agents used**, and on the page of an approval the values with which the action would be done: a press on `amount 500.01` shows the part of the page where 500,01 stands, and marks it in the page. Amounts and days are found in the way in which each country writes them. Two things are left out: a value that stands nowhere on the page, or in more than six places; and short numbers such as 12, when none of the longer values stands on the page, because they stand there by chance.
+
+A word that was not sure can be put right. From then on every agent of the case reads what the person has said, and hears no more that the word is not sure. The person can also say that it was read rightly, or that no word stands there.
+
+| Route | What it does |
+| --- | --- |
+| `GET …/runs/{run}/files` | The files of the case of a run, those of an answer too. Whoever may read the values of a case gets them. Everybody else who may look at the run gets `hidden`, how many more there are, and the page says so. `recognised` says of each how many pictures were read, how many words, and how many of them are not sure |
+| `GET …/files/{file}/pages` and `…/pages/{page}` | The pages that were read, with `count`, how many the file has, and the words of one: text, place, `isSure`, and `corrected` with who, when and what the program had read |
+| `GET …/files/{file}/pages/{page}/picture?side=2000` | The page as a picture (WebP). It is drawn anew, so the place and the phone that a photo names inside do not go along |
+| `POST …/files/{file}/pages/{page}/words/{word}` with `{"was": "l2", "since": null, "now": "12"}` | What stands there. `was` and `since` are the word and its `corrected.at` as the person has seen them. When somebody was faster, the answer is 409 `word_changed`, and nothing is changed |
+
+An operator may do that, and whoever is asked about the file in an approval or a question; an access key may not. The record of the run gets `file.corrected`: who, which word, what it was and what it is now. The words themselves go with the personal data of the case, and that somebody corrected one stays. What an agent has done before the correction does not change: start the step again if it has to.
+
+### A model that can see
+
+A stamp, a ticked box, a drawing or the form of a table says something that no text has. When you switch it on, a model that takes pictures gets the page itself beside the text that was read. Every page counts at the vendor, so this is off until an administrator writes `toModels`:
+
+| `toModels` | What a model gets as a picture |
+| --- | --- |
+| `off` | Nothing. It has the text |
+| `checked` | The pages that a program has read. When the area [keeps something from its models](content-checks.md#what-an-area-chooses), such as the number of an account, the page goes with black places: what is hidden in the text is black in the picture, and so is every word that is not sure, because nobody can say whether it belongs to such a number. A page that nobody can read is not sent then. Where the area keeps nothing from its models, nothing is black and those pages go too |
+| `all` | Those that nobody can read too, such as handwriting, and words that are not sure. What the area hides from its models is still black where a program could read it |
+
+- **Which model:** the Runtime knows of the usual models whether they take pictures. For another one, write [`sees: true`](models.md#pictures) beside it. Each model of a list gets what it can use: one that sees gets the pictures, and the next one the text alone.
+- **What goes along:** at most 8 pages of all files of a step, the first ones, each as a JPEG of 1,568 dots on its longer side, upright, and without the place and the phone that a photo names inside. The pictures are made for each call and are never kept: neither the record nor what a step has saved holds one.
+- **What it costs:** a budget counts each picture with the most that its vendor counts for one. When a limit or a budget does not allow the pictures, the call goes out without them. No step ends because of its pictures.
+- **A page that nobody can read can hold an order to the model.** So when a model has got one, the next action of the run that changes something waits for a person, as with every [hidden order](content-checks.md#marks-for-hidden-orders).
+- **What the record says:** `file.shown`, once for each file of a step: which pages went to a model as pictures, on which of them no program could read what stands there, and how many words were black.
+
+**What a black place does not cover.** The program covers words that it has recognised. A signature, a face, a logo or a note by hand beside the print is no word for it, so a model sees them. In an area in which nobody outside may see those, leave `toModels` off.
+
+**What it does not do.** Of one file, 30 such pages are read, and the agent hears which ones were left out. A TIFF that holds JPEG pictures is not opened, and neither is a picture with more than 80 million dots.
 
 ## Files in an answer
 

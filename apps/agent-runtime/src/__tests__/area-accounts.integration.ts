@@ -10,58 +10,13 @@ import { AccountsWorld, pageOf } from './accounts-world.ts'
 import { TestBrowser, type Visit } from './browser.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { installedRelease } from './installed-release.ts'
+import { TASK_FILES } from './task-files.ts'
 import type { TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
 const AREA = '/api/v1/areas/finance'
 const LIST = `${AREA}/connections`
 const RIGHTS_PAGE = 'https://app.todoist.com/app/settings/integrations/app-management'
-
-const head = (id: string) => `id: ${id}
-title: A task of the team
-connection: to-dos
-state: approved
-source: { kind: service, ref: todoist }
-owner: role:shop-lead
-valid: { from: 2026-01-01, until: null }
-`
-/** The package `orders` with a workflow that writes a task down, and nothing that a model does. */
-const FILES: Record<string, string> = {
-  'workflows/note.yaml': `id: note
-title: Write a task down
-time_zone: Europe/Berlin
-case: { key: "\${input.order}" }
-triggers: [{ id: by-hand, kind: manual }]
-input: { type: object, properties: { order: { type: string, maxLength: 100 } }, required: [order] }
-steps:
-  - { id: add, title: Write it down, kind: action, action: add-task, with: { title: "\${input.order}" }, on_failure: stop }
-  - { id: done, title: Done, kind: end, result: taken }
-deadline: 1d
-`,
-  'connections.yaml': 'connections:\n  to-dos: { kind: app, app: todoist, title: Tasks of the team, access: itself }\n',
-  'ontology/objects/task.yaml': `${head('task').replace('connection: to-dos\n', '')}description: Something to do.
-key: [task]
-fields: { task: { type: string }, title: { type: string } }
-`,
-  'ontology/reads/open-tasks.yaml': `${head('open-tasks')}object: task
-call: { action: find-tasks, version: "1", values: { filter: "search: \${input.title}" }, limit: 10 }
-input: { type: object, properties: { title: { type: string, maxLength: 100 } }, required: [title] }
-output: { type: array, items: { type: object, properties: { task: { type: string }, title: { type: string } }, required: [task, title] } }
-`,
-  'ontology/actions/add-task.yaml': `${head('add-task')}object: task
-call: { action: make-task, version: "1" }
-input: { type: object, properties: { title: { type: string, maxLength: 100 } }, required: [title] }
-output: { type: object, properties: { task: { type: string } }, required: [task] }
-effect: final
-undo: null
-key: ["\${input.title}"]
-key_sent_as: connection
-check: { read: open-tasks, expect: "len(\${output}) > 0" }
-limit: { max: none, reason: The team counts them itself }
-approval: { when: never, reason: Everybody may write one down }
-`,
-  'policies/tasks.cedar': 'permit (principal is Workflow, action, resource);\n',
-}
 
 let world: AccountsWorld
 let apps: FakeApps
@@ -91,12 +46,16 @@ const connect = (...of: Parameters<AccountsWorld['connect']>) => world.connect(.
 const ask = (...of: Parameters<AccountsWorld['ask']>) => world.ask(...of)
 const titleOf = ({ text }: Visit) => /<h1>(.*?)<\/h1>/.exec(text)?.[1]
 const readyOf = async (browser: TestBrowser, name = 'to-dos') => (await ask(browser, 'GET', LIST)).body.connections.find((one: { name: string }) => one.name === name).ready
+const usesOf = async (browser: TestBrowser, name: string) => (await ask(browser, 'GET', `${LIST}/${name}/uses`)).body.packages
+const changesOf = async (browser: TestBrowser, name: string, before?: number) => (await ask(browser, 'GET', `${LIST}/${name}/changes${before === undefined ? '' : `?before=${before}`}`)).body
+/** Of a connection that nobody has used, whose settings allow everything. */
+const ALL = { allows: { actions: null, starts: null, only: {} }, people: null, usedAt: null, fields: {}, isMadeUp: true }
 const testOf = (browser: TestBrowser, name = 'to-dos') => ask(browser, 'POST', `${LIST}/${name}/test`)
 const troubles = async (browser: TestBrowser) => (await ask(browser, 'GET', `${AREA}/troubles`)).body.troubles.filter(({ code }: { code: string }) => code === 'connection.account')
 const written = (title: string) => (apps.state('todoist').tasks as Array<{ content: string }>).filter(({ content }) => content === title).length
 
 test('from a release that says what is missing, over the pages, to a run that works with the account, and back', async () => {
-  const release = await installedRelease(program, { files: packageOf(FILES) })
+  const release = await installedRelease(program, { files: packageOf(TASK_FILES) })
   const { browser: otto } = await openAs('otto', '/sign-in')
   const { browser: olivia, visit } = await openAs('olivia')
   const missing = async () => (await ask(otto, 'GET', `${AREA}/releases/${release}`)).body.missingAccounts
@@ -110,14 +69,16 @@ test('from a release that says what is missing, over the pages, to a run that wo
   expect(titleOf(visit)).toBe('Connect an account for the area “Finance”')
   expect(visit.text).toContain('take an account that belongs to this work, and not your own')
   const { id: oliviaId } = (await ask(olivia, 'GET', '/api/v1/me')).body
-  expect(await readyOf(olivia)).toEqual({ app: 'todoist', system: 'Todoist', way: 'area', account: { state: 'none', agreedBy: null, connectedAt: null }, look: null, lacks: null })
+  expect(await readyOf(olivia)).toEqual({ app: 'todoist', system: 'Todoist', way: 'area', account: { state: 'none', agreedBy: null, connectedAt: null }, look: null, lacks: null, ...ALL })
+  expect(await usesOf(olivia, 'to-dos')).toMatchObject([{ package: 'orders', isActive: true, who: [{ kind: 'workflow', id: 'note', hasAccess: false }], calls: [{ part: 'actions', id: 'add-task', calls: { action: 'make-task', version: '1' }, asks: 'never' }, { part: 'reads', id: 'open-tasks', calls: { action: 'find-tasks', version: '1' } }], starts: [] }])
+  expect(await changesOf(olivia, 'to-dos')).toEqual({ changes: [], more: false })
 
   const end = await connect(olivia, visit, 'nora')
   expect([end.status, titleOf(end), end.url.startsWith(`${address}/connect/callback?`)]).toEqual([200, 'The account is connected', true])
   expect(end.text).not.toContain('lacks rights')
   expect(await readyOf(olivia)).toEqual({
     app: 'todoist', system: 'Todoist', way: 'area', account: { state: 'ready', agreedBy: { id: oliviaId, name: 'Olivia' }, connectedAt: expect.stringMatching(/Z$/) },
-    look: { at: expect.stringMatching(/Z$/), account: { id: expect.any(String), name: 'Nora Nobody' }, problem: null }, lacks: null,
+    look: { at: expect.stringMatching(/Z$/), account: { id: expect.any(String), name: 'Nora Nobody' }, problem: null }, lacks: null, ...ALL,
   })
   expect(await missing()).toBeUndefined()
   expect((await olivia.open(`${address}${pageOf()}`)).text).toContain('An account is connected since')
@@ -134,6 +95,9 @@ test('from a release that says what is missing, over the pages, to a run that wo
   }
   await start('Order the chairs', 'done')
   expect(written('Order the chairs')).toBe(1)
+  await until('the use of it is noted', async () => (await readyOf(olivia)).usedAt !== null)
+  expect(await usesOf(otto, 'to-dos')).toMatchObject([{ who: [{ id: 'note', hasAccess: true }] }])
+  expect(await usesOf(otto, 'with-key')).toEqual([])
 
   // taken back: nothing leaves any more, the operators read it at once, and the release says it too
   expect((await ask(olivia, 'DELETE', `${LIST}/to-dos/account`)).status).toBe(204)
@@ -144,6 +108,11 @@ test('from a release that says what is missing, over the pages, to a run that wo
   expect(written('Nobody writes this down')).toBe(0)
   await connect(olivia, await olivia.open(`${address}${pageOf()}`), 'nora')
   expect([await troubles(otto), await missing()]).toEqual([[], undefined])
+
+  // who did it, the newest first, with the name and not only the number
+  const { changes, more } = await changesOf(otto, 'to-dos')
+  expect(changes.map(({ what, by }: any) => [what, by])).toEqual(['account_connected', 'account_taken_back', 'account_connected'].map((what) => [what, { id: oliviaId, name: 'Olivia' }]))
+  expect([more, (await changesOf(otto, 'to-dos', changes[1].number)).changes.map(({ what }: any) => what)]).toEqual([false, ['account_connected']])
 
   // no token, no code and no secret of the client is in the log, and the record of the area has who did it
   const log = JSON.stringify(t.lines)
@@ -160,11 +129,11 @@ test('only an administrator of the area comes in, and nobody of another area hea
   expect((await ask(otto, 'DELETE', `${LIST}/to-dos/account`)).status).toBe(403)
   const { visit: stranger, browser: mia } = await openAs('mia')
   expect(stranger.status).toBe(404)
-  for (const [method, path] of [['GET', LIST], ['POST', `${LIST}/to-dos/connect`], ['POST', `${LIST}/to-dos/test`], ['DELETE', `${LIST}/to-dos/account`]] as const) {
+  for (const [method, path] of [['GET', LIST], ['POST', `${LIST}/to-dos/connect`], ['POST', `${LIST}/to-dos/test`], ['DELETE', `${LIST}/to-dos/account`], ['GET', `${LIST}/to-dos/uses`], ['GET', `${LIST}/to-dos/changes`]] as const) {
     expect([path, (await ask(mia, method, path)).status, (await call(program, sales, method, path)).status]).toEqual([path, 404, 404])
   }
   // her own area has the part switched off: there is nothing at these addresses, and its list says nothing of it
-  for (const [method, path] of [['POST', 'to-dos/connect'], ['POST', 'to-dos/test'], ['DELETE', 'to-dos/account']] as const) expect((await call(program, sales, method, `/api/v1/areas/sales/connections/${path}`)).status).toBe(404)
+  for (const [method, path] of [['POST', 'to-dos/connect'], ['POST', 'to-dos/test'], ['DELETE', 'to-dos/account'], ['GET', 'to-dos/uses'], ['GET', 'to-dos/changes']] as const) expect((await call(program, sales, method, `/api/v1/areas/sales/connections/${path}`)).status).toBe(404)
   // each kind of account has a page of its own
   const { browser: olivia } = await openAs('olivia', '/sign-in')
   for (const page of [pageOf('own-tasks'), pageOf('with-key'), pageOf('<b>x</b>'), pageOf('to-dos', {})]) {
@@ -172,6 +141,7 @@ test('only an administrator of the area comes in, and nobody of another area hea
     expect([page, visit.status, visit.text.includes('<b>x')]).toEqual([page, 404, false])
   }
   expect(titleOf(await olivia.open(`${address}${pageOf('own-tasks', {})}`))).toBe('Connect your account')
+  for (const page of ['uses', 'changes']) expect((await ask(olivia, 'GET', `${LIST}/nothing/${page}`)).status).toBe(404)
   for (const name of ['own-tasks', 'with-key', 'nothing']) expect((await ask(olivia, 'POST', `${LIST}/${name}/connect`)).status).toBe(404)
   expect((await ask(olivia, 'GET', `${AREA}/my-connections`)).body.connections.map(({ connection }: { connection: string }) => connection)).toEqual(['own-tasks'])
 })
@@ -278,4 +248,16 @@ test('the test of a connection: whose account it is, why it does not work, and w
   expect(over.message).not.toContain('made-up-todoist')
   // nothing was changed over there by all these questions
   expect(t.lines.some(({ event }) => event === 'connection_tested')).toBe(true)
+})
+
+test('after all of this no code, no token and no secret of the client stands in a table, in the log or in an answer', async () => {
+  const secrets = [...world.secrets, DEV_TODOIST.clientSecret, DEV_TODOIST.personalToken('eddie')]
+  expect(world.secrets.size).toBeGreaterThan(10)
+  const { browser: olivia } = await openAs('olivia', '/sign-in')
+  const answers = JSON.stringify(await Promise.all([LIST, `${LIST}/to-dos/uses`, `${LIST}/to-dos/changes`, `${AREA}/my-connections`, `${AREA}/troubles`].map((path) => ask(olivia, 'GET', path))))
+  const log = JSON.stringify(t.lines)
+  const tables = (await t.owner`select table_schema as s, table_name as n from information_schema.tables where table_schema not in ('pg_catalog', 'information_schema') and table_type = 'BASE TABLE'`) as Array<{ s: string; n: string }>
+  expect(tables.length).toBeGreaterThan(50)
+  expect(secrets.filter((secret) => log.includes(secret) || answers.includes(secret))).toEqual([])
+  for (const { s, n } of tables) expect([n, (await t.owner.unsafe(`select count(*)::int as n from "${s}"."${n}" x where x::text like any ($1)`, [t.owner.array(secrets.map((secret) => `%${secret}%`), 'TEXT')]))[0].n]).toEqual([n, 0])
 })

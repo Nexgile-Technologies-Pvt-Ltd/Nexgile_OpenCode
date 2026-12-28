@@ -1,0 +1,105 @@
+/** What a person makes of the models of a role before it is saved: another order, another model, other values. */
+import type { Answer, CallInput } from '../api/client.ts'
+
+export type ModelsOfArea = Answer<'models.list'>
+export type Role = ModelsOfArea['roles'][number]
+export type ModelOfRole = Role['models'][number]
+export type Connection = ModelsOfArea['connections'][number]
+export type StepInReason = NonNullable<ModelOfRole['when']>[number]
+export type Test = NonNullable<ModelOfRole['test']>
+export type Tested = NonNullable<CallInput<'models.test'>>['body']
+
+export const REASONS = ['away', 'slow', 'limit'] as const satisfies readonly StepInReason[]
+export const MOST_MODELS = 10
+
+/** What says which model it is, and what it costs and can. Everything else of the first model holds for the whole role. */
+const OF_ONE_MODEL = ['connection', 'model', 'knownAs', 'prices', 'contextTokens', 'maxOutputTokens'] as const
+
+type Fields = Readonly<Record<string, unknown>>
+export interface OneModel extends Fields {
+  connection: string
+  model: string
+  prices?: { input: string; output: string }
+  /** Of the first one, it counts only when it moves down. */
+  when: readonly StepInReason[]
+}
+export interface Range {
+  from: number
+  to: number
+}
+export interface Values extends Fields {
+  thinking?: Role['thinking']
+  temperature?: number
+  topP?: number
+  slowAfter?: number
+  agentsMaySet?: { temperature?: Range; topP?: Range }
+}
+export interface Draft {
+  models: readonly OneModel[]
+  values: Values
+}
+
+const without = (fields: Fields, names: readonly string[]): Fields => Object.fromEntries(Object.entries(fields).filter(([name, value]) => value !== undefined && !names.includes(name)))
+
+/** `value`: as the settings file writes it. Null: the role has no model yet. */
+export function draftOf(value: unknown): Draft {
+  if (typeof value !== 'object' || value === null) return { models: [], values: { thinking: 'off' } }
+  const { next = [], ...first } = value as Fields & { next?: readonly OneModel[] }
+  const one = Object.fromEntries(OF_ONE_MODEL.flatMap((name) => (first[name] === undefined ? [] : [[name, first[name]]])))
+  return { models: [{ ...one, when: REASONS } as unknown as OneModel, ...next.map((model) => ({ ...model, when: model.when ?? REASONS }))], values: without(first, OF_ONE_MODEL) }
+}
+
+/** What the page shows of a role that nobody can change here, in the form of a change. */
+const asValue = ({ models, thinking, temperature, topP, agentsMaySet, slowAfter }: Role): unknown => {
+  if (models.length === 0) return null
+  const [first, ...next] = models.map(({ connection, model, when, price }) => ({ connection, model, ...(when && { when }), ...(price?.from === 'settings' && { prices: { input: price.input, output: price.output } }) }))
+  const range = { ...(agentsMaySet.temperature && { temperature: agentsMaySet.temperature }), ...(agentsMaySet.topP && { topP: agentsMaySet.topP }) }
+  return { ...first, thinking, slowAfter, ...(temperature !== null && { temperature }), ...(topP !== null && { topP }), ...(Object.keys(range).length > 0 && { agentsMaySet: range }), ...(next.length > 0 && { next }) }
+}
+
+/** What holds for a role now. */
+export const savedDraft = (role: Role): Draft => draftOf(role.setting?.value ?? asValue(role))
+
+export function valueOf({ models, values }: Draft): Fields {
+  const [first, ...next] = models
+  return { ...without(first!, ['when']), ...without(values, next.length === 0 ? ['slowAfter'] : []), ...(next.length > 0 && { next: next.map((one) => ({ ...without(one, ['when']), when: REASONS.filter((reason) => one.when.includes(reason)) })) }) }
+}
+
+/** A list with nothing in it, such as the steps of a price, says the same as none. */
+const isNothing = (value: unknown): boolean => value === undefined || (Array.isArray(value) && value.length === 0)
+const inOrder = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(inOrder)
+  if (typeof value !== 'object' || value === null) return value
+  const fields = Object.entries(value).filter(([, inner]) => !isNothing(inner))
+  return Object.fromEntries(fields.toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([name, inner]) => [name, inOrder(inner)]))
+}
+const isSame = (a: unknown, b: unknown): boolean => JSON.stringify(inOrder(a)) === JSON.stringify(inOrder(b))
+export const isChanged = (draft: Draft, value: unknown): boolean => draft.models.length > 0 && !isSame(valueOf(draft), value)
+
+export const keyOf = ({ connection, model }: { connection: string; model: string }): string => JSON.stringify([connection, model])
+
+export function moved({ models, values }: Draft, from: number, to: number): Draft {
+  if (to < 0 || to >= models.length || from === to) return { models, values }
+  const rest = models.toSpliced(from, 1)
+  return { values, models: rest.toSpliced(to, 0, models[from]!) }
+}
+export const withModel = ({ models, values }: Draft, at: number, one: OneModel): Draft => ({ values, models: at < models.length ? models.with(at, one) : [...models, one] })
+export const withoutModel = ({ models, values }: Draft, at: number): Draft => ({ values, models: models.toSpliced(at, 1) })
+/** Undefined takes the value away: then the model's own holds. */
+export const withValue = <Name extends keyof Values>({ models, values }: Draft, name: Name, value: Values[Name] | undefined): Draft => ({ models, values: without({ ...values, [name]: value }, []) })
+
+/** The body of a test of this model, with the values of its role. */
+export function testOf({ models, values }: Draft, at: number): Tested {
+  const { thinking = 'off', temperature, topP } = values
+  return { ...without(models[at]!, ['when']), thinking, ...(temperature !== undefined && { temperature }), ...(topP !== undefined && { topP }) } as Tested
+}
+/** What a test says something about: after another price it still holds, and after another temperature it does not. */
+export const testKey = ({ connection, model, thinking = 'off', temperature = null, topP = null }: { connection: string; model: string; thinking?: string | undefined; temperature?: number | null | undefined; topP?: number | null | undefined }): string =>
+  JSON.stringify([connection, model, thinking, temperature, topP])
+
+/** Whether the releases need new tests after this change, because another model does the work or the models work with other values. */
+export function asksForTests(draft: Draft, value: unknown): boolean {
+  const before = draftOf(value)
+  const said = ({ models, values }: Draft) => [models[0] && keyOf(models[0]), values.thinking ?? 'off', values.temperature, values.topP, values.agentsMaySet]
+  return !isSame(said(draft), said(before))
+}

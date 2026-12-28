@@ -98,7 +98,7 @@ test('an export becomes code of the project: what differs, what is only in the d
   await expect(row(page).locator('[data-database-full-name]')).toHaveText('database/shop')
 
   // ── the Design page ──
-  await openShown(page, team, designPage(team, 'DBI'), panel(page))
+  await openShown(page, team, `${designPage(team, 'DBI')}?view=text`, panel(page))
   await expect(panel(page).locator('[data-database-compare-state="ready"]')).toBeVisible(READ)
   await expect(panel(page).locator('[data-database-full-name]')).toHaveText('database/shop')
   await expect(panel(page).locator('[data-database-comparison]')).toHaveAttribute('data-database-comparison', '1/1/2/1')
@@ -190,7 +190,7 @@ test('an export becomes code of the project: what differs, what is only in the d
 
   // ── 320 px ──
   await page.setViewportSize({ width: 320, height: 800 })
-  for (const [url, shown] of [[designPage(team, 'DBI'), panel(page)], [pathname, importPage], [trigger, page.locator('[data-database-code]')], [specsPaths.settings(team.orgSlug, 'DBI', 'repositories'), row(page)]] as const) {
+  for (const [url, shown] of [[`${designPage(team, 'DBI')}?view=text`, panel(page)], [pathname, importPage], [trigger, page.locator('[data-database-code]')], [specsPaths.settings(team.orgSlug, 'DBI', 'repositories'), row(page)]] as const) {
     await openShown(page, team, url, shown)
     expect([url, await fits(page)]).toEqual([url, true])
   }
@@ -305,6 +305,6 @@ test('switched off, of another project or organisation, deleted', async ({ page,
     await setFlag('specs.code_imports', '--remove-deny-org', team.orgSlug)
   }
   await openShown(page, team, pathname, missing(page))
-  await openShown(page, team, designPage(team, 'DBS'), page.locator('main h1, main h2').first())
+  await openShown(page, team, `${designPage(team, 'DBS')}?view=text`, page.locator('main h1, main h2').first())
   await expect(panel(page)).toHaveCount(0)
 })

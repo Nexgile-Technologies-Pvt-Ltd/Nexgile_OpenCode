@@ -138,7 +138,7 @@ async function projectParts(tx: OrgTx, projectId: string, module: 'product' | 'd
           select ${ENTRY(tx)} from spec_documents
           where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'system_design' and deleted_at is null
           -- the Design page's order: overview, service, module, then DOC-3's category documents and decisions last
-          order by case coalesce(design_scope, 'overview') when 'overview' then 0 when 'service' then 1 when 'module' then 2 when 'category' then 3 else 4 end, name, id
+          order by case coalesce(design_scope, 'overview') when 'overview' then 0 when 'service' then 1 when 'module' then 2 when 'category' then 3 when 'feature' then 4 else 5 end, name, id
           limit ${REPO_SYNC_LIMITS.filesPerTransfer + 1}`
       : await tx.named('specs.downloads.combined.product_documents')<CombinedEntry>`
           select ${ENTRY(tx)} from spec_documents

@@ -15,7 +15,9 @@ import { signedForAws } from '../http/aws.ts'
 import type { Fetch } from '../http/index.ts'
 import type { ConnectionSettings, ModelChoice } from '../models/settings.ts'
 import { GoogleAccessProblem, type GoogleAccess } from '../models/google-access.ts'
+import { type AzureTokens, azureVectorsAddress, withAzureToken } from '../models/azure.ts'
 import { vertexPath, addressOf } from '../models/kinds.ts'
+import { azureRepair, type RepairOf } from '../models/repair.ts'
 import { retryAfterOf } from '../models/failures.ts'
 import { SecretMissing, type SecretSource } from '../secrets/local.ts'
 import { awsMachine, type AwsIdentity } from '../secrets/aws.ts'
@@ -29,6 +31,7 @@ export interface VendorTools {
   fetch: Fetch
   secrets: SecretSource
   google: GoogleAccess
+  azure: AzureTokens
   now(): Date
 }
 
@@ -39,6 +42,9 @@ interface Request {
   headers: Record<string, string>
   /** JSON. */
   body: string
+  /** In place of the usual way, for one that signs in by itself. */
+  send?: Fetch
+  repair?: RepairOf
 }
 interface Answered {
   status: number
@@ -65,8 +71,10 @@ export function vendorModel(connectionName: string, connection: VendorConnection
     const signal = AbortSignal.any([outer, AbortSignal.timeout(WITHIN_MS)])
     const place = `the model "${choice.model}" of the connection "${connectionName}"`
     let answered: Answered
+    let request: Request
     try {
-      answered = await sent(await way.request(kind, texts, signal), tools.fetch, signal)
+      request = await way.request(kind, texts, signal)
+      answered = await sent(request, request.send ?? tools.fetch, signal)
     } catch (err) {
       outer.throwIfAborted()
       if (err instanceof VectorProblem) throw err
@@ -76,7 +84,11 @@ export function vendorModel(connectionName: string, connection: VendorConnection
       // what the error says can have the address with it, and nothing that anybody could do about it
       throw new VectorProblem('away', `There is no connection to ${place}.`)
     }
-    if (answered.status < 200 || answered.status > 299) throw refusal(answered, place, tools.now())
+    if (answered.status < 200 || answered.status > 299) {
+      const repair = request.repair?.(answered.status, answered.text) ?? null
+      if (repair?.code === 'not_allowed' || repair?.code === 'model_gone' || repair?.code === 'bad_request') throw new VectorProblem(repair.code, repair.message)
+      throw refusal(answered, place, tools.now())
+    }
     const { vectors, tokens } = way.read(parsed(answered.text), answered.headers)
     if (vectors.length !== texts.length) throw new VectorProblem('bad_answer', `The answer of ${place} has ${vectors.length} vectors for ${texts.length} texts.`)
     return {
@@ -90,7 +102,9 @@ export function vendorModel(connectionName: string, connection: VendorConnection
   }
   return {
     name: `${whose(connection)}/${choice.knownAs ?? choice.model}:${choice.dimensions ?? 'usual'}`,
+    called: choice.knownAs === undefined ? [choice.model] : [choice.model, choice.knownAs],
     isHere: false,
+    labels: connection.labels,
     least: null,
     atOnce: way.atOnce,
     sideBySide: way.sideBySide,
@@ -125,7 +139,11 @@ function wayTo(name: string, connection: VendorConnection, choice: ModelChoice, 
       return {
         ...LIKE_OPENAI,
         async request(kind, texts) {
-          return { address: azureAddress(connection, choice.model), headers: { 'api-key': await tools.secrets.read(connection.key) }, body: openAiBody(kind, texts, choice) }
+          const { access } = connection
+          const login = access === undefined ? null : tools.azure(name, { ...connection, access })
+          const secret = login ? await login.token() : await tools.secrets.read(connection.key!)
+          const headers: Record<string, string> = login ? {} : { 'api-key': secret }
+          return { address: azureVectorsAddress(connection, choice.model), headers, body: openAiBody(kind, texts, choice), repair: azureRepair(name, connection, choice.model, login && secret), ...(login && { send: withAzureToken(tools.fetch, login, secret, () => {}) }) }
         },
       }
     case 'google-vertex': {
@@ -190,13 +208,6 @@ function markedFor(name: string, kind: Kind, text: string): string {
   if (/(^|\/)nomic-embed-text/.test(name)) return `${kind === 'question' ? 'search_query' : 'search_document'}: ${text}`
   if (/(^|\/)qwen3-embedding/.test(name) && kind === 'question') return `Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:${text}`
   return text
-}
-
-function azureAddress({ address, apiVersion }: Extract<VendorConnection, { kind: 'azure-openai' }>, deployment: string): string {
-  const url = new URL(address)
-  const path = url.pathname.replace(/\/+$/, '').replace(/\/openai(\/v1)?$/, '')
-  if (/^(v1|preview|latest)$/.test(apiVersion)) return `${url.origin}${path}/openai/v1/embeddings${apiVersion === 'v1' ? '' : `?api-version=${apiVersion}`}`
-  return `${url.origin}${path}/openai/deployments/${encodeURIComponent(deployment)}/embeddings?api-version=${encodeURIComponent(apiVersion)}`
 }
 
 function bedrockWay(name: string, connection: Extract<VendorConnection, { kind: 'amazon-bedrock' }>, choice: ModelChoice, tools: VendorTools): Way {

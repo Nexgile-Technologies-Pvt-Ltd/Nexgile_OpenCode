@@ -159,8 +159,12 @@ export const ThemeReport = z.strictObject({
   cut: z.boolean(),
   from: z.strictObject({ sender: z.string().max(400).nullable(), page: z.string().max(4096).nullable(), device: z.string().max(4096).nullable(), version: z.string().max(400).nullable() }),
   times: z.number().int().min(1),
+  /** The last time it came; the first one when it came once. */
+  lastAt: Timestamp,
   /** False: it stands in another theme, or in none, and is quoted in this one. */
   inTheme: z.boolean(),
+  /** FDB-3: the version that has what this theme is about, when the sender's is an older one: an update solves it. */
+  fixedIn: z.string().max(400).nullable(),
   createdAt: Timestamp,
   updatedAt: Timestamp,
 })

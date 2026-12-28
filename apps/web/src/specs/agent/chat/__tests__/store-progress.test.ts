@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import type { AgentChat, AgentChatHelper, AgentChatMessage, AgentChatStep } from '@nexgile/platform-client'
-import { BREAK_SAID_AFTER_MS, chatStoreFor, createChatStore, isAgentAnswering, resetChatStores, STREAM_SILENCE_MS, subscribeToChatStores, type ChatClient } from '../store'
+import { BREAK_SAID_AFTER_MS, chatStoreFor, createChatStore, isAgentAnswering, isDraftedInChat, resetChatStores, STREAM_SILENCE_MS, subscribeToChatStores, type ChatClient } from '../store'
 import { answer, ANSWER, at, helper, step, todo } from './progress-fixtures'
 
 const ORG = '01a2273d-97a2-7000-9e62-000000000001'
@@ -463,5 +463,28 @@ describe('LIV-4: whether the agent works, for the edge of a folded panel', () =>
     quit()
     resetChatStores()
     expect([isAgentAnswering(org, project), told]).toEqual([false, before])
+  })
+})
+
+describe('HLP-2: whether the first draft of a page comes from the chat that made it', () => {
+  test('while the agent writes it or asks something for it, and only for that page', async () => {
+    const [org, project, page] = ['org-draft', 'project-draft', '00000000-0000-4000-8000-00000000d0c1']
+    const made = { id: 'p1', kind: 'document', applied: { created: { type: 'spec', id: page } } }
+    const asked = { questions: [{ id: 'q1', kind: 'text', prompt: 'How long?' }] }
+    const states = async (message: AgentChatMessage) => {
+      const p = platform(message)
+      const store = chatStoreFor(p.client, { orgId: org, projectId: project })
+      await store.open(CHAT)
+      await settle()
+      const now = [isDraftedInChat(org, project, page), isDraftedInChat(org, project, 'another'), isDraftedInChat(org, 'another', page)]
+      resetChatStores()
+      return now
+    }
+    expect(isDraftedInChat(org, project, page)).toBe(false)
+    expect(await states(answer({ proposals: [made] } as never))).toEqual([true, false, false])
+    expect(await states(answer({ proposals: [made], status: 'done', finishedAt: at(5), ...asked } as never))).toEqual([true, false, false])
+    // the draft is there, or broke off: the page offers its own way again
+    for (const status of ['done', 'failed'] as const) expect(await states(answer({ proposals: [made], status, finishedAt: at(5) } as never))).toEqual([false, false, false])
+    expect(await states(answer({ proposals: [{ ...made, applied: null }] } as never))).toEqual([false, false, false])
   })
 })

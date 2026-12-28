@@ -253,6 +253,7 @@ describe('the cards', () => {
         onOpen: () => {},
         onReply: () => {},
         onNotAProblem: async () => null,
+        onAsk: () => {},
         ...extra,
       }),
     )

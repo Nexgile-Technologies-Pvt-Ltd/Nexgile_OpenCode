@@ -1775,6 +1775,9 @@ The base tables:
   right in a folder. `area_hidden_files_of` keeps its rule and answers at once for who has no part of a project, which every question
   about knowledge files asks: 5 ms less for each. Expand only.
 - `0448_knowledge_pages_in_pages_index.sql` builds the unique index of `page_id` `concurrently`: a note is the page of one folder.
+- `0449_finding_offers.sql` (RVW-4, [comments.md](../specs/comments.md#take-the-offered-change)) adds to `spec_comment_threads` the
+  suggestion that settled a finding (`settled_by`), to `spec_suggestions` what undoes an accepted change (`undo`), and to `users`
+  whether they accept an offered change at once. Expand only.
 - `0450_test_data.sql` (OLD-8, [../specs/test-data.md](../specs/test-data.md)) adds four tables on the tenant convention:
   `test_data_sets` (a set of test data: how it was made, how far it is, its plan and seed, or what its uploaded columns hold and what
   was decided for each), `test_data_files` (the uploads, for as long as they are there), `test_data_tables` (the finished tables: columns,
@@ -1804,6 +1807,142 @@ The base tables:
   that it had with what a reader said of it, and what is to happen with it. `rule_verdict_jobs`: the agent jobs, with the rules each reads.
   `recovery_runs` gets `kind` (`write`, or `check` for a run that only checks), and `recovery_documents` gets `rules_from`, the proposal whose
   rules were taken. Everything goes with the run, the document and the project; people are set to null. Expand only.
+- `0459_line_tests.sql` (WRK-3, [../specs/tests.md](../specs/tests.md#tests-in-a-work-item)) adds two tables on the tenant convention, with
+  `area_limit`: `test_case_item_lines` (which line of an item's Done when a test case checks, known by the line's words; a row goes with
+  the link between the case and the item) and `work_item_ticks` (who ticked which line, in which words, when). Expand only.
+- `0460_studio_sent_packages.sql` (OPN-1, [../agents/build-server.md](../agents/build-server.md)) adds `studio_projects.sent_version`: the version
+  that has exactly the files that a program sent last. As long as it is the newest one, the next package takes its place without a question;
+  null when no program sent one, or when changes of others went into it. Expand only.
+- `0461_spec_decision_undos.sql` (LIV-5, [../specs/suggestions.md](../specs/suggestions.md#undo-a-decision)) adds `spec_decision_undos` on the tenant
+  convention, with `area_limit` and `private_area`: for each decision of a person on suggestions, the text at the places that it changed
+  as it was and as it is, and the sources that waited with them, so that this person can undo it. The hourly job `privacy.retention`
+  deletes a row a day after its decision. Expand only.
+- `0462_review_walk.sql` (RVW-5, [comments.md](../specs/comments.md#go-through-them-one-question-at-a-time)) adds three tables on the
+  tenant convention, with `area_limit` and `private_area`. `spec_review_questions`: the question that an agent wrote for a finding, with
+  its answers and the passage they fit, one for each finding. `spec_review_walks`: which findings of a document are gone through, in which
+  order. `spec_review_passes`: what somebody skipped, asked somebody about or answered with a comment. `spec_suggestions` gets
+  `settles_thread_ids`, the other findings that an answer settles. Everything goes with the document; people are set to null, and what
+  somebody skipped goes with them. Expand only.
+- `0463_studio_map_numbers.sql` (DAT-4, [../agents/questions.md](../agents/questions.md)) lets the business map hold numbers with one meaning, and entries
+  that wait alone because they say who sees which rows.
+- `0464_difference_work.sql` (DFT-4, [../specs/drift-checks.md](../specs/drift-checks.md#what-follows-from-an-answer)) adds to `drift_differences` what
+  a decision sets in motion: the bug that was made of it last, the agent job that suggests what the documents have to say, why no such job
+  could start, and what opened the difference again last. Expand only.
+- `0465_difference_work_index.sql` builds the indexes of that job and that bug `concurrently`.
+- `0466_feedback_alarms.sql` (BTN-4, [../specs/feedback.md](../specs/feedback.md#alarms-from-production)) adds two tables on the tenant convention,
+  with `area_limit`. `feedback_alarm_addresses`: the address a project's monitoring posts its alarms to, of whose secret only the SHA-256
+  is kept. `feedback_alarms`: a row beside each `feedback_items` row that is an alarm, with the mark that makes two alarms the same, whether
+  it goes on, how often it came in each of the last 60 minutes, and what was merged shortly before it began. `feedback_items` takes the source
+  `alarm` and the submitter `monitoring`. Everything goes with the item and the project; who made an address is set to null. Expand only.
+- `0467_work_item_run_tries.sql` (CWK-4, [../specs/run-in-cloud.md](../specs/run-in-cloud.md#how-your-application-is-started)) adds `work_item_run_tries`
+  on the tenant convention, with `area_limit`: how the change of a cloud run was tried out in the running application, the last time of
+  each round, with a result, a sentence and the second of the recording for each "Done when" line; gone with its run. Expand only.
+- `0468_studio_tables_orders.sql` (DAT-4, [../agents/connect-studio.md](../agents/connect-studio.md)) adds the order `tables`: a connected Runtime lists,
+  drafts and checks what is in a test database.
+- `0469_work_item_run_steps_left.sql` (CWK-3, [../specs/run-in-cloud.md](../specs/run-in-cloud.md#the-second-agent-checks)) adds `left_over` and
+  `told_key` to `work_item_run_steps`: on the row of the step `check` of each round, what the second agent's checks left for the person, and which
+  of it the pull request says. Expand only.
+- `0470_studio_assistant_proposals.sql` (CNX-12, [../agents/assistant.md](../agents/assistant.md#when-a-step-needs-a-system-that-is-not-there)) adds
+  `studio_chat_messages.proposals`: the systems that Studio's assistant proposed for sentences of the person. Expand only.
+- `0471_agents_at_work.sql` (SHL-4, [../specs/getting-started.md](../specs/getting-started.md#agents-at-work)) adds triggers on the seven tables that say what an
+  agent does (`work_item_runs`, `work_item_run_steps`, `automation_runs`, `recovery_runs`, `recovery_areas`, `agent_jobs`,
+  `spec_agent_chat_messages`). They tell `agents_at_work` that the list of a project changed, never what: only when the state or the step is
+  another one, not for each word of an answer. No table changes.
+- `0472_agents_at_work_index.sql` (SHL-4) adds two indexes to `automation_runs`: what ended lately, and what waits for a decision.
+- `0473_comment_checks.sql` (RVW-6, [comments.md](../specs/comments.md#ask-the-agent)) lets a person ask the agent whether a comment is
+  right. `spec_comment_threads` gets `asked_by`, `asked_at` and `asked_job` (who asked, when, and the job that looks at it; empty again
+  once its answer is written), `asked_problem` (why that job left no answer) and `offer_by` (which comment of the thread offers its
+  change). `spec_comments` gets `verdict` (`right`, `not_right` or `cannot_tell`: the comment is such an answer), `read_places` (the
+  documents, files and code it rests on, at most 6) and `might_know` (the person who might know). People are set to null. Two checks,
+  added `not valid` and then validated. Expand only.
+- `0474_theme_lives.sql` (FDB-3, [../specs/feedback.md](../specs/feedback.md#when-it-is-live)) adds three tables on the tenant convention, with
+  `area_limit`. `feedback_theme_lives`: each time a feedback theme was live, since when, what says so, the version, what was sent to the people
+  who wrote, and how it ended; one row at most has no end. `feedback_told`: each person who was told, by email or in Nexgile, and what became
+  of it, without a name or an address. `feedback_told_items`: the reports that this answered; two unique indexes keep a report answered once
+  for a theme, and as a whole only once. `feedback_forms.tell_by_itself` lets the message go out without a person, and an answer of
+  `feedback_theme_answers` other than Not now may be `returned` too. Rows go with the theme, the item and the project. Expand only.
+- `0475_old_spec_differences.sql` (OLD-4, [../specs/old-specs.md](../specs/old-specs.md)) says of each row of `old_spec_findings` of which kind the
+  difference is (`difference`), the page, what the old spec says nothing about, the largest amount of money, and by which sentences it is
+  known again (`old_keys`, `now_keys`: digests); rows of before get the kind that their words suggest. It adds two tables on the tenant
+  convention with `area_limit`. `old_spec_rules`: a rule of the code that was looked for in the old specs of a comparison, and the sentence
+  that says the same; it goes with the comparison, the rule and that file. `old_spec_decisions`: what a person said of a difference, kept by
+  the sentences of both sides and not by a finding, so that it holds after another comparison. It has no word of an old spec; people, the
+  rule, the document, the open point and the bug are set to null. `knowledge_chunks.page_starts` says where in a passage the pages after its
+  `page` begin, so that a sentence has a page of its own; null for a file that was read before this. Its check is added `not valid` and
+  validated afterwards. Expand only.
+- `0476_org_units.sql` (ORG-3, [units](../agents/units.md)) adds units inside an organisation on the tenant convention: `org_units`, a tree of at most
+  four levels with the way down to each in `path`, and `org_unit_people`, what a person or a group may do in one and below it. A project of Studio, a
+  Runtime, a shared text and an entry of the app store get `unit_id`; empty: the whole organisation, as everything that is there. The restrictive
+  policies `unit_access` hide what belongs to a unit from a person who does not see it (`org_units_shut()`), and `studio_projects_shut()` and the
+  functions beside it ask for the unit of a project too. Expand only.
+- `0477_org_units_indexes.sql` (ORG-3) indexes what belongs to a unit, on each of the four tables. Expand only.
+- `0478_difference_people.sql` (DFT-5, [../specs/drift-checks.md](../specs/drift-checks.md#who-is-asked)) adds to `drift_differences` why its person was
+  found (the page, since when, or who handed it over with which line) and since when it waits, and to `spec_projects` its time zone and after how
+  many working days others are asked too. `drift_difference_asks`: who was asked too, why, and when they were told; gone with the difference and
+  when the days begin again. Expand only.
+- `0479_difference_people_index.sql` builds the index of who handed a difference over `concurrently`.
+- `0480_skill_uses.sql` (LRN-2, [skills.md](../specs/skills.md#how-often-a-skill-is-used)) adds `spec_skill_uses` on the tenant convention,
+  with `area_limit` and `private_area`: one row for each answer, agent job and test run that had a skill of the project. The uses stay when
+  the chat, the job or the skill is deleted; the person is set to null, and the daily job `specs.purge` deletes a row after 400 days. The
+  answers that recorded their skills are counted once by the migration. Expand only.
+- `0481_studio_tries_step.sql` (SBX-2, [try a draft](../agents/try-a-draft.md#one-step-with-code-alone)) lets a try be one of a single step:
+  `studio_tries.start_kind` takes the word `step`, and the new column `start_step` names the step in the workflow of `start_id`. Expand only.
+- `0482_difference_checks_asked.sql` (DFT-6, [drift-checks.md](../specs/drift-checks.md)) adds `checks_asked_at` to
+  `spec_project_repositories`: when a person last answered the offer to be told of differences while the repository was connected, so that the
+  offer comes once for each repository. Expand only.
+- `0483_feature_designs.sql` (MAP-4, [features.md](../specs/features.md#how-a-feature-works-inside)) gives each feature one lasting design:
+  `spec_documents.design_scope` may be `feature`, and `design_feature_id` says which feature (one live design each; null again when
+  the feature is deleted for good). `spec_design_updates` holds what the finish of a spec did to a design: queued, started as an
+  agent job, or not updated and why; it goes with the spec and the design. `area_tree` and `area_limit` of `spec_documents` count a
+  feature's design to the parts of a project that have the feature. Expand only.
+- `0484_feature_design_indexes.sql` builds the two indexes of `design_feature_id` concurrently: one live design for each feature, and the
+  foreign key's.
+- `0485_agent_chat_continued.sql` (LIV-6, [../specs/ask-the-agent.md](../specs/ask-the-agent.md#going-on-in-a-new-chat)) adds to
+  `spec_agent_chats` `continued_from`, the chat that a chat goes on from (null once that one was deleted), and `continue_offered_at`,
+  when its person answered the offer to go on in a new one; and to `spec_agent_chat_messages` `is_summary`, the question and the answer
+  that make the summary with which such a chat begins, and `edited_at`, when the person corrected it. Expand only.
+  `0486_agent_chat_continued_index.sql` indexes `continued_from`, outside a transaction.
+- `0487_rule_samples.sql` (OLD-5, [../specs/rule-checks.md](../specs/rule-checks.md#how-sure-can-we-be)) adds five tables on the tenant convention
+  with `area_limit`. `rule_samples`: one draw of the rules of an old system, with its seed, its goal and how it ended. `rule_sample_layers`: the parts that
+  each have their share of it. `rule_sample_rules`: the drawn rules in their order, with the words they had; never changed. `rule_sample_people`: who
+  grades, and the rule each has before them. `rule_sample_grades`: every answer; one that was changed keeps its row with `replaced_at`. All go with the
+  project. The rule, its feature, the check and the people are set to null, a grader's row goes with the account. Expand only.
+- `0488_knowledge_deletions.sql` (KNW-2, [../specs/knowledge.md](../specs/knowledge.md#delete-and-bring-back)) adds `knowledge_deletions` on the
+  tenant convention, with `area_limit` and `private_area`: a row for each page, folder or file that was deleted with everything below it, with
+  the folders that went with it, until it is brought back or 30 days are over. `knowledge_files.deletion_id` and `deleted_from` say to which one a
+  file belongs that is `deleted` meanwhile, and what its row said before. Both are null for every other file; their constraints are
+  added `not valid`, then validated. Expand only.
+- `0489_knowledge_deletions_index.sql` is the partial index of `deletion_id`, built concurrently.
+- `0490_do_not_touch.sql` (MAP-5, [../specs/oddities.md](../specs/oddities.md#do-not-touch)) adds `open_point_code.gone_at`, since when a push
+  left nothing of the lines of an oddity, and `drift_differences.open_point_id`, the oddity that somebody made of a difference with "it must
+  stay". The history of an open point takes the words `code_changed` and `code_gone`. Expand only.
+- `0491_do_not_touch_index.sql` builds the index of that foreign key and the one of what stays until a date, `concurrently`.
+- `0492_org_unit_rules.sql` (ORG-3, [rules from above](../agents/units.md#rules-from-above)) adds `org_unit_rules`: what holds in a unit and below it, or in the whole
+  organisation, each time somebody wrote it. The newest set of a place and a layer holds. Whoever sees the unit reads it. Expand only.
+- `0493_run_films.sql` (CWK-5, [../specs/run-in-cloud.md](../specs/run-in-cloud.md#how-your-application-is-started)) adds two tables on the tenant
+  convention, with `area_limit`. `work_item_run_films`: the film of the last try of each round of a cloud run, with what was done and when, its stored video
+  (`video_id`, null again once the days of the project are over) and the unguessable part of the address of the picture in a pull request.
+  `work_item_run_film_pictures`: its pictures, one for each result. Both go with the run; the job `handoff.films.sweep` deletes the files. Expand only.
+- `0494_feedback_connect.sql` (BTN-3, [../specs/feedback.md](../specs/feedback.md#connect)) adds to `feedback_senders` how its button
+  looks (`look`), when its first message came (`first_heard_at`, for a sender that was heard from before the oldest message that is still
+  there), and the work item that was made of it for an agent. `feedback_tests`, on the tenant convention with `area_limit`: messages that a
+  button marked as a test, kept apart from the feedback and deleted by the hourly job `feedback.tests_sweep` a day after they came.
+  `feedback_mail_addresses`: a project's address for emails that become feedback; the emails themselves are counted in `knowledge_mails`.
+  `feedback_items` takes the source `email`. Expand only.
+- `0495_work_item_label_starts.sql` (CWK-6, [../specs/automations.md](../specs/automations.md#build-it)) adds `work_item_label_starts` on the
+  tenant convention, with `area_limit`: one row for each time the label of an automation that builds items was put on an item, who put it on,
+  whether it waits for a place, runs, was refused or is over, and why. A partial unique index lets one label at a time start an item; the
+  event that put the label on is written once for each automation, so that a job that runs twice starts nothing twice. Rows go with the item,
+  the automation or its run, and 90 days after the label was put on. `tracker_links.labeled_by` says which account of the tracker put which
+  label on the ticket, as its message said, until the ticket is read. An automation may start with the label (`work_item_labeled`). The
+  checks are added `not valid` and validated afterwards. An open page hears of a change of a row as of other work of agents (`agents_at_work`).
+  Expand only.
+- `0496_work_item_runs_automation_index.sql` (CWK-6) indexes the runs in the cloud by the automation's run they belong to, `concurrently`.
+- `0497_drawings.sql` (KNW-5, [clickable-designs.md](../specs/clickable-designs.md)) adds three tables on the tenant convention, with
+  `area_limit`: `spec_drawings` (a clickable design or slides of a project, of a document or of a requirement in it, with which it goes),
+  `spec_drawing_versions` (each one a whole page of at most 2 MB, with what the agent drafted and nobody kept yet) and
+  `spec_drawing_comments`. A guest who was given the document sees its drawings and the versions that were kept, and no comments. Expand
+  only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
@@ -2122,6 +2261,7 @@ Channels in use:
 | `feature_flags` | the flag's key | every change of a flag | every instance reads its flags again |
 | `notifications` | `<userId>:<notificationId>` | every notification of the app | the person's open pages |
 | `spec_activity` | `<projectId>:<entryId>` | every entry of a project's activity | the project's open pages |
+| `agents_at_work` (SHL-4) | `<projectId>`, or `<projectId>:<userId>` for a chat, which is one person's | triggers (migration `0471_agents_at_work.sql`): a run of an agent began, went to its next step, waits for somebody or ended | the project's open pages, those of that person alone for a chat |
 | `spec_collab` | the document and the id of its last stored edit | co-editing: every edit | the instances that have the document open; each also reads every 5 s |
 | `spec_collab_awareness` | the document, the sending instance and the update, under 6 KB | co-editing: carets | the same |
 | `spec_collab_rights` | the project's id, or `org:<orgId>` | every change of who may read or write | every instance checks its open documents |

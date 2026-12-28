@@ -16,6 +16,7 @@ import { useSendOf } from '../../hooks/use-send'
 import { describedBy, Field } from '../../parity/parts'
 import { Submitter } from '../../submission'
 import { CASE_TABLES, dataBody, dataProblem, dayIn, FILE_FAULT_KEYS, fileFault, tableName, USED_BY_KEYS, withRows } from './model'
+import { THUMB } from './parts'
 import { uploadTestData, type DataFile, type DataUploadProgress, type UploadValues } from './upload'
 
 export interface ProjectParams {
@@ -44,8 +45,8 @@ export function MadeUpDialog({ isAgentOn, onClose, onAsk }: { isAgentOn: boolean
       }}
       actions={
         <>
-          <SecondaryButton onClick={onClose}>{t('specs.project.cancel')}</SecondaryButton>
-          <PrimaryButton type="submit" disabled={!isAgentOn} data-ask-made-up="">{t('specs.tests.data.ask.button')}</PrimaryButton>
+          <SecondaryButton className={THUMB} onClick={onClose}>{t('specs.project.cancel')}</SecondaryButton>
+          <PrimaryButton className={THUMB} type="submit" disabled={!isAgentOn} data-ask-made-up="">{t('specs.tests.data.ask.button')}</PrimaryButton>
         </>
       }
     >
@@ -134,12 +135,13 @@ export function UploadDialog({ way, params, client, send: upload = uploadTestDat
   const { busy, problem, send } = useSendOf(dataProblem, () => undefined)
   const stop = useRef<AbortController | null>(null)
   useEffect(() => () => stop.current?.abort(), [])
-  // the same values sent again after a lost answer make one set
+  // the same values sent again after a lost answer make one set; after an upload that broke off, whose set is deleted, they make a new one
+  const deleted = useRef(0)
   const once = useMemo(
     () =>
-      new Submitter(({ values }: { values: UploadValues; files: ReadonlyArray<{ name: string; size: number }> }, idempotencyKey) => {
+      new Submitter(({ values }: { values: UploadValues; files: ReadonlyArray<{ name: string; size: number }>; deleted: number }, idempotencyKey) => {
         stop.current = new AbortController()
-        return upload({ client }, params, values, { idempotencyKey, signal: stop.current.signal, onProgress: setProgress })
+        return upload({ client }, params, values, { idempotencyKey, signal: stop.current.signal, onProgress: setProgress, onDeleted: () => void (deleted.current += 1) })
       }),
     [client, params, upload],
   )
@@ -161,7 +163,7 @@ export function UploadDialog({ way, params, client, send: upload = uploadTestDat
     }
     const values: UploadValues = { way, name, files, usedBy, keepUntil: until || null, reason }
     void send(async () => {
-      const outcome = await once.submit({ values, files: files.map(({ file }) => ({ name: file.name, size: file.size })) })
+      const outcome = await once.submit({ values, files: files.map(({ file }) => ({ name: file.name, size: file.size })), deleted: deleted.current })
       setProgress(null)
       if (outcome.kind === 'failed') {
         if (stop.current?.signal.aborted) return
@@ -186,8 +188,8 @@ export function UploadDialog({ way, params, client, send: upload = uploadTestDat
       onSubmit={submit}
       actions={
         <>
-          <SecondaryButton onClick={close} data-upload-stop="">{t(busy ? 'specs.tests.data.upload.stop' : 'specs.project.cancel')}</SecondaryButton>
-          <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-upload-send="">{t(busy ? 'specs.tests.data.upload.busy' : 'specs.tests.data.upload.send')}</PrimaryButton>
+          <SecondaryButton className={THUMB} onClick={close} data-upload-stop="">{t(busy ? 'specs.tests.data.upload.stop' : 'specs.project.cancel')}</SecondaryButton>
+          <PrimaryButton className={THUMB} type="submit" disabled={busy} aria-disabled={busy} data-upload-send="">{t(busy ? 'specs.tests.data.upload.busy' : 'specs.tests.data.upload.send')}</PrimaryButton>
         </>
       }
     >
@@ -289,8 +291,8 @@ export function EditSetDialog({ set, params, client, mayChangeReal, onClose, onS
       onSubmit={save}
       actions={
         <>
-          <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
-          <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-edit-save="">{t(busy ? 'specs.tests.data.edit.busy' : 'specs.tests.data.edit.save')}</PrimaryButton>
+          <SecondaryButton className={THUMB} onClick={onClose} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
+          <PrimaryButton className={THUMB} type="submit" disabled={busy} aria-disabled={busy} data-edit-save="">{t(busy ? 'specs.tests.data.edit.busy' : 'specs.tests.data.edit.save')}</PrimaryButton>
         </>
       }
     >
@@ -377,8 +379,8 @@ export function UseInCaseDialog({ set, table, rows, params, client, keep, onClos
       onSubmit={save}
       actions={
         <>
-          <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
-          <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-use-save="">{t(busy ? 'specs.tests.data.use.busy' : 'specs.tests.data.use.save')}</PrimaryButton>
+          <SecondaryButton className={THUMB} onClick={onClose} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
+          <PrimaryButton className={THUMB} type="submit" disabled={busy} aria-disabled={busy} data-use-save="">{t(busy ? 'specs.tests.data.use.busy' : 'specs.tests.data.use.save')}</PrimaryButton>
         </>
       }
     >

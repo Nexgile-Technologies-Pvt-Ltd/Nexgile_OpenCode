@@ -34,6 +34,8 @@ describe('Vault', () => {
     const vault = vaultOf(`${service.url}/`, { token: { env: 'VAULT_TOKEN' } }, { namespace: 'team-a' })
     expect(await vault.read('secret/data/finance/ledger#key')).toBe('vault-value-1')
     expect(await vault.read('kv/finance/ledger#key')).toBe('vault-value-1')
+    // a sign-in that needs several parts gets them together
+    for (const path of ['secret/data/finance/ledger', 'kv/finance/ledger']) expect(JSON.parse(await vault.read(`${path}#*`))).toEqual({ key: 'vault-value-1', port: 443 })
   })
 
   test('says what is wrong, and never what the service wrote', async () => {
@@ -42,6 +44,7 @@ describe('Vault', () => {
     expect(await codeOf(vault.read('secret/data/finance/nothing#key'))).toStartWith('not_there: There is no "secret/data/finance/nothing" in Vault')
     expect(await codeOf(vault.read('secret/data/finance/ledger#other'))).toBe('not_there: "secret/data/finance/ledger" in Vault has no field "other".')
     expect(await codeOf(vault.read('secret/data/finance/ledger#constructor'))).toStartWith('not_there: ')
+    expect(await codeOf(vault.read('secret/data/finance/nothing#*'))).toStartWith('not_there: ')
     expect(await codeOf(vault.read('secret/data/finance/ledger#port'))).toStartWith('not_usable: ')
     expect(await codeOf(vault.read('closed/x#key'))).toBe('not_allowed: Vault does not let the Runtime read "closed/x".')
     expect(await codeOf(vaultOf(service.url, { token: { env: 'NOT_SET' } }).read('kv/finance/ledger#key'))).toBe('not_allowed: The Runtime has no access to the key service. The variable NOT_SET is empty or not set.')
@@ -55,10 +58,13 @@ describe('Vault', () => {
       const logins = () => service.asked.filter(({ path }) => path.endsWith('/login')).length
       expect(await Promise.all(Array.from({ length: 5 }, () => vault.read('kv/finance/ledger#key')))).toEqual(Array(5).fill('vault-value-1'))
       expect(logins()).toBe(1)
-      now += 1139_000
+      now += 899_000
       await vault.read('kv/finance/ledger#key')
       expect(logins()).toBe(1)
       now += 2_000
+      // nobody waits for the new one while the old one holds
+      expect(await Promise.all(Array.from({ length: 5 }, () => vault.read('kv/finance/ledger#key')))).toEqual(Array(5).fill('vault-value-1'))
+      while (logins() < 2) await Bun.sleep(5)
       await vault.read('kv/finance/ledger#key')
       expect(logins()).toBe(2)
       // an administrator of Vault took the token back
@@ -180,7 +186,7 @@ describe('Azure Key Vault', () => {
     expect(await codeOf(azure.read('finance-off'))).toStartWith('not_allowed: ')
     expect(await codeOf(azure.read('finance-empty'))).toBe('not_usable: "finance-empty" in Azure Key Vault has no value.')
     expect(await codeOf(azure.read('finance-foreign'))).toBe('not_allowed: Azure Key Vault does not accept the identity of the Runtime.')
-    expect(await codeOf(azureOf(service.url, { tenant: 'tenant-1', clientId: 'another', secret: { env: 'CLIENT_SECRET' } }).read('finance-ledger'))).toBe('not_allowed: Azure does not let the Runtime in (HTTP 401). Look at "secrets.azure.access" in the settings.')
+    expect(await codeOf(azureOf(service.url, { tenant: 'tenant-1', clientId: 'another', secret: { env: 'CLIENT_SECRET' } }).read('finance-ledger'))).toBe('not_allowed: Azure does not let the Runtime in (HTTP 401, AADSTS7000215). The secret of the client is wrong. Azure shows its value only once, and the id beside it is not the secret. Look at "secrets.azure.access" in the settings.')
   })
 })
 

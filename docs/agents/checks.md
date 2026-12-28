@@ -447,6 +447,26 @@ Steps wait for each other in a circle. None of them would ever begin.
 - **The check says:** These steps wait for each other, so none of them begins: "invoice" → "decide" → "invoice". Each one waits for the next.
 - **Repair:** Take one of these names out of the "after" of the step that waits for it, so that one of them can begin.
 
+### RESULT_CIRCLE
+
+Results of a "data" step need each other in a circle. None of them could be calculated.
+
+`workflows/refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+-- id: sums
+-  title: Put the numbers together
+-  kind: data
+-  results:
+-    total: "${steps.sums.output.tax} * 2"
+-    tax: "${steps.sums.output.total} / 2"
+-
+ - id: decide
+```
+
+- **The check says:** These results of the step "sums" need each other, so none of them can be calculated: "total" → "tax" → "total". Each one uses the next.
+- **Repair:** Take one of these names out of the expression that uses it, so that one of them can be calculated first.
+
 ### UNKNOWN_STEP
 
 A step waits for a step that is not in the same list. It would begin too early, or never.
@@ -687,6 +707,22 @@ An action calls something of a ready connection that only reads. A person would 
 
 - **The check says:** "read-task" of Todoist only reads, and this is an action.
 - **Repair:** Write a read in ontology/reads/ that calls "read-task", or name an action that changes something in line 5 of ontology/actions/remove-task.yaml.
+
+### RECORDED_DOES_NOT_FIT
+
+**A warning.** What a test holds as the recorded answer of a business system does not fit the read or the action any more. The answer is refused, or nobody ever asks for it, so the test says nothing about the case.
+
+`tests/real-case.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ recorded:
+-  - { read: get-invoice, with: { invoiceId: INV-1 }, gave: { invoiceId: INV-1, total: "120.00", status: paid } }
++  - { read: get-invoice, with: { invoiceId: INV-1 }, gave: { invoiceId: INV-1, amount: "120.00", status: paid } }
+   - { action: book-refund, with: { invoiceId: INV-1, amount: "120.00" }, gave: { refundId: RF-1 } }
+```
+
+- **The check says:** The read "get-invoice" gives something else today, so this answer is refused: The field "amount" is missing.
+- **Repair:** Correct "gave" in line 6 of tests/real-case.yaml, so that it fits the "output" of ontology/reads/get-invoice.yaml.
 
 ### TEST_ONLY_JUDGED
 
@@ -952,6 +988,60 @@ The memory of an agent is about a field that is not in every input as a text or 
 
 - **The check says:** The input of the agent "orders" has no field "customerNumber", and its memory is about it.
 - **Repair:** Name a text or a whole number of "input" in line 10 of agents/orders.yaml, and write it into "required" of the input. Or take "about" out: then all cases share one memory.
+
+<!-- end -->
+
+## Values that a workflow keeps
+
+What a workflow [keeps from one run for the next one](kept-values.md): how it is declared, and how the step `remember` changes it.
+
+<!-- codes: kept -->
+
+### KEPT_DOES_NOT_FIT
+
+A step or a test uses what a workflow keeps in a way that its shape does not allow: it counts a text, looks for something in a value that is no list, or does not say which key. The step could never be done, or the test would say nothing about the workflow.
+
+`workflows/letters-of-a-day.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ steps:
+-  - { id: not-seen, title: Forget that it was there, kind: remember, name: seen, forget: true }
++  - { id: not-seen, title: Forget that it was there, kind: remember, name: seen, forget: "${item}" }
+```
+
+- **The check says:** "seen" is a long list, and "forget: true" does not say which entry.
+- **Repair:** Write the entry: forget: "${item.number}". It stands in line 51 of workflows/letters-of-a-day.yaml.
+
+### KEPT_WRITTEN_OVER
+
+**A warning.** A step makes a new value from the old one and writes it without a look at what stands there by now. Two runs at the same time both begin with the old value. The one that is slower writes over what the other one has kept, and nobody hears of it.
+
+`workflows/letters-of-a-day.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ set: ${steps.furthest.output.last}
++only_if: ${steps.now.output.value}
+ on_failure:
+```
+
+- **The check says:** The step "keep-last" makes the new value of "last-letter" from the old one. What another run has kept in between is lost.
+- **Repair:** Add "only_if" in line 103 of workflows/letters-of-a-day.yaml, with the old value as this run has seen it: then the step fails when another run was faster. To count, write "add", and to put something into a list, "put".
+
+### KEPT_NEVER_CHANGED
+
+**A warning.** A workflow keeps a value that none of its steps changes. It is the same in every run, so nothing is remembered. A step was forgotten, or the name is written in two ways.
+
+`workflows/one-letter.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ - { id: count, title: One more letter of this customer, kind: remember, name: letters-of-customer, add: 1 }
+-- { id: known, title: Has this customer written before?, kind: remember, name: customers, look: "${input.customer}" }
++- { id: known, title: Has this customer written before?, kind: remember, name: customers, put: "${input.customer}" }
+ - id: answer
+```
+
+- **The check says:** No step of the workflow "one-letter" changes "customers", so it stays what it is before the first run.
+- **Repair:** Add a step of the kind "remember" with "name: customers", or take "customers" out of "kept".
 
 <!-- end -->
 
@@ -1275,6 +1365,104 @@ it. Whoever may see the case can: the Console shows the file wherever its number
 
 <!-- end -->
 
+## Questions about tables
+
+What the business map says about the tables that agents are asked about, and about the [numbers with one meaning](questions.md). Whether
+the database has these tables and columns, and whether a number comes out as its known answer, the [checks of the map](map-checks.md) find
+out: they need the database.
+
+<!-- codes: questions -->
+
+### TABLE_NOT_ASKED
+
+A number is worked out over an object that agents are not asked about. Nobody has said in which database its table lies and which rows a person sees. The number could never be worked out.
+
+`ontology/objects/order.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   bank_account: { type: string, title: Bank account, column: iban, personal: true, agents_may: never }
++questions:
++  connection: warehouse
++  also: [sales orders]
++  time_zone: Europe/Berlin
++  rows:
++    - { who: role:sales-de, where: region == "DE" }
++    - { who: role:sales-person, where: "sales_person == ${person.email}" }
++    - { who: role:finance-lead, all: true }
+ state: approved
+```
+
+- **The check says:** The number "turnover" is worked out over "order", and agents are not asked about this object.
+- **Repair:** Add "questions" to ontology/objects/order.yaml: the connection in which its table lies, and which rows each role sees.
+
+### TABLE_ANSWERS_NOTHING
+
+**A warning.** Agents may be asked about a table, and no role sees a row of it, or no field says what they may do with it. What nobody allows is refused. People ask, and the answer is always that there is nothing.
+
+`ontology/objects/order.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   time_zone: Europe/Berlin
+-  rows: []
++  rows:
++    - { who: role:sales-de, where: region == "DE" }
++    - { who: role:sales-person, where: "sales_person == ${person.email}" }
++    - { who: role:finance-lead, all: true }
+ state: approved
+```
+
+- **The check says:** Agents may be asked about "order", and no role sees a row of it. Every answer would be empty.
+- **Repair:** Write in line 40 of ontology/objects/order.yaml which rows a role sees: { who: role:sales, where: region == "DE" }, or { who: role:finance, all: true } for every row.
+
+### SAME_WORD
+
+**A warning.** One word means two tables, two columns of a table, two numbers, or a number and a table or one of its columns. Whoever asks for "sales" gets one of the two, and the answer does not look wrong.
+
+`ontology/objects/order.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+     - { word: Germany, values: [DE] }
+-net_amount: { type: string, format: decimal, currency: EUR, title: Net amount, description: What the customer pays without tax., column: net_amt, also: [sales], agents_may: [show, add_up] }
++net_amount: { type: string, format: decimal, currency: EUR, title: Net amount, description: What the customer pays without tax., column: net_amt, agents_may: [show, add_up] }
+ pieces: { type: integer, title: Pieces, column: qty, also: [quantity], agents_may: [show, add_up], examples: [1, 12], value_words: [{ word: a dozen, values: [12] }] }
+```
+
+- **The check says:** "sales" means the number "turnover" and the column "net_amount". Whoever asks for "sales" can get the wrong one.
+- **Repair:** Take "sales" away from one of the two, or write a longer word: in line 30 of ontology/objects/order.yaml, or in ontology/numbers/turnover.yaml.
+
+### NUMBER_WITHOUT_ANSWER
+
+**A warning.** A number has no known answer. With one right answer, the checks of the map see before a release that a number is worked out in a wrong way. Without it, somebody has to see it in an answer.
+
+`ontology/numbers/turnover.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ also: [sales, revenue]
++known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
+ state: approved
+```
+
+- **The check says:** Nobody has said one right answer of the number "turnover", so nothing shows when it is worked out in a wrong way.
+- **Repair:** Add "known" to ontology/numbers/turnover.yaml: the days of a time that is over ("from" and "to"), and the answer that finance or its owner has for them ("is").
+
+### LINK_NOT_JOINED
+
+**A warning.** A link joins two tables that agents are asked about, and one of its columns may not be used for that. A question that needs both tables is refused, although the map shows that they belong together.
+
+`ontology/objects/order.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   agents_may: [show, group]
+-customer: { type: string, title: Customer, description: The number of the customer who ordered., column: cust_id, agents_may: [show] }
++customer: { type: string, title: Customer, description: The number of the customer who ordered., column: cust_id, agents_may: [show, join] }
+ product: { type: string, title: Product, description: The number of the product., column: prod_id, agents_may: [show, join] }
+```
+
+- **The check says:** Agents are asked about "order" and "customer", and may not join them by this link: "customer" of "order" does not say "join".
+- **Repair:** Add "join" to "agents_may" of "customer" in ontology/objects/order.yaml, or write agents_may: never there when nobody may ask about both at once.
+
+<!-- end -->
+
 ## Judges
 
 A judge says whether an answer is good, where no business system shows it. One that cannot judge leaves its test without a result. What a
@@ -1389,7 +1577,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | --- | --- | --- | --- |
 | `unknown_reference` | A reference names a step that is not always finished before, or something that there is not. | `status: ${steps.bill.output.status}` | There is no step "bill" in this workflow. At "steps[2].with.status" in workflows/refund.yaml: correct the name inside "${…}", or let the step that it names be finished before. |
 | `unknown_field` | A reference names a field that the schema does not have. | `status: ${steps.invoice.output.state}` | ${steps.invoice.output} has no field "state". It has invoiceId, customerId, amount, status. At "steps[2].with.status" in workflows/refund.yaml: correct the name of the field, or add the field to the schema that it comes from. |
-| `bad_reference` | What stands in `${…}` is no reference. | `decimal(${amount}) > 500` | "amount" is not known. References are ${steps.&lt;id>.output.&lt;field>}, ${input.&lt;field>}, ${output.&lt;field>}, ${item}, ${index}, ${run.id}, ${run.caseId} and ${run.startedAt}. At "approval.when" in ontology/actions/book-refund.yaml: write the reference as "${input.&lt;field>}" or "${steps.&lt;id>.output.&lt;field>}". |
+| `bad_reference` | What stands in `${…}` is no reference. | `decimal(${amount}) > 500` | "amount" is not known. References are ${steps.&lt;id>.output.&lt;field>}, ${input.&lt;field>}, ${output.&lt;field>}, ${item}, ${index}, ${kept.&lt;name>}, ${run.id}, ${run.caseId} and ${run.startedAt}. At "approval.when" in ontology/actions/book-refund.yaml: write the reference as "${input.&lt;field>}" or "${steps.&lt;id>.output.&lt;field>}". |
 | `other_notation` | A reference is written as in another tool, such as `{{input.letter}}`, and stays in the text. A warning. | `letter: "{{input.letter}}"` | Nothing is filled in here, and "{{input.letter}}" stays in the text. Write "${input.letter}". At "steps[0].with.letter" in workflows/refund.yaml: write "${input.letter}". |
 | `may_be_missing` | A value may be missing, and the run would stop. A warning. | `on_failure: continue` | ${steps.invoice.output.status} may be missing, and "status" is needed here: then this stops the run. Come here only when it is there: "when: not is_missing(${steps.invoice.output})". At "steps[2].with.status" in workflows/refund.yaml: add "when: not is_missing(${steps.invoice.output})" to this step or to the branch around it, or make sure that the step "invoice" always has a result. |
 | `may_be_too_long` | A text or a list can be longer than the one who gets it takes, and a long one stops the run. A warning. | `letter: { type: string, maxLength: 5000 }` | This text can have 20000 characters, and only 5000 are taken here. A longer one stops the run. Write "maxLength: 5000" in the schema where it comes from, or a larger number in the schema that takes it. At "steps[0].with.letter" in workflows/refund.yaml: write "maxLength: 5000" in the schema where it comes from, or a larger number in the schema that takes it. |
@@ -1402,6 +1590,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `wrong_value` | A fixed value is not possible here. | `amount: "0.00"` | This is less than 0.01. At "steps[3].branches[0].steps[0].with.amount" in workflows/refund.yaml: write at least 0.01. |
 | `wrong_currency` | Amounts in two currencies are compared or added. | `limit: { sum_of: "${input.amount}", currency: USD, max: "5000.00", per: day, for: agent }` | This amount is in EUR, and the limit counts USD. Nothing is converted. At "limit.sum_of" in ontology/actions/book-refund.yaml: use amounts of one currency, because nothing is converted. |
 | `never_equal` | A field is compared with a value that it never has. | `check: { read: get-refund, expect: "${output.status} == 'done'" }` | This value is never "done". It is one of "none", "booked". At "check.expect" in ontology/actions/book-refund.yaml: write one of "none", "booked". |
+| `not_allowed` | A formula or a condition over the rows of a table uses something that is not possible there, or a column that agents may not use for it. | `pieces: { type: integer, title: Pieces, column: qty, also: [...` | "pieces" may not be added up: its table does not say "add_up" for it. A price of one piece or the number of an order has no sum. Take another column, or add "add_up" when a sum of it means something. At "formula" in ontology/numbers/turnover.yaml: take another column, or add "add_up" when a sum of it means something. |
 | `unknown_function` | There is no function with this name. | `abs(${input.amount}) > 500` | There is no function "abs". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, today, where, sort, first, unique, pick, sum, join, merge, group, group_sum, chunk, flatten, keys, values, date_add, working_days_between, month_start, month_end, format_date, parse_date, hash, base64_encode, base64_decode, url_encode, url_decode, parse_json, parse_csv, to_csv, format_number, parse_number, one_of, is_missing. At "approval.when" in ontology/actions/book-refund.yaml: write the name of a function that there is. |
 | `wrong_arguments` | A function gets too much or too little. | `decimal() > 500` | Write decimal(text). Nothing stands between its brackets. At "approval.when" in ontology/actions/book-refund.yaml: write decimal(text). |
 | `bad_pattern` | The pattern of `matches` cannot be read. | `matches(${input.invoiceId}, 'INV-(')` | A "(" is not closed. Write "\\(" for the sign itself. At "approval.when" in ontology/actions/book-refund.yaml: write "\\(" for the sign itself. |
@@ -1414,6 +1603,144 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `unfinished` | A bracket, a quotation mark or a `${` is not closed. | `decimal(${input.amount} > 500` | "decimal(" has no ")". At "approval.when" in ontology/actions/book-refund.yaml: close the bracket, the quotation mark or the "${". |
 | `unexpected` | A sign or a word stands where it has no meaning. | `${input.amount} = 500` | "=" is not known here. Write "==" to compare. At "approval.when" in ontology/actions/book-refund.yaml: write "==" to compare. |
 | `too_deep` | Too many brackets stand in each other. | `((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((...` | The expression is nested more than 50 deep. Make two rules of it. At "approval.when" in ontology/actions/book-refund.yaml: make two rules of it. |
+
+<!-- end -->
+
+## Scripts
+
+A [script](scripts.md) is read before the release, and never run by the check. It runs in a sealed box, and finds there only what
+[the guide of the box](sealed-box.md) lists. A mistake in the program itself, such as a wrong sum, shows only when somebody tries the step.
+
+<!-- codes: scripts -->
+
+### SCRIPT_UNREADABLE
+
+A script is not written as its language wants it. Every run would fail at this step, before the first line of the script.
+
+`scripts/days-late.py`, where `-` is wrong and `+` is right:
+
+```diff
+ came = date.fromisoformat(input["came"])
+-days = max((came - due.days, 0)
++days = max((came - due).days, 0)
+ # Half a percent of the value for each day, as the contract says it.
+```
+
+- **The check says:** This is no Python: The bracket "(" is not closed.
+- **Repair:** Correct it in line 8 of scripts/days-late.py.
+
+### SCRIPT_WITHOUT_RUN
+
+A script has no function "run" that takes the input and gives a result. The step would have nothing to call, or no result for the steps after it.
+
+`scripts/days-late.py`, where `-` is wrong and `+` is right:
+
+```diff
+-def days_late(input):
++def run(input):
+     due = date.fromisoformat(input["due"])
+```
+
+- **The check says:** The script has no function "run". The step calls it with the input and takes what it gives back.
+- **Repair:** Write "def run(input):" into scripts/days-late.py, with "return {"days": days}" at its end.
+
+### SCRIPT_WRONG_RESULT
+
+A result that stands in a script does not fit the output of its step. The step would fail each time that the script takes this way.
+
+`scripts/days-late.py`, where `-` is wrong and `+` is right:
+
+```diff
+ claim = Decimal(input["value"]) * days * Decimal("0.005")
+-return {"days": days}
++return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}
+```
+
+- **The check says:** The field "claim" is missing in this result, and the output of the step "days-late" of workflows/late-delivery.yaml needs it.
+- **Repair:** Add "claim" to the result in line 11 of scripts/days-late.py, or take it out of "required" in the step "days-late" of workflows/late-delivery.yaml.
+
+### SCRIPT_RESULT_LEFT_OUT
+
+**A warning.** A script gives a field that the output of its step does not name. The field is left out, and no later step ever sees it.
+
+`scripts/days-late.py`, where `-` is wrong and `+` is right:
+
+```diff
+ claim = Decimal(input["value"]) * days * Decimal("0.005")
+-return {"days": days, "reason": "late", "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}
++return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}
+```
+
+- **The check says:** The output of the step "days-late" of workflows/late-delivery.yaml has no field "reason", so no later step sees it.
+- **Repair:** Add the field to "output" of the step "days-late" of workflows/late-delivery.yaml, or take it out in line 11 of scripts/days-late.py.
+
+### SCRIPT_UNKNOWN_FIELD
+
+A script takes a field from its input that the step does not give it. The field is never there, so the script fails or works with nothing.
+
+`scripts/days-late.py`, where `-` is wrong and `+` is right:
+
+```diff
+ def run(input):
+-    due = date.fromisoformat(input["due_date"])
++    due = date.fromisoformat(input["due"])
+     came = date.fromisoformat(input["came"])
+```
+
+- **The check says:** The input of the step "days-late" of workflows/late-delivery.yaml has no field "due_date".
+- **Repair:** Add the field to "input" of the step "days-late" of workflows/late-delivery.yaml, or take it out in line 6 of scripts/days-late.py.
+
+### SCRIPT_NOT_IN_BOX
+
+A script takes a package or a file that is not in the sealed box. Nothing can be installed in a box, so every run would fail at this step.
+
+`scripts/days-late.py`, where `-` is wrong and `+` is right:
+
+```diff
+ from decimal import Decimal, ROUND_HALF_UP
+-import workalendar
+```
+
+- **The check says:** There is no "workalendar" in the sealed box.
+- **Repair:** Take it out in line 3 of scripts/days-late.py, and use what Python and the packages of the box bring, such as pandas. Or let a worker of your own do it, with a step of the kind "code".
+
+### SCRIPT_NEEDS_NETWORK
+
+**A warning.** A script takes something that speaks over the network. A sealed box has no network. The script fails as soon as it uses it.
+
+`scripts/supplier-record.js`, where `-` is wrong and `+` is right:
+
+```diff
+-import { get } from 'node:https'
+-
+ const DAY = 24 * 60 * 60 * 1000
+```
+
+- **The check says:** The script takes "node:https", and that needs a network. A sealed box has none.
+- **Repair:** Take it out in line 1 of scripts/supplier-record.js, and let a read of a connection get the data before this step. Or let a worker of your own do it, with a step of the kind "code".
+
+### SCRIPT_UNUSED
+
+**A warning.** No step uses a script. A second person has to read every script before a release, and this one for nothing.
+
+`scripts/old.py`, where `-` is wrong and `+` is right:
+
+```diff
+-from datetime import date
+-from decimal import Decimal, ROUND_HALF_UP
+-
+-
+-def run(input):
+-    due = date.fromisoformat(input["due"])
+-    came = date.fromisoformat(input["came"])
+-    days = max((came - due).days, 0)
+-    # Half a percent of the value for each day, as the contract says it.
+-    claim = Decimal(input["value"]) * days * Decimal("0.005")
+-    return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}
+```
+
+- **The check says:** No step uses the script "old".
+- **Repair:** Take the file scripts/old.py away, or name it in a step of the kind "script".
 
 <!-- end -->
 

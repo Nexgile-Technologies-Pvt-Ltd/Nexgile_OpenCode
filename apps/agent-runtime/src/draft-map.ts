@@ -10,6 +10,7 @@
 import { parseArgs } from 'node:util'
 import { ADDRESSES, ConnectionLost, DATABASES, SqlFailed, draftFromDatabase, emptyProgress, estimateDraft, placeDrafts, placeOf, type DraftStep, type TableListing } from '@nexgile/agent-ontology/from-sql'
 import { openDatabase } from '@nexgile/agent-runtime/connectors/sql'
+import { idProblem } from '@nexgile/agent-spec/schema'
 import { DraftModelFailed, WrongAddress, type OpenedDatabase } from '@nexgile/agent-runtime/sql-reader'
 import { draftMapFromDocuments, DOCUMENT_USAGE } from './draft-map-document.ts'
 import { count, number, openProgress, readMap, saySteps, sayReport, WrongCall, writeWhole } from './draft-map-file.ts'
@@ -23,6 +24,8 @@ const USAGE = `Usage: draft-map --database <variable> [--tables <pattern>]... [-
   --tables <pattern>     sales.orders, or sales.* for all of a schema. Can stand several times. Without it, the tables are only listed
   --out <file>           The map, as JSON. When it is there, the drafts join it, and what a person wrote stays
   --name <name>          What the drafts call this database. Without it, the name in the address
+  --ask <connection>     People may ask questions about these tables: also say what may be done with each column, and propose numbers.
+                         <connection> is the name of the database in the connections.yaml of the package
   --example-values       Also read different values of columns that look like a list of choices. Off without it
   --models <file>        Ask a model for titles and meanings: a file with "models:" as in docs/agents/models.md
   --area <id>            The area in that file whose model "main" is asked
@@ -58,7 +61,8 @@ async function run(args: string[], output: Output, env: Record<string, string | 
     if (options.tables.length === 0) { showTables(list, output); return 0 }
     const chosen = choose(list, options.tables)
     const model = options.models === undefined ? null : await openModel(options.models, options.area!, env, signal)
-    const estimate = estimateDraft(chosen, model?.price ?? null, model !== null)
+    const forQuestions = options.ask !== undefined
+    const estimate = estimateDraft(chosen, model?.price ?? null, model !== null, { questions: forQuestions })
     output.out(`${count(chosen.length, 'table')} with ${count(estimate.columns, 'column')} of "${reader.name}".`)
     if (estimate.tooManyForOnePackage) output.err('One package holds at most 1,000 objects. Choose fewer tables, or divide them between packages later.')
     if (model) {
@@ -67,13 +71,14 @@ async function run(args: string[], output: Output, env: Record<string, string | 
     }
 
     const before = readMap(options.out)
-    const reading = openProgress(`${options.out}.reading`, { database: reader.name, exampleValues: options.exampleValues }, emptyProgress(), output)
+    const reading = openProgress(`${options.out}.reading`, { database: reader.name, exampleValues: options.exampleValues, ...(forQuestions && { questions: true }) }, emptyProgress(), output)
     let drafts
     try {
       drafts = await draftFromDatabase({
         reader,
         tables: chosen,
         exampleValues: options.exampleValues,
+        questions: forQuestions,
         progress: reading.progress,
         save: reading.save,
         report: saySteps(STEPS, output),
@@ -85,14 +90,14 @@ async function run(args: string[], output: Output, env: Record<string, string | 
       output.err(`What was read so far is in ${reading.path}. The same command goes on from there.`)
       throw error
     }
-    const placed = await placeDrafts(before, reader, drafts, BY, new Date().toISOString())
+    const placed = await placeDrafts(before, reader, drafts, BY, new Date().toISOString(), options.ask === undefined ? {} : { ask: options.ask })
     writeWhole(options.out, `${JSON.stringify(placed.map, null, 2)}\n`)
     reading.remove()
 
     const links = drafts.links
     const guessed = links.filter((link) => link.how !== 'key').length
     output.out(`Found: ${count(drafts.tables.length, 'object')} and ${count(links.length, 'link')}. The database declares ${links.length - guessed} of the links, and ${guessed} are guesses.`)
-    for (const [what, report] of [['Objects', placed.objects], ['Links', placed.links]] as const) output.out(`${what}: ${sayReport(report)}`)
+    for (const [what, report] of [['Objects', placed.objects], ['Links', placed.links], ...(forQuestions ? [['Numbers', placed.numbers] as const] : [])] as const) output.out(`${what}: ${sayReport(report)}`)
     const questions = placed.map.entries.flatMap((entry) => entry.open ?? []).filter((point) => point.kind === 'question')
     if (questions.length + placed.questions.length > 0) {
       output.out(`${count(questions.length + placed.questions.length, 'question')} for a person:`)
@@ -113,6 +118,8 @@ async function run(args: string[], output: Output, env: Record<string, string | 
 interface Options {
   database: string
   name?: string
+  /** The connection through which people will ask. */
+  ask?: string
   tables: string[]
   out: string
   exampleValues: boolean
@@ -124,18 +131,20 @@ interface Options {
 function readOptions(args: string[]): Options {
   let values
   try {
-    values = parseArgs({ args, options: { database: { type: 'string' }, name: { type: 'string' }, tables: { type: 'string', multiple: true }, out: { type: 'string' }, 'example-values': { type: 'boolean' }, models: { type: 'string' }, area: { type: 'string' }, yes: { type: 'boolean' } } }).values
+    values = parseArgs({ args, options: { database: { type: 'string' }, name: { type: 'string' }, ask: { type: 'string' }, tables: { type: 'string', multiple: true }, out: { type: 'string' }, 'example-values': { type: 'boolean' }, models: { type: 'string' }, area: { type: 'string' }, yes: { type: 'boolean' } } }).values
   } catch {
     // What parseArgs says repeats the argument, and somebody may have written an address there
     throw new WrongCall(USAGE)
   }
-  const { database, name, tables = [], out, models, area } = values
+  const { database, name, ask, tables = [], out, models, area } = values
   if (database === undefined) throw new WrongCall(USAGE)
   if (args.some((arg) => arg.includes('://'))) throw new WrongCall('An address stays in the history of the shell, with its password. Put it into an environment variable, and write the name of the variable after --database.')
   if (tables.length > 0 && out === undefined) throw new WrongCall('Say where to write the map: --out <file>')
   if ((models === undefined) !== (area === undefined)) throw new WrongCall(BOTH_NEEDED)
   if (name !== undefined && (name.trim() === '' || name.length > 200 || /[\p{Cc}\p{Cf}]/u.test(name))) throw new WrongCall('Give the database a name of one line, at most 200 characters.')
-  return { database, ...(name === undefined ? {} : { name }), tables: tables.flatMap((one) => one.split(',')).map((one) => one.trim()).filter((one) => one !== ''), out: out ?? '', exampleValues: values['example-values'] === true, ...(models === undefined ? {} : { models, area: area! }), yes: values.yes === true }
+  const problem = ask === undefined ? null : idProblem(ask)
+  if (problem) throw new WrongCall(`--ask: ${problem}`)
+  return { database, ...(name === undefined ? {} : { name }), ...(ask === undefined ? {} : { ask }), tables: tables.flatMap((one) => one.split(',')).map((one) => one.trim()).filter((one) => one !== ''), out: out ?? '', exampleValues: values['example-values'] === true, ...(models === undefined ? {} : { models, area: area! }), yes: values.yes === true }
 }
 
 

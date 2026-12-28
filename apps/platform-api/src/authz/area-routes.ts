@@ -27,6 +27,7 @@ const ROUTES = [
   'specs.projects.home',
   'specs.projects.stage',
   'specs.projects.waits',
+  'specs.projects.opened',
   'specs.projects.wait',
   'specs.projects.putOff',
   'specs.projects.menuCounts',
@@ -50,6 +51,7 @@ const ROUTES = [
   'specs.features.tree',
   'specs.features.ofSpec',
   'specs.features.changes',
+  'specs.featureDesigns.list',
   'specs.projectDocs.list',
   'specs.contracts.list',
   'specs.document.get',
@@ -97,6 +99,7 @@ const ROUTES = [
   'specs.suggestions.accept',
   'specs.suggestions.reject',
   'specs.suggestions.decide',
+  'specs.suggestions.undo',
   'specs.suggestions.withdraw',
 
   // DFT-1: the differences with a passage in their parts; no repository is of a part, so what the code says is not there
@@ -106,6 +109,11 @@ const ROUTES = [
   'specs.differences.decide',
   'specs.differences.handOver',
   'specs.differences.reopen',
+  'specs.differences.work',
+  'specs.differences.takeTest',
+  // DFT-5: the answer names nobody to them
+  'specs.differences.lookedAfter',
+  'specs.differences.lookAfter',
 
   // work items
   'specs.workItems.list',
@@ -131,6 +139,7 @@ const ROUTES = [
   'specs.workItems.removeDependency',
   'specs.workItems.addLink',
   'specs.workItems.removeLink',
+  'specs.workItems.tick',
   'specs.workItemStatuses.list',
   'specs.phases.list',
   'specs.signatures.list',
@@ -148,6 +157,21 @@ const ROUTES = [
   'specs.attachments.listForItem',
   'specs.attachments.delete',
 
+  // clickable designs and slides of their documents
+  'specs.drawings.list',
+  'specs.drawings.ofDocument',
+  'specs.drawings.get',
+  'specs.drawings.html',
+  'specs.drawings.create',
+  'specs.drawings.update',
+  'specs.drawings.delete',
+  'specs.drawings.addVersion',
+  'specs.drawings.keep',
+  'specs.drawings.drop',
+  'specs.drawings.comment',
+  'specs.drawings.changeComment',
+  'specs.drawings.deleteComment',
+
   // tests
   'specs.testCases.list',
   'specs.testCases.get',
@@ -155,6 +179,7 @@ const ROUTES = [
   'specs.testCases.comments',
   'specs.testCases.attachments',
   'specs.testCases.comment',
+  'specs.lineTests.list',
 
   // knowledge
   'specs.knowledge.project.list',
@@ -175,6 +200,9 @@ const ROUTES = [
   'specs.agentChats.events',
   'specs.agentChats.export',
   'specs.agentChats.update',
+  'specs.agentChats.memory',
+  'specs.agentChats.goOn',
+  'specs.agentChats.correctSummary',
   'specs.agentChats.delete',
   'specs.agentChats.read',
   'specs.agentChats.send',
@@ -182,6 +210,8 @@ const ROUTES = [
   'specs.agentChats.removeQueued',
   'specs.agentChats.changes',
   'specs.agentChats.steps',
+  'specs.agentChats.helper',
+  'specs.agentChats.stopHelper',
   'specs.agentChats.decideChanges',
   'specs.agentChats.apply',
   'specs.agentChats.attachments',

@@ -96,7 +96,7 @@ const LOOKED_AT = 20_000
 
 const cellsOf = (line: string) => line.split(/(?<!\\)\|/).map((cell) => cell.trim())
 
-/** The headings and the first row of the first table of a file that was read as Markdown (knowledge/convert/table-text.ts). */
+/** The headings and the first row of the first table of a file that was read as Markdown (packages/file-readers/table-text.ts). */
 function firstTable(markdown: string): { headings: string[]; first: string[] } | null {
   const found = /^\| Row \|(.*)\|\n\| ---.*\n\| \d+ \|(.*)\|$/m.exec(markdown.slice(0, LOOKED_AT))
   return found && { headings: cellsOf(found[1]!), first: cellsOf(found[2]!) }

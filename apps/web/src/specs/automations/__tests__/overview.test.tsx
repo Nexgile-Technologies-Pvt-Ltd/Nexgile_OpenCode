@@ -33,7 +33,7 @@ function line(id: AutomationLine['id'], over: Partial<AutomationLine> = {}): Aut
   }
 }
 const automation = (id: string, over: Partial<Automation> = {}): Automation => ({ id, name: `Automation ${id.slice(-4)}`, enabled: true, state: 'active', pausedReason: null, trigger: { type: 'feedback_created' }, action: { type: 'agent_prompt', instructions: 'x', tools: {} }, ...over }) as Automation
-const facts = (automationId: string, over: Partial<AutomationFacts> = {}): AutomationFacts => ({ automationId, runs: 12, waiting: 0, costUsd: 3.1, limitUsd: 20, days: DAYS, failing: null, waitsUntil: null, switched: null, ...over })
+const facts = (automationId: string, over: Partial<AutomationFacts> = {}): AutomationFacts => ({ automationId, runs: 12, waiting: 0, pullRequests: 0, costUsd: 3.1, limitUsd: 20, days: DAYS, failing: null, waitsUntil: null, switched: null, ...over })
 const FIGURES: AutomationOverview['figures'] = {
   runs: { now: 1412, before: 380 },
   endedWell: { now: 396, before: 300 },
@@ -101,14 +101,14 @@ describe('the numbers', () => {
 
 describe('what an automation did', () => {
   test('several are added up; a limit only when each has one', () => {
-    const two = [facts(A1, { waiting: 1 }), facts(A2, { runs: 3, costUsd: 0.2, days: DAYS.map(() => 1) })]
-    expect(together(two)).toEqual({ runs: 15, waiting: 1, costUsd: 3.3, limitUsd: 40, days: DAYS.map((n) => n + 1) })
+    const two = [facts(A1, { waiting: 1 }), facts(A2, { runs: 3, pullRequests: 2, costUsd: 0.2, days: DAYS.map(() => 1) })]
+    expect(together(two)).toEqual({ runs: 15, waiting: 1, pullRequests: 2, costUsd: 3.3, limitUsd: 40, days: DAYS.map((n) => n + 1) })
     expect(together([two[0]!, facts(A2, { limitUsd: null })]).limitUsd).toBeNull()
-    expect(together([])).toEqual({ runs: 0, waiting: 0, costUsd: 0, limitUsd: null, days: [] })
+    expect(together([])).toEqual({ runs: 0, waiting: 0, pullRequests: 0, costUsd: 0, limitUsd: null, days: [] })
   })
 
   test('in words', () => {
-    expect([[48, 2], [6, 1], [1, 0], [0, 0]].map(([runs, waiting]) => doneWords({ runs: runs!, waiting: waiting! }, say))).toEqual(['48 runs, 2 wait', '6 runs, 1 waits', '1 run', '0 runs'])
+    expect([[48, 2, 0], [6, 1, 0], [1, 0, 0], [0, 0, 0], [9, 0, 8], [2, 1, 1]].map(([runs, waiting, pullRequests]) => doneWords({ runs: runs!, waiting: waiting!, pullRequests: pullRequests! }, say))).toEqual(['48 runs, 2 wait', '6 runs, 1 waits', '1 run', '0 runs', '9 runs, 8 pull requests', '2 runs, 1 pull request, 1 waits'])
     expect([costWords({ costUsd: 3.1, limitUsd: 20 }, say), costWords({ costUsd: 3.1, limitUsd: null }, say), costWords({ costUsd: 0, limitUsd: null }, say), costWords({ costUsd: 0, limitUsd: 20 }, say)]).toEqual(['$3.10 of $20', '$3.10', null, '$0 of $20'])
   })
 
@@ -149,7 +149,7 @@ describe('the six lines', () => {
     expect([...html.matchAll(/data-line-when="">([^<]+)</g)].map((m) => m[1])).toEqual([
       'When feedback arrives',
       'Every weekday at 06:00 (UTC), for themes that grew',
-      'When a work item is made with the label “build it”',
+      'When a work item gets the label “build it”',
       'When code is pushed that a document links to',
       'When requirements or a design are changed',
       'Every Fri at 16:00 (UTC)',

@@ -5,7 +5,8 @@ import { systemClock } from '../../clock/index.ts'
 import { createTestStore } from '../../store/testing/index.ts'
 import { linkChannelPerson, putPerson, seeChannelPerson, setChannels } from '../../store/index.ts'
 import { ChannelDesk } from '../desk.ts'
-import { MadeUpChannel, MadeUpTalks } from '../testing/index.ts'
+import { MadeUpChannel, MadeUpTalks, saying } from '../testing/index.ts'
+import type { Turn } from '../talks.ts'
 import { KEYS, SECRET } from './world.ts'
 
 const PLACES = 25
@@ -20,14 +21,23 @@ test('500 answers and 50 kills: none is lost, none comes twice', async () => {
   const talks = new MadeUpTalks()
   // a kill can come before a call has done something, and after it
   const slowly = () => Bun.sleep(Math.random() * 12)
+  // every fifth answer grows first
+  const looks = new Map<string, number>()
+  const turnOf = async (at: { conversation: string; turn: string }): Promise<Turn> => {
+    const look = (looks.get(at.turn) ?? 0) + 1
+    looks.set(at.turn, look)
+    const { said, turn } = talks.turns.get(at.turn)!
+    return Number(said.text) % 5 === 0 && look === 1 ? { kind: 'works', answer: saying(`About "${said.text}", as far as it is written`, { seenBy: said.seenBy }) } : turn
+  }
   const server = Bun.serve({
     port: 0, hostname: '127.0.0.1',
     async fetch(request) {
       const body = (await request.json()) as never
       await slowly()
-      const what = new URL(request.url).pathname.slice(1) as 'answer' | 'find' | 'say' | 'turn'
-      const { place, key, message } = body as { place: string; key: string; message: { text: string } }
-      const result = what === 'answer' ? { id: await chat.answer(place, message, key) } : what === 'find' ? { id: await chat.find(place, key) } : what === 'say' ? await talks.say(body) : await talks.turn('finance', body)
+      const what = new URL(request.url).pathname.slice(1) as 'answer' | 'change' | 'find' | 'say' | 'turn'
+      const { place, id, key, message } = body as { place: string; id: string; key: string; message: { text: string } }
+      if (what === 'change') await chat.change(place, id, message)
+      const result = what === 'change' ? {} : what === 'answer' ? { id: await chat.answer(place, message, key) } : what === 'find' ? { id: await chat.find(place, key) } : what === 'say' ? await talks.say({ ...(body as object), files: [], person: { id: 'ada', roles: [] } } as never) : await turnOf(body)
       await slowly()
       return Response.json(result)
     },
@@ -68,13 +78,14 @@ test('500 answers and 50 kills: none is lost, none comes twice', async () => {
       programs = [...programs, await work()]
     }
     const end = performance.now() + 30_000
-    while (chat.sent.length < PLACES * EACH && performance.now() < end) await Bun.sleep(50)
+    while (performance.now() < end && (await sql`select 1 from channel_events where state <> 'done' union all select 1 from channel_messages where state in ('waits', 'sending') limit 1`).length > 0) await Bun.sleep(50)
     await Bun.sleep(LEASE_MS + 500)
     for (const program of programs) program.kill('SIGKILL')
     await Promise.all(programs.map(({ exited }) => exited))
     expect(talks.said).toHaveLength(PLACES * EACH)
     for (let p = 0; p < PLACES; p++) expect(chat.in(`group:${p}`)).toEqual(Array.from({ length: EACH }, (_, n) => `About "${n}"`))
     expect(await sql`select 1 from channel_events where state <> 'done'`).toHaveLength(0)
+    expect(chat.sent.filter(({ changed }) => changed > 0).length).toBeGreaterThan(PLACES)
   } finally {
     await server.stop(true)
     await sql.close()

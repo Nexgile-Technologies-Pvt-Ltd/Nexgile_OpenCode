@@ -171,6 +171,7 @@ describe('a helper has no more rights than the agent that asked it', () => {
 
 describe('in one case, one agent changes an object', () => {
   test('the first one to change it, and a second one is refused as long as the step of the first goes on', async () => {
+    scope = await w.newRun('sam', 'workflow')
     const { sql } = w.people
     const first = book(scope, { requestKey: 'one/tool-1' })
     const second = (n: number) => book(scope, { requestKey: `two/tool-${n}`, agentId: 'second-agent' })

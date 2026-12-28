@@ -7,6 +7,9 @@
  * A place is some words of a paragraph (or of any other block of text), so that work beside them does not matter; or
  * whole blocks that came or went (a criterion, a row, a paragraph). Where neither says it all (the first criterion of a
  * list went, and the list begins with another number), it is the top-level blocks that are different.
+ *
+ * LIV-5: a decision can also be undone so that its suggestions wait again, marks and all (`reopenPlaces`), whether they were
+ * accepted or rejected, one or many at once. Its places are found and put back in the same way.
  */
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { EditorState, type Transaction } from '@tiptap/pm/state'
@@ -240,6 +243,17 @@ export function storedUndo(doc: ProseMirrorNode, place: UndoPlace): StoredUndoPl
   }
 }
 
+/** Whether both are the same nodes. Two suggestions on the same words have their marks in either order: it says nothing. */
+function isSame(a: Fragment, b: Fragment): boolean {
+  if (a.childCount !== b.childCount || a.size !== b.size) return false
+  return a.eq(b) || a.content.every((node, i) => isSameNode(node, b.child(i)))
+}
+
+function isSameNode(a: ProseMirrorNode, b: ProseMirrorNode): boolean {
+  if (a.eq(b)) return true
+  return a.hasMarkup(b.type, b.attrs, a.marks) && a.text === b.text && a.marks.length === b.marks.length && a.marks.every((mark) => mark.isInSet(b.marks)) && isSame(a.content, b.content)
+}
+
 /**
  * Where a stored place is in `doc`, which others may have changed since: `at` is what its anchor says (null when that is
  * gone). Null when something else stands there now.
@@ -259,7 +273,7 @@ export function findUndo(doc: ProseMirrorNode, stored: StoredUndoPlace, at: { fr
   if ($at.parent.isTextblock !== stored.words) return null
   const to = at.from + after.size
   const [line, offset] = [$at.parent.content, $at.parentOffset]
-  const stands = (from: number, nodes: Fragment) => from >= 0 && from + nodes.size <= line.size && line.cut(from, from + nodes.size).eq(nodes)
+  const stands = (from: number, nodes: Fragment) => from >= 0 && from + nodes.size <= line.size && isSame(line.cut(from, from + nodes.size), nodes)
   if (!stands(offset, after)) return null
   // somebody wrote again what went
   if (before.size > after.size && (stands(offset, before) || stands(offset + after.size - before.size, before))) return null
@@ -279,4 +293,164 @@ export function findUndo(doc: ProseMirrorNode, stored: StoredUndoPlace, at: { fr
 /** Puts `places` of the transaction's document back as they were. */
 export function applyUndo(tr: Transaction, places: readonly UndoPlace[]): void {
   putBack(tr, places)
+}
+
+/** A place of a decision that is undone as a whole, and the suggestions that waited there. */
+export interface ReopenPlace extends UndoPlace {
+  ids: string[]
+}
+
+/** What stands on both sides of `at`, between blocks. */
+function besideOf(doc: ProseMirrorNode, at: number): Beside {
+  const $at = doc.resolve(at)
+  return { left: textAfterwards($at.nodeBefore), right: textAfterwards($at.nodeAfter) }
+}
+
+const nodePlace = (from: number, after: ProseMirrorNode, before: ProseMirrorNode, ids: string[]): ReopenPlace => ({ from, to: from + after.nodeSize, after: Fragment.from(after), before: Fragment.from(before), ids })
+
+/**
+ * The places that `tr` changed, which decided the suggestions `ids` and did nothing else: put back, the document is as it was
+ * and they wait again. `ids` names those that an accepted one took along as well (`overtakenBy`). Null when nothing is different, or it
+ * cannot be said.
+ */
+export function reopenPlaces(tr: Transaction, ids: Iterable<string>): ReopenPlace[] | null {
+  const [before, after, mapping] = [tr.before, tr.doc, tr.mapping]
+  if (after.eq(before)) return null
+  const marks = suggestionsIn(before)
+  // the lines and whole blocks that they are in, by where these begin, and whether a whole block is marked
+  const units = new Map<number, { ids: Set<string>; block: boolean }>()
+  for (const id of ids) {
+    for (const part of marks.get(id)?.parts ?? []) {
+      const at = part.block ? part.from : before.resolve(part.from).before()
+      const unit = units.get(at) ?? { ids: new Set<string>(), block: false }
+      unit.ids.add(id)
+      unit.block ||= part.block === true
+      units.set(at, unit)
+    }
+  }
+  const places: ReopenPlace[] = []
+  const inOrder = [...units].sort(([a], [b]) => a - b)
+  for (let i = 0; i < inOrder.length; ) {
+    // the top-level block with all that was decided in it
+    const top = before.resolve(inOrder[i]![0])
+    const at = top.depth === 0 ? top.pos : top.before(1)
+    const block = before.nodeAt(at)!
+    const here: typeof inOrder = []
+    while (i < inOrder.length && inOrder[i]![0] < at + block.nodeSize) here.push(inOrder[i++]!)
+    places.push(...placesInBlock(before, after, mapping, at, block, here))
+  }
+  const joined = joinPlaces(places, after)
+  if (joined.length > 0 && fits(after, joined, before)) return joined
+  const whole = { ...blocksPlace(after, before), ids: [...new Set(ids)] }
+  return fits(after, [whole], before) ? [whole] : null
+}
+
+/** Those of one top-level block: its lines and what came or went in it; the block as a whole where that does not say it. */
+function placesInBlock(before: ProseMirrorNode, after: ProseMirrorNode, mapping: Mapping, at: number, block: ProseMirrorNode, units: ReadonlyArray<[number, { ids: Set<string>; block: boolean }]>): ReopenPlace[] {
+  const all = [...new Set(units.flatMap(([, unit]) => [...unit.ids]))]
+  const gone = (top: number, node: ProseMirrorNode, ids: string[]): ReopenPlace => {
+    const from = mapping.map(top, 1)
+    return { from, to: from, after: Fragment.empty, before: Fragment.from(node), between: besideOf(after, from), ids }
+  }
+  if (!survives(mapping, at)) return [gone(at, block, all)]
+  const start = mapping.map(at, 1)
+  const now = after.nodeAt(start)
+  if (!now) return []
+  const places: ReopenPlace[] = []
+  // up to where the last one reaches: what is in a whole block that is put back comes with it
+  let until = 0
+  for (const [unitAt, { ids, block: isBlock }] of units) {
+    if (unitAt < until) {
+      places.at(-1)!.ids.push(...ids)
+      continue
+    }
+    if (!survives(mapping, unitAt)) {
+      const top = goesWith(before, unitAt, mapping)
+      const node = before.nodeAt(top)!
+      places.push(gone(top, node, [...ids]))
+      until = top + node.nodeSize
+      continue
+    }
+    const from = mapping.map(unitAt, 1)
+    const [is, was] = [after.nodeAt(from), before.nodeAt(unitAt)!]
+    if (!is) continue
+    if (isBlock || !is.isTextblock || is.type !== was.type) {
+      places.push(nodePlace(from, is, was, [...ids]))
+      until = unitAt + was.nodeSize
+    } else {
+      const words = wordsPlace(is, was, from + 1)
+      if (words) places.push({ ...words, ids: [...ids] })
+    }
+  }
+  const joined = joinPlaces(places, after)
+  const back = putBackIn(after, joined, start, now)
+  return back?.eq(block) ? joined : [nodePlace(start, now, block, all)]
+}
+
+/** The block at `start` with `places` as they were; null when they do not go there. */
+function putBackIn(after: ProseMirrorNode, places: readonly UndoPlace[], start: number, now: ProseMirrorNode): ProseMirrorNode | null {
+  if (places.some((place) => place.from < start || place.to > start + now.nodeSize)) return null
+  try {
+    return putBack(asMade(after), places).doc.nodeAt(start)
+  } catch {
+    return null
+  }
+}
+
+/** Blocks that went one after the other are one place, or nobody could say which comes first. */
+function joinPlaces(places: readonly ReopenPlace[], after: ProseMirrorNode): ReopenPlace[] {
+  const out: ReopenPlace[] = []
+  for (const place of places) {
+    const last = out.at(-1)
+    if (last?.between && place.between && last.from === place.from) out[out.length - 1] = { ...last, before: last.before.append(place.before), between: besideOf(after, place.from), ids: [...last.ids, ...place.ids] }
+    else out.push(place)
+  }
+  return out.map((place) => ({ ...place, ids: [...new Set(place.ids)] }))
+}
+
+/**
+ * Where a stored place is when its anchor does not say it any more: the line was deleted and came back with the undo of a later
+ * decision. It is the one place where the same stands with the same on both sides of it; null when there is none, or several.
+ */
+function searchUndo(doc: ProseMirrorNode, stored: StoredUndoPlace): UndoPlace | null {
+  const { beside, words } = stored
+  if (stored.after.length === 0 && !beside?.left && !beside?.right) return null
+  const found: UndoPlace[] = []
+  const look = (at: number) => {
+    const place = findUndo(doc, stored, { from: at, to: at })
+    const $at = doc.resolve(at)
+    // the end of an item says the same as the end of its last line
+    if (!place || (!words && !$at.parent.canReplace($at.index(), $at.index() + place.after.childCount, place.before))) return
+    const now = beside && (words ? lineBeside(doc, place.from, place.to) : besideOf(doc, place.from))
+    if (!beside || (now!.left === beside.left && now!.right === beside.right)) found.push(place)
+  }
+  const inside = (parent: ProseMirrorNode, start: number) => {
+    if (parent.isTextblock) {
+      if (words) for (let at = 0; at <= parent.content.size; at++) look(start + at)
+      return
+    }
+    parent.forEach((child, offset) => {
+      if (!words) look(start + offset)
+      if (!child.isLeaf) inside(child, start + offset + 1)
+    })
+    if (!words) look(start + parent.content.size)
+  }
+  inside(doc, 0)
+  return found.length === 1 ? found[0]! : null
+}
+
+/**
+ * Puts back what can be put back of a decision's `places` in `tr`, and answers whose suggestions wait again. One whose text
+ * somebody changed since stays as it was decided, and with it every other one of the same place.
+ */
+export function reopen(tr: Transaction, places: ReadonlyArray<{ stored: StoredUndoPlace; ids: readonly string[]; at: { from: number; to: number } | null }>): Set<string> {
+  const found = places.map(({ stored, ids, at }) => ({ ids, place: findUndo(tr.doc, stored, at && { from: tr.mapping.map(at.from), to: tr.mapping.map(at.to) }) ?? searchUndo(tr.doc, stored) }))
+  const lost = new Set(found.flatMap(({ ids, place }) => (place ? [] : ids)))
+  for (let size = -1; size !== lost.size; ) {
+    size = lost.size
+    for (const { ids } of found) if (ids.some((id) => lost.has(id))) for (const id of ids) lost.add(id)
+  }
+  const back = found.filter(({ ids }) => !ids.some((id) => lost.has(id)))
+  applyUndo(tr, back.map(({ place }) => place!))
+  return new Set(back.flatMap(({ ids }) => ids))
 }

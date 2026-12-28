@@ -174,10 +174,11 @@ describe('the answer', () => {
     editedAt: null,
     deletedAt: null,
     createdAt: at,
+    isCheck: false,
   }
 
   test('a thread and its comments match the route schemas; a deleted author is null (shown as "Deleted user")', () => {
-    const json = threadJson(thread, [comment, { ...comment, id: id(8), authorUserId: null, authorName: null, source: 'person', sourceRef: null, body: '', mentions: [], deletedAt: at }], true)
+    const json = threadJson(thread, [comment, { ...comment, id: id(8), authorUserId: null, authorName: null, source: 'person', sourceRef: null, body: '', mentions: [], deletedAt: at }], { unread: true })
     expect(SpecCommentThread.parse(json)).toEqual(json)
     expect(json.comments[1]).toMatchObject({ authorUserId: null, authorName: null, sourceRef: {}, body: '', deletedAt: at.toISOString() })
     expect(SpecComment.parse(commentJson(comment))).toEqual(commentJson(comment))

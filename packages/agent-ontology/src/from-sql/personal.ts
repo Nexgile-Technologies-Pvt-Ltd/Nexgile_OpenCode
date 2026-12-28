@@ -1,5 +1,6 @@
 /**
- * Whether a column looks as if it says something about a person. It looks at names, comments and types, never at values.
+ * Whether a column looks as if it says something about a person. It looks at names, comments and types. When example values were read, one that
+ * says who somebody is marks the column too (`aboutPerson`), and none of them is kept.
  *
  * It decides two things: the mark `personal` in the draft, which a person can change, and which columns may give example values. The second
  * is strict: a column gives examples only when it looks like a list of choices, not when it merely does not look personal.
@@ -21,11 +22,13 @@ const PEOPLE = new Set(['person', 'persons', 'people', 'employee', 'employees', 
 /** Names of SAP and other systems, whose words say nothing. */
 const CODES = new Set(['name1', 'name2', 'stras', 'pstlz', 'ort01', 'telf1', 'telf2', 'telfx', 'smtp_addr', 'gbdat', 'vorna', 'nachn', 'gesch', 'stcd1', 'stcd2', 'bankn', 'koinh'])
 /** Texts in which people write what they want, also about others. */
-const FREE_TEXT = new Set(['note', 'notes', 'comment', 'comments', 'remark', 'remarks', 'message', 'body', 'text', 'description', 'subject', 'reason', 'feedback', 'bemerkung', 'bemerkungen', 'notiz', 'notizen', 'kommentar', 'nachricht', 'beschreibung', 'betreff', 'grund', 'memo'])
+export const FREE_TEXT = new Set(['note', 'notes', 'comment', 'comments', 'remark', 'remarks', 'message', 'body', 'text', 'description', 'subject', 'reason', 'feedback', 'bemerkung', 'bemerkungen', 'notiz', 'notizen', 'kommentar', 'nachricht', 'beschreibung', 'betreff', 'grund', 'memo'])
 
-export function looksPersonal(table: Pick<TableDescription, 'name'>, column: Pick<ColumnDescription, 'name' | 'comment'>): boolean {
-  if (CODES.has(column.name.toLowerCase())) return true
+export function looksPersonal(table: Pick<TableDescription, 'name'>, column: Pick<ColumnDescription, 'name' | 'comment'> & Partial<Pick<ColumnDescription, 'kind' | 'aboutPerson'>>): boolean {
+  if (column.aboutPerson || CODES.has(column.name.toLowerCase())) return true
   const words = wordsOf(column.name)
+  // moved_by, erfasst_von: who did it, in the text that somebody signs with
+  if (column.kind === 'text' && words.length > 1 && ['by', 'von'].includes(words.at(-1)!)) return true
   const has = (list: readonly string[]): boolean => list.some((word) => ALWAYS.has(word)) || PAIRS.some(([first, second]) => list.includes(first) && list.includes(second))
   if (has(words) || ALWAYS.has(words.join(''))) return true
   const glued = words.join('')
@@ -44,3 +47,11 @@ export function mayGiveExamples(table: Pick<TableDescription, 'name'>, column: C
   if (looksPersonal(table, column)) return false
   return !wordsOf(column.name).some((word) => FREE_TEXT.has(word))
 }
+
+/** An email address, an account number, a telephone number, the address of a machine. What a name of a person looks like, no pattern knows. */
+const WHO = [/[^\s@]@[^\s@]+\.[^\s@]/, /^[A-Z]{2}\d{2}(?: ?[A-Z\d]){11,30}$/, /^(?:\+|00|\()[\d ()/.-]{6,}$/, /^0\d+[ /-][\d /-]{4,}$/, /^\d{1,3}(?:\.\d{1,3}){3}$/]
+export const saysWho = (value: string): boolean => WHO.some((one) => one.test(value.trim()))
+
+/** `DE`, `WH-01`, `EUR`, `in_transit`, `wrong size`, 5: what a person writes into a condition. Everything else could be somebody's name or number. */
+export const isShortCode = (value: string): boolean =>
+  [...value].length <= 20 && (value.match(/\d/g)?.length ?? 0) <= 6 && /^(?:[\p{Lu}\d]+(?:[-_./][\p{Lu}\d]+)*|[\p{Ll}\d]+(?:[-_ ][\p{Ll}\d]+)*)$/u.test(value)

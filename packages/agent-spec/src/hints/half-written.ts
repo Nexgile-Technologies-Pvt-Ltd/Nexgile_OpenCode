@@ -3,7 +3,7 @@
  * the rest of the file still says which steps and which fields there are.
  */
 import type { DataSchema, ObjectData } from '../schema/data.ts'
-import type { Step, Workflow } from '../schema/workflows.ts'
+import { COLUMN_TYPES, type ColumnType, type DataResult, type KeptValue, type Step, type TableColumn, type Workflow } from '../schema/workflows.ts'
 import { isFields } from './json-schema.ts'
 
 type Fields = Readonly<Record<string, unknown>>
@@ -77,6 +77,17 @@ function stepOf(value: Fields, name: string): Step {
     case 'ask':
       Object.assign(step, { question: textOf(value.question), form: listOf(value.form).filter(isFields).map((field) => ({ ...field, id: textOf(field.id), options: listOf(field.options).filter(isFields) })), ...askingOf(value) })
       break
+    case 'data':
+      step.results = Object.fromEntries(Object.entries(fieldsOf(value.results)).map(([name, result]) => [name, resultOf(result)]))
+      break
+    case 'script':
+      Object.assign(step, { language: value.language === 'javascript' ? 'javascript' : 'python', script: textOf(value.script), output: dataOf(output) ?? objectOf(null) })
+      if (isFields(value.input)) step.input = objectOf(value.input)
+      else delete step.input
+      break
+    case 'remember':
+      step.name = textOf(value.name)
+      break
     case 'code':
       step.output = dataOf(output) ?? objectOf(null)
       break
@@ -88,13 +99,47 @@ function stepOf(value: Fields, name: string): Step {
   return step as unknown as Step
 }
 
+function resultOf(value: unknown): DataResult {
+  if (!isFields(value)) return textOf(value)
+  if ('each' in value || 'fields' in value) return { each: textOf(value.each), fields: onlyTexts(fieldsOf(value.fields), ...Object.keys(fieldsOf(value.fields))), ...(value.only === true && { only: true }) }
+  if ('rows_of' in value || 'columns' in value) return fileRowsOf(value)
+  const schema = dataOf(value.schema)
+  // without a shape its type is unknown, as for the text alone
+  return schema ? { value: textOf(value.value), schema } : textOf(value.value)
+}
+
+/** Of the columns, those that are written well enough to say what their field will be. */
+function fileRowsOf({ rows_of, columns, sheet, header, language }: Fields): DataResult {
+  const known = Object.entries(fieldsOf(columns)).map(([field, column]): [string, TableColumn] => {
+    const { heading, column: letter, type, optional } = fieldsOf(column)
+    return [field, {
+      ...(typeof letter === 'string' && /^[A-Z]{1,3}$/.test(letter) ? { column: letter } : typeof heading === 'string' && { heading }),
+      ...((COLUMN_TYPES as readonly unknown[]).includes(type) && { type: type as ColumnType }), ...(optional === true && { optional }),
+    }]
+  })
+  return {
+    rows_of: textOf(rows_of), columns: Object.fromEntries(known), ...((typeof sheet === 'string' || typeof sheet === 'number') && { sheet }), ...(typeof header === 'number' && { header }),
+    ...(typeof language === 'string' && { language }),
+  }
+}
+
+/** What it keeps, as far as its shape is known. */
+function keptOf(value: unknown): Record<string, KeptValue> {
+  return Object.fromEntries(Object.entries(fieldsOf(value)).filter(([, one]) => isFields(one)).map(([name, one]) => {
+    const { schema, entries, begin, key, keep } = one as Fields
+    const [shape, items] = [dataOf(schema), dataOf(entries)]
+    return [name, { ...(items ? { entries: items } : shape && { schema: shape }), ...(begin !== undefined && begin !== null && { begin: begin as KeptValue['begin'] }), ...(typeof key === 'string' && { key }), keep: textOf(keep) }]
+  }))
+}
+
 export function workflowOf(value: unknown): Workflow {
-  const { case: found, triggers, input, output, steps, on_failure, ...rest } = fieldsOf(value)
+  const { case: found, triggers, kept, input, output, steps, on_failure, ...rest } = fieldsOf(value)
   return {
     ...rest,
     case: { key: textOf(fieldsOf(found).key) },
     triggers: listOf(triggers).map(fieldsOf).map((trigger) => ({ ...trigger, ...(typeof trigger.case_key !== 'string' && { case_key: undefined }), ...(!isFields(trigger.input) && { input: undefined }) })),
     input: objectOf(input),
+    ...(isFields(kept) && { kept: keptOf(kept) }),
     ...(isFields(output) && { output }),
     steps: stepsOf(steps),
     ...(isFields(on_failure) && { on_failure: { steps: stepsOf(on_failure.steps) } }),

@@ -31,11 +31,11 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
  * other people. The preferences page leaves them out where its settings are for a personal space, so no row there is
  * about an organisation the person does not have.
  */
-export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.lock.asked', 'studio.lock.ended', 'studio.release.decided', 'studio.release.waits'])
+export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'join_request.accepted', 'join_request.made', 'role_request.accepted', 'role_request.made', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'setup.handover_ending', 'setup.handover_finished', 'setup.step_ending', 'setup.step_received', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.access.let_in', 'studio.agents.nobody', 'studio.lock.asked', 'studio.lock.ended', 'studio.note.named', 'studio.release.decided', 'studio.release.waits'])
 
 /** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not), and the one about agents of nobody only where the list says who answers for them (LIB-1). */
-export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean } | null | undefined): readonly T[] {
-  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioLib === false && type === 'studio.agents.nobody'))
+export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean; studioLib?: boolean; studioFlw?: boolean } | null | undefined): readonly T[] {
+  return types.filter(({ type }) => !(space?.personal === true && NEVER_IN_A_PERSONAL_SPACE.has(type)) && !(space?.studio === false && type.startsWith('studio.')) && !(space?.studioFlw === false && type === 'studio.note.named') && !(space?.studioLib === false && type === 'studio.agents.nobody'))
 }
 
 /** Email only: no in-app default, so no in-app switch (PLT-12's `invitation.received`). */
@@ -54,7 +54,7 @@ export function descriptionKeyOf(type: string): string {
 }
 
 /** Payload fields that name what a notification is about, in the order they are tried. */
-const SUBJECT_FIELDS = ['title', 'workspaceName', 'memberName', 'name', 'label', 'planName', 'sourceName', 'automationName', 'providerName', 'programme', 'domain'] as const
+const SUBJECT_FIELDS = ['title', 'workspaceName', 'memberName', 'name', 'label', 'planName', 'sourceName', 'automationName', 'providerName', 'programme', 'subject', 'domain'] as const
 /** Payload fields with the key of one thing of a project, such as PAY-12. */
 const THING_FIELDS = ['itemKey', 'pointKey', 'caseKey', 'bugKey', 'requestKey', 'themeKey'] as const
 const MAX_SUBJECT = 200
@@ -254,6 +254,16 @@ const studioLockDetail = (what: 'asked' | 'ended', payload: Record<string, unkno
 /** A step of the setup that can be handed over (`SETUP_HANDOVER_STEPS`). */
 const isStep = (step: unknown): step is string => step === 'sign_in' || step === 'git' || step === 'limits'
 
+/** FDB-3: that a message to the people who wrote about a theme waits, or goes out by itself; nobody of them can be told: nothing. */
+const themeLiveDetail = ({ people, byItself }: Record<string, unknown>): NotificationDetail | null =>
+  typeof people === 'number' && people > 0 ? { key: byItself === true ? 'web.notifications.inbox.themeLive.byItself' : 'web.notifications.inbox.themeLive.waits', values: { count: people } } : null
+/** FDB-3: the version that a theme was reported again on, and the one it was fixed in. */
+const themeBackDetail = (payload: Record<string, unknown>): NotificationDetail | null => {
+  const [version, fixedIn] = [textOf(payload, 'version'), textOf(payload, 'fixedIn')]
+  if (!version) return null
+  return fixedIn ? { key: 'web.notifications.inbox.themeBack.versions', values: { version, fixedIn } } : { key: 'web.notifications.inbox.themeBack.version', values: { version } }
+}
+
 /** Items whose payload has a number or a person and neither a name nor a key: their title alone does not say what happened. */
 const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
   // The last notice names the time when running workspaces stop: whoever reads it here may never open the email
@@ -291,6 +301,7 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   },
   'studio.lock.asked': (payload, words) => studioLockDetail('asked', payload, words),
   'studio.lock.ended': (payload, words) => studioLockDetail('ended', payload, words),
+  'studio.note.named': ({ actorName }, { somebody }) => ({ key: 'web.notifications.inbox.noteNamed', values: { actorName: personName(actorName, somebody) } }),
   'studio.release.waits': (payload, words) => studioReleaseDetail('waits', payload, words),
   'studio.release.decided': (payload, words) => studioReleaseDetail(payload.what, payload, words),
   'studio.agents.nobody': ({ count, personName: name }, { somebody }) => typeof count === 'number' ? { key: 'web.notifications.inbox.agentsOfNobody', values: { count, name: personName(name, somebody) } } : null,
@@ -313,16 +324,20 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
   'specs.question_set.reminder': counting('web.notifications.email.specs.question_set.reminder.subject'),
   'specs.rule_checks.sent': counting('web.notifications.email.specs.rule_checks.sent.subject'),
   'specs.rule_checks.reminder': counting('web.notifications.email.specs.rule_checks.reminder.subject'),
+  'specs.rule_samples.asked': (payload, { somebody }) => ({ key: 'web.notifications.email.specs.rule_samples.asked.subject', values: { projectKey: textOf(payload, 'projectKey') ?? '', actorName: personName(payload.actorName, somebody) } }),
   'specs.expert_interview.sent': counting('web.notifications.email.specs.expert_interview.sent.subject'),
   'specs.expert_interview.done': counting('web.notifications.email.specs.expert_interview.done.subject'),
   'specs.source_questions.reminder': counting('web.notifications.email.specs.source_questions.reminder.subject'),
   'specs.source.changed': counting('web.notifications.email.specs.source.changed.subject'),
   'specs.controls.went_back': counting('web.notifications.email.specs.controls.went_back.subject'),
   'specs.drift.differences_waiting': counting('web.notifications.email.specs.drift.differences_waiting.subject', 'differences'),
+  'specs.drift.person_left': (payload, { somebody }) => ({ key: 'web.notifications.email.specs.drift.person_left.subject', values: { name: personName(payload.personName, somebody), projectKey: textOf(payload, 'projectKey') ?? '' } }),
   'specs.release_fixes.missing': counting('web.notifications.email.specs.release_fixes.missing.subject', 'fixes'),
   'specs.standards.exception_requested': exceptionDetail('web.notifications.email.specs.standards.exception_requested.subject'),
   'specs.standards.exception_decided': (payload, words) => exceptionDetail(payload.decision === 'approved' ? 'web.notifications.email.specs.standards.exception_approved.subject' : 'web.notifications.email.specs.standards.exception_rejected.subject')(payload, words),
   'specs.standards.exception_ending': exceptionDetail('web.notifications.email.specs.standards.exception_ending.subject'),
+  'specs.theme_live.ready': themeLiveDetail,
+  'specs.theme_live.back': themeBackDetail,
   'specs.new_code.weekly': counting('web.notifications.email.specs.new_code.weekly.subject', 'fresh'),
   'specs.new_code.waiting': counting('web.notifications.email.specs.new_code.waiting.subject', 'folders'),
 }

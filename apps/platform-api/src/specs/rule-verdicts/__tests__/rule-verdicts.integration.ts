@@ -49,7 +49,9 @@ import { registerRecoveryWork } from '../../recovery/work.ts'
 import { wordingKey } from '../../rule-certainty.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { startSuggestions, suggestionsEnv } from '../../suggestions.ts'
+import { collectProposed } from '../collect.ts'
 import { startRuleVerdicts } from '../env.ts'
+import { verdictKind } from '../kind.ts'
 import { countChecked } from '../marks.ts'
 import { RULE_VERDICTS_FINISHED_SUBSCRIBER } from '../work.ts'
 
@@ -476,6 +478,7 @@ async function verdicts(s: Scene, runId: string, state?: RuleVerdictState, who =
 }
 const decide = (s: Scene, runId: string, id: string, version: number, who: Person | null = P.editor, via = app) => via.call(who, 'POST', `${s.runs}/${runId}/rules/${id}/decision`, { version })
 const numbers = (s: Scene, ...documentIds: string[]) => inOrg((tx) => countChecked(tx, s.projectId, documentIds))
+const placeErrorOf = async (id: string) => ((await w.t.admin`select place_error as error from rule_verdicts where id = ${id}`) as Array<{ error: string | null }>)[0]!.error
 /** `state reason` of each rule by its words of the beginning. */
 const says = (list: readonly RuleVerdictView[]) => Object.fromEntries(list.map((v) => [v.versions[0]!.text, v.reason ? `${v.state} ${v.reason}` : v.state]))
 const suggestionsIn = async (documentId: string) => (await w.t.admin`select id, status, before_text as before, after_text as text, note, author_user_id as by, source from spec_suggestions where document_id = ${documentId} order by created_at, id`) as Array<{ id: string; status: string; before: string; text: string; note: string | null; by: string; source: string }>
@@ -883,6 +886,85 @@ describe('answers without use, money, and runs that end early', () => {
     expect(failed).toEqual([])
   })
 
+  test('rules are written again when no reader brings more of them; after five failures nothing starts beside the job that works', async () => {
+    const s = await scene()
+    await commit(POLICY, Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`cobol/P${i}.cbl`, FEES()])))
+    await feature(s, Array.from({ length: 9 }, (_, i): Rule => [`The customer of plan ${i} is at least 18 years old.`, { path: `cobol/P${i}.cbl`, from: 13, to: 15 }]))
+    const id = await started(s)
+    let looks = 0
+    const look = async (): Promise<string[]> => {
+      await inOrg((tx) => enqueueWork(tx, id, `look-${++looks}`, new Date(w.clock.now)))
+      await run(RECOVERY_WORK_JOB)
+      return ((await w.t.admin`select kind from rule_verdict_jobs where run_id = ${id} order by created_at, id`) as Array<{ kind: string }>).map((x) => x.kind)
+    }
+    limit.orgConcurrentJobs = 2
+    expect(await look()).toEqual(['check'])
+    // room for three more, but five in a row failed: the one that works may end well
+    limit.orgConcurrentJobs = 5
+    await w.t.admin`update recovery_runs set failures = 5 where id = ${id}`
+    expect(await look()).toEqual(['check'])
+    expect((await get(s, id)).state).toBe('running')
+    await w.t.admin`update recovery_runs set failures = 0 where id = ${id}`
+    expect(await look()).toEqual(['check', 'check', 'check'])
+    // the first one found its three rules wrong: they wait for those of the others
+    const [first] = (await w.t.admin`select id, verdict_ids as rules from rule_verdict_jobs where run_id = ${id} order by created_at, id limit 1`) as Array<{ id: string; rules: string[] }>
+    await w.t.admin`update rule_verdicts set state = 'rewrite', versions = jsonb_set(versions, '{0,verdict}', '"wrong"') where id = any(${first!.rules}::uuid[])`
+    await w.t.admin`update rule_verdict_jobs set ended_at = created_at, cost_usd = 0.25, answered = 3 where id = ${first!.id}`
+    expect(await look()).toEqual(['check', 'check', 'check'])
+    await w.t.admin`update rule_verdicts set state = 'agrees' where run_id = ${id} and state = 'check'`
+    await w.t.admin`update rule_verdict_jobs set ended_at = created_at, cost_usd = 0.25, answered = 3 where run_id = ${id} and ended_at is null`
+    expect(await look()).toEqual(['check', 'check', 'check', 'rewrite'])
+  })
+
+  test('a runner that went away with the work: its limit counts as its cost; one job that ends well makes up for those that failed', async () => {
+    const s = await scene()
+    await feature(s, [AGE])
+    script = () => {
+      runner.end()
+      return { jobId: 'nobody' }
+    }
+    limit.jobMaxCostUsd = 0.4
+    const id = await started(s)
+    await settle()
+    expect([...(await w.t.admin`select status, error_code as error, cost_usd as cost from agent_jobs where project_id = ${s.projectId}`)]).toEqual([{ status: 'failed', error: 'lost', cost: null }])
+    expect(await get(s, id)).toMatchObject({ state: 'running', spentUsd: 0.4, rules: { open: 1 } })
+    const failures = async () => ((await w.t.admin`select failures from recovery_runs where id = ${id}`) as Array<{ failures: number }>)[0]!.failures
+    expect(await failures()).toBe(1)
+    script = () => undefined
+    await settleLater()
+    expect([(await get(s, id)).state, (await get(s, id)).spentUsd, await failures()]).toEqual(['done', 0.65, 0])
+  })
+
+  test('three rules whose reader asked for more are read together the next time: nothing was wrong with the answer', async () => {
+    await commit(POLICY, { 'cobol/YOUNG01.cbl': program('YOUNG01', [], { '0100-RATE': ['CALL YOUNG(80).'] }), 'cobol/CALLER.cbl': program('CALLER', [], { '0100-MAIN': ['CALL WS-NAME USING PREMIUM.'] }) })
+    const s = await scene()
+    const rules = ['The young pay 80 percent.', 'All young pay 80 percent.', 'Only the young pay 80 percent.']
+    await feature(s, rules.map((r): Rule => [r, at('CALL WS-NAME', 0, 'cobol/CALLER.cbl')]))
+    reads = (r) => {
+      const a = truth(r)
+      return a.verdict === 'cannot_tell' ? { ...a, needs: 'the program YOUNG01' } : a
+    }
+    expect((await checked(s)).rules).toMatchObject({ agree: 3 })
+    expect(askedSince()).toEqual([['check', ...rules], ['check', ...rules]])
+  })
+
+  test('an answer about words that the rule no longer has counts for nothing; and nobody but the work of a run asks for a check', async () => {
+    const s = await scene()
+    await feature(s, [AGE, [FEE_WRONG, at('MOVE 5.00 TO FEE')]])
+    let id = ''
+    script = async () => {
+      if (requests.length === 1) await w.t.admin`update rule_verdicts set rule_text = ${FEE_RIGHT}, wording_key = ${wordingKey(FEE_RIGHT)} where run_id = ${id} and rule_text = ${FEE_WRONG}`
+      return undefined
+    }
+    id = await started(s)
+    await settleLater()
+    expect((await verdicts(s, id)).map((v) => [v.text, v.state])).toEqual([[AGE[0], 'agrees'], [FEE_RIGHT, 'agrees']])
+    expect(askedSince()).toEqual([['check', AGE[0], FEE_WRONG], ['check', FEE_RIGHT]])
+    const asks = (source: 'person' | 'automation') => verdictKind('check', () => null as never).authorize(null as never, { userId: P.editor.userId } as never, { kind: 'check_rules', projectId: s.projectId, source, ruleCheck: { runId: id, rules: 1 } } as never, { checkSpecs: async () => undefined } as never)
+    expect((await asks('automation')).result).toMatchObject({ runId: id })
+    expect(asks('person')).rejects.toMatchObject({ code: 'validation_failed' })
+  })
+
   test('a person sends the same request twice: one run', async () => {
     const s = await scene()
     await feature(s, [AGE])
@@ -1004,7 +1086,7 @@ interface Proposed {
 }
 const lines = ({ path, from, to = from }: Lines) => ({ repository: POLICY, path, lineFrom: from, lineTo: to, quote: files[POLICY]![path]!.split('\n').slice(from - 1, to).join('\n') })
 /** A run that writes documents, with one area that is over: its answer proposed a feature with these rules. */
-async function proposed(s: Scene, rules: Rule[], o: { title?: string; into?: string; state?: 'running' | 'done' } = {}): Promise<Proposed> {
+async function proposed(s: Scene, rules: Rule[], o: { title?: string; into?: string } = {}): Promise<Proposed> {
   const runId = o.into ?? Bun.randomUUIDv7()
   const [chatId, messageId, areaId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
   const title = o.title ?? 'Fees of a policy'
@@ -1140,6 +1222,60 @@ describe('the documents that a run proposes', () => {
     expect((await proposalsIn(p.messageId))[0]!.markdown.match(/5\.00 euros/g)).toHaveLength(2)
   })
 
+  test('its rules are taken when its area is over, from what was proposed last, and never once somebody created it', async () => {
+    const s = await scene()
+    const p = await proposed(s, [AGE, [FEE_WRONG, at('MOVE 5.00 TO FEE')]])
+    const take = () => inOrg((tx) => collectProposed(tx, { id: p.runId, projectId: s.projectId }, new Date(w.clock.now)))
+    const texts = async () => ((await w.t.admin`select rule_text as text from rule_verdicts where run_id = ${p.runId} order by position, id`) as Array<{ text: string }>).map((r) => r.text)
+    const area = (state: string) => w.t.admin`update recovery_areas set state = ${state} where run_id = ${p.runId}`
+    await area('running')
+    expect([await take(), await texts()]).toEqual([0, []])
+    await area('failed')
+    expect([await take(), await texts()]).toEqual([2, [AGE[0], FEE_WRONG]])
+    expect(await take()).toBe(0)
+    // a person has the chat propose it again: nothing of the text before is asked about any more
+    const [before] = await proposalsIn(p.messageId)
+    const again = { ...before!, id: 'again', markdown: before!.markdown.replace(FEE_WRONG, 'The late fee is 6.00 euros.').replace(/^.*REQ-FEE-001.*\n/m, '') }
+    await w.t.admin`update spec_agent_chat_messages set proposals = ${[again]}::jsonb where id = ${p.messageId}`
+    await w.t.admin`update recovery_documents set proposal_id = 'again' where run_id = ${p.runId}`
+    expect([await take(), await texts()]).toEqual([1, ['The late fee is 6.00 euros.']])
+
+    // of one that is a document of the project by now, the rules are those of the project
+    const q = await proposed(s, [AGE], { into: p.runId, title: 'Ages' })
+    await createdFrom(q)
+    expect(await take()).toBe(0)
+  })
+
+  test('other lines in the proposal meanwhile: the words go to the rule that has the old ones, and nowhere when two have them', async () => {
+    const s = await scene()
+    let p: Proposed | null = null
+    /** While an agent writes, the text gets other rules before the one it works on. */
+    const change = (text: (markdown: string) => string) => {
+      script = async (r) => {
+        if (stepOf(r.prompt) !== 'rewrite') return undefined
+        script = () => undefined
+        const proposals = await proposalsIn(p!.messageId)
+        await w.t.admin`update spec_agent_chat_messages set proposals = ${proposals.map((x) => ({ ...x, markdown: text(x.markdown) }))}::jsonb where id = ${p!.messageId}`
+        return undefined
+      }
+    }
+    const line = (i: number, text: string) => `- REQ-FEE-${String(i).padStart(3, '0')}: ${text}\n`
+    change((m) => m.replace('- REQ-FEE-001', `${line(8, 'The cat is grey.')}- REQ-FEE-001`))
+    p = await proposed(s, [[FEE_WRONG, at('MOVE 5.00 TO FEE')]])
+    await settle()
+    expect((await get(s, p.runId)).rules).toMatchObject({ agree: 1, writtenAgain: 1 })
+    const [first] = await proposalsIn(p.messageId)
+    expect(first!.markdown).toContain(line(8, 'The cat is grey.') + line(1, FEE_RIGHT))
+
+    const t = await scene()
+    change((m) => m.replace('- REQ-FEE-001', `${line(8, 'The cat is grey.')}${line(9, FEE_WRONG)}- REQ-FEE-001`))
+    p = await proposed(t, [[FEE_WRONG, at('MOVE 5.00 TO FEE')]])
+    await settle()
+    expect(says(await verdicts(t, p.runId))).toEqual({ [FEE_WRONG]: 'skipped changed_meanwhile' })
+    const [second] = await proposalsIn(p.messageId)
+    expect(second!.markdown).not.toContain(FEE_RIGHT)
+  })
+
   test('switched off: the run writes its documents and ends as it did before', async () => {
     on['specs.rule_verdicts'] = false
     const s = await scene()
@@ -1175,6 +1311,7 @@ describe('what changes meanwhile, and who may', () => {
     for (const f of [words, gone, approved]) expect(await suggestionsIn(f.id)).toEqual([])
     // nobody can place it as long as the document is approved, and once it is open again somebody can
     const [blocked] = (await verdicts(s, run.id, 'person')).filter((v) => v.documentId === approved.id)
+    expect(await placeErrorOf(blocked!.id)).toBe('document_approved')
     expect(answered(await decide(s, run.id, blocked!.id, 1))).toEqual([409, 'conflict', 'rule_verdict_not_placed'])
     await w.t.admin`update spec_documents set lock = 'none' where id = ${approved.id}`
     expect(ok(await decide(s, run.id, blocked!.id, 1), RuleVerdictView)).toMatchObject({ state: 'decided', suggested: true, text: FEE_RIGHT })
@@ -1234,21 +1371,147 @@ describe('what changes meanwhile, and who may', () => {
     expect((await checked(s)).rules).toMatchObject({ all: 1, agree: 1, writtenAgain: 1 })
   })
 
-  test('a person who may no longer write in the project: their run writes nothing there', async () => {
+  test('a person who may no longer write in the project: their run writes nothing there, and somebody else can', async () => {
     const s = await scene()
     const f = await feature(s, [[FEE_WRONG, at('MOVE 5.00 TO FEE')]])
-    await w.t.admin`update spec_project_members set role = 'admin' where project_id = ${s.projectId} and user_id = ${P.second.userId}`
-    const { id } = ok(await createCheck(s, { budgetUsd: 10 }, P.second), RecoveryRun, 201)
-    ok(await act(s, id, 'start', P.second), RecoveryRun)
+    const role = (is: string) => w.t.admin`update spec_project_members set role = ${is} where project_id = ${s.projectId} and user_id = ${P.second.userId}`
+    /** A check that they begin, and that loses its person while agents do this step for this time. */
+    const checkedBy = async (step: 'check' | 'rewrite', nth: number) => {
+      await role('admin')
+      const { id } = ok(await createCheck(s, { budgetUsd: 10 }, P.second), RecoveryRun, 201)
+      ok(await act(s, id, 'start', P.second), RecoveryRun)
+      let left = nth
+      script = async (r) => {
+        if (stepOf(r.prompt) === step && --left === 0) await role('viewer')
+        return undefined
+      }
+      await settleLater()
+      return get(s, id)
+    }
+    const early = await checkedBy('rewrite', 1)
+    expect(early).toMatchObject({ state: 'paused', pause: 'agent_unavailable', rules: { agree: 0, open: 1 } })
+    expect(await suggestionsIn(f.id)).toEqual([])
+    ok(await act(s, early.id, 'stop'), RecoveryRun)
+    // the next run has the new words read, and nobody may write them down
+    const late = await checkedBy('check', 1)
+    expect(late).toMatchObject({ state: 'paused', pause: 'agent_unavailable', rules: { agree: 0, person: 1, open: 0 } })
+    expect(await suggestionsIn(f.id)).toEqual([])
+    const [fee] = await verdicts(s, late.id, 'person')
+    expect(fee).toMatchObject({ reason: 'not_placed', versions: [{ text: FEE_WRONG }, { text: FEE_RIGHT }] })
+    expect(await placeErrorOf(fee!.id)).toBe('forbidden')
+    expect(ok(await decide(s, late.id, fee!.id, 1), RuleVerdictView)).toMatchObject({ state: 'decided', suggested: true })
+    expect((await suggestionsIn(f.id)).map((x) => [x.status, x.by])).toEqual([['pending', P.editor.userId]])
+  })
+
+  test('words that come back after somebody changed them are read again; what a decision or an answer of another run said is not', async () => {
+    const s = await scene()
+    const f = await feature(s, [[FEE_WRONG, at('MOVE 5.00 TO FEE')]])
     script = async (r) => {
-      if (stepOf(r.prompt) === 'rewrite') await w.t.admin`update spec_project_members set role = 'viewer' where project_id = ${s.projectId} and user_id = ${P.second.userId}`
+      if (stepOf(r.prompt) === 'rewrite') await write(f.id, FEATURE(`${f.ref(1)}: The late fee is 9.00 euros.`), '9.00')
       return undefined
     }
-    await settleLater()
+    const first = await checked(s)
+    expect(says(await verdicts(s, first.id))).toEqual({ [FEE_WRONG]: 'skipped changed_meanwhile' })
+    script = () => undefined
+    await write(f.id, FEATURE(`${f.ref(1)}: ${FEE_WRONG}`), FEE_WRONG)
+    writes = () => null
+    const second = await checked(s)
+    expect(second.rules).toMatchObject({ all: 1, person: 1 })
+    const [asked] = await verdicts(s, second.id, 'person')
+    // a rule is decided at the address of its own run only
+    expect(answered(await decide(s, first.id, asked!.id, 0)).slice(0, 2)).toEqual([404, 'not_found'])
+    ok(await decide(s, second.id, asked!.id, 0), RuleVerdictView)
+    expect(ok(await app.call(P.viewer, 'GET', `${org()}/documents/${f.id}/rules`), FeatureRuleList).items[0]!.codeCheck).toMatchObject({ codeChanged: false, chosen: true })
+    // should the process have ended between the decision and its words in the document, the work brings them there
+    await w.t.admin`delete from jobs where kind = ${RECOVERY_WORK_JOB} and status = 'completed'`
+    expect((await w.t.admin`select 1 from jobs where kind = ${RECOVERY_WORK_JOB} and status = 'queued' and payload->>'runId' = ${second.id} and run_at > ${new Date(w.clock.now)}`).length).toBe(1)
+    // what somebody chose says nothing of a code that changed since
+    await w.t.admin`
+      update requirement_source_code c set now_path = ${PROGRAM}, now_line_from = c.line_from, now_line_to = c.line_to, now_commit_sha = c.commit_sha, now_lines = '           MOVE 7.00 TO FEE', state = 'changed', changed_at = now()
+      from requirement_sources x where x.id = c.source_id and x.document_id = ${f.id}`
+    expect(ok(await app.call(P.viewer, 'GET', `${org()}/documents/${f.id}/rules`), FeatureRuleList).items[0]!.codeCheck).toMatchObject({ codeChanged: true, chosen: false })
+  })
+
+  test('lines that are gone or wrong, a test that is switched off, and features that are deleted or taken out of use show nothing', async () => {
+    const s = await scene()
+    const f = await feature(s, [AGE, [FEE_RIGHT, at('MOVE 5.00 TO FEE')], ['A reminder is sent after 14 days.', at('IF DAYS > 14', 2)], ['The discount is 10 percent.', at('COMPUTE DISCOUNT')]])
+    const [deleted, retired] = [await feature(s, [AGE]), await feature(s, [AGE])]
+    const set = async (i: number, change: { state?: string; test_state?: string }) =>
+      w.t.admin`update requirement_source_code c set ${w.t.admin(change)} from requirement_sources x where x.id = c.source_id and x.document_id = ${f.id} and x.anchor = ${f.ref(i)}`
+    await set(1, { state: 'gone' })
+    await set(2, { state: 'wrong' })
+    await set(3, { test_state: 'off' })
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${deleted.id}`
+    await w.t.admin`update spec_documents set retired_at = now() where id = ${retired.id}`
+    const run = ok(await createCheck(s), RecoveryRun, 201)
+    expect(run.rules).toMatchObject({ all: 4, open: 1, skipped: 3 })
+    expect((await verdicts(s, run.id, 'skipped')).map((v) => [v.documentId, v.reason])).toEqual(Array.from({ length: 3 }, () => [f.id, 'no_evidence']))
+  })
+
+  test('a document is approved, a point is there already, open points are off: a rule that people confirmed says which', async () => {
+    const s = await scene()
+    const confirmed = async (rules: Rule[]) => {
+      const f = await feature(s, rules)
+      for (const r of ok(await app.call(P.editor, 'GET', `${org()}/documents/${f.id}/rules`), FeatureRuleList).items) expect((await app.call(P.second, 'PUT', `${org()}/documents/${f.id}/rules/${r.id}/confirmation`, { text: r.text })).status).toBe(200)
+      return f
+    }
+    const points = async () => (await w.t.admin`select number from open_points where project_id = ${s.projectId} order by number` as Array<{ number: number }>).map((p) => p.number)
+
+    // without open points a person decides at the rule itself
+    const f = await confirmed([[FEE_WRONG, at('MOVE 5.00 TO FEE')]])
+    on['specs.open_points'] = false
+    const first = await checked(s)
+    const [fee] = await verdicts(s, first.id, 'person')
+    expect(fee).toMatchObject({ reason: 'confirmed', point: null, text: FEE_WRONG })
+    expect([await placeErrorOf(fee!.id), await points()]).toEqual(['feature_disabled', []])
+    delete on['specs.open_points']
+    expect(ok(await decide(s, first.id, fee!.id, 0), RuleVerdictView)).toMatchObject({ state: 'decided', point: null })
+
+    // somebody asks about the rule already: that point is the one
+    const g = await confirmed([['A reminder is sent after 30 days.', at('IF DAYS > 14', 2)]])
+    const [rule] = ok(await app.call(P.editor, 'GET', `${org()}/documents/${g.id}/rules`), FeatureRuleList).items
+    expect((await app.call(P.second, 'POST', `${org()}/spec-projects/${s.projectId}/open-points`, { kind: 'behaviour', title: 'Is it 30 days?', ruleId: rule!.id, sides: [{ target: { kind: 'statement', statement: 'Somebody said 20.' } }] })).status).toBe(201)
+    expect(await points()).toEqual([1])
+    const second = await checked(s)
+    expect((await verdicts(s, second.id, 'person')).map((v) => [v.reason, v.point])).toEqual([['confirmed', 1]])
+    expect(await points()).toEqual([1])
+
+    // the words that people confirmed are others by now: nobody confirmed these, so an agent writes them again
+    await write(f.id, FEATURE(`${f.ref(1)}: The late fee is 9.00 euros.`), '9.00')
+    await evidence(f.id, f.ref(1), at('ADD FEE TO BALANCE'))
+    await evidence(f.id, f.ref(1), at('MOVE 5.00 TO FEE'))
+    const third = await checked(s)
+    expect(third.rules).toMatchObject({ all: 1, agree: 1, writtenAgain: 1 })
+    expect(await points()).toEqual([1])
+  })
+
+  test('somebody confirms a rule, or changes a confirmed one, while an agent works on it', async () => {
+    const s = await scene()
+    const f = await feature(s, [[FEE_WRONG, at('MOVE 5.00 TO FEE')]])
+    const confirm = async (documentId: string) => {
+      const [r] = ok(await app.call(P.editor, 'GET', `${org()}/documents/${documentId}/rules`), FeatureRuleList).items
+      expect((await app.call(P.second, 'PUT', `${org()}/documents/${documentId}/rules/${r!.id}/confirmation`, { text: r!.text })).status).toBe(200)
+    }
+    script = async (r) => {
+      if (stepOf(r.prompt) === 'rewrite') await confirm(f.id)
+      return undefined
+    }
+    const first = await checked(s)
+    expect(askedSince().map(([step]) => step)).toEqual(['check', 'rewrite'])
+    const [fee] = await verdicts(s, first.id)
+    expect(fee).toMatchObject({ state: 'person', reason: 'confirmed', point: 1, text: FEE_WRONG, versions: [{ text: FEE_WRONG, verdict: 'wrong' }] })
     expect(await suggestionsIn(f.id)).toEqual([])
-    const run = await get(s, id)
-    expect(run.rules!.agree).toBe(0)
-    expect([run.state, run.pause]).not.toEqual(['running', null])
+
+    // what is said of words that are gone is asked of nobody
+    const g = await feature(s, [['A reminder is sent after 30 days.', at('IF DAYS > 14', 2)]])
+    await confirm(g.id)
+    script = async () => {
+      await write(g.id, FEATURE(`${g.ref(1)}: A reminder is sent after 31 days.`), '31 days')
+      return undefined
+    }
+    const second = await checked(s)
+    expect(says(await verdicts(s, second.id))).toEqual({ 'A reminder is sent after 30 days.': 'skipped changed_meanwhile' })
+    expect((await w.t.admin`select 1 from open_points where project_id = ${s.projectId}`).length).toBe(1)
   })
 
   describe('the step "Check" of an old system (OLD-1)', () => {

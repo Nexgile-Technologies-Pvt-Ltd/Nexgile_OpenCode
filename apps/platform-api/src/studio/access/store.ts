@@ -21,7 +21,7 @@ export interface Who {
   id: string
 }
 
-const column = (tx: OrgTx, kind: WhoKind) => (kind === 'person' ? tx.fragment`user_id` : kind === 'group' ? tx.fragment`group_id` : tx.fragment`directory_group_id`)
+export const column = (tx: OrgTx, kind: WhoKind) => (kind === 'person' ? tx.fragment`user_id` : kind === 'group' ? tx.fragment`group_id` : tx.fragment`directory_group_id`)
 export const like = (q: string): string => `%${q.replace(/[\\%_]/g, '\\$&')}%`
 
 // ── who has a right ──────────────────────────────────────────────────────────
@@ -33,9 +33,14 @@ export const entryOf = (tx: OrgTx) => tx.fragment`(e.user_id = m.user_id
     select dm.group_id from org_directory_people dp join org_directory_members dm on dm.org_id = dp.org_id and dm.person_id = dp.id
     where dp.org_id = m.org_id and dp.user_id = m.user_id and dp.active))`
 
-/** Which rows of `memberships m` have at least this right on the project: everybody where it is for everybody. For lists of people who may approve something. */
+/**
+ * Which rows of `memberships m` have at least this right on the project: everybody where it is for everybody, and in a unit (ORG-3) those who
+ * have it there, with Owners and Admins. For lists of people who may approve something.
+ */
 export const reaches = (tx: OrgTx, projectId: string, right: StudioProjectRight) => tx.fragment`(
-  not exists (select 1 from studio_projects sp where sp.org_id = m.org_id and sp.id = ${projectId} and sp.access = 'people')
+  not exists (select 1 from studio_projects sp where sp.org_id = m.org_id and sp.id = ${projectId} and (sp.access = 'people' or sp.unit_id is not null))
+  or exists (select 1 from studio_projects sp where sp.org_id = m.org_id and sp.id = ${projectId} and sp.access = 'everyone' and sp.unit_id is not null
+    and (m.role in ('owner', 'admin') or m.user_id in (select org_unit_reached_by(sp.org_id, sp.unit_id, ${STUDIO_PROJECT_RIGHTS.indexOf(right) + 1}::smallint))))
   or exists (select 1 from studio_project_people e where e.org_id = m.org_id and e.project_id = ${projectId}
     and e.may = any(${textList(tx, STUDIO_PROJECT_RIGHTS.slice(STUDIO_PROJECT_RIGHTS.indexOf(right)))}) and ${entryOf(tx)}))`
 
@@ -65,14 +70,8 @@ export async function managersOf(tx: OrgTx, projectId: string, without: Without 
 
 // ── the entries of a project ─────────────────────────────────────────────────
 
-interface EntryRow {
-  id: string
-  may: StudioProjectRight
-  how: StudioAccessEntry['how']
-  reason: string | null
-  addedAt: Date
-  addedBy: string | null
-  addedByName: string | null
+/** The person or group of an entry of a project or of a unit (ORG-3), as `whoColumns` and `whoJoins` read it. */
+export interface WhoRow {
   userId: string | null
   userName: string | null
   email: string | null
@@ -85,6 +84,16 @@ interface EntryRow {
   people: number
 }
 
+interface EntryRow extends WhoRow {
+  id: string
+  may: StudioProjectRight
+  how: StudioAccessEntry['how']
+  reason: string | null
+  addedAt: Date
+  addedBy: string | null
+  addedByName: string | null
+}
+
 /** How many people of the organisation are in a group made here (`id`), or in one of the directory. */
 export const peopleOfGroup = (tx: OrgTx, id: ReturnType<OrgTx['fragment']>) => tx.fragment`(select count(*)::int from org_group_members gm where gm.org_id = ${tx.orgId} and gm.group_id = ${id})`
 export const peopleOfDirectoryGroup = (tx: OrgTx, id: ReturnType<OrgTx['fragment']>) => tx.fragment`(
@@ -94,33 +103,40 @@ export const peopleOfDirectoryGroup = (tx: OrgTx, id: ReturnType<OrgTx['fragment
 
 const nameOf = (name: string | null, email: string | null): string => name?.trim().slice(0, 200) || email || ''
 
-function entryJson(e: EntryRow): StudioAccessEntry {
-  const who: StudioAccessWho = e.userId
+/** What an entry `e` of `studio_project_people` or `org_unit_people` says of who it is for. */
+export const whoColumns = (tx: OrgTx) => tx.fragment`
+  e.user_id as "userId", u.display_name as "userName", u.primary_email::text as email, m.role, m.studio_approver as approver,
+  e.group_id as "groupId", g.name::text as "groupName", e.directory_group_id as "directoryId", d.display_name::text as "directoryName",
+  case when e.group_id is not null then ${peopleOfGroup(tx, tx.fragment`e.group_id`)} when e.directory_group_id is not null then ${peopleOfDirectoryGroup(tx, tx.fragment`e.directory_group_id`)} else 1 end as people`
+export const whoJoins = (tx: OrgTx) => tx.fragment`
+  left join users u on u.id = e.user_id left join memberships m on m.org_id = e.org_id and m.user_id = e.user_id
+  left join org_groups g on g.org_id = e.org_id and g.id = e.group_id
+  left join org_directory_groups d on d.org_id = e.org_id and d.id = e.directory_group_id
+  left join users b on b.id = e.added_by`
+/** By name, after `whoJoins`. */
+export const byWho = (tx: OrgTx) => tx.fragment`lower(coalesce(u.display_name, u.primary_email::text, g.name::text, d.display_name::text)), e.id`
+export const whoJson = (e: WhoRow): StudioAccessWho =>
+  e.userId
     ? { kind: 'person', id: e.userId, name: nameOf(e.userName, e.email), email: e.email ?? '', role: e.role ?? 'viewer' }
     : e.groupId
       ? { kind: 'group', id: e.groupId, name: e.groupName ?? '', people: e.people }
       : { kind: 'directory', id: e.directoryId!, name: e.directoryName ?? '', people: e.people }
-  const standing = { role: e.role ?? 'viewer', studioApprover: e.approver === true } as const
-  const within = STUDIO_PROJECT_RIGHTS.slice(0, STUDIO_PROJECT_RIGHTS.indexOf(e.may) + 1)
+
+/** Whether the role of the person, with what an administrator gave them, allows what a right on a project is for. Always for a group: it depends on who is in it. */
+export const roleLets = (e: WhoRow, right: StudioProjectRight): boolean => !e.userId || memberAllows({ role: e.role ?? 'viewer', studioApprover: e.approver === true }, ASKS[right])
+
+function entryJson(e: EntryRow): StudioAccessEntry {
   return {
-    id: e.id, who, may: e.may, roleForbids: e.userId ? within.filter((right) => !memberAllows(standing, ASKS[right])) : [],
+    id: e.id, who: whoJson(e), may: e.may, roleForbids: STUDIO_PROJECT_RIGHTS.slice(0, STUDIO_PROJECT_RIGHTS.indexOf(e.may) + 1).filter((right) => !roleLets(e, right)),
     how: e.how, reason: e.reason, by: person(e.addedBy, e.addedByName), at: e.addedAt.toISOString(),
   }
 }
 
 export async function listEntries(tx: OrgTx, projectId: string): Promise<StudioAccessEntry[]> {
   const rows = await tx.named('studio.access.entries')<EntryRow>`
-    select e.id, e.may, e.how, e.reason, e.added_at as "addedAt", e.added_by as "addedBy", b.display_name as "addedByName",
-      e.user_id as "userId", u.display_name as "userName", u.primary_email::text as email, m.role, m.studio_approver as approver,
-      e.group_id as "groupId", g.name::text as "groupName", e.directory_group_id as "directoryId", d.display_name::text as "directoryName",
-      case when e.group_id is not null then ${peopleOfGroup(tx, tx.fragment`e.group_id`)} when e.directory_group_id is not null then ${peopleOfDirectoryGroup(tx, tx.fragment`e.directory_group_id`)} else 1 end as people
-    from studio_project_people e
-      left join users u on u.id = e.user_id left join memberships m on m.org_id = e.org_id and m.user_id = e.user_id
-      left join org_groups g on g.org_id = e.org_id and g.id = e.group_id
-      left join org_directory_groups d on d.org_id = e.org_id and d.id = e.directory_group_id
-      left join users b on b.id = e.added_by
-    where e.org_id = ${tx.orgId} and e.project_id = ${projectId}
-    order by e.may = 'manage' desc, lower(coalesce(u.display_name, u.primary_email::text, g.name::text, d.display_name::text)), e.id`
+    select e.id, e.may, e.how, e.reason, e.added_at as "addedAt", e.added_by as "addedBy", b.display_name as "addedByName", ${whoColumns(tx)}
+    from studio_project_people e ${whoJoins(tx)}
+    where e.org_id = ${tx.orgId} and e.project_id = ${projectId} order by e.may = 'manage' desc, ${byWho(tx)}`
   return rows.map(entryJson)
 }
 
@@ -203,14 +219,14 @@ export async function seenElsewhere(tx: OrgTx, projectId: string): Promise<{ rep
 
 // ── search ───────────────────────────────────────────────────────────────────
 
-interface FoundRow {
+interface FoundRow<R> {
   kind: WhoKind
   id: string
   name: string | null
   email: string | null
   role: OrgRole | null
   people: number
-  may: StudioProjectRight | null
+  may: R | null
 }
 
 /** The people of the organisation whose name or address has the words. */
@@ -220,21 +236,23 @@ export const peopleWho = (tx: OrgTx, q: string) => tx.fragment`
 /** What begins with the words first, then by name. */
 export const nearest = (tx: OrgTx, name: ReturnType<OrgTx['fragment']>, email: ReturnType<OrgTx['fragment']>, q: string) => tx.fragment`(${name} ilike ${like(q).slice(1)} or ${email} ilike ${like(q).slice(1)}) desc, lower(${name})`
 
-/** People and groups whose name or address holds the words, those that begin with them first. */
-export async function findWho(tx: OrgTx, projectId: string, q: string): Promise<Array<{ who: StudioAccessWho; may: StudioProjectRight | null }>> {
+type Part = ReturnType<OrgTx['fragment']>
+/** What a person or group may in a project by an entry of its own, for `findWho`. */
+export const mayInProject = (tx: OrgTx, projectId: string) => (kind: WhoKind, id: Part): Part =>
+  tx.fragment`(select e.may from studio_project_people e where e.org_id = ${tx.orgId} and e.project_id = ${projectId} and e.${column(tx, kind)} = ${id})`
+
+/** People and groups whose name or address holds the words, those that begin with them first. `mayOf`: what each may already. */
+export async function findWho<R extends string = StudioProjectRight>(tx: OrgTx, mayOf: (kind: WhoKind, id: Part) => Part, q: string): Promise<Array<{ who: StudioAccessWho; may: R | null }>> {
   const words = like(q)
-  const rows = await tx.named('studio.access.find')<FoundRow>`
+  const rows = await tx.named('studio.access.find')<FoundRow<R>>`
     select * from (
-      select 'group' as kind, g.id, g.name::text as name, null as email, null as role, ${peopleOfGroup(tx, tx.fragment`g.id`)} as people,
-        (select e.may from studio_project_people e where e.org_id = g.org_id and e.project_id = ${projectId} and e.group_id = g.id) as may
+      select 'group' as kind, g.id, g.name::text as name, null as email, null as role, ${peopleOfGroup(tx, tx.fragment`g.id`)} as people, ${mayOf('group', tx.fragment`g.id`)} as may
       from org_groups g where g.org_id = ${tx.orgId} and g.name::text ilike ${words}
       union all
-      select 'directory', d.id, d.display_name::text, null, null, ${peopleOfDirectoryGroup(tx, tx.fragment`d.id`)},
-        (select e.may from studio_project_people e where e.org_id = d.org_id and e.project_id = ${projectId} and e.directory_group_id = d.id)
+      select 'directory', d.id, d.display_name::text, null, null, ${peopleOfDirectoryGroup(tx, tx.fragment`d.id`)}, ${mayOf('directory', tx.fragment`d.id`)}
       from org_directory_groups d where d.org_id = ${tx.orgId} and d.display_name::text ilike ${words}
       union all
-      select 'person', u.id, coalesce(nullif(trim(u.display_name), ''), u.primary_email::text), u.primary_email::text, m.role, 1,
-        (select e.may from studio_project_people e where e.org_id = m.org_id and e.project_id = ${projectId} and e.user_id = u.id)
+      select 'person', u.id, coalesce(nullif(trim(u.display_name), ''), u.primary_email::text), u.primary_email::text, m.role, 1, ${mayOf('person', tx.fragment`u.id`)}
       ${peopleWho(tx, q)}
     ) f order by ${nearest(tx, tx.fragment`f.name`, tx.fragment`f.email`, q)}, f.id limit ${L.found + 1}`
   return rows.map(({ kind, id, name, email, role, people, may }) => ({

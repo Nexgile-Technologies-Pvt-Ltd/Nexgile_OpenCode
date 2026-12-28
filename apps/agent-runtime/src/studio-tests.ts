@@ -24,6 +24,8 @@ export interface StudioTestsOptions {
   log: Log
   /** The file of the release that the draft is compared with. */
   fileOf: StudioLink['fileForOrder']
+  /** What the tests are told of the models that the area has now, with their keys: one line. */
+  modelsOf(area: string): Promise<string>
   /** The file of the program. */
   program?: string
 }
@@ -31,7 +33,7 @@ export interface StudioTestsOptions {
 const untilAborted = (signal: AbortSignal): Promise<void> => new Promise((resolve) => (signal.aborted ? resolve() : signal.addEventListener('abort', () => resolve(), { once: true })))
 
 /** Null: the program does not know the file with its settings, so nobody can start it a second time with them. */
-export function createStudioTests({ settings: { file, folder }, env, log, fileOf, program = join(import.meta.dir, 'main.ts') }: StudioTestsOptions): OrderRunner<'tests'> | null {
+export function createStudioTests({ settings: { file, folder }, env, log, fileOf, modelsOf, program = join(import.meta.dir, 'main.ts') }: StudioTestsOptions): OrderRunner<'tests'> | null {
   if (file === null) return null
   /** One after the other: each run is a whole program, and a system for tests that all of them share has one state. */
   let last: Promise<unknown> = Promise.resolve()
@@ -74,7 +76,8 @@ export function createStudioTests({ settings: { file, folder }, env, log, fileOf
     })
 
   async function child({ id, area }: OrderInput<'tests'>['order'], args: readonly string[], over: AbortSignal, leaving: AbortSignal): Promise<{ report: string }> {
-    const child = Bun.spawn([process.execPath, ...process.execArgv, program, 'test', '--settings', file!, '--area', area, ...args], { cwd: folder, env: { ...process.env, ...env }, stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' })
+    const models = await modelsOf(area)
+    const child = Bun.spawn([process.execPath, ...process.execArgv, program, 'test', '--settings', file!, '--area', area, '--models-on-input', ...args], { cwd: folder, env: { ...process.env, ...env }, stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' })
     let kill: ReturnType<typeof setTimeout> | undefined
     // it ends with its input, also when this program is killed
     const end = () => {
@@ -85,6 +88,7 @@ export function createStudioTests({ settings: { file, folder }, env, log, fileOf
     over.addEventListener('abort', end, { once: true })
     leaving.addEventListener('abort', endNow, { once: true })
     if (over.aborted) end()
+    else void child.stdin.write(`${models}\n`)
     try {
       let runs = 0
       let said: Extract<TestLine, { end: unknown } | { problem: string }> | null = null

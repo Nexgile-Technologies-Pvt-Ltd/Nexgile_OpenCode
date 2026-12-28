@@ -1,7 +1,8 @@
 /** The facts of `GatewayFacts`, from the database of the Runtime. Each is read again for every request: an answer of a second ago is no permission. */
 import type { ActionRequest, RunScope } from '../contracts/index.ts'
+import { baseOfAccount } from '../connectors/knowledge/account.ts'
 import { Eyes } from '../observations/index.ts'
-import { type AreaTx, BY_ITS_DAYS, FINAL_RUN_STATES, getArea, getConnection, getObservations, getPersonInArea, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listConnections, listEntryStates, makersOfDoorRun, makerOfStart, ownChanges, type RunRow, type RunState, type Store } from '../store/index.ts'
+import { type AreaTx, BY_ITS_DAYS, FINAL_RUN_STATES, getArea, getBase, getConnection, getObservations, getPersonInArea, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listConnections, listEntryStates, makersOfDoorRun, makerOfStart, ownChanges, type RunRow, type RunState, type Store } from '../store/index.ts'
 import type { Accounts, DocumentReads, GatewayFacts, NamedEntry, PersonFacts, RunFacts } from './parts.ts'
 
 /** A workflow starts another one, which starts another one, five levels deep (RTM-3). */
@@ -60,7 +61,10 @@ export class StoredFacts implements GatewayFacts {
   }
 
   async isForTests(areaId: string, connection: string): Promise<boolean> {
-    return (await this.store.inArea(areaId, (tx) => getConnection(tx, connection), 'gateway.connection'))?.forTests === true
+    return this.store.inArea(areaId, async (tx) => {
+      const base = baseOfAccount(connection)
+      return (base === null ? await getConnection(tx, connection) : await getBase(tx, base))?.forTests === true
+    }, 'gateway.connection')
   }
 
   /**

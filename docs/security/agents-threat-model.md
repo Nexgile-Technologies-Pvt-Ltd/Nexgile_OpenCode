@@ -420,6 +420,30 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 - **Left:** What an administrator lets out on purpose, for at most 31 days, with their name in the record.
 - **Owner:** CNS-5
 
+#### S6. A text hurts whoever reads it, or somebody in danger is not seen
+
+- **Who:** A1
+- **Holds it back:** An area can look for hate, threats, sexual content and signs of self-harm in what comes in, what a model reads and what goes out, with a small model of the Runtime that sends no text anywhere. What it stops reaches nobody, whoever wrote it reads words of the area with a number that helps, and people of the area hear of it at once. They hear the subject and its level, and never the text. While the small model cannot work, the texts wait, unless the area says otherwise. A page can only make it stricter than the file, and to let more through needs a second administrator.
+- **Tested by:** [harm](../../packages/agent-runtime/src/runs/__tests__/harm.integration.ts) "the people whom the area names hear of it at once, once, however often the program is stopped"; [harm](../../packages/agent-runtime/src/conversations/__tests__/harm.integration.ts) "the words of the area come at once, in the language of the message, without a model, and a colleague is told once"; [harm](../../apps/agent-runtime/src/__tests__/harmful-content.integration.ts) "the small model is away: nothing gets in, the page says why, and with "go on" it gets in and the record says that nobody looked"
+- **Left:** The small model misses some sentences in a hundred, most of those that hurt without a hard word, and all in other languages than English and German. Pictures and sound are not looked at. Nothing of it is on by itself.
+- **Owner:** SHP-3
+
+#### S7. A server of the company lets something through, or whoever stands in its place does
+
+- **Who:** A4, A1
+- **Holds it back:** A yes of such a server opens nothing: the content checks, the policies of the package, its limits and its approvals are asked as well. Its address and its secret stand in the settings file alone. The line is encrypted unless the file says otherwise, no redirect is followed, and an answer that is not exactly as described counts as none. While it does not answer, nothing goes on, unless the area says otherwise. Its reason is shown to people as plain text, and no model reads it. Values that the area hides reach it as signs.
+- **Tested by:** [http](../../packages/agent-runtime/src/company-checks/__tests__/http-check.test.ts) "more than 4 MB is not sent"; [gateway](../../packages/agent-runtime/src/company-checks/__tests__/gateway.integration.ts) "it says go on: a limit, an approval and a policy of ours hold as before"; [gateway](../../packages/agent-runtime/src/company-checks/__tests__/gateway.integration.ts) "a no of ours is not asked further, and a yes of the company does not change it"; [gateway](../../packages/agent-runtime/src/company-checks/__tests__/gateway.integration.ts) "it is away: the choice of the area holds, and nothing is booked twice when it is back"
+- **Left:** What the server is not asked about, and a server that says yes to everything: the Runtime cannot know whether a list is right. An Open Policy Agent gets the true values of an input, as a policy of the package does.
+- **Owner:** GTW-1, SHP-3
+
+#### S8. A text goes to the service of a cloud that should not have it, or this service misses something
+
+- **Who:** A4, A1
+- **Holds it back:** No service is asked until the settings file names it and an area says which texts go there. What our own checks hide reaches it as signs. That it finds nothing opens nothing. Its address, its identity and its key stand in the settings file alone, and with a managed identity there is no key. An answer that is not as its vendor describes it counts as none, a kind that nobody here knows is told and never dropped, and its words reach the record only as names of its filters, because some answers repeat the text. While it is away, nothing goes on, unless the area says otherwise.
+- **Tested by:** [clouds](../../packages/agent-runtime/src/company-checks/clouds/__tests__/clouds.test.ts) "what our rules hide never reaches it"; [clouds](../../packages/agent-runtime/src/company-checks/clouds/__tests__/clouds.test.ts) "a kind that nobody here knows is no "nothing found": the area decides, and the record has its name"; [clouds](../../packages/agent-runtime/src/company-checks/clouds/__tests__/clouds.test.ts) "it looked at a part alone, and says so: that is no yes, and the next time it would say the same"
+- **Left:** The vendor gets the texts that an area sends there, with everything in them that the area does not hide. What its filter misses, nobody here can see. Pictures are not sent.
+- **Owner:** GTW-1, SHP-3
+
 ### The Console and the sign-in
 
 #### W1. Another site lets the browser of a signed-in person do something

@@ -964,7 +964,7 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
               <CaseRules orgId={org.orgId} projectId={project.id} caseId={tc.id} at={{ orgSlug: org.slug, projectKey: project.key }} canEdit={testsRights(state.allowed).write} client={client} onChanged={() => void eventList.refresh()} />
             ) : null
           }
-          testData={onPartsOnly(project) ? null : <CaseTestData orgId={org.orgId} projectId={project.id} caseId={tc.id} at={{ orgSlug: org.slug, projectKey: project.key }} place="case" client={client} onChanged={() => void eventList.refresh()} />}
+          testData={seesLess(project) ? null : <CaseTestData orgId={org.orgId} projectId={project.id} caseId={tc.id} at={{ orgSlug: org.slug, projectKey: project.key }} place="case" client={client} onChanged={() => void eventList.refresh()} />}
           // SGN-7: test runs are of no part of a project, so there is nothing to read for somebody who has only one
           runs={onPartsOnly(project) ? null : <CaseRuns orgId={org.orgId} orgSlug={org.slug} projectKey={project.key} caseId={tc.id} variants={variants} client={client} />}
           variants={variants}

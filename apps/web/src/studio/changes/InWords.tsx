@@ -10,13 +10,19 @@ import { Notice } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { countOf, filterSections, sectionsOf, type Entry, type Group, type Place, type Section, type SectionName, type TitlesOf } from './comparison'
 import { FOCUS, LINK, makerLine, makerWords } from './parts'
+import { NoteLines } from './NoteLines'
 import type { Sentence, SentencePiece } from './sentences'
 
 export interface Talk {
   versions: ReadonlyMap<number, StudioVersion>
   touched: readonly StudioTouched[]
-  /** The address of a file at the line of a change, and of a step in the picture. */
-  pathOf(place: Partial<Omit<Place, 'from' | 'to'>>): string
+  /** The address of a file at the line of a change, and of a step in the picture. Null: what changes is in no version yet, so no page shows it. */
+  pathOf: ((place: Partial<Omit<Place, 'from' | 'to'>>) => string) | null
+}
+
+/** A link where there is a page for the place, and its words alone where there is none. */
+function To({ talk: { pathOf }, place, className, children, ...data }: { talk: Pick<Talk, 'pathOf'>; place: Parameters<NonNullable<Talk['pathOf']>>[0]; className: string; children: ReactNode; [data: `data-${string}`]: string }) {
+  return pathOf ? <ShellLink href={pathOf(place)} className={className} {...data}>{children}</ShellLink> : <span className="py-1 wrap-anywhere">{children}</span>
 }
 
 export const talkOf = ({ versions, touched }: Pick<StudioComparison, 'versions' | 'touched'>, pathOf: Talk['pathOf']): Talk => ({ versions: new Map(versions.map((version) => [version.version, version])), touched, pathOf })
@@ -134,10 +140,10 @@ export const ChangeItem = memo(function ChangeItem({ entry: { change, sentence, 
         <Makers change={change} versions={talk.versions} />
         {touched.map((words) => <p key={words} dir="auto" className="wrap-anywhere" data-touches="">{words}</p>)}
         <p className="flex min-w-0 flex-wrap gap-x-4">
-          <ShellLink href={talk.pathOf({ form: 'files', file, line: at === undefined ? null : String(at), side: line.after === undefined && line.before !== undefined ? 'before' : null })} className={`${LINK} inline-block max-w-full py-1 wrap-anywhere`} data-open-file="">
+          <To talk={talk} place={{ form: 'files', file, line: at === undefined ? null : String(at), side: line.after === undefined && line.before !== undefined ? 'before' : null }} className={`${LINK} inline-block max-w-full py-1 wrap-anywhere`} data-open-file="">
             {at === undefined ? file : t('studio.canvas.place', { file, line: at })}
-          </ShellLink>
-          {step && <ShellLink href={talk.pathOf({ form: 'picture', workflow: change.id ?? null, step, side: key === 'step' && kind === 'removed' ? 'before' : null })} className={`${LINK} inline-block py-1`} data-open-step="">{t('studio.changes.showStep')}</ShellLink>}
+          </To>
+          {step && talk.pathOf && <ShellLink href={talk.pathOf({ form: 'picture', workflow: change.id ?? null, step, side: key === 'step' && kind === 'removed' ? 'before' : null })} className={`${LINK} inline-block py-1`} data-open-step="">{t('studio.changes.showStep')}</ShellLink>}
         </p>
       </div>
     </li>
@@ -189,7 +195,7 @@ function Notes({ comparison: { from, to, changes, total, unreadable, format }, t
           <ul role="list" className="ms-4 list-disc" data-unreadable={unreadable.length}>
             {unreadable.map(({ file, before, after }) => (
               <li key={file}>
-                <ShellLink href={talk.pathOf({ form: 'files', file })} className="underline underline-offset-2 wrap-anywhere">{file}</ShellLink>{' '}
+                <To talk={talk} place={{ form: 'files', file }} className="underline underline-offset-2 wrap-anywhere">{file}</To>{' '}
                 {t('studio.changes.note.mistakeIn', { versions: formatList([...(before ? [t('studio.changes.version', { version: from })] : []), ...(after ? [t('studio.changes.version', { version: to })] : [])]) })}
               </li>
             ))}
@@ -204,12 +210,12 @@ function Notes({ comparison: { from, to, changes, total, unreadable, format }, t
 }
 
 /** The sentences, which can be searched, and below them the files in which only the form changed. */
-export function Sentences({ of, talk, titles }: { of: Pick<StudioComparison, 'changes' | 'total' | 'form'>; talk: Talk; titles: TitlesOf }) {
+export function Sentences({ of, talk, titles }: { of: Pick<StudioComparison, 'changes' | 'total' | 'form' | 'notes'>; talk: Talk; titles: TitlesOf }) {
   const { t } = useTranslation()
   const searchId = useId()
   const [query, setQuery] = useState('')
   const wanted = useDeferredValue(query)
-  const { changes, form } = of
+  const { changes, form, notes } = of
   const sections = useMemo(() => sectionsOf(of, t, titles), [of, t, titles])
   const shown = useMemo(() => {
     const makers = (change: StudioChange) => change.by.map((number) => (talk.versions.has(number) ? makerWords(t, talk.versions.get(number)!) : '')).join(' ')
@@ -230,23 +236,25 @@ export function Sentences({ of, talk, titles }: { of: Pick<StudioComparison, 'ch
         <details className="min-w-0 text-label" data-section="form">
           <summary className={`w-fit cursor-pointer rounded-sm text-label-lg font-semibold ${FOCUS}`}>{t('studio.changes.section.form', { number: formatNumber(form.length) })}</summary>
           <p className="mt-1 text-label-sm text-secondary">{t('studio.changes.section.formAbout')}</p>
-          <ul role="list" className="mt-2 flex min-w-0 flex-col gap-1">{form.map((file) => <li key={file} className="min-w-0"><ShellLink href={talk.pathOf({ form: 'files', file })} className={`${LINK} wrap-anywhere`}>{file}</ShellLink></li>)}</ul>
+          <ul role="list" className="mt-2 flex min-w-0 flex-col gap-1">{form.map((file) => <li key={file} className="min-w-0"><To talk={talk} place={{ form: 'files', file }} className={`${LINK} wrap-anywhere`}>{file}</To></li>)}</ul>
         </details>
       )}
+      {notes && !isSearching && <NoteLines notes={notes} titles={titles} open={changes.length + form.length === 0} />}
     </>
   )
 }
 
 export function InWords({ comparison, talk, titles }: { comparison: StudioComparison; talk: Talk; titles: TitlesOf }) {
   const { t } = useTranslation()
-  const { from, form, changes, unreadable } = comparison
-  const isEqual = changes.length === 0 && form.length === 0 && unreadable.length === 0
+  const { from, form, changes, unreadable, notes } = comparison
+  const isEqual = changes.length === 0 && form.length === 0 && unreadable.length === 0 && !notes
   return (
     <div className="flex w-full max-w-full min-w-0 flex-col gap-5" data-in-words={changes.length}>
       <Notes comparison={comparison} talk={talk} />
       {from === null && !isEqual && <p className="text-label">{t('studio.changes.note.allNew')}</p>}
       {isEqual && <p className="text-label" data-equal="">{from === comparison.to ? t('studio.changes.note.sameVersion') : from === null ? t('studio.changes.note.empty') : t('studio.changes.note.equal')}</p>}
       {changes.length === 0 && form.length > 0 && <p className="text-label" data-same-meaning="">{t('studio.changes.note.sameMeaning')}</p>}
+      {notes && changes.length + form.length + unreadable.length === 0 && <p className="text-label" data-only-notes="">{t('studio.changes.note.onlyNotes')}</p>}
       <Sentences of={comparison} talk={talk} titles={titles} />
     </div>
   )

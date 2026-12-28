@@ -42,6 +42,10 @@ const FACT_KINDS: ReadonlySet<string> = new Set<FactKind>(['requirements', 'bugf
 export const factsBehind = (tx: Pick<OrgTx, 'fragment'>) => tx.fragment`(
   d.deleted_at is null and d.kind in ('requirements', 'bugfix', 'design', 'system_design', 'feature') and d.facts_revision is distinct from d.revision)`
 
+/** Whether a document of the project is behind: whoever counts what the facts say catches up first. */
+export const hasFactsBehind = async (tx: OrgTx, projectId: string): Promise<boolean> =>
+  (await tx.named('specs.document_facts.is_behind')`select 1 from spec_documents d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and ${factsBehind(tx)} limit 1`).length > 0
+
 /** Criteria kept of one document. A longer list is no list that somebody tests one by one. */
 export const MAX_CRITERIA = 5_000
 /** Texts read in one transaction, which keeps their rows' locks short. */
@@ -64,6 +68,7 @@ export interface StarterSettings {
 const TEMPLATES: readonly TemplateType[] = [
   'spec-requirements', 'spec-bugfix', 'spec-migration-requirements', 'spec-ai-requirements', 'spec-design', 'spec-design-high-level', 'spec-design-low-level', 'spec-bugfix-design',
   'spec-migration-design', 'system-design-overview', 'system-design-service', 'system-design-module', 'system-design-decision',
+  'system-design-feature',
 ]
 
 export async function starterSettingsOf(tx: OrgTx, projectId: string): Promise<StarterSettings> {

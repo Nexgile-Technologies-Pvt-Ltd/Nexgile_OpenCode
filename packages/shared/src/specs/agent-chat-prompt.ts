@@ -827,6 +827,8 @@ export interface AgentChatPromptInput {
   testLinksAvailable?: boolean;
   /** OLD-8: the turn may make up test data (`propose_test_data`: `specs.test_data` and `specs.tests` on). Only with `writesAvailable`. */
   testDataAvailable?: boolean;
+  /** KNW-5: the turn may make clickable designs and slides (`propose_drawing`: `specs.drawings` on). Only with `writesAvailable`. */
+  drawingsAvailable?: boolean;
   /**
    * DFT-2: the turn may report what the code and the documents, or two documents, say differently (`report_difference`:
    * `specs.drift_differences` on, for a person who sees the whole project). Only with `writesAvailable`.
@@ -1105,6 +1107,10 @@ export const AGENT_CHAT_TEST_LINKS_TOOL_LINE =
 /** OLD-8: the line of the instructions on made-up test data. */
 export const AGENT_CHAT_TEST_DATA_TOOL_LINE =
   "- propose_test_data: made-up rows that test rules, when the person asks for test data. Read the rules in their document first and the tables where the project has them (read_config_tables, the code of its database), then call it without a plan to read how one is written. You write the plan, the service makes the rows. Never copy a row or a value out of a file with the data of real people. Say in your answer which rows stand beside which limit, and what the rules left open. The rows are a draft until the person keeps them.";
+
+/** KNW-5: the line of the instructions on clickable designs and slides. */
+export const AGENT_CHAT_DRAWINGS_TOOL_LINE =
+  '- propose_drawing: a clickable design of a requirement, or slides (at most 20) of what the person names: a page of its own under Knowledge, one self-contained HTML page (CSS and script inline, nothing loaded from another site). Each part of a design that shows an acceptance criterion says so with data-criterion="1.2"; each slide is one <section data-slide>. It is a draft until the person keeps it on its page: give them the link. For a change, read it with read_drawing first, comments included, and give its id as drawing with the version you changed and one line on what is different. A wireframe that has to stand inside the document itself is propose_wireframe. When the person wants a design taken into the text, read the drawing and the document, and suggest only what is different with suggest_spec_change.';
 
 /** DFT-2: the line of the instructions on what the code and the documents say differently. */
 export const AGENT_CHAT_DIFFERENCES_TOOL_LINE =
@@ -1672,6 +1678,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       ...(input.testCasesAvailable === true ? [AGENT_CHAT_TEST_CASES_TOOL_LINE] : []),
       ...(input.testLinksAvailable === true ? [AGENT_CHAT_TEST_LINKS_TOOL_LINE] : []),
       ...(input.testDataAvailable === true ? [AGENT_CHAT_TEST_DATA_TOOL_LINE] : []),
+      ...(input.drawingsAvailable === true ? [AGENT_CHAT_DRAWINGS_TOOL_LINE] : []),
       ...(input.itemChangesAvailable === true ? [AGENT_CHAT_ITEM_CHANGES_TOOL_LINE] : []),
       ...(input.wireframesAvailable === true ? [AGENT_CHAT_WIREFRAMES_TOOL_LINE] : []),
       ...(input.contractsAvailable === true ? [AGENT_CHAT_CONTRACTS_TOOL_LINE] : []),
@@ -2537,11 +2544,39 @@ export function renderAgentChatSteer(text: string): string {
 /** Characters of the earlier conversation a first turn carries (the newest messages; SAG-09 step 7). */
 export const AGENT_CHAT_HISTORY_CHARS = 50_000;
 
+/** LIV-6: how much of a conversation a first turn carries. */
+export interface AgentChatMemory {
+  /** The index of the first message that the agent gets; the number of messages when it gets none. */
+  from: number;
+  /** Characters that the agent gets, those of the summary with which the chat began among them. */
+  given: number;
+  /** Characters of the whole conversation and that summary. */
+  total: number;
+}
+
+/**
+ * LIV-6: which of `messages` (the conversation before a question, the oldest first) the agent gets: the newest ones that fit
+ * in `AGENT_CHAT_HISTORY_CHARS` beside `summary`, which always stays. The prompt and what the person reads of it (the ring,
+ * the line above which the agent reads nothing) both ask here.
+ */
+export function agentChatMemoryOf(messages: ReadonlyArray<Pick<AgentChatTurnMessage, 'text' | 'references'>>, summary: string | null = null): AgentChatMemory {
+  const sizes = messages.map((m) => m.text.length + (m.references?.length ?? 0));
+  const before = summary?.length ?? 0;
+  let from = messages.length;
+  let given = before;
+  while (from > 0 && given + sizes[from - 1]! <= AGENT_CHAT_HISTORY_CHARS) given += sizes[--from]!;
+  return { from, given, total: before + sizes.reduce((a, b) => a + b, 0) };
+}
+
+/** LIV-6: what a new session is told of the summary with which its chat began. */
+export const AGENT_CHAT_SUMMARY_NOTE =
+  'This chat goes on from an earlier one, which you cannot read. This is its summary; the person could correct it, and it holds until they say something else. Where you need more than it says, read the documents it names, or ask the person.';
+
 /**
  * The message a turn sends to the agent's session. `messages` is the chat so far, the person's new question last.
  * A session that already holds the chat (`continued`, a follow-up within 30 minutes) gets the new question only; a new
- * session gets the instructions, the earlier conversation (the newest messages within `AGENT_CHAT_HISTORY_CHARS`) and
- * the question.
+ * session gets the instructions, the summary of the chat this one goes on from (LIV-6), the earlier conversation (the newest
+ * messages within `AGENT_CHAT_HISTORY_CHARS`) and the question.
  */
 export function renderAgentChatTurn(opts: {
   instructions: string;
@@ -2556,6 +2591,8 @@ export function renderAgentChatTurn(opts: {
   references?: readonly string[] | null;
   /** AGT-3: the skill the person chose (`agentChatSkillLines`): after the references, right before the question, in both kinds of turn. */
   skill?: readonly string[] | null;
+  /** LIV-6: the summary with which the chat began, when it goes on from an earlier one. */
+  summary?: string | null;
 }): string {
   const messages = opts.messages.filter((m) => m.text.trim().length > 0);
   const question = messages.at(-1);
@@ -2566,15 +2603,11 @@ export function renderAgentChatTurn(opts: {
     if (before.length === 0) return question.text;
     return [...before, '## The question', '', question.text.trim(), ''].join('\n');
   }
-  const earlier: AgentChatTurnMessage[] = [];
-  let chars = 0;
-  for (const m of messages.slice(0, -1).reverse()) {
-    const size = m.text.length + (m.references?.length ?? 0);
-    if (chars + size > AGENT_CHAT_HISTORY_CHARS) break;
-    earlier.unshift(m);
-    chars += size;
-  }
+  const summary = opts.summary?.trim() ? opts.summary : null;
+  const before = messages.slice(0, -1);
+  const earlier = before.slice(agentChatMemoryOf(before, summary).from);
   const out = [opts.instructions.trimEnd(), ''];
+  if (summary !== null) out.push('## The summary of the chat before this one', '', AGENT_CHAT_SUMMARY_NOTE, '', summary.trim(), '');
   if (earlier.length > 0) {
     out.push('## The conversation so far', '');
     for (const m of earlier) {

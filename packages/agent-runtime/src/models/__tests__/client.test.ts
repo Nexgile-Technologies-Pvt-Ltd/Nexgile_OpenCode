@@ -8,8 +8,8 @@ import type { ModelAnswer, ModelMessage, Stop } from '../../contracts/index.ts'
 import { startVendors, type MadeUpUsage, type MadeUpVendors, type VendorPlan } from '../../testing/vendors.ts'
 import { isSaveable } from '../../store/saveable.ts'
 import { compare } from '../decimal.ts'
-import { localSecrets, readModelSettings } from '../index.ts'
-import { connections, KEY_LINE, KINDS, madeUpEnv, makeClient, MARKER, PRICES, REFUND_TOOL, request, settingsOf } from './setup.ts'
+import { localSecrets, readModelSettings, statesInMemory } from '../index.ts'
+import { connections, KEY_LINE, KINDS, madeUpEnv, makeClient, MARKER, modelAt, PRICES, REFUND_TOOL, request, settingsOf } from './setup.ts'
 
 let vendors: MadeUpVendors
 let folder: string
@@ -66,7 +66,7 @@ describe('the reserve model', () => {
     const answer = (await client.call(request())) as Failed
     expect(answer).toMatchObject({ kind: 'failed', code: 'server_error', retryAfterMs: 9_000, costUsd: '0' })
     expect(vendors.seen).toHaveLength(3)
-    expect(asked).toEqual([{ areaId: 'finance', releaseDigest: 'sha256:made-up', connection: 'chat', model: 'made-up-reserve' }])
+    expect(asked).toEqual([{ areaId: 'finance', releaseDigest: 'sha256:made-up', role: 'main', connection: 'chat', model: 'made-up-reserve', values: { thinking: 'off' }, isInList: false }])
   })
 
   test.each([
@@ -145,7 +145,7 @@ describe('repeats', () => {
     vendors.plan({ kind: 'silent' })
     const slow = { ...connections(vendors)[kind], firstAnswerWithin: 1, nextPieceWithin: 1 }
     const started = Date.now()
-    const answer = (await makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: 'slow' } }, { slow })).client.call(request())) as Failed
+    const answer = (await makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: 'slow', model: modelAt(kind, main.model) } }, { slow })).client.call(request())) as Failed
     expect(answer.code).toBe('server_error')
     expect(answer.message).toContain('Nothing came for 1 seconds')
     expect(answer.costUsd).toBe('0')
@@ -204,9 +204,16 @@ const OWN_KEYS: Record<(typeof KINDS)[number], string[]> = {
   responses: ['CHAT_KEY'],
   anthropic: ['CLAUDE_KEY'],
   azure: ['AZURE_KEY'],
+  // the vendor never sees the secret of the client, only the token (`azure.test.ts`)
+  'azure-token': [],
+  'azure-chat': ['AZURE_KEY'],
+  'azure-claude': ['AZURE_KEY'],
   bedrock: ['BEDROCK_KEY'],
   'bedrock-keys': ['AWS_ID', 'AWS_SECRET'],
   vertex: ['GOOGLE_ACCOUNT'],
+  'vertex-claude': ['GOOGLE_ACCOUNT'],
+  'vertex-mistral': ['GOOGLE_ACCOUNT'],
+  'vertex-llama': ['GOOGLE_ACCOUNT'],
 }
 
 describe('keys', () => {
@@ -279,7 +286,7 @@ describe('keys', () => {
     const outputs: unknown[] = []
     try {
       for (const kind of KINDS) {
-        const { client, notices, env } = makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: kind } }))
+        const { client, notices, env } = makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: kind, model: modelAt(kind, main.model) } }))
         // A message is cut after 500 letters, so each form of the kind's own keys is sent alone
         const own = OWN_KEYS[kind].map(name => env[name]!)
         const echoes = own.flatMap(value => [value, encodeURIComponent(value), JSON.stringify(JSON.stringify(value)), Buffer.from(value).toString('base64')])
@@ -408,6 +415,48 @@ describe('prices', () => {
   })
 })
 
+describe('a connection that an administrator has saved on a page', () => {
+  test('goes nowhere else when its server says so: neither the key nor the texts leave, for every kind', async () => {
+    const elsewhere = await startVendors()
+    try {
+      for (const kind of KINDS) {
+        for (const status of [301, 302, 307, 308]) {
+          vendors.reset()
+          elsewhere.reset()
+          vendors.plan(...times(3, { kind: 'error', status, headers: { location: `${elsewhere.address}/v1/chat/completions` }, body: '' }))
+          const asked: string[] = []
+          const { client } = makeClient(vendors, settingsOf(vendors, { main: { connection: kind, model: modelAt(kind), prices: PRICES } }), { staysAtItsAddress: (area, connection) => asked.push(`${area}/${connection}`) > 0 })
+          const answer = (await client.call(request())) as Failed
+          expect([kind, status, elsewhere.seen.length, answer.kind, answer.tries.length]).toEqual([kind, status, 0, 'failed', 1])
+          expect([kind, answer.code, answer.message]).toEqual([kind, 'not_set_up', expect.stringContaining(`The server of the connection "${kind}" leads to another address, and the Runtime does not follow it there`)])
+          // what AWS's own client sends never follows anybody
+          expect(asked).toEqual(kind.startsWith('bedrock') ? [] : [`finance/${kind}`])
+        }
+      }
+    } finally {
+      await elsewhere.close()
+    }
+  })
+
+  test('was taken away while a run was open: the run hears which, and goes on with its other models', async () => {
+    const { connections: all, ...others } = settingsOf(vendors, { main: { ...main, next: [{ connection: 'chat', model: 'second', prices: PRICES, when: ['away'] }, { connection: 'responses', model: 'third', prices: PRICES, when: ['away'] }] }, reserve, more: { connection: 'responses', model: 'x' } })
+    const without = (...names: string[]) => ({ ...others, connections: Object.fromEntries(Object.entries(all).filter(([name]) => !names.includes(name))) })
+    const ready = { ...tested, states: statesInMemory(() => true) }
+    const { client, notices } = makeClient(vendors, without('anthropic'), ready)
+    const answer = (await client.call(request())) as Failed
+    expect(answer).toMatchObject({ kind: 'failed', code: 'not_set_up', tries: [], costUsd: '0' })
+    expect(answer.message).toBe('The model of the role "main" has the connection "anthropic", which somebody has taken away since this run began. A new run works with the model that the area has now.')
+    expect(notices).toEqual([expect.objectContaining({ code: 'not_set_up', message: answer.message })])
+
+    vendors.plan(...times(3, DOWN))
+    const next = (await makeClient(vendors, without('chat'), ready).client.call(request())) as Answered
+    expect([next.kind, next.model.model]).toEqual(['answer', 'third'])
+    // and one with the name of something that every object has
+    const odd = { ...others, connections: all, areas: { finance: { main: { ...others.areas.finance!.main!, connection: 'constructor' } } } }
+    expect(await makeClient(vendors, odd).client.call(request())).toMatchObject({ kind: 'failed', code: 'not_set_up' })
+  })
+})
+
 describe('odd answers', () => {
   test('arguments that are no JSON say so, and look like none', async () => {
     vendors.plan({ kind: 'tool', name: 'get-invoice', input: '{"invoiceId": INV' })
@@ -419,7 +468,7 @@ describe('odd answers', () => {
   test('a call whose input is a list, nothing, or deeper than anything looks, is one that is no JSON', async () => {
     const nested = (levels: number): string => `{"invoiceId":${'['.repeat(levels - 1)}"WILD"${']'.repeat(levels - 1)}}`
     for (const kind of KINDS) {
-      const { client } = makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: kind } }))
+      const { client } = makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: kind, model: modelAt(kind, main.model) } }))
       for (const [input, isRight] of [['[1]', false], ['null', false], ['"R-7"', false], ['7', false], [nested(20_000), false], [nested(201), false], [nested(200), true], ['{"invoiceId":"R-7"}', true]] as const) {
         vendors.plan({ kind: 'said', text: [], calls: [{ name: 'get-invoice', input }], ended: 'tools' })
         const answer = (await client.call(request({ tools: [REFUND_TOOL] }))) as Answered
@@ -436,7 +485,7 @@ describe('odd answers', () => {
 
   test('a server that leaves out the id or the name of a call, or writes something else there', async () => {
     for (const kind of KINDS) {
-      const { client } = makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: kind } }))
+      const { client } = makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: kind, model: modelAt(kind, main.model) } }))
       for (const odd of [undefined, null, 7, true, {}, []]) {
         vendors.plan({ kind: 'said', text: ['I look.'], calls: [{ id: odd as never, name: odd as never, input: '{"invoiceId":"R-7"}' }], ended: 'tools' })
         const { message } = (await client.call(request({ tools: [REFUND_TOOL] }))) as Answered
@@ -452,7 +501,7 @@ describe('odd answers', () => {
 
   test('counts that no vendor can have counted are none: the most that is possible is booked, and never more', async () => {
     for (const kind of KINDS) {
-      const { client } = makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: kind } }))
+      const { client } = makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: kind, model: modelAt(kind, main.model) } }))
       const most = await client.highestCost(request())
       if (most.kind !== 'cost') throw new Error('there is a price')
       // less than nothing and a number in a text can come through as a count that is possible, from what the vendor says beside it
@@ -472,11 +521,11 @@ describe('odd answers', () => {
   test('an answer that breaks off in a piece that is no JSON: its words stand in no message, and nothing is printed', async () => {
     const program = `
       const { startVendors } = await import(${JSON.stringify(join(import.meta.dir, '../../testing/vendors.ts'))})
-      const { KINDS, makeClient, PRICES, request, settingsOf } = await import(${JSON.stringify(join(import.meta.dir, 'setup.ts'))})
+      const { KINDS, makeClient, modelAt, PRICES, request, settingsOf } = await import(${JSON.stringify(join(import.meta.dir, 'setup.ts'))})
       const vendors = await startVendors()
       const answers = []
       for (const kind of KINDS) {
-        const { client, notices } = makeClient(vendors, settingsOf(vendors, { main: { connection: kind, model: 'made-up-1', prices: PRICES } }))
+        const { client, notices } = makeClient(vendors, settingsOf(vendors, { main: { connection: kind, model: modelAt(kind), prices: PRICES } }))
         for (const spoil of [(piece) => piece.replace('"Ada ', '"Ada \\n'), (piece) => piece.replace('Lovelace"', 'Lovelace" x')]) {
           vendors.plan({ kind: 'said', text: ['Ada Lovelace'], calls: [], ended: 'stop', spoil: (pieces) => pieces.map((piece) => (typeof piece === 'string' ? spoil(piece) : piece)) })
           answers.push({ kind, answer: await client.call(request()), notices })

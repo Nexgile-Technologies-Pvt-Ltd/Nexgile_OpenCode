@@ -25,6 +25,7 @@ import { projectTabs } from './support/project-tabs.ts'
 import { editorContent, pasteHtml, seedDocument } from './support/spec-editor.ts'
 import { closeGuests, newAddress, newGuest, signedInNow } from './support/specs-guests.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, reloadShown, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { showTab } from './support/side-panel.ts'
 
 const ADMIN = 'admin@acme.test'
 const EDITOR = 'editor@acme.test'
@@ -189,8 +190,8 @@ test('each button leads to the exact control in one press, or to the document wi
     await expect(drawer(page)).toHaveCount(0)
     // the box is emptied for the next step
     await question(page).fill('')
-    // on a document's page the agent lies in the panel, whose other tab takes its place
-    await page.locator('[data-frame-tab="page"]').click()
+    // on a document's page the agent lies in the panel, where another tab takes its place
+    await showTab(page, 'comments')
     await expect(step(page, 'documents')).toBeVisible()
   }
 
@@ -199,11 +200,10 @@ test('each button leads to the exact control in one press, or to the document wi
   await expect(next(page)).toHaveAttribute('data-first-step', 'documents')
   await expect(go(page, 'documents')).toHaveText(en('specs.firstSteps.goOn'))
   await expect(go(page, 'code')).toHaveText(en('specs.firstSteps.open'))
-  await leadsTo('documents', `${base}/knowledge`, page.locator('[data-knowledge-choose]'))
+  await leadsTo('documents', `${base}/knowledge`, page.locator('[data-knowledge-home] [data-piece-action="main"]'))
   // no Git server is connected to the organisation yet: that comes first
   await leadsTo('code', specsPaths.settings(team.orgSlug, 'SHOP', 'repositories'), page.locator('[data-repositories-settings] [data-git-settings-link]'))
-  await leadsTo('requirement', `/o/${team.orgSlug}/specs/start`, page.locator('[data-spec-start] textarea'))
-  await expect(page.locator('[data-spec-start-project] option:checked')).toHaveText('The shop')
+  await leadsTo('requirement', `${base}/new`, page.locator('[data-change-form] textarea'))
   await press('design')
   await expect(page).toHaveURL((url) => url.pathname === `${base}/design`)
   await press('work_items')
@@ -232,7 +232,7 @@ test('each button leads to the exact control in one press, or to the document wi
   await page.locator('[data-frame-tab="agent"]').click()
   await expect(question(page)).toBeVisible()
   await leadsTo('work_items', at(planned, 'tasks'), makes)
-  await expect(page.locator('[data-frame-tab="page"]')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('[data-frame-tab="connections"]')).toHaveAttribute('aria-selected', 'true')
   await page.setViewportSize({ width: 800, height: 900 })
   await leadsTo('work_items', at(planned, 'tasks'), makes)
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -441,7 +441,7 @@ test('six of six: "Your first change is built" with three ways on; then they are
   await expect(count(page)).toHaveAttribute('data-get-started-count', '6')
   await expect(drawer(page).locator('[data-first-steps-old]')).toHaveCount(0)
   const ways = built(page).getByRole('link')
-  expect(await ways.evaluateAll((all) => all.map((e) => (e as HTMLAnchorElement).pathname))).toEqual([`/o/${team.orgSlug}/specs/start`, `/o/${team.orgSlug}/specs/connect-agent`, specsPaths.settings(team.orgSlug, 'SHOP', 'members')])
+  expect(await ways.evaluateAll((all) => all.map((e) => (e as HTMLAnchorElement).pathname))).toEqual([`${base}/new`, `/o/${team.orgSlug}/specs/connect-agent`, specsPaths.settings(team.orgSlug, 'SHOP', 'members')])
   await expectNoSeriousViolations(page)
   // a reload does not take it away before the person has read it; the next page does
   await reloadShown(page, team, built(page))
@@ -673,7 +673,7 @@ test('all six in a new project, from the first document to the pull request that
     const project = (await clientOf(team).call('specs.projects.list', { params: { orgId: org.id }, query: {} })).items[0]!
 
     // 1. a document
-    await goOn('documents', page.locator('[data-knowledge-choose]'))
+    await goOn('documents', page.locator('[data-knowledge-home] [data-piece-action="main"]'))
     const chooser = page.waitForEvent('filechooser', { timeout: 15_000 })
     await page.keyboard.press('Enter')
     await (await chooser).setFiles({ name: 'basket.md', mimeType: 'text/markdown', buffer: Buffer.from('# The basket\n\nBuyers lose it when they sign in.\n') })
@@ -682,9 +682,9 @@ test('all six in a new project, from the first document to the pull request that
     await page.locator('[data-repository-select]').selectOption({ index: 1 })
     await page.locator('[data-connect-button]').click()
     // 3. what to build
-    await goOn('requirement', page.locator('[data-spec-start] textarea'))
+    await goOn('requirement', page.locator('[data-change-form] textarea'))
     await page.keyboard.type('Buyers should keep their basket when they sign in.')
-    await page.locator('[data-spec-start-go]').click()
+    await page.getByRole('button', { name: en('specs.newChange.ways.write') }).click()
     await expect(page.locator('[data-spec-page]')).toBeVisible({ timeout: 60_000 })
     const spec = (await clientOf(team).call('specs.specs.list', { params: { orgId: org.id, projectId: project.id }, query: {} })).items[0]!
     const { documents } = await clientOf(team).call('specs.specs.get', { params: { orgId: org.id, specId: spec.id } })

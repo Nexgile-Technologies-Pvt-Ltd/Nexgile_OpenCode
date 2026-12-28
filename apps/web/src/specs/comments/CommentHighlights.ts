@@ -23,11 +23,12 @@ import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import type { CommentAnchor, SpecCommentThread } from '@nexgile/platform-client'
 import { SPEC_COLLAB_FIELD, yjsAdapter, type CollabDoc, type SpecAnchor, type SpecDocumentKind } from '@nexgile/spec-editor'
+import { previewDecorations } from './answer-preview'
 import { findingDecorations, type PlacedFinding } from './finding-marks'
 import { viewFor, type FindingsView } from './findings-view'
 import { countKinds, isOpenFinding, numberKinds } from './kinds'
 import { commentAuthor, type Translate } from './model'
-import type { CommentStore, NewThreadDraft } from './store'
+import type { AnswerPreview, CommentStore, NewThreadDraft } from './store'
 
 export type RangeAnchor = Extract<CommentAnchor, { type: 'range' }>
 export type Placement = ReadonlyMap<string, { from: number; to: number }>
@@ -141,6 +142,13 @@ export function selectionAnchor(kind: SpecDocumentKind, state: EditorState, from
   }
 }
 
+/** Where the words of a comment that is being written stand now; null for one on the whole document. */
+export function lineOfDraft(editor: Pick<Editor, 'state' | 'isDestroyed'> | null, kind: SpecDocumentKind, { anchor }: Pick<NewThreadDraft, 'anchor'>): number | null {
+  if (!editor || editor.isDestroyed || anchor.type !== 'range') return null
+  const doc = sharedDoc(editor.state)
+  return doc ? (yjsAdapter.resolveAnchors(doc, kind, [anchor as unknown as SpecAnchor])[0]?.from ?? null) : null
+}
+
 function sharedDoc(state: EditorState): CollabDoc | null {
   const ystate = ySyncPluginKey.getState(state) as { doc?: CollabDoc } | undefined
   const doc = ystate?.doc
@@ -152,6 +160,8 @@ interface HighlightState {
   placed: Placement
   /** RVW-4: the findings whose words are not those any more that their change was offered for. */
   outdated: ReadonlySet<string>
+  /** RVW-5: the words that the previewed answers were written for are others now. */
+  isPreviewOld: boolean
   /** The text changed since the places were read: they only moved with the edits. */
   stale: boolean
 }
@@ -190,22 +200,43 @@ export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' |
     const doc = sharedDoc(state)
     return doc ? yjsAdapter.resolveAnchors(doc, kind, anchors as unknown as SpecAnchor[]) : anchors.map(() => null)
   }
+  /** Which of `anchors` are not the words any more that they were. */
+  const changedIn = (state: EditorState, anchors: readonly RangeAnchor[]): boolean[] => {
+    const doc = anchors.length > 0 ? sharedDoc(state) : null
+    if (!doc) return anchors.map(() => false)
+    const theirs = anchors as unknown as SpecAnchor[]
+    const places = yjsAdapter.unchangedPassages(doc, kind, theirs)
+    // while the page still reads the text, a passage that is not there yet is no changed one
+    const isThere = yjsAdapter.hasArrived(doc, theirs)
+    return anchors.map((_, i) => isThere[i] === true && places[i] === null)
+  }
   const outdatedIn = (state: EditorState, threads: readonly SpecCommentThread[]): ReadonlySet<string> => {
     const offering = threads.filter((x): x is SpecCommentThread & { anchor: RangeAnchor } => x.status === 'open' && x.offer !== null && x.anchor.type === 'range')
-    const doc = offering.length > 0 ? sharedDoc(state) : null
-    if (!doc) return NONE
-    const anchors = offering.map((x) => x.anchor) as unknown as SpecAnchor[]
-    const places = yjsAdapter.unchangedPassages(doc, kind, anchors)
-    // while the page still reads the text, a passage that is not there yet is no changed one
-    const isThere = yjsAdapter.hasArrived(doc, anchors)
-    return new Set(offering.filter((_, i) => isThere[i] && places[i] === null).map((x) => x.id))
+    const isChanged = changedIn(state, offering.map((x) => x.anchor))
+    return new Set(offering.filter((_, i) => isChanged[i]).map((x) => x.id))
+  }
+  /** Where the previewed answer goes: the words that the agent wrote it for; for own words, all that stands there now. */
+  const previewPlace = (state: EditorState, { anchor, isOwn }: AnswerPreview, thread: SpecCommentThread | undefined) => {
+    const place = isOwn ? thread?.anchor : anchor
+    const doc = place?.type === 'range' ? sharedDoc(state) : null
+    const found = doc && yjsAdapter.passagesNow(doc, kind, [place as unknown as SpecAnchor])[0]
+    return found && found.to <= state.doc.content.size ? found : null
   }
   const build = (state: EditorState): HighlightState => {
     const threads = store.list()
     const placed = placeThreads(threads, state.doc, resolveIn(state))
     const byId = new Map(threads.map((x) => [x.id, x]))
     const decorations = options.kinds ? kindDecorations(state.doc, placed, byId, store.view(), store.selected(), t, onOpen) : commentDecorations(state.doc, placed, byId, store.selected(), t, onOpen)
-    return { placed, outdated: options.kinds ? outdatedIn(state, threads) : NONE, decorations, stale: false }
+    const preview = options.kinds ? store.preview() : null
+    const isPreviewOld = preview?.anchor?.type === 'range' && changedIn(state, [preview.anchor])[0] === true
+    const at = preview?.change && (preview.isOwn || !isPreviewOld) ? previewPlace(state, preview, byId.get(preview.threadId)) ?? placed.get(preview.threadId) : undefined
+    return {
+      placed,
+      outdated: options.kinds ? outdatedIn(state, threads) : NONE,
+      isPreviewOld,
+      decorations: at ? decorations.add(state.doc, previewDecorations(state.doc, at, preview!.change!, t)) : decorations,
+      stale: false,
+    }
   }
   const plugin = new Plugin<HighlightState>({
     key: commentHighlightsKey,
@@ -221,7 +252,7 @@ export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' |
           const to = tr.mapping.map(r.to, -1)
           if (from < to) placed.set(id, { from, to })
         }
-        return { placed, outdated: value.outdated, decorations: value.decorations.map(tr.mapping, tr.doc), stale: true }
+        return { ...value, placed, decorations: value.decorations.map(tr.mapping, tr.doc), stale: true }
       },
     },
     props: {
@@ -240,7 +271,7 @@ export function installCommentHighlights(editor: Pick<Editor, 'view' | 'state' |
       }
       const publish = () => {
         const state = commentHighlightsKey.getState(view.state)
-        if (state) store.setPlaced(state.placed, state.outdated)
+        if (state) store.setPlaced(state.placed, state.outdated, state.isPreviewOld)
       }
       publish()
       // another plugin came or went (Suggesting was turned on): the views are made again, and the shared document drew its

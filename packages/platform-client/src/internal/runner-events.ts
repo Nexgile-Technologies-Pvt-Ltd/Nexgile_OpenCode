@@ -5,14 +5,16 @@
  * RUN-05 started the file with its three repository trust types; PLT-15 added the launch types (the thread notices,
  * `session.turn_finished`, `task.finished`, `usage.ai_tokens`, `runner.warning`); RUN-11 added `llm_connection.saved` and
  * `llm_connection.deleted`; RUN-18 the browser's test accounts and project file (`browser_secret.*`,
- * `browser_project_file.*`); HND-02 `work_item_thread.changed`; CWK-2 `work_item_thread.steps`.
+ * `browser_project_file.*`); HND-02 `work_item_thread.changed`; CWK-2 `work_item_thread.steps`;
+ * CWK-4 `work_item_thread.tried`.
  *
  * `data` is at most 8 KiB of JSON. Events carry names, paths, commits and counts, never message or tool
  * content. Browser-safe: zod only, no Node imports.
  */
 import { z } from 'zod'
 import { AI_CONNECTION_ERROR_CODES } from '../schemas/ai-settings.ts'
-import { CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEP_REASONS, CLOUD_RUN_STEP_STATES, CLOUD_RUN_STEPS, CloudRunStepNumbers } from '../schemas/cloud-run-steps.ts'
+import { CLOUD_RUN_STEP_LIMITS, CLOUD_RUN_STEP_REASONS, CLOUD_RUN_STEP_STATES, CLOUD_RUN_STEPS, CloudRunLeft, CloudRunStepNumbers } from '../schemas/cloud-run-steps.ts'
+import { CLOUD_RUN_TRY_LIMITS, CloudRunTry } from '../schemas/cloud-run-try.ts'
 import { OrgConnectionWorkspaceSlug } from './ai-settings.ts'
 
 /** The most `data` may hold, as UTF-8 JSON. */
@@ -206,7 +208,8 @@ export const WorkItemThreadChangedData = z.strictObject({
  * most one event every 2 seconds per thread. What an agent says of a step is not taken over by itself: the runner counts files and
  * tests, and platform-api checks again what it can (`handoff/steps.ts`). `costUsd` is what each step of this round cost, and
  * `spentUsd` what the thread spent in all its rounds. `plan` is the agent's plan (Markdown), sent once and cut so that the event
- * keeps to `RUNNER_EVENT_DATA_MAX_BYTES`. Texts are masked by the runner and by platform-api. Never the task or messages.
+ * keeps to `RUNNER_EVENT_DATA_MAX_BYTES`. `left`, once the thread has reported: what the checks of a second agent left for the person
+ * (CWK-3), cut the same way. Texts are masked by the runner and by platform-api. Never the task or messages.
  */
 export const WorkItemThreadStepsData = z.strictObject({
   runId: z.string().min(1).max(200),
@@ -231,6 +234,20 @@ export const WorkItemThreadStepsData = z.strictObject({
     .max(CLOUD_RUN_STEPS.length),
   spentUsd: z.number().min(0).finite(),
   plan: z.string().min(1).max(CLOUD_RUN_STEP_LIMITS.planChars).optional(),
+  left: CloudRunLeft.extend({ at: iso }).optional(),
+  at: iso,
+})
+
+/**
+ * CWK-4: how the change of a work item thread was tried out in the running application, once for each time. The words are those of the
+ * agent that tried, masked by the runner and by platform-api, and cut so that the event keeps to `RUNNER_EVENT_DATA_MAX_BYTES`.
+ * Never the page's text, the change or a file's path; the recording stays in the workspace.
+ */
+export const WorkItemThreadTriedData = CloudRunTry.omit({ why: true, recordingSeconds: true, film: true, at: true }).extend({
+  runId: z.string().min(1).max(200),
+  threadId: z.string().min(1).max(200),
+  why: z.string().min(1).max(CLOUD_RUN_TRY_LIMITS.whyChars).optional(),
+  recordingSeconds: z.int().min(0).max(100_000).optional(),
   at: iso,
 })
 
@@ -258,6 +275,7 @@ export const RUNNER_EVENT_TYPES = {
   'browser_project_file.revoked': BrowserProjectFileChangedData,
   'work_item_thread.changed': WorkItemThreadChangedData,
   'work_item_thread.steps': WorkItemThreadStepsData,
+  'work_item_thread.tried': WorkItemThreadTriedData,
 } as const satisfies Record<string, z.ZodType>
 
 /** RUN-08: the event type each engine notice kind (`ThreadNoticeKind`) is sent as. */

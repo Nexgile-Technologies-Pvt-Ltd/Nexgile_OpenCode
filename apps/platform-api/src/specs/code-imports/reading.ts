@@ -13,7 +13,7 @@
 import { countDifferences, decodeDbExport, databaseRoutines, DbExportError, dbExportFiles, DB_EXPORT_MANIFEST, objectPaths, readDbExport, type DatabaseRoutine, type DbExport, type DbExportProblem, exportSchemas } from '@nexgile/shared/db-export'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { Gunzip } from 'fflate'
-import { ZipParts } from '../../knowledge/personal-data/zip.ts'
+import { ZipParts } from '@nexgile/file-readers/zip-parts'
 import { addCommit, addTree, GitObjects, type GitObject } from './git-objects.ts'
 
 export const README = 'README.md'

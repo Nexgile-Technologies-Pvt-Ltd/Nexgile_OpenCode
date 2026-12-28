@@ -30,6 +30,7 @@ import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { buildSkillProject, type BuiltSkillProject } from './support/skill-projects.ts'
 import { addProjectMember, clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -140,7 +141,7 @@ async function openDesign(page: Page, path: string): Promise<void> {
 }
 
 async function suggestionsPanel(page: Page) {
-  await page.locator('[data-side-panel-tab="suggestions"]').click()
+  await openPanel(page, 'suggestions')
   const panel = page.locator('[data-suggestions-panel]')
   await expect(panel).toBeVisible()
   return panel
@@ -243,10 +244,11 @@ test.describe('Fix design from drift with runner containers', () => {
     await itemOf(page, retrySuggestion.id).locator('[data-suggestion-reject]').click()
     await expect.poll(async () => (await pendingOn(team, d.design)).length, { timeout: 15_000 }).toBe(0)
     expect((await threadOf(team, d.design, d.retry)).status).toBe('open')
-    expect((await threadOf(team, d.design, d.retry)).comments).toHaveLength(1)
+    // the comment says that it was not taken
+    expect((await threadOf(team, d.design, d.retry)).comments.map((c) => c.body).slice(1)).toEqual(['Still open: the suggestion that answers this comment was rejected (replace “Retry-After: 60” with “Retry-After: 30”).'])
     expect((await threadOf(team, d.design, d.question)).status).toBe('open')
     // the Comments tab shows the resolved thread with the note
-    await page.locator('[data-side-panel-tab="comments"]').click()
+    await openPanel(page, 'comments')
     await expect(page.locator(`[data-comment-thread-item="${d.rate}"]`)).toHaveCount(0)
     await page.locator('[data-comments-filter="resolved"]').click()
     await page.locator(`[data-comment-thread-item="${d.rate}"] button`).click()

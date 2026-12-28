@@ -1,11 +1,13 @@
 /** People outside the company who answer, on a real PostgreSQL (FLW-9): the link, the code, the answer, what the area allows, and what the record keeps. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { untilWords } from '@nexgile/agent-spec/mails'
+import { createContentChecks, MemoryHiddenValues, parseContentPolicy } from '../../content-checks/index.ts'
 import type { AskedOutside, ContentAnswer, Json, OutsidePerson } from '../../contracts/index.ts'
 import { Files, USUAL_FILE_RULES } from '../../files/index.ts'
 import { addStop, endStop, giveFilesToRun, listOutside, listTroubles, putReceivers, type OutsideRow } from '../../store/index.ts'
 import { eventCounter, Follower, MetricsSender, traces } from '../../telemetry/index.ts'
 import { startReceiver } from '../../telemetry/testing/index.ts'
+import { MadeUpHarms } from '../../testing/made-up-harms.ts'
 import { CODE_MS, CODES_PER_HOUR, InboxClockwork, MailDelayed, MailRefused, MOST_CODE_TRIES, MOST_TRIES, OPEN_MS, OutsideDesk, OutsideRules, type Mail, type Mailer } from '../index.ts'
 import { HOUR, MINUTE, peopleWorld, reasonQuestion, refundRequest, type PeopleWorld } from './world.ts'
 
@@ -476,6 +478,50 @@ describe('what the area allows', () => {
       expect(await desk.answer(other, { answer: 'no', reason: 'Not with 4111111111111111' })).toMatchObject({ kind: 'taken' })
       expect((await w.approvals.get('finance', approval.id))!.decisions).toMatchObject([{ reason: 'Not with [card 1 kfzqt]' }])
       expect(new Set(places)).toEqual(new Set(['input', 'to_system']))
+    } finally {
+      w.deps.content = letsThrough
+    }
+  })
+
+  test('a text that can hurt somebody: it goes to nobody, and whoever writes one reads where help is while people here are told', async () => {
+    const letsThrough = w.deps.content
+    const policy = parseContentPolicy({ harm: { places: { input: { self_harm: 'refuse' }, to_system: { self_harm: 'ask' } } } })
+    const harms = createContentChecks({ values: new MemoryHiddenValues(() => 'kfzqt'), policyOf: () => policy, meanings: new MadeUpHarms() })
+    try {
+      w.deps.content = harms
+      // nobody can say here whether such an email may leave, so it does not
+      const notSent = await askQuestion(outsideFor({ ...jonas, page: 'He wrote: <self_harm high>' }))
+      expect(await invited(notSent)).toEqual([])
+      expect(await troubles()).toEqual(['outside.not_asked'])
+
+      await w.sql`delete from troubles`
+      const wanted = 'I <self_harm high> now'
+      const harmfulAnswer = { reason: 'broken', note: wanted }
+      for (const { ask, harmful, other } of [
+        { ask: () => askQuestion(), harmful: { form: harmfulAnswer }, other: broken },
+        { ask: () => askApproval(), harmful: { answer: 'no', reason: wanted }, other: { answer: 'no', reason: 'Too much.' } },
+      ] as const) {
+        const a = await ask()
+        await round()
+        const session = await enter()
+        const said = await desk.answer(session, harmful)
+        expect(said).toMatchObject({ kind: 'refused', problem: { code: 'content_refused', message: expect.stringContaining('112') } })
+        // whoever is outside reads no names of rules, and nobody finds the words again
+        expect(JSON.stringify(said)).not.toMatch(/rules of this area|<self_harm/)
+        expect(await w.notices(`run:${a.runId}`)).toEqual(['asked otto'])
+        expect(JSON.stringify(await w.events(a.runId))).not.toContain('<self_harm')
+        // they can still answer in another way
+        expect(await desk.answer(session, other)).toMatchObject({ kind: 'taken' })
+      }
+      expect(await troubles()).toEqual(['content.harm', 'content.harm'])
+
+      // people here hear also why it was not kept
+      const inside = await askQuestion()
+      const { questionId } = await w.questions.ask(reasonQuestion(w, inside.runId, { requestKey: 'inside' }))
+      expect(await w.questions.answer({ areaId: 'finance', questionId, person: 'sam', answer: harmfulAnswer })).toMatchObject({
+        kind: 'refused', problem: { code: 'content_refused', message: expect.stringMatching(/^The answer was not kept\. The rules of this area do not take it, because it has signs that somebody may hurt themselves \(high\)\..*112/) },
+      })
+      expect(await w.notices(`run:${inside.runId}`)).toEqual(['asked otto'])
     } finally {
       w.deps.content = letsThrough
     }

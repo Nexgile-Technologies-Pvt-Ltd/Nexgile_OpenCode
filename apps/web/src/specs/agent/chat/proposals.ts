@@ -9,6 +9,7 @@
 import { AGENT_CHAT_CONFIRMED_KINDS, testBugKey, testCaseKey, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatTargetType } from '@nexgile/platform-client'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { contentsPath, designDocPath, featurePath, knowledgePath, projectDocPath, specContractPath, specPath, testCasePath, testsPath, themePath } from '../../paths'
+import { cardSentence, isChange } from '../../new-change/change-card'
 import type { ChatPlace } from './answer'
 import { countsLine, structureCounts } from './structure'
 
@@ -136,6 +137,7 @@ export function proposalLine(p: AgentChatProposal, t: T): string | null {
       // WI-1: items extracted from a document are linked to it
       return p.source ? t('specs.agent.chat.proposal.workItemsFrom', { count: p.items.length, title: p.source.title }) : null
     case 'document': {
+      if (isChange(p)) return `${cardSentence(p, t)} ${p.change.why}`
       const what = t('specs.agent.chat.proposal.document', { type: t(DOCUMENT_TYPE_KEYS[p.documentType]), title: p.title })
       // TRC-1: the files its text rests on; RUL-1: the lines of code; RUL-2: what was only concluded
       return [what, ...(p.sourceCount ? [t('specs.agent.chat.proposal.sources', { count: p.sourceCount })] : []), ...(p.evidenceCount ? [t('specs.agent.chat.proposal.evidence', { count: p.evidenceCount })] : []), ...(p.concludedCount ? [t('specs.agent.chat.proposal.concluded', { count: p.concludedCount })] : [])].join(' · ')
@@ -185,6 +187,7 @@ export function applyLabel(p: AgentChatProposal, t: T): string {
     case 'work_items':
       return t('specs.agent.chat.proposal.create')
     case 'document':
+      if (isChange(p)) return t(p.change.existing ? 'specs.newChange.card.agreeThere' : 'specs.newChange.card.agree')
       return t('specs.agent.chat.proposal.createDocument')
     case 'rename':
       return t('specs.agent.chat.proposal.renameButton')
@@ -231,6 +234,7 @@ export function appliedLine(p: AgentChatProposal, applied: AgentChatApplied, t: 
       return duplicates.length > 0 ? `${created} ${t('specs.agent.chat.proposal.duplicates', { count: duplicates.length, keys: duplicates.map((d) => d.key).join(', ') })}` : created
     }
     case 'document':
+      if (isChange(p) && p.change.existing) return t('specs.newChange.made.there', { name: p.title })
       return [t('specs.agent.chat.proposal.documentCreated', { title: p.title }), suggested(), applied.sourcesLeft ? t('specs.agent.chat.proposal.sourcesLeft', { count: applied.sourcesLeft }) : ''].filter(Boolean).join(' ')
     case 'rename':
       return t('specs.agent.chat.proposal.renamed', { title: p.title })

@@ -1,0 +1,163 @@
+/**
+ * The test of a real case with made-up data in it (QUA-3): how far its dates move, what belongs to a person of the case, and the file that comes
+ * out of it. What stands between the two is the draft that a person looks through: the shape, the data with its marks, and what is behind each mark.
+ */
+import { writeFile } from '@nexgile/agent-spec/files'
+import { type AgentPackage, PACKAGE_LIMITS, type PackageTest, type RecordedKind } from '@nexgile/agent-spec/schema'
+import type { Json, JsonObject } from '../contracts/index.ts'
+import { canonicalJson } from '../ledger/key.ts'
+import { type BuiltCase, type CaseData, type CaseShape, FILE } from './build.ts'
+import { datesIn, type Day, dayNumber, daysToMove, orderIn } from './dates.ts'
+import type { Finder } from './finder.ts'
+import { madeUp, mapTexts, partsOf } from './marks.ts'
+import { PackageTexts } from './package-texts.ts'
+import { CaseReplacer, type Known, type ReplacerState } from './replace.ts'
+import type { SeenCase } from './seen.ts'
+
+const DAY_MS = 86_400_000
+/** A date so long ago is a birthday, and lies on no side of anything. */
+const YEARS_OF_A_CASE = 15
+
+export interface MadeUpCase {
+  shape: CaseShape
+  /** With marks. */
+  data: CaseData
+  state: ReplacerState
+}
+
+export interface MakeUpOptions {
+  find: Finder
+  /** People of the company whose names can stand in the case. */
+  people: readonly Known[]
+  random?: () => number
+}
+
+export async function makeUp(pkg: AgentPackage, seen: SeenCase, { shape, data }: BuiltCase, { find, people, random = Math.random }: MakeUpOptions, signal?: AbortSignal): Promise<MadeUpCase> {
+  const texts = new PackageTexts(pkg)
+  const began = seen.runs[0].startedAt
+  const near: Day = { y: began.getUTCFullYear(), m: began.getUTCMonth() + 1, d: began.getUTCDate() }
+  const timeZone = Object.hasOwn(pkg.workflows, shape.workflow) ? pkg.workflows[shape.workflow]!.time_zone : 'UTC'
+  const all: string[] = []
+  mapTexts(data, (text) => (all.push(text), text))
+  const order = orderIn(all) ?? (US_ZONE.test(timeZone) ? 'month_first' : 'day_first')
+
+  const oldest = dayNumber({ ...near, y: near.y - YEARS_OF_A_CASE })
+  const days = all.flatMap((text) => datesIn(text, { order, near }).map(({ day }) => dayNumber(day))).filter((day) => day > oldest)
+  const moments = seen.runs.flatMap(({ startedAt, asks }) => [startedAt, ...asks.flatMap(({ askedAt, endedAt }) => (endedAt ? [askedAt, endedAt] : [askedAt]))])
+  const named = texts.days(order, near)
+  // the day on which a document of the package begins to hold matters less than that the dates move
+  const move = daysToMove({ days, moments, timeZone, fixed: named.all, random }) ?? daysToMove({ days, moments, timeZone, fixed: named.withoutDocuments, random })
+
+  const replacer = new CaseReplacer({ find, isInPackage: texts.has, isWordOfPackage: texts.hasWord, days: move, order, near })
+  const marked = await replacer.replace(data, [...people, ...knownOf(seen)], signal)
+  return { shape: { ...shape, at: new Date(began.getTime() + (move ?? 0) * DAY_MS).toISOString() }, data: marked as CaseData, state: replacer.state }
+}
+const US_ZONE = /^(?:US\/|America\/(?:New_York|Detroit|Kentucky\/|Indiana\/|Indianapolis|Louisville|Chicago|Menominee|North_Dakota\/|Denver|Boise|Phoenix|Los_Angeles|Anchorage|Juneau|Sitka|Nome)|Pacific\/Honolulu)/
+
+/** The draft as it is changed further: with the same made-up value for what it knows already. */
+export const replacerOf = (pkg: AgentPackage, state: ReplacerState, find: Finder): CaseReplacer => {
+  const texts = new PackageTexts(pkg)
+  return new CaseReplacer({ ...state, find, isInPackage: texts.has, isWordOfPackage: texts.hasWord })
+}
+
+/** The number of the case itself is one of a real one, whatever stands around it. */
+const knownOf = ({ key, runs }: SeenCase): Known[] => [{ kind: key.includes('@') ? 'email' : 'id', value: key }, ...runs.map(({ id }): Known => ({ kind: 'id', value: id }))]
+
+/** What a person says about the case: what would have been right. */
+export interface Right {
+  /** What came out was right, and has to come out again. */
+  isAsItWas: boolean
+  /** In their words. */
+  text: string
+  /** The result of the `end` that would have been right. */
+  result?: string
+  /** Each action that would have been right, and how often. `at`: its place among those that were done, whose input it had but for `with`. */
+  actions: Array<{ action: string; times: number; at?: number; with?: JsonObject }>
+  /** Places in the answers of people: nobody would have been asked there. */
+  unasked?: number[]
+  /** The judge that found something wrong. */
+  judge?: string
+}
+
+/**
+ * The case with what a person says about it. They type while they see made-up data, and may still know the real one: that is replaced here too, and
+ * also in the case itself when nobody had found it there.
+ */
+export async function withRight(pkg: AgentPackage, made: MadeUpCase, right: Right, find: Finder, signal?: AbortSignal): Promise<[MadeUpCase, Right]> {
+  const replacer = replacerOf(pkg, made.state, find)
+  const typed = (await replacer.typed({ text: right.text, actions: right.actions.map(({ with: given = {} }) => given) }, signal)) as { text: string; actions: JsonObject[] }
+  return [{ ...made, data: replacer.lookAgain(made.data) as CaseData, state: replacer.state }, { ...right, text: typed.text, actions: right.actions.map((one, at) => ({ ...one, with: typed.actions[at]! })) }]
+}
+
+export type WrittenTest = { ok: true; test: PackageTest; text: string } | { ok: false; problem: string }
+
+/** The file of the test. `right`: with marks, like the data. */
+export function testFile(id: string, title: string, { shape, data, state }: MadeUpCase, right: Right): WrittenTest {
+  const test = testOf(id, title, { shape, data: madeUp(data, state.pieces) as CaseData }, { ...right, text: madeUp(right.text, state.pieces) as string, actions: right.actions.map((one) => ({ ...one, ...(one.with && { with: madeUp(one.with, state.pieces) as JsonObject }) })) })
+  const written = writeFile('tests', id, test)
+  return written.ok ? { ok: true, test, text: `# Made from a real case. Its personal data was replaced by made-up data before it left the Runtime.\n${written.text}` } : { ok: false, problem: written.problems[0]!.message }
+}
+
+function testOf(id: string, title: string, { shape, data }: Pick<MadeUpCase, 'shape' | 'data'>, right: Right): PackageTest {
+  const list = <T>(of: T[]): T[] | undefined => (of.length > 0 ? of : undefined)
+  const files = (value: Json): Json => {
+    if (Array.isArray(value)) return value.map(files)
+    if (typeof value !== 'object' || value === null) return value
+    if (typeof value[FILE] === 'string') return { name: `${value[FILE].replace(/\s+/g, ' ').slice(0, PACKAGE_LIMITS.title - 20)}${String(value.ending)}`, ...(typeof value.text === 'string' && value.text.trim() !== '' && { text: value.text }) }
+    return Object.fromEntries(Object.entries(value).map(([name, one]) => [name, files(one)]))
+  }
+  const start = Object.fromEntries(shape.start.map(({ connection, documents }, at) => [connection, documents.map(({ version, owner }, index) => {
+    const { until, for: holdsFor, ...document } = data.start[at]![index]!
+    return { ...document, ...(version !== undefined && { version }), ...(owner !== undefined && { approved: { owner, ...(until !== undefined && { until }), ...(holdsFor !== undefined && { for: holdsFor }) } }) }
+  })]))
+  const were = shape.expect.actions.map((one, at) => ({ ...one, ...data.expect.actions[at] }))
+  // what must not happen must not happen with any input
+  const actions = right.isAsItWas ? were : right.actions.map(({ action, times, at, with: given }) => {
+    const all = { ...(at === undefined ? {} : were[at]?.with), ...given }
+    return { action, times, ...(times > 0 && Object.keys(all).length > 0 && { with: all }) }
+  })
+  // when it ended as it should, only its words were wrong, and only a model can look at those
+  const isSaid = right.isAsItWas || right.text === '' || right.judge !== undefined || right.result !== shape.expect.result || canonicalJson(actions) !== canonicalJson(were)
+  const result = right.isAsItWas ? shape.expect.result : right.result
+  const state = result === undefined ? (right.isAsItWas ? shape.expect.state : undefined) : 'done'
+  const value = {
+    id, title: title.slice(0, PACKAGE_LIMITS.title), ...(right.text !== '' && { description: right.text.slice(0, PACKAGE_LIMITS.description) }), workflow: shape.workflow, at: shape.at.replace(/\.\d+Z$/, 'Z'),
+    person: shape.person ? { account: 'person', roles: list(shape.person.roles) } : undefined,
+    start: Object.keys(start).length > 0 ? start : undefined,
+    memory: list(shape.memory.map(({ agent }, at) => ({ agent, ...data.memory[at]! }))),
+    kept: list(shape.kept.map((one, at) => ({ ...one, ...keptAs(data.kept[at]!) }))),
+    input: files(data.input),
+    answers: list(shape.answers.flatMap((one, at) => {
+      const { value, reason } = data.answers[at]!
+      return !right.isAsItWas && right.unasked?.includes(at) ? [] : [{ ...one, value: value === undefined ? undefined : files(value), reason }]
+    })),
+    recorded: list(shape.recorded.map(({ kind, id: what, code, after }, at) => {
+      const { with: asked, gave, message } = data.recorded[at]!
+      return { [kind satisfies RecordedKind]: what, with: asked, ...(gave !== undefined && { gave }), ...(code !== undefined && { refused: { code, message } }), after }
+    })),
+    expect: {
+      result, state, actions: list(actions),
+      // whatever a test does not name may not change, so it says what this case has kept
+      kept: list(shape.expect.kept.map((one, at) => ({ ...one, ...keptAs(data.expect.kept[at]!) }))),
+      judge: isSaid ? undefined : [`A person has said what would have been right in this case: “${right.text}” Is that what came out of it?`.slice(0, PACKAGE_LIMITS.reason)],
+      judges: right.judge === undefined ? undefined : [{ judge: right.judge }],
+    },
+  }
+  return withoutNothing(value) as PackageTest
+}
+
+const keptAs = ({ key, ...named }: CaseData['expect']['kept'][number]) => ({ ...(key !== undefined && { key }), ...Object.fromEntries(Object.entries(named).map(([way, one]) => [way, Object.values(one)[0]])) })
+
+/** Without the fields that hold nothing. */
+const withoutNothing = (value: unknown): unknown =>
+  Array.isArray(value) ? value.map(withoutNothing) : typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).flatMap(([name, one]) => (one === undefined ? [] : [[name, withoutNothing(one)]]))) : value
+
+/** How often each made-up value stands in this draft. One that a person has replaced by another one stands there no more. */
+export function piecesIn(value: Json): Map<number, number> {
+  const used = new Map<number, number>()
+  mapTexts(value, (text) => {
+    for (const part of partsOf(text)) if (typeof part === 'number') used.set(part, (used.get(part) ?? 0) + 1)
+    return text
+  })
+  return used
+}

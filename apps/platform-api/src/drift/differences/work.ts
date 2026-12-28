@@ -1,0 +1,380 @@
+/**
+ * DFT-4: what follows from an answer (docs/specs/drift-checks.md, "What follows from an answer"), in the transaction of the answer:
+ *
+ * - **The code is wrong**: a bug with everything in it (bug.ts), for the author of the pull request when they are of the project, and
+ *   the draft of a test for the criterion that is right. The bug of an earlier answer is taken up again as long as nobody finished it.
+ * - **A text is wrong**: an agent job that suggests what the documents have to say (changes.ts). Where none can be started, the
+ *   answer stays, the difference says why, and its page lists the documents for a person.
+ *
+ * Neither changes a document or the code. Nothing starts before the pull request is merged; then it does, for whoever answered
+ * (settle.ts). An answer that is taken back takes its work back as far as nobody started on it.
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import { type DifferencePlan } from '@nexgile/platform-client'
+import { documentLanguage } from '@nexgile/spec-model/ears-languages'
+import { sourceAnchorsOf, writtenAnchorId } from '@nexgile/spec-model/source-anchors'
+import type { z } from 'zod'
+import { ApiError } from '../../http/errors.ts'
+import type { AppDeps } from '../../http/deps.ts'
+import { orgGitSettings } from '../../modules/git/git-settings.ts'
+import { createSpecsNotifier, type SpecsNotifier } from '../../notifications/producers.ts'
+import { approvalsEnv, type ApprovalsEnv } from '../../specs/approvals.ts'
+import { configuredAgentJobsEnv, createAgentJobWith, type AgentJobsEnv } from '../../specs/agent-jobs/service.ts'
+import { effectiveAccess, findLiveProject, projectPeople, type ProjectPerson } from '../../specs/authz.ts'
+import { byAccount } from '../../specs/code-owners/service.ts'
+import { pointDocuments } from '../../specs/open-points/store.ts'
+import { filePage, pullRequestPage } from '../../specs/repo-sync/host-pages.ts'
+import type { SpecsChangeActor } from '../../specs/store.ts'
+import { suggestionsEnv, type SuggestionsEnv } from '../../specs/suggestions.ts'
+import { readItem, keyOf, type WorkItemRow } from '../../specs/work-items/records.ts'
+import { addComment, cancelWorkItem, createWorkItem, restoreWorkItem, updateWorkItem, type WorkItemsContext } from '../../specs/work-items/service.ts'
+import { whoMayStart } from '../../feedback/answers.ts'
+import { mayOnTests } from '../../testing/authz.ts'
+import { testsJobEnv } from '../../testing/routes.ts'
+import { createTestCase, deleteTestCase, type TestsEnv } from '../../testing/service.ts'
+import { differenceUrl } from './address.ts'
+import { bugAcceptance, bugPurpose, bugTitle, draftTest, type BugInput, type BugText } from './bug.ts'
+import { differencesEnv, type DifferencesEnv } from './env.ts'
+import { readersOfLess, repositoriesOf } from './repositories.ts'
+import { otherPlacesOf, rightPlaceOf } from './sides.ts'
+import { asksOf, placesOf, readDifference, type DifferenceRow, type PlaceRow } from './store.ts'
+import { whoFits } from './who.ts'
+
+export const DIFFERENCE_CHANGES_KIND = 'difference_changes'
+
+/** Whom a request to start the coding agent goes to at once. */
+const ASKED_AT_MOST = 5
+
+export interface DifferenceWorkEnv extends DifferencesEnv {
+  workItems: WorkItemsContext
+  tests: TestsEnv
+  testsOn: (orgId: string, userId: string) => boolean
+  /** Null where no agent job can be made (no agent is set up in this process). */
+  agentJobs: () => AgentJobsEnv | null
+  suggestions: SuggestionsEnv
+  approvals: ApprovalsEnv
+  notifier: SpecsNotifier
+  /** For whom the coding agent runs in the cloud. */
+  runsOn: (orgId: string) => (userId: string) => boolean
+  publicUrl: string
+}
+
+export function differenceWorkEnv(deps: AppDeps): DifferenceWorkEnv {
+  const tests = testsJobEnv(deps)
+  return {
+    ...differencesEnv(deps),
+    workItems: {
+      audit: deps.auditSink,
+      now: deps.now,
+      onLimit: (limit) => deps.metrics.specsLimitReached.inc({ limit }),
+      onActivityJob: (subscriber) => deps.metrics.specsActivityJobsEnqueued.inc({ subscriber }),
+      logger: deps.logger,
+      notifier: createSpecsNotifier(deps.notifier),
+    },
+    tests,
+    testsOn: (orgId, userId) => deps.flags.isEnabled('specs.tests', { orgId, userId }),
+    agentJobs: configuredAgentJobsEnv,
+    suggestions: suggestionsEnv(deps),
+    approvals: approvalsEnv(deps),
+    runsOn: (orgId) => (userId) => deps.flags.isEnabled('specs.run_in_cloud', { orgId, userId }),
+    publicUrl: deps.config.publicUrl,
+  }
+}
+
+// ---- what is known of a difference ----
+
+interface Known {
+  row: DifferenceRow
+  places: PlaceRow[]
+  right: PlaceRow | null
+  documents: Awaited<ReturnType<typeof pointDocuments>>
+}
+
+export async function knownOf(tx: OrgTx, row: DifferenceRow, as: { state: 'code_wrong' | 'text_wrong'; rightPosition: number | null } = { state: row.state as 'code_wrong', rightPosition: row.rightPosition }): Promise<Known> {
+  const places = (await placesOf(tx, [row.id])).get(row.id) ?? []
+  return { row, places, right: rightPlaceOf(as, places), documents: await pointDocuments(tx, places.flatMap((p) => p.documentId ?? [])) }
+}
+
+const DOCUMENT_WORDS: Readonly<Record<string, string>> = { requirements: 'the requirements', bugfix: 'the bug report', design: 'the design', tasks: 'the tasks' }
+
+/** `AC-014.1 in the requirements of Saved basket`, `the part “Cleaning up” in the design of Saved basket`. */
+export function placeInWords(place: Pick<PlaceRow, 'documentId' | 'anchor' | 'anchorText'>, documents: Known['documents']): string {
+  const document = place.documentId ? documents.get(place.documentId) : undefined
+  const at = !place.anchor ? null : place.anchor.startsWith('#') ? `the part “${(place.anchorText ?? place.anchor.slice(1)).trim()}”` : writtenAnchorId(place.anchor).id
+  const words = !document ? 'a document' : document.specTitle ? `${DOCUMENT_WORDS[document.kind] ?? document.title} of ${document.specTitle}` : document.title
+  return (at ? `${at} in ${words}` : words).replace(/\s+/g, ' ')
+}
+
+interface Criterion {
+  specId: string
+  specSlug: string
+  id: string
+  text: string
+  language: ReturnType<typeof documentLanguage>['language']
+}
+
+/** The criterion that is right, when it is one that work items and tests can name. */
+async function criterionOf(tx: OrgTx, k: Known): Promise<Criterion | null> {
+  const { right } = k
+  const document = right?.documentId ? k.documents.get(right.documentId) : undefined
+  if (!right?.anchor || !document?.specId || !document.specSlug || (document.kind !== 'requirements' && document.kind !== 'bugfix')) return null
+  const { id, nth } = writtenAnchorId(right.anchor)
+  if (nth > 1 || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,31}$/.test(id)) return null
+  const [text] = await tx.named('drift.differences.criterion_text')<{ markdown: string }>`select markdown from spec_documents where org_id = ${tx.orgId} and id = ${document.id} and deleted_at is null`
+  const anchors = text ? sourceAnchorsOf(text.markdown, document.kind) : []
+  const anchor = anchors.find((a) => a.id === right.anchor)
+  if (!text || anchor?.kind !== 'criterion') return null
+  return { specId: document.specId, specSlug: document.specSlug, id, text: right.says ?? anchor.text, language: documentLanguage(text.markdown, anchors.filter((a) => a.kind === 'criterion').map((a) => a.text)).language }
+}
+
+// ---- who gets it ----
+
+/** The author of the pull request, when they linked their account and may have work items of the project. */
+async function authorOf(tx: OrgTx, db: Db, row: Pick<DifferenceRow, 'prAuthor' | 'prRepositoryId'>, people: ReadonlyMap<string, ProjectPerson>): Promise<ProjectPerson | null> {
+  if (!row.prAuthor || !row.prRepositoryId) return null
+  const [repo] = await tx.named('drift.differences.author_host')<{ provider: string | null }>`select provider from repositories where org_id = ${tx.orgId} and id = ${row.prRepositoryId}`
+  // an account of another host with the same name is somebody else
+  if (repo?.provider !== 'github') return null
+  const login = row.prAuthor.toLowerCase()
+  const person = people.get((await byAccount(db, [login], new Map(people))).get(login) ?? '')
+  return person?.actions.has('workItem.write') ? person : null
+}
+
+/** An Active test of the criterion: then nothing has to be drafted. */
+async function hasActiveTest(tx: OrgTx, projectId: string, criterion: Pick<Criterion, 'specId' | 'id'>): Promise<boolean> {
+  const [row] = await tx.named('drift.differences.active_test')<{ id: string }>`
+    select c.id from test_case_criteria x join test_cases c on c.org_id = x.org_id and c.id = x.case_id
+    where x.org_id = ${tx.orgId} and x.spec_id = ${criterion.specId} and x.criterion_id = ${criterion.id} and c.project_id = ${projectId} and c.status = 'active' and c.deleted_at is null limit 1`
+  return row !== undefined
+}
+
+const isOpen = (item: WorkItemRow): boolean => item.status !== 'done' && item.status !== 'canceled'
+
+/** The bug of an earlier answer that nobody finished. */
+async function earlierItem(tx: OrgTx, row: Pick<DifferenceRow, 'madeItemId' | 'projectId'>): Promise<WorkItemRow | null> {
+  const item = row.madeItemId ? await readItem(tx, row.madeItemId) : null
+  return item && item.projectId === row.projectId && item.status !== 'done' ? item : null
+}
+
+const byName = (a: ProjectPerson, b: ProjectPerson) => (a.name ?? '').localeCompare(b.name ?? '') || a.id.localeCompare(b.id)
+
+/** Neither a guest nor somebody with a role on a part of the project: the agent works on the whole of it, on the organisation's account. */
+async function isOfWholeProject(tx: OrgTx, userId: string, projectId: string): Promise<boolean> {
+  const project = await findLiveProject(tx, projectId)
+  if (!project) return false
+  const { areas, guest } = await effectiveAccess(tx, { userId }, project)
+  return !areas && !guest
+}
+
+/** What the answers would do for this reader, for the page of one difference (`Difference.plan`). */
+export async function planFor(tx: OrgTx, env: DifferenceWorkEnv, row: DifferenceRow, reader: { userId: string; mayStart: boolean }): Promise<z.input<typeof DifferencePlan>> {
+  const project = await findLiveProject(tx, row.projectId)
+  const people = project ? await projectPeople(tx, project) : new Map<string, ProjectPerson>()
+  const known = await knownOf(tx, row, { state: 'code_wrong', rightPosition: null })
+  const criterion = await criterionOf(tx, known)
+  const earlier = await earlierItem(tx, row)
+  const author = await authorOf(tx, env.db, row, people)
+  const canDraft = criterion !== null && env.testsOn(tx.orgId, reader.userId) && (await mayOnTests(tx, reader.userId, row.projectId, 'tests.write'))
+  const hasTest = criterion !== null && (await hasActiveTest(tx, row.projectId, criterion))
+  const runsOn = env.runsOn(tx.orgId)
+  const start = reader.mayStart && runsOn(reader.userId) ? 'may' : (await whoMayStart(tx, { projectId: row.projectId, not: reader.userId, themeAssigneeId: null, itemId: null }, runsOn)).length > 0 ? 'ask' : 'off'
+  const fits = await whoFits(tx, row.projectId, [row.id])
+  // nobody who has it already, nor whoever gave it to somebody else
+  const had = new Set([reader.userId, row.askedId, row.responsibleBy, ...((await asksOf(tx, [row.id])).get(row.id) ?? []).map((a) => a.userId)])
+  const ask = [...fits.of.get(row.id)!.map((f) => f.userId), row.responsibleId, ...fits.admins].map((id) => (id && !had.has(id) ? fits.deciders.get(id) : undefined)).find((p) => p !== undefined)
+  return {
+    assignee: author ? { userId: author.id, name: author.name } : null,
+    test: hasTest ? 'exists' : canDraft ? 'draft' : null,
+    item: earlier ? { id: earlier.id, key: keyOf(earlier), title: earlier.title, status: earlier.status } : null,
+    start,
+    suggests: await isOfWholeProject(tx, reader.userId, row.projectId),
+    ask: ask ? { userId: ask.id, name: ask.name } : null,
+  }
+}
+
+// ---- the code is wrong ----
+
+async function bugOf(tx: OrgTx, env: DifferenceWorkEnv, k: Known, right: PlaceRow, criterion: Criterion | null): Promise<BugInput> {
+  const { row, places, documents } = k
+  // a bug is read by everybody who sees its spec: also by those of a part and by guests, who see no code
+  const less = await readersOfLess(tx, row.projectId)
+  const isHidden = (await orgGitSettings(tx)).agentReadsPersonAccess || less.parts || less.guests
+  const code = otherPlacesOf(right, places, 'code')
+  const repositories = await repositoriesOf(tx, row.projectId, [...code.flatMap((p) => p.repositoryId ?? []), ...(row.prRepositoryId ? [row.prRepositoryId] : [])])
+  const [about] = await tx.named('drift.differences.bug_about')<{ slug: string; key: string; decidedBy: string | null }>`
+    select o.slug, p.key, (select left(u.display_name, 200) from users u where u.id = ${row.decidedBy}::uuid) as "decidedBy" from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${row.projectId}`
+  const others = otherPlacesOf(right, places, 'text')
+  const specOf = (p: PlaceRow) => documents.get(p.documentId ?? '')?.specId ?? null
+  const shown = less.parts ? others.filter((p) => specOf(p) !== null && specOf(p) === specOf(right)) : others
+  const text = (p: PlaceRow): BugText => ({ what: placeInWords(p, documents), says: p.says, value: p.value })
+  const pr = row.prRepositoryId ? repositories.get(row.prRepositoryId) : undefined
+  return {
+    number: row.number,
+    url: differenceUrl(env.publicUrl, about!.slug, about!.key, row.number),
+    question: row.question,
+    right: text(right),
+    code: isHidden || code.length === 0
+      ? null
+      : code.map((p) => {
+          const repo = p.repositoryId ? repositories.get(p.repositoryId) : undefined
+          const at = { path: p.path!, commit: p.commit!, from: p.lineFrom!, to: p.lineTo! }
+          return { repository: repo?.fullName ?? null, ...at, url: repo ? filePage(repo, at) : null, says: p.says, value: p.value }
+        }),
+    others: shown.map(text),
+    hasMore: shown.length < others.length,
+    pullRequest: row.prNumber === null ? null : { number: row.prNumber, url: pr ? pullRequestPage(pr, row.prNumber) : null, author: row.prAuthor, mergedAt: row.prMergedAt },
+    decidedBy: about!.decidedBy,
+    reason: row.decideReason,
+    criterion: criterion?.id ?? null,
+  }
+}
+
+/** Whether somebody wrote something else into the item since it was made. */
+async function hasOwnWords(tx: OrgTx, itemId: string): Promise<boolean> {
+  const [row] = await tx.named('drift.differences.item_words')<{ id: string }>`
+    select id from work_item_events where org_id = ${tx.orgId} and item_id = ${itemId} and field in ('title', 'purpose', 'acceptance', 'outOfScope') limit 1`
+  return row !== undefined
+}
+
+const saysTheSame = (item: Pick<WorkItemRow, 'title' | 'purpose' | 'acceptance'>, words: { title: string; description: { purpose: string; acceptance: string[] } }): boolean =>
+  item.title === words.title && item.purpose === words.description.purpose && JSON.stringify(item.acceptance) === JSON.stringify(words.description.acceptance)
+
+async function makeBug(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, row: DifferenceRow): Promise<void> {
+  const known = await knownOf(tx, row)
+  const { right } = known
+  if (!right) return noWork(tx, row, 'no_right_side')
+  const criterion = await criterionOf(tx, known)
+  const bug = await bugOf(tx, env, known, right, criterion)
+  const words = { title: bugTitle(bug), description: { purpose: bugPurpose(bug), acceptance: bugAcceptance(bug) } }
+  const project = await findLiveProject(tx, row.projectId)
+  if (!project) throw new ApiError('not_found')
+  const author = await authorOf(tx, env.db, row, await projectPeople(tx, project))
+  const by = { ...actor, source: 'person' as const }
+
+  let item = await earlierItem(tx, row)
+  const isStale = item !== null && !saysTheSame(item, words) && !(await hasOwnWords(tx, item.id))
+  // one that was canceled comes back when it says what this answer says; one that somebody works on is brought up to date
+  if (item?.status === 'canceled') item = isStale ? null : await restoreWorkItem(tx, env.workItems, by, item.id)
+  else if (item && isStale) item = await updateWorkItem(tx, env.workItems, by, item.id, words)
+  if (!item) {
+    const specId = known.documents.get(right.documentId ?? '')?.specId ?? null
+    item = await createWorkItem(tx, env.workItems, by, row.projectId, { ...words, type: 'bug', ...(specId ? { specId } : {}), ...(criterion ? { requirementIds: [criterion.id] } : {}), ...(author ? { assigneeId: author.id } : {}) } as never)
+  }
+  await tx.named('drift.differences.bug_made')`
+    update drift_differences set work_item_id = ${item.id}, made_item_id = ${item.id}, changes_problem = null where org_id = ${tx.orgId} and id = ${row.id}`
+
+  if (!criterion || !env.testsOn(tx.orgId, actor.userId) || !(await mayOnTests(tx, actor.userId, row.projectId, 'tests.write'))) return
+  if ((await hasActiveTest(tx, row.projectId, criterion)) || (await draftedTest(tx, item.id, criterion))) return
+  const draft = draftTest({ number: bug.number, url: bug.url, question: bug.question, decidedBy: bug.decidedBy, criterion, language: criterion.language })
+  try {
+    await createTestCase(tx, env.tests, by, row.projectId, { ...draft, status: 'draft', workItems: [keyOf(item)], criteria: [`${criterion.specSlug}:${criterion.id}`] })
+  } catch (err) {
+    // the project is full of tests: the bug is what was asked for (nothing was written yet when this is refused)
+    if (!(err instanceof ApiError && err.code === 'limit_reached')) throw err
+    env.logger.info('No test was drafted for a difference', { event: 'drift.differences.no_draft', org_id: tx.orgId, difference_id: row.id, error_code: err.code })
+  }
+}
+
+/** The draft that belongs to a bug and its criterion. `untouched`: only as it was made. */
+async function draftedTest(tx: OrgTx, itemId: string, criterion: Pick<Criterion, 'id'> | null, untouched = false): Promise<string | null> {
+  const [row] = await tx.named('drift.differences.drafted_test')<{ id: string }>`
+    select c.id from test_case_work_items x join test_cases c on c.org_id = x.org_id and c.id = x.case_id
+    where x.org_id = ${tx.orgId} and x.work_item_id = ${itemId} and c.status = 'draft' and c.deleted_at is null
+      and (${criterion?.id ?? null}::text is null or exists (select 1 from test_case_criteria k where k.org_id = c.org_id and k.case_id = c.id and k.criterion_id = ${criterion?.id ?? null}))
+      and (not ${untouched}::boolean or (c.version = 1 and not exists (select 1 from test_case_events e where e.org_id = c.org_id and e.case_id = c.id and e.field <> 'created')))
+    order by c.number limit 1`
+  return row?.id ?? null
+}
+
+/** Asks those who may start the coding agent on the bug, when the person who answered may not. */
+export async function askSomebodyToStart(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, row: Pick<DifferenceRow, 'id' | 'projectId' | 'workItemId' | 'version'>): Promise<void> {
+  const item = row.workItemId ? await readItem(tx, row.workItemId) : null
+  if (!item || !isOpen(item)) return
+  const may = await whoMayStart(tx, { projectId: row.projectId, not: actor.userId, themeAssigneeId: null, itemId: item.id }, env.runsOn(tx.orgId))
+  const recipients = may.filter((r) => r.rank === may[0]!.rank).slice(0, ASKED_AT_MOST).map((r) => r.userId)
+  if (recipients.length === 0) return
+  const [person] = await tx.named('drift.differences.asker')<{ name: string | null }>`select left(display_name, 200) as name from users where id = ${actor.userId}`
+  await env.notifier.notify(tx, {
+    type: 'specs.work_item.start_asked',
+    orgId: tx.orgId,
+    recipients,
+    actorId: actor.userId,
+    payload: { projectId: row.projectId, projectKey: item.projectKey, itemKey: keyOf(item), actorName: person?.name ?? null },
+    dedupeKey: `difference-start:${row.id}:${row.version}`,
+  })
+}
+
+// ---- a text is wrong ----
+
+/** The answer stays, and its page says why nothing follows by itself. */
+export async function noWork(tx: OrgTx, row: Pick<DifferenceRow, 'id'>, problem: string): Promise<void> {
+  await tx.named('drift.differences.no_work')`
+    update drift_differences set changes_job_id = null, changes_problem = ${problem.replace(/[^a-z_]/g, '_').slice(0, 60)} where org_id = ${tx.orgId} and id = ${row.id}`
+}
+
+/** One agent job for one or several differences: a document that says two old things is changed once. */
+export async function suggestChanges(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, rows: readonly DifferenceRow[]): Promise<void> {
+  const [first] = rows
+  if (!first) return
+  if (!(await isOfWholeProject(tx, actor.userId, first.projectId))) {
+    for (const row of rows) await noWork(tx, row, 'not_for_part')
+    return
+  }
+  const jobs = env.agentJobs()
+  try {
+    if (!jobs) throw new ApiError('feature_disabled')
+    const job = await createAgentJobWith(jobs, tx, { projectId: first.projectId, kind: DIFFERENCE_CHANGES_KIND, differences: rows.map((r) => r.id), requestedBy: actor.userId, source: 'person', ...(actor.meta ? { meta: actor.meta } : {}) })
+    for (const row of rows) {
+      await tx.named('drift.differences.changes_started')`
+        update drift_differences set changes_job_id = ${job.id}, changes_problem = null, suggestion_ids = '{}' where org_id = ${tx.orgId} and id = ${row.id}`
+    }
+  } catch (err) {
+    // refused before anything was written: the answer is kept, and a person changes the documents or tries again
+    if (!(err instanceof ApiError) || err.status >= 500) throw err
+    const reason = (err.details as { reason?: unknown } | undefined)?.reason
+    for (const row of rows) await noWork(tx, row, typeof reason === 'string' ? reason : err.code)
+  }
+}
+
+// ---- both ----
+
+/** Starts what follows from the answer that `row` has. The caller holds the row's lock, and counts its version up (`changed`). */
+export async function startWork(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, differenceNumber: { projectId: string; number: number }): Promise<void> {
+  const row = await readDifference(tx, differenceNumber.projectId, differenceNumber.number)
+  if (!row || row.beforeMerge) return
+  if (row.state === 'code_wrong') await makeBug(tx, env, actor, row)
+  else if (row.state === 'text_wrong') await suggestChanges(tx, env, actor, [row])
+}
+
+/** Nobody started on the item: no work in it, no words of somebody else, nothing linked to it but its own test. */
+async function isUntouched(tx: OrgTx, item: WorkItemRow): Promise<boolean> {
+  if (item.status !== 'backlog' && item.status !== 'ready') return false
+  const [row] = await tx.named('drift.differences.item_touched')<{ touched: boolean }>`
+    select exists (select 1 from work_item_comments c where c.org_id = ${tx.orgId} and c.item_id = ${item.id}) or exists (select 1 from work_item_links l where l.org_id = ${tx.orgId} and l.item_id = ${item.id})
+      or exists (select 1 from work_item_runs r where r.org_id = ${tx.orgId} and r.work_item_id = ${item.id}) as touched`
+  return row?.touched !== true && !(await hasOwnWords(tx, item.id))
+}
+
+/**
+ * Takes back what followed from an answer: a bug that nobody touched is canceled and its untouched draft of a test goes; one that somebody
+ * works on stays, with a comment that says so. What the agent suggested is withdrawn after this commits (`askToWithdraw`, settle.ts).
+ * The caller holds the item's lock, if there is one, before the difference's.
+ */
+export async function takeWorkBack(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, row: DifferenceRow): Promise<void> {
+  const item = row.workItemId ? await readItem(tx, row.workItemId, { forUpdate: true }) : null
+  if (!item || !isOpen(item)) return
+  const by = { ...actor, source: 'person' as const }
+  if (await isUntouched(tx, item)) {
+    const test = await draftedTest(tx, item.id, null, true)
+    if (test && (await mayOnTests(tx, actor.userId, row.projectId, 'tests.write'))) await deleteTestCase(tx, env.tests, by, test)
+    await cancelWorkItem(tx, env.workItems, by, item.id)
+    return
+  }
+  const [about] = await tx.named('drift.differences.take_back_about')<{ slug: string; key: string }>`select o.slug, p.key from spec_projects p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.id = ${row.projectId}`
+  try {
+    await addComment(tx, env.workItems, by, item.id, { body: `The decision that the code is wrong was taken back: [difference ${row.number}](${differenceUrl(env.publicUrl, about!.slug, about!.key, row.number)}) is open again. Wait for the new answer before you go on.` })
+  } catch (err) {
+    // the item has as many comments as it may: the answer is taken back all the same
+    if (!(err instanceof ApiError && ['limit_reached', 'rate_limited'].includes(err.code))) throw err
+  }
+}

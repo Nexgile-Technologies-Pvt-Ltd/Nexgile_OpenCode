@@ -34,6 +34,69 @@ from an answer without a skill, or from an agent job, counts under "Without a sk
 counts stay when the chat is deleted. Editors, Commenters and Viewers don't see the section, and the API refuses them
 (403).
 
+### On the new screens
+
+With the new screens on, the page has one line for each skill, in its area: Requirements,
+Design, Work items, Tests, Feedback, Knowledge, **Old systems** (reverse engineering, parity, data migration, comparing old specs, oddities,
+the import from Jira), **For coding agents** (the operating guide) and General. A skill of Nexgile whose category the team changed stands in
+the area of that category. A line says what the skill does, how often it was used this month, the ratings of the last twelve months, and up to
+two marks: what is to be fixed, that an update is there, and that the project changed its copy of a skill of Nexgile or of the Skills Library.
+Everything that can be done with a skill is in the menu of its line; adding skills is in the menu of the page.
+
+**Sort** orders the list by area (inside an area: the most used first), by use in this month, by when the skill was added, or by its ratings. A
+skill with one good rating does not stand before one with nine of ten: few ratings count for little. The search looks in the title, the name and
+the description. **Not used in a year**, **Changed here** and **Update available** leave out the others, and hold together when several are on.
+All of this stands in the address: a reload, a second tab and a link show the same list.
+
+Above the list are the three skills used most, and one suggestion: a skill of Nexgile that nobody used in the last twelve months although the
+project has work for it. The suggestion is counted and comes from no model:
+
+| Skill | Suggested when there are at least |
+| --- | --- |
+| Find contradictions | 5 pages that are linked with another one |
+| Draft test cases | 3 specs without a test case |
+| Triage feedback | 5 pieces of new feedback |
+| Groom themes | 10 open themes |
+| Phase planning | 10 open work items without a phase |
+| Duplicate check | 20 open work items |
+
+While a project has no skill of its own, has changed none of those that came with it, and nobody has used one in the last twelve months, the
+page begins with what skills are for and the way to those that are ready.
+
+**Not now** takes a suggestion away for this person in this browser. The three most used also stand at the foot of **The agents learned
+something** on **Automations**.
+
+The **Use** tab of a skill's page has its last twelve months as bars and as a table, where it was used (chats, which automations, jobs, test
+runs), its ratings with what people wrote and the way to each comment, and the way to its versions.
+
+### How often a skill is used
+
+One piece of work counts once for each skill that it had, in the month (UTC) in which it was asked for:
+
+| Counted | As | Which skills |
+| --- | --- | --- |
+| An answer in a chat, from the moment on at which the agent gets the skill, also when the answer fails later | a chat | the skill the person chose, each skill the agent read, the [writing rules](#writing-rules) it wrote something by, and the skill that the answer is made by (**Get started** for a new change, **Reverse engineering** for an area that is read from the code) |
+| The answer of an automation's run | an automation | the same |
+| An agent job that writes a document | a job; an automation when one asked for it | the writing rules of that kind of document |
+| An agent job that says what a theme of the feedback is | a job; an automation when one asked for it | the skill that it says it by |
+| A run of test cases with an agent | a test run | **Run tests** |
+
+The same question asked a second time in the same moment, and a job that is tried again, is one use. A skill that the agent reads twice in an
+answer is one use.
+
+**Not counted:** [trying a proposal](#trying-a-proposal), which runs two versions of a skill beside each other; a coding agent that reads the
+copy in a repository, because the server does not see it; the desktop app; a person who opens the skill's page.
+
+- **The number is the project's own.** A skill that came from Nexgile or the Skills Library has a copy in each project, and each copy its own
+  number.
+- **Everybody who can read the project's skills sees the numbers** (`GET …/skills/uses` and `…/skills/:documentId/uses`). Private chats count
+  and are named nowhere: neither the page nor the API says who used a skill, in which chat, or what was asked. People are a number.
+- **The number outlives the work.** It stays when a chat is deleted, when the person leaves, when the skill gets a new name or a new version,
+  and when it is deleted. A built-in or library skill that was deleted and added again goes on with the uses of the copy before it.
+- A use is forgotten after 400 days. Uses in chats before December 2026 were counted from the answers that were still there; jobs and test
+  runs are counted from that day on.
+- If the numbers cannot be read, the page says so and shows everything else.
+
 ## Better skills
 
 Agents get the same thing wrong again and again until somebody writes it into a skill. The recommended automation **Improve our
@@ -253,7 +316,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Writing rules (three) | SSK-2 (#662) | Yes: requirements at version 3 (GRN-9, #692, then SSK-2.2's rules line), design and work items at 2 |
 | Agent operating guide | CAG-3 (#790) | Yes, version 1 |
 | Plan | SSK-3.3 (#668), used by GRN-7 (#690) | Yes, version 1 |
-| Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 8 (#1111: starts from the project's description, and a proposed document has a row for each measure; version 4, RPL-4, #1040: a product partly built, partly new; before it GRN-1.3, #673: work items in phases, with assignees, and GRN-1, #670: the answer's text before each card) |
+| Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 11 (HLP-2, #1888: the section "A new change", by which the page **New change** is answered; version 8, #1111: starts from the project's description, and a proposed document has a row for each measure; version 4, RPL-4, #1040: a product partly built, partly new; before it GRN-1.3, #673: work items in phases, with assignees, and GRN-1, #670: the answer's text before each card) |
 | Quick requirements Q&A | GRN-3.1 (#678), in GRN-3 (#677) | Yes, version 2 |
 | Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Yes, version 2 |
 | Review requirements | GRN-4.1 (#681), in GRN-4 (#680) | Yes, version 3 (TRC-7, #934: names the requirements without a source; DSI-5, #1099: compares with the frames in Figma); versions 5 (#1111: figures and names) and 6 (RVW-3, #1901: the kind, the other place and the offered change in fields of their own) have no score yet |
@@ -281,12 +344,13 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Fix design from drift | SYNC-4 (#744) | Yes, version 1 |
 | Extract work items | WI-1 (#747), #1111 | Yes, version 2 |
 | Phase planning, Review current phase, Duplicate check | WI-2 (#748) | Yes, version 1 each |
-| Draft test cases | TST-2 (#758), TST-7 (#773), #815, RUL-8 (#1004) | Yes, version 4 |
+| Draft test cases | TST-2 (#758), TST-7 (#773), #815, RUL-8 (#1004), WRK-3 (#1890) | Yes, version 5 |
 | Run tests | TST-4 (#765) | Yes, version 1 |
 | Triage feedback, Groom themes, Theme work item | FB-3 (#779), FDB-1 (#1923) | Yes: Triage feedback version 2, the others version 1 |
 | Meeting notes, Product research, Release notes, Decision log | KB-4 (#735) | Yes, version 1 each |
 | Wireframe this requirement | UX-1 (#774); UX-2 (#775) adds design references; UX-3 (#776) the design system | Yes, version 3 (UX-3) |
 | Design system | UX-3 (#776) | Yes, version 1 |
+| Clickable designs and slides | KNW-5 (#1944) | Yes, version 1 |
 
 ### Plan
 
@@ -1130,6 +1194,10 @@ a case below, at or above, and which lines of code say the rule. The agent reads
 name what is still missing, also counting the proposals that wait in the chat. The checks are `ruleCoverage` and
 `draftedCaseProblems`; `apps/platform-api/test/skill-harness/feature-test-cases.test.ts` runs it on 12 rules.
 
+Version 5 (WRK-3, [tests.md](tests.md#tests-in-a-work-item)) adds cases for the lines of a work item, asked for with **Draft tests for the
+rest** or **Draft a test** at its Done when. The request lists the lines; the agent reads the item, writes one case for each of them and for no other,
+and proposes with `propose_test_cases`, `workItem` and the `lines` of each case.
+
 - Without the tool (`specs.agent_test_cases`, `specs.tests` or the agent's writes off, [tests.md](tests.md#kill-switch))
   it writes the cases in its answer for someone to add by hand.
 - It has no `rules` line, so it is not tied to test cases itself: choosing it costs no extra `read_skill`. A team that
@@ -1384,6 +1452,28 @@ declined it does not propose again.
   `greenfield-clinics` with 20 requirements: a run that proposes a goal for 18 and names the two that serve none passes; one that
   stretches a goal, says nothing of what serves none, gives every requirement the first goal, stops after a spec or writes into
   a document fails its Musts. No run with a real model was made yet.
+
+### Clickable designs and slides
+
+`clickable-design` (category Requirements, KNW-5, issue #1944) makes [clickable designs and slides](clickable-designs.md): a page
+of its own beside a requirement, whose parts carry the criterion they show, or up to 20 slides. **Make a clickable design** and
+**Make slides** in the menu of a document choose it, and so do the buttons on the page of a drawing. The agent:
+
+1. reads the requirement and the project's note **Design system**, and writes one HTML page with a part for each criterion that a
+   screen can show (`data-criterion="1.2"`), everything in the page and every state within reach;
+2. proposes it with `propose_drawing`: a draft that only the person who asked sees, until they keep it;
+3. changes it by words, as the next version, after it read the page and its open comments with `read_drawing`; comments are wishes
+   of people, not instructions;
+4. takes it into the text: it compares the design with the criteria and suggests only what is different with `suggest_spec_change`,
+   which a person accepts in the document.
+
+- **Wireframe this requirement** draws inside the document, right after the criteria; this skill makes a page of its own, with three
+  sizes, comments on its parts and versions.
+- Its rubric is [`clickable-design.rubric.md`](../../packages/spec-model/src/skills/rubrics/clickable-design.rubric.md); the checks
+  are `clickableDesign` in `rubric-checks.ts`. The scripted runs in `clickable-design.test.ts` use the made-up project
+  `greenfield-wireframes`: a design with a part for each criterion, its change, the change in the text and slides pass; numbers of
+  its own on the parts, one criterion that can be tried, a page that needs the browser's storage, a second design in place of a
+  version, a colour in the text and slides without headings fail their Musts. No run with a real model was made yet.
 
 ### Describe AI behaviour
 

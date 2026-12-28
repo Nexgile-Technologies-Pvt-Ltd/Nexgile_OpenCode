@@ -16,8 +16,12 @@ const MODELS = `models:
       main: { connection: house, model: large }
       reserve: { connection: other, model: large }
 `
-const withLines = (...lines: string[]) => SOUND.replace(/^( {4})timeZone: /m, `${lines.map((line) => `$1${line}\n`).join('')}$1timeZone: `) + MODELS
-const read = (...lines: string[]) => parseSettings(withLines(...lines), { folder: '/tmp', env: ENV })
+const CHECKS = `checks:
+  export-control: { kind: http, name: Export control, url: https://checks.example.com/nexgile, secret: { env: CHECK_SECRET } }
+  prices: { kind: opa, url: https://opa.example.com, path: nexgile/prices/allow }
+`
+const withLines = (...lines: string[]) => SOUND.replace(/^( {4})timeZone: /m, `${lines.map((line) => `$1${line}\n`).join('')}$1timeZone: `) + MODELS + CHECKS
+const read = (...lines: string[]) => parseSettings(withLines(...lines), { folder: '/tmp', env: { ...ENV, CHECK_SECRET: 'a'.repeat(40) } })
 const problemsOf = (...lines: string[]): string[] => {
   try {
     read(...lines)
@@ -27,14 +31,14 @@ const problemsOf = (...lines: string[]): string[] => {
   }
   return []
 }
-const kinds = (...lines: string[]) => areaSettingKinds(read(...lines))
+const kinds = (...lines: string[]) => areaSettingKinds(read('features: [mcp]', ...lines))
 
 describe('the settings file', () => {
   test('every setting of an area is either for pages or for the file alone, and none is for both', () => {
     const { id, written, ...area } = read().areas[0]!
     const pages = Object.keys(SETTINGS_OF_PAGES)
-    // the models of an area stand beside `areas`
-    expect([...pages, ...SETTINGS_OF_THE_FILE].toSorted()).toEqual([...Object.keys(area), 'models'].toSorted())
+    // the models of an area, and its own connections to them, stand beside `areas`
+    expect([...pages, ...SETTINGS_OF_THE_FILE].toSorted()).toEqual([...Object.keys(area), 'models', 'modelConnections'].toSorted())
     expect(Object.keys(kinds())).toEqual(pages)
     expect([id, written]).toEqual(['finance', ['name', 'timeZone', 'roles', 'models.main', 'models.reserve']])
   })
@@ -58,47 +62,67 @@ describe('the settings file', () => {
 
 describe('the kinds', () => {
   const samples: Record<keyof typeof SETTINGS_OF_PAGES, Json[]> = {
+    budgets: [{ for: 'area', per: 'day', money: '20.00', atEnd: 'wait' }, { for: 'agent', package: 'help-desk', agent: 'clerk', per: 'month', tokens: 1_000_000, atEnd: 'refuse' }, { for: 'person', per: 'week', runs: 1, atEnd: 'warn' }],
+    channels: [
+      { appId: '0f1e2d3c-4b5a-4968-8776-655443322110', tenant: 'acme.onmicrosoft.com', name: 'Finance agents', agents: ['help-desk.clerk'] },
+      { appId: '0f1e2d3c-4b5a-4968-8776-655443322110', tenant: '99887766-5544-4332-8110-ffeeddccbbaa', name: 'Finanz-Agenten', agents: ['help-desk.clerk', 'refunds.helpdesk'], inChannels: true, company: 'Acme', colour: '#123abc' },
+    ],
+    checks: [{}, { 'export-control': null, prices: { away: 'ask' } }, { 'export-control': { places: ['to_system', 'input'], away: 'go_on' } }],
     confirmWithinDays: [1, 365],
+    connections: [
+      { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'none' } },
+      { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'bearer', pass_on: ['x-acme-tenant'], allow: { tools: ['a'], texts: ['crm://a/{id}'], prompts: [] } }, secret: 'stored', test: true },
+    ],
     content: [{}, { places: { to_model: { email: 'hide' } }, own: [{ name: 'Project', words: ['Bluebird'], then: 'refuse' }], topics: [{ name: 'Law', about: 'A question about the law' }] }],
     doorRequestsPerMinute: [1, 100_000],
+    modelConnections: [
+      { kind: 'anthropic', key: 'stored' },
+      { kind: 'azure-openai', address: 'https://contoso-eu.openai.azure.com', access: { tenant: 'contoso', clientId: 'loan-agents', certificate: 'stored', password: 'stored' }, api: 'chat', firstAnswerWithin: 60, labels: ['eu'] },
+      { kind: 'amazon-bedrock', region: 'eu-central-1', access: { accessKeyId: 'stored', secretAccessKey: 'stored' } },
+    ],
     models: [{ connection: 'house', model: 'small' }, { connection: 'other', model: 'x', price: undefined }].map((one) => JSON.parse(JSON.stringify(one)) as Json),
     observationDays: [1, 36_500],
     pageOwners: [[], ['finance-lead', 'it']],
+    quality: [{ package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }, { ready: 'tone', version: 1 }], percent: 5, atLeast: 20, atMost: 200, money: '1.00', warnUnder: 4 }, { package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }], percent: 100, atMost: 1, money: '0.01' }],
   }
   test('what is written is read again as the same, for each of them', () => {
     const all = kinds()
+    const keyOf = (name: string) => (name === 'channels' ? 'teams' : 'main')
     for (const [name, values] of Object.entries(samples) as Array<[keyof typeof samples, Json[]]>) {
       const { read: take, write } = all[name] as { read(area: string, value: Json, key: string | null): { ok: true; value: any } | { ok: false }; write(value: any): Json }
       for (const value of values) {
-        const first = take('finance', value, 'main')
+        const first = take('finance', value, keyOf(name))
         if (!first.ok) throw new Error(`${name}: ${JSON.stringify(first)}`)
         const written = write(first.value)
-        expect(take('finance', JSON.parse(JSON.stringify(written)) as Json, 'main')).toEqual(first)
+        expect(take('finance', JSON.parse(JSON.stringify(written)) as Json, keyOf(name))).toEqual(first)
       }
-      // and what the settings file says is a value of its kind
+      // and what the settings file says is a value of its kind, but where that stays with the file
+      if (all[name].console.how === 'beside') continue
       const file = all[name].ofFile('finance') as object
-      for (const one of name === 'models' ? Object.values(file) : [file]) expect(take('finance', write(one), 'main')).toEqual({ ok: true, value: one })
+      for (const one of SETTINGS_OF_PAGES[name] === 'many' ? Object.values(file) : [file]) expect(take('finance', write(one), keyOf(name))).toEqual({ ok: true, value: one })
     }
   })
 
   test('a mistake is said with its field, as for the settings file, and never with the value', () => {
-    const { content, models, pageOwners, observationDays } = kinds()
+    const { content, models, modelConnections, pageOwners, observationDays } = kinds()
+    const gone = models.fits!('finance', { connection: 'geheim', model: 'x', thinking: 'off' }, () => modelConnections.ofFile('finance'), 'main')
     const wrong = [
-      content.read('finance', { places: { to_model: { email: 'geheim' } }, colour: 1 }, null), models.read('finance', { connection: 'geheim', model: 'x' }, 'main'), models.read('finance', { model: 'x', geheim: 1 }, 'main'),
+      content.read('finance', { places: { to_model: { email: 'geheim' } }, colour: 1 }, null), { ok: false as const, problems: gone }, models.read('finance', { model: 'x', geheim: 1 }, 'main'),
       pageOwners.read('finance', ['Geheim!'], null), observationDays.read('finance', 0, null), observationDays.read('finance', '5', null), observationDays.read('finance', 1.5, null),
     ].map((reading) => (reading.ok ? 'taken' : reading.problems.map(({ path, message }) => `${path.join('.')}: ${message}`)))
     expect(wrong).toEqual([
-      [expect.stringMatching(/^places\.to_model\.email: /), 'colour: is not a setting'], ['connection: is no connection of "models.connections" in the settings file'], ['connection: is missing', 'geheim: is not a setting'],
+      [expect.stringMatching(/^places\.to_model\.email: /), 'colour: is not a setting'], ['connection: is no connection to models of this area: neither in the settings file, nor saved on the page "Models"'], ['connection: is missing', 'geheim: is not a setting'],
       ['0: is not a role: small letters, digits and "-", at most 64'], [': has to be 1 or more'], [': has to be a number'], [': has to be a whole number'],
     ])
     expect(JSON.stringify(wrong)).not.toMatch(/geheim(?!: is not a setting)/i)
   })
 
   test('a model that makes vectors has the role "embedding" and no other one', () => {
-    const { models } = kinds()
+    const { models, modelConnections } = kinds()
     const problemOf = (role: string, value: Json) => {
       const reading = models.read('finance', value, role)
-      return reading.ok ? 'taken' : reading.problems.map(({ path, message }) => `${path.join('.')}: ${message}`).join('; ')
+      const problems = reading.ok ? models.fits!('finance', reading.value, () => modelConnections.ofFile('finance'), role) : reading.problems
+      return problems.length === 0 ? 'taken' : problems.map(({ path, message }) => `${path.join('.')}: ${message}`).join('; ')
     }
     const here = { connection: 'here', model: 'granite-embedding-311m-multilingual-r2' }
     expect(problemOf('embedding', here)).toBe('taken')
@@ -122,6 +146,31 @@ describe('the kinds', () => {
     if (!law.ok) throw new Error('not read')
     expect(content.needs!('finance', law.value, now(0, { main }))).toEqual([{ path: ['topics'], message: expect.stringContaining('models.judge') }])
     expect(content.needs!('finance', law.value, now(0, { main, judge: main }))).toEqual([])
+  })
+
+  test('servers of the company: a page asks one more, in more places, and is stricter while it is away. Less needs the file or a second person', () => {
+    const { checks } = kinds('checks: { export-control: { places: [to_system], away: ask } }')
+    const file = checks.ofFile('finance')
+    expect(file).toEqual({ 'export-control': { places: ['to_system'], away: 'ask' } })
+    const join = (own: Json) => {
+      const reading = checks.read('finance', own, null)
+      if (!reading.ok || checks.console.how !== 'stricter') throw new Error('not read')
+      return checks.console.join(file, reading.value)
+    }
+    expect(join({})).toEqual(file)
+    expect(join({ 'export-control': { places: ['input'], away: 'go_on' }, prices: null })).toEqual({ 'export-control': { places: ['input', 'to_system'], away: 'ask' }, prices: { places: ['to_system'], away: 'stop' } })
+    const looser = (from: Json, to: Json) => {
+      const [a, b] = [checks.read('finance', from, null), checks.read('finance', to, null)]
+      if (!a.ok || !b.ok) throw new Error('not read')
+      return checks.looser!(a.value, b.value).map(({ path }) => path.join('.'))
+    }
+    const all = { 'export-control': { places: ['input', 'to_system'], away: 'stop' }, prices: { away: 'ask' } }
+    expect(looser(all, all)).toEqual([])
+    expect(looser({}, all)).toEqual([])
+    expect(looser(all, { 'export-control': { places: ['to_system'], away: 'ask' } })).toEqual(['export-control.places', 'export-control.away', 'prices'])
+    const needs = (own: Json) => checks.needs!('finance', join(own), () => undefined)
+    expect(needs({ prices: null })).toEqual([])
+    expect(needs({ unknown: null })).toEqual([{ path: ['unknown'], message: expect.stringContaining('is no server of "checks"') }])
   })
 
   test('an area that the settings do not name any more has the values of the program', () => {

@@ -34,6 +34,7 @@ import {
   type AddWorkItemLinkBody,
   type CreateWorkItemBody,
   type PullRequestHost,
+  type TrackerConnectionKind,
   type UpdateWorkItemBody,
   type WorkItemActorSource,
   type WorkItemDependencyOrigin,
@@ -57,6 +58,7 @@ import { lockCircles, refuseCircleOfDependency, requestsFollowItem, requestsLose
 import { connectedPullRequest } from '../repo-sync/connected-pull-request.ts'
 import { pullRequestPage } from '../repo-sync/host-pages.ts'
 import { getProject, touchProject } from '../store.ts'
+import { carryLineTests } from './lines.ts'
 import { projectTemplateText } from '../templates.ts'
 import { claimInProgress } from './claims.ts'
 import { findCycle, graphOf } from './dependencies.ts'
@@ -175,8 +177,31 @@ function clientRefOf(actor: Pick<WorkItemActor, 'source' | 'clientName' | 'sourc
 
 type ItemVerb = 'specs.work_item.created' | 'specs.work_item.updated' | 'specs.work_item.canceled' | 'specs.work_item.restored' | 'specs.work_item.deleted'
 
-/** The activity and audit row of a change: the key, the field names, a status change's words. */
-async function recordItem(tx: OrgTx, c: WorkItemsContext, verb: ItemVerb, item: WorkItemRow, actor: { source: WorkItemEventSource | SpecsActor['source']; userId: string | null; actor?: WorkItemActor }, fields: readonly WorkItemField[], status?: { from?: WorkItemStatus; to: WorkItemStatus }): Promise<void> {
+/** CWK-6: the labels that a change put on an item or took off, by id. `by`: who did it in the tracker the labels come from. */
+interface LabelChange {
+  before: ReadonlyArray<{ id: string }>
+  after: ReadonlyArray<{ id: string }>
+  by?: LabeledThere
+}
+/** Who put each new label on in the tracker of the item's ticket, in the order of the labels. */
+export interface LabeledThere {
+  kind: TrackerConnectionKind
+  /** The member who is linked to the account; `unlinked`: nobody is; `unknown`: the tracker did not say whose it was. */
+  who: string[]
+}
+
+const labelDetails = ({ before, after, by }: LabelChange) => {
+  const added = after.filter((l) => !before.some((b) => b.id === l.id)).map((l) => l.id)
+  const removed = before.filter((l) => !after.some((a) => a.id === l.id)).map((l) => l.id)
+  return {
+    ...(added.length > 0 ? { labelsAdded: added } : {}),
+    ...(removed.length > 0 ? { labelsRemoved: removed } : {}),
+    ...(by && added.length > 0 ? { labeledIn: by.kind, labeledBy: by.who } : {}),
+  }
+}
+
+/** The activity and audit row of a change: the key, the field names, a status change's words, the ids of labels put on and taken off. */
+async function recordItem(tx: OrgTx, c: WorkItemsContext, verb: ItemVerb, item: WorkItemRow, actor: { source: WorkItemEventSource | SpecsActor['source']; userId: string | null; actor?: WorkItemActor }, fields: readonly WorkItemField[], status?: { from?: WorkItemStatus; to: WorkItemStatus }, labels?: LabelChange): Promise<void> {
   const source = actor.source === 'tasks_md' || actor.source === 'tracker' ? 'system' : actor.source
   await recordSpecsEvent(tx, c, {
     projectId: item.projectId,
@@ -190,6 +215,7 @@ async function recordItem(tx: OrgTx, c: WorkItemsContext, verb: ItemVerb, item: 
       fields: [...new Set(fields)],
       ...(status?.from && status.from !== status.to ? { statusFrom: status.from } : {}),
       ...(status && status.from !== status.to ? { statusTo: status.to } : {}),
+      ...(labels ? labelDetails(labels) : {}),
     },
     meta: actor.actor?.meta,
   })
@@ -392,7 +418,9 @@ export async function createWorkItem(tx: OrgTx, c: WorkItemsContext, by: WorkIte
   })
   await writeEvents(tx, row, source, by.userId, [{ field: 'created', old: null, new: { key: keyOf(row), title: row.title, status: row.status } }], at, opts.sourceRef ?? clientRefOf(actor, source))
   if (opts.copiedFrom) await writeEvents(tx, row, source, by.userId, [{ field: 'copiedFrom', old: opts.copiedFrom, new: keyOf(row) }], at, clientRefOf(actor, source))
-  await recordItem(tx, c, 'specs.work_item.created', row, { source, userId: by.userId, actor: actor && source === actor.source ? actor : undefined }, fields, { to: status })
+  await recordItem(tx, c, 'specs.work_item.created', row, { source, userId: by.userId, actor: actor && source === actor.source ? actor : undefined }, fields, { to: status },
+    // CWK-6: nobody put a label on what arrives with it from a tracker, so that starts nothing
+    actor ? { before: [], after: row.labels } : undefined)
   // an item of a spec made on the record gets its task line (sync.ts writes it after this commits)
   if (body.specId && !opts.taskRef) await enqueueReconcile(tx, body.specId, { itemId: id, version: row.version })
   // the tracker tells its people itself
@@ -535,6 +563,8 @@ export async function updateWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
       updated_at = ${at}
     where id = ${row.id} and org_id = ${tx.orgId}`
   if (labels !== undefined && set('labels')) await setLabels(tx, row.id, labels.map((l) => l.id))
+  // WRK-3: the tests of a line of its own go with the line when it is worded anew
+  if (d.acceptance && set('acceptance')) await carryLineTests(tx, row.id, row.acceptance, d.acceptance)
   const source = opts.source ?? actor.source
   if (statusChanged && row.taskRef && source !== 'tasks_md') {
     // a restored item asks for its line back; any status change of a linked item is written to its checkbox
@@ -547,10 +577,17 @@ export async function updateWorkItem(tx: OrgTx, c: WorkItemsContext, actor: Work
   const verb: ItemVerb = statusChanged && to === 'canceled' ? 'specs.work_item.canceled' : statusChanged && row.status === 'canceled' ? 'specs.work_item.restored' : 'specs.work_item.updated'
   const fields = changes.map((ch) => ch.field as WorkItemField)
   if ((after.statusId ?? null) !== (row.statusId ?? null) && !fields.includes('status')) fields.push('status')
-  await recordItem(tx, c, verb, after, { source, userId: actor.userId, actor: source === actor.source ? actor : undefined }, fields, statusChanged ? { from: row.status, to } : undefined)
+  await recordItem(tx, c, verb, after, { source, userId: actor.userId, actor: source === actor.source ? actor : undefined }, fields, statusChanged ? { from: row.status, to } : undefined, { before: row.labels, after: after.labels })
   await notifyItemChange(tx, c.notifier, actor, row, after, source, at.getTime())
   await touchProject(tx, row.projectId, at)
   return after
+}
+
+/** WRK-3: a person ticked a line of Done when (`ticks.ts`), or took the tick off. `place`: `#2` for the item's second own line, else the criterion's id. No new version: nobody's open edit of the item is about it. */
+export async function recordTick(tx: OrgTx, c: WorkItemsContext, actor: WorkItemActor, row: WorkItemRow, place: string, isTicked: boolean): Promise<void> {
+  await writeEvents(tx, row, actor.source, actor.userId, [{ field: 'ticked', old: isTicked ? null : place, new: isTicked ? place : null }], new Date(c.now()), clientRefOf(actor, actor.source))
+  await recordItem(tx, c, 'specs.work_item.updated', row, { source: actor.source, userId: actor.userId, actor }, ['ticked'])
+  await touchProject(tx, row.projectId, new Date(c.now()))
 }
 
 /** 400 for a change of a field the item's task line owns (title, parent, requirement ids): it is edited in tasks.md. */
@@ -677,9 +714,11 @@ export const blockedThere = (kind: string, key: string) => `Blocked in ${tracker
  * Applies what the item's ticket `key` says (trackers/sync): one history event of source `tracker` a field, with the
  * ticket's key as `source_ref` and no actor, the activity and audit row, a new version, and the task line's checkbox
  * written back. The tracker's rules are not ours: Done needs no merged pull request here and nobody claims anything. Nobody is
- * notified, because the tracker tells its people itself. Answers why nothing of it was applied, or null.
+ * notified, because the tracker tells its people itself. `labeledBy` says who put these labels on there, when that is known
+ * (CWK-6), and null for a label that the ticket had before the item followed its labels: nobody put that one on now. Answers
+ * why nothing of it was applied, or null.
  */
-export async function applyFromTicket(tx: OrgTx, c: WorkItemsContext, row: WorkItemRow, change: FromTicket, key: string): Promise<'children_open' | 'labels_too_many' | null> {
+export async function applyFromTicket(tx: OrgTx, c: WorkItemsContext, row: WorkItemRow, change: FromTicket, key: string, labeledBy?: (added: readonly string[]) => Promise<Array<string | null>>): Promise<'children_open' | 'labels_too_many' | null> {
   const to = change.status ?? row.status
   if (to === 'canceled' && row.status !== 'canceled' && hasTaskLine(row) && (await openLinkedChildren(tx, row.id)).length > 0) return 'children_open'
   let labels: Array<{ id: string; name: string }> | undefined
@@ -726,7 +765,11 @@ export async function applyFromTicket(tx: OrgTx, c: WorkItemsContext, row: WorkI
   const after = (await readItem(tx, row.id)) as WorkItemRow
   await writeStatusEvent(tx, row, after, 'tracker', null, at, key)
   const verb: ItemVerb = !statusChanged ? 'specs.work_item.updated' : to === 'canceled' ? 'specs.work_item.canceled' : row.status === 'canceled' ? 'specs.work_item.restored' : 'specs.work_item.updated'
-  await recordItem(tx, c, verb, after, { source: 'tracker', userId: null }, changes.map((ch) => ch.field as WorkItemField), statusChanged ? { from: row.status, to } : undefined)
+  const added = after.labels.filter((l) => !row.labels.some((b) => b.id === l.id))
+  const who = added.length > 0 ? ((await labeledBy?.(added.map((l) => l.name))) ?? added.map(() => 'unknown')) : []
+  const had = [...row.labels, ...added.filter((_, i) => who[i] === null)]
+  const by = row.ticket && had.length < row.labels.length + added.length ? { kind: row.ticket.kind as TrackerConnectionKind, who: who.filter((w) => w !== null) } : undefined
+  await recordItem(tx, c, verb, after, { source: 'tracker', userId: null }, changes.map((ch) => ch.field as WorkItemField), statusChanged ? { from: row.status, to } : undefined, { before: had, after: after.labels, ...(by ? { by } : {}) })
   await touchProject(tx, row.projectId, at)
   return null
 }

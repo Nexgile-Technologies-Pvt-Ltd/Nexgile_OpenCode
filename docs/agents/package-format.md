@@ -96,7 +96,10 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `ontology/reads/<id>.yaml` | [One way to read](#reads) from a business system |
 | `ontology/rules/<id>.yaml` | [One rule](#rules): expressions, a decision table, or a person who decides |
 | `ontology/actions/<id>.yaml` | [One action](#actions): a change in a business system |
+| `ontology/numbers/<id>.yaml` | [One number with one meaning](#numbers), such as turnover: how it is worked out |
 | `policies/<id>.cedar` | [Who may do what](policies.md), in the language [Cedar](https://www.cedarpolicy.com/). Without a policy that allows it, a read or an action is refused |
+| `scripts/<id>.py` | [One script in Python](#scripts): a short program for a step, in a sealed box |
+| `scripts/<id>.js` | [One script in JavaScript](#scripts) |
 | `connections.yaml` | [The business systems](#connections-and-models) by name. Never an address or a secret |
 | `models.yaml` | [The models](#connections-and-models) by role |
 | `skills/<name>/SKILL.md` | [Know-how](#skills) that an agent reads when it needs it |
@@ -106,7 +109,7 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `judges/<id>.yaml` | [One judge](#judges): how it is decided whether what an agent wrote is good |
 | `notes/<id>.yaml` | [One note](#notes) of a person on the picture of a workflow. No release has them |
 
-The five folders in `ontology` are the business map. Another file, or a file in another folder, is an error.
+The six folders in `ontology` are the business map. Another file, or a file in another folder, is an error.
 
 The files are YAML, saved as UTF-8, with one thing in each file. Comments are welcome: a program that changes a file changes
 only the lines that differ, and a comment goes with the field or the step below it. Some parts of YAML are refused, because
@@ -221,6 +224,9 @@ timeout: 5m
 | `role` | yes | text | Who the agent is, in a few sentences. |
 | `instructions` | yes | text | What the agent has to do, and what it must not do. |
 | `model` | yes | text | The role of the model in models.yaml, such as "main". |
+| `model_labels` |  | list: text | Labels that each model of this agent and of its helpers must have, such as "eu". An administrator of the area says which connection has them. A model without one of them never answers for this agent, also when all others are away. |
+| `temperature` |  | text | How different the answers of the model may be, in quotes: "0" nearly always gives the same one, "1" more than one. An area says how far an agent may go. Without it, the setting of the area holds. A model that does not know it answers without it. |
+| `top_p` |  | text | From how many of the likely next words the model chooses, in quotes: "0.9" leaves out the most unlikely ones. Without it, the setting of the area holds. Choose this or "temperature": many models take only one of them. |
 | `mode` | yes | `read`, `act` | "read": it can only look. "act": it may also use the actions in its list. |
 | `tools` | yes | list: text | Each tool by its name: "read:get-invoice", "action:book-refund" or "rule:refund-limit". An empty list is possible. |
 | `knows` |  | list: text | Objects and rules that the agent is told about: "object:invoice". |
@@ -244,6 +250,10 @@ timeout: 5m
 | `chat.budget.money.amount` | yes | text | How much, in quotes: "0.10". |
 | `chat.budget.money.currency` | yes | text | The currency, with three capital letters: EUR, USD. |
 | `chat.budget.tokens` |  | whole number | Tokens of one conversation, read and written. |
+| `chat.history` |  | fields | What the agent hears of what was said before in the conversation. Without it, the last 8 messages word for word and a summary of the older ones. |
+| `chat.history.last` |  | whole number | So many of the last messages of the person, with their answers, the model reads word for word. 8 when nothing is written. |
+| `chat.history.older` |  | `summary`, `left_out` | What becomes of the older ones. "summary": a model puts them into a summary, which the person can read and correct. "left_out": the agent hears nothing of them. A summary when nothing is written. |
+| `chat.history.model` |  | text | The role of the model that writes the summary, such as "small". Without it, the model of the agent does. |
 | `team` |  | fields | Only for an agent that asks others: its helpers, and what they may do. |
 | `team.helpers` | yes | list: fields | The agents that this one can ask. |
 | `team.helpers[].agent` | yes | text | Another agent of the package. What it is for stands in its own file: the title, the description and the input. |
@@ -463,6 +473,13 @@ decides_about:
 | `case.keep` |  | text | For this time, the same key gives the run that is there. 30 days when nothing is written. |
 | `triggers` | yes | list: fields | What starts it. An empty list for a workflow that only other workflows use. |
 | `input` | yes | [shape](#shapes-of-data) of the type `object` | What is known at the start. |
+| `kept` |  | by name: fields | What this workflow keeps from one run for the next one, by its name. A step of the kind "remember" changes it, and "${kept.last-letter}" is the value as this run has found it when it began. |
+| `kept.<name>.description` |  | text | What it is for, in a few sentences. |
+| `kept.<name>.schema` |  | [shape](#shapes-of-data) | The shape of the value. |
+| `kept.<name>.entries` |  | [shape](#shapes-of-data) | The shape of one entry of a long list, a text or a whole number. The list takes up to a million of them, keeps only a digest of each one, and answers whether something is in it. |
+| `kept.<name>.begin` |  | any value | What it is before the first run: 0. Without it there is no value then, and "is_missing(${kept.last-letter})" is true. |
+| `kept.<name>.key` |  | text | Each key has a value of its own: "${input.customerId}". Without it there is one value for all runs. |
+| `kept.<name>.keep` | yes | text | For how long, such as "400d", counted from its last change. After it, the value is gone. Of a long list each entry has its own time. |
 | `steps` | yes | list: [step](#the-kinds-of-steps) | One after the other, unless "after" says something else. |
 | `output` |  | by name: any value | What the workflow gives: { refundId: "${steps.book.output.refundId}" }. |
 | `deadline` | yes | text | After this time the case is overdue: the run ends, and "on_failure" is done. |
@@ -548,6 +565,8 @@ Every start has `kind` and these fields:
 
 ### The kinds of steps
 
+What a step does and when it fails is on [the page about the interpreter](interpreter.md#what-each-kind-does). A step `data` has [a page with examples](reshape-data.md).
+
 <!-- fields: steps -->
 
 Every step has `kind` and these fields:
@@ -560,7 +579,7 @@ Every step has `kind` and these fields:
 | `after` |  | list: text | The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none. |
 | `when` |  | text | False: the step is skipped. |
 
-For `agent`, `read`, `rule`, `action`, `code`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `script`, `code`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -572,22 +591,27 @@ For `agent`, `read`, `code`:
 | --- | --- | --- | --- |
 | `retry` |  | fields | Trying again after a failure. Without it, there is one attempt. |
 
-For `agent`, `read`, `action`, `code`:
+For `agent`, `read`, `action`, `script`, `code`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `retry.attempts` | yes | whole number | All attempts, with the first one. |
 | `retry.wait` | yes | text | The time before the second attempt. It doubles for each one after it. |
+
+For `agent`, `read`, `action`, `code`:
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
 | `retry.errors` |  | `before_effect`, `any_error` | "before_effect": only when it is proven that nothing has happened. This holds when nothing is written. |
 | `timeout` |  | text | The longest time of one attempt. |
 
-For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `code`, `workflow`:
+For `agent`, `read`, `rule`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `code`, `remember`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `on_failure` |  | `stop`, `continue` or fields | What happens when this step fails: "stop", "continue", or steps of its own and then one of the two. |
 
-For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `code`, `workflow`:
+For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `repeat`, `wait`, `data`, `script`, `code`, `remember`, `workflow`:
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
@@ -709,6 +733,39 @@ For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `rep
 | `deadline` |  | text | For an event: how long to wait. After it the step fails. |
 | `output` |  | [shape](#shapes-of-data) of the type `object` | For an event: what it brings. |
 
+**`kind: data`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `results` | yes | by name: text or fields | Each result with its name. A later step uses it as "${steps.&lt;id>.output.&lt;name>}", and so does another result of this step. |
+| `results.<name>.value` | yes | text | An expression whose type nobody knows before, such as "parse_json(${input.body})". |
+| `results.<name>.schema` | yes | [shape](#shapes-of-data) | The shape that it has to have. Fields that are not named here are left out. |
+| `results.<name>.each` | yes | text | The list. Inside, "${item}" is one of its items and "${index}" its place, from 0. |
+| `results.<name>.fields` | yes | by name: text | What each item gets: a new field, or one that is written in another way. |
+| `results.<name>.only` |  | `true` | True: an item has these fields and no others. |
+| `results.<name>.rows_of` | yes | text | A file: "${input.order}". Its rows become a list. It is an Excel workbook, or a table that is written as text (CSV). |
+| `results.<name>.sheet` |  | text or whole number | The name of the sheet, or its number among those that Excel shows. The first one when nothing is written. |
+| `results.<name>.header` |  | whole number | The number of the row with the headings. Without it, the first row that has all of them. |
+| `results.<name>.language` |  | `en`, `de`, `de-AT`, `de-CH`, `fr`, `es`, `it`, `nl`, `pl`, `pt`, `cs`, `hu`, `ro`, `da`, `sv`, `nb`, `fi`, `tr` | How numbers are written that stand in the file as a text: "de" for 1.234,50. Without it: 1234.50. |
+| `results.<name>.columns` | yes | by name: fields | The columns that are needed. Each one becomes a field of the item. |
+| `results.<name>.columns.<name>.heading` |  | text | What stands above the column. The name of the field when nothing is written. |
+| `results.<name>.columns.<name>.column` |  | text | Its letter, where a heading is missing or is there twice. |
+| `results.<name>.columns.<name>.type` |  | `text`, `whole`, `decimal`, `date`, `time`, `boolean` | What stands in its cells: text (when nothing is written), whole, decimal, date, time (a day with a time) or boolean. |
+| `results.<name>.columns.<name>.optional` |  | `true` | True: a cell may be empty. The field is left out then. |
+
+**`kind: script`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `language` | yes | `python`, `javascript` | The language of the program: "python" is Python 3.12, "javascript" is JavaScript in Node.js 22. |
+| `script` | yes | text | A file in scripts/: "days-late" is scripts/days-late.py, or scripts/days-late.js for JavaScript. It has a function "run" that gets the input and gives the result. |
+| `input` |  | [shape](#shapes-of-data) of the type `object` | The shape of what the script gets. Without it, it gets nothing. |
+| `output` | yes | [shape](#shapes-of-data) | The shape of what the script gives. Fields that are not named here are left out. |
+| `limits` |  | fields | What the script may have at most. A script that needs more is ended, and the step fails with the name of the limit. |
+| `limits.seconds` |  | whole number | The longest time. 10 when nothing is written. |
+| `limits.memory_mb` |  | whole number | The most memory, in MB. 256 when nothing is written. |
+| `retry` |  | fields | Trying again when no box could be had. A mistake of the script itself comes again each time, so it is not tried again. |
+
 **`kind: code`**
 
 | Field | Needed | What stands there | Meaning |
@@ -717,6 +774,19 @@ For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `rep
 | `function` | yes | text | The name of a function that only reads or calculates. One that changes something is an action. |
 | `version` | yes | text | The version of the function, in quotes. |
 | `output` | yes | [shape](#shapes-of-data) | The shape of what the function gives. |
+
+**`kind: remember`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `name` | yes | text | What it works with: a name in "kept" of this workflow. |
+| `key` |  | text | Which one, when each key has a value of its own: "${item.customer}". Without it, the key that stands in "kept" counts. |
+| `set` |  | any value | The new value: "${steps.letters.output.last}". |
+| `only_if` |  | any value | For "set": only when this is still the value, such as "${kept.last-letter}". When another run has changed it meanwhile, this step fails and nothing is written over. |
+| `add` |  | any value | Adds this to a number: 1. Several runs at the same time all count. |
+| `put` |  | any value | Puts this into a list when it is not there. The step then says in "wasThere" whether it was. |
+| `look` |  | any value | true: gives the value as it is now. For a list: says whether this is in it, "${item.number}". |
+| `forget` |  | any value | true: deletes the value. For a list: takes this out of it. |
 
 **`kind: workflow`**
 
@@ -824,7 +894,7 @@ Every field of a form has `kind` and these fields:
 
 ### What every entry says
 
-Objects, links, reads, rules and actions are entries of the map. Each of them says where it comes from, who stands for it and
+Objects, links, reads, rules, actions and numbers are entries of the map. Each of them says where it comes from, who stands for it and
 from when it holds. A machine may write a `draft`. Only an entry that a named person approved leads to an action.
 
 <!-- fields: entry -->
@@ -885,13 +955,80 @@ valid: { from: 2027-01-01, until: null }
 A field has a [shape](#shapes-of-data), and may also say `column` (its name in the source), `personal: true` (it says
 something about a person) and `ignore_changes: true` (it changes all the time and decides nothing).
 
+An object with `questions` is a table that agents may be asked about. Then each field says with `agents_may` what a question may do
+with it, and may name other words for itself (`also`) and for its values (`value_words`). What nobody has said is not allowed: a field
+without `agents_may` is as good as `never`, and a role that is not under `rows` sees no row. A condition over rows names the fields
+without `${ }`: `region == "DE"`. [Questions about data](questions.md) explains all of it.
+
+<!-- example: sales/ontology/objects/order.yaml -->
+
+```yaml
+id: order
+title: Orders
+description: What a customer has ordered from us, one row for each order.
+table: sales.orders
+key: [order_no]
+fields:
+  order_no: { type: string, title: Order number, column: ord_no, agents_may: [show] }
+  order_day:
+    type: string
+    format: date-time
+    title: Order day
+    description: When the order came in. It counts by the clock of Hamburg.
+    column: ord_ts
+    also: [date of the order]
+    agents_may: [show, group]
+  customer: { type: string, title: Customer, description: The number of the customer who ordered., column: cust_id, agents_may: [show, join] }
+  product: { type: string, title: Product, description: The number of the product., column: prod_id, agents_may: [show, join] }
+  sales_person: { type: string, title: Sales person, description: The address of the one who looks after the customer., column: rep_mail, personal: true, agents_may: never }
+  region:
+    type: string
+    title: Region
+    description: The country to which we deliver.
+    column: ctry_cd
+    also: [country, market]
+    agents_may: [show, group]
+    examples: [DE, AT, CH, FR]
+    value_words:
+      - { word: DACH, values: [DE, AT, CH] }
+      - { word: Germany, values: [DE] }
+  net_amount: { type: string, format: decimal, currency: EUR, title: Net amount, description: What the customer pays without tax., column: net_amt, agents_may: [show, add_up] }
+  pieces: { type: integer, title: Pieces, column: qty, also: [quantity], agents_may: [show, add_up], examples: [1, 12], value_words: [{ word: a dozen, values: [12] }] }
+  state: { type: string, enum: [open, shipped, cancelled], title: State, column: st, agents_may: [show, group] }
+  promised_day: { type: string, format: date, title: Promised day, description: The day on which we promised to deliver., column: prom_dt, agents_may: [show, group] }
+  shipped_day: { type: string, format: date, nullable: true, title: Shipped day, description: Empty while the goods are still here., column: ship_dt, agents_may: [show, group] }
+  bank_account: { type: string, title: Bank account, column: iban, personal: true, agents_may: never }
+questions:
+  connection: warehouse
+  also: [sales orders]
+  time_zone: Europe/Berlin
+  rows:
+    - { who: role:sales-de, where: region == "DE" }
+    - { who: role:sales-person, where: "sales_person == ${person.email}" }
+    - { who: role:finance-lead, all: true }
+state: approved
+source: { kind: database, ref: warehouse, place: sales.orders }
+owner: role:sales-head
+valid: { from: 2027-01-01, until: null }
+```
+
+<!-- end -->
+
 <!-- fields: objects -->
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `table` |  | text | Where it lies in its source, exactly as it is written there: "finance.invoices". |
-| `key` | yes | list: text | The fields that make one of them different from all others. |
+| `key` | yes | list: text | The fields that make one of them different from all others. An empty list, [], only for a table that agents are asked about and that has no key. |
 | `fields` | yes | by name: fields | The fields by name. |
+| `questions` |  | fields | Agents may answer questions out of this table. Without this field they may not. |
+| `questions.connection` | yes | text | A database in connections.yaml. |
+| `questions.also` |  | list: text | Other words that people use for these rows. |
+| `questions.rows` | yes | list: fields | Which rows each role sees. Who has several of these roles sees the rows of all of them. A role that is not here sees none. |
+| `questions.rows[].who` | yes | text | A role, such as "role:finance-lead". The settings of the area say who has it. |
+| `questions.rows[].where` |  | text | The rows that this role sees: region == "DE", or sales_person == ${person.email}. A name without quotes is a field of this object. |
+| `questions.rows[].all` |  | `true` | This role sees every row. |
+| `questions.time_zone` |  | text | By which clock a day begins, for columns that hold a time: "Europe/Berlin". UTC when nothing stands here. |
 
 <!-- end -->
 
@@ -1259,6 +1396,16 @@ the system shows now, and compares.
 | `query` |  | by name: text | What stands behind "?" in the address. For a read without this field, each input that is not in the path stands there. |
 | `headers` |  | by name: text | Headers with a fixed value. |
 | `body` |  | any value | What is sent. Without this field, each input that is not in the path is sent as a JSON object. |
+| `xml` |  | text | What is sent as XML, in place of "body": one element. A field of the input stands where its value belongs: "&lt;No>${input.no}&lt;/No>". Without a value, the element is left out. The answer is XML too, unless "answer" says something else. |
+| `soap` |  | fields | What is sent with SOAP, in place of "body". The answer is what stands inside of "Body" there, and an error of SOAP is an error of the call. |
+| `soap.version` | yes | `1.1`, `1.2` | The version of SOAP, in quotes. The WSDL file says it: "1.1" for schemas.xmlsoap.org/wsdl/soap/, "1.2" for wsdl/soap12/. |
+| `soap.action` |  | text | What the WSDL file calls "soapAction". Left out when it is empty there. |
+| `soap.header` |  | text | What stands inside of "Header", without the sign-in: the connection has that. |
+| `soap.body` | yes | text | What stands inside of "Body". A field of the input stands where its value belongs: "&lt;No>${input.no}&lt;/No>". The program writes the envelope. |
+| `answer` |  | fields | How the system answers. Without it: XML when the call sends XML, and JSON in all other cases. |
+| `answer.kind` | yes | `json` | JSON. This is so without "answer" too, unless the call sends XML. |
+| `answer.kind` | yes | `xml` | XML. The names of the elements are the fields of the output, an attribute has "_" in front of its name. |
+| `answer.namespaces` |  | by name: text | Only for elements of the same name in two namespaces: a short name for a namespace. { bank: "http://bank.example/2024" } makes the field "bank_Id" of an "Id" there. Without it, the namespace of an element says nothing. |
 | `is_error` |  | text | True when an answer with a good code is an error all the same: "${output.error} != ''". |
 
 <!-- end -->
@@ -1327,7 +1474,7 @@ the system shows now, and compares.
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `search` | yes | text | What is searched: "${input.question}". |
-| `by` |  | `words`, `meaning`, `both` | What of the question is compared with the documents of the package. "words", when nothing is written: the words. "meaning": what it says, also in other words and in another language. "both": what stands high in one of the two comes first. |
+| `by` |  | `words`, `meaning`, `both` | What of the question is compared with the documents of the package or of the knowledge base. "words", when nothing is written: the words. "meaning": what it says, also in other words and in another language. "both": what stands high in one of the two comes first. |
 | `limit` | yes | whole number | The most parts of documents. |
 
 <!-- end -->
@@ -1345,6 +1492,8 @@ the system shows now, and compares.
 | `limit` | yes | whole number | The most facts. |
 
 <!-- end -->
+
+**`knowledge`**, for reads: a search as above, in a knowledge base of the area ([knowledge-bases.md](knowledge-bases.md)).
 
 **`servicenow`**, for actions:
 
@@ -1373,6 +1522,54 @@ the system shows now, and compares.
 
 <!-- end -->
 
+### Numbers
+
+A number that means one thing for the whole company. An agent that is asked for the turnover takes this formula, and never one of its own.
+
+<!-- example: sales/ontology/numbers/turnover.yaml -->
+
+```yaml
+id: turnover
+title: Turnover
+description: What customers pay for their orders, without tax. An order that was cancelled does not count.
+object: order
+formula: sum(net_amount)
+where: state != "cancelled"
+unit: EUR
+day: order_day
+also: [sales, revenue]
+known: { from: 2025-01-01, to: 2025-12-31, is: "4812330.10" }
+state: approved
+source: { kind: person, ref: The head of finance, quote: Cancelled orders are no turnover. }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }
+approved: { by: person:mia@acme.test, at: 2027-01-04T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: true }
+```
+
+<!-- end -->
+
+<!-- fields: numbers -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `object` | yes | text | The business object over whose rows it is worked out: a file in ontology/objects/ with "questions". |
+| `formula` | yes | text | How it is worked out: sum(net_amount). A name without quotes is a field of the object. There are sum, average, min, max, count and count_different, joined by + - * /. |
+| `where` |  | text | Which rows count, always: state != "cancelled". Without it, every row counts. |
+| `unit` |  | text | What it is counted in: a currency such as "EUR", "days", "%". |
+| `day` |  | text | The field that says on which day a row counts, for "in 2025" or "last month". |
+| `also` |  | list: text | Other words that people use for it, such as "sales" and "revenue" for turnover. |
+| `known` |  | fields | One answer that somebody knows to be right, of a time that is over. The checks of the map work the number out and compare. |
+| `known.from` |  | day | The first day of the rows that count for this answer. |
+| `known.to` |  | day | The last day. |
+| `known.where` |  | text | Only these rows, beside the days: region == "DE". |
+| `known.is` | yes | text | The right answer, in quotes: "4812330.10". |
+
+<!-- end -->
+
+A formula has the functions `sum`, `average`, `min`, `max`, `count` and `count_different`, joined by `+ - * /`. What stands inside one is
+worked out for each row, and a second value is a condition: `count(shipped_day <= promised_day) / count()`. More in
+[Questions about data](questions.md#a-number-with-one-meaning).
+
 ## Connections and models
 
 <!-- example: refund/connections.yaml -->
@@ -1393,8 +1590,10 @@ connections:
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `connections` | yes | by name: fields | The business systems by name. The settings of the area say where each one is and with which account. |
-| `connections.<name>.kind` | yes | `http`, `mcp`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app` | How the system is reached. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. |
+| `connections.<name>.kind` | yes | `http`, `mcp`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app`, `knowledge` | How the system is reached. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. |
 | `connections.<name>.app` |  | text | For the kind "app": which system of the catalogue it is, such as "todoist". |
+| `connections.<name>.base` |  | text | For the kind "knowledge": the name of the knowledge base in the area, such as "refund-rules". |
+| `connections.<name>.test_documents` |  | list: text | For the kind "knowledge": the documents of this package, by their names in the folder documents/, that stand in for the knowledge base when somebody tries a draft and in tests. Nothing else of the package reads them. |
 | `connections.<name>.title` |  | text | A short name for people, in any language. |
 | `connections.<name>.description` |  | text | What it is for, in a few sentences. |
 | `connections.<name>.access` | yes | `person`, `itself` | "person": with the rights of the person for whom the agent works. "itself": with an account of the agent. The two never mix. |
@@ -1460,6 +1659,60 @@ permit (
 `forbid` in place of `permit` takes something away, whatever other policies allow. The input of the call is
 `context.input`: `when { context.input.country == "DE" }`. An amount is compared with
 `context.input.amount.lessThan(decimal("50.00"))`.
+
+## Scripts
+
+`scripts/<id>.py` and `scripts/<id>.js` are short programs for the steps of the kind `script`. Each has a function `run` that gets the input
+of its step and gives the result. It runs in a [sealed box](sealed-box.md): without a network, without a secret, and it changes nothing
+outside. [The guide of the scripts](scripts.md) says what it can use and what the check looks for.
+
+<!-- example: deliveries/scripts/days-late.py -->
+
+```
+from datetime import date
+from decimal import Decimal, ROUND_HALF_UP
+
+
+def run(input):
+    due = date.fromisoformat(input["due"])
+    came = date.fromisoformat(input["came"])
+    days = max((came - due).days, 0)
+    # Half a percent of the value for each day, as the contract says it.
+    claim = Decimal(input["value"]) * days * Decimal("0.005")
+    return {"days": days, "claim": claim.quantize(Decimal("0.01"), ROUND_HALF_UP)}
+```
+
+<!-- end -->
+
+The step that uses it names the language, the file, and the shapes of the input and of the result:
+
+```yaml
+# steps
+- id: days-late
+  title: Work out the days late
+  kind: script
+  language: python
+  script: days-late
+  input:
+    type: object
+    properties:
+      due: { type: string, format: date }
+      came: { type: string, format: date }
+      value: { type: string, format: decimal, currency: EUR }
+    required: [due, came, value]
+  with:
+    due: ${steps.delivery.output.due}
+    came: ${steps.delivery.output.came}
+    value: ${steps.delivery.output.value}
+  output:
+    type: object
+    properties:
+      days: { type: integer, minimum: 0 }
+      claim: { type: string, format: decimal, currency: EUR }
+    required: [days, claim]
+  limits: { seconds: 2, memory_mb: 128 }
+  on_failure: stop
+```
 
 ## Skills
 
@@ -1629,6 +1882,12 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `memory[].agent` | yes | text | A file in agents/ with "memory". |
 | `memory[].about` |  | text | Whom or what it is about: the value of the field that "about" names there, such as the number of the customer. |
 | `memory[].text` | yes | text | What the agent remembers. |
+| `kept` |  | list: fields | What the workflow has kept from earlier runs when the test begins. Without it, this is the first run. |
+| `kept[].name` | yes | text | A name under "kept" of the workflow. |
+| `kept[].workflow` |  | text | The workflow that keeps it, when it is one that the tested one starts. |
+| `kept[].key` |  | text | Which one, when each key has a value of its own. |
+| `kept[].is` |  | any value | The value. |
+| `kept[].has` |  | list: whole number or text | What is in the list. |
 | `input` | yes | by name: any value | The input of what is tested. For a file that a person gave, its name and its text, as in an answer. |
 | `answers` |  | list: fields | What people answer. |
 | `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. |
@@ -1643,6 +1902,16 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `faults[].tool` |  | text | Only calls of this read or action. |
 | `faults[].times` |  | whole number | For how many calls. 1 when nothing is written. |
 | `faults[].delay` |  | text | For "slow". |
+| `recorded` |  | list: fields | What the business systems answered in a real case, in the order in which it happened. The test then reaches no system at all, and "start" holds documents alone. |
+| `recorded[].read` |  | text | The read of this package that was asked. |
+| `recorded[].action` |  | text | The action of this package that was done. |
+| `recorded[].function` |  | text | The function of a worker that a step "code" called. |
+| `recorded[].with` |  | by name: any value | With what it was asked. A field that is not named here may have any value. |
+| `recorded[].gave` |  | any value | What came back. An action whose system answers nothing has no "gave". |
+| `recorded[].refused` |  | fields | The system said no. |
+| `recorded[].refused.code` | yes | text | The word for it, such as "not_found". |
+| `recorded[].refused.message` | yes | text | What an agent reads. |
+| `recorded[].after` |  | text | It holds only after the test has waited so long, for an answer of a person or for a day. |
 | `expect` | yes | fields | What is true at the end. |
 | `expect.result` |  | text | The result of the "end" step that was reached. |
 | `expect.state` |  | `done`, `failed`, `overdue`, `waiting` | How the run stands at the end. |
@@ -1656,6 +1925,13 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `expect.actions[].times` | yes | whole number | How often it happened. 0: it must not happen. |
 | `expect.actions[].with` |  | by name: any value | Only those with this input. |
 | `expect.output` |  | list: text | What is true for the output: "${output.refundId} != ''". |
+| `expect.kept` |  | list: fields | What the workflow has kept at the end. A value that the run has changed and that is not named here is a failure. |
+| `expect.kept[].name` | yes | text | A name under "kept" of the workflow. |
+| `expect.kept[].workflow` |  | text | The workflow that keeps it, when it is one that the tested one starts. |
+| `expect.kept[].key` |  | text | Which one, when each key has a value of its own. |
+| `expect.kept[].is` |  | any value | The value. null: nothing is kept. |
+| `expect.kept[].has` |  | list: whole number or text | What has to be in the list. |
+| `expect.kept[].has_not` |  | list: whole number or text | What must not be in the list. |
 | `expect.judge` |  | list: text | Questions for a model, each to be answered with yes. A test with nothing else gets a warning. |
 | `expect.judges` |  | list: fields | Judges of this package, and checks by a program, of what an agent wrote. |
 | `expect.judges[].judge` |  | text | A file in judges/. |
@@ -1713,6 +1989,19 @@ start:
 
 <!-- end -->
 
+For a connection of the kind `knowledge`, a document says less. A base is approved as a whole, and [in a test](tests.md#documents-of-a-knowledge-base) it is.
+
+<!-- fields: test-base-documents -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `title` | yes | text | A short name for people, in any language. |
+| `text` | yes | text | Its text. A line with "#" is a heading, and lines with "> " are quoted from elsewhere. |
+| `changed_at` |  | moment | When this version was made. When the test begins, if nothing is written. |
+| `seen_by` |  | list: text | Who may read it, by the name in "person.account" of a test. Everybody when nothing is written, and nobody for an empty list. |
+
+<!-- end -->
+
 ### A file in a test
 
 Where a form asks for a file, and where an input has `format: file`, the test has the file itself. [Test an agent](tests.md#files) shows how it is used.
@@ -1730,7 +2019,7 @@ answers:
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `name` | yes | text | Its name. The ending says what kind of file it is: "letter.pdf", "damage.jpg". |
-| `text` |  | text | Its text, as an agent reads it. Without this field the file has none, as a photo or a scan. |
+| `text` |  | text | Its text, as an agent reads it. Of a photo or a scan it is what a program recognises. Without this field nobody can read anything in it. |
 
 <!-- end -->
 
@@ -1938,7 +2227,7 @@ note whose step or workflow is gone stays, and says so.
 | Bytes of all files | 20,971,520 |
 | Agents | 50 |
 | Workflows | 100 |
-| Objects, links, reads, rules and actions, each | 1,000 |
+| Objects, links, reads, rules, actions and numbers, each | 1,000 |
 | Steps of a workflow, with those inside others | 200 |
 | Branches of a step | 60 |
 | Rounds of `repeat` | 50 |
@@ -1951,6 +2240,10 @@ note whose step or workflow is gone stays, and says so.
 | Fields of an object, an input or an output | 200 |
 | Rows of a decision table | 1,000 |
 | Rows that one read asks for | 1,000 |
+| Other words for a table, a column or a number | 20 |
+| Example values of a column | 20 |
+| Words for the values of a column | 100 |
+| Roles with rows of a table | 50 |
 
 <!-- end -->
 

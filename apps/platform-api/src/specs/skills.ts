@@ -19,6 +19,8 @@
  * - EDT-8 (`skillRatings`): for Admins and Owners (`specs.project.manage`), the ratings people gave the threads an
  *   agent started when they resolved them (comments.ts), counted per skill of the answer that wrote them, for a month
  *   (UTC, by when the rating was given). Counts only: no thread, comment or person.
+ * - LRN-2 (`skill-uses/`): how often each skill was used in the last twelve months, for everybody who may read them; and which copies
+ *   somebody of the project changed (`changedHere`).
  * - SSK-4 (library-skills.ts): sharing through the organisation Skills Library. The list says the library skill a copy
  *   comes from (`library`) and its newer approved version (`newerVersion`, none while the library is off); **Publish
  *   to organisation** (`specs.document.edit`, the library's own publish rate), the library's Specs-agent skills the
@@ -33,6 +35,7 @@ import { readSkillFrontMatter, SKILL_CATEGORIES, skillIssues, skillRulesOf } fro
 import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
+import { ApiError } from '../http/errors.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from './http.ts'
 import { addBuiltinSkill, keepBuiltinVersion, missingBuiltinSkills, offeredVersionOf, updateBuiltinCopy } from './builtin-skills.ts'
 import { commentsEnv } from './comments.ts'
@@ -41,6 +44,8 @@ import { deleteProjectDoc, listProjectDocs, requireProjectDoc, type ProjectDocRo
 import { suggestionsEnv } from './suggestions.ts'
 import { versionsEnv } from './versions/routes.ts'
 import { libraryActor, SKILLS_LIBRARY_FLAG } from '../skills-library/routes.ts'
+import { changedCopies } from './skill-uses/changed.ts'
+import { projectSkillUses, skillUses } from './skill-uses/read.ts'
 import { isProtectedSkill } from './writing-rules.ts'
 import { askBeforeSending, askEnv } from './restricted/ways-out.ts'
 
@@ -51,6 +56,8 @@ const DESCRIPTION_MAX_CHARS = 4096
 export interface SkillLibraryView {
   info: LibraryCopyInfo | undefined
   libraryOn: boolean
+  /** LRN-2: its text is not the one it was copied with. */
+  isChanged?: boolean
 }
 
 /** What the list answers for a skill: its front matter's fields and what would not work in them, never its text. */
@@ -69,6 +76,7 @@ export function skillSummary(d: ProjectDocRow, lib?: SkillLibraryView): SkillSum
     protected: isProtectedSkill(d.skillSource),
     sourceVersion: d.skillSource === null ? null : (d.skillSourceVersion ?? 1),
     newerVersion: lib?.info ? libraryOfferedVersion(d, lib.info, lib.libraryOn) : offeredVersionOf(d),
+    ...(lib?.isChanged === undefined ? {} : { changedHere: lib.isChanged }),
     library: lib?.info ? { skillId: lib.info.skillId, name: lib.info.name, state: lib.info.state } : null,
     revision: d.revision,
     sizeBytes: d.sizeBytes,
@@ -80,7 +88,8 @@ export function skillSummary(d: ProjectDocRow, lib?: SkillLibraryView): SkillSum
 /** The library skills of copies among `rows` (SSK-4). */
 async function libraryViews(tx: OrgTx, rows: readonly ProjectDocRow[], libraryOn: boolean): Promise<(d: ProjectDocRow) => SkillLibraryView> {
   const infos = await libraryInfoOf(tx, rows.flatMap((d) => librarySkillIdOf(d.skillSource) ?? []))
-  return (d) => ({ info: infos.get(librarySkillIdOf(d.skillSource) ?? ''), libraryOn })
+  const changed = await changedCopies(tx, rows)
+  return (d) => ({ info: infos.get(librarySkillIdOf(d.skillSource) ?? ''), libraryOn, isChanged: changed.get(d.id) })
 }
 
 /** One skill's summary with its library skill (SSK-4). */
@@ -187,6 +196,27 @@ export function skillHandlers(deps: AppDeps): Handlers<R> {
       audit: null,
       async handle(ctx, { params, query }) {
         return skillRatings(orgScope(ctx).tx, params.projectId, query.month ?? ratingMonthOf(new Date(deps.now())))
+      },
+    },
+
+    'specs.skills.uses': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: projectResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        return projectSkillUses(orgScope(ctx).tx, params.projectId, new Date(deps.now()))
+      },
+    },
+
+    'specs.skills.usesOf': {
+      authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: documentResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { tx } = orgScope(ctx)
+        const doc = await requireProjectDoc(tx, params.documentId)
+        if (doc.kind !== 'skill' || doc.projectId !== params.projectId) throw new ApiError('not_found')
+        return skillUses(tx, params.projectId, { id: doc.id, source: doc.skillSource }, new Date(deps.now()))
       },
     },
 

@@ -16,6 +16,7 @@ const ROLES: Record<string, { name: TextKey; does: TextKey }> = {
 
 const NEW_PARTS: Record<Feature, { name: TextKey; does: TextKey }> = {
   a2a: { name: 'part.a2a', does: 'part.a2a.does' },
+  budgets: { name: 'part.budgets', does: 'part.budgets.does' },
   channels: { name: 'part.channels', does: 'part.channels.does' },
   chat: { name: 'part.chat', does: 'part.chat.does' },
   connections: { name: 'part.connections', does: 'part.connections.does' },
@@ -24,6 +25,8 @@ const NEW_PARTS: Record<Feature, { name: TextKey; does: TextKey }> = {
   hosted: { name: 'part.hosted', does: 'part.hosted.does' },
   knowledge: { name: 'part.knowledge', does: 'part.knowledge.does' },
   mcp: { name: 'part.mcp', does: 'part.mcp.does' },
+  memory: { name: 'part.memory', does: 'part.memory.does' },
+  models: { name: 'part.models', does: 'part.models.does' },
   outside_index: { name: 'part.outsideIndex', does: 'part.outsideIndex.does' },
   programs: { name: 'part.programs', does: 'part.programs.does' },
   quality: { name: 'part.quality', does: 'part.quality.does' },
@@ -54,7 +57,7 @@ function NewParts({ features }: { features: readonly Feature[] }) {
   )
 }
 
-export function Overview({ area }: ConsolePageProps) {
+export function Overview({ area, me }: ConsolePageProps) {
   const { t, language } = useTexts()
   const known = useAnswer('area.get', { params: { area: area.id } })
   const now = useNow()
@@ -75,7 +78,7 @@ export function Overview({ area }: ConsolePageProps) {
       </section>
       {known.data && <p className="mt-6 text-label text-secondary">{t('overview.timeZone', { zone: known.data.timeZone, time: clockIn(language, now, known.data.timeZone) })}</p>}
       {known.data?.features && <NewParts features={known.data.features} />}
-      {known.data && <ContentRules {...known.data.content} />}
+      {known.data && <ContentRules area={area} me={me} content={known.data.content} refresh={() => void known.refresh()} />}
     </Page>
   )
 }

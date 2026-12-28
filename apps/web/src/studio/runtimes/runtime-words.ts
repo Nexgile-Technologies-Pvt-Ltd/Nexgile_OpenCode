@@ -30,7 +30,13 @@ export function clockLine(t: TFunction, behindMs: number | null): string | null 
 /** The kinds that the Runtime has, in the same words as in its Console. A newer one may have others: they are shown with their code. */
 const TROUBLES: Readonly<Record<string, string>> = {
   'area.recovering': 'studio.runtimes.trouble.area.recovering',
+  'budget.near': 'studio.runtimes.trouble.budget.near',
+  'budget.used_up': 'studio.runtimes.trouble.budget.used_up',
+  'check.away': 'studio.runtimes.trouble.check.away',
+  'connection.account': 'studio.runtimes.trouble.connection.account',
+  'connection.certificate_ends': 'studio.runtimes.trouble.connection.certificate_ends',
   'connection.refused': 'studio.runtimes.trouble.connection.refused',
+  'content.harm': 'studio.runtimes.trouble.content.harm',
   'event.refused': 'studio.runtimes.trouble.event.refused',
   'files.scanner_away': 'studio.runtimes.trouble.files.scanner_away',
   'files.virus': 'studio.runtimes.trouble.files.virus',
@@ -46,10 +52,15 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'map.unclear': 'studio.runtimes.trouble.map.unclear',
   'model.away': 'studio.runtimes.trouble.model.away',
   'model.model_gone': 'studio.runtimes.trouble.model.model_gone',
+  'model.no_pictures': 'studio.runtimes.trouble.model.no_pictures',
   'model.no_price': 'studio.runtimes.trouble.model.no_price',
   'model.not_allowed': 'studio.runtimes.trouble.model.not_allowed',
+  'model.not_for_agent': 'studio.runtimes.trouble.model.not_for_agent',
   'model.not_set_up': 'studio.runtimes.trouble.model.not_set_up',
+  'model.not_tested': 'studio.runtimes.trouble.model.not_tested',
   'pages.nobody': 'studio.runtimes.trouble.pages.nobody',
+  'quality.fell': 'studio.runtimes.trouble.quality.fell',
+  'quality.low': 'studio.runtimes.trouble.quality.low',
   'record.not_kept': 'studio.runtimes.trouble.record.not_kept',
   'record.wrong': 'studio.runtimes.trouble.record.wrong',
   'release.key_ends_soon': 'studio.runtimes.trouble.release.key_ends_soon',
@@ -65,12 +76,14 @@ const TROUBLES: Readonly<Record<string, string>> = {
   'search.no_pgvector': 'studio.runtimes.trouble.search.no_pgvector',
   'secret.line_break': 'studio.runtimes.trouble.secret.line_break',
   'secret.unreadable': 'studio.runtimes.trouble.secret.unreadable',
+  'start.not_asked': 'studio.runtimes.trouble.start.not_asked',
   'start.refused': 'studio.runtimes.trouble.start.refused',
   'studio.clock': 'studio.runtimes.trouble.studio.clock',
   'studio.refused': 'studio.runtimes.trouble.studio.refused',
   'telemetry.away': 'studio.runtimes.trouble.telemetry.away',
   'tools.changed': 'studio.runtimes.trouble.tools.changed',
   'tools.no_look': 'studio.runtimes.trouble.tools.no_look',
+  'webhook.off': 'studio.runtimes.trouble.webhook.off',
   'worker.missing': 'studio.runtimes.trouble.worker.missing',
 }
 
@@ -80,7 +93,7 @@ export function troubleLines(t: TFunction, troubles: readonly { code: string; co
 }
 
 const TAKES: Readonly<Record<StudioRuntime['takes'][number], string>> = {
-  releases: 'studio.runtimes.takes.releases', try: 'studio.runtimes.takes.try', tests: 'studio.runtimes.takes.tests',
+  releases: 'studio.runtimes.takes.releases', try: 'studio.runtimes.takes.try', tests: 'studio.runtimes.takes.tests', tables: 'studio.runtimes.takes.tables', rules: 'studio.runtimes.takes.rules',
 }
 export const takesWords = (t: TFunction, takes: StudioRuntime['takes']): string[] => takes.map((one) => t(TAKES[one]))
 

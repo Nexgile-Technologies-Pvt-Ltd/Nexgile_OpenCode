@@ -94,9 +94,9 @@ const designRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
 /**
  * The criteria of the live specs, each with whether an active test case checks it. Those of a requirement that is "not now" are
  * left out, as the checks leave them out (SCP-11): nobody writes a test for them. A criterion's requirement is its id without the
- * last number (`2.3` is of `2`), and `~2` marks the second requirement with the same id.
+ * last number (`2.3` is of `2`), and `~2` marks the second requirement with the same id. The map of the system (MAP-3) counts them too.
  */
-const testRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
+export const criterionRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
   select d.id as "documentId", s.id as "specId", s.slug as "specSlug", left(s.title, 200) as "specName", d.kind, null::text as name, left(d.title, 200) as title,
     k.id as "criterionId", k.at::int as position, tested.spec_id is not null as done, tested.spec_id is null as waiting, ${factsBehind(tx)} as behind, lower(left(s.title, 200)) as sort
   from specs s
@@ -111,7 +111,7 @@ const testRows = (tx: OrgTx, projectId: string): SqlFragment => tx.fragment`
       select 1 from requirement_scope x where x.org_id = ${tx.orgId} and x.document_id = d.id and x.anchor_gone_at is null and x.importance = 'not_now'
         and split_part(x.anchor, '~', 1) in (k.id, regexp_replace(k.id, '\\.[0-9]+$', '')))`
 
-const ROWS: Record<ProjectStageList, (tx: OrgTx, projectId: string) => SqlFragment> = { requirements: requirementRows, designs: designRows, tests: testRows }
+const ROWS: Record<ProjectStageList, (tx: OrgTx, projectId: string) => SqlFragment> = { requirements: requirementRows, designs: designRows, tests: criterionRows }
 
 // ── the numbers ─────────────────────────────────────────────────────────────
 

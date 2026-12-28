@@ -85,13 +85,14 @@ function memoryStore() {
 function setup(options: { approved?: boolean; store?: SignInStore } = {}) {
   let clock = Date.UTC(2026, 10, 30, 12)
   let approved = options.approved ?? true
+  let tryOut = false
   let passwordField: boolean | null = false
   const contexts = new Map<string, BrowserContext>()
   const steps: string[] = []
   const changed: string[] = []
   const metrics = new BrowserMetrics()
   const memory = memoryStore()
-  const project = (): TypedSecretsProject => ({ folder: '/work/app', parsed: parseBrowserProjectFile(JSON.stringify(FILE)), approved })
+  const project = (): TypedSecretsProject => ({ folder: '/work/app', parsed: parseBrowserProjectFile(JSON.stringify(FILE)), approved, ...(tryOut ? { tryOut } : {}) })
   const signIns = new SignIns({
     now: () => clock,
     log: SILENT_LOG,
@@ -116,6 +117,7 @@ function setup(options: { approved?: boolean; store?: SignInStore } = {}) {
     tick: (ms: number) => { clock += ms },
     now: () => clock,
     setApproved: (value: boolean) => { approved = value },
+    setTryOut: (value: boolean) => { tryOut = value },
     setPasswordField: (value: boolean | null) => { passwordField = value },
   }
 }
@@ -311,6 +313,26 @@ describe('a new browser session opens with the saved sign-in', () => {
     const notes = await t.signIns.prepareNavigation(t.browser('b4', 'about:blank'), `${STAGING}/home`)
     expect(unapproved.added).toEqual([])
     expect(notes).toEqual(['This project\'s .nexgile/browser.json has test accounts, but the user has not approved the file (or it changed since), so their names fill nothing. They approve it in Settings > Browser.\nIn the cloud, a test account whose value is a `secret:<key>` can also be typed as that `secret:<key>`.'])
+  })
+
+  it('whoever tries a change out starts signed out, hears of the accounts in its own words and is offered nothing (CWK-4)', async () => {
+    const t = setup()
+    await saveOne(t)
+    t.setTryOut(true)
+    const fresh = fakeContext()
+    t.contexts.set('b2', fresh.context)
+    const tried = t.browser('b2', 'about:blank')
+    const notes = await t.signIns.prepareNavigation(tried, `${STAGING}/home`)
+    expect(fresh.added).toEqual([])
+    expect(notes).toHaveLength(1)
+    expect(notes[0]).toStartWith('Test accounts of the application.')
+    expect(notes[0]).not.toMatch(/secret:|the user/)
+    t.changed.length = 0
+    t.signIns.noteTypedPassword(tried)
+    t.signIns.pageCommitted({ ...tried, url: `${STAGING}/home` })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(t.signIns.info({ ...tried, url: `${STAGING}/home` })?.offer ?? false).toBe(false)
+    expect(t.changed).toEqual([])
   })
 
   it('older than 30 days (the fake clock): not handed over', async () => {

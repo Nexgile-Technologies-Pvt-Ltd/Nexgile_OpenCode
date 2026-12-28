@@ -8,7 +8,8 @@ import { describe, expect, test } from 'bun:test'
 import type { Suggestion } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { authorOf, bulkBody, bulkLabel, bulkOutcome, changedIds, chatFilterOf, chatLinkOf, decidedWords, driftCheckName, filterOptions, idsBulkBody, inDocumentOrder, keptFilter, matches, noteOf, NO_FILTER, ofAgentChat, ofDriftCheck, shortChange, shortText, sourceBadge, type PanelFilter } from '../panel-model'
-import { SuggestionsPanelView, withMarks, type SuggestionsPanelViewProps } from '../SuggestionsPanel'
+import { withMarks } from '../marks-in-document'
+import { SuggestionsPanelView, type SuggestionsPanelViewProps } from '../SuggestionsPanel'
 
 const BEN = '01a2273d-97a2-7000-9e62-0000000000b1'
 const ANN = '01a2273d-97a2-7000-9e62-0000000000b2'
@@ -526,6 +527,21 @@ describe('a suggestion that answers a comment thread (SYNC-4)', () => {
     const markup = render(<SuggestionsPanelView {...props({ pending: [answering], options: filterOptions([answering], t), onOpenThread: () => undefined, answersOn: false })} />)
     expect(textOf(markup)).toContain('It answers a comment, which stays open when it is accepted: resolving comments this way is turned off for now. Open the comment')
     expect(textOf(markup)).not.toContain('Accepting it resolves')
+  })
+})
+
+describe('a suggestion that answers a question of a review (RVW-5)', () => {
+  test('says the question, the answer that was taken and what spoke for it, waiting and decided; own words say so; others say nothing of it', () => {
+    const why = { answerTo: 'How long may it take?', answer: '2 seconds', because: 'The same as Payment' }
+    const pending = [record(1, { source: 'agent', sourceRef: why }), record(2, { source: 'agent', sourceRef: { ...why, because: '' } }), record(3, { sourceRef: { answerTo: 'How long may it take?' } }), record(4)]
+    const shown = items(render(<SuggestionsPanelView {...props({ pending, options: filterOptions(pending, t) })} />))
+    expect(textOf(shown.get(id(1))!)).toContain('How long may it take? Answer: 2 seconds. For it: The same as Payment.')
+    expect(textOf(shown.get(id(2))!)).toContain('How long may it take? Answer: 2 seconds.')
+    expect(textOf(shown.get(id(2))!)).not.toContain('For it')
+    expect(textOf(shown.get(id(3))!)).toContain('How long may it take? Answered in own words.')
+    expect(shown.get(id(4))).not.toContain('data-suggestion-answer=')
+    const decided = render(<SuggestionsPanelView {...props({ pending: [], decided: [record(5, { status: 'accepted', source: 'agent', sourceRef: why })] })} />)
+    expect(textOf(decided)).toContain('How long may it take? Answer: 2 seconds. For it: The same as Payment.')
   })
 })
 

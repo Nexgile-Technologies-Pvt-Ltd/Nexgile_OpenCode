@@ -12,8 +12,11 @@ import type { Locator, Page } from '@playwright/test'
 import { DEFAULT_APPROVAL_POLICY, type NotificationItem } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { pressStep, stepAction, stepsOffered } from './support/document-actions.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, guardOf, openInbox, openShown, openSpec, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedDocument } from './support/spec-editor.ts'
+import { waitsAtHome } from './support/waits.ts'
+import { openPanel } from './support/side-panel.ts'
 
 const EDDIE = 'editor@acme.test'
 const MIA = 'member@acme.test'
@@ -112,7 +115,7 @@ test('SGN-8: Mia sets a deputy, who approves for her; both are asked and both ar
 
   // the Owner asks Mia for a review: the form says that Eddie is asked too
   await openSpec(owner, team, 'BIL', refunds.slug, 'requirements')
-  await phase(owner).locator('[data-step-action="requestReview"]').click()
+  await pressStep(owner, 'requirements', 'requestReview')
   const review = dialog(owner, 'request-review')
   await expect(review.locator(`[data-review-deputy="${userIdOf(team, EDDIE)}"]`)).toContainText('Eddie Editor stands in until ')
   await review.locator(`[data-review-person="${userIdOf(team, MIA)}"]`).check()
@@ -122,13 +125,13 @@ test('SGN-8: Mia sets a deputy, who approves for her; both are asked and both ar
   for (const email of [MIA, EDDIE]) await expect.poll(async () => (await notices(team, email, 'specs.review.requested')).length, { timeout: 15_000, message: email }).toBe(1)
   const asked = await inboxItem(eddie, team, en('web.notifications.types.specs.review.requested.title'))
   await expect(asked.locator('[data-inbox-detail]')).toHaveText(en('web.notifications.inbox.standsInFor', { name: 'Mia Member' }))
-  await openShown(eddie, team, specsPaths.project(team.orgSlug, 'BIL'), eddie.locator('[data-home-attention]'))
-  await expect(eddie.locator('[data-home-attention]')).toContainText(en('specs.deputies.home.why', { name: 'Mia Member' }))
+  await openShown(eddie, team, specsPaths.project(team.orgSlug, 'BIL'), waitsAtHome(eddie, 'approval'))
+  await expect(waitsAtHome(eddie, 'approval')).toContainText(en('specs.deputies.home.why', { name: 'Mia Member' }))
 
   // Eddie approves for her, and reads it before he does
   await openSpec(eddie, team, 'BIL', refunds.slug, 'requirements')
   await expect(phase(eddie).locator('[data-step-stands-in]')).toContainText('You stand in for Mia Member until ')
-  const button = phase(eddie).locator('[data-step-action="approve"]')
+  const button = await stepAction(eddie, 'requirements', 'approve')
   await expect(button).toHaveText(en('specs.deputies.approve.action', { name: 'Mia Member' }))
   await expectNoSeriousViolations(eddie)
   await button.click()
@@ -144,14 +147,14 @@ test('SGN-8: Mia sets a deputy, who approves for her; both are asked and both ar
   // the history names both, on Mia's page too
   await openSpec(mia, team, 'BIL', refunds.slug, 'requirements')
   await expect(phase(mia).locator('[data-step-words]')).toContainText(both)
-  await mia.locator('[data-side-panel-tab="approvals"]').click()
+  await openPanel(mia, 'approvals')
   await expect(mia.locator('[data-history-kind="approved"]')).toContainText(both)
   await fits320(mia)
 
   // she is back early: the next spec has no Approve for Eddie, and what he approved stays
   const invoices = await spec('Invoices')
   await openSpec(eddie, team, 'BIL', invoices.slug, 'requirements')
-  await expect(phase(eddie).locator('[data-step-action="approve"]')).toBeVisible()
+  await expect.poll(() => stepsOffered(eddie, 'requirements')).toContain('approve')
   await openShown(mia, team, PAGE, rows(mine))
   await rows(mine).locator('[data-deputy-end]').click()
   await dialog(mia, 'end-deputy').getByRole('button', { name: en('specs.deputies.end.confirm') }).click()
@@ -159,7 +162,7 @@ test('SGN-8: Mia sets a deputy, who approves for her; both are asked and both ar
   await expect(rows(mine)).toHaveCount(0)
   await openSpec(eddie, team, 'BIL', invoices.slug, 'requirements')
   await expect(phase(eddie)).toBeVisible()
-  await expect(phase(eddie).locator('[data-step-action="approve"]')).toHaveCount(0)
+  await expect.poll(() => stepsOffered(eddie, 'requirements')).not.toContain('approve')
   await openSpec(eddie, team, 'BIL', refunds.slug, 'requirements')
   await expect(phase(eddie).locator('[data-step-words]')).toContainText(both)
 })
@@ -231,17 +234,17 @@ test('SGN-8: an Owner sets a deputy for somebody who is ill: she is told, and ea
   // Eddie approves; Mia takes that approval back
   await openSpec(eddie, team, 'BIL', refunds.slug, 'requirements')
   await clientOf(team).call('specs.approvals.updatePolicy', { params: { orgId: team.orgId, specId: refunds.id }, body: { ...DEFAULT_APPROVAL_POLICY, approverRoles: ['owner'], approvers: [userIdOf(team, MIA)], required: 2 } })
-  await phase(eddie).locator('[data-step-action="approve"]').click()
+  await pressStep(eddie, 'requirements', 'approve')
   await dialog(eddie, 'approve-phase').locator('[data-approve-confirm]').click()
   await expect(phase(eddie)).toHaveAttribute('data-count', '1')
   await openSpec(mia, team, 'BIL', refunds.slug, 'requirements')
   await expect(phase(mia).locator('[data-step-for-me]')).toHaveText(en('specs.deputies.approve.forMe', { name: 'Eddie Editor' }))
-  await expect(phase(mia).locator('[data-step-action="approve"]')).toHaveCount(0)
-  await phase(mia).locator('[data-step-action="withdraw"]').click()
+  await expect.poll(() => stepsOffered(mia, 'requirements')).not.toContain('approve')
+  await pressStep(mia, 'requirements', 'withdraw')
   await expect(dialog(mia, 'withdraw-approval').getByRole('heading')).toHaveText(en('specs.deputies.approve.withdrawTitle', { file: 'requirements.md', name: 'Eddie Editor' }))
   await dialog(mia, 'withdraw-approval').locator('[data-phase-confirm]').click()
   await expect(phase(mia)).toHaveAttribute('data-count', '0')
-  await expect(phase(mia).locator('[data-step-action="approve"]')).toBeVisible()
-  await mia.locator('[data-side-panel-tab="approvals"]').click()
+  await expect.poll(() => stepsOffered(mia, 'requirements')).toContain('approve')
+  await openPanel(mia, 'approvals')
   await expect(mia.locator('[data-history-kind="withdrewForThem"]')).toContainText(en('specs.deputies.approve.withdrewForThem', { actor: 'Mia Member', file: 'requirements.md', names: 'Eddie Editor' }))
 })

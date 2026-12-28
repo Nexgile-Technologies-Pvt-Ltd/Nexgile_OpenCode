@@ -1,6 +1,6 @@
 /** What waits in an area and who has heard of it, for the look after somebody got a role or lost one (`people/changed-roles.ts`). */
 import { all, sqlOf, type AreaTx } from './internal.ts'
-import type { InboxKind, NoticeKind, PersonInArea } from './inbox.ts'
+import { type InboxKind, type NoticeKind, type PersonInArea, tellOfAsked } from './inbox.ts'
 
 /** Another text as soon as anybody of the area has other roles, another address, or an account that is turned off or on. */
 export async function rolesMark(tx: AreaTx): Promise<string> {
@@ -70,5 +70,6 @@ export async function giveQuestionTo(tx: AreaTx, id: string, role: string): Prom
   const sql = sqlOf(tx)
   if ((await sql`select id from questions where area_id = ${tx.area} and id = ${id} and state = 'open' and to_people is not null for update skip locked`).length === 0) return false
   await sql`update questions set role = ${role}, to_people = null where area_id = ${tx.area} and id = ${id}`
+  await tellOfAsked(tx, 'question', id)
   return true
 }

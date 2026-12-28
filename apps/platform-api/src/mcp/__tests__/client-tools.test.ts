@@ -10,19 +10,19 @@
 import { describe, expect, test } from 'bun:test'
 import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_PROGRAM_ONLY_TOOLS, SPECS_MCP_READ_TOOLS, SPECS_MCP_STUDIO_ONLY_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS, SPECS_MCP_WRITE_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS } from '@nexgile/shared/specs/agent-chat-runner'
-import { allowedToolsOf, allowListProblems, CLIENT_TOOL_ALLOW_LIST, clientMayCall, SPECS_AGENT_CLIENT_ID, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../client-tools.ts'
+import { allowedToolsOf, allowListProblems, CLIENT_TOOL_ALLOW_LIST, clientMayCall, SPECS_AGENT_CLIENT_ID, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS, SPECS_STUDIO_TOOLS } from '../client-tools.ts'
 import { writeToolsCalled } from '../route.ts'
 
 const READ_WRITE = ['specs:read', 'specs:write']
 const READ = ['specs:read']
 const DECIDES = ['update_work_item_status', 'link_pull_request', 'submit_feedback'] as const
 /** AGT-2.2's proposal tools, TST-2's, DSI-1's, DSI-4's, SCP-5's, IMP-8's, SCP-1's, RPL-1's and RPL-5's, the chat's alone. */
-const PROPOSE = ['propose_structure', 'propose_closing', 'check_platform_upgrade', 'propose_merge', 'propose_question_sets', 'propose_goal_links', 'propose_contract', 'propose_cutover', 'propose_difference_reasons', 'propose_delete', 'propose_demand_links', 'propose_demands', 'propose_document', 'propose_move', 'propose_parity', 'propose_open_point', 'propose_rename', 'propose_terms', 'propose_test_cases', 'propose_test_links', 'propose_test_data', 'propose_wireframe', 'propose_work_item_changes', 'propose_work_items', 'record_topics', 'suggest_quality_targets', 'suggest_from_copy', 'suggest_measured_targets'] as const
+const PROPOSE = ['propose_structure', 'propose_closing', 'check_platform_upgrade', 'propose_merge', 'propose_question_sets', 'propose_goal_links', 'propose_contract', 'propose_cutover', 'propose_difference_reasons', 'propose_delete', 'propose_demand_links', 'propose_demands', 'propose_document', 'propose_move', 'propose_parity', 'propose_open_point', 'propose_rename', 'propose_terms', 'propose_test_cases', 'propose_test_links', 'propose_test_data', 'propose_drawing', 'propose_wireframe', 'propose_work_item_changes', 'propose_work_items', 'record_topics', 'suggest_quality_targets', 'suggest_from_copy', 'suggest_measured_targets'] as const
 /** FB-3's feedback writes: a proposal in a chat, a change an automation's run makes once a person approved it. */
 const FEEDBACK_WRITES = ['triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'] as const
 const CHAT_WRITES = ['add_comment', 'comment_on_document', 'report_difference', 'suggest_spec_change', ...PROPOSE, 'read_ticket_file', 'set_workflow_state', 'file_bug', 'write_programme_week', 'note_for_next_run', 'note_learning_patterns', 'propose_improvement', ...FEEDBACK_WRITES]
 /** The chat's own tools: the proposals, GRN-2's Questions card, SHL-3's list of what waits, AGT-8's web tools, and SCP-1's and RPL-1's reading. */
-const CHAT_ONLY: string[] = [...PROPOSE, 'ask_questions', 'read_what_waits', 'search_web', 'read_web_page', 'read_demand_section', 'list_demands', 'list_topics', 'read_parity_folder'].sort()
+const CHAT_ONLY: string[] = [...PROPOSE, 'ask_questions', 'read_drawing', 'read_what_waits', 'search_web', 'read_web_page', 'read_demand_section', 'list_demands', 'list_topics', 'read_parity_folder'].sort()
 /**
  * AGT-4.2's file tool, AGT-3.1's skill tools, RPO-5's `open_repository` and `search_code_all`, RPO-10's two, GRN-1.1's workflow progress, TST-5's `file_bug`, TST-4's
  * `record_test_result`, DBR-10's four, SGN-4.2's two of a programme, LRN-3's notes of an automation, LRN-4's three of Improve our skills and FB-3's feedback writes: the chat's own client's alone (`record_test_result` for a
@@ -97,6 +97,8 @@ describe('the list itself', () => {
     for (const t of [...SPECS_AGENT_READ_TOOLS, ...SPECS_AGENT_WRITE_TOOLS]) expect(allowedByRunner(t), t).toBe(true)
     for (const t of ['ask_questions_all', 'xask_questions']) expect(allowedByRunner(t)).toBe(false)
     for (const t of DECIDES) expect(allowedByRunner(t)).toBe(false)
+    // Studio's assistant runs with the same patterns: a tool of its that they miss is refused in the runner, and the platform never hears of it
+    for (const t of SPECS_STUDIO_TOOLS) expect(allowedByRunner(t), t).toBe(true)
   })
 
   test('a client not on the list may call every tool but the chat\'s own tools, its file tool and its skill tools (its scopes decide)', () => {

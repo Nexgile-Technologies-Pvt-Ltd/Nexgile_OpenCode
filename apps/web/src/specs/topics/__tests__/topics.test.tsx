@@ -160,7 +160,7 @@ describe('a project’s topics', () => {
   test('the topics of the quality targets and of the systems of others lead to their pages while they are open', () => {
     const open = view(list([topic('quality_targets', { state: 'missing', found: found('missing') }), topic('outages_of_others', { state: 'missing', found: found('missing') })]))
     expect(open).toMatch(/href="\/o\/acme\/specs\/WINE\/product"[^>]*data-topic-see="quality"/)
-    expect(open).toMatch(/href="\/o\/acme\/specs\/WINE\/design"[^>]*data-topic-see="integrations"/)
+    expect(open).toMatch(/href="\/o\/acme\/specs\/WINE\/design\?view=text"[^>]*data-topic-see="integrations"/)
     expect(view(list([topic('quality_targets', { state: 'covered', found: found('covered', null, [PLACE]) })]))).not.toContain('data-topic-see')
   })
 

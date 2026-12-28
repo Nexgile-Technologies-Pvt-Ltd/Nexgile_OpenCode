@@ -41,6 +41,7 @@ signed before all of it is there, and the server looks again at every step.
 | --- | --- |
 | `check` | The [check of the package](checks.md) finds no error. Its warnings stop nothing: `warnings` says how many there are, and `warned` has the first 20 |
 | `map` | Every entry of the [business map](map-review.md) is approved, for exactly what its file says |
+| `known_answers` | No [number with one meaning](questions.md#a-number-with-one-meaning) of the package gave another answer than the known one when it was compared last, as it is now. Only for a package with such numbers (and while the switch `studio.gaps.dat` is on), and never for a release that is only for tests. `wrong` names the numbers and what came out. Those that nobody has compared stop nothing; `unchecked` counts them |
 | `tests` | There is a [test report](test-report.md) about exactly these files, it passes the rules of the report, and it is not older than the organisation allows |
 | `number` | The package has a number of three parts that no other files have. A number lower than the newest release is possible, and the page says so: 1.9.1 can come after 1.10.0 |
 | `owners` | For each agent of the package somebody [answers](agents-list.md). Only when an Owner or Admin wants it for the organisation (and while the switch `studio.gaps.lib` is on), and never for a release that is only for tests. `waiting` names the agents without one |
