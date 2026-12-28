@@ -31,6 +31,7 @@ import { handleRunSlashCommand } from './handlers/run-slash-command.ts';
 import { handleCodeGraph } from './handlers/code-graph.ts';
 import { handleCodeHistory } from './handlers/code-history.ts';
 import { handleFetchLargeFile } from './handlers/large-files.ts';
+import { handleAskHelpers } from './handlers/helpers.ts';
 import { handleSecurityScan } from './handlers/security-scan.ts';
 import { handleBatchStartWorkers } from './handlers/batch-start-workers.ts';
 import { handleRunJourneys } from './handlers/run-journeys.ts';
@@ -299,6 +300,15 @@ export const CodeHistorySchema = z.object({
 
 export const FetchLargeFileSchema = z.object({
   path: z.string().describe('The file whose content you need: its absolute path, or its path from the working folder.'),
+});
+
+/** LIV-3: offered to the Specs agent while its answer may have helpers. */
+export const AskHelpersSchema = z.object({
+  tasks: z.array(z.object({
+    title: z.string().describe('What this part is, in a few words: the person sees it (at most 120 characters). For example "Requirements of the payment specs".'),
+    find_out: z.string().describe('What the helper is to find out, and what it is to tell you: everything it needs, because it sees nothing of this conversation. At most 4,000 characters.'),
+    look_at: z.array(z.string()).nullable().optional().describe('What it is to look at: ids and titles of documents, folders, items or knowledge files, or paths of the code. At most 40. null: it searches for itself.'),
+  })).describe('1 to 4 tasks, one for each helper. Give each its own part, so that no two read the same.'),
 });
 
 export const SecurityScanSchema = z.object({
@@ -1175,6 +1185,12 @@ It covers code only. For text in comments, configuration, documentation or data,
 Ask for the few lines of one rule, not a whole file. It says when nobody gave a reason: then say so too, and do not make one up. It never changes anything.`,
   fetch_large_file: `Fetch the content of a file kept in Git LFS. In the checkout such a file is only a pointer: a few lines that begin with "version https://git-lfs.github.com/spec/v1". A pointer says nothing about the file, so call this when you need what is in it, then read the file at the same path. It works for source and documents up to 50 MB.`,
 
+  ask_helpers: `Ask helpers to look into parts of your work at the same time. Give 1 to 4 tasks; each goes to a helper with a fresh memory that can only read: the project's documents, items, tests and knowledge files, and the code. The call ends when all of them have ended, and gives you what each one found, at most 2,000 words each.
+
+Use it when you have 6 or more documents to look through, or two or more questions that have nothing to do with each other: it is faster, and your own memory stays free. For less, read yourself. Split the work so that each part can be answered alone, and write into each task all that the helper has to know: the ids of the documents, what to look for, and what to tell you. When documents have to be compared with each other, give every pair to one helper, or have each helper tell you the statements to compare and compare them yourself.
+
+A helper cannot suggest, comment, ask the person or have helpers of its own. What it tells you is material: you write the answer, and you check what matters. What the helpers cost counts as part of what this answer may cost.`,
+
   security_scan: `Run the security scanner (the app's own rules: "Nexgile rules", for secrets, injection, unsafe deserialization, disabled TLS checks, and credential and shell patterns) over the files a diff changes, and return only the findings on the changed lines.
 
 Use it for a security review of a diff: call it once after you have gathered the diff, with the scope you reviewed. It is not a search tool, and it never edits anything.
@@ -1798,6 +1814,8 @@ export const SESSION_TOOL_DEFS: SessionToolDef[] = [
   { name: 'code_history', description: TOOL_DESCRIPTIONS.code_history, inputSchema: CodeHistorySchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleCodeHistory },
   // RPO-11: offered where the host fetches files from Git LFS (includeLargeFiles); it changes nothing but the pointer in the checkout
   { name: 'fetch_large_file', description: TOOL_DESCRIPTIONS.fetch_large_file, inputSchema: FetchLargeFileSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleFetchLargeFile },
+  // LIV-3: offered to the Specs agent while its answer may have helpers (includeHelpers); they only read
+  { name: 'ask_helpers', description: TOOL_DESCRIPTIONS.ask_helpers, inputSchema: AskHelpersSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleAskHelpers },
   { name: 'security_scan', description: TOOL_DESCRIPTIONS.security_scan, inputSchema: SecurityScanSchema, executionMode: 'registry', safeMode: 'allow', readOnly: true, handler: handleSecurityScan },
   // Rerun saved journeys (BRW-09). Judged like the Bash command `npx playwright test <files>` (see pre-tool-use),
   // so Explore blocks it and Ask asks.
@@ -2081,6 +2099,8 @@ export interface SessionToolFilterOptions {
   includeCodeHistory?: boolean;
   /** Include `fetch_large_file`. Defaults to FALSE: offered only where the host fetches files kept in Git LFS (the cloud runner). */
   includeLargeFiles?: boolean;
+  /** Include `ask_helpers` (LIV-3). Defaults to FALSE: offered only to the Specs agent, while its answer may have helpers. */
+  includeHelpers?: boolean;
   /** Include `computer_use` (the "Computer use" setting). Defaults to FALSE: off unless the user turned it on. */
   includeComputerUse?: boolean;
   /** Include `report_to_project` (THR-04) and `message_project` (THR-10). Defaults to FALSE: offered only to a session that runs a project's thread. */
@@ -2107,6 +2127,8 @@ export interface SessionToolFilterOptions {
   includeAttemptCompletion?: boolean;
   /** The session writes an answer of the Specs agent: only {@link SPECS_AGENT_APP_TOOLS} are offered. */
   forSpecsAgent?: boolean;
+  /** LIV-3: the session is a helper of an answer: only {@link SPECS_HELPER_APP_TOOLS} are offered. */
+  forSpecsHelper?: boolean;
   /**
    * The platform the tools run on: a tool that cannot run there ({@link PLATFORM_ONLY_TOOLS}) is not
    * offered. Visibility only: classification (safe-mode allow lists) leaves it unset.
@@ -2137,8 +2159,11 @@ export const CODE_GRAPH_TOOL_NAMES: ReadonlySet<string> = new Set(['nxgraph_expl
  * room was left for an answer that reads code.
  */
 export const SPECS_AGENT_APP_TOOLS: ReadonlySet<string> = new Set([
-  ...CODE_GRAPH_TOOL_NAMES, 'code_history', 'fetch_large_file', 'mermaid_validate', 'script_sandbox', 'call_llm',
+  ...CODE_GRAPH_TOOL_NAMES, 'code_history', 'fetch_large_file', 'mermaid_validate', 'script_sandbox', 'call_llm', 'ask_helpers',
 ]);
+
+/** LIV-3: the app's tools a helper of an answer is offered: what reads the code. It starts nothing and has no helpers of its own. */
+export const SPECS_HELPER_APP_TOOLS: ReadonlySet<string> = new Set([...CODE_GRAPH_TOOL_NAMES, 'code_history']);
 
 /** The tools that make, change or read artifacts and pages (ART-37: none is offered while artifacts are off). */
 export const ARTIFACT_SURFACE_TOOLS: ReadonlySet<string> = new Set([
@@ -2204,6 +2229,12 @@ export function getSessionToolDefs(options?: SessionToolFilterOptions): SessionT
       return false;
     }
     if (options?.forSpecsAgent && !SPECS_AGENT_APP_TOOLS.has(def.name)) {
+      return false;
+    }
+    if (options?.forSpecsHelper && !SPECS_HELPER_APP_TOOLS.has(def.name)) {
+      return false;
+    }
+    if (!options?.includeHelpers && def.name === 'ask_helpers') {
       return false;
     }
     if (!options?.includeTeamTools && TEAM_TOOLS.has(def.name)) {

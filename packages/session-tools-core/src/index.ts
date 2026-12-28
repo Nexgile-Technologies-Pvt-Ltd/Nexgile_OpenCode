@@ -324,6 +324,7 @@ export {
   handleCodeGraph,
   handleCodeHistory,
   handleFetchLargeFile,
+  handleAskHelpers,
   handleSecurityScan,
   handleRunJourneys,
   handlePlanExit,

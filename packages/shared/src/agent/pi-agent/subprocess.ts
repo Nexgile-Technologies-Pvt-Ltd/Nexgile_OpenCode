@@ -19,7 +19,8 @@ import { loadProjectById, buildProjectPromptContext } from '../../projects/stora
 import type { ProjectPromptContext } from '../../projects/types.ts'
 import { getCredentialManager } from '../../credentials/manager.ts'
 import { getSessionToolProxyDefs } from '../backend/pi/session-tool-defs.ts'
-import { isPromptOnlySession, isSessionKeptApart, isSpecsAgentSession, isThreadSession, isUnwatchedSession } from '../session-scoped-tool-callback-registry.ts'
+import { PI_TOOLS_NOT_FOR_HELPERS } from '../core/helper-tools.ts'
+import { getSessionAsHelper, getSessionHelpers, isPromptOnlySession, isSessionKeptApart, isSpecsAgentSession, isThreadSession, isUnwatchedSession } from '../session-scoped-tool-callback-registry.ts'
 import { SESSION_BACKEND_TOOL_NAMES, type SessionMemoryPolicy } from '@nexgile/session-tools-core'
 import type { McpClientPool, ProxyToolDef } from '../../mcp/mcp-pool.ts'
 import { proxyToolName } from '../../mcp/proxy-tool-name.ts'
@@ -425,6 +426,9 @@ export function buildProxyToolDefs(this: PiAgent): ProxyToolDef[] {
     // Agent Teams' team_message / team_tasks: a team's members, and chats that can start one
     includeTeamTools: teamToolsOffered(this.config.session?.id, this.getMode()),
     forSpecsAgent: isSpecsAgentSession(this.config.session?.id),
+    // LIV-3: helpers of its answer, which only read
+    forSpecsHelper: getSessionAsHelper(this.config.session?.id) !== undefined,
+    includeHelpers: getSessionHelpers(this.config.session?.id) !== undefined,
     // Memory tools follow the session's live memory policy (Off / Use only / Use and learn).
     memory: this.currentMemoryPolicy(),
   }, this.config.session?.id);
@@ -522,7 +526,7 @@ export function syncProxyTools(this: PiAgent): void {
   // keep the organisation's switch and its limits. A session that works from its prompt alone has none.
   const disabledTools = isPromptOnlySession(this.config.session?.id)
     ? PI_BUILT_IN_TOOLS
-    : [...new Set([...piDisabledToolsForMode(this.getMode()), ...(isSpecsAgentSession(this.config.session?.id) ? ['web_search', 'web_fetch'] : [])])];
+    : [...new Set([...piDisabledToolsForMode(this.getMode()), ...(isSpecsAgentSession(this.config.session?.id) ? ['web_search', 'web_fetch'] : []), ...(getSessionAsHelper(this.config.session?.id) ? PI_TOOLS_NOT_FOR_HELPERS : [])])];
   const json = JSON.stringify([tools, disabledTools]);
   if (json === this.sentProxyTools) return;
   this.send({ type: 'register_tools', tools, disabledTools });

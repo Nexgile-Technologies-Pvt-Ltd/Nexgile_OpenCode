@@ -93,6 +93,10 @@ export {
   isVerbatimSession,
   setSessionReadScope,
   getSessionReadScope,
+  setSessionHelpers,
+  getSessionHelpers,
+  setSessionIsHelper,
+  getSessionAsHelper,
   setDelegatedCompletionCallbacks,
   getDelegatedCompletionCallbacks,
   isDelegatedTaskSession,
@@ -216,7 +220,7 @@ function convertResult(result: ToolResult): { content: Array<{ type: 'text'; tex
 // ============================================================
 
 /** Profile inputs for the session tool set (see `getSessionToolDefs` in session-tools-core). */
-export type SessionToolProfileOptions = Pick<SessionToolFilterOptions, 'profile' | 'hasEnabledSources' | 'hasProject' | 'memory' | 'includeThreadReport' | 'forThread' | 'includeAttemptCompletion' | 'includeTeamTools' | 'forSpecsAgent'>;
+export type SessionToolProfileOptions = Pick<SessionToolFilterOptions, 'profile' | 'hasEnabledSources' | 'hasProject' | 'memory' | 'includeThreadReport' | 'forThread' | 'includeAttemptCompletion' | 'includeTeamTools' | 'forSpecsAgent' | 'forSpecsHelper' | 'includeHelpers'>;
 
 // Cache tools by session to avoid recreating them on every query.
 // We cache the tools array (expensive to build) but NOT the MCP server wrapper,
@@ -286,6 +290,8 @@ export function getSessionScopedTools(
     + (profileOptions?.forThread ? '::unwatched' : '')
     + (profileOptions?.includeTeamTools ? '::team' : '')
     + (profileOptions?.forSpecsAgent ? '::specs' : '')
+    + (profileOptions?.forSpecsHelper ? '::helper' : '')
+    + (profileOptions?.includeHelpers ? '::helpers' : '')
     + (profileOptions?.includeAttemptCompletion === false ? '::no-completion' : '');
   const cacheKey = profileOptions?.profile === 'coding'
     ? `${sessionId}::${workspaceRootPath}::coding:${profileOptions.hasEnabledSources ? 1 : 0}:${profileOptions.hasProject ? 1 : 0}${memoryKey}`

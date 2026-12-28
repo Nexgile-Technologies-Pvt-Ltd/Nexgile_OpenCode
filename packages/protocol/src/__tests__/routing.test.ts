@@ -155,6 +155,10 @@ describe('the Ask the agent limits channel (#1346)', () => {
     expect(RPC_CHANNELS.specs.AGENT_CHAT_LIMITS).toBe('specs:agentChatLimits')
     expect(isRemoteEligible(RPC_CHANNELS.specs.AGENT_CHAT_LIMITS)).toBe(true)
     expect(isLocalOnly(RPC_CHANNELS.specs.AGENT_CHAT_LIMITS)).toBe(false)
+    // LIV-3: ends one helper of the turn, the same way
+    expect(RPC_CHANNELS.specs.AGENT_CHAT_HELPER_STOP).toBe('specs:agentChatHelperStop')
+    expect(isRemoteEligible(RPC_CHANNELS.specs.AGENT_CHAT_HELPER_STOP)).toBe(true)
+    expect(isLocalOnly(RPC_CHANNELS.specs.AGENT_CHAT_HELPER_STOP)).toBe(false)
   })
 })
 

@@ -64,7 +64,7 @@ describe('bidirectional controls in names (SEC-013)', () => {
       [/^specs\.(scope\.set|goals\.decide) /, 'the title of a requirement that is there already, to find it again'],
       [/^specs\.demandLists\.fillWorkbook |^specs\.rehearsals\.create checks/, 'a sheet of the file, or a check of the document, that is looked up'],
       [/ expected\./, 'the settings as the person had them: compared with the stored ones, never stored (specs/__tests__/settings-together.integration.ts)'],
-      [/^studio\.map\.(drafts|checks) /, 'what a program found: a draft that no entry can hold is not taken'],
+      [/^studio\.map\.(drafts|checks|compare) /, 'what a program found: a draft that no entry can hold is not taken, and a comparison stores nothing'],
       [/^(runner\.)?fileTransfers\.create /, "a file's own name: the runner writes it without them (files-upload.test.ts)"],
       [/^specs\.agentChats\.update /, 'the server takes them out (agent-chat/history.integration.ts)'],
       [/^specs\.feedback\.(submit|publicSubmit) /, "a customer's words: the server takes them out (the test below, feedback.integration.ts)"],

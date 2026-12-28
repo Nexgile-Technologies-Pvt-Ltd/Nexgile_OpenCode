@@ -426,6 +426,12 @@ export interface SessionToolContext {
   fetchLargeFile?(path: string): Promise<string>;
 
   /**
+   * LIV-3: run helpers for parts of an Ask the agent answer (`ask_helpers`), and give what they found as the text for the
+   * model. `ok: false`: none was started, and the text says why. Injected for a session that writes such an answer.
+   */
+  askHelpers?(tasks: unknown): Promise<{ ok: boolean; text: string }>;
+
+  /**
    * `batch_start_workers` (MSH-09): start one worker session per unit of an approved `/batch` plan,
    * each in its own git worktree, and report each one's end to this chat. Injected by SessionManager.
    */

@@ -227,6 +227,8 @@ export class AgentTodoList {
 // ── the steps ───────────────────────────────────────────────────────────────
 
 export interface AgentStepsOptions {
+  /** LIV-3: the id of the helper whose steps these are: each carries it, and none has the id of a step of the agent. */
+  helper?: string
   /** The MCP source of the chat's session; null: it has none. */
   slug: string | null
   /** The checkouts folder, when the agent may read code. */
@@ -308,10 +310,10 @@ export class AgentSteps {
   }
 
   private begin(key: string, tool: string, input: Input): string {
-    const id = `s${++this.given}`
+    const id = `${this.o.helper ?? ''}s${++this.given}`
     const target = stepTarget(tool, input, this.o)
     this.running.set(key, { tool, id })
-    this.o.push({ kind: 'step', step: { id, state: 'running', tool, ...(target ? { target } : {}) } })
+    this.o.push({ kind: 'step', step: { id, state: 'running', tool, ...(target ? { target } : {}), ...(this.o.helper ? { helper: this.o.helper } : {}) } })
     return id
   }
 

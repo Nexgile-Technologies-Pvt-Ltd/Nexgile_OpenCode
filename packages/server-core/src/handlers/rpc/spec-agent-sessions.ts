@@ -15,6 +15,7 @@ import type { ISessionManager } from '../session-manager-interface'
 /** What the names of these sessions start with; the id of the chat, the job or the run follows. */
 export const SPEC_AGENT_SESSION_NAMES = {
   chat: 'Ask the agent: ',
+  helper: 'Helper of an answer: ',
   job: 'Specs agent: ',
   testRun: 'Run tests: ',
   program: 'Program without source: ',

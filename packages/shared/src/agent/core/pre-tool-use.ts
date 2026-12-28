@@ -77,6 +77,7 @@ import { charsetBlockReason } from './charset-guard.ts';
 import { checkToolAgainstAgentIgnore } from './ignore-guard.ts';
 import { shellPathArguments } from './shell-path-arguments.ts';
 import { readScopeRefusal } from './read-scope.ts';
+import { helperToolRefusal } from './helper-tools.ts';
 import { isComputerUseToolName } from '../../computer-use/types.ts';
 import { isDevServerToolName } from '../../dev-servers/types.ts';
 import { devServerStartCommand } from '../../dev-servers/tool.ts';
@@ -101,7 +102,7 @@ import type { GuardedModeRisk } from './guarded-mode.ts';
 import { isPathInside, normalizeFolderPath } from '../../config/trusted-folders.ts';
 import { shellWordToPath } from './folder-scope.ts';
 import { threadMergeRefusal } from '../../threads/pr-watch.ts';
-import { getSessionReadScope, getSessionScopedToolCallbacks, getThreadApprovals, getThreadFolderAccess, getThreadMergeGrant, isDelegatedTurnCapReached, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
+import { getSessionAsHelper, getSessionReadScope, getSessionScopedToolCallbacks, getThreadApprovals, getThreadFolderAccess, getThreadMergeGrant, isDelegatedTurnCapReached, isThreadSession } from '../session-scoped-tool-callback-registry.ts';
 import { TURN_CAP_TOOL_REFUSAL } from '../../modes/delegated-agent.ts';
 import { threadApprovalRules, threadBackgroundRefusal } from './thread-approval-rules.ts';
 import { threadOwnCleanup } from './thread-own-cleanup.ts';
@@ -1310,6 +1311,18 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     if (scopeRefusal) {
       onDebug?.(`Read scope: blocking ${toolName}`);
       return { type: 'block', reason: scopeRefusal };
+    }
+  }
+
+  // ============================================================
+  // 1d'''. A HELPER OF AN ANSWER (LIV-3): it only reads, with the tools it was given, and has no other.
+  // ============================================================
+  const helper = getSessionAsHelper(sessionId);
+  if (helper) {
+    const refusal = helperToolRefusal(toolName, helper);
+    if (refusal) {
+      onDebug?.(`Helper: blocking ${toolName}`);
+      return { type: 'block', reason: refusal };
     }
   }
 

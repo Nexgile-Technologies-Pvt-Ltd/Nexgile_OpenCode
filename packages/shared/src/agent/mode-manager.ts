@@ -2113,6 +2113,8 @@ export function shouldAllowToolInMode(
         includeCodeHistory: true,
         // fetch_large_file only puts a file's own content in the place of its pointer.
         includeLargeFiles: true,
+        // ask_helpers starts agents that only read (LIV-3).
+        includeHelpers: true,
         // A thread's report (THR-04) only records it: allowed in every mode a thread runs in.
         includeThreadReport: true,
         // A team's messages and shared list (Agent Teams) change only the team's in-memory state.

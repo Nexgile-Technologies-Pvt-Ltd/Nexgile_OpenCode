@@ -173,13 +173,13 @@ export function isGuideRead(toolName: string | undefined, input: Record<string, 
 }
 
 /**
- * KB-1.2: a page of a Specs knowledge file, read through the Specs source of an Ask the agent chat (`specs-chat-…`) or
- * of a Draft or Refine job (`specs-job-…`). HND-01 pages `read_knowledge_file` at 50,000 characters (about 12,500
- * tokens, over the usual cap) so that an agent reads a whole handbook page by page and cites what it found; a summary
- * of a page drops the facts it was read for, and the cursor to the next page. Pages get the guide cap. TRC-8: so does the
- * outline of a file, whose section ids a summary would lose.
+ * KB-1.2: a page of a Specs knowledge file, read through the Specs source of an Ask the agent chat (`specs-chat-…`), of
+ * its helpers (`specs-help-…`) or of a Draft or Refine job (`specs-job-…`). HND-01 pages `read_knowledge_file` at 50,000
+ * characters (about 12,500 tokens, over the usual cap) so that an agent reads a whole handbook page by page and cites what
+ * it found; a summary of a page drops the facts it was read for, and the cursor to the next page. Pages get the guide cap.
+ * TRC-8: so does the outline of a file, whose section ids a summary would lose.
  */
-const SPECS_KNOWLEDGE_READ = /^mcp__specs-(?:chat|job)-[a-z0-9]{12}__(?:read_knowledge_file|read_knowledge_outline)$/;
+const SPECS_KNOWLEDGE_READ = /^mcp__specs-(?:chat|job|help)-[a-z0-9]{12}__(?:read_knowledge_file|read_knowledge_outline)$/;
 
 /** Whether a tool call reads a page or the outline of a Specs knowledge file (see {@link SPECS_KNOWLEDGE_READ}). */
 export function isSpecsKnowledgeRead(toolName: string | undefined): boolean {
@@ -198,12 +198,18 @@ export function isSpecsSkillRead(toolName: string | undefined): boolean {
 }
 
 /**
- * The summarization threshold for one tool result: {@link tokenLimitFor}, raised to the guide cap
- * when the call reads one of the app's guides, a skill of a Specs project or a page of a Specs knowledge file.
+ * LIV-3: what the helpers of a Specs answer found, up to four of them with 2,000 words each. Each part is a summary already,
+ * and one of a summary loses the places where the statements come from.
+ */
+const SPECS_HELPERS_ANSWER = 'mcp__session__ask_helpers';
+
+/**
+ * The summarization threshold for one tool result: {@link tokenLimitFor}, raised to the guide cap when the call reads one of
+ * the app's guides, a skill of a Specs project or a page of a Specs knowledge file, and for what an answer's helpers found.
  */
 export function resultTokenLimit(contextWindow: number | undefined, toolName?: string, input?: Record<string, unknown>): number {
   const usual = tokenLimitFor(contextWindow);
-  if (!isGuideRead(toolName, input) && !isSpecsKnowledgeRead(toolName) && !isSpecsSkillRead(toolName)) return usual;
+  if (!isGuideRead(toolName, input) && !isSpecsKnowledgeRead(toolName) && !isSpecsSkillRead(toolName) && toolName !== SPECS_HELPERS_ANSWER) return usual;
   const guide = contextWindow && contextWindow > 0 ? Math.min(GUIDE_TOKEN_LIMIT, Math.floor(contextWindow * GUIDE_CONTEXT_FRACTION)) : GUIDE_TOKEN_LIMIT;
   return Math.max(usual, guide);
 }

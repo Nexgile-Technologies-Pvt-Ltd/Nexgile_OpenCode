@@ -24,12 +24,17 @@
  *   leaves out a kind it does not know.
  * - LIV-1: beside them `step` (something the agent does with a tool starts, and later ends) and `todo` (its whole to-do list,
  *   whenever that changed), at once and not with the text (`agent-chat-steps.ts`).
+ * - LIV-3: with `helpers` the agent may give parts of its work to helpers that only read (`agent-helpers.ts`): `helper` says
+ *   what each one is doing, and a step of one carries its id. `specs:agentChatHelperStop(workspaceId, { chatId, messageId,
+ *   helperId })` → `{ stopped }` ends one of them. A runner from before this refuses the field, and is then asked without it
+ *   (`isOlderThanHelpers`).
  *
  * Pure, browser-safe. Tokens and texts are never logged by either side.
  */
 import { isAzureFullName } from '../threads/azure-devops.ts';
 import { isBitbucketFullName } from '../threads/bitbucket.ts';
 import { specAgentChatStepOf, specAgentChatTodoOf, type SpecAgentChatStep, type SpecAgentChatTodo } from './agent-chat-steps.ts';
+import { checkSpecAgentChatHelpers, specAgentChatHelperOf, type SpecAgentChatHelper, type SpecAgentChatHelpers } from './agent-helpers.ts';
 import type { QuotedCodeDifference } from './quoted-code.ts';
 
 /** A turn stops at this cost (US dollars) at the most. */
@@ -80,7 +85,12 @@ export interface SpecAgentChatRequest {
   idleMs?: number;
   /** SRC-15: the session that still holds the chat is not used again: it read a file that its model may not have any more. */
   fresh?: true;
+  /** LIV-3: the agent may have helpers. Only beside `mcp`, and never with `reads`. */
+  helpers?: SpecAgentChatHelpers;
 }
+
+/** LIV-3: whether a runner refused a request because it does not know its `helpers` yet: it is sent again without. */
+export const isOlderThanHelpers = (message: string): boolean => /unknown field: helpers\b/.test(message);
 
 export interface SpecAgentChatReads {
   repository?: string;
@@ -156,7 +166,7 @@ export interface SpecAgentChatUsage {
 export interface SpecAgentChatEvent {
   chatId: string;
   messageId: string;
-  kind: 'delta' | 'rewind' | 'usage' | 'step' | 'todo' | 'done' | 'error';
+  kind: 'delta' | 'rewind' | 'usage' | 'step' | 'todo' | 'helper' | 'done' | 'error';
   /** Each event of a turn has the next number, from 1. */
   seq: number;
   /** `delta`: text to append to the answer so far. `rewind`: the whole answer so far. `done`: the whole final answer. */
@@ -177,6 +187,8 @@ export interface SpecAgentChatEvent {
   step?: SpecAgentChatStep;
   /** `todo` (LIV-1): the agent's whole to-do list as it is now. */
   todo?: SpecAgentChatTodo;
+  /** `helper` (LIV-3): one of the agent's helpers as it is now. */
+  helper?: SpecAgentChatHelper;
 }
 
 /** AGT-9: the longest steer message (the person's 4,000 characters and the words platform-api puts around them). */
@@ -223,7 +235,7 @@ const PATH_REPOSITORY = /^[A-Za-z0-9_.-]{1,100}(?:\/[A-Za-z0-9_.-]{1,100}){0,21}
  * `~name/repository`, a person's own at Bitbucket Data Center.
  */
 const isRepository = (name: string): boolean => (PATH_REPOSITORY.test(name) && !name.split('/').some((p) => p === '.' || p === '..')) || isAzureFullName(name) || isBitbucketFullName(name);
-const KNOWN = new Set(['chatId', 'messageId', 'prompt', 'promptWithoutTools', 'followUp', 'mcp', 'maxCostUsd', 'timeoutMs', 'workingDirectory', 'repositories', 'reads', 'llmConnection', 'model', 'idleMs', 'fresh']);
+const KNOWN = new Set(['chatId', 'messageId', 'prompt', 'promptWithoutTools', 'followUp', 'mcp', 'maxCostUsd', 'timeoutMs', 'workingDirectory', 'repositories', 'reads', 'llmConnection', 'model', 'idleMs', 'fresh', 'helpers']);
 
 function text(v: unknown, name: string, max: number): string {
   if (typeof v !== 'string' || !v.trim() || v.length > max) throw new TypeError(`${name} must be 1 to ${max.toLocaleString('en-US')} characters`);
@@ -327,6 +339,9 @@ export function checkSpecAgentChatRequest(value: unknown): SpecAgentChatRequest 
     throw new TypeError('idleMs must be a whole number from 1,000 to 1,800,000');
   }
   if (v.fresh !== undefined && v.fresh !== true) throw new TypeError('fresh must be true');
+  const helpers = v.helpers === undefined ? undefined : checkSpecAgentChatHelpers(v.helpers);
+  if (helpers && !mcp) throw new TypeError('helpers need mcp');
+  if (helpers && reads) throw new TypeError('helpers and reads do not go together');
   return {
     chatId: v.chatId.toLowerCase(),
     messageId: v.messageId.toLowerCase(),
@@ -342,6 +357,7 @@ export function checkSpecAgentChatRequest(value: unknown): SpecAgentChatRequest 
     ...(v.model !== undefined ? { model: v.model as string } : {}),
     ...(v.idleMs !== undefined ? { idleMs: v.idleMs as number } : {}),
     ...(v.fresh === true ? { fresh: true as const } : {}),
+    ...(helpers ? { helpers } : {}),
   };
 }
 
@@ -356,6 +372,10 @@ export function specAgentChatEventOf(value: unknown): SpecAgentChatEvent | null 
     const step = e.kind === 'step' ? specAgentChatStepOf(e.step) : null;
     const todo = e.kind === 'todo' ? specAgentChatTodoOf(e.todo) : null;
     return step ? { ...base, step } : todo ? { ...base, todo } : null;
+  }
+  if (e.kind === 'helper') {
+    const helper = specAgentChatHelperOf(e.helper);
+    return helper ? { chatId: e.chatId, messageId: e.messageId, kind: e.kind, seq: e.seq, helper } : null;
   }
   if (e.kind !== 'delta' && e.kind !== 'rewind' && e.kind !== 'usage' && e.kind !== 'done' && e.kind !== 'error') return null;
   if (e.text !== undefined && typeof e.text !== 'string') return null;

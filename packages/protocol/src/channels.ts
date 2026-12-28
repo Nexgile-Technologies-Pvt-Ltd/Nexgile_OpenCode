@@ -640,6 +640,8 @@ export const RPC_CHANNELS = {
     AGENT_CHAT_STEER: 'specs:agentChatSteer',
     // #1346: (workspaceId, SpecAgentChatLimits) → { set }: more time and cost for the running turn, whose agent took a long skill
     AGENT_CHAT_LIMITS: 'specs:agentChatLimits',
+    // LIV-3: (workspaceId, SpecAgentChatHelperStop) → { stopped }: ends one helper of the running turn
+    AGENT_CHAT_HELPER_STOP: 'specs:agentChatHelperStop',
     // Push: (workspaceId, SpecAgentChatEvent) to the connection that asked: the turn's text, then done or error
     AGENT_CHAT_EVENT: 'specs:agentChatEvent',
     // The test agent (TST-4), called only by platform-api's specs-agent service on a project's agent runner:

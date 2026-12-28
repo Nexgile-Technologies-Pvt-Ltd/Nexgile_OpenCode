@@ -12,6 +12,7 @@
  * Pure, browser-safe.
  */
 import type { AgentChatStepKind, AgentChatStepState, AgentChatStepTargetKind, AgentChatTodo, AgentChatTodoState } from '@nexgile/platform-client';
+import { isSpecAgentHelperId } from './agent-helpers.ts';
 
 /** A call's target as the agent named it, for platform-api to look up. */
 export interface SpecAgentChatStepTarget {
@@ -28,7 +29,7 @@ export interface SpecAgentChatStepTarget {
 
 /** A step that starts (`running`, with what it is), or one that ended (`id` and `state` alone). */
 export type SpecAgentChatStep =
-  | { id: string; state: 'running'; tool: string; target?: SpecAgentChatStepTarget }
+  | { id: string; state: 'running'; tool: string; target?: SpecAgentChatStepTarget; /** LIV-3: the helper whose step it is. */ helper?: string }
   | { id: string; state: Exclude<AgentChatStepState, 'running'> };
 
 /** The whole to-do list, whenever it changed. */
@@ -192,6 +193,7 @@ export const SPEC_AGENT_STEP_TOOLS: Readonly<Record<string, StepTool>> = {
   ask_questions: tool('ask', 'Asking', 'Asked', 'questions'),
   // the rest
   look_into_part: tool('other', 'Looking into', 'Looked into', 'a part of the question'),
+  ask_helpers: tool('other', 'Waiting for', 'Got the answers of', 'the helpers'),
   other: tool('other', 'Working on', 'Worked on', 'the answer'),
 };
 
@@ -223,6 +225,7 @@ const SESSION_TOOLS: Readonly<Record<string, string>> = {
   Task: 'look_into_part',
   Agent: 'look_into_part',
   code_history: 'read_code_history',
+  ask_helpers: 'ask_helpers',
 };
 /** Calls that are no step: the agent looks after its own work. Its to-do list is an event of its own. */
 const NO_STEP: ReadonlySet<string> = new Set(['ToolSearch', 'TodoWrite', 'TaskCreate', 'TaskGet', 'TaskList', 'TaskUpdate', 'TaskOutput', 'TaskStop', 'ListAgents', 'StructuredOutput']);
@@ -280,7 +283,7 @@ export function specAgentChatStepOf(value: unknown): SpecAgentChatStep | null {
   if (s.state === 'done' || s.state === 'failed' || s.state === 'stopped') return { id: s.id, state: s.state };
   if (s.state !== 'running' || typeof s.tool !== 'string' || !TOOL_NAME.test(s.tool)) return null;
   const target = targetOf(s.target);
-  return { id: s.id, state: 'running', tool: s.tool, ...(target ? { target } : {}) };
+  return { id: s.id, state: 'running', tool: s.tool, ...(target ? { target } : {}), ...(isSpecAgentHelperId(s.helper) ? { helper: s.helper } : {}) };
 }
 
 /** The to-do list of an event, or null when it is not one. */

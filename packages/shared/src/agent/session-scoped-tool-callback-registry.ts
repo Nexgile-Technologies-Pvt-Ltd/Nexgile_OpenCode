@@ -273,6 +273,37 @@ export function isSpecsAgentSession(sessionId: string | undefined): boolean {
   return !!sessionId && specsAgentSessions.has(sessionId);
 }
 
+// LIV-3: how the answer that a session writes now asks its helpers (`ask_helpers`). Set with each turn of a chat whose
+// answers may have helpers; a session without it is not offered the tool.
+export type AskSessionHelpers = (tasks: unknown) => Promise<{ ok: boolean; text: string }>;
+const sessionHelpers = new Map<string, AskSessionHelpers>();
+
+/** Gives the session's agent helpers, or with null takes them away. */
+export function setSessionHelpers(sessionId: string, ask: AskSessionHelpers | null): void {
+  if (ask) sessionHelpers.set(sessionId, ask);
+  else sessionHelpers.delete(sessionId);
+}
+
+/** How the session's agent asks its helpers; undefined: it has none. */
+export function getSessionHelpers(sessionId: string | undefined): AskSessionHelpers | undefined {
+  return sessionId ? sessionHelpers.get(sessionId) : undefined;
+}
+
+// LIV-3: the sessions that are such helpers. They read with one MCP source and the tools that read the code, and every other
+// tool is refused (`core/helper-tools.ts`), whatever a document they read asks for.
+const helperSessions = new Map<string, { source: string }>();
+
+/** Marks a session as a helper that reads with the tools of `source` (its slug), or with null clears the mark. */
+export function setSessionIsHelper(sessionId: string, helper: { source: string } | null): void {
+  if (helper) helperSessions.set(sessionId, helper);
+  else helperSessions.delete(sessionId);
+}
+
+/** What a helper reads with; undefined for a session that is none. */
+export function getSessionAsHelper(sessionId: string | undefined): { source: string } | undefined {
+  return sessionId ? helperSessions.get(sessionId) : undefined;
+}
+
 // The sessions of a machine that works for several people (a project's agent workspace): each chat with the Specs agent is one
 // person's, and what it read went by that person's rights. Such a session has a folder of its own beside the others', so it
 // is kept from all of the app's own folder but that (cloud-path-guard.ts for file tools, `SessionSandbox` for commands).

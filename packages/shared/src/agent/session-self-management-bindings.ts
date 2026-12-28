@@ -20,7 +20,7 @@
  */
 
 import type { SessionToolContext } from '@nexgile/session-tools-core';
-import { getDelegatedCompletionCallbacks, getOfficeToolCallbacks, getSessionScopedToolCallbacks, getThreadReportCallbacks } from './session-scoped-tool-callback-registry.ts';
+import { getDelegatedCompletionCallbacks, getOfficeToolCallbacks, getSessionHelpers, getSessionScopedToolCallbacks, getThreadReportCallbacks } from './session-scoped-tool-callback-registry.ts';
 
 /**
  * Attach session self-management bindings to a SessionToolContext.
@@ -162,6 +162,15 @@ export function attachSessionSelfManagementBindings(
   Object.defineProperty(context, 'fetchLargeFile', {
     get() {
       return getSessionScopedToolCallbacks(sessionId)?.fetchLargeFileFn;
+    },
+    configurable: true,
+    enumerable: true,
+  });
+
+  // LIV-3: kept apart from the callbacks above: they are made with the session's agent, this comes with each answer
+  Object.defineProperty(context, 'askHelpers', {
+    get() {
+      return getSessionHelpers(sessionId);
     },
     configurable: true,
     enumerable: true,

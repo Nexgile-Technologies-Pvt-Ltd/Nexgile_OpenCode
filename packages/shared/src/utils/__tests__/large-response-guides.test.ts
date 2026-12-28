@@ -45,6 +45,12 @@ describe('resultTokenLimit', () => {
     expect(resultTokenLimit(128_000, 'mcp__session__create_artifact', guide)).toBe(32_000)
     expect(resultTokenLimit(20_000, 'mcp__session__create_artifact', guide)).toBe(Math.max(tokenLimitFor(20_000), 5_000))
   })
+  it('what the helpers of a Specs answer found gets the guide cap: a summary would lose where it comes from (LIV-3)', () => {
+    expect(resultTokenLimit(1_000_000, 'mcp__session__ask_helpers', { tasks: [] })).toBe(GUIDE_TOKEN_LIMIT)
+    expect(resultTokenLimit(128_000, 'mcp__session__ask_helpers')).toBe(32_000)
+    for (const other of ['mcp__other__ask_helpers', 'ask_helpers', 'mcp__session__call_llm']) expect(resultTokenLimit(1_000_000, other)).toBe(TOKEN_LIMIT)
+    expect(isSpecsKnowledgeRead('mcp__specs-help-9f8e7d6c5b4a__read_knowledge_file')).toBe(true)
+  })
   it('the ~13k-token artifacts guide is under the cap on a 200k window', () => {
     expect(resultTokenLimit(200_000, 'read', { path: '/h/.nexgile/docs/artifacts.md' })).toBeGreaterThan(13_000)
   })

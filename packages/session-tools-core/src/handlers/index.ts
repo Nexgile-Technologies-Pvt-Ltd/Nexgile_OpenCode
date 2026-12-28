@@ -11,6 +11,7 @@ export { handleRunSlashCommand, type RunSlashCommandArgs } from './run-slash-com
 export { handleCodeGraph } from './code-graph.ts';
 export { handleCodeHistory } from './code-history.ts';
 export { handleFetchLargeFile } from './large-files.ts';
+export { handleAskHelpers } from './helpers.ts';
 export { handleSecurityScan, type SecurityScanToolArgs } from './security-scan.ts';
 export { handleBatchStartWorkers, type BatchStartWorkersArgs } from './batch-start-workers.ts';
 export { handleRunJourneys, type RunJourneysToolArgs } from './run-journeys.ts';

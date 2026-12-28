@@ -54,12 +54,18 @@
  *   counted from its start: its agent took a skill that needs them. Never less than it has; `set` is false when no turn of
  *   that answer runs here, or when it is ending already (it was asked for its last words, say).
  *
+ * - LIV-3: with `helpers` the agent is offered `ask_helpers`: up to four sessions that only read look into parts of its work
+ *   at the same time (agent-helpers.ts). `helper` events say what each one is doing, their `step` events carry its id, and what
+ *   they cost and use is in the turn's usage. They end with the turn, however it ends. When their money is used up the agent
+ *   has one more request, for the answer itself. `specs:agentChatHelperStop` (workspaceId, SpecAgentChatHelperStop) →
+ *   `{ stopped }` ends one of them. A kept session whose turns had helpers, or had none, is not used the other way.
+ *
  * Logs carry the chat id, session id, outcome, duration and cost; never a prompt, a token or an answer.
  */
 import { execFile } from 'child_process'
 import { existsSync, statSync } from 'fs'
 import { join } from 'path'
-import { setSessionForSpecsAgent, setSessionReadScope, setSessionUnwatched, setSessionVerbatim, type SessionReadScope } from '@nexgile/shared/agent'
+import { setSessionForSpecsAgent, setSessionHelpers, setSessionReadScope, setSessionUnwatched, setSessionVerbatim, type SessionReadScope } from '@nexgile/shared/agent'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
 import { getSessionPath } from '@nexgile/shared/sessions'
@@ -88,9 +94,11 @@ import {
   type SpecAgentChatStopped,
   type SpecAgentChatUsage,
 } from '@nexgile/shared/specs/agent-chat-runner'
+import { checkSpecAgentChatHelperStop, specAgentHelpersSourceSlug, type SpecAgentChatHelperStopped } from '@nexgile/shared/specs/agent-helpers'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import type { ISessionManager, MessageAdmission } from '../session-manager-interface'
+import { AgentHelpers, type AgentHelpersOptions } from './agent-helpers'
 import { AgentSteps, type AgentToolEvent } from './agent-steps'
 import { quotedCodeDifferences } from './quoted-code'
 import { keepSpecAgentSessionApart, SPEC_AGENT_SESSION_NAMES, sweepSpecAgentSessions } from './spec-agent-sessions'
@@ -104,6 +112,7 @@ export const HANDLED_CHANNELS = [
   RPC_CHANNELS.specs.AGENT_CHAT_CANCEL,
   RPC_CHANNELS.specs.AGENT_CHAT_STEER,
   RPC_CHANNELS.specs.AGENT_CHAT_LIMITS,
+  RPC_CHANNELS.specs.AGENT_CHAT_HELPER_STOP,
 ] as const
 
 /** How often the running session's cost is read. */
@@ -119,6 +128,7 @@ const CODE_WAIT_MS = 30_000
 /** Extra time `waitForTurnReply` gives a turn after `timeoutMs` (the turn's own timer stops it first). */
 const WAIT_GRACE_MS = 10_000
 const SOURCE_PREFIX = 'specs-chat-'
+const HELPERS_SOURCE_PREFIX = 'specs-help-'
 
 type ChatSessions = Pick<ISessionManager, 'bookTurn' | 'createSession' | 'sendMessage' | 'cancelProcessing' | 'deleteSession' | 'getSessions' | 'getSessionSnapshot' | 'onSessionComplete' | 'onSessionActivity'>
 
@@ -136,6 +146,8 @@ export interface SpecAgentChatHandlerOptions {
   isFile?: (path: string) => boolean
   /** How long a turn waits for the clone of the repository that it may read. */
   codeWaitMs?: number
+  /** LIV-3: shorter times of the helpers, for tests. */
+  helpers?: Pick<AgentHelpersOptions, 'maxMs' | 'minMs' | 'endBeforeMs' | 'moreComesMs' | 'memoryAgainMs' | 'memoryWaitMs'>
 }
 
 interface RunningTurn {
@@ -149,6 +161,8 @@ interface RunningTurn {
   steer(text: string): Promise<boolean>
   /** #1346: more time and cost for the turn; false when it is ending already. */
   extend(limits: Pick<SpecAgentChatLimits, 'maxCostUsd' | 'timeoutMs'>): boolean
+  /** LIV-3: ends one helper; false when there is none of that id that still works. */
+  stopHelper(id: string): boolean
 }
 
 interface KeptChat {
@@ -160,6 +174,8 @@ interface KeptChat {
   /** AGT-7: the connection and model the session was made with (null: the workspace's default); another one makes a new session. */
   llmConnection: string | null
   model: string | null
+  /** LIV-3: its agent was offered helpers: the tools of a session stay as they are. */
+  helpers: boolean
   idle: ReturnType<typeof setTimeout> | null
   running: RunningTurn | null
   /** RPO-7.2: the last answer that ended here, and what it used. */
@@ -242,8 +258,9 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     swept.add(root)
     const inUse = (name: string) => [...chats.values()].some((c) => c.slug === name) || [...starting.keys()].some((id) => specAgentChatSourceSlug(id) === name)
     const kept = (sessionId: string) => [...chats.values()].some((c) => c.sessionId === sessionId)
-    await sweepSpecAgentSessions(sessions, engineWorkspaceId, [SPEC_AGENT_SESSION_NAMES.chat], kept, log, TAG)
+    await sweepSpecAgentSessions(sessions, engineWorkspaceId, [SPEC_AGENT_SESSION_NAMES.chat, SPEC_AGENT_SESSION_NAMES.helper], kept, log, TAG)
     await sweepSpecsMcpSources(root, SOURCE_PREFIX, inUse, log, TAG)
+    await sweepSpecsMcpSources(root, HELPERS_SOURCE_PREFIX, (name) => [...chats.keys()].some((id) => specAgentHelpersSourceSlug(id) === name), log, TAG)
   }
 
   /** The chat's MCP source: config, read-only tool patterns, and the token. A source of that name left over is replaced. */
@@ -260,6 +277,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     setSessionForSpecsAgent(kept.sessionId, false)
     setSessionVerbatim(kept.sessionId, false)
     setSessionReadScope(kept.sessionId, null)
+    setSessionHelpers(kept.sessionId, null)
     try {
       await sessions.deleteSession(kept.sessionId)
     } catch (err) {
@@ -353,7 +371,8 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     let kept = chats.get(req.chatId)
     let continued = false
     const sameModel = kept !== undefined && kept.llmConnection === (req.llmConnection ?? null) && kept.model === (req.model ?? null)
-    if (kept && (kept.slug !== null) === reachable && kept.workspaceRoot === root && sameModel && !req.fresh) {
+    const hasHelpers = reachable && req.helpers !== undefined
+    if (kept && (kept.slug !== null) === reachable && kept.helpers === hasHelpers && kept.workspaceRoot === root && sameModel && !req.fresh) {
       if (kept.idle) clearTimeout(kept.idle)
       kept.idle = null
       // the follow-up's token replaces the last turn's (revoked when that turn ended); the MCP connection reconnects
@@ -391,17 +410,17 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       keepSpecAgentSessionApart(session.id, true)
       // AGT-4: the platform writes every message: its `[file:…]` markers reach the model as written
       setSessionVerbatim(session.id, true)
-      kept = { chatId: req.chatId, workspaceRoot: root, sessionId: session.id, slug, llmConnection: req.llmConnection ?? null, model: req.model ?? null, idle: null, running: null, last: null }
+      kept = { chatId: req.chatId, workspaceRoot: root, sessionId: session.id, slug, llmConnection: req.llmConnection ?? null, model: req.model ?? null, helpers: hasHelpers, idle: null, running: null, last: null }
       chats.set(req.chatId, kept)
     }
     if (canceledWhileStarting.has(req.chatId)) {
       keepIdle(kept, req.idleMs ?? SPEC_AGENT_CHAT_IDLE_MS)
       throw canceled()
     }
-    return runTurn(clientId, workspaceId, kept, req, { continued, reachable })
+    return runTurn(clientId, workspaceId, engineWorkspaceId, kept, req, { continued, reachable })
   }
 
-  function runTurn(clientId: string, workspaceId: string, kept: KeptChat, req: SpecAgentChatRequest, how: { continued: boolean; reachable: boolean }): SpecAgentChatStart {
+  function runTurn(clientId: string, workspaceId: string, engineWorkspaceId: string, kept: KeptChat, req: SpecAgentChatRequest, how: { continued: boolean; reachable: boolean }): SpecAgentChatStart {
     const { sessionId } = kept
     // before the first message: the session's first tool call is judged by it
     setSessionReadScope(sessionId, req.reads ? readScopeOf(req, kept) : null)
@@ -410,16 +429,18 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     const message = how.continued ? req.followUp : how.reachable ? req.prompt : req.promptWithoutTools
     const before = sessions.getSessionSnapshot(sessionId)?.tokenUsage
     const base = { inputTokens: before?.inputTokens ?? 0, outputTokens: before?.outputTokens ?? 0, costUsd: before?.costUsd ?? 0 }
-    const costNow = () => Math.max(0, (sessions.getSessionSnapshot(sessionId)?.tokenUsage?.costUsd ?? 0) - base.costUsd)
+    const agentCostNow = () => Math.max(0, (sessions.getSessionSnapshot(sessionId)?.tokenUsage?.costUsd ?? 0) - base.costUsd)
+    /** What the turn used: the agent, and its helpers. */
     const usageNow = (): SpecAgentChatUsage => {
       const snapshot = sessions.getSessionSnapshot(sessionId)
       const model = snapshot?.model ?? req.model
+      const theirs = helpers?.usage()
       return {
-        inputTokens: Math.max(0, (snapshot?.tokenUsage?.inputTokens ?? 0) - base.inputTokens),
-        outputTokens: Math.max(0, (snapshot?.tokenUsage?.outputTokens ?? 0) - base.outputTokens),
-        costUsd: costNow(),
+        inputTokens: Math.max(0, (snapshot?.tokenUsage?.inputTokens ?? 0) - base.inputTokens) + (theirs?.inputTokens ?? 0),
+        outputTokens: Math.max(0, (snapshot?.tokenUsage?.outputTokens ?? 0) - base.outputTokens) + (theirs?.outputTokens ?? 0),
+        costUsd: agentCostNow() + (theirs?.costUsd ?? 0),
         ...(model ? { model } : {}),
-        toolCalls: steps.calls,
+        toolCalls: steps.calls + (theirs?.toolCalls ?? 0),
       }
     }
     const end = Promise.withResolvers<SpecAgentChatUsage>()
@@ -466,6 +487,44 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         push(event)
       },
     })
+    const helpers =
+      kept.helpers && req.helpers && req.mcp
+        ? new AgentHelpers({
+            ...options.helpers,
+            sessions,
+            engineWorkspaceId,
+            workspaceRoot: kept.workspaceRoot,
+            chatId: req.chatId,
+            helpers: req.helpers,
+            url: req.mcp.url,
+            ...(req.workingDirectory ? { workingDirectory: req.workingDirectory } : {}),
+            ...(req.llmConnection ? { llmConnection: req.llmConnection } : {}),
+            ...(req.model ? { model: req.model } : {}),
+            limits: () => ({ maxCostUsd, timeoutMs }),
+            startedAt: started,
+            agentCostUsd: agentCostNow,
+            push: (event) => {
+              flush()
+              push(event)
+            },
+            log,
+            tag: TAG,
+            now,
+            ...(options.isFile ? { isFile: options.isFile } : {}),
+          })
+        : null
+    /** LIV-3: the money is used up, and the agent writes its answer with what its helpers found: the one request that may still cost. */
+    let writesLast = false
+    // before the first message: the session is offered the tool by it
+    setSessionHelpers(
+      sessionId,
+      helpers &&
+        (async (tasks) => {
+          const answer = await helpers.ask(tasks)
+          writesLast = helpers.moneyIsOver
+          return answer
+        }),
+    )
     const offActivity = sessions.onSessionActivity(sessionId, (event) => {
       const e = (event ?? {}) as AgentToolEvent & { type?: string; text?: unknown; parentToolUseId?: unknown; error?: { code?: unknown } }
       // what the main agent does after its Questions card is not part of the answer
@@ -490,6 +549,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       } else if (e.type === 'tool_start') {
         begun = null
         paragraph = true
+        writesLast = false
         if (timeIsShort) void askForLastWords()
       } else if (e.type === 'tool_result' && isSpecAgentChatAskTool(e.toolName, kept.slug) && e.isError !== true) {
         asked = true
@@ -509,11 +569,13 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     const stop = async (reason: Exclude<SpecAgentChatError, 'turn_failed' | 'context_full'>) => {
       if (stopReason) return
       stopReason = reason
+      const theirEnd = helpers?.end()
       try {
         await sessions.cancelProcessing(sessionId, true)
       } catch (err) {
         log.warn(`SPECS_AGENT_CHAT: chat ${req.chatId} could not stop session ${sessionId}: ${errName(err)}`)
       }
+      await theirEnd
     }
     /** GRN-2: the card is shown; the turn ends here (not a stop: the answer is done). */
     const endAfterQuestions = async () => {
@@ -533,6 +595,8 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
      */
     const askForLastWords = async () => {
       if (ended || stopReason || asked || lastWords || writing || req.reads) return
+      // LIV-3: they end now, and the agent goes on with what they found: it is asked when it still does not write then
+      if (helpers && helpers.open > 0) return helpers.endAll('time')
       lastWords = true
       paragraph = true
       log.info(`SPECS_AGENT_CHAT: chat ${req.chatId} is asked for its answer after ${Math.round((now() - started) / 1000)} s`)
@@ -584,17 +648,19 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       log.info(`SPECS_AGENT_CHAT: chat ${req.chatId} may take ${Math.round(timeoutMs / 1000)} s and ${maxCostUsd} USD`)
       return true
     }
-    kept.running = { messageId: req.messageId, start, stop, steer, extend, ended: end.promise, usageNow }
+    const stopHelper = (id: string) => !ended && !stopReason && helpers !== null && helpers.stop(id)
+    kept.running = { messageId: req.messageId, start, stop, steer, extend, stopHelper, ended: end.promise, usageNow }
     log.info(`SPECS_AGENT_CHAT: chat ${req.chatId} turn started in session ${sessionId} (${how.continued ? 'follow-up' : 'new session'}, ${how.reachable ? 'with' : 'without'} the Specs tools)`)
 
     let costSaid = -1
     const poll = setInterval(() => {
-      const cost = costNow()
-      if (cost > costSaid) {
-        costSaid = cost
-        push({ kind: 'usage', usage: usageNow() })
+      const usage = usageNow()
+      if (usage.costUsd > costSaid) {
+        costSaid = usage.costUsd
+        push({ kind: 'usage', usage })
       }
-      if (cost >= maxCostUsd) void stop('cost_limit')
+      helpers?.watch()
+      if (usage.costUsd >= maxCostUsd && !writesLast && !helpers?.open) void stop('cost_limit')
     }, pollMs)
     armTimers()
 
@@ -604,7 +670,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
       const leftMs = () => timeoutMs + WAIT_GRACE_MS - (now() - started)
       const replyTo = (text: string) => {
         const waitMs = leftMs()
-        return waitForTurnReply(sessions, sessionId, () => sessions.sendMessage(sessionId, text), { idleMs: waitMs, maxMs: waitMs, leftMs, mayGoOn: () => !stopReason && !asked })
+        return waitForTurnReply(sessions, sessionId, () => sessions.sendMessage(sessionId, text), { idleMs: waitMs, maxMs: waitMs, leftMs, mayGoOn: () => !stopReason && !asked && !(writesLast && usageNow().costUsd >= maxCostUsd) })
       }
       try {
         reply = await replyTo(message).catch((err: unknown) => {
@@ -612,7 +678,7 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
           return replyTo(SPEC_AGENT_CHAT_LAST_WORDS)
         })
         // a real model ended with its last tool call: once more, for the words. When they do not come either, what it did still counts
-        if (!reply.trim() && !written.trim() && steps.calls > 0 && !lastWords && !stopReason && !asked) reply = await replyTo(SPEC_AGENT_CHAT_NO_WORDS).catch(() => '')
+        if (!reply.trim() && !written.trim() && steps.calls > 0 && !lastWords && !stopReason && !asked && !writesLast) reply = await replyTo(SPEC_AGENT_CHAT_NO_WORDS).catch(() => '')
       } catch (err) {
         failure = err
       } finally {
@@ -622,11 +688,13 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
         clearTimeout(lastWordsTimer)
         clearInterval(flushTimer)
         offActivity()
+        setSessionHelpers(sessionId, null)
+        await helpers?.end()
       }
       flush()
       steps.close(stopReason || asked || failure !== undefined ? 'stopped' : 'done')
       const usage = usageNow()
-      if (!stopReason && usage.costUsd >= maxCostUsd) stopReason = 'cost_limit'
+      if (!stopReason && usage.costUsd >= maxCostUsd && !(writesLast && (reply?.trim() || written.trim()))) stopReason = 'cost_limit'
       let failed = false
       // GRN-2: an answer that asked is the text written before its card, however the session ended after it; AGT-9: one
       // whose session read a steer after a part of it is each part's final text; BRN-1: one whose final text is blank
@@ -678,6 +746,15 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
     const req = checkSpecAgentChatLimits(raw)
     const running = chats.get(req.chatId)?.running
     return { set: running?.messageId === req.messageId && running.extend(req) }
+  })
+
+  server.handle(RPC_CHANNELS.specs.AGENT_CHAT_HELPER_STOP, async (_ctx, workspaceId: string, raw: unknown): Promise<SpecAgentChatHelperStopped> => {
+    if (!getWorkspaceByNameOrId(workspaceId)) throw new Error(`Workspace not found: ${workspaceId}`)
+    const req = checkSpecAgentChatHelperStop(raw)
+    const running = chats.get(req.chatId)?.running
+    const stopped = running?.messageId === req.messageId && running.stopHelper(req.helperId)
+    if (stopped) log.info(`SPECS_AGENT_CHAT: chat ${req.chatId} helper ${req.helperId} stopped by the person`)
+    return { stopped }
   })
 
   server.handle(RPC_CHANNELS.specs.AGENT_CHAT_CANCEL, async (_ctx, workspaceId: string, chatId: unknown, messageId?: unknown): Promise<SpecAgentChatStopped> => {
