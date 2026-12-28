@@ -1,10 +1,13 @@
 /** What an administrator writes for a new access key, what is missing in it, and what goes to the Runtime. */
 import type { Answer, CallInput } from '../api/client.ts'
 import { API_ROUTES } from '../api/routes.ts'
+import type { AreaOfMe } from '../pages/index.ts'
 
 /** An approval is the decision of a person, so no program has this role. The order is that of the form. */
-export const KEY_ROLES = ['operator', 'builder', 'auditor', 'administrator', 'worker', 'agent', 'caller'] as const
+export const KEY_ROLES = ['operator', 'builder', 'auditor', 'administrator', 'worker', 'agent', 'caller', 'costs'] as const
 export type KeyRole = (typeof KEY_ROLES)[number]
+/** A key that can only read costs has nothing to read in an area without the reports. */
+export const keyRolesOf = ({ features }: Pick<AreaOfMe, 'features'>): readonly KeyRole[] => KEY_ROLES.filter((role) => role !== 'costs' || features?.includes('usage'))
 export type KeyChoices = Answer<'access_keys.choices'>
 export type NewKey = NonNullable<CallInput<'access_keys.create'>['body']>
 

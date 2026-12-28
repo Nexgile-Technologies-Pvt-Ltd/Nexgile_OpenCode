@@ -21,6 +21,7 @@ import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record
 import { azureAccess, azureSignIn, secretServicesSettings, type AzureAccess, type SecretServicesSettings } from '@nexgile/agent-runtime/secrets'
 import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { assertAreaId, type Role, ROLES } from '@nexgile/agent-runtime/store'
+import { type UsageRules, usageSchema, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
 import { WELL_KNOWN_SERVERS } from '@nexgile/agent-connectors/servers'
 import { isPublicKey, type TrustedKey } from '@nexgile/agent-spec/release'
 import { ContentSchema, OwnName } from '@nexgile/agent-spec/content-rules'
@@ -115,6 +116,8 @@ export interface AreaSettings {
   work: WorkLook
   /** Which fields of an input name a person who signs in here, and by what. It counts where the feature `memory` is on. */
   memory: { people: MemoryPeople }
+  /** How long the sums of what agents cost stay, whether they name people, and the cost centres. It counts where the feature `usage` is on. */
+  usage: UsageRules
   /** An area for trying things out: it also takes a release without a test report, and drafts from Studio when `studio.orders` has them. */
   forTests: boolean
   /** The new parts that are on here. */
@@ -394,6 +397,7 @@ export const AREA_VALUES = {
   confirmWithinDays: z.int().min(1).max(365),
   doorRequestsPerMinute: z.int().min(1).max(100_000),
   testsFromCases: z.boolean(),
+  usage: usageSchema,
   budgets: z.record(z.string().regex(BUDGET_ID, 'is not a name: small letters, digits and "-", at most 64'), budgetSchema),
   quality: z.record(z.string().regex(QUALITY_ID, 'is not a name: small letters, digits and "-", at most 64'), qualitySchema).superRefine((all, ctx) => {
     for (const { key, other } of twiceIn(all)) ctx.addIssue({ code: 'custom', message: `is about the same agent as "${other}"`, path: [key] })
@@ -589,6 +593,7 @@ function schemas({ folder, env }: SettingsSource) {
     testsFromCases: AREA_VALUES.testsFromCases.nullish().transform((v) => v ?? true),
     work: AREA_VALUES.work.nullish().transform((v) => v ?? {}),
     memory: memorySchema,
+    usage: AREA_VALUES.usage.nullish().transform((v): UsageRules => v ?? USUAL_USAGE),
     conversations: z
       .strictObject({
         textsFor: z.array(z.enum(ROLES, { error: `is not one of ${ROLES.join(', ')}` })).nullish().transform((v): Role[] => ROLES.filter((role) => v?.includes(role))),

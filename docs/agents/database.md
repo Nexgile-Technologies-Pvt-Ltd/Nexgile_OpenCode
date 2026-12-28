@@ -97,6 +97,10 @@ An area is a part of the company with its own agents, people, connections and li
 | `budget_runs` | For whom a run counts, the most that it may use, whether it has begun, and for which budget it waits | Program, in the transaction that writes the run | With the row of the run |
 | `budget_extras` | What administrators gave on top of a budget for a day, a week or a month: how much, who, why | Administrators | 62 days. The record of the area has it always |
 | `budget_marks` | When a budget reached 50, 80 and 100 %, and when it held a run back first | Program | 62 days |
+| `usage_areas` | Since when an area with [reports of what agents cost](usage.md) is counted, up to where the record of before is, and the rules for cost centres | Program | Always |
+| `usage_lines`, `usage_days` | What was used on a day: runs, calls, tokens, tools and cost, for each person or access key, workflow, release, agent, model and cost centre. Of a person only the id, and of somebody who has left a number. No content | A trigger, in the transaction that adds the event to the record | 24 months, or as the area says |
+| `usage_runs` | With which day, agent and model a run is counted already | The same trigger | Until the month is over |
+| `usage_gone` | The number that stands for somebody who has left, for the runs that still work in their name | Program, when somebody has left | Until the month is over |
 | `quality_agents` | Up to which day the runs of an agent are chosen that [judges look at](quality.md) | Program | Always |
 | `quality_runs`, `quality_scores` | The runs that judges look at after their end, and what each judge said. Why it said so is encrypted with the key of the case | Program | With the records of the run, or until the personal data of the case is deleted |
 | `quality_days`, `quality_day_scores` | How many runs of a day were judged, their scores and the marks of people, for each agent, release and judge. No content | Program, in the transaction that ends a judgement | Always |

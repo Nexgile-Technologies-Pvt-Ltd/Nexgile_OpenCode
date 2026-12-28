@@ -36,6 +36,7 @@ import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
 import type { AppAsker, AppEventDoor, EventDoor, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
+import type { UsageDesk } from '@nexgile/agent-runtime/usage'
 import type { StudioLink, StudioRules } from '@nexgile/agent-runtime/studio-link'
 import type { WorkerExchange } from '@nexgile/agent-runtime/workers'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
@@ -158,6 +159,8 @@ export interface Runtime {
   /** Where agents of other kits come in: each of their calls goes through the gateway. */
   readonly door: DoorHandler
   readonly budgets: BudgetDesk
+  /** What agents cost, by the month and kept for years. */
+  readonly usage: UsageDesk
   readonly quality: QualityDesk
   /** Real cases that become tests in Studio, once two people agree (QUA-3). */
   readonly caseTests: CaseTestDesk

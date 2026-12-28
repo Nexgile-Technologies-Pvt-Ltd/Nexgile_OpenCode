@@ -239,6 +239,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `sealed_box` | [Code in a sealed box](sealed-box.md) |
 | `settings` | [Settings of the area that administrators change in the Console](area-settings.md), with every change in a list and a way back |
 | `signs` | [Agents are asked whether they answer](connect-studio.md#whether-an-agent-answers), with the question that their package has for it |
+| `usage` | [Reports of what agents cost](usage.md) by the month, for a person, a program or a cost centre, as a page, a file and a route for finance. They stay when the runs are deleted |
 
 A name turns a part on when it is there. The names of parts that are still being built change nothing. The page **Overview** of the area shows in the Console what is on. How a new part is built behind its switch: [new parts](new-parts.md#the-switches-of-an-area).
 
@@ -394,6 +395,8 @@ Many proxies have limits that are too low until somebody raises them:
 A program calls the API with `Authorization: Bearer nxr_…`. An administrator makes the key [in the Console](console.md#people-and-keys) or with `POST /api/v1/areas/<area>/access-keys`, and it is shown once: the database keeps its hash. A key has one role in one area and ends after a year at the latest. It cannot have the role `approver`, because a person decides, and it cannot make keys or give roles. Whoever made a key counts as the one who started what the key starts.
 
 The key of an agent of another kit (`"role": "agent"`) names the agent with `"agent": { "package", "agent", "workflow" }` and begins with `nxd_`. It opens `POST /api/v1/door/mcp` and no other route, and no other key opens that route. The [open door](open-door.md) says what the agent gets there.
+
+A key of the role `costs` begins with `nxc_`. It reads [what agents cost](usage.md#for-finance-programs), by person too, and nothing else.
 
 `GET /api/v1/areas/<area>/access-keys/choices` says what a new key can be for: the connections for action workers with the functions that the active packages call and the settings name, and the agents of the active packages with their workflows. `DELETE …/access-keys/<key>` ends a key at once.
 

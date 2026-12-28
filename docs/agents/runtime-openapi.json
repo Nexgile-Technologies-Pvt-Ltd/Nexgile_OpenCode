@@ -466,7 +466,8 @@
                                 "runs",
                                 "sealed_box",
                                 "settings",
-                                "signs"
+                                "signs",
+                                "usage"
                               ]
                             }
                           }
@@ -3663,7 +3664,8 @@
                           "runs",
                           "sealed_box",
                           "settings",
-                          "signs"
+                          "signs",
+                          "usage"
                         ]
                       }
                     }
@@ -18558,7 +18560,8 @@
                               "administrator",
                               "worker",
                               "agent",
-                              "caller"
+                              "caller",
+                              "costs"
                             ]
                           },
                           "worker": {
@@ -18825,7 +18828,8 @@
                       "administrator",
                       "worker",
                       "agent",
-                      "caller"
+                      "caller",
+                      "costs"
                     ]
                   },
                   "worker": {
@@ -22437,6 +22441,652 @@
           "administrator"
         ],
         "x-feature": "budgets"
+      }
+    },
+    "/api/v1/areas/{area}/usage": {
+      "get": {
+        "operationId": "usage.get",
+        "summary": "What the agents of the area cost in a month, by agent, workflow, release, model, person or program, cost centre or day, with the month before; or by all of these at once. As JSON or as a file with commas (CSV). By person only for administrators, auditors and the access key of the role costs.",
+        "description": "Needs the role builder or operator or auditor or administrator in the area. Also with the access key of the role costs, which can do nothing else. Only where the area has \"usage\" under its features; else there is nothing at this address (404).",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:19|20|21)\\d\\d-(?:0[1-9]|1[0-2])$"
+            }
+          },
+          {
+            "name": "by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "agent",
+              "type": "string",
+              "enum": [
+                "agent",
+                "workflow",
+                "release",
+                "model",
+                "person",
+                "cost_centre",
+                "day",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "default": "json",
+              "type": "string",
+              "enum": [
+                "json",
+                "csv"
+              ]
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "en",
+                "de"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report. With `format=csv` a file with one line for each, without a line for the total, and these columns, for example by person: month, payer_kind, payer_id, payer, email, cost_centre, cost_centre_title, runs, model_calls, model_calls_without_price, tokens_in, tokens_cached, tokens_out, tool_calls, cost_usd",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "month": {
+                      "type": "string"
+                    },
+                    "by": {
+                      "type": "string",
+                      "enum": [
+                        "agent",
+                        "workflow",
+                        "release",
+                        "model",
+                        "person",
+                        "cost_centre",
+                        "day",
+                        "all"
+                      ]
+                    },
+                    "timeZone": {
+                      "type": "string"
+                    },
+                    "currency": {
+                      "type": "string",
+                      "const": "USD"
+                    },
+                    "isOver": {
+                      "type": "boolean"
+                    },
+                    "keptMonths": {
+                      "type": "number"
+                    },
+                    "months": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "isComplete": {
+                      "type": "boolean"
+                    },
+                    "people": {
+                      "type": "string",
+                      "enum": [
+                        "named",
+                        "off",
+                        "not_you"
+                      ]
+                    },
+                    "total": {
+                      "type": "object",
+                      "properties": {
+                        "costUsd": {
+                          "type": "string"
+                        },
+                        "runs": {
+                          "type": "number"
+                        },
+                        "calls": {
+                          "type": "number"
+                        },
+                        "callsWithoutPrice": {
+                          "type": "number"
+                        },
+                        "tokensIn": {
+                          "type": "number"
+                        },
+                        "tokensCached": {
+                          "type": "number"
+                        },
+                        "tokensOut": {
+                          "type": "number"
+                        },
+                        "tools": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "costUsd",
+                        "runs",
+                        "calls",
+                        "callsWithoutPrice",
+                        "tokensIn",
+                        "tokensCached",
+                        "tokensOut",
+                        "tools"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "before": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "costUsd": {
+                              "type": "string"
+                            },
+                            "runs": {
+                              "type": "number"
+                            },
+                            "month": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "costUsd",
+                            "runs",
+                            "month"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "costUsd": {
+                            "type": "string"
+                          },
+                          "runs": {
+                            "type": "number"
+                          },
+                          "calls": {
+                            "type": "number"
+                          },
+                          "callsWithoutPrice": {
+                            "type": "number"
+                          },
+                          "tokensIn": {
+                            "type": "number"
+                          },
+                          "tokensCached": {
+                            "type": "number"
+                          },
+                          "tokensOut": {
+                            "type": "number"
+                          },
+                          "tools": {
+                            "type": "number"
+                          },
+                          "payer": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "person",
+                                      "key",
+                                      "gone",
+                                      "people",
+                                      "nobody"
+                                    ]
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "email": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "id",
+                                  "name",
+                                  "email"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "package": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "workflow": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "release": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "version": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "version"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "agent": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "model": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "connection": {
+                                    "type": "string"
+                                  },
+                                  "model": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "connection",
+                                  "model"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "day": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "costCentres": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "title"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "before": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "costUsd": {
+                                    "type": "string"
+                                  },
+                                  "runs": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "costUsd",
+                                  "runs"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        },
+                        "required": [
+                          "costUsd",
+                          "runs",
+                          "calls",
+                          "callsWithoutPrice",
+                          "tokensIn",
+                          "tokensCached",
+                          "tokensOut",
+                          "tools",
+                          "payer",
+                          "package",
+                          "workflow",
+                          "release",
+                          "agent",
+                          "model",
+                          "day",
+                          "costCentres",
+                          "before"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "month",
+                    "by",
+                    "timeZone",
+                    "currency",
+                    "isOver",
+                    "keptMonths",
+                    "months",
+                    "isComplete",
+                    "people",
+                    "total",
+                    "before",
+                    "lines"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "month": "2026-12",
+                  "by": "person",
+                  "timeZone": "Europe/Berlin",
+                  "currency": "USD",
+                  "isOver": true,
+                  "keptMonths": 24,
+                  "months": [
+                    "2026-12",
+                    "2026-11"
+                  ],
+                  "isComplete": true,
+                  "people": "named",
+                  "total": {
+                    "costUsd": "330.42",
+                    "runs": 3984,
+                    "calls": 9120,
+                    "callsWithoutPrice": 0,
+                    "tokensIn": 51300000,
+                    "tokensCached": 20100000,
+                    "tokensOut": 3600000,
+                    "tools": 12040
+                  },
+                  "before": {
+                    "month": "2026-11",
+                    "costUsd": "298.1",
+                    "runs": 3702
+                  },
+                  "lines": [
+                    {
+                      "payer": {
+                        "kind": "person",
+                        "id": "0192f0c1-0000-7000-8000-000000000001",
+                        "name": "Mia Member",
+                        "email": "member@acme.test"
+                      },
+                      "package": null,
+                      "workflow": null,
+                      "release": null,
+                      "agent": null,
+                      "model": null,
+                      "day": null,
+                      "costCentres": [
+                        {
+                          "id": "4711",
+                          "title": "Service"
+                        }
+                      ],
+                      "costUsd": "212.4",
+                      "runs": 2104,
+                      "calls": 5300,
+                      "callsWithoutPrice": 0,
+                      "tokensIn": 31200000,
+                      "tokensCached": 12400000,
+                      "tokensOut": 2200000,
+                      "tools": 7100,
+                      "before": {
+                        "costUsd": "190.02",
+                        "runs": 1980
+                      }
+                    },
+                    {
+                      "payer": {
+                        "kind": "key",
+                        "id": "0192f0c1-0000-7000-8000-000000000002",
+                        "name": "Mailbox",
+                        "email": null
+                      },
+                      "package": null,
+                      "workflow": null,
+                      "release": null,
+                      "agent": null,
+                      "model": null,
+                      "day": null,
+                      "costCentres": [
+                        {
+                          "id": "4711",
+                          "title": "Service"
+                        }
+                      ],
+                      "costUsd": "118.02",
+                      "runs": 1880,
+                      "calls": 3820,
+                      "callsWithoutPrice": 0,
+                      "tokensIn": 20100000,
+                      "tokensCached": 7700000,
+                      "tokensOut": 1400000,
+                      "tools": 4940,
+                      "before": {
+                        "costUsd": "108.08",
+                        "runs": 1722
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "operator",
+          "auditor",
+          "administrator"
+        ],
+        "x-feature": "usage"
       }
     },
     "/api/v1/areas/{area}/quality": {
@@ -108512,7 +109162,7 @@
       "accessKey": {
         "type": "http",
         "scheme": "bearer",
-        "description": "An access key of an area, beginning with nxr_. The key of an agent of another kit begins with nxd_"
+        "description": "An access key of an area, beginning with nxr_. The key of an agent of another kit begins with nxd_, and one that can only read what agents cost with nxc_"
       }
     }
   }

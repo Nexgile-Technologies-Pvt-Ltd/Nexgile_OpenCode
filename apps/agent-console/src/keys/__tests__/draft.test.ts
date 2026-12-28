@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { daysFor, emptyDraft, endOf, fieldsNamed, functionsOf, KEY_ROLES, mayMakeKeys, newKeyOf, type KeyChoices, type KeyDraft } from '../draft.ts'
+import { daysFor, emptyDraft, endOf, fieldsNamed, functionsOf, KEY_ROLES, keyRolesOf, mayMakeKeys, newKeyOf, type KeyChoices, type KeyDraft } from '../draft.ts'
 
 const NOW = new Date(2026, 11, 25, 15, 30)
 const CHOICES: KeyChoices = {
@@ -59,6 +59,11 @@ describe('what goes to the Runtime', () => {
     for (const clientId of ['', '  ', 'the shop', 'x'.repeat(301), 'müller']) expect(of({ ...program, clientId })).toEqual({ missing: ['clientId'] })
     expect(newKeyOf(draft(program), { ...CHOICES, clients: false }, NOW)).toEqual(of({ role: 'caller' }))
     expect(fieldsNamed([{ field: 'client.id' }, { field: 'client' }])).toEqual(['clientId'])
+  })
+
+  test('a key that can only read costs is offered where there are reports of them, and nowhere else', () => {
+    expect(keyRolesOf({ features: ['chat', 'usage'] })).toEqual(KEY_ROLES)
+    for (const area of [{}, { features: ['budgets' as const] }]) expect(keyRolesOf(area)).toEqual(KEY_ROLES.filter((role) => role !== 'costs'))
   })
 
   test('nothing of a role that was chosen before goes with another one', () => {

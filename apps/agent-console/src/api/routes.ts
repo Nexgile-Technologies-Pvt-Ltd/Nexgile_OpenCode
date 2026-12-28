@@ -79,7 +79,7 @@ export interface ApiRoutes {
           runs: boolean
           bases?: boolean
         }
-        features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
+        features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs" | "usage">
       }>
       version: string
       development: boolean
@@ -459,7 +459,7 @@ export interface ApiRoutes {
         }> | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
+      features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs" | "usage">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -2192,7 +2192,7 @@ export interface ApiRoutes {
         id: string
         name: string
         start: string
-        role: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller"
+        role: "builder" | "approver" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs"
         worker: {
           connection: string
           functions: Array<string>
@@ -2222,7 +2222,7 @@ export interface ApiRoutes {
     query: undefined
     body: {
       name: string
-      role: "builder" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller"
+      role: "builder" | "operator" | "auditor" | "administrator" | "worker" | "agent" | "caller" | "costs"
       worker?: {
         connection: string
         functions: Array<string>
@@ -2730,6 +2730,87 @@ export interface ApiRoutes {
     }
     answer: {
       isNew: boolean
+    }
+  }
+  /** What the agents of the area cost in a month, by agent, workflow, release, model, person or program, cost centre or day, with the month before; or by all of these at once. As JSON or as a file with commas (CSV). By person only for administrators, auditors and the access key of the role costs. */
+  'usage.get': {
+    params: {
+      area: string
+    }
+    query: {
+      month?: string
+      by?: "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "day" | "all"
+      format?: "json" | "csv"
+      language?: "en" | "de"
+    }
+    body: undefined
+    answer: {
+      month: string
+      by: "agent" | "workflow" | "release" | "model" | "person" | "cost_centre" | "day" | "all"
+      timeZone: string
+      currency: "USD"
+      isOver: boolean
+      keptMonths: number
+      months: Array<string>
+      isComplete: boolean
+      people: "named" | "off" | "not_you"
+      total: {
+        costUsd: string
+        runs: number
+        calls: number
+        callsWithoutPrice: number
+        tokensIn: number
+        tokensCached: number
+        tokensOut: number
+        tools: number
+      }
+      before: {
+        costUsd: string
+        runs: number
+        month: string
+      } | null
+      lines: Array<{
+        costUsd: string
+        runs: number
+        calls: number
+        callsWithoutPrice: number
+        tokensIn: number
+        tokensCached: number
+        tokensOut: number
+        tools: number
+        payer: {
+          kind: "person" | "key" | "gone" | "people" | "nobody"
+          id: string
+          name: string | null
+          email: string | null
+        } | null
+        package: string | null
+        workflow: {
+          id: string
+          title: string | null
+        } | null
+        release: {
+          id: string
+          version: string | null
+        } | null
+        agent: {
+          id: string
+          title: string | null
+        } | null
+        model: {
+          connection: string
+          model: string
+        } | null
+        day: string | null
+        costCentres: Array<{
+          id: string
+          title: string | null
+        }>
+        before: {
+          costUsd: string
+          runs: number
+        } | null
+      }>
     }
   }
   /** How good the work of each agent is: the average of its judged runs of the last seven days from 1 to 5, by how much that changed, and what somebody has to know. What is judged is a setting with the name `quality.<id>`. */
@@ -13564,6 +13645,7 @@ agents.get GET ~/agents/{package}/{agent} builder,operator,auditor,administrator
 costs.list GET ~/costs builder,operator,auditor,administrator
 budgets.list GET ~/budgets builder,operator,auditor,administrator
 budgets.give POST ~/budgets/{budget}/more administrator
+usage.get GET ~/usage builder,operator,auditor,administrator
 quality.list GET ~/quality builder,operator,auditor,administrator
 quality.days GET ~/quality/days builder,operator,auditor,administrator
 quality.runs GET ~/quality/runs builder,operator,auditor,administrator

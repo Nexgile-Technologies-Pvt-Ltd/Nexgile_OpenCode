@@ -49,9 +49,11 @@ export const KEY_START = 'nxr_'
 export const AGENT_KEY_START = 'nxd_'
 /** How the key of a program begins that only asks the agents of an area over the protocol A2A. It has a name of its own for the same reason. */
 export const CALLER_KEY_START = 'nxa_'
-const KEY = /^nx[rda]_[A-Za-z0-9_-]{43}$/
+/** How the key of a program begins that only reads what agents cost, for the same reason. */
+export const COSTS_KEY_START = 'nxc_'
+const KEY = /^nx[rdac]_[A-Za-z0-9_-]{43}$/
 /** How a key of this role begins. */
-export const keyStartOf = (role: string): string => (role === 'agent' ? AGENT_KEY_START : role === 'caller' ? CALLER_KEY_START : KEY_START)
+export const keyStartOf = (role: string): string => (role === 'agent' ? AGENT_KEY_START : role === 'caller' ? CALLER_KEY_START : role === 'costs' ? COSTS_KEY_START : KEY_START)
 /** The time of the last use is written at most this often. */
 const TOUCH_MS = 60_000
 
@@ -95,6 +97,11 @@ export function authorize({ who }: Route, caller: Caller, area: string): void {
   }
   if (isAgent) throw new HttpError('forbidden', 'This access key belongs to an agent of another kit. It can use its tools at the open door and do nothing else.')
   if (caller.kind === 'access_key' && caller.role === 'caller') throw new HttpError('forbidden', 'This access key belongs to an agent of another platform. It can ask the agents that name it, over the protocol A2A, and do nothing else.')
+  if (caller.kind === 'access_key' && caller.role === 'costs') {
+    if (area !== '' && caller.area !== area) throw noSuchArea()
+    if (!('costsKey' in who && who.costsKey)) throw new HttpError('forbidden', 'This access key can read what agents cost, and do nothing else.')
+    return
+  }
   const peopleOnly = () => {
     if ((who.kind === 'own' || who.people) && caller.kind !== 'person') throw new HttpError('forbidden', 'Only a person who is signed in may do this, and no access key.')
   }

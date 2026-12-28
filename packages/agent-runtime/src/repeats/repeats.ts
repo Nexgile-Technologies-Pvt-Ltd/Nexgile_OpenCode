@@ -193,7 +193,7 @@ export class Repeats {
       const isInLine = trigger !== undefined && hasLimit(trigger)
       waits = isInLine
       await addRun(tx, {
-        id: runId, caseId: outer.caseId, releaseId: release.id, package: outer.package, workflow: outer.workflow, state: 'queued', startedBy: { kind: 'person', id: by }, isTest: outer.isTest, input: kept,
+        id: runId, caseId: outer.caseId, releaseId: release.id, package: outer.package, workflow: outer.workflow, state: 'queued', startedBy: { kind: 'person', id: by }, isTest: outer.isTest, input: kept, whole: input, forPerson: start.forPerson,
         ...(outer.passOn && { passOn: outer.passOn }), at, deadlineAt, repeats,
       })
       await addStart(tx, { runId, triggerId: start.triggerId, forPerson: start.forPerson, accessKey: null, content: (saysSomething(note) ? note : null) as unknown as Json, at, waits: isInLine || (budgets?.stops(areaId) ?? false) })

@@ -125,7 +125,11 @@ The simulated users are played by the model of the role `simulated-user` in the 
 plays them. A small, quick model is enough.
 
 ```yaml
+areas:
+  support-test: { forTests: true }
 models:
+  connections:
+    claude: { kind: anthropic, key: { env: ANTHROPIC_API_KEY } }
   areas:
     support-test:
       main: { connection: claude, model: claude-opus-5-6 }

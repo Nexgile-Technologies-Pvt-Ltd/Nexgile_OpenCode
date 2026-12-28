@@ -104,7 +104,7 @@ function admit(route: Route, runtime: Runtime, caller: Caller, area: string): vo
     if (route.who.kind === 'own' && !runtime.settings.areas.some(({ id }) => id === area)) throw noSuchArea()
     return
   }
-  authorize({ ...route, who: { kind: 'any_role' } }, caller, area)
+  authorize({ ...route, who: { kind: 'any_role', ...('costsKey' in route.who && { costsKey: route.who.costsKey }) } }, caller, area)
   throw nothingHere()
 }
 const NO_PIECES: AsyncIterable<Uint8Array> = { [Symbol.asyncIterator]: async function* () {} }

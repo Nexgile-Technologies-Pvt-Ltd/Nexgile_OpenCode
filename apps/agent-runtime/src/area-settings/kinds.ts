@@ -9,6 +9,7 @@ import { connectionsIn, isSameReserve, type ModelChoice, modelChoice, type Model
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import { type Quality, QUALITY_ID, qualitySchema } from '@nexgile/agent-runtime/quality'
+import { type UsageRules, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
 import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, problemsOfChecks, readValue, type Settings, withoutPlaces } from '../settings.ts'
 import { channelsKind } from './channels.ts'
@@ -18,9 +19,9 @@ import type { WorkLook } from '../work-look.ts'
 import type { SettingOfPages } from './names.ts'
 
 const JUDGE = 'judge'
-type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'observationDays' | 'pageOwners' | 'testsFromCases' | 'work'>
+type OfArea = Pick<AreaSettings, 'checks' | 'confirmWithinDays' | 'content' | 'doorRequestsPerMinute' | 'observationDays' | 'pageOwners' | 'testsFromCases' | 'usage' | 'work'>
 const WITHOUT_AREA: OfArea = {
-  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], testsFromCases: false, work: {},
+  checks: NO_CHECKS, confirmWithinDays: CONFIRM_WITHIN_DAYS, content: DEFAULT_CONTENT_POLICY, doorRequestsPerMinute: DOOR_REQUESTS_PER_MINUTE, observationDays: DEFAULT_OBSERVATION_DAYS, pageOwners: [], testsFromCases: false, usage: USUAL_USAGE, work: {},
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
@@ -166,6 +167,18 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
       isInFile: isInFile('testsFromCases'),
       read: (_id, value) => readValue(AREA_VALUES.testsFromCases, value),
       write: (value) => value,
+    }),
+    // a file that says no is meant for good, for example because of the works council: no page names people then
+    usage: oneKind<UsageRules>({
+      isThere: (id) => byId.get(id)?.features.includes('usage') ?? false,
+      console: { how: 'stricter', than: 'written', join: (file, own) => ({ ...own, byPerson: file.byPerson && own.byPerson }) },
+      looser: (from, to) => (to.byPerson && !from.byPerson ? [{ path: ['byPerson'], message: 'shows and keeps what each person has used' }] : []),
+      second: 'looser',
+      forRuns: 'at_once',
+      ofFile: ofFile('usage'),
+      isInFile: isInFile('usage'),
+      read: (_id, value) => readValue(AREA_VALUES.usage, value),
+      write: (value) => withoutMissing({ ...value, costCentres: value.costCentres.map((centre) => withoutMissing({ ...centre })) }),
     }),
     // a name, a colour and some words: it gives no right and changes no rule
     work: oneKind<WorkLook>({

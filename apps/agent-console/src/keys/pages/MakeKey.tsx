@@ -1,6 +1,7 @@
 /** An administrator makes an access key for a program: what it is called, what it may do, until when. The page shows the key once. */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useSend } from '../../inbox/use-send.ts'
+import type { AreaOfMe } from '../../pages/index.ts'
 import type { Answer } from '../../api/client.ts'
 import { useAnswer, useConsole, useTexts, type Shown } from '../../state/console.tsx'
 import { isHeard } from '../../state/lost.ts'
@@ -16,7 +17,7 @@ import { ShownOnce } from '../../ui/ShownOnce.tsx'
 import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { Said } from '../../ui/Voice.tsx'
-import { daysFor, emptyDraft, fieldsNamed, KEY_ROLES, nameOfAgent, newKeyOf, type KeyChoices, type KeyDraft, type KeyField } from '../draft.ts'
+import { daysFor, emptyDraft, fieldsNamed, keyRolesOf, nameOfAgent, newKeyOf, type KeyChoices, type KeyDraft, type KeyField } from '../draft.ts'
 
 interface Made {
   key: string
@@ -27,7 +28,7 @@ interface Made {
 type KeyList = Shown<Answer<'access_keys.list'>>
 
 /** `onOpen`: somebody begins to make one. */
-export function MakeKey({ area, list, onOpen }: { area: string; list: KeyList; onOpen(): void }) {
+export function MakeKey({ area, list, onOpen }: { area: AreaOfMe; list: KeyList; onOpen(): void }) {
   const { t } = useTexts()
   const [shows, setShows] = useState<'button' | 'form' | Made>('button')
   /** The program that was added last without a key. */
@@ -72,12 +73,12 @@ export function MakeKey({ area, list, onOpen }: { area: string; list: KeyList; o
   )
 }
 
-function KeyForm({ area, list, close, made, added }: { area: string; list: KeyList; close(): void; made(key: Made): void; /** It comes with a token, and there is no key to show. */ added(name: string): void }) {
+function KeyForm({ area, list, close, made, added }: { area: AreaOfMe; list: KeyList; close(): void; made(key: Made): void; /** It comes with a token, and there is no key to show. */ added(name: string): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
   const form = useRef<HTMLFormElement>(null)
-  const known = useAnswer('access_keys.choices', { params: { area } })
+  const known = useAnswer('access_keys.choices', { params: { area: area.id } })
   const [draft, setDraft] = useState<KeyDraft>(() => emptyDraft(new Date()))
   const [missing, setMissing] = useState<readonly KeyField[]>([])
   const { state, send } = useSend(list.refresh)
@@ -104,7 +105,7 @@ function KeyForm({ area, list, close, made, added }: { area: string; list: KeyLi
     setMissing([])
     if (state.kind !== 'sends') setSent({ name: wanted.body.name, isClient, before: list.data?.keys.map((key) => key.id) ?? [] })
     void send(
-      () => client('access_keys.create', { params: { area }, body: wanted.body }),
+      () => client('access_keys.create', { params: { area: area.id }, body: wanted.body }),
       async ({ key, endsAt }) => {
         if (key === null) added(wanted.body.name)
         else made({ key, name: wanted.body.name, endsAt })
@@ -128,7 +129,7 @@ function KeyForm({ area, list, close, made, added }: { area: string; list: KeyLi
         {(shared) => <input {...shared} maxLength={200} autoComplete="off" value={draft.name} onChange={(event) => change({ name: event.target.value })} />}
       </Field>
       <Choices field="role" label={t('keys.role')} error={errorOf('role')}>
-        {KEY_ROLES.map((role) => (
+        {keyRolesOf(area).map((role) => (
           <label key={role} className="flex min-h-8 items-start gap-2 py-1 text-label pointer-coarse:min-h-11">
             <input type="radio" name={`${id}-role`} className="mt-1 size-4 shrink-0" checked={draft.role === role} onChange={() => change({ role })} />
             <span className="min-w-0">

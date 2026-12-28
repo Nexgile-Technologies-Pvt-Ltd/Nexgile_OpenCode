@@ -42,6 +42,7 @@ const NEW_PARTS: Record<Feature, { name: TextKey; does: TextKey }> = {
   sealed_box: { name: 'part.sealedBox', does: 'part.sealedBox.does' },
   settings: { name: 'part.settings', does: 'part.settings.does' },
   signs: { name: 'part.signs', does: 'part.signs.does' },
+  usage: { name: 'part.usage', does: 'part.usage.does' },
 }
 
 /** What an administrator switched on for this area alone. Nothing here where nothing is on. */

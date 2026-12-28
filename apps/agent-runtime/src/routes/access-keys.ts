@@ -12,7 +12,7 @@ import { personOf } from './people.ts'
 
 const PAGE = 500
 /** An approval is the decision of a person, so no program has this role. */
-const KEY_ROLES = [...ROLES.filter((role) => role !== 'approver'), 'worker', 'agent', 'caller'] satisfies KeyRole[]
+const KEY_ROLES = [...ROLES.filter((role) => role !== 'approver'), 'worker', 'agent', 'caller', 'costs'] satisfies KeyRole[]
 
 /** What the key of an action worker may offer. Its functions get the secrets that the settings give them, so somebody has to name them. */
 const Worker = z.object({ connection: z.string().min(1).max(63), functions: z.array(z.string().min(1).max(200).regex(/^\P{Cc}*$/u, 'has signs in it that nobody can see')).min(1).max(200) })
@@ -26,7 +26,7 @@ const Key = z.object({
   name: z.string(),
   /** The first characters of the key, to know it again. Empty: it comes with a token and no key. */
   start: z.string(),
-  role: z.enum([...ROLES, 'worker', 'agent', 'caller']),
+  role: z.enum([...ROLES, 'worker', 'agent', 'caller', 'costs']),
   /** Only for the role `worker`. */
   worker: Worker.nullable(),
   /** Only for the role `agent`. */

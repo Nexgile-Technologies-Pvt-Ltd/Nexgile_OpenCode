@@ -1,7 +1,8 @@
 /** Cases, runs and their steps (RTM-3, RTM-7). A change names the states it may come from: when it returns false, somebody else was first. */
-import type { Decimal } from '../contracts/json.ts'
+import type { Decimal, Json, JsonObject } from '../contracts/json.ts'
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { runsThatFit } from './run-filter.ts'
+import { saveableJson } from './saveable.ts'
 import { fromColumns, toColumns, type Kept, readPassedOn } from './values.ts'
 
 export type RunState = 'queued' | 'running' | 'waiting' | 'paused' | 'done' | 'failed' | 'canceled' | 'overdue'
@@ -118,6 +119,10 @@ export interface NewRun {
   subject?: string
   isTest?: boolean
   input: Kept
+  /** In whose name it acts, when somebody else has started it. */
+  forPerson?: string | null
+  /** The input itself, of a start whose input can be too large for its row: it can name a cost centre (`usage.ts`). */
+  whole?: JsonObject
   /** Headers of the start for the systems that this run calls, by names in small letters. A run that another one has started gets those of that one. */
   passOn?: Readonly<Record<string, string>>
   at: Date
@@ -134,18 +139,33 @@ export interface RepeatOf {
   origin: { runId: string; at: Date }
 }
 
+/** What of an input can name a cost centre: its short texts and its numbers, some levels deep. */
+function shortValuesOf(value: Json, depth = 5): JsonObject {
+  const short: JsonObject = {}
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return short
+  for (const [name, inner] of Object.entries(value)) {
+    if ((typeof inner === 'string' && inner.length <= 100) || typeof inner === 'number') short[name] = inner
+    else if (depth > 1 && typeof inner === 'object' && inner !== null && !Array.isArray(inner)) short[name] = shortValuesOf(inner, depth - 1)
+  }
+  return short
+}
+
 export async function addRun(tx: AreaTx, run: NewRun): Promise<void> {
   const input = toColumns(run.input, `runs/${run.id}`)
+  const says = saveableJson(shortValuesOf('inline' in run.input ? run.input.inline : (run.whole ?? null)))
   await sqlOf(tx)`
     insert into runs (area_id, id, case_id, release_id, package, workflow, parent_run_id, state, started_by_kind, started_by, is_test,
-      input, input_digest, input_size, created_at, started_at, deadline_at, subject, search_subject, repeats_run_id, repeats_from, origin_run_id, origin_at, settings_number, passed_on)
+      input, input_digest, input_size, created_at, started_at, deadline_at, subject, search_subject, repeats_run_id, repeats_from, origin_run_id, origin_at, settings_number, passed_on, cost_centre)
     values (${tx.area}, ${run.id}, ${run.caseId}, ${run.releaseId}, ${run.package}, ${run.workflow}, ${run.parentRunId ?? null}, ${run.state}, ${run.startedBy.kind}, ${run.startedBy.id}, ${run.isTest ?? false},
       ${input.json}::text::jsonb, ${input.digest}, ${input.size}, ${run.at}, ${run.state === 'running' ? run.at : null}, ${run.deadlineAt ?? null},
       ${run.subject ?? null}, lower(${run.subject ?? null}::text),
       ${run.repeats?.runId ?? null}, ${run.repeats?.from ? JSON.stringify(run.repeats.from) : null}::text::jsonb, ${run.repeats?.origin.runId ?? null}, ${run.repeats?.origin.at ?? null},
       -- a run that another one has started works with the settings of that one
       coalesce((select settings_number from runs where area_id = ${tx.area} and id = ${run.parentRunId ?? null}), (select settings_number from areas where id = ${tx.area})),
-      coalesce(${run.passOn ? JSON.stringify(run.passOn) : null}::text::jsonb, (select passed_on from runs where area_id = ${tx.area} and id = ${run.parentRunId ?? null})))`
+      coalesce(${run.passOn ? JSON.stringify(run.passOn) : null}::text::jsonb, (select passed_on from runs where area_id = ${tx.area} and id = ${run.parentRunId ?? null})),
+      -- and counts for the cost centre of that one
+      case when ${run.parentRunId ?? null}::text is null then cost_centre_of(${tx.area}, ${run.forPerson ?? (run.startedBy.kind === 'person' ? run.startedBy.id : null)}, ${says}::text::jsonb)
+        else (select cost_centre from runs where area_id = ${tx.area} and id = ${run.parentRunId ?? null}) end)`
 }
 
 export interface RunSummary {
