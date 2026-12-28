@@ -384,8 +384,8 @@ A difference is a place where the code and the documents, or two documents, say 
 saved basket for 90 days, the job deletes it after 60. Each one is kept once, with a number in its project (`#12`), a question that
 a person can answer ("How long is a basket kept?"), its places, a state and a person who looks after it. This part describes how
 they are kept. The project's agent reports one with its tool [`report_difference`](mcp.md#report_difference), in a chat or in a run of an
-automation, and the check of a pull request [writes down what it finds](#what-a-pull-request-brings). No page shows them yet: the
-link of a difference leads to its project.
+automation, and the check of a pull request [writes down what it finds](#what-a-pull-request-brings). On the documents each has
+[a mark](#the-mark-on-a-document). A difference has no page of its own yet: its link leads to the project.
 
 **Places.** A difference has one to five: a requirement, a design, code. A passage of a document is known by its criterion or its
 heading, and code by its repository, commit, file and lines, each with what it says and the few words it comes to (`90 days`), since
@@ -445,6 +445,27 @@ GitHub, GitLab, Azure DevOps and Bitbucket.
   already; the decision stays.
 - Nexgile hears of a merge from the Git host's webhook. It reads every pull request with open differences once a day too, for what no
   webhook told it. Without access to the repository it changes nothing and asks again the next day.
+
+### The mark on a document
+
+A difference that waits for a person has a mark on every passage of a document that it is about: a [comment](comments.md) of the kind
+**Differs**, on the exact words. It takes the place of the comment that the automation Detect code drift wrote before.
+
+- **What it says**: which side says something else and what the code says there (`60 days`), the question, the link to the difference, and
+  the commit and the file. The lines of code, or the other document, are the comment's [other place](comments.md#the-kind-of-a-comment). Nexgile
+  writes these words; an agent does not.
+- **Open the difference** stands in the comment and on its card, with how the difference stands. There is no **Not a problem** in it: that is
+  decided once, for all sides, in the difference.
+- **It goes by itself.** When a person decides that the document is right, or that there is no difference, and when the sides agree again, the
+  comment is resolved with a sentence that says why. When the decision is that a document has to change, the marks stay until it has
+  changed. A difference that is opened again opens its marks again.
+- A person can answer in the comment and resolve it by hand. That says nothing about the difference, which waits as before.
+- A difference that a pull request would bring has no mark before the merge.
+- Nobody is told of a mark: whom the difference waits for is told of the difference. The comment is in the name of the person whose
+  check or chat found it, else of the person who looks after it.
+- **Who sees it**: whoever reads the comments of the document. On a document that guests read it is
+  [for members only](comments.md#only-for-members) at first. In an organisation where the agent
+  [reads with each person's access](ask-the-agent.md#whose-access-the-agent-reads-with) it says only that the code says something else.
 
 ### Who is asked
 

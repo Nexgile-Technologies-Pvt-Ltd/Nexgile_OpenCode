@@ -33,6 +33,7 @@ import { defineRoute } from '../define.ts'
 import { CODE_PATH_MAX_CHARS, CODE_REPOSITORY_MAX_CHARS, CodePath } from './code-path.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { ATTACHMENT_LIMITS, AttachmentSummary } from './specs-attachments.ts'
+import { DIFFERENCE_STATES } from './specs-differences.ts'
 import { ThreadQuestion } from './specs-source-question.ts'
 import { SuggestionQuote, SuggestionRelativePosition, SuggestionSourceRef, SUGGESTION_KINDS, SUGGESTION_SOURCES } from './specs-suggestions.ts'
 
@@ -207,6 +208,10 @@ export const SpecComment = z.strictObject({
 })
 export type SpecComment = z.infer<typeof SpecComment>
 
+/** DFT-2: the difference that a comment of the kind `differs` marks: its number in the project (`<KEY>/differences/<number>`), and how it stands. */
+export const ThreadDifference = z.strictObject({ projectKey: z.string().max(20), number: z.number().int().min(1), state: z.enum(DIFFERENCE_STATES) })
+export type ThreadDifference = z.infer<typeof ThreadDifference>
+
 export const SpecCommentThread = z.strictObject({
   id: Id,
   projectId: Id,
@@ -238,6 +243,8 @@ export const SpecCommentThread = z.strictObject({
   unread: z.boolean(),
   /** TRC-5: it asks about a source of a requirement. Absent for any other thread. */
   question: ThreadQuestion.optional(),
+  /** DFT-2: the difference between code and documents that it marks, for people of the project. Absent for any other thread. */
+  difference: ThreadDifference.optional(),
   /** RVW-1: what is wrong with its passage; null for a normal comment. */
   kind: z.enum(FINDING_KINDS).nullable(),
   /** RVW-1: the change that would settle it. */

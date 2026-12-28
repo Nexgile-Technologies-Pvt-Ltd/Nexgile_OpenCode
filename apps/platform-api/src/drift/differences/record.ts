@@ -28,7 +28,7 @@ import { codeFileText } from '../../specs/rule-evidence/file-text.ts'
 import { readDriftSettings, responsibleOf } from '../settings.ts'
 import type { DifferencesEnv } from './env.ts'
 import { agree, passageAfter } from './follow-text.ts'
-import { askToFollow, askToTell } from './queue.ts'
+import { askToFollow, askToMark, askToTell } from './queue.ts'
 import { changed, endDifference, openAgain, recordOf, SYSTEM, type Who } from './states.ts'
 import { keyOf, lockDifferences, lockRows, placesOf, textArray, writePlaces, type DifferenceRow, type PlaceRow } from './store.ts'
 import { codeSide, sentence, sideOfDocument, textSide } from './words.ts'
@@ -398,7 +398,9 @@ export async function recordDifferences(env: DifferencesEnv, orgId: string, proj
         let isOpenedAgain = false
         // the same check again, or a second time in one call: it said so already
         if (isFirst && !seen.has(row.id) && (counts || row.beforeMerge)) {
+          const before = p.known.places.length
           isOpenedAgain = await update(tx, env, who, p.known, p.checked, { counts, at })
+          const hasMore = p.known.places.length > before
           if (counts && (isOpenedAgain || row.beforeMerge)) {
             if (row.beforeMerge) await recordOf(tx, env.events, who, row, 'specs.difference.merged', { found_by: source.by })
             await tx.named('drift.differences.counted')`
@@ -406,6 +408,8 @@ export async function recordDifferences(env: DifferencesEnv, orgId: string, proj
               where org_id = ${tx.orgId} and id = ${row.id}`
             toTell.push(row.id)
           }
+          // a document that this check named and the others did not
+          if (hasMore) await askToMark(tx, row.id, { by: who.actorUserId })
           if (pr && (row.prNumber === null || isOpenedAgain)) await tx.named('drift.differences.pull_request')`update drift_differences set ${pullRequestSql(tx, pr)} where org_id = ${tx.orgId} and id = ${row.id}`
         }
         seen.add(row.id)

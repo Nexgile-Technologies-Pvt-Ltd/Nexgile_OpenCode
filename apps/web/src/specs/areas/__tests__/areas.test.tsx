@@ -170,7 +170,7 @@ describe('somebody with a role on a part', () => {
 
   test('opens the pages whose content is of their part, and no page about the whole project', () => {
     const page = (path: string) => PART_PAGES.has(matchSpecsRoute(path).page)
-    const open = ['NEX', 'NEX/s/ship-faster', 'NEX/features', 'NEX/features/shipping', 'NEX/items', 'NEX/items/board', 'NEX/items/NEX-1', 'NEX/tests', 'NEX/tests/cases/1', 'NEX/knowledge', 'NEX/ask']
+    const open = ['NEX', 'NEX/s/ship-faster', 'NEX/features', 'NEX/features/shipping', 'NEX/items', 'NEX/items/board', 'NEX/items/NEX-1', 'NEX/tests', 'NEX/tests/cases/1', 'NEX/knowledge', 'NEX/ask', 'NEX/differences/1']
     expect(open.filter((path) => !page(path))).toEqual([])
     const closed = ['NEX/settings', 'NEX/settings/members', 'NEX/product', 'NEX/design', 'NEX/skills', 'NEX/feedback', 'NEX/automations', 'NEX/history', 'NEX/open-points', 'NEX/releases', 'NEX/demands', 'NEX/changes', 'NEX/parity', 'NEX/tests/runs', 'NEX/tests/bugs']
     expect(closed.filter(page)).toEqual([])
@@ -180,7 +180,7 @@ describe('somebody with a role on a part', () => {
   // #1777: the search and the project's home name every document to a guest, whose pages were not found
   test('a guest of the whole project opens each of its documents, with a tab for those that have one', () => {
     const page = (path: string) => GUEST_PAGES.has(matchSpecsRoute(path).page)
-    const open = ['NEX', 'NEX/product', 'NEX/product/tech', 'NEX/design', 'NEX/design/overview', 'NEX/skills/plan', 'NEX/tests/runs', 'NEX/tests/bugs/1', 'NEX/open-points/OP-1', 'NEX/oddities']
+    const open = ['NEX', 'NEX/product', 'NEX/product/tech', 'NEX/design', 'NEX/design/overview', 'NEX/skills/plan', 'NEX/tests/runs', 'NEX/tests/bugs/1', 'NEX/open-points/OP-1', 'NEX/oddities', 'NEX/differences/1']
     expect(open.filter((path) => !page(path))).toEqual([])
     expect(['NEX/settings', 'NEX/skills', 'NEX/history', 'NEX/automations', 'NEX/tests/ai', 'NEX/tests/links', 'NEX/requests', 'NEX/urgent-fixes'].filter(page)).toEqual([])
     expect([...GUEST_TABS].filter((tab) => tab !== 'openPoints' && tab !== 'specs' && !page(`NEX/${tab}`))).toEqual([])

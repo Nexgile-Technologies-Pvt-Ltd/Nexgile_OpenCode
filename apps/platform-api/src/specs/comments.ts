@@ -72,6 +72,7 @@ import {
   type FindingKind,
   type SPECS_COMMENTS_ROUTES,
   type SuggestionSourceRef,
+  type ThreadDifference,
   type ThreadQuestion,
   type AttachmentSummary,
 } from '@nexgile/platform-client'
@@ -80,6 +81,7 @@ import { isFindingBody, kindOfLabel } from '@nexgile/spec-model/skills/review'
 import type { SpecAnchor, SpecDocumentKind } from '@nexgile/spec-editor'
 import { defaultResourceGrants, orgScope, type ResourceGrantRegistry, type ResourceRef } from '../authz/authorize.ts'
 import { guestDocument, guestsAmong, guestsReach } from '../authz/guest.ts'
+import { differencesOfThreads } from '../drift/differences/of-threads.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
@@ -296,7 +298,7 @@ export function writtenByAgent(c: Pick<CommentRow, 'source' | 'sourceRef'> | und
 }
 
 /** `place`: the thread's other place as the reader may see it (`placesOf`). */
-export function threadJson(t: ThreadRow, comments: readonly CommentRow[], unread: boolean, question?: ThreadQuestion, place?: CommentPlace) {
+export function threadJson(t: ThreadRow, comments: readonly CommentRow[], unread: boolean, question?: ThreadQuestion, place?: CommentPlace, difference?: ThreadDifference) {
   return {
     id: t.id,
     projectId: t.projectId,
@@ -319,6 +321,7 @@ export function threadJson(t: ThreadRow, comments: readonly CommentRow[], unread
     unread,
     ...(t.membersOnly ? { membersOnly: true as const } : {}),
     ...(question ? { question } : {}),
+    ...(difference ? { difference } : {}),
     kind: t.kind,
     offer: t.offer,
     other: t.other ? (place ?? { readable: false as const, type: t.other.type }) : null,
@@ -334,7 +337,7 @@ async function threadView(tx: OrgTx, userId: string, id: string): Promise<Thread
   if (!t) throw new ApiError('not_found')
   const comments = await commentsOf(tx, [id])
   const unread = await unreadOf(tx, userId, [id])
-  return threadJson(t, comments.get(id) ?? [], unread.has(id), (await questionsOfThreads(tx, userId, [id])).get(id), (await placesOf(tx, userId, [t])).get(id))
+  return threadJson(t, comments.get(id) ?? [], unread.has(id), (await questionsOfThreads(tx, userId, [id])).get(id), (await placesOf(tx, userId, [t])).get(id), (await differencesOfThreads(tx, userId, [id])).get(id))
 }
 
 // ── the service ─────────────────────────────────────────────────────────────
@@ -1113,10 +1116,11 @@ export async function listThreads(tx: OrgTx, userId: string, documentId: string,
   const comments = await commentsOf(tx, threadIds)
   const unread = await unreadOf(tx, userId, threadIds)
   const questions = await questionsOfThreads(tx, userId, threadIds)
+  const differences = await differencesOfThreads(tx, userId, threadIds)
   const places = await placesOf(tx, userId, page)
   const last = page[page.length - 1]
   const reviewed = await tx.named('specs.comments.reviewed_at')<{ at: Date | null }>`select reviewed_at as at from spec_documents where org_id = ${tx.orgId} and id = ${documentId}`
-  return { items: page.map((t) => threadJson(t, comments.get(t.id) ?? [], unread.has(t.id), questions.get(t.id), places.get(t.id))), nextCursor: more && last ? encodeThreadCursor(last) : null, reviewedAt: iso(reviewed[0]?.at ?? null) }
+  return { items: page.map((t) => threadJson(t, comments.get(t.id) ?? [], unread.has(t.id), questions.get(t.id), places.get(t.id), differences.get(t.id))), nextCursor: more && last ? encodeThreadCursor(last) : null, reviewedAt: iso(reviewed[0]?.at ?? null) }
 }
 
 // ── orphans ─────────────────────────────────────────────────────────────────

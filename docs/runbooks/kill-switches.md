@@ -1387,7 +1387,8 @@ down on our own servers and then deleted.
   come back by themselves, people are told too often, or following pushes reads the Git hosts too much.
 - **What people see**: the differences are gone from the pages, their routes answer 403 `feature_disabled`, and nobody is
   told. The agent no longer has `report_difference` and comments on the documents instead, and the check of a pull request compares
-  as before without naming differences. **Keeps working**: the checks of pull requests (`specs.drift_checks`) and the automation that
+  as before without naming differences. No document gets a new mark of a difference; the marks that are there stay until their
+  difference ends. **Keeps working**: the checks of pull requests (`specs.drift_checks`) and the automation that
   looks for drift (`specs.code_drift`), with their comments; every difference, who looks after it and what was decided are kept.
 - **Command and back on**: `kill specs.drift_differences`, then `set specs.drift_differences --enabled true`. The next push to
   a default branch brings what the code says up to date; changes of documents were followed all the time. Per organisation

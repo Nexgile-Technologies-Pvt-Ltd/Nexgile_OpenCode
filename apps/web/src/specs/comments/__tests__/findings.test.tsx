@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
-import { FINDING_KINDS, PlatformApiError, type CommentPlace, type FindingKind, type SpecCommentThread } from '@nexgile/platform-client'
+import { DIFFERENCE_STATES, FINDING_KINDS, PlatformApiError, type CommentPlace, type FindingKind, type SpecCommentThread } from '@nexgile/platform-client'
 import { yjsAdapter } from '@nexgile/spec-editor'
 import { render, textOf } from '../../__tests__/fixtures'
 import { kindDecorations } from '../CommentHighlights'
@@ -14,6 +14,7 @@ import { ALL_FINDINGS, searchWithView, viewFor, viewOfSearch, type FindingsView 
 import { CARDS_AT_FIRST, FindingCards, type FindingCardsProps } from '../FindingCards'
 import { FindingChips } from '../FindingsBar'
 import { allOf, countKinds, heaviestFirst, inOrder, isOpenFinding, numberKinds } from '../kinds'
+import { DIFFERENCE_STATE_WORDS, differenceHref, DifferenceLink } from '../OpenDifference'
 import { existingThreadOf, commentErrorKey } from '../model'
 import { anchorWords, otherHref } from '../other-place'
 import { ANA, comment, t, thread } from './fixtures'
@@ -301,6 +302,16 @@ describe('the cards', () => {
     expect(html).not.toContain('data-sheet-link')
   })
 
+  test('one that marks a difference has no "Not a problem": that is decided on the page of the difference', () => {
+    const mark = finding('differs', { difference: { projectKey: 'SC', number: 12, state: 'open' } })
+    const html = cards([mark, missing])
+    expect(html.match(/data-finding-dismiss/g)).toHaveLength(1)
+    expect(html).toContain('aria-label="Reply: Differs, 1 of 1"')
+    expect(html).not.toContain('aria-label="Not a problem: Differs, 1 of 1"')
+    // whoever may only read still gets to it
+    expect(cards([mark], { mayReply: false, mayDecide: () => false })).toContain('data-finding-actions')
+  })
+
   test('without a page of a project around it the other place is a link to its page', () => {
     expect(cards([clash], { hasSheet: false })).not.toContain('data-sheet-link')
   })
@@ -316,6 +327,29 @@ describe('the cards', () => {
     const resolved = finding('missing', { status: 'resolved' })
     expect(textOf(cards([resolved], { reviewedAt: '2026-12-27T10:00:00.000Z' }))).toMatch(/Nothing that stands in the way of building\. Reviewed on .*2026/)
     expect(cards([resolved])).toBe('')
+  })
+})
+
+describe('the difference of a mark', () => {
+  const difference = { projectKey: 'SC', number: 12, state: 'open' as const }
+
+  test('its address is in the organisation of the page, also when the document of another project is shown', () => {
+    expect(differenceHref(difference, '/o/acme/specs/OTHER/s/basket/requirements')).toBe('/o/acme/specs/SC/differences/12')
+    expect(differenceHref(difference, '/o/acme%20dev/specs/SC')).toBe('/o/acme%20dev/specs/SC/differences/12')
+    expect(differenceHref(difference, '/shared/abc')).toBeNull()
+  })
+
+  test('the link says what it opens, and of which comment', () => {
+    const html = render(createElement(DifferenceLink, { href: '/o/acme/specs/SC/differences/12', difference, name: 'Differs, 1 of 2' }))
+    expect(textOf(html)).toBe('Open the difference')
+    expect(html).toContain('href="/o/acme/specs/SC/differences/12"')
+    expect(html).toContain('aria-label="Open the difference: Differs, 1 of 2"')
+  })
+
+  test('every state has words of its own, which name its number', () => {
+    const words = DIFFERENCE_STATES.map((state) => t(DIFFERENCE_STATE_WORDS[state], { number: 12 }))
+    expect(new Set(words).size).toBe(DIFFERENCE_STATES.length)
+    for (const said of words) expect(said).toStartWith('Difference 12')
   })
 })
 

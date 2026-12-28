@@ -2,8 +2,10 @@
 import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { GitEventBus } from '../../modules/git/event-bus.ts'
+import { commentsEnv } from '../../specs/comments.ts'
 import { differencesEnv } from './env.ts'
 import { followDifferencePushes, registerDifferencePushJob } from './follow-code.ts'
+import { registerDifferenceMarks } from './marks.ts'
 import { followPullRequestEnds, registerPullRequestEnds } from './pull-request.ts'
 import { registerDifferenceNotices } from './tell.ts'
 
@@ -13,11 +15,12 @@ export { recordFindingsOfCheck, type FindingsOfCheck } from './pull-request.ts'
 export { registerDifferencesExportPart } from './privacy.ts'
 export { differenceHandlers } from './routes.ts'
 
-/** The jobs that follow the code and the pull requests, and that tell people. */
+/** The jobs that follow the code and the pull requests, that tell people, and that mark the documents. */
 export function registerDifferences(registry: JobRegistry, deps: AppDeps): void {
   registerDifferencePushJob(registry, () => differencesEnv(deps))
   registerPullRequestEnds(registry, () => differencesEnv(deps))
   registerDifferenceNotices(registry, () => differencesEnv(deps))
+  registerDifferenceMarks(registry, () => ({ differences: differencesEnv(deps), comments: commentsEnv(deps), publicUrl: deps.config.publicUrl }))
 }
 
 /** Follows the pushes and the pull requests of the connected repositories (worker role). */

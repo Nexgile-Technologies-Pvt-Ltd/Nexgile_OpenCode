@@ -39,6 +39,10 @@ A check also writes down the [differences](../specs/drift-checks.md#what-a-pull-
 `drift.differences.pull_request` reads the pull request from its host after a webhook says that it ended and after every check, and
 `drift.differences.pull_requests_look` reads the open ones once a day.
 
+Each difference that waits has [a comment on its documents](../specs/drift-checks.md#the-mark-on-a-document). The job `drift.differences.marks`
+(`apps/platform-api/src/drift/differences/marks.ts`) writes and resolves it after each change of a difference. It reads the difference as it is
+then, so it can run any number of times.
+
 ## Dashboard
 
 Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http://127.0.0.1:3300`):
@@ -57,7 +61,8 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
     the last attempt);
   - `drift.differences.checked` (what a check found, `refused` when its quote or its extract is not in the file),
     `drift.differences.pull_request` (what the end of a pull request changed), `drift.differences.host_silent` (the pull request could
-    not be read);
+    not be read), `drift.differences.marked` (how many comments on documents were `written`, `resolved` and `reopened`),
+    `drift.differences.mark_left_out` (a document that took none, with its `error_code`: `limit_reached` when it is full of comments);
   - the agent job's `specs.agent_job.finished` lines (`kind="drift_check"`, `error_code`, `error_detail`).
 
 ## First 5 minutes

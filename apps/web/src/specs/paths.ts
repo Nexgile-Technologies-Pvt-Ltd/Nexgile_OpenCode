@@ -83,6 +83,7 @@
  *   '<KEY>/security/<id>'                a security finding, for the people on its list (IMP-10)
  *   '<KEY>/open-points'                  the project's open points (REG-1), `?state=…&owner=…&spec=…`
  *   '<KEY>/open-points/<OP-n>'           one of them (also `/<n>`)
+ *   '<KEY>/differences/<n>'              a difference between code and documents (DFT-1), as its comments and messages link it
  *   '<KEY>/oddities'                     what looks wrong and somebody relies on (IMP-7), with the same filters
  *   '<KEY>/topics'                       which topics the project's documents speak of, and which are missing (SCP-12)
  *   '<KEY>/question-sets'                the questions people were asked (SCP-6)
@@ -265,6 +266,7 @@ export type SpecsRoute =
   | { page: 'ruleCheckProgress'; key: string }
   | { page: 'expertInterview'; key: string; interviewId: string }
   | { page: 'openPoint'; key: string; number: number }
+  | { page: 'difference'; key: string; number: number }
   /** TRC-7: the requirements that nobody named a source for. */
   | { page: 'requirementsWithoutSource'; key: string }
   /** SHL-2: the list that a number of the project's home counts. */
@@ -514,6 +516,7 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     const number = /^(?:OP-)?([1-9][0-9]{0,8})$/i.exec(third)?.[1]
     return number && fourth === undefined ? { page: 'openPoint', key, number: Number(number) } : NOT_FOUND
   }
+  if (second === 'differences') return third !== undefined && fourth === undefined && /^[1-9][0-9]{0,8}$/.test(third) ? { page: 'difference', key, number: Number(third) } : NOT_FOUND
   if (second === 'oddities') return third === undefined ? { page: 'oddities', key } : NOT_FOUND
   if (second === 'parity') return third === undefined ? { page: 'parity', key } : NOT_FOUND
   if (second === 'checks') {
@@ -1036,6 +1039,11 @@ export function ruleCheckProgressPath(orgSlug: string, key: string): string {
 /** RUL-5: the questions to one person, for who may edit the project's documents. */
 export function expertInterviewPath(orgSlug: string, key: string, interviewId: string): string {
   return `${ruleChecksPath(orgSlug, key)}/interviews/${interviewId}`
+}
+
+/** One difference between code and documents: the same address as the server gives (`differenceUrl` of platform-api). */
+export function differencePath(orgSlug: string, key: string, number: number): string {
+  return `${projectPath(orgSlug, key)}/differences/${number}`
 }
 
 /** One open point: the same address as the emails, the agent and the search give. */

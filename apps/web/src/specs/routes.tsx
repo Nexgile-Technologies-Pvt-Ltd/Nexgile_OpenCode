@@ -45,6 +45,7 @@ const SkillsLibraryPage = lazy(() => import('./skills-library/SkillsLibraryPage'
 const StandardsPage = lazy(() => import('./standards/StandardsPage'))
 const OdditiesPage = lazy(() => import('./open-points/OdditiesPage'))
 const OpenPointPage = lazy(() => import('./open-points/OpenPointPage'))
+const DifferencePage = lazy(() => import('./differences/DifferencePage'))
 const OpenPointsPage = lazy(() => import('./open-points/OpenPointsPage'))
 const CheckProgressPage = lazy(() => import('./rule-checks/CheckProgressPage'))
 const InterviewPage = lazy(() => import('./expert-interviews/InterviewPage'))
@@ -335,6 +336,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <OpenPointsPage key={`${route.key}/open-points`} projectKey={route.key} />
     case 'oddities':
       return <OdditiesPage key={`${route.key}/oddities`} projectKey={route.key} />
+    case 'difference':
+      return <DifferencePage key={`${route.key}/differences/${route.number}`} projectKey={route.key} />
     case 'openPoint':
       return <OpenPointPage key={`${route.key}/open-points/${route.number}`} projectKey={route.key} number={route.number} />
     case 'parity':

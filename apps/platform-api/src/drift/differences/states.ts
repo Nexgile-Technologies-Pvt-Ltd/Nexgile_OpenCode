@@ -1,6 +1,7 @@
 /**
  * DFT-1: the ways a difference gets from one state to another without a person's answer (decide.ts has those), each with its
- * entry in the project's activity and its audit row. The callers hold the row's lock.
+ * entry in the project's activity and its audit row, and what brings the marks on its documents up to date (marks.ts). The
+ * callers hold the row's lock.
  *
  *   open → code_wrong | text_wrong | not_a_difference | asked      a person (decide.ts)
  *   any but not_a_difference → gone                                 the sides agree (follow-code.ts, follow-text.ts, a check)
@@ -9,6 +10,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { recordSpecsEvent, type SpecsEvent, type SpecsEventContext } from '../../specs/activity.ts'
+import { askToMark } from './queue.ts'
 import type { DifferenceRow } from './store.ts'
 
 /** Who made a change, as the project's activity and the audit row have it. */
@@ -19,6 +21,9 @@ type Named = Pick<DifferenceRow, 'id' | 'projectId' | 'number'>
 
 const about = (d: Named) => ({ project_id: d.projectId, difference_id: d.id, number: d.number })
 
+/** The changes after which the documents are marked in another way (marks.ts). */
+const MARKED: ReadonlySet<string> = new Set(['specs.difference.found', 'specs.difference.merged', 'specs.difference.decided', 'specs.difference.gone', 'specs.difference.reopened'])
+
 export async function recordOf<V extends `specs.difference.${string}` & Parameters<typeof recordSpecsEvent>[2]['verb']>(tx: OrgTx, events: SpecsEventContext, who: Who, difference: Named, verb: V, data: object = {}): Promise<void> {
   await recordSpecsEvent(tx, events, {
     projectId: difference.projectId,
@@ -28,6 +33,7 @@ export async function recordOf<V extends `specs.difference.${string}` & Paramete
     ...who,
     data: { ...about(difference), ...data } as never,
   })
+  if (MARKED.has(verb)) await askToMark(tx, difference.id, { by: who.actorUserId, isReopened: verb === 'specs.difference.reopened' })
 }
 
 /** `updated_at` as every change moves it: forward, also twice in one millisecond. */

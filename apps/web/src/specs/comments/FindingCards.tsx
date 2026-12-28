@@ -1,7 +1,7 @@
 /**
  * RVW-2, at the top of the Comments tab: what stands in the way of building the document. A sentence with the number, the numbers of each
  * kind, and a card for each open finding: its kind, the criterion it is on, the place that it contradicts, what it says, **Reply** and **Not a
- * problem**. The heaviest kind comes first, or the first one in the text.
+ * problem**, or **Open the difference** where it marks one (DFT-2). The heaviest kind comes first, or the first one in the text.
  *
  * Findings whose text was deleted stand at the end under "The text is gone". When nothing is open and an agent reviewed the document, that
  * is said with the day.
@@ -20,6 +20,7 @@ import type { FindingsView } from './findings-view'
 import { CommentMarkdown } from './markdown'
 import { allOf, inOrder, isOpenFinding, numberKinds, type Finding, type FindingOrder, type KindCounts } from './kinds'
 import { FINDING_BUTTON, NotAProblemButton, NotAProblemForm } from './NotAProblem'
+import { OpenDifference } from './OpenDifference'
 import { anchorWords, otherHref } from './other-place'
 import { passageSheet } from './PassageSheet'
 import type { SpecCommentThread } from '@nexgile/platform-client'
@@ -118,6 +119,8 @@ function FindingCard({ finding, number, isGone, active, placeAt, positions, mayR
   const first = finding.comments[0]
   const replies = finding.comments.length - 1
   const isOpen = finding.id === active
+  const { difference } = finding
+  const mayDismiss = !difference && mayDecide(finding)
   return (
     <li aria-current={isOpen ? 'true' : undefined} className={`relative flex min-w-0 flex-col gap-1.5 rounded-lg border bg-background p-2.5 ${isOpen ? 'border-foreground/40' : 'border-border'}`} data-finding-card={finding.id} data-finding-card-kind={finding.kind}>
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-label-sm text-muted-foreground">
@@ -148,15 +151,16 @@ function FindingCard({ finding, number, isGone, active, placeAt, positions, mayR
           {t('specs.comments.panel.replies', { count: replies })}
         </button>
       )}
-      {!isOpen && (mayReply || mayDecide(finding)) && (
+      {!isOpen && (mayReply || mayDismiss || difference) && (
         <div className="flex flex-wrap gap-1.5" data-finding-actions="">
+          {difference && <OpenDifference difference={difference} name={name} className={FINDING_BUTTON} />}
           {mayReply && (
             <SecondaryButton className={FINDING_BUTTON} aria-label={t('specs.comments.kinds.of', { action: t('specs.comments.thread.reply'), name })} onClick={() => onReply(finding.id)} data-finding-reply="">
               {t('specs.comments.thread.reply')}
             </SecondaryButton>
           )}
-          {mayDecide(finding) && <NotAProblemButton name={name} isOpen={isAsking} onOpen={setIsAsking} />}
-          {isAsking && mayDecide(finding) && (
+          {mayDismiss && <NotAProblemButton name={name} isOpen={isAsking} onOpen={setIsAsking} />}
+          {isAsking && mayDismiss && (
             <div className="basis-full pt-1">
               <NotAProblemForm name={name} onOpen={setIsAsking} onReason={(reason) => onNotAProblem(finding.id, reason)} />
             </div>

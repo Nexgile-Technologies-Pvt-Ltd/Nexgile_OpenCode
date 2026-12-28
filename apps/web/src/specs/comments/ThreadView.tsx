@@ -13,6 +13,8 @@
  *
  * TRC-5: a thread that is a question about a source says whom it went to, and each answer has **Use as source**.
  *
+ * DFT-2: a comment that marks a difference between code and documents says how that stands and leads to it.
+ *
  * Where guests read the document, a thread says whether they read it too. Its author and moderators keep it for members,
  * or show it to guests, which asks first: what was written before is then theirs to read.
  */
@@ -33,6 +35,7 @@ import { CommentMarkdown } from './markdown'
 import { CommentComposer, type SendAgain } from './MentionPicker'
 import { commentAuthor, commentBadge, draftKey, type DraftStore, type MentionCandidate } from './model'
 import { NotAProblemButton, NotAProblemForm } from './NotAProblem'
+import { DifferenceLine, OpenDifference } from './OpenDifference'
 
 export interface ThreadViewProps {
   thread: SpecCommentThread
@@ -429,6 +432,7 @@ export function ThreadView(props: ThreadViewProps) {
       ) : (
         <p className="text-label-sm text-foreground/70">{t('specs.comments.thread.wholeDocument')}</p>
       )}
+      {thread.difference && <DifferenceLine difference={thread.difference} />}
       {thread.question && <QuestionLine question={thread.question} me={props.userId} onShowSource={props.onShowSource} />}
       {resolved && (
         <p className="text-label-sm text-foreground/80" data-comment-resolved-by="">
@@ -498,8 +502,8 @@ export function ThreadView(props: ThreadViewProps) {
           )}
         </div>
       )}
-      {props.finding && canStatus && !resolved && <KindField kind={thread.kind} disabled={props.busy} onKind={props.finding.onKind} />}
-      {props.finding?.name && canStatus && !resolved && (
+      {props.finding && canStatus && !resolved && !thread.difference && <KindField kind={thread.kind} disabled={props.busy} onKind={props.finding.onKind} />}
+      {props.finding?.name && canStatus && !resolved && !thread.difference && (
         <div className="flex flex-col gap-1.5" data-finding-actions="">
           <div>
             <NotAProblemButton name={props.finding.name} isOpen={isDismissing} onOpen={setIsDismissing} />
@@ -508,6 +512,7 @@ export function ThreadView(props: ThreadViewProps) {
         </div>
       )}
       <div ref={statusRow} className="flex flex-wrap gap-1.5">
+        {thread.difference && <OpenDifference difference={thread.difference} name={props.finding?.name ?? t('specs.comments.thread.heading')} className="h-7 px-2 text-label-sm" />}
         {canStatus &&
           (resolved ? (
             <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy} onClick={reopenThread} data-comment-reopen="">

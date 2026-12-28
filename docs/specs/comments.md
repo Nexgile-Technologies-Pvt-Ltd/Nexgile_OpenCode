@@ -126,6 +126,10 @@ A comment can say what is wrong with its text. A comment without a kind is a nor
 - Comments that were written before there were kinds and begin with a label of a review get their kind from it: **Ambiguity** is Unclear,
   **Gap** is Missing, **Conflict** is Contradicts and **Duplicate** is Written twice. This happens in the background, in the first month
   after the update, and only for what an agent, an automation or a coding agent wrote; a kind that a person set or took away stays so.
+- A comment of the kind Differs can be **the mark of a difference** between code and documents
+  ([The mark on a document](drift-checks.md#the-mark-on-a-document)). It says how that difference stands, **Open the difference** leads to it, and it is
+  resolved when the difference is decided or gone. In the API the thread has `difference` with the project's key, the number and the
+  state; a guest, and somebody with whom only the document is shared, read the comment without it.
 - Word and PDF files with comments write the kind in front of them. The exports carry it too.
 
 ### On the page
@@ -139,7 +143,7 @@ open comment with a kind is a **finding**, and can be seen as one. Without them 
 - **Above the text** stand the numbers: "2 contradict", "3 missing", "2 unclear". A press shows only that kind, in the text and in the
   list, and goes to the first passage of it; one more press shows all. **Hide** takes all marks out of the text, for reading.
 - **In the Comments tab** each finding is a card: its kind, the criterion it is on, the place that it contradicts, what it says, **Reply** and
-  **Not a problem**. They are sorted by weight (Contradicts, Missing, Unclear, Written twice, Differs) or as in the text. A finding whose text was
+  **Not a problem** (the mark of a difference has **Open the difference** in its place). They are sorted by weight (Contradicts, Missing, Unclear, Written twice, Differs) or as in the text. A finding whose text was
   deleted stands at the end, under "The text is gone". The comments without a kind are listed below the findings.
 - **The other place** opens beside the text: the words of both places at the top, and below them the whole other document with its passage marked.
 - When no finding is open and an agent has reviewed the document, the tab says "Nothing that stands in the way of building" with the day.

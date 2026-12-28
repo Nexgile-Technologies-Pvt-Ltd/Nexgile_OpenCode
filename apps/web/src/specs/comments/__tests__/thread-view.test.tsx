@@ -425,3 +425,23 @@ describe('TRC-5: a question about a source', () => {
     expect(uses(view(asked(), [answer], { onUseAsSource: undefined }))).toBe(0)
   })
 })
+
+describe('a comment that marks a difference between code and documents (DFT-2)', () => {
+  const finding = { name: 'Differs, 1 of 1', onKind: noop, onNotAProblem: async () => null }
+  const mark = (state: 'open' | 'code_wrong') => thread({ kind: 'differs', difference: { projectKey: 'SC', number: 12, state } })
+
+  test('says how the difference stands, with the new screens and without them', () => {
+    for (const extra of [{}, { finding }]) {
+      expect(textOf(render(createElement(ThreadView, props({ thread: mark('open'), ...extra }))))).toContain('Difference 12: a person decides which side is right.')
+      expect(textOf(render(createElement(ThreadView, props({ thread: mark('code_wrong'), ...extra }))))).toContain('Difference 12: the document is right, and the code has to change.')
+    }
+    expect(render(createElement(ThreadView, props()))).not.toContain('data-difference-state')
+  })
+
+  test('is not dismissed and gets no other kind here; another finding still is', () => {
+    const html = render(createElement(ThreadView, props({ thread: mark('open'), finding, canModerate: true })))
+    expect(html).not.toContain('data-finding-dismiss')
+    expect(html).toContain('data-comment-resolve')
+    expect(render(createElement(ThreadView, props({ thread: thread({ kind: 'differs' }), finding, canModerate: true })))).toContain('data-finding-dismiss')
+  })
+})

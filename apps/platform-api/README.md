@@ -1499,10 +1499,14 @@ documents, say different things. People read about it, and about the states, in
   `report_difference` uses the same two) and leaves out what a pull request changed on both sides. The end of a pull request is read from
   its host by `drift.differences.pull_request`, queued by a delivery, by every check, and once a day by `drift.differences.pull_requests_look`.
   `shown.ts` is all that a comment may say, `comment.ts` writes it again when the state of a difference changes.
+- **The mark on a document (DFT-2, migrations `0438_difference_marks.sql` and `0439_difference_marks_index.sql`).** `marks.ts` keeps one thread of the
+  kind Differs for each passage of a document (`drift_difference_places.thread_id`). `recordOf` in `states.ts` queues the job
+  `drift.differences.marks` with every change of a state, in the same transaction. The job locks the marks of the difference, never the
+  difference: whoever changes one holds that lock already. `of-threads.ts` gives a comment the number and the state of its difference.
 - **Off.** The kill switch `specs.drift_differences`.
 
 Tests: `src/drift/__tests__/differences.integration.ts` (pushes of GitHub and GitLab, documents, people at one moment, 1,000 rows),
-`differences-pull-request.integration.ts` (from the check to the merge), `differences-on-host.ts` (the same steps on each of the other hosts),
+`differences-pull-request.integration.ts` (from the check to the merge), `differences-marks.integration.ts` (the comments on the documents), `differences-on-host.ts` (the same steps on each of the other hosts),
 `packages/spec-model/src/__tests__/differences.test.ts` (the same or not, 18 cases).
 
 **Programmes (SGN-4, `src/specs/programmes/`, migrations `0245_programmes.sql` and `0262_programme_releases.sql`).** Several projects that build one thing,

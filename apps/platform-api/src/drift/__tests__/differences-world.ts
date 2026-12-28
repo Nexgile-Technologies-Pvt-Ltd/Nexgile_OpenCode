@@ -28,7 +28,7 @@ import { materializeInTx } from '../../specs/collab/materialize.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { differencesEnv, recordDifferences, registerDifferences, startDifferencePushes, type DifferencesEnv, type FoundBy, type FoundDifference } from '../differences/index.ts'
 import { DIFFERENCES_PULL_REQUEST_JOB } from '../differences/pull-request.ts'
-import { DIFFERENCES_PUSH_JOB, DIFFERENCES_TELL_JOB, TELL_AFTER_MS } from '../differences/queue.ts'
+import { DIFFERENCES_MARKS_JOB, DIFFERENCES_PUSH_JOB, DIFFERENCES_TELL_JOB, TELL_AFTER_MS } from '../differences/queue.ts'
 
 export type Host = 'github' | 'gitlab'
 export type Files = Record<string, FileContent>
@@ -174,7 +174,7 @@ export async function nextTest(): Promise<void> {
   on.differences = true
   // the pushes of this test are not looked at for the projects of earlier ones
   await w.t.admin`update spec_projects set archived_at = now() where org_id = ${A} and archived_at is null`
-  await w.t.admin`delete from jobs where kind in (${DIFFERENCES_PUSH_JOB}, ${DIFFERENCES_TELL_JOB}, ${DIFFERENCES_PULL_REQUEST_JOB})`
+  await w.t.admin`delete from jobs where kind in (${DIFFERENCES_PUSH_JOB}, ${DIFFERENCES_TELL_JOB}, ${DIFFERENCES_PULL_REQUEST_JOB}, ${DIFFERENCES_MARKS_JOB})`
   await toldNow()
   w.clock.now += 3_601_000
 }
@@ -257,8 +257,8 @@ export async function push(s: Scene, files: Files): Promise<string> {
   return after
 }
 
-/** A project with a spec, both documents, its repository, and the job's file that says 60. */
-export async function scene(o: { host?: Host; repository?: boolean } = {}): Promise<Scene> {
+/** A project with a spec, both documents, its repository, and the job's file that says 60. `live`: documents that the co-editing service can open. */
+export async function scene(o: { host?: Host; repository?: boolean; live?: boolean; markdown?: { requirements: string; design: string } } = {}): Promise<Scene> {
   const host = o.host ?? 'github'
   const key = `DF${++n}`
   const made = await w.t.db.withOrg(
@@ -266,10 +266,12 @@ export async function scene(o: { host?: Host; repository?: boolean } = {}): Prom
     async (tx) => {
       const project = await createProject(tx, sctx, actor(), { name: 'Shop', key, description: 'DFT-1', visibility: 'private' })
       for (const role of ['editor', 'commenter', 'viewer'] as const) await putMember(tx, sctx, actor(), project.id, P[role].userId, role)
-      const { spec, documents } = await createSpec(tx, sctx, actor(), project.id, { name: 'Baskets', type: 'feature', description: 'Baskets of the shop' })
+      const { spec, documents } = await createSpec(tx, sctx, actor(), project.id, { name: 'Baskets', type: 'feature', description: 'Baskets of the shop', ...(o.live ? { markdown: o.markdown ?? { requirements: REQUIREMENTS(), design: DESIGN() } } : {}) })
       const of = (kind: string) => documents.find((d) => d.kind === kind)!.id
-      await writeMarkdown(tx, of('requirements'), REQUIREMENTS())
-      await writeMarkdown(tx, of('design'), DESIGN())
+      if (!o.live) {
+        await writeMarkdown(tx, of('requirements'), REQUIREMENTS())
+        await writeMarkdown(tx, of('design'), DESIGN())
+      }
       return { projectId: project.id, specId: spec.id, requirements: of('requirements'), design: of('design') }
     },
     { userId: P.owner.userId },
