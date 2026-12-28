@@ -119,6 +119,11 @@ describe('a round', () => {
     // a place that the round does not have
     expect((await tell(order, [told(4)], '0.06')).status).toBe(200)
     expect((await look(round.id)).talks).toHaveLength(4)
+    // one that is not over, or that the round does not have, is not there: neither to read nor to judge
+    for (const [place, status] of [[4, 404], [199, 404], [-1, 400], ['x', 400]] as const) {
+      await j.refused(A.viewer, 'GET', at(`/${round.id}/talks/${place}`), undefined, status, status === 404 ? 'not_found' : 'validation_failed')
+      await j.refused(A.editor, 'PUT', at(`/${round.id}/talks/${place}/verdict`), { verdict: 'good', note: 'Fine.', seen: null }, status, status === 404 ? 'not_found' : 'validation_failed')
+    }
     await runtime.answer(round.id, report({ costUsd: '0.01' }))
     expect((await look(round.id)).round.costUsd).toBe('0.06')
   })
