@@ -121,7 +121,7 @@ describe('the rules of the units (ORG-3)', () => {
 
   test('are taken by a Runtime whose settings name them, and are no order', () => {
     expect(STUDIO_LINK_TAKES).toContain('rules')
-    for (const kind of ['try', 'tests', 'judge', 'tables'] as const) expect(takesOrder(['rules'], kind)).toBe(false)
+    for (const kind of ['try', 'tests', 'judge', 'tables', 'text'] as const) expect(takesOrder(['rules'], kind)).toBe(false)
   })
 
   test('a content rule in words of a newer Studio is read: the Runtime says that it cannot hold it', () => {
