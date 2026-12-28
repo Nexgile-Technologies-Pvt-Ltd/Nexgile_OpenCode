@@ -21,7 +21,7 @@ import torch.nn.functional as F
 
 STEP, MADE, OPEN = sys.argv[1:4]
 SUBJECTS = ("hate", "threats", "sexual", "self_harm")
-ROWS, WIDE, INNER = 1 << 17, 32, 64
+ROWS, WIDE, INNER = 1 << 17, 32, 96
 HELD_BACK = 50
 random.seed(3)
 torch.manual_seed(3)

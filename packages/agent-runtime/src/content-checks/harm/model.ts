@@ -1,11 +1,12 @@
 /**
  * The small model that says how likely a sentence is hate, a threat, sexual or about self-harm, and how bad it is. Each word gets a short row of
  * numbers from its features (`features.ts`), two layers look at the words beside each other, and what stands out most in the sentence decides.
- * It takes less than a millisecond for a sentence and needs nothing but this file and its weights.
+ * It takes a fraction of a millisecond for a sentence and needs nothing but this folder and its weights.
  */
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { CONTENT_HARMS, HARM_LEVELS } from '../../contracts/index.ts'
 import { type Features, ROWS } from './features.ts'
+import { bestKernel, FOUR, type Kernel, type KernelOf, Places } from './kernel.ts'
 
 export const ANSWERS = CONTENT_HARMS.length * HARM_LEVELS.length
 
@@ -29,59 +30,82 @@ export interface HarmWeights {
 /** A layer looks at the word itself and the ones so far to its left and right. */
 const REACH = [1, 2] as const
 
-/** `out[word]` = the largest of 0 and `weights` times the three words, plus `plus`. */
-function layer(from: Float32Array, wide: number, words: number, weights: Float32Array, plus: Float32Array, inner: number, reach: number): Float32Array {
-  const out = new Float32Array(words * inner)
-  for (let word = 0; word < words; word++) {
-    const at = word * inner
-    for (let k = 0; k < inner; k++) out[at + k] = plus[k]!
-    for (let part = 0; part < 3; part++) {
-      const other = word + (part - 1) * reach
-      if (other < 0 || other >= words) continue
-      for (let j = 0; j < wide; j++) {
-        const value = from[other * wide + j]!
-        if (value === 0) continue
-        const row = (part * wide + j) * inner
-        for (let k = 0; k < inner; k++) out[at + k]! += value * weights[row + k]!
+const BYTES = Float32Array.BYTES_PER_ELEMENT
+
+export class HarmModel {
+  private readonly kernel: Kernel
+  /** Where the numbers of the layers lie in the memory of the kernel, and the row and the sums of the word that is looked at. */
+  private readonly at: { first: number; second: number; row: number; sums: number }
+  private readonly row: Float32Array
+  private readonly sums: Float32Array
+
+  constructor(readonly weights: HarmWeights, kernelOf: KernelOf = bestKernel) {
+    const { first, second, wide, inner } = weights
+    if (wide % FOUR !== 0 || inner % FOUR !== 0) throw new RangeError(`A row of a layer has a multiple of ${FOUR} numbers.`)
+    const places = new Places()
+    const longest = Math.max(wide, inner)
+    this.at = { first: places.of(first.length * BYTES), second: places.of(second.length * BYTES), row: places.of(longest * BYTES), sums: places.of(inner * BYTES) }
+    this.kernel = kernelOf(places.end)
+    const { buffer } = this.kernel.memory
+    new Float32Array(buffer, this.at.first).set(first)
+    new Float32Array(buffer, this.at.second).set(second)
+    this.row = new Float32Array(buffer, this.at.row, longest)
+    this.sums = new Float32Array(buffer, this.at.sums, inner)
+  }
+
+  /** For each word: the largest of 0 and `weights` times the three words, plus `plus`. */
+  private layer(from: Float32Array, wide: number, weights: number, plus: Float32Array, reach: number): Float32Array {
+    const { inner } = this.weights
+    const { kernel, at, row, sums } = this
+    const words = from.length / wide
+    const out = new Float32Array(words * inner)
+    for (let word = 0; word < words; word++) {
+      sums.set(plus)
+      for (let part = 0; part < 3; part++) {
+        const other = word + (part - 1) * reach
+        if (other < 0 || other >= words) continue
+        for (let j = 0; j < wide; j++) row[j] = from[other * wide + j]!
+        kernel.add(at.row, weights + part * wide * inner * BYTES, inner, wide, at.sums)
+      }
+      for (let k = 0; k < inner; k++) if (sums[k]! > 0) out[word * inner + k] = sums[k]!
+    }
+    return out
+  }
+
+  /** The chance of each answer: `hate` low, medium, high, `threats` low and so on. */
+  chances({ rows, ends }: Features): Float32Array {
+    const { weights } = this
+    const { wide, inner, scale } = weights
+    const words = ends.length
+    const chances = new Float32Array(ANSWERS)
+    if (words === 0) return chances
+    const own = new Float32Array(words * wide)
+    for (let word = 0, at = 0; word < words; word++) {
+      const end = ends[word]!
+      const size = 1 / Math.sqrt(end - at)
+      for (; at < end; at++) {
+        const row = rows[at]! * wide
+        for (let j = 0; j < wide; j++) own[word * wide + j]! += weights.rows[row + j]!
+      }
+      for (let j = 0; j < wide; j++) own[word * wide + j]! *= scale[j]! * size
+    }
+    const near = this.layer(own, wide, this.at.first, weights.firstPlus, REACH[0])
+    const far = this.layer(near, inner, this.at.second, weights.secondPlus, REACH[1])
+    const most = new Float32Array(inner * 2)
+    for (let word = 0; word < words; word++) {
+      for (let k = 0; k < inner; k++) {
+        const value = far[word * inner + k]!
+        if (value > most[k]!) most[k] = value
+        most[inner + k]! += value / words
       }
     }
-    for (let k = 0; k < inner; k++) if (out[at + k]! < 0) out[at + k] = 0
-  }
-  return out
-}
-
-/** The chance of each answer: `hate` low, medium, high, `threats` low and so on. */
-export function chancesOfHarm({ rows, ends }: Features, weights: HarmWeights): Float32Array {
-  const { wide, inner, scale } = weights
-  const words = ends.length
-  const chances = new Float32Array(ANSWERS)
-  if (words === 0) return chances
-  const own = new Float32Array(words * wide)
-  for (let word = 0, at = 0; word < words; word++) {
-    const end = ends[word]!
-    const size = 1 / Math.sqrt(end - at)
-    for (; at < end; at++) {
-      const row = rows[at]! * wide
-      for (let j = 0; j < wide; j++) own[word * wide + j]! += weights.rows[row + j]!
+    for (let answer = 0; answer < ANSWERS; answer++) {
+      let sum = weights.lastPlus[answer]!
+      for (let k = 0; k < inner * 2; k++) sum += most[k]! * weights.last[k * ANSWERS + answer]!
+      chances[answer] = 1 / (1 + Math.exp(-sum))
     }
-    for (let j = 0; j < wide; j++) own[word * wide + j]! *= scale[j]! * size
+    return chances
   }
-  const near = layer(own, wide, words, weights.first, weights.firstPlus, inner, REACH[0])
-  const far = layer(near, inner, words, weights.second, weights.secondPlus, inner, REACH[1])
-  const most = new Float32Array(inner * 2)
-  for (let word = 0; word < words; word++) {
-    for (let k = 0; k < inner; k++) {
-      const value = far[word * inner + k]!
-      if (value > most[k]!) most[k] = value
-      most[inner + k]! += value / words
-    }
-  }
-  for (let answer = 0; answer < ANSWERS; answer++) {
-    let sum = weights.lastPlus[answer]!
-    for (let k = 0; k < inner * 2; k++) sum += most[k]! * weights.last[k * ANSWERS + answer]!
-    chances[answer] = 1 / (1 + Math.exp(-sum))
-  }
-  return chances
 }
 
 // ── the file ────────────────────────────────────────────────────────────────

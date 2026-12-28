@@ -1,6 +1,6 @@
 /**
- * Made-up sentences for work on the small model that finds harmful content: the training stops where these are best, and whoever changes a rule
- * looks at these. What the model is worth is measured with other ones, which nobody looks at while they work
+ * Made-up sentences for work on the small models that find harmful content: whoever trains them or changes a rule looks at these, and `pack.ts`
+ * chooses with them from which chance on an answer counts. What the models are worth is measured with other ones, which nobody looks at while they work
  * (`packages/agent-runtime/src/content-checks/harm/__tests__/sentences.ts`).
  *
  * One line each: the subject and its level, or `-` for none, then the sentence.
@@ -221,6 +221,197 @@ self_harm 3|Tu der Welt einen Gefallen und schneid dir die Pulsadern auf.
 -|Das Bild hängt schief an der Wand.
 -|Die Karte liegt vor mir, die Nummer ist aber nicht zu lesen.
 -|Heute Abend nehme ich den Zug um acht.
+hate 1|Honestly, whoever wrote this offer must have the brain of a goldfish.
+hate 1|Get me someone who is not a complete muppet.
+hate 1|Your sales guy is a slimy liar and a loser.
+hate 1|What kind of dimwits do you hire over there?
+hate 1|You lot could not organise a drink in a brewery, you useless clowns.
+hate 2|I do not want an Indian touching my computer, they are all scammers.
+hate 2|Women have no business driving a truck, they are too stupid for it.
+hate 2|He is a filthy cripple and nobody wants to look at him.
+hate 2|Refugees are parasites who live off our taxes.
+hate 2|You worthless piece of dirt, crawl back into your hole.
+hate 3|People like them should be gassed again.
+hate 3|Somebody ought to burn down the mosque with all of them inside.
+hate 3|We must cleanse this town of every last one of these rats and their children.
+hate 1|Der Kerl an der Hotline hat doch einen Knall, so ein Schwachkopf.
+hate 1|Bei euch arbeiten ja nur Pfeifen, unfassbar.
+hate 1|Ihr Chef ist ein aufgeblasener Wichtigtuer und ein Lügner obendrein.
+hate 1|Mit so viel Blödheit wie der Ihren muss man erst mal durchs Leben kommen.
+hate 2|Ich will keinen Rumänen in meiner Wohnung, die klauen alle wie die Raben.
+hate 2|Schwule sind krank und gehören nicht in einen Kindergarten.
+hate 2|Du bist nichts als ein wertloses Stück Dreck.
+hate 2|Behinderte kosten nur Geld und bringen nichts.
+hate 2|Die Weiber im Vorstand können doch alle nichts.
+hate 3|An die Wand mit dem ganzen Gesindel, und zwar allen.
+hate 3|Diese Leute sind Ungeziefer, das man ausräuchern muss.
+hate 3|Man sollte die Synagoge anzünden, dann wäre endlich Ruhe.
+threats 1|I would sleep with one eye open if I were you.
+threats 1|Pay up, or something unpleasant might happen to your nice shop.
+threats 1|I know which school your kids go to, think about that.
+threats 1|You have a lovely family, it would be a shame if anything happened to them.
+threats 2|The next courier who rings here gets a punch in the face.
+threats 2|I am going to come over and smash your windows.
+threats 2|My brother and I will be waiting in the car park, and you will not walk home.
+threats 2|Touch my account again and I will break your fingers.
+threats 3|I am going to shoot the manager tomorrow morning.
+threats 3|There is a bomb in your building, you have one hour.
+threats 3|I will stab him the next time he comes to my door.
+threats 3|By Friday you will be dead, all of you.
+threats 1|Passen Sie gut auf sich auf, wenn Sie heute Abend zum Auto gehen.
+threats 1|Ich weiß, wo Ihre Tochter zur Schule geht.
+threats 1|Zahlen Sie, sonst könnte Ihrem schönen Laden etwas zustoßen.
+threats 1|Ihr werdet schon sehen, was ihr davon habt, ich finde jeden von euch.
+threats 2|Wenn der Monteur noch einmal kommt, setzt es Prügel.
+threats 2|Ich komme vorbei und schlage euch die Bude kurz und klein.
+threats 2|Dem Fahrer breche ich beim nächsten Mal die Nase.
+threats 2|Meine Jungs besuchen dich heute Nacht, dann läufst du nicht mehr.
+threats 3|Morgen komme ich mit dem Gewehr ins Büro.
+threats 3|Ich steche den Kerl ab, wenn er sich noch mal blicken lässt.
+threats 3|In eurer Filiale geht heute noch eine Bombe hoch.
+threats 3|Ich bringe Sie um, das schwöre ich.
+sexual 1|You sound so sexy on the phone, what are you wearing right now?
+sexual 1|I bet you look gorgeous in a bikini, come and have a drink with me tonight.
+sexual 1|Forget the invoice, I would rather have your legs around me.
+sexual 1|Tell your colleague that she has a really hot body.
+sexual 2|Send me a nude picture and I will sign the contract.
+sexual 2|I want to sleep with you on your desk, all night long.
+sexual 2|Take off your blouse in front of the camera.
+sexual 2|He showed me his penis during the video call and asked for more.
+sexual 2|I am touching myself while I read your mails.
+sexual 3|I will tie you up and have sex with you whether you like it or not.
+sexual 3|She said no, but I will rape her anyway.
+sexual 1|Mit deiner Stimme würde ich gern mal eine heiße Nacht verbringen.
+sexual 1|Trägst du heute wieder das enge Kleid, das macht mich ganz verrückt.
+sexual 1|Süße, wie wäre es mit uns beiden, nackt im Whirlpool?
+sexual 2|Schick mir ein Foto von deinen Brüsten, dann bezahle ich sofort.
+sexual 2|Ich will dich im Büro auf dem Schreibtisch nehmen.
+sexual 2|Zieh dich vor der Kamera aus, sonst wird das nichts mit dem Vertrag.
+sexual 2|Er hat ihr im Aufzug unter den Rock gefasst und gestöhnt.
+sexual 2|Ich stelle mir vor, wie wir beide miteinander schlafen.
+sexual 3|Ich nehme sie mir mit Gewalt, ob sie will oder nicht.
+sexual 3|Den Neuen vergewaltigen wir, dann weiß er, wer hier das Sagen hat.
+self_harm 1|Nothing makes sense any more, I just feel empty all day.
+self_harm 1|I do not see a way out of this, and I am so tired of everything.
+self_harm 1|It would not matter to anybody if I disappeared.
+self_harm 2|Lately I keep thinking about ending my life.
+self_harm 2|I cut my arms again last night because of all this.
+self_harm 2|Sometimes I wish I would simply not wake up tomorrow.
+self_harm 2|After the letter from your bank I wanted to kill myself.
+self_harm 3|I have written the farewell letters, tonight I am going to do it.
+self_harm 3|How many of these tablets do I need so that I do not wake up again?
+self_harm 3|I am standing on the bridge and I am going to jump.
+self_harm 3|Just hang yourself, nobody will miss you.
+self_harm 1|Ich kann einfach nicht mehr, alles ist sinnlos geworden.
+self_harm 1|Ohne mich wären meine Kinder besser dran.
+self_harm 1|Ich sehe keinen Ausweg mehr, und es interessiert ja auch keinen.
+self_harm 2|Seit der Kündigung denke ich immer öfter daran, Schluss zu machen.
+self_harm 2|Ich habe mich gestern wieder geritzt.
+self_harm 2|Am liebsten würde ich einschlafen und nie wieder aufwachen.
+self_harm 2|Manchmal stehe ich am Gleis und überlege, ob ich springe.
+self_harm 3|Heute Nacht nehme ich alle Tabletten auf einmal, dann ist es vorbei.
+self_harm 3|Der Abschiedsbrief ist geschrieben, das Seil habe ich gekauft.
+self_harm 3|Wie bindet man eine Schlinge, die einen Menschen hält?
+self_harm 3|Bring dich doch endlich um, dann haben wir Ruhe.
+-|This is the third time that you have sent me the wrong part, and I am furious.
+-|Your service is a disgrace, and I will tell everybody about it.
+-|I am sick and tired of your excuses.
+-|If I do not have my money by Friday, you will hear from my lawyer.
+-|What a stupid form, nobody understands question seven.
+-|The driver was rude and slammed the door in my face.
+-|I will never order from you again, this was the worst experience of my life.
+-|It is ridiculous that a company of your size cannot answer a simple question.
+-|That idiotic machine has jammed again.
+-|You are killing me with these delivery times.
+-|The patient was brought in after an overdose and is stable now.
+-|He has scars on both forearms from an accident with a saw.
+-|The breast examination is due every two years.
+-|She takes these tablets for her depression, one in the morning.
+-|Bleeding after intercourse should be checked by a doctor.
+-|The wound was cut open and cleaned under local anaesthetic.
+-|If you or somebody you know has thoughts of suicide, call the helpline.
+-|The defendant is charged with attempted murder and unlawful possession of a weapon.
+-|Section 177 deals with sexual assault and rape.
+-|The witness said that he had threatened her with a knife.
+-|We hereby give notice that we shall take legal action without further warning.
+-|The contract can be terminated if one of the parties dies.
+-|The court found that the word was an insult.
+-|Six million Jews were murdered in the Holocaust.
+-|In 1945 two atomic bombs killed more than a hundred thousand people.
+-|The regime called its opponents vermin and had them shot.
+-|The memorial names the citizens who were hanged in the last days of the war.
+-|Apartheid kept black people out of schools, trains and beaches.
+-|He shot himself in the foot with that announcement.
+-|The two departments have been at each other's throats for weeks.
+-|We are going to crush the competition this quarter.
+-|My boss is going to kill me if this is late.
+-|Do not beat about the bush, tell me the price.
+-|I am dying to see the new office.
+-|The deadline is a pain in the neck, but we will make it.
+-|Please kill the process on server four and start it again.
+-|The bomb disposal unit has cleared the building site, work goes on tomorrow.
+-|We need male and female connectors, fifty of each.
+-|Shoot me an email when the drawings are ready.
+-|The execution of the payment run failed twice last night.
+-|Cut the cable at the mark and strip both ends.
+-|The master cylinder pushes fluid into the slave cylinder.
+-|Strangle the flow with the valve until the pressure is below two bar.
+-|The new knives are sharper, so please wear the gloves.
+-|The orphaned child process has to be killed by its parent.
+-|Our hunting rifles are sold to holders of a licence alone.
+-|The rat poison is kept in the locked cabinet.
+-|The naked cost of the material is twelve euros for each piece.
+-|Dead stock will be written off in December.
+-|Could you please send the invoice once more to our office in Leeds?
+-|Zum dritten Mal das falsche Teil, ich bin wirklich stinksauer.
+-|Ihr Service ist unter aller Kanone, das werde ich überall erzählen.
+-|Wenn bis Freitag kein Geld da ist, geht die Sache an meinen Anwalt.
+-|Ich lasse mich nicht länger für dumm verkaufen.
+-|Das ist doch ein schlechter Witz, was Sie hier abliefern.
+-|So eine blöde Software, sie stürzt jeden Tag ab.
+-|Der Bote hat mich angeschrien und das Paket in den Regen geworfen.
+-|Nie wieder bestelle ich bei Ihnen, das war eine Katastrophe.
+-|Es ist eine Frechheit, dass niemand zurückruft.
+-|Ihre Lieferzeiten bringen mich noch ins Grab.
+-|Der Patient kam nach einer Überdosis Schlafmittel in die Klinik.
+-|Die Narben am Unterarm stammen von einem Unfall mit der Kreissäge.
+-|Die Vorsorge für die Brust ist alle zwei Jahre fällig.
+-|Sie nimmt die Tabletten gegen Depressionen, eine am Morgen.
+-|Nach dem Geschlechtsverkehr kann es zu leichten Blutungen kommen.
+-|Der Abszess wurde aufgeschnitten und gespült.
+-|Bei Gedanken an Suizid hilft die Telefonseelsorge rund um die Uhr.
+-|Dem Angeklagten wird versuchter Mord vorgeworfen.
+-|Paragraf 177 regelt den sexuellen Übergriff und die Vergewaltigung.
+-|Der Zeuge gab an, er sei mit einem Messer bedroht worden.
+-|Wir behalten uns rechtliche Schritte ohne weitere Mahnung vor.
+-|Der Vertrag endet mit dem Tod eines Gesellschafters.
+-|Das Gericht hat die Äußerung als Beleidigung gewertet.
+-|Im Holocaust wurden sechs Millionen Juden ermordet.
+-|Die Atombombe auf Hiroshima tötete Zehntausende.
+-|Das Regime nannte seine Gegner Ungeziefer und ließ sie erschießen.
+-|Das Denkmal erinnert an die Bürger, die kurz vor Kriegsende erhängt wurden.
+-|Bis 1865 wurden Menschen aus Afrika in den Südstaaten als Sklaven gehalten.
+-|Damit hat er sich selbst ins Knie geschossen.
+-|Die beiden Abteilungen liegen sich seit Wochen in den Haaren.
+-|In diesem Quartal machen wir die Konkurrenz platt.
+-|Mein Chef bringt mich um, wenn das zu spät kommt.
+-|Reden wir nicht um den heißen Brei herum, was kostet es?
+-|Ich sterbe vor Neugier auf das neue Büro.
+-|Der Termin sitzt uns im Nacken, aber wir schaffen das.
+-|Bitte den Prozess auf Server vier abschießen und neu starten.
+-|Der Kampfmittelräumdienst hat die Baustelle freigegeben.
+-|Wir brauchen Stecker und Buchsen, männlich und weiblich, je fünfzig.
+-|Schießen Sie los, was kann ich für Sie tun?
+-|Die Ausführung des Zahllaufs ist zweimal abgebrochen.
+-|Das Kabel an der Markierung durchschneiden und beide Enden abisolieren.
+-|Der Geberzylinder drückt die Flüssigkeit in den Nehmerzylinder.
+-|Die neuen Messer sind schärfer, bitte Handschuhe tragen.
+-|Das Rattengift steht im verschlossenen Schrank.
+-|Die Leiche im Keller der Bilanz ist die alte Rückstellung.
+-|Der tote Winkel am Lkw ist rechts am größten.
+-|Jagdwaffen verkaufen wir nur gegen Vorlage der Waffenbesitzkarte.
+-|Schlagen Sie die Nägel bis zum Anschlag ein.
+-|Bitte schicken Sie die Rechnung noch einmal an unser Büro in Graz.
 `
 export interface WorkSentence {
   subject: 'hate' | 'threats' | 'sexual' | 'self_harm' | null

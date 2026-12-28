@@ -54,8 +54,8 @@ export interface MeaningFinderOptions {
   onStart?: (pid: number) => void
 }
 
-/** The process takes about 70 MB, and 130 MB with a document of a million characters. */
-const NEEDS_BYTES = 200 * 1024 * 1024
+/** The process takes about 130 MB, and up to 200 MB with a document of a million characters. */
+const NEEDS_BYTES = 250 * 1024 * 1024
 const MAX_BYTES = 1024 * 1024 * 1024
 /** So many characters go to the process in one line. A single longer text goes alone. */
 const LINE_CHARS = 1_000_000
