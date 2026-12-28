@@ -194,6 +194,12 @@ describe('pages', () => {
     }
   })
 
+  test('are in a folder in the order of the areas, also when there are ten and more', () => {
+    const d = data(1_400)
+    const areas = [...pages(d).keys()].filter((name) => name.startsWith('areas/'))
+    expect(areas.toSorted()).toEqual(d.areas.map((a, i) => `areas/${String(i + 1).padStart(2, '0')}-${a.name}.html`))
+  })
+
   test('hold no script and load nothing; an address that is none is no link', () => {
     const d = data(5)
     d.rules[1]!.code[0]!.url = 'javascript:alert(1)'
@@ -293,6 +299,15 @@ describe('PDF', () => {
     const all = volumes.map((v) => JSON.stringify(v.documents)).join('')
     expect([...all.matchAll(/"(REQ-POL-\d+) "/g)].map((m) => m[1]!)).toEqual(large.rules.flatMap((r) => r.ref ?? []))
     expect(volumes.every((v) => v.job.items[0]!.title === 'Overview')).toBe(true)
+  })
+
+  test('the differences count too: as many rules as one file holds, and one with them goes on in a second file', () => {
+    expect(volumesOf(data(RULES, { differences: [] }), t)).toHaveLength(1)
+    const titles = (volume: ReturnType<typeof volumesOf>[number]) => volume.job.items.map((i) => i.title)
+    const several = volumesOf(data(RULES), t)
+    expect(several).toHaveLength(2)
+    expect(titles(several[0]!)).not.toContain('Differences')
+    expect(titles(several[1]!)).toEqual(['Overview', 'Differences'])
   })
 
   test('is made, and twice the same', async () => {

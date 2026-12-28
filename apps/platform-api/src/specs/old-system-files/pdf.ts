@@ -120,7 +120,7 @@ export function volumesOf(data: OldSystemData, t: Translate): Volume[] {
   const volumes = isShort ? [parts.flat()] : parts
   const head: JSONContent[] = headLines(data, t).map(({ label, text }) => paragraph([[...plain(labelled(label), true), ...plain(text)]]))
   return volumes.map((chapters, v): Volume => {
-    const all = [{ title: t('specs.oldSystemFiles.file.sheet.overview'), content: head }, ...chapters.filter((c) => c.content.length > 0)]
+    const all = [{ title: t('specs.oldSystemFiles.file.sheet.overview'), content: head }, ...chapters]
     const file = (i: number) => `document-${i + 1}.json`
     return {
       job: {
