@@ -60,6 +60,7 @@ import { MakeTicket } from './MakeTicket'
 import { STATE_TONES, withChange, type StateTone } from './item-fields'
 import type { ItemHeadingLevel } from './ItemFold'
 import { ItemMemoryContext, onTheirWay, useMemoryNow, type ItemMemory } from './item-memory'
+import { SetThere } from './ItemFields'
 import { ItemState } from './ItemScreen'
 import type { ItemLookups } from './use-item-lookups'
 import { serverNow } from '../../server-clock'
@@ -585,7 +586,12 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
   const shownState: ItemParts['state'] = known && view && {
     label: statusLabel(t, known),
     tone: STATE_TONES[known.status],
-    chip: <ItemMemoryContext.Provider value={memory}><ItemState item={known} statuses={statuses} canChange={canEdit} onChange={view.onChange} /></ItemMemoryContext.Provider>,
+    chip: (
+      <ItemMemoryContext.Provider value={memory}>
+        <ItemState item={known} statuses={statuses} canChange={canEdit} onChange={view.onChange} />
+        <SetThere item={known} field="status" />
+      </ItemMemoryContext.Provider>
+    ),
   }
   const isCanceled = item?.status === 'canceled'
   const isTicketsState = !!item && setInJira(item, 'status')
