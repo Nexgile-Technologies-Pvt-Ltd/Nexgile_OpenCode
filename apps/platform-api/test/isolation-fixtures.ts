@@ -5804,6 +5804,12 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // DFT-1: another organisation's differences between code and documents answer not_found, on every route
   'specs.differences.list': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { state: 'all', documentId: f.documentId } })),
   'specs.differences.counts': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.differences.overview': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, query: { show: 'all' } })),
+  'specs.differences.decideTogether': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { answer: 'code_wrong', differences: [{ number: Number(f.number) }] } })),
+  'specs.differences.checks': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.differences.checksCost': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
+  'specs.differences.switchChecksOn': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId }, body: { pullRequests: true, merges: true } })),
+  'specs.differences.checksNotNow': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId } })),
   'specs.differences.get': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, number: f.number } })),
   'specs.differences.decide': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, number: f.number }, body: { answer: 'not_a_difference', reason: 'Said by B' } })),
   'specs.differences.handOver': differenceFixture((f, ctx) => ({ params: { orgId: A(ctx), projectId: f.projectId, number: f.number }, body: { userId: null } })),

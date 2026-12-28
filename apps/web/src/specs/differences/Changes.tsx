@@ -76,9 +76,9 @@ export function Changes({ difference: d, place, doing, onAgain, onTakeTest }: Ch
         <div className={LIST}>
           <h3 className="font-medium">{t('specs.differences.changes.left')}</h3>
           <ul className={LIST}>
-            {c.left.map(({ document, why }, i) => (
-              <li key={i} className="min-w-0 wrap-anywhere" data-changes-left="">
-                <DocumentLink document={document} place={place} suggestion={null} />: <span dir="auto">{why}</span>
+            {c.left.map(({ document, why, isRequirement }, i) => (
+              <li key={i} className="min-w-0 wrap-anywhere" data-changes-left={isRequirement ? 'requirement' : ''}>
+                <DocumentLink document={document} place={place} suggestion={null} />: {isRequirement ? t('specs.differences.changes.leftRequirement') : <span dir="auto">{why}</span>}
               </li>
             ))}
           </ul>

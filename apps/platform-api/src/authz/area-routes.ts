@@ -105,6 +105,7 @@ const ROUTES = [
   // DFT-1: the differences with a passage in their parts; no repository is of a part, so what the code says is not there
   'specs.differences.list',
   'specs.differences.counts',
+  'specs.differences.overview',
   'specs.differences.get',
   'specs.differences.decide',
   'specs.differences.handOver',

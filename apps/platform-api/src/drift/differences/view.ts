@@ -47,14 +47,14 @@ export interface DifferencePage {
   now: number
 }
 
-async function namesOf(tx: OrgTx, ids: ReadonlyArray<string | null>): Promise<Map<string, string | null>> {
+export async function namesOf(tx: OrgTx, ids: ReadonlyArray<string | null>): Promise<Map<string, string | null>> {
   const wanted = [...new Set(ids.flatMap((id) => id ?? []))]
   if (wanted.length === 0) return new Map()
   const rows = await tx.named('drift.differences.names')<{ id: string; name: string | null }>`select id, left(display_name, 200) as name from users where id = any(${uuidArray(wanted)}::uuid[])`
   return new Map(rows.map((r) => [r.id, r.name]))
 }
 
-async function itemsOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, NonNullable<Difference['item']>>> {
+export async function itemsOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, NonNullable<Difference['item']>>> {
   if (ids.length === 0) return new Map()
   const rows = await tx.named('drift.differences.items')<NonNullable<Difference['item']>>`
     select i.id, p.key || '-' || i.number as key, i.title, i.status from work_items i join spec_projects p on p.org_id = i.org_id and p.id = i.project_id
@@ -112,7 +112,7 @@ export async function differencesFor(tx: OrgTx, projectId: string, rows: readonl
   const places = await placesOf(tx, ids)
   const all = [...places.values()].flat()
   const work = await workOf(tx, rows, page !== undefined)
-  const changed = [...work.jobs.values()].flatMap((j) => (reportOf(j.result).documents ?? []).map((d) => d.documentId))
+  const changed = [...work.jobs.values()].flatMap(({ result }) => [...(reportOf(result).documents ?? []), ...(reportOf(result).left ?? [])].map((d) => d.documentId))
   const documents = await pointDocuments(tx, [...all.flatMap((p) => p.documentId ?? []), ...rows.flatMap((r) => [r.endedDocumentId, r.responsibleDocumentId].flatMap((id) => id ?? [])), ...changed])
   const agreed = await agreedOf(tx, all.flatMap((p) => (p.documentId && documents.has(p.documentId) ? [p.documentId] : [])))
   const repositories = await repositoriesOf(tx, projectId, [...all.flatMap((p) => p.repositoryId ?? []), ...rows.flatMap((r) => [r.prRepositoryId, r.endedRepositoryId].flatMap((id) => id ?? []))])
@@ -209,7 +209,7 @@ export async function differencesFor(tx: OrgTx, projectId: string, rows: readonl
       suggestions: r.suggestionIds,
       changes,
       plan: plans.get(r.id) ?? null,
-      openedAgain: isOpen && r.reopenedBy && r.reopenedAt ? { by: r.reopenedBy, at: iso(r.reopenedAt) } : null,
+      openedAgain: isOpen && r.reopenedBy && r.reopenedAt ? { by: r.reopenedBy, at: iso(r.reopenedAt), problem: r.changesProblem } : null,
       ended: r.endedAt
         ? {
             at: iso(r.endedAt),

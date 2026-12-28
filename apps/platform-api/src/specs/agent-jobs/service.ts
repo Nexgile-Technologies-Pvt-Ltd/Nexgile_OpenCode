@@ -190,6 +190,8 @@ export interface CreateAgentJobInput {
   openPoint?: number
   /** DFT-4's `difference_changes`: the differences whose answers say that a text is wrong (never taken from a request body). */
   differences?: readonly string[]
+  /** DFT-6: a person answered them together: one that the job has nothing for is open again. */
+  together?: boolean
   /** DBR-3.2's `explain_rule`: the rule of a feature document that somebody asked about (never taken from a request body). */
   ruleWhy?: { documentId: string; ruleId: string }
   /** RUL-6's `feature_second_look`: the repository whose code is read again for a feature document, and the ones with code of it that are not (never taken from a request body). */
@@ -373,6 +375,8 @@ export interface AgentJobKind {
    * (`createBlockSuggestion`), which stores the document before the record.
    */
   onResult(env: AgentJobsEnv, job: AgentJobRow, result: SpecAgentJobResult & { reply: string }, context: unknown): Promise<AgentJobOutcome>
+  /** DFT-6: the job ended without what it was for (failed, refused, canceled): in the transaction that ends it, for what waited for it. */
+  onEndedWithout?(tx: OrgTx, job: AgentJobRow): Promise<void>
 }
 
 const KINDS = new Map<string, AgentJobKind>()
@@ -634,6 +638,7 @@ export async function finishJob(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow, 
     ...jobActor(row),
     data: jobEventData(row, { suggestion_count: row.suggestionCount, skipped_count: row.skippedCount, ...(row.guessCount > 0 ? { guess_count: row.guessCount } : {}), duration_ms: durationMs }),
   })
+  if (row.status !== 'succeeded') await KINDS.get(row.kind)?.onEndedWithout?.(tx, row)
   return row
 }
 

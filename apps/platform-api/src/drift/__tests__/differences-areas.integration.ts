@@ -3,7 +3,7 @@
  * policies: the passages of their part, and that there are other sides, never what these say.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import type { Difference, DifferenceCounts, DifferenceList } from '@nexgile/platform-client'
+import type { Difference, DifferenceCounts, DifferenceList, DifferenceOverview } from '@nexgile/platform-client'
 import { aDifference } from '../../../test/helpers/differences.ts'
 import { guestRows } from '../../../test/helpers/guests.ts'
 import { uniqueEmail, type Person } from '../../../test/helpers/two-orgs.ts'
@@ -78,6 +78,19 @@ describe('a role on a part of the project (DFT-1, SGN-7)', () => {
     expect((await ask<Difference>(world.P.two, 'GET', `/${between}`)).body.places.every((p) => p.readable)).toBe(true)
   })
 
+  test('the list in short lines names what they may not see and says nothing of it; several are not answered with a part', async () => {
+    const sue = await ask<DifferenceOverview>(world.P.sue, 'GET', '/overview')
+    expect(sue.body.items.map((d) => [d.number, d.group, d.sides.map((x) => [x.kind, x.readable, x.value])])).toEqual([
+      [between, 'requirements', [['requirement', true, '90 days'], ['requirement', false, null]]],
+      [ours, 'requirements', [['requirement', true, '90 days'], ['code', false, null]]],
+    ])
+    expect([sue.body.counts.waiting, sue.body.may, sue.body.atWork]).toEqual([2, { changeDesigns: false, makeItems: false }, []])
+    expect(traces(world, sue.text)).toEqual([])
+    for (const answer of ['text_wrong', 'code_wrong']) expect((await ask(world.P.sue, 'POST', '/decide-together', { answer, differences: [{ number: ours }] })).status).toBe(404)
+    expect((await ask<DifferenceOverview>(world.P.whole, 'GET', '/overview')).body.items).toHaveLength(3)
+    for (const who of [world.P.nora, world.P.outsider]) expect((await ask(who, 'GET', '/overview')).status).toBe(404)
+  })
+
   test('one of the other part is not there, for reading and for deciding', async () => {
     for (const [method, path, body] of [['GET', '', undefined], ['POST', '/decide', { answer: 'code_wrong' }], ['POST', '/hand-over', { userId: null }], ['POST', '/reopen', undefined]] as const) {
       const missing = await ask(world.P.sue, method, `/999${path}`, body)
@@ -143,6 +156,10 @@ describe('a role on a part of the project (DFT-1, SGN-7)', () => {
     expect(code.body.places.map((p) => [p.kind, p.readable, p.says, p.value, p.code])).toEqual([['requirement', true, `${OURS} is kept for 90 days.`, '90 days', null], ['code', false, null, null, null]])
     expect(code.text).not.toContain(SECRET)
     expect((await ask<Difference>(guest, 'GET', `/${between}`)).body.places.map((p) => p.readable)).toEqual([true, true])
+    const all = await ask<DifferenceOverview>(guest, 'GET', '/overview?show=all')
+    expect(all.body.items.find((d) => d.number === ours)!.sides.map((x) => [x.kind, x.readable, x.value])).toEqual([['requirement', true, '90 days'], ['code', false, null]])
+    expect([all.body.may, all.body.items.flatMap((d) => d.sides).filter((x) => x.kind === 'code' && (x.readable || x.value !== null))]).toEqual([{ changeDesigns: false, makeItems: false }, []])
+    expect((await ask(guest, 'POST', '/decide-together', { answer: 'code_wrong', differences: [{ number: ours }] })).status).toBe(404)
     // neither the agent nor the code is theirs, also after an answer of theirs
     const own = await ask<Difference>(guest, 'POST', `/${between}/decide`, { answer: 'text_wrong' })
     expect([own.status, own.body.changes?.problem, own.body.may.again]).toEqual([200, 'not_for_part', false])

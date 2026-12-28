@@ -995,6 +995,13 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.differences.reopen': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/differences/1/reopen`) },
   'specs.differences.work': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/differences/1/work`) },
   'specs.differences.takeTest': { action: 'project.view', ok: 404, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/differences/1/tests/00000000-0000-4000-8000-000000000001`) },
+  // DFT-6: all of them in short lines, one answer for several, and the offer of the checks (drift/__tests__/differences-together.integration.ts, differences-checks.integration.ts)
+  'specs.differences.overview': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/differences/overview`) },
+  'specs.differences.decideTogether': { action: 'suggestion.decide', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/differences/decide-together`, { answer: 'text_wrong', differences: [{ number: 1 }] }) },
+  'specs.differences.checks': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/differences/checks`) },
+  'specs.differences.checksCost': { action: 'project.manage', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/differences/checks/cost`) },
+  'specs.differences.switchChecksOn': { action: 'project.manage', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/differences/checks`, { pullRequests: true, merges: false }) },
+  'specs.differences.checksNotNow': { action: 'project.manage', ok: 200, call: (s, who) => api(who, 'POST', `${org()}/spec-projects/${s.projectId}/differences/checks/not-now`) },
   // DFT-5: who looks after a page: every reader is told, who may edit the project's pages chooses (drift/__tests__/differences-people.integration.ts)
   'specs.differences.lookedAfter': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-documents/${s.documentIds[0]}/looked-after`) },
   'specs.differences.lookAfter': { action: 'document.edit', ok: 200, call: (s, who) => api(who, 'PUT', `${org()}/spec-documents/${s.documentIds[0]}/looked-after`, { userId: null }) },

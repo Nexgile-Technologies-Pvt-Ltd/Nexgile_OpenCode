@@ -1556,7 +1556,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-28',
-    gates: { routes: ['specs.differences.list', 'specs.differences.counts', 'specs.differences.get', 'specs.differences.decide', 'specs.differences.handOver', 'specs.differences.reopen', 'specs.differences.work', 'specs.differences.takeTest', 'specs.differences.lookedAfter', 'specs.differences.lookAfter'] },
+    gates: { routes: ['specs.differences.list', 'specs.differences.counts', 'specs.differences.overview', 'specs.differences.decideTogether', 'specs.differences.checks', 'specs.differences.checksCost', 'specs.differences.switchChecksOn', 'specs.differences.checksNotNow', 'specs.differences.get', 'specs.differences.decide', 'specs.differences.handOver', 'specs.differences.reopen', 'specs.differences.work', 'specs.differences.takeTest', 'specs.differences.lookedAfter', 'specs.differences.lookAfter'] },
     enforcedIn: 'also drift/differences/ (what checks write down, the pushes and the notice), per organisation',
   },
   {
