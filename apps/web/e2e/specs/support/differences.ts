@@ -66,8 +66,8 @@ export interface BasketShop {
   push(files: Record<string, string>, message?: string): Promise<string>
 }
 
-/** `roles`: the people of the project beside the owner, by email. */
-export async function basketShop(team: SpecsTeam, fakeGithub: FakeGithubHelpers, roles: Record<string, SpecsRole> = {}, name = 'Basket shop', key = 'SHOP'): Promise<BasketShop> {
+/** `roles`: the people of the project beside the owner, by email. `days`: what the code says at first. */
+export async function basketShop(team: SpecsTeam, fakeGithub: FakeGithubHelpers, roles: Record<string, SpecsRole> = {}, { name = 'Basket shop', key = 'SHOP', days = 60 }: { name?: string; key?: string; days?: number } = {}): Promise<BasketShop> {
   const { repositories } = await fakeGithub.installApp(team.org, { repositories: ['specs-demo'] })
   const repository = repositories.find((r) => r.fullName.endsWith('/specs-demo'))!
   const project = await createProject(team, { name, key, visibility: 'private' })
@@ -93,7 +93,7 @@ export async function basketShop(team: SpecsTeam, fakeGithub: FakeGithubHelpers,
       return shop.commit
     },
   }
-  await shop.push({ [BASKET_JOB]: basketJob(60) }, 'Smaller basket table')
+  await shop.push({ [BASKET_JOB]: basketJob(days) }, 'Smaller basket table')
   return shop
 }
 
