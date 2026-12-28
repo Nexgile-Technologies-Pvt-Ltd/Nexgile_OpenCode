@@ -35,7 +35,7 @@ beforeAll(async () => {
   const { status, body } = await addClient('shop')
   expect([status, body.key]).toEqual([201, null])
   shop = body.id
-  await serve(w.program, ['tells', 'asks', 'waits'], [{ id: shop, headers: {} }])
+  await serve(w.program, ['tells', 'asks', 'waits', 'inner'], [{ id: shop, headers: {} }])
 })
 afterAll(async () => {
   await w?.drop()
@@ -224,6 +224,22 @@ describe('in the name of a person', () => {
     await until('somebody is asked', async () => (await rpc(await forPerson(sam), 'asks', 'GetTask', { id: his.id })).result.status.message !== undefined)
     expect((await rpc(await forPerson(sam), 'asks', 'GetTask', { id: his.id })).result.status.state).toBe('TASK_STATE_WORKING')
     expect((await send(await forPerson(sam), 'asks', message({ note: 'I say so' }, { taskId: his.id }))).error).toMatchObject({ code: -32004 })
+  })
+
+  test('the same answer many times at once is one answer, and every one of them is told so', async () => {
+    const hers = await forPerson(lena)
+    const said = async (): Promise<number> => (await w.t.owner`select count(*)::int as n from decisions where person_id = ${lena.id}`)[0].n
+    const before = await said()
+    for (const [address, order] of [['asks', 'S-8'], ['inner', 'S-9']] as const) {
+      const { result: { task } } = await send(hers, address, message({ order }))
+      expect([address, task.status.state]).toEqual([address, 'TASK_STATE_INPUT_REQUIRED'])
+      const given = message({ note: 'She saw it.' }, { taskId: task.id })
+      const answers = await Promise.all(Array.from({ length: 8 }, () => send(hers, address, given)))
+      expect(answers.map(({ result, error }) => error?.message ?? result.task.status.state)).toEqual(Array(8).fill('TASK_STATE_COMPLETED'))
+      // another message comes too late
+      expect((await send(hers, address, message({ note: 'She saw it.' }, { taskId: task.id }))).error).toMatchObject({ code: -32004 })
+    }
+    expect(await said()).toBe(before + 2)
   })
 
   test('whoever may read the values of cases gets the result too', async () => {

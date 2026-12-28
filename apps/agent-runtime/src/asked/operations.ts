@@ -6,7 +6,7 @@
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { FileBeside } from '@nexgile/agent-runtime/files'
 import {
-  addAskedTask, addContext, type AreaTx, type AskedTaskRow, countAskedTasks, findContext, getAskedTask, holdAskedTask, listAskedTasks, setTaskAnswers,
+  addAskedTask, addContext, type AreaTx, type AskedTaskRow, countAskedTasks, findContext, getAskedTask, holdAskedTask, listAskedTasks, listDecisionsOfRun, setTaskAnswers,
 } from '@nexgile/agent-runtime/store'
 import type { TalkRefusal, TalkRefused } from '@nexgile/agent-runtime/conversations'
 import type { StartRefusal, StartRefused } from '@nexgile/agent-runtime/triggers'
@@ -242,7 +242,8 @@ async function say(asking: Asking, message: Message, alsoWrite?: AlsoWrite): Pro
 async function answer(asking: Asking, row: AskedTaskRow, message: Message): Promise<void> {
   const { runtime, offer: { area }, asker } = asking
   const { state, open } = await seenTask(asking, row, { artifacts: false })
-  const before = row.answers.find((one) => one.message === message.messageId)
+  // read after the state: when the same message comes twice at once, one of them has answered by now
+  const before = (await taskRow(asking, row.runId)).answers.find((one) => one.message === message.messageId)
   // it came already, or it began the task. When the program died in the middle, what it is for is still open, and it is given once more
   if (row.messageId === message.messageId || (before && before.to !== open?.id)) return
   if (isOver(state)) throw new AskedError('UNSUPPORTED_OPERATION', 'This task is over, and takes no message any more. Send one without a taskId to begin another task.', { about: { taskId: row.runId, state } })
@@ -265,12 +266,17 @@ async function answer(asking: Asking, row: AskedTaskRow, message: Message): Prom
     result = await runtime.questions.answer({ areaId: area, questionId: open.id, person, answer: input as JsonObject })
   }
   if (result.kind === 'taken') return
+  if (result.kind === 'late' && (await saidBy(asking, open.runId, { person, about: open.id, answer: give.kind === 'decision' ? give.answer : 'answered' }))) return
   // the message has done nothing, so it can come again
   await forget(asking, row.runId, message.messageId)
   if (result.kind === 'late') throw overtaken(row.runId)
   const problems = (result.problem.details as { problems?: Array<{ field: string; message: string }> } | undefined)?.problems ?? []
   throw invalid(problems.length > 0 ? problems.map(({ field, message: words }) => ({ field: give.kind === 'fields' ? give.meant.placeOf(field) : `message.parts[0].data.${field}`, description: words })) : [{ field: 'message.parts', description: result.problem.message }], result.problem.message)
 }
+
+/** Whether this person has said just that: the same message can come twice at once, and then the second one is late. */
+const saidBy = async ({ runtime, offer: { area } }: Asking, runId: string, said: { person: string; about: string; answer: string }): Promise<boolean> =>
+  (await runtime.store.inArea(area, (tx) => listDecisionsOfRun(tx, runId), 'a2a.said')).some(({ person, about, answer: one }) => person === said.person && about === said.about && one === said.answer)
 
 const overtaken = (taskId: string): AskedError => new AskedError('UNSUPPORTED_OPERATION', 'Somebody was faster: this was answered already, or its time is over.', { about: { taskId } })
 

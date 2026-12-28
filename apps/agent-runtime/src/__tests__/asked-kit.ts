@@ -8,7 +8,7 @@
  * gives each request the token of a person, who may start the workflows and answer their question, and hands each message to the workflow that does
  * what is wanted. It also gives different messages different numbers: the tool sends several with the same one, and our agents refuse that.
  *
- * What still fails there, and why (docs/agents/other-agents.md): an answer that is a message and no task. Ours always answer with a task.
+ * What still fails there, and why (docs/agents/asked-by-others.md): an answer that is a message and no task. Ours always answer with a task.
  */
 import { packageTest } from '@nexgile/agent-runtime/triggers/testing'
 import { addPerson, call } from './callers.ts'

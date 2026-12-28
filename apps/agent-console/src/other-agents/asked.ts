@@ -1,4 +1,4 @@
-/** Which of our agents others may ask (docs/agents/other-agents.md): what the page shows of an offer, and which one it is by its address. */
+/** Which of our agents others may ask (docs/agents/asked-by-others.md): what the page shows of an offer, and which one it is by its address. */
 import type { Answer } from '../api/client.ts'
 import { agentsPath } from './address.ts'
 

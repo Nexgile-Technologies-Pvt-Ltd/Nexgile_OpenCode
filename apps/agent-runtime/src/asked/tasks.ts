@@ -1,4 +1,5 @@
 /** A run as somebody else sees it: a task of the protocol, with its state, what it asks, and what it brought out (OPN-4). */
+import { AtOnce } from '@nexgile/agent-runtime/clock'
 import type { Json, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { type AskedTaskRow, listEndsOfRuns, listMadeFiles, listRunsOfTasks, listWaitsFor, type RunState, type RunWaitsFor, type TaskOwner } from '@nexgile/agent-runtime/store'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
@@ -107,18 +108,30 @@ export async function seenTasks(runtime: Runtime, area: string, asker: Asker, ro
   const waits = await waitsOf(runtime, area, rows)
   // what the workflow says about its failure belongs to the state, so it is there each time
   const brought = await broughtBy(runtime, area, asker, rows.filter(({ state }) => (artifacts ? OVER[state] !== undefined : state === 'failed')))
-  const seen: SeenTask[] = []
-  for (const row of rows) {
+  return await severalAtOnce(rows, async (row) => {
     const its = waits.get(row.runId) ?? []
     const open = await openFor(runtime, area, asker, its)
     const { artifacts: made = [], why = null } = brought.get(row.runId) ?? {}
     const status = statusOf(row, its, open, why)
-    seen.push({ row, open, state: status.state, task: { id: row.runId, contextId: row.contextId, status, ...(artifacts && made.length > 0 && { artifacts: made }) } })
-  }
-  return seen
+    return { row, open, state: status.state, task: { id: row.runId, contextId: row.contextId, status, ...(artifacts && made.length > 0 && { artifacts: made }) } }
+  })
 }
 
+/** Each task is read alone, and a page has a hundred of them. All lists together leave connections to the database for everybody else. */
+const reading = new AtOnce(6)
+const severalAtOnce = <T, Made>(all: readonly T[], work: (one: T) => Promise<Made>): Promise<Made[]> => Promise.all(all.map(async (one) => {
+  const end = await reading.turn()
+  try {
+    return await work(one)
+  } finally {
+    end()
+  }
+}))
+
 const LARGEST_RESULT = 10_000_000
+/** All of a list together: a hundred large ones at once would take the memory of the program. */
+const LARGEST_RESULTS = 20_000_000
+const TOO_LARGE_FOR_LIST = 'It has a result that is too large for a list. Ask for this task alone.'
 /** Why a task that is over comes without its result, by what the record answers for it. */
 const WITHOUT_RESULT: Partial<Record<string, string>> = {
   hidden: 'It has a result, and this caller may not read the values of this case. Whoever looks after it here can.',
@@ -141,15 +154,15 @@ interface Said {
 
 /** What the runs that are over have brought out: the result, and the files that an agent has written. Only what this caller may read. */
 async function broughtBy(runtime: Runtime, area: string, asker: Asker, rows: readonly AskedTaskRow[]): Promise<Map<string, Brought>> {
-  const found = new Map<string, Brought>()
-  if (rows.length === 0) return found
+  if (rows.length === 0) return new Map()
   const ids = rows.map(({ runId }) => runId)
+  const ofOne = Math.min(LARGEST_RESULT, Math.floor(LARGEST_RESULTS / rows.length))
   const { ends, files } = await runtime.store.inArea(area, async (tx) => {
     // a step can have started another workflow, whose agent has written the file
     const rootOf = new Map((await listRunsOfTasks(tx, ids, { isOpen: false })).map(({ root, id }) => [id, root]))
     return { ends: await listEndsOfRuns(tx, ids), files: Map.groupBy(await listMadeFiles(tx, [...rootOf.keys()]), ({ runId }) => rootOf.get(runId!)!) }
   }, 'a2a.results')
-  for (const { runId, state, address, conversationId, turnId } of rows) {
+  return new Map(await severalAtOnce(rows, async ({ runId, state, address, conversationId, turnId }): Promise<[string, Brought]> => {
     const end = ends.get(runId)
     const all: Artifact[] = []
     const made: Artifact[] = []
@@ -160,16 +173,17 @@ async function broughtBy(runtime: Runtime, area: string, asker: Asker, rows: rea
     let why: string | null = null
     if (conversationId !== null) all.push(...(await answerOf(runtime, area, asker, conversationId, Number(turnId))))
     else if (end !== undefined) {
-      const read = async (number: number): Promise<{ hasOne: boolean; values: string; output: Json }> => {
-        const { events: kept } = await runtime.record.page({ areaId: area, runId, after: number - 1, limit: 1, size: { ofOne: LARGEST_RESULT, ofAll: Number.MAX_SAFE_INTEGER } })
-        const { events: [told] } = await toldOf(runtime, { area, runId }, kept, readerOf(asker))
-        const outputOf = (event: unknown): Json => (event as { output?: Json } | undefined)?.output ?? null
-        return { hasOne: kept.some(({ event }) => outputOf(event) !== null), values: told?.values ?? 'hidden', output: told?.values === 'shown' ? outputOf(told.event) : null }
+      const kept = await runtime.record.withNumbers({ areaId: area, runId, numbers: [end.number, ...(end.said === null ? [] : [end.said])], size: { ofOne, ofAll: Number.MAX_SAFE_INTEGER } })
+      const { events } = await toldOf(runtime, { area, runId }, kept, readerOf(asker))
+      const outputOf = (event: unknown): Json => (event as { output?: Json } | undefined)?.output ?? null
+      const read = (number: number): { hasOne: boolean; values: string; output: Json } => {
+        const [was, told] = [kept.find((one) => one.number === number), events.find((one) => one.number === number)]
+        return { hasOne: outputOf(was?.event) !== null, values: told?.values ?? 'hidden', output: told?.values === 'shown' ? outputOf(told.event) : null }
       }
-      const said = end.said === null ? null : ((await read(end.said)).output as Said | null)
+      const said = end.said === null ? null : (read(end.said).output as Said | null)
       if (state !== 'done') why = said?.message ?? null
       else {
-        const { hasOne, values, output } = await read(end.number)
+        const { hasOne, values, output } = read(end.number)
         if (values === 'shown') {
           const result = resultOf(output, said)
           if (result !== null) all.push(result)
@@ -178,12 +192,11 @@ async function broughtBy(runtime: Runtime, area: string, asker: Asker, rows: rea
             if (made.length === 0) made.push({ artifactId: 'result', name: 'Result', parts: [{ text: said.result }] })
             for (const one of made) one.metadata = { result: said.result }
           }
-        } else if (hasOne || values === 'deleted' || values === 'too_large') why = WITHOUT_RESULT[values] ?? null
+        } else if (hasOne || values === 'deleted' || values === 'too_large') why = values === 'too_large' && ofOne < LARGEST_RESULT ? TOO_LARGE_FOR_LIST : (WITHOUT_RESULT[values] ?? null)
       }
     }
-    found.set(runId, { artifacts: [...all, ...made], why })
-  }
-  return found
+    return [runId, { artifacts: [...all, ...made], why }]
+  }))
 }
 
 /** What an agent has answered to a message of this person, and what the signs such as `[source 2]` in it stand for. */

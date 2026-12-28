@@ -1,6 +1,6 @@
 /**
  * Where agents of other platforms ask ours (OPN-4), over the protocol A2A 1.0 in both of its ways: JSON-RPC at the address of an agent, and HTTP
- * below it. An agent that is not switched on is not there. docs/agents/other-agents.md is the page for whoever connects one.
+ * below it. An agent that is not switched on is not there. docs/agents/asked-by-others.md is the page for whoever connects one.
  */
 import { isBelowTaskOf, listOffersFor } from '@nexgile/agent-runtime/store'
 import { hasFeature } from '../features.ts'
@@ -112,7 +112,7 @@ function asked(error: HttpError): AskedError {
     case 'wrong_type': return new AskedError('CONTENT_TYPE_NOT_SUPPORTED', error.message)
     case 'bad_request': return new AskedError('PARSE_ERROR', error.message)
     case 'too_many': return new AskedError('TOO_MANY', error.message, { headers })
-    case 'unavailable': return new AskedError('AWAY', error.message, { headers })
+    case 'unavailable': return new AskedError('AWAY', error.message, { headers: { 'retry-after': '5', ...headers } })
     case 'not_found': return new AskedError('NOT_THERE', error.message)
     case 'forbidden': return new AskedError('NOT_ALLOWED', error.message)
     case 'conflict': return new AskedError('UNSUPPORTED_OPERATION', error.message)
@@ -120,8 +120,9 @@ function asked(error: HttpError): AskedError {
   }
 }
 
-const largest = ({ runtime, offer: { area, offered } }: Asking): number =>
-  offered.kind === 'workflow' && !runtime.files.isOn(area) ? MAX_BODY : JSON.stringify(offered.kind === 'workflow' ? offered.pkg.workflows[offered.id]!.input : '"file"').includes('"file"') ? MAX_WITH_FILES : MAX_BODY
+/** A program brings files with the input of a workflow alone. A person can answer a question with one, and give one to an agent. */
+const largest = ({ runtime, offer: { area, offered }, asker }: Asking): number =>
+  asker.person !== null || (runtime.files.isOn(area) && offered.kind === 'workflow' && JSON.stringify(offered.pkg.workflows[offered.id]!.input).includes('"file"')) ? MAX_WITH_FILES : MAX_BODY
 
 // ── JSON-RPC ──────────────────────────────────────────────────────────────
 

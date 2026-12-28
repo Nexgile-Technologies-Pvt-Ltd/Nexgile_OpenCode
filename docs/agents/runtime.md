@@ -135,6 +135,8 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `signIn.trustAddresses` | no | `true`: an email address counts although the service does not say that it is verified. Only for a service in which nobody can choose their own address |
 | `signIn.sessionHours` | no | How long a session lasts, up to a week (12) |
 | `signIn.parameters` | no | More parameters for the address of the sign-in page, such as `access_type: offline` for Google |
+| `signIn.programs.audience` | no | Programs of your company, and programs in the name of a person, can [ask agents with a token](asked-by-others.md#switch-one-on) of the sign-in service that was made for this audience (`aud`). Without `signIn.programs` no route takes a token. With Microsoft Entra ID, the app registration of the audience needs `requestedAccessTokenVersion: 2` |
+| `signIn.programs.scopes` | no | What the card of an agent tells such a program to ask the service for (`[]`) |
 | `development` | no | For one person on their own machine, in place of `signIn` ([below](#development)). Never for an installation in which people work |
 | `mail.smtp.url` | no, secret | The mail server with its login: `smtps://name:password@mail.example.com`. In the password, `#`, `/` and `@` are written `%23`, `%2F` and `%40`. Without `mail` nobody gets an email, and the inbox shows everything all the same |
 | `mail.smtp.from` | with a server | The sender: `agents@example.com` or `Agents <agents@example.com>` |
@@ -219,7 +221,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 
 | Name | What it is |
 | --- | --- |
-| `a2a` | Agents ask [agents of other platforms](other-agents.md): suppliers, customers, other departments |
+| `a2a` | Agents ask [agents of other platforms](other-agents.md): suppliers, customers, other departments. And [theirs can ask yours](asked-by-others.md), as soon as an administrator switches one on |
 | `budgets` | [Budgets for a day, a week and a month](budgets.md): what an area, a package, an agent, a person or an access key may use, and what waits or is refused at its end |
 | `channels` | [People talk with agents](channels.md) in the chat program that they use anyway |
 | `chat` | [Conversations with agents](conversations.md), and the [pages for employees](work.md) at `/work` |
