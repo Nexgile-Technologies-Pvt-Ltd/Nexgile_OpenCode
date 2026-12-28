@@ -103,6 +103,7 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `documents/<id>.md` | [One document](#documents) that agents search |
 | `facts/<id>.yaml` | [What one document says](#facts) about the things of the company |
 | `tests/<id>.yaml` | [One test](#tests): a case, and what is true at its end |
+| `judges/<id>.yaml` | [One judge](#judges): how it is decided whether what an agent wrote is good |
 
 The five folders in `ontology` are the business map. Another file, or a file in another folder, is an error.
 
@@ -1540,6 +1541,12 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `expect.actions[].with` |  | by name: any value | Only those with this input. |
 | `expect.output` |  | list: text | What is true for the output: "${output.refundId} != ''". |
 | `expect.judge` |  | list: text | Questions for a model, each to be answered with yes. A test with nothing else gets a warning. |
+| `expect.judges` |  | list: fields | Judges of this package, and checks by a program, of what an agent wrote. |
+| `expect.judges[].judge` |  | text | A file in judges/. |
+| `expect.judges[].check` |  | [check by a program](#checks-by-a-program) | What a program looks at, for this test alone. |
+| `expect.judges[].of` |  | text | What is judged: "${output.letter}". What the judge says when nothing is written, and else the whole output. |
+| `expect.judges[].known` |  | text | The answer that is known to be right, for a judge that compares with it. |
+| `expect.judges[].good_from` |  | whole number | For this test, from which result on the answer is good. |
 | `expect.other_changes` |  | list: fields | Changes that are allowed although no action names them. |
 | `expect.other_changes[].connection` | yes | text | The business system in which it happens. |
 | `expect.other_changes[].place` | yes | text | Where in it, such as "invoices.lastSeen". |
@@ -1608,6 +1615,143 @@ answers:
 | --- | --- | --- | --- |
 | `name` | yes | text | Its name. The ending says what kind of file it is: "letter.pdf", "damage.jpg". |
 | `text` |  | text | Its text, as an agent reads it. Without this field the file has none, as a photo or a scan. |
+
+<!-- end -->
+
+## Judges
+
+<!-- example: judges/judges/refund-letter-complete.yaml -->
+
+```yaml
+id: refund-letter-complete
+title: Refund letter is complete
+description: What a letter about a refund always has to say.
+version: 3
+question: Does the letter say how much money comes back, by when, and what the customer has to do next?
+scale:
+  points:
+    - It says how much money comes back.
+    - It says by when the money comes back.
+    - It says what the customer has to do next.
+good_from: 3
+model: judge
+judges: 2
+sees: [input, instructions, sources]
+examples:
+  - answer: You get 120.00 euros back within 14 days. You need to do nothing.
+    result: 3
+  - answer: You get your money back.
+    result: 0
+    because: No sum, no time, and nothing about what comes next.
+of: ${output.letter}
+```
+
+<!-- end -->
+
+A judge says whether what an agent wrote is good, where no business system can show it. It asks a model a question, or a program looks at
+the answer. A test names it in `expect.judges`, and one with `for: every_test` judges every test in which an agent works. [Judges](judges.md)
+says how to choose one, how it counts and how you find out whether it judges as people do.
+
+Exactly one of `ready`, `question` and `check` says how it is judged. With `version`, it is a version of a ready judge or of one in the
+[library of the organisation](judges.md#the-library-of-the-organisation), and Studio says when there is a newer one.
+
+<!-- fields: judges -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `id` | yes | text | The same as the name of the file. |
+| `title` | yes | text | A short name for people, in any language. |
+| `description` |  | text | What it is for, in a few sentences. |
+| `version` |  | whole number | Which version of the judge this is: of a ready one, or of one in the library of the organisation. Without it, the judge is one of this package alone. |
+| `ready` |  | `follows-instructions`, `rests-on-sources`, `answers-question`, `tone`, `same-meaning`, `complete`, `harmful` | A judge that comes with the program. Its question and its scale are known. |
+| `question` |  | text | What a model is asked about the answer. |
+| `check` |  | [check by a program](#checks-by-a-program) | What a program looks at. No model is asked. |
+| `sees` |  | list: `input`, `instructions`, `sources` | What the model sees beside the answer: the input, what the agent was told, and what it has read. The input when nothing is written. |
+| `scale` |  | `yes_no`, `percent` or fields | How the judge counts: "yes_no", "percent", "points" with one point for each, or "levels" with what each one means. |
+| `scale.points` | yes | list: text | One point for each of these that is true. |
+| `scale.levels` | yes | list: text | What each level means, the worst one first. The first one is 1. |
+| `good_from` |  | whole number | From which result on the answer is good. Without it, all points, or yes. |
+| `model` |  | text | The role of the model that judges. "judge" when nothing is written. |
+| `judges` |  | whole number | How many judge. 2: a third one is asked when they differ, and the middle one counts. |
+| `own_model` |  | `allowed` | The model that wrote the answer may judge it. Without this field it never does. |
+| `examples` |  | list: fields | Answers with their result, good ones and bad ones. |
+| `examples[].answer` | yes | text | A made-up answer. |
+| `examples[].result` | yes | whole number | What the judge says to it, on its scale. |
+| `examples[].because` |  | text | Why. |
+| `of` |  | text | What is judged: "${output.letter}", or "${steps.write.output.letter}" for what an agent wrote in the middle of a workflow. Without this field, the whole output. |
+| `for` |  | `every_test`, `named` | "every_test": every test in which an agent works. "named": only the tests that name this judge. "named" when nothing is written. |
+
+<!-- end -->
+
+### Checks by a program
+
+A check costs nothing and gives the same result each time. It stands in the file of a judge, or in a test itself:
+`{ check: { kind: language, language: de }, of: "${output.letter}" }`.
+
+<!-- fields: judge-check -->
+
+Every check has `kind`.
+
+**`kind: contains`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `words` | yes | list: text | What has to stand in the answer. Small and capital letters are the same. |
+| `how` |  | `all`, `any`, `none` | All of them, at least one, or none of them. "all" when nothing is written. |
+
+**`kind: equals`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `value` | yes | any value | What the answer is, exactly. For a text, spaces around it do not count. |
+
+**`kind: pattern`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `pattern` | yes | text | A pattern as in "matches" of an expression: "^INV-[0-9]{4}$". |
+| `found` |  | `true`, `false` | Whether it has to be found. True when nothing is written. |
+
+**`kind: shape`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `shape` | yes | [shape](#shapes-of-data) | The shape that the answer has. A text is read as JSON first. |
+
+**`kind: length`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `of` | yes | `characters`, `words` | What is counted. |
+| `min` |  | whole number | At least so many. |
+| `max` |  | whole number | At most so many. |
+
+**`kind: language`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `language` | yes | `ar`, `cs`, `da`, `de`, `el`, `en`, `es`, `fi`, `fr`, `he`, `hi`, `hu`, `it`, `ja`, `ko`, `nl`, `no`, `pl`, `pt`, `ro`, `ru`, `sv`, `th`, `tr`, `uk`, `zh` | The language in which the answer is written, by its short name: "de". |
+
+**`kind: number`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `min` |  | text | The least that is right, as text: "0". |
+| `max` |  | text | The most that is right, as text: "500.00". |
+
+**`kind: tool`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `tool` | yes | text | A read, an action or a rule of this package that an agent can use. |
+| `min` |  | whole number | At least so often. Once when nothing is written. |
+| `max` |  | whole number | At most so often. 0: it must not be used. |
+
+**`kind: order`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `tools` | yes | list: text | Tools in the order in which they have to be used for the first time. Others may stand between them. |
 
 <!-- end -->
 

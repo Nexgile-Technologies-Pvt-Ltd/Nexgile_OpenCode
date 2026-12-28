@@ -7,7 +7,7 @@ import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
 import type { Action, Limit } from '@nexgile/agent-spec/schema'
 import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
-import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatList, numberFormat } from '../../format'
+import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatLanguageName, formatList, numberFormat } from '../../format'
 import { amountWords, approvalWords, conditionWords, dayWords, durationWords, fixedCondition, limitWords, numberWords, templateWords, type StepTitles } from '../words'
 
 /** The language, and what a reference such as `${input.amount}` means where the change is. */
@@ -366,4 +366,61 @@ export const expectedAction: Phrase = (value, say) => {
 export const otherChange: Phrase = (value) => {
   const { connection, place } = fieldsOf(value)
   return `${raw(connection)}, ${raw(place)}`
+}
+
+// --- Judges -----------------------------------------------------------------------------------------------------------------------------
+
+/** A count with its limits: "at least 5", "at most 120", "5 to 120", and "exactly 3" when both are the same. */
+const between = (min: Json | undefined, max: Json | undefined, say: Speaker): string => {
+  const [least, most] = [has(min) ? bound(min, say) : '', has(max) ? bound(max, say) : '']
+  if (least !== '' && most !== '') return least === most ? say.t('studio.judges.count.exactly', { number: least }) : say.t('studio.judges.count.between', { min: least, max: most })
+  return least !== '' ? say.t('studio.judges.count.atLeast', { number: least }) : say.t('studio.judges.count.atMost', { number: most === '' ? MISSING : most })
+}
+const quoted = (values: readonly Json[], say: Speaker): string => (values.length === 0 ? MISSING : formatList(values.map((one) => say.t('studio.judges.quoted', { text: raw(one) }))))
+
+/** What a program looks at: "written in German", "at most 120 words". It follows a colon or stands alone. */
+export const judgeCheck: Phrase = (value, say) => {
+  const check = fieldsOf(value)
+  const { kind, min, max } = check
+  const said = (name: string, values: Record<string, string> = {}): string => say.t(`studio.judges.check.${name}`, values)
+  switch (kind) {
+    case 'contains': return said(`contains.${check.how === 'any' || check.how === 'none' ? check.how : 'all'}`, { words: quoted(itemsOf(check.words), say) })
+    case 'equals': return said('equals', { value: any(check.value, say) })
+    case 'pattern': return said(check.found === false ? 'pattern.none' : 'pattern.found', { pattern: raw(check.pattern) })
+    case 'shape': return said('shape', { fields: dataType(check.shape, say) })
+    case 'length': return said(check.of === 'words' ? 'length.words' : 'length.characters', { count: between(min, max, say) })
+    case 'language': return said('language', { language: formatLanguageName(raw(check.language)) })
+    case 'number': return said('number', { count: between(min, max, say) })
+    case 'tool': return max === 0 ? said('tool.never', { tool: raw(check.tool) }) : said('tool.used', { tool: raw(check.tool), count: between(has(min) ? min : 1, max, say) })
+    case 'order': return said('order', { tools: itemsOf(check.tools).map(raw).join(' → ') || MISSING })
+    default: return raw(value)
+  }
+}
+
+/** How a judge counts, with the words of each point and each level. */
+export const judgeScale: Phrase = (value, say) => {
+  if (value === 'yes_no') return say.t('studio.judges.scale.yesNo')
+  if (value === 'percent') return say.t('studio.judges.scale.percent')
+  const { points, levels } = fieldsOf(value)
+  if (Array.isArray(points)) return say.t('studio.judges.scale.points', { count: points.length, texts: points.map(raw).join(' ') })
+  if (Array.isArray(levels)) return say.t('studio.judges.scale.levels', { count: levels.length, texts: levels.map((level, index) => `${numberWords(index + 1)}: ${raw(level)}`).join(' ') })
+  return raw(value)
+}
+
+/** A made-up answer with what the judge says to it, and why. */
+export const judgeExample: Phrase = (value, say) => {
+  const { answer, result, because } = fieldsOf(value)
+  return say.t(has(because) ? 'studio.judges.example.because' : 'studio.judges.example.alone', { answer: raw(answer), result: number(result, say), because: raw(because) })
+}
+
+/** What a test asks for: a judge by its id, or what a program looks at, and in which field of the output. */
+export const judged: Phrase = (value, say) => {
+  const { judge, check, of, known, good_from: goodFrom } = fieldsOf(value)
+  const said = has(judge) ? say.t('studio.judges.judged.by', { judge: raw(judge) }) : judgeCheck(check, say)
+  const more = [
+    has(of) ? say.t('studio.judges.judged.of', { of: any(of, say) }) : '',
+    has(known) ? say.t('studio.judges.judged.known', { known: raw(known) }) : '',
+    has(goodFrom) ? say.t('studio.judges.judged.goodFrom', { number: number(goodFrom, say) }) : '',
+  ].filter((one) => one !== '')
+  return more.length > 0 ? say.t('studio.judges.judged.more', { what: said, more: more.join(', ') }) : said
 }

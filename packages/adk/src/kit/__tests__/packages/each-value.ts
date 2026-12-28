@@ -4,7 +4,8 @@
  * The types of the kit are written by hand. That this file compiles shows that they take each value that the format takes.
  * It is no sensible process: the format can read it, and its checks find a lot in it (an action on a draft, no policy).
  */
-import { action, agent, agentPackage, date, dateTime, email, file, link, list, money, object, read, role, rule, testCase, time, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, date, dateTime, email, file, judge, link, list, money, object, read, role, rule, testCase, time, workflow } from '@nexgile/adk'
+import { JUDGE_LANGUAGES, READY_JUDGES } from '@nexgile/agent-spec/schema'
 
 const LEAD = role('store-lead')
 const OWNED = { owner: LEAD, valid: { from: '2027-01-01', until: null } } as const
@@ -144,6 +145,23 @@ export const waits = testCase('waits', {
   expect: { state: 'waiting' },
 })
 
+// --- Judges ----------------------------------------------------------------------------------------------------------------------------------
+
+export const ready = READY_JUDGES.map((id) => judge(id, { ready: id, version: 1 }))
+export const judged = testCase('judged', {
+  agent: keeper,
+  input: { partId: 'p-1' },
+  expect: {
+    output: ['${output.there}'],
+    judges: [
+      ...ready.map((one) => ({ judge: one, ...(one.id === 'same-meaning' && { known: 'The part is there.' }) })),
+      ...(['all', 'any', 'none'] as const).map((how) => ({ check: { kind: 'contains', words: ['true'], how } as const })),
+      ...(['characters', 'words'] as const).map((of) => ({ check: { kind: 'length', of, max: 9 } as const })),
+      ...JUDGE_LANGUAGES.map((language) => ({ check: { kind: 'language', language } as const })),
+    ],
+  },
+})
+
 export default agentPackage({
   name: 'each-value',
   version: '1.0.0',
@@ -152,5 +170,5 @@ export default agentPackage({
   owner: LEAD,
   connections: { stock: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [store, partShelf, shelfPart, partPart, readManual, waits],
+  contents: [store, partShelf, shelfPart, partPart, readManual, waits, judged],
 })

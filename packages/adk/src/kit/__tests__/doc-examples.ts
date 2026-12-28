@@ -7,7 +7,7 @@
  */
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { action, agent, agentPackage, all, any, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fields, file, integer, isMissing, largest, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, skill, smallest, testCase, text, time, today, uri, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, all, any, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fields, file, integer, isMissing, judge, largest, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, skill, smallest, testCase, text, time, today, uri, workflow } from '@nexgile/adk'
 import type { ActionEntry, Condition, DateExpr, DecimalExpr, ObjectExpr, Shape } from '@nexgile/adk'
 // the package of this file, for the example of build()
 import refundPackage from './doc-examples.ts'
@@ -360,6 +360,14 @@ export const largeRefund = testCase('large-refund', {
 })
 // @end
 
+// @example judges.ts judge
+export const saysWhy = judge('says-why', {
+  question: 'Does the letter say why the money comes back, or why it does not?',
+  scale: { points: ['It says what is decided.', 'It names the reason.'] },
+  of: ({ output }) => output.letter,
+})
+// @end
+
 // @example package.ts agentPackage
 export default agentPackage({
   name: 'refund', version: '1.0.0', title: 'Refund a customer', description: 'A customer asks for money back in a letter.',
@@ -378,7 +386,7 @@ export const everyExample = agentPackage({
   owner: role('finance-head'),
   connections: { ledgerly: { kind: 'http', access: 'itself' }, worker: { kind: 'worker', access: 'itself' } },
   models: { main: {} },
-  contents: [refund, steps, invoiceCustomer, returns, holdRefund, largeRefund, refundPolicy],
+  contents: [refund, steps, invoiceCustomer, returns, holdRefund, largeRefund, saysWhy, refundPolicy],
 })
 
 /** Writes the package into a folder. */

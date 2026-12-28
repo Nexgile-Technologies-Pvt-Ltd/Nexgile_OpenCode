@@ -68,7 +68,7 @@ export class Here {
       return things
     }
     const sides = (value: Fields) => ({ ...value, input: objectOf(value.input), output: dataOf(value.output) ?? objectOf(null) })
-    this.known = { agents: all('agents', sides), reads: all('reads', sides), rules: all('rules', sides), actions: all('actions', sides), workflows: all('workflows', workflowOf) } as Known
+    this.known = { agents: all('agents', sides), reads: all('reads', sides), rules: all('rules', sides), actions: all('actions', sides), workflows: all('workflows', workflowOf), tests: all('tests', (value) => ({ ...value, expect: isFields(value.expect) ? value.expect : {} })) } as Known
   }
 
   ids(part: PartName): readonly string[] {

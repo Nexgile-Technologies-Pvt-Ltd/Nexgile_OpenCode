@@ -9,6 +9,7 @@ import { ActionSchema, type Action } from './actions.ts'
 import { AgentSchema, type Agent } from './agents.ts'
 import { FactsSchema, type DocumentFacts } from './facts.ts'
 import { ConnectionsSchema, DocumentSchema, ManifestSchema, ModelsSchema, PolicySchema, SkillSchema, type Connections, type Manifest, type Models, type PackageDocument, type Skill } from './files.ts'
+import { JudgeSchema, type PackageJudge } from './judges.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { LinkSchema, type Link } from './links.ts'
 import { ObjectSchema, type BusinessObject } from './objects.ts'
@@ -36,6 +37,7 @@ export interface AgentPackage {
   documents: Record<string, PackageDocument>
   facts: Record<string, DocumentFacts>
   tests: Record<string, PackageTest>
+  judges: Record<string, PackageJudge>
 }
 export type PartName = keyof AgentPackage
 
@@ -68,6 +70,7 @@ export const PACKAGE_PARTS: { readonly [Name in PartName]: PackagePart } = {
   documents: { title: 'Document', format: 'markdown', schema: DocumentSchema, before: 'documents/', after: '.md', max: PACKAGE_LIMITS.documents },
   facts: { title: 'Facts of a document', format: 'yaml', schema: FactsSchema, before: 'facts/', after: '.yaml', max: PACKAGE_LIMITS.documents },
   tests: { title: 'Test', format: 'yaml', schema: TestSchema, before: 'tests/', after: '.yaml', max: PACKAGE_LIMITS.tests },
+  judges: { title: 'Judge', format: 'yaml', schema: JudgeSchema, before: 'judges/', after: '.yaml', max: PACKAGE_LIMITS.judges },
 }
 export const PART_NAMES = Object.keys(PACKAGE_PARTS) as PartName[]
 
@@ -139,5 +142,5 @@ export function readPackageParts(value: AgentPackage, known: ReadonlySet<unknown
 
 /** A package that holds nothing but its head, to be filled. */
 export function emptyPackage(manifest: Manifest): AgentPackage {
-  return { manifest, agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {} }
+  return { manifest, agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {} }
 }

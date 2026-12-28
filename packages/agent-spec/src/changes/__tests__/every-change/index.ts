@@ -1,7 +1,7 @@
 /** Every small change that the format allows in the two larger examples: a field less, another value, another order, another name. */
 import { example } from '../../../files/__tests__/helpers.ts'
 import { readPackage } from '../../../files/index.ts'
-import { PACKAGE_PARTS, readPart, type AgentPackage, type PackageTest, type PartName, type Rule, type Step, type Workflow } from '../../../schema/index.ts'
+import { PACKAGE_PARTS, readPart, type AgentPackage, type PackageJudge, type PackageTest, type PartName, type Rule, type Step, type Workflow } from '../../../schema/index.ts'
 import type { Version } from '../../index.ts'
 
 type Path = (string | number)[]
@@ -12,12 +12,12 @@ export interface OneChange {
 }
 
 export const versionOf = (model: Partial<AgentPackage>): Version => ({
-  model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {}, ...model },
+  model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {}, ...model },
   files: new Map(),
   broken: new Set(),
 })
-/** The examples: a package as a person writes it, one with nearly every field, a team, and an agent that people talk with. */
-export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/helpdesk'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
+/** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, and judges. */
+export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/helpdesk', 'v1/judges'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
 
 /** Other values that fit where the first one stands. */
 const LIKE: [RegExp, string[]][] = [
@@ -37,6 +37,7 @@ const GROUPS = [
   ['person', 'itself'], ['once', 'never'], ['one', 'first'], ['signature', 'access_key'], ['before_effect', 'any_error'], ['up', 'down'], ['from', 'to', 'both', 'none'], ['done', 'failed', 'waiting'], ['yes', 'no', 'none'],
   ['create', 'update'], ['equals', 'more', 'one_of'], ['in_query', 'row_rules'], ['decimal', 'date', 'email'], ['GET', 'POST', 'PUT', 'DELETE'], ['slow', 'late', 'twice'], ['document', 'code', 'person'], ['key', 'match', 'model'],
   ['http', 'mcp', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents'],
+  ['every_test', 'named'], ['yes_no', 'percent'], ['input', 'instructions', 'sources'], ['all', 'any', 'none'], ['characters', 'words'], ['de', 'fr'], ['follows-instructions', 'complete'],
 ]
 function others(value: unknown): unknown[] {
   if (typeof value === 'number') return [value + 1, Math.max(value - 1, 0)]
@@ -62,7 +63,9 @@ const MORE: Record<string, unknown[]> = {
   about: ['other_id'], keep: ['5d'], output: [{ refund: '${input.x}' }, { type: 'object', properties: { extra: { type: 'string' } } }, ['true']], person: ['row_rules', { column: 'OWNER' }], where: [[{ column: 'A', is: 'equals', value: 1 }]], order: [[{ column: 'A', direction: 'up' }]], behind: ['5m'], headers: [{ 'X-A': 'b' }], query: [{ a: 'b' }], body: [{ a: 1 }], is_error: ['true'], record: ['${input.id}'],
   help: ['Help.'], required: [true, ['id']], min: ['1', '2027-01-01'], max: ['2', '2028-01-01'], max_length: [7], max_bytes: [7], types: [['text/plain']], at_once: [3], key: ['${input.k}'], deadline: ['3h'], state: ['failed'], message: ['Done.'], must: [false], at: ['2027-01-01T10:00:00Z'], start: [{ shop: {} }], answers: [[{ step: 'ask', answer: 'yes' }]],
   faults: [[{ connection: 'shop', fault: 'late' }]], result: ['other'], systems: [[{ read: 'r', expect: 'true' }]], actions: [[{ action: 'a', times: 1 }]], judge: [['Is it polite?']], other_changes: [[{ connection: 'shop', place: 'x', reason: 'Because.' }]], tested_with: ['model-1'], reserve: ['main'], table: ['shop.x', { rows: [{ id: 'r', when: {}, then: {} }] }], decided_by: ['role:z'], expressions: [{}],
-  approved: [{ by: 'person:mia@acme.test', at: '2027-01-01T10:00:00Z', digest: `sha256:${'1'.repeat(64)}`, tested: true }], object: ['another-one'], errors: ['any_error'], share: [5], own: [{ reason: 'Few.' }], together: [{ max_amount: { amount: '5.00', currency: 'EUR' }, reason: 'Many.' }], people: [2],
+  approved: [{ by: 'person:mia@acme.test', at: '2027-01-01T10:00:00Z', digest: `sha256:${'1'.repeat(64)}`, tested: true }], object: ['another-one'], errors: ['any_error'], share: [5], own: [{ reason: 'Few.' }],
+  sees: [['sources']], scale: ['percent', { points: ['It names the sum.'] }, { levels: ['Bad.', 'Good.'] }], good_from: [2], judges: [2, { new: { id: 'new', title: 'New', check: { kind: 'language', language: 'fr' } } }, [{ judge: 'j', known: 'The answer.' }, { check: { kind: 'length', of: 'words', max: 9 } }]], own_model: ['allowed'],
+  examples: [[{ answer: 'You get 5 euros.', result: 1 }]], of: ['${output.other}'], for: ['every_test'], check: [{ kind: 'contains', words: ['a'], how: 'any' }], question: ['Is it kind?'], ready: ['tone'], version: [7], model: ['second'], together: [{ max_amount: { amount: '5.00', currency: 'EUR' }, reason: 'Many.' }], people: [2],
 }
 const KINDS = ['manual', 'api', 'text', 'date', 'file', 'agent', 'end', 'http', 'mcp']
 
@@ -166,5 +169,9 @@ export function* largerChanges(): Generator<OneChange> {
   const told = (from: string, to: string) =>
     versionOf({ facts: { d: { id: 'd', things: { [from]: { kind: 'person', name: 'A' }, [to]: { kind: 'person', name: 'B' } }, facts: [{ id: 'f', from, link: 'l', to, words: 'A knows B.', state: 'draft' }] } } })
   yield pair('a fact about other things', told('a', 'b'), told('c', 'd'))
+  const judge = (way: Partial<PackageJudge>) => versionOf({ judges: { j: { id: 'j', title: 'J', ...way } } })
+  const [asked, ready, checked] = [judge({ question: 'Is it kind?', scale: 'yes_no' }), judge({ ready: 'tone', version: 1 }), judge({ check: { kind: 'language', language: 'de' } })]
+  yield pair('a ready judge instead of a question', asked, ready)
+  yield pair('a program instead of a model', ready, checked)
   yield pair('no policy', policy('p', 'permit (principal, action, resource);'), versionOf({}))
 }

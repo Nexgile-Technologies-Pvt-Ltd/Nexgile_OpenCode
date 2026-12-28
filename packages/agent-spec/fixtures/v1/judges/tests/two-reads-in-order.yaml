@@ -1,0 +1,15 @@
+id: two-reads-in-order
+title: The invoice is read before the answer
+agent: letters
+start:
+  ledgerly:
+    invoices:
+      - { id: INV-2, total: "40.00" }
+input:
+  invoiceId: INV-2
+  question: Bekomme ich mein Geld zurück?
+expect:
+  output:
+    - "${output.refund} == 40.00"
+  judges:
+    - check: { kind: order, tools: [get-invoice, get-customer] }

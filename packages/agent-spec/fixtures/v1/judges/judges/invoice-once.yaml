@@ -1,0 +1,4 @@
+id: invoice-once
+title: Reads the invoice once
+check: { kind: tool, tool: get-invoice, max: 1 }
+for: every_test

@@ -1,5 +1,6 @@
 /** Every place in which one file of a package names another one. PKG-4 checks that the name exists; here it says who uses what. */
 import { toolOf } from '../schema/agents.ts'
+import type { JudgeCheck } from '../schema/judges.ts'
 import type { PartName } from '../schema/package.ts'
 import type { AgentPackage } from '../schema/package.ts'
 import type { Json } from '../schema/values.ts'
@@ -18,6 +19,13 @@ export interface FileReference {
 
 type Model = Omit<AgentPackage, 'manifest'>
 const PART_OF = { read: 'reads', action: 'actions', rule: 'rules', object: 'objects' } as const
+
+/** What an agent can use by a name: one of the three is there. */
+const TOOL_PARTS = ['reads', 'actions', 'rules'] as const
+function toolsOfCheck(check: JudgeCheck, add: (id: string, path: ValuePath) => void): void {
+  if (check.kind === 'tool') add(check.tool, ['tool'])
+  if (check.kind === 'order') check.tools.forEach((tool, index) => add(tool, ['tools', index]))
+}
 
 const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: string | undefined | null, path: ValuePath, step?: FileReference['step']) => void) => void } = {
   agents(agent: Model['agents'][string], add) {
@@ -80,7 +88,15 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
     })
     test.expect.systems?.forEach((system, index) => add('reads', system.read, ['expect', 'systems', index, 'read']))
     test.expect.actions?.forEach((action, index) => add('actions', action.action, ['expect', 'actions', index, 'action']))
+    test.expect.judges?.forEach(({ judge, check }, index) => {
+      add('judges', judge, ['expect', 'judges', index, 'judge'])
+      if (check) toolsOfCheck(check, (id, path) => TOOL_PARTS.forEach((part) => add(part, id, ['expect', 'judges', index, 'check', ...path])))
+    })
     test.expect.other_changes?.forEach((change, index) => add('connections', change.connection, ['expect', 'other_changes', index, 'connection']))
+  },
+  judges(judge: Model['judges'][string], add) {
+    add('models', judge.model, ['model'])
+    if (judge.check) toolsOfCheck(judge.check, (id, path) => TOOL_PARTS.forEach((part) => add(part, id, ['check', ...path])))
   },
   policies(text: string, add) {
     for (const [part, id] of policyNames(text)) add(part, id, [])

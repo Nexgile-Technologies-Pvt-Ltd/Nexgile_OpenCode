@@ -11,7 +11,7 @@ import { jsonSchemaOf, type JsonSchema } from '../../hints/json-schema.ts'
 import { PACKAGE_PARTS, partOfPath, readPart, type Json, type PartName, type StepPath } from '../../schema/index.ts'
 import { formAt, isComplete, isSettled, isWord, namedAt, newEntry, referencesFor, textOfValue, valueInWay, valueOfText, waysOfEntry, type FormField, type Input } from '../index.ts'
 
-const EXAMPLES = (['refund', 'everything', 'credit', 'complaints'] as const).map(good)
+const EXAMPLES = (['refund', 'everything', 'credit', 'complaints', 'judges'] as const).map(good)
 const refund = EXAMPLES[0]!
 const FLOW = 'workflows/refund.yaml'
 const ACTION = 'ontology/actions/book-refund.yaml'
@@ -73,7 +73,7 @@ function filled({ input, value, name }: FormField): Json | undefined {
 }
 
 /** What only two fields together make wrong, or a query that is no query: the check says it when both are there. */
-const BETWEEN = /is larger than the largest|longer than the deadline|"GET" sends no body|Write either "more"|begins with "select"|for_person|Only a read of documents|There is no "another-id" in "things"|the same one on both sides/
+const BETWEEN = /is larger than the largest|longer than the deadline|"GET" sends no body|Write either "more"|begins with "select"|for_person|Only a read of documents|There is no "another-id" in "things"|the same one on both sides|every answer would be good/
 
 describe('every field of the format', () => {
   const shown = new Map(EXAMPLES.map((files) => [files, [...files.keys()].filter((file) => !file.endsWith('.cedar')).map((file) => ({ file, fields: whole(files, file) }))]))

@@ -16,8 +16,8 @@ test('every field has its key: nothing changes without a word, and every key com
   expect(count).toBeGreaterThan(5_000)
   // written out or left out, both mean the same; and lists without an order
   expect([...silent].sort()).toEqual([
-    'actions turned', 'after gone', 'depends_on turned', 'enum turned', 'facts turned', 'fits gone', 'helpers turned', 'ignore_changes gone', 'keep gone', 'knows turned', 'limit turned', 'nullable gone', 'on_failure gone', 'personal gone',
-    'required gone', 'required turned', 'rows turned', 'state gone', 'steps with after', 'steps with retry', 'timeout gone', 'tools turned', 'triggers turned', 'types turned', 'use gone', 'when_missed gone', 'where turned',
+    'actions turned', 'after gone', 'depends_on turned', 'enum turned', 'examples turned', 'facts turned', 'fits gone', 'for gone', 'helpers turned', 'ignore_changes gone', 'judges turned', 'keep gone', 'knows turned', 'limit turned', 'model gone', 'nullable gone', 'on_failure gone', 'personal gone',
+    'required gone', 'required turned', 'rows turned', 'sees turned', 'state gone', 'steps with after', 'steps with retry', 'timeout gone', 'tools turned', 'triggers turned', 'types turned', 'use gone', 'when_missed gone', 'where turned',
   ])
   expect([...met].sort()).toEqual(CHANGE_KEYS.flatMap(({ key, kinds }) => kinds.map((kind) => `${key} ${kind}`)).sort())
 }, 60_000)

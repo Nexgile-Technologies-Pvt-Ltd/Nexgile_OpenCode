@@ -1,0 +1,28 @@
+id: letters
+title: Answers about returns
+role: You answer customers of a shop who ask about returns.
+instructions: |
+  Look at the invoice first. Answer in German, in at most five sentences.
+  Never promise a day on which the money comes.
+model: main
+mode: read
+tools:
+  - read:get-invoice
+  - read:get-customer
+input:
+  type: object
+  properties:
+    invoiceId: { type: string, minLength: 1, maxLength: 40 }
+    question: { type: string, maxLength: 20000 }
+  required: [invoiceId, question]
+output:
+  type: object
+  properties:
+    letter: { type: string, maxLength: 5000 }
+    refund: { type: string, format: decimal, currency: EUR }
+  required: [letter, refund]
+budget:
+  money: { amount: "0.10", currency: EUR }
+max_model_calls: 5
+max_tool_calls: 5
+timeout: 5m

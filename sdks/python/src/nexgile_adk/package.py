@@ -19,7 +19,7 @@ __all__ = ["AgentPackage", "Built", "agent_package", "build"]
 
 FORMAT = "nexgile.agents/v1"
 HEAD = "agent-package.yaml"
-_KINDS = ("agents/", "workflows/", "ontology/objects/", "ontology/links/", "ontology/reads/", "ontology/rules/", "ontology/actions/", "policies/", "skills/", "documents/", "facts/", "tests/")  # fmt: skip
+_KINDS = ("agents/", "workflows/", "ontology/objects/", "ontology/links/", "ontology/reads/", "ontology/rules/", "ontology/actions/", "policies/", "skills/", "documents/", "facts/", "tests/", "judges/")  # fmt: skip
 
 
 @dataclass(frozen=True, slots=True)

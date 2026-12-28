@@ -155,11 +155,24 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // tests
   ['test.answers', { as: v.answers }],
   ['test.expect.actions', { as: v.expectedAction }],
+  ['test.expect.judges', { as: v.judged }],
   ['test.expect.other_changes', { as: v.otherChange, reason: true }],
   ['test.expect.systems', { as: v.system }],
   ['test.faults', { as: v.fault }],
   ['test.memory', { as: v.remembered }],
   ['test.person', { as: v.testPerson }],
+  // judges
+  ...all('judge judge.own_model', {}),
+  ...all('judge.description judge.question', TEXT),
+  ...all('judge.model judge.title judge.version', PLAIN),
+  ...all('judge.good_from judge.judges', { as: v.number }),
+  ['judge.check', { as: v.judgeCheck }],
+  ['judge.examples', { as: v.judgeExample }],
+  ['judge.for', { as: v.word('judgedFor') }],
+  ['judge.of', { as: v.any }],
+  ['judge.ready', { as: v.word('readyJudge') }],
+  ['judge.scale', { as: v.judgeScale }],
+  ['judge.sees', { as: v.word('judgeSees') }],
 ])
 /** What they say of a value is not all of it, so there is a sentence for the rest of it too. */
 const PARTS: ReadonlySet<string> = new Set(['entry.approved', 'entry.source'])

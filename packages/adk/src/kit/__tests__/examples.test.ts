@@ -64,7 +64,7 @@ function compiled(): Map<string, string[][]> {
   return byName
 }
 
-const FILES = ['agent.ts', 'build.ts', 'data.ts', 'entry.ts', 'expr.ts', 'map.ts', 'package.ts', 'tests.ts', 'workflow.ts']
+const FILES = ['agent.ts', 'build.ts', 'data.ts', 'entry.ts', 'expr.ts', 'judges.ts', 'map.ts', 'package.ts', 'tests.ts', 'workflow.ts']
 
 describe('the examples of the functions', () => {
   const inCode = compiled()
@@ -115,7 +115,7 @@ describe('the examples of the functions', () => {
   })
 
   test('the examples build: the package that the comment of agentPackage() shows, and one with every example in it', () => {
-    for (const [description, files, workflow] of [[refundPackage, 14, 'workflows/refund.yaml'], [everyExample, 20, 'workflows/steps.yaml']] as const) {
+    for (const [description, files, workflow] of [[refundPackage, 14, 'workflows/refund.yaml'], [everyExample, 21, 'workflows/steps.yaml']] as const) {
       const built = kit.build(description)
       if (!built.ok) throw new Error(JSON.stringify(built.problems))
       expect(built.files.size).toBe(files)

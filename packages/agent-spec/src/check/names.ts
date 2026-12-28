@@ -164,7 +164,7 @@ export function checkNames(known: Known, add: Add): void {
     if (test.rule !== undefined) file(from, ['rule'], 'rules', test.rule)
     test.memory?.forEach(({ agent }, index) => file(from, ['memory', index, 'agent'], 'agents', agent))
     if (test.action !== undefined) file(from, ['action'], 'actions', test.action)
-    const { systems, actions, output, judge, result, state } = test.expect
+    const { systems, actions, output, judge, judges, result, state } = test.expect
     systems?.forEach(({ read }, index) => file(from, ['expect', 'systems', index, 'read'], 'reads', read))
     actions?.forEach(({ action }, index) => file(from, ['expect', 'actions', index, 'action'], 'actions', action))
     for (const name of Object.keys(test.start ?? {})) inside(from, ['start', name], 'connections', name)
@@ -183,7 +183,9 @@ export function checkNames(known: Known, add: Add): void {
         add({ code: 'UNKNOWN_NAME', file: from, path: ['expect', 'result'], message: `No "end" step of the workflow "${workflow.id}" has the result "${result}".${hint(result, results)}`, fix: 'Write the "result" of an "end" step, or take this line out.' })
       }
     }
-    if (judge && !systems && !actions && !output && result === undefined && state === undefined) {
+    // a program among the judges says the same every time
+    const isModel = judge !== undefined || judges?.every(({ check, judge: name }) => check === undefined && pkg.judges[name ?? '']?.check === undefined)
+    if (isModel && !systems && !actions && !output && result === undefined && state === undefined) {
       add({ code: 'TEST_ONLY_JUDGED', file: from, path: ['expect'], message: 'Only a model decides whether this test has passed.', fix: `Add to "expect" in ${from} what a business system shows at the end ("systems"), or which actions happened ("actions").` })
     }
   }

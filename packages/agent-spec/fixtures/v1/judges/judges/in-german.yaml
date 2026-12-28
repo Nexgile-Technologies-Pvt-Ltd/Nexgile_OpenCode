@@ -1,0 +1,5 @@
+id: in-german
+title: Written in German
+check: { kind: language, language: de }
+of: ${output.letter}
+for: every_test

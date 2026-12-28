@@ -31,11 +31,11 @@ function itemOf(schema: Schema): Schema | undefined {
   if (def.type === 'record') return def.valueType
   return def.type === 'union' ? def.options!.map(itemOf).find((item) => item !== undefined) : undefined
 }
-/** The names of all fields inside a value, at any depth: `found_by.method`. Steps are not looked into. */
+/** The names of all fields inside a value, at any depth: `found_by.method`. Steps and shapes of data hold themselves, and are not looked into. */
 function inside(schema: Schema, before = ''): string[] {
   const inner = open(schema)
   const def = defOf(inner)
-  if (inner === open(StepSchema as unknown as Schema)) return []
+  if ([StepSchema, DataSchemaSchema].some((one) => def === defOf(open(one as unknown as Schema)))) return []
   const names = def.shape
     ? Object.entries(def.shape).flatMap(([name, field]) => [`${before}${name}`, ...inside(field, `${before}${name}.`)])
     : def.type === 'union' ? def.options!.flatMap((option) => inside(option, before))

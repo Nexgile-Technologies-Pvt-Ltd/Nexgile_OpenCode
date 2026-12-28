@@ -37,6 +37,10 @@ const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
   ['tests', /^expect\.systems\.\*\.read$/, ['reads']],
   ['tests', /^expect\.actions\.\*\.action$/, ['actions']],
   ['tests', /^expect\.other_changes\.\*\.connection$/, ['connections']],
+  ['tests', /^expect\.judges\.\*\.judge$/, ['judges']],
+  ['tests', /^expect\.judges\.\*\.check\.(?:tool|tools\.\*)$/, TOOLS],
+  ['judges', /^model$/, ['models']],
+  ['judges', /^check\.(?:tool|tools\.\*)$/, TOOLS],
 ]
 /** These name it with its kind before it: `read:get-invoice`. */
 const WITH_KIND: Partial<Record<PartName, string>> = { reads: 'read', actions: 'action', rules: 'rule', objects: 'object' }
@@ -47,5 +51,5 @@ const patternOf = (part: PartName, path: StepPath) => path.map((name, index) => 
 export function namedAt(part: PartName, path: StepPath): { part: PartName; before: string }[] {
   const where = patternOf(part, path)
   const found = NAMES.find(([of, pattern]) => of === part && pattern.test(where))
-  return (found?.[2] ?? []).map((named) => ({ part: named, before: /(?:tools|knows)\.\*$/.test(where) ? `${WITH_KIND[named]}:` : '' }))
+  return (found?.[2] ?? []).map((named) => ({ part: named, before: part === 'agents' && /(?:tools|knows)\.\*$/.test(where) ? `${WITH_KIND[named]}:` : '' }))
 }

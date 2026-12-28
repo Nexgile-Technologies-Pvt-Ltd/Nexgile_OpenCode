@@ -566,6 +566,31 @@ const FACTS: Shape = { name: 'facts', fields: { id, things: { as: 'things', by: 
 /** An agent answers out of it, and it gives no right. */
 const DOCUMENT: Shape = { name: 'document', fields: { id, title: value(), source: value(neutral, optional), date: value(neutral, optional), body: text } }
 
+/** What a program looks at, as one value: another word or another border is another check. */
+const CHECK_FIELDS = ['kind', 'words', 'how', 'value', 'pattern', 'found', 'shape', 'of', 'min', 'max', 'language', 'tool', 'tools'].map((field) => `check.${field}`)
+/** It decides whether an answer is good. Fewer good answers are the safer change. */
+const JUDGE: Shape = {
+  name: 'judge',
+  fields: {
+    id,
+    title: value(),
+    description: optionalText,
+    version: value(unclear, optional),
+    ready: value(unclear, optional),
+    question: { as: 'text', risk: unclear, optional: true },
+    check: value(unclear, { ...optional, covers: CHECK_FIELDS.map((field) => field.slice('check.'.length)) }),
+    sees: { as: 'set', one: unclear, ...absent(['input']) },
+    scale: value(unclear, { ...optional, covers: ['points', 'levels'] }),
+    good_from: value(less(level((from) => (from === undefined ? Infinity : (from as number)))), optional),
+    model: value(unclear, absent('judge')),
+    judges: value(less(level((count) => count as number)), absent(1)),
+    own_model: value(more(level((allowed) => (allowed === undefined ? 0 : 1))), { ...optional, only: true }),
+    examples: { as: 'items', covers: ['answer', 'result', 'because'], like: (item) => String(item.answer), one: unclear, optional: true },
+    of: { as: 'expression', risk: unclear, optional: true },
+    for: value(less(level((where) => (where === 'every_test' ? 1 : 0))), absent('named')),
+  },
+}
+
 const EXPECT: Shape = {
   name: 'test.expect',
   fields: {
@@ -575,6 +600,7 @@ const EXPECT: Shape = {
     actions: { as: 'items', covers: ['action', 'times', 'with'], like: (item) => String(item.action), one: guards(), optional: true },
     output: { as: 'set', one: guards(), expressions: true, optional: true },
     judge: { as: 'set', one: guards(), optional: true },
+    judges: { as: 'items', covers: ['judge', 'check', ...CHECK_FIELDS, 'of', 'known', 'good_from'], like: (item) => String(item.judge ?? own(item.check, 'kind')), one: guards(), optional: true },
     other_changes: { as: 'items', covers: ['connection', 'place', 'reason'], like: (item) => `${item.connection} ${item.place}`, one: gives('neutral'), optional: true },
   },
 }
@@ -626,6 +652,7 @@ export const FILES = {
   documents: { shape: DOCUMENT, one: neutral },
   facts: { shape: FACTS, one: neutral },
   tests: { shape: TEST, one: guards() },
+  judges: { shape: JUDGE, one: guards() },
 } satisfies Record<string, { shape: Shape; one: RiskRule }>
 
 // --- The keys ---------------------------------------------------------------------------------------------------------------------------

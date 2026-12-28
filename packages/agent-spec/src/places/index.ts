@@ -22,6 +22,7 @@ import type { Rule } from '../schema/rules.ts'
 import { withFilesAs } from '../schema/test-files.ts'
 import { testedBy } from '../schema/tests.ts'
 import type { PackageTest } from '../schema/tests.ts'
+import type { PackageJudge } from '../schema/judges.ts'
 import { finishedBefore, listsInside, stepsBefore, walkSteps, workflowsOf } from '../schema/workflows.ts'
 import type { Step, StepPath, Workflow } from '../schema/workflows.ts'
 import { checkRule } from '../tables/index.ts'
@@ -43,8 +44,8 @@ export type Place = PlaceBase &
   (
     /** `result`: what the place needs. */
     /** `most`: how many items the list may have here. */
-    | { form: 'expression'; text: string; result: ReadonlyArray<ExprType['kind']>; currency?: string; most?: number }
-    /** `mayLack`: without a value the field is left out, and nothing stops. */
+    /** `mayLack`: that a value is missing stops nothing here. In a template, the field is left out then. */
+    | { form: 'expression'; text: string; result: ReadonlyArray<ExprType['kind']>; currency?: string; most?: number; mayLack?: true }
     | { form: 'template'; text: string; result: ReadonlyArray<ExprType['kind']>; mayLack?: true }
     /** `into`: the shape of the one who receives it. */
     /** `kinds`: what each field can be alone, where no schema says it. */
@@ -60,7 +61,7 @@ const AMOUNT = ['decimal', 'money', 'whole', 'text'] as const
 const HOW_OFTEN = ['whole'] as const
 
 /** The parts of a package that a step can name. */
-export type Known = Partial<Pick<AgentPackage, 'agents' | 'workflows' | 'reads' | 'rules' | 'actions'>>
+export type Known = Partial<Pick<AgentPackage, 'agents' | 'workflows' | 'reads' | 'rules' | 'actions' | 'tests'>>
 
 const own = <T>(all: Readonly<Record<string, T>> | undefined, id: string): T | undefined => (all && Object.hasOwn(all, id) ? all[id] : undefined)
 const UNKNOWN: ExprType = { kind: 'unknown' }
@@ -127,6 +128,11 @@ class WorkflowPlaces {
 
   end(): void {
     if (this.workflow.output) this.places.push({ form: 'value', path: ['output'], value: this.workflow.output, types: this.typesAtEnd() })
+  }
+
+  /** The steps that a run can have come past, for who looks at it from outside. */
+  stepsAtEnd(): Record<string, ExprField> {
+    return this.atEnd
   }
 
   outputType(): ExprType {
@@ -481,7 +487,38 @@ export function placesOfTest(test: PackageTest, known: Known): Place[] {
       return entry && only ? [{ form: 'value', path: ['expect', 'actions', index, 'with'], value: only, types: {}, into: withoutLimits(entry.input) }] : []
     }),
     ...(test.expect.output ?? []).map((text, index): Place => ({ form: 'expression', path: ['expect', 'output', index], text, types: { input, ...asOutput(output) }, result: CONDITION })),
+    ...(test.expect.judges ?? []).flatMap(({ of }, index): Place[] => (of === undefined ? [] : [{ form: 'expression', path: ['expect', 'judges', index, 'of'], text: of, types: { input, ...typesOfJudged(test, output, known) }, result: ANYTHING, mayLack: true }])),
   ]
+}
+
+const ANYTHING = ['text', 'whole', 'decimal', 'money', 'boolean', 'date', 'time', 'list', 'object', 'unknown'] as const
+
+/** What a test gives to a judge. An agent can write something in the middle of a workflow that never is in its output: `${steps.write.output.letter}`. */
+function typesOfJudged(test: PackageTest, output: ExprField, known: Known): ExprTypes {
+  const workflow = test.workflow === undefined ? undefined : own(known.workflows, test.workflow)
+  return { ...asOutput(output), ...(workflow && { steps: new WorkflowPlaces(workflow, known, MAX_WORKFLOWS - 1).stepsAtEnd() }) }
+}
+
+/** What a judge looks at in this test, when the test itself does not say it. Null when nobody knows what the test gives. */
+export function judgedPlace(of: string, test: PackageTest, known: Known): Place | null {
+  const { schema, output } = sidesOfTest(test, known)
+  return schema ? { form: 'expression', path: ['of'], text: of, types: { input: typeOfData(schema), ...typesOfJudged(test, output, known) }, result: ANYTHING, mayLack: true } : null
+}
+/** A judge of every test judges those whose output has what it looks at. */
+export const canJudge = (of: string | undefined, test: PackageTest, known: Known): boolean => {
+  const place = of === undefined ? null : judgedPlace(of, test, known)
+  return place === null || checkPlace(place).errors.length === 0
+}
+
+/** One judge can judge tests whose outputs have other fields, so its place is right when it fits one of them. A test that names it is checked by itself. */
+export function placesOfJudge({ id, of }: PackageJudge, known: Known): Place[] {
+  if (of === undefined) return []
+  const tests = Object.values(known.tests ?? {})
+  const names = tests.filter(({ expect }) => expect.judges?.some(({ judge, of: own }) => judge === id && own === undefined))
+  const agents = Object.keys(known.agents ?? {}).map((agent) => ({ id: agent, title: agent, agent, input: {}, expect: {} }) as unknown as PackageTest)
+  const places = [...names, ...tests.filter((test) => ['workflow', 'agent'].includes(testedBy(test).kind)), ...agents].flatMap((test) => judgedPlace(of, test, known) ?? [])
+  const fits = places.find((place) => checkPlace(place).errors.length === 0) ?? places[0]
+  return fits ? [fits] : []
 }
 
 /** Every place of the package outside its rules, with its file. A rule is checked as a whole: `checkRule` of `../tables`. */
@@ -494,6 +531,7 @@ export function placesOf(pkg: AgentPackage): Array<Place & { file: string }> {
   add('reads', pkg.reads, placesOfRead)
   add('actions', pkg.actions, (action) => placesOfAction(action, pkg))
   add('tests', pkg.tests, (test) => placesOfTest(test, pkg))
+  add('judges', pkg.judges, (judge) => placesOfJudge(judge, pkg))
   return all
 }
 
@@ -517,7 +555,8 @@ export function checkPlace(place: Place): PlaceCheck {
   const at = (problems: readonly ExprProblem[]) => problems.map((problem) => ({ ...problem, path: place.path }))
   switch (place.form) {
     case 'expression': {
-      const { errors, warnings, references, expression, type } = checkExpression(place.text, place.types, { result: place.result })
+      const { errors, warnings: all, references, expression, type } = checkExpression(place.text, place.types, { result: place.result })
+      const warnings = place.mayLack ? all.filter(({ code }) => code !== 'may_be_missing') : all
       if (type?.kind === 'money' && place.currency !== undefined && type.currency !== null && type.currency !== place.currency) {
         errors.push({ code: 'wrong_currency', message: `This amount is in ${type.currency}, and the limit counts ${place.currency}. Nothing is converted.`, from: 0, to: place.text.length })
       }

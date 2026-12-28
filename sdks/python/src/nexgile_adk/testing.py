@@ -21,6 +21,7 @@ from nexgile_adk._yaml import Json
 from nexgile_adk.agents import Agent
 from nexgile_adk.entries import Action, Read, Rule
 from nexgile_adk.expr import StepReference
+from nexgile_adk.judging import Check, Judge
 from nexgile_adk.part import (
     Condition,
     Duration,
@@ -33,6 +34,7 @@ from nexgile_adk.part import (
     checked_id,
     expression_text,
     maybe_duration,
+    maybe_expression,
     moment_text,
     place_of_caller,
     title_from,
@@ -45,10 +47,12 @@ from nexgile_adk.workflows import Workflow
 __all__ = [
     "PackageTest",
     "answer",
+    "checked",
     "expect",
     "fault",
     "filled",
     "happened",
+    "judged",
     "made_from",
     "other_change",
     "package_test",
@@ -147,6 +151,26 @@ def happened(action: Action | str, times: int, *, with_: Values | None = None) -
 
 
 @dataclass(frozen=True, slots=True)
+class Judged:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...]
+
+
+def judged(by: Judge | str, *, of: Condition[Found] | None = None, known: str | None = None, good_from: int | None = None) -> Judged:
+    """A judge looks at what an agent wrote: ``testing.judged(complete, of=lambda c: c.output.letter)``.
+
+    ``known`` is the answer that is known to be right, for a judge that compares with it. ``good_from`` is for this test alone.
+    """
+    used = Used()
+    return Judged(written(judge=used.id(by), of=maybe_expression(of, Found()), known=known, good_from=good_from), tuple(used.parts))
+
+
+def checked(check: Check, *, of: Condition[Found] | None = None) -> Judged:
+    """A program looks at what an agent wrote, in this test alone: ``testing.checked(judging.language("de"), of=lambda c: c.output.letter)``."""
+    return Judged(written(check=check.value, of=maybe_expression(of, Found())), check.uses)
+
+
+@dataclass(frozen=True, slots=True)
 class OtherChange:
     value: Mapping[str, Json]
     uses: tuple[Part, ...]
@@ -172,17 +196,22 @@ def expect(
     actions: Sequence[Happened] | None = None,
     output: Sequence[Condition[Found]] | None = None,
     judge: Sequence[str] | None = None,
+    judges: Sequence[Judged] | None = None,
     other_changes: Sequence[OtherChange] | None = None,
 ) -> Expect:
     """What is true at the end. Best is ``systems``: what a business system shows.
 
-    ``result`` is the word of the ``end`` that was reached. ``judge`` holds questions for a model, each to be answered with yes.
+    ``result`` is the word of the ``end`` that was reached. ``judge`` holds questions for a model, each to be answered with yes, and
+    ``judges`` what ``testing.judged`` and ``testing.checked`` give.
     """
-    groups: list[Sequence[Shown | Happened | OtherChange]] = [group for group in (systems, actions, other_changes) if group is not None]
+    groups: list[Sequence[Shown | Happened | Judged | OtherChange]] = [
+        group for group in (systems, actions, judges, other_changes) if group is not None
+    ]
     value = written(
         result=result, state=state, systems=None if systems is None else [one.value for one in systems],
         actions=None if actions is None else [one.value for one in actions],
         output=None if output is None else [expression_text(one, Found()) for one in output], judge=judge,
+        judges=None if judges is None else [one.value for one in judges],
         other_changes=None if other_changes is None else [one.value for one in other_changes],
     )  # fmt: skip
     return Expect(value, tuple(part for group in groups for one in group for part in one.uses))

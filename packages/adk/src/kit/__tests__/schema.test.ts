@@ -16,12 +16,27 @@ import eachKind from './packages/each-kind.ts'
 import eachValue from './packages/each-value.ts'
 import everything from './packages/everything.ts'
 import helpdesk from './packages/helpdesk.ts'
+import judges from './packages/judges.ts'
 
 type Schema = { [word: string]: any }
 type Schemas = Map<string, Schema>
 
 const FOLDER = resolve(import.meta.dir, '../../../../agent-spec/json-schema')
-const published = (): Schemas => new Map(readdirSync(FOLDER).filter((name) => name.endsWith('.schema.json')).sort().map((name) => [name.replace('.schema.json', ''), JSON.parse(readFileSync(join(FOLDER, name), 'utf8')) as Schema]))
+const published = (): Schemas => new Map(readdirSync(FOLDER).filter((name) => name.endsWith('.schema.json')).sort().map((name) => [name.replace('.schema.json', ''), withoutNumbers(JSON.parse(readFileSync(join(FOLDER, name), 'utf8')) as Schema)]))
+
+/** A definition with a number for a name (`__schema0`) is one that the program made, in each file at another place of the same data. It goes back where it was. */
+function withoutNumbers(root: Schema): Schema {
+  const numbered = /^#\/\$defs\/(__schema\d+)$/
+  const back = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(back)
+    if (typeof node !== 'object' || node === null) return node
+    const { $ref, ...beside } = node as Schema
+    const [, name] = (typeof $ref === 'string' && numbered.exec($ref)) || []
+    return name === undefined ? Object.fromEntries(Object.entries(node).map(([word, value]) => [word, back(value)])) : back({ ...root.$defs[name], ...beside })
+  }
+  const $defs = Object.fromEntries(Object.entries(root.$defs ?? {}).filter(([name]) => !name.startsWith('__schema')))
+  return back({ ...root, $defs }) as Schema
+}
 
 /** A fixed value counts once for each list of values with the same name: "per" is the same list at each of the four places of a limit. */
 const valueOf = (at: string, values: unknown[], value: unknown) => `value ${at.split('/').at(-1)} of [${values.join(' ')}] = ${String(value)}`
@@ -165,14 +180,14 @@ function open(schemas: Schemas, models: Record<string, any>[]): string[] {
 }
 
 const isField = (place: string) => /\/properties\/[^/]+$/.test(place)
-const PACKAGES = [everything, credit, eachKind, eachValue, helpdesk, refund]
+const PACKAGES = [everything, credit, eachKind, eachValue, helpdesk, judges, refund]
 
 describe('the kit and the schema of the format', () => {
   const schemas = published()
   const models = modelsOf(PACKAGES)
 
-  test('the schema is the one of the format: fourteen files, hundreds of fields', () => {
-    expect([...schemas.keys()]).toEqual(['actions', 'agents', 'connections', 'documents', 'facts', 'links', 'manifest', 'models', 'objects', 'reads', 'rules', 'skills', 'tests', 'workflows'])
+  test('the schema is the one of the format: fifteen files, hundreds of fields', () => {
+    expect([...schemas.keys()]).toEqual(['actions', 'agents', 'connections', 'documents', 'facts', 'judges', 'links', 'manifest', 'models', 'objects', 'reads', 'rules', 'skills', 'tests', 'workflows'])
     const shared = sharedBy(schemas)
     const fields = new Set([...schemas].flatMap(([part, root]) => [...placesOf(part, root)].map(shared)).filter(isField))
     expect(fields.size).toBeGreaterThan(600)

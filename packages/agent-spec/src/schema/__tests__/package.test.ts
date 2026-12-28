@@ -16,7 +16,7 @@ const problemsOf = (value: AgentPackage) => {
 
 describe('the example packages', () => {
   test('each one is valid', () => {
-    expect(fixtureNames.sort()).toEqual(['complaints', 'credit', 'everything', 'helpdesk', 'refund', 'smallest'])
+    expect(fixtureNames.sort()).toEqual(['complaints', 'credit', 'everything', 'helpdesk', 'judges', 'refund', 'smallest'])
     for (const name of fixtureNames) expect([name, problemsOf(fixture(name))]).toEqual([name, []])
   })
 
@@ -89,7 +89,7 @@ test('every text and every list has a maximum', () => {
   }
   for (const part of PART_NAMES) {
     const { schema, after } = PACKAGE_PARTS[part]
-    for (const value of ['everything', 'credit'].flatMap((name) => { const content = fixture(name)[part]; return after === undefined ? [content] : Object.values(content!) })) {
+    for (const value of ['everything', 'credit', 'judges'].flatMap((name) => { const content = fixture(name)[part]; return after === undefined ? [content] : Object.values(content!) })) {
       walk(value, [], (path, other) => {
         if (path.length === 0) return !readPart(schema, other).ok
         const copy = structuredClone(value) as Record<string | number, unknown>
@@ -150,6 +150,6 @@ describe('paths', () => {
 })
 
 test('the list of parts names the kinds of the type', () => {
-  const names: Record<PartName, true> = { manifest: true, agents: true, workflows: true, objects: true, links: true, reads: true, rules: true, actions: true, policies: true, connections: true, models: true, skills: true, documents: true, facts: true, tests: true }
+  const names: Record<PartName, true> = { manifest: true, agents: true, workflows: true, objects: true, links: true, reads: true, rules: true, actions: true, policies: true, connections: true, models: true, skills: true, documents: true, facts: true, tests: true, judges: true }
   expect(PART_NAMES).toEqual(Object.keys(names) as PartName[])
 })

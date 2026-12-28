@@ -1,0 +1,5 @@
+id: how-sure
+title: Promises nothing that is open
+question: How many of the promises in the letter are already decided? With no promise at all, say 100.
+scale: percent
+good_from: 100

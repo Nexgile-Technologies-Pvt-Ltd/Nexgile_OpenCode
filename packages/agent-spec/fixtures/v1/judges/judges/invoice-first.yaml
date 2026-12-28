@@ -1,0 +1,4 @@
+id: invoice-first
+title: Reads the invoice first
+check: { kind: order, tools: [get-invoice, get-customer] }
+for: every_test

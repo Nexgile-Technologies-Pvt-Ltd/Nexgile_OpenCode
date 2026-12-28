@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'chats' | 'documents' | 'given'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'chats' | 'documents' | 'given' | 'judges'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -30,6 +30,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   memory: { title: 'What agents remember', about: 'What an agent knows of one customer never stands in the case of another one.' },
   chats: { title: 'Agents that people talk with', about: 'In a conversation no workflow stands around the agent. What it may do there has to be decided in the files of its tools.' },
   given: { title: 'Files that people give', about: 'What a step hands on is the number of the file. An agent reads the text behind it when [its field says that it holds a file](agent-step.md#a-file-in-the-input).' },
+  judges: { title: 'Judges', about: 'A judge says whether an answer is good, where no business system shows it ([Judges](judges.md)). One that cannot judge leaves its test without a result.' },
   documents: { title: 'Documents', about: 'What an agent has read in a document leads to an action only when approved documents say it. Else a person looks first.' },
 }
 
@@ -168,6 +169,31 @@ export const CODES = codes({
     group: 'names', severity: 'error',
     says: 'A call has the form of another kind of system than its connection.',
     why: 'A database has no methods and paths, and a web service has no tables.',
+  },
+  JUDGE_IS_THE_WRITER: {
+    group: 'judges', severity: 'warning',
+    says: 'The model that judges is also the model of an agent, and the judge does not say that this is allowed.',
+    why: 'A model finds its own work good. Where both are the same in a test, the judge gives no result, and the test could not run.',
+  },
+  JUDGE_NOT_USED: {
+    group: 'judges', severity: 'warning',
+    says: 'No test names a judge, and it is not one for every test.',
+    why: 'Whoever reads the package believes that something is judged, and nothing is.',
+  },
+  JUDGE_WITHOUT_KNOWN: {
+    group: 'judges', severity: 'error',
+    says: 'A test names a judge that compares with the known answer, and gives no such answer.',
+    why: 'There is nothing to compare with, so the test could never have a result.',
+  },
+  JUDGE_SEES_NOTHING: {
+    group: 'judges', severity: 'error',
+    says: 'A test names a judge that looks at a field which the output of the test does not have.',
+    why: 'There is nothing to judge, so the test could never have a result.',
+  },
+  JUDGE_PATTERN: {
+    group: 'judges', severity: 'error',
+    says: 'The pattern of a judge cannot be read.',
+    why: 'The test could never have a result.',
   },
   TEST_ONLY_JUDGED: {
     group: 'names', severity: 'warning',

@@ -1,0 +1,2 @@
+connections:
+  ledgerly: { kind: http, title: Ledgerly, access: itself }

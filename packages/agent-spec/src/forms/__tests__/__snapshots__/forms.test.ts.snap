@@ -22,6 +22,7 @@ exports[`every field of the format says what it means, and none is a mystery: an
   "links when.equals",
   "reads call.body",
   "reads call.where.*.value",
+  "tests expect.judges.*.check.value",
 ]
 `;
 
@@ -112,6 +113,23 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "boolean",
     "array",
     "object",
+  ],
+  "judges check": [
+    "contains",
+    "equals",
+    "pattern",
+    "shape",
+    "length",
+    "language",
+    "number",
+    "tool",
+    "order",
+  ],
+  "judges scale": [
+    "yes_no",
+    "percent",
+    "points",
+    "levels",
   ],
   "links source": [
     "kind",
@@ -282,6 +300,31 @@ exports[`a field with several forms each of them is recognised again, everywhere
   "rules valid.until": [
     "one",
     "null",
+  ],
+  "tests expect.judges.*.check": [
+    "contains",
+    "equals",
+    "pattern",
+    "shape",
+    "length",
+    "language",
+    "number",
+    "tool",
+    "order",
+  ],
+  "tests expect.judges.*.check.shape": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "tests expect.judges.*.check.shape.field": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
   ],
   "workflows input.field": [
     "string",

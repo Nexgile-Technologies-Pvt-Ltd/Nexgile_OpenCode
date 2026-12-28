@@ -22,6 +22,7 @@ from nexgile_adk import (
     Steps,
     Value,
     Workflow,
+    WrongExpression,
     WrongPackage,
     agent,
     agent_package,
@@ -32,6 +33,8 @@ from nexgile_adk import (
     data,
     form,
     helper,
+    judge,
+    judging,
     limit,
     model,
     money,
@@ -43,6 +46,7 @@ from nexgile_adk import (
     skill,
     source,
     team,
+    testing,
     workflow,
 )  # fmt: skip
 from nexgile_adk._yaml import block
@@ -520,3 +524,30 @@ def test_a_team_brings_its_helpers_and_what_they_change() -> None:
     assert {"agents/plain.yaml", "agents/clerk.yaml", "ontology/objects/order.yaml"} <= set(built.files)
     assert "- agent: clerk\n      hands_over: [order]" in text(built, "agents/boss.yaml")
     assert "at_once" not in text(built, "agents/boss.yaml")
+
+
+# --- Judges -------------------------------------------------------------------------------------------------------------------------------
+
+
+def test_a_judge_brings_what_it_uses_and_a_test_brings_its_judge() -> None:
+    order = a_read()
+    looked = judge("looked", check=judging.tool(order, max=2))
+    asked = judge("asked", question="Is it polite?", scale="yes_no", model=model("second"), of="${steps.write.output.letter}")
+    built = packed(
+        testing.package_test(
+            "one",
+            a_workflow(lambda w: None),
+            input={"id": "1"},
+            expect=testing.expect(judges=[testing.judged(looked), testing.judged(asked)]),
+        )
+    )
+    assert "check: { kind: tool, tool: get-order, max: 2 }\n" in text(built, "judges/looked.yaml")
+    assert "of: ${steps.write.output.letter}\n" in text(built, "judges/asked.yaml")
+    assert "second:" in text(built, "models.yaml") and "ontology/reads/get-order.yaml" in built.files
+    assert built.place_of("judges/looked.yaml") is not None
+
+
+def test_what_cannot_be_a_judge_is_said() -> None:
+    with pytest.raises(WrongExpression, match="A float loses digits"):
+        judging.number(max=0.5)  # type: ignore[arg-type]
+    assert says(lambda: judge("Not An Id", check=judging.language("de"))).startswith("'Not An Id' cannot be the id of a judge.")

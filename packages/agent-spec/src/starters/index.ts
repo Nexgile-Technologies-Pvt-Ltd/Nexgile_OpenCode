@@ -194,6 +194,11 @@ input:
 expect:
   result: done
 `,
+  judges: ({ id, title }) => `id: ${id}
+title: ${title}
+question: Write here one question about the answer of the agent, which a model can answer from the answer itself.
+scale: yes_no
+`,
 }
 
 /** `day` is today, as the year, the month and the day. */

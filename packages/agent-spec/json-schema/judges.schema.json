@@ -1,0 +1,729 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "judges/<id>.yaml of the format nexgile.agents/v1. Made by packages/agent-spec/scripts/json-schema.ts, do not edit.",
+  "$ref": "#/$defs/Judge",
+  "$defs": {
+    "Judge": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The same as the name of the file."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A short name for people, in any language."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What it is for, in a few sentences."
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000,
+          "description": "Which version of the judge this is: of a ready one, or of one in the library of the organisation. Without it, the judge is one of this package alone."
+        },
+        "ready": {
+          "type": "string",
+          "enum": [
+            "follows-instructions",
+            "rests-on-sources",
+            "answers-question",
+            "tone",
+            "same-meaning",
+            "complete",
+            "harmful"
+          ],
+          "description": "A judge that comes with the program. Its question and its scale are known."
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "What a model is asked about the answer."
+        },
+        "check": {
+          "description": "What a program looks at. No model is asked.",
+          "$ref": "#/$defs/JudgeCheck"
+        },
+        "sees": {
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "input",
+              "instructions",
+              "sources"
+            ]
+          },
+          "description": "What the model sees beside the answer: the input, what the agent was told, and what it has read. The input when nothing is written."
+        },
+        "scale": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "yes_no",
+                "percent"
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "points": {
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "description": "One point for each of these that is true."
+                }
+              },
+              "required": [
+                "points"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "levels": {
+                  "minItems": 2,
+                  "maxItems": 10,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "description": "What each level means, the worst one first. The first one is 1."
+                }
+              },
+              "required": [
+                "levels"
+              ],
+              "additionalProperties": false
+            }
+          ],
+          "description": "How the judge counts: \"yes_no\", \"percent\", \"points\" with one point for each, or \"levels\" with what each one means."
+        },
+        "good_from": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "From which result on the answer is good. Without it, all points, or yes."
+        },
+        "model": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The role of the model that judges. \"judge\" when nothing is written."
+        },
+        "judges": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2,
+          "description": "How many judge. 2: a third one is asked when they differ, and the middle one counts."
+        },
+        "own_model": {
+          "type": "string",
+          "const": "allowed",
+          "description": "The model that wrote the answer may judge it. Without this field it never does."
+        },
+        "examples": {
+          "minItems": 1,
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "answer": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000,
+                "description": "A made-up answer."
+              },
+              "result": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100,
+                "description": "What the judge says to it, on its scale."
+              },
+              "because": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "description": "Why."
+              }
+            },
+            "required": [
+              "answer",
+              "result"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Answers with their result, good ones and bad ones."
+        },
+        "of": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What is judged: \"${output.letter}\", or \"${steps.write.output.letter}\" for what an agent wrote in the middle of a workflow. Without this field, the whole output."
+        },
+        "for": {
+          "type": "string",
+          "enum": [
+            "every_test",
+            "named"
+          ],
+          "description": "\"every_test\": every test in which an agent works. \"named\": only the tests that name this judge. \"named\" when nothing is written."
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "additionalProperties": false,
+      "title": "Judge"
+    },
+    "__schema0": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "array"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "A short name for people, in any language."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What it is for, in a few sentences."
+        },
+        "nullable": {
+          "type": "boolean",
+          "description": "The value may be null."
+        },
+        "items": {
+          "description": "The shape of one item.",
+          "$ref": "#/$defs/Data"
+        },
+        "minItems": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        },
+        "maxItems": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576
+        }
+      },
+      "required": [
+        "type",
+        "items"
+      ],
+      "additionalProperties": false
+    },
+    "Data": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "string"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "format": {
+              "type": "string",
+              "enum": [
+                "decimal",
+                "date",
+                "date-time",
+                "time",
+                "email",
+                "uri",
+                "file"
+              ],
+              "description": "What the text holds. \"decimal\" is an exact number, such as an amount."
+            },
+            "enum": {
+              "minItems": 1,
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "description": "The only values that are possible."
+            },
+            "minLength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            "maxLength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1048576
+            },
+            "minimum": {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+              "description": "The smallest amount, for the format \"decimal\"."
+            },
+            "maximum": {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+              "description": "The largest amount, for the format \"decimal\"."
+            },
+            "currency": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$",
+              "description": "The currency, with three capital letters: EUR, USD."
+            },
+            "currency_field": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "maxLength": 64,
+              "description": "The field beside this one that names the currency."
+            },
+            "sent_as": {
+              "type": "string",
+              "const": "number",
+              "description": "The business system wants and gives this amount as a JSON number."
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "integer"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "enum": {
+              "minItems": 1,
+              "maxItems": 500,
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              "description": "The only values that are possible."
+            },
+            "minimum": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "maximum": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "boolean"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "$ref": "#/$defs/__schema0"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "object"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "A short name for people, in any language."
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What it is for, in a few sentences."
+            },
+            "nullable": {
+              "type": "boolean",
+              "description": "The value may be null."
+            },
+            "properties": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/Data"
+              },
+              "description": "The fields by name."
+            },
+            "required": {
+              "maxItems": 200,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "maxLength": 64
+              },
+              "description": "The fields that must be there."
+            }
+          },
+          "required": [
+            "type",
+            "properties"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "JudgeCheck": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "contains"
+            },
+            "words": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "description": "What has to stand in the answer. Small and capital letters are the same."
+            },
+            "how": {
+              "type": "string",
+              "enum": [
+                "all",
+                "any",
+                "none"
+              ],
+              "description": "All of them, at least one, or none of them. \"all\" when nothing is written."
+            }
+          },
+          "required": [
+            "kind",
+            "words"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "equals"
+            },
+            "value": {
+              "description": "What the answer is, exactly. For a text, spaces around it do not count."
+            }
+          },
+          "required": [
+            "kind",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "pattern"
+            },
+            "pattern": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "description": "A pattern as in \"matches\" of an expression: \"^INV-[0-9]{4}$\"."
+            },
+            "found": {
+              "type": "boolean",
+              "description": "Whether it has to be found. True when nothing is written."
+            }
+          },
+          "required": [
+            "kind",
+            "pattern"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "shape"
+            },
+            "shape": {
+              "description": "The shape that the answer has. A text is read as JSON first.",
+              "$ref": "#/$defs/Data"
+            }
+          },
+          "required": [
+            "kind",
+            "shape"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "length"
+            },
+            "of": {
+              "type": "string",
+              "enum": [
+                "characters",
+                "words"
+              ],
+              "description": "What is counted."
+            },
+            "min": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "description": "At least so many."
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100000,
+              "description": "At most so many."
+            }
+          },
+          "required": [
+            "kind",
+            "of"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "language"
+            },
+            "language": {
+              "type": "string",
+              "enum": [
+                "ar",
+                "cs",
+                "da",
+                "de",
+                "el",
+                "en",
+                "es",
+                "fi",
+                "fr",
+                "he",
+                "hi",
+                "hu",
+                "it",
+                "ja",
+                "ko",
+                "nl",
+                "no",
+                "pl",
+                "pt",
+                "ro",
+                "ru",
+                "sv",
+                "th",
+                "tr",
+                "uk",
+                "zh"
+              ],
+              "description": "The language in which the answer is written, by its short name: \"de\"."
+            }
+          },
+          "required": [
+            "kind",
+            "language"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "number"
+            },
+            "min": {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+              "description": "The least that is right, as text: \"0\"."
+            },
+            "max": {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$",
+              "description": "The most that is right, as text: \"500.00\"."
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "tool"
+            },
+            "tool": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9-]*$",
+              "maxLength": 64,
+              "description": "A read, an action or a rule of this package that an agent can use."
+            },
+            "min": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000,
+              "description": "At least so often. Once when nothing is written."
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000,
+              "description": "At most so often. 0: it must not be used."
+            }
+          },
+          "required": [
+            "kind",
+            "tool"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "order"
+            },
+            "tools": {
+              "minItems": 2,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64
+              },
+              "description": "Tools in the order in which they have to be used for the first time. Others may stand between them."
+            }
+          },
+          "required": [
+            "kind",
+            "tools"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

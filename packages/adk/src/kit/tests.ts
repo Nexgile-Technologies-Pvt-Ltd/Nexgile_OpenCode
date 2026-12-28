@@ -3,6 +3,7 @@ import type { AgentEntry } from './agent.ts'
 import { dataOf, type Duration, type FieldSpec, type HoldsOf, type OptionalNames, type Shape } from './data.ts'
 import { DescriptionError, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type EntryPart, type Ref, type Role, type Sha256 } from './entry.ts'
 import { conditionText, describing, passedOn, root, touch, type Condition, type FixedOf, type ObjectExpr, type UnknownExpr } from './expr.ts'
+import { checkOf, judgedText, type JudgeCheckSpec, type Judged, type JudgeEntry } from './judges.ts'
 import type { ActionEntry, ReadEntry, RuleEntry } from './map.ts'
 import type { Step, WorkflowEntry } from './workflow.ts'
 
@@ -12,9 +13,10 @@ export const TEST_PARTS = {
   memory: ['agent', 'about', 'text'],
   answer: ['step', 'by', 'answer', 'value', 'reason', 'after'],
   fault: ['connection', 'fault', 'tool', 'times', 'delay'],
-  expect: ['result', 'state', 'systems', 'actions', 'output', 'judge', 'otherChanges'],
+  expect: ['result', 'state', 'systems', 'actions', 'output', 'judge', 'judges', 'otherChanges'],
   system: ['read', 'with', 'expect', 'within'],
   action: ['action', 'times', 'with'],
+  judge: ['judge', 'check', 'of', 'known', 'goodFrom'],
   otherChange: ['connection', 'place', 'reason'],
   madeFrom: ['digest', 'test'],
 } as const
@@ -108,6 +110,8 @@ interface TestBase<I extends Shape> {
     output?: readonly (string | ((values: { input: ObjectExpr<I>; output: UnknownExpr }) => Condition))[]
     /** Questions for a model, each to be answered with yes. A test with nothing else gets a warning. */
     judge?: readonly string[]
+    /** Judges of this package, and checks by a program, of what an agent wrote. `known` is the right answer, for a judge that compares with it. */
+    judges?: readonly ({ judge: Ref<JudgeEntry>; check?: undefined; of?: Judged; known?: string; goodFrom?: number } | { check: JudgeCheckSpec; judge?: undefined; of?: Judged })[]
     /** Changes that are allowed although no expectation names them. */
     otherChanges?: readonly { connection: string; place: string; reason: string }[]
   }
@@ -191,6 +195,12 @@ export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): 
         }),
         output: expect.output?.map((one, index) => condition(one, `expect.output[${index}]`, undefined, `the output of the ${kind} "${tested.id}"`)),
         judge: expect.judge && [...expect.judge],
+        judges: expect.judges?.map((one, index) => {
+          const where = `expect.judges[${index}]`
+          only(one, where, TEST_PARTS.judge)
+          const { judge, check, of, known, goodFrom } = one as { judge?: Ref<JudgeEntry>; check?: JudgeCheckSpec; of?: Judged; known?: string; goodFrom?: number }
+          return said({ judge: judge === undefined ? undefined : compiler.use(judge, `${where}.judge`, 'judges').id, check: check === undefined ? undefined : checkOf(compiler, check, `${where}.check`), of: judgedText(of, `${where}.of`), known, good_from: goodFrom })
+        }),
         other_changes: expect.otherChanges?.map((change, index) => {
           only(change, `expect.otherChanges[${index}]`, TEST_PARTS.otherChange)
           return { ...change }

@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: judges
+version: "1.0.0"
+title: Answers about returns
+description: One agent answers customers about returns, and judges of every kind say whether its letters are good.
+owner: role:service-lead

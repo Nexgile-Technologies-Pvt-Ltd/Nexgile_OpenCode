@@ -1,0 +1,7 @@
+id: instructions
+title: Follows its instructions
+version: 1
+ready: follows-instructions
+good_from: 5
+of: ${output.letter}
+for: every_test

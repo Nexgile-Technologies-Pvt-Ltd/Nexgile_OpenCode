@@ -1,0 +1,29 @@
+id: lamp-came-broken
+title: The lamp came broken
+agent: letters
+start:
+  ledgerly:
+    invoices:
+      - { id: INV-1, total: "120.00" }
+input:
+  invoiceId: INV-1
+  question: Die Lampe kam kaputt an. Was passiert mit meinem Geld?
+expect:
+  judges:
+    - judge: refund-letter-complete
+      good_from: 2
+    - judge: same-meaning
+      known: Sie bekommen 120,00 Euro zurück. Sie müssen nichts tun.
+    - { judge: easy-to-read, of: "${output.letter}" }
+    - judge: polite
+    - judge: how-sure
+    - { check: { kind: contains, words: ["120,00", "Euro"] }, of: "${output.letter}" }
+    - { check: { kind: contains, words: [garantiert, sofort], how: none } }
+    - { check: { kind: equals, value: "120.00" }, of: "${output.refund}" }
+    - { check: { kind: pattern, pattern: "[0-9]+,[0-9]{2} (Euro|€)" }, of: "${output.letter}" }
+    - { check: { kind: pattern, pattern: "INV-[0-9]+", found: false } }
+    - check: { kind: shape, shape: { type: object, properties: { letter: { type: string, minLength: 1 } }, required: [letter] } }
+    - { check: { kind: length, of: words, min: 5, max: 120 }, of: "${output.letter}" }
+    - { check: { kind: language, language: de }, of: "${output.letter}" }
+    - { check: { kind: number, min: "0.01", max: "120.00" }, of: "${output.refund}" }
+    - check: { kind: tool, tool: get-invoice, min: 1, max: 2 }

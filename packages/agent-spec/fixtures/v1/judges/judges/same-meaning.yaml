@@ -1,0 +1,6 @@
+id: same-meaning
+title: Same meaning as the known answer
+version: 1
+ready: same-meaning
+of: ${output.letter}
+for: named

@@ -1212,6 +1212,94 @@ it. Whoever may see the case can: the Console shows the file wherever its number
 
 <!-- end -->
 
+## Judges
+
+A judge says whether an answer is good, where no business system shows it. One that cannot judge leaves its test without a result. What a
+judge is stands in [Judges](judges.md).
+
+<!-- codes: judges -->
+
+### JUDGE_IS_THE_WRITER
+
+**A warning.** The model that judges is also the model of an agent, and the judge does not say that this is allowed. A model finds its own work good. Where both are the same in a test, the judge gives no result, and the test could not run.
+
+`judges/polite.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ scale: yes_no
+-model: main
++model: judge
+ for: every_test
+```
+
+- **The check says:** The model "main" would judge what it wrote itself: "clerk" and "reader" use it too.
+- **Repair:** Write another role into "model" in line 5 of judges/polite.yaml, such as "judge", or "own_model: allowed" when that is what you want.
+
+### JUDGE_NOT_USED
+
+**A warning.** No test names a judge, and it is not one for every test. Whoever reads the package believes that something is judged, and nothing is.
+
+`judges/polite.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ model: judge
+-for: named
++for: every_test
+```
+
+- **The check says:** No test names the judge "polite", so it judges nothing.
+- **Repair:** Write "for: every_test" into judges/polite.yaml, or name it in "expect.judges" of a test.
+
+### JUDGE_WITHOUT_KNOWN
+
+A test names a judge that compares with the known answer, and gives no such answer. There is nothing to compare with, so the test could never have a result.
+
+`tests/answered.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ judges:
+-  - { judge: same-meaning }
++  - { judge: same-meaning, known: We are sorry that the device came late. }
+ result: answered
+```
+
+- **The check says:** The judge "same-meaning" compares with the answer that is known to be right, and this test gives none.
+- **Repair:** Add "known" with this answer in line 17 of tests/answered.yaml.
+
+### JUDGE_SEES_NOTHING
+
+A test names a judge that looks at a field which the output of the test does not have. There is nothing to judge, so the test could never have a result.
+
+`tests/answered.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ judges:
+-  - { judge: polite }
++  - { judge: polite, of: '${steps.write.output.answer}' }
+ result: answered
+```
+
+- **The check says:** The judge "polite" looks at ${output.answer}, and the output of the workflow "complaint" has no such place. ${output} has no field "answer".
+- **Repair:** Add "of" in line 17 of tests/answered.yaml with the place that it judges in this test.
+
+### JUDGE_PATTERN
+
+The pattern of a judge cannot be read. The test could never have a result.
+
+`judges/number.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ title: It names the invoice
+-check: { kind: pattern, pattern: "INV-[0-9{1,6}" }
++check: { kind: pattern, pattern: "INV-[0-9]{1,6}" }
+ for: every_test
+```
+
+- **The check says:** This pattern cannot be read. A "[" is not closed. Write "\\[" for the sign itself.
+- **Repair:** Write a pattern as in "matches" of an expression in line 3 of judges/number.yaml, such as "^INV-[0-9]{4}$".
+
+<!-- end -->
+
 ## One file alone
 
 What can stand in each file is in [the package format](package-format.md).

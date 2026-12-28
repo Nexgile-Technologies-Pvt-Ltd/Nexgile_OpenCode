@@ -1,0 +1,11 @@
+id: easy-to-read
+title: Easy to read
+question: How easy is the letter to read for somebody who knows nothing about bookkeeping?
+scale:
+  levels:
+    - Nobody understands it without help.
+    - It has several words that only bookkeepers know.
+    - One word or one long sentence stops the reader.
+    - Everybody understands it at once.
+good_from: 3
+own_model: allowed

@@ -1,0 +1,18 @@
+id: get-customer
+title: Read who the customer is
+connection: ledgerly
+call: { method: GET, path: "/customers/{invoiceId}" }
+input:
+  type: object
+  properties:
+    invoiceId: { type: string, minLength: 1, maxLength: 40 }
+  required: [invoiceId]
+output:
+  type: object
+  properties:
+    name: { type: string }
+  required: [name]
+state: approved
+source: { kind: service, ref: ledgerly, place: "GET /customers/{invoiceId}" }
+owner: role:service-lead
+valid: { from: 2026-01-01, until: null }

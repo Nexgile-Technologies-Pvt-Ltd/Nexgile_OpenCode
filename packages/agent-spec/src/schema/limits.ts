@@ -102,6 +102,16 @@ export const PACKAGE_LIMITS = {
   expectations: 100,
   /** Characters of one text that a test brings along: a document with which it begins, a file that a person gives, a text of its input. */
   documentText: 100_000,
+  /** Judges of one package, and what one of them has: the characters of its question, its points, its levels, its examples, words and pattern. */
+  judges: 100,
+  judgeQuestion: 4_000,
+  /** Characters of one line of a judge: what a point or a level means, a word that has to be there. */
+  judgeLine: 500,
+  judgePoints: 20,
+  judgeLevels: 10,
+  judgeExamples: 20,
+  judgeWords: 100,
+  judgePattern: 500,
   /** The longest text that an agent remembers as one entry, and the most entries about one subject. */
   memoryText: 2_000,
   memoryEntries: 200,

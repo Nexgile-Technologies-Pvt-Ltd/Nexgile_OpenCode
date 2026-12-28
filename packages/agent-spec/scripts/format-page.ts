@@ -37,6 +37,7 @@ const SECTIONS: Record<string, string> = {
   Check: '[check](#the-check)',
   ReadCall: '[call](#calls)',
   ActionCall: '[call](#calls)',
+  JudgeCheck: '[check by a program](#checks-by-a-program)',
 }
 
 const open = (schema: Schema): Schema => {
@@ -126,7 +127,7 @@ function forms(union: Schema, all: string): string {
   const shared = [...used.values()]
   const everywhere = shared.filter(({ by }) => by.length === options.length).map(({ row }) => row)
   const several = shared.filter(({ by }) => by.length >= 3 && by.length < options.length)
-  const parts = [`${all}\n\n${table(everywhere)}`]
+  const parts = everywhere.length === 0 ? [all] : [`${all}\n\n${table(everywhere)}`]
   const groups = new Map<string, Row[]>()
   for (const { row, by } of several) groups.set(by.join(' '), [...(groups.get(by.join(' ')) ?? []), row])
   for (const [by, list] of groups) parts.push(`For ${by.split(' ').map((name) => `\`${name}\``).join(', ')}:\n\n${table(list)}`)
@@ -143,6 +144,7 @@ function fields(name: string): string {
   if (name === 'steps') return forms(format.StepSchema as unknown as Schema, 'Every step has `kind` and these fields:')
   if (name === 'triggers') return forms(format.TriggerSchema as unknown as Schema, 'Every start has `kind` and these fields:')
   if (name === 'form') return forms(format.FormFieldSchema as unknown as Schema, 'Every field of a form has `kind` and these fields:')
+  if (name === 'judge-check') return forms(format.JudgeCheckSchema as unknown as Schema, 'Every check has `kind`.')
   const single: Record<string, Schema> = {
     limit: format.SumLimitSchema,
     count: format.CountLimitSchema,

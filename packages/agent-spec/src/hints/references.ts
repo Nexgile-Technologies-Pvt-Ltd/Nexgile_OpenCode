@@ -1,9 +1,9 @@
 /** What an expression can refer to at a place: `${steps.look.output.amount}`, with its type. It follows the one list of places (`../places`). */
 import { FUNCTION_NAMES, functionOf, typeOfData, whyNotInto, type ExprField, type ExprType, type ExprTypes } from '../expr/index.ts'
-import { placesOfAction, placesOfRead, placesOfTest, placesOfWorkflow, type Place } from '../places/index.ts'
+import { placesOfAction, placesOfJudge, placesOfRead, placesOfTest, placesOfWorkflow, type Place } from '../places/index.ts'
 import type { Action } from '../schema/actions.ts'
 import type { DataSchema } from '../schema/data.ts'
-import type { ProblemPath } from '../schema/index.ts'
+import type { PackageJudge, ProblemPath } from '../schema/index.ts'
 import type { Read } from '../schema/reads.ts'
 import type { PackageTest } from '../schema/tests.ts'
 import type { Here } from './here.ts'
@@ -65,6 +65,7 @@ export function placesIn({ part, file, known }: Here): Place[] {
         } as unknown as Action, known)
       }
       case 'tests': return placesOfTest({ ...file, expect: isFields(file.expect) ? file.expect : {} } as unknown as PackageTest, known)
+      case 'judges': return placesOfJudge(file as unknown as PackageJudge, known)
       case 'rules': {
         const types = { input: typeOfData(objectOf(file.input)) }
         return Object.keys(isFields(file.expressions) ? file.expressions : {}).map((name): Place => ({ form: 'expression', path: ['expressions', name], text: '', types, result: [] }))

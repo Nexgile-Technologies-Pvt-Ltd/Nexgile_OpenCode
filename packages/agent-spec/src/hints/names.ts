@@ -40,6 +40,9 @@ const inputOf = (here: Here, part: PartName, id: string): Name[] => (id === '' ?
 const PART_OF: Readonly<Record<string, PartName>> = { agent: 'agents', read: 'reads', rule: 'rules', action: 'actions', workflow: 'workflows', object: 'objects' }
 const tools = (here: Here) => (['read', 'action', 'rule', 'object'] as const).flatMap((kind) => things(here, PART_OF[kind]!, `${kind}:`))
 
+/** What an agent can use, as the run writes it down. */
+const usable = (here: Here) => (['reads', 'actions', 'rules'] as const).flatMap((part) => things(here, part))
+
 const steps = (value: unknown): Fields[] => [
   ...listAt(value, []).filter(isFields).flatMap((step) => [step, ...listAt(step, ['branches']).flatMap((branch) => steps(at(branch, ['steps']))), ...steps(at(step, ['otherwise', 'steps'])), ...steps(step.steps), ...steps(at(step, ['on_failure', 'steps']))]),
 ]
@@ -130,6 +133,8 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'expect.actions.*.action') return things(here, 'actions')
       if (where === 'faults.*.connection' || where === 'expect.other_changes.*.connection') return connections(here)
       if (where === 'faults.*.tool') return [...things(here, 'reads'), ...things(here, 'actions')]
+      if (where === 'expect.judges.*.judge') return things(here, 'judges')
+      if (/^expect\.judges\.\*\.check\.(?:tool|tools\.\*)$/.test(where)) return usable(here)
       const workflow = textAt(file, ['workflow'])
       // an agent, an action or a rule alone is a run with one step, which has the name of its kind
       if (where === 'answers.*.step' && workflow === '') return ['agent', 'action', 'rule'].filter((kind) => textAt(file, [kind]) !== '').map((name) => ({ name }))
@@ -137,6 +142,9 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'answers.*.step') return askingSteps(here, workflow).flatMap(named)
       return where === 'expect.result' ? [...new Set(stepsOf(here.value('workflows', workflow)).flatMap(({ kind, result }) => (kind === 'end' && typeof result === 'string' ? [result] : [])))].map((name) => ({ name })) : null
     }
+    case 'judges':
+      if (where === 'model') return models(here)
+      return where === 'check.tool' || where === 'check.tools.*' ? usable(here) : null
     default: return null
   }
 }

@@ -14,6 +14,23 @@ const TALKS = `chat:\n  open_to: [role:employee]\n  time_zone: Europe/Berlin\n  
 const READER = 'agents/letter-reader.yaml'
 const LETTERS = 'agents/letters.yaml'
 const FIND_LETTERS = 'ontology/reads/find-letters.yaml'
+const POLITE = `id: polite
+title: The letter is polite
+question: Does the letter speak to the customer with respect?
+scale: yes_no
+model: judge
+for: every_test
+`
+const SAME_MEANING = `id: same-meaning
+title: Same meaning as the known answer
+version: 1
+ready: same-meaning
+`
+const NUMBER = `id: number
+title: It names the invoice
+check: { kind: pattern, pattern: "INV-[0-9]{1,6}" }
+for: every_test
+`
 /** The letters lie in a document system. */
 const HTTP_LETTERS = 'connection: ledgerly\ncall: { method: GET, path: "/customers/{customerId}/letters" }\n'
 const SEARCHED_LETTERS = 'connection: handbook\ncall: { search: "${input.customerId}", limit: 5 }\n'
@@ -327,6 +344,32 @@ deadline`)),
 `, `expect:
   judge: [Is the answer polite?]
 `)],
+  },
+  // --- judges ---
+  {
+    code: 'JUDGE_IS_THE_WRITER', name: 'the-writer-judges-itself', base: 'complaints', at: { file: 'judges/polite.yaml', path: 'model' },
+    changes: [write('judges/polite.yaml', POLITE.replace('model: judge', 'model: main'))],
+    repair: [write('judges/polite.yaml', POLITE)],
+  },
+  {
+    code: 'JUDGE_NOT_USED', name: 'nobody-asks-this-judge', base: 'complaints', at: { file: 'judges/polite.yaml' },
+    changes: [write('judges/polite.yaml', POLITE.replace('for: every_test', 'for: named'))],
+    repair: [write('judges/polite.yaml', POLITE)],
+  },
+  {
+    code: 'JUDGE_WITHOUT_KNOWN', name: 'nothing-to-compare-with', base: 'complaints', at: { file: 'tests/answered.yaml', path: 'expect.judges[0]' },
+    changes: [swap('tests/answered.yaml', 'expect:\n', 'expect:\n  judges:\n    - { judge: same-meaning }\n'), write('judges/same-meaning.yaml', SAME_MEANING)],
+    repair: [swap('tests/answered.yaml', '{ judge: same-meaning }', '{ judge: same-meaning, known: We are sorry that the device came late. }')],
+  },
+  {
+    code: 'JUDGE_SEES_NOTHING', name: 'this-output-has-no-such-field', base: 'complaints', at: { file: 'tests/answered.yaml', path: 'expect.judges[0]' },
+    changes: [swap('tests/answered.yaml', 'expect:\n', 'expect:\n  judges:\n    - { judge: polite }\n'), write('judges/polite.yaml', POLITE.replace('for: every_test', 'of: ${output.answer}'))],
+    repair: [swap('tests/answered.yaml', '{ judge: polite }', "{ judge: polite, of: '${steps.write.output.answer}' }")],
+  },
+  {
+    code: 'JUDGE_PATTERN', name: 'a-bracket-is-open', base: 'complaints', at: { file: 'judges/number.yaml', path: 'check.pattern' },
+    changes: [write('judges/number.yaml', NUMBER.replace('[0-9]', '[0-9'))],
+    repair: [write('judges/number.yaml', NUMBER)],
   },
   // --- decision tables ---
   {

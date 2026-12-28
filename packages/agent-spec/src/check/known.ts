@@ -1,7 +1,7 @@
 /** What a package holds, for the checks that go from one file to another. */
 import { PACKAGE_PARTS, filePath, partOfPath, toolOf, walkSteps, type Action, type Agent, type AgentPackage, type PartName, type Read, type Rule, type Step, type StepPath, type Workflow } from '../schema/index.ts'
 
-type Named = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'skills' | 'documents' | 'facts' | 'policies' | 'tests'
+type Named = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'skills' | 'documents' | 'facts' | 'policies' | 'tests' | 'judges'
 
 export interface PlacedStep {
   step: Step

@@ -12,6 +12,7 @@ import { Consequences, fixOf } from './expressions.ts'
 import { HERE, type Finding, type Found } from './finding.ts'
 import { checkFacts } from './facts.ts'
 import { checkGivenFiles } from './given-files.ts'
+import { checkJudges } from './judges.ts'
 import { Known } from './known.ts'
 import { checkNames } from './names.ts'
 import { checkOrder } from './order.ts'
@@ -122,6 +123,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkRights(known, cedar, add)
   between()
   checkPeople(known, add)
+  checkJudges(known, add)
   checkTitles(known, add)
   checkSecrets(files, known, add, memory)
   checkSigns(files, add, memory)

@@ -1,0 +1,21 @@
+id: refund-letter-complete
+title: Refund letter is complete
+description: What a letter about a refund always has to say.
+version: 3
+question: Does the letter say how much money comes back, by when, and what the customer has to do next?
+scale:
+  points:
+    - It says how much money comes back.
+    - It says by when the money comes back.
+    - It says what the customer has to do next.
+good_from: 3
+model: judge
+judges: 2
+sees: [input, instructions, sources]
+examples:
+  - answer: You get 120.00 euros back within 14 days. You need to do nothing.
+    result: 3
+  - answer: You get your money back.
+    result: 0
+    because: No sum, no time, and nothing about what comes next.
+of: ${output.letter}
