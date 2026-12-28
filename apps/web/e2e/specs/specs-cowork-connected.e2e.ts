@@ -6,18 +6,25 @@
  *   the requirement and the design that it links. A question about the requirement is answered from it.
  * - No program that the agent runs finds the access: one looks through its environment, every process it sees and every file it
  *   can read. From outside its sandbox, no file of the runner has it either, nor the chat's transcript.
+ * - The line over the message box names the projects, opens one, and switches the specs off and on for the workspace; "@" finds
+ *   an item and a requirement. A second person in the workspace has what they may open and no more: nothing at first, then as a
+ *   Viewer who reads the item and may not take it, then nothing again. The kill switch ends it for a chat that is open.
  */
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import type { Page } from '@playwright/test'
 import { autoModeVerdict, lastUserText, offeredToolName, toolResultTexts, type FakeTurn } from '../../../electron/e2e/support/fake-llm-server.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
+import { setFlag } from '../support/admin.ts'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import { closeMenu } from '../support/menu.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts'
 import { askedBy, hasTools } from '../support/scripted.ts'
 import { en } from '../support/session-checks.ts'
+import { sideways } from '../support/sideways.ts'
 import { createReadyWorkspace, deleteWorkspaces } from '../support/workspace.ts'
 import { seedDocument } from './support/spec-editor.ts'
-import { clientOf, createProject, createSpec, expect, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
 
@@ -58,6 +65,12 @@ function stepOf(body: unknown): number {
   return messages.slice(asked).filter(message => message.role === 'tool').length
 }
 
+/** The tool that the agent called last. */
+function lastCalled(body: unknown): string | null {
+  const messages = (body as { messages?: Array<{ tool_calls?: Array<{ function?: { name?: string } }> }> }).messages ?? []
+  return messages.findLast(message => message.tool_calls?.length)?.tool_calls?.at(-1)?.function?.name ?? null
+}
+
 /** Everything that was sent to the model. */
 const sentTo = (model: ScriptedModel): string => JSON.stringify(model.requests.map(request => request.body))
 
@@ -81,6 +94,16 @@ async function inRunner(workspaceId: string, command: string): Promise<string> {
   const { stdout } = await run('docker', ['exec', names.trim().split('\n')[0]!, 'sh', '-c', command])
   return stdout
 }
+
+const line = (page: Page) => page.locator('[data-cowork-specs]')
+/** Coming back to the window asks again what the chat knows; an answer is used for half a minute. */
+async function backInWindow(page: Page, check: () => Promise<void>): Promise<void> {
+  await expect(async () => {
+    await page.evaluate(() => { window.dispatchEvent(new Event('focus')) })
+    await check()
+  }).toPass({ timeout: 60_000, intervals: [1_000, 3_000] })
+}
+const nothingShown = (page: Page) => backInWindow(page, () => expect(line(page)).toHaveCount(0, { timeout: 1_000 }))
 
 const call = (name: string, args: Record<string, unknown>): FakeTurn => ({ toolCalls: [{ name, arguments: args }] })
 
@@ -111,6 +134,8 @@ test('a new workspace and the words "build SHOP-2": the agent reads the item, it
     const { installed, workspace } = await createReadyWorkspace(page, team.org, { fakeGithub, model, guard: consoleGuard })
     await shopOn(team, installed.repositories[0]!.id)
     await newChat(page)
+    // The project was connected after the page opened
+    await backInWindow(page, () => expect(line(page)).toHaveText(en('chat.coworkSpecs.knows_zero', { name: 'Storefront checkout' }), { timeout: 1_000 }))
     await say(page, 'build SHOP-2')
     await expect(page.getByText('I read SHOP-2. older than 45 days; runs every night at two.')).toBeVisible({ timeout: 60_000 })
 
@@ -128,6 +153,142 @@ test('a new workspace and the words "build SHOP-2": the agent reads the item, it
     await expect(page.getByText('The requirement says: WHEN a basket is older than 45 days THE SYSTEM SHALL empty it.')).toBeVisible({ timeout: 60_000 })
   } finally {
     await page.close()
+    await deleteWorkspaces(team.org)
+  }
+})
+
+test('the line, "@" and the switches; a second person has what they may open, from one message to the next', async ({ page, browser, specsTeam, fakeGithub, scriptedModel, consoleGuard }) => {
+  test.setTimeout(400_000)
+  /** What the item's tool answered to each person, newest last. */
+  const answers: string[] = []
+  const model = await scriptedModel((body) => {
+    if (askedBy(body) === 'reviewer') return { content: autoModeVerdict('allow') }
+    if (askedBy(body) !== 'chat' || !hasTools(body)) return undefined
+    const last = stepOf(body) > 0 ? lastCalled(body) : null
+    if (last?.endsWith('get_work_item') && lastUserText(body).includes('take SHOP-2')) return call('mcp__nexgile-specs__update_work_item_status', { item: 'SHOP-2', status: 'in_progress' })
+    if (last?.startsWith('mcp__nexgile-specs__')) {
+      answers.push(toolResultTexts(body).at(-1)!)
+      return { content: `Answer ${answers.length}.` }
+    }
+    if (offeredToolName(body, /^mcp__nexgile-specs__get_work_item$/)) return call('mcp__nexgile-specs__get_work_item', { item: 'SHOP-2' })
+    const told = /state="([^"]+)"/.exec(toldOf(body))?.[1]
+    if (told === 'connected' && last === null) return call('tool_search', { query: 'get work item, update work item status', limit: 20 })
+    answers.push(told ? `no tool, told ${told}` : 'no tool')
+    return { content: `Answer ${answers.length}.` }
+  }, { reply: 'NONE' })
+  /** Writes a message and waits until the agent answered it; what the item's tool said. */
+  const asked = async (as: Page, text: string): Promise<string> => {
+    const next = answers.length + 1
+    await say(as, text)
+    await expect(as.getByText(`Answer ${next}.`)).toBeVisible({ timeout: 60_000 })
+    return answers[next - 1]!
+  }
+
+  const team = await specsTeam(browser, [{ email: 'editor@acme.test', orgRole: 'editor' }])
+  const eddie = team.people['editor@acme.test']!
+  const client = clientOf(team)
+  try {
+    const { installed, workspace } = await createReadyWorkspace(page, team.org, { fakeGithub, model, guard: consoleGuard })
+    const { project } = await shopOn(team, installed.repositories[0]!.id)
+    const back = await createProject(team, { name: 'Back office', key: 'BACK' })
+    await client.call('specs.repositories.connect', { params: { orgId: team.orgId, projectId: back.id }, body: { gitRepositoryId: installed.repositories[0]!.id } })
+    await newChat(page)
+
+    await test.step('the line names the projects and opens one', async () => {
+      await backInWindow(page, () => expect(line(page)).toHaveText(en('chat.coworkSpecs.knows_one', { name: 'Storefront checkout', count: 1 }), { timeout: 1_000 }))
+      await expectNoSeriousViolations(page)
+      await line(page).getByRole('button').click()
+      const menu = page.getByRole('menu')
+      await expect(menu.locator('[data-cowork-specs-project]')).toHaveCount(2)
+      const opened = page.context().waitForEvent('page')
+      await menu.getByRole('menuitem', { name: en('chat.coworkSpecs.open', { name: 'Storefront checkout' }) }).click()
+      const tab = await opened
+      await tab.waitForURL(`**/o/${team.orgSlug}/specs/SHOP`)
+      await tab.close()
+    })
+
+    await test.step('on a narrow phone it stays inside the page', async () => {
+      const before = page.viewportSize()!
+      await page.setViewportSize({ width: 320, height: 640 })
+      await expect(line(page)).toBeVisible()
+      expect(await sideways(page)).toEqual([])
+      await line(page).getByRole('button').click()
+      await expect(page.getByRole('menu')).toBeInViewport({ ratio: 1 })
+      await closeMenu(page.getByRole('menu'))
+      await page.setViewportSize(before)
+    })
+
+    await test.step('"@" finds an item and a requirement, and puts their names into the message', async () => {
+      const box = page.locator('[contenteditable="true"]').first()
+      await box.click()
+      await page.keyboard.type('@old bas')
+      await expect(page.getByText('Empty old baskets', { exact: true })).toBeVisible()
+      await page.keyboard.press('Enter')
+      await expect(box).toHaveText(/^SHOP-2\s*$/)
+      await page.keyboard.type('and @baskets')
+      await page.getByText(`${en('chat.mentionSpecs.requirements')} · SHOP`).click()
+      await expect(box).toHaveText(/^SHOP-2 and SHOP\/baskets\/requirements\s*$/)
+      // Words that name nothing go to the agent as they are
+      await page.keyboard.type('@olivia look')
+      await expect(page.getByText('Empty old baskets', { exact: true })).toHaveCount(0)
+      await page.keyboard.press('ControlOrMeta+A')
+      await page.keyboard.press('Delete')
+    })
+
+    await test.step('switched off for the workspace: the agent has nothing, and on again it has it', async () => {
+      expect(await asked(page, 'read SHOP-2')).toContain('Empty old baskets')
+      await line(page).getByRole('button').click()
+      await page.getByRole('menuitem', { name: en('chat.coworkSpecs.switchOff') }).click()
+      await expect(line(page)).toContainText(en('chat.coworkSpecs.off'))
+      expect(await asked(page, 'read SHOP-2 again')).toBe('no tool, told not connected')
+      await line(page).getByRole('button', { name: en('chat.coworkSpecs.switchOn') }).click()
+      await expect(line(page)).toHaveAttribute('data-cowork-specs', 'on')
+      expect(await asked(page, 'and now')).toContain('Empty old baskets')
+    })
+
+    await test.step('a second person who cannot open the project: no line, and the agent knows of none', async () => {
+      await client.call('workspaces.access.set', { params: { orgId: team.orgId, workspaceId: workspace.id, userId: eddie.userId }, body: { role: 'editor' } })
+      await openShown(eddie.page, team, `/o/${team.orgSlug}/agents/w/${workspace.id}`, eddie.page.getByTestId('project-threads-button'))
+      await newChat(eddie.page)
+      await expect(eddie.page.locator('[contenteditable="true"]').first()).toBeVisible()
+      expect(await asked(eddie.page, 'read SHOP-2')).toBe('no tool')
+      await nothingShown(eddie.page)
+    })
+
+    await test.step('a Viewer of the project reads the item and may not take it; the other project is not named', async () => {
+      await addProjectMember(team, project.id, eddie.email, 'viewer')
+      await backInWindow(eddie.page, () => expect(line(eddie.page)).toHaveText(en('chat.coworkSpecs.knows_zero', { name: 'Storefront checkout' }), { timeout: 1_000 }))
+      // Not the owner of the workspace: nothing to switch
+      await line(eddie.page).getByRole('button').click()
+      await expect(eddie.page.locator('[data-cowork-specs-project]')).toHaveCount(1)
+      await expect(eddie.page.locator('[data-cowork-specs-off]')).toHaveCount(0)
+      await closeMenu(eddie.page.getByRole('menu'))
+      expect(await asked(eddie.page, 'read SHOP-2 now')).toContain('Empty old baskets')
+      const refused = await asked(eddie.page, 'take SHOP-2')
+      expect(refused).toContain('forbidden')
+      expect((await client.call('specs.workItems.get', { params: { orgId: team.orgId, key: 'SHOP-2' } })).status).toBe('ready')
+    })
+
+    await test.step('taken off the project: the next message has nothing, while the owner reads on', async () => {
+      await client.call('specs.members.remove', { params: { orgId: team.orgId, projectId: project.id, userId: eddie.userId } })
+      expect(await asked(eddie.page, 'read SHOP-2 once more')).not.toContain('Empty old baskets')
+      await nothingShown(eddie.page)
+      expect(await asked(page, 'read it for me')).toContain('Empty old baskets')
+    })
+
+    await test.step('the kill switch ends it for the open chat, and Cowork works on', async () => {
+      await setFlag('specs.cowork_connected', '--deny-org', team.orgSlug)
+      try {
+        await expect(line(page)).toHaveCount(0, { timeout: 90_000 })
+        expect(await asked(page, 'read it now')).toBe('no tool, told not connected')
+      } finally {
+        await setFlag('specs.cowork_connected', '--remove-deny-org', team.orgSlug)
+      }
+      await expect(line(page)).toBeVisible({ timeout: 90_000 })
+    })
+  } finally {
+    await page.close()
+    await eddie.page.close()
     await deleteWorkspaces(team.org)
   }
 })

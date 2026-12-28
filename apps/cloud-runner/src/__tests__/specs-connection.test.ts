@@ -7,7 +7,7 @@ import { SPECS_ACCESS_TTL_SECONDS } from '@nexgile/platform-client/internal'
 import { resetDisabledFeatures, setDisabledFeatures } from '../disabled-features.ts'
 import { setLogWriters } from '../log.ts'
 import { createPlatformApi } from '../platform-api.ts'
-import { COWORK_SPECS_FEATURE, createSpecsConnection, SPECS_STATUS_MS, SPECS_UNREACHABLE_MS, TURN_PERSONS_KEPT, turnPersonsStore, type SpecsConnection } from '../specs-connection.ts'
+import { COWORK_SPECS_FEATURE, createSpecsConnection, SPECS_NONE_MS, SPECS_STATUS_MS, SPECS_UNREACHABLE_MS, TURN_PERSONS_KEPT, turnPersonsStore, type SpecsConnection } from '../specs-connection.ts'
 
 const ANA = '01890000-0000-7000-8000-00000000000a'
 const BEN = '01890000-0000-7000-8000-00000000000b'
@@ -65,6 +65,18 @@ describe('the specs of a workspace', () => {
     expect(asked).toEqual([{ userId: ANA, call: false, authorization: 'Bearer nrs_session' }])
     clock += 1
     await specs.specsOf(ANA, HERE)
+    expect(asked).toHaveLength(2)
+  })
+
+  it('while a person knows nothing, a project that was connected just now is there after five seconds', async () => {
+    const before = answer
+    answer = () => Response.json({ state: 'none', offBy: null, projects: [], access: null })
+    expect((await specs.specsOf(ANA, HERE)).state).toBe('none')
+    answer = before
+    clock += SPECS_NONE_MS - 1
+    expect((await specs.specsOf(ANA, HERE)).state).toBe('none')
+    clock += 1
+    expect((await specs.specsOf(ANA, HERE)).state).toBe('on')
     expect(asked).toHaveLength(2)
   })
 

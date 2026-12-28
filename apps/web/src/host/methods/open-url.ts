@@ -12,7 +12,8 @@
  * A loopback address (`localhost`, `127.0.0.1`, a dev server inside the workspace, WEB-08 step 7)
  * opens in the session's Browser panel instead, because this browser cannot reach the runner;
  * without the panel's channels, or with no session to open it in, a notice says the address is
- * inside the workspace and nothing opens.
+ * inside the workspace and nothing opens. A page of this very site (`/o/…`) opens in a new tab as everywhere else, also
+ * where the site itself runs on `localhost`.
  *
  * `openNotices` (Settings, "Open source notices"; OPS-14) opens the web app's own notices page, `/legal/notices`, in a
  * new tab, in the same call stack; the desktop opens its notices folder instead. It answers '' as the desktop does when
@@ -36,6 +37,12 @@ function actionOfPage(href: string): DeepLinkNavigation | null {
   const route = new URL(href).searchParams.get('route')
   const link = route?.startsWith('action/') ? parseAppLink(`nexgilecode://${route}`) : null
   return link?.action ? { action: link.action, actionParams: link.actionParams } : null
+}
+
+/** A page of the web app that this browser shows: on somebody's own machine its address is a loopback one too. */
+function isOwnPage(url: string, here: string): boolean {
+  const target = new URL(url.trim())
+  return target.origin === new URL(here).origin && target.pathname.startsWith('/o/')
 }
 
 export const openUrlMethods: WebHostMethods = ({ client, page, availability, workspace }) => {
@@ -67,7 +74,7 @@ export const openUrlMethods: WebHostMethods = ({ client, page, availability, wor
       if (classification.kind === 'dangerous') throw new Error(formatBlockedUrlError(classification))
       if (classification.kind === 'internal-deeplink' && followAppLink(url)) return
       if (classification.kind === 'internal-deeplink') return client.invoke(RPC_CHANNELS.shell.OPEN_URL, url) as Promise<void>
-      if (isLoopbackUrl(url)) {
+      if (isLoopbackUrl(url) && !isOwnPage(url, page.href())) {
         const opened = availability.isChannelAvailable(RPC_CHANNELS.browserPane.CREATE) && await openInBrowserPanel(url.trim())
         if (!opened) page.toast({ message: i18n.t('cloud.browser.insideWorkspace'), description: url.trim() })
         return

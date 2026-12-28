@@ -72,7 +72,7 @@ describe('openUrl in the web host', () => {
     const invoked: unknown[][] = []
     const context = {
       client: { invoke: (...args: unknown[]) => { invoked.push(args); return Promise.resolve() } },
-      page: { openExternal: (url: string) => { opened.push(url) }, toast: (toast: HostToast) => { toasts.push(toast) } },
+      page: { href: () => 'http://localhost:5180/o/acme/agents/w/1', openExternal: (url: string) => { opened.push(url) }, toast: (toast: HostToast) => { toasts.push(toast) } },
       availability: { isChannelAvailable: (channel: string) => channels.includes(channel) },
     } as unknown as WebHostMethodContext
     return { openUrl: openUrlMethods(context).openUrl as (url: string) => Promise<void>, opened, toasts, invoked }
@@ -87,6 +87,16 @@ describe('openUrl in the web host', () => {
     expect(panel).toEqual(['http://localhost:3000/', 'http://[::1]:8080/x'])
     expect(opened).toEqual([])
     expect(toasts).toEqual([])
+  })
+
+  test('a page of this site opens in a new tab, also where the site itself is on localhost; other ports and paths are the workspace\'s', async () => {
+    const panel: string[] = []
+    removeOpener = setBrowserPanelOpener(async (url) => { panel.push(url); return true })
+    const { openUrl, opened } = host(['browser-pane:create'])
+    await openUrl('http://localhost:5180/o/acme/specs/SHOP')
+    expect([opened, panel]).toEqual([['http://localhost:5180/o/acme/specs/SHOP'], []])
+    for (const url of ['http://localhost:5180/', 'http://localhost:3000/o/acme/specs/SHOP', 'http://127.0.0.1:5180/o/acme']) await openUrl(url)
+    expect([opened.length, panel.length]).toEqual([1, 3])
   })
 
   test('a public address still opens in a new tab, not in the panel', async () => {

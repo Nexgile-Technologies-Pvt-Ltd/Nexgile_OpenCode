@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CloudNotSignedInError } from '../cloud-account'
-import { DesktopCoworkSpecs, PROJECTS_KEPT_MS, type DesktopCoworkSpecsDeps } from '../desktop-cowork-specs'
+import { DesktopCoworkSpecs, NONE_KEPT_MS, PROJECTS_KEPT_MS, type DesktopCoworkSpecsDeps } from '../desktop-cowork-specs'
 
 const CLOUD = 'https://cloud.acme.test'
 const SHOP = { organisation: 'acme', id: '0b7b1f9e-5f0c-4f0e-9a53-2f1f6f3f0a01', key: 'SHOP', name: 'Storefront checkout', myRole: 'editor', repositories: ['Acme/Shop', 'acme/tools'] }
@@ -170,6 +170,17 @@ describe('the platform', () => {
     now += 1
     expect(await stateOf()).toBe('none')
     expect(told).toBe(1)
+    expect(requests).toHaveLength(2)
+  })
+
+  test('a project that was connected just now is offered in the folder that had none, after five seconds', async () => {
+    projects = [BILL]
+    expect(await stateOf()).toBe('none')
+    projects = [BILL, SHOP]
+    now += NONE_KEPT_MS - 1
+    expect(await stateOf()).toBe('none')
+    now += 1
+    expect(await stateOf()).toBe('offer')
     expect(requests).toHaveLength(2)
   })
 

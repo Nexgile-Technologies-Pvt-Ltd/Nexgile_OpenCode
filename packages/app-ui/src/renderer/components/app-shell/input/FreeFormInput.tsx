@@ -1881,10 +1881,13 @@ export function FreeFormInput({
   // Handle inline mention selection (inserts appropriate mention text)
   const handleInlineMentionSelect = React.useCallback((item: MentionItem) => {
     const { value: newValue, cursorPosition } = inlineMention.handleSelect(item)
+    // Caret after the badge BEFORE the state update, so keys typed right after the pick follow it
+    richInputRef.current?.setSelectionRange(cursorPosition, cursorPosition)
     setInput(newValue)
     syncToParent(newValue)
-    // Focus input and restore cursor position after badge renders
     setTimeout(() => {
+      // A caret that is in the message box already may have moved on with keys typed meanwhile
+      if (document.activeElement?.getAttribute('contenteditable') === 'true') return
       richInputRef.current?.focus()
       richInputRef.current?.setSelectionRange(cursorPosition, cursorPosition)
     }, 0)

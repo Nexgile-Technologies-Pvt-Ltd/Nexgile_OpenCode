@@ -5,7 +5,8 @@
  *
  * Both come from platform-api (`POST /internal/v1/runner/specs-access`) with the runner's session token.
  *
- * - **What a person knows** is asked at most every 30 seconds for each of them (`SPECS_STATUS_MS`), and again at once after the
+ * - **What a person knows** is asked at most every 30 seconds for each of them (`SPECS_STATUS_MS`; every 5 seconds while they
+ *   know nothing, so that a project that was connected just now is there for the next message), and again at once after the
  *   server refused an access. The rights are not here: platform-api checks them at every call.
  * - **The access** (at most 15 minutes) is asked for when a call needs one, and again when less than a minute of it is left. So it
  *   is renewed only while a chat uses it: nothing here renews by itself. It is in this process's memory only: in no file, in no
@@ -33,6 +34,8 @@ import { PlatformApiError, type PlatformApi } from './platform-api.ts'
 export const COWORK_SPECS_FEATURE = 'specs.cowork_connected'
 /** An answer about a person is used this long. */
 export const SPECS_STATUS_MS = 30_000
+/** One that names no project is used only this long: a project may have been connected to the repository in this moment. */
+export const SPECS_NONE_MS = 5_000
 /** After an answer that did not come, nobody waits for another one this long. */
 export const SPECS_UNREACHABLE_MS = 30_000
 /** An access with less left than this is not used for another call. */
@@ -110,7 +113,7 @@ export function createSpecsConnection(options: SpecsConnectionOptions): SpecsCon
       const off = switchedOff()
       if (off) return off
       const have = known.get(personId)
-      if (have && now() - have.at < SPECS_STATUS_MS) return have.specs
+      if (have && now() - have.at < (have.specs.state === 'on' ? SPECS_STATUS_MS : SPECS_NONE_MS)) return have.specs
       if (now() < silentUntil) return UNREACHABLE
       try {
         const { specs } = await ask(personId, false)

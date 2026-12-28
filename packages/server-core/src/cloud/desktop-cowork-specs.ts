@@ -4,7 +4,8 @@
  *
  * - **Which projects:** the platform says once, for all of the person's projects, which repositories each is connected to
  *   (`list_projects` with `repositories`), and the folder's `origin` is compared with them here, by owner and name as
- *   `local-targets.ts` does. So the platform is not told which folders are open. The list is used for half a minute.
+ *   `local-targets.ts` does. So the platform is not told which folders are open. The list is used for half a
+ *   minute, and for five seconds by a folder that is in none of it.
  * - **One press:** a workspace of this computer has them once its person said so (`setOn`). Until then the answer is `offer`,
  *   which the chat shows over the message box and the agent does not hear of. A workspace whose Nexgile Specs source was set
  *   up in Settings said so there.
@@ -28,6 +29,8 @@ import { CloudNotSignedInError } from './cloud-account'
 
 /** The list of projects is used this long, and after an answer that did not come nobody waits for another one this long. */
 export const PROJECTS_KEPT_MS = 30_000
+/** A list without a project for the folder is asked for again after this long: one may have been connected in this moment. */
+export const NONE_KEPT_MS = 5_000
 const ANSWER_MS = 8_000
 
 const UNREACHABLE: CoworkSpecs = { ...NO_COWORK_SPECS, state: 'unreachable' }
@@ -116,10 +119,11 @@ export class DesktopCoworkSpecs implements CoworkSpecsHost {
     const repository = origin ? repositoryOfRemote(origin) : null
     if (!origin || !repository) return NO_COWORK_SPECS
     const choice = this.deps.source.isOn(place.workspaceId, address) || this.switches[place.workspaceId]
-    const listed = await this.projects(address)
+    const ofFolder = async (keptMs: number) => (await this.projects(address, keptMs))?.filter(project => project.repositories.some(name => remoteNamesRepository(origin, name)))
+    let here = await ofFolder(PROJECTS_KEPT_MS)
+    if (here?.length === 0) here = await ofFolder(NONE_KEPT_MS)
     // Somebody who never said yes misses nothing when the platform is away
-    if (!listed) return choice === true ? UNREACHABLE : NO_COWORK_SPECS
-    const here = listed.filter(project => project.repositories.some(name => remoteNamesRepository(origin, name)))
+    if (!here) return choice === true ? UNREACHABLE : NO_COWORK_SPECS
     const offered = here.filter(project => project.offered)
     if (offered.length === 0) return here.length > 0 ? { ...NO_COWORK_SPECS, state: 'off', offBy: 'organisation' } : NO_COWORK_SPECS
     if (choice === false) return { ...NO_COWORK_SPECS, state: 'off', offBy: 'workspace' }
@@ -144,9 +148,9 @@ export class DesktopCoworkSpecs implements CoworkSpecsHost {
   }
 
   /** The person's projects with their repositories; null while the platform does not answer. */
-  private projects(address: string): Promise<Listed[] | null> {
+  private projects(address: string, keptMs: number): Promise<Listed[] | null> {
     const have = this.list
-    if (have && have.address === address && this.now() - have.at < PROJECTS_KEPT_MS) return have.projects
+    if (have && have.address === address && this.now() - have.at < keptMs) return have.projects
     const projects = this.read().catch((error) => {
       this.deps.log.warn(`[cowork-specs] the projects of this computer's account were not read: ${error instanceof Error ? error.name : 'error'}`)
       return null
