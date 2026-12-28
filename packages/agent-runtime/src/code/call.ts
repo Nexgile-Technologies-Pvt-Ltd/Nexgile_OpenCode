@@ -174,7 +174,7 @@ async function once(desk: CodeDesk, call: CodeCall, isAgain: boolean, signal: Ab
   if (end.kind === 'refused') return end.code === 'busy' || end.code === 'no_box' ? { is: 'later', why: end.code === 'busy' ? 'busy' : 'away', message: end.message } : refused(end.code, end.message, notes)
   const ran = { is: 'over', way: service.way, limits } as const
   if (end.kind === 'lost') return { ...ran, answer: { kind: 'lost', message: `The box broke ${MOST_LOST} times before the program was done.` }, notes }
-  const seen = await checkOut(content, scope, { output: end.output, errors: end.errors, files: end.kind !== 'ended' ? [] : known ? known.taken(end.files) : end.files }, signal)
+  const seen = await checkOut(content, scope, { output: end.output, errors: known ? known.said(end.errors) : end.errors, files: end.kind !== 'ended' ? [] : known ? known.taken(end.files) : end.files }, signal)
   if (seen.note) notes.push(seen.note)
   if (!seen.shown) return refused('content', 'What the program has printed or written holds something that the rules of the area do not let in.', notes)
   const { output, errors, files: written } = known ? hidden(known, seen.shown) : seen.shown

@@ -41,6 +41,21 @@ describe('into a project that has nothing of it', () => {
     expect(stepsInClip(all)).toBe(5)
     expect(shapeOf(done(paste(other, all)).files, OTHER)).toBe('wait allowed | book booked | ask-finance | refused')
   })
+  test('a step with code comes with its script, sign by sign, and beside another script of that name it is said that they differ', () => {
+    const deliveries = good('deliveries')
+    const [file, script] = ['workflows/late-delivery.yaml', 'scripts/days-late.py']
+    const late = clip('days-late', deliveries, file)
+    const pasted = done(paste(other, late))
+    expect(pasted.pasted).toEqual({ brought: [{ part: 'python', id: 'days-late' }], different: [] })
+    expect(textIn(pasted.files, script)).toBe(textIn(deliveries, script))
+    // another program under the same name stays as it is: nobody's code is overwritten by a paste
+    const theirs: PackageFiles = new Map([...other, [script, bytes('def run(input):\n    return {"days": 1, "claim": "1.00"}\n')]])
+    const beside = done(paste(theirs, late))
+    expect(beside.pasted).toEqual({ brought: [], different: [{ part: 'python', id: 'days-late' }] })
+    expect(textIn(beside.files, script)).toBe(textIn(theirs, script))
+    // the one in JavaScript stands in a branch, and comes along with it
+    expect(done(paste(other, clip('worth-it', deliveries, file))).pasted!.brought.filter(({ part }) => part === 'javascript')).toEqual([{ part: 'javascript', id: 'supplier-record' }])
+  })
   test('whom it waited for stays behind, and what it uses is named by the check', () => {
     const files = after(refund, { do: 'setField', file: REFUND, step: 'decide', path: ['after'], value: ['read-letter', 'invoice'] })
     const pasted = done(paste(other, clip('decide', files)))

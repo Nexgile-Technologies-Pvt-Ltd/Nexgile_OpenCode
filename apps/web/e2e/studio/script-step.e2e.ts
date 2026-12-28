@@ -9,6 +9,8 @@
  *   person is asked.
  * - Nobody has allowed code in the area, no box is there, the Runtime knows of none, there is no Runtime. The service refuses the save.
  * - A viewer changes nothing. Without the switch no new one is offered, and what the package has stays.
+ * - A script that two steps share says so. 1,000 scripts and 1,000 values. A release shows its scripts by themselves, and two versions the lines
+ *   of a script that are different.
  * - The keyboard alone, 390 and 320 px, twice the size, axe in both themes.
  */
 import type { Page } from '@playwright/test'
@@ -16,10 +18,12 @@ import type { TryCode } from '@nexgile/agent-spec/studio-link'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
+import { budgetCounts } from '../support/perf.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { colleagueSaves, filesOf } from './support/code.ts'
 import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
+import { addReport, approveAll, changed, filesOf as newestOf, numbered, releasesPath, save } from './support/releases.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, setGaps, type StudioOrg } from './support/studio.ts'
 import { tryArea, TryRuntime, value } from './support/tries.ts'
 
@@ -198,8 +202,10 @@ test('a new step with code from the "+", and a script in a page of its own with 
   await text.click()
   await page.keyboard.press('Control+A')
   await page.keyboard.type('def run(input):\nreturn {"hello": "you"}')
-  await isSaved(page)
+  // It is saved when the person leaves the text, and until then nobody says so
+  await expect(page.locator('[data-save-state]')).toHaveText(en('studio.edit.state.waiting'))
   await script(page).locator('[data-code-place]').click()
+  await isSaved(page)
   await expect.poll(async () => (await filesOf(page, org, project)).files.get('scripts/say-hello.py')).toBe('def run(input):\n    return {"hello": "you"}')
 
   // One step for undo: the whole text, and then the step with its file
@@ -209,6 +215,20 @@ test('a new step with code from the "+", and a script in a page of its own with 
   await expect(step(page, 'say-hello')).toHaveCount(0)
   await isSaved(page)
   expect((await filesOf(page, org, project)).files.has('scripts/say-hello.py')).toBe(false)
+
+  // What a step gets is always a group of fields, so nobody is asked for its kind
+  await step(page, 'days-late').click()
+  await page.locator('[data-field="input"] [data-take]').first().click()
+  await page.locator('[data-more-field="input"]').click()
+  await expect(page.locator('[data-field="input.properties"]')).toBeVisible()
+  await expect(page.locator('[data-field="input.type"]')).toHaveCount(0)
+  await page.locator('[data-field="input.properties"]').getByPlaceholder(en('studio.form.nameOf')).fill('came')
+  await page.keyboard.press('Enter')
+  await isSaved(page)
+  expect((await filesOf(page, org, project)).files.get(FLOW)).toMatch(/input:\s+(\{ )?type: object,?\s+properties:/)
+  await page.locator('[data-undo]').click()
+  await page.locator('[data-undo]').click()
+  await isSaved(page)
 
   // The page of the file, from where another part of the package leads to it
   await page.goto(projectPath(org, project, { workflow: 'late-delivery', thing: 'python/days-late' }))
@@ -261,6 +281,13 @@ test('why nothing can be tried: nobody allowed it, there is no box, or the Runti
     const { runtime } = await open(page, org, { area })
     await expect(page.locator(`[data-no-place="${why}"]`)).toBeVisible()
     await expect(tryIt(page)).toHaveCount(0)
+    if (why === 'off') {
+      // An administrator allows it in the Console, in another window, and the person comes back
+      Object.assign(runtime, { areas: [tryArea({ code: 'on' })] })
+      expect((await runtime.ask()).status).toBe(200)
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect(tryIt(page)).toBeVisible()
+    }
     await platformClient(page.request).call('studio.runtimes.delete', { params: { orgId: org.id, runtimeId: runtime.id } })
   }
 })
@@ -289,7 +316,12 @@ test('a viewer reads the step and changes nothing; without the switch no new one
 
 test('with the keyboard alone, on a phone, at twice the size and in both themes', async ({ page, org }) => {
   test.slow()
-  const { runtime } = await open(page, org)
+  // A name with everything that a name can have, shown as it was typed
+  const named = `Tage zählen 🚚 <b>fett</b> احسب الأيام ${'sehr '.repeat(40)}`.slice(0, 198).trim()
+  const files = deliveries.map((file) => (file.path === FLOW ? { ...file, content: file.content.replace('title: Work out the days late', `title: ${JSON.stringify(named)}`) } : file))
+  const { runtime } = await open(page, org, { files })
+  await expect(step(page, 'days-late')).toContainText('<b>fett</b> احسب الأيام')
+  await expect(page.getByRole('heading', { name: named })).toBeVisible()
   await editor(page).focus()
   // Escape leaves the text, because Tab writes in it
   await page.keyboard.press('Escape')
@@ -328,4 +360,72 @@ test('somebody who types fast on a slow machine loses no letter', async ({ page,
   await page.keyboard.type(typed, { delay: 15 })
   await devtools.send('Emulation.setCPUThrottlingRate', { rate: 1 })
   await expect(editor(page).locator('.cm-line').nth(8)).toHaveText(`    ${typed}`)
+})
+
+test('a script that another step runs too says so, and a change is there in both', async ({ page, org }) => {
+  const flow = deliveries.find(({ path }) => path === FLOW)!.content
+  const twice = { path: 'workflows/again.yaml', content: flow.replace('id: late-delivery', 'id: again').replace('title: Look at a late delivery', 'title: Look at it again') }
+  const { project } = await open(page, org, { files: [...deliveries, twice], area: null })
+  await expect(page.locator('[data-script-shared="1"]')).toHaveText(en('studio.script.shared_one', { count: 1 }))
+  await behind(page, 'days = max(')
+  await page.keyboard.type('  # both')
+  await script(page).locator('h4').click()
+  await isSaved(page)
+  await page.goto(projectPath(org, project, { workflow: 'again', step: 'days-late' }))
+  await expect(editor(page)).toContainText('# both')
+})
+
+test('1,000 scripts and a list of 1,000 values are there at once @speed', async ({ page, org }) => {
+  test.slow()
+  const many = Array.from({ length: 1_000 }, (_, index) => ({ path: `scripts/other-${index}.py`, content: `def run(input):\n    return {"number": ${index}}\n` }))
+  const project = await makeProject(page.request, org, 'Late deliveries', [...deliveries, ...many])
+  const runtime = await TryRuntime.connect(page.request, org, 'Berlin', { areas: [tryArea({ code: 'on' })], link: 4 })
+  await platformClient(page.request).call('studio.tries.start', {
+    params: { orgId: org.id, projectId: project.id }, body: { runtimeId: runtime.id, area: 'try-out', version: 1, start: { kind: 'workflow', id: 'late-delivery' }, models: [null], input: { deliveryId: 'D-1' } },
+  })
+  const [order] = await runtime.take()
+  const list = Array.from({ length: 1_000 }, (_, index) => ({ deliveryId: `D-${index}`, due: '2027-03-01', came: '2027-03-02' }))
+  await runtime.tell(order!.id, { steps: [{ key: 'record', kind: 'script', ...DONE, input: value({ deliveries: list }), output: value({ deliveries: 1_000, late: 1_000, worst: 'D-0' }), code: [] }] })
+  await runtime.end(order!.id, over('done'))
+  const times: number[] = []
+  for (let round = 0; round < 5; round++) {
+    await page.goto(projectPath(org, project, { workflow: 'late-delivery' }))
+    await expect(step(page, 'record')).toBeVisible()
+    const before = Date.now()
+    await step(page, 'record').click()
+    await expect(page.locator('[data-code-text="scripts/supplier-record.js"] .cm-line').first()).toBeVisible()
+    await expect(input(page, 'deliveries')).toHaveValue(/D-999/)
+    times.push(Date.now() - before)
+  }
+  test.info().annotations.push({ type: 'ms from the press to the code and the values', description: times.join(', ') })
+  console.log(`ms from the press to the code and the values: ${times.join(', ')}`)
+  if (await budgetCounts(page)) expect(Math.max(...times)).toBeLessThan(1_000)
+})
+
+test('a release shows its scripts by themselves, and two versions the lines of a script that are different', async ({ page, org, addMember }) => {
+  test.slow()
+  // whoever wrote it cannot approve it
+  await addMember(org, 'admin@acme.test', 'admin')
+  const project = await makeProject(page.request, org, 'Late deliveries', numbered(deliveries, '1.0.0'))
+  await save(page.request, org, project, (files) => changed(files, FILE, 'Decimal("0.005")', 'Decimal("0.010")'))
+  const to = `/o/${org.slug}/studio/projects/${project.id}/versions`
+  await page.goto(`${to}?from=1&to=2`)
+  await page.locator('[data-comparison-view="files"]').click()
+  const file = page.locator(`[data-changed-file="${FILE}"]`)
+  await expect(file).toBeVisible()
+  await expect(page.locator('[data-changed-file]')).toHaveCount(1)
+  for (const line of ['Decimal("0.005")', 'Decimal("0.010")']) await expect(page.locator('main')).toContainText(line)
+  await shot(page, 'versions')
+
+  await approveAll(org, project, [page.request])
+  await addReport(page.request, org, project)
+  const { version } = await newestOf(page.request, org, project)
+  await platformClient(page.request).call('studio.releases.ask', { params: { orgId: org.id, projectId: project.id }, body: { version, words: 'Looks at late deliveries.' } })
+  await page.goto(releasesPath(org, project))
+  await page.locator('[data-open-request] [data-open-release]').click()
+  await expect(page.locator('[data-scripts-to-read]')).toHaveAttribute('data-scripts-to-read', '2')
+  await expectAccessible(page)
+  await shot(page, 'release')
+  await page.locator(`[data-script-to-read="${FILE}"]`).getByRole('link').click()
+  await expect(page.locator('main')).toContainText('Decimal("0.010")')
 })

@@ -6,7 +6,7 @@ import { useTexts } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { amountIn, lengthIn } from '../lengths.ts'
-import { nameOfRun } from '../name.ts'
+import { nameOfRun, workflowOfRun } from '../name.ts'
 import type { Times } from '../times.ts'
 import { PartOf } from './PartOf.tsx'
 import { StateMark } from './StateMark.tsx'
@@ -83,7 +83,7 @@ function Row({ area, run, times, isChosen, onChoose }: { area: string; run: List
       </div>
       <dl className="col-start-2 mt-2 space-y-1 text-label lg:contents">
         <Cell name={t('runs.find.column.agent')}>
-          {visible(run.workflowTitle ?? run.workflow)} {facts?.version}
+          {visible(workflowOfRun(t, run))} {facts?.version}
           <span className="block text-secondary">{visible(run.package)}</span>
         </Cell>
         <Cell name={t('runs.find.column.took')}>{facts?.tookMs == null ? '–' : facts.isWorking ? t('runs.find.untilNow', { time: lengthIn(language, facts.tookMs) }) : lengthIn(language, facts.tookMs)}</Cell>

@@ -336,7 +336,7 @@ function Fields({ field, fields, first = [], last = [], opened: atOnce = [] }: {
     const [early, late] = [first.indexOf(String(name)), last.indexOf(String(name))]
     return early >= 0 ? early - first.length : late >= 0 ? late + 1 : 0
   }
-  const all = fields.filter((one) => !isHidden?.(one.path, one) && !isSettled(one)).sort((a, b) => place(a) - place(b))
+  const all = fields.filter((one) => !isHidden?.(one.path, one) && !isSettled(one, field)).sort((a, b) => place(a) - place(b))
   const isShown = (one: FormField) => one.value !== undefined || (atOnce.includes(String(one.name)) && !one.isIdle) || (one.isRequired && !one.isIdle) || (opened.has(keyOf(one.path)) && !one.isIdle)
   const more = all.filter((one) => !isShown(one) && !one.isIdle)
   const open = (one: FormField) => {

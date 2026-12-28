@@ -51,10 +51,27 @@ export function TryScript({ editing, tries, workflow, step, script, text }: TryS
   const params = useMemo(() => ({ orgId, projectId }), [orgId, projectId])
   const places = useRead(useCallback((signal: AbortSignal) => client.call('studio.runtimes.list', { params: { orgId } }, { signal }), [client, orgId]))
   const last = useRead(useCallback((signal: AbortSignal) => lastInput(client, params, { workflow, step: step.id }, signal), [client, params, workflow, step.id]))
-  const { ready, notReady } = useMemo(() => areasFor(places.value ?? { runtimes: [], ours: null }), [places.value])
+  // What was there stays while it is looked for again
+  const where = useRef(places.value)
+  where.current = places.value ?? where.current
+  const known = where.current
+  const { ready, notReady } = useMemo(() => areasFor(known ?? { runtimes: [], ours: null }), [known])
   const areas = ready.filter(({ code }) => code === 'on')
   const [chosen, setChosen] = useState('')
   const area = areas.find((one) => keyOf(one) === chosen) ?? areas[0]
+  const hasPlace = area !== undefined
+  const lookAgain = places.again
+  // Somebody allows code in the Console, in another tab or window, and comes back
+  useEffect(() => {
+    if (hasPlace) return
+    const look = () => { if (document.visibilityState === 'visible') lookAgain() }
+    window.addEventListener('focus', look)
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      window.removeEventListener('focus', look)
+      document.removeEventListener('visibilitychange', look)
+    }
+  }, [hasPlace, lookAgain])
 
   const schema = step.input ?? NOTHING
   const shape = JSON.stringify(schema)
@@ -118,11 +135,11 @@ export function TryScript({ editing, tries, workflow, step, script, text }: TryS
   }
 
   return (
-    <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-3 border-t border-border pt-3" data-try-script={area ? 'ready' : places.reading ? 'reading' : 'no-place'}>
+    <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-3 border-t border-border pt-3" data-try-script={area ? 'ready' : known === null ? 'reading' : 'no-place'}>
       <h5 id={`${id}-title`} className="text-label font-medium">{t('studio.script.try.title')}</h5>
-      {places.reading && <Reading text={t('studio.script.try.reading')} />}
+      {places.reading && known === null && <Reading text={t('studio.script.try.reading')} />}
       {places.error !== null && <Problem error={places.error} onRetry={places.again} />}
-      {places.value && !area && <NoPlace ready={ready} notReady={notReady} />}
+      {known && !area && <NoPlace ready={ready} notReady={notReady} />}
       {area && (
         <form ref={form} noValidate onSubmit={(event) => { event.preventDefault(); void start() }} className="flex min-w-0 flex-col gap-3">
           {last.reading ? <Reading text={t('studio.script.try.readingLast')} /> : (

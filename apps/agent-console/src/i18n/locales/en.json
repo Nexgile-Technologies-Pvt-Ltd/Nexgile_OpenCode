@@ -4246,6 +4246,8 @@
   "runs.agents.who": "Who",
   "runs.agents.withoutPrice_one": "{{count}} call has no price and is in none of the sums.",
   "runs.agents.withoutPrice_other": "{{count}} calls have no price and are in none of the sums.",
+  "runs.alone.agent": "The agent “{{agent}}” alone",
+  "runs.alone.step": "The step “{{step}}” of “{{workflow}}” alone",
   "runs.asker.company-check": "a check of the company",
   "runs.asker.content-check": "the check of the content",
   "runs.asker.documents-check": "the check of the documents",

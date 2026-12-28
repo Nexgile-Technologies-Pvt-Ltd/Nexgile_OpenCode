@@ -166,7 +166,7 @@ workflow knows the true value, for the length of one durable step (`packages/age
 | A step `rule` with a table or `expressions` | Decides about the true value. The record and the output hold the sign, also where the rule wrote the value in other letters |
 | `key` of a step `wait` | The event is heard when it brings the true value. The table `event_waits` keeps only a digest, made with a key of the Runtime that is never in the database: nobody can try all numbers |
 | `with`, `output`, the words of a question, a rule with `decided_by` | Hold the sign. Whoever decides reads the true value of the kinds in [`shownToPeople`](personal-data.md#where-the-true-value-comes-back), everybody else the sign |
-| `with` of an `action` or of a `code` step | The business system and the function get the true value (above) |
+| `with` of an `action`, of a `code` step or of a `script` | The business system, the function and the program get the true value (above). In what a program gives and prints, the sign takes its place again |
 
 - A key or a token stays a sign, also for a condition and a rule.
 - A condition that meets no hidden value costs no step more. One that does is a durable step of its own, about 4 milliseconds.

@@ -11,6 +11,21 @@ const nothingIn = (value: unknown): boolean => (Array.isArray(value) ? value.len
 /** Whether the format needs a field at this place. What it does not know, it does not need. */
 const isRequired = (part: PartName, value: unknown, path: StepPath): boolean => schemasAt(part, value, path.slice(0, -1)).some(({ required }) => required?.includes(String(path.at(-1))) === true)
 
+/** The words that a new group cannot be without and that nobody can choose: `type: object` of an input. */
+function settledIn(part: PartName, value: unknown, path: StepPath): Fields {
+  const forms = schemasAt(part, value, path)
+  if (forms.length !== 1) return {}
+  const { properties = {}, required = [] } = forms[0]!
+  return Object.fromEntries(required.flatMap((name) => (properties[name]?.const === undefined ? [] : [[name, properties[name].const]])))
+}
+
+/** A group with such words alone, which needs more than them: it was made for a field that is gone. */
+function saysNothing(part: PartName, value: unknown, path: StepPath): boolean {
+  const [group, words] = [at(value, path), settledIn(part, value, path)]
+  const isBare = isFields(group) && Object.keys(words).length > 0 && Object.entries(group).every(([name, one]) => one === undefined || words[name] === one)
+  return nothingIn(group) || (isBare && schemasAt(part, value, path)[0]!.required!.some((name) => !Object.hasOwn(words, name)))
+}
+
 /**
  * Sets one field, or takes it away when `value` is undefined. The groups on the way are made when they are not there. A group or a list that
  * has nothing left goes too, when the format does not need it: `retry: {}` says nothing.
@@ -23,7 +38,7 @@ export function setField(part: PartName, value: Fields, path: StepPath, next: Js
     if (typeof inside !== 'object' || inside === null) {
       // Taking away what is not there changes nothing
       if (next === undefined) return
-      inside = typeof path[index + 1] === 'number' ? [] : {}
+      inside = typeof path[index + 1] === 'number' ? [] : settledIn(part, value, path.slice(0, index + 1))
       put(holder, name, inside)
     }
     holder = inside as Fields | unknown[]
@@ -36,7 +51,7 @@ export function setField(part: PartName, value: Fields, path: StepPath, next: Js
   for (let end = path.length - 1; end > 0; end--) {
     const above = path.slice(0, end)
     const name = above.at(-1)!
-    if (typeof name === 'number' || !nothingIn(at(value, above)) || isRequired(part, value, above)) return
+    if (typeof name === 'number' || !saysNothing(part, value, above) || isRequired(part, value, above)) return
     delete (at(value, above.slice(0, -1)) as Fields)[name]
   }
 }

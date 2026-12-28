@@ -1,6 +1,6 @@
 /** What each kind of step does. `workflow-run.ts` has done its `when` before, and does its `on_failure` after. */
 import {
-  type ActionStep, type AgentStep, type AskStep, checkData, type ChooseStep, type CodeStep, type DataSchema, type DataStep, type EachStep, type EndStep, fitData, formDetails, formShape, itemsOfKept, type ObjectData, type ParallelStep, type ReadStep,
+  type ActionStep, type AgentStep, type AskStep, checkData, type ChooseStep, type CodeStep, type DataSchema, type DataStep, type EachStep, type EndStep, filePath, fitData, formDetails, formShape, itemsOfKept, type ObjectData, type ParallelStep, type ReadStep,
   type RepeatStep, type RememberStep, REMEMBER_WAYS, type Retry, type RuleStep, type ScriptStep, type Step, USUAL_SCRIPT_LIMITS, VALUE_LIMIT, type WaitStep, type WorkflowStep,
 } from '@nexgile/agent-spec/schema'
 import { behindResult, calculateResults, resultPlaces, type ResultPath } from '@nexgile/agent-spec/data-step'
@@ -9,7 +9,7 @@ import { evaluateRule } from '@nexgile/agent-spec/tables'
 import { type AgentStepResult, type AnswerReader, type ChatAnswer, memoryProblem, personalReadsOf, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
 import { harmDesk } from '../content-checks/harm/desk.ts'
 import { heldHarms } from '../content-checks/harm/held.ts'
-import { answerOf, inputFile, programOf, runCode, takenFrom } from '../code/index.ts'
+import { answerOf, inputFile, ownErrors, programOf, runCode, takenFrom } from '../code/index.ts'
 import { notPutBack } from '../content-checks/signs.ts'
 import { type ActionRequest, approvalSignal, busyPauseMs, type HarmFinding, type Json, type JsonObject, LONGEST_BUSY_MS, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, TOO_MANY_CALLS, workerSignal } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
@@ -274,7 +274,7 @@ async function script(run: WorkflowRun, work: Work<ScriptStep>): Promise<Done> {
       ctx, scope, actor: { kind: 'workflow', id: start.workflow }, workflowId: start.workflow, agentId: null, step: name.key, key, writtenBy: 'people', language, program: programOf(language, text), files: [inputFile(value)],
       known: async () => {
         const known = await knownValues(content, scope, value)
-        return { files: [inputFile(known.value)], taken: files => takenFrom(files, output), hide: made => known.hide(made) }
+        return { files: [inputFile(known.value)], taken: files => takenFrom(files, output), said: errors => ownErrors(language, errors, { file: filePath(language, step.script), text }), hide: made => known.hide(made) }
       },
       // the one file is its result
       limits: { seconds, memory: memory_mb * MB, files: 1 }, until: frame.deadline,

@@ -41075,6 +41075,8 @@
   "studio.script.loading": "The editor is on its way…",
   "studio.script.more": "What needs a network, an account or another package is a step of the kind “Function”, which a worker of your own runs.",
   "studio.script.sealed": "Runs in a sealed box: no network · no files",
+  "studio.script.shared_one": "This code also runs in {{count}} other step. What you change here changes there too.",
+  "studio.script.shared_other": "This code also runs in {{count}} other steps. What you change here changes there too.",
   "studio.script.title": "Code",
   "studio.script.try.go": "Try it",
   "studio.script.try.held": "The change is not saved yet, so there is nothing to try. The top of the page says what is in the way.",

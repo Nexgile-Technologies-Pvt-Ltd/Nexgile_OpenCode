@@ -128,6 +128,31 @@ describe('a mistake of the script', () => {
     expect(events(workflows, 'code.ended')[0]).toMatchObject({ result: 'failed', output: 'so far\n', errors: expect.stringContaining('ValueError: Ada Example') })
   })
 
+  test('what Python says about it names the lines of the person alone, in the file that they know', async () => {
+    const { workflows } = await made(`import json\n\ndef share(rent, days):\n    return rent / days\n\ndef run(input):\n    json.loads("{}")\n    return {"a": share(input["a"], 0)}\n`)
+    const { errors } = events(workflows, 'code.ended')[0]!
+    expect(errors.replace(/^ +[\^~]+\n/gm, '')).toBe([
+      'Traceback (most recent call last):', '  File "scripts/it.py", line 8, in run', '    return {"a": share(input["a"], 0)}', '  File "scripts/it.py", line 4, in share', '    return rent / days', 'ZeroDivisionError: division by zero', '',
+    ].join('\n'))
+    // a library's own lines stay, and so does what the script itself prints about lines
+    const deep = await made('import json, sys\n\ndef run(input):\n    print("  File \\"/x/program.py\\", line 900", file=sys.stderr)\n    return json.loads("nothing")\n')
+    const said = events(deep.workflows, 'code.ended')[0]!.errors
+    expect(said).toContain('line 900')
+    expect(said).toContain('File "scripts/it.py", line 5, in run')
+    expect(said).toMatch(/File "[^"]*json\/__init__\.py"/)
+    expect(said).not.toContain('_give_result_of_run')
+    expect(deep.problem).toBe('script_failed: The script "it" failed in line 5 (json.decoder.JSONDecodeError).')
+  })
+
+  test('and so does what JavaScript says', async () => {
+    const { workflows, problem } = await made('const share = (rent) => rent.of.days\nexport async function run(input) {\n  return { a: share(input) }\n}\n', { language: 'javascript' })
+    const { errors } = events(workflows, 'code.ended')[0]!
+    expect(errors).toContain('at share (scripts/it.js:1:33)')
+    expect(errors).toMatch(/at (async )?(Module\.)?run \(scripts\/it\.js:3:15\)/)
+    expect(errors).not.toContain('program.js')
+    expect(problem).toBe('script_failed: The script "it" failed in line 1 (TypeError).')
+  })
+
   test('an input that does not fit is refused before a box is asked for', async () => {
     const { boxes, problem } = await made(python('return {}'), { input: '{ type: object, properties: { a: { type: string, maxLength: 3 } } }', with: '{ a: "${input.invoiceId}" }' }, {}, { invoiceId: 'long' })
     expect(boxes.seen).toHaveLength(0)

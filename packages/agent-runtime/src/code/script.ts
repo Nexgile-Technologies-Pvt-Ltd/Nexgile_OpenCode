@@ -201,10 +201,24 @@ function namesIn(schema: DataSchema): Set<string> {
   return new Set(schema.type === 'object' ? Object.entries(schema.properties).flatMap(([name, inner]) => [name, ...namesIn(inner)]) : [])
 }
 
+const linesOf = (text: string): number => text.split('\n').length
+
+/**
+ * What the language says about an error, without the lines below the script, which are ours: they would only stand before those of the person.
+ * The script has the name that it has in the package.
+ */
+export function ownErrors(language: ScriptLanguage, errors: string, { file, text }: { file: string; text: string }): string {
+  const lines = linesOf(text)
+  if (language === 'python') {
+    return errors.replace(/^ {2}File "[^"\n]*\/program\.py", line (\d+)(.*\n(?: {4}.*(?:\n|$))*)/gm, (_, line: string, rest: string) => (Number(line) > lines && rest.startsWith(', in ') ? '' : `  File "${file}", line ${line}${rest}`))
+  }
+  return errors.replace(/^ {4}at .*\/program\.js:(\d+):\d+\)?(?:\n|$)/gm, (all, line: string) => (Number(line) > lines ? '' : all)).replace(/(?:file:\/\/)?\/[^\s():]*\/program\.js(?=:\d)/g, file)
+}
+
 /** The line of the script in which it failed, and the kind of the error: `KeyError`, `TypeError`. Its words can hold values of the case. */
 export function errorIn(language: ScriptLanguage, errors: string, text: string): { line: number | null; kind: string | null } {
-  const lines = text.split('\n').length
-  const places = [...errors.matchAll(language === 'python' ? /^ {2}File "[^"\n]*\/program\.py", line (\d+)/gm : /\/program\.js:(\d+)/g)].map((match) => Number(match[1]))
+  const lines = linesOf(text)
+  const places = [...errors.matchAll(language === 'python' ? /^ {2}File "(?:[^"\n]*\/program|scripts\/[\w-]+)\.py", line (\d+)/gm : /(?:\/program|\bscripts\/[\w-]+)\.js:(\d+)/g)].map((match) => Number(match[1]))
   const own = places.filter((line) => line > 0 && line <= lines)
   const kinds = [...errors.matchAll(language === 'python' ? /^((?:[A-Za-z_][\w.]{0,60})?(?:Error|Exception|Exit|Interrupt|Warning|Iteration|Group))(?::|$)/gm : /^(?:Uncaught )?([A-Za-z_$][\w$]{0,60}(?:Error|Exception))(?: \[\w+\])?(?::|$)/gm)].map((match) => match[1]!)
   // Python tells the innermost place last, JavaScript first

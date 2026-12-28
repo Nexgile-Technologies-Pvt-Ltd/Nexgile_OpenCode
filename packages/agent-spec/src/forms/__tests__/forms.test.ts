@@ -290,6 +290,16 @@ describe('what goes into a step', () => {
     expect(fieldAt(EXAMPLES[1]!, helper, [...sent])).toMatchObject({ value: 'number', isRequired: false, input: { kind: 'choice', options: ['number'] } })
     expect([isSettled(fieldAt(EXAMPLES[1]!, helper, [...sent])), isSettled(fieldAt(refund, FLOW, ['triggers', 0, 'kind'])), isSettled(fieldAt(refund, 'agent-package.yaml', ['format']))]).toEqual([false, true, true])
   })
+  test('is settled in a group that is not there yet, because it comes with the first field', () => {
+    const flow = 'workflows/late-delivery.yaml'
+    const gone = edit(good('deliveries'), { do: 'setField', file: flow, step: 'days-late', path: ['input'] })
+    if (!gone.ok) throw new Error(gone.problem.message)
+    const group = fieldAt(gone.files, flow, [...gone.step!, 'input'])
+    const type = (group.input as Extract<Input, { kind: 'group' }>).fields.find(({ name }) => name === 'type')!
+    expect([group.value, type.isRequired, isSettled(type, group), isSettled(type)]).toEqual([undefined, true, true, false])
+    // a group that somebody has written without it says that it is missing
+    expect(isSettled(type, { ...group, value: { properties: {} } })).toBe(false)
+  })
   test('has the form of the group that was chosen, from the first moment', () => {
     const file = 'ontology/reads/by-query.yaml'
     const begun = edit(EXAMPLES[1]!, { do: 'setField', file, path: ['call'], value: valueInWay(EXAMPLES[1]!, file, ['call'], 'query')! })
