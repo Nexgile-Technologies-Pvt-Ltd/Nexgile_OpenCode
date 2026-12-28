@@ -361,6 +361,14 @@ test('names of 200 characters, in other alphabets and with tags, on a phone and 
       await expectAccessible(page)
     }
   }
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    for (const key of ['number/turnover', 'object/order']) {
+      await page.goto(entryPath(org, project, key))
+      const button = await approve(page).first().boundingBox()
+      expect(button!.x + button!.width, `the button of ${key} is not cut at ${width}`).toBeLessThanOrEqual(width - 16)
+    }
+  }
   await page.goto(entryPath(org, project, 'object/old-order'))
   await expect(table(page, 'old-order')).toContainText('<img src=x onerror=alert(1)>')
   await expect(page.locator('img[src="x"]')).toHaveCount(0)
@@ -398,6 +406,26 @@ test('a number by hand: what is missing is said, one press makes one number, and
   await page.locator('[data-number-title]').fill('ORDERS of the month ')
   await page.locator('[data-number-save]').click()
   await expect(page.locator('[data-lacks="sameTitle"]')).toBeVisible()
+})
+
+test('the sign-in ends while a form is filled: what was typed is there after signing in again', async ({ page, org, addMember, browser }) => {
+  const project = await makeQuestions(page.request, org)
+  await sendDrafts(page.request, org, project, [askedTable('order', 'Orders')])
+  await addMember(org, 'admin@acme.test', 'admin')
+  const path = entryPath(org, project, 'object/order')
+  await pageOf(browser, 'admin@acme.test', path, async (theirs) => {
+    await openChange(theirs).click()
+    const means = changeColumn(theirs, 'region').locator('[data-column-means]')
+    await means.fill('Typed before the sign-in ended')
+    await theirs.context().clearCookies()
+    await saveChange(theirs).click()
+    await theirs.waitForURL(/sign-in/)
+    await signInAs(theirs, 'admin@acme.test', path, { fresh: true })
+    await expect(means).toHaveValue('Typed before the sign-in ended')
+    await saveChange(theirs).click()
+    await expect(column(theirs, 'region')).toContainText('Typed before the sign-in ended')
+  })
+  expect((await readMap(page.request, org, project, 'object/order')).content).toMatchObject({ fields: { region: { description: 'Typed before the sign-in ended' } } })
 })
 
 test('the check says which column is not there, and refuses a formula that adds up a text', async ({ page, org }) => {

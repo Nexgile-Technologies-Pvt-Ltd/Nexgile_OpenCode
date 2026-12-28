@@ -59,7 +59,7 @@ export function TableCards({ entry, asked, heading, hrefOf, beside, onAnswer }: 
             </p>
             <Standing content={entry.content} owner={entry.owner} />
           </div>
-          <div className="flex shrink-0 flex-wrap items-center gap-2">{beside}</div>
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{beside}</div>
         </header>
         {asked?.tables.find((one) => one.id === entry.id)?.checks === 'failed' && <NotRight text={t('studio.map.questions.list.wrongTable')} />}
         {description && <p dir="auto" className="whitespace-pre-line text-label wrap-anywhere">{written(description)}</p>}
@@ -232,7 +232,7 @@ export function NumberCard({ entry, asked, heading, hrefOf, beside }: CardsProps
           <h2 id={id} ref={heading} tabIndex={-1} dir="auto" className="text-title font-semibold outline-none wrap-anywhere">{entryName(entry)}</h2>
           {object !== null && <p className="text-label-sm text-secondary wrap-anywhere">{t('studio.map.questions.number.from')} {table ? <ShellLink href={hrefOf({ kind: 'object', id: table.id })} className={LINK}><bdi>{written(table.title)}</bdi></ShellLink> : <bdi>{written(object)}</bdi>}</p>}
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2"><OneMeaning />{beside}</div>
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2"><OneMeaning />{beside}</div>
       </header>
       {description && <p dir="auto" className="whitespace-pre-line text-label wrap-anywhere">{written(description)}</p>}
       <TwoMeanings entry={entry} asked={asked} />
