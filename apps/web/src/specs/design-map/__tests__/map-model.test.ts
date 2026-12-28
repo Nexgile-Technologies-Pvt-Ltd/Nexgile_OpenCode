@@ -1,7 +1,7 @@
 /** What the map shows (MAP-2): the open part, what is joined into a group, and that the picture and the list are the same. */
 import { describe, expect, test } from 'bun:test'
-import { BOXES_MAX, inOrder, shownMap, tiesOf, viewShowing, type ShownMap } from '../map-model'
-import { arrow, box, CHECKOUT, many, SHOP, system } from './a-system'
+import { BOXES_MAX, inOrder, marksOfLevel, shownMap, tiesOf, viewShowing, type ShownMap } from '../map-model'
+import { arrow, box, CHECKOUT, many, mark, SHOP, system } from './a-system'
 
 const CLOSED = { part: null, groups: [] }
 const OPEN = { part: 'name:checkoutservice', groups: [] }
@@ -52,6 +52,36 @@ describe('an open part', () => {
     expect(inside.at(-1)).toMatchObject({ is: 'group', id: 'group:inside', count: 19, isOpen: false })
     const all = shownMap(system(boxes), null, { part: 'name:shop', groups: ['group:inside'] })
     expect(names(all)).toHaveLength(1 + 30 + 1)
+  })
+})
+
+describe('what must not be touched', () => {
+  const marked = { ...SHOP, marks: [mark(1, ['clearingjob']), mark(2, ['clearingjob', 'orders']), mark(3, ['webshop', 'orders']), mark(4, [])] }
+  const signs = (map: ShownMap) => Object.fromEntries(inOrder(map).filter((i) => i.marks > 0).map((i) => [i.id.replace('name:', ''), i.marks]))
+  test('is counted at each box; a closed part counts its pieces, one thing in two of them once', () => {
+    expect(signs(shownMap(marked, null, CLOSED))).toEqual({ webshop: 1, checkoutservice: 3 })
+    expect(signs(shownMap(marked, CHECKOUT, OPEN))).toEqual({ webshop: 1, clearingjob: 2, orders: 2 })
+    expect(signs(shownMap(SHOP, CHECKOUT, OPEN))).toEqual({})
+  })
+  test('is counted at a group until its boxes are shown, and such a box is joined after the others', () => {
+    const map = many(60, (i) => (i >= 50 ? { kind: 'service' } : {}))
+    const last = { ...map, marks: Array.from({ length: 60 }, (_, i) => mark(i + 1, [`part${i + 1}`])) }
+    expect(signs(shownMap(last, null, CLOSED))).toMatchObject({ 'group:service': 49 })
+    const open = shownMap(last, null, { part: null, groups: ['group:service'] })
+    expect(inOrder(open).find((i) => i.is === 'group')).toMatchObject({ marks: 0 })
+    expect(signs(open)).toMatchObject({ part60: 1 })
+    // the one with the fewest arrows, which would be the first to go
+    const one = shownMap({ ...map, marks: [mark(1, ['part60'])] }, null, CLOSED)
+    expect(names(shownMap(map, null, CLOSED))).not.toContain('Part 60')
+    expect(names(one)).toContain('Part 60')
+  })
+  test('on a level: of the system all of it, of a part what is in it or in its pieces', () => {
+    const numbers = (part: string | null) => marksOfLevel(marked, part).map((m) => m.number)
+    expect(numbers(null)).toEqual([1, 2, 3, 4])
+    expect(numbers('name:checkoutservice')).toEqual([1, 2, 3])
+    expect(numbers('name:webshop')).toEqual([3])
+    expect(numbers('name:customer')).toEqual([])
+    expect(numbers('name:gone')).toEqual([])
   })
 })
 

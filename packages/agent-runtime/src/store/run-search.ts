@@ -38,9 +38,9 @@ const MOST_NAMED = 10
 /** Whom or what a run waits for now. */
 export interface RunWaitsFor {
   runId: string
-  /** `time`: a step that goes on by itself. `worker`: no action worker is there that can take a call. */
-  about: 'approval' | 'question' | 'event' | 'time' | 'worker'
-  /** Of an event and a time, the key of the step. */
+  /** `time`: a step that goes on by itself. `worker`: no action worker is there that can take a call. `agent`: one of another platform has a task of the run, and is not done. */
+  about: 'approval' | 'question' | 'event' | 'time' | 'worker' | 'agent'
+  /** Of an event and a time, the key of the step. Of an agent, our number of the task. */
   id: string
   /** The role that was asked, or null when an approver asked somebody back. */
   role: string | null
@@ -48,9 +48,9 @@ export interface RunWaitsFor {
   standIn: string | null
   /** The ids of the persons who were asked in place of a role. */
   people: string[]
-  /** Of an event its id, of a worker the connection. */
+  /** Of an event its id, of a worker the connection, of an agent its name on its card. */
   name: string | null
-  /** Of an event which one of them, of a worker the function. Null also when the area hides the key of the event, or it is too long. */
+  /** Of an event which one of them, of a worker the function, of an agent the connection. Null also when the area hides the key of the event, or it is too long. */
   key: string | null
   since: Date
   /** When it is over without an answer. Of a time: when the step goes on. Null: only the end of the run ends it. */
@@ -73,6 +73,9 @@ export async function listWaitsFor(tx: AreaTx, runIds: readonly string[]): Promi
           from event_waits where area_id = ${tx.area} and run_id in (select id from asked)
         union all
         select run_id, 'worker', id, connection, function, asked_at, begin_by from worker_calls where area_id = ${tx.area} and (state = 'wanted' or (state = 'waiting' and signal_due)) and run_id in (select id from asked)
+        union all
+        select t.run_id, 'agent', t.id, t.agent, t.connection, t.changed_at, t.ends_at from a2a_talks t where t.area_id = ${tx.area} and t.state = 'at_work' and t.run_id in (select id from asked)
+          and exists (select 1 from a2a_waits w where w.area_id = t.area_id and w.talk_id = t.id and w.told_at is null)
       ) one
     )
     select run_id as "runId", 'approval' as about, id, role, case when stand_in_asked_at is null then null else stand_in_role end as "standIn", '[]' as people, null as name, null as key, created_at as since, ends_at as until

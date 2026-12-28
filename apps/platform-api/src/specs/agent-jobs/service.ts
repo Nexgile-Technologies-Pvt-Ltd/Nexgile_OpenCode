@@ -184,18 +184,24 @@ export interface CreateAgentJobInput {
   codeSort?: { sortId: string; look: 1 | 2 | 3; pieces: number }
   /** OLD-3's `check_rules` and `rewrite_rules`: how many rules of a recovery run (never taken from a request body). */
   ruleCheck?: { runId: string; rules: number }
+  /** OLD-6's `check_sentences`, `reword_rules` and `check_new_words`: how many rules of a change of words (never taken from a request body). */
+  wordChange?: { changeId: string; texts: number }
   /** RPO-15's `fork_difference`: the feature or the folder of a fork that the agent reads (never taken from a request body). */
   forkCellId?: string
   /** REG-4's `point_changes`: the number of the open point whose changes the agent writes (never taken from a request body). */
   openPoint?: number
   /** DFT-4's `difference_changes`: the differences whose answers say that a text is wrong (never taken from a request body). */
   differences?: readonly string[]
+  /** DFT-6: a person answered them together: one that the job has nothing for is open again. */
+  together?: boolean
   /** DBR-3.2's `explain_rule`: the rule of a feature document that somebody asked about (never taken from a request body). */
   ruleWhy?: { documentId: string; ruleId: string }
   /** RUL-6's `feature_second_look`: the repository whose code is read again for a feature document, and the ones with code of it that are not (never taken from a request body). */
   secondLook?: { repository: { id: string; gitRepositoryId: string; fullName: string }; others: readonly string[] }
   /** RVW-5's `review_questions`: the findings of the document that the agent writes a question for (never taken from a request body). */
   reviewFindings?: readonly string[]
+  /** KNW-4's `meeting_points`: the reading of a meeting that goes on (never taken from a request body). */
+  meetingReadingId?: string
   /** RVW-6's `comment_checks`: the comments on the document that the agent looks at (never taken from a request body). */
   commentChecks?: readonly string[]
   /** MAP-4's `design_update`: the finished specs that a design takes in (never taken from a request body). */
@@ -362,6 +368,8 @@ export interface AgentJobKind {
   textsOf?(reply: string, context: unknown): string[]
   /** TRC-9: the kind writes for others and nobody is asked: its job gets no file that is restricted in its project. */
   openFilesOnly?: boolean
+  /** KNW-4: the one file that a job of an `openFilesOnly` kind gets all the same: its result is shown only to who may open that one. */
+  aboutFile?(tx: OrgTx, job: Pick<AgentJobRow, 'result'>): Promise<string | null>
   /** DRD-8: the kind may work in the organisation's knowledge project (KB-3) besides a project of people. */
   knowledgeProject?: boolean
   /** Checks the input and the person's permission and finds the target, in the request's transaction; throws the refusals of step 4. */
@@ -373,6 +381,8 @@ export interface AgentJobKind {
    * (`createBlockSuggestion`), which stores the document before the record.
    */
   onResult(env: AgentJobsEnv, job: AgentJobRow, result: SpecAgentJobResult & { reply: string }, context: unknown): Promise<AgentJobOutcome>
+  /** DFT-6: the job ended without what it was for (failed, refused, canceled): in the transaction that ends it, for what waited for it. */
+  onEndedWithout?(tx: OrgTx, job: AgentJobRow): Promise<void>
 }
 
 const KINDS = new Map<string, AgentJobKind>()
@@ -634,6 +644,7 @@ export async function finishJob(env: AgentJobsEnv, tx: OrgTx, job: AgentJobRow, 
     ...jobActor(row),
     data: jobEventData(row, { suggestion_count: row.suggestionCount, skipped_count: row.skippedCount, ...(row.guessCount > 0 ? { guess_count: row.guessCount } : {}), duration_ms: durationMs }),
   })
+  if (row.status !== 'succeeded') await KINDS.get(row.kind)?.onEndedWithout?.(tx, row)
   return row
 }
 

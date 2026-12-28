@@ -18,7 +18,8 @@ import { platformScript, setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { connectPath, listedSource, panel, searchFor } from './support/knowledge-page.ts'
+import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADMIN = 'admin@acme.test'
 const EDITOR = 'editor@acme.test'
@@ -46,12 +47,8 @@ const fits = async (page: Page) => expect(await page.evaluate(() => document.doc
 
 /** The names of the files a person finds with a search for the word, in the order of this list. */
 async function finds(page: Page, team: SpecsTeam, word: string): Promise<string[]> {
-  await reloadShown(page, team, source(page))
-  await page.locator('[data-knowledge-search]').fill(word)
-  await page.locator('[data-knowledge-search-submit]').click()
-  const hits = page.locator('[data-knowledge-hits]')
-  await expect(hits.or(page.locator('[data-knowledge-no-hits]')).first()).toBeVisible({ timeout: 15_000 })
-  const text = (await hits.isVisible()) ? await hits.innerText() : ''
+  await openShown(page, team, knowledge(team, 'SHP'), panel(page))
+  const text = (await (await searchFor(page, word)).allInnerTexts()).join('\n')
   return ['deep', 'company', 'linked', 'odd', 'orders'].filter((name) => text.includes(`rule of ${name}`))
 }
 
@@ -91,7 +88,7 @@ async function connect(page: Page, team: SpecsTeam, key: string, sp: { tag: stri
     { params: { orgId: team.orgId }, body: { kind: 'sharepoint', name: 'Contoso', tenant: 'fabrikam.onmicrosoft.test', clientId: sp.app.clientId, credential: { secret: sp.app.secret }, places: [sp.address] } },
     { idempotencyKey: randomUUID() },
   )
-  await openShown(page, team, knowledge(team, key), page.locator('[data-knowledge-connect]'))
+  await openShown(page, team, connectPath(knowledge(team, key)), page.locator('[data-knowledge-connect]'))
   await page.locator('[data-knowledge-connect]').click()
   const place = page.locator('dialog[data-settings-dialog="choose-place"]')
   await place.getByRole('button', { name: `Handbook ${sp.tag}`, exact: true }).click()
@@ -124,9 +121,7 @@ test('a group in a group in a group reads its file, and the Admin finds the file
   await connect(admin, team, 'SHP', sp)
 
   // Who is in the innermost group finds its file, and not one more
-  await openShown(editor, team, knowledge(team, 'SHP'), source(editor))
   await expect(async () => expect(await finds(editor, team, sp.word)).toEqual(['deep'])).toPass({ timeout: 90_000 })
-  await openShown(viewer, team, knowledge(team, 'SHP'), source(viewer))
   expect(await finds(viewer, team, sp.word)).toEqual([])
 
   // The Admin comes from the connections to the page. It says why, and what opens each file
@@ -151,6 +146,7 @@ test('a group in a group in a group reads its file, and the Admin finds the file
 
   // Its link leads to where the readers of the source are changed, and the same files are listed there with the reason
   await admin.getByRole('link', { name: page_('changeOf', { source: `Handbook ${sp.tag} - Documents` }) }).click()
+  if (HAS_NEW_SCREENS) await listedSource(admin, `Handbook ${sp.tag} - Documents`).click()
   await expect(source(admin).locator('[data-knowledge-readers-change]')).toBeVisible()
   await source(admin).locator('[data-knowledge-closed-toggle]').click()
   await expect(source(admin).locator('[data-knowledge-closed-list] li')).toHaveCount(3)
@@ -184,7 +180,7 @@ test('a space of Confluence that opens without an account: everybody in the proj
   await order('page', { product: 'cloud', space: key, title: 'Orders', body: `<p>The ${word} rule of orders.</p>` })
   await switchOn(team)
   await clientOf(team).call('specs.knowledgeConnections.create', { params: { orgId: team.orgId }, body: { kind: 'confluence_cloud', name: 'Wiki', address: 'https://fabrikam.atlassian.net/wiki', credential: { token: 'made-up-confluence-cloud-token' }, places: [key] } }, { idempotencyKey: randomUUID() })
-  await openShown(page, team, knowledge(team, 'SHP'), page.locator('[data-knowledge-connect]'))
+  await openShown(page, team, connectPath(knowledge(team, 'SHP')), page.locator('[data-knowledge-connect]'))
   await page.locator('[data-knowledge-connect]').click()
   const spaces = page.locator('[data-place-picker="space"]')
   await spaces.getByRole('searchbox').fill(key)
@@ -194,7 +190,6 @@ test('a space of Confluence that opens without an account: everybody in the proj
   await page.locator('[data-choose-start]').click()
   await expect(source(page)).toHaveAttribute('data-knowledge-connected-phase', 'synced', { timeout: 90_000 })
   const viewer = team.people[VIEWER]!.page
-  await openShown(viewer, team, knowledge(team, 'SHP'), source(viewer))
   await expect(async () => expect(await finds(viewer, team, word)).toEqual(['orders'])).toPass({ timeout: 60_000 })
   // the Owner has no account in Confluence, and reads it all the same
   expect(await finds(page, team, word)).toEqual(['orders'])

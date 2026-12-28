@@ -200,6 +200,19 @@ describe('live events', () => {
     await Promise.all([sue.close(), whole.close()])
   })
 
+  test('nor that some knowledge file changed: the hint names none, so only the whole project gets it', async () => {
+    const [sue, whole] = [await events(s.P.sue), await events(s.P.whole)]
+    const hint = '"verb":"specs.knowledge.changed"'
+    for (const [i, p] of [s.pricing, s.shipping].entries()) {
+      expect((await s.w.call(s.P.whole, 'PUT', s.org(`/knowledge/${p.fileId}/state`), { state: 'draft' })).status).toBe(200)
+      await until(() => whole.text.split(hint).length - 1 === i + 1, 'the hint')
+    }
+    await comment(s.shipping.docs.requirements!)
+    await until(() => sue.text.includes(s.shipping.docs.requirements!), 'an event of their part')
+    expect(sue.text).not.toContain(hint)
+    await Promise.all([sue.close(), whole.close()])
+  })
+
   test('a feature or a spec that leaves the part is told to the open pages, without a word about where it went', async () => {
     const move = (parentId: string) => s.w.call(s.P.whole, 'PATCH', s.org(`/documents/${s.features.parcels}/position`), { parentId })
     const change = (documentIds: string[]) => s.w.call(s.P.whole, 'PUT', s.org(`/specs/${s.shipping.specId}/features`), { documentIds })

@@ -178,6 +178,10 @@ export const playMadeUpAgents: FakeResponder = (body) => {
   const call = (name: string, values: Record<string, unknown>): FakeTurn => ({ toolCalls: [{ name, arguments: values }] })
   const say = (output: Record<string, unknown>): FakeTurn => ({ content: JSON.stringify(output) })
 
+  // the test of a model (docs/agents/models.md, "The test of a model"): it is one that agents can work with
+  const [note, word] = [tool('^note$'), /^Call the tool "note" with the word "(\w+)"\.$/.exec(messageText(messages.at(-1) ?? {}).trim())?.[1]]
+  if (note && word) return call(note, { word })
+
   const [goods, books] = [tool('goods-helper'), tool('books-helper')]
   if (goods && books) {
     const returnId = Number(fieldOf(input, 'returnId'))

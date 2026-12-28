@@ -103,6 +103,7 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `connections.yaml` | [The business systems](#connections-and-models) by name. Never an address or a secret |
 | `models.yaml` | [The models](#connections-and-models) by role |
 | `skills/<name>/SKILL.md` | [Know-how](#skills) that an agent reads when it needs it |
+| `skills/<name>/…` | [The files of this skill](#skills): more to read, programs, pictures. Of any kind |
 | `documents/<id>.md` | [One document](#documents) that agents search |
 | `facts/<id>.yaml` | [What one document says](#facts) about the things of the company |
 | `tests/<id>.yaml` | [One test](#tests): a case, and what is true at its end |
@@ -1421,6 +1422,22 @@ the system shows now, and compares.
 
 <!-- end -->
 
+**`a2a`**, a skill of an [agent of another platform](other-agents.md), for reads and actions. An action says `key_sent_as: none`, or names a field
+of `data` when the other agent looks at a key against repeats. When the other agent asks something back about an action, `asks_back` is `person`
+(also when nothing is written) or `nobody`, because nobody would have approved the words of an agent:
+
+<!-- fields: skill-call -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `skill` | yes | text | The id of one skill on the card of the other agent. |
+| `digest` | yes | text | The digest of what the card says about the agent and about this skill. When one of them changes, the skill is refused until somebody has looked. |
+| `message` |  | text | What the other agent is told: "Where is shipment ${input.shipment}?". |
+| `data` |  | by name: any value | Values that go along with the text, for an agent that takes data: { shipment: "${input.shipment}" }. |
+| `asks_back` |  | `agent`, `person`, `nobody` | Who answers when the other agent asks something back. "agent", when nothing is written: the agent that has asked it. In a step of a workflow, where no agent asks, a person does. "person": always a person. "nobody": the task is given up. |
+
+<!-- end -->
+
 **`worker`**, [own functions of the company](workers.md#use-it-in-a-package), for reads and actions. A function always gets the key, so an action says `key_sent_as: none`:
 
 <!-- fields: function-call -->
@@ -1474,8 +1491,15 @@ the system shows now, and compares.
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `search` | yes | text | What is searched: "${input.question}". |
-| `by` |  | `words`, `meaning`, `both` | What of the question is compared with the documents of the package or of the knowledge base. "words", when nothing is written: the words. "meaning": what it says, also in other words and in another language. "both": what stands high in one of the two comes first. |
-| `limit` | yes | whole number | The most parts of documents. |
+| `by` |  | `words`, `meaning`, `both` | What of the question is compared with the documents of the package or of the knowledge base. "words", when nothing is written: the words. "meaning": what it says, also in other words and in another language. "both": what stands high in one of the two comes first. Left out for a knowledge base with settings of its own, these say it. |
+| `where` |  | list: fields | Only for a connection of the kind "knowledge": only the documents for which all of these are true. The model hears that others are left out, and cannot ask for them. |
+| `where[].field` | yes | text | A field of the documents, such as "country". A Markdown file names it in its head, or a person sets it. Small and capital letters are the same. |
+| `where[].is` | yes | `equals`, `not_equals`, `less`, `at_most`, `more`, `at_least`, `one_of`, `begins_with`, `is_empty`, `is_not_empty` | How it is compared. "less", "at_most", "more" and "at_least" compare numbers, and days such as 2027-01-31. |
+| `where[].value` |  | text or number or `true`, `false` or list: text or number or `true`, `false` | A fixed value, or a list of which one is enough. |
+| `where[].case` |  | text | A field of the case in place of a fixed value: of the input of the step, as the workflow gives it. No model can say it or change it. When the case has nothing in it, nothing is searched. |
+| `where[].today` |  | `true` | The day on which it is searched, in the time zone of the area, in place of a fixed value: "valid_from", at_most, today. |
+| `where[].or_empty` |  | `true` | A document that does not have the field fits, too. Without this, it does not. |
+| `limit` |  | whole number | The most parts of documents. It can be left out for a connection of the kind "knowledge": then the settings of the knowledge base say it. |
 
 <!-- end -->
 
@@ -1590,7 +1614,7 @@ connections:
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `connections` | yes | by name: fields | The business systems by name. The settings of the area say where each one is and with which account. |
-| `connections.<name>.kind` | yes | `http`, `mcp`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app`, `knowledge` | How the system is reached. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. |
+| `connections.<name>.kind` | yes | `http`, `mcp`, `a2a`, `sql`, `sharepoint`, `servicenow`, `worker`, `documents`, `app`, `knowledge` | How the system is reached. "a2a" is an agent of another platform, over the open protocol A2A. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. |
 | `connections.<name>.app` |  | text | For the kind "app": which system of the catalogue it is, such as "todoist". |
 | `connections.<name>.base` |  | text | For the kind "knowledge": the name of the knowledge base in the area, such as "refund-rules". |
 | `connections.<name>.test_documents` |  | list: text | For the kind "knowledge": the documents of this package, by their names in the folder documents/, that stand in for the knowledge base when somebody tries a draft and in tests. Nothing else of the package reads them. |
@@ -1733,8 +1757,43 @@ description: How customers write about refunds. Read it before you decide what a
 
 <!-- end -->
 
-The head between the two lines of `---` has exactly `name` and `description`. The text below it has at most 200,000
-characters.
+The text below the head has at most 200,000 characters. The head has these fields:
+
+<!-- fields: skills -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `name` | yes | text | The same as the name of the folder. |
+| `description` | yes | text | When this know-how is needed. The model decides by it whether to read the text. |
+| `license` |  | text | Under which licence it may be used. For people. |
+| `compatibility` |  | text | What it needs where it is used, in the words of its author. For people. |
+| `metadata` |  | by name: text | What its author keeps beside it, such as an own version. For people. |
+| `allowed-tools` |  | text | What other programs may let a model use without a question. It gives no right here: an agent has the tools of its own file. |
+| `body` | yes | text | The text below the head, in Markdown. |
+
+<!-- end -->
+
+A skill is a folder. Beside `SKILL.md` it can hold files of any kind: more texts, tables, pictures, programs. The text says
+when each one is needed, by its path in the folder:
+
+```
+skills/claim-letters/
+  SKILL.md                  the text, which names the files
+  references/tone.md        read when the text says so
+  references/answers.csv
+  scripts/answer_by.py      a program, which an agent can run in a sealed box
+  assets/paper.png
+```
+
+- A file belongs to the release byte for byte. Nothing in it is changed, not even the ends of its lines.
+- A skill has at most 200 files beside its text and 10 MB, and each file at most 1 MB. The path inside the folder has at
+  most 150 characters.
+- Two files whose names differ only in capital letters are refused, because they are one file on Windows and macOS.
+- A folder that has no `SKILL.md` is an error.
+
+This is the open form of skills ([agentskills.io](https://agentskills.io/specification)): what others publish in it fits, and a
+skill of a package can be used elsewhere. How a skill comes in, who approves it and what an agent does with its files stands
+in the [guide to skills](skills.md).
 
 ## Documents
 
@@ -1772,6 +1831,7 @@ Mia ordered number 7. Tom paid for it.
 | `title` | yes | text | What an answer names as its source. |
 | `source` |  | text | Where it comes from: the name of the file, or an address. |
 | `date` |  | day | From which day the text is. An agent hears it with each part. |
+| `fields` |  | by name: text or number or `true`, `false` or list: text or number or `true`, `false` | What is known about the document beside its text: "country: DE" or "country: [DE, AT]". For a read with "where" in tests and tries, in which this document stands in for one of a knowledge base (`test_documents`). |
 | `body` | yes | text | The text below the head, in Markdown. A line with "#" is a heading: an answer names it as the place. |
 
 <!-- end -->
@@ -1999,6 +2059,7 @@ For a connection of the kind `knowledge`, a document says less. A base is approv
 | `text` | yes | text | Its text. A line with "#" is a heading, and lines with "> " are quoted from elsewhere. |
 | `changed_at` |  | moment | When this version was made. When the test begins, if nothing is written. |
 | `seen_by` |  | list: text | Who may read it, by the name in "person.account" of a test. Everybody when nothing is written, and nobody for an empty list. |
+| `fields` |  | by name: text or number or `true`, `false` or list: text or number or `true`, `false` | What is known about it beside its text, for a read with "where": "country: [DE, AT]". |
 
 <!-- end -->
 

@@ -64,6 +64,8 @@ export class Decision {
   private readonly facts: string[] = []
   /** What each source says about the case, by the digest of both. */
   private readonly read = new Map<string, Map<string, Statement>>()
+  /** Why a search may look into no document for this case. Only a person can change it, and the agent cannot. */
+  private closed: string | null = null
   private reminders = 0
   private readings = 0
   private rounds = 0
@@ -89,12 +91,18 @@ export class Decision {
     }
   }
 
+  /** The case does not say in which documents a search may look (KBS-4). */
+  notForCase(why: string): void {
+    this.closed = why
+  }
+
   /** Another tool has told something about the case. */
   heard(text: string): void {
     this.facts.push(text)
   }
 
   async settle(answer: Json): Promise<Settled> {
+    if (this.searches.length === 0 && this.closed !== null) return this.notKnown(this.closed, [])
     if (this.searches.length === 0) return this.remind('You have to decide by what the approved documents of the company say, and you have not searched for them yet. Search first, and then answer again.', () => this.notKnown('The agent did not search for the approved documents.', []))
     const approved = [...this.documents.values()].filter(({ why, approval }) => approval !== null && (why === null || why === 'no_room'))
     const rules = await this.rulesNow()
@@ -261,7 +269,8 @@ export class Decision {
     await this.write('not_known', results, sources)
     const left = leftOut([...this.documents.values()])
     const more = left === null ? '' : ` ${left.total === 1 ? 'One document was' : `${left.total} documents were`} found that may not be used: ${left.words}.`
-    return { kind: 'failed', code: 'not_known', message: `I do not know. ${why}${more}` }
+    const closed = this.closed === null || this.closed === why ? '' : ` ${this.closed}`
+    return { kind: 'failed', code: 'not_known', message: `I do not know. ${why}${closed}${more}` }
   }
 
   /** The sources of the answer with their owners and dates, what each of them says, and what was found and not used. */

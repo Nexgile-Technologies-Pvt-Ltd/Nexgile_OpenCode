@@ -2,8 +2,8 @@
 import { referencesOf, withNewNames } from '../changes/references.ts'
 import { lookAt } from '../files/look.ts'
 import type { PackageFiles } from '../files/read.ts'
-import { PACKAGE_PARTS, filePath, partOfPath, type PartName } from '../schema/package.ts'
-import { idProblem } from '../schema/text.ts'
+import { PACKAGE_PARTS, filePath, idProblemOf, partOfPath, type PartName } from '../schema/package.ts'
+import { skillOfFile } from '../schema/skill-files.ts'
 import type { Json } from '../schema/values.ts'
 import { EditError, type PlaceOfUse } from './problem.ts'
 import { isFields, type Fields } from './raw.ts'
@@ -15,6 +15,16 @@ const IN_ONE_FILE: Partial<Record<PartName, string>> = { connections: 'connectio
 export type NewValues = Map<string, unknown>
 
 const nameField = (part: PartName) => (part === 'skills' ? 'name' : 'id')
+/** A part whose files are one text, or bytes, and have no fields. */
+export const isWhole = (part: PartName): boolean => PACKAGE_PARTS[part].format === 'text' || PACKAGE_PARTS[part].format === 'file'
+
+/** The files beside the text of a skill, by their paths in its folder. */
+export const filesOfSkill = (files: PackageFiles, skill: string): string[] =>
+  [...files.keys()].flatMap((file) => {
+    const { part, id } = partOfPath(file) ?? {}
+    return part === 'skillFiles' && skillOfFile(id!).skill === skill ? [skillOfFile(id!).path] : []
+  }).sort()
+
 const titleOf = (part: PartName) => PACKAGE_PARTS[part].title.toLowerCase()
 
 /** The entries of `connections.yaml` or `models.yaml`. */
@@ -35,7 +45,7 @@ export const has = (files: PackageFiles, part: PartName, id: string): boolean =>
 }
 
 function checkName(files: PackageFiles, part: PartName, id: string): void {
-  const problem = idProblem(id)
+  const problem = idProblemOf(part, id)
   if (problem) throw new EditError('bad_id', problem)
   if (has(files, part, id)) throw new EditError('id_taken', `This package already has the ${titleOf(part)} "${id}". Choose another id.`)
 }
@@ -49,7 +59,7 @@ export function addThing(files: PackageFiles, part: PartName, id: string, value:
     all.entries[id] = value
     return new Map([[all.file, all.value]])
   }
-  if (PACKAGE_PARTS[part].format === 'text') return new Map([[filePath(part, id), typeof value === 'string' ? value : '']])
+  if (isWhole(part)) return new Map([[filePath(part, id), typeof value === 'string' ? value : '']])
   return new Map([[filePath(part, id), { [nameField(part)]: id, ...(isFields(value) && value), [nameField(part)]: id }]])
 }
 
@@ -104,10 +114,15 @@ export function renameThing(files: PackageFiles, part: PartName, id: string, to:
     next.set(all.file, all.value)
   } else {
     const value = lookAt(files, own)?.value
-    const isText = PACKAGE_PARTS[part].format === 'text'
+    const isText = isWhole(part)
     if (!isText && !isFields(value)) throw new EditError('unreadable', `"${own}" has a mistake that has to be repaired first. It is not written over.`)
     next.set(own, null)
     next.set(filePath(part, to), isText ? value : { ...withNewName(part, value), [nameField(part)]: to })
+  }
+  // a skill is its whole folder
+  for (const path of part === 'skills' ? filesOfSkill(files, id) : []) {
+    next.set(filePath('skillFiles', `${id}/${path}`), null)
+    next.set(filePath('skillFiles', `${to}/${path}`), lookAt(files, filePath('skillFiles', `${id}/${path}`))!.value)
   }
   const pair = PAIR[part]
   if (pair !== undefined && has(files, pair, id)) {
@@ -136,6 +151,7 @@ export function removeThing(files: PackageFiles, part: PartName, id: string, any
   }
   const all = entriesOf(files, part)
   // nobody could look up the facts of a document that is gone
+  if (part === 'skills') return new Map([filePath(part, id), ...filesOfSkill(files, id).map((path) => filePath('skillFiles', `${id}/${path}`))].map((path) => [path, null]))
   if (!all) return new Map([[filePath(part, id), null], ...(part === 'documents' && has(files, 'facts', id) ? [[filePath('facts', id), null] as [string, null]] : [])])
   delete all.entries[id]
   return new Map([[all.file, all.value]])

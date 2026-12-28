@@ -6,14 +6,14 @@
  */
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { dragOnto } from './support/drag.ts'
+import { GONE_FILE } from './support/knowledge-page.ts'
 import { aboutOf, barAction, barTitle, DESK, dialogOf, expectLines, fileOf, folderPageOf, homeOf, knowledgeShop, md, READ_MS, rowAction, rowOf, stripOf } from './support/knowledge-shop.ts'
 import { showTab } from './support/side-panel.ts'
 import { expect, openShown, reloadShown, test } from './support/specs-fixtures.ts'
 
 test('five files are added, read, opened, moved in three ways, and found by a sentence', async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(240_000)
-  // the file that was deleted in the second tab
-  consoleGuard.allow(/\/knowledge\/[0-9a-f-]{36}$/)
+  consoleGuard.allow(GONE_FILE)
   await page.setViewportSize(DESK)
   const team = await specsTeam(browser, [])
   const shop = await knowledgeShop(team)
@@ -108,6 +108,17 @@ test('five files are added, read, opened, moved in three ways, and found by a se
     await page.locator('[data-tree-search]').fill('')
     await expect(homeOf(page)).toBeVisible()
     await expect(page).toHaveURL(/\/knowledge$/)
+  })
+
+  await test.step('a text is shown as it looks too, and the next file begins with its text alone', async () => {
+    const look = page.locator('[data-knowledge-look-toggle]')
+    await rowOf(page, 'Ann.md').getByRole('link').click()
+    await expect(look).toHaveAttribute('aria-expanded', 'false')
+    await look.click()
+    await expect(look).toHaveAttribute('aria-expanded', 'true')
+    await rowOf(page, 'Prices.md').getByRole('link').click()
+    await expect(barTitle(page)).toHaveText('Prices.md')
+    await expect(look).toHaveAttribute('aria-expanded', 'false')
   })
 
   await test.step('the same address in a second tab shows the same', async () => {

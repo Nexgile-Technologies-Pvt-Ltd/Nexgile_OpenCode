@@ -1,7 +1,7 @@
 # The feedback button
 
 `<nexgile-feedback form="nfb_…">` for a customer's own application (BTN-2): two lines in a page, one script, no dependency. How a customer uses
-it is in the guide, [docs/specs/feedback.md](../../docs/specs/feedback.md#the-feedback-button); what it must never do is in
+it is in the guide, [docs/specs/feedback-button.md](../../docs/specs/feedback-button.md); what it must never do is in
 [docs/security/feedback-senders.md](../../docs/security/feedback-senders.md#the-buttons-script-and-its-picture-btn-2).
 
 | File in a page | Made from | When it is loaded | Limit (gzip) |

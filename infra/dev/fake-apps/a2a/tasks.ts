@@ -21,6 +21,10 @@ export class Line {
     this.ended = true
     this.wake()
   }
+  /** Somebody listens. Whoever has left hears nothing more. */
+  get isOpen(): boolean {
+    return !this.ended
+  }
   /** As when the line breaks: what is not read yet is lost. */
   cut(): void {
     this.isCut = true

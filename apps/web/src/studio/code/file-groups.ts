@@ -18,14 +18,15 @@ export interface FileGroup {
 }
 
 const SINGLE = new Set<PartName>(PART_NAMES.filter((part) => PACKAGE_PARTS[part].after === undefined))
-const ORDER: readonly FileGroupName[] = ['package', ...PART_NAMES.filter((part) => !SINGLE.has(part)), 'other']
+const ORDER: readonly FileGroupName[] = ['package', ...PART_NAMES.filter((part) => !SINGLE.has(part) && part !== 'skillFiles'), 'other']
 
 /** `files` are the files of the version. A deleted one is still listed, so that the person can take it back. */
 export function groupsOf(files: PackageFiles, changes: Changes): FileGroup[] {
   const groups = new Map<FileGroupName, ListedFile[]>()
   for (const path of [...new Set([...files.keys(), ...changes.keys()])].sort()) {
     const { part, id } = partOfPath(path) ?? {}
-    const group = part === undefined ? 'other' : SINGLE.has(part) ? 'package' : part
+    // the files of a skill stand below its text: `letters`, `letters/references/tone.md`
+    const group = part === undefined ? 'other' : SINGLE.has(part) ? 'package' : part === 'skillFiles' ? 'skills' : part
     const change = changes.get(path)
     const mark: FileMark | null = change === undefined ? null : change === null ? 'deleted' : files.has(path) ? 'changed' : 'new'
     const listed: ListedFile = { path, name: id ?? path, mark }

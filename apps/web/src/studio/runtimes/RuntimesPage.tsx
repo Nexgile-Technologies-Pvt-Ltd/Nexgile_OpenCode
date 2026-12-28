@@ -74,7 +74,7 @@ export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, n
       )}
       {list && list.runtimes.length > 0 && (
         <ul role="list" className="grid min-w-0 items-start gap-4 xl:grid-cols-2" aria-label={t('studio.runtimes.title')}>
-          {list.runtimes.map((runtime) => <RuntimeCard key={runtime.id} runtime={runtime} client={client} orgId={orgId} mayManage={mayManage} now={now} onAction={(action) => onAction(runtime, action)} />)}
+          {list.runtimes.map((runtime) => <RuntimeCard key={runtime.id} runtime={runtime} client={client} orgId={orgId} mayManage={mayManage} now={now} onAction={(action) => onAction(runtime, action)} onPlaced={onRetry} />)}
         </ul>
       )}
     </div>

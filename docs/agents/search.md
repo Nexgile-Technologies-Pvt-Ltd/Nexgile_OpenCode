@@ -23,6 +23,7 @@ In Studio, the page **Documents** of a project has the choice as "How a question
 - **`by` holds only for a connection of the kind `documents`.** SharePoint and the others search in their own way.
 - **A code is found by its spelling.** The meaning says nothing about "P-20" or "ERR-4711". With `both`, a part that has such a code comes first. When there is nothing but codes in a question, no meaning is compared.
 - **A number of points for a word and a likeness of two vectors cannot be added.** So `both` goes by the places in the two lists: a part that stands high in both comes first. A part that shares only one unimportant word with the question comes behind what was found by its meaning.
+- A [knowledge base](knowledge-bases.md#how-it-is-searched) of the area has settings for this: weights, a lowest score, a second sort and more. They do not hold for the documents of a package.
 - **Nothing near enough is nothing.** The model on this machine has a least likeness. Below it, a part is not found, and the agent hears that there is nothing. A vendor's model has none, because nobody has measured it: with `meaning`, something always comes back.
 - What an agent gets for each part is the same as with words: title, place, version and text, through the same rules, limits, [checks of the content](content-checks.md) and the same record.
 - An older Runtime does not know `by`, and refuses the package.
@@ -55,10 +56,28 @@ It is the one that Specs uses, too ([ADR 0021](../adr/0021-search-by-meaning.md)
 
 | | |
 | --- | --- |
-| Its files | Two, 347 MB together. Build the image with `--build-arg SEARCH_MODEL=granite`, and they lie in `/app/models/granite`. Or bring them once with `bun run models:fetch <folder>` of this repository, on any machine, and mount the folder. Their checksums are looked at when they are fetched |
+| Its files | Two, 347 MB together. Build the image with `--build-arg SEARCH_MODEL=granite`, and they lie in `/app/models/granite`, with [the model that sorts](#the-model-that-sorts) beside them. Or bring them once with `bun run models:fetch <folder>` of this repository, on any machine, and mount the folder. Their checksums are looked at when they are fetched |
 | Processors | One process for questions, and up to four for documents, one processor each. `processes: 2` in the connection sets another number. They have the lowest priority of the system, so agents do not wait for them |
 | Memory | About 700 MB for each process at work. Those for documents end after a minute without work. The program starts fewer of them when there is less memory, and leaves 1 GB to everything else |
 | In Kubernetes | The [chart](install.md#7-write-the-choices-for-the-cluster) gives a container 1 GiB, which is too little. `resources: { limits: { memory: 3Gi } }` has room for the questions and two processes for documents |
+
+### The model that sorts
+
+A [knowledge base](knowledge-bases.md#how-it-is-searched) can have the best parts read once more, each together with the question. That is what a second model is for. It has the role `search-sorting`, and nobody has to name it when the vectors are made on this machine: it is taken when its files lie in the folder `hs-rerank-1` beside the folder of the other model.
+
+| | |
+| --- | --- |
+| On this machine | `hs-rerank-1`, MIT, for many languages. Two files, 195 MB together: `bun run models:fetch sorting <folder>`, or the image with `SEARCH_MODEL=granite`. It reads the ten best parts, of a long one the piece with the words of the question. 460 MB of memory, only while a base wants it |
+| On a server of your own | A connection of the kind `openai-compatible` whose server has `/rerank`, as vLLM has it. It reads the 50 best parts |
+| Amazon Bedrock | A model such as `cohere.rerank-v3-5:0` |
+
+```yaml
+      search-sorting: { connection: own-server, model: my-reranker }
+```
+
+Its order and the first one count the same. When it is away, or slower than 0.8 seconds on this machine and 3 seconds elsewhere, the first order holds. What goes to a vendor passes the [rules of the area for contents](content-checks.md) first, like the texts for vectors. The two kinds of a vendor were tried with made-up services that refuse what the documents of the vendors forbid, not yet with real accounts.
+
+A third role, `search-draft`, writes the [drafted answers](knowledge-bases.md#how-it-is-searched). Without it the model with the role `main` does. It needs a price, because its money has a limit.
 
 ### A model of a vendor
 
@@ -127,6 +146,21 @@ On a machine in the cloud with four virtual processors (Intel Xeon, 2.1 GHz), 16
 
 No question was worse off with `both` than with words. Of 20 questions that the documents do not answer, 15 found nothing by meaning.
 
+**What do the settings of a knowledge base change?** The same 60 questions, and 20 that no document answers:
+
+| Settings | Right part among the first five | Right part first | Nothing found for the 20 |
+| --- | --- | --- | --- |
+| The usual ones (both ways, weight 0.6) | 58 | 46 | 13 |
+| Weight 0.5 | 58 | 46 | 13 |
+| Weight 0.8 | 58 | 47 | 13 |
+| Not twice the same | 59 | 46 | 13 |
+| Lowest score 0.3 | 58 | 46 | 15 |
+| Lowest score 0.4 | 56 | 46 | 16 |
+| Lowest score 0.5 | 52 | 43 | 17 |
+| Sorted again | 57 | 49 | 13 |
+
+One question more or less is no difference that says much. So the usual ones stay as they are, and a base gets others when its own questions show that they are better. The parts of these documents are shorter than 400 letters, so nothing here says which length is best. The second sort took 0.1 to 0.2 seconds for 95 of 100 searches: it reads the ten best parts. Drafted answers were not measured: that needs a real model that writes.
+
 **How long does a search take?** 95 of 100 searches, without the vector of the question, for which the model on this machine needs 20 to 40 ms more:
 
 | Parts in one package | Words | Meaning | Both |
@@ -135,12 +169,14 @@ No question was worse off with `both` than with words. Of 20 questions that the 
 | 100,000, with pgvector | 132 ms | 28 ms | 132 ms |
 | 50,000, without pgvector | 107 ms | 47 ms | 118 ms |
 
+In a knowledge base with 100,000 parts and pgvector, a search by both took 170 ms in the order of its settings without the same twice, 158 ms in a tenth of its documents, and 115 ms in a single one of them.
+
 The index does not look at every vector. Of the ten parts that are really the nearest, it found all in the made-up ones, also beside hundreds of texts that are nearly the same, such as a form that stands in many documents. For that, it ties each vector to 32 others and looks at 1,000 of them for a question. PostgreSQL needed 2 minutes and 31 seconds to make it over 100,000 parts at once, with `maintenance_work_mem` at its 64 MB. With more, it is quicker.
 
 **How long does it take to read documents?** The model on this machine read 1,000 pages of 1,800 characters in 5 minutes and 54 seconds with four processes: 5.5 parts of 900 characters in a second. The processors are the limit: each of them reads about 400 tokens in a second, whatever the way of asking. A text that is there already is not read again.
 
 ```sh
-bun run models:fetch
+bun run models:fetch && bun run models:fetch sorting
 TEST_DATABASE_URL=postgres://… bun test ./packages/agent-runtime/src/search/__tests__/questions.integration.ts
 TEST_DATABASE_URL=postgres://… bun run apps/agent-runtime/scripts/measure-search.ts [--parts 100000] [--without-pgvector]
 TEST_DATABASE_URL=postgres://… bun run apps/agent-runtime/scripts/measure-search.ts --read docs --pages 1000
@@ -150,15 +186,14 @@ TEST_DATABASE_URL=postgres://… bun run apps/agent-runtime/scripts/measure-sear
 
 - **`use: decide`** is not possible for documents of a package, with any `by`: nobody approves them one by one ([knowledge.md](knowledge.md#documents-of-a-package)).
 - A question whose answer is spread over several documents is one for [facts](knowledge.md#facts-out-of-documents).
-- Settings such as weights and filters are being built ([#1964](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1964)).
 
 ## For developers
 
 | Where | What |
 | --- | --- |
-| `packages/agent-runtime/src/search` | `search.ts` asks (`DocumentSearch.ask`), `words.ts` finds by words, `one-by-one.ts` compares without pgvector, `join.ts` puts the lists together, `codes.ts` knows a code. `shelves.ts` writes documents, `indexer.ts` keeps the vectors up to date, `models.ts` takes the model of the settings, `here.ts` and `vendor-models.ts` ask it |
+| `packages/agent-runtime/src/search` | `search.ts` asks (`DocumentSearch.ask`), `words.ts` finds by words, `one-by-one.ts` compares without pgvector, `join.ts` puts the lists together, `codes.ts` knows a code. `shelves.ts` writes documents, `indexer.ts` keeps the vectors up to date, `models.ts` takes the model of the settings, `here.ts` and `vendor-models.ts` ask it. For a knowledge base, `settings.ts` says what each setting may be, `order.ts` counts the score and what is alike, and `sorting.ts` and `vendor-sorting.ts` ask the model that sorts |
 | `packages/agent-runtime/src/store/search.ts` | Every query. The tables stand in [database.md](database.md#tables), and `vector-indexes.ts` makes the indexes of pgvector |
-| `packages/text-vectors` | The model on this machine in its worker process. Specs uses the same |
+| `packages/text-vectors` | The models on this machine, each in a process of its own (`lane.ts`). Specs uses the one for vectors, too |
 | `packages/agent-runtime/src/connectors/own-documents` | The connector asks the index of its release, and compares words itself when there is none |
 | `apps/agent-runtime/src/search-part.ts` | All of it in the program: `runtime.search` |
 

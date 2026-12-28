@@ -4,6 +4,7 @@
  */
 import { z } from 'zod'
 import { referencesOf } from '../changes/references.ts'
+import { bytesOfWords, wordsOf } from '../files/bytes.ts'
 import { same } from '../files/edit.ts'
 import { lookAt } from '../files/look.ts'
 import { unreadableBecause, valueOfFile } from '../files/one-file.ts'
@@ -11,12 +12,13 @@ import type { PackageFiles } from '../files/read.ts'
 import { decode } from '../files/text.ts'
 import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import { PACKAGE_PARTS, filePath, partOfPath, type PartName } from '../schema/package.ts'
+import { skillOfFile } from '../schema/skill-files.ts'
 import { STEP_KINDS } from '../schema/step-kinds.ts'
 import type { Json } from '../schema/values.ts'
 import { EditError } from './problem.ts'
 import { isFields, stepsIn, type Fields, type StepAt } from './raw.ts'
 import { find } from './steps.ts'
-import { addThing, has, type NewValues } from './things.ts'
+import { addThing, filesOfSkill, has, type NewValues } from './things.ts'
 
 export const CLIP_FORMAT = 'nexgile.step/v1'
 
@@ -76,6 +78,7 @@ export function clipOf(files: PackageFiles, workflow: Fields, which: StepAt): Cl
       const path = filePath(part, id)
       const read = decode(files.get(path)!)
       if (read.ok) clip.files[path] = read.file.text
+      for (const file of part === 'skills' ? filesOfSkill(files, id) : []) clip.files[filePath('skillFiles', `${id}/${file}`)] = wordsOf(files.get(filePath('skillFiles', `${id}/${file}`))!)
     }
   }
   return clip
@@ -99,15 +102,23 @@ export function bring(files: PackageFiles, clip: Clip): { values: NewValues; pas
   const values: NewValues = new Map()
   const pasted: Pasted = { brought: [], different: [] }
   for (const [path, text] of Object.entries(clip.files)) {
-    const bytes = new TextEncoder().encode(text)
+    const bytes = bytesOfWords(text)
     const [wrong] = unreadableBecause(path, bytes)
     if (wrong) throw new EditError('bad_clip', `This step cannot be taken in: "${path.slice(0, 100)}" cannot be read. ${wrong.message}`)
     const { part, id } = partOfPath(path)!
     // the head, the connections and the models, and what people of the other project wrote to each other
     if (id === undefined || part === 'notes') throw new EditError('bad_clip', `This step cannot be taken in: "${path}" belongs to the other project.`)
     const value = valueOfFile(path, bytes)
+    if (part === 'skillFiles') {
+      // the folder of a skill comes whole, or not at all: half of it would be neither the one of here nor the one of there
+      const { skill } = skillOfFile(id)
+      if (!Object.hasOwn(clip.files, filePath('skills', skill))) throw new EditError('bad_clip', `This step cannot be taken in: "${path.slice(0, 100)}" belongs to no skill.`)
+      if (!has(files, 'skills', skill)) values.set(path, value)
+      else if (lookAt(files, path)?.value !== value && !pasted.different.some((one) => one.part === 'skills' && one.id === skill)) pasted.different.push({ part: 'skills', id: skill })
+      continue
+    }
     if (has(files, part, id)) {
-      if (!same(withoutApproval(lookAt(files, path)?.value), withoutApproval(value))) pasted.different.push({ part, id })
+      if (!same(withoutApproval(lookAt(files, path)?.value), withoutApproval(value)) && !pasted.different.some((one) => one.part === part && one.id === id)) pasted.different.push({ part, id })
       continue
     }
     values.set(path, isFields(value) && value.state !== undefined ? { ...value, ...WAITING } : value)

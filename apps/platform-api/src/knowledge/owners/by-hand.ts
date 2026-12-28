@@ -3,6 +3,7 @@ import type { OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_OWNER_LABEL_MAX_CHARS, type KnowledgeFile, type KnowledgeOwnerBody } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
+import { tellKnowledgeChanged } from '../../specs/activity.ts'
 import { mayOnKnowledgeFile } from '../authz.ts'
 import { changeAuditActor, fileJson, lockKnowledge, requireFile, type KnowledgeActor } from '../files.ts'
 import { enforceText } from '../personal-data/texts.ts'
@@ -46,6 +47,7 @@ export async function setOwner(tx: OrgTx, audit: AuditSink, actor: KnowledgeActo
       },
       tx,
     )
+    await tellKnowledgeChanged(tx, file.projectId)
   }
   return fileJson(await requireFile(tx, fileId))
 }

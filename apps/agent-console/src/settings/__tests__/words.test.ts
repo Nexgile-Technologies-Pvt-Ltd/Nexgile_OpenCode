@@ -15,7 +15,7 @@ describe('the name of a setting', () => {
 
 describe('a value', () => {
   test('in one line, in the language of the person', () => {
-    expect([shortValue(en, 'a', 12345), shortValue(de, 'a', 12345), shortValue(en, 'a', null), shortValue(en, 'a', undefined), shortValue(en, 'a', false), shortValue(en, 'a', 'x\u200By')]).toEqual(['12,345', '12.345', 'Nothing', 'Nothing', 'false', 'x[U+200B]y'])
+    expect([shortValue(en, 'a', 12345), shortValue(de, 'a', 12345), shortValue(en, 'a', null), shortValue(en, 'a', undefined), shortValue(en, 'a', false), shortValue(en, 'testsFromCases', false), shortValue(de, 'testsFromCases', true), shortValue(en, 'a', 'x\u200By')]).toEqual(['12,345', '12.345', 'Nothing', 'Nothing', 'false', 'No', 'Ja', 'x[U+200B]y'])
     expect([shortValue(en, 'pageOwners', []), shortValue(en, 'pageOwners', ['a', 'b']), shortValue(de, 'pageOwners', ['1', '2', '3', '4', '5', '6'])]).toEqual(['An empty list', 'a, b', '6 Einträge'])
     expect(shortValue(en, 'models.main', { model: 'large', connection: 'house', prices: {} })).toBe('large, over the connection house')
     expect(shortValue(en, 'connections.tools', { kind: 'mcp', settings: { url: 'https://tools.example.com/mcp\u202E' } })).toBe('https://tools.example.com/mcp[U+202E]')

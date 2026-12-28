@@ -15,7 +15,8 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { clientOf, createProject, expect, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { connectPath, everyFile, filesHere, openFile, panel, row } from './support/knowledge-page.ts'
+import { clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
 import { openPanel } from './support/side-panel.ts'
 
@@ -36,7 +37,6 @@ const REQUIREMENTS = [
   '2. WHEN the order was paid with a voucher THE SYSTEM SHALL give a new voucher.', '',
 ].join('\n')
 
-const row = (page: Page, name: string) => page.locator('[data-knowledge-file]').filter({ has: page.locator('[data-knowledge-name]').getByText(name, { exact: true }) })
 const keptBy = (page: Page, name: string) => row(page, name).locator('[data-knowledge-owner]')
 const sourceOf = (page: Page, criterion: string) => page.locator('[data-sources-panel] li').filter({ has: page.locator(`[data-source-group="${criterion}"]`) })
 const dialog = (page: Page) => page.locator('dialog[data-settings-dialog="ask-owner"]')
@@ -87,8 +87,8 @@ test('an owner is named, asked and answers, and the answer becomes a source, by 
   const name = (await clientOf(team).call('orgs.members.list', { params: { orgId: team.orgId }, query: {} })).items.find((m) => m.userId === userIdOf(team, KEEPER))!.displayName!
 
   await test.step('the owner: a role in words first, then a member; taken back and said again; only files without one', async () => {
-    await openShown(page, team, `${project}/knowledge`, page.locator('[data-knowledge-panel]'))
-    const file = row(page, PRICES)
+    await openShown(page, team, `${project}/knowledge`, panel(page))
+    const file = await openFile(page, PRICES)
     await expect(keptBy(page, PRICES)).toHaveText(en('specs.knowledge.owner.none'))
     const change = file.locator('[data-knowledge-owner-change]')
     await expect(change).toHaveAccessibleName(`Name an owner of ${PRICES}`)
@@ -122,10 +122,17 @@ test('an owner is named, asked and answers, and the answer becomes a source, by 
     await expectNoSeriousViolations(page)
     await narrow(page)
 
-    await press(page.locator('[data-knowledge-unowned]'))
-    await expect(page.locator('[data-knowledge-unowned]')).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.locator('[data-knowledge-file]')).toHaveCount(0)
-    await expect(page.getByText(en('specs.knowledge.owner.onlyEmpty'))).toBeVisible()
+    if (HAS_NEW_SCREENS) {
+      await filesHere(page)
+      await press(page.locator('[data-tree-filter-button]'))
+      await page.locator('[data-tree-only]').selectOption('unowned')
+      await expect(page.getByText(en('specs.knowledge.tree.nothingFound'))).toBeVisible()
+    } else {
+      await press(page.locator('[data-knowledge-unowned]'))
+      await expect(page.locator('[data-knowledge-unowned]')).toHaveAttribute('aria-pressed', 'true')
+      await expect(page.getByText(en('specs.knowledge.owner.onlyEmpty'))).toBeVisible()
+    }
+    await expect(everyFile(page)).toHaveCount(0)
   })
 
   await test.step('the question: whom it goes to, the passage, and a comment at the requirement', async () => {
@@ -201,7 +208,8 @@ test('an owner is named, asked and answers, and the answer becomes a source, by 
   })
 
   await test.step('a reader sees the owner, the answer and the source, and has no button', async () => {
-    await openShown(reader, team, `${project}/knowledge`, reader.locator('[data-knowledge-panel]'))
+    await openShown(reader, team, `${project}/knowledge`, panel(reader))
+    await openFile(reader, PRICES)
     await expect(keptBy(reader, PRICES)).toHaveText(`Kept by ${name}`)
     await expect(reader.locator('[data-knowledge-owner-change], [data-knowledge-owner-undo]')).toHaveCount(0)
     await openDocument(reader, team, target, 'requirements')
@@ -301,7 +309,7 @@ test('an Owner names the column of a SharePoint library, and its files have the 
   await test.step('after the first run: the member with that address, and the team of the site for the rest', async () => {
     const knowledge = `${specsPaths.project(team.orgSlug, project.key)}/knowledge`
     const place = page.locator('dialog[data-settings-dialog="choose-place"]')
-    await openShown(page, team, knowledge, page.locator('[data-knowledge-connect]'))
+    await openShown(page, team, connectPath(knowledge), page.locator('[data-knowledge-connect]'))
     await page.locator('[data-knowledge-connect]').click()
     await place.getByRole('button', { name: `Handbook ${tag}`, exact: true }).click()
     await place.getByRole('button', { name: en('specs.knowledge.places.chooseOf', { name: 'Documents' }) }).click()
@@ -311,17 +319,18 @@ test('an Owner names the column of a SharePoint library, and its files have the 
     await place.locator('[data-choice="readers:everyone"]').check()
     await place.locator('[data-readers-sure]').check()
     await place.locator('[data-choose-start]').click()
-    await expect(row(page, 'Lamps.md')).toBeVisible({ timeout: 60_000 })
+    await openFile(page, 'Lamps.md')
     const name = (await client.call('orgs.members.list', { params: { orgId: team.orgId }, query: {} })).items.find((m) => m.userId === userIdOf(team, EDITOR))!.displayName!
     await expect(async () => {
       await page.reload()
       await expect(keptBy(page, 'Lamps.md')).toHaveText(`Kept by ${name}`, { timeout: 3000 })
     }).toPass({ timeout: 90_000 })
     await expect(row(page, 'Lamps.md').locator('[data-knowledge-owner-by]')).toHaveText(en('specs.knowledge.owner.bySource'))
+    await openFile(page, 'Chairs.md')
     await expect(keptBy(page, 'Chairs.md')).toHaveText(`Kept by Handbook ${tag} Owners`)
     await expect(row(page, 'Chairs.md').locator('[data-knowledge-owner-by]')).toHaveText(en('specs.knowledge.owner.bySourceNoAccount'))
     // no address is on the page
-    expect(await page.locator('[data-knowledge-panel]').innerText()).not.toContain('@')
+    expect(await panel(page).innerText()).not.toContain('@')
     await expectNoSeriousViolations(page)
   })
 })

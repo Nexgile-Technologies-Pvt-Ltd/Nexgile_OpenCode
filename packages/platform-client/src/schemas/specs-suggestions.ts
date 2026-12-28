@@ -139,6 +139,8 @@ export const SuggestionSourceRef = z.strictObject({
   answerTo: z.string().max(200).optional(),
   answer: z.string().max(120).optional(),
   because: z.string().max(120).optional(),
+  /** KNW-4: a decision of a meeting that a person took over; its source has the words and the minute. */
+  meeting: z.boolean().optional(),
   /** SRC-18: somebody changed the published page there. The person of the record stands in for them, and is not shown. */
   publishedPage: z.boolean().optional(),
 })
@@ -294,6 +296,8 @@ export const PendingDocumentsQuery = z.strictObject({
   author: Id.optional(),
   chat: Id.optional(),
   drift: Id.optional(),
+  /** DFT-6: an agent job, whose changes are gone through like those of a chat. */
+  job: Id.optional(),
   after: Id.optional(),
   limit: z.coerce.number().int().min(1).max(SUGGESTION_LIMITS.pendingDocumentsMax).default(SUGGESTION_LIMITS.pendingDocumentsMax),
 })
@@ -321,7 +325,7 @@ export const PendingSuggestionsDocuments = z.strictObject({
   /** Every document with pending suggestions under the filter (`after` left out), also those past `limit`. */
   total: z.number().int().min(0),
   /**
-   * LIV-5: which one of them `after` is, itself counted ("Document 1 of 3"). Of a `chat` every document in which it suggested
+   * LIV-5: which one of them `after` is, itself counted ("Document 1 of 3"). Of a `chat` or a `job` every document in which it suggested
    * something counts, also one where all is decided, so the numbers stay while a person goes through them. Null without `after`, or
    * when that document is none of them.
    */

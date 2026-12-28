@@ -11,6 +11,7 @@ import type { OrgTx } from '@nexgile/db'
 import { countsMore, type KnowledgeFile, type KnowledgeSource, type KnowledgeTrustBody, type KnowledgeTrustLevel } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
+import { tellKnowledgeChanged } from '../../specs/activity.ts'
 import { changeAuditActor, fileJson, lockKnowledge, requireFile, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
 import { getSource, recordSource, type SourceRights } from '../sources.ts'
 import { trustOn } from './switch.ts'
@@ -44,6 +45,7 @@ export async function setFileTrust(tx: OrgTx, audit: AuditSink, actor: Knowledge
     },
     tx,
   )
+  await tellKnowledgeChanged(tx, changed.projectId)
   return fileJson(await requireFile(tx, fileId))
 }
 

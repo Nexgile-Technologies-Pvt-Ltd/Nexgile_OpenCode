@@ -253,6 +253,8 @@ export function hintsAt(files: PackageFiles, path: string, text: string, offset:
       const found = none(inYaml(files, part, id, head.head, offset - head.headStart, systems))
       return found && { ...found, from: found.from + head.headStart, to: found.to + head.headStart }
     }
+    // a file of a skill can be anything, and its words are its own
+    case 'file': return null
     case 'text': {
       if (part === 'python' || part === 'javascript') return none(hintsInScript(files, part, id!, text, offset))
       const found = namesInPolicy(new Here(files, part, id, undefined), text.slice(text.lastIndexOf('\n', offset - 1) + 1, offset))
@@ -275,7 +277,7 @@ export interface About {
 export function aboutAt(files: PackageFiles, path: string, text: string, offset: number, systems?: KnownSystems): About | null {
   const { part, id } = partOfPath(path) ?? {}
   if (part === 'python' || part === 'javascript') return aboutInScript(files, part, id!, text, offset)
-  if (part === undefined || PACKAGE_PARTS[part].format === 'text') return null
+  if (part === undefined || PACKAGE_PARTS[part].format === 'text' || PACKAGE_PARTS[part].format === 'file') return null
   const head = PACKAGE_PARTS[part].format === 'markdown' ? splitMarkdown(text) : { head: text, headStart: 0 }
   if (!head || offset < head.headStart || offset > head.headStart + head.head.length) return null
   const place = placeAt(head.head, offset - head.headStart)

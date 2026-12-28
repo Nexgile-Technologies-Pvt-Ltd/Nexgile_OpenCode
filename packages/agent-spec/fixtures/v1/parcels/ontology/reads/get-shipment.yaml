@@ -1,0 +1,27 @@
+id: get-shipment
+title: Look up one shipment
+object: shipment
+connection: freight
+call:
+  skill: find-shipment
+  digest: sha256:f9e24e44a253b60528b6cf2cf0be2653751e51a1badab884696df526483d7072
+  message: "Where is shipment ${input.number}?"
+  data: { number: "${input.number}" }
+  asks_back: nobody        # whoever asks for a shipment by its number has nothing more to say
+input:
+  type: object
+  properties:
+    number: { type: string, title: Number of the shipment, minLength: 1, maxLength: 20 }
+  required: [number]
+output:
+  type: object
+  properties:
+    number: { type: string }
+    status: { type: string }
+    place: { type: string }
+    day: { type: string, format: date }
+  required: [number, status, day]
+state: approved
+source: { kind: service, ref: freight, place: find-shipment }
+owner: role:shipping-lead
+valid: { from: 2026-01-01, until: null }

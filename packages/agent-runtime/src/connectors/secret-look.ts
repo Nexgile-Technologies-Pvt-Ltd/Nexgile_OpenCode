@@ -3,7 +3,7 @@
  * there, a key can be read and does what the settings say, it belongs to its certificate, and the certificate has not ended. What the system
  * says about it, only the system can say.
  */
-import { partsOfKind, type SecretPart } from '@nexgile/agent-connectors/secrets'
+import { mayOverlap, partsOfKind, type SecretPart } from '@nexgile/agent-connectors/secrets'
 import type { ConnectionRow } from '../store/index.ts'
 import { usableSecret } from './access.ts'
 import { openApp } from './app/settings.ts'
@@ -27,6 +27,9 @@ const settingsOnTheWay = ({ kind, settings }: Pick<Connection, 'kind' | 'setting
 
 /** What a person gives for it. None: it needs no secret. Of a worker, each one is a secret of its own. */
 export const partsOf = (connection: Pick<Connection, 'kind' | 'settings'>): SecretPart[] => partsOfKind(connection.kind, settingsOnTheWay(connection))
+
+/** Whether the secret of before may go on beside a new one. */
+export const mayGoOn = (connection: Pick<Connection, 'kind' | 'settings'>): boolean => mayOverlap(connection.kind, settingsOnTheWay(connection))
 
 /** The parts as one text, in which the secret is kept. Of a worker, which has several secrets, ask for each. */
 export function secretText(connection: Pick<Connection, 'kind' | 'settings'>, given: Readonly<Record<string, string>>): { text: string } | { part: string; message: string } {
@@ -82,6 +85,6 @@ async function checkHttp(name: string, settings: HttpSettings, text: string, now
   if (signed) signedToken(signed, signingKey(parts, signed.certificate_as !== undefined, name), { usual: {}, now, system: name })
   const access = new SignIns(NOBODY, () => now).of({ settings, secret: text, own: text }, { connection: name, forPerson: way === 'person' ? name : null }, name, NOTHING)
   if (ASKS_FIRST.includes(way)) return
-  const signing = await access(null)
+  const signing = await access()
   signing?.signed({ method: 'POST', url: settings.url, headers: new Headers(), body: '', soap: { version: '1.1', header: '', body: '' } }, now, NOTHING)
 }

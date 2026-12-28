@@ -1,0 +1,228 @@
+/**
+ * The cards of the page Connect (BTN-3) with the real English strings: what each person may see and press, what is said while nothing was
+ * heard yet, what is locked while a press is answered, and that no word of somebody outside becomes a part of the page.
+ */
+import { createRef } from 'react'
+import { describe, expect, test } from 'bun:test'
+import { LABELS } from '@nexgile/feedback-button/language'
+import { WORDS } from '@nexgile/feedback-button/words'
+import { PLAIN_LOOK } from '@nexgile/platform-client'
+import { en, render, textOf } from '../../../__tests__/fixtures'
+import { uuid } from '../../__tests__/fixtures'
+import { CoworkCard, type CoworkCardProps } from '../CoworkCard'
+import { linesFor, NO_KEY } from '../model'
+import { requestOf } from '../OtherWays'
+import { SenderSettings, type SenderSettingsProps } from '../SenderSettings'
+import { TwoLines, type TwoLinesProps } from '../TwoLines'
+import { KEY, NOW, ORIGIN, sender, SENDER_ID, sentTest } from './fixtures'
+
+const SCRIPT = '<script>alert(1)</script>'
+const noop = () => {}
+/** The attributes `data-connect-…` of what can be pressed. */
+const presses = (markup: string) => [...markup.matchAll(/<(?:button|a)\b[^>]*?\bdata-connect-([a-z-]+)=/g)].map(([, name]) => name)
+const tagOf = (markup: string, name: string) => new RegExp(`<\\w+[^>]*\\bdata-connect-${name}=[^>]*>`).exec(markup)?.[0] ?? ''
+
+describe('Let Cowork add it', () => {
+  const card = (o: Partial<CoworkCardProps> = {}) =>
+    render(<CoworkCard workItem={null} itemHref={(key) => `/items/${key}`} hasRepository repositoriesHref="/settings/repositories" mayChange busy={null} started={null} prompt={null} promptRef={createRef<HTMLPreElement>()} problem={null} onAdd={noop} onPrompt={noop} {...o} />)
+
+  test('is marked as the easiest, and has both ways', () => {
+    const markup = card()
+    expect(textOf(markup)).toContain('Let Cowork add it Easiest')
+    expect(textOf(markup)).toContain('Add the button with Cowork')
+    expect(presses(markup)).toEqual(['cowork', 'prompt'])
+  })
+  test('without a repository it says what to connect first; the text for another agent is there all the same', () => {
+    const mine = card({ hasRepository: false })
+    expect(textOf(mine)).toContain('Connect the repository of your application first. Cowork opens its pull request there.')
+    expect(presses(mine)).toEqual(['repository', 'prompt'])
+    expect(mine).toContain('href="/settings/repositories"')
+    // who may not connect one reads who can, and gets no link that ends at a closed door
+    const editor = card({ hasRepository: false, repositoriesHref: null })
+    expect(textOf(editor)).toContain('First somebody who manages this project’s repositories has to connect the one of your application.')
+    expect(presses(editor)).toEqual(['prompt'])
+    // while it is not known, nothing is said about it
+    expect(presses(card({ hasRepository: null }))).toEqual(['cowork', 'prompt'])
+  })
+  test('while it prepares, a second press does nothing', () => {
+    const markup = card({ busy: 'item' })
+    expect(tagOf(markup, 'cowork')).toMatch(/disabled=""/)
+    expect(textOf(markup)).toContain('Preparing…')
+    expect(tagOf(markup, 'prompt')).not.toContain('disabled=""')
+  })
+  test('names the work item, and says when it is done or closed', () => {
+    const workItem = { id: uuid('9e62', 7), key: 'SHOP-7', title: `Add the button ${SCRIPT}`, status: 'todo', open: true }
+    const markup = card({ workItem, started: 'SHOP-7' })
+    expect(markup).toContain('href="/items/SHOP-7"')
+    expect(textOf(markup)).toContain(`The run has started. SHOP-7 Add the button ${SCRIPT}`)
+    expect(markup).not.toContain('<script>')
+    expect(textOf(card({ workItem: { ...workItem, open: false } }))).toContain('(done or closed)')
+  })
+  test('a browser that does not copy: the text stands there, to be copied by hand', () => {
+    const markup = card({ prompt: { text: `Add ${SCRIPT}` } })
+    expect(textOf(markup)).toContain('The text is selected')
+    expect(textOf(markup)).toContain(`Add ${SCRIPT}`)
+    expect(markup).toContain('tabindex="0"')
+    expect(textOf(card({ prompt: 'copied' }))).toContain('Copied. Paste it into any coding agent that has your code.')
+  })
+  test('a Viewer sees the way, who can take it, and nothing to press', () => {
+    const markup = card({ mayChange: false, hasRepository: null })
+    expect(presses(markup)).toEqual([])
+    expect(textOf(markup)).toContain('Editors, Admins and Owners of the project see the key and can set this up.')
+  })
+})
+
+describe('Add two lines yourself', () => {
+  const card = (o: Partial<TwoLinesProps> = {}) => {
+    const one = o.sender === undefined ? sender() : o.sender
+    return render(
+      <TwoLines
+        sender={one}
+        lines={linesFor(ORIGIN, one?.key ?? null, one?.look ?? PLAIN_LOOK)}
+        codeRef={createRef<HTMLPreElement>()}
+        tests={[]}
+        now={NOW}
+        isOld={false}
+        mayChange
+        busy={null}
+        copied={null}
+        tested={false}
+        problem={null}
+        address={{ typed: '', problem: null }}
+        areSettingsOpen={false}
+        settings={<p>the settings</p>}
+        onCopy={noop}
+        onLive={noop}
+        onTest={noop}
+        onSettings={noop}
+        onSwitchOn={noop}
+        onAddress={noop}
+        onAddAddress={noop}
+        {...o}
+      />,
+    )
+  }
+
+  test('in an empty project: the lines without a key, the question for the address, and that nothing was heard yet', () => {
+    const markup = card({ sender: null })
+    expect(textOf(markup)).toContain(`<nexgile-feedback form="${NO_KEY}">`)
+    expect(textOf(markup)).toContain('Your key is made when you copy them.')
+    expect(textOf(markup)).toContain('Where does your application run?')
+    expect(textOf(markup)).toContain('Not heard from yet')
+    expect(presses(markup)).toEqual(['address-add', 'copy', 'live', 'test'])
+  })
+  test('the lines are text, can be reached with the keyboard and have a name', () => {
+    const markup = card()
+    expect(markup).not.toContain('<nexgile-feedback')
+    expect(textOf(markup)).toContain(`<nexgile-feedback form="${KEY}"></nexgile-feedback>`)
+    expect(tagOf(markup, 'lines')).toMatch(/tabindex="0" role="region" aria-label="The two lines"/)
+    expect(presses(markup)).toEqual(['settings', 'copy', 'live', 'test'])
+  })
+  test('a message was heard, and one of a developer is marked', () => {
+    const at = '2027-01-14T11:58:00.000Z'
+    expect(textOf(card({ sender: sender({ firstHeardAt: at, lastHeardAt: at, lastHeardFrom: 'https://shop.example' }) }))).toContain('First message 2 minutes ago, from shop.example')
+    const local = card({ sender: sender({ firstHeardAt: at, lastHeardAt: at, lastHeardFrom: 'http://localhost:3000' }) })
+    expect(textOf(local)).toContain('First message 2 minutes ago, from localhost:3000 development')
+    // it is said to who does not see the page
+    expect(tagOf(local, 'heard')).toContain('role="status"')
+  })
+  test('after a copy: what to do with it, and what is missing without an address', () => {
+    expect(textOf(card({ copied: 'yes' }))).toContain('Copied. Paste both lines before </body> on each page of your application.')
+    expect(textOf(card({ copied: 'yes', sender: sender({ addresses: [] }) }))).toContain('add the address of your application above')
+    expect(textOf(card({ copied: 'byHand' }))).toContain('press Ctrl+C, or ⌘C on a Mac')
+  })
+  test('only the press that is under way is locked', () => {
+    const markup = card({ busy: 'test' })
+    expect(tagOf(markup, 'test')).toMatch(/disabled="" .*aria-busy="true"|aria-busy="true".*disabled=""/)
+    expect(tagOf(markup, 'copy')).not.toContain('disabled=""')
+  })
+  test('an address that is none is said at its field', () => {
+    const markup = card({ sender: sender({ addresses: [] }), address: { typed: 'shop', problem: { key: 'specs.feedback.connect.address.notAnAddress', values: { address: SCRIPT } } } })
+    expect(tagOf(markup, 'address')).toMatch(/aria-invalid="true" aria-describedby="[^" ]+-hint [^" ]+-problem"/)
+    expect(textOf(markup)).toContain(`“${SCRIPT}” is not a web address.`)
+    expect(markup).not.toContain('<script>')
+  })
+  test('one that is switched off says so and can be switched on again; the settings are open below', () => {
+    const markup = card({ sender: sender({ enabled: false }), areSettingsOpen: true })
+    expect(textOf(markup)).toContain('This application is switched off')
+    expect(presses(markup)).toEqual(['settings', 'switch-on', 'copy', 'live', 'test'])
+    expect(tagOf(markup, 'settings')).toContain('aria-expanded="true"')
+    expect(textOf(markup)).toContain('the settings')
+  })
+  test('a Viewer sees when something was heard, and neither key nor button nor settings', () => {
+    const markup = card({ sender: sender({ key: null }), mayChange: false, areSettingsOpen: true })
+    expect(presses(markup)).toEqual([])
+    expect(markup).not.toContain('nfb_k')
+    expect(textOf(markup)).toContain('Not heard from yet')
+    expect(textOf(markup)).not.toContain('the settings')
+    expect(textOf(card({ sender: null, mayChange: false }))).not.toContain('Where does your application run?')
+  })
+  test('tests: of this application, the newest three, marked, with what was sent along, and none that is over', () => {
+    const tests = [
+      sentTest({ id: uuid('a7e5', 1), words: `Hello ${SCRIPT}`, from: 'https://shop.example', metadata: { page: 'https://shop.example/basket', version: '4.12' }, errors: [{ message: 'x', place: null }] }),
+      sentTest({ id: uuid('a7e5', 2) }),
+      sentTest({ id: uuid('a7e5', 3), from: 'signed' }),
+      sentTest({ id: uuid('a7e5', 4) }),
+      sentTest({ id: uuid('a7e5', 5), senderId: uuid('a5e4', 2), words: 'of another one' }),
+      sentTest({ id: uuid('a7e5', 6), goesAt: '2027-01-14T12:00:00.000Z', words: 'is over' }),
+    ]
+    const markup = card({ tests, tested: true })
+    const text = textOf(markup)
+    expect(text).toContain('The test message arrived.')
+    expect(text).toContain(`Test Hello ${SCRIPT} shop.example, page /basket, version 4.12, 1 error, deleted in 23 hours`)
+    expect(text).toContain('from this page, deleted in 23 hours')
+    expect(text).toContain('from your server')
+    expect(text).toContain('and 1 more')
+    expect(text).not.toContain('of another one')
+    expect(text).not.toContain('is over')
+    expect(markup).not.toContain('<script>')
+    expect(markup).toContain('data-connect-tests="4"')
+  })
+  test('the page could not ask for news: it says so', () => {
+    expect(textOf(card({ isOld: true }))).toContain('We cannot ask for news at the moment.')
+  })
+})
+
+describe('the settings', () => {
+  const settings = (o: Partial<SenderSettingsProps> = {}) => render(<SenderSettings sender={sender()} takenName={null} saving={null} onChange={noop} onAsk={noop} {...o} />)
+
+  test('each field has a name of its own', () => {
+    const markup = settings()
+    const labels = [...markup.matchAll(/<label for="([^"]+)"/g)].map(([, id]) => id!)
+    expect(labels.length).toBeGreaterThanOrEqual(8)
+    expect(new Set(labels).size).toBe(labels.length)
+    for (const id of labels) expect(markup).toContain(` id="${id}"`)
+  })
+  test('what the button says by itself stands in the empty fields, in the language that was chosen', () => {
+    for (const language of ['en', 'de', 'ar'] as const) {
+      const markup = settings({ sender: sender({ look: { ...PLAIN_LOOK, language } }) })
+      for (const words of [LABELS[language][0], WORDS[language].title]) expect(markup).toContain(`placeholder="${words}"`)
+    }
+    expect(WORDS.de.title).not.toBe(WORDS.en.title)
+  })
+  test('addresses can be taken away one by one, and one of a developer is marked', () => {
+    const markup = settings({ sender: sender({ addresses: ['https://shop.example', 'http://localhost:3000'] }) })
+    expect(markup).toContain('aria-label="Remove shop.example"')
+    expect(textOf(markup)).toContain('localhost:3000 development')
+  })
+  test('says that it was saved, and which name is taken', () => {
+    expect(textOf(settings({ saving: 'saved' }))).toContain('Saved')
+    expect(textOf(settings({ takenName: 'Shop' }))).toContain('This project has an application “Shop” already.')
+  })
+  test('the secret and the ways to end it', () => {
+    expect(presses(settings())).toEqual(expect.arrayContaining(['secret', 'switch', 'key-change', 'delete']))
+    expect(presses(settings())).not.toContain('secret-remove')
+    const withSecret = settings({ sender: sender({ secretMadeAt: '2027-01-14T09:00:00.000Z', enabled: false }) })
+    expect(presses(withSecret)).toContain('secret-remove')
+    expect(textOf(withSecret)).toContain('It is not shown again.')
+    expect(textOf(withSecret)).toContain('Switch on')
+  })
+})
+
+test('the example of a call has the address of this project and no key', () => {
+  const call = requestOf(ORIGIN, uuid('a001', 1), SENDER_ID)
+  expect(call).toContain(`${ORIGIN}/api/v1/orgs/${uuid('a001', 1)}/spec-projects/${SENDER_ID}/feedback`)
+  expect(call).toContain('Bearer $NEXGILE_TOKEN')
+  expect(JSON.parse(/-d '(.+)'$/.exec(call)![1]!)).toEqual({ title: 'The basket is empty', body: 'I had filled it on the phone.' })
+  expect(en('specs.feedback.connect.api.make')).toBe('Make a key that may only send feedback')
+})

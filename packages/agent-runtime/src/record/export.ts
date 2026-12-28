@@ -7,6 +7,7 @@ import type { Json, RunEvent, RunScope } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
 import { type AreaEventRow, followAreaEvents, listRecordLists, listRunEvents, listRunRecordEnds, listRunsOfList, type RunEventRow, type Store } from '../store/index.ts'
 import type { RuntimeKeys } from './case-keys.ts'
+import { caseTestsOf } from './case-tests.ts'
 import { asWritten } from './event-schemas.ts'
 import { opinionsOf } from './judged.ts'
 import { listFile } from './lists.ts'
@@ -126,6 +127,9 @@ async function exportRun({ store, keys, leftOut }: ExportOptions, run: Omit<RunS
   if (spoken) await writeSpoken(run, spoken, writeLine)
   for (const { at, isLost, ...one } of await opinionsOf(store, run, opened?.caseKey ?? null)) {
     await writeLine({ kind: 'opinion', areaId: run.areaId, runId: run.runId, ...one, at: at.toISOString(), ...(isLost ? { lost: true } : {}) })
+  }
+  for (const { test, state, madeBy, at, replaced, why, isLost } of await caseTestsOf(store, run, opened?.caseKey ?? null)) {
+    await writeLine({ kind: 'case-test', areaId: run.areaId, runId: run.runId, test, state, by: madeBy, at: at.toISOString(), replaced: replaced.flatMap(({ value, isSecret }) => (isSecret ? [] : [value])), ...(why !== null ? { why } : {}), ...(isLost ? { lost: true } : {}) })
   }
 }
 

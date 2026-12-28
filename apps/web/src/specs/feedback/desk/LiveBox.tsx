@@ -18,7 +18,8 @@ import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { ShellLink } from '../../components/parts'
 import { SPECS_AREA, SPECS_CONTROL, SPECS_FIELD, SPECS_LINK } from '../../components/specs-styles'
-import { feedbackItemPath, projectSettingsPath } from '../../paths'
+import { feedbackConnectPath, feedbackItemPath } from '../../paths'
+import { searchOfPlace } from '../connect/model'
 import type { FeedbackProblem } from '../model'
 import { FeedbackProblemNotice } from '../parts'
 import { dayOf, deliveryWords, liveWords, messageProblems, peopleOf, sourceWords, toldWords, waysWords, type Message } from './live-model'
@@ -178,7 +179,7 @@ export function LiveBox({ orgSlug, projectKey, theme, canTriage, now, busy, prob
       {isNobodyThere && <p className="text-label-sm text-secondary" data-desk-nobody="">{t('specs.feedback.desk.live.nobody')}</p>}
       {tell && tell.silent > 0 && <p className="text-label-sm text-secondary" data-desk-silent={tell.silent}>{t('specs.feedback.desk.live.silent', { count: tell.silent, n: formatNumber(tell.silent) })}</p>}
       {canTriage && !tell && !isArchived && <p className="text-label-sm text-secondary" data-desk-tell-off="">{t('specs.feedback.desk.live.off')}</p>}
-      {canTriage && told && !told.byItself && <p className="text-label-sm text-secondary">{t('specs.feedback.desk.live.offer')} <ShellLink href={projectSettingsPath(orgSlug, projectKey, 'feedback-form')} className={`${SPECS_LINK} whitespace-nowrap`} data-desk-by-itself="">{t('specs.feedback.desk.live.offerLink')}</ShellLink></p>}
+      {canTriage && told && !told.byItself && <p className="text-label-sm text-secondary">{t('specs.feedback.desk.live.offer')} <ShellLink href={feedbackConnectPath(orgSlug, projectKey, searchOfPlace({ sender: null, open: 'form' }))} className={`${SPECS_LINK} whitespace-nowrap`} data-desk-by-itself="">{t('specs.feedback.desk.live.offerLink')}</ShellLink></p>}
       {busy && <p role="status" className="sr-only">{t('specs.pieces.waiting')}</p>}
     </section>
   )

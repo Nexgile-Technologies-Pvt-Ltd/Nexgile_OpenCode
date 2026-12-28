@@ -22,6 +22,7 @@ const settings = (vendors: MadeUpVendors) => `models:
     cloud: { kind: anthropic, address: '${vendors.address}', key: { env: CLOUD_KEY }, labels: [eu, no-training] }
     house: { kind: openai-compatible, address: '${vendors.address}/v1/secret-path', key: none, labels: [eu] }
     far: { kind: amazon-bedrock, region: us-east-1, access: machine }
+    azure: { kind: azure-openai, address: 'https://made-up.example.test', key: { env: CLOUD_KEY } }
     here: { kind: on-this-machine, folder: /made-up }
   areas:
     finance:
@@ -77,6 +78,7 @@ describe('what the page shows', () => {
       { ...ofFile, name: 'cloud', kind: 'anthropic', labels: ['eu', 'no-training'], at: new URL(vendors.address).host, mostTemperature: 1 },
       { ...ofFile, name: 'house', kind: 'openai-compatible', labels: ['eu'], at: new URL(vendors.address).host, mostTemperature: 2, signIn: 'none', key: 'none' },
       { ...ofFile, name: 'far', kind: 'amazon-bedrock', labels: [], at: 'us-east-1', mostTemperature: 1, signIn: 'machine', key: 'none' },
+      { ...ofFile, name: 'azure', kind: 'azure-openai', labels: [], at: 'made-up.example.test', mostTemperature: 2 },
     ])
     expect(JSON.stringify(found)).not.toMatch(/secret-path|MARKER|CLOUD_KEY/)
     expect(found.roles.map((one: { role: string }) => one.role)).toEqual(['main', 'judge'])
@@ -87,7 +89,8 @@ describe('what the page shows', () => {
     ])
     expect(main.models[0]).toMatchObject({ price: { input: '3.00', output: '15.00', from: 'settings' }, isTesting: false, away: null, stopped: null, notFor: [], moreNotFor: false })
     expect(main.models[3].price).toBeNull()
-    expect(judge).toMatchObject({ slowAfter: 30, temperature: null, models: [{ model: 'large', when: null }] })
+    // each agent has a limit for its money, so without a price of the first model none can work
+    expect(judge).toMatchObject({ slowAfter: 30, temperature: null, models: [{ model: 'large', knownAs: null, when: null, price: null, staysOut: 'no_price' }] })
   })
 
   test('an active release: how many agents have the role, and which models it has not passed its tests with', async () => {
@@ -212,6 +215,14 @@ describe('the change of a list', () => {
     const answer = await change({ ...setting.value, next: [...setting.value.next, { connection: 'nobody', model: 'x' }] }, setting.change.number)
     expect(answer).toMatchObject({ status: 400, body: { error: { fields: [{ field: 'value.next.3.connection' }] } } })
     expect((await change({ ...setting.value, next: Array.from({ length: 10 }, (_, at) => ({ connection: 'house', model: `m-${at}` })) }, setting.change.number)).status).toBe(400)
+  })
+
+  test('a deployment gets its price from the list by the name that its vendor uses', async () => {
+    const save = (value: object, replaces: number | null) => call(program, who.administrator, 'PUT', '/api/v1/areas/finance/settings/models.judge', { value, replaces, reason: 'Azure' })
+    expect((await save({ connection: 'azure', model: 'house-name' }, null)).status).toBe(200)
+    expect((await role('judge')).models).toMatchObject([{ model: 'house-name', knownAs: null, price: null, staysOut: 'no_price' }])
+    expect((await save({ connection: 'azure', model: 'house-name', knownAs: 'gpt-4o-mini' }, (await role('judge')).setting.change.number)).status).toBe(200)
+    expect((await role('judge')).models).toMatchObject([{ model: 'house-name', knownAs: 'gpt-4o-mini', price: { from: 'list' }, staysOut: null }])
   })
 
   test('nobody but an administrator, and no key', async () => {

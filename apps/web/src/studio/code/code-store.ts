@@ -9,7 +9,7 @@
  * What is not saved is kept in this browser (`kept-drafts.ts`).
  */
 import { createIdempotencyKey, type StudioFileProblem, type StudioSave, type StudioSaveConflict } from '@nexgile/platform-client'
-import { decode, encode, unreadableBecause, type PackageFiles, type TextFile } from '@nexgile/agent-spec/files'
+import { bytesOfWords, decode, encode, isNoText, type PackageFiles, type TextFile, unreadableBecause, wordsOf } from '@nexgile/agent-spec/files'
 import { joinOrAsk, type Undecided } from '@nexgile/agent-spec/merge'
 import { detailsOf, reasonOf } from '../../shell/errors'
 import type { StudioClient } from '../home-store'
@@ -65,15 +65,22 @@ export interface CodeStoreDeps {
 const KEEP_AFTER_MS = 300
 const NOTHING: Changes = new Map()
 const DECIDED: CodeSnapshot['toDecide'] = new Map()
-const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
 
 const fileIn = (files: PackageFiles, path: string): TextFile | undefined => {
   const bytes = files.get(path)
   const read = bytes && decode(bytes)
   return read?.ok ? read.file : undefined
 }
-/** What a file says, as an editor shows it. Undefined when the package has no such file. */
-export const textOf = (files: PackageFiles, path: string): string | undefined => fileIn(files, path)?.text
+/**
+ * What a file says, as an editor shows it. A file of a skill that is no text, such as a picture, is its bytes behind a mark (`isNoText`), so
+ * it is compared, kept and saved like a text. Undefined when the package has no such file.
+ */
+export function textOf(files: PackageFiles, path: string): string | undefined {
+  const text = fileIn(files, path)?.text
+  if (text !== undefined || !files.has(path)) return text
+  const words = wordsOf(files.get(path)!)
+  return isNoText(words) ? words : undefined
+}
 
 /** What the person has in a file now, also when it is one that nobody can read, such as a text over the limit. */
 export function textNow({ base, changes }: Pick<CodeSnapshot, 'base' | 'changes'>, path: string): string | undefined {
@@ -89,7 +96,7 @@ function withChanges(files: PackageFiles, changes: Changes, before?: CodeSnapsho
     if (text === null) next.delete(path)
     else if (before && before.changes.get(path) === text) next.set(path, before.files.get(path)!)
     // With the line ends and the byte order mark that the file has
-    else next.set(path, encode(text, fileIn(files, path)))
+    else next.set(path, isNoText(text) ? bytesOfWords(text) : encode(text, fileIn(files, path)))
   }
   return next
 }
@@ -211,7 +218,7 @@ export class CodeStore {
         if (open) asked.set(path, open)
       } else if (theirs !== (mine ?? undefined)) {
         next.set(path, mine)
-        if (mine === null || theirs === undefined) asked.set(path, { kind: 'file', theirs: theirs ?? null })
+        if (mine === null || theirs === undefined || isNoText(mine) || isNoText(theirs)) asked.set(path, { kind: 'file', theirs: theirs ?? null })
         else {
           // What was still to decide is no change that could be joined: everything that is different is asked about
           const { text, places } = joinOrAsk(path, open ? undefined : before, theirs, mine)
@@ -229,7 +236,7 @@ export class CodeStore {
     const { base, changes, files } = this.snapshot
     return {
       base: base.version, message, ...(named && message !== '' && { named }),
-      files: [...changes].flatMap(([path, text]) => (text === null ? [] : [{ path, content: decoder.decode(files.get(path)!) }])),
+      files: [...changes].flatMap(([path, text]) => (text === null ? [] : [{ path, content: wordsOf(files.get(path)!) }])),
       deleted: [...changes].flatMap(([path, text]) => (text === null ? [path] : [])),
     }
   }
@@ -354,8 +361,7 @@ export class CodeStore {
 
   private async read(version: number): Promise<PackageFiles> {
     const { files } = await this.deps.client.call('studio.versions.package', { params: { orgId: this.deps.orgId, projectId: this.deps.projectId, version } })
-    const encoder = new TextEncoder()
-    return new Map(files.map(({ path, content }) => [path, encoder.encode(content)]))
+    return new Map(files.map(({ path, content }) => [path, bytesOfWords(content)]))
   }
 
   private set(next: Partial<CodeSnapshot>): void {

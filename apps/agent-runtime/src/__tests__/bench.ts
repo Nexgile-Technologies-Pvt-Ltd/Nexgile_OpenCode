@@ -10,6 +10,7 @@ import { cpSync, existsSync, readdirSync, readFileSync, renameSync, writeFileSyn
 import { join } from 'node:path'
 import type { BoxLimit, JsonObject, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { HARMFUL } from '@nexgile/agent-runtime/company-checks'
+import { newRulesKey, rulesFile } from '@nexgile/agent-runtime/organization-rules/testing'
 import { COMPANY_SECRET, companyServer, KNOWN, MADE_UP_AWS, MADE_UP_KEY, opaServer, startContentVendors } from '@nexgile/agent-runtime/testing'
 import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { testClamd } from '@nexgile/agent-runtime/files/testing'
@@ -23,7 +24,7 @@ import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/reco
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
 import { startAzure, startVendors, type VendorPlan } from '@nexgile/agent-runtime/testing'
 import { activateRelease, addApproval, addSetting, addTrouble, deleteConnection, getOutside, getRun, giveRole, holdSettings, listQuestionFiles, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
-import { DEV_ENTRA, DEV_TODOIST, startFakeApps } from '../../../../infra/dev/fake-apps.ts'
+import { DEV_ENTRA, DEV_SLACK_APP, DEV_TODOIST, PEOPLE, slackUser, startFakeApps } from '../../../../infra/dev/fake-apps.ts'
 import { startFakeBusiness, YARDLY_SIGN_INS, yardlyKeys } from '../../../../infra/dev/fake-business.ts'
 import { startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
@@ -120,13 +121,13 @@ const programAt = async (url: string | URL | Request, init?: RequestInit): Promi
 }
 const channels = madeUpChannels({ echo: [['chat', 'Made-up chat']], lagoon: [['teams', 'Microsoft Teams'], ['slack', 'Slack'], ['telegram', 'Telegram']], atoll: [['teams', 'Microsoft Teams']], geyser: [] })
 channels.talks.offered = [{ id: 'help.desk', title: 'Help desk' }, { id: 'refunds.agent', title: 'Refunds' }]
-// and those in which a page sets up Microsoft Teams (#1990): one as it is drawn, one for each test, one where the settings file does it, and one where no page may. The buttons are pressed in the first
-const TEAMS_AREAS: Record<string, string> = {
-  quay: '', causeway: '', viaduct: '', footbridge: '', aqueduct: '', gangway: '', overpass: '',
+// and those in which a page sets up a chat program (#1990, #1991): one as it is drawn, one for each test, one where the settings file does it, and one where no page may. The buttons are pressed in the first
+const BOT_AREAS: Record<string, string> = {
+  quay: '', causeway: '', viaduct: '', footbridge: '', aqueduct: '', gangway: '', overpass: '', slipway: '', boathouse: '', drawbridge: '', marina: '',
   jetty: `    channels: { teams: { appId: ${DEV_ENTRA.bot.clientId}, tenant: ${DEV_ENTRA.tenantId}, name: Agents of the jetty, agents: [refunds.agent], secret: { env: TEAMS_BOT } } }\n`,
 }
 const NO_PAGE_SETS_UP = 'isthmus'
-BOOKING_AREAS.push(...Object.keys(TEAMS_AREAS), NO_PAGE_SETS_UP)
+BOOKING_AREAS.push(...Object.keys(BOT_AREAS), NO_PAGE_SETS_UP)
 // and those of the sealed boxes (#2072): where code is off, where it is allowed, and where it was broken off. The buttons are pressed in `echo`
 const BOX_AREAS = ['canyon', 'grotto', 'cavern']
 BOOKING_AREAS.push(...BOX_AREAS)
@@ -162,6 +163,11 @@ SETTING_AREAS.outpost = '    locked: [checks]\n    checks: { export-control: { p
 for (const area of ['levee', 'weir', 'sluice', 'culvert', 'spillway', 'floodgate']) SETTING_AREAS[area] = ''
 SETTING_AREAS.dyke = '    checks: { content-safety: { places: [input], away: ask, found: note } }\n'
 SETTING_AREAS.moat = '    locked: [checks]\n    checks: { content-safety: { places: [input, to_system] }, rails: { places: [to_model], away: go_on, found: refuse } }\n'
+// and those of the rules of the organisation (#2033): one whose settings say more than they do and less, and one without the page of the rules
+const RULES_AREA = 'assembly'
+SETTING_AREAS[RULES_AREA] = "    content: { places: { input: { email: hide, birth_date: note } }, own: [{ name: Project names, words: [Bluebird], then: note }], readable: [Rose & Partner, Ada Lovelace], shownToPeople: [birth_date, email] }\n"
+SETTING_AREAS.parish = ''
+const rulesKey = await newRulesKey('Organization')
 BOOKING_AREAS.push(...Object.keys(SETTING_AREAS))
 // and those of the budgets (#2054): one that begins without any, where two people have to agree, where the file holds them, where no page changes a setting, and one with a thousand. The buttons are pressed in `echo`
 const BUDGET_AREAS: Record<string, { parts?: string[]; settings?: string }> = {
@@ -209,6 +215,7 @@ const MODEL_AREAS: Record<string, { is?: string; roles: string }> = {
   spindle: { roles: '{}' },
   bellows: { roles: `{ ${MAIN_LIST} }` },
   tongs: { roles: `{ ${MAIN_LIST} }` },
+  tinder: { roles: '{ main: { connection: azure, model: house-large } }' },
   hammer: { roles: `{ ${MAIN_LIST}, ${Array.from({ length: 999 }, (_, i) => `role-${String(i + 1).padStart(4, '0')}: { connection: in-our-network, model: medium-${i + 1}, ${CHEAP} }`).join(', ')} }` },
 }
 // and those of the providers that a page saves (#2029): with a made-up resource in Azure and the identity of the machine. In `crucible` two people have to agree, in
@@ -272,10 +279,10 @@ models.otherwise = ({ body, path, headers }) => {
 }
 const apps = await startFakeApps({ port: 0 })
 const APPS_ENV = { TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie'), TEAMS_BOT: DEV_ENTRA.bot.clientSecret }
-/** Every bot of Microsoft Teams that a page or the settings set up works here. */
-const microsoft = apps.openWorld()
-microsoft.limits(false)
-channels.madeUp = microsoft.url
+/** Every bot that a page or the settings set up works here, in Microsoft Teams or in Slack. */
+const chatPrograms = apps.openWorld()
+chatPrograms.limits(false)
+channels.madeUp = chatPrograms.url
 const appsIn = (area: string): string => {
   if (!APP_AREAS.slice(0, -1).includes(area)) return ''
   const todoist = (name: string, signIn: string, secret: string, more = '') => `      ${name}: { kind: app, settings: { app: todoist, sign_in: ${signIn}, made_up: '${apps.url}'${more} }, secret: { env: ${secret} }, test: true }\n`
@@ -322,13 +329,13 @@ const servicesIn = (area: string): string => (area === MANY_SERVICES ? Array.fro
 const desk = new TalkDesk()
 BOOKING_AREAS.push(...TALK_AREAS)
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(TALK_AREAS.includes(area) ? ['chat', 'files'] : []), ...(Object.hasOwn(TEAMS_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(KEPT_AREAS.includes(area) ? ['memory'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) ? ['settings'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(APP_AREAS.includes(area) || HTTP_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
+const partsIn = (area: string): string[] => [...(TALK_AREAS.includes(area) ? ['chat', 'files'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(KEPT_AREAS.includes(area) ? ['memory'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) ? ['settings'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'echo' || area === RULES_AREA ? ['organization_rules'] : []), ...(APP_AREAS.includes(area) || HTTP_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${HTTP_AREAS.includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${TEAMS_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${TALK_AREAS.includes(id) ? desk.world.origin : bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${mcpIn(id)}${servicesIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${HTTP_AREAS.includes(id) ? '    connectionHosts: [127.0.0.1, localhost]\n' : ''}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${BOT_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${TALK_AREAS.includes(id) ? desk.world.origin : bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${mcpIn(id)}${servicesIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n${id === 'lagoon' ? '      operator: { people: [linda@acme.test] }\n' : ''}`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
@@ -349,7 +356,7 @@ const CLINIC = `  clinic:
 const withBookings = (text: string): string =>
   `${text
     .replace(/^models:\n {2}connections:\n/m, `$&    own: { kind: openai-compatible, address: '${bookings.origin}/v1', key: none }\n${desk.connection}${MODEL_CONNECTIONS}`)
-    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n${THOUSAND_PROVIDERS}$&${BOOKING_AREAS.map((id) => TALK_AREAS.includes(id) ? `    ${id}: ${desk.models()}\n` : MODEL_AREAS[id] ? `    ${id}: ${MODEL_AREAS[id].roles}\n` : `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}${CLINIC}network: { noProxy: [127.0.0.1], insideHosts: [.acme.test] }\n${boxes.settings}`
+    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n${THOUSAND_PROVIDERS}$&${BOOKING_AREAS.map((id) => TALK_AREAS.includes(id) ? `    ${id}: ${desk.models()}\n` : MODEL_AREAS[id] ? `    ${id}: ${MODEL_AREAS[id].roles}\n` : `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}${CLINIC}releases: { keys: [{ name: Test, publicKey: { file: ./release-key.pem } }, { name: Organization, publicKey: ${JSON.stringify(rulesKey.trusted.public_key)} }] }\nnetwork: { noProxy: [127.0.0.1], insideHosts: [.acme.test] }\n${boxes.settings}`
 
 /** What `starts` adds for a workflow that reads with the access of a person. */
 const READ_AS_PERSON = {
@@ -1071,18 +1078,33 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   /** The bot that is registered in the made-up Microsoft Teams. What people write to it goes to this area from now on. */
   async teamsBot({ area }) {
-    microsoft.reset()
-    microsoft.limits(false)
-    await microsoft.do('teams', 'bot', { messaging_endpoint: `${program!.url}/api/v1/channels/teams/${area}` })
+    chatPrograms.reset()
+    chatPrograms.limits(false)
+    await chatPrograms.do('teams', 'bot', { messaging_endpoint: `${program!.url}/api/v1/channels/teams/${area}` })
     return { appId: DEV_ENTRA.bot.clientId, tenant: DEV_ENTRA.tenantId, secret: DEV_ENTRA.bot.clientSecret }
   },
-  /** What a person or an administrator does in the made-up Microsoft Teams: `{ app, command, input }`, as `do` of infra/dev/fake-apps.ts takes them. */
-  async inMicrosoft({ app = 'teams', command, input }) {
-    return { answer: await microsoft.do(app, command, input) }
+  /** The app in the made-up Slack, which sends what happens there to this area from now on. `overSocket`: over a line that the Runtime opens. */
+  async slackApp({ area, overSocket = false }) {
+    chatPrograms.reset()
+    chatPrograms.limits(false)
+    const url = `${program!.url}/api/v1/channels/slack/${area}`
+    await chatPrograms.do('slack', 'app', { request_url: url, interactivity_url: url, commands_url: url, socket_mode: overSocket })
+    const { botToken, signingSecret, appToken } = DEV_SLACK_APP
+    return { botToken, signingSecret, appToken }
+  },
+  /** What the bot has said to one person of the made-up Slack, with its blocks. */
+  async slackSays({ person }) {
+    const id = slackUser(PEOPLE.find(({ key }) => key === person)!)
+    const chat = (chatPrograms.state('slack').channels as Array<{ type: string; members: string[]; messages: Array<{ bot: boolean }> }>).find(({ type, members }) => type === 'im' && members.includes(id))
+    return { said: (chat?.messages ?? []).filter(({ bot }) => bot).map((message) => JSON.stringify(message)) }
+  },
+  /** What a person or an administrator does in a made-up chat program: `{ app, command, input }`, as `do` of infra/dev/fake-apps.ts takes them. */
+  async inChatProgram({ app = 'teams', command, input }) {
+    return { answer: await chatPrograms.do(app, command, input) }
   },
   /** What the bot has said to one person of the made-up Microsoft Teams, in the words of its cards. */
   async teamsSays({ person }) {
-    const chat = (microsoft.state('teams').conversations as Array<{ person: string | null; messages: Array<{ from: string }> }>).find((one) => one.person === person)
+    const chat = (chatPrograms.state('teams').conversations as Array<{ person: string | null; messages: Array<{ from: string }> }>).find((one) => one.person === person)
     return { said: (chat?.messages ?? []).filter(({ from }) => from === 'bot').map((message) => JSON.stringify(message)) }
   },
   /** An event whose proof is wrong. */
@@ -1125,6 +1147,24 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await areaSettings.look()
     return answers
   },
+  /**
+   * The signed file of a version of the organisation's rules (SAF-1), and every area, because only who administers all of them brings one in. `isTaken`: a
+   * command at the server has taken it.
+   */
+  async rules({ number, rules, reason, isTaken }) {
+    const file = await rulesFile(rulesKey.signer, number, rules, { ...(reason && { reason }) })
+    if (isTaken) {
+      const result = await program!.runtime.organizationRules.take(file, { kind: 'server', name: 'Otto' })
+      if (result.kind === 'refused') throw new Error(result.message)
+    }
+    return { file: Buffer.from(file).toString('base64'), areas: installation.settings().areas.map(({ id }) => id) }
+  },
+  /** Every area has only its own rules again, and nothing comes in from Studio. */
+  async endRules() {
+    const { organizationRules } = program!.runtime
+    await organizationRules.end({ kind: 'server', name: 'Otto' }, 'The test is over')
+    if (organizationRules.now.takes) await organizationRules.choose(false, { kind: 'server', name: 'Otto' }, 'The test is over')
+  },
   /** From now on a made-up vendor, or one model there, answers so. Without a plan it is well again: `{ at: 'azure/large', plan: { kind: 'hang_up' } }`. */
   async models({ at, plan }) {
     if (plan) troubles.set(at, plan)
@@ -1151,6 +1191,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await desk.openIn(program!, area)
     desk.world.isSilent = isSilent
     for (const [invoiceId, amount] of Object.entries(invoices)) desk.world.invoices.set(invoiceId, { invoiceId, customerId: 'C-1', amount, status: 'paid' })
+  },
+  /** Somebody asks the help desk in a thread, in which others have written before: `{ area, person, text, before: [{ by, at, text }] }`. */
+  async askedInThread({ area, person, text, before }) {
+    const said = await program!.runtime.conversations.begin({ areaId: area, person: { id: person, roles: ['employee'] }, package: 'helpdesk', agent: 'refunds', key: crypto.randomUUID(), text, before })
+    return said.kind === 'taken' ? { conversation: said.conversation } : { refused: said }
   },
   /** What was booked for these invoices, as the finance system has it. */
   async booked({ invoices }: { invoices: string[] }) {

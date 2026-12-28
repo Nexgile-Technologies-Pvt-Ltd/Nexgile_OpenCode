@@ -15,7 +15,7 @@ import { findInText, maskPersonalData, type PersonalDataFinding, type PersonalDa
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
-import type { SpecsRequestMeta } from '../../specs/activity.ts'
+import { tellKnowledgeChanged, type SpecsRequestMeta } from '../../specs/activity.ts'
 import { isKnowledgeImageType } from '../limits.ts'
 import { forgetCopies } from '../copies/compare-job.ts'
 import { forgetOwnWords } from '../own-words.ts'
@@ -305,7 +305,7 @@ export interface DecideInput {
 export async function decidePersonalData(
   tx: OrgTx,
   deps: DiscardDeps,
-  file: Pick<KnowledgeFile, 'id' | 'currentVersion' | 'documentId'>,
+  file: Pick<KnowledgeFile, 'id' | 'projectId' | 'currentVersion' | 'documentId'>,
   body: KnowledgePersonalDataDecision,
   ctx: DecideInput,
 ): Promise<{ fileLeft: boolean; purge: string[] }> {
@@ -330,6 +330,7 @@ export async function decidePersonalData(
     )
   if (body.decision === 'discard') {
     await record({ decision: 'discard', hidden: [], kept: [], columns_left_out: 0, reason: null })
+    await tellKnowledgeChanged(tx, file.projectId)
     return discardVersion(tx, deps, file, body.version, ctx.now)
   }
 
@@ -361,5 +362,6 @@ export async function decidePersonalData(
     await enqueueIngest(tx, { orgId: tx.orgId, fileId: file.id, version: body.version, suffix: `decided-${ctx.now}` })
   }
   await record({ decision: hides ? 'hide' : 'keep', hidden: hide, kept, columns_left_out: leaveOut.length, reason })
+  await tellKnowledgeChanged(tx, file.projectId)
   return { fileLeft: true, purge: [] }
 }

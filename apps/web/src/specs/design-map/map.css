@@ -13,6 +13,7 @@
   --map-wrong-ground: color-mix(in srgb, var(--info-raw) 13%, var(--background));
   --map-wrong-open: color-mix(in srgb, var(--info-raw) 5%, var(--background));
   --map-behind: var(--surface-sunken);
+  --map-mark: var(--destructive-text);
 }
 .map-paper {
   --map-text: #1a1b1c;
@@ -27,6 +28,7 @@
   --map-wrong-ground: #fdf3e0;
   --map-wrong-open: #fefaf3;
   --map-behind: #fff;
+  --map-mark: #bc0013;
 }
 
 /* ── the picture ──────────────────────────────────────────────────────────── */
@@ -40,6 +42,8 @@
   & .map-state { fill: var(--map-soft); }
   & .map-state:is([data-state=matches], [data-state=proved]) { fill: var(--map-good); }
   & .map-state:is([data-state=differs], [data-state=decided], [data-state=failed], [data-state=waits]) { fill: var(--map-wrong); }
+  & .map-mark > path { fill: none; stroke: var(--map-mark); stroke-width: 1.5; stroke-linecap: round; }
+  & .map-mark > text { fill: var(--map-text); }
   & .map-outline { fill: var(--map-ground); stroke: var(--map-edge); stroke-width: 1.25; }
   & .map-chip { fill: none; stroke: none; }
   & .map-chip:is([data-state=differs], [data-state=failed], [data-state=waits]) { fill: var(--map-wrong-ground); }
@@ -111,6 +115,7 @@
     --map-wrong-ground: Canvas;
     --map-wrong-open: Canvas;
     --map-behind: Canvas;
+    --map-mark: CanvasText;
     & .map-box:is(:focus-visible, [aria-current]) .map-outline { stroke: Highlight; }
     & .map-sign:focus-visible > .map-sign-ring { stroke: Highlight; }
   }
@@ -208,11 +213,36 @@
 
   & > svg { width: 1.25rem; height: 1.25rem; flex: none; color: var(--info-text); }
   & > div:not(.map-first-buttons) { min-width: min(100%, 14rem); flex: 1; overflow-wrap: anywhere; }
+  /* all of it is on its page */
+  & h2, & .map-first-says { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+  & .map-first-says { -webkit-line-clamp: 3; line-clamp: 3; }
   & h2 { font-weight: 600; }
-  & p { color: var(--text-secondary); &:empty { display: none; } }
+  & p { color: var(--text-secondary); }
   &[data-map-first=mark] { border-color: var(--border-control); }
 }
 .map-first-buttons { display: flex; flex-wrap: wrap; gap: .5rem; & > * { min-height: 2rem; @media (pointer: coarse) { min-height: 2.75rem; } } }
+.map-first-steps {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+
+  & > button {
+    display: inline-flex;
+    width: 2rem;
+    height: 2rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: .5rem;
+
+    & > svg { width: 1rem; height: 1rem; }
+    &:hover { background: var(--fill-hover); }
+    &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: -1px; }
+    @media (pointer: coarse) { width: 2.75rem; height: 2.75rem; }
+  }
+}
 
 /* What stands over the picture; between its cards the picture can be moved */
 .map-over {
@@ -456,6 +486,8 @@
 .map-row-words { display: flex; min-width: 0; flex: 1; flex-direction: column; overflow-wrap: anywhere; }
 .map-row-name { font-size: var(--fs-label); font-weight: 600; }
 .map-row-facts { display: flex; flex-wrap: wrap; column-gap: .75rem; color: var(--text-secondary); }
+/* the sign of what must not be touched (MAP-5) */
+.map-row-mark { display: inline-flex; align-items: center; gap: .25rem; color: var(--foreground); font-weight: 500; & > svg { width: .875rem; height: .875rem; flex: none; color: var(--destructive-text); } }
 .map-row-arrows { color: var(--text-secondary); }
 .map-row-state {
   color: var(--foreground);

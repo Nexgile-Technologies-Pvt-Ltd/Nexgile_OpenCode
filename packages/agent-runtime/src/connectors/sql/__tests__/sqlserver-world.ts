@@ -4,13 +4,13 @@ import { Connection, Request, TYPES } from 'tedious'
 import type { JsonObject } from '../../../contracts/index.ts'
 import type { TestSqlServer } from '../../../testing/sqlserver.ts'
 import { createSqlConnector, type SqlConnector } from '../index.ts'
-import type { SqlSettings } from '../settings.ts'
+import type { SettingsOf } from '../settings.ts'
 
 export interface SqlServerShop {
   run(text: string, values?: Array<string | null>): Promise<Array<Record<string, unknown>>>
   reader: string
   secret: string
-  settings: SqlSettings
+  settings: SettingsOf<'sqlserver'>
   connections: Record<string, { settings: JsonObject; password: string }>
   connector: SqlConnector
   /** Another login that has a user in the database. */
@@ -58,7 +58,7 @@ export async function openSqlServerShop(machine: TestSqlServer): Promise<SqlServ
     ...['tickets', 'ticket_view', 'no_rule_view', 'open_notes', 'countries', 'log'].map((name) => `grant select on shop.${name} to ${reader}`),
     `grant view definition on object::rules.tickets to ${reader}`,
   ]) await ask(admin, text)
-  const settings: SqlSettings = { system: 'sqlserver', host: url.hostname, port: Number(url.port || 1433), database, user: reader, tls: 'off', person_setting: 'app.person' }
+  const settings: SettingsOf<'sqlserver'> = { system: 'sqlserver', host: url.hostname, port: Number(url.port || 1433), database, user: reader, tls: 'off', person_setting: 'app.person' }
   const connections: SqlServerShop['connections'] = { warehouse: { settings, password: secret } }
   const connector = createSqlConnector({ connectionOf: (areaId, name) => Promise.resolve(areaId === 'sales' ? (connections[name] ?? null) : null) })
   return {

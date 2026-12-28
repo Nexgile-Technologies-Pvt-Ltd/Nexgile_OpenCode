@@ -84,6 +84,7 @@ describe('the kinds', () => {
     observationDays: [1, 36_500],
     pageOwners: [[], ['finance-lead', 'it']],
     quality: [{ package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }, { ready: 'tone', version: 1 }], percent: 5, atLeast: 20, atMost: 200, money: '1.00', warnUnder: 4 }, { package: 'help-desk', agent: 'clerk', judges: [{ judge: 'polite' }], percent: 100, atMost: 1, money: '0.01' }],
+    testsFromCases: [true, false],
   }
   test('what is written is read again as the same, for each of them', () => {
     const all = kinds()
@@ -126,7 +127,7 @@ describe('the kinds', () => {
     }
     const here = { connection: 'here', model: 'granite-embedding-311m-multilingual-r2' }
     expect(problemOf('embedding', here)).toBe('taken')
-    expect(problemOf('main', here)).toBe('connection: the model on this machine makes vectors and writes no texts: it is for the role "embedding"')
+    expect(problemOf('main', here)).toBe('connection: the models on this machine write no texts: they are for the roles "embedding" and "search-sorting"')
     expect(problemOf('embedding', { ...here, model: 'another' })).toBe('model: the model that runs on this machine is "granite-embedding-311m-multilingual-r2"')
     expect(problemOf('embedding', { connection: 'house', model: 'x', dimensions: 1024 })).toBe('taken')
     expect(problemOf('main', { connection: 'house', model: 'x', dimensions: 1024 })).toBe('dimensions: is for the role "embedding" alone')
@@ -146,6 +147,18 @@ describe('the kinds', () => {
     if (!law.ok) throw new Error('not read')
     expect(content.needs!('finance', law.value, now(0, { main }))).toEqual([{ path: ['topics'], message: expect.stringContaining('models.judge') }])
     expect(content.needs!('finance', law.value, now(0, { main, judge: main }))).toEqual([])
+  })
+
+  test('tests of real cases: a page says no where the file says yes, and never the other way round. Yes again needs a second person', () => {
+    for (const [file, joined] of [[true, [true, false]], [false, [false, false]]] as const) {
+      const { testsFromCases } = kinds(`testsFromCases: ${file}`)
+      const { console: how, looser } = testsFromCases
+      if (how.how !== 'stricter') throw new Error('a page could allow it')
+      expect([testsFromCases.ofFile('finance'), testsFromCases.isInFile('finance'), [true, false].map((own) => how.join(file, own))]).toEqual([file, true, [...joined]])
+      expect([looser!(false, true), looser!(true, false), looser!(true, true)]).toEqual([[{ path: [], message: 'lets tests of real cases go to Studio' }], [], []])
+      expect([testsFromCases.read('finance', 'yes', null).ok, testsFromCases.read('finance', null, null).ok, testsFromCases.second]).toEqual([false, false, 'looser'])
+    }
+    expect([kinds().testsFromCases.ofFile('finance'), kinds().testsFromCases.isInFile('finance')]).toEqual([true, false])
   })
 
   test('servers of the company: a page asks one more, in more places, and is stricter while it is away. Less needs the file or a second person', () => {

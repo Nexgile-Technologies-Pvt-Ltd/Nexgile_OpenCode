@@ -16,6 +16,8 @@ import { usePress } from '../meanwhile'
 import { useOnce } from '../once'
 import { nameOf } from '../project/name'
 import { lockedOf, studioProblem } from '../studio-errors'
+import { UnitField } from '../units/Belongs'
+import type { UnitId } from '../units/unit-words'
 
 export interface CopyOf {
   client: StudioClient
@@ -60,6 +62,7 @@ export function LockedSave({ refused, copy }: { refused: unknown; copy: CopyOf }
 function CopyDialog({ client, project, change, orgId, onClose }: CopyOf & { orgId: string; onClose(): void }) {
   const { t } = useTranslation()
   const [title, setTitle] = useState(() => t('studio.project.copy.name', { name: project.title }).slice(0, L.title))
+  const [unitId, setUnitId] = useState<UnitId | undefined>(undefined)
   const [isMissing, setIsMissing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -72,7 +75,7 @@ function CopyDialog({ client, project, change, orgId, onClose }: CopyOf & { orgI
     const what = await change()
     if (!what) return null
     if (made.current?.from !== what.base) {
-      const body = { title: wanted, description: project.description, message: t('studio.project.copy.message', { name: project.title, version: what.base }), from: { projectId: project.id, version: what.base } }
+      const body = { title: wanted, description: project.description, message: t('studio.project.copy.message', { name: project.title, version: what.base }), from: { projectId: project.id, version: what.base }, ...(unitId !== undefined && { unitId }) }
       const { id, version } = await once(body, (idempotencyKey) => client.call('studio.projects.create', { params: { orgId }, body }, { idempotencyKey }))
       made.current = { from: what.base, id, version, title: wanted }
     }
@@ -116,6 +119,7 @@ function CopyDialog({ client, project, change, orgId, onClose }: CopyOf & { orgI
         ref={field} id="studio-copy-title" label={t('studio.projects.title')} value={title} maxLength={L.title} dir="auto" autoFocus autoComplete="off" disabled={busy}
         error={isMissing ? t('studio.projects.titleMissing') : null} onChange={(event) => { setTitle(event.target.value); setIsMissing(false) }}
       />
+      <UnitField client={client} from={project.unit?.id} value={unitId} onChange={setUnitId} disabled={busy || made.current !== null} hint={t('studio.unit.belongs.hint')} />
       {problem && !problem.silent && <RequestError problem={problem} />}
     </SettingsDialog>
   )

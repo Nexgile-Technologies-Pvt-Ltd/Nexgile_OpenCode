@@ -34,7 +34,7 @@ import { ProjectFrame } from '../../components/ProjectFrame'
 import { useSearchAndAgent } from '../../components/useSearchAndAgent'
 import { useProjectEvents, type SpecsClient } from '../../hooks/useSpecsProject'
 import { WithProject } from '../../pages/ProjectHomePage'
-import { compareCasesPath, feedbackItemPath, feedbackPath, projectSettingsPath, themePath, themesPath } from '../../paths'
+import { compareCasesPath, feedbackConnectPath, feedbackItemPath, feedbackPath, themePath, themesPath } from '../../paths'
 import { ALARMS_REFRESH_MS } from '../alarm-model'
 import { FeedbackItemPane } from '../FeedbackItemPage'
 import FeedbackInboxPage, { useSuggestStore } from '../FeedbackInboxPage'
@@ -182,7 +182,7 @@ function Desk({ org, project, client, open }: { org: CurrentOrg; project: SpecPr
     onDragCancel: () => t('specs.feedback.desk.drag.canceled'),
   }
 
-  const connectHref = projectSettingsPath(org.slug, project.key, 'feedback-form')
+  const connectHref = feedbackConnectPath(org.slug, project.key)
   const newFeedback = () => {
     setSent(null)
     setComposing('feedback')

@@ -22,6 +22,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { gotoReady } from '../support/load.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { connectPath, panel, searchFor } from './support/knowledge-page.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADMIN = 'admin@acme.test'
@@ -165,7 +166,7 @@ test('an Admin pairs a relay; a space that only it reaches is copied, found, kep
 
     // the space, from the choice to the search
     const knowledge = `${specsPaths.project(team.orgSlug, 'SHP')}/knowledge`
-    await openShown(admin, team, knowledge, admin.locator('[data-knowledge-connect]'))
+    await openShown(admin, team, connectPath(knowledge), admin.locator('[data-knowledge-connect]'))
     await admin.locator('[data-knowledge-connect]').click()
     await expect(admin.locator('[data-choose-connection] option:checked')).toHaveText('Plant network')
     const choose = admin.locator('dialog[data-settings-dialog="choose-place"]')
@@ -183,9 +184,8 @@ test('an Admin pairs a relay; a space that only it reaches is copied, found, kep
     await expect(source).toContainText('4 files')
 
     const find = async (text: string) => {
-      await openShown(viewer, team, knowledge, viewer.locator('[data-knowledge-search]'))
-      await viewer.locator('[data-knowledge-search]').fill(text)
-      await viewer.locator('[data-knowledge-search-submit]').click()
+      await openShown(viewer, team, knowledge, panel(viewer))
+      await searchFor(viewer, text)
     }
     await expect(async () => {
       await find(`zanzibar${plant.tag}`)

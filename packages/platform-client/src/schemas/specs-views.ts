@@ -22,6 +22,8 @@ import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { WORK_ITEM_GROUP_FIELDS, WorkItemDate, WorkItemViewQuery } from './specs-work-items.ts'
+import { WorkItemNextAnswer } from './work-item-next.ts'
+import { TimeZone } from './workspaces.ts'
 
 export const SAVED_VIEW_KINDS = ['table', 'board', 'roadmap'] as const
 export type SavedViewKind = (typeof SAVED_VIEW_KINDS)[number]
@@ -44,6 +46,7 @@ export const VIEW_LIMITS = {
   /** Phases of one project. */
   phasesPerProject: 200,
   phaseNameChars: 100,
+  phaseNoteChars: 2000,
   /** Columns a table view remembers. */
   columns: 30,
 } as const
@@ -138,6 +141,8 @@ export const WorkItemPhase = z.strictObject({
   position: z.number().int().min(0),
   startDate: WorkItemDate.nullable(),
   targetDate: WorkItemDate.nullable(),
+  /** What was said about its time, one line for each thing (KNW-4: "Invoice payment: not before February"). Absent: nothing. */
+  note: z.string().max(VIEW_LIMITS.phaseNoteChars).optional(),
   /** Items in the phase, the canceled ones too. */
   itemCount: z.number().int().min(0),
   /** Those that are done, and those that are neither done nor canceled: "2 of 5 done" is `doneCount` of both together. */
@@ -160,6 +165,15 @@ const PhaseName = z
   .regex(ONE_LINE, { message: 'must not contain control characters' })
   .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 
+/** The note of a phase; null clears it. */
+const PhaseNote = z
+  .string()
+  .trim()
+  .max(VIEW_LIMITS.phaseNoteChars)
+  .refine((v) => !/[\u0000-\u0009\u000b-\u001f\u007f]/.test(v), { message: 'must not contain control characters' })
+  .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
+  .transform((v) => v || null)
+
 const datesInOrder = (b: { startDate?: string | null; targetDate?: string | null }) => !b.startDate || !b.targetDate || b.targetDate >= b.startDate
 const DATES_MESSAGE = { message: 'targetDate must not be before startDate', path: ['targetDate'] }
 
@@ -170,17 +184,19 @@ export const CreateWorkItemPhaseBody = z
     position: z.number().int().min(0).max(VIEW_LIMITS.phasesPerProject).optional(),
     startDate: WorkItemDate.nullable().optional(),
     targetDate: WorkItemDate.nullable().optional(),
+    note: PhaseNote.nullable().optional(),
   })
   .refine(datesInOrder, DATES_MESSAGE)
 export type CreateWorkItemPhaseBody = z.input<typeof CreateWorkItemPhaseBody>
 
-/** `PATCH /phases/:phaseId`: rename, move among the others (the rest shift), change dates (null clears one). */
+/** `PATCH /phases/:phaseId`: rename, move among the others (the rest shift), change dates or the note (null clears one). */
 export const UpdateWorkItemPhaseBody = z
   .strictObject({
     name: PhaseName.optional(),
     position: z.number().int().min(0).max(VIEW_LIMITS.phasesPerProject).optional(),
     startDate: WorkItemDate.nullable().optional(),
     targetDate: WorkItemDate.nullable().optional(),
+    note: PhaseNote.nullable().optional(),
   })
   .refine((b) => Object.keys(b).length > 0, { message: 'must change at least one field' })
   .refine(datesInOrder, DATES_MESSAGE)
@@ -250,6 +266,17 @@ export const SPECS_VIEW_ROUTES = {
     params: ViewParams,
     response: z.undefined(),
     status: 204,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.workItems.next': defineRoute({
+    id: 'specs.workItems.next',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/work-items/next',
+    params: ProjectParams,
+    // whose day it is, for the phase that work goes on in
+    query: z.strictObject({ tz: TimeZone.optional() }),
+    response: WorkItemNextAnswer,
     auth: 'session',
     scope: 'org',
   }),

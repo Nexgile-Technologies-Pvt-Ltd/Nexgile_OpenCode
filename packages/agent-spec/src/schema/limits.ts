@@ -33,6 +33,15 @@ export const PACKAGE_LIMITS = {
   promptsOfAgent: 10,
   /** Characters of the text of one skill. */
   skillText: 200_000,
+  /** Files beside the text of one skill (LIB-2), all of them together in bytes (10 MB), and the characters of the path of one, below the folder of its skill. */
+  filesOfSkill: 200,
+  bytesOfSkill: 10 * 1024 * 1024,
+  skillFilePath: 150,
+  /** The words that stand for such a file in a model: a file of 1 MB that is no text has a third more of them. */
+  skillFileText: 1_400_000,
+  /** Characters of its licence and of what it needs, and entries of what its author keeps beside it. */
+  skillNote: 500,
+  skillMetadata: 50,
   /** Documents that agents search, and the characters of one of them: about 300 pages. */
   documents: 500,
   documentBody: 900_000,

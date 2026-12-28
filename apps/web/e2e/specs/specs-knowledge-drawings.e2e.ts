@@ -17,7 +17,8 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { ScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { expectStatus, panel, pressAction, row, searchFor } from './support/knowledge-page.ts'
+import { addProjectMember, clientOf, createProject, expect, HAS_NEW_SCREENS, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const DRAWN = join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures/pictures.pdf')
 const VIEWER = 'viewer@acme.test'
@@ -26,16 +27,15 @@ const STORED_MS = 60_000
 const TEST_MODEL_KEY = 'e2e-fake-model-key'
 
 const knowledgePath = (orgSlug: string, key: string) => `${specsPaths.project(orgSlug, key)}/knowledge`
-const panel = (page: Page) => page.locator('[data-knowledge-panel]')
-const row = (page: Page) => page.locator('[data-knowledge-file]').filter({ has: page.locator('[data-knowledge-name]', { hasText: 'pictures.pdf' }) })
+const FILE = 'pictures.pdf'
 const dialog = (page: Page) => page.locator('[data-settings-dialog="knowledge-pictures"]')
 const picture = (page: Page, number: number) => dialog(page).locator(`[data-knowledge-picture="${number}"]`)
 /** What the row says of the pictures whose words are not in the text. */
-const unread = (page: Page) => row(page).locator('[data-knowledge-reading-item="pictures"]')
+const unread = (page: Page) => row(page, FILE).locator('[data-knowledge-reading-item="pictures"]')
 const words = (page: Page, number: number) => picture(page, number).locator('textarea')
 
 async function openPictures(page: Page): Promise<void> {
-  await row(page).locator('[data-knowledge-pictures]').click()
+  await pressAction(page, FILE, 'pictures')
   await expect(picture(page, 1)).toBeVisible()
 }
 
@@ -45,19 +45,15 @@ async function closePictures(page: Page): Promise<void> {
 }
 
 /** The passages a search of the project's knowledge shows. */
-async function search(page: Page, text: string): Promise<string[]> {
-  await panel(page).locator('[data-knowledge-search]').fill(text)
-  const answered = page.waitForResponse(r => r.url().includes('/knowledge/search?'))
-  await panel(page).locator('[data-knowledge-search-submit]').click()
-  await answered
-  await expect(panel(page).locator('[data-knowledge-hits], [data-knowledge-no-hits]').first()).toBeVisible()
+const search = async (page: Page, text: string): Promise<string[]> => {
+  await searchFor(page, text)
   return panel(page).locator('[data-knowledge-hit-snippet]').allTextContents()
 }
 
 async function uploadDrawn(page: Page, team: SpecsTeam, key: string): Promise<void> {
   await openShown(page, team, knowledgePath(team.orgSlug, key), panel(page))
   await page.locator('[data-knowledge-file-input]').setInputFiles(DRAWN)
-  await expect(row(page)).toHaveAttribute('data-knowledge-file-status', 'ready', { timeout: STORED_MS })
+  await expectStatus(page, FILE, 'ready', STORED_MS)
 }
 
 test('a person says what a picture shows, and search finds it; the agent looks only after the owner allowed it', async ({ page, browser, specsTeam }) => {
@@ -66,8 +62,8 @@ test('a person says what a picture shows, and search finds it; the agent looks o
   const project = await createProject(team, { name: 'Returns', key: 'RET' })
   await addProjectMember(team, project.id, VIEWER, 'viewer')
   await uploadDrawn(page, team, project.key)
-  await expect(row(page).locator('[data-knowledge-pictures]')).toHaveText('2 pictures')
-  await row(page).locator('[data-knowledge-reading-toggle]').click()
+  if (!HAS_NEW_SCREENS) await expect(row(page, FILE).locator('[data-knowledge-pictures]')).toHaveText('2 pictures')
+  await row(page, FILE).locator('[data-knowledge-reading-toggle]').click()
   await expect(unread(page)).toContainText('(2)')
 
   await openPictures(page)

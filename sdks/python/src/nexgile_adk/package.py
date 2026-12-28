@@ -13,7 +13,7 @@ from nexgile_adk._yaml import Json
 from nexgile_adk.checking import Finding, check_files
 from nexgile_adk.errors import WrongPackage
 from nexgile_adk.part import Owner, Part, Place, checked_id, place_of_caller, title_from, written
-from nexgile_adk.resources import Connection, Document, Model, Policy, Skill
+from nexgile_adk.resources import SKILL_TEXT, Connection, Document, Model, Policy, Skill, is_of_a_system
 from nexgile_adk.scripts import Script
 
 __all__ = ["AgentPackage", "Built", "agent_package", "build"]
@@ -22,7 +22,7 @@ FORMAT = "nexgile.agents/v1"
 HEAD = "agent-package.yaml"
 _KINDS = ("agents/", "workflows/", "ontology/objects/", "ontology/links/", "ontology/numbers/", "ontology/reads/", "ontology/rules/", "ontology/actions/", "policies/", "skills/", "documents/", "facts/", "tests/", "judges/", "scripts/")  # fmt: skip
 # those that are no YAML
-_FILES = {"skills/": "*/SKILL.md", "policies/": "*.cedar", "documents/": "*.md", "scripts/": "*.*"}
+_FILES = {"skills/": "*/**/*", "policies/": "*.cedar", "documents/": "*.md", "scripts/": "*.*"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,7 +125,9 @@ def _package_files(root: Path) -> list[str]:
     found = [name for name in (HEAD, "connections.yaml", "models.yaml") if (root / name).is_file()]
     for before in _KINDS:
         pattern = _FILES.get(before, "*.yaml")
-        found.extend(path.relative_to(root).as_posix() for path in sorted((root / before).glob(pattern)))
+        for path in sorted((root / before).glob(pattern)):
+            if path.is_file() and not is_of_a_system(path.relative_to(root).parts):
+                found.append(path.relative_to(root).as_posix())
     return found
 
 
@@ -145,7 +147,7 @@ def _collected(package: AgentPackage) -> list[Part]:
             found[part.kind, part.id] = part
             waiting.extend(reversed(part.uses))
         # a file of Python that is loaded twice, as itself and as __main__, makes each of its parts twice
-        elif known is not part and (known.place != part.place or known.value != part.value):
+        elif known is not part and (known.place, known.value, known.files) != (part.place, part.value, part.files):
             raise WrongPackage(f'There are two of the kind "{part.kind}" with the id "{part.id}": {known.place} and {part.place}.')
     return list(found.values())
 
@@ -172,7 +174,7 @@ def build(package: AgentPackage) -> Built:
 
     It does not check what is in them: `Built.check` does.
     """
-    files: dict[str, str] = {HEAD: f"{_yaml.block(package.head)}\n"}
+    files: dict[str, str | bytes] = {HEAD: f"{_yaml.block(package.head)}\n"}
     places: dict[tuple[str, tuple[str | int, ...]], Place] = {(HEAD, ()): package.place}
     named: dict[str, dict[str, Json]] = {"connections": {}, "models": {}}
     # by their ids, so that the order of the code does not matter
@@ -182,7 +184,12 @@ def build(package: AgentPackage) -> Built:
             named[group][part.id] = part.value
             places[f"{group}.yaml", (group, part.id)] = part.place
             continue
-        files[part.path] = _content(part)
+        for name, content in part.files.items():
+            files[f"{part.before}{part.id}/{name}"] = content
+            places[f"{part.before}{part.id}/{name}", ()] = part.place
+        # a skill that came as a folder has its text among its files
+        if SKILL_TEXT not in part.files:
+            files[part.path] = _content(part)
         places[part.path, ()] = part.place
         places.update({(part.path, path): place for path, place in part.inside.items()})
     for group, values in named.items():
@@ -191,7 +198,9 @@ def build(package: AgentPackage) -> Built:
     return Built({path: _bytes(path, text) for path, text in files.items()}, places)
 
 
-def _bytes(path: str, text: str) -> bytes:
+def _bytes(path: str, text: str | bytes) -> bytes:
+    if isinstance(text, bytes):
+        return text
     try:
         return text.encode()
     except UnicodeEncodeError:

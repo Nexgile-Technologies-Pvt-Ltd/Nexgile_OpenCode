@@ -16,7 +16,7 @@ import { DocumentMenuContext, menuGroups, useDocumentMenuEntries, type DocumentM
 import { actionsAt, useSpecDocumentActions, type SpecDocumentAction, type SpecDocumentContext } from './registries'
 import { reportEditorProblem } from './report'
 
-export type DocumentBar = Pick<PageBarProps, 'title' | 'state' | 'fact' | 'actions'>
+export type DocumentBar = Pick<PageBarProps, 'title' | 'state' | 'fact' | 'actions' | 'menuOpen'>
 
 /** How long an answer that is no failure stands there. */
 const SAID_MS = 5_000

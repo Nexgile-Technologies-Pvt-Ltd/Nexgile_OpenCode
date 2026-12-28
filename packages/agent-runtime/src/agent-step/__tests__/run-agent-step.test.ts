@@ -786,6 +786,30 @@ describe('a step that waits for its model', () => {
     expect(minutes).toBeLessThanOrEqual(330)
   })
 
+  test('it takes what holds now after it has waited for a repair, and for a vendor only when that one stays away', async () => {
+    const taken = async (code: 'no_connection' | 'not_allowed' | 'model_gone', minutes: number) => {
+      let times = 0
+      const { result, parts } = await play((ctx) => Object.assign(new PlayedModel([awayFor(minutes, ctx, code)]), { takeRepair: async () => void times++ }))
+      expect(result.kind).toBe('done')
+      return [times, parts.ctx.sleeps.length]
+    }
+    // before each question but the first
+    expect(await taken('not_allowed', 1)).toEqual([2, 2])
+    expect(await taken('model_gone', 20)).toEqual([6, 6])
+    // ten seconds, one minute and five minutes are not long
+    expect(await taken('no_connection', 6)).toEqual([0, 3])
+    expect(await taken('no_connection', 20)).toEqual([3, 6])
+  })
+
+  test('without a price it waits, and with the model that somebody has given the area since it goes on', async () => {
+    const ctx = new TestContext(nothingKept())
+    const model = Object.assign(new PlayedModel([says(GOOD)]), { takeRepair: async () => void (model.highest = '0.001') })
+    model.highest = null
+    const result = await runAgentStep(waiting(), services(model, invoice(), { ctx }))
+    expect(result.kind).toBe('done')
+    expect(ctx.sleeps).toEqual([10_000])
+  })
+
   test('what the model said before it was away is not asked and not paid again', async () => {
     const { result, model, parts } = await play((ctx) => {
       let back: number | null = null

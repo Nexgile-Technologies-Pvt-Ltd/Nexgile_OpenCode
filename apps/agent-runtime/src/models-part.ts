@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { Clock, ModelClient, Stops } from '@nexgile/agent-runtime/contracts'
 import { NetworkProblem, openNetwork, type Network, type OpenNetwork } from '@nexgile/agent-runtime/http'
-import { askOne, type AzureTokens, createModelClient, localSecrets, ModelTests, SecretMissing, tellOperators, statesInStore, type KeyPlace, type ModelStates, type SecretSource } from '@nexgile/agent-runtime/models'
+import { askOne, type AzureTokens, connectionsIn, type ConnectionSettings, createModelClient, localSecrets, type ModelClientParts, ModelTests, SecretMissing, tellOperators, statesInStore, type KeyPlace, type ModelStates, type SecretSource } from '@nexgile/agent-runtime/models'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
@@ -50,7 +50,7 @@ async function warnOfMissing(settings: Settings, secrets: SecretSource, log: Log
   }
 }
 
-interface ModelsBase {
+export interface ModelsBase {
   settings: Settings
   areaSettings: AreaSettingsNow
   /** Of the settings file, and what administrators have given on a page. */
@@ -62,6 +62,8 @@ interface ModelsBase {
   releases: Pick<StoredReleases, 'reserveTested' | 'load'>
   /** What the units in Studio say about models (ORG-3). */
   rules?: Pick<StudioRules, 'whyNotModel' | 'whyNotModelIn'>
+  /** The rules of the organisation (SAF-1). */
+  whyNot: NonNullable<ModelClientParts['whyNot']>
   clock: Clock
   /** For the signatures that a vendor checks. */
   machineClock: Clock
@@ -71,14 +73,22 @@ interface ModelsBase {
 const statesOf = ({ store, log }: Pick<ModelsBase, 'store' | 'log'>): ModelStates =>
   statesInStore({ store, say: (error) => log.warn('model_states_failed', { error: (error as Error).message, says: 'What is known of models that are away could not be read or written. This copy of the program remembers for itself until it can.' }) })
 
+/**
+ * What a connection promises to the organisation. Its rules ask for labels, such as where the data goes: only the settings file can say that, and
+ * whoever saves a connection on the page "Models" writes its labels themselves.
+ */
+export const asPromised = ({ models }: Pick<Settings, 'models'>, area: string, name: string, connection: ConnectionSettings): ConnectionSettings =>
+  Object.hasOwn(connectionsIn(models, area), name) ? connection : { ...connection, labels: [] }
+
 /** It is of one area, whose administrator has saved it on a page, now or before somebody has put it into the settings file. */
 const isOfArea = ({ models }: Settings) => (_area: string, connection: string): boolean => !Object.hasOwn(models.connections, connection)
 
 export async function createModels(base: ModelsBase): Promise<ModelClient> {
-  const { settings, areaSettings, secrets, network, azure, store, stops, releases, rules, clock, machineClock, log } = base
+  const { settings, areaSettings, secrets, network, azure, store, stops, releases, rules, whyNot, clock, machineClock, log } = base
   await warnOfMissing(settings, secrets, log)
   return createModelClient({
     settings: async ({ areaId, runId }) => ({ ...settings.models, connections: areaSettings.of(areaId, 'modelConnections'), areas: { [areaId]: await areaSettings.ofRun(areaId, runId, 'models') } }),
+    takeRepair: async ({ areaId, runId }) => (runId === undefined ? undefined : areaSettings.renewRun(areaId, runId)),
     secrets,
     network,
     azure,
@@ -90,6 +100,7 @@ export async function createModels(base: ModelsBase): Promise<ModelClient> {
       },
     }),
     reserveTested: (question) => releases.reserveTested(question),
+    whyNot,
     states: statesOf(base),
     stops,
     tell: tellOperators({ store, clock }),
@@ -101,13 +112,13 @@ export async function createModels(base: ModelsBase): Promise<ModelClient> {
 
 /** The tests of the models of a list: by the program itself, and when an administrator asks for one. */
 export function createModelTests(base: Omit<ModelsBase, 'releases' | 'rules'>): ModelTests {
-  const { settings, areaSettings, secrets, network, azure, store, stops, clock, machineClock } = base
+  const { settings, areaSettings, secrets, network, azure, store, stops, whyNot, clock, machineClock } = base
   const connectionsOf = (area: string) => areaSettings.of(area, 'modelConnections')
   return new ModelTests({
     store,
     clock: machineClock,
     states: statesOf(base),
-    ask: askOne({ connectionsOf, secrets, network, azure, stops, tell: tellOperators({ store, clock }), clock: machineClock, hasNewWays: (area) => hasFeature(settings, area, 'models'), staysAtItsAddress: isOfArea(settings) }),
+    ask: askOne({ connectionsOf, secrets, network, azure, stops, whyNot, tell: tellOperators({ store, clock }), clock: machineClock, hasNewWays: (area) => hasFeature(settings, area, 'models'), staysAtItsAddress: isOfArea(settings) }),
     settingsOf: (area) => ({ connections: connectionsOf(area), roles: areaSettings.of(area, 'models') }),
   })
 }

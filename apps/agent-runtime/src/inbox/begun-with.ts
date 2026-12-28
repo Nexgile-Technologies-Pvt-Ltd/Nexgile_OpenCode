@@ -31,5 +31,5 @@ export async function giversOf(tx: AreaTx, files: readonly Given[]): Promise<(fi
   const ids = (kind: FileRow['givenBy']['kind']) => [...new Set(files.flatMap(({ givenBy }) => (givenBy.kind === kind ? [givenBy.id] : [])))]
   const [people, keys] = [ids('person'), ids('api')]
   const names = people.length + keys.length === 0 ? { people: {}, keys: {} } : await namesOfIds(tx, { people, keys })
-  return ({ givenBy: { kind, id } }) => (kind === 'event' ? id : ((kind === 'person' ? names.people : names.keys)[id] ?? null))
+  return ({ givenBy: { kind, id } }) => (kind === 'event' || kind === 'connection' ? id : ((kind === 'person' ? names.people : names.keys)[id] ?? null))
 }

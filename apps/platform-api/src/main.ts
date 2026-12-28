@@ -98,6 +98,7 @@ import { registerTreeReadJobs } from './specs/design-docs/tree-store.ts'
 import { registerFeatureRecheckJobs, startRechecks } from './specs/feature-rechecks/index.ts'
 import { registerCodeSortsJobs, startCodeSorts } from './specs/code-sorts/index.ts'
 import { startRuleVerdicts } from './specs/rule-verdicts/env.ts'
+import { registerWordChangesJobs, startWordChanges } from './specs/word-changes/env.ts'
 import { registerOldSystemJobs, watchOldSystems } from './specs/old-system/index.ts'
 import { registerOldSpecsJobs, startOldSpecs } from './specs/old-specs/index.ts'
 import { registerProductForkJobs, startProductForks } from './specs/product-forks/index.ts'
@@ -135,6 +136,7 @@ import { registerSourcesFromNotesJob } from './specs/sources-from-notes.ts'
 import { registerKindsFromLabelsJob } from './specs/comment-kinds.ts'
 import { registerWritingRulesJob } from './specs/writing-rules.ts'
 import { registerDocumentFactsJob, startDocumentFacts } from './specs/document-facts.ts'
+import { registerReleaseCriteriaJob } from './specs/results/release-criteria.ts'
 import { startSearchIndex } from './specs/search/index.ts'
 import { registerSearchJobs, startSearchChunksGauge } from './specs/search/jobs.ts'
 import { handOnAgentJobs, registerAgentJobJobs } from './specs/agent-jobs/dispatcher.ts'
@@ -173,6 +175,7 @@ import { startCodeOwners } from './specs/code-owners/service.ts'
 import { startCommentChecks } from './specs/comment-checks/env.ts'
 import { startFeatureDesigns } from './specs/feature-designs/env.ts'
 import { registerDesignUpdateJobs } from './specs/feature-designs/updates.ts'
+import { startMeetings } from './specs/meetings/env.ts'
 import { startReviewWalks } from './specs/review-walk/env.ts'
 import { startSecondLooks } from './specs/second-look/env.ts'
 import { expertInterviewsEnv } from './specs/expert-interviews/env.ts'
@@ -268,6 +271,7 @@ import { registerStudioJobs } from './studio/projects/jobs.ts'
 import { closePackageReading } from './studio/reading/index.ts'
 import { registerStudioRegistryJobs } from './studio/registry/jobs.ts'
 import { registerStudioRegistryLeavers } from './studio/registry/leavers.ts'
+import { registerStudioUnitLeavers } from './studio/units/alone.ts'
 import { registerStudioRuntimeJobs } from './studio/runtimes/jobs.ts'
 import { registerBuiltinSeedHook, registerSeedBuiltinJob } from './skills-library/seed.ts'
 import { startKnowledgeChunksGauge } from './knowledge/metrics.ts'
@@ -568,6 +572,10 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // LIB-1: nobody answers any more for the agents of somebody who is no member, and the Owners and Admins hear so
   const removeLeavers = once(() => registerStudioRegistryLeavers({ notifier: deps.notifier, enabled: studioRegistryOn }))
   deps.lifecycle.onShutdown('studio.registry.leavers', async () => removeLeavers())
+  // ORG-3: nobody looks after a unit any more, and those of the unit above hear so
+  const studioUnitsOn = (orgId: string): boolean => deps.flags.isEnabled('studio.enabled', { orgId }) && deps.flags.isEnabled('studio.gaps.org', { orgId })
+  const removeUnitLeavers = once(() => registerStudioUnitLeavers({ notifier: deps.notifier, enabled: studioUnitsOn }))
+  deps.lifecycle.onShutdown('studio.units.leavers', async () => removeUnitLeavers())
   // CAG-2: a new organisation's Skills Library gets the skills Nexgile ships (the job runs where workers do)
   const removeSeedHook = once(() => registerBuiltinSeedHook())
   deps.lifecycle.onShutdown('skills_library.seed_hook', async () => removeSeedHook())
@@ -749,6 +757,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('specs.code_sorts', async () => stopCodeSorts())
     const stopRuleVerdicts = startRuleVerdicts(deps)
     deps.lifecycle.onShutdown('specs.rule_verdicts', async () => stopRuleVerdicts())
+    const stopWordChanges = startWordChanges(deps)
+    deps.lifecycle.onShutdown('specs.word_changes', async () => stopWordChanges())
     // DFT-4: what follows from the answer to a difference between code and documents, until it is carried out
     const stopDifferenceWork = startDifferenceWork(deps)
     deps.lifecycle.onShutdown('drift.differences.work', async () => stopDifferenceWork())
@@ -761,6 +771,9 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     // RVW-5: the agent writes a question with answers for each finding of a review
     const stopReviewWalks = startReviewWalks(deps)
     deps.lifecycle.onShutdown('specs.review_walk', async () => stopReviewWalks())
+    // KNW-4: the agent says what a meeting decided, one part of it after the other
+    const stopMeetings = startMeetings(deps)
+    deps.lifecycle.onShutdown('specs.meetings', async () => stopMeetings())
     // RVW-6: a person asks the agent whether a comment is right
     const stopCommentChecks = startCommentChecks(deps)
     deps.lifecycle.onShutdown('specs.comment_checks', async () => stopCommentChecks())
@@ -1234,6 +1247,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerFeatureRecheckJobs(registry, deps)
     registerOldSpecsJobs(registry, deps)
     // OLD-2: the code cut into pieces, again after each push, and the agents that sort them
+    registerWordChangesJobs(registry, deps)
     const removeCodeSortPushes = registerCodeSortsJobs(registry, deps)
     deps.lifecycle.onShutdown('specs.code_sorts.pushes', async () => removeCodeSortPushes())
     registerOldSystemJobs(registry, deps)
@@ -1270,6 +1284,8 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     deps.lifecycle.onShutdown('specs.release_fixes.pushes', async () => removeReleaseFixPushes())
     // SHL-2: the facts of documents that no revision told yet, every 10 minutes
     registerDocumentFactsJob(registry)
+    // SHL-5: how many criteria of a release had a passed test, for the releases that nobody asked about yet
+    registerReleaseCriteriaJob(registry)
     // SPC-14: the 10-minute catch-up of the search index, and specs_search_chunks every hour
     registerSearchJobs(registry)
     // LNG-2: a knowledge file read again in the language a person chose, and the passages indexed before LNG-2

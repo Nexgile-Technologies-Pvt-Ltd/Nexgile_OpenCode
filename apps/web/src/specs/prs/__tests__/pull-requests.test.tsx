@@ -11,6 +11,7 @@ import { render, textOf } from '../../__tests__/fixtures'
 import { PrBadge } from '../PrBadge'
 import { PullRequestList } from '../PullRequestList'
 import { prSettingsProblem, PullRequestSettingsView } from '../PullRequestSettings'
+import { RunVideos, videoChange } from '../RunVideos'
 import { badgeParts, doneWithOpenPullRequest, pullRequestLinks, pullRequestName, pullRequestSource, rescanWaitMinutes, safePullRequestUrl } from '../model'
 
 const now = Date.parse('2026-12-03T12:00:00.000Z')
@@ -238,5 +239,26 @@ describe('the settings section', () => {
     const text = textOf(render(<PullRequestSettingsView settings={empty} canManage canRescan now={now} onToggle={() => {}} onRescan={() => {}} />))
     expect(text).toContain('No webhook delivery in the last 7 days')
     expect(text).toContain('Connect a repository')
+  })
+})
+
+describe('the videos of runs (CWK-5)', () => {
+  const now = { days: 90, pictureInPullRequest: true }
+  test('only what was changed is sent, and a number that is none is not', () => {
+    expect(videoChange({ days: '90', picture: true }, now)).toEqual({})
+    expect(videoChange({ days: ' 30 ', picture: true }, now)).toEqual({ days: 30 })
+    expect(videoChange({ days: '90', picture: false }, now)).toEqual({ pictureInPullRequest: false })
+    expect(videoChange({ days: '365', picture: false }, now)).toEqual({ days: 365, pictureInPullRequest: false })
+    for (const days of ['', '0', '366', '-1', '1.5', '1e2', 'abc', '9999999999']) expect(videoChange({ days, picture: false }, now)).toBeNull()
+  })
+  test('what is kept, what a shorter time does, and that the video is never in the pull request; read-only without the right', () => {
+    const edit = render(<RunVideos settings={now} canManage onSave={async () => now} />)
+    for (const words of ['Videos of runs', 'Days to keep a video', 'older videos are deleted within a day', 'Show the first picture in the pull request', 'Only in private repositories', 'The video itself is never put there.']) expect(textOf(edit)).toContain(words)
+    expect(edit).toContain('value="90"')
+    expect(edit).toContain('data-run-videos-save')
+    const read = render(<RunVideos settings={{ days: 7, pictureInPullRequest: false }} canManage={false} onSave={async () => now} />)
+    expect(read).toContain('value="7"')
+    expect(read.match(/disabled=""/g)).toHaveLength(2)
+    expect(read).not.toContain('data-run-videos-save')
   })
 })

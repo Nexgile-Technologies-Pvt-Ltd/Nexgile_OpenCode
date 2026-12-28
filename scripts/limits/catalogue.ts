@@ -99,8 +99,10 @@ import {
   SPECS_SHARE_LIMITS,
   CHANGE_REQUEST_LIMITS,
   OPEN_POINT_LIMITS,
+  MEETING_LIMITS,
   RULE_CHECK_LIMITS,
   RULE_SAMPLE_LIMITS,
+  WORD_CHANGE_LIMITS,
   RULE_TEST_LIMITS,
   REQUIREMENT_SOURCE_LIMITS,
   SOURCE_QUESTION_LIMITS,
@@ -153,6 +155,7 @@ import {
   SPEC_CONTENTS_LIMITS,
   TRANSITION_LIMITS,
   REPOSITORY_TEMPLATE_LIMITS,
+  RESULT_LIMITS,
   RETIREMENT_LIMITS,
   SPEC_TERM_LIMITS,
   SPECS_SEARCH_LIMITS,
@@ -238,6 +241,7 @@ import { CHANGE_REASON_LIMITS } from '@nexgile/spec-model/change-reason'
 import { MAX_CONTRACT_DEPTH, MAX_CONTRACT_NODES } from '@nexgile/spec-model/contracts/source'
 import { DESIGN_BLOCK_LIMITS } from '@nexgile/spec-model/design-blocks'
 import { MAX_FEATURES_PER_PROJECT, MAX_FEATURES_PER_SPEC } from '@nexgile/spec-model/features'
+import { MEETING_POINTS } from '@nexgile/spec-model/meeting-points'
 import { COMPARED_RULES_MAX } from '@nexgile/spec-model/rule-comparison'
 import { RULE_ROUNDS } from '@nexgile/spec-model/rule-verdicts'
 import { MAX_DESIGN_DOCS_PER_PROJECT, MAX_PROJECT_DOC_BYTES, MAX_PROJECT_DOCS_PER_PROJECT } from '@nexgile/spec-model/project-docs'
@@ -639,12 +643,14 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.parityRuns.*', 'RPL-6'],
   ['specs.closing.*', 'RPL-9'],
   ['specs.retirement.*', 'IMP-11'],
+  ['specs.results.*', 'SHL-5'],
   ['specs.rechecks.*', 'RUL-7'],
   ['specs.oldSpecs.*', 'RUL-9'],
   ['specs.codeSorts.*', 'OLD-2'],
   ['specs.oldSystem.*', 'OLD-1'],
   ['specs.ruleVerdicts.*', 'OLD-3'],
   ['specs.ruleSamples.*', 'OLD-5'],
+  ['specs.wordChanges.*', 'OLD-6'],
   ['specs.productMerges.*', 'RPL-8'],
   ['specs.comparisons.*', 'RPO-16'],
   ['specs.forks.*', 'RPO-15'],
@@ -693,6 +699,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.impact.*', 'IMP-1'],
   ['specs.impact.hold', 'IMP-2'],
   ['specs.ruleChecks.*', 'RUL-3'],
+  ['specs.meetings.*', 'KNW-4'],
   ['specs.expertInterviews.*', 'RUL-5'],
   ['specs.expertQuestions.*', 'RUL-5'],
   ['specs.ruleWhy.*', 'DBR-3'],
@@ -1208,6 +1215,13 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'Reminders of rules that wait', key: 'person and project', limit: `${num(RULE_CHECK_LIMITS.remindAfterDays.length)}, after ${RULE_CHECK_LIMITS.remindAfterDays.join(' and ')} working days`, window: '—', over: 'no more is sent', owner: 'RUL-3' },
       { what: 'Rules drawn for a sample of an old system; people who grade one', key: 'sample', limit: `${num(RULE_SAMPLE_LIMITS.drawn)}; ${num(RULE_SAMPLE_LIMITS.people)}`, window: '—', over: 'a sample never asks for more rules; 400 `validation_failed` for more people', owner: 'OLD-5' },
       { what: 'A drawn rule that is kept for the person who has it before them', key: 'person and sample', limit: 'one rule', window: `${num(RULE_SAMPLE_LIMITS.heldMinutes)} minutes`, over: 'somebody else gets it; the answer of the first person still counts as a second one', owner: 'OLD-5' },
+      { what: 'Characters of a meeting that are read at once for what was decided', key: 'agent job', limit: num(MEETING_POINTS.partChars), window: '—', over: 'the next part is a job of its own', owner: 'KNW-4' },
+      { what: 'Parts of a meeting that are read', key: 'file and project', limit: num(MEETING_POINTS.parts), window: '—', over: 'the rest is not read, and the panel says so', owner: 'KNW-4' },
+      { what: 'Decisions, things to do and what was only talked about of a meeting', key: 'file and project', limit: `${num(MEETING_LIMITS.points)}, ${num(MEETING_POINTS.points)} of one part`, window: '—', over: 'the rest is left out, and the panel says how many', owner: 'KNW-4' },
+      { what: 'Decisions of a meeting that are suggested at once', key: 'request', limit: num(MEETING_LIMITS.suggest), window: '—', over: '400 `validation_failed`', owner: 'KNW-4' },
+      { what: 'Words changed at once; what a person says about how rules are written', key: 'request', limit: `${num(WORD_CHANGE_LIMITS.words)}; ${num(WORD_CHANGE_LIMITS.writingChars)} characters`, window: '—', over: '400 `validation_failed`', owner: 'OLD-6' },
+      { what: 'Changes of words under way; changes of a project that are kept', key: 'project', limit: `1; ${num(WORD_CHANGE_LIMITS.changes)}`, window: '—', over: '409 `conflict` (`details.reason`: `other_change`); the oldest that are over go', owner: 'OLD-6' },
+      { what: 'The trial of a change of words, before anybody names an amount', key: 'change', limit: `${num(WORD_CHANGE_LIMITS.trial)} texts, US$${num(WORD_CHANGE_LIMITS.trialUsd)}`, window: '—', over: 'the change makes a break (`budget`)', owner: 'OLD-6' },
       { what: 'Questions an interview is sent with', key: 'interview', limit: `${num(EXPERT_INTERVIEW_LIMITS.questions)} and the last one, “What did we not ask?”`, window: '—', over: '400 `validation_failed`; the agent asks no more', owner: 'RUL-5' },
       { what: 'Further questions about an answer', key: 'answer', limit: num(1), window: '—', over: 'none is asked', owner: 'RUL-5' },
       { what: 'Questions of an interview with those that were added since', key: 'interview', limit: num(EXPERT_INTERVIEW_LIMITS.questionsInAll), window: '—', over: `${reached('expert_questions')} for one that is passed on; no further question is asked`, owner: 'RUL-5' },
@@ -1300,6 +1314,8 @@ function specsArea(c: PlatformConfig): LimitArea {
       { what: 'How far away the day is on which a feature is retired', key: 'plan', limit: `${num(RETIREMENT_LIMITS.years)} years`, window: '—', over: '400 `validation_failed`', owner: 'IMP-11' },
       { what: 'Open specs, places in the code and test cases that the page of a feature lists before it is retired', key: 'feature', limit: `${num(RETIREMENT_LIMITS.specsShown)}, ${num(RETIREMENT_LIMITS.codeShown)} and ${num(RETIREMENT_LIMITS.casesShown)}`, window: '—', over: 'the first are listed, and the page says how many there are', owner: 'IMP-11' },
       { what: 'Retired features that the feature tree lists', key: 'project', limit: num(RETIREMENT_LIMITS.listed), window: '—', over: 'the ones retired last are listed; the others keep their pages', owner: 'IMP-11' },
+      { what: 'Projects in the results of an organisation', key: 'organisation and person', limit: num(RESULT_LIMITS.projects), window: '—', over: 'the first by name are listed, and the page says how many more there are; the six numbers are over all of them', owner: 'SHL-5' },
+      { what: 'How far back the results go', key: 'period', limit: `${num(RESULT_LIMITS.yearsBack)} years`, window: '—', over: '400 `validation_failed`', owner: 'SHL-5' },
       { what: 'Looks at what changed since the rules were read, at work', key: 'project', limit: '1', window: '—', over: '409 `conflict` (`details.reason`: `recheck_active`)', owner: 'RUL-7' },
       { what: 'Changed files of one feature that are compared', key: 'feature document', limit: num(RECHECK_LIMITS.filesPerFeature), window: '—', over: 'the feature is not compared, and the page says so', owner: 'RUL-7' },
       { what: 'Changed files one look compares', key: 'look', limit: num(RECHECK_LIMITS.filesPerLook), window: '—', over: 'the features after that wait for the next look', owner: 'RUL-7' },

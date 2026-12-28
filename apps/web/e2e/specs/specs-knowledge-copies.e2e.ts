@@ -8,6 +8,7 @@
  */
 import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { openFile, openStart, panel, searchFor } from './support/knowledge-page.ts'
 import { addProjectMember, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -15,8 +16,6 @@ const VIEWER = 'viewer@acme.test'
 /** The comparison runs every 15 seconds, after the files were read. */
 const COMPARED_MS = 90_000
 
-const panel = (page: Page) => page.locator('[data-knowledge-panel]')
-const row = (page: Page, name: string) => page.locator('[data-knowledge-file]').filter({ has: page.locator('[data-knowledge-name]').getByText(name, { exact: true }) })
 const dialog = (page: Page) => page.locator('[data-settings-dialog="knowledge-copies"]')
 const inDialog = (page: Page, name: string) => dialog(page).locator('[data-knowledge-copy]').filter({ hasText: name })
 
@@ -33,13 +32,6 @@ const policy = (topic: string, amount: string, more = '') =>
 
 const upload = (page: Page, files: Array<[name: string, text: string]>) =>
   page.locator('[data-knowledge-file-input]').setInputFiles(files.map(([name, text]) => ({ name, mimeType: 'text/markdown', buffer: Buffer.from(text) })))
-const hitsOf = async (page: Page, words: string) => {
-  await panel(page).locator('[data-knowledge-search]').fill(words)
-  await panel(page).locator('[data-knowledge-search-submit]').click()
-  const hits = panel(page).locator('[data-knowledge-hit]')
-  await expect(hits.first()).toBeVisible()
-  return hits
-}
 async function press(target: Locator) {
   await target.focus()
   await target.press('Enter')
@@ -81,27 +73,29 @@ test('near-copies are found, compared, chosen and taken back by keyboard, and a 
   await expectNoSeriousViolations(page)
   await page.keyboard.press('Escape')
   await expect(dialog(page)).toHaveCount(0)
-  await expect(row(page, 'Lodging policy 2024.md').locator('[data-knowledge-replaced]')).toContainText('Replaced by Lodging policy 2026 final.md')
+  await expect((await openFile(page, 'Lodging policy 2024.md')).locator('[data-knowledge-replaced]')).toContainText('Replaced by Lodging policy 2026 final.md')
+  await openStart(page)
   await expect(line).toContainText('it is decided which one counts')
 
-  const hits = await hitsOf(page, 'lodging allowance')
+  const hits = await searchFor(page, 'lodging allowance')
   await expect(hits.first()).toContainText('Lodging policy 2026 final.md')
   await expect(hits.first().locator('[data-knowledge-hit-replaced]')).toHaveCount(0)
   await expect(hits.last().locator('[data-knowledge-hit-replaced]')).toContainText('Replaced by Lodging policy 2026 final.md')
 
   // a copy that came after the choice asks; "Yes" makes it the one that counts
   await upload(page, [['Lodging policy 2027.md', policy('lodging', '125 euros', 'The amounts are looked at again each January.')]])
-  const question = row(page, 'Lodging policy 2027.md').locator('[data-knowledge-copy-question]')
+  const question = (await openFile(page, 'Lodging policy 2027.md')).locator('[data-knowledge-copy-question]')
   await expect(question).toContainText('This looks like a newer copy of Lodging policy 2026 final.md. Does it replace it?', { timeout: COMPARED_MS })
   await expectNoSeriousViolations(page)
   await page.setViewportSize({ width: 320, height: 720 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true)
   await page.setViewportSize({ width: 1280, height: 800 })
   await press(question.locator('[data-knowledge-copy-yes]'))
-  await expect(row(page, 'Lodging policy 2026 final.md').locator('[data-knowledge-replaced]')).toContainText('Replaced by Lodging policy 2027.md')
+  await expect((await openFile(page, 'Lodging policy 2026 final.md')).locator('[data-knowledge-replaced]')).toContainText('Replaced by Lodging policy 2027.md')
   await expect(question).toHaveCount(0)
 
   // Undo gives back the choice before it, and a second one that nobody chose
+  await openStart(page)
   await press(line.locator('[data-knowledge-copies-open]'))
   await press(dialog(page).getByRole('button', { name: 'Undo: Lodging policy 2027.md counts' }))
   await expect(dialog(page).locator('[data-knowledge-copies-done]')).toContainText('The last choice was taken back.')

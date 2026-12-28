@@ -8,6 +8,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExtern
 import { useTranslation } from 'react-i18next'
 import { EmptyState } from '../EmptyState'
 import { FileCode, Plus } from 'lucide-react'
+import { isNoText } from '@nexgile/agent-spec/files'
 import type { Undecided } from '@nexgile/agent-spec/merge'
 import { STUDIO_PROJECT_LIMITS } from '@nexgile/platform-client'
 import { useEnoughRoom } from '@nexgile/agent-picture/page'
@@ -20,6 +21,7 @@ import { guardLeaving, navigateShell, useShellSearch } from '../../shell/router'
 import { useKnownSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
 import { FOCUS, LINK } from '../changes/parts'
+import { NoText } from '../files/NoText'
 import { useGap } from '../gaps'
 import type { StudioClient } from '../home-store'
 import { useLockEnd } from '../locks/SaveCopy'
@@ -272,8 +274,10 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
       store.change(path!, before)
       return open(path!)
     }
-    editor.current?.replace(before)
-    editor.current?.focus()
+    // a picture has no editor, and it can stand in place of a text
+    if (!editor.current || isNoText(before)) return store.change(path!, before)
+    editor.current.replace(before)
+    editor.current.focus()
   }
 
   // --- Leaving ---------------------------------------------------------------------------------------------------------------------------
@@ -363,12 +367,14 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
               {mayEdit && text !== undefined && <button type="button" onClick={deleteFile} disabled={isSaving} className={`${LINK} rounded-sm ${FOCUS}`} data-delete-file="">{t('studio.code.drop.open')}</button>}
               {workflow !== null && <ShellLink href={pictureOf()} onClick={toPicture} className={LINK} data-show-in-picture="">{t('studio.code.showInPicture')}</ShellLink>}
             </header>
-            {mayEdit && about?.kind === 'file' && <DecideFile ref={panel} theyDeleted={about.theirs === null} onDecide={(takeTheirs) => { store.decide(path!, takeTheirs); goOn() }} />}
+            {mayEdit && about?.kind === 'file' && <DecideFile ref={panel} deleted={about.theirs === null ? 'they' : code.changes.get(path!) === null ? 'i' : null} onDecide={(takeTheirs) => { store.decide(path!, takeTheirs); goOn() }} />}
             {mayEdit && about?.kind === 'places' && text !== undefined && (
               <DecidePlaces ref={panel} key={path} places={about.places} text={text} onShow={(line) => editor.current?.goTo(line)} onDecide={(index, takeTheirs) => { editor.current?.decide(index, takeTheirs); goOn() }} />
             )}
             {text === undefined
               ? <p id={`${id}-deleted`} className="p-4 text-label text-secondary" data-no-file="">{t(mark === 'deleted' ? 'studio.code.isDeleted' : 'studio.code.notHere', { file: path, version: base.version })}</p>
+              : isNoText(text)
+              ? <NoText key={path} path={path!} words={text} {...(mayEdit && !isSaving && { onReplace: (words: string) => store.change(path!, words) })} />
               : (
                   <div className="flex min-h-0 min-w-0 flex-1 flex-col max-[49.99rem]:h-[70dvh] max-[49.99rem]:flex-none">
                     <Editor

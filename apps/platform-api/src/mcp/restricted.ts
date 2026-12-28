@@ -48,6 +48,8 @@ export const RESTRICTED_TOOL_RULES: Readonly<Partial<Record<SpecsMcpToolName, Ru
   add_comment: 'waits',
   create_work_item: 'waits',
   update_work_item: 'waits',
+  // CWK-8: it takes an item and says nothing
+  start_next_work_item: 'nothing',
   update_work_item_status: (input) => typeof input.note === 'string',
   create_knowledge_note: 'waits',
   suggest_knowledge_change: 'waits',

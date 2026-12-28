@@ -85,7 +85,7 @@ export function changesOf(row: DifferenceRow, places: readonly PlaceRow[], work:
       const pending = own.filter((m) => m.status === 'pending')
       return { document, suggestions: own.length, waiting: pending.length, first: pending[0]?.id ?? null }
     }).slice(0, L.changedDocuments),
-    left: seen(mine(report.left), ({ why }, document) => ({ document, why: why.slice(0, L.whyChars) })).slice(0, L.left),
+    left: seen(mine(report.left), ({ why, isRequirement }, document) => ({ document, why: why.slice(0, L.whyChars), isRequirement: isRequirement === true })).slice(0, L.left),
     tests: tests
       .filter((t) => work.versions.has(t.caseId))
       .slice(0, L.changedTests)

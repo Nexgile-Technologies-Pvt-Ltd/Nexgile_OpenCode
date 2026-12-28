@@ -90,6 +90,14 @@ test('the people whom the area names hear of it at once, once, however often the
   expect(await w.events(runId, 'content.checked')).toMatchObject([{ place: 'input', step: null, verdict: 'ask', harms: [{ harm: 'threats', level: 'high', rule: 'ask', count: 1, paths: ['/list/0'] }] }])
 })
 
+test('the try of a draft with made-up texts wakes nobody, and its record says what was found', async () => {
+  const runId = await w.start(refund, { list: ['<threats high>'] }, { isLookedAt: true, isTry: true })
+  expect((await w.question(runId)).request).toMatchObject({ title: expect.stringContaining('threats (high)') })
+  expect(await w.events(runId, 'content.checked')).toMatchObject([{ harms: [{ harm: 'threats', level: 'high' }] }])
+  expect(await told(runId)).toEqual([])
+  expect(await troubles(runId)).toEqual([])
+})
+
 test('what is only noted stands in the record: nobody is told, nobody is asked, and the complaint is worked on', async () => {
   const runId = await start('You <hate low> have lost my parcel.')
   expect(await w.over(runId)).toMatchObject({ result: 'done' })

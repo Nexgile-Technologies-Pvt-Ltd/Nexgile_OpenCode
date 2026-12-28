@@ -19,7 +19,8 @@ import { platformScript, setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { connectPath, filesHere, openFile, openSource, panel, searchFor } from './support/knowledge-page.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const ADMIN = 'admin@acme.test'
 const EDITOR = 'editor@acme.test'
@@ -53,9 +54,10 @@ async function shop(team: SpecsTeam, people: readonly string[]) {
   for (const email of people) await addProjectMember(team, project.id, email, 'viewer')
   await setFlag('specs.knowledge_connected_sources', '--allow-org', team.orgSlug)
   await expect.poll(async () => (await client.call('flags.org', { params: { orgId: team.orgId } })).flags['specs.knowledge_connected_sources'], { timeout: 30_000 }).toBe(true)
-  return { project, knowledge: `${specsPaths.project(team.orgSlug, 'SHP')}/knowledge` }
+  return { project, knowledge: knowledgeOf(team) }
 }
 
+const knowledgeOf = (team: SpecsTeam) => `${specsPaths.project(team.orgSlug, 'SHP')}/knowledge`
 const connectButton = (page: Page) => page.locator('[data-knowledge-connect]')
 const row = (page: Page) => page.locator('[data-knowledge-connected]')
 const answer = (page: Page, rule: 'source' | 'people' | 'everyone') => page.locator(`[data-choice="readers:${rule}"]`)
@@ -81,15 +83,10 @@ const THE_FILE = { found: true, files: 1 }
 const NOTHING = { found: false, files: 0 }
 /** What the page's person finds with a search for the word, and what the list of files has. */
 async function seen(page: Page, team: SpecsTeam, word: string): Promise<{ found: boolean; files: number }> {
-  await reloadShown(page, team, row(page))
-  // the list of files is read beside the sources: it shows either its files or that there is none
-  await expect(page.locator('[data-knowledge-file], [data-knowledge-empty]').first()).toBeVisible()
-  const files = await page.locator('[data-knowledge-file]').count()
-  await page.locator('[data-knowledge-search]').fill(word)
-  await page.locator('[data-knowledge-search-submit]').click()
-  const hit = page.getByText('offer is 74 euros').first()
-  await expect(hit.or(page.locator('[data-knowledge-no-hits]')).first()).toBeVisible()
-  return { found: await hit.isVisible(), files }
+  await openShown(page, team, knowledgeOf(team), panel(page))
+  const files = await filesHere(page)
+  const found = (await (await searchFor(page, word)).allInnerTexts()).join(' ').includes('offer is 74 euros')
+  return { found, files }
 }
 
 test('two people and one file: who is named finds it, who is not learns nothing of it, and a change holds at once', async ({ browser, specsTeam }) => {
@@ -104,7 +101,7 @@ test('two people and one file: who is named finds it, who is not learns nothing 
   const each = (pages: Page[]) => Promise.all(pages.map((page) => seen(page, team, word)))
 
   // Connected for one person: nobody named is no answer
-  await openShown(admin, team, knowledge, connectButton(admin))
+  await openShown(admin, team, connectPath(knowledge), connectButton(admin))
   await count(admin, space)
   await expect(answer(admin, 'source')).toBeChecked()
   await answer(admin, 'people').check()
@@ -119,17 +116,17 @@ test('two people and one file: who is named finds it, who is not learns nothing 
   await expect(row(admin)).toHaveAttribute('data-knowledge-connected-phase', 'synced', { timeout: 90_000 })
 
   // The one who is named finds it, and sees how many can
-  await openShown(viewer, team, knowledge, row(viewer))
   await expect(async () => expect(await seen(viewer, team, word)).toEqual(THE_FILE)).toPass({ timeout: 60_000 })
-  await viewer.locator('[data-knowledge-file-readers-toggle]').click()
+  await (await openFile(viewer, `Merger ${space.tag}.html`)).locator('[data-knowledge-file-readers-toggle]').click()
   await expect(viewer.locator('[data-knowledge-file-readers-words]')).toHaveText(words('readers.file.people_one', { number: 1 }))
+  await openSource(viewer, team, knowledge, space.name)
   await expect(row(viewer).locator('[data-knowledge-readers-you]')).toHaveCount(0)
   await expectNoSeriousViolations(viewer)
 
   // A colleague and the Admin are told why they see nothing, and see nothing
-  await openShown(editor, team, knowledge, row(editor))
   expect(await each([editor, admin])).toEqual([NOTHING, NOTHING])
   for (const page of [editor, admin]) {
+    await openSource(page, team, knowledge, space.name)
     await expect(row(page).locator('[data-knowledge-readers-you="not_chosen"]')).toHaveText(words(page === admin ? 'readers.you.notChosenManager' : 'readers.you.notChosen'))
     await expect(page.getByText(`Merger ${space.tag}`)).toHaveCount(0)
   }
@@ -161,6 +158,7 @@ test('two people and one file: who is named finds it, who is not learns nothing 
   await admin.locator('[data-readers-save]').click()
   await expect(row(admin).locator('[data-knowledge-readers="everyone"]')).toContainText(words('readers.row.everyoneProject'))
   expect(await each([viewer, editor, admin])).toEqual([THE_FILE, THE_FILE, THE_FILE])
+  await openSource(admin, team, knowledge, space.name)
 
   // As in Confluence: closed for all until we know who may open it there, and the Admin sees what and why
   await row(admin).locator('[data-knowledge-readers-change]').click()
@@ -174,10 +172,11 @@ test('two people and one file: who is named finds it, who is not learns nothing 
 
   // Then read as there: the colleague may open the space, the other one not, and is told so
   await expect(async () => expect(await seen(editor, team, word)).toEqual(THE_FILE)).toPass({ timeout: 150_000 })
-  await editor.locator('[data-knowledge-file-readers-toggle]').click()
+  await (await openFile(editor, `Merger ${space.tag}.html`)).locator('[data-knowledge-file-readers-toggle]').click()
   await expect(editor.locator('[data-knowledge-file-readers-words]')).toHaveText(words('readers.file.source_one', { number: 1, system: 'Confluence' }))
   expect(await each([viewer, admin])).toEqual([NOTHING, NOTHING])
   for (const page of [viewer, admin]) {
+    await openSource(page, team, knowledge, space.name)
     await expect(row(page).locator('[data-knowledge-readers-you="no_match"]')).toHaveText(words('readers.you.noMatch', { system: 'Confluence' }))
     await expect(row(page).locator('[data-knowledge-closed]')).toHaveCount(0)
   }
@@ -212,28 +211,24 @@ test('the same people as in Confluence: each finds what they may open there, a l
   const viewer = team.people[VIEWER]!.page
   /** The names of the files a person sees, and of those a search finds for them. */
   const finds = async (of: Page) => {
-    await reloadShown(of, team, row(of))
-    await of.locator('[data-knowledge-search]').fill(word)
-    await of.locator('[data-knowledge-search-submit]').click()
-    const hits = of.locator('[data-knowledge-hits]')
-    await expect(hits.or(of.locator('[data-knowledge-no-hits]')).first()).toBeVisible({ timeout: 15_000 })
-    const text = (await hits.isVisible()) ? await hits.innerText() : ''
-    return { files: await of.locator('[data-knowledge-file]').count(), hits: ['Orders', 'Board', 'Salaries'].filter((title) => text.includes(`rule of ${title.toLowerCase()}`)) }
+    await openShown(of, team, knowledge, panel(of))
+    const files = await filesHere(of)
+    const text = (await (await searchFor(of, word)).allInnerTexts()).join('\n')
+    return { files, hits: ['Orders', 'Board', 'Salaries'].filter((title) => text.includes(`rule of ${title.toLowerCase()}`)) }
   }
 
-  await openShown(admin, team, knowledge, connectButton(admin))
+  await openShown(admin, team, connectPath(knowledge), connectButton(admin))
   await count(admin, { key, name })
   await expect(answer(admin, 'source')).toBeChecked()
   await admin.locator('[data-choose-start]').click()
   await expect(row(admin)).toHaveAttribute('data-knowledge-connected-phase', 'synced', { timeout: 90_000 })
 
   // The permissions came with the copies. The Admin of the organisation has no account there
-  await openShown(editor, team, knowledge, row(editor))
   await expect(async () => expect(await finds(editor)).toEqual({ files: 3, hits: ['Orders', 'Board', 'Salaries'] })).toPass({ timeout: 60_000 })
-  await openShown(viewer, team, knowledge, row(viewer))
   expect(await finds(viewer)).toEqual({ files: 1, hits: ['Orders'] })
   await expect(viewer.getByText(`Salaries ${tag}`)).toHaveCount(0)
   expect(await finds(admin)).toEqual({ files: 0, hits: [] })
+  await openSource(admin, team, knowledge, name)
   await expect(row(admin).locator('[data-knowledge-readers-you="no_match"]')).toBeVisible()
   await expect(row(admin).locator('[data-knowledge-closed]')).toHaveCount(0)
   await expectNoSeriousViolations(viewer)
@@ -269,7 +264,7 @@ test.describe('at 320 px', () => {
     const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
     const { knowledge } = await shop(team, [])
     const space = await ownSpace()
-    await openShown(page, team, knowledge, connectButton(page))
+    await openShown(page, team, connectPath(knowledge), connectButton(page))
     await count(page, space)
     await page.locator('[data-choose-start]').click()
     await expect(row(page)).toHaveAttribute('data-knowledge-connected-phase', 'synced', { timeout: 90_000 })
@@ -287,7 +282,7 @@ test.describe('at 320 px', () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
       expect(await page.evaluate(() => [...document.querySelectorAll('[data-dialog-body]')].map((el) => el.scrollWidth - el.clientWidth).filter((n) => n > 0))).toEqual([])
     }
-    await reloadShown(page, team, row(page))
+    await openSource(page, team, knowledge, space.name)
     await fits()
     await tabTo(row(page).locator('[data-knowledge-readers-change]'))
     await press('Enter')

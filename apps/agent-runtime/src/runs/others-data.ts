@@ -48,6 +48,13 @@ export async function othersDataOf(runtime: Runtime, area: string, runId: string
   return { ...others, isThere: true, isTalk, isIn: (event, number) => isOfTalk(event, reads) || others.isIn(event, number) }
 }
 
+export const WORDS = ['shown', 'hidden', 'others_data'] as const
+/** Whether a caller may read what stands in this run. `hidden`: their role does not show the values of a case. `others_data`: something of it was read with the access of somebody else, or said in their conversation. */
+export async function wordsFor(runtime: Runtime, area: string, runId: string, caller: Caller): Promise<(typeof WORDS)[number]> {
+  if (!maySeeValues(caller, area)) return 'hidden'
+  return (await othersDataOf(runtime, area, runId, readerOf(caller, area))).isThere ? 'others_data' : 'shown'
+}
+
 /** Whose message the run answers, or the one that has started it. Null: it belongs to no conversation. */
 export async function talkerOf({ store }: Pick<Runtime, 'store'>, area: string, runId: string): Promise<string | null> {
   return (await store.inArea(area, (tx) => findConversationOfRun(tx, runId), 'runs.talk'))?.personId ?? null
@@ -67,6 +74,8 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'action.refused':
     case 'action.failed':
     case 'action.unknown':
+    case 'other_agent.told':
+    case 'other_agent.answered':
       return reads.has(event.requestKey)
     // whoever is asked reads the question in the inbox
     case 'question.asked':
@@ -76,6 +85,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'outside.sent':
     case 'outside.answered':
     case 'file.given':
+    case 'file.came':
     case 'file.corrected':
     case 'helper.asked':
     case 'code.asked':
@@ -87,6 +97,8 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'sources.compared':
     case 'run.started':
     case 'run.finished':
+    // with made-up data in the place of people, and still what they talked about
+    case 'case.given_out':
       return true
     // how many words, and none of them
     case 'file.read':
@@ -105,6 +117,7 @@ function isOfTalk(event: RunEvent, reads: ReadonlySet<string>): boolean {
     case 'conversation.heard':
     case 'run.stopped':
     case 'run.continued':
+    case 'case.kept_back':
       return false
     // whoever adds a kind of event decides here whether it says something of what was said
     default:
@@ -173,9 +186,12 @@ export async function othersReadsOf(runtime: Runtime, area: string, runId: strin
         // the documents that the person may read, and what they say
         case 'sources.compared':
         case 'run.finished':
+        // a test holds what the systems answered
+        case 'case.given_out':
           return true
         case 'run.started':
         case 'file.given':
+        case 'file.came':
         case 'file.corrected':
           return isShared
         default:
@@ -223,7 +239,7 @@ export async function ownDataOf(runtime: Runtime, area: string, runId: string, p
   const isBefore = (number: number) => !run.isInner && number < Math.min(before ?? Infinity, heard ?? Infinity)
   return {
     isIn(event, number) {
-      if (event.type === 'run.started' || event.type === 'file.given' || event.type === 'file.corrected') return !run.isInner
+      if (event.type === 'run.started' || event.type === 'file.given' || event.type === 'file.came' || event.type === 'file.corrected') return !run.isInner
       if (event.type === 'action.done') return receipts.has(event.receipt)
       if (event.type === 'question.answered') return event.person === person
       if (event.type === 'step.finished') return event.problem === null && ((isBefore(number) && steps.has(event.step)) || sentences.has(event.step.split('/')[0]!))

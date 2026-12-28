@@ -59,10 +59,14 @@ export interface ModelClientParts {
   settings(request: Pick<ModelRequest, 'areaId' | 'runId'>): ModelSettings | Promise<ModelSettings>
   secrets: SecretSource
   network: Network
+  /** As in `ModelClient`. Without it, a run always has what `settings` say now. */
+  takeRepair?: ModelClient['takeRepair']
   /** Why this release may not use this model, whatever the settings say, or null. `names`: what the settings call it, and the model that it is. */
   refuses?(request: Pick<ModelRequest, 'areaId' | 'releaseDigest'>, names: readonly string[]): Promise<string | null>
   /** Has this release passed its tests with this model in the place of the one that the role has (EVL-3)? */
   reserveTested(question: ReserveQuestion): Promise<boolean>
+  /** Why nothing may be sent to this model at all, whatever the area says: the rules of the organisation (SAF-1). Null: they allow it. */
+  whyNot?(model: string, connection: ConnectionSettings, at: { areaId: string; name: string }): string | null
   /** What all copies of the program know of the models that do not answer. Without it, no model of a list has a test, and so none steps in. */
   states?: ModelStates
   stops: Stops
@@ -139,7 +143,15 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   /** The requests that went out with their pictures. */
   const shown = new WeakSet<ModelRequest>()
 
-  return { highestCost, takesPictures, call }
+  return { highestCost, takesPictures, call, ...(parts.takeRepair && { takeRepair: parts.takeRepair }) }
+
+  /** Why this model gets no word of this request, or null. */
+  function whyNever({ connectionId, connection, choice }: Chosen, { areaId, labels }: Pick<ModelRequest, 'areaId' | 'labels'>): string | null {
+    const lacks = lacksLabels(connection, labels)
+    if (lacks.length > 0) return `It lacks ${labelsInWords(lacks)}, which the agent asks for. Give this agent a role of its own, whose models have all of its labels.`
+    const why = parts.whyNot?.(choice.model, connection, { areaId, name: connectionId }) ?? null
+    return why === null ? null : `${why} Choose another model for this area. What waits goes on with it.`
+  }
 
   function sees(chosen: Chosen): boolean {
     const since = blind.get(keyOf(chosen))
@@ -151,13 +163,13 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const main = await chosenFor(request, request.role)
     if (!main) return null
     const others = main.choice.next ? await nextOf(request, main) : request.role === 'main' ? [await chosenFor(request, 'reserve')] : []
-    const seeing = [main, ...others].filter((one): one is Chosen => one !== null && sees(one) && lacksLabels(one.connection, request.labels).length === 0)
+    const seeing = [main, ...others].filter((one): one is Chosen => one !== null && sees(one) && whyNever(one, request) === null)
     return seeing.length === 0 ? null : Math.max(...seeing.map(({ choice }) => pictureTokensOf(choice)))
   }
 
   async function highestCost(request: ModelRequest): ReturnType<ModelClient['highestCost']> {
     const main = await chosenFor(request, request.role)
-    if (!main || lacksLabels(main.connection, request.labels).length > 0 || (await refusedFor(request, main)) !== null) return { kind: 'cost', usd: '0' }
+    if (!main || (await whyNotFor(request, main)) !== null) return { kind: 'cost', usd: '0' }
     if (!main.prices) {
       const about = placeOf(main)
       // each agent has a limit for its money, so none can ask this model
@@ -191,15 +203,9 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       await tell({ areaId: request.areaId, code: 'not_set_up', about: { role: request.role }, message })
       return { kind: 'failed', code: 'not_set_up', message, retryAfterMs: null, model: null, usage: null, costUsd: '0', tries: [] }
     }
-    const lacks = lacksLabels(main.connection, request.labels)
-    if (lacks.length > 0) {
-      const answer = failed('not_for_agent', main, `It lacks ${labelsInWords(lacks)}, which the agent asks for. Give this agent a role of its own, whose models have all of its labels.`, [])
-      await tell({ areaId: request.areaId, code: 'not_for_agent', about: placeOf(main), message: answer.message })
-      return answer
-    }
-    const refused = await refusedFor(request, main)
-    if (refused !== null) {
-      const answer = failed('not_for_agent', main, `${refused} Give this agent another model, or ask in Studio.`, [])
+    const never = await whyNotFor(request, main)
+    if (never !== null) {
+      const answer = failed('not_for_agent', main, never, [])
       await tell({ areaId: request.areaId, code: 'not_for_agent', about: placeOf(main), message: answer.message })
       return answer
     }
@@ -227,7 +233,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
 
   /** Why `one` cannot step in for `main` now, or null. Nothing here asks a vendor. */
   async function whyNot(request: ModelRequest, main: Chosen, one: NextChosen, isTested: (digest: string) => boolean): Promise<PassedOverReason | null> {
-    if (lacksLabels(one.connection, request.labels).length > 0 || (await refusedFor(request, one)) !== null) return 'not_for_agent'
+    if ((await whyNotFor(request, one)) !== null) return 'not_for_agent'
     // An agent with a limit of money has checked a price: a model without one must not answer in its place
     if (main.prices && !one.prices) return 'price_unknown'
     const room = one.choice.contextTokens ?? one.listed?.contextTokens ?? null
@@ -577,9 +583,14 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     return { connectionId: choice.connection, connection, choice, listed, prices, values: valuesOf(choice, connection, request) }
   }
 
-  /** Why the rules above this release do not let it use this model, or null. */
-  async function refusedFor({ areaId, releaseDigest }: ModelRequest, { choice: { model, knownAs } }: Chosen): Promise<string | null> {
-    return (await parts.refuses?.({ areaId, releaseDigest }, knownAs === undefined ? [model] : [model, knownAs])) ?? null
+  /** Why this release gets no answer of this model, or null. The rules above the release count beside those that hold for every request. */
+  async function whyNotFor(request: ModelRequest, chosen: Chosen): Promise<string | null> {
+    const never = whyNever(chosen, request)
+    if (never !== null) return never
+    const { areaId, releaseDigest } = request
+    const { model, knownAs } = chosen.choice
+    const refused = (await parts.refuses?.({ areaId, releaseDigest }, knownAs === undefined ? [model] : [model, knownAs])) ?? null
+    return refused && `${refused} Give this agent another model, or ask in Studio.`
   }
 
   /** The reserve model of the area, when this release may use it in place of `main`. */
@@ -589,7 +600,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     if (!reserve) return null
     // An agent with a limit of money has checked a price: a model without one must not answer in its place
     if (main.prices && !reserve.prices) return null
-    if (lacksLabels(reserve.connection, request.labels).length > 0 || (await refusedFor(request, reserve)) !== null) return null
+    if ((await whyNotFor(request, reserve)) !== null) return null
     return (await isReserveTested(request, reserve, false)) ? reserve : null
   }
 

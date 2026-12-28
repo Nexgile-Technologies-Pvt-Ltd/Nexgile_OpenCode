@@ -7,7 +7,8 @@
  * opens the file, so that a sum over the answers does not show the number from before.
  */
 import { DEMAND_LIMITS, EXCEL_COLUMNS_MAX, type DemandFillField, type DemandState, type DemandWorkbook, type DemandWorkbookSheet, type FillDemandWorkbookBody } from '@nexgile/platform-client'
-import { partSize, readInPieces, replaceParts } from '@nexgile/file-readers/office-package'
+import { partSize, readInPieces } from '@nexgile/file-readers/office-package'
+import { replaceParts } from '@nexgile/file-readers/replace-parts'
 import { columnsOf, readBlocks, textAt } from '@nexgile/file-readers/table-text'
 import { readWorkbook, type Sheet, type Workbook } from '@nexgile/file-readers/xlsx-sheets'
 import { areaOf } from '@nexgile/file-readers/xlsx-workbook'

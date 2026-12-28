@@ -270,6 +270,20 @@ describe('what it may cost', () => {
     expect(result.filesRead + result.notRead.length).toBe(7)
   })
 
+  it('used up in the middle of one long file: a file of which a part was read is not a file that was read', async () => {
+    put('src/basket.ts', 'export const total = 2\n')
+    put('src/long.ts', `${'export const a = 1 // padding padding padding\n'.repeat(2_500)}`)
+    let left = 0.02
+    const { ask, asked } = scripted(verdict())
+    const result = await check(async request => {
+      left -= 0.01
+      return ask(request)
+    }, { room: () => left })
+    expect(asked.map(({ prompt }) => /This is part (\d)/.exec(prompt)?.[1])).toEqual(['1', '2'])
+    expect(asked[1]!.prompt).toContain('(src/long.ts, piece 1 of 2)')
+    expect(result).toEqual({ state: 'checked', findings: [], files: 2, filesRead: 1, notRead: ['src/long.ts'] })
+  })
+
   it('a run that is stopped ends the check in the middle of a request', async () => {
     const controller = new AbortController()
     const ask: RunCheckAsk = ({ signal }) => new Promise((_, reject) => signal!.addEventListener('abort', () => reject(new Error('aborted')), { once: true }))

@@ -5,7 +5,7 @@
  * Read on 28 December 2026: https://docs.slack.dev/reference/app-manifest and https://docs.slack.dev/app-manifests/configuring-apps-with-app-manifests
  */
 
-/** What the app may do there, and nothing that it does not use. The page says for each of them why, with the text `channels.right.<right>`. */
+/** What the app may do there, and nothing that it does not use. The page of the Console says for each of them why. */
 export const RIGHTS = ['app_mentions:read', 'channels:history', 'chat:write', 'commands', 'files:read', 'files:write', 'groups:history', 'im:history', 'im:write', 'users:read'] as const
 export type SlackRight = (typeof RIGHTS)[number]
 /** What Slack tells the bot, and which right that needs. */

@@ -72,7 +72,7 @@ test('an administrator gives the value of a stored secret, nobody reads it back,
 
   expect(await put(`${KEY}\n`)).toMatchObject({ status: 200, body: { wasCut: true } })
   const shown = await list()
-  expect(shown.connections).toEqual([{ ...waits, secret: { source: 'stored', kept: { changedBy: { id: admin.id, name: 'Olivia' }, changedAt: clock.now().toISOString(), hasOldKey: false } } }])
+  expect(shown.connections).toEqual([{ ...waits, secret: { source: 'stored', kept: { changedBy: { id: admin.id, name: 'Olivia' }, changedAt: clock.now().toISOString(), hasOldKey: false, endsAt: null, oldUntil: null } } }])
   expect(await book('inv-1001')).toMatchObject({ kind: 'done' })
 
   // a wrong one is used at once too, and what did not happen can be done with the right one
@@ -149,7 +149,7 @@ test('whoever runs the area asks whether a database works, question by question,
     await start({ more: `${more}    features: [connections]\n` })
     const [otto, aud, sam] = [await addPerson(program, 'Otto', { finance: ['operator'] }), await addPerson(program, 'Aud', { finance: ['auditor', 'builder'] }), await addPerson(program, 'Sam', { sales: ['administrator'] })]
 
-    expect(await call(program, otto, 'POST', TEST)).toMatchObject({ status: 200, body: { ok: false, version: null, steps: [], message: expect.stringContaining('cannot be read at the moment') } })
+    expect(await call(program, otto, 'POST', TEST)).toMatchObject({ status: 200, body: { ok: false, version: null, steps: [], code: 'no_settings', message: 'The connection "warehouse" has no secret yet: nobody has stored one, or its place is empty.' } })
     expect((await put(password, admin, `${PATH}/warehouse/secret`)).status).toBe(200)
     const [first, second] = await Promise.all([call(program, otto, 'POST', TEST), call(program, otto, 'POST', TEST)])
     expect(first.body).toEqual(second.body)
@@ -164,13 +164,17 @@ test('whoever runs the area asks whether a database works, question by question,
     const wrong = await call(program, otto, 'POST', TEST)
     expect(wrong.body).toMatchObject({ ok: false, steps: [{ state: 'yes' }, {}, { question: 'sign_in', state: 'no', code: 'no_login' }, { state: 'not_tested' }, { state: 'not_tested' }] })
 
-    expect(await call(program, otto, 'POST', `${PATH}/ledgerly/test`)).toMatchObject({ status: 409, body: { error: { reason: 'no_database' } } })
+    // a service with HTTP is asked in the same way
+    expect((await put(KEY)).status).toBe(200)
+    expect((await call(program, otto, 'POST', `${PATH}/ledgerly/test`)).body).toMatchObject({ ok: true, steps: [{ state: 'yes' }, {}, { question: 'sign_in', code: 'not_proven' }, { question: 'can_read', code: 'no_test_path' }, {}] })
+    expect((await call(program, admin, 'DELETE', LEDGER)).status).toBe(204)
+    expect((await call(program, otto, 'POST', `${PATH}/ledgerly/test`)).body).toMatchObject({ ok: false, code: 'no_settings', steps: [], message: expect.stringContaining('has no secret yet') })
     expect((await call(program, otto, 'POST', `${PATH}/nothing/test`)).status).toBe(404)
     expect((await call(program, aud, 'POST', TEST)).status).toBe(403)
     expect((await call(program, sam, 'POST', TEST)).status).toBe(404)
     expect((await t.owner`select count(*)::int as n from information_schema.tables where table_name like 'nexgile_write%'`)[0].n).toBe(0)
     expect(JSON.stringify([t.lines, first, wrong])).not.toContain(password)
-    expect(t.lines.filter(({ event }) => event === 'connection_tested').at(-1)).toMatchObject({ area: 'finance', connection: 'warehouse', by: otto.id, ok: false })
+    expect(t.lines.filter(({ event, connection }) => event === 'connection_tested' && connection === 'warehouse').at(-1)).toMatchObject({ area: 'finance', by: otto.id, ok: false })
   } finally {
     await program.stop()
     await t.owner.unsafe(`drop table test_prices; drop owned by ${reader}, ${writer}; drop role ${reader}, ${writer}`)

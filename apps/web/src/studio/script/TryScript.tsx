@@ -47,7 +47,7 @@ const keyOf = ({ runtimeId, area }: Pick<TryArea, 'runtimeId' | 'area'>) => `${r
 export function TryScript({ editing, tries, workflow, step, script, text }: TryScriptProps) {
   const { t } = useTranslation()
   const id = useId()
-  const { client, orgId, projectId, hrefOf } = tries
+  const { client, orgId, projectId, isApart, hrefOf } = tries
   const params = useMemo(() => ({ orgId, projectId }), [orgId, projectId])
   const places = useRead(useCallback((signal: AbortSignal) => client.call('studio.runtimes.list', { params: { orgId } }, { signal }), [client, orgId]))
   const last = useRead(useCallback((signal: AbortSignal) => lastInput(client, params, { workflow, step: step.id }, signal), [client, params, workflow, step.id]))
@@ -55,7 +55,7 @@ export function TryScript({ editing, tries, workflow, step, script, text }: TryS
   const where = useRef(places.value)
   where.current = places.value ?? where.current
   const known = where.current
-  const { ready, notReady } = useMemo(() => areasFor(known ?? { runtimes: [], ours: null }), [known])
+  const { ready, notReady } = useMemo(() => areasFor(known ?? { runtimes: [], ours: null }, isApart), [known, isApart])
   const areas = ready.filter(({ code }) => code === 'on')
   const [chosen, setChosen] = useState('')
   const area = areas.find((one) => keyOf(one) === chosen) ?? areas[0]

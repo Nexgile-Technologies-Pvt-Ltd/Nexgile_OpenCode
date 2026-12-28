@@ -11,6 +11,7 @@ import { FIELD } from '../ui/field.ts'
 import { visible } from '../ui/outside.ts'
 import { Switch } from '../ui/Switch.tsx'
 import type { AreaOfMe } from './index.ts'
+import { type FromOrganization, OfOrganization } from './organization.tsx'
 import { type Away, AWAYS, changedIn, type Checks, checksIn, type CheckPlace, type CompanyCheck, isCloud, isLooser, isLooserAway, type OneCheck, partOf, PLACES, switched, valueOf } from './own-checks.ts'
 import { SaveDraft, useSettingDraft, WaitingChange } from './SettingDraft.tsx'
 
@@ -19,6 +20,8 @@ export interface ChecksOfArea {
   me: { id: string }
   /** Every server that the settings file names. */
   servers: readonly CompanyCheck[]
+  /** Which of them the organisation wants to be asked, whatever the area says. */
+  from: FromOrganization
   /** Asks what holds now. */
   refresh(): void
 }
@@ -51,10 +54,14 @@ export function CheckServers(props: CardProps) {
 }
 
 /** What stands behind the name: how a server of the company is asked, or whose service it is where its name does not say so. */
-function Kind({ server: { kind, name } }: Pick<OfServer, 'server'>) {
+function Kind({ server: { id, kind, name }, from }: Pick<OfServer, 'server'> & Pick<ChecksOfArea, 'from'>) {
   const { t } = useTexts()
   const words = t(`content.checks.kind.${kind}`)
-  return words === name ? null : <span className="text-label text-secondary">{words}</span>
+  return (
+    <>
+      {words !== name && <span className="text-label text-secondary">{words}</span>} {from.has(`checks.${id}`) && <OfOrganization />}
+    </>
+  )
 }
 
 /** The lines of a card in their order: a server, or the name of a kind that nobody has set up. */
@@ -82,7 +89,7 @@ const checkOf = ({ isAsked, places, away, found }: CompanyCheck): OneCheck | nul
 
 /** For whoever reads it. */
 function Facts({ children, ...props }: CardProps & { children?: ReactNode }) {
-  const { words, beside, details, note } = props
+  const { words, beside, details, note, from } = props
   const texts = useTexts()
   const { t } = texts
   const lines = linesOf(texts, props)
@@ -106,7 +113,7 @@ function Facts({ children, ...props }: CardProps & { children?: ReactNode }) {
             <div key={server.id} className="py-2 first:pt-0">
               <dt className="flex flex-wrap justify-between gap-x-4 font-medium">
                 <span className="min-w-0 break-words">
-                  {visible(server.name)} <Kind server={server} />
+                  {visible(server.name)} <Kind server={server} from={from} />
                 </span>
                 {beside(of)}
               </dt>
@@ -141,7 +148,7 @@ function More({ words, note, children, isOpen, onOpen }: Pick<CardProps, 'words'
 function Form(props: CardProps) {
   const texts = useTexts()
   const { t } = texts
-  const { area, me, servers, isHere, words, beside, details, note, refresh } = props
+  const { area, me, servers, isHere, words, beside, details, note, from, refresh } = props
   const lines = linesOf(texts, props)
   const here = lines.filter(isServer)
   /** One that the settings file does not name any more stays with those of the company. */
@@ -185,10 +192,12 @@ function Form(props: CardProps) {
                 {/* what the settings file asks for cannot be switched off */}
                 <Switch isOn={shown[line.id] !== undefined} disabled={file[line.id] !== undefined} onTurn={(isOn) => change(switched(shown, line, isOn, file))} />
                 <span className="min-w-0 break-words">
-                  {visible(line.name)} <Kind server={line} />
+                  {visible(line.name)} <Kind server={line} from={from} />
                 </span>
               </label>
               {beside(of(line))}
+              {/* the switch is the area's own: the organisation asks for it also when it is off */}
+              {from.has(`checks.${line.id}`) && <p className="w-full text-label break-words text-secondary">{t('content.organization.check', { what: checkText(texts, line.name, line, checkOf(line)!) })}</p>}
             </li>
           ) : (
             <li key={line} className="py-1">

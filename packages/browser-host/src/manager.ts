@@ -168,6 +168,7 @@ import type { BrowserMetrics } from './metrics'
 import { redactingLog, TestAccounts, type BrowserSecretStore, type SecretTypedEvent } from './secrets'
 import type { ForgottenSignIns } from '@nexgile/server-core/handlers/rpc/browser-settings'
 import { SignIns, type SignInStore } from './sign-ins'
+import { FilmCovers } from './film/cover'
 import { BrowserFilms } from './film/film'
 import { openFilmPage, type FilmPage } from './film/page'
 import { BrowserRecordings, describeRecording, openRecorderPage, stoppedOnItsOwn, type BrowserRecordingEvent, type RecorderPage, RECORDING_LIMITS } from './recording'
@@ -544,6 +545,8 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   private readonly recordings: BrowserRecordings<HeadlessInstance>
   /** Films of what a chat's browsers show (CWK-5). */
   private readonly films: BrowserFilms<HeadlessInstance>
+  /** The passwords that a page would show in one. */
+  private readonly filmCovers = new FilmCovers()
   /** Traces (RUN-18 step 5). */
   private readonly tracing: BrowserTracing<HeadlessInstance>
   /** RUN-14: the page's dialogs, file choosers, print requests and pickers, as panel cards. */
@@ -660,8 +663,14 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     this.films = new BrowserFilms<HeadlessInstance>({
       now: () => this.now(),
       every: (ms, run) => recordingClock.every(ms, run),
-      tap: (instance, onFrame, box) => this.liveView.tap(instance.id, FILM_TAP, onFrame, box),
-      untap: instance => this.liveView.untap(instance.id, FILM_TAP),
+      tap: async (instance, onFrame, box) => {
+        if (instance.live) await this.filmCovers.cover(instance.id, instance.live.page)
+        await this.liveView.tap(instance.id, FILM_TAP, onFrame, box)
+      },
+      untap: instance => {
+        this.liveView.untap(instance.id, FILM_TAP)
+        this.filmCovers.uncover(instance.id)
+      },
       picture: async (instance, box) => {
         const live = instance.live
         if (!live || live.page.isClosed()) return null
@@ -1001,6 +1010,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
         blockedRedirects: new Map(),
       }
       this.watchPage(instance, live)
+      if (this.films.isFilmed(instance.id)) await this.filmCovers.cover(instance.id, page)
       // A window the page opens: the cloud shows none, so it is closed and the next result says so
       context.on('page', (popup) => {
         if (popup === live.page) return
@@ -2961,7 +2971,10 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   /** What `type` and `fill` send: a test account's value when the text names one (RUN-18), else the text. */
   private async typedText(instance: HeadlessInstance, live: LivePage, text: string): Promise<TypedText> {
     const typed = await this.accounts.resolve(instance.id, this.projectOf(instance), text, live.page.url() || instance.url)
-    if (typed.target?.field === 'password') this.signIns.noteTypedPassword(instance)
+    if (typed.target?.field === 'password') {
+      this.signIns.noteTypedPassword(instance)
+      await this.filmCovers.know(typed.text)
+    }
     return typed
   }
 

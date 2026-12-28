@@ -1,4 +1,4 @@
-/** `areas/<area>/tools`: the tools and prompts of servers that are not the approved ones any more. `tools/<package>/<kind>/<entry>`: one of them, the old and the new text side by side (docs/agents/mcp.md). */
+/** `areas/<area>/tools`: the tools and prompts of servers, and the skills of agents of other platforms, that are not the approved ones any more. `tools/<package>/<kind>/<entry>`: one of them, the old and the new text side by side (docs/agents/mcp.md, other-agents.md). */
 import { changedWords } from '@nexgile/agent-spec/words'
 import { useEffect, useState } from 'react'
 import { ApiError, type Answer } from '../api/client.ts'
@@ -19,23 +19,15 @@ import type { ConsolePageProps } from './index.ts'
 type Change = Answer<'tools.get_change'>
 type ToolText = NonNullable<Change['after']>
 const FIELDS = ['title', 'description', 'input', 'output', 'hints'] as const satisfies ReadonlyArray<keyof ToolText>
-/** A prompt has the same fields with other names: what it takes are its values, and what it gives is its text, which matters most. */
-const FIELDS_OF = { tool: FIELDS, prompt: ['output', 'title', 'description', 'input'] } as const
-/** Each sentence about a tool, and the one about a prompt. */
-const OF_PROMPT = {
-  'tools.changedAgain': 'tools.changedAgain.prompt',
-  'tools.confirm': 'tools.confirm.prompt',
-  'tools.confirm.more': 'tools.confirm.more.prompt',
-  'tools.nothingMore': 'tools.nothingMore.prompt',
-  'tools.onlyOwner': 'tools.onlyOwner.prompt',
-  'tools.unsure': 'tools.unsure.prompt',
-  'tools.what.changed.more': 'tools.what.changed.more.prompt',
-  'tools.what.gone.more': 'tools.what.gone.more.prompt',
-  'tools.what.twice.more': 'tools.what.twice.more.prompt',
-  'tools.what.unusable.more': 'tools.what.unusable.more.prompt',
-} as const
-const sentence = <Key extends keyof typeof OF_PROMPT>(key: Key, { thing }: Pick<Change, 'thing'>): Key | (typeof OF_PROMPT)[Key] => (thing === 'prompt' ? OF_PROMPT[key] : key)
-const fieldName = (field: (typeof FIELDS)[number], { thing }: Pick<Change, 'thing'>) => (field === 'input' || field === 'output' ? (`tools.field.${field}${thing === 'prompt' ? '.prompt' : ''}` as const) : (`tools.field.${field}` as const))
+/** A prompt has the same fields with other names: what it takes are its values, and what it gives is its text, which matters most. Of a skill, `output` is the agent. */
+const FIELDS_OF = { tool: FIELDS, prompt: ['output', 'title', 'description', 'input'], skill: ['title', 'description', 'input', 'output'] } as const
+/** Each sentence about a tool. There is one about a prompt and one about a skill of an agent of another platform beside it. */
+type OfTool = 'tools.changedAgain' | 'tools.confirm' | 'tools.confirm.more' | 'tools.fromOutside' | 'tools.nothingMore' | 'tools.notThere' | 'tools.onlyOwner' | 'tools.unsure' | `tools.what.${Change['what']}.more` | 'tools.field.input' | 'tools.field.output'
+type About = Pick<Change, 'thing'>
+type Same = 'tools.fromOutside' | 'tools.notThere'
+const sentence = <Key extends OfTool>(key: Key, { thing }: About): Key | `${Key}.skill` | (Key extends Same ? never : `${Key}.prompt`) =>
+  thing === 'tool' || (thing === 'prompt' && (key === 'tools.fromOutside' || key === 'tools.notThere')) ? key : (`${key}.${thing}` as `${Key}.skill`)
+const fieldName = (field: (typeof FIELDS)[number], about: About) => (field === 'input' || field === 'output' ? sentence(`tools.field.${field}`, about) : (`tools.field.${field}` as const))
 
 export function Tools({ area, rest }: ConsolePageProps) {
   const [name, kind, entry] = rest
@@ -57,7 +49,7 @@ function ToolList({ area }: { area: string }) {
                 {t(`tools.entry.${kind}`, { id, package: name })}
               </Link>
               <p className="text-label break-words">
-                {t(`tools.what.${what}`)} · {thing === 'prompt' ? t('tools.prompt', { name: visible(tool) }) : tool} · {connection}
+                {t(`tools.what.${what}`)} · {thing === 'tool' ? tool : t(`tools.${thing}`, { name: visible(tool) })} · {connection}
               </p>
               <p className="text-label break-words text-secondary">
                 {t('tools.owner', { owner: ownerName(owner) })} · {t('tools.since', { at: momentIn(language, Date.parse(seenAt)) })}
@@ -120,14 +112,14 @@ function Texts({ change: { connection, before, thing }, after }: { change: Chang
   const same = fields.filter((field) => !other.includes(field))
   return (
     <div className="mt-4 max-w-5xl">
-      <p className="mb-4 max-w-prose text-label text-secondary">{t('tools.fromOutside', { connection })}</p>
+      <p className="mb-4 max-w-prose text-label text-secondary">{t(sentence('tools.fromOutside', { thing }), { connection })}</p>
       {before === null && <p className="mb-4 max-w-prose">{t('tools.unknownBefore')}</p>}
       {other.map((field) => (
         <section key={field} aria-labelledby={`field-${field}`} className="mb-4">
           <h2 id={`field-${field}`} className="mb-2 text-label-lg font-semibold">
             {t(fieldName(field, { thing }))}
           </h2>
-          <SideBySide before={before === null ? undefined : before[field]} after={after[field]} />
+          <SideBySide before={before === null ? undefined : before[field]} after={after[field]} nothing={t(sentence('tools.notThere', { thing }))} />
         </section>
       ))}
       {same.length > 0 && <p className="text-label text-secondary">{t('tools.same', { fields: same.map((field) => t(fieldName(field, { thing }))).join(', ') })}</p>}
@@ -136,14 +128,14 @@ function Texts({ change: { connection, before, thing }, after }: { change: Chang
 }
 
 /** `before` undefined: nobody knows it. Null: the server gave nothing. */
-function SideBySide({ before, after }: { before: string | null | undefined; after: string | null }) {
+function SideBySide({ before, after, nothing }: { before: string | null | undefined; after: string | null; nothing: string }) {
   const { t } = useTexts()
   const pieces = typeof before === 'string' && after !== null ? changedWords(visible(before), visible(after)) : null
   const side = (title: 'tools.before' | 'tools.after', text: string | null, change: 'removed' | 'added') => (
     <figure className="min-w-0 rounded-lg border bg-paper">
       <figcaption className="border-b border-subtle px-3 py-1 text-label text-secondary">{t(title)}</figcaption>
       {text === null ? (
-        <p className="px-3 py-2 text-secondary">{t('tools.notThere')}</p>
+        <p className="px-3 py-2 text-secondary">{nothing}</p>
       ) : (
         <pre dir="auto" tabIndex={0} aria-label={t(title)} role="region" className="max-h-96 overflow-auto px-3 py-2 font-mono text-mono-ui break-words whitespace-pre-wrap">
           {pieces

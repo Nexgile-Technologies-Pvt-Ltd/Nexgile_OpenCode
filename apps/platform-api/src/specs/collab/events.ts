@@ -8,6 +8,10 @@
  * - Delivery: `recordSpecsEvent` notifies `spec_activity` with `<project_id>:<id>` in the change's transaction; each
  *   instance listens once and wakes the project's streams, which read the rows after their last id. Every stream
  *   also reads every 5 s (notifications are hints, PLT-02), so nothing is lost while the listener reconnects.
+ * - A knowledge file that was renamed, deleted, trusted, … has no activity row (`tellKnowledgeChanged` notifies
+ *   `<project_id>:knowledge`): the streams send one `knowledge_file.changed` about the project, without the file's id, so
+ *   that nobody hears of a file they cannot open. It is a hint: a stream that was away does not get it later, because a
+ *   page reads its list again when it connects. Somebody with a role on a part (SGN-7) does not get it either.
  * - Order: rows commit out of the order of their ids. An id is taken inside the change's transaction, so of two changes
  *   made at the same moment the one with the higher id may be there first. A stream therefore remembers which rows it
  *   read in the last minute (`EVENTS_LATE_MS`) and leaves out only those, never "every id below the last one": the
@@ -34,7 +38,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import { AGENTS_AT_WORK_EVENT, SPECS_EVENT_STREAMS_PER_PROJECT, type SpecsProjectEvent } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import type { Logger } from '../../observability/logger.ts'
-import { SPECS_ACTIVITY_CHANNEL } from '../activity.ts'
+import { KNOWLEDGE_CHANGED, SPECS_ACTIVITY_CHANNEL } from '../activity.ts'
 import { allowedSpecsActions, documentAccess, findLiveDocumentProject } from '../authz.ts'
 
 /** SHL-4: `<projectId>`, or `<projectId>:<userId>` for what is that person's alone. Sent by triggers of the database. */
@@ -148,6 +152,12 @@ export class ReadRows {
   }
 }
 
+/** The event that says that some knowledge file of the project changed; `last` is the highest id the stream sent. */
+export function knowledgeChangedEvent(projectId: string, last: bigint, at: Date): SpecsProjectEvent {
+  // a project without any activity has no id to name: 1 is the lowest one there is
+  return { id: (last > 0n ? last : 1n).toString(), type: 'knowledge_file.changed', verb: 'specs.knowledge.changed', objectType: 'knowledge_file', objectId: projectId, at: at.toISOString() }
+}
+
 /** 429 `limit_reached`: the person has SPECS_EVENT_STREAMS_PER_PROJECT streams of this project open here. */
 export class TooManyEventStreams extends ApiError {
   constructor() {
@@ -169,6 +179,8 @@ interface Stream {
   rows: ReadRows
   /** What agents do in the project changed since the last read. */
   agentsAtWork: boolean
+  /** A knowledge file changed since the last read (`tellKnowledgeChanged`). */
+  knowledgeChanged: boolean
   send(text: string): void
   end(): void
   closed: boolean
@@ -257,6 +269,7 @@ export class ProjectEventStreams {
       last,
       rows,
       agentsAtWork: false,
+      knowledgeChanged: false,
       closed: false,
       reading: null,
       again: false,
@@ -330,10 +343,19 @@ export class ProjectEventStreams {
   }
 
   private notified(payload: string): void {
-    const m = /^([0-9a-f-]{36}):([1-9][0-9]{0,18})$/i.exec(payload)
+    const m = /^([0-9a-f-]{36}):([1-9][0-9]{0,18}|[a-z]+)$/i.exec(payload)
     if (!m) return
-    const id = BigInt(m[2] as string)
-    for (const stream of this.byProject.get((m[1] as string).toLowerCase()) ?? []) if (!stream.rows.has(id)) void this.read(stream)
+    const what = m[2] as string
+    const streams = this.byProject.get((m[1] as string).toLowerCase()) ?? []
+    if (/^[1-9]/.test(what)) {
+      const id = BigInt(what)
+      for (const stream of streams) if (!stream.rows.has(id)) void this.read(stream)
+    } else if (what === KNOWLEDGE_CHANGED) {
+      for (const stream of streams) {
+        stream.knowledgeChanged = true
+        void this.read(stream)
+      }
+    }
   }
 
   private agentsAtWork(payload: string): void {
@@ -424,6 +446,11 @@ export class ProjectEventStreams {
       if (id > stream.last) stream.last = id
       if (r.documentId && !out.readable.get(r.documentId) && !out.deletes.has(r.id)) continue
       stream.send(sseMessage(toProjectEvent(r), stream.last.toString()))
+    }
+    if (stream.knowledgeChanged) {
+      stream.knowledgeChanged = false
+      // SGN-7: somebody with a part of the project is not told that something changed outside of it
+      if (out.part === '') stream.send(sseMessage(knowledgeChangedEvent(stream.projectId, stream.last, new Date()), stream.last.toString()))
     }
     if (stream.part !== out.part) {
       stream.part = out.part

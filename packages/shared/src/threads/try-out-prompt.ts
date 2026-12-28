@@ -57,6 +57,7 @@ const where = (input: TryOutMessageInput): string[] => {
     case 'web':
       return [
         `The application runs at ${input.address}. Your browser is open there and is being recorded: what you do is shown to people, so do not hurry over a page before it is there.`,
+        'What a password field holds is covered with dots in this browser, also where the application would show it. So look at the page\'s elements, not at its picture, when a line is about showing a password: the field is no password field any more then.',
         'Two devices of one person are two browsers: `browser_tool` with another `session` name opens the second one, with its own sign-in.',
       ]
     case 'api':

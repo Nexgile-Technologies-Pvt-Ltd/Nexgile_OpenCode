@@ -217,7 +217,8 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   // on a phone the tree lies over the middle, where all of this is said
   const isSaying = progress !== null || problem !== null || leftOut.problems.length > 0
   useEffect(() => {
-    if (isSaying) uncoverText()
+    // after this drawing: the frame folds the tree in one of its own
+    if (isSaying) queueMicrotask(uncoverText)
   }, [isSaying])
   const addsIn = (into: string | null): KnowledgeAdds => ({
     onAddFiles: () => choose(into),
@@ -484,7 +485,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
               <>
                 <InFrame part="about">
                   <ProjectNotes orgSlug={orgSlug} project={project} />
-                  <AboutKnowledge folder={folderId === null ? undefined : data.folders.find((f) => f.id === folderId)} />
+                  <AboutKnowledge folder={folderId === null ? undefined : data.folders.find((f) => f.id === folderId)} canAdd={canManage ? { recordings: uploads.recordingsOn } : null} />
                 </InFrame>
                 <InFrame part="comments"><p className="text-label-sm text-muted-foreground">{t('specs.frame.noText')}</p></InFrame>
                 <InFrame part="history"><p className="text-label-sm text-muted-foreground">{t('specs.knowledge.page.noHistory')}</p></InFrame>

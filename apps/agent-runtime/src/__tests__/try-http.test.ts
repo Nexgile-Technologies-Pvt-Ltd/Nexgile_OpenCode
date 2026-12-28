@@ -43,12 +43,15 @@ test('what stands in the way is said in a sentence', async () => {
   expect(await run(file(), INVOICE[0]!, INVOICE[1]!, '--input', '{"invoiceId":"inv-9"}')).toMatchObject({ code: 1, err: 'The system "connection" does not have this (HTTP 404). It says: "There is no invoice "inv-9"." (not_found)' })
 })
 
-test('without a read, only the settings are looked at', async () => {
-  const before = business.calls.length
-  expect(await run(file())).toMatchObject({ code: 0, out: '', err: expect.stringContaining('Nothing was called') })
-  // the machine says itself who it is
-  expect(await run(file('{ aws: { service: execute-api, region: eu-central-1, access: machine } }', ''))).toMatchObject({ code: 0, err: expect.stringContaining('Nothing was called') })
-  expect(business.calls).toHaveLength(before)
+test('without a read, the connection is tested, question by question', async () => {
+  expect(await run(file())).toMatchObject({ code: 0, out: '', err: expect.stringContaining('Name in "test_path" what only the account can read') })
+  const reads = (secret?: string) => file(undefined, secret).replace(', sign_in', ', test_path: "/customers?limit=1", sign_in')
+  const good = await run(reads())
+  expect([good.code, good.err.split('\n').map((line) => line.replace(/\d+ ms/, 'n ms'))]).toEqual([0, [
+    'yes The server answers in n ms.', '-   The connection is not encrypted, so there is no certificate.', 'yes The server takes the account.', 'yes It can read "/customers?limit=1".',
+    '-   What an agent may change is said by its release: the actions it has, their limits, and who agrees. A test changes nothing.', 'Name a read with --read to see what the service answers.',
+  ]])
+  expect(await run(reads('secret: { env: OLD }'))).toMatchObject({ code: 1, out: '', err: expect.stringMatching(/\nNO {2}The system "connection" does not accept the sign-in of the connection \(HTTP 401\)[^\n]*\(sign_in_needed\)\n/) })
 })
 
 test('a file or an argument that is wrong ends with 2 and says what to write', async () => {

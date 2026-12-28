@@ -3,11 +3,13 @@ import type { MemoryDesk } from '@nexgile/agent-runtime/agent-memory'
 import type { KeptDesk } from '@nexgile/agent-runtime/kept-values'
 import type { SettingsDesk } from '@nexgile/agent-runtime/area-settings'
 import type { BudgetDesk } from '@nexgile/agent-runtime/budgets'
+import type { CaseTestDesk } from '@nexgile/agent-runtime/case-tests'
 import type { ChannelDesk } from '@nexgile/agent-runtime/channels'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { CompanyChecks } from '@nexgile/agent-runtime/company-checks'
 import type { AppEvents } from '@nexgile/agent-runtime/connectors/app'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
+import type { TaskFollower } from '@nexgile/agent-runtime/connectors/a2a'
 import type { MeaningFinder } from '@nexgile/agent-runtime/content-checks'
 import type { AreaAccess, ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
@@ -20,8 +22,9 @@ import type { PageDesk } from '@nexgile/agent-runtime/knowledge'
 import type { Identities } from '@nexgile/agent-runtime/identity'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { ModelTests } from '@nexgile/agent-runtime/models'
-import type { KnowledgeBases } from '@nexgile/agent-runtime/knowledge-bases'
+import type { BaseSearching, KnowledgeBases } from '@nexgile/agent-runtime/knowledge-bases'
 import type { DoorHandler } from '@nexgile/agent-runtime/open-door'
+import type { OrganizationRules } from '@nexgile/agent-runtime/organization-rules'
 import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { QualityDesk } from '@nexgile/agent-runtime/quality'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
@@ -58,6 +61,8 @@ export interface Runtime {
   readonly areaSettings: AreaSettingsNow
   /** Where administrators change them. */
   readonly settingsDesk: SettingsDesk
+  /** The rules of the whole organisation (SAF-1). `areaSettings` has them in its answers already. */
+  readonly organizationRules: OrganizationRules
   readonly store: Store
   readonly record: StoredRunRecord
   /** What checking the record needs: the public keys, and the copies of the signed lists in the other place. */
@@ -135,10 +140,14 @@ export interface Runtime {
   readonly workflows: Workflows
   /** Where runs and action workers meet: the programs of the customer that run own functions. */
   readonly workers: WorkerExchange
+  /** Follows the tasks that agents of other platforms have taken. */
+  readonly tasks: TaskFollower
   /** Where agents of other kits come in: each of their calls goes through the gateway. */
   readonly door: DoorHandler
   readonly budgets: BudgetDesk
   readonly quality: QualityDesk
+  /** Real cases that become tests in Studio, once two people agree (QUA-3). */
+  readonly caseTests: CaseTestDesk
   /** What people say to agents, and what these answer. */
   readonly conversations: Conversations
   /** Brings what is said there to the windows of people while it is written. */
@@ -155,6 +164,8 @@ export interface Runtime {
   readonly search: SearchInProgram
   /** The knowledge bases of the areas, for people and for programs with a key. Agents search in them through the gateway. */
   readonly bases: KnowledgeBases
+  /** How each of them is searched, and the search in them for people and programs. */
+  readonly searching: BaseSearching
   /** The connection with Nexgile Studio. Null: the settings name none. */
   readonly studio: StudioLink | null
   /** What the units there say about the agents here. Undefined: this Runtime takes no rules (`studio.orders`). */

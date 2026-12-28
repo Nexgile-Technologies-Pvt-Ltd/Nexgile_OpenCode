@@ -3,12 +3,13 @@ import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { DEV_SERVICELY, startFakeBusiness, type FakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
 import { yardlyKeys } from '../../../../../../infra/dev/fake-business/yardly-sign-ins.ts'
+import { selfSignedClient } from '../../../../../../infra/dev/certificates.ts'
 import type { Clock, JsonObject, RunScope } from '../../../contracts/index.ts'
 import type { Fetch } from '../../../http/index.ts'
 import { isKeyAway } from '../../../keys/index.ts'
 import { peopleWorld, type PeopleWorld } from '../../../people/__tests__/world.ts'
 import type { RuntimeKeys } from '../../../record/index.ts'
-import { SecretUnreadable } from '../../../secrets/index.ts'
+import { type OldSecret, SecretUnreadable } from '../../../secrets/index.ts'
 import { getSecret, openStore, putConnection, putSecret, type Store, StoreError } from '../../../store/index.ts'
 import { whyNoSettings } from '../../failure.ts'
 import { callOf, object, text } from '../../http/__tests__/world.ts'
@@ -30,6 +31,9 @@ let asked: string[]
 let instead: (() => Response | Promise<Response>) | null
 let access: PersonAccess
 let secret: string | null
+/** The one before, which goes on beside it. */
+let before: (OldSecret & { uses: number }) | null
+const goesOn = (value: string): NonNullable<typeof before> => ({ value, uses: 0, used() { this.uses++ } })
 
 const send: Fetch = async (address, init) => {
   if (!String(address).endsWith(oauth.tokenPath)) return fetch(address, init)
@@ -38,7 +42,7 @@ const send: Fetch = async (address, init) => {
 }
 const open = (more: Partial<PersonAccessDeps> = {}) =>
   new PersonAccess({
-    store: w.t.store, questions: w.questions, keys: KEY, secretOf: () => (secret === null ? Promise.reject(new Error('the place of the secret')) : Promise.resolve(secret)), fetch: send, clock, redirectUri: REDIRECT,
+    store: w.t.store, questions: w.questions, keys: KEY, secretOf: () => (secret === null ? Promise.reject(new Error('the place of the secret')) : Promise.resolve({ value: secret, old: before })), fetch: send, clock, redirectUri: REDIRECT,
     linkTo: (area, connection) => `http://127.0.0.1:4150/connect?area=${area}&connection=${connection}`, ...more,
   })
 const signIn = (more: JsonObject = {}): JsonObject => ({ authorize_url: `${desk.urls.servicely}${oauth.authorizePath}`, token_url: `${desk.urls.servicely}${oauth.tokenPath}`, client_id: oauth.clientId, scope: 'useraccount', client_in: 'body', ...more })
@@ -56,7 +60,7 @@ async function agree(person: string, account: string, via = access): Promise<str
   const { code } = Object.fromEntries(new URL(back.headers.get('location')!).searchParams)
   return (await via.complete('finance', 'desk', person, { code: code!, verifier: VERIFIER })).kind
 }
-const reading = (via = access) => connectorsOf({ store: w.t.store, secretOf: async () => secret!, people: via, fetch: send })
+const reading = (via = access) => connectorsOf({ store: w.t.store, secretOf: async () => ({ value: secret!, old: before }), people: via, fetch: send })
 /** How many of the twelve incidents this person sees there, or why there is no answer. */
 async function incidentsOf(person: string | null, via = access, connection = 'desk'): Promise<number | string> {
   const connector = (await reading(via).of('finance', connection))!
@@ -98,6 +102,7 @@ beforeEach(async () => {
   instead = null
   meanwhile = null
   secret = oauth.clientSecret
+  before = null
   desk.reset()
   await w.sql`delete from person_access`
   await w.sql`delete from area_events`
@@ -138,6 +143,7 @@ test('what comes back from another service than the one that was asked is not us
 
 test('where the line needs a certificate too, the connection shows it at the service and at the system, and the person stays the person', async () => {
   const { ca, server, client } = yardlyKeys()
+  const stranger = selfSignedClient()
   const met: string[] = []
   // stands in front of the desk and lets nobody through without a certificate of its authority
   const front = Bun.serve({
@@ -164,14 +170,39 @@ test('where the line needs a certificate too, the connection shows it at the ser
     expect(asked).toEqual(['authorization_code', 'refresh_token'])
     expect(met.filter((one) => one.startsWith('POST'))).toHaveLength(2)
     expect(met.filter((one) => one.startsWith('GET'))).toHaveLength(2)
+    // a certificate that the front does not take breaks the line, to the service and to the desk: the one before goes on
+    const other = JSON.stringify({ secret: oauth.clientSecret, certificate: stranger.certificate, certificate_key: stranger.key })
+    ;[secret, before] = [other, goesOn(secret)]
+    met.length = 0
+    w.clock.at += 40 * MINUTE
+    expect([await incidentsOf('sam'), await agree('ada', 'olivia.owner'), await incidentsOf('ada')]).toEqual([6, 'connected', 12])
+    expect(met.filter((one) => one.startsWith('POST'))).toHaveLength(2)
+    expect(before.uses).toBeGreaterThan(0)
     // nobody gets in without it
-    secret = oauth.clientSecret
+    ;[secret, before] = [oauth.clientSecret, null]
+    met.length = 0
     expect(await agree('ben', 'olivia.owner').catch(String)).not.toBe('connected')
     expect(await incidentsOf('sam')).toBe('not_sent bad_secret')
-    expect(met).toHaveLength(4)
+    expect(met).toEqual([])
   } finally {
     await front.stop(true)
   }
+})
+
+test('a new secret of the client that the service does not know yet: the one before goes on, nobody has to sign in again, and no code or renewal is used up', async () => {
+  await agree('sam', 'rita.requester')
+  asked = []
+  ;[secret, before] = ['a secret of tomorrow', goesOn(oauth.clientSecret)]
+  w.clock.at += 40 * MINUTE
+  expect([await incidentsOf('sam'), await stateOf('sam')]).toEqual([6, 'ready'])
+  expect(await agree('ben', 'olivia.owner')).toBe('connected')
+  expect([await incidentsOf('ben'), asked, before.uses]).toEqual([12, ['refresh_token', 'refresh_token', 'authorization_code'], 1])
+  // the service takes none of the two: it is no matter of the person, who stays connected
+  before = goesOn('a secret of last year')
+  w.clock.at += 40 * MINUTE
+  expect([await incidentsOf('sam'), await stateOf('sam')]).toEqual(['not_sent sign_in_needed', 'ready'])
+  ;[secret, before] = [oauth.clientSecret, null]
+  expect(await incidentsOf('sam')).toBe(6)
 })
 
 test('a connection that signs in as itself sees what its own account may see, whoever the work is for, and the two never mix', async () => {
@@ -361,7 +392,7 @@ test('two people whose access is renewed at the same moment do not wait for each
   const store = await openStore({ url: w.t.ownerUrl, objects: w.t.store.objects, allowOwner: true, connections: 2, acquireTimeoutMs: 1_000 })
   try {
     // the secret lies in the same database, as in the program
-    const secretOf = async (areaId: string, name: string) => ((await store.inArea(areaId, (tx) => getSecret(tx, name))) ? oauth.clientSecret : Promise.reject(new Error('none')))
+    const secretOf = async (areaId: string, name: string) => ((await store.inArea(areaId, (tx) => getSecret(tx, name))) ? { value: oauth.clientSecret, old: null } : Promise.reject(new Error('none')))
     // both hold their row before one of them goes on
     const both = Promise.withResolvers<void>()
     let renewing = 0
@@ -388,7 +419,7 @@ test('the connection gets another secret while the access is renewed: nothing go
         await putSecret(tx, { name: 'client-2', source: 'environment', reference: 'CLIENT_2', by: 'olivia', at: w.clock.now() })
         await putConnection(tx, { name: 'desk', kind: 'http', settings: { url: desk.urls.servicely, sign_in: { person: signIn() } }, secret: 'client-2', by: 'olivia', at: w.clock.now() })
       })
-      return oauth.clientSecret
+      return { value: oauth.clientSecret, old: null }
     },
   })
   await expect(changes.tokenOf('finance', 'desk', 'sam')).rejects.toMatchObject({ code: 'settings_away', mayPass: true })
@@ -597,7 +628,7 @@ test('a key that nobody has any more: the person agrees again. One that only thi
   expect(await open({ keys: { ...keys, lost: ['k1'] } }).look('finance', 'desk', 'sam')).toBe('missing')
   const error = await open({ keys }).look('finance', 'desk', 'sam').catch((err: unknown) => err)
   expect([error, isKeyAway(error)]).toEqual([expect.any(SecretUnreadable), true])
-  expect(whyNoSettings(error)).toEqual({ code: 'settings_away', mayPass: true })
+  expect(whyNoSettings(error, 'desk')).toMatchObject({ code: 'settings_away', mayPass: true })
   // with both keys the old one still opens it
   const both = open({ keys: { current: 'k2', keys: new Map([['k2', new Uint8Array(32).fill(2)], ...KEY.keys]) } })
   expect(await both.look('finance', 'desk', 'sam')).toBe('ready')

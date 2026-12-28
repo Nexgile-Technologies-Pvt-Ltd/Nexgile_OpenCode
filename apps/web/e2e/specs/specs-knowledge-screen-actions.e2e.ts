@@ -4,6 +4,7 @@
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { GONE_FILE } from './support/knowledge-page.ts'
 import { addFiles, aboutOf, barAction, barTitle, DESK, dialogOf, expectLines, fileOf, fixture, folderPageOf, giveName, homeOf, knowledgeShop, md, menuOf, openRowMenu, READ_MS, rowAction, rowOf, stripOf, type KnowledgeShop } from './support/knowledge-shop.ts'
 import { showTab } from './support/side-panel.ts'
 import { clientOf, expect, openShown, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -117,6 +118,7 @@ test('folders: made, named, moved and deleted from the row and from their page',
 test('a file: another name, its text, its versions, another place, deleted, and deleted for legal reasons', async ({ page, browser, specsTeam, consoleGuard }) => {
   test.setTimeout(240_000)
   consoleGuard.allow(/status of 409/)
+  consoleGuard.allow(GONE_FILE)
   const team = await specsTeam(browser, [])
   const shop = await knowledgeShop(team)
   await shop.folder('Prices')

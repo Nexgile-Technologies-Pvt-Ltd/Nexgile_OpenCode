@@ -181,6 +181,36 @@ does not say its limit to a program: the page then shows the one it was set with
 
 Deleting a file takes its values off the page. Requirements that were set from them keep what they were set from.
 
+## Results
+
+**Results** (`…/specs/<KEY>/results`, and `…/specs/results` for all projects of the organisation) has nothing to do with the files
+above. It answers, for a month, a quarter or a year, what somebody asks who pays for the work: how long does it take, how much comes
+back, how much is tested, what do agents cost. Each number is compared with the period before, has a small line of twelve months, and
+opens the list of what it was counted from.
+
+| Number | How it is counted |
+| --- | --- |
+| **From the first text to agreed** | The days from the moment a requirements document or a bug report was made to the first time its phase was approved in this period. The middle value: half took less, half took more |
+| **From agreed to merged** | For each item finished in this period: the days from the last approval of its requirements before the merge to the merge of its last pull request. The middle value. Items without approved requirements or without a merged pull request are left out, and the page says how many |
+| **Sent back or opened again** | Of the items that came to review or were finished in this period, those that went back a step or were opened again. An item that came back three times is counted once |
+| **Criteria with a passed test at release** | Of the acceptance criteria in the last release frozen in this period, those with a test whose last run had passed on that day. Criteria marked "not now" are left out |
+| **Differences found before release** | Of the [differences](drift-checks.md) between code and documents found in this period, those that were found before a release that had them was frozen. The others were found too late. "Not a difference" and code that was never merged are left out |
+| **Agents, for each finished item** | What the agents cost in this period (chats, jobs, runs, tests), divided by the items finished in it. The cost comes from the prices of the models; work of a model of your own without a price is not in it, and the page says so |
+
+- **Too little says nothing.** With fewer than five of what a number is counted from, the page says "Not enough yet, from 5 finished
+  items on" and shows no number. Differences are counted from the first one on. When agents worked and no cost is known, it says
+  "Cost not known", never 0.
+- **A period is one of the calendar, in UTC.** The small line has a point for each of the last twelve months; for a quarter or a year each point is the
+  quarter or the year that ends with that month. A period that is not over can still change.
+- **For the organisation** the same six numbers stand over all projects that you see as a whole, and below them each project with its own.
+- **Save as PDF** makes one page to hand on, with the period, when it was made and how each number is counted. **Copy as text** puts
+  the same words on the clipboard.
+
+**People are not measured.** No number, list, file or answer of the API names a person, and none can be split by person. Results are
+about projects: a manager who wants to compare people will not find it here.
+
+Everybody who sees the whole project sees its results, also a viewer. Guests, and people who see only a part of a project, do not.
+
 ## Who may what
 
 | | Viewer, Commenter | Editor and up |
@@ -196,4 +226,6 @@ deleted or suggested, and no requirement is shown as one to check
 For developers: `packages/spec-model/src/{measurement-values,measurements,measured-targets}.ts` calculate and write the sentences,
 `apps/platform-api/src/specs/measurements/` keeps and compares ([README](../../apps/platform-api/README.md#measurements)).
 A plan of batch jobs hands its usual durations and latest ends over through the same service, `importMeasurements`
-([batch-jobs.md](batch-jobs.md#the-times-as-measurements)).
+([batch-jobs.md](batch-jobs.md#the-times-as-measurements)). The six numbers of [Results](#results) are counted in
+`apps/platform-api/src/specs/results/counts.ts`; `packages/shared/src/specs/project-results.ts` says them in words, for the page, the copied
+text and the PDF alike.

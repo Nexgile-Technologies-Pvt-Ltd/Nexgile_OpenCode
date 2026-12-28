@@ -1,16 +1,16 @@
 /** Why an entry is not used, in a sentence or two: for its state, for lists, and for the email to its owner. */
 import type { EntryUsers, FindingRow, ToolChangeKind } from '../store/index.ts'
 
-/** `kind`: "tool", or "prompt" for one that stands beside the tools (`promptKey`). */
-const TOOL_REASONS: Record<ToolChangeKind, (kind: string, name: string, connection: string) => string> = {
-  changed: (kind, name, connection) => `The server "${connection}" has changed the ${kind} "${name}". The owner has to confirm the new one.`,
-  gone: (kind, name, connection) => `The server "${connection}" does not offer the ${kind} "${name}" any more.`,
-  twice: (kind, name, connection) => `The server "${connection}" offers two different ${kind}s with the name "${name}".`,
-  unusable: (kind, name, connection) => `The server "${connection}" has changed the ${kind} "${name}", and the new one cannot be used here.`,
+/** `who` has it: a server or another agent. `kind`: "tool", "prompt" for one that stands beside the tools (`promptKey`), or "skill" (`skillKey`). */
+const TOOL_REASONS: Record<ToolChangeKind, (who: string, kind: string, name: string) => string> = {
+  changed: (who, kind, name) => `${who} has changed the ${kind} "${name}". The owner has to confirm the new one.`,
+  gone: (who, kind, name) => `${who} does not offer the ${kind} "${name}" any more.`,
+  twice: (who, kind, name) => `${who} offers two different ${kind}s with the name "${name}".`,
+  unusable: (who, kind, name) => `${who} has changed the ${kind} "${name}", and the new one cannot be used here.`,
 }
 export const reasonOfTool = ({ kind, tool, connection }: { kind: ToolChangeKind; tool: string; connection: string }): string => {
-  const isPrompt = tool.startsWith('prompt:')
-  return TOOL_REASONS[kind](isPrompt ? 'prompt' : 'tool', isPrompt ? tool.slice('prompt:'.length) : tool, connection)
+  const special = ['prompt', 'skill'].find((one) => tool.startsWith(`${one}:`))
+  return TOOL_REASONS[kind](special === 'skill' ? `The agent behind "${connection}"` : `The server "${connection}"`, special ?? 'tool', special ? tool.slice(special.length + 1) : tool)
 }
 
 const MOST_USERS = 3

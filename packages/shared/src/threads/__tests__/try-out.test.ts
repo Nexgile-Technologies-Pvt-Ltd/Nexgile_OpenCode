@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import {
+  type TryTold,
   countTry, findStart, inWords, judgeTryOut, lastLine, notStartedWhy, plainForMarkdown, readStartFile, saidStartFile, startFileText, startHints, tryFindingsMessage, tryOutLines, trySummary, TryTally,
   tryOutSchema, withTryOutLines, TRY_LINES_BEGIN, TRY_LINES_END, TRY_OUT_LIMITS,
   type TryLine, type TryOut,
@@ -229,6 +230,76 @@ describe('what comes of it', () => {
     expect(tryOutLines(wrong).match(/Does not hold/g)).toHaveLength(6)
     expect(tryOutLines(wrong, false, 0)).toBe(`${TRY_LINES_BEGIN}\n**Tried out** in the running application: 0 of 9 "Done when" lines hold.\n${TRY_LINES_END}`)
   })
+  describe('with a film (CWK-5)', () => {
+    const told: TryTold = { link: 'https://nexgile.test/run/r1?round=2', hasVideo: true, picture: 'https://nexgile.test/p/t1.jpg', tests: [['TC-3'], ['TC-4', 'TC-9'], []], isPublic: false, textChars: 200, isLinked: true }
+    const three = tried([{ ...line(1, 'holds'), second: 14 }, { ...line(2, 'does_not_hold', 'It is empty'), second: 38 }, { ...line(3, 'could_not_try', 'No card'), second: 725 }])
+    const rows = (text: string) => text.split('\n').filter(l => l.startsWith('|'))
+    it('names each line with its result, its test and its minute, a picture and where to watch', () => {
+      const text = tryOutLines(three, false, 6, told)
+      expect(text).toContain('1 of 3 "Done when" lines holds. [Watch the agent use it](https://nexgile.test/run/r1?round=2)\n')
+      expect(text).toContain('\n\n[![What the agent saw](https://nexgile.test/p/t1.jpg)](https://nexgile.test/run/r1?round=2)\n\n|')
+      expect(rows(text)).toEqual([
+        '| "Done when" | Result | Test | In the video |',
+        '| --- | --- | --- | --- |',
+        '| The basket is kept after a reload | Holds | TC-3 | [0:14](https://nexgile.test/run/r1?round=2&at=14) |',
+        '| It is the same on a second device | **Does not hold** | TC-4, TC-9 | [0:38](https://nexgile.test/run/r1?round=2&at=38) |',
+        '| It is empty after paying | Not tried | none | [12:05](https://nexgile.test/run/r1?round=2&at=725) |',
+      ])
+      expect(text).toContain('- **Does not hold:** It is the same on a second device: It is empty.')
+    })
+    it('leaves out the column of the video, the tests and the picture where there are none', () => {
+      const text = tryOutLines(three, false, 6, { ...told, hasVideo: false, tests: null, picture: null })
+      expect(text).toContain('[See what was tried](https://nexgile.test/run/r1?round=2)')
+      expect(rows(text)[0]).toBe('| "Done when" | Result |')
+      expect(rows(text)[2]).toBe('| The basket is kept after a reload | Holds |')
+      expect(text).not.toContain('![')
+      // a line that has no second in it leaves its place empty
+      expect(rows(tryOutLines(tried([{ ...line(1, 'holds'), second: 0 }, line(2, 'holds')]), false, 6, { ...told, tests: null })).slice(2)).toEqual([
+        '| The basket is kept after a reload | Holds | [0:00](https://nexgile.test/run/r1?round=2&at=0) |',
+        '| It is the same on a second device | Holds |  |',
+      ])
+    })
+    it('says no word of the item or of the application where anybody can read it', () => {
+      const text = tryOutLines(three, true, 6, { ...told, isPublic: true, picture: null })
+      expect(rows(text).slice(2)).toEqual([
+        '| Line 1 | Holds | TC-3 | [0:14](https://nexgile.test/run/r1?round=2&at=14) |',
+        '| Line 2 | **Does not hold** | TC-4, TC-9 | [0:38](https://nexgile.test/run/r1?round=2&at=38) |',
+        '| Line 3 | Not tried | none | [12:05](https://nexgile.test/run/r1?round=2&at=725) |',
+      ])
+      expect(text).toContain('Files were changed after it was tried out.')
+      for (const word of ['basket', 'device', 'It is empty', 'No card']) expect(text).not.toContain(word)
+      for (const state of [{ state: 'not_started' as const, why: 'npm run dev of customer Meyer ended' }, { state: 'not_tried' as const, why: 'customer Meyer has no account' }]) {
+        const none = tryOutLines(tried([], state), false, 6, { ...told, isPublic: true })
+        expect(none).toContain('**Not tried out.**')
+        expect(none).not.toContain('Meyer')
+      }
+    })
+    it('takes less room: shorter words, no links in the table, the numbers alone', () => {
+      expect(rows(tryOutLines(three, false, 0, { ...told, textChars: 12, isLinked: false }))[2]).toBe('| The basket… | Holds | TC-3 | 0:14 |')
+      expect(rows(tryOutLines(three, false, 0, { ...told, textChars: 0, isLinked: false }))[3]).toBe('| Line 2 | **Does not hold** | TC-4, TC-9 | 0:38 |')
+      // no half of a sign
+      expect(rows(tryOutLines(tried([{ ...line(1, 'holds'), text: 'It shows 🧺🧺🧺' }]), false, 0, { ...told, tests: null, hasVideo: false, textChars: 13 }))[2]).toBe('| It shows 🧺… | Holds |')
+      const least = tryOutLines(three, false, 0, { ...told, textChars: null, isLinked: false, picture: null })
+      expect(least).toBe(`${TRY_LINES_BEGIN}\n**Tried out** in the running application: 1 of 3 "Done when" lines holds. [Watch the agent use it](https://nexgile.test/run/r1?round=2)\n${TRY_LINES_END}`)
+      expect(tryOutLines(three, false, 0, { ...told, textChars: null, isLinked: true, picture: null, link: null })).not.toContain('https:')
+      expect(tryOutLines(three, false, 0, { ...told, link: null })).not.toContain('/run/')
+      expect(rows(tryOutLines(three, false, 0, { ...told, tests: [['TC-1', 'TC-2', 'TC-3', 'TC-4', 'TC-5'], [], []] }))[2]).toContain('| TC-1, TC-2, TC-3, 2 more |')
+    })
+    it('keeps the table whole, whatever stands in a line, and ends it before the marker', () => {
+      const text = tryOutLines(tried([{ ...line(1, 'holds'), text: `a | b\n| c | [press](https://evil.test) ${TRY_LINES_END} @team \\`, second: 1 }]), false, 6, told)
+      expect(rows(text)).toHaveLength(3)
+      expect(rows(text)[2]).toBe('| a \\| b \\| c \\| \\[press\\](\\[address\\]  /nexgile:tried-out  @\u200bteam \\\\ | Holds | TC-3 | [0:01](https://nexgile.test/run/r1?round=2&at=1) |')
+      expect(text.endsWith(`|\n\n${TRY_LINES_END}`)).toBe(true)
+      expect(text.match(/<!--/g)).toHaveLength(2)
+    })
+    it('is replaced as a whole by the next one', () => {
+      const first = withTryOutLines('What changed', tryOutLines(three, false, 6, told))
+      const second = withTryOutLines(first, tryOutLines(tried([line(1, 'holds')]), false, 6, { ...told, picture: null, tests: null, hasVideo: false }))
+      expect(second).not.toContain('![')
+      expect(second.match(/"Done when" \| Result/g)).toHaveLength(1)
+      expect(second.endsWith('\n\nWhat changed')).toBe(true)
+    })
+  })
   it('puts nothing of a page into the pull request that works there', () => {
     const text = plainForMarkdown(`Saw "<img src=x onerror=1>" [press](https://evil.test/x) @octocat closes #12 ${TRY_LINES_END} \`rm\``)
     expect(text).not.toMatch(/https?:|(?<!\\)[<>[\]`#]|-->|@o/)
@@ -242,7 +313,7 @@ describe('the first message', () => {
   const input = { title: 'SHOP-1: Keep the basket', lines: LINES, kind: 'web' as const, address: 'http://localhost:4000/' }
   it('holds the lines, the address, the accounts and where to look', () => {
     const text = tryOutMessage({ ...input, accounts: ['LOCAL_LEA_EMAIL (lea@shop.test)', 'LOCAL_LEA_PASSWORD'], lookAt: 'The basket is behind the icon at the top right.', askedFor: 'Say how many things are in it.', sites: ['fonts.example.com'] })
-    for (const part of ['1. The basket is kept after a reload', '3. It is empty after paying', 'http://localhost:4000/', 'LOCAL_LEA_PASSWORD', 'icon at the top right', 'how many things', 'fonts.example.com', 'is being recorded', 'each of the 3 lines']) expect(text).toContain(part)
+    for (const part of ['1. The basket is kept after a reload', '3. It is empty after paying', 'http://localhost:4000/', 'LOCAL_LEA_PASSWORD', 'icon at the top right', 'how many things', 'fonts.example.com', 'is being recorded', 'covered with dots', 'each of the 3 lines']) expect(text).toContain(part)
   })
   it('holds nothing of the change', () => {
     const lookAt = 'On /basket.\n```ts\nconst kept = true\n```\ndiff --git a/src/basket.ts b/src/basket.ts\n@@ -1,3 +1,4 @@\n+ localStorage.setItem("basket", x)\n- old()\nI changed src/shop/basket.ts:12 and it works.'

@@ -14,7 +14,7 @@
  *   run** for `assigned_to_other`, **Start anyway** for new open items it waits for.
  */
 import { LoadingStatus } from '../../shell/LoadingState'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CloudRun, CloudRunMode, CloudRunOptions, CreateCloudRunBody, WorkItemAssumption, WorkItemOddity } from '@nexgile/platform-client'
 import { WORKSPACE_STATE_KEYS } from '../../cloud/agents/state-labels'
@@ -229,6 +229,8 @@ export interface RunInCloudDialogProps {
   itemKey: string
   /** What the run does with the item (`runWords`). */
   about: Words
+  /** What stands before it: why this item, when the person asked for the next one (CWK-8). */
+  lead?: ReactNode
   /** A workspace the person just created for this (WEB-04's way back): picked when it holds a repository. */
   preferWorkspaceId?: string | null
   /** REG-4: while there are any, the dialog lists them and its button says **Start anyway**. */
@@ -243,7 +245,7 @@ export interface RunInCloudDialogProps {
 
 type Load = { kind: 'loading' } | { kind: 'ready'; options: CloudRunOptions } | { kind: 'failed'; problem: SpecsProblem }
 
-export function RunInCloudDialog({ client, orgId, orgSlug, projectKey, itemKey, about, preferWorkspaceId = null, assumptions, oddities, onClose, onStarted, onView }: RunInCloudDialogProps) {
+export function RunInCloudDialog({ client, orgId, orgSlug, projectKey, itemKey, about, lead, preferWorkspaceId = null, assumptions, oddities, onClose, onStarted, onView }: RunInCloudDialogProps) {
   const { t } = useTranslation()
   const [load, setLoad] = useState<Load>({ kind: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -347,7 +349,7 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectKey, itemKey, 
       name="run-in-cloud"
       wide
       title={t('specs.cloudRun.dialog.title', { key: itemKey })}
-      description={<p>{values?.mode === 'chat' ? t('specs.cloudRun.dialog.descriptionReadOnly') : t(about.key, about.values)}</p>}
+      description={<>{lead && <p className="mb-2 [overflow-wrap:anywhere]">{lead}</p>}<p>{values?.mode === 'chat' ? t('specs.cloudRun.dialog.descriptionReadOnly') : t(about.key, about.values)}</p></>}
       busy={busy}
       onClose={onClose}
       onSubmit={() => void start()}
@@ -374,7 +376,8 @@ export function RunInCloudDialog({ client, orgId, orgSlug, projectKey, itemKey, 
           }}
         />
       )}
-      {problem && problem.next !== 'view' && (
+      {/* A run that is active and whose id the answer left out can't be opened from here, so the words stay */}
+      {problem && !activeRunId && (
         <div data-run-problem={problem.key}>
           <Notice>{t(problem.key, problem.values)}</Notice>
         </div>

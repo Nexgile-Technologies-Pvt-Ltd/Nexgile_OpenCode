@@ -1,0 +1,32 @@
+/* "Do not touch" (MAP-5): the block where a piece of the design is read */
+.mark-sign { width: 1.125rem; height: 1.125rem; flex: none; color: var(--destructive-text); }
+
+.marks-block {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .5rem;
+  padding: .75rem .875rem;
+  border: 1px solid var(--info-solid);
+  border-radius: .625rem;
+  background: var(--surface-raised);
+  font-size: var(--fs-label-sm);
+  overflow-wrap: anywhere;
+
+  & > ul { display: flex; flex-direction: column; gap: .75rem; }
+  & > ul > li + li { padding-block-start: .75rem; border-block-start: 1px solid var(--border); }
+}
+.marks-block-title { display: flex; align-items: center; gap: .5rem; font-size: var(--fs-label); font-weight: 600; }
+.marks-block-name { font-weight: 600; }
+.marks-block-places code { font-family: var(--font-mono); }
+.marks-block-fact { color: var(--text-secondary); }
+.marks-block-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem 1rem;
+  margin-block-start: .25rem;
+
+  & > a { display: inline-flex; min-height: 1.5rem; align-items: center; color: var(--accent-text); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+  & > a:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 2px; }
+  @media (pointer: coarse) { & > a { min-height: 2.75rem; } }
+}

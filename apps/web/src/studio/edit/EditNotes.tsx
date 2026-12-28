@@ -47,7 +47,7 @@ function ToDecide({ editing: { store, now, files } }: { editing: Editing }) {
     return (
       <div data-to-decide={count}>
         <p className={`${LINE} font-mono`} dir="ltr">{path}</p>
-        <DecideFile theyDeleted={about.theirs === null} onDecide={(takeTheirs) => store.decideFile(path, takeTheirs)} />
+        <DecideFile deleted={about.theirs === null ? 'they' : now.code.changes.get(path) === null ? 'i' : null} onDecide={(takeTheirs) => store.decideFile(path, takeTheirs)} />
       </div>
     )
   }

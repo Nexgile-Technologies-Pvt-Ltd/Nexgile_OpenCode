@@ -1,5 +1,6 @@
 /** The files that a package has once, and those that are no entry of the map: the head, the connections, the models, skills and policies. */
 import { z } from 'zod'
+import { FIELD_LIMITS, isFieldName } from '../documents/fields.ts'
 import { PACKAGE_FORMAT } from './format.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DescriptionSchema, IdSchema, OwnerSchema, TitleSchema, noneTwice, text, textProblem, characterCount } from './text.ts'
@@ -25,12 +26,12 @@ export const ManifestSchema = z
   .meta({ id: 'Manifest', title: 'Head of the package' })
 export type Manifest = z.infer<typeof ManifestSchema>
 
-export const CONNECTION_KINDS = ['http', 'mcp', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents', 'app', 'knowledge'] as const
+export const CONNECTION_KINDS = ['http', 'mcp', 'a2a', 'sql', 'sharepoint', 'servicenow', 'worker', 'documents', 'app', 'knowledge'] as const
 export type ConnectionKind = (typeof CONNECTION_KINDS)[number]
 
 export const ConnectionSchema = z
   .strictObject({
-    kind: z.enum(CONNECTION_KINDS).describe('How the system is reached. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share.'),
+    kind: z.enum(CONNECTION_KINDS).describe('How the system is reached. "a2a" is an agent of another platform, over the open protocol A2A. "worker" runs own functions of the company. "documents" are those of this package, in the folder documents/: they need no address and no account. "app" is one of the catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share.'),
     app: IdSchema.describe('For the kind "app": which system of the catalogue it is, such as "todoist".').optional(),
     base: IdSchema.describe('For the kind "knowledge": the name of the knowledge base in the area, such as "refund-rules".').optional(),
     test_documents: z.array(IdSchema).max(PACKAGE_LIMITS.documents).superRefine(noneTwice).describe('For the kind "knowledge": the documents of this package, by their names in the folder documents/, that stand in for the knowledge base when somebody tries a draft and in tests. Nothing else of the package reads them.').optional(),
@@ -120,10 +121,23 @@ export const SkillSchema = z
   .strictObject({
     name: IdSchema.describe('The same as the name of the folder.'),
     description: DescriptionSchema.describe('When this know-how is needed. The model decides by it whether to read the text.'),
+    // the other fields of the open form of skills: they come along with a skill that somebody else has written, and change nothing here
+    license: text({ max: PACKAGE_LIMITS.skillNote, lines: 'many' }).describe('Under which licence it may be used. For people.').optional(),
+    compatibility: text({ max: PACKAGE_LIMITS.skillNote, lines: 'many' }).describe('What it needs where it is used, in the words of its author. For people.').optional(),
+    metadata: z.record(z.string().min(1).max(PACKAGE_LIMITS.title), z.string().max(PACKAGE_LIMITS.value)).refine((all) => Object.keys(all).length <= PACKAGE_LIMITS.skillMetadata, `At most ${PACKAGE_LIMITS.skillMetadata} entries are possible.`).describe('What its author keeps beside it, such as an own version. For people.').optional(),
+    'allowed-tools': text({ max: PACKAGE_LIMITS.value, lines: 'many' }).describe('What other programs may let a model use without a question. It gives no right here: an agent has the tools of its own file.').optional(),
     body: fileText(PACKAGE_LIMITS.skillText).describe('The text below the head, in Markdown.'),
   })
   .meta({ id: 'Skill', title: 'Skill' })
 export type Skill = z.infer<typeof SkillSchema>
+
+const fieldValue = z.union([z.string().max(FIELD_LIMITS.value), z.number(), z.boolean()], { error: 'A field has a text, a number, true or false, or a list of them.' })
+/** What is known about a document beside its text (../documents/fields.ts). */
+export const DocumentFieldsSchema = z
+  .record(z.string().refine(isFieldName, { error: 'The name of a field begins with a letter and has only letters, numbers, spaces, "_", "." and "-", at most 60 of them.' }), z.union([fieldValue, z.array(fieldValue).min(1).max(FIELD_LIMITS.values)], { error: 'A field has a text, a number, true or false, or a list of them.' }))
+  .refine((fields) => Object.keys(fields).length <= FIELD_LIMITS.fields, { error: `A document has at most ${FIELD_LIMITS.fields} fields.` })
+  .meta({ maxProperties: FIELD_LIMITS.fields })
+  .describe('What is known about the document beside its text: "country: DE" or "country: [DE, AT]". For a read with "where" in tests and tries, in which this document stands in for one of a knowledge base (`test_documents`).')
 
 /** `documents/<id>.md`: a text that agents search. It explains, and gives no right. */
 export const DocumentSchema = z
@@ -132,6 +146,7 @@ export const DocumentSchema = z
     title: TitleSchema.describe('What an answer names as its source.'),
     source: text({ max: PACKAGE_LIMITS.value, lines: 'one' }).describe('Where it comes from: the name of the file, or an address.').optional(),
     date: DateSchema.describe('From which day the text is. An agent hears it with each part.').optional(),
+    fields: DocumentFieldsSchema.optional(),
     body: fileText(PACKAGE_LIMITS.documentBody).describe('The text below the head, in Markdown. A line with "#" is a heading: an answer names it as the place.'),
   })
   .meta({ id: 'Document', title: 'Document' })

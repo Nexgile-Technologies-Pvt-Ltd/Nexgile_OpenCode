@@ -50,6 +50,7 @@ shop_handbook = document(
 
 The customer hears of the refund by email on the same day. Finance pays it within five working days.
 """,
+    fields={"valid from": "2026-01-01"},
 )
 rules = connection("rules", "knowledge", base="refund-rules", title="The rules for refunds", access="itself", test_documents=[refund_rules])
 handbook = connection(
@@ -75,7 +76,10 @@ def search(id: str, title: str, use: Literal["explain", "decide"], asks: ReadCal
 
 find_rule = search("find-rule", "Find the rule for a refund", "decide", call.search(lambda c: c.input.question, limit=5))
 look_into_handbook = search(
-    "look-into-handbook", "Look into the handbook", "explain", call.search(lambda c: c.input.question, by="both", limit=5)
+    "look-into-handbook",
+    "Look into the handbook",
+    "explain",
+    call.search(lambda c: c.input.question, by="both", where=[call.fits("valid from", "at_most", today=True, or_empty=True)]),
 )
 
 refund_answers = agent(

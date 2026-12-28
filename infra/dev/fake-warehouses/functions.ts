@@ -46,8 +46,12 @@ export const FUNCTIONS: Readonly<Record<Vendor, string>> = {
     create function $s.collate(a text, spec text) returns text immutable language sql as $$ select a $$;
     create function $s.locate(a text, b text) returns integer immutable language sql as $$ select strpos(b, a) $$;
     create function $s.to_json(a jsonb) returns text immutable language sql as $$ select replace(replace(a::text, '": ', '":'), ', "', ',"') $$;
-    create function $s.from_json(a text, what text) returns text[] immutable language sql as $$ select array(select jsonb_array_elements_text(a::jsonb)) $$;
-    create function $s.explode(a text[]) returns setof text immutable language sql as $$ select unnest(a) $$;
+    create function $s.from_json(a text, what text) returns jsonb immutable language sql as $$ select a::jsonb $$;
+    create function $s.parse_json(a text) returns jsonb immutable language sql as $$ select a::jsonb $$;
+    create function $s.array(variadic a anyarray) returns jsonb immutable language sql as $$ select to_jsonb(a) $$;
+    create function $s.named_struct(name text, a anyelement) returns jsonb immutable language sql as $$ select jsonb_build_object(name, a) $$;
+    create function $s.named_struct(name text, a text) returns jsonb immutable language sql as $$ select jsonb_build_object(name, a) $$;
+    create function $s.explode(a jsonb) returns setof text immutable language sql as $$ select jsonb_array_elements_text(a) $$;
     create function $s.unix_micros(at timestamptz) returns bigint immutable language sql as $$ select (extract(epoch from at) * 1000000)::bigint $$;
     create function $s.date_format(at timestamp, form text) returns text immutable language sql as $$ select to_char(at, case form when 'yyyy-MM-dd' then 'YYYY-MM-DD' when 'HH:mm:ss' then 'HH24:MI:SS' end) $$;
     create function $s.date_add(at date, n integer) returns date immutable language sql as $$ select at + n $$;

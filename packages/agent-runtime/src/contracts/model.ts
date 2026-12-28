@@ -104,7 +104,7 @@ export type ModelFailure =
   | 'not_set_up'
   /** A person stopped this model or its connection (RTM-10). */
   | 'stopped'
-  /** The connection of the model lacks a label that the agent asks for. Nothing was sent. */
+  /** The connection of the model lacks a label that the agent asks for, or the rules of the organisation do not allow the model (SAF-1). Nothing was sent. */
   | 'not_for_agent'
   | 'bad_request'
 
@@ -223,6 +223,16 @@ export interface ModelClient {
    * - Cancel: does not concern it.
    */
   takesPictures?(request: Pick<ModelRequest, 'areaId' | 'runId' | 'role' | 'labels'>): Promise<number | null>
+
+  /**
+   * This run has waited for somebody to repair what the settings say of its models. It began with others than those that hold now, and from
+   * here on it works with the ones that hold now. Without this method, the run has them already.
+   *
+   * - Repeat: it takes what holds then.
+   * - Restart: the run keeps it.
+   * - Cancel: does not concern it.
+   */
+  takeRepair?(run: Pick<ModelRequest, 'areaId' | 'runId'>): Promise<void>
 
   /**
    * One call. A failure is an answer, not an exception; it rejects only for a cancel. It repeats what may pass (429, 5xx, no connection) by

@@ -138,7 +138,7 @@ export async function reopen(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChan
   if (row.state === 'gone' && row.endedWhy !== 'agree') refuseGone(row)
   if (row.state === 'code_wrong') await takeWorkBack(tx, env, actor, row)
   const at = new Date(env.now())
-  await openAgain(tx, env.events, whoOf(actor), row, 'person', at, actor.userId)
+  await openAgain(tx, env.events, whoOf(actor), row, 'person', at, { knows: actor.userId })
   if (!row.beforeMerge) await askToTell(tx, projectId, `opened:${row.id}:${row.version + 1}`, env.now())
 }
 

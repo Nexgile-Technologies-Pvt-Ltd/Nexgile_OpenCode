@@ -6,7 +6,7 @@ import { bytesTold } from '@nexgile/agent-runtime/files'
 import type { InboxClockwork } from '@nexgile/agent-runtime/people'
 import { type AskedKept, type KeptAtTheEnd, keptAtTheEnd } from '@nexgile/agent-runtime/kept-values'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
-import { type ApprovalRow, type AreaTx, FINAL_RUN_STATES, getApproval, getQuestion, getRun, type Kept, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
+import { type ApprovalRow, type AreaTx, FINAL_RUN_STATES, getApproval, getQuestion, getRun, type Kept, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listOpenTalks, listOutside, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
 import { type AgentPackage, mediaTypeOf, readPart, TestFileSchema, walkSteps } from '@nexgile/agent-spec/schema'
 import type { Runtime } from '../runtime.ts'
 import type { SharedTime } from './clock.ts'
@@ -92,8 +92,12 @@ export class ProgramRoom implements Room {
   }
 
   async look(runId: string): Promise<Look> {
-    const { runtime: { store, engine }, areaId, time: { clock }, workers } = this.parts
-    const { runs, inbox, calls } = await store.inArea(areaId, async (tx) => ({ runs: await openRunsOf(tx), inbox: await nextOfInbox(tx), calls: workers ? await listOpenCalls(tx) : [] }), 'tests.look')
+    const { runtime: { store, engine, tasks }, areaId, time: { clock }, workers } = this.parts
+    const { runs, inbox, calls, talks } = await store.inArea(areaId, async (tx) => {
+      const runs = await openRunsOf(tx)
+      const talks = await Promise.all(runs.map(({ id }) => listOpenTalks(tx, id)))
+      return { runs, inbox: await nextOfInbox(tx), calls: workers ? await listOpenCalls(tx) : [], talks: talks.flat() }
+    }, 'tests.look')
     // a run ends after the actions that it asked for, or after their time is over
     if (!runs.some(({ id }) => id === runId)) return { kind: 'over' }
     if (calls.length > 0) {
@@ -127,8 +131,10 @@ export class ProgramRoom implements Room {
     const asks = await this.asks(runs)
     waits.length = 0
     // all of it was so at one moment, if nothing moved between the two looks
-    if ((await seen()) !== before) return BUSY
+    if ((await seen()) !== before || tasks.isLooking) return BUSY
     if (inbox.at) waits.push(inbox.at)
+    // an agent of another platform is asked then how its task stands
+    waits.push(...talks.map(({ lookAt }) => lookAt))
     const now = clock.now()
     if (waits.some((until) => until <= now)) return BUSY
     const next = waits.length === 0 ? null : new Date(Math.min(...waits.map((until) => until.getTime())))

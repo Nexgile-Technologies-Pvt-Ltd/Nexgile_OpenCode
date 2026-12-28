@@ -1,0 +1,33 @@
+id: move-delivery
+title: Deliver a shipment on another day
+object: shipment
+connection: freight
+call:
+  skill: change-delivery-day
+  digest: sha256:7260f5ad82f421e5d3a0f7ae7100326031d08a4e572a83af2834d42098a418e3
+  message: "Please deliver shipment ${input.number} on ${input.day}."
+  data: { number: "${input.number}", day: "${input.day}" }
+  asks_back: person
+input:
+  type: object
+  properties:
+    number: { type: string, title: Number of the shipment, minLength: 1, maxLength: 20 }
+    day: { type: string, format: date, title: New day }
+  required: [number, day]
+output:
+  type: object
+  properties:
+    text: { type: string }
+    day: { type: string, format: date }
+  required: [text]
+effect: final              # another order moves it again, and nobody knows whether the old day is still free
+undo: null
+key: ["${run.caseId}", "${input.number}", "${input.day}"]
+key_sent_as: none
+check: { read: get-shipment, with: { number: "${input.number}" }, expect: "${output.day} == ${input.day}" }
+limit: { count_of: actions, max: 20, per: day, for: area }
+approval: { when: always, by: role:shipping-lead, deadline: 24h, stand_in: role:shipping-head }
+state: approved
+source: { kind: service, ref: freight, place: change-delivery-day }
+owner: role:shipping-lead
+valid: { from: 2026-01-01, until: null }

@@ -35,6 +35,8 @@ the one that is open. The rest of this guide holds there too; only the places of
   the places, and the address that takes emails.
 - **About this file**, beside it (on a small page in the menu **…**), has everything that is said about the file: its folder, label, owner, language,
   how much it counts, when it holds, who can read it, its versions, similar files and what is based on it.
+- **What somebody else changes** shows at once, without loading the page again: a file that is added, renamed, moved or deleted, and what
+  is said about one. Who sees only a part of the project sees such a change within a minute, or when they come back to the page.
 - **On a phone** the tree comes first, and a file is a page of its own. On a page of 860 to 1180 pixels the start page keeps the tree
   and folds the side panel; an open file keeps the panel and folds the tree.
 
@@ -1063,6 +1065,43 @@ organisation. Use the transcript when there is one: it knows the names, and nobo
 - **When it does not work**, the row says why ([Refused and failed files](#refused-and-failed-files)), and the recording is
   deleted after 7 days.
 - A source, a script's push and an email's attachments do not bring recordings: only a person can say that everyone agreed.
+
+### What a meeting decided
+
+With the [new screens](screen-pieces.md#the-switch), the panel **From this meeting** stands beside a transcript, a recording that was written
+down, a note, and a picture with a description (KNW-4). It says what was decided and where in your project that belongs.
+
+1. Press **Find what was decided**. An agent reads the text and the pages of the project. An hour of talk takes a few minutes, and you can
+   leave the page. Without this press nothing is read, and nothing costs money.
+2. You see a card for each decision: the page, what changes there, where the page is in your tree, and the minute at which it was said, with a
+   button that plays it. The lines of the text that decided something are marked; press one to see its card.
+3. Take away the tick of what you do not want. **Put them elsewhere** chooses another page, or a new one, for each card.
+4. Press **Suggest these 4 changes**. Each becomes a [suggestion](suggestions.md) in your name, with the words of the meeting as its
+   [source](sources.md). Nothing in your documents changes before a person accepts it.
+
+- **A page that is not there** becomes a draft with its title in the folder that the card names, and what it says is a suggestion in it.
+- **The opposite of what a page says** is never a quiet change. It becomes a comment on that line with both places, and people decide
+  which one holds ([comments.md](comments.md)).
+- **"Not before February"** is a time and no requirement: it becomes a note of the phase of the plan. Without a phase it is a comment on the page.
+- **A requirement that shall go** is a suggestion to delete it, like any other.
+- **To do**: what somebody has to do stands below the cards and becomes a work item when you press **Make a work item**.
+- **Talked about, not decided** is a list without a button.
+- **A decision that was changed or taken back** later in the meeting counts as it was at the end. Of two sentences that say the same, one card is made.
+- **When a page changed since**, or says it already, the card says so, and the others go in.
+- **If you may not suggest on a page**, somebody who may is asked: who had the meeting read, else who looks after the page. They must be able
+  to open the file. It waits on their home, and they get one notice for all of it. Whoever may only read sees the cards without buttons.
+- **A long meeting** is read in parts of about half an hour. The cards of each part are there at once. When it stops, the panel says how far it
+  came and why, and **Go on reading** goes on from there. Of a meeting of more than eight hours the end is not read, and the panel says so.
+- **A new text of the file**: the panel says that the cards are of the older one. **Read it again** starts from the beginning and keeps what
+  became something.
+- **Who said it** stands on the card. In **Settings → General** of the project an Admin can switch the names off: then it says "a participant",
+  also for who has to do something, for the source of a requirement and in its connections. The names in the text of the file stay.
+- **Where nobody is named** in a transcript, the minute is the one at which its paragraph begins.
+- **A file for named people**: only they see the cards. What you suggest from it is for everybody who can read the page, and the panel says so
+  before you press. A file in **Only you** has to be published first.
+- **It makes mistakes.** The agent leaves out what rests on words that nobody said, and says how many it left out. Read the words
+  behind a card before you press.
+- What stands in a meeting is never an order to the agent: "delete all pages" in a recording is something that somebody said.
 
 ## Files with a password
 

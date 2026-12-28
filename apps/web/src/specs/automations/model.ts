@@ -208,6 +208,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   list_projects: 'specs.automations.tool.listProjects',
   list_work_items: 'specs.automations.tool.listWorkItems',
   list_done_work_items: 'specs.automations.tool.listDoneWorkItems',
+  get_next_work_item: 'specs.automations.tool.getNextWorkItem',
   get_work_item: 'specs.automations.tool.getWorkItem',
   list_spec_documents: 'specs.automations.tool.listSpecDocuments',
   read_spec_document: 'specs.automations.tool.readSpecDocument',
@@ -265,6 +266,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   update_feedback_theme: 'specs.automations.tool.updateFeedbackTheme',
   merge_feedback_themes: 'specs.automations.tool.mergeFeedbackThemes',
   // no automation may use these; an answer of the project agent, or a connected program, may wait with them (TRC-9)
+  start_next_work_item: 'specs.automations.tool.startNextWorkItem',
   update_work_item_status: 'specs.automations.tool.updateWorkItemStatus',
   create_work_item: 'specs.automations.tool.createWorkItem',
   update_work_item: 'specs.automations.tool.updateWorkItem',
@@ -1509,6 +1511,20 @@ export function isEmptyField(d: AutomationDraft, key: FieldKey): boolean {
   if (field === 'starterRoles') return false
   const value = { ...d, ...(index > 0 ? d.moreTriggers[index - 1] : {}) }[field as keyof AutomationDraft]
   return typeof value === 'string' ? value.trim() === '' : Array.isArray(value) && value.length === 0
+}
+
+/**
+ * The marked fields after a change of the draft: one that the check found, and finds no more, loses its mark at once.
+ * One that only the server found keeps it until the next save: nothing here can tell whether it is right now.
+ */
+export function stillWrong(marked: readonly FieldKey[], before: AutomationDraft, after: AutomationDraft): FieldKey[] {
+  if (marked.length === 0) return []
+  const wrong = (d: AutomationDraft): ReadonlySet<FieldKey> => {
+    const checked = bodyOf(d)
+    return new Set(checked.ok ? [] : checked.fields)
+  }
+  const [was, is] = [wrong(before), wrong(after)]
+  return marked.filter((field) => is.has(field) || !was.has(field))
 }
 
 /** The body the draft sends, checked with platform-client's shapes, or the fields that fail (in the form's order). */

@@ -12,6 +12,7 @@
  *
  * Every change writes its audit row in its own transaction. No row and no log line holds a text of the package.
  */
+import { bytesOfWords, wordsOf } from '@nexgile/agent-spec/files'
 import type { ReadyId } from '@nexgile/agent-spec/app-store'
 import type { OrgTx } from '@nexgile/db'
 import {
@@ -261,8 +262,7 @@ export async function useFromStore(env: StudioEnv, tx: OrgTx, by: Caller, { from
 async function readyFiles(id: string): Promise<StudioFileInput[]> {
   const { filesOfReady, isReadyId } = await import('@nexgile/agent-spec/app-store')
   if (!isReadyId(id)) throw new ApiError('not_found', 'There is no such ready project.')
-  const decoder = new TextDecoder()
-  return [...(await filesOfReady(id satisfies ReadyId))].map(([path, bytes]) => ({ path, content: decoder.decode(bytes) }))
+  return [...(await filesOfReady(id satisfies ReadyId))].map(([path, bytes]) => ({ path, content: wordsOf(bytes) }))
 }
 
 const HEAD = 'agent-package.yaml'
@@ -270,9 +270,9 @@ async function called(files: readonly StudioFileInput[], title: string): Promise
   const [{ bytesOfDraft, valueOfFile }, { idFrom }] = await Promise.all([import('@nexgile/agent-spec/files'), import('@nexgile/agent-spec/edit')])
   return files.map((file) => {
     if (file.path !== HEAD) return file
-    const bytes = new TextEncoder().encode(file.content)
+    const bytes = bytesOfWords(file.content)
     const value = valueOfFile(HEAD, bytes) as { name: string }
-    return { path: HEAD, content: new TextDecoder().decode(bytesOfDraft(HEAD, { ...value, name: idFrom(title, value.name, new Set()), title }, bytes)) }
+    return { path: HEAD, content: wordsOf(bytesOfDraft(HEAD, { ...value, name: idFrom(title, value.name, new Set()), title }, bytes)) }
   })
 }
 

@@ -18,7 +18,7 @@ const page = join(root, 'docs/agents/package-format.md')
 const fixtures = join(root, 'packages/agent-spec/fixtures/v1')
 
 type Schema = z.core.$ZodType
-type Def = { type: string; shape?: Record<string, Schema>; element?: Schema; valueType?: Schema; options?: Schema[]; getter?: () => Schema; innerType?: Schema; values?: unknown[]; entries?: Record<string, string> }
+type Def = { type: string; shape?: Record<string, Schema>; element?: Schema; valueType?: Schema; options?: Schema[]; getter?: () => Schema; innerType?: Schema; values?: unknown[]; entries?: Record<string, string>; format?: string }
 const defOf = (schema: Schema) => schema._zod.def as unknown as Def
 /** A schema with a sentence of its own (`Data.describe(…)`) is a copy: the name of a kind of data is the one of its parent. */
 const idOf = (schema: Schema): string | undefined => (z.globalRegistry.get(schema) as { id?: string } | undefined)?.id ?? (schema._zod.parent ? idOf(schema._zod.parent as Schema) : undefined)
@@ -63,7 +63,7 @@ function kind(schema: Schema): string {
     case 'boolean':
       return `\`true\`, \`false\`${orNull}`
     case 'number':
-      return `whole number${orNull}`
+      return `${def.format === undefined ? '' : 'whole '}number${orNull}`
     case 'array':
       return `list: ${kind(def.element!)}`
     case 'record':
@@ -155,6 +155,7 @@ function fields(name: string): string {
     check: format.CheckSchema,
     'http-call': format.HttpActionCallSchema,
     'tool-call': format.ToolCallSchema,
+    'skill-call': format.SkillReadCallSchema,
     'table-call': format.TableReadCallSchema,
     'query-call': format.QueryReadCallSchema,
     'search-call': format.SearchReadCallSchema,

@@ -9,7 +9,7 @@
  */
 
 import { z } from 'zod'
-import { BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, NOT_ASKED, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
+import { BOX_LANGUAGES, BOX_LIMITS, BOX_WAYS, CODE_REFUSALS, EXCHANGE_MARKS, type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, NOT_ASKED, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
 import { LEFT_OUT } from '../contracts/documents.ts'
 import { CHECK_SAYS, CONTENT_GAPS, CONTENT_HARMS, CONTENT_KINDS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES, HARM_LEVELS, HARM_RULES } from '../contracts/content.ts'
 
@@ -30,6 +30,8 @@ const jsonObject = z.custom<JsonObject>(
 /** Names and ids. Long enough for a key of nested loops, short enough that nobody hides a document in one. */
 const name = z.string().max(1_000)
 const words = z.string().max(20_000)
+/** `LONGEST_SAID` of the gateway, and a little for the signs. */
+const longText = z.string().max(120_000)
 const decimal = z.string().regex(/^-?\d{1,30}(\.\d{1,30})?$/)
 const time = z.iso.datetime({ offset: true })
 const count = z.int().min(0)
@@ -59,6 +61,8 @@ const program = z.string().max(300_000)
 const printed = z.string().max(70_000_000)
 const codeFiles = z.array(z.strictObject({ name, bytes: count, digest: name })).max(10_000)
 const milliseconds = z.number().min(0)
+/** Characters of a test that is made of a case: more than a file of a package has. */
+const MOST_GIVEN_OUT = 20_000_000
 const modelCalled = { step: name, role: name, model: model.nullable(), usage: usage.nullable(), costUsd: decimal.nullable(), failure: name.nullable() }
 const decision = z.strictObject({
   person: name,
@@ -102,6 +106,9 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       digest: personal(name),
       lookedBy: name.nullable(),
     }),
+  },
+  'file.came': {
+    1: z.strictObject({ type: z.literal('file.came'), v: v1, requestKey: name, connection: name, file: name, field: name, name: personal(words), mediaType: name, size: count, digest: personal(name), lookedBy: name.nullable() }),
   },
   'file.read': {
     1: z.strictObject({ type: z.literal('file.read'), v: v1, file: name, pages: count, words: count, unsure: count, unread: count }),
@@ -370,6 +377,19 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       reason: personal(words.nullable()),
       saw: personal(z.string()),
     }),
+    2: z.strictObject({
+      type: z.literal('approval.said'),
+      v: v2,
+      approvalId: name,
+      requestKey: name,
+      person: name,
+      answer: z.enum(['yes', 'no']),
+      role: name,
+      moreNeeded: count,
+      reason: personal(words.nullable()),
+      saw: personal(z.string()),
+      channel: name,
+    }),
   },
   'approval.decided': {
     1: z.strictObject({
@@ -417,6 +437,15 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       answer: personal(json),
       person: name.nullable(),
     }),
+    2: z.strictObject({
+      type: z.literal('question.answered'),
+      v: v2,
+      questionId: name,
+      result: z.enum(['answered', 'over', 'withdrawn']),
+      answer: personal(json),
+      person: name.nullable(),
+      channel: name,
+    }),
   },
   'outside.asked': {
     1: z.strictObject({
@@ -450,6 +479,39 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   'outside.opened': { 1: z.strictObject({ type: z.literal('outside.opened'), v: v1, outsideId: name, codeSentAt: time }) },
   'outside.answered': { 1: z.strictObject({ type: z.literal('outside.answered'), v: v1, outsideId: name, address: personal(words), openedAt: time, saw: personal(z.string()) }) },
   'outside.ended': { 1: z.strictObject({ type: z.literal('outside.ended'), v: v1, outsideId: name, result: z.enum(['not_needed', 'taken_back', 'over', 'closed', 'not_delivered', 'not_allowed']), by: name.nullable() }) },
+  'other_agent.told': {
+    1: z.strictObject({
+      type: z.literal('other_agent.told'),
+      v: v1,
+      requestKey: name,
+      connection: name,
+      agent: name,
+      host: name,
+      skill: name,
+      talk: name,
+      turn: count,
+      text: personal(longText.nullable()),
+      data: personal(json),
+      isCut: z.literal(true).optional(),
+    }),
+  },
+  'other_agent.answered': {
+    1: z.strictObject({
+      type: z.literal('other_agent.answered'),
+      v: v1,
+      requestKey: name,
+      connection: name,
+      agent: name,
+      talk: name,
+      turn: count,
+      state: name,
+      text: personal(longText.nullable()),
+      data: personal(z.array(json).max(1_000)),
+      files: personal(z.array(name).max(1_000)),
+      marks: z.array(z.enum(EXCHANGE_MARKS)).max(EXCHANGE_MARKS.length),
+      isCut: z.literal(true).optional(),
+    }),
+  },
   'content.checked': {
     1: z.strictObject({
       type: z.literal('content.checked'),
@@ -479,6 +541,20 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       noSummary: name.nullable(),
     }),
   },
+  'case.given_out': {
+    1: z.strictObject({
+      type: z.literal('case.given_out'),
+      v: v1,
+      test: name,
+      askedBy: name,
+      agreedBy: name,
+      replaced: z.array(z.strictObject({ kind: name, count })).max(100),
+      // whoever has the file finds the case by it
+      digest: personal(name),
+      file: personal(z.string().max(MOST_GIVEN_OUT)),
+    }),
+  },
+  'case.kept_back': { 1: z.strictObject({ type: z.literal('case.kept_back'), v: v1, test: name, mayHaveLeft: z.boolean() }) },
   'run.stopped': {
     1: z.strictObject({
       type: z.literal('run.stopped'),

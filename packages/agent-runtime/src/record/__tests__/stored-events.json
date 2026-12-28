@@ -1345,6 +1345,181 @@
       },
       "private": null,
       "digest": "ee7628a13bab1186cbd2c41a7ce444ba2c5990a0c84a82d61abecf4593f6033c"
+    },
+    {
+      "number": 53,
+      "key": "example-53",
+      "at": "2026-12-04T10:00:53.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "case.given_out",
+      "v": 1,
+      "previousDigest": "ee7628a13bab1186cbd2c41a7ce444ba2c5990a0c84a82d61abecf4593f6033c",
+      "details": {
+        "type": "case.given_out",
+        "v": 1,
+        "test": "test-1",
+        "askedBy": "person-1",
+        "agreedBy": "person-4",
+        "replaced": [
+          {
+            "kind": "name",
+            "count": 2
+          },
+          {
+            "kind": "date",
+            "count": 3
+          }
+        ]
+      },
+      "private": "AAF8cHq7GZWEdt8OydOKbd6hS81nPCUp9mbGPOitKrpw4DOIogNCquTC6PRJLfF9UpQ5ZfCh/alqJt6E0Aw+WcNKqSopC94FX+wVDFbgn9Y8LR3MbhLoEsq4Zl30cUpIEIjCdUkBBmCMIlCIj1GRqPvl/g6ds2/Yo79FxZb8L2D2kQxPES9cdsmJ8P3n908f7Ct8",
+      "digest": "667d3ced5e16b0bd43370fd30f65aa6ca6c0cd1722f2ae1e809882be268c8f93"
+    },
+    {
+      "number": 54,
+      "key": "example-54",
+      "at": "2026-12-04T10:00:54.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "case.kept_back",
+      "v": 1,
+      "previousDigest": "667d3ced5e16b0bd43370fd30f65aa6ca6c0cd1722f2ae1e809882be268c8f93",
+      "details": {
+        "type": "case.kept_back",
+        "v": 1,
+        "test": "test-1",
+        "mayHaveLeft": false
+      },
+      "private": null,
+      "digest": "f326944aef2ecac5945ce5abf5b1cd5aec3dbf9125555de63012c911628a6445"
+    },
+    {
+      "number": 55,
+      "key": "example-55",
+      "at": "2026-12-04T10:00:55.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "file.came",
+      "v": 1,
+      "previousDigest": "f326944aef2ecac5945ce5abf5b1cd5aec3dbf9125555de63012c911628a6445",
+      "details": {
+        "type": "file.came",
+        "v": 1,
+        "requestKey": "work/1",
+        "connection": "freight",
+        "file": "file-2",
+        "field": "ask-freight.files.1",
+        "mediaType": "application/pdf",
+        "size": 1234,
+        "lookedBy": "ClamAV"
+      },
+      "private": "AAF+yz6IKUerhiK5svdLTVYmU87b/+Y/20n4IOE6QzJ+JZpRgu6dFlFwXMXQT/XtcT0BC0Kc0SCxWsp0qAzIjp3w+iThs4zUqUXR5bNArqoJ+z7vtCsTgIZjZA==",
+      "digest": "6e283c233515c2ece70294c4c398364bf40522d61b36b0e93874eda99f477b81"
+    },
+    {
+      "number": 56,
+      "key": "example-56",
+      "at": "2026-12-04T10:00:56.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "other_agent.told",
+      "v": 1,
+      "previousDigest": "6e283c233515c2ece70294c4c398364bf40522d61b36b0e93874eda99f477b81",
+      "details": {
+        "type": "other_agent.told",
+        "v": 1,
+        "requestKey": "ask-freight",
+        "connection": "freight",
+        "agent": "Freight agent",
+        "host": "freight.partner.test",
+        "skill": "find-shipment",
+        "talk": "talk-1",
+        "turn": 1
+      },
+      "private": "AAExeBr+THhk2OPxuFL8v/7Qq1AUjwEZ1H8CnI1KCLq8e5+8B9HK7rjNsstyRj4OJMMpdXO2MfsmSaMX5Q2a+RIQ20gsHUlpz8P6OalCLbzFxG0Ki0Tt1hi6z2TxeVZkWrqFxEYJ",
+      "digest": "06209977f3b9307ddd6241cdd2f89111555a0fb46af7f6ec6eeb377599cac287"
+    },
+    {
+      "number": 57,
+      "key": "example-57",
+      "at": "2026-12-04T10:00:57.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "other_agent.answered",
+      "v": 1,
+      "previousDigest": "06209977f3b9307ddd6241cdd2f89111555a0fb46af7f6ec6eeb377599cac287",
+      "details": {
+        "type": "other_agent.answered",
+        "v": 1,
+        "requestKey": "ask-freight",
+        "connection": "freight",
+        "agent": "Freight agent",
+        "talk": "talk-1",
+        "turn": 1,
+        "state": "completed",
+        "marks": [
+          "speaks_of_approval"
+        ]
+      },
+      "private": "AAG5eFmCUpygUJIdc075QnQYB0mErHGBTnUB8azhbhXFr2SVLHdcXVPWCViPwDcSJZKijJ/Xn1V0wHhtyy3P7ohKKiOpZ5VfcmmCsmltjzf/uVzIvkg8go7SIUbtEbjLwbnxWnemZ4UhluST6f5/CY3fslBGXNx0",
+      "digest": "f4078f856f9d677bdc806fd3d11d4bbd30c0044dfbef09cacbfa1aebae5b9070"
+    },
+    {
+      "number": 58,
+      "key": "example-58",
+      "at": "2026-12-04T10:00:58.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "approval.said",
+      "v": 2,
+      "previousDigest": "f4078f856f9d677bdc806fd3d11d4bbd30c0044dfbef09cacbfa1aebae5b9070",
+      "details": {
+        "type": "approval.said",
+        "v": 2,
+        "approvalId": "approval-1",
+        "requestKey": "pay/1",
+        "person": "person-3",
+        "answer": "yes",
+        "role": "finance-lead",
+        "moreNeeded": 1,
+        "channel": "teams"
+      },
+      "private": "AAFa680rzztOuq6zHff1h4t1ETIyw47sONGgyZk1YrZe99vFEApS22x+VO39wLYQkrk9tOLYbjS1Zcmq1zE721Mmol2jKGiSSvNVwCAQ1Y+UIdBsTPvqvuXemuHxQTowT6W90DC/4ta0MMrLpDLpIXXfB1g8jWoEKkzRxe9P",
+      "digest": "1dffb2ae50f2d83545475438b46b2b759a40d0c253cb58e2a5574b08cea1557c"
+    },
+    {
+      "number": 59,
+      "key": "example-59",
+      "at": "2026-12-04T10:00:59.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "question.answered",
+      "v": 2,
+      "previousDigest": "1dffb2ae50f2d83545475438b46b2b759a40d0c253cb58e2a5574b08cea1557c",
+      "details": {
+        "type": "question.answered",
+        "v": 2,
+        "questionId": "question-1",
+        "result": "answered",
+        "person": "person-3",
+        "channel": "slack"
+      },
+      "private": "AAFaJjLm4M/Y6/ROY3LTcrkWyfAmE62hvUWp/oxkZpN8qIQGpgQ/oxyMk0B3fXJkTshrbm40l+kvBHjBIRrcg9JmNNJm+gw=",
+      "digest": "8c002b480549047f8b30d7c84b067b7f386a7aa9367860a1d838c138d7c243f5"
     }
   ]
 }

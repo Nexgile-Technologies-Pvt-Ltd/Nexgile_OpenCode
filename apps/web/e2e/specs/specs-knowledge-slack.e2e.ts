@@ -16,6 +16,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { browserStorageText, en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { everyFile, expectStatus, openFile, openSource, panel, readText, searchFor } from './support/knowledge-page.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -56,7 +57,6 @@ async function switchOn(team: SpecsTeam): Promise<void> {
 }
 
 const field = (page: Page, name: string) => page.locator(`[data-connection-field="${name}"]`)
-const file = (page: Page, name: string) => page.locator('[data-knowledge-file]').filter({ has: page.locator('[data-knowledge-name]').getByText(name, { exact: true }) })
 const source = (page: Page) => page.locator('[data-knowledge-connected]')
 const knowledge = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/knowledge`
 
@@ -152,13 +152,12 @@ test('an Editor saves a thread of twelve messages; one that is deleted in Slack 
     expect(await slack.bring({ by: 'Eddie Editor', channel: shop, ts })).toBe('{}')
     expect((await slack.dialogOf('Eddie Editor')).projects).toEqual(['Refunds (REF)'])
     expect(await slack.bring({ by: 'Eddie Editor', project: 'Refunds' })).toContain('Saved in *Refunds*')
-    await openShown(editor, team, knowledge(team, project.key), editor.locator('[data-knowledge-panel]'))
+    await openShown(editor, team, knowledge(team, project.key), panel(editor))
     // the page shows it without a reload
-    await expect(file(editor, thread)).toHaveAttribute('data-knowledge-file-status', 'ready', { timeout: JOBS_MS })
-    await expect(file(editor, thread)).toContainText('Conversation')
-    await expect(editor.locator('[data-knowledge-file]')).toHaveCount(1)
+    await expect(await expectStatus(editor, thread, 'ready', JOBS_MS)).toContainText('Conversation')
+    await expect(everyFile(editor)).toHaveCount(1)
     await expectNoSeriousViolations(editor)
-    await file(editor, thread).getByRole('link', { name: /^Read the text of/ }).click()
+    await readText(editor, thread)
     await expect(opened).toContainText('12 messages')
     // eight of them are "Answer n", and nobody's name is in it
     for (const words of ['EE', 'MM', 'the rule', 'Answer 9', `zebra${slack.tag}`]) await expect(opened).toContainText(words)
@@ -170,17 +169,15 @@ test('an Editor saves a thread of twelve messages; one that is deleted in Slack 
     const { ts: secret } = await order<{ ts: string }>('slackmessage', { channel: leads, by: 'Eddie Editor', text: `Which margin, ${slack.tag}?`, answers: 1 })
     await slack.bring({ by: 'Eddie Editor', channel: leads, ts: secret })
     expect(await slack.bring({ by: 'Eddie Editor', project: 'Refunds' })).toContain('Saved in *Refunds*')
-    await openShown(editor, team, knowledge(team, project.key), editor.locator('[data-knowledge-panel]'))
-    await expect(file(editor, `Which margin, ${slack.tag}?.md`)).toHaveAttribute('data-knowledge-file-status', 'ready', { timeout: JOBS_MS })
+    await openShown(editor, team, knowledge(team, project.key), panel(editor))
+    await expectStatus(editor, `Which margin, ${slack.tag}?.md`, 'ready', JOBS_MS)
     for (const who of [page, viewer]) {
-      await openShown(who, team, knowledge(team, project.key), who.locator('[data-knowledge-search]'))
-      await who.locator('[data-knowledge-search]').fill(`margin ${slack.tag}`)
-      await who.keyboard.press('Enter')
-      await expect(who.locator('[data-knowledge-no-hits], [data-knowledge-hits]').first()).toBeVisible()
+      await openShown(who, team, knowledge(team, project.key), panel(who))
+      await searchFor(who, `margin ${slack.tag}`)
       await expect(who.getByText('Which margin')).toHaveCount(0)
     }
     // of the public channel the Viewer, who is in the workspace, reads the thread
-    await expect(file(viewer, thread)).toBeVisible()
+    await openFile(viewer, thread)
   })
 
   await test.step('a message that is deleted in Slack is gone here after the next sync', async () => {
@@ -189,15 +186,15 @@ test('an Editor saves a thread of twelve messages; one that is deleted in Slack 
     await slack.bring({ by: 'Eddie Editor', channel: shop, ts })
     expect(await slack.bring({ by: 'Eddie Editor', project: 'Refunds' })).toContain('is read again now')
     await expect(async () => {
-      await openShown(editor, team, knowledge(team, project.key), file(editor, thread))
-      await file(editor, thread).getByRole('link', { name: /^Read the text of/ }).click()
+      await openShown(editor, team, knowledge(team, project.key), panel(editor))
+      await readText(editor, thread)
       await expect(opened).toContainText('11 messages', { timeout: 5000 })
     }).toPass({ timeout: JOBS_MS })
     await expect(opened).not.toContainText(`zebra${slack.tag}`)
   })
 
   await test.step('who manages connections sees the source with its last run, and nothing to choose', async () => {
-    await openShown(page, team, knowledge(team, project.key), source(page))
+    await openSource(page, team, knowledge(team, project.key), 'Our Slack')
     await expect(source(page)).toContainText('Slack')
     await expect(source(page)).toHaveAttribute('data-knowledge-connected-phase', 'synced')
     await fits320(page)

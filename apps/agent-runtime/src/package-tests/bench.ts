@@ -9,6 +9,7 @@ import { fillKept } from '@nexgile/agent-runtime/kept-values'
 import type { ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { AroundCalls } from '@nexgile/agent-runtime/gateway'
 import { settingsAt } from '@nexgile/agent-runtime/connectors'
+import type { FollowTimes } from '@nexgile/agent-runtime/connectors/a2a'
 import { type Bench, CannotTest, givenKept, type GivenFiles, type Judge, type JudgingPrices, modelJudge, RECORDED_AS, recordedConnections, RecordedSystems, type ReleaseBench, type Room } from '@nexgile/agent-runtime/evals'
 import { connectionsIn, pricesFor, reportValuesOf } from '@nexgile/agent-runtime/models'
 import type { Functions } from '@nexgile/agent-runtime/interpreter'
@@ -109,7 +110,10 @@ async function endRuns({ store, workflows }: Runtime, areaId: string): Promise<v
 }
 
 /** The parts without which nothing is missing in a test. What is due in the inbox is done by each room itself, at the moment when it is. */
-const partsOf = (base: PartsBase): Part[] => [releasesPart(base), base.actions, base.workers, enginePart(base.engine, base.clock), base.stopKeeper, base.startKeeper]
+const partsOf = (base: PartsBase): Part[] => [releasesPart(base), base.actions, base.workers, enginePart(base.engine, base.clock), base.stopKeeper, base.otherAgents, base.startKeeper]
+
+/** The time of a test jumps from look to look, so a task that is never finished is given up after few of them. */
+const TASKS_IN_TESTS: Partial<FollowTimes> = { roundMs: 200, pausesMs: [5_000, 60_000, 3_600_000, 43_200_000] }
 
 /** What stands in the test itself: nothing is asked of the system behind such a connection. */
 const IN_TEST: ReadonlySet<string> = new Set(['sharepoint'])
@@ -369,7 +373,7 @@ export class ProgramBench implements Bench {
       models: { ...settings.models, areas: Object.fromEntries(areas.map((id) => [id, settings.models.areas[area.id] ?? {}])), areaConnections: Object.fromEntries(areas.map((id) => [id, settings.models.areaConnections?.[area.id] ?? {}])) },
       areas: areas.map((id) => ({ ...area, id, name: id, features, connections: this.connections, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
-    const program = await startProgram(own, { ...options, connectionsIn: 'database', clock, aroundCalls: this.aroundCalls, aroundFunctions: this.aroundFunctions, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, documentsFetch: this.documents.fetch, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
+    const program = await startProgram(own, { ...options, connectionsIn: 'database', clock, aroundCalls: this.aroundCalls, aroundFunctions: this.aroundFunctions, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
     const { store, record, engine, content, log, outside } = program.runtime
     this.running = { program, judgeArea, free, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log, outside: outside.parts }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }
   }

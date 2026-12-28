@@ -315,6 +315,13 @@ describe('specsNotificationLink', () => {
     expect(link('specs.knowledge_source.asked', { ...payload, projectKey: 'https://evil.test' })).toBe('/o/acme-dev/settings/knowledge#asked')
   })
 
+  test('KNW-4: decisions of a meeting that wait for the recipient open beside its text, or the files without a usable id', () => {
+    const payload = { projectId: 'p', projectKey: 'NEX', fileId: '01A2273D-97a2-7000-9e62-918f72541cb0', count: 2, actorName: 'Mia' }
+    expect(link('specs.meeting.asked', payload)).toBe('/o/acme-dev/specs/NEX/knowledge/01a2273d-97a2-7000-9e62-918f72541cb0?panel=meeting')
+    expect(link('specs.meeting.asked', { ...payload, fileId: '../x' })).toBe('/o/acme-dev/specs/NEX/knowledge')
+    expect(link('specs.meeting.asked', { ...payload, projectKey: 'https://evil.test' })).toBe('/o/acme-dev/specs')
+  })
+
   test("TST-5.2: a bug's notice opens the bug by its number, or the project's bugs without a usable key; never a URL of the payload", () => {
     const bug = { projectId: 'p', projectKey: 'NEX', bugId: '01a2273d-97a2-7000-9e62-918f72541cb0', bugKey: 'BUG-12', actorName: 'Eddie' }
     for (const type of ['specs.test_bug.assigned', 'specs.test_bug.mentioned']) expect(link(type, bug)).toBe('/o/acme-dev/specs/NEX/tests/bugs/12')

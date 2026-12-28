@@ -24,6 +24,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { editorSpec, openDocument } from './support/spec-editor.ts'
+import { openFile, panel, row, searchFor } from './support/knowledge-page.ts'
 import { addProjectMember, apiTokenOf, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 
@@ -40,7 +41,6 @@ const orgPage = (team: SpecsTeam) => `/o/${encodeURIComponent(team.orgSlug)}/set
 const projectPage = (team: SpecsTeam, key: string) => `${specsPaths.project(team.orgSlug, key)}/knowledge`
 const labels = (page: Page) => page.locator('[data-knowledge-labels]')
 const label = (page: Page, name: string) => page.locator('[data-knowledge-label]').filter({ has: page.getByText(name, { exact: true }) })
-const row = (page: Page, name: string) => page.locator('[data-knowledge-file]').filter({ has: page.locator('[data-knowledge-name]').getByText(name, { exact: true }) })
 const ofFile = (of: Locator) => of.locator('[data-knowledge-file-labels]')
 const choice = (of: Locator, rule: string) => of.locator(`[data-knowledge-label-choice="${rule}"]`)
 const status = (call: Promise<unknown>) => call.then(() => 200, (e: { status?: number }) => e.status)
@@ -253,7 +253,8 @@ test('an Editor gives a file a stricter label and cannot take it back; people fi
   const viewer = team.people[VIEWER]!.page
 
   await test.step('an Editor gives the label by keyboard and reads what it does', async () => {
-    await openShown(editor, team, path, row(editor, HOURS))
+    await openShown(editor, team, path, panel(editor))
+    await openFile(editor, HOURS)
     const at = ofFile(row(editor, HOURS))
     await press(at.locator('[data-knowledge-file-label-change]'))
     const field = at.locator('[data-knowledge-file-label-choice]')
@@ -281,11 +282,11 @@ test('an Editor gives a file a stricter label and cannot take it back; people fi
   })
 
   await test.step('a Viewer reads the label and finds the file; their coding agent does not', async () => {
-    await openShown(viewer, team, path, row(viewer, HOURS))
-    await expect(ofFile(row(viewer, HOURS))).toContainText(en('specs.knowledge.labels.file.searchOnly'))
+    await openShown(viewer, team, path, panel(viewer))
+    await openFile(viewer, HOURS)
+    await expect(ofFile(await openFile(viewer, HOURS))).toContainText(en('specs.knowledge.labels.file.searchOnly'))
     await expect(viewer.locator('[data-knowledge-file-label-change]')).toHaveCount(0)
-    await viewer.locator('[data-knowledge-search]').fill('opens at nine')
-    await viewer.locator('[data-knowledge-search-submit]').click()
+    await searchFor(viewer, 'opens at nine')
     await expect(viewer.locator('[data-knowledge-hit]').filter({ hasText: HOURS })).toBeVisible()
     await expectNoSeriousViolations(viewer)
     await askAsAgent(team, VIEWER, async (call) => {
@@ -315,10 +316,9 @@ test('an Editor gives a file a stricter label and cannot take it back; people fi
     await expect
       .poll(async () => (await clientOf(team).call('specs.knowledge.get', { params: { orgId: team.orgId, fileId: hours } })).file.status, { timeout: 60_000, intervals: [500] })
       .toBe('refused')
-    await reloadShown(viewer, team, row(viewer, HOURS))
-    await expect(row(viewer, HOURS)).toContainText(en('specs.knowledge.errors.refusedLabel'))
-    await viewer.locator('[data-knowledge-search]').fill('opens at nine')
-    await viewer.locator('[data-knowledge-search-submit]').click()
+    await reloadShown(viewer, team, await openFile(viewer, HOURS))
+    await expect(await openFile(viewer, HOURS)).toContainText(en('specs.knowledge.errors.refusedLabel'))
+    await searchFor(viewer, 'opens at nine')
     await expect(viewer.locator('[data-knowledge-hit]')).toHaveCount(0)
     await expectNoSeriousViolations(viewer)
   })

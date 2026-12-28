@@ -1,5 +1,7 @@
 /** Long work on the one thread of the program, in pieces: between two of them, everything else goes on. */
 
+export { atOnce } from '@nexgile/agent-spec/orders'
+
 const PIECE_MS = 10
 
 export class Turns {
@@ -26,13 +28,5 @@ export async function inTurns<T>(work: Generator<void, T>, turns: Turns): Promis
     const step = work.next()
     if (step.done) return step.value
     if (turns.isOver) await turns.rest()
-  }
-}
-
-/** The same work at once, for whoever knows that it is short. */
-export function atOnce<T>(work: Generator<void, T>): T {
-  for (;;) {
-    const step = work.next()
-    if (step.done) return step.value
   }
 }

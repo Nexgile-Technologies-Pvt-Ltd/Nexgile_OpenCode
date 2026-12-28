@@ -44,6 +44,9 @@ export async function recordOf<V extends `specs.difference.${string}` & Paramete
 /** `updated_at` as every change moves it: forward, also twice in one millisecond. */
 export const changed = (tx: OrgTx, at: Date) => tx.fragment`version = version + 1, updated_at = greatest(${at}::timestamptz, updated_at)`
 
+/** A code as `changes_problem` holds it. */
+export const problemCode = (problem: string): string => problem.replace(/[^a-z_]/g, '_').slice(0, 60) || 'failed'
+
 /** What ended a difference: a push, a change of a document, a pull request that was closed, or that it is another one. */
 export type End =
   | { why: 'agree'; repositoryId: string | null; commit: string | null }
@@ -73,12 +76,13 @@ export async function endDifference(tx: OrgTx, events: SpecsEventContext, who: W
 
 /**
  * It is open as on its first day: an earlier answer, whom somebody asked and what came of it are in the activity, and the rule says again who
- * is asked (who.ts). `knows`: whoever opens it needs no message when they are asked themselves.
+ * is asked (who.ts). `knows`: whoever opens it needs no message when they are asked themselves. `problem`: the code of why the agent could
+ * suggest nothing for it, when it was answered together with others (DFT-6).
  */
-export async function openAgain(tx: OrgTx, events: SpecsEventContext, who: Who, difference: DifferenceRow, by: DifferenceReopener, at: Date, knows: string | null = null): Promise<void> {
+export async function openAgain(tx: OrgTx, events: SpecsEventContext, who: Who, difference: DifferenceRow, by: DifferenceReopener, at: Date, { knows = null, problem = null }: { knows?: string | null; problem?: string | null } = {}): Promise<void> {
   await tx.named('drift.differences.open_again')`
     update drift_differences set state = 'open', asked_user_id = null, asked_by = null, asked_at = null, asked_words = null, decided_by = null, decided_at = null, decide_reason = null, right_position = null,
-      work_item_id = null, open_point_id = null, suggestion_ids = '{}', changes_job_id = null, changes_problem = null, ended_at = null, ended_why = null, ended_repository_id = null, ended_commit = null, ended_document_id = null, ended_revision = null, same_as = null,
+      work_item_id = null, open_point_id = null, suggestion_ids = '{}', changes_job_id = null, changes_problem = ${problem === null ? null : problemCode(problem)}, ended_at = null, ended_why = null, ended_repository_id = null, ended_commit = null, ended_document_id = null, ended_revision = null, same_as = null,
       reopened_by = ${by}, reopened_at = ${at}, ${changed(tx, at)}
     where org_id = ${tx.orgId} and id = ${difference.id}`
   await assign(tx, difference.projectId, [difference.id], at, knows)

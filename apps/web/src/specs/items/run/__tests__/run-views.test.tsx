@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { CloudRun, SpecsAction } from '@nexgile/platform-client'
 import { ALLOWED, en, project, render, textOf } from '../../../__tests__/fixtures'
+import type { SpecsClient } from '../../../hooks/useSpecsProject'
 import { ME, OTHER, workItem } from '../../__tests__/fixtures'
 import { changeProblem } from '../../cloud-run-model'
 import { CloudRunBox, type CloudRunBoxProps } from '../CloudRunBox'
@@ -14,8 +15,10 @@ import { AT_TESTS, before, cloudRun, FINISHED, finishedRun, notSetUp, NOW, PR_UR
 const noop = () => {}
 const text = (html: string) => textOf(html).replace(/\s+/g, ' ')
 
+/** Nothing is asked while a page is drawn on the server. */
+const client = { call: () => { throw new Error('not here') } } as unknown as SpecsClient
 const box = (runs: CloudRun | readonly CloudRun[], more: Partial<CloudRunBoxProps> = {}) =>
-  render(<CloudRunBox orgSlug="acme-dev" projectKey="SHOP" itemKey="SHOP-2" runs={Array.isArray(runs) ? runs : [runs as CloudRun]} me={ME} allowed={ALLOWED.editor} pullRequest={null} now={NOW} onStop={noop} {...more} />)
+  render(<CloudRunBox orgId="o" client={client} onRetry={noop} orgSlug="acme-dev" projectKey="SHOP" itemKey="SHOP-2" runs={Array.isArray(runs) ? runs : [runs as CloudRun]} me={ME} allowed={ALLOWED.editor} pullRequest={null} now={NOW} onStop={noop} {...more} />)
 
 const page = (run: CloudRun, more: { me?: string; allowed?: readonly SpecsAction[]; links?: unknown[]; isStopping?: boolean } = {}) =>
   render(
@@ -26,6 +29,8 @@ const page = (run: CloudRun, more: { me?: string; allowed?: readonly SpecsAction
       item={workItem({ key: 'SHOP-2', title: 'Keep the basket for thirty days', ...(more.links ? { links: more.links as never } : {}) })}
       run={run}
       now={NOW}
+      client={client}
+      onReload={noop}
       me={more.me ?? ME}
       isStopping={more.isStopping ?? false}
       onStop={noop}

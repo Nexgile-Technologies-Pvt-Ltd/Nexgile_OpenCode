@@ -39,7 +39,7 @@ const refused = async (work: Promise<unknown>) => {
   if (!(err instanceof BaseRefused)) throw err ?? new Error('It was not refused.')
   return err.code
 }
-const ask = async (question: string, by: Asker = SVEN, version?: number) => (await w.bases.search(AREA, by, base, { question, by: 'both', ...(version !== undefined && { version }) })).parts.map(({ document, text }) => `${document.name}@${document.version}: ${text}`)
+const ask = async (question: string, by: Asker = SVEN, version?: number) => (await w.searching.search(AREA, by, base, { question, by: 'both', ...(version !== undefined && { version }) })).parts.map(({ document, text }) => `${document.name}@${document.version}: ${text}`)
 const names = async (by: Asker = EDDIE, version?: number) => (await w.bases.documents(AREA, by, base, version === undefined ? {} : { version })).documents.map(({ name }) => name)
 const answering = async () => (await w.bases.get(AREA, ADA, base)).inUse
 const byThemselves = async function* (bytes: Uint8Array, at = 64 * 1024) {
@@ -56,8 +56,8 @@ describe('A knowledge base', () => {
     expect(await refused(w.bases.make(AREA, OLGA, { id: 'other', ...RULES }))).toBe('not_allowed')
     expect((await w.record()).at(-1)).toEqual({ type: 'base.made', by: 'britta', details: { base, owner: 'finance-head', editors: ['editors'], searchers: ['clerk'], agents: ['*'], needsApproval: false, forTests: false, keepDays: 365 } })
     // an empty one answers with nothing
-    expect(await w.bases.search(AREA, SVEN, base, { question: 'refund', by: 'both' })).toEqual({ version: 0, parts: [], more: false, without: null, ms: 0 })
-    expect(await w.bases.documents(AREA, SVEN, base)).toEqual({ version: 0, documents: [] })
+    expect(await w.searching.search(AREA, SVEN, base, { question: 'refund', by: 'both' })).toEqual({ version: 0, parts: [], more: false, under: [], underCount: 0, alike: [], without: null, sortedBy: null, notSorted: null, draft: null, notDrafted: null, ms: 0 })
+    expect(await w.bases.documents(AREA, SVEN, base)).toEqual({ version: 0, documents: [], count: 0 })
     expect(await w.bases.versions(AREA, OLGA, base)).toEqual([])
   })
 
@@ -72,7 +72,7 @@ describe('A knowledge base', () => {
       (by, id) => w.bases.put(AREA, by, id, { key: 'a' }, { name: 'a.md', size: 1, bytes: byThemselves(new Uint8Array([65])) }), (by, id) => w.bases.changes(AREA, by, id), (by, id) => w.bases.getChange(AREA, by, id, 1), (by, id) => w.bases.unreadable(AREA, by, id),
       (by, id) => w.bases.documents(AREA, by, id), (by, id) => w.bases.document(AREA, by, id, 'rules'), (by, id) => w.bases.file(AREA, by, id, 'rules'), (by, id) => w.bases.setReaders(AREA, by, id, 'rules', null), (by, id) => w.bases.erase(AREA, by, id, 'rules'),
       (by, id) => w.bases.versions(AREA, by, id), (by, id) => w.bases.approve(AREA, by, id, 1, { until: '2099-01-01', note: null }), (by, id) => w.bases.withdraw(AREA, by, id, null), (by, id) => w.bases.refuse(AREA, by, id, 'no'), (by, id) => w.bases.back(AREA, by, id, 1),
-      (by, id) => w.bases.search(AREA, by, id, asked),
+      (by, id) => w.searching.search(AREA, by, id, asked),
     ]
     const said = async (work: Promise<unknown>) => work.then(() => 'done', (err: Error) => err.message)
     for (const one of all) {
@@ -400,7 +400,7 @@ describe('Versions', () => {
     expect(await refused(w.bases.document(AREA, SVEN, base, 'limits'))).toBe('not_there')
     // whoever brings documents, and the owner, look at what waits. Whoever only searches hears that there is no such version
     expect(await ask('refund', OLGA, 1)).toEqual(['limits@1: We refund 80 euros.'])
-    expect(await refused(w.bases.search(AREA, SVEN, base, { question: 'refund', by: 'both', version: 1 }))).toBe('not_there')
+    expect(await refused(w.searching.search(AREA, SVEN, base, { question: 'refund', by: 'both', version: 1 }))).toBe('not_there')
     expect(await refused(w.bases.documents(AREA, SVEN, base, { version: 1 }))).toBe('not_there')
     for (const by of [EDDIE, ADA, SVEN]) expect(await refused(w.bases.approve(AREA, by, base, 1, { until: '2099-12-31', note: null }))).toBe('not_allowed')
     // it is a person who answers for it, not a program
@@ -530,7 +530,7 @@ describe('Readers of a document', () => {
     expect(await names(EDDIE)).toEqual(['board', 'hers', 'open'])
     expect(await refused(w.bases.document(AREA, EDDIE, base, 'board'))).toBe('not_there')
     // nobody but the person herself: a key is no person
-    expect((await w.bases.search(AREA, ROBOT, base, { question: 'note for Sven', by: 'words' })).parts).toEqual([])
+    expect((await w.searching.search(AREA, ROBOT, base, { question: 'note for Sven', by: 'words' })).parts).toEqual([])
     // the next text keeps its readers, unless the change says others
     await change([text('board', 'The salaries of the board are 6 numbers.')])
     expect(await names(SVEN)).toEqual(['hers', 'open'])

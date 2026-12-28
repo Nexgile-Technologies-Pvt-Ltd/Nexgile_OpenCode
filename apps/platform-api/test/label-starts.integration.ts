@@ -286,6 +286,23 @@ describe('the label starts one run', () => {
     expect(await runsOf(auto)).toBe(1)
   })
 
+  test('taken off, and the news of it did not come: its turn comes, and it still starts nothing', async () => {
+    const p = await project()
+    const auto = await builder(p.id, { restrictions: { maxAtOnce: 1 } })
+    const [first, second] = [await item(p.id), await item(p.id)]
+    for (const id of [first, second]) {
+      await setLabels(h.P.ravi, id, ['build it'])
+      await settle()
+    }
+    expect((await startOf(second))?.state).toBe('waiting')
+    await h.w.t.admin`delete from work_item_label_links where item_id = (select id from work_items where project_id = ${p.id} and number = ${Number(second.split('-')[1])})`
+    await endRun(first)
+    await settle()
+    expect((await startOf(second))?.state).toBe('withdrawn')
+    expect(await cloudRuns(second)).toEqual([])
+    expect(await runsOf(auto)).toBe(1)
+  })
+
   test('put on again while its run works: nothing more starts, and the comment says that an agent has it', async () => {
     const p = await project()
     const auto = await builder(p.id)

@@ -16,6 +16,7 @@ import { fitted, outputSchemaOf } from '../output.ts'
 import { answerIn, saidBy, type Answer } from './answer.ts'
 import { isSameAddress, operationOf, requestOf, type HttpRequest } from './request.ts'
 import { HttpSettingsSchema } from './settings.ts'
+import { testHttp } from './test.ts'
 import { HttpWay, type HttpWayOptions } from './way.ts'
 
 /** The description of a large service has 10 MB and more. */
@@ -25,6 +26,7 @@ const DESCRIPTION_MS = 60_000
 export type ServiceDescription = { ok: true; /** OpenAPI as JSON or YAML, as the system gave it. */ text: string; /** The path of the address in front of each call. */ path: string } | { ok: false; code: string; message: string }
 
 export interface HttpConnector extends ToolConnector {
+  test: ToolConnector['test'] & {}
   /** For the watch: what the system says about itself, from the place that the settings of the connection name. */
   description(areaId: string, connection: string, signal?: AbortSignal): Promise<ServiceDescription>
 }
@@ -75,6 +77,7 @@ export function createHttpConnector(options: HttpConnectorOptions): HttpConnecto
     write: (call, signal) => run('write', call, signal),
     isSameRecord: isSameAddress,
     description,
+    test: (asked) => testHttp(options, asked),
   }
 }
 

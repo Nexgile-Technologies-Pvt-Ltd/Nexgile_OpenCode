@@ -196,6 +196,20 @@
   font-size: var(--fs-label-sm);
   font-variant-numeric: tabular-nums;
 }
+button.run-tried-time {
+  display: inline-flex;
+  min-height: 1.5rem;
+  align-items: center;
+  gap: .1875rem;
+  color: var(--foreground);
+  cursor: pointer;
+
+  &:hover { background: var(--fill-selected, var(--accent-tint)); }
+  &:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 2px; }
+  &[aria-current] { background: var(--accent-tint); color: var(--accent-text); font-weight: 600; }
+  @media (forced-colors: active) { border: 1px solid; &[aria-current] { border-width: 3px; } }
+}
+.run-chapters .run-tried { align-items: center; padding-block: .25rem; & .run-tried-icon { margin-block-start: 0; } }
 .run-left-line {
   & > svg { flex: none; margin-block-start: .125rem; color: var(--text-secondary); }
   &:is([data-run-left-line=stops], [data-run-not-checked]) > svg { color: var(--info-text); }
@@ -205,6 +219,19 @@
   padding: .25rem .75rem;
   border-inline-start: 3px solid var(--accent-solid);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Which item would be next, once the run is over (CWK-8) */
+.run-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1rem;
+  padding: .625rem .75rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: .5rem;
+  background: var(--surface-sunken);
+  font-size: var(--fs-label-sm);
   overflow-wrap: anywhere;
 }
 .run-only-people {
@@ -227,4 +254,169 @@
 
   & > dt { color: var(--text-secondary); font-weight: 500; }
   & > dd { min-width: 0; margin-block-end: .375rem; overflow-wrap: anywhere; }
+}
+
+/* ── The film (CWK-5) ────────────────────────────────────────────────────────────────────────────────────────── */
+
+.run-film {
+  /* Dark in both themes, as the frame of a screen is */
+  --film: #20303a;
+  --film-text: #f4f6f7;
+  --film-line: #5b6b75;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+
+  &.run-card { gap: 0; padding: 0; overflow: hidden; }
+  &:not(.run-card) > .run-film-screen { border-radius: .5rem; }
+}
+.run-box-film { display: flex; min-width: 0; flex-direction: column; gap: .5rem; max-width: 40rem; }
+.run-film-screen {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+  flex-direction: column;
+  background: var(--film);
+  color: var(--film-text);
+  scroll-margin: 1rem;
+
+  &:fullscreen { width: 100%; height: 100%; & .run-film-stage { flex: 1; aspect-ratio: auto; } }
+}
+/* As high before anything of it is there: nothing under it moves when it comes */
+.run-film-stage {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 16 / 9;
+
+  & > video, & > a, & img { display: block; width: 100%; height: 100%; object-fit: contain; }
+}
+.run-film-says {
+  display: flex;
+  max-width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: .5rem;
+  padding: 1rem;
+  text-align: center;
+}
+video ~ .run-film-says { position: absolute; inset: 0; justify-content: center; background: color-mix(in srgb, var(--film) 90%, transparent); }
+.run-film-play {
+  position: absolute;
+  display: inline-flex;
+  width: 3rem;
+  height: 3rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--accent-solid);
+  color: var(--on-accent);
+  cursor: pointer;
+
+  &:focus-visible { outline: 3px solid var(--film-text); outline-offset: 3px; }
+  @media (forced-colors: active) { border: 2px solid; }
+}
+/* While it plays the button is out of the way, until somebody looks for it */
+.run-film-screen[data-playing] .run-film-play:not(:focus-visible, [aria-disabled]) { opacity: 0; }
+.run-film-screen[data-playing]:hover .run-film-play { opacity: 1; }
+@media (hover: none) { .run-film-screen[data-playing]:hover .run-film-play:not(:focus-visible, [aria-disabled]) { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .run-film-play { transition: opacity .2s; }
+  .run-film-turns { animation: run-turn 1.2s linear infinite; }
+}
+.run-film-bar {
+  display: flex;
+  min-width: 0;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: .625rem;
+  padding: .25rem .625rem 0;
+  font-size: var(--fs-label-sm);
+}
+.run-film-time { flex: none; font-variant-numeric: tabular-nums; }
+.run-film-now { overflow: hidden; flex: 1; text-overflow: ellipsis; white-space: nowrap; }
+[data-run-film-pictures] .run-film-bar { padding-block-end: .25rem; }
+[data-run-film-pictures] .run-film-now { white-space: normal; }
+.run-film-full {
+  display: inline-flex;
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  margin-inline-start: auto;
+  border-radius: .375rem;
+  cursor: pointer;
+
+  &:hover:not(:disabled) { background: color-mix(in srgb, var(--film-text) 16%, transparent); }
+  &:focus-visible { outline: 2px solid var(--film-text); outline-offset: 1px; }
+  &:disabled { opacity: .45; cursor: default; }
+}
+[data-run-film-pictures] .run-film-full { margin-inline-start: 0; }
+/* The lower edge: how far it is, with a gap where a chapter begins. What is pressed is higher than what is seen */
+.run-film-line {
+  --line: linear-gradient(to right, var(--accent-solid) var(--at), var(--film-line) var(--at));
+  position: relative;
+  height: 1.5rem;
+  background: var(--line) bottom / 100% .375rem no-repeat;
+
+  & > input {
+    position: absolute;
+    z-index: 1;
+    width: 100%;
+    height: 1.5rem;
+    margin: 0;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+    inset-block-end: 0;
+
+    &::-webkit-slider-runnable-track { height: 100%; }
+    &::-webkit-slider-thumb { width: .75rem; height: .75rem; margin-block-start: .75rem; appearance: none; border-radius: 50%; background: var(--film-text); opacity: 0; }
+    &::-moz-range-thumb { width: .75rem; height: .75rem; border: 0; border-radius: 50%; background: var(--film-text); opacity: 0; }
+    &:is(:hover, :focus-visible)::-webkit-slider-thumb { opacity: 1; }
+    &:is(:hover, :focus-visible)::-moz-range-thumb { opacity: 1; }
+    &:focus-visible { outline: 2px solid var(--film-text); outline-offset: -3px; }
+  }
+  @media (forced-colors: active) { background: Canvas; & > input { appearance: auto; } }
+}
+[dir=rtl] .run-film-line { --line: linear-gradient(to left, var(--accent-solid) var(--at), var(--film-line) var(--at)); }
+.run-film-tick { position: absolute; width: .1875rem; height: .375rem; background: var(--film); inset-block-end: 0; }
+.run-film-foot {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: .375rem;
+  padding-block-start: .5rem;
+
+  .run-card > & { padding: .625rem .875rem .75rem; }
+}
+.run-film-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .125rem .75rem;
+
+  & > a { color: var(--text-secondary); text-decoration: underline; text-underline-offset: 2px; &:hover { color: var(--foreground); } }
+}
+.run-film-words {
+  font-size: var(--fs-label-sm);
+  overflow-wrap: anywhere;
+
+  & > summary { width: fit-content; cursor: pointer; color: var(--text-secondary); &:hover { color: var(--foreground); } }
+  & > ol { display: flex; overflow-y: auto; max-height: 24rem; flex-direction: column; gap: .75rem; margin-block-start: .5rem; }
+  & li > ol { margin-block: .25rem; padding-inline-start: .75rem; border-inline-start: 2px solid var(--border-subtle); }
+}
+.run-film-second { display: inline-block; min-width: 2.25rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) {
+  .run-film-full { width: 2.75rem; height: 2.75rem; }
+  .run-film-play { width: 3.5rem; height: 3.5rem; }
+  .run-film-line { height: 2.75rem; }
+  .run-film-title > a { display: inline-flex; min-height: 2.75rem; align-items: center; }
+  .run-film-line > input { height: 2.75rem; &::-webkit-slider-thumb { margin-block-start: 2rem; } }
+  button.run-tried-time { min-width: 2.75rem; justify-content: center; }
 }

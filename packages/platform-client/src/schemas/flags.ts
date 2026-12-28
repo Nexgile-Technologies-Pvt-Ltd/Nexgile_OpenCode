@@ -151,6 +151,7 @@ export const FLAG_KEYS = [
   'specs.design_in_step',
   'specs.design_references',
   'specs.suggestion_answers',
+  'specs.meeting_points',
   'specs.requirement_sources',
   'specs.open_points',
   'specs.change_requests',
@@ -222,6 +223,7 @@ export const FLAG_KEYS = [
   'specs.code_sorts',
   'specs.rule_verdicts',
   'specs.rule_samples',
+  'specs.word_changes',
   // RPO-11: submodules and large files kept in Git LFS
   'specs.submodules',
   'specs.gitlab_code',

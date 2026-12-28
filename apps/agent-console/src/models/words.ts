@@ -55,7 +55,8 @@ export const priceText = ({ t }: Pick<Texts, 't'>, price: { input: string; outpu
 
 /** What a role is for, when it has no agents by itself. */
 export function roleUse({ t }: Pick<Texts, 't'>, { role, agents, writes }: Role, hasMainList: boolean): string {
-  if (!writes) return t('models.use.embedding')
+  if (!writes) return t(role === 'search-sorting' ? 'models.use.sorting' : 'models.use.embedding')
+  if (role === 'search-draft') return t('models.use.draft')
   if (role === 'reserve') return t(hasMainList ? 'models.use.reserve.off' : 'models.use.reserve')
   if (role === 'judge' && agents === 0) return t('models.use.judge')
   return agents === 0 ? t('models.use.nobody') : t('models.use.agents', { count: agents })

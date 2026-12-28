@@ -3,9 +3,9 @@
  * runs in a process of its own (`../reading`), because a large package takes seconds to be packed.
  */
 import { packAsFile, type PackageFileKind } from '@nexgile/agent-spec/as-file'
-import { valueOfFile } from '@nexgile/agent-spec/files'
+import { bytesOfWords, valueOfFile } from '@nexgile/agent-spec/files'
 import { filePath, idProblem, VersionSchema } from '@nexgile/agent-spec/schema'
-import { secretPlaces } from '@nexgile/agent-spec/secrets'
+import { lineOfSecret } from '@nexgile/agent-spec/secrets'
 
 export interface SaveAsFileTask {
   files: Array<[path: string, content: string]>
@@ -18,13 +18,11 @@ export type SavedAsFile =
   | { ok: false; why: 'secret'; places: Array<{ path: string; line: number }> }
   | { ok: false; why: 'cannot_pack'; message: string }
 
-const encoder = new TextEncoder()
-
 export function saveAsFile({ files, as }: SaveAsFileTask): SavedAsFile {
   // such a file goes to other people, and nobody can take it back
-  const places = files.flatMap(([path, text]) => secretPlaces(text).map(([start]) => start).sort((a, b) => a - b).slice(0, 1).map((start) => ({ path, line: text.slice(0, start).split('\n').length })))
+  const places = files.flatMap(([path, words]) => { const line = lineOfSecret(words); return line === null ? [] : [{ path, line }] })
   if (places.length > 0) return { ok: false, why: 'secret', places }
-  const bytes = new Map(files.map(([path, content]) => [path, encoder.encode(content)]))
+  const bytes = new Map(files.map(([path, content]) => [path, bytesOfWords(content)]))
   const packed = packAsFile(bytes, as)
   if (!packed.ok) return { ok: false, why: 'cannot_pack', message: packed.problems[0]!.message }
   const head = bytes.get(filePath('manifest'))

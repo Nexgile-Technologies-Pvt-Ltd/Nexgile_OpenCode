@@ -72,7 +72,7 @@ How it was chosen and made stands in [ADR 0038](../adr/0038-personal-data-by-mea
 
 ### When it cannot run
 
-The process needs 200 MB of free memory. Without it, or when its file is damaged, the kinds `name`, `address` and `user_name` are **not possible
+The process needs 250 MB of free memory. Without it, or when its file is damaged, the kinds `name`, `address` and `user_name` are **not possible
 here**. Then no text goes on without having been looked at:
 
 | What | What happens |
@@ -156,7 +156,7 @@ person that their name is never read.
 | A page of 3,000 characters | 8 milliseconds more, 14 at most in 95 of 100 pages, on a machine with four processors |
 | A document of a million characters | About 2 seconds, beside everything else that goes on |
 | The same text again, such as the messages before in a long talk with a model | Nothing: what was found is remembered while the program runs, by a digest of the text |
-| Memory | 70 MB for the process, up to 130 MB with a very long document. It starts with the first text and ends after ten minutes without one |
+| Memory | 130 MB for the process with the [models for harmful content](harmful-content.md), up to 200 MB with a very long document. It starts with the first text and ends after ten minutes without one |
 
 ## What is missed
 

@@ -1,5 +1,6 @@
 /** What the connector says to Oracle, MySQL and MariaDB, without one of them. What they answer is tried in the files that end in `.container.ts`. */
 import { describe, expect, spyOn, test } from 'bun:test'
+import type { ConnectionTest } from '../../../contracts/index.ts'
 import type { AccountReport, Question, Session } from '../driver.ts'
 import { ownCertificateFailure, SqlFailure } from '../failure.ts'
 import { fitting } from '../fit.ts'
@@ -10,7 +11,7 @@ import { secretOf, secretsIn } from '../secret.ts'
 import { settingsProblem, SqlSettingsSchema, type SqlSettings } from '../settings.ts'
 import { howToRead, refusalOf, SYSTEMS, systemOf } from '../systems.ts'
 import { AROUND } from './world.ts'
-import { testConnection, type ConnectionTest } from '../test.ts'
+import { testConnection } from '../test.ts'
 import { checkWords, type Words } from '../words.ts'
 
 const ATTACK = `x' or 1=1 --`
@@ -116,7 +117,7 @@ describe('settings', () => {
   test('each new system has its own ones, and a person reads what to repair', () => {
     for (const system of ['oracle', 'mysql', 'mariadb']) expect(settingsProblem({ system, ...base, tls: 'verify', at_once: 3, time_zone: 'Europe/Berlin' })).toBeNull()
     for (const [settings, says] of [
-      [{ system: 'db2' }, 'There are the systems "postgresql", "sqlserver", "oracle", "mysql", "mariadb" and "snowflake".'],
+      [{ system: 'db2' }, 'There are the systems "postgresql", "sqlserver", "oracle", "mysql", "mariadb", "snowflake" and "databricks".'],
       [{ system: 'oracle', person_setting: 'app.person' }, 'person_setting'],
       [{ system: 'mysql', sign_in: 'wallet' }, 'sign_in'],
       [{ system: 'oracle', sign_in: 'certificate' }, 'sign_in'],
@@ -133,7 +134,7 @@ describe('settings', () => {
   })
 
   test('each system has its port, its words and a way to make an account that can only read', () => {
-    expect(Object.keys(SYSTEMS).sort()).toEqual(['mariadb', 'mysql', 'oracle', 'postgresql', 'snowflake', 'sqlserver'])
+    expect(Object.keys(SYSTEMS).sort()).toEqual(['databricks', 'mariadb', 'mysql', 'oracle', 'postgresql', 'snowflake', 'sqlserver'])
     const settings = (more: object) => SqlSettingsSchema.parse({ ...base, ...more })
     const port = (one: SqlSettings) => systemOf(one).portOf(one)
     expect([port(settings({ system: 'oracle' })), port(settings({ system: 'oracle', tls: 'off' })), port(settings({ system: 'mysql' })), port(settings({ system: 'mariadb', port: 3310 }))]).toEqual([2484, 1521, 3306, 3310])
@@ -179,7 +180,7 @@ describe('the secret of a connection', () => {
 test('what is wrong with the own certificate of a connection is said as such, and nothing else is taken for it', () => {
   const code = (said: string) => { const failure = ownCertificateFailure(said); return failure && `${failure.kind} ${failure.code}` }
   for (const said of ['error:1e000065:Cipher functions:OPENSSL_internal:BAD_DECRYPT', 'bad decrypt', 'x509 certificate routines::key values mismatch', 'interrupted or cancelled']) expect(code(said)).toBe('not_sent bad_connection')
-  for (const said of ['SSL routines:OPENSSL_internal:TLSV1_ALERT_UNKNOWN_CA', 'tlsv1 alert unknown ca', 'ssl/tls alert bad certificate', 'TLSV1_ALERT_CERTIFICATE_REQUIRED', 'sslv3 alert certificate expired']) expect(code(said)).toBe('refused no_login')
+  for (const said of ['SSL routines:OPENSSL_internal:TLSV1_ALERT_UNKNOWN_CA', 'tlsv1 alert unknown ca', 'ssl/tls alert bad certificate', 'TLSV1_ALERT_CERTIFICATE_REQUIRED', 'SSL routines:OPENSSL_internal:TLSV1_ALERT_DECRYPT_ERROR', 'sslv3 alert certificate expired']) expect(code(said)).toBe('refused no_login')
   for (const said of ['self signed certificate in certificate chain', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE', 'CERT_HAS_EXPIRED', 'ECONNREFUSED', '', "Hostname/IP does not match certificate's altnames"]) expect(code(said)).toBeNull()
 })
 

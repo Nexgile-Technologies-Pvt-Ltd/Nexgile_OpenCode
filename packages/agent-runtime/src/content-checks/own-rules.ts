@@ -4,10 +4,11 @@
  * (docs/agents/expressions.md): it cannot point back or look around, and its time is limited. Neither begins or ends inside a word.
  */
 
-import { Pattern, PatternError } from '@nexgile/agent-spec/expr'
+import { LONGEST_OWN, whyNoPattern } from '@nexgile/agent-spec/content-rules'
+import { Pattern } from '@nexgile/agent-spec/expr'
 import type { ContentPlace, ContentRule } from '../contracts/index.ts'
 import { atOnce } from '../clock/index.ts'
-import { eachMatch, type Reading, withLatinLetters } from './reading.ts'
+import { eachMatch, type Reading, withLatinLetters } from '@nexgile/agent-spec/orders'
 import { openAt, unfinished } from './unfinished.ts'
 
 export interface OwnRule {
@@ -25,8 +26,7 @@ export interface OwnHit {
   end: number
 }
 
-/** A pattern fits at most so many characters. */
-export const LONGEST_OWN = 500
+export { LONGEST_OWN, whyNoPattern }
 
 class TooMuchWork extends Error {}
 
@@ -39,20 +39,6 @@ export class OwnWork {
   readonly spend = (work: number): void => {
     this.left -= work
     if (this.left < 0) throw new TooMuchWork()
-  }
-}
-
-const ANY_TEXT = 'Please send the 2 parts to our office before Friday, thank you.'
-
-/** What is wrong with a pattern, for the person who writes the settings, or null. */
-export function whyNoPattern(source: string): string | null {
-  try {
-    // a pattern such as ".+" would hide every text
-    const taken = atOnce(new Pattern(source).findAll(ANY_TEXT, LONGEST_OWN, () => {})).reduce((all, [start, end]) => all + end - start, 0)
-    return taken > ANY_TEXT.length / 2 ? 'It fits in every text. Write what the value looks like, such as "K-[0-9]{6}".' : null
-  } catch (error) {
-    if (error instanceof PatternError) return error.message
-    throw error
   }
 }
 

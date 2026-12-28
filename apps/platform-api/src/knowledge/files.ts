@@ -29,7 +29,7 @@ import type { KnowledgeFileContentType } from '@nexgile/platform-client/schemas/
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
-import { eventActor, recordSpecsEvent, type SpecsEvent, type SpecsEventContext } from '../specs/activity.ts'
+import { eventActor, recordSpecsEvent, tellKnowledgeChanged, type SpecsEvent, type SpecsEventContext } from '../specs/activity.ts'
 import type { SpecsActor } from '../specs/authz.ts'
 import { projectOfArea } from '../specs/private-areas/store.ts'
 import type { SpecsRequestMeta } from '../specs/activity.ts'
@@ -868,7 +868,8 @@ export async function recordFiled(tx: OrgTx, ctx: KnowledgeContext, actor: Sourc
  *
  * KB-2: `folderId` files it in a folder of the place it is in (or goes to), or takes it out of its folder (null); a
  * move to another place without one takes it out. Filing is SPC-01's activity event for a project's file
- * (`specs.knowledge.file_filed`), so the project's open Knowledge pages follow at once.
+ * (`specs.knowledge.file_filed`). The project's open Knowledge pages follow every change here at once
+ * (`tellKnowledgeChanged`); of a move to another place, those of both.
  *
  * SRC-1: a file with a source is not renamed or moved to another place by hand (409, `reason: 'file_has_source'`).
  */
@@ -964,6 +965,8 @@ export async function updateFile(
   if (described) await audit('specs.knowledge.file_described', { project_id: projectId, described: description !== null })
   if (told) await audit('specs.knowledge.file_language_set', { project_id: projectId, language })
   if (filed) await recordFiled(tx, ctx, actor, fileId, projectId, { from: file.folderId, to: folderId })
+  await tellKnowledgeChanged(tx, projectId)
+  if (moved) await tellKnowledgeChanged(tx, file.projectId)
   return fileJson(await requireFile(tx, fileId))
 }
 
@@ -1016,6 +1019,7 @@ export async function deleteFile(tx: OrgTx, fileId: string, how: { required?: bo
   if (file.documentId) await tx.named('knowledge.documents.delete')`update spec_documents set deleted_at = now() where id = ${file.documentId} and org_id = ${tx.orgId} and deleted_at is null`
   const versions = await tx.named('knowledge.versions.count')<{ n: number }>`select count(*)::int as n from knowledge_versions where file_id = ${fileId} and org_id = ${tx.orgId}`
   if (!how.required) await enqueuePurge(tx, fileId)
+  await tellKnowledgeChanged(tx, file.projectId)
   return { projectId: file.projectId, versions: versions[0]?.n ?? 0 }
 }
 
@@ -1035,6 +1039,7 @@ export async function retryFile(tx: OrgTx, fileId: string, now: number): Promise
   // KB-3: a note written in the editor is indexed from its document
   if (file.documentId) await enqueueDocumentIndex(tx, { orgId: tx.orgId, fileId, now, suffix: 'retry' })
   else await enqueueIngest(tx, { orgId: tx.orgId, fileId, version: file.currentVersion, suffix: `retry-${now}` })
+  await tellKnowledgeChanged(tx, file.projectId)
   return fileJson(await requireFile(tx, fileId))
 }
 

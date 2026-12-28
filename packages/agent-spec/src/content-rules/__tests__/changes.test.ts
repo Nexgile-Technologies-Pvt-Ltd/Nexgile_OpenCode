@@ -1,0 +1,81 @@
+import { describe, expect, test } from 'bun:test'
+import { changesOfRules, CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS, type OrganizationRules, OrganizationRulesSchema, withoutSecrets } from '../index.ts'
+
+const TOPIC = { name: 'Legal advice', about: 'What somebody should do in a lawsuit.' }
+
+describe('what is different between two versions', () => {
+  test('dates of birth from counted to hidden, and one topic more', () => {
+    const before: OrganizationRules = { content: { places: { input: { birth_date: 'note' }, to_model: { birth_date: 'note', name: 'hide' } } } }
+    const after: OrganizationRules = { content: { places: { to_model: { name: 'hide', birth_date: 'hide' }, input: { birth_date: 'hide' } }, topics: [TOPIC] } }
+    expect(changesOfRules(before, after)).toEqual([
+      { part: 'kind', what: 'birth_date', place: 'input', before: 'note', after: 'hide' },
+      { part: 'kind', what: 'birth_date', place: 'to_model', before: 'note', after: 'hide' },
+      { part: 'topic', what: 'Legal advice', before: null, after: 'refuse' },
+    ])
+  })
+
+  test('each kind in each place, each mark and each level of harmful content has a line of its own', () => {
+    for (const place of CONTENT_PLACES) {
+      for (const what of CONTENT_SHAPES) for (const rule of CONTENT_RULES) expect(changesOfRules({}, { content: { places: { [place]: { [what]: rule } } } })).toEqual([{ part: 'kind', what, place, before: null, after: rule }])
+      for (const what of CONTENT_HARMS) {
+        for (const rule of HARM_RULES) {
+          expect(changesOfRules({ content: { harm: {} } }, { content: { harm: { places: { [place]: { [what]: rule } } } } })).toEqual([{ part: 'harm', what, place, before: null, after: rule }])
+        }
+        // a rule for every level and one from the lowest level on are the same
+        expect(changesOfRules({ content: { harm: { places: { [place]: { [what]: 'refuse' } } } } }, { content: { harm: { places: { [place]: { [what]: { low: 'refuse' } } } } } })).toEqual([])
+        expect(changesOfRules({ content: { harm: { places: { [place]: { [what]: 'note' } } } } }, { content: { harm: { places: { [place]: { [what]: { low: 'note', high: 'refuse' } } } } } })).toEqual([{ part: 'harm', what, place, level: 'high', before: 'note', after: 'refuse' }])
+      }
+    }
+    for (const what of ORDER_MARKS) expect(changesOfRules({ content: { marks: { [what]: 'note' } } }, { content: { marks: { [what]: 'approval' } } })).toEqual([{ part: 'mark', what, before: 'note', after: 'approval' }])
+    expect(HARM_LEVELS).toHaveLength(3)
+  })
+
+  test('harmful content that nobody looks for, and what else is said about it', () => {
+    expect(changesOfRules({}, { content: { harm: null } })).toEqual([{ part: 'harm', before: null, after: 'off' }])
+    expect(changesOfRules({ content: { harm: null } }, { content: { harm: { away: 'wait', tell: ['operator'], says: { refused: 'Please write to us again, in other words.' } } } })).toEqual([
+      { part: 'harm', before: 'off', after: 'on' },
+      { part: 'harm_away', before: null, after: 'wait' },
+      { part: 'harm_says', before: null, after: null },
+      { part: 'harm_tell', before: null, after: null, added: 1, removed: 0 },
+    ])
+  })
+
+  test('a list of words: how many came and went, and never which', () => {
+    const own = (words: string[], more = {}) => ({ content: { own: [{ name: 'Project names', words, ...more }] } }) satisfies OrganizationRules
+    expect(changesOfRules(own(['Falcon', 'Heron']), own(['Falcon', 'Plover', 'Wren']))).toEqual([{ part: 'own', what: 'Project names', before: 'hide', after: 'hide', fields: ['words'], added: 2, removed: 1 }])
+    expect(changesOfRules(own(['Falcon']), own(['Falcon'], { then: 'refuse', secret: true }))).toEqual([{ part: 'own', what: 'Project names', before: 'hide', after: 'refuse', fields: ['secret'] }])
+    expect(changesOfRules(own(['Falcon']), {})).toEqual([{ part: 'own', what: 'Project names', before: 'hide', after: null, added: 0, removed: 1 }])
+    expect(JSON.stringify(changesOfRules(own(['Falcon']), own(['Heron'])))).not.toMatch(/Falcon|Heron/)
+    expect(changesOfRules({ content: { readable: ['Acme GmbH'], shownToPeople: ['email'] } }, { content: { readable: ['Acme Ltd'], shownToPeople: ['email', 'phone'] } })).toEqual([
+      { part: 'readable', before: null, after: null, added: 1, removed: 1 },
+      { part: 'shown', what: 'phone', before: null, after: 'yes' },
+    ])
+  })
+
+  test('servers that are asked, and models that are allowed', () => {
+    expect(changesOfRules({ checks: { 'own-rules': {} }, models: { names: ['claude-*'] } }, { checks: { 'own-rules': { places: ['input'], away: 'ask' }, 'azure-content-safety': { away: 'go_on' } }, models: { names: ['made-up-*'], labels: ['eu'] } })).toEqual([
+      { part: 'check', what: 'own-rules', before: 'stop', after: 'ask', fields: ['places'] },
+      { part: 'check', what: 'azure-content-safety', before: null, after: 'go_on' },
+      { part: 'model', what: 'claude-*', before: 'yes', after: null },
+      { part: 'model', what: 'made-up-*', before: null, after: 'yes' },
+      { part: 'label', what: 'eu', before: null, after: 'yes' },
+    ])
+  })
+
+  test('what is only written in another way is no change', () => {
+    const one: OrganizationRules = { content: { own: [{ name: 'Codes', pattern: 'K-[0-9]{6}' }], topics: [TOPIC], harm: { says: { refused: { de: 'Bitte schreiben Sie uns noch einmal.', en: 'Please write to us again, thank you.' } } } }, checks: { 'own-rules': {} } }
+    const other: OrganizationRules = { checks: { 'own-rules': { places: ['to_system'], away: 'stop' } }, content: { topics: [{ then: 'refuse', ...TOPIC }], harm: { says: { refused: { en: 'Please write to us again, thank you.', de: 'Bitte schreiben Sie uns noch einmal.' } } }, own: [{ then: 'hide', pattern: 'K-[0-9]{6}', name: 'Codes' }] } }
+    expect([OrganizationRulesSchema.safeParse(one).success, OrganizationRulesSchema.safeParse(other).success]).toEqual([true, true])
+    expect(changesOfRules(one, other)).toEqual([])
+    expect(changesOfRules({}, { content: {}, checks: {} })).toEqual([])
+  })
+})
+
+test('who only reads the rules sees the name of a secret list and how long it is', () => {
+  const rules: OrganizationRules = { content: { own: [{ name: 'People of the board', words: ['A. Berg', 'B. Stein'], then: 'refuse', secret: true }, { name: 'Codes', pattern: 'K-[0-9]{6}', secret: true }, { name: 'Products', words: ['Falcon'] }] }, models: { labels: ['eu'] } }
+  const shown = withoutSecrets(rules)
+  expect(shown.content!.own).toEqual([{ name: 'People of the board', then: 'refuse', secret: true, hidden: { words: 2, pattern: false } }, { name: 'Codes', secret: true, hidden: { words: 0, pattern: true } }, { name: 'Products', words: ['Falcon'] }])
+  expect(JSON.stringify(shown)).not.toMatch(/Berg|Stein|0-9/)
+  expect(rules.content!.own![0]!.words).toHaveLength(2)
+  expect(withoutSecrets({ models: { labels: ['eu'] } })).toEqual({ models: { labels: ['eu'] } })
+})

@@ -30,7 +30,7 @@ import { personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { describePicturesAllowed } from '../../knowledge/pictures/store.ts'
 import { helpersSetOf } from '../../specs/agent-chat/limits.ts'
 import { isSwitchedOff } from '../directory/store.ts'
-import { MEMBERSHIP_ENDS, runMemberRemovedHooks, runMemberRoleChangedHooks, runOrgCreatedHooks, seatsFull } from './hooks.ts'
+import { MEMBERSHIP_ENDS, runMemberLeavingHooks, runMemberRemovedHooks, runMemberRoleChangedHooks, runOrgCreatedHooks, seatsFull, type MemberRemoved } from './hooks.ts'
 import { emailHash, INVITATION_TTL_MS, maskEmail, newInvitationToken } from './invitation-token.ts'
 import { lastDayOf, toldAtStart } from './last-day.ts'
 import { personalSlug, reservationCutoff } from './slug.ts'
@@ -871,12 +871,13 @@ export class OrgStore {
     }
     if (target.role === 'owner' && owners.length <= 1) throw lastOwner()
     const name = (await this.member(tx, targetId))?.displayName ?? null
+    const leavingHooks = await runMemberLeavingHooks(tx, { orgId: tx.orgId, userId: targetId })
     await tx.named('orgs.member_delete')`delete from memberships where org_id = ${tx.orgId} and user_id = ${targetId}`
     if (actor) await this.record(tx, actor, self ? 'member.left' : 'member.removed', { type: 'user', id: targetId }, { role: target.role })
     else if (directory) await this.record(tx, { ...directory, userId: '' }, 'member.removed', { type: 'user', id: targetId }, { role: target.role, reason: 'directory' })
     else await this.record(tx, OVER, 'member.removed', { type: 'user', id: targetId }, { role: target.role, reason: 'last_day' })
     await notifyMembershipChanged(tx, targetId)
-    await runMemberRemovedHooks(tx, {
+    const removed: MemberRemoved = {
       orgId: tx.orgId,
       userId: targetId,
       name,
@@ -886,7 +887,9 @@ export class OrgStore {
       ...(directory ? { byDirectory: { tokenId: directory.auditActor.id } } : {}),
       at: this.clock(),
       audit: this.audit,
-    })
+    }
+    await runMemberRemovedHooks(tx, removed)
+    await leavingHooks(removed)
     return self ? 'left' : 'removed'
   }
 

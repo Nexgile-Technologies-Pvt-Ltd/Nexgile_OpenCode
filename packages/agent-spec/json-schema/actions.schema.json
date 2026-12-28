@@ -395,6 +395,51 @@
         {
           "type": "object",
           "properties": {
+            "skill": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000,
+              "description": "The id of one skill on the card of the other agent."
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^sha256:[0-9a-f]{64}$",
+              "description": "The digest of what the card says about the agent and about this skill. When one of them changes, the skill is refused until somebody has looked."
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "What the other agent is told: \"Where is shipment ${input.shipment}?\"."
+            },
+            "data": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "additionalProperties": {},
+              "description": "Values that go along with the text, for an agent that takes data: { shipment: \"${input.shipment}\" }."
+            },
+            "asks_back": {
+              "type": "string",
+              "enum": [
+                "person",
+                "nobody"
+              ],
+              "description": "Who answers when the other agent asks something back. \"person\", when nothing is written. \"nobody\": the task is given up. No agent of the package answers for an action, because nobody would have approved its words."
+            }
+          },
+          "required": [
+            "skill",
+            "digest"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
             "table": {
               "type": "string",
               "minLength": 1,

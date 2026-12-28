@@ -1,6 +1,6 @@
 /** The knowledge bases of an area, as the commands bring documents of a package there (docs/agents/knowledge-bases.md). */
 import { setTimeout as sleep } from 'node:timers/promises'
-import { partsOfDocument } from '@nexgile/agent-spec/documents'
+import { comparableFields, type DocumentFields, partsOfDocument, valuesOf } from '@nexgile/agent-spec/documents'
 import type { PackageDocument } from '@nexgile/agent-spec/schema'
 import { CommandError, EXIT } from './exit.ts'
 import type { Runtime } from './runtime.ts'
@@ -56,8 +56,8 @@ export const approveBase = (api: Api, base: string, version: number): Promise<vo
 export const isOpenTo = ({ agents }: Pick<Base, 'agents'>, name: string): boolean => agents.includes('*') || agents.includes(name)
 
 /** The name of a document in the package names it in the base too, so the same one can be brought again. */
-const asSent = ({ id, title, source, date, body }: PackageDocument) => ({
-  name: id, title, text: body,
+const asSent = ({ id, title, source, date, fields, body }: PackageDocument) => ({
+  name: id, title, text: body, ...(fields && { fields }),
   ...(source !== undefined && /^https?:\/\/\S+$/.test(source) && URL.canParse(source) ? { address: source } : {}),
   ...(date === undefined ? {} : { changedOn: `${date}T00:00:00Z` }),
 })
@@ -123,12 +123,13 @@ export async function saidOtherwise(api: Api, { id, latest, may }: Base, documen
   const other: string[] = []
   const params = { base: id }
   const version = String(latest)
-  const says = async ({ id: name, body }: PackageDocument): Promise<void> => {
+  const inOrder = (fields: DocumentFields): string => JSON.stringify(Object.entries(comparableFields(fields)).map(([name, values]) => [name, [...values].sort()] as const).sort(([a], [b]) => (a < b ? -1 : 1)))
+  const says = async ({ id: name, fields, body }: PackageDocument): Promise<void> => {
     const { documents: found } = await api.call<{ documents: Array<{ name: string }> }>(`${ONE}/documents`, { params, query: { search: name, version, limit: '200' } })
     if (!found.some((one) => one.name === name)) return
-    const there = may.search ? (await api.call<{ texts: Array<{ place: string; text: string }> }>(`${ONE}/document`, { params, query: { name, version } })).texts : null
+    const { texts: there, fields: known = {} } = may.search ? await api.call<{ texts: Array<{ place: string; text: string }>; fields?: DocumentFields }>(`${ONE}/document`, { params, query: { name, version } }) : { texts: null }
     const here = partsOfDocument({ body }).parts
-    if (there === null || there.length !== here.length || here.some(({ place, text }, at) => there[at]!.place !== place || there[at]!.text !== text)) other.push(name)
+    if (there === null || there.length !== here.length || here.some(({ place, text }, at) => there[at]!.place !== place || there[at]!.text !== text) || (fields !== undefined && inOrder(Object.fromEntries(Object.entries(fields).map(([field, value]) => [field, valuesOf(value) ?? []]))) !== inOrder(known))) other.push(name)
   }
   for (let from = 0; from < documents.length; from += AT_ONCE) await Promise.all(documents.slice(from, from + AT_ONCE).map(says))
   return other.sort()

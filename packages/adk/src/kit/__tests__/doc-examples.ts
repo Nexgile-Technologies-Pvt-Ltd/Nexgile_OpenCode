@@ -297,8 +297,15 @@ def run(input):
 
 // --- The agent -------------------------------------------------------------------------------------------------------------------------------
 
-// @example agent.ts skill
+// @example skill.ts skill
 export const refundLetters = skill('refund-letters', { description: 'How customers write about refunds.', body: '# Letters\n\nA customer may name the invoice …' })
+// @end
+
+// @example skill.ts skill
+export const claimLetters = skill('claim-letters', {
+  description: 'How we answer a claim.', body: '# Claims\n\nThe tone stands in references/tone.md.',
+  files: { 'references/tone.md': '# Our tone\n\nSay sorry in the first sentence.\n' },
+})
 // @end
 
 // @example agent.ts document
@@ -491,7 +498,7 @@ export const everyExample = agentPackage({
   owner: role('finance-head'),
   connections: { ledgerly: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'itself' }, worker: { kind: 'worker', access: 'itself' } },
   models: { main: {} },
-  contents: [turnover, refund, steps, invoiceCustomer, returns, holdRefund, largeRefund, saysWhy, refundPolicy],
+  contents: [turnover, refund, steps, invoiceCustomer, returns, holdRefund, largeRefund, saysWhy, refundPolicy, claimLetters],
 })
 
 /** Writes the package into a folder. */

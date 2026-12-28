@@ -132,7 +132,7 @@ export async function tellYes(tx: AreaTx, row: ApprovalRow, now: Date): Promise<
   await addNotices(tx, { about: 'approval', id: row.id }, 'not_done', people, now)
 }
 
-export async function finishQuestion(deps: PeopleDeps, tx: AreaTx, row: QuestionRow, end: { state: 'answered' | 'over' | 'withdrawn'; reason: string | null; answer?: Kept; value?: Json; person?: Pick<PersonInArea, 'id' | 'name'> }, now: Date): Promise<QuestionRow> {
+export async function finishQuestion(deps: PeopleDeps, tx: AreaTx, row: QuestionRow, end: { state: 'answered' | 'over' | 'withdrawn'; reason: string | null; answer?: Kept; value?: Json; person?: Pick<PersonInArea, 'id' | 'name'>; /** Of the chat program in which they answered. */ channel?: string }, now: Date): Promise<QuestionRow> {
   await endQuestion(tx, row, { state: end.state, reason: end.reason, answer: end.answer, at: now })
   if (row.about === null) await closeOutside(deps, tx, row, leftOf(end.state), now)
   // What an approver asked back is a part of the approval, and its event has the whole of it
@@ -141,7 +141,7 @@ export async function finishQuestion(deps: PeopleDeps, tx: AreaTx, row: Question
       scope: scopeOf(tx, row),
       eventKey: `question.answered:${row.id}`,
       actor: end.person ? { kind: 'person', id: end.person.id } : { kind: 'system' },
-      event: { type: 'question.answered', v: 1, questionId: row.id, result: end.state, answer: end.value ?? null, person: end.person?.id ?? null },
+      event: { type: 'question.answered', questionId: row.id, result: end.state, answer: end.value ?? null, person: end.person?.id ?? null, ...(end.channel === undefined ? { v: 1 } : { v: 2, channel: end.channel }) },
     })
   }
   return {

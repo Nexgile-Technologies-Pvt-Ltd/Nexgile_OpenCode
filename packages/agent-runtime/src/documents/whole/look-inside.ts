@@ -1,4 +1,5 @@
 /** What is in an archive, or attached to an email, and the text of each file in it (FIL-3). This runs only in the process of `child.ts`. */
+import type { Cutting } from '@nexgile/agent-spec/documents'
 import { ArchiveRefused, type ArchiveRefusal } from '@nexgile/file-readers/archive'
 import type { ReadableContentType } from '@nexgile/file-readers/file-types'
 import type { FileInside, WhyNotOpened } from '@nexgile/file-readers/inside'
@@ -50,19 +51,21 @@ export interface InsideOrder {
   files: ReadonlyArray<{ at: readonly number[]; reader: ReadableContentType }>
   /** So many characters all of them may have. */
   most: number
+  /** How long the parts of each are. Left out: the usual length. */
+  cutting?: Cutting
 }
 
 /** After that it begins with no other file, and whoever has asked starts another process for the rest. */
 const MOST_MS = 30_000
 
 /** Reads one after the other, and says each at once: when one of them brings the process down, the others are there. */
-export async function* readInside(bytes: Uint8Array, type: string, { files, most }: InsideOrder): AsyncGenerator<WholeFile> {
+export async function* readInside(bytes: Uint8Array, type: string, { files, most, cutting }: InsideOrder): AsyncGenerator<WholeFile> {
   const inside = insideOf(bytes, type)
   const end = performance.now() + MOST_MS
   let left = most
   for (const [index, { at, reader }] of files.entries()) {
     if (index > 0 && performance.now() > end) return
-    const read = left <= 0 ? null : await inside.open(at).then(({ bytes: own }) => readWhole(own, reader), () => null)
+    const read = left <= 0 ? null : await inside.open(at).then(({ bytes: own }) => readWhole(own, reader, cutting), () => null)
     if (read?.kind === 'text') left -= read.parts.reduce((sum, { text }) => sum + text.length, 0)
     yield read ?? { kind: 'unreadable', why: left <= 0 ? 'too_much' : 'damaged', about: { holds: {}, noticed: [] } }
   }

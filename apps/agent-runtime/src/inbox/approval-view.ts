@@ -162,8 +162,8 @@ async function find(runtime: Runtime, area: string, personId: string, id: string
   }, 'inbox.approval')
 }
 
-/** Null: there is no such approval, or it is not this person's business. */
-export async function approvalView(runtime: Runtime, area: string, personId: string, id: string): Promise<ApprovalView | null> {
+/** Null: there is no such approval, or it is not this person's business. `keepsSigns`: it leaves the page of the inbox, so what stands there for people alone does not go with it. */
+export async function approvalView(runtime: Runtime, area: string, personId: string, id: string, { keepsSigns = false }: { keepsSigns?: boolean } = {}): Promise<ApprovalView | null> {
   const found = await find(runtime, area, personId, id)
   if (!found) return null
   const { row, person, run, names } = found
@@ -213,7 +213,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     you: rightsOf(row, may, found.decisions.some((d) => d.person === personId && d.answer === 'yes')),
     names: pack ? namesOfPackage(pack, run.workflow) : NO_NAMES,
   }
-  if (!shows || !(may.may || found.decisions.some((d) => d.person === personId))) return { ...view, trueValues: [] }
+  if (!shows || keepsSigns || !(may.may || found.decisions.some((d) => d.person === personId))) return { ...view, trueValues: [] }
   // the names in the package and those of the people who decide here hold no sign
   const { names: ofPackage, run: itsRun, inputFields, limits: left, ...texts } = view
   const { view: shown, trueValues } = await withTrueValues(runtime, { area, caseId: row.caseId }, texts)

@@ -158,12 +158,15 @@ describe('an archive is refused', () => {
     expect(refusal(rawArchive([{ path: 'models.yaml' }, head]))).toBe('agent-package.yaml: The files of this archive are not in their order. Pack the folder again with this program.')
   })
 
+  test('with a first part of the path in another field that leads out of the package', () => {
+    for (const before of ['../..', '/etc', 'C:']) expect(refusal(rawArchive([{ ...head, put: { 345: before } }]))).toStartWith(`${before}/agent-package.yaml: `)
+  })
+
   test.each<[string, Partial<RawEntry>]>([
     ['another owner', { put: { 108: '0001750\0' } }],
     ['rights to run', { put: { 100: '0000755\0' } }],
     ['a time', { put: { 136: '14000000000' } }],
     ['the name of an owner', { put: { 265: 'root' } }],
-    ['a first part of the path in another field', { put: { 345: '../..' } }],
     ['something behind the end of the path', { put: { 60: 'x' } }],
     ['a wrong sum', { sum: 5 }],
     ['a size in another notation', { put: { 124: '\x80\0\0\0\0\0\0\0\0\0\0\x01' } }],
@@ -181,16 +184,16 @@ describe('an archive is refused', () => {
     const long = `agents/${'a'.repeat(88)}.yaml`
     expect(long).toHaveLength(100)
     expect(refusal(rawArchive([{ path: long }]))).toStartWith(`${long}: An id has`)
-    expect(refusal(zipped(new Uint8Array(1_024).fill(65)))).toBe(`${'A'.repeat(100)}: This is no plain file. An archive of a package holds files only. Pack the folder again with this program.`)
+    expect(refusal(zipped(new Uint8Array(1_024).fill(65)))).toBe(`${'A'.repeat(155)}/${'A'.repeat(100)}: This is no plain file. An archive of a package holds files only. Pack the folder again with this program.`)
     expect(tarOf([{ path: long, bytes: new Uint8Array(0) }]).length).toBe(1_536)
-    const said = (() => {
-      try {
-        return tarOf([{ path: `${long}l`, bytes: new Uint8Array(0) }]).length
-      } catch (error) {
-        return (error as Error).message
-      }
-    })()
-    expect(said).toBe('This path has more than 100 bytes.')
+    // one byte more, and the folder stands in the field for the first part of a path
+    expect(tarOf([{ path: `${long}l`, bytes: new Uint8Array(0) }]).length).toBe(1_536)
+    // no place to divide it: a name alone is too long, or everything before it is
+    for (const path of [`agents/${'a'.repeat(101)}`, `${'b/'.repeat(80)}${'a'.repeat(100)}`]) {
+      const said = (() => { try { return tarOf([{ path, bytes: new Uint8Array(0) }]).length } catch (error) { return (error as Error).message } })()
+      expect(said).toBe('This path is too long for an archive.')
+    }
+    expect(tarOf([{ path: `${'b'.repeat(155)}/${'a'.repeat(100)}`, bytes: new Uint8Array(0) }]).length).toBe(1_536)
   })
 
   test('with bytes in the gaps or behind the end', async () => {

@@ -86,7 +86,7 @@ const isNothing = (value: unknown): boolean => value === null || value === undef
 /** Why the models before this one in the list of the role did not answer. */
 const WHY_NOT: Record<string, string> = {
   away: 'did not answer', slow: 'was too slow', limit: 'has used up its limit', stopped: 'is stopped', not_allowed: 'refused the key', not_set_up: 'has a key that cannot be read', model_gone: 'does not exist any more',
-  bad_request: 'refused the question', too_long: 'has no room for the text', not_tested: 'has no good test', not_for_agent: 'lacks a label that the agent needs', price_unknown: 'has no price',
+  bad_request: 'refused the question', too_long: 'has no room for the text', not_tested: 'has no good test', not_for_agent: 'is not allowed for the agent', price_unknown: 'has no price',
 }
 const placesTaken = (passedOver: unknown): string => {
   const all = (passedOver ?? []) as Array<{ model: string; reason: string }>
@@ -288,6 +288,14 @@ export class Runs {
       case 'kept.found': {
         const { found, values } = event as unknown as { found: string[]; values: Record<string, unknown> }
         return found.length === 0 ? 'nothing is kept from earlier runs yet' : `earlier runs have kept ${found.map((name) => `${name}: ${valueText(values[name])}`).join(', ')}`
+      }
+      case 'other_agent.told': {
+        const { agent, host, text, data } = event as unknown as { agent: string; host: string; text: string | null; data: unknown }
+        return `tells ${agent} at ${host}: ${text ?? valueText(data)}`
+      }
+      case 'other_agent.answered': {
+        const { agent, state, text, files } = event as unknown as { agent: string; state: string; text: string | null; files: string[] }
+        return `${agent} says (${state.replaceAll('_', ' ')})${text === null ? '' : `: ${text}`}${files.length === 0 ? '' : `, with ${files.join(', ')}`}`
       }
       case 'code.asked':
         return `runs a program in ${event.language === 'python' ? 'Python' : 'JavaScript'} in a sealed box`

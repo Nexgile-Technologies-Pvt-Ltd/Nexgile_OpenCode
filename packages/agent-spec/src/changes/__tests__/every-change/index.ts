@@ -12,12 +12,15 @@ export interface OneChange {
 }
 
 export const versionOf = (model: Partial<AgentPackage>): Version => ({
-  model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, policies: {}, python: {}, javascript: {}, skills: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {}, ...model },
+  model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, numbers: {}, policies: {}, python: {}, javascript: {}, skills: {}, skillFiles: {}, documents: {}, facts: {}, tests: {}, judges: {}, notes: {}, ...model },
   files: new Map(),
   broken: new Set(),
 })
-/** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, judges, people outside who answer, a step that reshapes data, steps with code, tables that agents may ask, one whose models have to be in a region, a system of the catalogue, and systems that speak XML. */
-export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/letters', 'v1/offer', 'v1/orders', 'v1/bulk-order', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
+/** The examples: a package as a person writes it, one with nearly every field, a team, an agent that people talk with, judges, people outside who answer, a step that reshapes data, steps with code, tables that agents may ask, one whose models have to be in a region, a system of the catalogue, an agent of another platform, and systems that speak XML. */
+export const models = ['v1/refund', 'v1/everything', 'v1/credit', 'v1/deliveries', 'v1/helpdesk', 'v1/judges', 'v1/letters', 'v1/offer', 'v1/orders', 'v1/bulk-order', 'v1/region', 'v1/sales', 'v1/knowledge', 'v1/servers', 'v1/tasks', 'v1/freight', 'v1/parcels'].map((name) => ({ name, model: readPackage(example(name)).package.model as AgentPackage }))
+/** A skill with every field that one can have. What else its package has, the others have too. */
+const { model: { skills, skillFiles } } = readPackage(example('v1/claims')).package
+models.push({ name: 'v1/claims', model: versionOf({ skills, skillFiles }).model as AgentPackage })
 
 /** Other values that fit where the first one stands. */
 const LIKE: [RegExp, string[]][] = [
@@ -113,7 +116,7 @@ function* changesOf(value: unknown, tried: Set<string>): Generator<{ what: strin
 }
 
 /** One text each, without fields: `largerChanges` has them. */
-const TEXTS: ReadonlySet<PartName> = new Set(['policies', 'python', 'javascript'])
+const TEXTS: ReadonlySet<PartName> = new Set(['policies', 'python', 'javascript', 'skillFiles'])
 
 /** All of them, each as a package that holds only the changed file. `parts`: only those. */
 export function* everyChange(parts: readonly PartName[] = Object.keys(PACKAGE_PARTS) as PartName[]): Generator<OneChange> {
@@ -163,6 +166,10 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('another way to call', action({ method: 'POST', path: '/a' }), action({ function: 'a', version: '1' }))
   yield pair('it changes a record', action({ table: 't', change: 'create', values: {} }), action({ table: 't', change: 'update', record: '${input.id}', values: {} }))
   yield pair('a ready connection does it', action({ method: 'POST', path: '/a' }), action({ action: 'make-task', version: '1' }))
+  const searched = (call: object) => versionOf({ reads: { r: { ...whole.reads['by-search'], call: { search: '${input.question}', ...call } } } as unknown as AgentPackage['reads'] })
+  yield pair('only some documents are searched', searched({ limit: 5 }), searched({ limit: 5, where: [{ field: 'country', is: 'equals', case: 'country' }] }))
+  yield pair('every document is searched', searched({ limit: 5, where: [{ field: 'country', is: 'equals', case: 'country' }] }), searched({ limit: 5 }))
+  yield pair('the settings of the knowledge base say how many', searched({ limit: 5 }), searched({}))
   const connection = (one: object) => versionOf({ connections: { connections: { shop: { access: 'itself', ...one } } } as unknown as AgentPackage['connections'] })
   yield pair('a ready connection leads there', connection({ kind: 'http' }), connection({ kind: 'app', app: 'todoist' }))
   yield pair('a knowledge base of the area is there', connection({ kind: 'documents' }), connection({ kind: 'knowledge', base: 'refund-rules', test_documents: ['refund-rules'] }))
@@ -210,5 +217,9 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('a script gets something', step(box), step({ ...box, ...takes }))
   yield pair('a script gets nothing more', step({ ...box, ...takes }), step(box))
   yield pair('a script in another language', script('s', 'def run(input):\n    return 1\n'), versionOf({ javascript: { s: 'export const run = () => 1\n' } }))
+  const files = (one: Record<string, string>) => versionOf({ skillFiles: one as AgentPackage['skillFiles'] })
+  yield pair('another line in a file of a skill', files({ 's/a.md': 'One.' }), files({ 's/a.md': 'Two.' }))
+  yield pair('another name of a file of a skill', files({ 's/a.md': 'One.' }), files({ 's/b.md': 'One.' }))
+  yield pair('a new file of a skill', versionOf({}), files({ 's/a.md': 'One.' }))
   yield pair('no policy', policy('p', 'permit (principal, action, resource);'), versionOf({}))
 }

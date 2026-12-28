@@ -269,6 +269,16 @@ export const SCANS: readonly Scan[] = [
       from rule_samples s where s.org_id = ${tx.orgId} and s.id > ${after}::uuid order by s.id limit ${limit}`,
   },
   {
+    // OLD-6: the words of the rules before and after a change of words, and what is needed to go back; one place for a change
+    kind: 'word_change',
+    tables: ['word_changes', 'word_change_texts'],
+    rows: 5,
+    read: (tx, after, limit) => tx.named('knowledge.places.word_changes')<ScanRow>`
+      select c.id::text as id, c.id::text as object, c.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(c.words, c.writing, c.terms_before,
+        (select jsonb_agg(jsonb_build_array(t.title, t.heading, t.before_text, t.after_text, t.why, t.parts)) from word_change_texts t where t.org_id = c.org_id and t.change_id = c.id)) as text
+      from word_changes c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,
+  },
+  {
     kind: 'question_set',
     tables: ['question_sets', 'question_set_questions', 'question_asks'],
     rows: 100,
@@ -431,7 +441,7 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'project',
-    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code', 'release_fixes', 'recovery_areas', 'programme_releases', 'programme_release_projects', 'programme_weeks', 'project_topics', 'vendor_risks', 'skill_proposals', 'skill_learning_runs'],
+    tables: ['spec_projects', 'spec_design_categories', 'repository_creations', 'handover_things', 'uncovered_code', 'release_fixes', 'recovery_areas', 'programme_releases', 'programme_release_projects', 'programme_weeks', 'project_topics', 'vendor_risks', 'skill_proposals', 'skill_learning_runs', 'spec_project_phases'],
     rows: 200,
     read: (tx, after, limit) => tx.named('knowledge.places.projects')<ScanRow>`
       select p.id::text as id, p.id::text as object, p.id as "projectId", null::uuid as "documentId", jsonb_build_array(p.name, p.description,
@@ -447,7 +457,8 @@ export const SCANS: readonly Scan[] = [
         (select jsonb_agg(jsonb_build_array(t.note, t.places, t.excluded_reason)) from project_topics t where t.org_id = p.org_id and t.project_id = p.id),
         (select jsonb_agg(v.reason) from vendor_risks v where v.org_id = p.org_id and v.project_id = p.id),
         (select jsonb_agg(jsonb_build_array(s.name, s.saw, s.change, s.reason)) from skill_proposals s where s.org_id = p.org_id and s.project_id = p.id),
-        (select jsonb_agg(l.patterns) from skill_learning_runs l where l.org_id = p.org_id and l.project_id = p.id)) as text
+        (select jsonb_agg(l.patterns) from skill_learning_runs l where l.org_id = p.org_id and l.project_id = p.id),
+        (select jsonb_agg(jsonb_build_array(h.name, h.note)) from spec_project_phases h where h.org_id = p.org_id and h.project_id = p.id)) as text
       from spec_projects p where p.org_id = ${tx.orgId} and p.id > ${after}::uuid order by p.id limit ${limit}`,
   },
   {

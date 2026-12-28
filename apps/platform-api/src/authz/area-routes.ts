@@ -105,6 +105,7 @@ const ROUTES = [
   // DFT-1: the differences with a passage in their parts; no repository is of a part, so what the code says is not there
   'specs.differences.list',
   'specs.differences.counts',
+  'specs.differences.overview',
   'specs.differences.get',
   'specs.differences.decide',
   'specs.differences.handOver',
@@ -118,6 +119,8 @@ const ROUTES = [
   // work items
   'specs.workItems.list',
   'specs.workItems.groups',
+  // CWK-8: out of the items of their parts
+  'specs.workItems.next',
   'specs.workItems.plan',
   'specs.workItems.epics',
   'specs.workItems.export',

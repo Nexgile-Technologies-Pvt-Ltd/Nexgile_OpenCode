@@ -12,6 +12,7 @@ import { charactersIn } from './characters.ts'
 import { rootPartOf } from './parts.ts'
 import type { Operation } from './request.ts'
 import { rowsOf } from './rows.ts'
+import { isNoToAwsKey } from './sign-ins/aws.ts'
 import { bodyOf, failureOfFault, faultIn, type Fault } from './soap.ts'
 
 const MOST_BYTES = 10_000_000
@@ -27,13 +28,16 @@ export async function failureIn(response: Response, system: string, now: Date, s
   const { text } = await firstWords(response, system)
   const root = xmlIn(text)
   const fault = root && faultOf(root)
-  const words = (fault ? quoted(fault.words, secrets) : root ? quoted(saidInXml(root), secrets) : saidBy(readJson(text), secrets)) || (isPage(headers) ? ' The answer is a page: a proxy or a firewall on the way may have sent it.' : '')
+  const json = root ? undefined : readJson(text)
+  const words = (fault ? quoted(fault.words, secrets) : root ? quoted(saidInXml(root), secrets) : saidBy(json, secrets)) || (isPage(headers) ? ' The answer is a page: a proxy or a firewall on the way may have sent it.' : '')
   // SOAP sends each of its errors with 500, also when only our message was wrong. The other numbers come from what stands in front of it
   if (fault && (status === 500 || status === 400)) return failureOfFault(fault, words, system)
+  // AWS has no 401: it names the key in place of the right
+  if (isNoToAwsKey(response, json, root)) return failureOf(401, { system, headers, now, words, said: `(HTTP ${status})` })
   return failureOf(status, { system, headers, now, words, said: `(HTTP ${status})` })
 }
 
-const isPage = (headers: Headers): boolean => /html/i.test(headers.get('content-type') ?? '')
+export const isPage = (headers: Headers): boolean => /html/i.test(headers.get('content-type') ?? '')
 const A_PAGE = ', but a page. Often this is a page to sign in'
 
 /** What a status means. `words`: what the system says about it, as `saidBy` gives it. `said`: how a person hears of the status. */

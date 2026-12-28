@@ -69,6 +69,13 @@ export class TrySystems implements NonNullable<GatewayParts['trySystems']> {
     }
   }
 
+  /** The agents of other platforms in the systems of a try, for whoever follows a task there. Null: they are not there (any more). */
+  async agentsOf({ areaId, caseId }: { areaId: string; caseId: string }, connection: string): Promise<Connectors['agents'] | null> {
+    const made = this.connections.get(areaId)?.get(connection)
+    const world = made && (await this.options.store.inArea(areaId, (tx) => getTryWorld(tx, caseId, made.test.worlds), 'tries.world_of_task'))
+    return world && !world.takenAwayAt ? this.wayInto(areaId, world).agents : null
+  }
+
   private async worldOf(areaId: string, caseId: string, place: string): Promise<TryWorld> {
     const { store } = this.options
     const there = await store.inArea(areaId, (tx) => getTryWorld(tx, caseId, place), 'tries.world')

@@ -92,7 +92,7 @@ export function lookAgain({ goal, first, size }: Standing, places: readonly Plac
   if (graded >= sizes.reduce((n, s) => n + s, 0)) return { size, ended: 'all' }
   const stuck = places.filter((p) => nobodyKnows(p, graders)).length
   const isOver = places.every((p) => p.place > size || countingGrade(p) !== null || nobodyKnows(p, graders))
-  if (graded === 0 ? !isOver : graded % GRADES_BETWEEN !== 0 && !isOver) return { size, ended: null }
+  if (graded % GRADES_BETWEEN !== 0 && !isOver) return { size, ended: null }
   const figure = figureOf(grades)
   const lastOf = (of: (p: Place) => boolean) => places.reduce((n, p) => (of(p) ? Math.max(n, p.place) : n), 0)
   // the ones that nobody has to look at any more were never part of it

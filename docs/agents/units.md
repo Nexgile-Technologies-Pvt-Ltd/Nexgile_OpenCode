@@ -59,6 +59,30 @@ Everything else in between answers 409 `other_unit`.
 Two units can use the same name for a text or a Runtime. Neither hears of the other. One thing shows: two texts of the same title have different folders in a project
 (`house-rules` and `house-rules-2`), because one project may take both.
 
+## The page
+
+**Business units** on Studio's start page (or **Members and groups**, as long as there is no unit) shows the units as a tree. Beside it stands the chosen one, or the whole organisation:
+
+- its numbers: people with a place in it or below it, projects, Runtimes, and what its agents cost this month beside its budget;
+- what it may decide itself: the [rules](#rules-from-above), each with what comes from above. **Change** shows only what is allowed above;
+- its administrators, and everybody else with a place in it. A place that somebody has in the unit above or below stands here too, and is changed there.
+
+**New unit**, **Rename**, **Move** and **Close this unit** show for whoever may do it. Before a unit moves or closes, the page says what goes with it, who will see it and who will not see it any more.
+
+Where a project, a Runtime, a text or an entry of the app store is shown, it names its unit. Whoever may change it finds **Move** there: for a project under *Members and groups* in its menu. With units
+there, somebody who makes something new says to which one it belongs, unless there is only one choice. The list of projects can be narrowed to a unit and what is below it.
+
+A personal space has no units: nobody else is in it.
+
+## A unit without an administrator
+
+When the last person who looks after a unit (`people` or `manage`) leaves the organisation, gets a role that does not allow it, or gives it up, somebody has to say who does it from now on. The administrators of
+the nearest unit above that has some get a notice and an email, or the Owners and Admins when there is none (`studio.unit.no_administrator`). They hear it once. A unit that never had an administrator is looked
+after from above, and nobody is told.
+
+A person who comes in through a [group](project-members.md) counts as long as they are in it. Somebody whom others take out of a group, or whose place somebody else takes away, is not reported: whoever does it
+sees the unit.
+
 ## Move and close
 
 Before something moves, `GET …/units/sight`, `…/move` and `…/close` say who will see it then and who will not see it any more, up to ten of each by name, with the number of all.
@@ -90,7 +114,7 @@ What must hold for the agents of a unit is written once, at the unit, and holds 
 - Each change is a new set with a number, the last 1,000 are kept, and a change says which one the person saw (`was`). Else the answer is 409 `changed_meanwhile`.
 
 Studio holds the releases of a project against the rules of its unit. A connection that is not allowed stops the request, the approval and the signature, also of a release for tests
-(`connections` in what a release needs). When a unit wants somebody of its own, everybody else gets 403 `other_unit` for an approval or an exception from the tests, Owners and Admins too, as
+(`connections` in what a release needs), and Studio's assistant says of such a system that a rule does not allow it and cannot propose it. When a unit wants somebody of its own, everybody else gets 403 `other_unit` for an approval or an exception from the tests, Owners and Admins too, as
 long as they have no place there.
 
 ## In a Runtime
@@ -110,6 +134,7 @@ A run follows two lines, that of the Runtime's unit and that of the package's un
 - **When.** A change arrives within seconds. What the other Runtimes of the unit have used is told about every half minute, and they tell their numbers every few minutes. So a unit with several Runtimes can pass its
   budget by what they use in these minutes. When this has to be impossible, give each Runtime a budget in its own settings.
 - **When Studio is away,** what it said last goes on, also after a restart.
+- **The [content rules of the whole organization](content-rules.md)** hold beside them: signed versions, which also reach a Runtime without a connection.
 - **When it ends.** A Runtime that leaves Studio, or whose settings do not name `rules` any more, has no rules of units from then on. Only who runs the Runtime can do that.
 - **A model for a whole area,** such as the one for the [search by meaning](search.md) or the judge of a topic, has to be allowed by the rules of every package in the area.
 - **Something in a rule that the Runtime does not know** (a kind of data of a newer Studio) is not held. The log has `studio_rule_unknown` with its name; bring the Runtime up to date.
@@ -165,5 +190,6 @@ The rule holds in the database, as that of [private projects](project-members.md
   settings and `apps/agent-runtime/src/studio-part.ts` know where it comes from.
 
 Tests: `apps/platform-api/src/studio/units/__tests__`. `every-route` asks each route of Studio from another unit and with each right in the unit, `units` has the tree, the people, moving and closing,
-`things` has Runtimes, texts, the store, releases and tries, `rules` the rules from above, `for-runtimes` what a Runtime hears of them, and `studio/releases/__tests__/unit-rules` what they do to a release.
+`things` has Runtimes, texts, the store, releases and tries, `alone` the notice about a unit that nobody looks after, `rules` the rules from above, `for-runtimes` what a Runtime hears of them, and `studio/releases/__tests__/unit-rules` what they do to a release.
 `apps/agent-runtime/src/__tests__/studio-rules.integration.ts` has the running program with them, and `studio/runtimes/__tests__/real-runtime` both together.
+The page: `apps/web/src/studio/units`, with its own tests, and in the browser `apps/web/e2e/studio/units.e2e.ts`.

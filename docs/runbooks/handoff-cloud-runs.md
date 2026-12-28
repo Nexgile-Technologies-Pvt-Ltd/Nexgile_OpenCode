@@ -171,6 +171,9 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
   failed (`select status, attempts, last_error from jobs where kind = 'handoff.tried' order by created_at desc limit 20`), then for
   `handoff.try_not_told` with the run's id. `access` and `scope`: the connection may not write pull requests (GitHub: the app's
   permission "Pull requests: write").
+- It is written once when the try is over, and again when its film arrived (the key in `work_item_run_tries.told_key` then ends in `:film`): until then the table has no
+  times and there is no picture. A picture that does not show: its address answers 404 when the repository is public, when the project turned
+  the picture off, or when the run is gone. The Git host fetches it from the platform's public address, so that has to be reachable for the host.
 - A person who edits the description keeps their words: only what stands between `<!-- nexgile:tried-out -->` and
   `<!-- /nexgile:tried-out -->`, or between `<!-- nexgile-left-for-you -->` and `<!-- /nexgile-left-for-you -->`, is written again, and only when
   there is something new to say. A box that somebody ticked stays ticked. The line with `<!-- nexgile-not-checked -->` goes away once a later round was checked.

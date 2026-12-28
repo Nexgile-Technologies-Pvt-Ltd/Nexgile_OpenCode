@@ -8,10 +8,11 @@
  * - A type this server has nothing to read with is refused in words before anything is stored.
  * - Axe with the list open, and a phone's width.
  */
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { announced, deleteFile, everyFile, expectBroughtTo, expectStatus, listed, moveFile, newFolder, openFile, panel, searchFor } from './support/knowledge-page.ts'
+import { addProjectMember, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -19,10 +20,14 @@ const VIEWER = 'viewer@acme.test'
 const READY_MS = 60_000
 
 const knowledgePath = (orgSlug: string, key: string) => `${specsPaths.project(orgSlug, key)}/knowledge`
-const panel = (page: Page) => page.locator('[data-knowledge-panel]')
-/** A file's row by its whole name. */
-const row = (page: Page, name: string) => page.locator('[data-knowledge-file]').filter({ has: page.locator('[data-knowledge-name]').getByText(name, { exact: true }) })
-const list = (page: Page, email: string) => row(page, email).locator('[data-knowledge-attached-files]')
+
+/** The files attached to the email. On its own page they are folded again each time the page is opened. */
+async function list(page: Page, email: string): Promise<Locator> {
+  const file = await openFile(page, email)
+  const toggle = file.locator('[data-knowledge-attached-toggle]')
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.press('Enter')
+  return file.locator('[data-knowledge-attached-files]')
+}
 
 const part = (type: string, name: string, bytes: string) => [`Content-Type: ${type}; name="${name}"`, `Content-Disposition: attachment; filename="${name}"`, 'Content-Transfer-Encoding: base64', '', Buffer.from(bytes).toString('base64')]
 function email(subject: string, text: string, attached: string[][]): string {
@@ -37,12 +42,8 @@ const OFFER = email('Offer for March', 'Here are the prices of the turquoise cra
   part('audio/mpeg', 'song.mp3', 'la la la'),
 ])
 
-async function search(page: Page, text: string): Promise<string[]> {
-  await panel(page).locator('[data-knowledge-search]').fill(text)
-  const answered = page.waitForResponse((r) => r.url().includes('/knowledge/search?'))
-  await panel(page).locator('[data-knowledge-search-submit]').click()
-  await answered
-  await expect(panel(page).locator('[data-knowledge-hits], [data-knowledge-no-hits]').first()).toBeVisible()
+const search = async (page: Page, text: string): Promise<string[]> => {
+  await searchFor(page, text)
   return panel(page).locator('[data-knowledge-hit]').allTextContents()
 }
 
@@ -62,48 +63,41 @@ test('a saved email becomes a file for itself and one for each attached file; ea
   await openShown(editor, team, path, panel(editor))
 
   // into a folder: what was attached goes where the email is
-  await editor.locator('[data-knowledge-folder-new]').click()
-  await editor.locator('[data-knowledge-folder-name-input]').fill('March')
-  await editor.locator('[data-knowledge-folder-save]').click()
-  await editor.locator('[data-knowledge-folder]').filter({ hasText: 'March' }).click()
-  await expect(editor.locator('[data-knowledge-files-title]')).toHaveText('Files in March')
+  await newFolder(editor, 'March')
   await editor.locator('[data-knowledge-file-input]').setInputFiles({ name: 'Offer.eml', mimeType: '', buffer: Buffer.from(OFFER) })
-  await expect(row(editor, 'Offer.eml')).toHaveAttribute('data-knowledge-file-status', 'ready', { timeout: READY_MS })
-  for (const p of [editor, viewer]) for (const name of ['Offer - prices.csv', 'Offer - Limits.eml', 'Offer - Limits - deep.txt']) await expect(row(p, name)).toHaveAttribute('data-knowledge-file-status', 'ready', { timeout: READY_MS })
-  await expect(row(editor, 'Offer - prices.csv').locator('[data-knowledge-file-folder]')).toHaveCount(0)
+  await expectStatus(editor, 'Offer.eml', 'ready', READY_MS)
+  for (const p of [editor, viewer]) for (const name of ['Offer - prices.csv', 'Offer - Limits.eml', 'Offer - Limits - deep.txt']) await expectStatus(p, name, 'ready', READY_MS)
+  await expect((await openFile(editor, 'Offer - prices.csv')).locator('[data-knowledge-file-folder]')).toHaveCount(0)
 
   // the email's row: how many files, and what is not here
-  const toggle = row(editor, 'Offer.eml').locator('[data-knowledge-attached-toggle]')
+  const toggle = (await openFile(editor, 'Offer.eml')).locator('[data-knowledge-attached-toggle]')
   await expect(toggle).toHaveText('2 attached files')
-  await expect(row(editor, 'Offer.eml')).toContainText('Files attached to this email are not here (1).')
+  await expect(await openFile(editor, 'Offer.eml')).toContainText('Files attached to this email are not here (1).')
   await toggle.press('Enter')
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  await expect(list(editor, 'Offer.eml').locator('li')).toHaveText(['Offer - Limits.eml', 'Offer - prices.csv'])
+  await expect((await list(editor, 'Offer.eml')).locator('li')).toHaveText(['Offer - Limits.eml', 'Offer - prices.csv'])
   await expectNoSeriousViolations(editor)
   await editor.setViewportSize({ width: 320, height: 720 })
   expect(await editor.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true)
   await editor.setViewportSize({ width: 1280, height: 800 })
 
   // to an attached file and back, with the keyboard
-  await list(editor, 'Offer.eml').getByRole('button', { name: 'Offer - prices.csv' }).press('Enter')
-  await expect(row(editor, 'Offer - prices.csv')).toBeFocused()
-  await expect(row(editor, 'Offer - prices.csv')).toBeInViewport()
-  await expect(editor.locator('[data-knowledge-announcement]')).toHaveText('Showing Offer - prices.csv.')
-  await row(editor, 'Offer - prices.csv').getByRole('button', { name: 'Offer.eml' }).press('Enter')
-  await expect(row(editor, 'Offer.eml')).toBeFocused()
+  await (await list(editor, 'Offer.eml')).getByRole('button', { name: 'Offer - prices.csv' }).press('Enter')
+  await expectBroughtTo(editor, 'Offer - prices.csv')
+  if (!HAS_NEW_SCREENS) await expect(announced(editor)).toHaveText('Showing Offer - prices.csv.')
+  await (await openFile(editor, 'Offer - prices.csv')).getByRole('button', { name: 'Offer.eml' }).press('Enter')
+  await expectBroughtTo(editor, 'Offer.eml')
   // the email inside is an email with a file of its own
-  await expect(row(editor, 'Offer - Limits.eml')).toContainText('Attached to Offer.eml')
-  await expect(row(editor, 'Offer - Limits.eml').locator('[data-knowledge-attached-toggle]')).toHaveText('1 attached file')
+  await expect(await openFile(editor, 'Offer - Limits.eml')).toContainText('Attached to Offer.eml')
+  await expect((await openFile(editor, 'Offer - Limits.eml')).locator('[data-knowledge-attached-toggle]')).toHaveText('1 attached file')
 
   // a file that is not in the folder shown is brought: All files opens on it
-  await row(editor, 'Offer - prices.csv').locator('[data-knowledge-file-move]').click()
-  await editor.locator('[data-knowledge-file-move-to]').selectOption('none')
-  await editor.locator('[data-knowledge-file-move-save]').click()
-  await expect(row(editor, 'Offer - prices.csv')).toHaveCount(0)
-  await expect(list(editor, 'Offer.eml')).toBeVisible()
-  await list(editor, 'Offer.eml').getByRole('button', { name: 'Offer - prices.csv' }).click()
-  await expect(row(editor, 'Offer - prices.csv')).toBeFocused()
-  await expect(editor.locator('[data-knowledge-files-title]')).toHaveText('Files')
+  await moveFile(editor, 'Offer - prices.csv', null)
+  if (!HAS_NEW_SCREENS) await expect(listed(editor, 'Offer - prices.csv')).toHaveCount(0)
+  await expect(await list(editor, 'Offer.eml')).toBeVisible()
+  await (await list(editor, 'Offer.eml')).getByRole('button', { name: 'Offer - prices.csv' }).click()
+  await expectBroughtTo(editor, 'Offer - prices.csv')
+  if (!HAS_NEW_SCREENS) await expect(editor.locator('[data-knowledge-files-title]')).toHaveText('Files')
 
   // search finds the words of the email and of the files, and no whole address
   expect((await search(viewer, 'turquoise crates')).join('\n')).toContain('Offer.eml')
@@ -114,16 +108,14 @@ test('a saved email becomes a file for itself and one for each attached file; ea
   expect(asked).not.toContain('ada.example')
 
   // a Viewer has the same way between them
-  await row(viewer, 'Offer - Limits - deep.txt').getByRole('button', { name: 'Offer - Limits.eml' }).click()
-  await expect(row(viewer, 'Offer - Limits.eml')).toBeFocused()
+  await (await openFile(viewer, 'Offer - Limits - deep.txt')).getByRole('button', { name: 'Offer - Limits.eml' }).click()
+  await expectBroughtTo(viewer, 'Offer - Limits.eml')
 
   // the email goes; what was attached to it stays, without the way back
-  await row(editor, 'Offer.eml').locator('[data-knowledge-delete]').click()
-  await row(editor, 'Offer.eml').locator('[data-knowledge-delete-confirm]').click()
-  await expect(row(editor, 'Offer.eml')).toHaveCount(0)
+  await deleteFile(editor, 'Offer.eml')
   await openShown(editor, team, path, panel(editor))
-  await expect(row(editor, 'Offer - prices.csv')).toBeVisible()
-  await expect(row(editor, 'Offer - prices.csv')).not.toContainText('Attached to')
+  await expect(listed(editor, 'Offer - prices.csv')).toBeVisible()
+  await expect(await openFile(editor, 'Offer - prices.csv')).not.toContainText('Attached to')
 })
 
 test('a type this server cannot read is refused in words, before anything is stored', async ({ page, browser, specsTeam }) => {
@@ -137,5 +129,5 @@ test('a type this server cannot read is refused in words, before anything is sto
   )
   await page.locator('[data-knowledge-file-input]').setInputFiles({ name: 'Terms.doc', mimeType: 'application/msword', buffer: Buffer.from('old') })
   await expect(panel(page).getByRole('alert')).toHaveText(en('specs.knowledge.errors.cannotReadHere'))
-  await expect(page.locator('[data-knowledge-file]')).toHaveCount(0)
+  await expect(everyFile(page)).toHaveCount(0)
 })

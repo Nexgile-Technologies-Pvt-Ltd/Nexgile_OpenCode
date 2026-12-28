@@ -137,6 +137,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { sourceId: crypto.randomUUID(), sourceName: 'Policies library', projectId: crypto.randomUUID(), projectKey: 'NEX' }
     case 'specs.knowledge_source.asked':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', actorName: 'A development owner' }
+    case 'specs.meeting.asked':
+      return { projectId: crypto.randomUUID(), projectKey: 'NEX', fileId: crypto.randomUUID(), count: 3, actorName: 'A development owner' }
     case 'specs.source.changed':
       return { projectId: crypto.randomUUID(), projectKey: 'NEX', count: 3 }
     case 'specs.parity.asked':
@@ -280,6 +282,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { projectId: crypto.randomUUID(), releaseId: crypto.randomUUID(), name: 'Refunds', version: '1.4.0', actorName: 'A development owner', ...(type === 'studio.release.decided' ? { what: 'approved' } : {}) }
     case 'studio.agents.nobody':
       return { personName: 'Kim Example', count: 4 }
+    case 'studio.unit.no_administrator':
+      return { unitId: crypto.randomUUID(), name: 'Finance', personName: 'Kim Example' }
     case 'studio.lock.asked':
     case 'studio.lock.ended':
       return { projectId: crypto.randomUUID(), name: 'Refunds', actorName: 'A development editor', part: 'project' }

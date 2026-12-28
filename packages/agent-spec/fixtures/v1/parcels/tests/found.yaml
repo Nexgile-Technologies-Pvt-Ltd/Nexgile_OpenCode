@@ -1,0 +1,6 @@
+id: found
+title: The freight agent says where the parcel is
+workflow: parcel
+input: { questionId: Q-1, question: Where is my parcel?, number: "88213" }
+expect:
+  result: answered

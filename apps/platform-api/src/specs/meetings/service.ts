@@ -1,0 +1,272 @@
+/**
+ * KNW-4: what a meeting decided, as the cards beside it show it (docs/specs/knowledge.md#what-a-meeting-decided).
+ *
+ * - A file has one reading in a project, which everybody shares who may open the file and has a role on the project: its points, their
+ *   ticks and places, and what became of each. To everybody else the file does not exist (404).
+ * - Each point says what the person may do with it: a page that they cannot open is not named, and one they may not suggest in goes as a
+ *   question to somebody else (take.ts).
+ * - Where the project keeps no names, nobody is named: neither who said it nor who has to do it.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { isFinalAgentJobStatus, MEETING_LIMITS, type MeetingPoint, type MeetingPoints, type MeetingReading, type UpdateMeetingPointBody } from '@nexgile/platform-client'
+import { isDecision } from '@nexgile/spec-model/meeting-points'
+import { ApiError } from '../../http/errors.ts'
+import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
+import { allowedSpecsActions, documentActions, findLiveProject, type SpecsAction, type SpecsProjectRef } from '../authz.ts'
+import { knownPath } from '../folders/for-agent.ts'
+import { readFolders } from '../folders/store.ts'
+import { peopleOf, restrictedAmong } from '../restricted/files.ts'
+import { keepsSpeakerNames } from '../speaker-names.ts'
+import type { SpecsChangeActor } from '../store.ts'
+import { uuidArray } from '../work-items/rules.ts'
+import { listPhases } from '../work-items/views.ts'
+import type { MeetingsEnv } from './env.ts'
+import { meetingPassages, saidNow } from './passages.ts'
+import { pagesByIds, type Page } from './places.ts'
+import { startReading } from './reading.ts'
+import { holdPoint, jobOf, pointsOf, readingOf, updatePoint, wordsHash, type FoundPlace, type PointRow, type ReadingJob, type ReadingRow } from './store.ts'
+
+/** Who asks, about which file of which project. */
+export interface Asked {
+  actor: SpecsChangeActor
+  orgId: string
+  projectId: string
+  fileId: string
+}
+
+export const about = ({ actor }: Asked, name: string) => ({ userId: actor.userId, name: `specs.meetings.${name}` })
+
+/** After the last part ended well the next one starts within seconds; past this time it does not come any more. */
+const NEXT_PART_MS = 5 * 60_000
+
+// ── who may do what ─────────────────────────────────────────────────────────
+
+/** What one person may do with the points of a project, asked once for each page. */
+export class Rights {
+  private readonly pages = new Map<string, Promise<boolean>>()
+  private project: Promise<ReadonlySet<SpecsAction>> | null = null
+
+  constructor(
+    private readonly tx: OrgTx,
+    readonly userId: string,
+    private readonly of: SpecsProjectRef,
+  ) {}
+
+  async inProject(action: SpecsAction): Promise<boolean> {
+    this.project ??= allowedSpecsActions(this.tx, { userId: this.userId }, this.of).then(({ allowed }) => new Set(allowed))
+    return (await this.project).has(action)
+  }
+
+  onPage(documentId: string): Promise<boolean> {
+    let may = this.pages.get(documentId)
+    if (!may) this.pages.set(documentId, (may = documentActions(this.tx, { userId: this.userId }, documentId).then((actions) => actions.includes('document.suggest'))))
+    return may
+  }
+
+  /** Whether a press of theirs makes something of the point. */
+  async take(point: Pick<PointRow, 'kind' | 'documentId' | 'phaseId'>): Promise<boolean> {
+    if (point.kind === 'discussed') return false
+    if (point.kind === 'todo') return this.inProject('workItem.write')
+    if (point.documentId !== null) return this.onPage(point.documentId)
+    return this.inProject(point.kind === 'page' ? 'spec.create' : 'workItem.write')
+  }
+}
+
+/** The project and the file of a request; 404 for a file that is not there for this person. */
+export async function opened(tx: OrgTx, { actor: { userId }, projectId, fileId }: Asked): Promise<{ project: SpecsProjectRef; isPrivate: boolean }> {
+  const project = await findLiveProject(tx, projectId)
+  if (!project) throw new ApiError('not_found')
+  if ((await readableKnowledgeFiles(tx, userId, [fileId], { inProject: projectId, whenUnchecked: 'refuse' })).has(fileId)) return { project, isPrivate: false }
+  // KNW-3: only they can open it, so nothing of it belongs to the project yet
+  const own = await tx.named('specs.meetings.private_file')`
+    select 1 from knowledge_files f join spec_projects p on p.org_id = f.org_id and p.id = f.project_id
+    where f.org_id = ${tx.orgId} and f.id = ${fileId} and f.status <> 'deleted' and p.private_of = ${projectId} and p.private_to = ${userId}`
+  if (own.length === 0) throw new ApiError('not_found')
+  return { project, isPrivate: true }
+}
+
+// ── what is there ───────────────────────────────────────────────────────────
+
+const isAtWork = (job: ReadingJob | null) => job !== null && !isFinalAgentJobStatus(job.status)
+
+function stateOf(reading: ReadingRow, job: ReadingJob | null, now: number): MeetingReading['state'] {
+  if (reading.partsRead >= reading.parts) return 'done'
+  if (isAtWork(job)) return 'reading'
+  return job?.status === 'succeeded' && !reading.refusal && now - (job.finishedAt?.getTime() ?? 0) < NEXT_PART_MS ? 'reading' : 'stopped'
+}
+
+function problemOf(reading: ReadingRow, job: ReadingJob | null): MeetingReading['problem'] {
+  if (reading.refusal) return reading.refusal
+  // a job is deleted after 90 days
+  return { code: job && job.status !== 'succeeded' ? (job.errorCode ?? 'turn_failed') : 'turn_failed', reason: null }
+}
+
+const person = (id: string | null, name: string | null) => (id === null && name === null ? null : { id, name })
+const cut = (text: string, max: number) => Array.from(text).slice(0, max).join('')
+
+type Result = NonNullable<MeetingPoint['result']>
+
+/** What became of each point, as it is now. */
+async function resultsOf(tx: OrgTx, points: readonly PointRow[]): Promise<Map<string, Result>> {
+  const done = points.filter((p) => p.resultId !== null)
+  if (done.length === 0) return new Map()
+  const ids = uuidArray([...new Set(done.map((p) => p.resultId!))])
+  const own = uuidArray(done.map((p) => p.id))
+  const rows = await tx.named('specs.meetings.results')<{ type: PointRow['resultType']; id: string; status: string; key: string | null }>`
+    select 'suggestion' as type, id, status, null as key from spec_suggestions where org_id = ${tx.orgId} and (id = any(${ids}::uuid[]) or id = any(${own}::uuid[]))
+    union all select 'comment', id, status, null from spec_comment_threads where org_id = ${tx.orgId} and id = any(${ids}::uuid[])
+    union all select 'page', d.id, 'open', null from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id where d.org_id = ${tx.orgId} and d.id = any(${ids}::uuid[]) and d.deleted_at is null and s.deleted_at is null
+    union all select 'work_item', i.id, 'open', p.key || '-' || i.number from work_items i join spec_projects p on p.org_id = i.org_id and p.id = i.project_id where i.org_id = ${tx.orgId} and i.id = any(${ids}::uuid[])
+    union all select 'phase', id, 'open', null from spec_project_phases where org_id = ${tx.orgId} and id = any(${ids}::uuid[])`
+  const found = new Map(rows.map((r) => [`${r.type} ${r.id}`, r]))
+  return new Map(
+    done.map((p) => {
+      const there = found.get(`${p.resultType} ${p.resultId}`)
+      // a new page has its first statement as a suggestion with the point's id
+      const status = p.resultType === 'page' && there ? (found.get(`suggestion ${p.id}`)?.status ?? 'open') : there?.status
+      return [p.id, { type: p.resultType!, id: p.resultId!, key: there?.key ?? null, status: isStatus(status) ? status : 'gone' }]
+    }),
+  )
+}
+const STATUSES = ['pending', 'accepted', 'rejected', 'open', 'resolved'] as const satisfies ReadonlyArray<Result['status']>
+const isStatus = (s: string | undefined): s is (typeof STATUSES)[number] => STATUSES.some((known) => known === s)
+
+/** The meeting as this person sees it. */
+export async function see(tx: OrgTx, env: MeetingsEnv, asked: Asked): Promise<MeetingPoints> {
+  const { actor, projectId, fileId } = asked
+  const { project, isPrivate } = await opened(tx, asked)
+  const none = { fileId, reading: null, points: [], mayTake: false, isRestricted: false }
+  if (isPrivate) return { ...none, notReadable: 'private' }
+  const rights = new Rights(tx, actor.userId, project)
+  const mayRead = await rights.inProject('document.suggest')
+  const reading = await readingOf(tx, projectId, fileId)
+  const text = await meetingPassages(tx, fileId)
+  const base = { notReadable: !text?.passages.length ? ('no_text' as const) : mayRead ? null : ('role' as const), isRestricted: (await restrictedAmong(tx, projectId, await peopleOf(tx, projectId), [fileId])).length > 0 }
+  if (!reading) return { ...none, ...base, mayTake: mayRead }
+
+  const points = await pointsOf(tx, reading.id)
+  const job = await jobOf(tx, reading)
+  const state = stateOf(reading, job, env.now())
+  const isOld = text !== null && text.version !== reading.fileVersion && wordsHash(text.passages) !== reading.wordsHash
+  const hasNames = await keepsSpeakerNames(tx, projectId)
+  const pages = await pagesByIds(tx, projectId, points.flatMap((p) => p.documentId ?? []))
+  const folders = await readFolders(tx, projectId)
+  const phases = new Map((await listPhases(tx, projectId)).map((p) => [p.id, p.name]))
+  const results = await resultsOf(tx, points)
+
+  const shown: MeetingPoint[] = []
+  for (const p of points) {
+    const page = p.documentId === null ? undefined : pages.get(p.documentId)
+    // the names that somebody gave the voices since then
+    const said = isOld || !text || text.version === reading.fileVersion ? null : saidNow(text.passages, p)
+    const phase = p.phaseId === null ? undefined : phases.get(p.phaseId)
+    shown.push({
+      id: p.id,
+      kind: p.kind,
+      state: p.state,
+      ticked: p.ticked,
+      place: placeOf(p, page, phase),
+      was: page && p.was !== null ? cut(p.was, MEETING_LIMITS.textChars) : null,
+      text: p.text,
+      short: p.short,
+      notBefore: p.notBefore,
+      phase: phase === undefined ? null : { id: p.phaseId!, name: phase },
+      who: hasNames ? p.who : null,
+      quote: p.quote,
+      second: p.second,
+      speaker: hasNames ? (said?.speaker ?? p.speaker) : null,
+      droppedSecond: p.droppedSecond,
+      maySuggest: await rights.take(p),
+      result: results.get(p.id) ?? null,
+      problem: p.state === 'open' && p.documentId === null && isDecision(p.kind) && p.kind !== 'page' && phase === undefined ? 'page_gone' : p.documentId !== null && !page && p.state !== 'done' ? 'page_gone' : p.problem,
+      doneBy: p.state === 'done' ? person(p.doneBy, p.doneByName) : null,
+      asked: p.state === 'asked' ? { who: { id: p.askedUserId, name: p.askedName }, by: { id: p.askedBy, name: p.askedByName } } : null,
+    })
+  }
+
+  return {
+    fileId,
+    ...base,
+    mayTake: mayRead || shown.some((p) => p.maySuggest),
+    points: shown,
+    reading: {
+      id: reading.id,
+      state,
+      parts: reading.parts,
+      partsRead: reading.partsRead,
+      untilSecond: reading.untilSecond,
+      ofSecond: reading.ofSecond,
+      isCut: reading.isCut,
+      leftOut: reading.leftOut,
+      isOld,
+      jobId: reading.jobId,
+      startedAt: reading.startedAt.toISOString(),
+      startedBy: person(reading.startedBy, reading.startedByName),
+      problem: state === 'stopped' ? problemOf(reading, job) : null,
+    },
+  }
+
+  function placeOf(p: PointRow, page: Page | undefined, phase: string | undefined): MeetingPoint['place'] {
+    if (!isDecision(p.kind)) return null
+    if (page) return { type: 'page', documentId: page.documentId, kind: page.kind, specSlug: page.specSlug, name: page.name, title: page.title, folder: page.folder, at: p.at }
+    if (p.documentId !== null) return null
+    if (p.kind !== 'page') return phase === undefined ? null : { type: 'phase', phaseId: p.phaseId!, name: phase }
+    const { names, there } = knownPath(folders, p.folder)
+    return { type: 'new', title: p.title ?? '', folder: names, foldersThere: there }
+  }
+}
+
+export const readMeeting = (env: MeetingsEnv, asked: Asked): Promise<MeetingPoints> => env.db.withOrg(asked.orgId, (tx) => see(tx, env, asked), about(asked, 'read'))
+
+/** Has an agent read the file, or goes on where that stopped. */
+export async function haveRead(env: MeetingsEnv, asked: Asked, again: boolean): Promise<MeetingPoints> {
+  const { orgId, projectId, fileId, actor } = asked
+  await env.db.withOrg(
+    orgId,
+    async (tx) => {
+      const { isPrivate } = await opened(tx, asked)
+      if (isPrivate) throw new ApiError('conflict', 'Only you can open this file. Publish it to the project first.', { details: { reason: 'private' } })
+      await startReading(env, tx, projectId, fileId, actor, again)
+    },
+    about(asked, 'start'),
+  )
+  return readMeeting(env, asked)
+}
+
+// ── ticks and places ────────────────────────────────────────────────────────
+
+const foundOf = ({ kind, documentId, at, title, folder, was }: PointRow): FoundPlace => ({ kind, documentId, at, title, folder, was })
+
+/** The point at the place that a person chose; at the one the agent named, it is again what the agent found. */
+function movedTo(point: PointRow, place: NonNullable<UpdateMeetingPointBody['place']>): Partial<PointRow> {
+  const found = point.found ?? foundOf(point)
+  const isAsFound = place.type === 'page' ? place.documentId === found.documentId : found.documentId === null && found.kind === 'page' && found.title === place.title && found.folder.join('\n') === place.folder.join('\n')
+  const open = { state: 'open' as const, problem: null, askedUserId: null, askedBy: null, askedAt: null, ticked: true }
+  if (isAsFound) return { ...open, ...found, found: null }
+  // elsewhere there is nothing that it would change: it is something new there
+  if (place.type === 'page') return { ...open, kind: 'add', documentId: place.documentId, at: null, title: null, folder: [], was: null, found }
+  return { ...open, kind: 'page', documentId: null, at: null, title: place.title, folder: place.folder, was: null, found }
+}
+
+export async function changePoint(env: MeetingsEnv, asked: Asked, pointId: string, { ticked, place }: UpdateMeetingPointBody): Promise<MeetingPoints> {
+  const { projectId, fileId } = asked
+  return env.db.withOrg(
+    asked.orgId,
+    async (tx) => {
+      const { mayTake, points } = await see(tx, env, asked)
+      if (!points.some((p) => p.id === pointId)) throw new ApiError('not_found')
+      if (!mayTake) throw new ApiError('forbidden')
+      const point = await holdPoint(tx, projectId, fileId, pointId)
+      if (!point) throw new ApiError('not_found')
+      if (point.state !== 'open' && point.state !== 'asked') throw new ApiError('conflict', 'Somebody suggested this already.', { details: { reason: 'point_taken' } })
+      if (place) {
+        // what is taken out of a page is taken out nowhere else, and what was only said has no place
+        if (!isDecision(point.kind) || point.kind === 'remove' || (point.kind === 'page' && point.documentId !== null)) throw new ApiError('conflict', 'This has no other place.', { details: { reason: 'no_other_place' } })
+        if (place.type === 'page' && !(await pagesByIds(tx, projectId, [place.documentId])).has(place.documentId)) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.place.documentId', message: 'must be a page of this project' }] })
+      }
+      await updatePoint(tx, point, { ...(place ? movedTo(point, place) : {}), ...(ticked === undefined ? {} : { ticked }) })
+      return see(tx, env, asked)
+    },
+    about(asked, 'change'),
+  )
+}

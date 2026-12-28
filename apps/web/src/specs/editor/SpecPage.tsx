@@ -137,6 +137,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   const [spec, setSpec] = useState<Loaded<Spec>>({ status: 'loading' })
   const [shownKind, setShownKind] = useState<SpecDocKind | null>(null)
   const moveOn = useRef(false)
+  /** The bar of a document that is loading makes way for the editor's. */
+  const menuOpen = useRef(false)
   const [doc, setDoc] = useState<Loaded<SpecDocument>>({ status: 'loading' })
   const specRound = useRef(0)
   const documentRound = useRef(0)
@@ -372,6 +374,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
     ? ready && statedKind && steps.includes(statedKind) ? { state: ready.workflow.approvals[statedKind] ? 'approved' : 'waiting', count: 0, outdatedNames: [], changedSources: 0 } : undefined
     : approvals?.status === 'ready' && approvals.value.gated ? approvalSteps.find((step) => step.phase === statedKind) : undefined)
   const bar: DocumentBar = {
+    menuOpen,
     title: ready?.title ?? '',
     state: state && { label: t(state.key), tone: state.tone },
     fact: contract ? contract.name : impact ? t('specs.impact.title') : plan ? t('specs.approvals.build.name') : summary && doc.status === 'ready' ? t('specs.frame.fact', { document: doc.value.title, when: formatRelative(summary.updatedAt, undefined, { locale: i18n.language || 'en' }) }) : null,

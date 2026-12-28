@@ -208,6 +208,33 @@ describe('the cards', () => {
     expect(namesOutside(null, DOC).size).toBe(0)
   })
 
+  test('the room in the card of each component that reads is told once, and again when a card or its name changes (MAP-5)', () => {
+    const names = new BlockNames()
+    const card = (id: string, key: string | null) => ({ id, key, room: { id } as HTMLElement, showNames: () => {} })
+    const [a, b] = [card('1', 'prices'), card('2', null)]
+    names.views.add(a as never)
+    names.views.add(b as never)
+    const told: string[][] = []
+    const stop = names.onRooms((rooms) => told.push(rooms.map((r) => `${r.id} ${r.key}`)))
+    names.refresh()
+    // typing in a block reads it again and again
+    names.refresh()
+    b.key = 'orders'
+    names.refresh()
+    a.key = null
+    names.refresh()
+    names.views.delete(b as never)
+    names.refresh()
+    expect(told).toEqual([[], ['1 prices'], ['1 prices', '2 orders'], ['2 orders'], []])
+    stop()
+    a.key = 'prices'
+    names.refresh()
+    expect(told).toHaveLength(5)
+    // who comes later hears what is there now
+    names.onRooms((rooms) => told.push(rooms.map((r) => r.key)))
+    expect(told.at(-1)).toEqual(['prices'])
+  })
+
   test('only ```component, ```model and ```integration fences get a card; the stored Markdown is what was typed', () => {
     const fence = (info: string) => docOf(`# T\n\n\`\`\`${info}\nname: X\n\`\`\`\n`).child(1)
     expect(isDesignBlockFence(fence('component'))).toBe(true)

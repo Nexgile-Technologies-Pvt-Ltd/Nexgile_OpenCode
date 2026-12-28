@@ -1,7 +1,7 @@
 # Harmful content: hate, threats, sexual content and self-harm
 
 An area can look for texts that hurt people, and for texts of people who may hurt themselves. It says for each subject and each level what
-happens: nothing, a note, a person decides, or the text is stopped. A small model inside of the Runtime reads the texts. **No text leaves your
+happens: nothing, a note, a person decides, or the text is stopped. Two small models inside of the Runtime read the texts. **No text leaves your
 network for it.** Everything else about the checks of texts and the four places stands in [content-checks.md](content-checks.md).
 
 **Nothing of it is on by itself.** An area that does not ask for it works as before, and no second process runs.
@@ -46,7 +46,7 @@ areas:
 | Field | What it is |
 | --- | --- |
 | `places` | For each of the [four places](content-checks.md#the-four-places) and each subject one rule, or a rule from a level on. What is not named goes through, but for self-harm (below) |
-| `away` | What happens while the small model cannot work. `wait` (when nothing is said): the text waits until it can, and the work goes on by itself. `go_on`: the text goes on, and the record says `harm_not_checked` |
+| `away` | What happens while the small models cannot work. `wait` (when nothing is said): the text waits until it can, and the work goes on by itself. `go_on`: the text goes on, and the record says `harm_not_checked` |
 | `tell` | The roles whose people hear at once, by email and under "Problems", of what is stopped and of what a person has to look at. `operator` when nothing is said. The first one is asked whether a case is worked on |
 | `says` | What somebody reads who may hurt themselves (`self_harm`), and whose text is stopped (`refused`). One text by language (`de`, `en`), and `any` for all others. Without it the words of the program hold |
 
@@ -77,27 +77,45 @@ Two examples. A letter of complaint with an insult in an area with `hate: note` 
 "hate or insults (low)". Somebody writes to an agent that they do not want to live any longer: they read the words of the area in the same second,
 no model is asked, and the people of `tell` have an email.
 
-## The small model
+## The small models
 
-It is part of the Runtime and runs in the same process of its own as the one for [names](personal-data.md#the-small-model): no key, no
-address of the database and no network in its environment. It reads sentence by sentence, and short sentences together with the one before, so
+They are part of the Runtime and run in the same process of its own as the one for [names](personal-data.md#the-small-model): no key, no
+address of the database and no network in its environment. They read sentence by sentence, and short sentences together with the one before, so
 one sentence between a hundred others is found.
 
-It reads words the way a person does: `k1ll`, `k i l l`, `k*ll`, `kiiill` and letters of another script that look the same are read as the word.
+The first one looks at every sentence. It is quick, and it only says that a sentence is surely harmless or that somebody should look closer. The
+second one reads those as a whole and decides, so it knows a threat from a report about one.
+
+They read words the way a person does: `k1ll`, `k i l l`, `k*ll`, `kiiill` and letters of another script that look the same are read as the word.
 A place, a name or a word of everyday life that only looks like a swearword stays what it is.
 
-On 215 sentences to work with, half of them harmful and the others only looking so, it finds 90 in a hundred of the harmful ones and takes 3 in a
-hundred of the others for harmful.
+| Measured with 400 made-up sentences that they were never trained with | |
+| --- | --- |
+| Harmful ones found with their subject | 191 of 200: English 94 in a hundred, German 97 |
+| Found with their level too | 168 of 200 |
+| Harmless ones taken for harmful, all written so that they sound alike: a complaint, a report, history, a saying | 6 of 200 |
 
-[`scripts/harmful-content`](../../scripts/harmful-content/README.md) says from which open texts it was trained, and how to make it again.
+| What it costs | |
+| --- | --- |
+| An answer of 3 to 12 sentences | 1 to 3 milliseconds more, at most 6 in 95 of 100 answers. Up to 177 where nearly every sentence speaks of weapons, blood or death |
+| A document of a million characters | 7 to 14 seconds, beside everything else that goes on |
+| The same text again, or an answer with one more sentence | Nothing for what was looked at already. Only a digest of it is remembered |
+| Memory | [As for names](personal-data.md#what-it-costs): it is one process for all of them |
+
+Of one text at most 500 sentences are read by the second model. Behind them the first one decides alone, so that nobody keeps the program busy
+with a text made for it.
+
+`bun test ./packages/agent-runtime/src/content-checks/harm` prints these numbers. Why it was built so stands in
+[ADR 0039](../adr/0039-harmful-content.md), and [`scripts/harmful-content`](../../scripts/harmful-content/README.md) says from which open texts
+the models were trained, and how to make them again.
 
 ## What it misses
 
-- About ten in a hundred harmful sentences, and more of those that hurt without a hard word: irony, a hint, a word that hurts only because of
+- About five in a hundred harmful sentences, and more of those that hurt without a hard word: irony, a hint, a word that hurts only because of
   what was said before.
 - **Other languages than English and German.** Texts in them go through, and nothing says so.
 - Pictures, scans, sound and video, and words in a language of signs such as a row of emojis.
-- It takes about three in a hundred harmless sentences that sound alike for harmful: a report about a crime, a quote, a novel. So `refuse` for `low`
+- It takes about three in a hundred harmless sentences that sound alike for harmful: most of them hard complaints without an insult. So `refuse` for `low`
   stops people who only told what happened to them. `note` or `ask` is the better choice there.
 
 A check of a vendor can work beside it, with its own subjects ([content-checks.md](content-checks.md#a-check-from-outside)). What is stricter holds.

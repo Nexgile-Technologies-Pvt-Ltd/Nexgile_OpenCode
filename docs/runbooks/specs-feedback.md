@@ -10,10 +10,10 @@ Status: Proposed with SAG-05 (#483). Alerts: `SpecsFeedbackFormSpam` and `SpecsF
 
 ## What it means
 
-Each spec project has a feedback inbox. Items arrive from five places: the project's public form, a customer's own
+Each spec project has a feedback inbox. Items arrive from these places: the project's public form, a customer's own
 application with a sender's key ([below](#messages-from-customers-applications); these two are the only writes in the
-product without a sign-in), the API with a PLT-14 token that has `feedback:write`, coding agents through MCP, and
-members in the app. Only the public form is behind these alerts and the switch `specs.feedback_form`.
+product without a sign-in), the API with a PLT-14 token that has `feedback:write`, coding agents through MCP,
+[monitoring](#alarms-from-customers-monitoring), [forwarded emails](#feedback-by-email), and members in the app. Only the public form is behind these alerts and the switch `specs.feedback_form`.
 
 The form lives at `/f/<orgId>/<token>` on the web app. Its two routes, `GET` and `POST
 /api/v1/orgs/:orgId/feedback-forms/:token` (`specs.feedback.publicForm`, `specs.feedback.publicSubmit`, in
@@ -162,7 +162,19 @@ with a copied key, and what its owner does then, is in [feedback-senders.md](../
 - **A wave through one key**: tell the organisation. Its Editors change the key or switch the sender off
   ([what to do](../security/feedback-senders.md#what-to-do)). To clean up, use the statements [above](#spam-on-one-form) with
   `source = 'application' and sender_id = '<sender>'`.
+- **"Not heard from yet" stays** on the page **Connect** although the button is there: the page asks every 5 seconds and shows `first_heard_at` and
+  `last_heard_at` of the sender. Nothing there means that no message was taken: see "cannot send now" above. A test counts
+  when it came from the application, not when it was sent on the page itself.
+- **Tests** (`feedback_tests`) are messages that the button marked so. The hourly job `feedback.tests_sweep` deletes them a day after they came;
+  `select count(*) from feedback_tests where created_at < now() - interval '26 hours'` is 0 while it runs.
 - **Everybody's at once**: `specs.feedback_button` ([kill-switches.md](kill-switches.md#specsfeedback_button)).
+
+## Feedback by email
+
+An address of a project for forwarded emails (BTN-3), `feedback_mail_addresses`. It is the way of [Forwarded emails](specs-knowledge.md#forwarded-emails), with
+the same switch (`specs.knowledge_mail`), the same proof of the sender, the same count of 50 a day and the same metric `knowledge_mails_total{result}`; an email that is
+taken becomes a feedback item of source `email`. "My email did not arrive": look there by its reason. "A file is missing": the item says how
+many were left out, because they were too large, of another kind, or the storage did not answer.
 
 ## Alarms from customers' monitoring
 

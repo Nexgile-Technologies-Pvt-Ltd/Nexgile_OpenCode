@@ -8,10 +8,12 @@ import { cpSync, mkdtempSync, rmSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { bytesOfWords, wordsOf } from '@nexgile/agent-spec/files'
 import { digestPackage } from '@nexgile/agent-spec/release'
 import { StudioGit, StudioVersion, type StudioFileInput } from '@nexgile/platform-client'
 import { gitEnv } from '../../../../../../infra/dev/fake-github/repos.ts'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
+import { gitBlobSha } from '../../../specs/repo-sync/git-host.ts'
 import { SWEEP_JOB } from '../jobs.ts'
 import { makeRoom } from '../../projects/sittings.ts'
 import { SYNC_JOB } from '../links.ts'
@@ -86,6 +88,54 @@ describe('versions are commits', () => {
     } finally {
       rmSync(temp, { recursive: true, force: true })
     }
+  })
+
+  test('a picture and a program of a skill go into Git and come out of it, byte for byte', async () => {
+    const [paper, program] = ['skills/letters/assets/paper.png', 'skills/letters/scripts/day.py']
+    const picture = (sign: number): Uint8Array => Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0xff, 0xfe, sign])
+    const utf16 = Uint8Array.from([0xff, 0xfe, 0x4a, 0, 0x61, 0])
+    const id = await g.project([
+      file('skills/letters/SKILL.md', '---\nname: letters\ndescription: How we write to customers.\n---\n\nBe kind.\n'),
+      file(paper, wordsOf(picture(1))), file(program, 'print("monday")\r\n'),
+    ])
+    const inGit = (path: string): string => g.git(['rev-parse', `main:made/${path}`]).trim()
+    const holds = async (path: string) => bytesOfWords((await g.files(id))[path]!)
+    await g.connect(id, { folder: 'made' })
+    await g.work()
+    expect([inGit(paper), inGit(program)]).toEqual([gitBlobSha(picture(1)), gitBlobSha('print("monday")\r\n')])
+
+    await g.save(id, [file(paper, wordsOf(picture(2)))], { message: 'Another paper' })
+    await g.work()
+    expect(inGit(paper)).toBe(gitBlobSha(picture(2)))
+
+    // somebody changes the picture in the repository, and adds a text that a program on Windows saved
+    await g.push({ [`made/${paper}`]: picture(3), 'made/skills/letters/references/old.txt': utf16, [`made/${program}`]: 'print("tuesday")\n' })
+    await g.work()
+    expect([await holds(paper), await holds('skills/letters/references/old.txt')]).toEqual([picture(3), utf16])
+    expect((await g.files(id))[program]).toBe('print("tuesday")\n')
+    expect(await g.connection(id)).toMatchObject({ state: 'in_step', version: 3, problem: null })
+
+    // Studio and the repository change the same picture: a person chooses one, whole
+    const head = g.head()
+    await g.save(id, [file(paper, wordsOf(picture(4)))])
+    await g.push({ [`made/${paper}`]: picture(5) }, { onto: head })
+    await g.work()
+    expect(await g.connection(id)).toMatchObject({ state: 'stopped', problem: { code: 'both_changed', conflicts: [{ file: paper }] } })
+    await g.decide(id, { take: 'git' })
+    await g.work()
+    expect([await holds(paper), inGit(paper)]).toEqual([picture(5), gitBlobSha(picture(5))])
+  })
+
+  test('a key in a picture never gets into Git either', async () => {
+    const id = await g.project([file('skills/letters/SKILL.md', '---\nname: letters\ndescription: How we write.\n---\n\nBe kind.\n')])
+    await g.connect(id, { folder: 'sealed' })
+    await g.work()
+    const before = g.head()
+    const key = `AKIA${'IOSFODNN7EXAMPLE'.replace('EXAMPLE', 'QWERTYU')}`
+    await g.save(id, [file('skills/letters/assets/paper.png', wordsOf(Uint8Array.from([0x89, 0x50, 0, 0xff, ...new TextEncoder().encode(key), 0])))])
+    await g.work()
+    expect(await g.connection(id)).toMatchObject({ state: 'stopped', problem: { code: 'secret', files: [{ path: 'skills/letters/assets/paper.png', line: 1 }], total: 1 } })
+    expect(g.head()).toBe(before)
   })
 
   test('a project is connected at its newest version, and a job that has nothing to do writes nothing', async () => {

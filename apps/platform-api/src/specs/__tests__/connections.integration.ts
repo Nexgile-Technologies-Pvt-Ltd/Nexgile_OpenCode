@@ -424,6 +424,13 @@ describe('who asks', () => {
       await x.w.t.admin`update knowledge_chunks set heading_path = array[${named(c.heading)}], text = ${named(c.text)} where file_id = ${file} and ordinal = ${c.ordinal}`
     }
     expect(await wordsOf(at('1.1'), '1.1')).toEqual(said('Schmidt, Anna', 'Ben'))
+    // KNW-4: a project that keeps no names says the minute alone, here and in the list of sources
+    const paths = async () => (await x.ok(x.P.owner, 'GET', `/documents/${spec.requirements}/sources`)).items.filter((one: { anchor: string }) => one.anchor === '1.1').map((one: { headingPath: string[] }) => one.headingPath)
+    expect((await paths()).flat().sort()).toEqual(['00:12:30 Speaker 1, Speaker 2', '00:20:10 Speaker 1'])
+    await x.w.t.admin`update spec_projects set speaker_names = false where id = ${p.id}`
+    for (const from of [at('1.1'), `knowledge:${file}`]) expect(await wordsOf(from, '1.1')).toEqual([[soon, null, 756], [late, null, 1210]])
+    expect((await paths()).flat().sort()).toEqual(['00:12:30', '00:20:10'])
+    await x.w.t.admin`update spec_projects set speaker_names = true where id = ${p.id}`
     // the words are not in its text any more: the minute they had stays, with nobody who is made up
     await x.w.t.admin`delete from knowledge_chunks where file_id = ${file}`
     expect(await wordsOf(at('1.1'), '1.1')).toEqual([[soon, null, 750], [late, 'Speaker 1', 1210]])

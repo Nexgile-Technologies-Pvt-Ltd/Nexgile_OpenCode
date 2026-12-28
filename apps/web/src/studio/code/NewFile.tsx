@@ -1,10 +1,11 @@
 /** The questions before a file is made or thrown away (STU-6). The kind and the name of a new file say which folder it lands in. */
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { filePath, PACKAGE_PARTS, partOfPath, type PartName } from '@nexgile/agent-spec/schema'
-import type { PackageFiles } from '@nexgile/agent-spec/files'
+import { filePath, PACKAGE_PARTS, partOfPath, skillOfFile, type PartName } from '@nexgile/agent-spec/schema'
+import { type PackageFiles, wordsOf } from '@nexgile/agent-spec/files'
 import { newFile, whyNoNewFile } from '@nexgile/agent-spec/starters'
-import { formatNumber } from '../../format'
+import { STUDIO_PROJECT_LIMITS as L } from '@nexgile/platform-client'
+import { formatBytes, formatNumber } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { FOCUS } from '../changes/parts'
@@ -12,7 +13,15 @@ import { partsListed } from '../edit/new-things'
 
 const hasName = (part: PartName) => PACKAGE_PARTS[part].after !== undefined
 /** The kinds that a person can choose from: a file that exists once, only while it is missing. */
-const kindsFor = (files: PackageFiles, hasScripts: boolean): PartName[] => partsListed(files, hasScripts).filter((part) => hasName(part) || !files.has(filePath(part)))
+const kindsFor = (files: PackageFiles, hasScripts: boolean): PartName[] =>
+  partsListed(files, hasScripts).filter((part) => hasName(part) || !files.has(filePath(part))).flatMap((part) => (part === 'skills' && skillsIn(files).length > 0 ? [part, 'skillFiles'] : [part]))
+const skillsIn = (files: PackageFiles): string[] => [...files.keys()].flatMap((path) => { const place = partOfPath(path); return place?.part === 'skills' ? [place.id!] : [] }).sort()
+/** Where a new file of a skill most likely goes: into the skill of the open file, or into the first one. */
+function folderFor(files: PackageFiles, like: string | null): string {
+  const place = like === null ? null : partOfPath(like)
+  const skill = place?.part === 'skills' ? place.id! : place?.part === 'skillFiles' ? skillOfFile(place.id!).skill : skillsIn(files)[0] ?? ''
+  return `${skill}/references/`
+}
 
 /** `like` is the open file: the next one is often of the same kind. `hasScripts`: steps with code are offered here. */
 export function NewFileDialog({ files, like, hasScripts, onClose, onMake }: { files: PackageFiles; like: string | null; hasScripts: boolean; onClose(): void; onMake(path: string, text: string): void }) {
@@ -23,16 +32,26 @@ export function NewFileDialog({ files, like, hasScripts, onClose, onMake }: { fi
     const same = like === null ? undefined : partOfPath(like)?.part
     return kinds.includes('manifest') ? 'manifest' : same && kinds.includes(same) ? same : 'agents'
   })
-  const [name, setName] = useState('')
+  const [named, setName] = useState<string | null>(null)
+  const isOfSkill = part === 'skillFiles'
+  const name = named ?? (isOfSkill ? folderFor(files, like) : '')
+  /** A file from this computer, for a skill. Without one the new file begins empty. */
+  const [chosen, setChosen] = useState<{ name: string; words: string } | { name: string; words: null } | null>(null)
+  const picker = useRef<HTMLInputElement>(null)
+  const choose = async (file: File | undefined) => {
+    if (!file) return
+    setChosen({ name: file.name, words: file.size > L.fileBytes ? null : wordsOf(new Uint8Array(await file.arrayBuffer())) })
+    setName(`${skillOfFile(name).skill}/${/\.(?:py|[cm]?js)$/i.test(file.name) ? 'scripts' : /\.(?:md|txt|csv|json|ya?ml)$/i.test(file.name) ? 'references' : 'assets'}/${file.name}`)
+  }
   const [isAsked, setIsAsked] = useState(false)
   const problem = whyNoNewFile(part, name, files.keys())
-  const said = problem === null || (problem.why === 'id' && name === '' && !isAsked) ? null
+  const said = problem === null || (problem.why === 'id' && (named ?? '') === '' && !isAsked) ? null
     : problem.why === 'id' ? problem.message
     : problem.why === 'exists' ? t('studio.code.newFile.exists')
     : t(problem.why === 'most' ? 'studio.code.newFile.most' : 'studio.code.newFile.mostFiles', { most: formatNumber(problem.most) })
   const make = () => {
-    if (problem !== null) return setIsAsked(true)
-    onMake(filePath(part, name), newFile(part, name, files, new Date().toISOString().slice(0, 10)))
+    if (problem !== null || (isOfSkill && chosen?.words === null)) return setIsAsked(true)
+    onMake(filePath(part, name), isOfSkill && chosen ? chosen.words! : newFile(part, name, files, new Date().toISOString().slice(0, 10)))
   }
   return (
     <SettingsDialog
@@ -46,16 +65,24 @@ export function NewFileDialog({ files, like, hasScripts, onClose, onMake }: { fi
     >
       <div className="flex flex-col gap-1.5">
         <label htmlFor={`${id}-kind`} className="text-label-sm font-medium">{t('studio.code.newFile.kind')}</label>
-        <select id={`${id}-kind`} value={part} onChange={(event) => setPart(event.target.value as PartName)} aria-describedby={`${id}-about`} className={`h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm ${FOCUS}`} data-new-kind="">
+        <select id={`${id}-kind`} value={part} onChange={(event) => { setPart(event.target.value as PartName); setName(null); setChosen(null) }} aria-describedby={`${id}-about`} className={`h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm ${FOCUS}`} data-new-kind="">
           {kinds.map((kind) => <option key={kind} value={kind}>{t(`studio.code.newFile.kinds.${kind}`)}</option>)}
         </select>
         <p id={`${id}-about`} className="text-label-sm text-secondary">{t(`studio.code.newFile.about.${part}`)}</p>
       </div>
       {hasName(part) && (
         <TextField
-          id={`${id}-name`} label={t('studio.code.newFile.name')} value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} dir="ltr"
-          hint={t('studio.code.newFile.nameHint')} error={said} data-new-name=""
+          id={`${id}-name`} label={t(isOfSkill ? 'studio.code.newFile.path' : 'studio.code.newFile.name')} value={name} onChange={(event) => setName(event.target.value)} autoComplete="off" autoCapitalize="none" spellCheck={false} dir="ltr"
+          hint={t(isOfSkill ? 'studio.code.newFile.pathHint' : 'studio.code.newFile.nameHint')} error={said} data-new-name=""
         />
+      )}
+      {isOfSkill && (
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <input ref={picker} type="file" hidden tabIndex={-1} onChange={({ target }) => { const [file] = target.files ?? []; target.value = ''; void choose(file) }} />
+          <SecondaryButton onClick={() => picker.current?.click()} data-choose-file="">{t('studio.code.newFile.choose')}</SecondaryButton>
+          <p role="status" className="min-w-0 text-label-sm text-secondary wrap-anywhere">{chosen?.words != null && t('studio.code.newFile.chosen', { file: chosen.name })}</p>
+          <p role="alert" className="basis-full text-label-sm text-destructive wrap-anywhere empty:hidden">{chosen?.words === null && t('studio.file.tooLarge', { file: chosen.name, size: formatBytes(L.fileBytes) })}</p>
+        </div>
       )}
       {!hasName(part) && said !== null && <p role="alert" className="text-label-sm text-destructive">{said}</p>}
       {problem === null && <p className="text-label-sm text-secondary wrap-anywhere" data-new-path={filePath(part, name)}>{t('studio.code.newFile.lands', { file: filePath(part, name) })}</p>}

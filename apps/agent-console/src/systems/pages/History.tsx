@@ -6,7 +6,8 @@ import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
 import { momentIn } from '../../ui/time.ts'
 
-export function History({ area, connection }: { area: string; connection: string }) {
+/** `timeZone`: where the page shows other times in the one of the area. Without it, the one of the person. */
+export function History({ area, connection, timeZone }: { area: string; connection: string; timeZone?: string }) {
   const { t, language } = useTexts()
   const [before, setBefore] = useState<number | null>(null)
   const known = useAnswer('connections.changes', { params: { area, connection }, query: before === null ? {} : { before } })
@@ -23,9 +24,12 @@ export function History({ area, connection }: { area: string; connection: string
           <ol className="max-w-3xl divide-y divide-subtle rounded-lg border bg-paper">
             {changes.map(({ number, what, by, at }) => (
               <li key={number} className="flex flex-wrap justify-between gap-x-4 px-4 py-3 text-label">
-                <span className="min-w-0 break-words">{t(`connections.history.${what}`, { name: by?.name ? visible(by.name) : t('connections.history.somebody') })}</span>
+                <span className="min-w-0 break-words">
+                  {/* nobody has done it: the Runtime itself, when its time was over */}
+                  {what === 'old_secret_ended' && by === null ? t('connections.history.old_secret_over') : t(`connections.history.${what}`, { name: by?.name ? visible(by.name) : t('connections.history.somebody') })}
+                </span>
                 <time dateTime={at} className="text-secondary">
-                  {momentIn(language, Date.parse(at))}
+                  {momentIn(language, Date.parse(at), timeZone)}
                 </time>
               </li>
             ))}

@@ -11,6 +11,7 @@ Each run has a list of events, numbered from 1 without a gap. An event has its t
 - An action in a business system and its event are written together or not at all. When the event cannot be written, the action does not start.
 - A program that runs in a [sealed box](sealed-box.md) has two events: before it, its whole text and the names, sizes and digests of its files; after it, how it ended, what it printed, and the same about the files that it wrote. The files themselves are not in the record.
 - Somebody [outside the company](outside-answers.md#what-the-record-keeps) who answers has events of their own: at which address they were asked, each email word for word, when a code opened the page, and what stood on it. The link and the code are not in the record.
+- A [test made of a case](case-tests.md#what-the-record-says) that went to Studio has an event with the two people who agreed and with every word of it.
 - The order is the number, not the time: the clock of a machine can go backwards.
 - Passwords and keys are replaced by `[REDACTED]` before an event is written: everything under a name such as `password`, `apiKeys` or `credentials`, the value beside such a name in a list of fields (`{ "name": "password", "value": "…" }`), and the usual forms of keys in a text. A number under a plural stays, because `tokens: 512` counts something. See to it all the same that business systems do not put a secret into an ordinary field.
 - What a person wrote or is called is encrypted with a key of the case: inputs, outputs, reasons, questions and answers, and what was said when something went wrong, by a system, a person or the `end` step of a workflow. So is the digest of what a person approved, because whoever knows a digest can try values until one fits. In the clear stand the code of a problem and who said it. The key of the case is itself encrypted with `encryptionKeys`, which are not in the database.
@@ -99,7 +100,7 @@ bun run apps/agent-runtime/src/main.ts record find --text "Ada Example" --text a
 1 case in 2 areas, out of 48,210 runs.
 ```
 
-It opens every run of every area with `encryptionKeys` and reads what came in, what was read, asked, answered and done, what [judges and people wrote about the run](quality.md#what-it-keeps), the name of the case and of its files, and [what the signs of hidden values stand for](content-checks.md#signs). `--area` takes some areas alone. It needs about a millisecond for each run, and changes nothing.
+It opens every run of every area with `encryptionKeys` and reads what came in, what was read, asked, answered and done, what [judges and people wrote about the run](quality.md#what-it-keeps), what stands behind the made-up values of a [test made of it](case-tests.md), the name of the case and of its files, and [what the signs of hidden values stand for](content-checks.md#signs). `--area` takes some areas alone. It needs about a millisecond for each run, and changes nothing.
 
 - **Spelling:** capitals, accents, spaces and dashes do not count, `ß` is `ss`, and a first and a last name can stand in two fields. Another spelling is another text: give `Mueller` beside `Müller`, and `0170…` beside `+49 170…`.
 - **Look at each case before you go on.** Two people can have the same name. A case that has only text 1 may be about somebody else. Better one case too many here than one that you never hear of.
@@ -114,11 +115,11 @@ It opens every run of every area with `encryptionKeys` and reads what came in, w
 bun run apps/agent-runtime/src/main.ts record export --area finance --case 0193… --with-personal-data --files ./0193-files --out 0193.jsonl
 ```
 
-The file has all runs of the case, for each sign the value behind it, and what judges and people wrote about a run (`opinion`). The papers that people sent lie in the new folder. A password or a key is named and not given out. The copy also names your employees and says how your rules work: go through it before you send something on. In Kubernetes, write into `/tmp` of one pod and fetch the file with `kubectl exec <pod> -- cat /tmp/0193.jsonl > 0193.jsonl`.
+The file has all runs of the case, for each sign the value behind it, what judges and people wrote about a run (`opinion`), and which of its values were replaced for a test (`case-test`). The papers that people sent lie in the new folder. A password or a key is named and not given out. The copy also names your employees and says how your rules work: go through it before you send something on. In Kubernetes, write into `/tmp` of one pod and fetch the file with `kubectl exec <pod> -- cat /tmp/0193.jsonl > 0193.jsonl`.
 
 **3. Delete them**, as the next section says, and give step 1 once more: it finds nothing.
 
-**Elsewhere** can be more, and no command of the Runtime reaches it: your business systems, and in Studio the [tests](make-tests.md#tests-from-past-cases) that somebody made from a real case, the [tries](try-a-draft.md) of the last 30 days and the chats with the [assistant](assistant.md).
+**Elsewhere** can be more, and no command of the Runtime reaches it: your business systems, and in Studio the [tests](make-tests.md#tests-from-past-cases) that somebody made from a real case (those of the [Runtime](case-tests.md) have made-up data in them), the [tries](try-a-draft.md) of the last 30 days and the chats with the [assistant](assistant.md).
 
 ## Delete the personal data of one case
 

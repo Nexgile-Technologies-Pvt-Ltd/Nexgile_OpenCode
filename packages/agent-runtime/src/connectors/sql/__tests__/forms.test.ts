@@ -6,7 +6,7 @@ import { SYSTEMS } from '../systems.ts'
 
 const PEM = '-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\nMIIE\n-----END PRIVATE KEY-----'
 const FILLED: Record<string, unknown> = { host: 'db.acme.test', port: 5000, database: 'orders', user: 'reads', tls: 'verify', ca: PEM, time_zone: 'Europe/Berlin', at_once: 3, person_setting: 'app.person', most_rows: 200, most_seconds: 20, most_megabytes: 500,
-  account: 'ACME-EU1', warehouse: 'AGENTS', schema: 'SALES', role: 'NEXGILE_READER', token_url: 'https://login.acme.test/oauth2/token', client_id: 'agents', scope: 'session:role:READER' }
+  account: 'ACME-EU1', warehouse: 'AGENTS', schema: 'SALES', role: 'NEXGILE_READER', token_url: 'https://login.acme.test/oauth2/token', client_id: 'agents', scope: 'session:role:READER', warehouse_id: '4b9b953939869799', catalog: 'shop' }
 /** What a secret opens the door with, where it is not a password. */
 const KEYS = { client_secret: 'secret', private_key: 'key', private_key_password: 'key' } as Record<string, string>
 
@@ -39,6 +39,13 @@ test('the form of Oracle', () => {
   expect(oracle).toMatchObject({ title: 'Oracle', port: 2484, signIn: [{ way: 'password', secret: [{ name: 'password', isRequired: true, isLong: false }] }, { way: 'wallet', secret: [{ name: 'wallet', isRequired: true, isLong: true }, { name: 'wallet_password' }, { name: 'password' }] }] })
   expect(oracle.fields.map(({ name, type, isRequired }) => `${name} ${type}${isRequired ? ' !' : ''}`)).toEqual(['host text !', 'port number', 'database text !', 'user text !', 'tls choice', 'ca long_text', 'time_zone text', 'at_once number', 'most_rows number'])
   expect(oracle.fields.find(({ name }) => name === 'at_once')).toMatchObject({ least: 1, most: 50 })
+})
+
+test('the form of Databricks asks for a service principal, and for no more seconds than one call may wait', () => {
+  const { port, fields, signIn } = databaseForms().find(({ system }) => system === 'databricks')!
+  expect([port, ...fields.map(({ name, isRequired }) => `${name}${isRequired ? ' !' : ''}`)]).toEqual([443, 'host !', 'warehouse_id !', 'catalog !', 'schema', 'client_id !', 'most_seconds', 'most_rows', 'port', 'tls', 'ca', 'time_zone', 'at_once'])
+  expect(signIn).toEqual([{ way: 'oauth', secret: [{ name: 'client_secret', isRequired: true, isLong: false }], fields: [] }])
+  expect(fields.find(({ name }) => name === 'most_seconds')).toMatchObject({ least: 5, most: 50, usual: 20 })
 })
 
 test('the form of Snowflake asks for each way to sign in what belongs to it, and offers the limits that hold when nobody writes one', () => {

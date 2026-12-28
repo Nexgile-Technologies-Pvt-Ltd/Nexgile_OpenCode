@@ -43,6 +43,8 @@ export function SaveRole({ area, me, role, setting, edit, lines, known, takeNew,
   const before = draftOf(setting.value)
   const isOther = JSON.stringify(before.models.map(keyOf)) !== JSON.stringify(edit.draft.models.map(keyOf))
   const waits = lines.filter(({ staysOut }, index) => index > 0 && staysOut !== null)
+  const [first] = lines
+  const priceProblem = first?.staysOut === 'no_price' ? 'models.save.noPrice' : first?.isPriceOpen ? 'models.save.priceOpen' : null
   return (
     <div className="space-y-3 rounded-lg border border-info/40 bg-info-tint p-3">
       <p className="text-label font-medium">{t('models.unsaved')}</p>
@@ -90,6 +92,11 @@ export function SaveRole({ area, me, role, setting, edit, lines, known, takeNew,
                 ))}
               </ol>
             </div>
+          )}
+          {first && priceProblem && (
+            <Notice>
+              <p className="wrap-anywhere">{t(priceProblem, { model: visible(first.one.model) })}</p>
+            </Notice>
           )}
           <ul className="list-disc space-y-1 ps-5 text-label">
             <li>{t('models.save.when')}</li>

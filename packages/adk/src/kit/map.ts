@@ -38,12 +38,14 @@ export const MAP_FIELDS = {
   toolCall: ['tool', 'digest'],
   resourceCall: ['resource'],
   promptCall: ['prompt', 'digest', 'values'],
+  skillCall: ['skill', 'digest', 'message', 'data', 'asksBack'],
   functionCall: ['function', 'version'],
   appCall: ['action', 'version', 'values', 'limit'],
   tableCall: ['table', 'columns', 'where', 'person', 'order', 'limit', 'behind'],
   condition: ['column', 'is', 'value'],
   queryCall: ['query', 'person', 'limit', 'behind'],
-  searchCall: ['search', 'by', 'limit'],
+  searchCall: ['search', 'by', 'where', 'limit'],
+  documentCondition: ['field', 'is', 'value', 'case', 'today', 'orEmpty'],
   factsCall: ['facts', 'to', 'steps', 'limit'],
   recordCall: ['table', 'change', 'record', 'values'],
 } as const
@@ -378,6 +380,18 @@ interface PromptCall {
   /** For each value of the prompt a fixed text, which the server gets, or a field of the input, which it never sees. Without it, each field of the input. */
   values?: { readonly [name: string]: string | AnyExpr }
 }
+interface SkillCall<By extends 'agent' | 'person' | 'nobody'> {
+  /** The id of one skill on the card of an agent of another platform. */
+  skill: string
+  /** The digest of what the card says about the agent and about this skill. */
+  digest: Sha256
+  /** What the other agent is told. */
+  message?: string | AnyExpr
+  /** Values that go along with the text, for an agent that takes data. */
+  data?: { readonly [name: string]: Sent }
+  /** Who answers when the other agent asks something back. For a read, when nothing is written, the agent that has asked it; for an action, a person. */
+  asksBack?: By
+}
 interface FunctionCall {
   /** The name of the function in the action worker. */
   function: string
@@ -396,13 +410,14 @@ interface AppReadCall extends AppCall {
   /** The most entries, when the action answers a list. */
   limit?: number
 }
+type ComparedAs = 'equals' | 'not_equals' | 'less' | 'at_most' | 'more' | 'at_least' | 'one_of' | 'begins_with' | 'is_empty' | 'is_not_empty'
 interface TableCall {
   /** The table or view, with its schema if there is one: "finance.invoices". */
   table: string
   /** For each field of the output, the column it comes from. */
   columns: { readonly [field: string]: string }
   /** Only the rows for which all of these are true. */
-  where?: readonly { column: string; is: 'equals' | 'not_equals' | 'less' | 'at_most' | 'more' | 'at_least' | 'one_of' | 'begins_with' | 'is_empty' | 'is_not_empty'; value?: Sent }[]
+  where?: readonly { column: string; is: ComparedAs; value?: Sent }[]
   /** What gives a person only their own rows. */
   person?: 'row_rules' | { column: string }
   order?: readonly { column: string; direction: 'up' | 'down' }[]
@@ -418,16 +433,35 @@ interface QueryCall {
   limit: number
   behind?: Duration
 }
+type DocumentValue = string | number | boolean
+/** Which documents of a knowledge base are searched at all, by what is known about each beside its text. */
+export interface DocumentCondition {
+  /** A field of the documents, such as 'country'. Small and capital letters are the same. */
+  field: string
+  /** How it is compared. 'less', 'at_most', 'more' and 'at_least' compare numbers, and days such as '2027-01-31'. */
+  is: ComparedAs
+  /** A fixed value, or a list of which one is enough. */
+  value?: DocumentValue | readonly DocumentValue[]
+  /** In place of a fixed value: a field of the case, such as 'customer.country'. The case is the input of the step, and no model can change it. */
+  case?: string
+  /** In place of a fixed value: the day on which it is searched. */
+  today?: true
+  /** A document that does not have the field fits, too. */
+  orEmpty?: true
+}
 interface SearchCall {
   /** What is searched: a text, or a field of the input. */
   search: string | AnyExpr
   /**
-   * What of the question is compared with the documents of the package. 'words', when nothing is written: the words. 'meaning': what it says,
-   * also in other words and in another language. 'both': what stands high in one of the two comes first.
+   * What of the question is compared with the documents of the package or of the knowledge base. 'words', when nothing is written: the words.
+   * 'meaning': what it says, also in other words and in another language. 'both': what stands high in one of the two comes first. Left out for
+   * a knowledge base with settings of its own, these say it.
    */
   by?: 'words' | 'meaning' | 'both'
-  /** The most parts of documents. */
-  limit: number
+  /** Only for a knowledge base: only the documents for which all of these are true. */
+  where?: readonly DocumentCondition[]
+  /** The most parts of documents. It can be left out for a knowledge base: then its settings say it. */
+  limit?: number
 }
 interface FactsCall {
   /** The name of a thing: a text, or a field of the input. */
@@ -449,8 +483,8 @@ interface RecordCall {
   values: { readonly [column: string]: Sent }
 }
 
-export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | TableCall | QueryCall | SearchCall | FactsCall | FunctionCall | AppReadCall
-export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | RecordCall | FunctionCall | AppCall
+export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST', ReadAs | TextAnswer | CsvAnswer> | ToolCall | ResourceCall | PromptCall | SkillCall<'agent' | 'person' | 'nobody'> | TableCall | QueryCall | SearchCall | FactsCall | FunctionCall | AppReadCall
+export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | SkillCall<'person' | 'nobody'> | RecordCall | FunctionCall | AppCall
 
 /** The call as it is, or a function that gets the input and gives the call, so that fields of the input can be sent. */
 type CallOf<Call, I extends Shape> = Call | ((values: { input: ObjectExpr<I>; output: UnknownExpr }) => Call)
@@ -482,6 +516,10 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
     only(call, 'A call with "prompt"', MAP_FIELDS.promptCall)
     return said({ prompt: call.prompt, digest: call.digest, values: call.values === undefined ? undefined : textsOf(call.values as object, 'call.values') })
   }
+  if ('skill' in call) {
+    only(call, 'A call with "skill"', MAP_FIELDS.skillCall)
+    return said({ skill: call.skill, digest: call.digest, message: call.message === undefined ? undefined : templateText(call.message, 'call.message'), data: sent(call.data, 'call.data'), asks_back: call.asksBack })
+  }
   if ('function' in call) return only(call, 'A call with "function"', MAP_FIELDS.functionCall) ?? { function: call.function, version: call.version }
   if ('action' in call) {
     only(call, 'A call with "action"', MAP_FIELDS.appCall)
@@ -500,7 +538,15 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
     return said({ table: call.table, columns: call.columns, where, person: call.person, order: call.order, limit: call.limit, behind: call.behind })
   }
   if ('query' in call) return only(call, 'A call with "query"', MAP_FIELDS.queryCall) ?? said({ query: call.query, person: call.person, limit: call.limit, behind: call.behind })
-  if ('search' in call) return only(call, 'A call with "search"', MAP_FIELDS.searchCall) ?? said({ search: templateText(call.search, 'call.search'), by: call.by, limit: call.limit })
+  if ('search' in call) {
+    only(call, 'A call with "search"', MAP_FIELDS.searchCall)
+    const where = (call.where as DocumentCondition[] | undefined)?.map((condition, index) => {
+      only(condition, `call.where[${index}]`, MAP_FIELDS.documentCondition)
+      const { orEmpty, ...rest } = condition
+      return said({ ...rest, or_empty: orEmpty })
+    })
+    return said({ search: templateText(call.search, 'call.search'), by: call.by, where, limit: call.limit })
+  }
   if ('facts' in call) {
     only(call, 'A call with "facts"', MAP_FIELDS.factsCall)
     return said({ facts: templateText(call.facts, 'call.facts'), to: call.to === undefined ? undefined : templateText(call.to, 'call.to'), steps: call.steps, limit: call.limit })

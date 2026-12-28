@@ -28,9 +28,9 @@ const ofReadableDocument = (tx: OrgTx, id: Fragment): Fragment => tx.fragment`no
 /** Written as `tables/<table>.jsonl`, in this order. */
 export const SPEC_TABLE_FILES: Record<string, TableFile> = {
   spec_projects: {
-    columns: ['id', 'org_id', 'key', 'name', 'description', 'visibility', 'next_item_number', 'created_by', 'archived_at', 'created_at', 'updated_at'],
+    columns: ['id', 'org_id', 'key', 'name', 'description', 'visibility', 'speaker_names', 'next_item_number', 'created_by', 'archived_at', 'created_at', 'updated_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_projects')<Row>`
-        select t.id, t.org_id, t.key, t.name, t.description, t.visibility, t.next_item_number, t.created_by, t.archived_at, t.created_at, t.updated_at
+        select t.id, t.org_id, t.key, t.name, t.description, t.visibility, t.speaker_names, t.next_item_number, t.created_by, t.archived_at, t.created_at, t.updated_at
         from spec_projects t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
@@ -231,10 +231,10 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
         order by t.source_id limit ${limit}`,
   },
   spec_project_phases: {
-    columns: ['id', 'org_id', 'project_id', 'name', 'position', 'start_date', 'target_date', 'created_at', 'updated_at'],
+    columns: ['id', 'org_id', 'project_id', 'name', 'position', 'start_date', 'target_date', 'note', 'created_at', 'updated_at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_project_phases')<Row>`
         select t.id, t.org_id, t.project_id, t.name, t.position, to_char(t.start_date, 'YYYY-MM-DD') as start_date,
-          to_char(t.target_date, 'YYYY-MM-DD') as target_date, t.created_at, t.updated_at
+          to_char(t.target_date, 'YYYY-MM-DD') as target_date, t.note, t.created_at, t.updated_at
         from spec_project_phases t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)
@@ -550,11 +550,12 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
   spec_releases: {
     columns: [
       'id', 'org_id', 'project_id', 'name', 'kind', 'state', 'release_date', 'note', 'scope', 'counts', 'version', 'created_at', 'updated_at', 'frozen_at',
-      'specs_root', 'steering_root', 'deleted_at', 'delete_reason', 'created_by', 'frozen_by', 'deleted_by',
+      'specs_root', 'steering_root', 'deleted_at', 'delete_reason', 'created_by', 'frozen_by', 'deleted_by', 'criteria_count', 'criteria_passed',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_releases')<Row>`
         select t.id, t.org_id, t.project_id, t.name, t.kind, t.state, to_char(t.release_date, 'YYYY-MM-DD') as release_date, t.note, t.scope, t.counts, t.version,
-          t.created_at, t.updated_at, t.frozen_at, t.specs_root, t.steering_root, t.deleted_at, t.delete_reason, t.created_by, t.frozen_by, t.deleted_by
+          t.created_at, t.updated_at, t.frozen_at, t.specs_root, t.steering_root, t.deleted_at, t.delete_reason, t.created_by, t.frozen_by, t.deleted_by,
+          t.criteria_count, t.criteria_passed
         from spec_releases t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)

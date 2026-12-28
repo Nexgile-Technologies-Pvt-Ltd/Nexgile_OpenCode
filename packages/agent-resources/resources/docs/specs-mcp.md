@@ -63,6 +63,12 @@ add_comment instead of guessing, and never put credentials in a comment. Propose
 suggest_spec_change, never by editing the spec files in the repository.
 ```
 
+## The next one
+
+Say "start the next one" and name the project: the agent takes the item that can start now and says why, such as "SHOP-3: SHOP-2 is done, and
+it is the first of Saved baskets". It is the same item as behind the button **Build the next one** in the list of work items. When nothing can
+start, the agent says what the others wait for. Two agents that ask at the same moment get two different items.
+
 ## The desktop app
 
 The Nexgile desktop app connects to the same work items: open **Settings > Account**, sign in under **Nexgile Cloud**,

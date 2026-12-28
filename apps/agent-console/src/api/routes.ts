@@ -76,7 +76,7 @@ export interface ApiRoutes {
           starts: boolean
           runs: boolean
         }
-        features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
+        features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
       }>
       version: string
       development: boolean
@@ -323,9 +323,111 @@ export interface ApiRoutes {
           found: "note" | "ask" | "refuse" | null
           ms: number | null
         }>
+        organization: {
+          name: string
+          number: number
+          from: Array<string>
+          harm: {
+            places: {
+              input: {
+                hate: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                threats: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                sexual: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                self_harm: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+              }
+              from_outside: {
+                hate: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                threats: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                sexual: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                self_harm: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+              }
+              to_model: {
+                hate: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                threats: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                sexual: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                self_harm: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+              }
+              to_system: {
+                hate: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                threats: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                sexual: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+                self_harm: {
+                  low: "let_through" | "note" | "ask" | "refuse"
+                  medium: "let_through" | "note" | "ask" | "refuse"
+                  high: "let_through" | "note" | "ask" | "refuse"
+                }
+              }
+            }
+            away: "wait" | "go_on"
+          } | null
+          leftOut: {
+            readable: Array<string>
+            shownToPeople: Array<"card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location">
+          }
+        } | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
+      features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "runs" | "sealed_box" | "settings" | "signs">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -350,6 +452,8 @@ export interface ApiRoutes {
             }
             changedAt: string
             hasOldKey: boolean
+            endsAt: string | null
+            oldUntil: string | null
           } | null
         } | null
         functionSecrets: Array<{
@@ -361,6 +465,8 @@ export interface ApiRoutes {
             }
             changedAt: string
             hasOldKey: boolean
+            endsAt: string | null
+            oldUntil: string | null
           } | null
           name: string
         }>
@@ -415,6 +521,8 @@ export interface ApiRoutes {
         }
         changedAt: string
         hasOldKey: boolean
+        endsAt: string | null
+        oldUntil: string | null
         name: string
       }>
     }
@@ -538,6 +646,9 @@ export interface ApiRoutes {
         until: string
       } | null
       certificateProblem: string | null
+      endsAt: string | null
+      oldUntil: string | null
+      mayGoOn: boolean
       timeZone: string
     }
   }
@@ -552,6 +663,7 @@ export interface ApiRoutes {
       kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "worker"
       settings: Record<string, unknown>
       secret: Record<string, string> | null
+      secretEndsAt?: string | null
       test: boolean
       replaces: number | null
       reason: string
@@ -563,7 +675,7 @@ export interface ApiRoutes {
       secret: "kept" | "missing" | "none"
     }
   }
-  /** Asks a database whether the connection to it works: does it answer, is its certificate right, does it take the account, can the account read, and can it only read. For the last one it tries to make a table, which the database has to refuse. Asks a system of the catalogue whose account this is and what it may do, which changes nothing there. */
+  /** Tests a connection, question by question: does the system answer, is its certificate right, does it take the account, can the account read, and can it only read. The secret that the connection has now is tried alone; when it is refused, so is the one that goes on beside it. It changes nothing: of a database it asks for a new table, which the database has to refuse. Where each person has an account of their own, the one of whoever asks is tried. */
   'connections.test': {
     params: {
       area: string
@@ -579,10 +691,16 @@ export interface ApiRoutes {
         state: "yes" | "no" | "not_tested"
         code?: string
         message: string
+        ms?: number
+        count?: number
       }>
       warnings: Array<string>
       code?: string
       message?: string
+      old?: {
+        works: boolean
+        until: string | null
+      }
       ready?: {
         app: string
         system: string
@@ -682,7 +800,7 @@ export interface ApiRoutes {
     answer: {
       changes: Array<{
         number: number
-        what: "account_connected" | "account_taken_back" | "secret_stored" | "secret_removed"
+        what: "account_connected" | "account_taken_back" | "secret_stored" | "secret_removed" | "secret_end_set" | "old_secret_ended"
         by: {
           id: string
           name: string | null
@@ -702,6 +820,8 @@ export interface ApiRoutes {
     body: {
       value?: string
       parts?: Record<string, string>
+      endsAt?: string | null
+      oldUntil?: string | null
     }
     answer: {
       wasCut: boolean
@@ -716,6 +836,29 @@ export interface ApiRoutes {
     query: {
       part?: string
     }
+    body: undefined
+    answer: null
+  }
+  /** Says when the secret of a connection ends, or that nobody knows it. The operators hear of it 14 days before. A certificate says its last day itself, and no later one counts. */
+  'connections.set_secret_end': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: {
+      endsAt: string | null
+      part?: string
+    }
+    answer: null
+  }
+  /** The secret of before does not go on beside the new one any more. The Runtime forgets it, and the next call uses the new one alone. */
+  'connections.end_old_secret': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
     body: undefined
     answer: null
   }
@@ -966,6 +1109,15 @@ export interface ApiRoutes {
       proposal: string | null
       secret: "kept" | "missing" | "none"
     }
+  }
+  /** An agent of another platform tells that a task of ours has gone on. The Runtime then asks that agent at once how the task stands: what stands in the call itself is not read. */
+  'other_agents.called': {
+    params: {
+      address: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
   }
   /** The business systems that agents use with the account of the person they work for, and whether you have connected yours. */
   'my_connections.list': {
@@ -1255,6 +1407,8 @@ export interface ApiRoutes {
       reach: "seen" | "open" | "not_encrypted" | "inside" | "unknown"
       canKnowPeople: boolean
       hasAppFile: boolean
+      appLink: string | null
+      rights: Array<string>
       agents: Array<{
         id: string
         title: string
@@ -1959,6 +2113,7 @@ export interface ApiRoutes {
       today: string
       locked: boolean
       twoPeople: boolean
+      caseTests: "on" | "off" | "no_studio"
       agents: Array<{
         id: string | null
         package: string
@@ -2112,6 +2267,11 @@ export interface ApiRoutes {
           at: string
         }>
         words: "shown" | "hidden" | "others_data"
+        caseTest: {
+          id: string
+          state: "draft" | "asked" | "agreed" | "sent"
+        } | null
+        mayMakeTest: boolean
       }>
       next: string | null
     }
@@ -2182,6 +2342,11 @@ export interface ApiRoutes {
           at: string
         }>
         words: "shown" | "hidden" | "others_data"
+        caseTest: {
+          id: string
+          state: "draft" | "asked" | "agreed" | "sent"
+        } | null
+        mayMakeTest: boolean
       }>
       marks: Array<{
         by: {
@@ -2194,6 +2359,11 @@ export interface ApiRoutes {
         isMine: boolean
       }>
       mayMark: boolean
+      caseTest: {
+        id: string
+        state: "draft" | "asked" | "agreed" | "sent"
+      } | null
+      mayMakeTest: boolean
     }
   }
   /** Says whether a run was good, with one line why. A person has one mark for a run, and a new one takes the place of the old one. The work in a run with a bad mark is always judged, where the area judges it. */
@@ -2218,6 +2388,369 @@ export interface ApiRoutes {
     query: undefined
     body: undefined
     answer: null
+  }
+  /** Makes a draft of a test out of a run that is over, with made-up data in the place of people, or finds the one that somebody has made of it. Nothing leaves the Runtime. */
+  'case_tests.make': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: Record<string, never>
+    answer: {
+      id: string
+      revision: number
+    }
+  }
+  /** The tests that were made out of cases of this area, the newest first, 50 at a time: who made each one, who agreed to it, and whether Studio has it. */
+  'case_tests.list': {
+    params: {
+      area: string
+    }
+    query: {
+      state?: "draft" | "asked" | "agreed" | "sent"
+      before?: string
+    }
+    body: undefined
+    answer: {
+      caseTests: "on" | "off" | "no_studio"
+      tests: Array<{
+        id: string
+        run: string
+        caseKey: string
+        subject: string | null
+        package: string
+        packageTitle: string | null
+        version: string
+        state: "draft" | "asked" | "agreed" | "sent"
+        made: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        }
+        asked: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        } | null
+        returned: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        } | null
+        agreed: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        } | null
+        waits: string | null
+        sentAt: string | null
+      }>
+      next: string | null
+      counts: {
+        draft: number
+        asked: number
+        agreed: number
+        sent: number
+      }
+    }
+  }
+  /** One test out of a case, with each made-up value marked, what a person said would have been right, and what the caller may do with it. */
+  'case_tests.get': {
+    params: {
+      area: string
+      test: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      run: string
+      caseKey: string
+      subject: string | null
+      package: string
+      packageTitle: string | null
+      version: string
+      state: "draft" | "asked" | "agreed" | "sent"
+      made: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      }
+      asked: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      } | null
+      returned: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      } | null
+      agreed: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      } | null
+      waits: string | null
+      sentAt: string | null
+      revision: number
+      may: Array<"change" | "agree" | "return" | "withdraw">
+      words: "shown" | "hidden" | "others_data"
+      open: {
+        shown: {
+          workflow: {
+            id: string
+            title: string
+          }
+          at: string
+          input: Array<{
+            name: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }>
+            value: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }>
+            plain?: string | number | boolean
+          }>
+          files: Array<{
+            name: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }>
+            text: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }> | null
+          }>
+          recorded: Array<{
+            kind: "read" | "action" | "function"
+            id: string
+            title: string
+            after: string | null
+            asked: Array<{
+              name: Array<{
+                text: string
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              }>
+              value: Array<{
+                text: string
+                kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+              }>
+              plain?: string | number | boolean
+            }>
+            gave: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }> | null
+            refused: string | null
+          }>
+          documents: Array<{
+            connection: string
+            title: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }>
+            text: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }>
+          }>
+          memory: Array<{
+            agent: string
+            title: string
+            about: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }> | null
+            text: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }>
+          }>
+          kept: Array<{
+            name: string
+            when: "before" | "after"
+            value: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }>
+          }>
+          answers: Array<{
+            step: string
+            title: string
+            by: string | null
+            answer: "yes" | "no" | "none" | null
+            after: string | null
+            value: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }> | null
+            reason: Array<{
+              text: string
+              kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            }> | null
+          }>
+          end: {
+            result: string | null
+            state: string
+            actions: Array<{
+              action: string
+              title: string
+              times: number
+              fields: Array<{
+                name: Array<{
+                  text: string
+                  kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+                }>
+                value: Array<{
+                  text: string
+                  kind?: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+                }>
+                plain?: string | number | boolean
+              }>
+            }>
+          }
+          replaced: Array<{
+            kind: "card" | "iban" | "us_ssn" | "email" | "phone" | "secret" | "name" | "address" | "birth_date" | "user_name" | "tax_id" | "national_id" | "health_id" | "passport" | "driving_licence" | "number_plate" | "bank_code" | "ip_address" | "mac_address" | "location" | "own" | "id" | "date" | "by_hand"
+            count: number
+          }>
+          could: {
+            results: Array<string>
+            actions: Array<{
+              id: string
+              title: string
+            }>
+          }
+        }
+        notes: Array<"waited_for_event" | "no_known_end" | "file_without_text" | "long_file">
+        judges: Array<{
+          judge: string
+          title: string
+        }>
+        right: {
+          asItWas: boolean
+          text: string
+          result: string | null
+          actions: Array<{
+            action: string
+            times: number
+            at: number | null
+            with: Record<string, unknown>
+          }>
+          unasked: Array<number>
+          judge: string | null
+        } | null
+        why: string | null
+        asks: Array<{
+          check: string
+          reason: string | null
+        }>
+        file: string | null
+      } | null
+    }
+  }
+  /** Deletes a test that Studio does not have yet. The case stays as it is. */
+  'case_tests.withdraw': {
+    params: {
+      area: string
+      test: string
+    }
+    query: {
+      revision: number
+    }
+    body: undefined
+    answer: null
+  }
+  /** Replaces something that a person has found in a draft by made-up data, in every place where it stands. */
+  'case_tests.replace': {
+    params: {
+      area: string
+      test: string
+    }
+    query: undefined
+    body: {
+      revision: number
+      text: string
+    }
+    answer: {
+      revision: number
+    }
+  }
+  /** Says what would have been right, and asks for the second look. With `left`, nothing was done: these texts still have the form of data of a person, and somebody has to replace them first. */
+  'case_tests.ask': {
+    params: {
+      area: string
+      test: string
+    }
+    query: undefined
+    body: {
+      revision: number
+      right: {
+        asItWas?: boolean
+        text?: string
+        result?: string
+        actions?: Array<{
+          action: string
+          times: number
+          at?: number
+          with?: Record<string, unknown>
+        }>
+        unasked?: Array<number>
+        judge?: string
+      }
+    }
+    answer: {
+      revision: number
+      left: Array<string>
+    }
+  }
+  /** Does not agree, and says why: it is a draft again. Whoever asked for the second look takes it back with it, and needs no reason. */
+  'case_tests.return': {
+    params: {
+      area: string
+      test: string
+    }
+    query: undefined
+    body: {
+      revision: number
+      why?: string
+    }
+    answer: {
+      revision: number
+    }
+  }
+  /** The second yes, from somebody else than the one who asked. Now it goes to Studio, and the record keeps who gave it out and every word of it. */
+  'case_tests.agree': {
+    params: {
+      area: string
+      test: string
+    }
+    query: undefined
+    body: {
+      revision: number
+    }
+    answer: {
+      revision: number
+    }
   }
   /** The installed releases, the newest first, with the number of their open runs, and the space that all of them take. */
   'releases.list': {
@@ -2918,6 +3451,159 @@ export interface ApiRoutes {
       opened: true
     }
   }
+  /** The rules of the whole organisation: which version holds in every area of this Runtime, what of it does not hold here, and whether newer ones come in from Studio by themselves. */
+  'organization_rules.get': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      version: {
+        number: number
+        organization: string
+        approvedAt: string
+        reason: string
+        writtenBy: Array<string>
+        approvedBy: string
+        digest: string
+        takenAt: string
+        through: {
+          kind: "studio" | "person" | "server"
+          name: string | null
+        }
+        models: {
+          names: Array<string> | null
+          labels: Array<string>
+        } | null
+      } | null
+      notHeld: Array<{
+        what: string
+        why: "not_known" | "no_server" | "no_places" | "no_judge"
+      }>
+      takes: boolean | null
+      isLocked: boolean
+      choice: {
+        by: {
+          kind: "studio" | "person" | "server"
+          name: string | null
+        }
+        at: string
+        reason: string
+      } | null
+      studio: {
+        organization: string
+      } | null
+      offered: {
+        number: number
+        problem: string
+      } | null
+      mayDecide: boolean
+    }
+  }
+  /** Takes a version from its signed file, for every area of this Runtime: only for an administrator of all of them. Its signature has to be of a key that the settings trust ("releases.keys"). `error.reason` says why one is refused: not_rules, unknown_key, key_revoked, key_expired, bad_signature, format_too_new, other_organization, older_number. */
+  'organization_rules.take': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: Blob
+    answer: {
+      version: {
+        number: number
+        organization: string
+        approvedAt: string
+        reason: string
+        writtenBy: Array<string>
+        approvedBy: string
+        digest: string
+        takenAt: string
+        through: {
+          kind: "studio" | "person" | "server"
+          name: string | null
+        }
+        models: {
+          names: Array<string> | null
+          labels: Array<string>
+        } | null
+      } | null
+      notHeld: Array<{
+        what: string
+        why: "not_known" | "no_server" | "no_places" | "no_judge"
+      }>
+      takes: boolean | null
+      isLocked: boolean
+      choice: {
+        by: {
+          kind: "studio" | "person" | "server"
+          name: string | null
+        }
+        at: string
+        reason: string
+      } | null
+      studio: {
+        organization: string
+      } | null
+      offered: {
+        number: number
+        problem: string
+      } | null
+      mayDecide: boolean
+    }
+  }
+  /** Decides whether new versions of Studio come in by themselves, for every area of this Runtime: only for an administrator of all of them. The version that holds goes on holding after a no. */
+  'organization_rules.choose': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      takes: boolean
+      reason: string
+    }
+    answer: {
+      version: {
+        number: number
+        organization: string
+        approvedAt: string
+        reason: string
+        writtenBy: Array<string>
+        approvedBy: string
+        digest: string
+        takenAt: string
+        through: {
+          kind: "studio" | "person" | "server"
+          name: string | null
+        }
+        models: {
+          names: Array<string> | null
+          labels: Array<string>
+        } | null
+      } | null
+      notHeld: Array<{
+        what: string
+        why: "not_known" | "no_server" | "no_places" | "no_judge"
+      }>
+      takes: boolean | null
+      isLocked: boolean
+      choice: {
+        by: {
+          kind: "studio" | "person" | "server"
+          name: string | null
+        }
+        at: string
+        reason: string
+      } | null
+      studio: {
+        organization: string
+      } | null
+      offered: {
+        number: number
+        problem: string
+      } | null
+      mayDecide: boolean
+    }
+  }
   /** The releases that Studio has for this Runtime, as it said last, and which of them this area has. `connection` is null while the two are not connected. */
   'studio.releases': {
     params: {
@@ -3293,6 +3979,7 @@ export interface ApiRoutes {
     query: undefined
     body: undefined
     answer: {
+      timeZone: string
       bases: Array<{
         id: string
         title: string
@@ -3439,6 +4126,7 @@ export interface ApiRoutes {
       }
       madeAt: string
       changedAt: string
+      timeZone: string
     }
   }
   /** Changes the name, the roles, the packages or the rules of a knowledge base. For its owner and an administrator; only an administrator gives it another owner. The record of the area has what was before and after. */
@@ -3509,6 +4197,24 @@ export interface ApiRoutes {
     body: undefined
     answer: null
   }
+  /** What somebody chooses from when they make a knowledge base or say who may do what with it: the roles of the area, with the number of people who have each, and the packages. For an administrator, a builder, and the owner of a base. */
+  'knowledge_bases.choices': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      roles: Array<{
+        role: string
+        people: number
+      }>
+      packages: Array<{
+        name: string
+        title: string
+      }>
+    }
+  }
   /** The documents of a version by their names: all of them for whoever changes documents, and for others those that they may read. */
   'knowledge_bases.documents': {
     params: {
@@ -3518,12 +4224,15 @@ export interface ApiRoutes {
     query: {
       version?: number
       search?: string
+      kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
+      only?: "in_part" | "own_readers"
       after?: string
       limit?: number
     }
     body: undefined
     answer: {
       version: number
+      count: number
       documents: Array<{
         name: string
         title: string
@@ -3535,7 +4244,14 @@ export interface ApiRoutes {
         parts: number
         words: number
         notes: Array<string>
+        noticed: Array<{
+          code: string
+          count: number
+        }> | null
+        isInPart: boolean
         readers?: Array<string> | null
+        fields: Record<string, Array<string>>
+        said: Array<string>
       }>
       next: string | null
     }
@@ -3553,6 +4269,7 @@ export interface ApiRoutes {
       address?: string
       changed_on?: string
       readers?: string
+      fields?: string
       type?: string
       digest?: string
       size?: number
@@ -3598,7 +4315,14 @@ export interface ApiRoutes {
       parts: number
       words: number
       notes: Array<string>
+      noticed: Array<{
+        code: string
+        count: number
+      }> | null
+      isInPart: boolean
       readers?: Array<string> | null
+      fields: Record<string, Array<string>>
+      said: Array<string>
       inVersion: number
       texts: Array<{
         place: string
@@ -3748,6 +4472,17 @@ export interface ApiRoutes {
       hasPictures: boolean
     }
   }
+  /** Deletes a file that the caller has handed in for a change and that no change names yet. One that nobody deletes goes by itself after a day. */
+  'knowledge_bases.drop_file': {
+    params: {
+      area: string
+      base: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
   /** Brings documents and takes others out, up to 200 of them. All of it answers in one step, as the next version, when everything is read. What nobody can read is named under `knowledge_bases.unreadable`, and all the others come. For the owner, the editors and an administrator. */
   'knowledge_bases.change': {
     params: {
@@ -3766,8 +4501,15 @@ export interface ApiRoutes {
         readers?: "all" | Array<string>
         text?: string
         file?: string
+        fields?: Record<string, string | number | boolean | Array<string | number | boolean>>
       }>
       remove?: Array<string>
+      removeAll?: {
+        search?: string
+        kind?: "pdf" | "picture" | "word" | "excel" | "powerpoint" | "text" | "csv" | "web" | "zip" | "email" | "sound" | "film" | "program" | "other"
+        only?: "in_part" | "own_readers"
+      }
+      seen?: number
     }
     answer: {
       number: number
@@ -3879,7 +4621,7 @@ export interface ApiRoutes {
       inUse: number
       versions: Array<{
         number: number
-        what: "change" | "back" | "refused"
+        what: "change" | "back" | "refused" | "settings"
         backTo: number | null
         added: number
         changed: number
@@ -3910,7 +4652,52 @@ export interface ApiRoutes {
           until: string | null
         } | null
         isGone: boolean
+        settings: {
+          by: "words" | "meaning" | "both"
+          meaning: number
+          limit: number
+          least: number
+          alike: "keep" | "once"
+          sort: boolean
+          draft: boolean
+          draftUsd: number
+          where: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+          length: number
+          shared: number
+        } | null
       }>
+    }
+  }
+  /** Which documents one version has other than another one: those that came, those that were changed, and those that went. A document that was only cut into other parts is the same. For whoever changes documents. */
+  'knowledge_bases.compare': {
+    params: {
+      area: string
+      base: string
+    }
+    query: {
+      from: number | "0"
+      to: number
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      added: number
+      changed: number
+      removed: number
+      documents: Array<{
+        name: string
+        title: string
+        what: "added" | "changed" | "removed"
+        isOtherText: boolean
+      }>
+      next: string | null
     }
   }
   /** From now on this version answers, and agents may decide by it until the last day. For the owner of the base, who has read what is new in it. */
@@ -3939,7 +4726,7 @@ export interface ApiRoutes {
     }
     answer: {
       number: number
-      what: "change" | "back" | "refused"
+      what: "change" | "back" | "refused" | "settings"
       backTo: number | null
       added: number
       changed: number
@@ -3970,6 +4757,25 @@ export interface ApiRoutes {
         until: string | null
       } | null
       isGone: boolean
+      settings: {
+        by: "words" | "meaning" | "both"
+        meaning: number
+        limit: number
+        least: number
+        alike: "keep" | "once"
+        sort: boolean
+        draft: boolean
+        draftUsd: number
+        where: Array<{
+          field: string
+          is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+          values: Array<string>
+          today: boolean
+          orEmpty: boolean
+        }>
+        length: number
+        shared: number
+      } | null
     }
   }
   /** Agents do not decide any more by the version that answers. They still explain with it. For the owner of the base and an administrator. */
@@ -3996,7 +4802,7 @@ export interface ApiRoutes {
     }
     answer: {
       number: number
-      what: "change" | "back" | "refused"
+      what: "change" | "back" | "refused" | "settings"
       backTo: number | null
       added: number
       changed: number
@@ -4027,6 +4833,326 @@ export interface ApiRoutes {
         until: string | null
       } | null
       isGone: boolean
+      settings: {
+        by: "words" | "meaning" | "both"
+        meaning: number
+        limit: number
+        least: number
+        alike: "keep" | "once"
+        sort: boolean
+        draft: boolean
+        draftUsd: number
+        where: Array<{
+          field: string
+          is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+          values: Array<string>
+          today: boolean
+          orEmpty: boolean
+        }>
+        length: number
+        shared: number
+      } | null
+    }
+  }
+  /** How a knowledge base is searched: by words, by meaning or by both, how many parts an agent gets, the lowest score, and how its documents are cut. While a new index is being made, also how far that is. */
+  'knowledge_bases.settings': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      settings: {
+        by: "words" | "meaning" | "both"
+        meaning: number
+        limit: number
+        least: number
+        alike: "keep" | "once"
+        sort: boolean
+        draft: boolean
+        draftUsd: number
+        where: Array<{
+          field: string
+          is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+          values: Array<string>
+          today: boolean
+          orEmpty: boolean
+        }>
+        length: number
+        shared: number
+      }
+      isEarlier: boolean
+      answering: {
+        version: number
+        settings: {
+          by: "words" | "meaning" | "both"
+          meaning: number
+          limit: number
+          least: number
+          alike: "keep" | "once"
+          sort: boolean
+          draft: boolean
+          draftUsd: number
+          where: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+          length: number
+          shared: number
+        }
+      } | null
+      rebuild: {
+        settings: {
+          by: "words" | "meaning" | "both"
+          meaning: number
+          limit: number
+          least: number
+          alike: "keep" | "once"
+          sort: boolean
+          draft: boolean
+          draftUsd: number
+          where: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+          length: number
+          shared: number
+        }
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        documents: number
+        read: number
+        waiting: number
+      } | null
+      drafts: {
+        day: string
+        usd: string
+        drafts: number
+      }
+      models: {
+        meaning: boolean
+        sorts: boolean
+        drafts: boolean
+      }
+      seen: string
+    }
+  }
+  /** Changes how a knowledge base is searched. What is not named stays as it is. It is a new version at once; where the owner approves new versions, it waits for them. Another length of the parts reads all documents once more, and until that is done everybody finds what they found before. For the owner, the editors and an administrator. */
+  'knowledge_bases.set_settings': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      by?: "words" | "meaning" | "both"
+      meaning?: number
+      limit?: number
+      least?: number
+      alike?: "keep" | "once"
+      sort?: boolean
+      draft?: boolean
+      draftUsd?: number
+      where?: Array<{
+        field: string
+        is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+        values?: Array<string>
+        today?: boolean
+        orEmpty?: boolean
+      }>
+      length?: number
+      shared?: number
+      seen?: string
+    }
+    answer: {
+      settings: {
+        by: "words" | "meaning" | "both"
+        meaning: number
+        limit: number
+        least: number
+        alike: "keep" | "once"
+        sort: boolean
+        draft: boolean
+        draftUsd: number
+        where: Array<{
+          field: string
+          is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+          values: Array<string>
+          today: boolean
+          orEmpty: boolean
+        }>
+        length: number
+        shared: number
+      }
+      isEarlier: boolean
+      answering: {
+        version: number
+        settings: {
+          by: "words" | "meaning" | "both"
+          meaning: number
+          limit: number
+          least: number
+          alike: "keep" | "once"
+          sort: boolean
+          draft: boolean
+          draftUsd: number
+          where: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+          length: number
+          shared: number
+        }
+      } | null
+      rebuild: {
+        settings: {
+          by: "words" | "meaning" | "both"
+          meaning: number
+          limit: number
+          least: number
+          alike: "keep" | "once"
+          sort: boolean
+          draft: boolean
+          draftUsd: number
+          where: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+          length: number
+          shared: number
+        }
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        documents: number
+        read: number
+        waiting: number
+      } | null
+      drafts: {
+        day: string
+        usd: string
+        drafts: number
+      }
+      models: {
+        meaning: boolean
+        sorts: boolean
+        drafts: boolean
+      }
+      seen: string
+    }
+  }
+  /** Gives up the settings for which all documents are being read once more. It is searched as before. For the owner, the editors and an administrator. */
+  'knowledge_bases.stop_rebuild': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      settings: {
+        by: "words" | "meaning" | "both"
+        meaning: number
+        limit: number
+        least: number
+        alike: "keep" | "once"
+        sort: boolean
+        draft: boolean
+        draftUsd: number
+        where: Array<{
+          field: string
+          is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+          values: Array<string>
+          today: boolean
+          orEmpty: boolean
+        }>
+        length: number
+        shared: number
+      }
+      isEarlier: boolean
+      answering: {
+        version: number
+        settings: {
+          by: "words" | "meaning" | "both"
+          meaning: number
+          limit: number
+          least: number
+          alike: "keep" | "once"
+          sort: boolean
+          draft: boolean
+          draftUsd: number
+          where: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+          length: number
+          shared: number
+        }
+      } | null
+      rebuild: {
+        settings: {
+          by: "words" | "meaning" | "both"
+          meaning: number
+          limit: number
+          least: number
+          alike: "keep" | "once"
+          sort: boolean
+          draft: boolean
+          draftUsd: number
+          where: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+          length: number
+          shared: number
+        }
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        documents: number
+        read: number
+        waiting: number
+      } | null
+      drafts: {
+        day: string
+        usd: string
+        drafts: number
+      }
+      models: {
+        meaning: boolean
+        sorts: boolean
+        drafts: boolean
+      }
+      seen: string
     }
   }
   /** What an agent would find in the knowledge base with these words, and only what the caller may read. For the owner, the editors and those who search in it. */
@@ -4041,6 +5167,25 @@ export interface ApiRoutes {
       by?: "words" | "meaning" | "both"
       limit?: number
       version?: number
+      tries?: {
+        by?: "words" | "meaning" | "both"
+        meaning?: number
+        limit?: number
+        least?: number
+        alike?: "keep" | "once"
+        sort?: boolean
+        draft?: boolean
+        draftUsd?: number
+        where?: Array<{
+          field: string
+          is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+          values?: Array<string>
+          today?: boolean
+          orEmpty?: boolean
+        }>
+        length?: number
+        shared?: number
+      }
     }
     answer: {
       version: number
@@ -4054,10 +5199,51 @@ export interface ApiRoutes {
         place: string
         text: string
         by: "words" | "meaning" | "both"
+        score: number
+        inWords: number | null
+        inMeaning: number | null
+        likeness: number | null
         alsoIn: Array<string>
       }>
       more: boolean
+      under: Array<{
+        document: {
+          name: string
+          title: string
+          address: string | null
+          version: number
+        }
+        place: string
+        text: string
+        by: "words" | "meaning" | "both"
+        score: number
+        inWords: number | null
+        inMeaning: number | null
+        likeness: number | null
+        alsoIn: Array<string>
+      }>
+      underCount: number
+      alike: Array<{
+        document: {
+          name: string
+          title: string
+          address: string | null
+          version: number
+        }
+        place: string
+        text: string
+        by: "words" | "meaning" | "both"
+        score: number
+        inWords: number | null
+        inMeaning: number | null
+        likeness: number | null
+        alsoIn: Array<string>
+      }>
       withoutMeaning: string | null
+      sortedBy: string | null
+      notSorted: string | null
+      draft: string | null
+      notDrafted: string | null
       ms: number
     }
   }
@@ -4708,6 +5894,7 @@ export interface ApiRoutes {
         models: Array<{
           connection: string
           model: string
+          knownAs: string | null
           when: Array<"away" | "slow" | "limit"> | null
           price: {
             input: string
@@ -4743,6 +5930,9 @@ export interface ApiRoutes {
             allowsReserve: boolean
           } | null
           staysOut: "not_tested" | "test_failed" | "no_price" | null
+          notAllowed: {
+            labels: Array<string>
+          } | null
           notFor: Array<{
             package: string
             agent: string | null
@@ -4889,7 +6079,7 @@ export interface ApiRoutes {
       why: string
     }
   }
-  /** The reads and actions whose tool or prompt is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new one. */
+  /** The reads and actions whose tool, prompt or skill is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new one. */
   'tools.list_changes': {
     params: {
       area: string
@@ -4905,7 +6095,7 @@ export interface ApiRoutes {
         }
         what: "changed" | "gone" | "twice" | "unusable"
         connection: string
-        thing: "tool" | "prompt"
+        thing: "tool" | "prompt" | "skill"
         tool: string
         owner: string
         seenAt: string
@@ -4914,7 +6104,7 @@ export interface ApiRoutes {
       more: boolean
     }
   }
-  /** What the server said about the approved tool or prompt, and what it says now. */
+  /** What the server, or the card of the other agent, said about the approved tool, prompt or skill, and what it says now. */
   'tools.get_change': {
     params: {
       area: string
@@ -4932,7 +6122,7 @@ export interface ApiRoutes {
       }
       what: "changed" | "gone" | "twice" | "unusable"
       connection: string
-      thing: "tool" | "prompt"
+      thing: "tool" | "prompt" | "skill"
       tool: string
       owner: string
       seenAt: string
@@ -4954,7 +6144,7 @@ export interface ApiRoutes {
       digest: string | null
     }
   }
-  /** The owner of the read or the action takes the new tool or prompt. From then on it is used again. The record of the area names the person. */
+  /** The owner of the read or the action takes the new tool, prompt or skill. From then on it is used again. The record of the area names the person. */
   'tools.confirm_change': {
     params: {
       area: string
@@ -5742,6 +6932,13 @@ export interface ApiRoutes {
           type: string
           size: number
         } | {
+          kind: "before"
+          messages: Array<{
+            by: string
+            at: string
+            text: string
+          }>
+        } | {
           kind: "source"
           number: number
           title: string
@@ -5832,6 +7029,13 @@ export interface ApiRoutes {
           name: string
           type: string
           size: number
+        } | {
+          kind: "before"
+          messages: Array<{
+            by: string
+            at: string
+            text: string
+          }>
         } | {
           kind: "source"
           number: number
@@ -6227,6 +7431,13 @@ export interface ApiRoutes {
           type: string
           size: number
         } | {
+          kind: "before"
+          messages: Array<{
+            by: string
+            at: string
+            text: string
+          }>
+        } | {
           kind: "source"
           number: number
           title: string
@@ -6317,6 +7528,13 @@ export interface ApiRoutes {
           name: string
           type: string
           size: number
+        } | {
+          kind: "before"
+          messages: Array<{
+            by: string
+            at: string
+            text: string
+          }>
         } | {
           kind: "source"
           number: number
@@ -6518,6 +7736,13 @@ export interface ApiRoutes {
           type: string
           size: number
         } | {
+          kind: "before"
+          messages: Array<{
+            by: string
+            at: string
+            text: string
+          }>
+        } | {
           kind: "source"
           number: number
           title: string
@@ -6608,6 +7833,13 @@ export interface ApiRoutes {
           name: string
           type: string
           size: number
+        } | {
+          kind: "before"
+          messages: Array<{
+            by: string
+            at: string
+            text: string
+          }>
         } | {
           kind: "source"
           number: number
@@ -6817,7 +8049,7 @@ export interface ApiRoutes {
         deadlineAt: string | null
         costUsd: string
         waitsFor: Array<{
-          about: "approval" | "question" | "event" | "time" | "worker"
+          about: "approval" | "question" | "event" | "time" | "worker" | "agent"
           id: string
           role: string | null
           people: Array<string>
@@ -6875,7 +8107,7 @@ export interface ApiRoutes {
       deadlineAt: string | null
       costUsd: string
       waitsFor: Array<{
-        about: "approval" | "question" | "event" | "time" | "worker"
+        about: "approval" | "question" | "event" | "time" | "worker" | "agent"
         id: string
         role: string | null
         people: Array<string>
@@ -10050,11 +11282,14 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'connections.changes': { method: 'GET', path: '/api/v1/areas/{area}/connections/{connection}/changes', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'connections.put_secret': { method: 'PUT', path: '/api/v1/areas/{area}/connections/{connection}/secret', roles: ['administrator'] },
   'connections.remove_secret': { method: 'DELETE', path: '/api/v1/areas/{area}/connections/{connection}/secret', roles: ['administrator'] },
+  'connections.set_secret_end': { method: 'PUT', path: '/api/v1/areas/{area}/connections/{connection}/secret/end', roles: ['administrator'] },
+  'connections.end_old_secret': { method: 'DELETE', path: '/api/v1/areas/{area}/connections/{connection}/secret/old', roles: ['administrator'] },
   'mcp_servers.list': { method: 'GET', path: '/api/v1/areas/{area}/mcp-servers', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'mcp_servers.look': { method: 'POST', path: '/api/v1/areas/{area}/mcp-servers/look', roles: ['administrator'] },
   'mcp_servers.look_again': { method: 'POST', path: '/api/v1/areas/{area}/mcp-servers/{connection}/look', roles: ['builder', 'administrator'] },
   'mcp_servers.for_package': { method: 'POST', path: '/api/v1/areas/{area}/mcp-servers/{connection}/for-package', roles: ['builder', 'administrator'] },
   'mcp_servers.save': { method: 'PUT', path: '/api/v1/areas/{area}/mcp-servers/{connection}', roles: ['administrator'] },
+  'other_agents.called': { method: 'POST', path: '/api/v1/agent-calls/{address}', roles: null },
   'my_connections.list': { method: 'GET', path: '/api/v1/areas/{area}/my-connections', roles: ['*'] },
   'my_connections.connect': { method: 'POST', path: '/api/v1/areas/{area}/my-connections/{connection}/connect', roles: ['*'] },
   'my_connections.take_back': { method: 'DELETE', path: '/api/v1/areas/{area}/my-connections/{connection}', roles: ['*'] },
@@ -10101,6 +11336,14 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'quality.run': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/quality', roles: ['*'] },
   'quality.mark': { method: 'PUT', path: '/api/v1/areas/{area}/runs/{run}/mark', roles: ['*'] },
   'quality.unmark': { method: 'DELETE', path: '/api/v1/areas/{area}/runs/{run}/mark', roles: ['*'] },
+  'case_tests.make': { method: 'POST', path: '/api/v1/areas/{area}/runs/{run}/case-test', roles: ['operator'] },
+  'case_tests.list': { method: 'GET', path: '/api/v1/areas/{area}/case-tests', roles: ['operator', 'auditor'] },
+  'case_tests.get': { method: 'GET', path: '/api/v1/areas/{area}/case-tests/{test}', roles: ['operator', 'auditor'] },
+  'case_tests.withdraw': { method: 'DELETE', path: '/api/v1/areas/{area}/case-tests/{test}', roles: ['operator'] },
+  'case_tests.replace': { method: 'POST', path: '/api/v1/areas/{area}/case-tests/{test}/replace', roles: ['operator'] },
+  'case_tests.ask': { method: 'POST', path: '/api/v1/areas/{area}/case-tests/{test}/ask', roles: ['operator'] },
+  'case_tests.return': { method: 'POST', path: '/api/v1/areas/{area}/case-tests/{test}/return', roles: ['operator'] },
+  'case_tests.agree': { method: 'POST', path: '/api/v1/areas/{area}/case-tests/{test}/agree', roles: ['operator'] },
   'releases.list': { method: 'GET', path: '/api/v1/areas/{area}/releases', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'releases.install': { method: 'POST', path: '/api/v1/areas/{area}/releases', roles: ['operator'], file: 'application/gzip' },
   'releases.get': { method: 'GET', path: '/api/v1/areas/{area}/releases/{release}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
@@ -10120,6 +11363,9 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'stops.lift': { method: 'DELETE', path: '/api/v1/areas/{area}/stops/{stop}', roles: ['operator'] },
   'recovery.get': { method: 'GET', path: '/api/v1/areas/{area}/recovery', roles: ['*'] },
   'recovery.open': { method: 'POST', path: '/api/v1/areas/{area}/recovery/open', roles: ['operator'] },
+  'organization_rules.get': { method: 'GET', path: '/api/v1/areas/{area}/organization-rules', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
+  'organization_rules.take': { method: 'POST', path: '/api/v1/areas/{area}/organization-rules/versions', roles: ['administrator'], file: 'application/json' },
+  'organization_rules.choose': { method: 'PUT', path: '/api/v1/areas/{area}/organization-rules/from-studio', roles: ['administrator'] },
   'studio.releases': { method: 'GET', path: '/api/v1/areas/{area}/studio/releases', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'studio.install': { method: 'POST', path: '/api/v1/areas/{area}/studio/releases/{digest}/install', roles: ['operator'] },
   'sources.list_changes': { method: 'GET', path: '/api/v1/areas/{area}/source-changes', roles: ['*'] },
@@ -10136,6 +11382,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'knowledge_bases.get': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}', roles: ['*'] },
   'knowledge_bases.set': { method: 'PATCH', path: '/api/v1/areas/{area}/knowledge-bases/{base}', roles: ['*'] },
   'knowledge_bases.delete': { method: 'DELETE', path: '/api/v1/areas/{area}/knowledge-bases/{base}', roles: ['*'] },
+  'knowledge_bases.choices': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-base-choices', roles: ['*'] },
   'knowledge_bases.documents': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/documents', roles: ['*'] },
   'knowledge_bases.put_document': { method: 'PUT', path: '/api/v1/areas/{area}/knowledge-bases/{base}/documents', roles: ['*'], file: 'application/octet-stream' },
   'knowledge_bases.document': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/document', roles: ['*'] },
@@ -10144,15 +11391,20 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'knowledge_bases.set_readers': { method: 'PUT', path: '/api/v1/areas/{area}/knowledge-bases/{base}/document/readers', roles: ['*'] },
   'knowledge_bases.begin_file': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/files', roles: ['*'], file: 'application/octet-stream' },
   'knowledge_bases.go_on_with_file': { method: 'PATCH', path: '/api/v1/areas/{area}/knowledge-bases/{base}/files/{file}', roles: ['*'], file: 'application/octet-stream' },
+  'knowledge_bases.drop_file': { method: 'DELETE', path: '/api/v1/areas/{area}/knowledge-bases/{base}/files/{file}', roles: ['*'] },
   'knowledge_bases.change': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/changes', roles: ['*'] },
   'knowledge_bases.changes': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/changes', roles: ['*'] },
   'knowledge_bases.get_change': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/changes/{change}', roles: ['*'] },
   'knowledge_bases.unreadable': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/unreadable', roles: ['*'] },
   'knowledge_bases.versions': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/versions', roles: ['*'] },
+  'knowledge_bases.compare': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/compare', roles: ['*'] },
   'knowledge_bases.approve': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/approve', roles: ['*'] },
   'knowledge_bases.refuse': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/refuse', roles: ['*'] },
   'knowledge_bases.withdraw': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/withdraw', roles: ['*'] },
   'knowledge_bases.back': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/back', roles: ['*'] },
+  'knowledge_bases.settings': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/settings', roles: ['*'] },
+  'knowledge_bases.set_settings': { method: 'PATCH', path: '/api/v1/areas/{area}/knowledge-bases/{base}/settings', roles: ['*'] },
+  'knowledge_bases.stop_rebuild': { method: 'DELETE', path: '/api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild', roles: ['*'] },
   'knowledge_bases.search': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/search', roles: ['*'] },
   'memory.list': { method: 'GET', path: '/api/v1/areas/{area}/memory', roles: ['operator', 'auditor'] },
   'memory.get': { method: 'GET', path: '/api/v1/areas/{area}/memory/{memory}', roles: ['operator', 'auditor'] },

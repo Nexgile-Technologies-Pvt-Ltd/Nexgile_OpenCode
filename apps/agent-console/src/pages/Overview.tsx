@@ -1,6 +1,7 @@
 /** The area, and what the person may do in it. */
-import type { TextKey } from '../i18n/index.ts'
+import { type TextKey, withLateTexts } from '../i18n/index.ts'
 import { useAnswer, useNow, useTexts } from '../state/console.tsx'
+import { OpenPage } from '../shell/OpenPage.tsx'
 import { Page } from '../ui/Page.tsx'
 import { clockIn } from '../ui/time.ts'
 import { ContentRules } from './ContentRules.tsx'
@@ -13,6 +14,9 @@ const ROLES: Record<string, { name: TextKey; does: TextKey }> = {
   auditor: { name: 'role.auditor', does: 'role.auditor.does' },
   administrator: { name: 'role.administrator', does: 'role.administrator.does' },
 }
+
+/** Only in an area where this part is on. */
+const RULES = { path: 'overview/rules', load: async () => (await withLateTexts(import('./OrganizationRules.tsx'), 'rules')).OrganizationRules }
 
 const NEW_PARTS: Record<Feature, { name: TextKey; does: TextKey }> = {
   a2a: { name: 'part.a2a', does: 'part.a2a.does' },
@@ -27,6 +31,7 @@ const NEW_PARTS: Record<Feature, { name: TextKey; does: TextKey }> = {
   mcp: { name: 'part.mcp', does: 'part.mcp.does' },
   memory: { name: 'part.memory', does: 'part.memory.does' },
   models: { name: 'part.models', does: 'part.models.does' },
+  organization_rules: { name: 'part.organizationRules', does: 'part.organizationRules.does' },
   outside_index: { name: 'part.outsideIndex', does: 'part.outsideIndex.does' },
   programs: { name: 'part.programs', does: 'part.programs.does' },
   quality: { name: 'part.quality', does: 'part.quality.does' },
@@ -78,6 +83,7 @@ export function Overview({ area, me }: ConsolePageProps) {
       </section>
       {known.data && <p className="mt-6 text-label text-secondary">{t('overview.timeZone', { zone: known.data.timeZone, time: clockIn(language, now, known.data.timeZone) })}</p>}
       {known.data?.features && <NewParts features={known.data.features} />}
+      {known.data?.features?.includes('organization_rules') && <OpenPage page={RULES} area={area.id} refresh={() => void known.refresh()} />}
       {known.data && <ContentRules area={area} me={me} content={known.data.content} refresh={() => void known.refresh()} />}
     </Page>
   )

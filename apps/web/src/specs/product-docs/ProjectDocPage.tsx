@@ -32,12 +32,13 @@ import { SpecDocumentEditor } from '../editor/SpecDocumentEditor'
 import { useUnsentHold } from '../editor/unsent-hold'
 import { HowItWorksInside } from '../feature-designs/HowItWorksInside'
 import { WithFeatureNavigator } from '../features/FeatureNavigator'
+import { MarksBeside } from '../do-not-touch/MarksBeside'
 import { useNewScreens } from '../hooks/useNewScreens'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { PointsOfDocument } from '../open-points/PointsOfDocument'
 import { WithProject } from '../pages/ProjectHomePage'
 import { designDocPath, designPath, featurePath, productPath, projectDocPath, skillPath } from '../paths'
-import { seesLess } from '../permissions'
+import { onPartsOnly, seesLess } from '../permissions'
 import { FeaturePlacesPanel } from '../places/FeaturePlacesPanel'
 import { RetirementPanel } from '../retirement/RetirementPanel'
 import { specsProblem } from '../specs-errors'
@@ -190,6 +191,8 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
             )}
           </div>
           {isNew && (ready.kind === 'feature' || ready.kind === 'system_design') && <LooksAfterThis client={client} orgId={org.orgId} project={project} documentId={ready.id} />}
+          {/* MAP-5: what must not be touched in the code of the part or the piece that it is about */}
+          {isNew && ready.kind === 'system_design' && !onPartsOnly(project) && <MarksBeside key={`marks:${ready.id}`} client={client} orgId={org.orgId} orgSlug={org.slug} project={project} of={{ documentId: ready.id }} />}
           {/* MAP-4: the design that says how a feature works inside, and on that design the feature */}
           {insideOf && <HowItWorksInside key={`inside:${insideOf}`} client={client} orgId={org.orgId} orgSlug={org.slug} project={project} featureId={insideOf} on={ready.kind === 'feature' ? 'feature' : 'design'} />}
           {/* RPL-7: where a feature is live, and what counts in the place the reader is about */}

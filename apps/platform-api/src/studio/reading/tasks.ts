@@ -1,5 +1,5 @@
 /** What a package is read for (STU-2, STU-3, STU-7, STU-12). Pure: it runs on a thread (`worker.ts`), in a process (`child.ts`), or at once for a small text (`index.ts`). */
-import { unreadableBecause, valueOfFile, type FileProblem } from '@nexgile/agent-spec/files'
+import { bytesOfWords, type FileProblem, unreadableBecause, valueOfFile } from '@nexgile/agent-spec/files'
 import { joinPackages, type JoinedPackage } from '@nexgile/agent-spec/merge'
 import { newlyNamed, type NewlyNamed } from '@nexgile/agent-spec/notes'
 import { packPackage } from '@nexgile/agent-spec/release'
@@ -68,15 +68,13 @@ export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' 
                   ? LetRead
                   : Compared
 
-const encoder = new TextEncoder()
-
 export function runReading<T extends ReadingTask>(task: T): ReadingResult<T>
 export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Received | Proposed | Shelved | NewlyNamed[] | LetRead | Texts | null {
   switch (task.task) {
     case 'problems':
-      return task.files.flatMap(([path, content]) => unreadableBecause(path, encoder.encode(content)))
+      return task.files.flatMap(([path, content]) => unreadableBecause(path, bytesOfWords(content)))
     case 'values':
-      return task.files.map(([path, content]) => valueOfFile(path, encoder.encode(content)) ?? null)
+      return task.files.map(([path, content]) => valueOfFile(path, bytesOfWords(content)) ?? null)
     case 'agents':
       return agentsSay(task.files)
     case 'join':
@@ -84,7 +82,7 @@ export function runReading(task: ReadingTask): FileProblem[] | unknown[] | Joine
     case 'compare':
       return compareVersions(task)
     case 'pack': {
-      const packed = packPackage(new Map(task.files.map(([path, content]) => [path, encoder.encode(content)])))
+      const packed = packPackage(new Map(task.files.map(([path, content]) => [path, bytesOfWords(content)])))
       return packed.ok ? packed.archive : null
     }
     case 'asFile':
@@ -96,7 +94,7 @@ export function runReading(task: ReadingTask): FileProblem[] | unknown[] | Joine
     case 'receive':
       return receive(task)
     case 'named': {
-      const filesOf = (texts: Texts) => new Map(texts.map(([path, content]) => [path, encoder.encode(content)]))
+      const filesOf = (texts: Texts) => new Map(texts.map(([path, content]) => [path, bytesOfWords(content)]))
       return newlyNamed(filesOf(task.before), filesOf(task.after))
     }
     case 'keepApprovals':

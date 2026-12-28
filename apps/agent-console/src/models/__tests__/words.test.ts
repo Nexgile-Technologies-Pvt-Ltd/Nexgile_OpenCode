@@ -43,7 +43,8 @@ test('what somebody may use there', () => {
 })
 test('what a role is for', () => {
   const use = (more: Partial<Role>, hasMainList = false) => roleUse(en, { role: 'main', agents: 0, writes: true, ...more } as Role, hasMainList)
-  expect([use({}), use({ agents: 1 }), use({ agents: 6 }), use({ role: 'judge' }), use({ role: 'judge', agents: 2 }), use({ role: 'reserve' }), use({ role: 'reserve' }, true), use({ role: 'embedding', writes: false })]).toEqual([
+  expect([use({}), use({ agents: 1 }), use({ agents: 6 }), use({ role: 'judge' }), use({ role: 'judge', agents: 2 }), use({ role: 'reserve' }), use({ role: 'reserve' }, true), use({ role: 'embedding', writes: false }), use({ role: 'search-sorting', writes: false }), use({ role: 'search-draft' })]).toEqual([
     'no agent uses it yet', 'used by 1 agent', 'used by 6 agents', 'judges answers in tests, and looks for subjects in texts', 'used by 2 agents', 'steps in for “main” when it is away', 'is not asked any more, because “main” has a list of its own', 'makes the numbers with which the search finds texts by their meaning',
+    'reads what a search has found once more, and puts the best first', 'writes a possible answer before a search, for knowledge bases that want one',
   ])
 })

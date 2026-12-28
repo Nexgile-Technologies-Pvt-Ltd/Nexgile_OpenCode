@@ -37,7 +37,7 @@ In the picture of a [project](projects.md), press "+" and choose **Code**. The s
 - one line with what holds for it: `2 s · 128 MB · no network · no files`;
 - **Try it**. The values of the last try are filled in, those of a try of this step alone or those that the step got in a try of its workflow.
   One press saves what was typed, runs the script in a box of an [area for tests](try-a-draft.md#one-step-with-code-alone), and shows the result,
-  what was printed, and an error with the way to its line. When the code has changed since, the page says so.
+  what was printed, and an error with the way to its line. The words of the language name only lines of your file. When the code has changed since, the page says so.
 
 The same step can be tried on the page **Try it** of the project. In the view **Code** the file is one like every other.
 

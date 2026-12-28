@@ -13,7 +13,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { fieldsOf, isOver, isText, pause, Refusal, startHttp, type AskedQuestion, type Call, type HttpFake, type Reply } from './core.ts'
 import { NATIVE, openStore, ownOf, type Field, type RunAs, type Store, type Work } from './store.ts'
-import { CannotRead } from './tokens.ts'
+import { CannotRead, statementsOf } from './tokens.ts'
 import { MissingValue, quotedName, textLiteral, translate, UnknownFunction, UnknownTable, UnknownType, type GivenValue, type VendorSql } from './translate.ts'
 
 const ROWS_OF_A_PART = 250
@@ -42,11 +42,13 @@ export interface FakeDatabricks extends HttpFake {
   store: Store
   catalog: string
   warehouse: { id: string; state: 'RUNNING' | 'STARTING' | 'STOPPED'; startsInMs: number; /** Seconds, as the administrator set it for the warehouse. */ statementTimeout: number }
-  run(text: string, values?: Readonly<Record<string, string | number | null>>): Promise<Array<Record<string, unknown>>>
+  /** `values`: by their names, or for `:p1`, `:p2` and so on. Several statements stand one after the other with ";" between them. */
+  run(text: string, values?: Readonly<Record<string, string | number | null>> | ReadonlyArray<string | number | null>): Promise<Array<Record<string, unknown>>>
   questions(): AskedQuestion[]
   principal(id: string): Principal
   signOut(): void
-  sizes: Map<string, number>
+  /** What a question about this table (`shop.orders`) reads. Nobody says it before. */
+  sizes: Map<string, { read: number }>
 }
 
 const typeOf: VendorSql['typeOf'] = (name, args, inside) => {
@@ -244,7 +246,8 @@ export async function startDatabricks({ url, catalog = 'world', port }: { url: s
     const values = new Map<string, GivenValue>()
     for (const one of (body.parameters ?? []) as Array<{ name?: unknown; value?: unknown; type?: unknown }>) {
       if (!isText(one.name) || (one.value !== undefined && one.value !== null && !isText(one.value)) || /^(?:array|map|struct)/i.test(String(one.type))) throw bad('parameters')
-      values.set(one.name, { type: isText(one.type) ? one.type : 'STRING', value: one.value ?? null })
+      // a text beside a number is read as a number, and fails while the question runs when it is none
+      values.set(one.name, { type: isText(one.type) && !/^string$/i.test(one.type) ? one.type : null, value: one.value ?? null })
     }
     const ended = Promise.withResolvers<void>()
     const statement: Statement = { id: randomUUID(), text: body.statement, label: Object.fromEntries(tags.map(({ key, value }) => [key, value])), user: user.id, state: 'waiting', beganAt: Date.now(), endedAt: null, readBytes: 0, answer: null, error: null, work: null, isOver: ended.promise, end: ended.resolve }
@@ -259,6 +262,9 @@ export async function startDatabricks({ url, catalog = 'world', port }: { url: s
     return answerOf(statement)
   }
 
+  const mayUseCatalog = async ({ id, groups }: Principal): Promise<boolean> =>
+    (await store.query("select 1 from wh.catalog_rights where grantee = any($1) and privilege_type in ('USE CATALOG', 'ALL PRIVILEGES')", [[id, ...groups]])).length > 0
+
   async function work(statement: Statement, user: Principal, inCatalog: string, schema: string, values: Map<string, GivenValue>, limit: number | undefined): Promise<void> {
     const timer = setTimeout(() => {
       over(statement, 'timeout', mistake('QUERY_EXECUTION_TIMEOUT_EXCEEDED', '57KD0', `Query execution timed out after ${warehouse.statementTimeout} seconds.`))
@@ -270,7 +276,9 @@ export async function startDatabricks({ url, catalog = 'world', port }: { url: s
       if (isOver(statement)) return
       statement.state = 'running'
       const translated = translate(statement.text, sqlFor(inCatalog, schema), values)
-      for (const { schema: inSchema, name } of translated.tables) statement.readBytes += sizes.get(`${inSchema.split('.').slice(1).join('.')}.${name}`) ?? (inSchema === 'wh_databricks' ? 0 : ((await store.tableOf(inSchema, name))?.bytes ?? 0))
+      for (const { schema: inSchema, name } of translated.tables) statement.readBytes += sizes.get(`${inSchema.split('.').slice(1).join('.')}.${name}`)?.read ?? (inSchema === 'wh_databricks' ? 0 : ((await store.tableOf(inSchema, name))?.bytes ?? 0))
+      if (translated.tables.some(({ schema: inSchema }) => inSchema !== 'wh_databricks') && !(await mayUseCatalog(user))) throw Object.assign(new Error(`permission denied for catalog ${inCatalog}`), { code: '42501' })
+      if (isOver(statement)) return
       statement.work = store.begin(translated, { ...contextOf(user, inCatalog, schema), ...(limit !== undefined && { rows: limit }) })
       const { fields, rows, more } = await statement.work.answer
       if (isOver(statement)) return
@@ -337,7 +345,14 @@ export async function startDatabricks({ url, catalog = 'world', port }: { url: s
   const PATH = '((?:`(?:[^`]|``)+`|\\w+)(?:\\.(?:`(?:[^`]|``)+`|\\w+))*)'
   const placeOf = (path: string) => sqlFor(catalog, 'default').placeOf([...path.matchAll(/`((?:[^`]|``)+)`|(\w+)/g)].map(([, quoted, bare]) => ({ name: quoted?.replaceAll('``', '`') ?? bare!, isQuoted: true })))!
   const targetOf = (path: string) => (({ schema, name }) => `${quotedName(schema)}.${quotedName(name)}`)(placeOf(path))
-  async function run(text: string, values: Readonly<Record<string, string | number | null>> = {}): Promise<Array<Record<string, unknown>>> {
+  async function run(text: string, given: Readonly<Record<string, string | number | null>> | ReadonlyArray<string | number | null> = {}): Promise<Array<Record<string, unknown>>> {
+    const values = Array.isArray(given) ? Object.fromEntries((given as Array<string | number | null>).map((value, at) => [`p${at + 1}`, value])) : (given as Record<string, string | number | null>)
+    const all = statementsOf(text)
+    if (all.length > 1) {
+      let last: Array<Record<string, unknown>> = []
+      for (const one of all) last = await run(one, given)
+      return last
+    }
     const line = text.trim().replace(/;$/, '')
     let found = new RegExp(`^(create schema|drop schema) ${PATH}( cascade)?$`, 'i').exec(line)
     if (found) return await store.query(`${found[1]} ${quotedName(`${catalog}.${placeOf(found[2]!).name}`)}${found[3] ?? ''}`)
@@ -345,6 +360,11 @@ export async function startDatabricks({ url, catalog = 'world', port }: { url: s
     if (found) {
       principals.set(found[1]!, { id: found[1]!, secret: found[2]!, groups: new Set(), seconds: Number(found[3] ?? 3_600), mayUse: true })
       await store.makeRole(found[1]!)
+      return []
+    }
+    found = /^alter service principal `([^`]+)` secret '([^']+)'$/i.exec(line)
+    if (found) {
+      principals.get(found[1]!)!.secret = found[2]!
       return []
     }
     found = /^create group `([^`]+)`$/i.exec(line)
@@ -363,10 +383,15 @@ export async function startDatabricks({ url, catalog = 'world', port }: { url: s
       const role = quotedName(store.roleOf(to))
       if (on.toLowerCase() === 'catalog') {
         for (const right of rights.split(',')) await store.query('insert into wh.catalog_rights values ($1, $2)', [to, right.trim().toUpperCase()])
+        if (/^all privileges$/i.test(rights)) {
+          for (const { nspname } of await store.query("select nspname from pg_namespace where nspname like $1 || '.%'", [catalog])) await store.query(`grant all on schema ${quotedName(String(nspname))} to ${role}; grant all on all tables in schema ${quotedName(String(nspname))} to ${role}`)
+        }
         return []
       }
       if (on.toLowerCase() === 'schema') {
         const schema = quotedName(`${catalog}.${placeOf(path).name}`)
+        // it holds for the tables that are made later too
+        if (/(?:^|,)\s*select\s*(?:$|,)/i.test(rights)) return await store.query(`grant usage on schema ${schema} to ${role}; grant select on all tables in schema ${schema} to ${role}; alter default privileges in schema ${schema} grant select on tables to ${role}`)
         return await store.query(/create table/i.test(rights) ? `grant create, usage on schema ${schema} to ${role}` : `grant usage on schema ${schema} to ${role}`)
       }
       return await store.query(`grant usage on schema ${quotedName(placeOf(path).schema)} to ${role}; grant ${rights.replace(/\bmodify\b/i, 'insert, update, delete')} on ${targetOf(path)} to ${role}`)
@@ -379,8 +404,8 @@ export async function startDatabricks({ url, catalog = 'world', port }: { url: s
       const column = found[1]!.toLowerCase() === 'column' ? parts.pop()!.replaceAll('`', '').toLowerCase() : null
       return await store.query(`comment on ${found[1]} ${targetOf(parts.join('.'))}${column === null ? '' : `.${quotedName(column)}`} is ${textLiteral(found[3]!)}`)
     }
-    const given = new Map(Object.entries(values).map(([name, value]) => [name, { type: null, value: value === null ? null : String(value) }]))
-    const translated = translate(line, sqlFor(catalog, 'default'), given)
+    const places = new Map(Object.entries(values).map(([name, value]) => [name, { type: null, value: value === null ? null : String(value) }]))
+    const translated = translate(line, sqlFor(catalog, 'default'), places)
     const { fields, rows } = await store.begin(translated, contextOf(null, catalog, 'default')).answer
     return rows.map((row) => Object.fromEntries(row.map((value, at) => [translated.written.get(fields[at]!.name) ?? fields[at]!.name, value])))
   }

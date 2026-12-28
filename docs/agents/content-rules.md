@@ -1,0 +1,115 @@
+# Content rules of the whole organization
+
+One set of rules says what no agent of the company may take in or give out: kinds of personal data, words of the company, topics, harmful
+content, the servers that are asked first, and the models that may be used. It holds in every area of every Runtime. An area can be stricter,
+and never looser (SAF-1, [#2033](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/2033)).
+
+A version of the rules is written by one person and approved by another. Then it is signed like a [release](release.md) and comes into
+a Runtime in one of two ways:
+
+- **From Studio.** Studio never calls a Runtime. The Runtime asks over [the connection that it opens itself](connect-studio.md), hears of a new
+  version, and fetches its signed file. An approved version holds within a minute, also for a run that waits.
+- **As a file.** For a Runtime without a connection. An administrator uploads the file on the page "Overview", or somebody at the server runs
+  `rules take`.
+
+## What stands in the rules
+
+The words are those of [`content`](content-checks.md#what-an-area-chooses) and [`checks`](company-checks.md) of an area, so there is one
+place that says what each of them does.
+
+| Part | What it says |
+| --- | --- |
+| `content.places` | What follows for each [kind of personal data](personal-data.md) and for secrets, in each of the four places |
+| `content.marks` | What a sign of a [hidden order](content-checks.md) leads to |
+| `content.own` | Words and patterns of the company. With `secret: true`, only who may write the rules sees in Studio what they look for |
+| `content.topics` | Subjects that a model looks for. An area needs a [`judge` model](models.md) for it |
+| `content.readable` | Names that may stay readable where the organization hides names, addresses, emails or phone numbers |
+| `content.shownToPeople` | What people who decide may read behind a sign |
+| `content.harm` | [Hate, threats, sexual content and self-harm](harmful-content.md) |
+| `content.outsideCheckFails` | What follows when a check outside cannot answer |
+| `checks` | Which servers are asked, by their id in the settings file or by their kind, such as `azure-content-safety` |
+| `models` | `names` that may be asked, with `*` for any characters, and `labels` that the connection of a model needs. Only a connection of the settings file can promise a [label](models.md#labels) to the organization: whoever saves a provider on the page "Models" writes its labels themselves |
+
+**What the rules do not say is left to the areas.** A version that only names dates of birth changes nothing else. The one exception is
+`content.harm`: whoever writes something there also gets the careful values of [harmful content](harmful-content.md) for what is left out.
+
+## How the rules join
+
+The Runtime takes the stricter of the two for each kind and each place, every time it looks at a text:
+
+| What | What holds |
+| --- | --- |
+| A kind in a place, a mark, a level of harmful content | the stricter word: `let_through`, `note`, `hide`, `ask`, `refuse` |
+| Own words and topics | those of both. The same one in a stricter form counts once |
+| `readable`, `shownToPeople` | what both let through. Where the organization hides nothing of the kind, only the area says it |
+| Servers that are asked | those of both, at the places of both, with the stricter word for when one is away |
+| Models | the lists of the area, without what the organization does not allow. A model on the same machine goes to nobody and is always allowed |
+
+There is no way around it: the settings file, the page of an area and a package are all below. The page "Overview" of the Console says beside
+each line whether it comes from the organization, and what the area lets stay readable in vain. Another list of models with one that is not
+allowed is kept, and the model is passed over with the problem `not_for_agent`.
+
+**Beside the rules of units.** [Units](units.md#in-a-runtime) say in Studio what their own packages have to follow, among it what the content checks
+do at least. The two do not depend on each other, and neither can loosen the other: of the settings of the area, the rules of its units and
+the version of the organization, the strictest holds. The rules of units come without a signature while a connection is there, for a Runtime
+whose `studio.orders` names `rules`. A version of this page is approved, signed and kept, also after the connection ended.
+
+Joining the rules for a text takes well under a millisecond: the two are joined once for each version and each change of an area, and the result
+stays in memory.
+
+## Who decides whether versions of Studio come in
+
+Nobody has to follow Studio without having said so. Until somebody decides, a new version only shows as a problem (`rules.not_taken`).
+
+- **On the page.** The part `organization_rules` ([runtime.md](runtime.md#new-parts-of-an-area)) shows a card on the page "Overview". Everybody with a role
+  reads it. The rules hold in every area, so only an administrator of **every** area says yes or no there, or uploads a file.
+- **In the settings file.** `studio: { contentRules: true }` or `false` decides it, and no page can change it.
+- **At the server.** `rules studio --takes yes --reason "…"`.
+
+A later no keeps the version that holds, and newer ones stay outside. The rules hold in every area whether or not the part is switched on there: the
+switch is only for the page.
+
+## What a Runtime refuses
+
+| `reason` | Why |
+| --- | --- |
+| `not_rules` | The file holds no version of the rules, or it is damaged |
+| `unknown_key`, `key_revoked`, `key_expired` | The key that signed it is not among `releases.keys` of the settings, was called back, or its time is over |
+| `bad_signature` | Somebody has changed the file |
+| `format_too_new` | This program is too old for the file |
+| `other_organization` | A Runtime belongs to one organization, the one of its first version |
+| `older_number` | This version or a newer one holds already. Going back is a new version with the old content, which somebody approves again |
+
+**A version is held as far as it can be.** When a newer Studio writes a word that this program does not know, a server is not in the settings, or an
+area has no model for topics, the Runtime holds everything else and says what is missing: on the page, as the problem `rules.not_held`, and to
+Studio.
+
+## When something is away
+
+What was taken lies in the database and holds until a newer version comes: also when Studio is away for weeks, when the Runtime leaves Studio, and
+when the key that signed it is called back later. A copy of the program that is stopped while it takes a version loses nothing: the version is one row,
+written whole or not at all, and every copy looks for a new row every two seconds. Each row has a seal made with a key of the settings
+([secrets](security.md)), so a row that somebody else wrote into the database counts for nothing.
+
+Only `rules end` at the server takes the rules away, for a company that was sold or a Runtime that moves to another organization.
+
+## At the server
+
+```sh
+nexgile-agents rules status
+nexgile-agents rules take --file version-8.json --by "Olivia"
+nexgile-agents rules studio --takes yes --reason "We follow the rules of the company"
+nexgile-agents rules end --reason "This Runtime moves to another company"
+```
+
+The program may run meanwhile and works with the change within seconds. Each change stands in the record of every area:
+`organization_rules.taken`, `organization_rules.choice` and `organization_rules.ended`, with who did it and why.
+
+## Where it is in the code
+
+| Part | Where |
+| --- | --- |
+| The words, the check of a version, and the signed file | `packages/agent-spec/src/content-rules` |
+| What holds, and how a version comes in | `packages/agent-runtime/src/organization-rules` |
+| The join for texts and for servers | `packages/agent-runtime/src/content-checks/join.ts`, `company-checks` |
+| The page, its routes and the command | `apps/agent-runtime/src/routes/organization-rules.ts`, `apps/agent-runtime/src/rules-command.ts`, `apps/agent-console/src/pages/OrganizationRules.tsx` |

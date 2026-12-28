@@ -32,12 +32,13 @@ const TYPES: Record<DatabaseEngine, Types> = {
   postgresql: POSTGRES, mysql: MYSQL, mariadb: MYSQL,
   sqlserver: { ...POSTGRES, text: (n) => `nvarchar(${n})`, amount: 'decimal(14, 2)', half: 'float', yes: 'bit', local: 'datetime2(3)', instant: 'datetimeoffset(3)' },
   oracle: { id: 'number(9) primary key', code: 'char(4 char)', text: (n) => `varchar2(${n} char)`, amount: 'number(14, 2)', count: 'number(9)', half: 'binary_double', yes: 'number(1)', day: 'date', local: 'timestamp(3)', instant: 'timestamp(3) with time zone' },
+  databricks: { ...POSTGRES, id: 'int not null primary key', amount: 'decimal(14, 2)', half: 'double', local: 'timestamp_ntz', instant: 'timestamp' },
   snowflake: { ...POSTGRES, id: 'number(9) not null primary key', amount: 'number(14, 2)', count: 'number(9)', half: 'float', local: 'timestamp_ntz(9)', instant: 'timestamp_tz(9)' },
 }
 /** These take "de" for "DE". The others do not. */
 const IGNORES_CAPITALS: readonly DatabaseEngine[] = ['sqlserver', 'mysql', 'mariadb']
 
-const IS_WAREHOUSE: ReadonlySet<DatabaseEngine> = new Set(['snowflake'])
+const IS_WAREHOUSE: ReadonlySet<DatabaseEngine> = new Set(['snowflake', 'databricks'])
 
 type Value = string | number | boolean | null
 type Row = Record<string, Value>
@@ -262,8 +263,9 @@ export function meaningTests(engine: DatabaseEngine, start: () => Promise<Meanin
     if (name === 'booked') return isOracle ? `timestamp '${text} 00:00:00'` : `'${text} 00:00:00'`
     if (name === 'placed') return isOracle ? `timestamp '${localOf(text)}'` : `'${localOf(text)}'`
     const utc = text.replace('T', ' ').replace('Z', '')
+    if (engine === 'databricks' && (name === 'booked' || name === 'placed' || name === 'sent')) return `cast('${name === 'booked' ? `${text} 00:00:00` : name === 'placed' ? localOf(text) : text}' as timestamp${name === 'sent' ? '' : '_ntz'})`
     if (name === 'sent') return engine === 'postgresql' ? `'${utc}+00'` : engine === 'sqlserver' || IS_WAREHOUSE.has(engine) ? `'${utc} +00:00'` : isOracle ? `timestamp '${utc} +00:00'` : `'${utc}'`
-    const quoted = `'${text.replaceAll("'", "''")}'`
+    const quoted = engine === 'databricks' ? `'${text.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}'` : `'${text.replaceAll("'", "''")}'`
     return engine === 'sqlserver' ? `N${quoted}` : ['mysql', 'mariadb', 'snowflake'].includes(engine) ? quoted.replaceAll('\\', '\\\\') : quoted
   }
 

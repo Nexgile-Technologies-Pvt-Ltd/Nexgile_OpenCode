@@ -40,6 +40,8 @@ export function waitUrl(wait: ProjectWait, { origin, orgSlug, project, document 
       return `${project}/demands?${new URLSearchParams({ list: wait.listId, demand: wait.demandId })}`
     case 'difference':
       return `${project}/differences/${wait.number}`
+    case 'meeting':
+      return `${project}/knowledge/${enc(wait.fileId)}?panel=meeting`
     case 'suggestion':
       return `${at(wait.document)}?suggestion=${enc(wait.suggestionId)}`
     case 'status_proposal':

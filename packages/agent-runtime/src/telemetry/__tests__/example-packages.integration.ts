@@ -1,5 +1,5 @@
 /**
- * All example packages run with the real interpreter, gateway, inbox and record (CNS-5), and 20 values go in at every place where a value
+ * All example packages run with the real interpreter, gateway, inbox and record (CNS-5), and 22 values go in at every place where a value
  * of the business comes in. None of them is in the traces, the numbers or the log that go to the collector.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
@@ -17,6 +17,7 @@ import { openConnections } from '../../store/testing/index.ts'
 import { StoredRights } from '../../teams/index.ts'
 import { RunsWorld } from '../../runs/__tests__/world.ts'
 import { ScriptedModel, type ScriptedAnswer } from '../../testing/index.ts'
+import { MadeUpBoxes } from '../../box/testing/index.ts'
 import { ATTRIBUTES_OF, DecisionReader, decisionPage, type DecisionRecord, eventCounter, Follower, LogSender, MetricsSender, traces, type Receiver } from '../index.ts'
 import { startReceiver, type TestReceiver } from '../testing/index.ts'
 
@@ -26,6 +27,7 @@ const EXAMPLES = readdirSync(FIXTURES).sort()
 const PLACES = [
   'case key', 'email of the starter', 'name of the approver', 'letter', 'second input', 'answer of the model', 'thought of the model', 'input of a tool', 'answer of a read', 'field of a read',
   'answer of an action', 'receipt', 'error of a system', 'code of a system', 'reason of a no', 'reason of a yes', 'answer to a question', 'event from outside', 'output of code', 'reason of a cancel',
+  'print of a script', 'error of a script',
 ] as const
 /** They look like the values of a business: words, addresses, numbers. */
 const MARKS = Object.fromEntries(PLACES.map((place, at) => [place, place === 'output of code' ? '730512908' : at % 3 === 0 ? `mark${at}.zoe@customer.example` : at % 3 === 1 ? `Zoe Mark${at} Customer` : `mark${at}-zoe`])) as Record<(typeof PLACES)[number], string>
@@ -171,14 +173,14 @@ async function send(): Promise<void> {
 describe('the example packages', () => {
   test('are those that this test runs', () => {
     // These add nothing that is sent: a chat, judges, which only the tests ask, a ready connection, which is one over HTTP by then, notes, which
-    // no Runtime gets, a table in a file, what tables mean, a region for models, which is a line of the settings, MCP servers, which are connections, and freight, whose systems speak XML over HTTP. `knowledge` reads documents of a knowledge base and `orders` gives data another
+    // no Runtime gets, skills with files, a table in a file, what tables mean, a region for models, which is a line of the settings, MCP servers and an agent of another platform, which are connections, and freight, whose systems speak XML over HTTP. `knowledge` reads documents of a knowledge base and `orders` gives data another
     // form: both are reads and steps like those here, and the script of `deliveries` is one like that of `everything`. `offer` asks somebody outside: people/__tests__/outside.integration.ts has that
-    const others = ['bulk-order', 'deliveries', 'freight', 'helpdesk', 'judges', 'knowledge', 'notes', 'offer', 'orders', 'region', 'sales', 'servers', 'tasks']
+    const others = ['bulk-order', 'claims', 'deliveries', 'freight', 'helpdesk', 'judges', 'knowledge', 'notes', 'offer', 'orders', 'parcels', 'region', 'sales', 'servers', 'tasks']
     expect(EXAMPLES).toEqual(['complaints', 'credit', 'everything', 'letters', 'refund', 'smallest', ...others].sort())
   })
 
-  test('run, and none of 20 values of the business is in what goes to the collector', async () => {
-    expect(new Set(Object.values(MARKS)).size).toBe(20)
+  test('run, and none of 22 values of the business is in what goes to the collector', async () => {
+    expect(new Set(Object.values(MARKS)).size).toBe(22)
     const known = await w.t.store.asAdministrator((tx) => putReceivers(tx, ['traces', 'metrics'], w.clock.now()))
     expect(known.size).toBe(2)
     logs = new LogSender({ target: { url: collector.url, headers: {}, tls: {} }, service: { version: '1', instance: 'one' }, clock: w.clock })
@@ -219,6 +221,13 @@ describe('the example packages', () => {
       if (order) return { text: JSON.stringify({ text: MARKS['answer of the model'] }) }
       return { text: JSON.stringify({ topic: 'refund' }) }
     })
+
+    // what a script prints and what the language says about its errors stands in the record alone
+    await w.services.code!.turn('finance', true, 'For the tests.', { kind: 'person', id: 'hugo' })
+    w.outside.boxes = new MadeUpBoxes(() => ({
+      kind: 'ended', code: 0, signal: null, output: MARKS['print of a script'], errors: MARKS['error of a script'],
+      files: [{ name: 'result.json', bytes: new TextEncoder().encode('{"result": 1}') }], times: { waitedMs: 0, startMs: 1, tookMs: 1 },
+    }))
 
     const letter = { invoiceId: MARKS['second input'].slice(0, 40), letter: `I am ${MARKS['letter']} and want my money back.` }
     const start = async (pkg: AgentPackage, workflow: string, input: JsonObject): Promise<string> => {

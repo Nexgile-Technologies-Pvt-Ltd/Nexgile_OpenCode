@@ -16,6 +16,7 @@ import type { SourcesToCheck } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { pressStep } from './support/document-actions.ts'
+import { panel, showVersions } from './support/knowledge-page.ts'
 import { clientOf, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 import { openPanel } from './support/side-panel.ts'
@@ -258,9 +259,8 @@ test('the bar and the dialog count what changed, the policy blocks until somebod
   await expect(bar).toHaveAttribute('data-state', 'approved')
 
   await test.step('version 1 beside version 2 on the Knowledge page', async () => {
-    await openShown(page, team, `${specsPaths.project(team.orgSlug, target.project.key)}/knowledge`, page.locator('[data-knowledge-panel]'))
-    const file = page.locator('[data-knowledge-file]').filter({ hasText: FILE_NAME })
-    await press(file.locator('[data-knowledge-versions-toggle]'))
+    await openShown(page, team, `${specsPaths.project(team.orgSlug, target.project.key)}/knowledge`, panel(page))
+    const file = await showVersions(page, FILE_NAME)
     await expect(file.locator('[data-knowledge-version-compare="2"]')).toHaveCount(0)
     await press(file.locator('[data-knowledge-version-compare="1"]'))
     const versions = page.locator('[data-settings-dialog="knowledge-versions"]')

@@ -3,7 +3,7 @@
  * same. (docs/agents/knowledge.md)
  */
 import type { PackageDocument } from '../schema/index.ts'
-import { chooseParts, cut, type Chosen, type Part } from './parts.ts'
+import { chooseParts, cut, type Chosen, type Cutting, type Part } from './parts.ts'
 import { convertPlain } from './plain.ts'
 import { tellingWords } from './telling-words.ts'
 import { Turns } from './turns.ts'
@@ -19,8 +19,8 @@ export function searchWords(question: string): string[] {
 }
 
 /** What is searchable of a document. No parts: there is no text in it. */
-export function partsOfDocument({ body }: Pick<PackageDocument, 'body'>): { parts: Part[]; notes: string[] } {
-  const read = cut(convertPlain(new TextEncoder().encode(body), 'markdown'))
+export function partsOfDocument({ body }: Pick<PackageDocument, 'body'>, cutting?: Cutting): { parts: Part[]; notes: string[] } {
+  const read = cut(convertPlain(new TextEncoder().encode(body), 'markdown'), cutting)
   return read.kind === 'text' ? { parts: read.parts, notes: read.notes } : { parts: [], notes: [] }
 }
 

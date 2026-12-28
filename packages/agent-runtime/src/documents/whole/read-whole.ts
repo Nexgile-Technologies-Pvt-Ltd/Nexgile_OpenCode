@@ -3,7 +3,7 @@
  * both, and with what was not read said in words. A PDF is read by PDFium, page by page, because the pages that are pictures are read by a
  * program for them (FIL-2). This runs only in the process of `child.ts`.
  */
-import { convertText, type Converted, cut, type ReadFile, unreadable } from '@nexgile/agent-spec/documents'
+import { convertText, type Converted, cut, type Cutting, type ReadFile, unreadable } from '@nexgile/agent-spec/documents'
 import { isOldOfficeType, OFFICE_COMMAND, type ReadableContentType } from '@nexgile/file-readers/file-types'
 import { FileLocked } from '@nexgile/file-readers/locked'
 import type { Holds } from '@nexgile/file-readers/notes'
@@ -38,11 +38,11 @@ const READ_BESIDE = { typeOf: () => 'file', max: Infinity }
 const NOTHING: AboutFile = { holds: {}, noticed: [] }
 const not = (why: Parameters<typeof unreadable>[0]): WholeFile => ({ ...unreadable(why), about: NOTHING })
 
-export async function readWhole(file: Uint8Array, type: ReadableContentType): Promise<WholeFile> {
+export async function readWhole(file: Uint8Array, type: ReadableContentType, cutting?: Cutting): Promise<WholeFile> {
   if (type === 'application/pdf') {
     const { read, pages, pictures } = await countPdf(file)
     const noticed: Noticed[] = pictures.length > 0 ? [{ code: 'pictures', count: pictures.length, places: [...new Set(pictures)].map((page) => `page ${page}`) }] : []
-    return told(read, noticed, pages > 0 ? { pages } : {})
+    return told(read, noticed, pages > 0 ? { pages } : {}, cutting)
   }
   let opened: OpenFile
   let modern: Awaited<ReturnType<typeof readableFile>>
@@ -66,7 +66,7 @@ export async function readWhole(file: Uint8Array, type: ReadableContentType): Pr
   const { text, places } = withoutUnseen(whole.markdown)
   const charts = isOfficeType(modern.contentType) ? chartsIn(modern.bytes) : 0
   const noticed: Noticed[] = [...whole.notes, ...(charts > 0 ? [{ code: 'charts' as const, count: charts, places: [] }] : []), ...(places > 0 ? [{ code: 'unseen' as const, count: places, places: [] }] : [])]
-  return told(blocksOf(text, modern.contentType), noticed, holds)
+  return told(blocksOf(text, modern.contentType), noticed, holds, cutting)
 }
 
 function blocksOf(text: string, type: string): Converted {
@@ -79,10 +79,10 @@ function blocksOf(text: string, type: string): Converted {
   return { ...read, blocks: read.blocks.map(({ line: _, ...block }) => ({ ...block, text: plain(block.text) })), ...(read.tables && { tables: read.tables.map(plain) }) }
 }
 
-function told(read: Converted, noticed: readonly Noticed[], holds: AboutFile['holds']): WholeFile {
+function told(read: Converted, noticed: readonly Noticed[], holds: AboutFile['holds'], cutting: Cutting | undefined): WholeFile {
   const about = { holds, noticed: noticed.map(({ code, count }) => ({ code, count })) }
   if (read.kind !== 'text') return { ...read, about }
-  return { ...cut({ ...read, notes: [...noticed.map(sentenceOf), ...read.notes] }), about }
+  return { ...cut({ ...read, notes: [...noticed.map(sentenceOf), ...read.notes] }, cutting), about }
 }
 
 const isOfficeType = (type: string): boolean => type.startsWith('application/vnd.openxmlformats-officedocument.')

@@ -158,6 +158,11 @@ export interface ContentRequest<T extends Json = Json> {
   notForHarm?: readonly string[]
   /** Kinds with the rule `ask` that a person let through for this value. `refuse` and `hide` stay what they are. */
   allowed?: readonly ContentAllowed[]
+  /**
+   * Look for these kinds alone, and hide each of them, whatever the rules of the area say: what a system must not get beside what the area hides.
+   * Nobody is asked about anything, and the answer passes.
+   */
+  hides?: readonly ContentShape[]
   /** Look for what the area has written itself alone, its words, patterns and topics: what a model says in its answer to people. */
   onlyOwn?: boolean
   /**

@@ -6,7 +6,7 @@ import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { appsNamed } from '@nexgile/agent-spec/apps'
 import { checkPackage, type Finding } from '@nexgile/agent-spec/check'
-import { readPackage, type PackageModel } from '@nexgile/agent-spec/files'
+import { bytesOfWords, type PackageModel, readPackage } from '@nexgile/agent-spec/files'
 import { packPackage, prepareRelease, sha256, verifyRelease } from '@nexgile/agent-spec/release'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
 import { checkReport, comparedWithOneAgent, judgesOf, mainPart, readReport, withException, writeReport, type ReportCase, type Rule, type TestReportFile } from '@nexgile/agent-spec/test-report'
@@ -57,8 +57,7 @@ export type Allowed = { ok: true; report: Uint8Array } | { ok: false; message: s
 
 export type ReleaseResult<T extends ReleaseTask> = T extends { task: 'look' } ? Looked : T extends { task: 'show' } ? ShownReport | null : T extends { task: 'failures' } ? Failures | null : T extends { task: 'prepare' } ? Prepared : T extends { task: 'pack' } ? Packed : Allowed
 
-const encoder = new TextEncoder()
-const bytesOf = (files: Texts): Map<string, Uint8Array> => new Map(files.map(([path, content]) => [path, encoder.encode(content)]))
+const bytesOf = (files: Texts): Map<string, Uint8Array> => new Map(files.map(([path, content]) => [path, bytesOfWords(content)]))
 
 export async function runReleaseTask<T extends ReleaseTask>(task: T): Promise<ReleaseResult<T>>
 export async function runReleaseTask(task: ReleaseTask): Promise<Looked | ShownReport | Failures | Prepared | Packed | Allowed | null> {

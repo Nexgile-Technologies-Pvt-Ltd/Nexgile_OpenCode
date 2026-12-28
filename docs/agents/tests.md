@@ -218,6 +218,8 @@ expect:                      # what would have been right
 - `expect.systems` reads what is recorded.
 - The approvals, the limits and the [policies](policies.md) work as always, and [a person](#for-a-person) has an account at every system.
 
+**Nobody has to write it by hand:** an operator [makes it out of a run](case-tests.md) that is over. The Runtime puts made-up data in the place of people, a second person agrees, and it comes to Studio as a proposal.
+
 The [check of the package](checks.md) warns with `RECORDED_DOES_NOT_FIT` when a read or an action has changed so much that a recorded answer is never asked for, or would be refused.
 
 ## For a person

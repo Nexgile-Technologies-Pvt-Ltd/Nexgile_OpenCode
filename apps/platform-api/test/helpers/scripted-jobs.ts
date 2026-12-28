@@ -1,6 +1,7 @@
 /**
  * The agent jobs of an `orgsWorld` with an agent that a script speaks for (`src/specs/agent-jobs`): SPC-02's live documents, the job runner
  * that a test turns by hand (`settle`), a runner that answers each prompt with what `script` says, and the kinds that `start` registers.
+ * `subscribers`: names of `onSpecsActivity` whose jobs run too, for work that goes on when a job has ended.
  */
 import { createJobQueue } from '@nexgile/db'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
@@ -11,6 +12,7 @@ import { createRunnerServices } from '../../src/modules/runners/index.ts'
 import { FakeRunnerProvider } from '../../src/modules/runners/providers/fake.ts'
 import { createCapturingLogger } from '../../src/observability/logger.ts'
 import { WebSocketRouteRegistry } from '../../src/server.ts'
+import { registerSpecsActivityJobs, specsActivityJobKind } from '../../src/specs/activity.ts'
 import { agentJobWaitsIdle, registerAgentJobJobs } from '../../src/specs/agent-jobs/dispatcher.ts'
 import { agentJobsEnvOf } from '../../src/specs/agent-jobs/env.ts'
 import { configureAgentJobs, DISPATCH_JOB, type AgentJobsEnv } from '../../src/specs/agent-jobs/service.ts'
@@ -37,7 +39,7 @@ export interface ScriptedJobs {
   close(): Promise<void>
 }
 
-export async function scriptedJobs(w: OrgsWorld, start: (deps: AppDeps) => () => void, more: { config?: Partial<AgentJobsEnv['config']>; flags?: readonly string[] } = {}): Promise<ScriptedJobs> {
+export async function scriptedJobs(w: OrgsWorld, start: (deps: AppDeps) => () => void, more: { config?: Partial<AgentJobsEnv['config']>; flags?: readonly string[]; subscribers?: readonly string[] } = {}): Promise<ScriptedJobs> {
   const log = createCapturingLogger({ env: 'test', version: 'test' })
   const queue = createJobQueue(w.t.db)
   const registry = new JobRegistry()
@@ -87,7 +89,9 @@ export async function scriptedJobs(w: OrgsWorld, start: (deps: AppDeps) => () =>
     flagPollMs: 100,
   })
   registerAgentJobJobs(registry)
+  registerSpecsActivityJobs(registry)
   const stop = start(deps)
+  const kinds = [DISPATCH_JOB, ...(more.subscribers ?? []).map(specsActivityJobKind)]
 
   const jobs: ScriptedJobs = {
     deps,
@@ -96,8 +100,8 @@ export async function scriptedJobs(w: OrgsWorld, start: (deps: AppDeps) => () =>
     isOn: true,
     async settle() {
       for (let round = 0; round < 20; round++) {
-        await w.t.admin`update jobs set run_at = now() where kind = ${DISPATCH_JOB} and status in ('queued', 'failed')`
-        const claimed = await queue.claim('scripted-jobs', [DISPATCH_JOB], 100, 60)
+        await w.t.admin`update jobs set run_at = now() where kind = any(${`{${kinds.join(',')}}`}::text[]) and status in ('queued', 'failed')`
+        const claimed = await queue.claim('scripted-jobs', kinds, 100, 60)
         for (const job of claimed) {
           const ctx: JobContext = { jobId: job.id, kind: job.kind, orgId: job.orgId, attempt: job.attempt, maxAttempts: job.maxAttempts, log: log.logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date(now()) }
           await registry.get(job.kind)!.handler(job.payload, ctx)

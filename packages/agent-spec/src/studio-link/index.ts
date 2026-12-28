@@ -7,7 +7,10 @@
  *                                                    the newest list, after 25 seconds when there is nothing new
  * POST /api/v1/studio-link/numbers                   the numbers of the last days
  * POST /api/v1/studio-link/agents                    the numbers of each agent, and whether it answers; an older Studio says 404
+ * POST /api/v1/studio-link/cases                     a test out of a real case, with made-up data in it, to which two people of the Runtime
+ *                                                    have agreed (QUA-3); an older Studio says 404
  * GET  /api/v1/studio-link/releases/:digest          the file of a release that stands in the list
+ * GET  /api/v1/studio-link/content-rules/:digest     the signed file of the newest version of the organisation's content rules (SAF-1)
  * GET  /api/v1/studio-link/orders/:orderId/package   the draft that an order is about, as `packPackage` makes it, without a signature
  * GET  /api/v1/studio-link/orders/:orderId/files/:fileId   a file with which somebody tries it (FIL-1)
  * POST /api/v1/studio-link/orders/:orderId/progress  how far a try is (`tries.ts`)
@@ -19,12 +22,15 @@
  * **There are four orders, one list and one set of rules, and nothing else** (`StudioLinkOrder`, `StudioLinkReleases`, `StudioLinkRules`).
  * Studio cannot approve, stop, activate or read anything in a Runtime: there is no message for it. The list says which releases exist; what is
  * installed and activated, the operators of the Runtime decide. The rules can only take something away: a Runtime whose settings take them
- * holds them beside its own settings, and the stricter of the two counts. An order names a test area, and the Runtime's own settings decide whether it takes orders at all. While a
+ * holds them beside its own settings, and the stricter of the two counts. Beside them stands the newest version of the organisation's content
+ * rules (`contentRules`): whether the Runtime takes such versions by itself, an administrator there or its settings decide, and it takes only one
+ * with the signature of a key that it trusts. An order names a test area, and the Runtime's own settings decide whether it takes orders at all. While a
  * try runs, the person who started it answers what it asks (`said`): that reaches the made-up people of this one try, and nobody else.
  *
  * **What a Runtime tells** is `StudioLinkAsk`, `StudioLinkNumbers` and `StudioLinkAgents`: its version, whether it is ready, the ids of its
- * areas, packages and agents, times and counts. No input, no output and no name has a place in them. Only the result of an order holds more, because somebody in Studio asked
- * for it with a made-up case.
+ * areas, packages and agents, times and counts. No input, no output and no name has a place in them. Two messages hold more: the result of an
+ * order, because somebody in Studio asked for it with a made-up case, and `StudioLinkCase`, a test that two people of the Runtime have looked
+ * through. Studio cannot ask for one: there is no order for it.
  *
  * **Old and new.** A field that the other side does not know is left out of what it reads and is no error, so a field may be added at any
  * time as long as it is optional. What changes the meaning of an order gets a new number, `STUDIO_LINK_VERSION`: each side says the number
@@ -75,6 +81,8 @@ export const STUDIO_LINK_LIMITS = {
   /** An order with its input, and what comes back. */
   orderBytes: 8 * 1024 * 1024,
   resultBytes: 16 * 1024 * 1024,
+  /** Characters of a test out of a real case: as many as a file of a package has bytes. */
+  caseChars: 1024 * 1024,
   /** Characters of a sentence that says why an order was not done. */
   messageChars: 2_000,
   /** Answers of one order `judge`, and how often each of them is judged. */
@@ -156,6 +164,21 @@ export const StudioLinkArea = z.object({
 })
 export type StudioLinkArea = z.infer<typeof StudioLinkArea>
 
+/** The content rules of the whole organisation in this Runtime (SAF-1, `content-rules`). No word of a rule stands here, only its place in the version. */
+export const StudioLinkContentRules = z.object({
+  /** The version that holds there. */
+  holds: z.object({ number: z.int().min(1), digest: Digest }).nullable(),
+  /** The newest version of which Studio has told it. */
+  heard: Digest.nullable(),
+  /** Whether it takes versions of Studio by itself. Null: nobody there has decided. */
+  takes: z.boolean().nullable(),
+  /** Why the version that it heard of does not hold: `unknown_key`, `away`, or another word. */
+  problem: Word.nullable(),
+  /** What of the version that holds does not hold there, such as a kind of rule that the program does not know. `area`: only there. */
+  notHeld: z.array(z.object({ what: z.string().min(1).max(300), why: Word, area: AreaId.optional() })).max(100),
+})
+export type StudioLinkContentRules = z.infer<typeof StudioLinkContentRules>
+
 export const StudioLinkAsk = z.object({
   link: LinkNumber,
   version: ProgramVersion,
@@ -180,6 +203,8 @@ export const StudioLinkAsk = z.object({
   free: z.int().min(0).max(L.atOnce),
   /** The last thing that this program heard of what people said to its orders, by its number. */
   heard: z.array(z.object({ order: Uuid, number: z.int().min(1) })).max(L.atOnce).optional(),
+  /** Not there: the program is from before the content rules of the organisation. */
+  contentRules: StudioLinkContentRules.optional(),
   /** Whether the request stays open until there is something new. */
   wait: z.boolean(),
 })
@@ -237,6 +262,30 @@ export const StudioLinkAgents = z.object({
   areas: z.array(z.object({ id: AreaId, agents: z.array(StudioLinkAgent).max(L.agents) })).max(L.areas),
 })
 export type StudioLinkAgents = z.infer<typeof StudioLinkAgents>
+
+/**
+ * A test out of a real case (QUA-3), as a proposal for the project of its package. Made-up values stand in the place of all that is of a person, and
+ * two people of the Runtime have agreed. The same one can come twice: `id` says which it is.
+ */
+export const StudioLinkCase = z.object({
+  id: Uuid,
+  package: Id,
+  /** The release with which the case ran. */
+  version: PackageVersion,
+  digest: Digest,
+  /** A file of `tests/`. */
+  test: z.string().min(1).max(L.caseChars),
+})
+export type StudioLinkCase = z.infer<typeof StudioLinkCase>
+/**
+ * Why Studio does not take it now. The Runtime tells it again later. `package_unknown`: no project of the organisation has this package. `full`: too
+ * many proposals wait there. `not_usable`: it is no test that this Studio can read.
+ */
+export const STUDIO_LINK_CASE_PROBLEMS = ['package_unknown', 'full', 'not_usable'] as const
+export type StudioLinkCaseProblem = (typeof STUDIO_LINK_CASE_PROBLEMS)[number]
+/** `problem` null: Studio has it. A word that this program does not know is a problem too. */
+export const StudioLinkCaseTaken = z.object({ problem: Word.nullable() })
+export type StudioLinkCaseTaken = z.infer<typeof StudioLinkCaseTaken>
 
 // ── what Studio answers ──────────────────────────────────────────────────────
 
@@ -327,6 +376,8 @@ export const StudioLinkNews = z.object({
   releases: StudioLinkReleases.nullable(),
   /** What the units say, when the Runtime takes rules and has others. */
   rules: StudioLinkRules.optional(),
+  /** The newest signed version of the organisation's content rules, when the Runtime has heard of another one. */
+  contentRules: z.object({ number: z.int().min(1), digest: Digest }).nullable().optional(),
 })
 export type StudioLinkNews = z.infer<typeof StudioLinkNews>
 

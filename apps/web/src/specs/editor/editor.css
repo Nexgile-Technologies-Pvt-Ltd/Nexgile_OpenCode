@@ -819,7 +819,10 @@
 .spec-editor .spec-design-block-name a { display: inline-flex; align-items: center; min-height: 24px; text-decoration: underline; text-underline-offset: 2px; }
 .spec-editor .spec-design-block-name a:focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
 .spec-editor .spec-design-block-warning { margin: 0.375rem 0 0; font-size: 0.8125rem; font-weight: 500; color: var(--destructive-text); }
-.spec-editor .spec-design-block-body:empty, .spec-editor .spec-design-block-errors:empty { display: none; }
+.spec-editor .spec-design-block-body:empty, .spec-editor .spec-design-block-errors:empty, .spec-editor .spec-design-block-room:empty { display: none; }
+.spec-editor .spec-design-block-room { margin-top: 0.5rem; }
+/* MAP-5: what stands there is not of the text, so the distances and the marks of the text's lists are not for it */
+.spec-editor .spec-editor-content .spec-design-block-room :is(h4, p:not(.marks-block-ways), ul:not([data-type]), li) { margin-block: 0; padding-inline-start: 0; list-style: none; }
 .spec-editor .spec-design-block-body { margin-top: 0.375rem; font-size: 0.875rem; overflow-x: auto; }
 .spec-editor .spec-design-block-body dl { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 0.25rem 0.75rem; margin: 0; }
 .spec-editor .spec-design-block-body dt { font-weight: 500; }

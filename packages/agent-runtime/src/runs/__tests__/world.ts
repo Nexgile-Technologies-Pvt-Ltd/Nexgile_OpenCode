@@ -181,7 +181,7 @@ export class RunsWorld {
   async start(
     pkg: AgentPackage,
     input: JsonObject = {},
-    { workflow = 'flow', startedAt = this.clock.now(), runId = Bun.randomUUIDv7(), isLookedAt = false, program = PROGRAM }: { workflow?: string; startedAt?: Date; runId?: string; isLookedAt?: boolean; program?: string } = {},
+    { workflow = 'flow', startedAt = this.clock.now(), runId = Bun.randomUUIDv7(), isLookedAt = false, isTry = false, program = PROGRAM }: { workflow?: string; startedAt?: Date; runId?: string; isLookedAt?: boolean; isTry?: boolean; program?: string } = {},
   ): Promise<string> {
     const { store } = this.t
     // two runs may begin with a new package at the same moment
@@ -189,6 +189,7 @@ export class RunsWorld {
     const digest = await this.added.get(pkg)!
     const { releaseId } = this.packages.get(digest)!
     const { caseId } = await store.inArea('finance', tx => takeCase(tx, { package: 'refunds', workflow, key: `case of ${runId}`, caseId: Bun.randomUUIDv7(), runId, until: new Date(startedAt.getTime() + 86_400_000), at: startedAt }))
+    if (isTry) await this.sql`update cases set is_try = true where area_id = 'finance' and id = ${caseId}`
     let content: ContentNote | null = null
     if (isLookedAt) {
       const { value, ...note } = await this.outside.content({ areaId: 'finance', caseId, place: 'input', value: input })

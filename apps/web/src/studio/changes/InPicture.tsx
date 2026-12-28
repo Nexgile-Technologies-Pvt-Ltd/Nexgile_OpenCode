@@ -2,7 +2,7 @@
 import { useCallback, useId, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { StudioChange, StudioComparison } from '@nexgile/platform-client'
-import type { PackageFiles } from '@nexgile/agent-spec/files'
+import { bytesOfWords, type PackageFiles } from '@nexgile/agent-spec/files'
 import type { PictureStep, StepMarks } from '@nexgile/agent-picture'
 import { WorkflowCanvas } from '../canvas/WorkflowCanvas'
 import type { StudioClient } from '../home-store'
@@ -49,8 +49,7 @@ export function InPicture({ client, orgId, projectId, comparison: { from, to, ch
     const filesOf = async (version: number | null): Promise<PackageFiles> => {
       if (version === null) return NOTHING
       if (version === newest.version) return newest.files
-      const encoder = new TextEncoder()
-      return new Map((await client.call('studio.versions.package', { params: { orgId, projectId, version } }, { signal })).files.map(({ path, content }) => [path, encoder.encode(content)]))
+      return new Map((await client.call('studio.versions.package', { params: { orgId, projectId, version } }, { signal })).files.map(({ path, content }) => [path, bytesOfWords(content)]))
     }
     const [before, after] = await Promise.all([filesOf(from), filesOf(to)])
     const [appsBefore, appsAfter] = await Promise.all([appsOf(before), appsOf(after)])

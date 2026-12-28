@@ -8,6 +8,8 @@
  *   left (`member.removed`, `member.left`), after the membership row is deleted, so what a hook changes commits or
  *   rolls back with the removal (PLT-07 removes their workspace access and stops the workspaces they owned). A hook
  *   that throws fails the removal.
+ * - `registerOnMemberLeaving(name, read)`: called before the membership row is deleted, for a hook that needs what goes with the row. What it
+ *   answers is called with the removed member's hooks, after them (ORG-3 finds the units that nobody looks after then).
  * - `registerOnMemberRoleChanged(name, hook)`: called inside the transaction that changes a member's organisation role
  *   (`member.role_changed`), after the row is updated (SPC-07 withdraws the open approvals of a person who may no
  *   longer approve). A hook that throws fails the change.
@@ -99,6 +101,43 @@ export async function runMemberRemovedHooks(tx: OrgTx, event: MemberRemoved): Pr
       await hook(tx, event)
     } catch (err) {
       throw new Error(`onMemberRemoved hook "${name}" failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
+    }
+  }
+}
+
+/** Reads what goes with the membership row. Its answer runs once the row is gone. Null: there is nothing to do then. */
+export type MemberLeavingHook = (tx: OrgTx, leaving: Pick<MemberRemoved, 'orgId' | 'userId'>) => Promise<MemberRemovedHook | null>
+
+const MEMBER_LEAVING_HOOKS = new Map<string, MemberLeavingHook>()
+
+/** Register an `onMemberLeaving` hook under a unique name. Returns a function that removes it (tests). */
+export function registerOnMemberLeaving(name: string, hook: MemberLeavingHook): () => void {
+  if (MEMBER_LEAVING_HOOKS.has(name)) throw new Error(`an onMemberLeaving hook named "${name}" is already registered`)
+  MEMBER_LEAVING_HOOKS.set(name, hook)
+  return () => {
+    if (MEMBER_LEAVING_HOOKS.get(name) === hook) MEMBER_LEAVING_HOOKS.delete(name)
+  }
+}
+
+/** Asks every `onMemberLeaving` hook, before the row is deleted. The answer runs what they want done, after the `onMemberRemoved` hooks. */
+export async function runMemberLeavingHooks(tx: OrgTx, leaving: Pick<MemberRemoved, 'orgId' | 'userId'>): Promise<(event: MemberRemoved) => Promise<void>> {
+  const after: Array<[string, MemberRemovedHook]> = []
+  const failed = (name: string, err: unknown) => new Error(`onMemberLeaving hook "${name}" failed: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
+  for (const [name, hook] of MEMBER_LEAVING_HOOKS) {
+    try {
+      const then = await hook(tx, leaving)
+      if (then) after.push([name, then])
+    } catch (err) {
+      throw failed(name, err)
+    }
+  }
+  return async (event) => {
+    for (const [name, then] of after) {
+      try {
+        await then(tx, event)
+      } catch (err) {
+        throw failed(name, err)
+      }
     }
   }
 }

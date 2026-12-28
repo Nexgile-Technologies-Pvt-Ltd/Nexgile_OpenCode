@@ -40,7 +40,7 @@
 .drawing-size[aria-pressed="true"] { background: var(--surface-raised); color: var(--accent-text); box-shadow: 0 0 0 1px var(--border); }
 .drawing-tool[aria-disabled="true"] { cursor: default; opacity: .45; }
 :is(.drawing-size, .drawing-tool, .drawing-card):focus-visible { outline: 2px solid var(--accent-solid); outline-offset: 1px; }
-.drawing-slides [data-drawing-slide] { min-width: 5rem; text-align: center; }
+.drawing-slides [data-drawing-slide] { min-width: 3.25rem; text-align: center; }
 .drawing-tag { padding: .125rem .5rem; border-radius: 999px; background: var(--surface-sunken); font-size: var(--fs-label-sm); white-space: nowrap; }
 .drawing-comment, .drawing-leave { margin-inline-start: auto; padding-inline: .625rem; }
 /* beside a narrow phone the three stand in one line, so that it is seen whole below them: the word is heard and in the hint */

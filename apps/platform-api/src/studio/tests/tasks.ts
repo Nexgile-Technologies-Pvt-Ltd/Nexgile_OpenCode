@@ -4,7 +4,7 @@
  *
  * A draft can have files that nobody can read. They count as not there.
  */
-import { readPackage, writePackage, type OpenPackage, type PackageModel } from '@nexgile/agent-spec/files'
+import { bytesOfWords, type OpenPackage, type PackageModel, readPackage, wordsOf as wordsOfFile, writePackage } from '@nexgile/agent-spec/files'
 import { costOfEach, plannedJudges } from '@nexgile/agent-spec/judges'
 import {
   checkReading, dayOfTest, fieldPlaces, guessWriting, isChangedByHand, oldTests, PastReadingSchema, proposeReading, readPastCases, readPastFile, remakeTests, ruleRunner, testedOf, testOfPastCase, untouched, withRemade,
@@ -106,7 +106,7 @@ const find: PersonalFinder = (text) => findInText(text)
 const encoder = new TextEncoder()
 
 function open(files: Texts): { read: OpenPackage; pkg: AgentPackage; broken: string[]; isWhole: boolean } {
-  const read = readPackage(new Map(files.map(([path, content]) => [path, encoder.encode(content)])))
+  const read = readPackage(new Map(files.map(([path, content]) => [path, bytesOfWords(content)])))
   return { read: read.package, pkg: read.package.model as PackageModel as AgentPackage, broken: [...read.package.broken], isWhole: read.ok }
 }
 
@@ -339,9 +339,8 @@ async function make(files: Texts): Promise<MadeFiles | { unreadable: string[] }>
   const remade = await remakeTests(pkg)
   const written = writePackage(withRemade(pkg, remade), read as OpenPackage<AgentPackage>)
   if (!written.ok) return { unreadable: written.problems.map(({ file }) => file) }
-  const decoder = new TextDecoder()
   return {
-    files: written.changed.map((path) => [path, decoder.decode(written.files.get(path)!)]),
+    files: written.changed.map((path) => [path, wordsOfFile(written.files.get(path)!)]),
     deleted: [...written.removed],
     made: {
       added: remade.add.length, changed: remade.change.length, removed: remade.remove.length,

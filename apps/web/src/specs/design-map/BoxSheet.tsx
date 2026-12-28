@@ -23,8 +23,10 @@ import { SideSheet, type SheetContent } from '../components/SideSheet'
 import { openSheet, type SheetRef } from '../components/sheet-address'
 import { useDocumentLinks } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { MarksBlock } from '../do-not-touch/MarksBlock'
 import { designComponentPath, differencePath, workItemPath } from '../paths'
 import { boxSheet, type BoxTab } from './map-address'
+import { marksOfLevel } from './map-model'
 import { namesOf, readableDesign } from './map-reading'
 import { workWords } from './map-states'
 import { boxWords, KIND_KEYS } from './map-words'
@@ -47,9 +49,11 @@ export interface BoxSheetProps {
   onChangeWords: ((box: DesignMapBox) => void) | null
   onNewArrow: ((box: DesignMapBox) => void) | null
   isReading: boolean
+  /** This person may say which side of a difference is right. */
+  mayDecide: boolean
 }
 
-export function BoxSheet({ org, project, client, system, sheet, box: id, tab: asked, tabs, onChangeWords, onNewArrow, isReading }: BoxSheetProps) {
+export function BoxSheet({ org, project, client, system, sheet, box: id, tab: asked, tabs, onChangeWords, onNewArrow, isReading, mayDecide }: BoxSheetProps) {
   const { t } = useTranslation()
   const box = system.boxes.find((b) => b.id === id) ?? null
   const tab = tabs.includes(asked) ? asked : 'text'
@@ -59,7 +63,7 @@ export function BoxSheet({ org, project, client, system, sheet, box: id, tab: as
   // those of its pieces are its own too
   const own = new Set([box.id, ...system.boxes.flatMap((b) => (b.parent === box.id ? [b.id] : []))])
   const differences = system.differences.filter((d) => d.boxes.some((one) => own.has(one)))
-  const { state } = boxWords(t, { is: 'box', id: box.id, box, place: box.place, inside: null })
+  const { state } = boxWords(t, { is: 'box', id: box.id, box, place: box.place, inside: null, marks: 0 })
   const href = (document && documentHref(at, document)) ?? (box.component ? designComponentPath(org.slug, project.key, box.component) : null)
   return (
     <SideSheet sheet={sheet} makesRoom title={<span title={box.name} dir="auto">{box.name}</span>} is="ready" {...(href ? { openFull: href } : {})}>
@@ -83,6 +87,7 @@ export function BoxSheet({ org, project, client, system, sheet, box: id, tab: as
             </div>
           )}
         </header>
+        <MarksBlock at={at} marks={marksOfLevel(system, box.id)} mayDecide={mayDecide} />
         <div className="map-switch" role="group" aria-label={t('specs.designMap.box.tabs')}>
           {tabs.map((one) => <button key={one} type="button" aria-pressed={tab === one} onClick={() => openSheet(boxSheet(box.id, one))} data-box-show={one}>{t(TAB_KEYS[one])}</button>)}
         </div>

@@ -29,6 +29,51 @@
           "format": "date",
           "description": "From which day the text is. An agent hears it with each part."
         },
+        "fields": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              },
+              {
+                "minItems": 1,
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "boolean"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "maxProperties": 30,
+          "description": "What is known about the document beside its text: \"country: DE\" or \"country: [DE, AT]\". For a read with \"where\" in tests and tries, in which this document stands in for one of a knowledge base (`test_documents`)."
+        },
         "body": {
           "type": "string",
           "minLength": 1,

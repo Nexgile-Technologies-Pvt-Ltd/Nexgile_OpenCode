@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, test } from 'bun:test'
 import i18n, { type TFunction } from 'i18next'
 import type { DesignMap, DesignMapBox, DesignMapShow, DesignMapWork } from '@nexgile/platform-client'
 import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
-import { firstOf } from '../map-first'
+import { firstOf, lineId, linesOf } from '../map-first'
 import { inOrder, shownMap } from '../map-model'
 import { sceneOfMap } from '../map-scene'
 import { legendOf, workBeside } from '../map-states'
@@ -18,7 +18,7 @@ const LOOKED = '2026-12-20T10:00:00.000Z'
 const code = [{ repository: null, path: 'src/a.ts' }]
 const work = (n: number, more: Partial<DesignMapWork> = {}): DesignMapWork => ({ id: `0193c0de-0000-7000-8000-00000000000${n}`, key: `SHOP-${n}`, title: `Item ${n}`, status: 'in_progress', run: null, ...more })
 const says = (one: Partial<DesignMapBox>, show: DesignMapShow = 'state', failed: DesignMap['failed'] = []) => {
-  const { state } = boxWords(t, { is: 'box', id: 'name:a', box: box('A', one), place: box('A').place, inside: null }, { show, failed })
+  const { state } = boxWords(t, { is: 'box', id: 'name:a', box: box('A', one), place: box('A').place, inside: null, marks: 0 }, { show, failed })
   return state && [state.is, state.words]
 }
 
@@ -163,7 +163,7 @@ test('the open part names only the work that none of its pieces names', () => {
 
 describe('the line at the lower end', () => {
   const difference = (number: number, boxes: string[], more: Partial<DesignMap['differences'][number]> = {}): DesignMap['differences'][number] => ({ number, state: 'waits', isMine: false, boxes, ...more })
-  const mark = (number: number, boxes: string[]): DesignMap['marks'][number] => ({ pointId: work(number).id, number, title: `Odd ${number}`, why: null, verdict: null, by: null, at: LOOKED, boxes })
+  const mark = (number: number, boxes: string[], more: Partial<DesignMap['marks'][number]> = {}): DesignMap['marks'][number] => ({ pointId: work(number).id, number, title: `Odd ${number}`, why: null, verdict: null, by: null, at: LOOKED, until: null, question: null, difference: null, boxes, ...more })
   const boxes = [box('Shop', { pieces: 1, missing: 1 }), box('Job', { kind: 'job', level: 'piece', parent: 'name:shop', missing: 1 }), box('Mail', { missing: 3 })]
   test('a difference that waits comes first, at its piece, with the mark of the same box', () => {
     const level = system(boxes, [], { differences: [difference(4, ['name:shop', 'name:job']), difference(5, ['name:mail'])], marks: [mark(1, ['name:mail']), mark(2, ['name:job'])] })
@@ -176,5 +176,20 @@ describe('the line at the lower end', () => {
     const whole = boxes.map((b) => ({ ...b, missing: 0 }))
     expect(firstOf(system(whole, [], { differences: decided, marks: [mark(1, ['name:mail']), mark(2, [])] }))).toMatchObject({ is: 'mark', mark: { number: 1 } })
     expect(firstOf(system(whole, [], { differences: decided }))).toBeNull()
+  })
+  test('of two marks at the box of a difference, it is the one at its lines', () => {
+    const level = system(boxes, [], { differences: [difference(4, ['name:job'])], marks: [mark(1, ['name:job']), mark(2, ['name:job'], { difference: 4 })] })
+    expect(firstOf(level)).toMatchObject({ is: 'difference', mark: { number: 2 } })
+  })
+  test('after it comes the rest of what must not be touched, each once; those that wait for a word before the others', () => {
+    const marks = [mark(1, ['name:mail']), mark(2, ['name:job']), mark(3, [], { question: 'date_over' })]
+    const numbers = (level: DesignMap) => linesOf(level).map((l) => (l.is === 'difference' ? `D${l.number}` : l.is === 'missing' ? l.box.name : l.mark.number))
+    expect(numbers(system(boxes, [], { differences: [difference(4, ['name:job'])], marks }))).toEqual(['D4', 3, 1])
+    expect(numbers(system(boxes, [], { marks }))).toEqual(['Job', 3, 1, 2])
+    const whole = boxes.map((b) => ({ ...b, missing: 0 }))
+    expect(numbers(system(whole, [], { marks }))).toEqual([3, 1, 2])
+    expect(numbers(system(whole))).toEqual([])
+    const lines = linesOf(system(boxes, [], { differences: [difference(4, []), difference(5, [])], marks }))
+    expect(new Set(lines.map(lineId)).size).toBe(4)
   })
 })

@@ -1,9 +1,12 @@
 /** What the connector for databases does on a made-up Snowflake, which refuses what the real one refuses (infra/dev/fake-warehouses/snowflake.ts). */
+import { expect, test } from 'bun:test'
 import type { FakeSnowflake } from '../../../../../../infra/dev/fake-warehouses/snowflake.ts'
+import { createSqlConnector } from '../index.ts'
 import { systemTests, textsInJson } from './system-tests.ts'
 import { TEXTS } from './told-before.ts'
 import { warehouseTests, type AnyWarehouse } from './warehouse-tests.ts'
-import { openSnowflakeShop, startWarehouse, type WarehouseShop } from './warehouses-world.ts'
+import { openSnowflakeShop, pairOfKeys, startWarehouse, type WarehouseShop } from './warehouses-world.ts'
+import { BY_ID, callOf } from './world.ts'
 
 const day = '2027-01-01'
 const moment = '2027-01-01T10:00:00'
@@ -91,6 +94,7 @@ systemTests(
         lookPath: 'GET /api/v2/statements/',
         pagePath: 'partition=',
         faults: ['too_many', 'unavailable', 'broken', 'token_over', 'lost_answer', 'lost_page'],
+        callsUntilAsked: 10,
         tooMuch: { who: 'drafts', right: 'grant insert on table "shop"."log" to role $user', says: /INSERT on table WORLD\.shop\.log/ },
       },
       theShop as () => AnyWarehouse,
@@ -98,3 +102,31 @@ systemTests(
     )
   },
 )
+
+/** https://docs.snowflake.com/en/user-guide/key-pair-auth, "Configuring key-pair rotation" */
+test('two keys of one user: the new one that Snowflake does not know yet, both, and the one before that was taken away in the middle', async () => {
+  const own = await startWarehouse.snowflake()
+  try {
+    const { connections, reader } = await openSnowflakeShop(own)
+    const { settings, password: before } = connections.warehouse!
+    const next = pairOfKeys()
+    let used = 0
+    const connector = createSqlConnector({ connectionOf: () => Promise.resolve({ settings, password: next.secret, old: { value: before, used: () => void used++ } }) })
+    const read = async () => {
+      const outcome = await connector.read(callOf(BY_ID, { id: 'r-1' }))
+      return outcome.kind === 'done' ? 'done' : `${outcome.kind} ${outcome.code}`
+    }
+    expect([await read(), used]).toEqual(['done', 1])
+    await own.run(`alter user ${reader} set rsa_public_key_2 = '${next.body}'`)
+    expect([await read(), used]).toEqual(['done', 1])
+    // the one before is no longer known there, and the session that signs with it is still in the pool
+    await own.run(`alter user ${reader} set rsa_public_key = '${pairOfKeys().body}'`)
+    expect([await read(), used]).toEqual(['done', 1])
+    // none of the two: said at once, with one question for each key
+    await own.run(`alter user ${reader} set rsa_public_key_2 = '${pairOfKeys().body}'`)
+    expect(await read()).toBe('refused no_login')
+    connector.close()
+  } finally {
+    await own.close()
+  }
+}, 60_000)

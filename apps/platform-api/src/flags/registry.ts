@@ -1556,7 +1556,7 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-28',
-    gates: { routes: ['specs.differences.list', 'specs.differences.counts', 'specs.differences.get', 'specs.differences.decide', 'specs.differences.handOver', 'specs.differences.reopen', 'specs.differences.work', 'specs.differences.takeTest', 'specs.differences.lookedAfter', 'specs.differences.lookAfter'] },
+    gates: { routes: ['specs.differences.list', 'specs.differences.counts', 'specs.differences.overview', 'specs.differences.decideTogether', 'specs.differences.checks', 'specs.differences.checksCost', 'specs.differences.switchChecksOn', 'specs.differences.checksNotNow', 'specs.differences.get', 'specs.differences.decide', 'specs.differences.handOver', 'specs.differences.reopen', 'specs.differences.work', 'specs.differences.takeTest', 'specs.differences.lookedAfter', 'specs.differences.lookAfter'] },
     enforcedIn: 'also drift/differences/ (what checks write down, the pushes and the notice), per organisation',
   },
   {
@@ -1608,6 +1608,17 @@ export const FLAGS = [
     defaultOn: true,
     created: '2026-12-19',
     enforcedIn: 'specs/suggestions.ts (checkCreate: a create that names a thread; resolveAnswered: the resolve when a suggestion is accepted)',
+  },
+  {
+    key: 'specs.meeting_points',
+    description:
+      'What a meeting decided (KNW-4): while off, no agent reads a recording, a transcript or notes for decisions, the panel "From this meeting" is not there, and its routes answer 403 feature_disabled. What was found and what it became are kept. Files, their text and the players of recordings are not affected.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.meetings.get', 'specs.meetings.read', 'specs.meetings.update', 'specs.meetings.suggest'] },
+    enforcedIn: 'the four route gates above, specs/meetings/reading.ts (the next part of a long meeting), specs/meetings/kind.ts (what an agent found) and specs/home-waits/read.ts (what waits)',
   },
   {
     key: 'specs.requirement_sources',
@@ -2572,6 +2583,17 @@ export const FLAGS = [
     created: '2026-12-28',
     gates: { routes: ['specs.ruleSamples.get', 'specs.ruleSamples.plan', 'specs.ruleSamples.create', 'specs.ruleSamples.update', 'specs.ruleSamples.next', 'specs.ruleSamples.grade', 'specs.ruleSamples.rules'] },
     enforcedIn: 'the route gates above, specs/rule-samples/routes.ts (ruleSamplesOn, with the switches of the checks) and specs/old-system/read.ts (the step of the experts)',
+  },
+  {
+    key: 'specs.word_changes',
+    description:
+      'Change a word everywhere (OLD-6): the words of all rules of a project exchanged at once, or the rules written again another way. While off, nobody looks at what a change would do, makes one or writes it into the documents (403 feature_disabled), no agent starts, and what one at work answers then is not used. A change that is there can be read, stopped and taken back.',
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    gates: { routes: ['specs.wordChanges.look', 'specs.wordChanges.create', 'specs.wordChanges.make', 'specs.wordChanges.put', 'specs.wordChanges.follow', 'specs.wordChanges.decide'] },
+    enforcedIn: 'the route gates above, specs/word-changes/service.ts (what the answers let a person do), specs/word-changes/work.ts (each job), specs/word-changes/kind.ts (the agent job and its answer) and specs/word-changes/put.ts (the writing)',
   },
   {
     key: 'specs.submodules',

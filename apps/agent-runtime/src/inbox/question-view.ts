@@ -65,8 +65,8 @@ function asOf(row: QuestionRow, now: Date): QuestionRow {
   return due.nextAt === null ? { ...due.row, state: 'over', endedAt: due.row.endsAt } : due.row
 }
 
-/** Null: there is no such question, or it is not this person's business. */
-export async function questionView(runtime: Runtime, area: string, personId: string, id: string): Promise<QuestionView | null> {
+/** Null: there is no such question, or it is not this person's business. `keepsSigns`: as in `approvalView`. */
+export async function questionView(runtime: Runtime, area: string, personId: string, id: string, { keepsSigns = false }: { keepsSigns?: boolean } = {}): Promise<QuestionView | null> {
   const { store, clock } = runtime
   const found = await store.inArea(area, async (tx) => {
     const kept = await getQuestion(tx, { id })
@@ -111,7 +111,7 @@ export async function questionView(runtime: Runtime, area: string, personId: str
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, endedAt: row.endedAt, run: found.run,
     you: { may: isOpen && may.may, why: !isOpen ? 'closed' : may.may ? null : may.why, asStandIn: may.may && may.asStandIn },
   }
-  if (!shows || !(may.may || row.answeredBy?.id === personId || row.about?.askedBy === personId)) return { ...view, trueValues: [] }
+  if (!shows || keepsSigns || !(may.may || row.answeredBy?.id === personId || row.about?.askedBy === personId)) return { ...view, trueValues: [] }
   const { run: itsRun, details, ...texts } = view
   const { view: shown, trueValues } = await withTrueValues(runtime, { area, caseId: row.caseId }, texts)
   return { ...shown, run: itsRun, details, trueValues }

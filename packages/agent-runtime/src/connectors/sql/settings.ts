@@ -94,7 +94,22 @@ const SnowflakeSettings = z.strictObject({
   ...overHttps,
 })
 
-const ALL = [PostgresSettings, SqlServerSettings, OracleSettings, MysqlSettings, MariaDbSettings, SnowflakeSettings] as const
+const DatabricksSettings = z.strictObject({
+  system: z.literal('databricks'),
+  host: machine.describe('The address of the workspace, such as acme-eu1.cloud.databricks.com.'),
+  warehouse_id: z.string().max(100).regex(/^[\w-]+$/, 'Write the ID of the warehouse, as its page shows it.').describe('The ID of a small SQL warehouse for the agents alone. Its size is what a second costs.'),
+  catalog: line(255),
+  schema: line(255).optional(),
+  sign_in: z.enum(['oauth']).optional(),
+  /** The application ID of the service principal. */
+  client_id: wordSchema,
+  // the call that sends a question waits for it, and the service lets no call wait for a shorter or a longer time
+  most_seconds: z.int().min(5).max(50).meta({ usual: MOST_SECONDS }).optional(),
+  ...mostRows,
+  ...overHttps,
+})
+
+const ALL = [PostgresSettings, SqlServerSettings, OracleSettings, MysqlSettings, MariaDbSettings, SnowflakeSettings, DatabricksSettings] as const
 const NAMES = ALL.map(({ shape }) => `"${shape.system.value}"`)
 
 /** Fields that belong to one way to sign in alone. `true`: this way does not work without it. */

@@ -134,6 +134,8 @@ export const KnowledgeSourcePayload = z.strictObject({
 export const KnowledgeSourceAskedPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), actorName: z.string().max(200).nullable() })
 /** TRC-2: a project, and how many of its requirements quote a file that changed, or that was withdrawn (TRC-3), or that ends soon or ended (TRC-4: `period`). Never the file's name or its words. */
 export const SourceChangedPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), count: z.number().int().min(1), withdrawn: z.literal(true).optional(), period: z.enum(SOURCE_VALIDITY_STEPS).optional() })
+/** KNW-4: a file of a project whose decisions wait, and how many of them. Never the file's name or its words. */
+export const MeetingAskedPayload = z.strictObject({ projectId: Id, projectKey: z.string().regex(/^[A-Z][A-Z0-9]{1,5}$/), fileId: Id, count: z.number().int().min(1), actorName: z.string().max(200).nullable() })
 /** RPL-1: a parity plan of a project, and which of its lists has what waits, for the link `/o/:orgSlug/specs/:projectKey/parity?plan=…&show=waiting`. */
 export const ParityAskedPayload = z.strictObject({
   projectId: Id,
@@ -903,6 +905,15 @@ export const NOTIFICATION_TYPES = {
     defaults: { inApp: true, email: true },
     resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
   },
+  // KNW-4: somebody wants decisions of a meeting on pages where they may not suggest themselves: to somebody who may and can open
+  // the file, once for each press.
+  'specs.meeting.asked': {
+    category: 'specs',
+    owner: 'KNW-4',
+    payload: MeetingAskedPayload,
+    defaults: { inApp: true, email: true },
+    resource: { action: 'specs.project.view', of: (p: { projectId: string }, orgId: string) => ({ type: 'spec_project', id: p.projectId, orgId }) },
+  },
   // TRC-2, TRC-3: a file that requirements quote has other words now, or was withdrawn: to the author of each spec and the people who may approve
   // the document, once a day for a file. To people who may still see the project.
   'specs.source.changed': {
@@ -1575,6 +1586,13 @@ export const NOTIFICATION_TYPES = {
     category: 'agents',
     owner: 'LIB-1',
     payload: z.strictObject({ personName: Display.nullable(), count: z.number().int().positive() }),
+    defaults: { inApp: true, email: true },
+  },
+  // ORG-3 (#2055): the last administrator of a unit left or gave it up: to those who look after what is above it, once.
+  'studio.unit.no_administrator': {
+    category: 'agents',
+    owner: 'ORG-3',
+    payload: z.strictObject({ unitId: Id, name: Display, personName: Display.nullable() }),
     defaults: { inApp: true, email: true },
   },
 } as const satisfies Record<string, NotificationTypeSpec>

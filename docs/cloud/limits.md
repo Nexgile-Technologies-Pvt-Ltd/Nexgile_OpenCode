@@ -626,14 +626,20 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.designMap.fromCode` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/design-map/from-code) | person | 6 | 1 min | 429 `rate_limited` with `Retry-After` | MAP-1 |
 | `specs.designMap.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/design-map) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | MAP-1 |
 | `specs.designMap.marks` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/design-map/marks) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | MAP-1 |
+| `specs.differences.checks` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/differences/checks) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
+| `specs.differences.checksCost` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/differences/checks/cost) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
+| `specs.differences.checksNotNow` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/checks/not-now) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
 | `specs.differences.counts` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/differences/counts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
 | `specs.differences.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/:number/decide) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
+| `specs.differences.decideTogether` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/decide-together) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
 | `specs.differences.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/differences/:number) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
 | `specs.differences.handOver` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/:number/hand-over) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
 | `specs.differences.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/differences) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
 | `specs.differences.lookAfter` (PUT /api/v1/orgs/:orgId/spec-documents/:documentId/looked-after) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
 | `specs.differences.lookedAfter` (GET /api/v1/orgs/:orgId/spec-documents/:documentId/looked-after) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
+| `specs.differences.overview` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/differences/overview) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
 | `specs.differences.reopen` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/:number/reopen) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
+| `specs.differences.switchChecksOn` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/checks) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
 | `specs.differences.takeTest` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/:number/tests/:testId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
 | `specs.differences.work` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/:number/work) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DFT-1 |
 | `specs.document.checks` (GET /api/v1/orgs/:orgId/documents/:documentId/checks) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-08 |
@@ -929,6 +935,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.measurements.import` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/measurements/imports) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | IMP-8 |
 | `specs.measurements.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/measurements) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-8 |
 | `specs.measurements.suggest` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/measurements/targets) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-8 |
+| `specs.meetings.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/meetings/:fileId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-4 |
+| `specs.meetings.read` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/meetings/:fileId/read) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-4 |
+| `specs.meetings.suggest` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/meetings/:fileId/suggest) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-4 |
+| `specs.meetings.update` (PATCH /api/v1/orgs/:orgId/spec-projects/:projectId/meetings/:fileId/points/:pointId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-4 |
 | `specs.members.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/members) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
 | `specs.members.remove` (DELETE /api/v1/orgs/:orgId/spec-projects/:projectId/members/:userId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-01 |
@@ -1212,6 +1222,11 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.repositoryTemplates.list` (GET /api/v1/orgs/:orgId/repository-templates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
 | `specs.repositoryTemplates.rule` (PUT /api/v1/orgs/:orgId/repository-name-rule) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
 | `specs.repositoryTemplates.update` (PUT /api/v1/orgs/:orgId/repository-templates/:templateId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SCP-9 |
+| `specs.results.file` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/results-file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SHL-5 |
+| `specs.results.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/results) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SHL-5 |
+| `specs.results.org` (GET /api/v1/orgs/:orgId/spec-results) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SHL-5 |
+| `specs.results.orgFile` (GET /api/v1/orgs/:orgId/spec-results/file) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | SHL-5 |
+| `specs.results.rows` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/results/:number) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SHL-5 |
 | `specs.retirement.bringBack` (POST /api/v1/orgs/:orgId/documents/:documentId/retirement/bring-back) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-11 |
 | `specs.retirement.change` (PATCH /api/v1/orgs/:orgId/documents/:documentId/retirement) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-11 |
 | `specs.retirement.decide` (POST /api/v1/orgs/:orgId/documents/:documentId/retirement/decision) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | IMP-11 |
@@ -1542,6 +1557,17 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.views.myWorkCreate` (POST /api/v1/orgs/:orgId/my-work/views) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.views.myWorkList` (GET /api/v1/orgs/:orgId/my-work/views) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.views.update` (PATCH /api/v1/orgs/:orgId/views/:viewId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
+| `specs.wordChanges.back` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/word-changes/:changeId/back) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-6 |
+| `specs.wordChanges.create` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/word-changes) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-6 |
+| `specs.wordChanges.decide` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/word-changes/:changeId/decide) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-6 |
+| `specs.wordChanges.follow` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/word-changes/:changeId/follow) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-6 |
+| `specs.wordChanges.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/word-changes/:changeId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-6 |
+| `specs.wordChanges.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/word-changes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-6 |
+| `specs.wordChanges.look` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/word-changes/look) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-6 |
+| `specs.wordChanges.make` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/word-changes/:changeId/make) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-6 |
+| `specs.wordChanges.put` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/word-changes/:changeId/put) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-6 |
+| `specs.wordChanges.stop` (POST /api/v1/orgs/:orgId/spec-projects/:projectId/word-changes/:changeId/stop) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-6 |
+| `specs.wordChanges.texts` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/word-changes/:changeId/texts) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | OLD-6 |
 | `specs.wordTemplate.delete` (DELETE /api/v1/orgs/:orgId/word-template) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
 | `specs.wordTemplate.get` (GET /api/v1/orgs/:orgId/word-template) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
 | `specs.wordTemplate.put` (PUT /api/v1/orgs/:orgId/word-template) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SGN-3 |
@@ -1571,6 +1597,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.workItems.makeTicket` (POST /api/v1/orgs/:orgId/work-items/:key/ticket) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-2 |
 | `specs.workItems.move` (POST /api/v1/orgs/:orgId/work-items/:key/move) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.workItems.myWork` (GET /api/v1/orgs/:orgId/work-items) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
+| `specs.workItems.next` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/work-items/next) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.plan` (GET /api/v1/orgs/:orgId/specs/:specId/plan) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.planTicketFields` (GET /api/v1/orgs/:orgId/specs/:specId/plan/tickets/fields) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.planTickets` (GET /api/v1/orgs/:orgId/specs/:specId/plan/tickets) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-2 |
@@ -2262,6 +2289,13 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Reminders of rules that wait | person and project | 2, after 5 and 10 working days | — | no more is sent | RUL-3 |
 | Rules drawn for a sample of an old system; people who grade one | sample | 2,500; 100 | — | a sample never asks for more rules; 400 `validation_failed` for more people | OLD-5 |
 | A drawn rule that is kept for the person who has it before them | person and sample | one rule | 15 minutes | somebody else gets it; the answer of the first person still counts as a second one | OLD-5 |
+| Characters of a meeting that are read at once for what was decided | agent job | 32,000 | — | the next part is a job of its own | KNW-4 |
+| Parts of a meeting that are read | file and project | 16 | — | the rest is not read, and the panel says so | KNW-4 |
+| Decisions, things to do and what was only talked about of a meeting | file and project | 400, 40 of one part | — | the rest is left out, and the panel says how many | KNW-4 |
+| Decisions of a meeting that are suggested at once | request | 100 | — | 400 `validation_failed` | KNW-4 |
+| Words changed at once; what a person says about how rules are written | request | 20; 2,000 characters | — | 400 `validation_failed` | OLD-6 |
+| Changes of words under way; changes of a project that are kept | project | 1; 50 | — | 409 `conflict` (`details.reason`: `other_change`); the oldest that are over go | OLD-6 |
+| The trial of a change of words, before anybody names an amount | change | 10 texts, US$1 | — | the change makes a break (`budget`) | OLD-6 |
 | Questions an interview is sent with | interview | 14 and the last one, “What did we not ask?” | — | 400 `validation_failed`; the agent asks no more | RUL-5 |
 | Further questions about an answer | answer | 1 | — | none is asked | RUL-5 |
 | Questions of an interview with those that were added since | interview | 60 | — | 422 `limit_reached` (`details.limit`: `expert_questions`) for one that is passed on; no further question is asked | RUL-5 |
@@ -2347,6 +2381,8 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | How far away the day is on which a feature is retired | plan | 10 years | — | 400 `validation_failed` | IMP-11 |
 | Open specs, places in the code and test cases that the page of a feature lists before it is retired | feature | 100, 200 and 100 | — | the first are listed, and the page says how many there are | IMP-11 |
 | Retired features that the feature tree lists | project | 500 | — | the ones retired last are listed; the others keep their pages | IMP-11 |
+| Projects in the results of an organisation | organisation and person | 500 | — | the first by name are listed, and the page says how many more there are; the six numbers are over all of them | SHL-5 |
+| How far back the results go | period | 10 years | — | 400 `validation_failed` | SHL-5 |
 | Looks at what changed since the rules were read, at work | project | 1 | — | 409 `conflict` (`details.reason`: `recheck_active`) | RUL-7 |
 | Changed files of one feature that are compared | feature document | 300 | — | the feature is not compared, and the page says so | RUL-7 |
 | Changed files one look compares | look | 2,000 | — | the features after that wait for the next look | RUL-7 |

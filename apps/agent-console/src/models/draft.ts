@@ -19,6 +19,8 @@ type Fields = Readonly<Record<string, unknown>>
 export interface OneModel extends Fields {
   connection: string
   model: string
+  /** The vendor's own name of the model, when `model` is the name of a deployment. */
+  knownAs?: string
   prices?: { input: string; output: string }
   /** Of the first one, it counts only when it moves down. */
   when: readonly StepInReason[]
@@ -52,7 +54,7 @@ export function draftOf(value: unknown): Draft {
 /** What the page shows of a role that nobody can change here, in the form of a change. */
 const asValue = ({ models, thinking, temperature, topP, agentsMaySet, slowAfter }: Role): unknown => {
   if (models.length === 0) return null
-  const [first, ...next] = models.map(({ connection, model, when, price }) => ({ connection, model, ...(when && { when }), ...(price?.from === 'settings' && { prices: { input: price.input, output: price.output } }) }))
+  const [first, ...next] = models.map(({ connection, model, knownAs, when, price }) => ({ connection, model, ...(knownAs !== null && { knownAs }), ...(when && { when }), ...(price?.from === 'settings' && { prices: { input: price.input, output: price.output } }) }))
   const range = { ...(agentsMaySet.temperature && { temperature: agentsMaySet.temperature }), ...(agentsMaySet.topP && { topP: agentsMaySet.topP }) }
   return { ...first, thinking, slowAfter, ...(temperature !== null && { temperature }), ...(topP !== null && { topP }), ...(Object.keys(range).length > 0 && { agentsMaySet: range }), ...(next.length > 0 && { next }) }
 }
@@ -94,8 +96,8 @@ export function testOf({ models, values }: Draft, at: number): Tested {
   return { ...without(models[at]!, ['when']), thinking, ...(temperature !== undefined && { temperature }), ...(topP !== undefined && { topP }) } as Tested
 }
 /** What a test says something about: after another price it still holds, and after another temperature it does not. */
-export const testKey = ({ connection, model, thinking = 'off', temperature = null, topP = null }: { connection: string; model: string; thinking?: string | undefined; temperature?: number | null | undefined; topP?: number | null | undefined }): string =>
-  JSON.stringify([connection, model, thinking, temperature, topP])
+export const testKey = ({ connection, model, knownAs = null, thinking = 'off', temperature = null, topP = null }: { connection: string; model: string; knownAs?: string | null | undefined; thinking?: string | undefined; temperature?: number | null | undefined; topP?: number | null | undefined }): string =>
+  JSON.stringify([connection, model, knownAs, thinking, temperature, topP])
 
 /** Whether the releases need new tests after this change, because another model does the work or the models work with other values. */
 export function asksForTests(draft: Draft, value: unknown): boolean {

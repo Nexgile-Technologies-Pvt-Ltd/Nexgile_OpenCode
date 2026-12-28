@@ -78,6 +78,7 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('specs.knowledge_source.failing', 'specs', true, true, false),
   entry('specs.knowledge_source.withdrawal', 'specs', true, true, false),
   entry('specs.knowledge_source.asked', 'specs', true, true, false),
+  entry('specs.meeting.asked', 'specs', true, true, false),
   entry('specs.source.changed', 'specs', true, true, false),
   entry('specs.parity.asked', 'specs', true, true, false),
   entry('specs.recovery_run.areas_ready', 'specs', true, false, false),
@@ -157,4 +158,5 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   entry('studio.lock.ended', 'agents', true, true, false),
   entry('studio.note.named', 'agents', true, true, false),
   entry('studio.agents.nobody', 'agents', true, true, false),
+  entry('studio.unit.no_administrator', 'agents', true, true, false),
 ]

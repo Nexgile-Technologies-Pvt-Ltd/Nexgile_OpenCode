@@ -30,7 +30,7 @@ describe('the released versions', () => {
     expect(newest.source).toBe(sourceHash(ROOT))
   })
   test('the guide has the two lines of the newest one', () => {
-    const guide = readFileSync(join(ROOT, '..', '..', 'docs', 'specs', 'feedback.md'), 'utf8')
+    const guide = readFileSync(join(ROOT, '..', '..', 'docs', 'specs', 'feedback-button.md'), 'utf8')
     const name = buttonFile(newest.version)
     expect(guide).toContain(`/button/${name}" async crossorigin="anonymous"\n  integrity="${newest.files[name]}"></script>\n<nexgile-feedback form="nfb_..."></nexgile-feedback>`)
   })

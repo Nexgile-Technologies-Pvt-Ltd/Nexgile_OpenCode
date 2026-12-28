@@ -2,6 +2,7 @@
  * The files of a package as Studio's projects take them (STU-2): what a person may send, in which sizes, and a sentence for each file
  * that is refused.
  */
+import { areNoBytes, bytesOfWords, isNoText, NOT_A_TEXT, wordsOf } from '@nexgile/agent-spec/files'
 import { STUDIO_PROJECT_LIMITS as L, type StudioFileInput, type StudioFileProblem } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { packageReading } from '../reading/index.ts'
@@ -13,8 +14,13 @@ export interface PackageFile {
   sizeBytes: number
 }
 
-export function packageFile(path: string, content: string): PackageFile {
-  return { path, content, sha256: new Bun.CryptoHasher('sha256').update(content).digest('hex'), sizeBytes: Buffer.byteLength(content) }
+/**
+ * `sent`: the text of the file, or its bytes as Base64 behind a mark, as a program sends the bytes of any file. The project keeps one way
+ * to write them (`wordsOf`), so a text stays a text for people, for the comparison and for the check.
+ */
+export function packageFile(path: string, sent: string): PackageFile {
+  const bytes = bytesOfWords(sent)
+  return { path, content: isNoText(sent) ? wordsOf(bytes) : sent, sha256: new Bun.CryptoHasher('sha256').update(bytes).digest('hex'), sizeBytes: bytes.byteLength }
 }
 
 /** 400 with every file that is wrong, so that a person repairs all of them at once. */
@@ -31,6 +37,7 @@ export function refuseLimit(limit: keyof typeof LIMIT_NAMES, message: string): n
 /** A text that the database would give back as something else, or not at all. */
 function noText({ path, content }: StudioFileInput): StudioFileProblem | null {
   if (!path.isWellFormed() || !content.isWellFormed()) return { file: path.toWellFormed(), code: 'not_text', message: 'This is not a text in UTF-8.' }
+  if (areNoBytes(content)) return { file: path, code: 'not_text', message: `These are not the bytes of a file: only Base64 can stand behind "${NOT_A_TEXT}".` }
   const nul = content.indexOf('\0')
   return nul < 0 ? null : { file: path, code: 'not_text', message: 'This is not a text: it has a NUL character.', line: content.slice(0, nul).split('\n').length }
 }

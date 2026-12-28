@@ -10,6 +10,12 @@
  * POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/:number/reopen      specs.differences.reopen    specs.workItem.write or specs.suggestion.decide
  * POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/:number/work        specs.differences.work      as the answer that it follows from
  * POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/:number/tests/:testId  specs.differences.takeTest  specs.tests.write
+ * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/differences/overview            specs.differences.overview  specs.project.view
+ * POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/decide-together     specs.differences.decideTogether  as `decide` for the answer
+ * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/differences/checks              specs.differences.checks    specs.project.view
+ * GET  /api/v1/orgs/:orgId/spec-projects/:projectId/differences/checks/cost         specs.differences.checksCost  specs.project.manage
+ * POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/checks              specs.differences.switchChecksOn  specs.project.manage
+ * POST /api/v1/orgs/:orgId/spec-projects/:projectId/differences/checks/not-now      specs.differences.checksNotNow  specs.project.manage
  * GET  /api/v1/orgs/:orgId/spec-documents/:documentId/looked-after                  specs.differences.lookedAfter  specs.document.read
  * PUT  /api/v1/orgs/:orgId/spec-documents/:documentId/looked-after                  specs.differences.lookAfter    specs.document.edit on the project
  *
@@ -23,6 +29,12 @@
  *
  * Who is asked (DFT-5): the first person that fits, `responsible` with the reason; after some working days without an answer a
  * second one too, and then the project's Owners and Admins (`next`, `askedToo`; the days are settings of the project, specs-drift.ts).
+ *
+ * The list (DFT-6): `overview` has all of a kind in short lines, by what kind of document they are about, with when the checks looked last.
+ * Several are answered together (`decideTogether`) when the answer is the same: the designs follow the code, or items for what the code
+ * has to do. What a requirement says is never changed in a group: each one is decided by itself. One agent job suggests everything; a
+ * difference for which it suggests nothing is open again, with the reason. `checks`: whether a project is told of differences at all, and
+ * the offer to switch that on, which comes once for each repository.
  *
  * A place the reader may not see (code of a repository they cannot open, a document outside their parts of the project) is
  * there with `readable: false` and nothing else, so that everybody sees how many sides there are.
@@ -63,6 +75,13 @@ export const DIFFERENCE_LIMITS = {
   whyChars: 300,
   /** People that a difference names as asked too: a second one and the Admins. */
   askedToo: 60,
+  /** Differences in short lines on one page of the list, and how many one answer can be about. */
+  lines: 500,
+  together: 50,
+  /** Answers for several whose changes are written or wait for a review, that the list names. */
+  atWork: 5,
+  others: 10,
+  checkedRepositories: 100,
 } as const
 
 const L = DIFFERENCE_LIMITS
@@ -178,8 +197,11 @@ export const DifferenceChanges = z.strictObject({
       }),
     )
     .max(L.changedDocuments),
-  /** Passages that the difference names and the agent left as they are, with its words why. */
-  left: z.array(z.strictObject({ document: DifferenceDocument, why: z.string().max(L.whyChars) })).max(L.left),
+  /**
+   * Passages that the difference names and the agent left as they are, with its words why. `isRequirement`: a requirement that says the
+   * old thing too, which an answer for several does not change (`why` is empty): somebody decides it by itself.
+   */
+  left: z.array(z.strictObject({ document: DifferenceDocument, why: z.string().max(L.whyChars), isRequirement: z.boolean() })).max(L.left),
   /** What it would change in test cases. A person takes the changes of one test at a time (`specs.differences.takeTest`). */
   tests: z
     .array(
@@ -268,8 +290,8 @@ export const Difference = z.strictObject({
   changes: DifferenceChanges.nullable(),
   /** Only when one is read by its number, while somebody can answer it. */
   plan: DifferencePlan.nullable(),
-  /** Only when one is read by its number: what opened it again last. */
-  openedAgain: z.strictObject({ by: z.enum(DIFFERENCE_REOPENERS), at: Timestamp }).nullable(),
+  /** Only when one is read by its number: what opened it again last. `problem`: the agent could not suggest anything for it, when it was answered together with others (as in `changes.problem`). */
+  openedAgain: z.strictObject({ by: z.enum(DIFFERENCE_REOPENERS), at: Timestamp, problem: z.string().max(60).nullable() }).nullable(),
   ended: z
     .strictObject({
       at: Timestamp,
@@ -398,6 +420,160 @@ export type LookedAfter = z.infer<typeof LookedAfter>
 export const LookAfterBody = z.strictObject({ userId: Id.nullable() })
 export type LookAfterBody = z.input<typeof LookAfterBody>
 
+// ---- the list (DFT-6) ----
+
+/**
+ * What a difference is about, which says how it can be answered: designs that say something else than the code; a requirement, whatever else
+ * is a side of it; documents that contradict each other without any code.
+ */
+export const DIFFERENCE_GROUPS = ['designs', 'requirements', 'documents'] as const
+export type DifferenceGroup = (typeof DIFFERENCE_GROUPS)[number]
+
+/** One difference in short. */
+export const DifferenceLine = z.strictObject({
+  number: z.number().int().min(1),
+  version: z.number().int().min(1),
+  question: z.string().min(1).max(L.questionChars),
+  state: z.enum(DIFFERENCE_STATES),
+  group: z.enum(DIFFERENCE_GROUPS),
+  waitsForMe: z.boolean(),
+  beforeMerge: z.boolean(),
+  since: Timestamp,
+  /** Its sides, with the few words that each comes to. A side the reader may not see is there without them (`readable: false`). */
+  sides: z
+    .array(
+      z.strictObject({
+        kind: z.enum(DIFFERENCE_PLACE_KINDS),
+        readable: z.boolean(),
+        value: z.string().max(L.valueChars).nullable(),
+        document: DifferenceDocument.nullable(),
+        /** The criterion or the part of the text, as `DifferencePlace` has them. */
+        anchor: z.string().max(200).nullable(),
+        heading: z.string().max(200).nullable(),
+      }),
+    )
+    .min(1)
+    .max(L.places),
+  opinion: z.enum(DIFFERENCE_OPINIONS).nullable(),
+  /** Who is asked first. */
+  asked: Person.nullable(),
+  pullRequest: z.number().int().min(1).nullable(),
+  /** Why the agent could not suggest anything when it was answered together with others: a code as in `DifferenceChanges.problem`. */
+  problem: z.string().max(60).nullable(),
+  decided: z.strictObject({ by: Person, at: Timestamp }).nullable(),
+  ended: z.strictObject({ at: Timestamp, why: z.enum(DIFFERENCE_ENDS) }).nullable(),
+  /** The bug that was made of it. */
+  itemKey: z.string().max(32).nullable(),
+})
+export type DifferenceLine = z.infer<typeof DifferenceLine>
+
+export const DifferenceOverviewQuery = z.strictObject({
+  /** `mine`: of those that wait the ones that wait for the reader. `all`: whatever became of them, also those of pull requests that are not merged. */
+  show: z.enum(['waiting', 'mine', 'decided', 'gone', 'all']).default('waiting'),
+  /** Only those that a check found (never one that a person wrote down) in this month (UTC), as the page of the automations counts them. */
+  foundIn: z.string().regex(/^20\d\d-(?:0[1-9]|1[0-2])$/).optional(),
+  limit: z.coerce.number().int().min(1).max(L.lines).default(L.lines),
+  cursor: z.string().min(1).max(200).optional(),
+})
+export type DifferenceOverviewQuery = z.input<typeof DifferenceOverviewQuery>
+
+/** An answer for several differences whose changes are not decided yet. */
+export const DifferencesAtWork = z.strictObject({
+  /** The agent job, which the review of its changes is told by (`?job=`). */
+  jobId: Id,
+  by: Person,
+  at: Timestamp,
+  /** `writing`: the agent is at it; `waiting`: a person has to look at its changes. */
+  status: z.enum(['writing', 'waiting']),
+  differences: z.number().int().min(1),
+  suggestions: Count,
+  documents: Count,
+  /** The first document in which one waits, as far as the reader sees one. */
+  first: DifferenceDocument.nullable(),
+  /** What says the old thing too and is not changed with them, each with the number of its difference: requirements, and test cases by their key. */
+  others: z.array(z.strictObject({ number: z.number().int().min(1), document: DifferenceDocument.nullable(), test: z.string().max(32).nullable() })).max(L.others),
+  moreOthers: Count,
+})
+export type DifferencesAtWork = z.infer<typeof DifferencesAtWork>
+
+export const DifferenceOverview = z.strictObject({
+  /** The newest first. */
+  items: z.array(DifferenceLine).max(L.lines),
+  nextCursor: z.string().min(1).max(200).nullable(),
+  counts: DifferenceCounts.pick({ mine: true, waiting: true, decided: true, gone: true }),
+  /** When a check looked at the code last, and at which commit; without the commit for a reader who may not see the code. Null: none did. */
+  checked: z.strictObject({ at: Timestamp, commit: Commit.nullable(), commitUrl: Url, repository: z.string().max(512).nullable(), pullRequest: z.number().int().min(1).nullable() }).nullable(),
+  atWork: z.array(DifferencesAtWork).max(L.atWork),
+  /** Whether the reader can answer several together: that the designs follow the code, and that items are made. */
+  may: z.strictObject({ changeDesigns: z.boolean(), makeItems: z.boolean() }),
+  /** What the agent's changes for one design cost about, in US dollars: from the last ones of the organisation, else an estimate. */
+  costPerDesignUsd: z.number().min(0),
+})
+export type DifferenceOverview = z.infer<typeof DifferenceOverview>
+
+export const DecideTogetherBody = z.strictObject({
+  /** `text_wrong`: the designs follow the code; `code_wrong`: a bug for each. */
+  answer: z.enum(['text_wrong', 'code_wrong']),
+  differences: z
+    .array(z.strictObject({ number: z.number().int().min(1).max(999_999_999), version: Seen }))
+    .min(1)
+    .max(L.together)
+    .refine((all) => new Set(all.map((d) => d.number)).size === all.length, { message: 'must name each difference once' }),
+})
+export type DecideTogetherBody = z.input<typeof DecideTogetherBody>
+
+/** Why one of several was left as it is. */
+export const NOT_TOGETHER_REASONS = ['decided', 'gone', 'changed', 'not_found'] as const
+
+export const DecideTogetherResult = z.strictObject({
+  /** The numbers of those that have the answer now, also when they had it before. */
+  done: z.array(z.number().int().min(1)).max(L.together),
+  left: z.array(z.strictObject({ number: z.number().int().min(1), reason: z.enum(NOT_TOGETHER_REASONS), by: z.string().max(200).nullable() })).max(L.together),
+  /** The agent job that writes the changes of the documents. */
+  jobId: Id.nullable(),
+})
+export type DecideTogetherResult = z.infer<typeof DecideTogetherResult>
+
+// ---- the checks that find them (DFT-6) ----
+
+/** Whether anybody is told of differences: by the check of pull requests, and by the one after a merge (the automation **Detect code drift**). */
+export const DifferenceChecks = z.strictObject({
+  /** The project has a repository whose pushes the app hears of; without one there is nothing to check. */
+  hasCode: z.boolean(),
+  pullRequests: z.boolean(),
+  merges: z.boolean(),
+  /**
+   * The offer to switch on what is off, by the names of the repositories; null when all is on or nothing can be. `isNew`: a repository was
+   * connected that nobody was asked about yet, and nobody said **Not now** for the project: the card shows by itself. Without it the offer
+   * stands only where somebody looks for it.
+   */
+  offer: z.strictObject({ repositories: z.array(z.string().max(512)).min(1).max(L.checkedRepositories), isNew: z.boolean() }).nullable(),
+  mayAnswer: z.boolean(),
+  /** For a reader who may not: some of the people who may. */
+  people: z.array(z.string().max(200)).max(3),
+})
+export type DifferenceChecks = z.infer<typeof DifferenceChecks>
+
+/** What a check costs in a month, worked out from the project's own pull requests of the last weeks; `usd` null: not known yet. */
+const CheckCost = z.strictObject({ usd: z.number().min(0).nullable(), perMonth: Count })
+export const DifferenceChecksCost = z.strictObject({
+  weeks: z.number().int().min(1),
+  /** Pull requests of the project's repositories that were merged in these weeks. */
+  merged: Count,
+  pullRequests: CheckCost,
+  merges: CheckCost,
+  /** `runs`: from what its own checks cost; `estimate`: from the pages that the merged files are linked to. */
+  basis: z.enum(['runs', 'estimate']).nullable(),
+  /** What switching on the check after a merge costs once: it reads these documents first. Null: none links any code yet. */
+  first: z.strictObject({ documents: z.number().int().min(1), usd: z.number().min(0) }).nullable(),
+})
+export type DifferenceChecksCost = z.infer<typeof DifferenceChecksCost>
+
+export const SwitchChecksOnBody = z
+  .strictObject({ pullRequests: z.boolean(), merges: z.boolean() })
+  .refine((b) => b.pullRequests || b.merges, { message: 'must switch on one of them' })
+export type SwitchChecksOnBody = z.input<typeof SwitchChecksOnBody>
+
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const DocumentParams = z.strictObject({ orgId: Id, documentId: Id })
 const LOOKED_AFTER_PATH = '/api/v1/orgs/:orgId/spec-documents/:documentId/looked-after'
@@ -422,6 +598,72 @@ export const SPECS_DIFFERENCE_ROUTES = {
     path: `${PATH}/counts`,
     params: ProjectParams,
     response: DifferenceCounts,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** The list of all that is out of step, in short lines (DFT-6). */
+  'specs.differences.overview': defineRoute({
+    id: 'specs.differences.overview',
+    method: 'GET',
+    path: `${PATH}/overview`,
+    params: ProjectParams,
+    query: DifferenceOverviewQuery,
+    response: DifferenceOverview,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /**
+   * One answer for several. 400 when one of them cannot have it together with others: a requirement never follows the code in a group, and
+   * documents that contradict each other are decided one by one. Those that somebody decided, that are gone or that changed meanwhile are
+   * left (`left`). When the agent cannot be asked, nothing is decided (409, 402 or 429 with why).
+   */
+  'specs.differences.decideTogether': defineRoute({
+    id: 'specs.differences.decideTogether',
+    method: 'POST',
+    path: `${PATH}/decide-together`,
+    params: ProjectParams,
+    body: DecideTogetherBody,
+    response: DecideTogetherResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'specs.differences.checks': defineRoute({
+    id: 'specs.differences.checks',
+    method: 'GET',
+    path: `${PATH}/checks`,
+    params: ProjectParams,
+    response: DifferenceChecks,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** Asks the Git hosts for the merged pull requests, so it takes a moment. */
+  'specs.differences.checksCost': defineRoute({
+    id: 'specs.differences.checksCost',
+    method: 'GET',
+    path: `${PATH}/checks/cost`,
+    params: ProjectParams,
+    response: DifferenceChecksCost,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** Switches the named checks on, for every repository of the project; one that is on stays as it is. */
+  'specs.differences.switchChecksOn': defineRoute({
+    id: 'specs.differences.switchChecksOn',
+    method: 'POST',
+    path: `${PATH}/checks`,
+    params: ProjectParams,
+    body: SwitchChecksOnBody,
+    response: DifferenceChecks,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** **Not now**: the card does not come by itself again for this project. */
+  'specs.differences.checksNotNow': defineRoute({
+    id: 'specs.differences.checksNotNow',
+    method: 'POST',
+    path: `${PATH}/checks/not-now`,
+    params: ProjectParams,
+    response: DifferenceChecks,
     auth: 'session',
     scope: 'org',
   }),

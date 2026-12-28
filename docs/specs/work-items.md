@@ -389,6 +389,22 @@ linked, and a person merges the pull request to make it Done. A run that is **Re
 status alone. The dialog, the run panel, what the thread is told and
 the limits are in [run-in-cloud.md](run-in-cloud.md).
 
+### The next one
+
+One rule says which item is built next (`next-rule.ts`), for the button **Build the next one** at a phase's heading in the list, the line at
+the end of a run, `GET …/work-items/next` and the agents' tools `get_next_work_item` and `start_next_work_item`:
+
+1. The phase of now: one whose dates include today and that has something left; else the first with something left; else what has no phase.
+2. An item that is in Backlog or Ready, yours or nobody's, with nothing open that it waits for: no item, none of its sub-items, no request to
+   another project.
+3. It says when it is done: a line of its own, a criterion of its spec, or one of a sub-item. And no run works on it or on its item above.
+4. The most urgent; then the earlier phase; then the first in the list.
+5. When there is none: the item that holds the others up and is freed soonest, such as one that waits for a review.
+
+Asking changes nothing. The button opens the question of [Run in cloud](run-in-cloud.md), with what the run may cost; a run begins when a
+person presses Start there. An agent that builds the item itself takes it with `start_next_work_item`: it is assigned and In progress, so
+two agents that ask at the same moment get two different items.
+
 ### Hand stories to an agent
 
 On a spec's [plan](#epic-story-and-task), a person who may change work items checks the stories that should be built now;

@@ -5,7 +5,7 @@ import type { LeftOut, SourceDocument } from './documents.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelName, ModelUsage } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
-import type { ReadUse } from './tools.ts'
+import type { ExchangeMark, ReadUse } from './tools.ts'
 
 /**
  * What can happen in a run. The run record (RTM-8) keeps these events, the Console shows them, and the tests of a package read them.
@@ -17,6 +17,7 @@ export type RunEvent =
   | RunStarted
   | RunStartedWithHeaders
   | FileGiven
+  | FileCame
   | FileRead
   | FileReadWhole
   | FileRows
@@ -50,7 +51,11 @@ export type RunEvent =
   | OutsideAnswered
   | OutsideEnded
   | ContentChecked
+  | OtherAgentTold
+  | OtherAgentAnswered
   | ConversationHeard
+  | CaseGivenOut
+  | CaseKeptBack
   | RunStopped
   | RunContinued
   | RunFinished
@@ -105,6 +110,23 @@ interface FileGiven {
   /** SHA-256 of the file. */
   digest: string
   /** The program that found no virus in it. Null: the area names none, so nobody has looked for viruses. */
+  lookedBy: string | null
+}
+
+/** A file that came with the answer of a system (OPN-3), such as an agent of another platform. It belongs to the run from then on. */
+interface FileCame {
+  type: 'file.came'
+  v: 1
+  requestKey: string
+  connection: string
+  file: string
+  /** Where its number stands: `ask-freight.files.1` for the first one that this read has brought. */
+  field: string
+  name: string
+  mediaType: string
+  size: number
+  digest: string
+  /** As in `file.given`. */
   lookedBy: string | null
 }
 
@@ -529,7 +551,7 @@ type ApprovalAsked = ApprovalAsked1 | ApprovalAsked2 | ApprovalAsked3
  * One person said yes or no, written at that moment. Of two people the first one ends nothing, so without this event nothing but a row of
  * the database would say that they were there.
  */
-interface ApprovalSaid {
+interface ApprovalSaid1 {
   type: 'approval.said'
   v: 1
   approvalId: string
@@ -544,6 +566,14 @@ interface ApprovalSaid {
   /** What stood on the page for this person, word for word. */
   saw: string
 }
+
+/** They said it in a chat program, such as `teams`, and `saw` is what stood on the card there. */
+interface ApprovalSaid2 extends Omit<ApprovalSaid1, 'v'> {
+  v: 2
+  channel: string
+}
+
+type ApprovalSaid = ApprovalSaid1 | ApprovalSaid2
 
 interface ApprovalDecided1 {
   type: 'approval.decided'
@@ -579,7 +609,7 @@ interface QuestionAsked {
   deadline: Time
 }
 
-interface QuestionAnswered {
+interface QuestionAnswered1 {
   type: 'question.answered'
   v: 1
   questionId: string
@@ -587,6 +617,14 @@ interface QuestionAnswered {
   answer: Json
   person: string | null
 }
+
+/** They answered in a chat program, such as `teams`. */
+interface QuestionAnswered2 extends Omit<QuestionAnswered1, 'v'> {
+  v: 2
+  channel: string
+}
+
+type QuestionAnswered = QuestionAnswered1 | QuestionAnswered2
 
 /** Why somebody outside was not asked, although the package names them. `twice`: the address stands there twice. */
 export const NOT_ASKED = ['address', 'twice', 'domain', 'account', 'no_mail', 'content'] as const
@@ -659,6 +697,46 @@ interface OutsideEnded {
 }
 
 /** A check of the content found something, or could not look at a part (SHP-3). Without either there is no event. */
+/** A text of ours has gone to an agent of another platform (OPN-3), one event for each. With signs in place of what the area hides, and of what the other agent is not told. */
+interface OtherAgentTold {
+  type: 'other_agent.told'
+  v: 1
+  requestKey: string
+  /** Of the package. */
+  connection: string
+  /** The name on its card, and the host that was asked. */
+  agent: string
+  host: string
+  skill: string
+  /** Our number of the talk, the same in all of its events. `turn`: 1 is the first text, and each answer of ours to a question is one more. */
+  talk: string
+  turn: number
+  text: string | null
+  data: Json
+  /** What was said is longer than a record takes, and only its beginning stands here. */
+  isCut?: true
+}
+
+/** What the other agent said to that: its answer, its question, or that it will not do it. All of it is a text from outside. */
+interface OtherAgentAnswered {
+  type: 'other_agent.answered'
+  v: 1
+  requestKey: string
+  connection: string
+  agent: string
+  talk: string
+  turn: number
+  /** A word of the protocol, such as "completed", "input_required" or "canceled". */
+  state: string
+  text: string | null
+  data: Json[]
+  /** The names of the files that came with it. */
+  files: string[]
+  /** Words with which it may want more than it gets. They do nothing here. */
+  marks: ExchangeMark[]
+  isCut?: true
+}
+
 interface ContentChecked {
   type: 'content.checked'
   v: 1
@@ -707,6 +785,34 @@ interface ConversationHeard {
   noSummary: string | null
 }
 
+/**
+ * Two people have made a test of this case with made-up data in it, and it goes to Studio (QUA-3). Written when the second one says yes, so nothing
+ * leaves that does not stand here. The actor is the one who said yes.
+ */
+interface CaseGivenOut {
+  type: 'case.given_out'
+  v: 1
+  /** The number of the test. */
+  test: string
+  askedBy: string
+  agreedBy: string
+  /** How many values made-up ones took the place of, by their kind: `name`, `id`. */
+  replaced: Array<{ kind: string; count: number }>
+  /** SHA-256 of `file`. */
+  digest: string
+  /** All that goes there, word for word. */
+  file: string
+}
+
+/** The actor took it back before Studio had said that it is there. */
+interface CaseKeptBack {
+  type: 'case.kept_back'
+  v: 1
+  test: string
+  /** It was on its way already, so it can be in Studio all the same. */
+  mayHaveLeft: boolean
+}
+
 /** A person stopped it. `pause` keeps the run, `end` cancels it. */
 interface RunStopped {
   type: 'run.stopped'
@@ -749,6 +855,7 @@ type RunFinished = RunFinished1 | RunFinished2
 export const RUN_EVENTS = {
   'run.started': [1, 2],
   'file.given': [1],
+  'file.came': [1],
   'file.read': [1, 2],
   'file.rows': [1],
   'file.corrected': [1],
@@ -771,17 +878,21 @@ export const RUN_EVENTS = {
   'action.unknown': [1, 2],
   'action.looked_for': [1],
   'approval.asked': [1, 2, 3],
-  'approval.said': [1],
+  'approval.said': [1, 2],
   'approval.decided': [1, 2],
   'question.asked': [1],
-  'question.answered': [1],
+  'question.answered': [1, 2],
   'outside.asked': [1],
   'outside.sent': [1],
   'outside.opened': [1],
   'outside.answered': [1],
   'outside.ended': [1],
   'content.checked': [1],
+  'other_agent.told': [1],
+  'other_agent.answered': [1],
   'conversation.heard': [1],
+  'case.given_out': [1],
+  'case.kept_back': [1],
   'run.stopped': [1],
   'run.continued': [1],
   'run.finished': [1, 2],

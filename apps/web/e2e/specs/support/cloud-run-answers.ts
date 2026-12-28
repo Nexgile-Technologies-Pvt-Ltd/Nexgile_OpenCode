@@ -4,7 +4,9 @@
  * tested by `apps/platform-api/test/handoff-steps.integration.ts`, and with a real workspace by `../specs-run-in-cloud.e2e.ts`.
  */
 import type { Page, Route } from '@playwright/test'
-import type { CloudRun, CloudRunLeft, CloudRunStep, CloudRunStepName, CloudRunStepState, CloudRunTry, CloudRunTryLine, LabelStart } from '@nexgile/platform-client'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { CloudRun, CloudRunFilm, CloudRunFilmNote, CloudRunLeft, CloudRunStep, CloudRunStepName, CloudRunStepState, CloudRunTry, CloudRunTryLine, LabelStart } from '@nexgile/platform-client'
 
 export const PULL_REQUEST = 'https://github.com/acme-dev/shop/pull/219'
 /** `minutes` ago, by the clock of this machine (the platform's too, on the local stack). */
@@ -127,3 +129,61 @@ export async function answerCloudRuns(page: Page, runs: CloudRun[]): Promise<Run
   })
   return state
 }
+
+// ── The film of how it was tried out (CWK-5) ───────────────────────────────────────────────────────────────────
+
+export const FILM_ID = '01a2bb6e-0000-7000-8000-00000000ff01'
+export const filmNote = (more: Partial<CloudRunFilmNote> = {}): CloudRunFilmNote => ({ id: FILM_ID, video: 'there', noRoom: false, until: new Date(Date.now() + 90 * 86_400_000).toISOString(), pictures: 3, ...more })
+const filmOf = (run: CloudRun, note: CloudRunFilmNote): CloudRunFilm => {
+  const { pictures: _, ...rest } = note
+  return {
+    ...rest, id: note.id ?? FILM_ID, runId: run.id, round: 1, width: 960, height: 440, seconds: note.video === 'none' ? null : 72,
+    pictures: Array.from({ length: note.pictures }, (_value, place) => ({ place, line: place + 1, extra: null })),
+    steps: [
+      { second: 2, did: 'open', what: '/basket' }, { second: 14, did: 'click', what: 'Sign in' }, { second: 15, did: 'fill', what: 'Password' }, { second: 30, did: 'phone' },
+      { second: 38, did: 'click', what: 'Pay', browser: 'phone' }, { second: 55, did: 'press', what: 'Enter' },
+    ],
+  }
+}
+
+const fixture = (name: string) => readFileSync(join(import.meta.dirname, '../fixtures', name))
+/** 72 seconds of a basket, one picture a second; its lower edge holds the second in bits (`secondOnScreen`). */
+const VIDEO = fixture('film-72s.webm')
+const PICTURES = ['film-014.jpg', 'film-038.jpg', 'film-055.jpg'].map(fixture)
+
+export interface FilmAnswers {
+  /** How often the video was asked for at its address, not at the storage it leads to. */
+  videoLinks: number
+  /** Answers instead when it returns true. */
+  instead?: (route: Route, what: 'film' | 'video' | 'bytes' | 'picture') => Promise<boolean>
+}
+
+/** The film of the runs of `answers`: what was done, its pictures, and its video behind a link, in ranges, as object storage gives it. */
+export async function answerFilms(page: Page, answers: RunAnswers): Promise<FilmAnswers> {
+  const state: FilmAnswers = { videoLinks: 0 }
+  await page.route(/\/api\/v1\/orgs\/[^/]+\/cloud-runs\/[^/]+\/films\//, async (route) => {
+    const [, runId, , rest = ''] = /\/cloud-runs\/([^/]+)\/films\/([^/?]+)\/?([^?]*)/.exec(route.request().url())!
+    const run = answers.runs.find((r) => r.id === runId)
+    const note = run?.tries.find((tried) => tried.film?.id)?.film
+    const what = rest === 'video' ? 'video' : rest.startsWith('pictures/') ? 'picture' : rest === 'bytes' ? 'bytes' : 'film'
+    if (what === 'video') state.videoLinks++
+    if (await state.instead?.(route, what)) return
+    if (!run || !note || ((what === 'video' || what === 'bytes') && note.video !== 'there')) return route.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'Not found.' } } })
+    if (what === 'film') return route.fulfill({ json: filmOf(run, note) })
+    if (what === 'picture') return route.fulfill({ contentType: 'image/jpeg', body: PICTURES[Number(rest.split('/')[1]) % PICTURES.length]! })
+    const [, from = '0', to = ''] = /bytes=(\d+)-(\d*)/.exec(route.request().headers().range ?? '') ?? []
+    const [start, end] = [Number(from), to ? Math.min(Number(to), VIDEO.length - 1) : VIDEO.length - 1]
+    await route.fulfill({ status: 206, headers: { 'content-type': 'video/webm', 'accept-ranges': 'bytes', 'content-range': `bytes ${start}-${end}/${VIDEO.length}` }, body: VIDEO.subarray(start, end + 1) })
+  })
+  return state
+}
+
+/** The second that the picture of the player shows now, read from the picture itself. */
+export const secondOnScreen = (page: Page): Promise<number | null> =>
+  page.locator('[data-run-film-video]').evaluate((video: HTMLVideoElement) => {
+    if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return null
+    const canvas = Object.assign(document.createElement('canvas'), { width: 960, height: 440 })
+    const pen = canvas.getContext('2d')!
+    pen.drawImage(video, 0, 0, 960, 440)
+    return Array.from({ length: 7 }, (_value, bit) => (pen.getImageData(34 + bit * 24, 420, 1, 1).data[0]! > 128 ? 2 ** bit : 0)).reduce((sum, value) => sum + value, 0)
+  })

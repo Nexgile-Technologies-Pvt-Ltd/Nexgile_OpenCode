@@ -5,7 +5,7 @@
 import { decode, placesOf } from '../files/text.ts'
 import type { PackageFiles, PackageMemory } from '../files/index.ts'
 import { filePath, pathText, walkSteps, type ProblemPath } from '../schema/index.ts'
-import { secretsInWords } from '../secrets/index.ts'
+import { holdsSecret, secretsInWords } from '../secrets/index.ts'
 import type { Add } from './finding.ts'
 import type { Known } from './known.ts'
 
@@ -20,7 +20,11 @@ export function checkSecrets(files: PackageFiles, known: Known, add: Add, memory
   for (const [file, bytes] of files) {
     if (memory?.withoutSecret.has(bytes)) continue
     const decoded = decode(bytes)
-    if (!decoded.ok) continue
+    if (!decoded.ok) {
+      if (holdsSecret(bytes)) add({ code: 'SECRET_IN_PACKAGE', file, path: [], message: MESSAGE, fix: fixFor(file) })
+      else memory?.withoutSecret.add(bytes)
+      continue
+    }
     const { text } = decoded.file
     const places = secretsInWords(text)
     if (places.length === 0) {

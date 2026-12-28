@@ -44,10 +44,11 @@ export async function forgetText(tx: OrgTx, at: VersionRef): Promise<void> {
   await replacedDue(tx, [at.fileId])
 }
 
-/** The passages of the file that are kept with the sources of requirements, and what is kept of its chapters. */
+/** The passages of the file that are kept with the sources of requirements, and what agents found in it: of its chapters, and what a meeting decided (KNW-4). */
 export async function forgetPassages(tx: OrgTx, fileId: string): Promise<void> {
   await forgetCited(tx, fileId)
   await forgetOutline(tx, fileId)
+  await tx.readFilesAs('platform', () => tx.named('knowledge.meeting_points.forget')`delete from spec_meeting_readings where org_id = ${tx.orgId} and file_id = ${fileId}`)
   await forgetFollowed(tx, [fileId])
 }
 

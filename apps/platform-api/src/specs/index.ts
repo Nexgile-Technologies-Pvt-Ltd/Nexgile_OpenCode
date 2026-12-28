@@ -31,6 +31,7 @@ import type {
   SPECS_FINDING_ROUTES,
   SPECS_NEW_CODE_ROUTES,
   SPECS_OFFER_ROUTES,
+  SPECS_MEETINGS_ROUTES,
   SPECS_REVIEW_WALK_ROUTES,
   SPECS_RELEASE_FIXES_ROUTES,
   SPECS_URGENT_FIX_ROUTES,
@@ -74,6 +75,7 @@ import type {
   SPECS_PARITY_RUN_ROUTES,
   SPECS_LOST_PROGRAM_ROUTES,
   SPECS_MEASUREMENT_ROUTES,
+  SPECS_RESULT_ROUTES,
   SPECS_SHARED_REQUIREMENT_ROUTES,
   SPECS_PLATFORM_ROUTES,
   SPECS_SIGNATURE_ROUTES,
@@ -83,6 +85,7 @@ import type {
   SPECS_CODE_SORTS_ROUTES,
   SPECS_RULE_VERDICT_ROUTES,
   SPECS_RULE_SAMPLE_ROUTES,
+  SPECS_WORD_CHANGE_ROUTES,
   SPECS_OLD_SYSTEM_ROUTES,
   SPECS_FORK_ROUTES,
   SPECS_PRODUCT_MERGE_ROUTES,
@@ -170,6 +173,7 @@ import { openPointHandlers } from './open-points/routes.ts'
 import { ruleIdHandlers } from './rule-ids.ts'
 import { ruleCheckHandlers } from './rule-checks/routes.ts'
 import { ruleWhyHandlers } from './rule-why/routes.ts'
+import { meetingsHandlers } from './meetings/routes.ts'
 import { reviewWalkHandlers } from './review-walk/routes.ts'
 import { secondLookHandlers } from './second-look/routes.ts'
 import { expertInterviewHandlers } from './expert-interviews/routes.ts'
@@ -184,6 +188,7 @@ import { cutoverHandlers } from './cutover/routes.ts'
 import { recheckHandlers } from './feature-rechecks/routes.ts'
 import { codeSortsHandlers } from './code-sorts/routes.ts'
 import { ruleVerdictsHandlers } from './rule-verdicts/routes.ts'
+import { wordChangesHandlers } from './word-changes/routes.ts'
 import { ruleSampleHandlers } from './rule-samples/routes.ts'
 import { oldSystemHandlers } from './old-system/routes.ts'
 import { oldSpecsHandlers } from './old-specs/routes.ts'
@@ -196,6 +201,7 @@ import { productMergeHandlers } from './product-merges/routes.ts'
 import { parityRunHandlers } from './parity/runs/routes.ts'
 import { lostProgramHandlers } from './lost-programs/routes.ts'
 import { measurementHandlers } from './measurements/routes.ts'
+import { resultHandlers } from './results/routes.ts'
 import { sharedRequirementHandlers } from './shared-requirements/routes.ts'
 import { platformUpgradeHandlers } from './platform-upgrades/routes.ts'
 import { signatureHandlers } from './signatures/routes.ts'
@@ -227,6 +233,7 @@ export function specsHandlers(
     typeof SPECS_SUGGESTIONS_ROUTES &
     typeof SPECS_OFFER_ROUTES &
     typeof SPECS_REVIEW_WALK_ROUTES &
+    typeof SPECS_MEETINGS_ROUTES &
     typeof SPECS_SOURCES_ROUTES &
     typeof SPECS_SOURCE_QUESTIONS_ROUTES &
     typeof SPECS_OPEN_POINT_ROUTES &
@@ -275,6 +282,7 @@ export function specsHandlers(
     typeof SPECS_RECOVERY_ROUTES &
     typeof SPECS_PARITY_RUN_ROUTES &
     typeof SPECS_MEASUREMENT_ROUTES &
+    typeof SPECS_RESULT_ROUTES &
     typeof SPECS_SHARED_REQUIREMENT_ROUTES &
     typeof SPECS_LOST_PROGRAM_ROUTES &
     typeof SPECS_PLATFORM_ROUTES &
@@ -285,6 +293,7 @@ export function specsHandlers(
     typeof SPECS_CODE_SORTS_ROUTES &
     typeof SPECS_RULE_VERDICT_ROUTES &
     typeof SPECS_RULE_SAMPLE_ROUTES &
+    typeof SPECS_WORD_CHANGE_ROUTES &
     typeof SPECS_OLD_SYSTEM_ROUTES &
     typeof SPECS_FORK_ROUTES &
     typeof SPECS_PRODUCT_MERGE_ROUTES &
@@ -339,6 +348,7 @@ export function specsHandlers(
     ...ruleCheckHandlers(deps),
     ...ruleWhyHandlers(deps),
     ...reviewWalkHandlers(deps),
+    ...meetingsHandlers(deps),
     ...secondLookHandlers(deps),
     ...expertInterviewHandlers(deps),
     ...changeRequestHandlers(deps),
@@ -384,6 +394,7 @@ export function specsHandlers(
     ...recoveryHandlers(deps),
     ...parityRunHandlers(deps),
     ...measurementHandlers(deps),
+    ...resultHandlers(deps),
     ...sharedRequirementHandlers(deps),
     ...lostProgramHandlers(deps),
     ...platformUpgradeHandlers(deps),
@@ -394,6 +405,7 @@ export function specsHandlers(
     ...oldSpecsHandlers(deps),
     ...codeSortsHandlers(deps),
     ...ruleVerdictsHandlers(deps),
+    ...wordChangesHandlers(deps),
     ...ruleSampleHandlers(deps),
     ...oldSystemHandlers(deps),
     ...productForkHandlers(deps),

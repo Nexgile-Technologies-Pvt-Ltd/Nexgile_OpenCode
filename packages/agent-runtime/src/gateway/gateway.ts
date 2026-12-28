@@ -25,17 +25,19 @@
  */
 import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues } from '@nexgile/agent-spec/expr'
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
+import { answeredBy, ANSWERS_QUESTION, howToAnswer } from '@nexgile/agent-spec/a2a'
 import {
-  ASKS_BACK, type ActionGateway, type ActionRequest, type ActionResult, type Actor, type AnsweredBack, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type ContentAnswer, type FoundDocument, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type Principal, recordedProblem, type Refusal, type RunScope, type SourceDocument, type Stop, TOO_MANY_CALLS, undoKey,
+  ASKS_BACK, type ActionGateway, type ActionRequest, type ActionResult, type Actor, type AnsweredBack, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type AskedBack, type ContentAnswer, type Exchange, type FoundDocument, isUndoKey, type Json, type JsonObject, type LimitUse, MOST_OBSERVATIONS, NOBODY_ANSWERED, notJson, NotNow, type Principal, recordedProblem, type Refusal, type RunEvent, type RunScope, type SourceDocument, type Stop, TOO_MANY_CALLS, undoKey,
   type ContentAbout,
   type CheckFinding,
 } from '../contracts/index.ts'
 import { NoRoom, onlyReads } from '../engine/large.ts'
+import { ANSWER } from '../connectors/a2a/index.ts'
 import { CallFailure, NO_PERSON_ACCESS, SETTINGS_AWAY, VERSION_CHANGED } from '../connectors/failure.ts'
 import { awayWords, CheckAway } from '../content-checks/check-away.ts'
 import { notPutBack } from '../content-checks/signs.ts'
-import { approvalsIn, isStillApproved, notesFor, pagesOf, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
-import { type AttemptTools, carryOut, compareAmounts, dayOf, inputDigest, isAmount, isUsableKey, type LedgerAttempt, resolveAttempt, untilItAnswers } from '../ledger/index.ts'
+import { approvalsIn, isStillApproved, notesFor, operationFor, pagesOf, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
+import { type AttemptTools, carryOut, compareAmounts, dayOf, inputDigest, isAmount, isUsableKey, type LedgerAttempt, isWithOther, resolveAttempt, untilItAnswers } from '../ledger/index.ts'
 import { Eyes, Later, questionOf } from '../observations/index.ts'
 import { approvalDigest, askedWords, type AskedWords, OPERATOR_ROLE } from '../people/index.ts'
 import { SecretUnreadable } from '../secrets/index.ts'
@@ -247,7 +249,7 @@ export class Gateway implements ActionGateway {
       request.input = asked.shown = undoInput(first, passage.release.tool(request.tool))
       const result = await this.withAccess(passage, () => this.change(passage))
       // a person waits for nothing, and can ask again
-      if (result.kind === 'needs_worker') throw new Refused('unavailable', 'No action worker is there now that can take this back. Try it again when one is.')
+      if (result.kind === 'needs_worker') throw new Refused('unavailable', result.isAtWork ? 'The agent of the other platform works on taking this back. What came of it is seen here when it is done.' : 'No action worker is there now that can take this back. Try it again when one is.')
       // somebody else was faster, or the same work was done without naming what it takes back
       return result.kind === 'done' && !passage.isNew ? { kind: 'undone_before', attemptId: result.receipt } : result
     } catch (err) {
@@ -302,7 +304,7 @@ export class Gateway implements ActionGateway {
     } catch (err) {
       if (err instanceof WorkerMissing) {
         if (p.undoes === null) await this.noteAsked(p)
-        return { kind: 'needs_worker', waitId: err.waitId }
+        return { kind: 'needs_worker', waitId: err.waitId, ...(err.isAtWork && { isAtWork: true as const }) }
       }
       if (err instanceof SystemAsks) {
         await this.noteAsked(p)
@@ -345,10 +347,15 @@ export class Gateway implements ActionGateway {
     p.signal?.throwIfAborted()
 
     await this.noteAsked(p)
-    const seen = await this.readNow(p, { ...this.asking(p), back }, tool, input.value, personOf(tool, request.forPerson))
+    // an agent of another kit asks once, and its run has nobody who waits
+    const seen = await this.readNow(p, { ...this.asking(p), back, ...(this.parts.tasks && request.accessKey === undefined && { mayWait: true as const }) }, tool, input.value, personOf(tool, request.forPerson))
     p.signal?.throwIfAborted()
     const { requestKey } = request
     if (seen.kind !== 'done') {
+      if (seen.kind === 'not_known' && seen.waitsFor !== undefined) {
+        await this.otherAgent(p, seen.waitsFor)
+        return this.read(p)
+      }
       // it ended between our look and the call
       if (seen.code === NO_PERSON_ACCESS) throw new AccessMissing(p.accounts.get(tool.connection.name)!, request.forPerson!)
       if (seen.code === NO_WORKER) await this.worker(p, tool, input.value, true)
@@ -379,8 +386,11 @@ export class Gateway implements ActionGateway {
     const connection = p.accounts.get(tool.connection.name)!
     // the input of a read comes from the model when an agent asks, and no model says which pages are approved for the case
     const here = { day: this.today(p), about: about ?? (agentId === null ? p.request.input : {}) }
+    // and no model says in which documents of a base this case may look
+    const fixed = operationFor(tool.operation, here)
+    if ('problem' in fixed) return { kind: 'refused', code: 'not_for_case', message: fixed.problem }
     const approvals = (await pages?.of(areaId, connection)) ?? []
-    const seen = await this.systems.read(asking, tool, input, forPerson, tool.use === 'decide' ? usableOf(approvals, here) : undefined)
+    const seen = await this.systems.read(asking, { ...tool, operation: fixed.operation }, input, forPerson, tool.use === 'decide' ? usableOf(approvals, here) : undefined)
     if (seen.kind !== 'done') return seen
     const sources = sourcesOf(seen.documents, [...approvals, ...approvalsIn(seen.documents)], tool.use, here)
     // the answer has nothing of another version, so it stays right when this cannot be noted. The next read notes it
@@ -448,7 +458,7 @@ export class Gateway implements ActionGateway {
         if (!(isOwn(p, attempt) && attempt.state === 'claimed')) {
           const end = await this.outcome(p, attempt)
           if (end.state === 'failed' && end.contradiction === null && !isOwn(p, end)) continue
-          if (request.approvalId !== undefined && !isOwn(p, end)) {
+          if (request.approvalId !== undefined && !isOwn(p, end) && !isWithOther(end, this.parts.clock.now())) {
             await this.tellApprovers(request, request.approvalId, end.state === 'done' ? 'Another request had asked for the same, and it is done.' : 'Another request had asked for the same, and nobody knows yet whether it happened.', true)
           }
           return this.answer(p, end, tool, input.value)
@@ -585,7 +595,7 @@ export class Gateway implements ActionGateway {
       const forbidden = connection.app === undefined ? null : (this.parts.whyNotApp?.(p.release.name, connection.app) ?? null)
       if (forbidden !== null) throw new Refused('no_access', forbidden, { connection: connection.name })
       if (p.release.ownConnections.includes(connection.name) || (p.run.isTry && p.release.hasStandIn(connection.name))) continue
-      const why = await this.systems.whyNot(this.asking(p), connection, used.filter((one) => one.connection.name === connection.name).map(({ operation }) => operation))
+      const why = await this.systems.whyNot(this.asking(p), connection, used.filter((one) => one.connection.name === connection.name).map(({ operation, kind }) => ({ operation, way: kind === 'read' ? ('read' as const) : ('write' as const) })))
       if (why?.isThere === false) throw notNow(why.message)
       if (why) throw new Refused('no_access', why.message, { connection: connection.name })
     }
@@ -620,18 +630,27 @@ export class Gateway implements ActionGateway {
     if (waitId !== null) throw new WorkerMissing(waitId)
   }
 
+  /** An agent of another platform is at work, and the run waits until its task goes on. Comes back when it has gone on in this moment. */
+  private async otherAgent({ request: { scope, requestKey } }: Pick<Passage, 'request'>, waitsFor: string): Promise<void> {
+    const waitId = await this.parts.tasks?.wait(scope.areaId, waitsFor, { runId: scope.runId, requestKey })
+    if (waitId === undefined) throw new Error('gateway: nobody can wait for an agent of another platform')
+    if (waitId !== null) throw new WorkerMissing(waitId, true)
+  }
+
   /**
    * What the system has asked about this work in calls before, with the answers. As with the access of a person, the run waits while a question
    * is open: before anybody is asked for an approval, and before the key is taken.
    */
   private async back(p: Passage, tool: PreparedTool): Promise<Back | undefined> {
     const { asksBack } = this.parts
-    if (!asksBack || tool.connection.kind !== 'mcp') return undefined
+    const { scope: { areaId, caseId }, forPerson, answersQuestion } = p.request
+    const by = askedBackTo(tool, p.request)
+    if (answersQuestion && by !== 'agent') throw new Refused('bad_input', `Nobody asks you something back about this. Leave "${ANSWERS_QUESTION}" out.`)
+    if (by === null || (by === 'person' && !asksBack)) return undefined
     // a person waits for nothing
     if (p.undoes !== null) return { answers: [], keep: async () => NOT_FOR_UNDO }
-    const { scope: { areaId, caseId }, forPerson } = p.request
     const connection = p.accounts.get(tool.connection.name)!
-    const standing = await asksBack.standing(askedAbout(p.request), { connection, title: tool.title, personId: forPerson, isOwn: personOf(tool, forPerson) !== null })
+    const standing = by === 'agent' ? { kind: 'ready' as const, answers: answersQuestion ? [answerOfAgent(answersQuestion)] : [] } : await asksBack!.standing(askedAbout(p.request), { connection, title: tool.title, personId: forPerson, isOwn: personOf(tool, forPerson) !== null })
     if (standing.kind === 'open') throw new SystemAsks(standing.questionId)
     if (standing.kind === 'no') throw new Refused('not_answered', standing.message, { connection })
     if (standing.answers.length > 0) {
@@ -640,6 +659,7 @@ export class Gateway implements ActionGateway {
       if (checked.verdict === 'refuse') throw new Refused('content', 'The answer for the system holds something that must not leave.')
       if (checked.verdict === 'ask' || checked.raisesApproval) throw new Refused('content', 'A person has to allow that the answer for the system leaves, and nobody is asked for that.')
     }
+    if (by === 'agent') return { answers: await this.revealed(p.request.scope, standing.answers), keep: async () => null, wordsFor: howToAnswer }
     return this.backWith(askedAbout(p.request), standing.answers)
   }
 
@@ -861,6 +881,8 @@ export class Gateway implements ActionGateway {
       countsOf: ({ observationId, tool: read, forPerson }) => {
         const again = p.release.tool(read)
         if (again && personOf(again, forPerson) === null) open?.add(observationId)
+        // each question is a new task for an agent of another platform, and no two of its answers are the same word for word
+        if (again?.connection.kind === 'a2a') return []
         return p.release.countsIn(tool, read)
       },
       readAgain: async (observation) => {
@@ -1141,26 +1163,28 @@ export class Gateway implements ActionGateway {
     const tool = release.tool({ kind: 'action', id: actionId })
     if (tool?.kind !== 'action') throw new Error(`gateway: the release has no action "${actionId}"`)
     const { by, forPerson = null, version = null, accounts = {}, retries = 0 } = note as Partial<AttemptNote>
-    const asksBack = tool.connection.kind === 'mcp' && !isUndoKey(requestKey) ? this.parts.asksBack : undefined
+    const asksBack = askedBackTo(tool, { agentId: null }) === 'person' && !isUndoKey(requestKey) ? this.parts.asksBack : undefined
     const work: AskedAbout = { scope, requestKey, retries }
     const known = new Map(connectionsOf(tool).map((name) => [name, accounts[name] ?? name]))
-    const asking = (signal: AbortSignal): Asking => ({ scope, requestKey, accounts: known, onlyForTests: run.isTry, passOn: run.passOn, about: { run: scope.runId, workflow: run.workflowId }, signal, note: (answer) => this.writeContent(scope, requestKey, 'from_outside', answer) })
+    const asking = (signal: AbortSignal): Asking => ({ scope, requestKey, accounts: known, onlyForTests: run.isTry, passOn: run.passOn, about: { run: scope.runId, workflow: run.workflowId }, ...(retries > 0 && { retries }), signal, note: (answer) => this.writeContent(scope, requestKey, 'from_outside', answer), noteTold: (answer) => this.writeContent(scope, requestKey, 'to_system', answer), exchanged: (connection, one) => this.writeExchange(scope, requestKey, connection, one) })
     const timeZone = release.workflow(run.workflowId)?.timeZone ?? run.timeZone
     const callOf = (a: LedgerAttempt) => ({ input, forPerson: personOf(tool, forPerson), attemptId: a.attemptId, key: tool.takesKey ? a.sentKey : null, expectVersion: version })
+    const backFor = async (signal: AbortSignal): Promise<Back> => {
+      // nobody would know that nothing has left when this went wrong for good
+      const back = asksBack ? await untilItAnswers({ clock: this.parts.clock, signal }, async () => this.backWith(work, (await asksBack.answers(work)).answers)) : { answers: [], keep: async () => NOT_FOR_UNDO }
+      const keep: Back['keep'] = async (asks) => {
+        const why = await back.keep(asks)
+        if (why !== null) onNotAsked(why)
+        return why
+      }
+      return { ...back, keep }
+    }
     return {
       answerWithinMs: writeWithinMs(tool) + TO_WRITE_MS,
-      call: async (a, signal) => {
-        // nobody would know that nothing has left when this went wrong for good
-        const back = asksBack ? await untilItAnswers({ clock: this.parts.clock, signal }, async () => this.backWith(work, (await asksBack.answers(work)).answers)) : { answers: [], keep: async () => NOT_FOR_UNDO }
-        const keep: Back['keep'] = async (asks) => {
-          const why = await back.keep(asks)
-          if (why !== null) onNotAsked(why)
-          return why
-        }
-        return this.systems.write({ ...asking(signal), back: { ...back, keep } }, tool, callOf(a))
-      },
+      call: async (a, signal) => this.systems.write({ ...asking(signal), back: await backFor(signal) }, tool, callOf(a)),
       look: async (a, signal) => {
-        const found = await this.systems.find(asking(signal), tool, callOf(a))
+        // an agent of another platform can ask something back days after the call, and then it is a look that finds the question
+        const found = await this.systems.find({ ...asking(signal), ...(tool.connection.kind === 'a2a' && { back: await backFor(signal) }) }, tool, callOf(a))
         // an answer that came late is taken once, as if it had come in time. Then the check has to show it
         if (found && (found.saw !== 'said_done' || (a.state === 'sent' && !a.isAnswered))) return found
         return this.systems.look(asking(signal), tool, input, forPerson, runOf({ scope }, run, timeZone))
@@ -1205,6 +1229,10 @@ export class Gateway implements ActionGateway {
   private async answer(p: Passage, attempt: LedgerAttempt, tool: PreparedAction | null = null, input: JsonObject = {}): Promise<ActionResult> {
     const { requestKey, scope } = p.request
     const { attemptId, state } = attempt
+    if (isWithOther(attempt, this.parts.clock.now())) {
+      await this.otherAgent(p, attempt.waitsFor!)
+      return this.change(p)
+    }
     if (state === 'claimed' || state === 'sent') {
       p.signal?.throwIfAborted()
       throw this.closing.aborted ? this.closing.reason : new Error('gateway: the attempt has no end')
@@ -1293,11 +1321,32 @@ export class Gateway implements ActionGateway {
   }
 
   private asking(p: Passage): Asking {
-    return { scope: p.request.scope, requestKey: p.request.requestKey, agentId: p.request.agentId, accounts: p.accounts, onlyForTests: p.run.isTry, passOn: p.run.passOn, about: aboutOf(p.request, p.run), signal: p.signal ?? this.closing, note: (answer) => this.writeContent(p.request.scope, p.request.requestKey, 'from_outside', answer) }
+    return { scope: p.request.scope, requestKey: p.request.requestKey, agentId: p.request.agentId, accounts: p.accounts, onlyForTests: p.run.isTry, passOn: p.run.passOn, about: aboutOf(p.request, p.run), signal: p.signal ?? this.closing, note: (answer) => this.writeContent(p.request.scope, p.request.requestKey, 'from_outside', answer), noteTold: (answer) => this.noteContent(p, answer), exchanged: (connection, one) => this.writeExchange(p.request.scope, p.request.requestKey, connection, one), ...(p.request.retries && { retries: p.request.retries }) }
   }
 
   private noteContent(p: Passage, answer: ContentAnswer): Promise<void> {
     return this.writeContent(p.request.scope, p.request.requestKey, 'to_system', answer)
+  }
+
+  /** What was said to an agent of another platform, and what it said to that, each once. As everywhere, with signs in place of what the area hides. */
+  private async writeExchange(scope: ActionRequest['scope'], requestKey: string, connection: string, { talk, turn, agent, host, skill, sent, said }: Exchange): Promise<void> {
+    const { content, record } = this.parts
+    const { areaId, caseId } = scope
+    const about = { requestKey, connection, agent, talk, turn }
+    const write = (name: string, event: RunEvent) => record.append({ scope, eventKey: `other_agents/${talk}.${turn}/${name}`, actor: { kind: 'system' }, event })
+    if (sent.text !== null || sent.data !== null) {
+      const { text, data, isCut } = shortened(sent.text, sent.data)
+      const { value } = await content.check({ areaId, caseId, place: 'to_system', value: [text, data], onlyHere: true })
+      const [shownText, shownData] = value as [string | null, Json]
+      await write('told', { type: 'other_agent.told', v: 1, ...about, host, skill, text: shownText, data: shownData, ...(isCut && { isCut }) })
+    }
+    if (said === null) return
+    const { state, files, marks = [] } = said
+    const { text, data, isCut } = shortened(said.text, said.data)
+    const checked = await content.check({ areaId, caseId, place: 'from_outside', value: [text, data ?? [], files], onlyHere: true, marks: marks.map(() => ({ kind: 'speaks_to_model' as const, by: agent })) })
+    if (marks.length > 0) await this.writeContent(scope, requestKey, 'from_outside', checked)
+    const [shownText, shownData, shownFiles] = checked.value as [string | null, Json[], string[]]
+    await write(`answered/${state}`, { type: 'other_agent.answered', v: 1, ...about, state, text: shownText, data: shownData, files: shownFiles, marks, ...(isCut && { isCut }) })
   }
 
   /** Written only when something was found or could not be looked at. */
@@ -1312,6 +1361,22 @@ export class Gateway implements ActionGateway {
 /** A person did not want to answer what the system asked, and it did nothing then. That is no failure of the system. */
 const declinedBy = (back: Back | undefined, message: string): { code: string; message: string } | null =>
   Object.values(back?.answers.at(-1)?.responses ?? {}).some(({ action }) => action === 'decline') ? { code: 'not_answered', message: `A person did not want to answer what the system asked, and it did not do this then. ${message}` } : null
+/** Who answers when the system of a tool asks something back before it does the work. Null: nobody, or it cannot ask. A step of the workflow has nobody who could. */
+function askedBackTo({ kind, connection, operation, input }: PreparedTool, { agentId }: Pick<ActionRequest, 'agentId'>): 'agent' | 'person' | null {
+  if (connection.kind === 'mcp') return 'person'
+  if (connection.kind !== 'a2a') return null
+  const by = answeredBy({ kind, input, call: operation })
+  return by === 'agent' && agentId === null ? 'person' : by === 'nobody' ? null : by
+}
+const answerOfAgent = ({ question, text }: NonNullable<ActionRequest['answersQuestion']>): AnsweredBack => ({ requests: {}, digests: {}, state: question, responses: { [ANSWER]: { action: 'accept', content: { [ANSWER]: text } } } })
+
+/** So many characters of what another agent said stand in the record. The answer of the read or of the action holds more. */
+const LONGEST_SAID = 100_000
+function shortened<D extends Json>(text: string | null, data: D): { text: string | null; data: D | null; isCut?: true } {
+  const isLong = text !== null && text.length > LONGEST_SAID
+  const isLarge = data !== null && JSON.stringify(data).length > LONGEST_SAID
+  return { text: isLong ? `${text.slice(0, LONGEST_SAID)}…` : text, data: isLarge ? null : data, ...((isLong || isLarge) && { isCut: true as const }) }
+}
 const askedAbout = ({ scope, requestKey, retries = 0 }: Pick<ActionRequest, 'scope' | 'requestKey' | 'retries'>): AskedAbout => ({ scope, requestKey, retries })
 const isOwn = ({ request }: Pick<Passage, 'request'>, { scope, requestKey }: Pick<LedgerAttempt, 'scope' | 'requestKey'>): boolean => scope.runId === request.scope.runId && requestKey === request.requestKey
 const doneWith = (output: Json, receipt: string, notes: string[], documents: SourceDocument[] = []): ActionResult => ({ kind: 'done', output, receipt, ...(notes.length > 0 ? { notes } : {}), ...(documents.length > 0 ? { documents } : {}) })

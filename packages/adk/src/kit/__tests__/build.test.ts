@@ -600,7 +600,7 @@ describe('an agent', () => {
   })
   test('a skill and a policy say what they need', () => {
     expect(messages([skill('s', { description: 'x' } as never)])).toEqual(['The skill "s": "body" is missing. Every one of them has to be said, also when the answer is "none".'])
-    expect(messages([skill('s', { description: 'x', body: 'y', title: 'z' } as never)])).toEqual(['The skill "s": A skill has no field "title". Its fields are: description, body.'])
+    expect(messages([skill('s', { description: 'x', body: 'y', title: 'z' } as never)])).toEqual(['The skill "s": A skill has no field "title". Its fields are: description, body, files, license, compatibility, metadata, allowedTools.'])
     expect(messages([invoice, policy('p', 5 as never)])).toEqual(['The policy "p": The second argument of policy() is the text of the policy, in Cedar.'])
     expect(problems([invoice, policy('p', '   ')])).toMatchObject([{ file: 'policies/p.cedar', message: 'This file is empty.' }])
   })

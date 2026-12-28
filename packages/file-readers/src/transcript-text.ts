@@ -183,6 +183,8 @@ export function withSpeakerNames(markdown: string, names: ReadonlyMap<string, st
 
 /** Whether a heading is one of a transcript's blocks, as an SQL pattern: the time, and who speaks. */
 export const BLOCK_HEADING_SQL = '^[0-9]{2,}:[0-9]{2}:[0-9]{2}( |$)'
+/** The heading of such a block with its time alone; every other heading as it is. */
+export const headingWithoutName = (heading: string): string => heading.replace(/^(\d{2,}:\d{2}:\d{2}) [\s\S]*$/, '$1')
 /** So much of a sentence finds the turn it begins in, where it goes on in the next one. */
 const BEGINNING_CHARS = 40
 

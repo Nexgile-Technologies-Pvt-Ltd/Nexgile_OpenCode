@@ -193,4 +193,31 @@ const snowflake: QuestionSql = {
   written: (number) => `to_varchar(${number})`,
 }
 
-export const QUESTION_SQL: Readonly<Record<DatabaseEngine, QuestionSql>> = { postgresql: postgres, sqlserver, oracle, mysql, mariadb: mysql, snowflake }
+const databricks: QuestionSql = {
+  quoted: mysql.quoted,
+  place: (at) => `:p${at}`,
+  // a CHAR is as long as its column says, whatever stands in it
+  text: (name, { kind, type }) => (/^char\b/i.test(type) ? `rtrim(${name})` : kind === 'text' ? name : kind === 'json' ? `to_json(${name})` : `cast(${name} as string)`),
+  hasValue: (name, { kind }) => (kind === 'text' ? `trim(${name}) <> ''` : `${name} is not null`),
+  same: (name, sort, text) => `${databricks.text(name, sort)} = ${text()}`,
+  // a column can have an order of letters of its own, and two different ones cannot be compared
+  sameColumns: (left, right) => `collate(${left}, 'UTF8_BINARY') = collate(${right}, 'UTF8_BINARY')`,
+  sameAddress: (name, sort, text) => `lower(${databricks.text(name, sort)}) = lower(${text()})`,
+  apart: (text) => text,
+  position: (whole, part) => `locate(${part}, ${whole})`,
+  // a whole number of 32 bits times another one can be too large for 32 bits
+  number: (name, { kind, type }) => (/^(?:float|double)/i.test(type) ? `cast(${name} as decimal(38, 10))` : kind === 'boolean' || /int$/i.test(type) ? `cast(${name} as decimal(20, 0))` : name),
+  count: (what) => `count(${what})`,
+  divided: (left, right) => `cast(${left} as decimal(38, 12)) / nullif(${right}, 0)`,
+  yes: (name, { kind }) => (kind === 'boolean' ? name : `${name} <> 0`),
+  timeSort: ({ kind, type }) => (kind === 'date' ? 'day' : /^timestamp(?!_ntz)/i.test(type) ? 'instant' : 'local'),
+  fixedDay: (day) => `date '${day}'`,
+  fixedTime: (time, sort) => (databricks.timeSort(sort) === 'instant' ? `cast('${time}Z' as timestamp)` : `cast('${time}' as timestamp_ntz)`),
+  inUtc: (name) => `convert_timezone('UTC', ${name})`,
+  later: (time, minutes) => `(${time} + ${minutes} * interval '1' minute)`,
+  dayOf: (time) => `cast(${time} as date)`,
+  daysBetween: (from, to) => `datediff(${to}, ${from})`,
+  written: (number) => `cast(${number} as string)`,
+}
+
+export const QUESTION_SQL: Readonly<Record<DatabaseEngine, QuestionSql>> = { postgresql: postgres, sqlserver, oracle, mysql, mariadb: mysql, snowflake, databricks }

@@ -167,6 +167,26 @@ describe('the card', () => {
     expect(answer.questions).toHaveLength(1)
   })
 
+  test('a system that a rule of the organisation does not allow is named as such, and never stands on the card', async () => {
+    const id = await world.project()
+    await world.w.t.admin`insert into org_unit_rules (org_id, unit_id, layer, number, connections_not) values (${world.A}, null, 'own', 1, array['todoist'])`
+    try {
+      const { said, answer } = await calls(id, [
+        ['read_ready_connections', { find: 'make a task' }],
+        ['propose_systems', { needs: [need('one', 'todoist/make-task')] }],
+        ['propose_systems', { needs: [need('one')] }],
+      ])
+      expect(said[0]!.text).toMatch(/- todoist\/make-task: [^\n]*a rule of the organisation does not allow this system here, so do not propose it\)/)
+      expect(said[1]).toMatchObject({ isError: true, result: { code: 'invalid_input' }, text: expect.stringContaining('does not allow Todoist in this project') })
+      expect(said[2]!.isError).toBe(false)
+      expect(answer.proposals).toEqual([{ sentence: 'one', fits: [] }])
+    } finally {
+      await world.w.t.admin`delete from org_unit_rules where org_id = ${world.A}`
+    }
+    const { said } = await calls(id, [['propose_systems', { needs: [need('one', 'todoist/make-task')] }]])
+    expect(said[0]!.isError).toBe(false)
+  })
+
   test('an action that somebody took out of the map meanwhile cannot be proposed', async () => {
     const id = await world.project()
     const again: ToolSaid[] = []

@@ -138,6 +138,7 @@ import { changeJson, changesOf, stillHolds, takePassageOfNow, withdrawnSources, 
 import { configChangesShown, frameChangesShown, measurementChangesShown, sharedChangesShown } from './source-changes/switch.ts'
 import { answerValidity, hiddenValidity, holdsOn, setSourceValidity, validityOfSources } from './source-changes/validity.ts'
 import { lockSourceDocument, replaceSourcesInTx } from './source-rows.ts'
+import { keepsSpeakerNames, pathWithoutNames } from './speaker-names.ts'
 import type { SpecsChangeActor } from './store.ts'
 import { versionResource } from './versions/store.ts'
 
@@ -832,6 +833,8 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
   const frames = role ? await framesOf(tx, rows.flatMap((r) => (r.kind === 'frame' ? [r.id] : [])), !at && frameChangesShown(tx.orgId), new Date()) : new Map<string, ShownFrame>()
   // what somebody imported of the customer's database, as the tables themselves: a role on the project
   const cells = role ? await cellsOfSources(tx, rows.flatMap((r) => (r.kind === 'config_row' ? [r.id] : [])), !at && configChangesShown(tx.orgId)) : new Map<string, RequirementSourceConfigRow>()
+  // KNW-4: who said it in a meeting, where the project keeps that
+  const hasNames = !rows.some((r) => r.kind === 'knowledge' && r.headingPath.length > 0) || (await keepsSpeakerNames(tx, projectId))
   // so is what was measured: the page of the project shows the same values
   const measurements = role ? await measurementsOf(tx, rows.flatMap((r) => (r.kind === 'measurement' ? [r.id] : [])), !at && measurementChangesShown(tx.orgId), Boolean(at)) : new Map<string, RequirementSourceMeasurement>()
   // whoever reads the text reads where it came from, whether they may open that project or not
@@ -881,7 +884,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       fileCurrentVersion: null,
       refId: r.refId,
       url: r.url,
-      headingPath: r.headingPath,
+      headingPath: hasNames || r.kind !== 'knowledge' ? r.headingPath : pathWithoutNames(r.headingPath),
       quote: r.quote,
       origin: r.origin,
       changedAfterNamed: r.textChanged,
@@ -905,7 +908,7 @@ export async function sourcesFor(tx: OrgTx, reader: SourceReader, documentId: st
       switch (r.kind) {
         case 'knowledge': {
           const file = r.fileId ? files.get(r.fileId) : undefined
-          if (file) return full({ name: file.name, fileId: file.id, fileCurrentVersion: file.currentVersion, fileState: 'here', documentState: states.get(file.id) ?? null, change: changeJson(changes.get(r.id), (id) => files.get(id)?.name), withdrawn: withdrawals.get(r.id) ?? null, ...(validity.has(r.id) ? { validity: validity.get(r.id)! } : {}), ...(levels.has(file.id) ? { trust: levels.get(file.id)! } : {}), ...atSource(away, r) })
+          if (file) return full({ name: file.name, fileId: file.id, fileCurrentVersion: file.currentVersion, fileState: 'here', documentState: states.get(file.id) ?? null, change: changeJson(changes.get(r.id), (id) => files.get(id)?.name, hasNames), withdrawn: withdrawals.get(r.id) ?? null, ...(validity.has(r.id) ? { validity: validity.get(r.id)! } : {}), ...(levels.has(file.id) ? { trust: levels.get(file.id)! } : {}), ...atSource(away, r) })
           if (r.missingFileId !== null) return full({ fileState: 'not_in_project' })
           // SRC-19: its original had to go, so neither its name nor its words are kept
           if (r.passageRemovedAt !== null) return full({ fileState: 'removed', passageRemovedAt: r.passageRemovedAt.toISOString() })

@@ -55,6 +55,7 @@ Thumbs.db
 !/docs/agents/expressions.md
 !/docs/agents/questions.md
 !/docs/agents/scripts.md
+!/docs/agents/xml.md
 README*.md
 CONTRIBUTING*.md
 CHANGELOG*.md

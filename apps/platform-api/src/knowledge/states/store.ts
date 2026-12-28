@@ -12,6 +12,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { KnowledgeConnectionStates, KnowledgeConnectionStatesBody, KnowledgeFile, KnowledgeStateBody } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
+import { tellKnowledgeChanged } from '../../specs/activity.ts'
 import { decideCopies } from '../copies/store.ts'
 import { copiesOn } from '../copies/switch.ts'
 import { changeAuditActor, fileJson, lockKnowledge, requireFile, type KnowledgeActor } from '../files.ts'
@@ -48,6 +49,7 @@ export async function setState(tx: OrgTx, audit: AuditSink, actor: KnowledgeActo
       },
       tx,
     )
+    await tellKnowledgeChanged(tx, changed.projectId)
   }
   return fileJson(await requireFile(tx, fileId))
 }

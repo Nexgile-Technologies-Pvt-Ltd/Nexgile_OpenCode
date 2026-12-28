@@ -1,16 +1,17 @@
 /**
  * The first row of a project's home (SHL-2): five numbers in one card, each with its words, a line in grey and a thin bar. A
  * whole cell is a link to the list that its number counts (`stages.ts`). A part that the project does not use says so, and one
- * that could not be counted offers to try again beside the others.
+ * that could not be counted offers to try again beside the others. Below them stands the way to Results (SHL-5).
  */
 import { useContext, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FileText, FlaskConical, ListTodo, MessageSquareText, Network, type LucideIcon } from 'lucide-react'
+import { ChartLine, FileText, FlaskConical, ListTodo, MessageSquareText, Network, type LucideIcon } from 'lucide-react'
 import type { ProjectStage, ProjectStages } from '@nexgile/platform-client'
 import { OpenPagesContext } from '../areas/places'
 import { ShellLink } from '../components/parts'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { HomePlace } from './home-model'
+import { resultsPath } from '../paths'
 import { stageCells, type StageCell } from './stages'
 
 const ICONS: Record<ProjectStage, LucideIcon> = { requirements: FileText, designs: Network, work: ListTodo, tests: FlaskConical, feedback: MessageSquareText }
@@ -95,9 +96,11 @@ export interface StagesRowProps {
   /** The numbers are being read again. */
   retrying: boolean
   onRetry(): void
+  /** SHL-5: the person sees the whole project, and it is no programme. */
+  hasResults?: boolean
 }
 
-export function StagesRow({ stages, place, retrying, onRetry }: StagesRowProps) {
+export function StagesRow({ stages, place, retrying, onRetry, hasResults = false }: StagesRowProps) {
   const { t } = useTranslation()
   const pages = useContext(OpenPagesContext)
   return (
@@ -111,6 +114,12 @@ export function StagesRow({ stages, place, retrying, onRetry }: StagesRowProps) 
           </li>
         ))}
       </ul>
+      {hasResults && (
+        <ShellLink href={resultsPath(place.orgSlug, place.projectKey)} className="flex min-w-0 items-center gap-2 border-t border-border bg-raised px-4 py-2 text-label-sm no-underline hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent pointer-coarse:min-h-11" data-results-link="">
+          <ChartLine aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 wrap-anywhere"><span className="font-medium">{t('specs.results.title')}</span><span className="text-foreground/70">: {t('specs.results.linkSays')}</span></span>
+        </ShellLink>
+      )}
     </section>
   )
 }

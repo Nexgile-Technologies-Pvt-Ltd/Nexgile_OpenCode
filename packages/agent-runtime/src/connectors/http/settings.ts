@@ -6,6 +6,9 @@ import { HttpTokenServiceSchema, SIGNED_WAYS } from './sign-ins/settings.ts'
 
 const EXAMPLE = 'https://ledger.example.com/api'
 
+/** Whether a path goes up and out of the address that stands in front of it. */
+const leaves = (path: string): boolean => !(URL.parse(`https://example.com/in${path}`)?.pathname.startsWith('/in/') ?? false)
+
 export const HttpSettingsSchema = z
   .strictObject({
     url: addressSchema(EXAMPLE)
@@ -33,6 +36,11 @@ export const HttpSettingsSchema = z
      * sign-in of the connection, or a full address, which never gets the secret.
      */
     openapi: z.union([z.string().max(2000).regex(/^\/[^\s#]*$/), addressSchema('https://ledger.example.com/openapi.json')], { error: 'Write a path behind the address, such as "/openapi.json", or a full address that begins with "https:".' }).optional(),
+    /**
+     * What the test of the connection reads: a path behind `url`, which is asked for with GET and the sign-in of the connection. No address is the same in all
+     * services, so without it a test cannot show that an account may read.
+     */
+    test_path: z.string().max(2000).regex(/^\/[^\s#]*$/, 'Write a path behind the address, such as "/customers?limit=1".').refine((path) => !leaves(path), 'This path leads out of the address of the connection.').optional(),
     /** Calls at the same time. The others wait. */
     at_once: z.int().min(1).max(200).optional(),
     /** Calls that begin within one second. Without it, as many as there are. */

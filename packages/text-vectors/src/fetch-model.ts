@@ -1,13 +1,14 @@
 /**
- * Brings the model of search by meaning (model.ts) to a folder: `bun run models:fetch [folder]`. A
+ * Brings a model of search by meaning (model.ts) to a folder: `bun run models:fetch [granite|sorting] [folder]`. `granite` makes vectors and is
+ * the one that is meant when none is named; `sorting` reads what was found once more. A
  * file that is there with the right checksum is kept; one with another checksum is refused and nothing is left behind.
- * infra/Dockerfile.api runs it in a stage of its own. Without a folder: `infra/.data/models/<name>`, where the
+ * infra/Dockerfile.api and infra/Dockerfile.agent-runtime run it in a stage of its own. Without a folder: `infra/.data/models/<name>`, where the
  * service looks in development. The publisher's site answers 429 to an address many people share, for up to five minutes: this waits.
  */
 import { createHash } from 'node:crypto'
 import { createReadStream, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { devModelDir, EMBEDDING_MODEL, modelFileUrl, type ModelFiles } from './model.ts'
+import { devModelDir, EMBEDDING_MODEL, modelFileUrl, type ModelFiles, MODELS } from './model.ts'
 
 async function checksum(path: string): Promise<string> {
   const hash = createHash('sha256')
@@ -79,11 +80,19 @@ async function download(url: string, to: string, get: typeof fetch): Promise<voi
   }
 }
 
+/** What the command line names. A first word that is no model is a folder, as it was when there was one model only. */
+export function askedFor([first, second]: readonly string[]): { model: (typeof MODELS)[keyof typeof MODELS]; dir: string } {
+  const isModel = first !== undefined && Object.hasOwn(MODELS, first)
+  const model = isModel ? MODELS[first as keyof typeof MODELS] : EMBEDDING_MODEL
+  const folder = isModel ? second : first
+  return { model, dir: folder ? resolve(folder) : devModelDir(model) }
+}
+
 if (import.meta.main) {
-  const dir = process.argv[2] ? resolve(process.argv[2]) : devModelDir()
+  const { model, dir } = askedFor(process.argv.slice(2))
   try {
-    await fetchModel(dir, { say: (line) => process.stdout.write(`${line}\n`) })
-    process.stdout.write(`${EMBEDDING_MODEL.name} is in ${dir}\n`)
+    await fetchModel(dir, { model, say: (line) => process.stdout.write(`${line}\n`) })
+    process.stdout.write(`${model.name} is in ${dir}\n`)
   } catch (err) {
     process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`)
     process.exit(1)

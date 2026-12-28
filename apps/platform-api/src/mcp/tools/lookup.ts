@@ -241,6 +241,9 @@ export const knowledgeNoteUrl = (deps: McpToolDeps, orgSlug: string, documentId:
 /** A work item's page (`…/items/NEX-12`, the link of SPC-16's notifications). */
 export const itemUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string, itemKey: string): string => `${projectUrl(deps, orgSlug, projectKey)}/items/${enc(itemKey)}`
 
+/** The same page with the question whether Cowork builds the item (the web app's `RUN_IN_CLOUD_PARAM`): it shows what that may cost and starts nothing. */
+export const itemBuildUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string, itemKey: string): string => `${itemUrl(deps, orgSlug, projectKey, itemKey)}?runInCloud=1`
+
 /** The Plan page of a spec with `stories` chosen in it (the web app's `PLAN_BUILD_PARAM`): it asks who builds them and starts nothing. */
 export const planUrl = (deps: McpToolDeps, orgSlug: string, projectKey: string, specSlug: string, stories: readonly string[]): string =>
   `${projectUrl(deps, orgSlug, projectKey)}/s/${enc(specSlug)}/plan?${new URLSearchParams(stories.map((id): [string, string] => ['build', id])).toString()}`

@@ -38,7 +38,7 @@ beforeAll(() => {
       changes.set(pair, [...(changes.get(pair) ?? []), one])
     }
   }
-}, 60_000)
+}, 200_000)
 
 /** What a person must never read: a name of a key, a place of a value, a reference as the file has it, or a value that is none. */
 const RAW = /studio\.(changes|words|canvas)|\{\{|\}\}|undefined|\[object|NaN|[\uE000\uE001]/
@@ -46,7 +46,7 @@ const RAW = /studio\.(changes|words|canvas)|\{\{|\}\}|undefined|\[object|NaN|[\u
 const PEOPLE = /^(approval|entry\.owner|entry\.approved|manifest\.owner|rule\.|step\.(to|stand_in|kind)|agent(?!\.prompts)|action)\b/
 
 /** Only a digest is another one, and both of them say nothing to a person. */
-const DIGESTS = ['call.digest.changed', 'prompt.digest.changed', 'test.made_from.changed']
+const DIGESTS = ['agent_call.digest.changed', 'call.digest.changed', 'prompt.digest.changed', 'test.made_from.changed']
 
 describe('a sign that nobody sees (#1625)', () => {
   /** The same value with such a sign in each of its texts. */
@@ -84,7 +84,8 @@ describe('a sign that nobody sees (#1625)', () => {
 describe('a sentence for each kind of change', () => {
   test('every pair of key and kind has one in every language, and there is none too many', () => {
     const sentences = Object.keys(en).filter((key) => key.startsWith('studio.changes.say.')).map((key) => key.slice('studio.changes.say.'.length))
-    const others = ['action.limit.changed.lowered', 'action.limit.changed.raised', 'approval.together.changed.reason', 'entry.approved.changed.part', 'entry.source.changed.part']
+    const others = ['action.limit.changed.lowered', 'action.limit.changed.raised', 'approval.together.changed.reason', 'entry.approved.changed.part', 'entry.source.changed.part',
+      'skill_file.added.program', 'skill_file.added.size', 'skill_file.changed.program', 'skill_file.changed.same_size', 'skill_file.changed.size', 'skill_file.removed.program', 'skill_file.removed.size']
     expect(PAIRS.length).toBeGreaterThan(450)
     expect(sentences.sort()).toEqual([...PAIRS, ...others].sort())
     for (const language of SUPPORTED_LANGUAGE_CODES) {

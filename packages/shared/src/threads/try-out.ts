@@ -234,7 +234,7 @@ export function notStartedWhy(input: { command: string; exitCode?: number | null
   return `\`${command}\` did not answer within ${inWords(input.waitSeconds)}${said ? ` (${said})` : ''}`
 }
 
-const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text)
+const cut = (text: string, max: number): string => (text.length > max ? `${text.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…` : text)
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
 // ─── What the third agent says ───────────────────────────────────────────────
@@ -457,17 +457,66 @@ export function plainForMarkdown(text: string): string {
     .replace(/@(?=\w)/g, '@\u200b')
 }
 
-/** What the first lines of the pull request say about the try. Markdown, with markers so that they can be replaced. `names`: how many of the lines that do not hold are named. */
-export function tryOutLines(tryOut: Pick<TryOut, 'state' | 'why' | 'lines' | 'phone' | 'kind'>, outdated = false, names = 6): string {
-  const { total, held, notHeld, notTried } = countTry(tryOut.lines)
+/** What the pull request says beyond the counts (CWK-5): a table of the lines, a picture, and where it can be watched. */
+export interface TryTold {
+  /** The page of the run for who may see it, with a query (`https://…/run/<id>?round=1`). It names nobody and nothing: whoever reads the pull request sees it. Null: there is no room for it. */
+  link: string | null
+  /** There is a video: each line has its time in it. */
+  hasVideo: boolean
+  /** The address of a picture of what was seen first; never for a pull request that anybody can read. */
+  picture: string | null
+  /** For each line the names of the test cases that check it; null where nobody works with test cases. */
+  tests: ReadonlyArray<readonly string[]> | null
+  /** Anybody can read it: no words of the item or of the application, which can name a customer or an address. The lines have their numbers. */
+  isPublic: boolean
+  /** How much of a line's text is said: a host may take little. 0: its number alone. Null: there is no room for the table. */
+  textChars: number | null
+  /** The times lead to their place in the video. */
+  isLinked: boolean
+}
+
+const RESULTS: Readonly<Record<TryResult, string>> = { holds: 'Holds', does_not_hold: '**Does not hold**', could_not_try: 'Not tried' }
+/** More test cases of one line are told as a number. */
+const NAMED_TESTS = 3
+
+/** The time in a film: 0:14, 12:05. */
+export const filmTime = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
+
+function linesTable(lines: readonly TryLine[], textChars: number, { link, hasVideo, tests, isPublic, isLinked }: TryTold): string[] {
+  const testsOf = (names: readonly string[]) => (names.length === 0 ? 'none' : [...names.slice(0, NAMED_TESTS), ...(names.length > NAMED_TESTS ? [`${names.length - NAMED_TESTS} more`] : [])].map(plainForMarkdown).join(', '))
+  const timeOf = (second: number | undefined) => (second === undefined ? '' : isLinked && link ? `[${filmTime(second)}](${link}&at=${second})` : filmTime(second))
+  const row = (cells: readonly string[]) => `| ${cells.join(' | ')} |`
+  const head = ['"Done when"', 'Result', ...(tests ? ['Test'] : []), ...(hasVideo ? ['In the video'] : [])]
+  return [
+    row(head),
+    `|${head.map(() => ' --- |').join('')}`,
+    ...lines.map((line, i) => row([
+      isPublic || textChars === 0 ? `Line ${line.line}` : plainForMarkdown(cut(line.text, textChars)),
+      RESULTS[line.result],
+      ...(tests ? [testsOf(tests[i] ?? [])] : []),
+      ...(hasVideo ? [timeOf(line.second)] : []),
+    ])),
+  ]
+}
+
+/** What the first lines of the pull request say about the try. Markdown, with markers so that they can be replaced. `names`: how many of the lines that do not hold are named with what was seen. */
+export function tryOutLines(tryOut: Pick<TryOut, 'state' | 'why' | 'lines' | 'phone' | 'kind'>, outdated = false, names = 6, told?: TryTold): string {
+  const { total, held, notHeld } = countTry(tryOut.lines)
   const say = (): string[] => {
-    if (tryOut.state === 'not_started') return [`**Not tried out.** ${NOT_STARTED}${ended(plainForMarkdown(tryOut.why ?? 'nobody knows why'))} Only the tests ran.`]
-    if (tryOut.state === 'not_tried' || held + notHeld === 0) return [`**Not tried out.** ${ended(plainForMarkdown(tryOut.why ?? tryOut.lines[0]?.sentence ?? 'Nobody could try it'))}`]
+    if (tryOut.state === 'not_started') return [`**Not tried out.** ${told?.isPublic ? 'The application could not be started.' : `${NOT_STARTED}${ended(plainForMarkdown(tryOut.why ?? 'nobody knows why'))}`} Only the tests ran.`]
+    if (tryOut.state === 'not_tried' || held + notHeld === 0) return [`**Not tried out.** ${told?.isPublic ? 'Nobody could try it.' : ended(plainForMarkdown(tryOut.why ?? tryOut.lines[0]?.sentence ?? 'Nobody could try it'))}`]
     const where = tryOut.kind === 'command' ? 'with commands' : tryOut.kind === 'api' ? 'with requests to the running application' : `in the running application${tryOut.phone ? ', also in the window of a phone' : ''}`
-    const lines = [`**Tried out** ${where}: ${held} of ${total} "Done when" ${total === 1 ? 'line' : 'lines'} ${held === 1 || total === 1 ? 'holds' : 'hold'}.`]
+    const watch = told?.link ? ` [${told.hasVideo ? 'Watch the agent use it' : 'See what was tried'}](${told.link})` : ''
+    const lines = [`**Tried out** ${where}: ${held} of ${total} "Done when" ${total === 1 ? 'line' : 'lines'} ${held === 1 || total === 1 ? 'holds' : 'hold'}.${watch}`]
     if (outdated) lines.push('Files were changed after it was tried out.')
-    const named = tryOut.lines.filter(line => line.result !== 'holds').slice(0, names)
+    const picture = told?.picture ? `![What the agent saw](${told.picture})` : null
+    if (picture) lines.push('', told?.link ? `[${picture}](${told.link})` : picture)
+    const table = told && told.textChars !== null ? linesTable(tryOut.lines, told.textChars, told) : []
+    if (table.length > 0) lines.push('', ...table)
+    const named = told?.isPublic ? [] : tryOut.lines.filter(line => line.result !== 'holds').slice(0, names)
     if (named.length > 0) lines.push('', ...named.map(line => `- ${line.result === 'does_not_hold' ? '**Does not hold:**' : 'Not tried:'} ${plainForMarkdown(cut(line.text, 200))}: ${ended(plainForMarkdown(line.sentence))}`))
+    // some hosts take the marker after a table for one more row of it
+    else if (table.length > 0) lines.push('')
     return lines
   }
   return [TRY_LINES_BEGIN, ...say(), TRY_LINES_END].join('\n')

@@ -8,6 +8,7 @@
  *
  * What is not saved is kept in this browser, also when cells of it are not right yet (`code/kept-drafts.ts`).
  */
+import { bytesOfWords } from '@nexgile/agent-spec/files'
 import { createIdempotencyKey, type StudioSave, type StudioSaveConflict } from '@nexgile/platform-client'
 import { renameInRule } from '@nexgile/agent-spec/edit'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
@@ -261,8 +262,7 @@ export class TableStore {
 
   private async read(version: number): Promise<PackageFiles> {
     const { files } = await this.deps.client.call('studio.versions.package', { params: { orgId: this.deps.orgId, projectId: this.deps.projectId, version } })
-    const encoder = new TextEncoder()
-    return new Map(files.map(({ path, content }) => [path, encoder.encode(content)]))
+    return new Map(files.map(({ path, content }) => [path, bytesOfWords(content)]))
   }
 
   // --- What this browser keeps ----------------------------------------------------------------------------------------------------------

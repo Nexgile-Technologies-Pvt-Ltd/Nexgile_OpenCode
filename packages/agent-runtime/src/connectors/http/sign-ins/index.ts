@@ -3,9 +3,10 @@ import { partsFor } from '@nexgile/agent-connectors/secrets'
 import type { ToolCall } from '../../../contracts/index.ts'
 import type { Fetch } from '../../../http/index.ts'
 import { checkWay, readable, usableSecret } from '../../access.ts'
-import { CallFailure } from '../../failure.ts'
+import { CallFailure, SIGN_IN_NEEDED } from '../../failure.ts'
 import type { ConsentSignIn } from '../../settings.ts'
 import type { Client } from '../../token-service.ts'
+import { ifUsable, WhichFirst } from '../../which-first.ts'
 import type { HttpRequest } from '../request.ts'
 import type { HttpSettings } from '../settings.ts'
 import { digestOf, Tokens } from '../tokens.ts'
@@ -13,6 +14,7 @@ import { AwsIdentities, signedByAws } from './aws.ts'
 import { keyOf, signedBody } from './body.ts'
 import { checkHolds, showing, trusting } from './certificate.ts'
 import type { Certificate } from '../../../secrets/keys.ts'
+import type { OldSecret } from '../../../secrets/index.ts'
 import { clientCertificate, type Parts, partsIn, signingKey } from './secret.ts'
 import type { SignedTokenSettings } from './settings.ts'
 import { withSignIn } from './soap-header.ts'
@@ -30,27 +32,34 @@ export interface Access {
   signed(request: HttpRequest, now: Date, hide: Hide): HttpRequest
   /** What of it is told to nobody. */
   secrets: readonly string[]
-  /** A token that can be asked for again when it is not accepted. */
-  token?: string
+  /** After the system did not accept a token: the same with another one. Once for a request. */
+  renewed?(): Promise<Access | null>
+  /** After the system did not accept the secret: the same with the other one of two. Once for a request. */
+  other?(): Promise<Access | null>
   scope?: string | null
   /** Shown on the line. */
   certificate?: Certificate
   /** It holds only for a moment, so a wrong clock is a reason for a no. */
   isOfMoment?: true
 }
-/** `refused`: the token that the system did not accept. Null: nothing is needed. */
-export type SignIn = (refused: string | null) => Promise<Access | null>
+/** For one request. Null: nothing is needed. */
+export type SignIn = () => Promise<Access | null>
 
 export interface SigningConnection<S extends SignInSettings> {
   settings: S
   secret: string | null
   /** Where somebody has agreed and the line needs a certificate too: the secret of the connection itself. */
   own?: string | null
+  /** The one before `secret`, or before `own`, which goes on for a while. */
+  old?: OldSecret | null
   renew?(): Promise<string>
   scope?: string | null
 }
 
 type Asked = Pick<ToolCall, 'connection' | 'forPerson'>
+
+/** Somebody has agreed, so what a request shows came of that and not of the secret of the connection. */
+export const isByConsent = ({ sign_in: signIn }: SignInSettings): boolean => typeof signIn === 'object' && ('person' in signIn || 'area' in signIn)
 
 const withHeaders = (request: HttpRequest, named: Record<string, string>): HttpRequest => {
   const headers = new Headers(request.headers)
@@ -61,6 +70,7 @@ const withHeaders = (request: HttpRequest, named: Record<string, string>): HttpR
 export class SignIns {
   private readonly tokens: Tokens
   private readonly identities: AwsIdentities
+  private readonly whichFirst: WhichFirst
 
   constructor(
     private readonly fetch: Fetch,
@@ -68,13 +78,44 @@ export class SignIns {
   ) {
     this.tokens = new Tokens(fetch, now)
     this.identities = new AwsIdentities(fetch, now)
+    this.whichFirst = new WhichFirst(now)
   }
 
   /** Rejects when the secret is missing or cannot be used, before anything leaves. */
   of<S extends SignInSettings>(connection: SigningConnection<S>, call: Asked, system: string, hide: Hide): SignIn {
-    const { settings, secret, own } = connection
+    const { settings, secret, own, old } = connection
     checkWay(typeof settings.sign_in === 'object' && 'person' in settings.sign_in, call.forPerson, system)
-    const byConsent = typeof settings.sign_in === 'object' && ('person' in settings.sign_in || 'area' in settings.sign_in)
+    const newest = this.withOne(connection, call, system, hide)
+    if (!old) return newest
+    const before = ifUsable(() => this.withOne({ ...connection, ...(isByConsent(settings) ? { own: old.value } : { secret: old.value }) }, call, system, hide))
+    return before === null ? newest : this.either(newest, before, WhichFirst.keyOf(call.connection, isByConsent(settings) ? (own ?? null) : secret, old), old, settings.client_certificate === true)
+  }
+
+  /** `shows`: a certificate goes over the line to the service that gives tokens too. When that service does not take it, the line breaks. */
+  private either(newest: SignIn, before: SignIn, key: string, old: OldSecret, shows: boolean): SignIn {
+    const isRefused = (error: unknown): boolean => error instanceof CallFailure && (error.code === SIGN_IN_NEEDED || (shows && error.code === 'sign_in_not_possible'))
+    return async () => {
+      const isOldFirst = this.whichFirst.isOld(key)
+      const other = (): Promise<Access | null> => {
+        this.whichFirst.refused(key, isOldFirst ? 'old' : 'new', old)
+        return isOldFirst ? newest() : before()
+      }
+      const orOther = async (access: () => Promise<Access | null>): Promise<Access | null> => {
+        try {
+          const given = await access()
+          return given && { ...given, other, ...(given.renewed && { renewed: () => orOther(given.renewed!) }) }
+        } catch (error) {
+          if (!isRefused(error)) throw error
+          return other()
+        }
+      }
+      return orOther(isOldFirst ? before : newest)
+    }
+  }
+
+  private withOne<S extends SignInSettings>(connection: SigningConnection<S>, call: Asked, system: string, hide: Hide): SignIn {
+    const { settings, secret, own } = connection
+    const byConsent = isByConsent(settings)
     const shows = settings.client_certificate === true
     // where somebody has agreed, `secret` is what came of it, and the one of the connection is only needed for the line
     const text = byConsent ? (own ?? null) : secret
@@ -88,11 +129,12 @@ export class SignIns {
 
     const certificate = clientCertificate(parts, system)
     const signIn = this.wayOf(connection, call, parts, certificate, system)
-    return async (refused) => {
+    const onLine = async (signingIn: SignIn): Promise<Access> => {
       checkHolds(certificate, this.now(), system)
-      const access = await signIn(refused)
-      return { signed: (request) => request, secrets: [], ...access, certificate }
+      const access = await signingIn()
+      return { signed: (request) => request, secrets: [], ...access, ...(access?.renewed && { renewed: () => onLine(access.renewed!) }), certificate }
     }
+    return () => onLine(signIn)
   }
 
   private wayOf<S extends SignInSettings>({ settings, secret, renew, scope }: SigningConnection<S>, { connection }: Asked, parts: Parts, certificate: Certificate | null, system: string): SignIn {
@@ -109,10 +151,18 @@ export class SignIns {
     if ('person' in sign_in || 'area' in sign_in) {
       let token = usableSecret(secret, system)
       let renewing: Promise<void> | null = null
-      return async (refused) => {
-        // requests that run at the same time meet the end of the token together
-        if (refused === token) await (renewing ??= readable(connection, renew!()).then((other) => { token = other }))
-        return { ...asBearer(token), ...(renew !== undefined && { token }), scope }
+      const withToken = (): Access => ({ ...asBearer(token), scope })
+      return async () => {
+        const held = token
+        if (renew === undefined) return withToken()
+        return {
+          ...withToken(),
+          async renewed() {
+            // requests that run at the same time meet the end of the token together
+            if (held === token) await (renewing ??= readable(connection, renew()).then((other) => { token = other }))
+            return withToken()
+          },
+        }
       }
     }
     if ('oauth' in sign_in) {
@@ -122,9 +172,16 @@ export class SignIns {
       const client: Client = { settings: service, secret: hasSecret ? word(parts.secret) : null, system, ...(make && { proof: { as: signed.as, make } }) }
       const line = trusting(this.fetch, settings)
       const way = { fetch: certificate ? showing(line, certificate) : line, key: digestOf(sign_in.oauth, parts) }
-      return async (refused) => {
-        const { access: token, scope } = await this.tokens.of(client, refused, way)
-        return { ...asBearer(token), token, scope }
+      return async () => {
+        const { access: token, scope } = await this.tokens.of(client, null, way)
+        return {
+          ...asBearer(token),
+          scope,
+          renewed: async () => {
+            const { access: another, scope } = await this.tokens.of(client, token, way)
+            return { ...asBearer(another), scope }
+          },
+        }
       }
     }
     if ('signed_token' in sign_in) {

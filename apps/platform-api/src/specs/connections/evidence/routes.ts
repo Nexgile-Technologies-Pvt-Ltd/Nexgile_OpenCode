@@ -10,44 +10,26 @@
  * - The project's activity and the audit log keep who made it and when, the number at its end and the SHA-256 of its bytes. With the sum,
  *   which the browser works out itself, anybody of the project can ask whether a file is still the one that was made.
  */
-import { join } from 'node:path'
 import type { OrgTx } from '@nexgile/db'
 import { EVIDENCE_MEDIA_TYPE, EVIDENCE_PER_MINUTE, type EvidenceMade, type SPECS_CONNECTION_ROUTES } from '@nexgile/platform-client'
 import { writtenAnchorId } from '@nexgile/spec-model'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
-import type { DocFileMade } from '../../../doc-files/content.ts'
-import { inMakerFolder, MakerFailed, runMaker } from '../../../doc-files/run-maker.ts'
 import type { Handlers } from '../../../http/bind-routes.ts'
 import type { AppDeps } from '../../../http/deps.ts'
 import { ApiError } from '../../../http/errors.ts'
 import type { RateLimitRule } from '../../../http/middleware/rate-limit.ts'
 import { eventActor, recordSpecsEvent } from '../../activity.ts'
-import { inTurn } from '../../doc-files/returned.ts'
+import { pdfOf } from '../../doc-files/one-pdf.ts'
 import { translator } from '../../doc-files/words.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject } from '../../http.ts'
 import { assertNoSecrets } from '../../repo-sync/export.ts'
 import { readerOf } from '../../requirement-sources.ts'
 import { askBeforeSending, askEnv } from '../../restricted/ways-out.ts'
 import { commitsHost } from './commits.ts'
-import { evidenceFile, type EvidenceFile } from './document.ts'
+import { evidenceFile } from './document.ts'
 import { readEvidence } from './facts.ts'
 
 const MADE: RateLimitRule = { key: 'user', limit: EVIDENCE_PER_MINUTE, windowSeconds: 60 }
-const MAKER_MS = 60_000
-
-/** Makes the PDF in a process of its own, one at a time in this service. */
-async function pdfOf({ job, document }: EvidenceFile): Promise<Uint8Array> {
-  const failed = () => new ApiError('unavailable', 'The file could not be made. Try again in a moment.')
-  return inMakerFolder(async (folder) => {
-    await Promise.all([Bun.write(join(folder, 'job.json'), JSON.stringify(job)), Bun.write(join(folder, job.items[0]!.file), JSON.stringify(document))])
-    const answer = await inTurn(() => runMaker<DocFileMade>(folder, 'make', { timeoutMs: MAKER_MS })).catch((err: unknown) => {
-      if (err instanceof MakerFailed) throw failed()
-      throw err
-    })
-    if (!('ok' in answer)) throw failed()
-    return Bun.file(join(folder, 'out')).bytes()
-  })
-}
 
 /** The file with these bytes, as the project's activity knows it. */
 async function madeWith(tx: OrgTx, projectId: string, sha256: string): Promise<EvidenceMade | null> {

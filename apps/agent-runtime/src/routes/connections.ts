@@ -4,8 +4,7 @@
  */
 import type { Standing } from '@nexgile/agent-runtime/connectors/area'
 import { connectionForms } from '@nexgile/agent-runtime/connectors'
-import { TEST_QUESTIONS } from '@nexgile/agent-runtime/connectors/sql'
-import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { type ConnectionTest, type JsonObject, TEST_QUESTIONS, type TestAsked } from '@nexgile/agent-runtime/contracts'
 import { usesOfConnection } from '@nexgile/agent-runtime/identity'
 import type { ShownSecret } from '@nexgile/agent-runtime/secrets'
 import { listConnectionEvents, listConnections, listIdentities } from '@nexgile/agent-runtime/store'
@@ -14,7 +13,7 @@ import { CONNECTION_NAME } from '../connectors-part.ts'
 import { hasFeature } from '../features.ts'
 import { actorOf } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
-import { Id, reason, Right, Time } from '../http/fields.ts'
+import { GivenTime, Id, reason, Right, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 import { settingRefusal } from './area-settings.ts'
@@ -25,6 +24,10 @@ const Kept = z.object({
   changedAt: Time,
   /** It is encrypted with an older key of `encryptionKeys`, which has to stay in the settings until `keys renew` has encrypted it anew. */
   hasOldKey: z.boolean(),
+  /** When it ends, as an administrator or its certificate says. Null: nobody has said so. */
+  endsAt: Time.nullable(),
+  /** Until then the one before goes on beside it. Null: there is none. */
+  oldUntil: Time.nullable(),
 })
 const Secret = z.object({ source: z.enum(['stored', 'file', 'environment', 'vault', 'aws', 'azure']), kept: Kept.nullable() })
 const params = z.object({ area: z.string(), connection: Id })
@@ -61,7 +64,7 @@ const agreedBy = (standing: readonly Standing[]): string[] => standing.flatMap((
 
 const Named = z.object({ id: z.string(), title: z.string() })
 /** What the record of the area says about a connection: `connection.<one of these>`. */
-const CONNECTION_CHANGES = ['account_connected', 'account_taken_back', 'secret_stored', 'secret_removed'] as const
+const CONNECTION_CHANGES = ['account_connected', 'account_taken_back', 'secret_stored', 'secret_removed', 'secret_end_set', 'old_secret_ended'] as const
 const CHANGES = 50
 const notThere = (): HttpError => new HttpError('not_found', 'The area has no such connection.')
 
@@ -181,6 +184,12 @@ export const connectionRoutes = [
       /** With which one it signs in. Null: with none, or `certificateProblem` says why nobody knows. */
       certificate: z.object({ name: z.string().nullable(), issuer: z.string().nullable(), from: Time, until: Time }).nullable(),
       certificateProblem: z.string().nullable(),
+      /** When its secret ends, as an administrator or the certificate says. Of a worker, the first one. */
+      endsAt: Time.nullable(),
+      /** Until then the secret of before goes on beside it. */
+      oldUntil: Time.nullable(),
+      /** Whether the secret of before may go on beside a new one for a while: the system can take two. */
+      mayGoOn: z.boolean(),
       timeZone: z.string(),
     }),
     async handle({ runtime, area, params: { connection } }) {
@@ -203,6 +212,8 @@ export const connectionRoutes = [
       settings: Settings,
       /** By the names of its parts. Null: what is kept stays, as long as the connection leads to the same place in the same way. */
       secret: GivenParts.nullable(),
+      /** When this secret ends, as the page of the system says. The operators hear of it 14 days before. */
+      secretEndsAt: GivenTime.nullable().optional(),
       /** Tests of packages and drafts may reach it. */
       test: z.boolean(),
       /** The number of its newest change. Null: there is no connection with this name. */
@@ -235,39 +246,46 @@ export const connectionRoutes = [
     path: '/api/v1/areas/:area/connections/:connection/test',
     who: { kind: 'roles', roles: ['operator', 'administrator'] },
     feature: 'connections',
-    summary: 'Asks a database whether the connection to it works: does it answer, is its certificate right, does it take the account, can the account read, and can it only read. For the last one it tries to make a table, which the database has to refuse. Asks a system of the catalogue whose account this is and what it may do, which changes nothing there.',
+    summary: 'Tests a connection, question by question: does the system answer, is its certificate right, does it take the account, can the account read, and can it only read. The secret that the connection has now is tried alone; when it is refused, so is the one that goes on beside it. It changes nothing: of a database it asks for a new table, which the database has to refuse. Where each person has an account of their own, the one of whoever asks is tried.',
     params,
-    errors: ['conflict'],
     answer: z.object({
-      /** Every question has the right answer. */
+      /** The system answers, and no question has the wrong answer. */
       ok: z.boolean(),
-      /** Such as `Oracle 19.24`. Null when nobody got so far. */
+      /** Such as `Oracle 19.24`. Null when nobody got so far, or the system does not say it. */
       version: z.string().nullable(),
       steps: z.array(
         z.object({
           question: z.enum(TEST_QUESTIONS),
-          /** `not_tested`: a question before it has no right answer, or the connection is not encrypted. */
+          /** `not_tested`: a question before it has the wrong answer, it does not apply, or nobody can know. */
           state: z.enum(['yes', 'no', 'not_tested']),
-          /** Why not, as the read of an agent would say it. */
+          /** Why not, as the read of an agent would say it. Of what was not tested: only when somebody can do something about it. */
           code: z.string().optional(),
           message: z.string(),
+          /** After so many milliseconds the system answered. */
+          ms: z.number().optional(),
+          /** So many tables, tools, sites or functions there are to read. */
+          count: z.number().optional(),
         }),
       ),
       warnings: z.array(z.string()),
-      /** Of a database without `steps`: the settings or the secret are not right, so nothing was asked. Of a system of the catalogue: why it does not work, or `rights_missing`. */
+      /** Why it is not `ok`: what the first question with the wrong answer says. Without `steps`: why nothing was asked, such as settings that are not right. */
       code: z.string().optional(),
       message: z.string().optional(),
+      /** The system refused the new secret, and another one goes on beside it: whether agents can still work with that one, and until when. */
+      old: z.object({ works: z.boolean(), until: Time.nullable() }).optional(),
       /** Of a system of the catalogue: how it stands now. */
       ready: Ready.optional(),
     }),
     async handle({ runtime, area, caller, params: { connection } }) {
       const row = (await runtime.keptSecrets.list(area)).connections.find(({ name }) => name === connection)
       if (!row) throw notThere()
-      if (row.kind === 'app') return testReady(runtime, area, connection, actorOf(caller).id)
-      if (row.kind !== 'sql') throw new HttpError('conflict', 'Only a connection to a database or to a system of the catalogue can be tested so far.', { reason: 'no_database' })
-      const result = await runtime.connectors.testDatabase(area, connection)
-      runtime.log.info('connection_tested', { area, connection, by: actorOf(caller).id, ok: result.ok })
-      return result
+      // where each person has an account of their own, the one of whoever tests it is tried
+      const asked = { areaId: area, connection, forPerson: caller.kind === 'person' ? caller.id : null, signal: AbortSignal.timeout(TEST_MS) }
+      const tested = row.kind === 'app' ? await testReady(runtime, asked) : { test: await runtime.connectors.test(asked) }
+      if (!tested.test) throw notThere()
+      const { test, ...more } = tested
+      runtime.log.info('connection_tested', { area, connection, by: actorOf(caller).id, ok: test.ok, ...(test.code !== undefined && { code: test.code }) })
+      return { ...test, ...more }
     },
   }),
   route({
@@ -334,7 +352,14 @@ export const connectionRoutes = [
     summary: 'Gives the Runtime the secret of a connection with `secret: stored`, or another one in its place. The next call signs in with it. Nobody can read it back.',
     params,
     /** The whole secret, or its parts by their names. Of a worker, a part that is not here stays as it is. */
-    body: z.strictObject({ value: z.string().optional(), parts: GivenParts.optional() }).superRefine(({ value, parts }, ctx) => {
+    body: z.strictObject({
+      value: z.string().optional(),
+      parts: GivenParts.optional(),
+      /** When it ends, as the page of the system says. The operators hear of it 14 days before. */
+      endsAt: GivenTime.nullable().optional(),
+      /** So long the one before goes on: it is tried when the system refuses the new one. At most 90 days. Without it, the one before is forgotten at once. */
+      oldUntil: GivenTime.nullable().optional(),
+    }).superRefine(({ value, parts }, ctx) => {
       if ((value === undefined) === (parts === undefined)) ctx.addIssue({ code: 'custom', path: ['value'], message: value === undefined ? 'is missing' : 'stands beside "parts": write one of the two' })
     }),
     /** `wasCut`: it ended with a line break, which was cut. */
@@ -342,20 +367,56 @@ export const connectionRoutes = [
     answer: z.object({ wasCut: z.boolean() }),
     async handle({ runtime, area, caller, params: { connection }, body }) {
       const actor = personOf(caller)
+      const times = { endsAt: body.endsAt ?? null, oldUntil: body.oldUntil ?? null }
+      for (const [field, time] of Object.entries(times)) if (time !== null && !hasFeature(runtime.settings, area, 'connections')) throw new HttpError('bad_request', 'The time of a secret needs the part "connections", which is off in this area.', { fields: [{ field, message: 'needs the part "connections"' }] })
       const given = body.value !== undefined ? { value: body.value } : await runtime.savedConnections.textOf(area, connection, body.parts!)
       if (!given) throw notThere()
       if ('part' in given) throw wrongSecret(`parts.${given.part}`, given.message)
       const { value } = given
-      const result = await runtime.keptSecrets.put(area, connection, value, actor)
+      const result = await runtime.keptSecrets.put(area, connection, value, actor, times)
       if (result.kind === 'refused') {
-        const field = result.part === undefined ? 'value' : `parts.${result.part}`
+        const field = result.time ?? (result.part === undefined ? 'value' : `parts.${result.part}`)
         if (result.code === 'no_connection') throw new HttpError('not_found', result.message)
         if (result.code === 'not_right') throw wrongSecret(field, result.message)
+        if (result.code === 'wrong_time') throw wrongTime(field, result.message)
         if (result.code === 'not_stored') throw new HttpError('conflict', result.message, { reason: result.code })
         throw new HttpError('bad_request', `The value ${result.message}.`, { fields: [{ field, message: result.message }] })
       }
       runtime.log.info('secret_stored', { area, connection, by: actor.id })
       return { wasCut: result.wasCut }
+    },
+  }),
+  route({
+    id: 'connections.set_secret_end',
+    method: 'PUT',
+    path: '/api/v1/areas/:area/connections/:connection/secret/end',
+    who: { kind: 'roles', roles: ['administrator'], people: true },
+    feature: 'connections',
+    summary: 'Says when the secret of a connection ends, or that nobody knows it. The operators hear of it 14 days before. A certificate says its last day itself, and no later one counts.',
+    params,
+    /** `part`: of a worker, the name of the secret. */
+    body: z.strictObject({ endsAt: GivenTime.nullable(), part: z.string().max(100).optional() }),
+    answer: null,
+    async handle({ runtime, area, caller, params: { connection }, body: { endsAt, part = null } }) {
+      const actor = personOf(caller)
+      const result = await runtime.keptSecrets.setEnd(area, connection, endsAt, actor, part)
+      if (result.kind === 'refused') throw result.code === 'wrong_time' ? wrongTime('endsAt', result.message) : new HttpError('not_found', result.message)
+      runtime.log.info('secret_end_set', { area, connection, by: actor.id })
+    },
+  }),
+  route({
+    id: 'connections.end_old_secret',
+    method: 'DELETE',
+    path: '/api/v1/areas/:area/connections/:connection/secret/old',
+    who: { kind: 'roles', roles: ['administrator'], people: true },
+    feature: 'connections',
+    summary: 'The secret of before does not go on beside the new one any more. The Runtime forgets it, and the next call uses the new one alone.',
+    params,
+    answer: null,
+    async handle({ runtime, area, caller, params: { connection } }) {
+      const actor = personOf(caller)
+      if (!(await runtime.keptSecrets.endOld(area, connection, actor))) throw new HttpError('not_found', 'No secret of before goes on for this connection.')
+      runtime.log.info('old_secret_ended', { area, connection, by: actor.id })
     },
   }),
   route({
@@ -376,6 +437,7 @@ export const connectionRoutes = [
   }),
 ]
 
+const wrongTime = (field: string, message: string): HttpError => new HttpError('bad_request', `"${field}" ${message}.`, { fields: [{ field, message }] })
 /** `message`: what is wrong with a part, or a whole sentence about all of it. None of them holds what was given. */
 const wrongSecret = (field: string, message: string): HttpError => new HttpError('bad_request', /^[A-Z]/.test(message) ? message : `The field "${field}" ${message}.`, { reason: 'wrong_secret', fields: [{ field, message }] })
 
@@ -383,17 +445,23 @@ const wrongSecret = (field: string, message: string): HttpError => new HttpError
 const asInTheRequest = ({ code, message, more }: HttpError): HttpError =>
   new HttpError(code, message, { ...more, ...(more.fields && { fields: more.fields.map((one) => ({ ...one, field: one.field.replace(/^value\./, '') })) }) })
 
-async function testReady(runtime: Runtime, area: string, connection: string, by: string) {
-  const standing = await runtime.readyConnections.look(area, connection, AbortSignal.timeout(TEST_MS))
-  if (!standing) throw new HttpError('conflict', 'Each person has an account of their own here, so there is no account of the area to ask about.', { reason: 'of_people' })
-  const { look, lacks, system } = standing
-  const problem = look?.problem ?? (lacks && { code: 'rights_missing', message: `The account works, but it lacks rights that the connection allows: ${lacks.rights.map(({ right }) => right).join(', ')}. An administrator of ${system} gives them.` })
-  // it was changed while the system was asked
-  const why = look ? problem : { code: 'changed_meanwhile', message: 'The connection was changed while it was tested. Test it again.' }
-  runtime.log.info('connection_tested', { area, connection, by, ok: why === null, ...(why && { code: why.code }) })
+async function testReady(runtime: Runtime, asked: TestAsked) {
+  const { areaId: area, connection, signal } = asked
+  let test: ConnectionTest | null = null
+  // what the system says about the account is kept, so it is asked once
+  const standing = await runtime.readyConnections.look(area, connection, signal, async () => {
+    const tested = await runtime.connectors.testAccount(asked)
+    test = tested.test
+    return tested.account
+  })
+  // of an account of their own, nothing is kept for the area
+  test ??= await runtime.connectors.test(asked)
+  if (!test || !standing) return { test }
+  const ready = readyOf(standing, await namesIn(runtime, area, agreedBy([standing])))
+  if (test.ok && !standing.look) return { test: { ...test, ok: false, code: 'changed_meanwhile', message: 'The connection was changed while it was tested. Test it again.' }, ready }
   // it may have been repaired just now
-  if (why === null) await runtime.appAsker.hurryConnection(area, connection)
-  return { ok: why === null, version: null, steps: [], warnings: [], ...(why ?? {}), ready: readyOf(standing, await namesIn(runtime, area, agreedBy([standing]))) }
+  if (test.ok) await runtime.appAsker.hurryConnection(area, connection)
+  return { test, ready }
 }
 /** Somebody waits in front of the page. */
-const TEST_MS = 20_000
+const TEST_MS = 40_000

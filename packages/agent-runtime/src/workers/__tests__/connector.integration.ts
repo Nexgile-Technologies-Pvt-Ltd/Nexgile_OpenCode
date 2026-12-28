@@ -126,6 +126,20 @@ test('a read whose answer is large is given up when there is no room, and leaves
   }
 })
 
+test('the test of the connection says whether a worker is there now, and what it offers', async () => {
+  const { exchange, key, connector } = await fresh()
+  const tested = async () => {
+    const { ok, steps } = await connector.test({ areaId: 'finance', connection: 'prices' })
+    return [ok, ...steps.map(({ state, code, count }) => [state, code, count].filter((one) => one !== undefined).join(' '))]
+  }
+  expect(await tested()).toEqual([false, 'no no_worker', 'not_tested', 'not_tested', 'not_tested', 'not_tested'])
+  const working = w.worker(exchange, key, [TAX, BOOK], () => output('x'))
+  while ((await exchange.here('finance', 'prices')).length === 0) await Bun.sleep(20)
+  expect(await tested()).toEqual([true, 'yes', 'not_tested', 'yes', 'yes 2', 'not_tested'])
+  expect((await connector.test({ areaId: 'finance', connection: 'others' })).ok).toBe(false)
+  await working.stop()
+})
+
 describe('an action', () => {
   test('is one call for its attempt, however often it is asked for, and has the key of the ledger', async () => {
     const { exchange, key, connector, call } = await fresh()

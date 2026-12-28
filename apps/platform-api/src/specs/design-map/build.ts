@@ -517,7 +517,7 @@ export type MarkBeside = Omit<DesignMark, 'places' | 'hasHiddenPlaces'> & { plac
 
 /**
  * The marks beside a document (`documentId`): those of the part or the piece that it is about, with the pieces that no document
- * and no block describes, and those of each component that its blocks describe. An overview also has what is in no box's code. With
+ * and no block describes, and those of each other component that its blocks describe. An overview also has what is in no box's code. With
  * `component`: the marks of the piece of that name.
  */
 export function marksBeside(map: SystemMap, at: { documentId?: string | undefined; component?: string | undefined }): MarkBeside[] {
@@ -533,7 +533,7 @@ export function marksBeside(map: SystemMap, at: { documentId?: string | undefine
   const names = new Map(document ? map.input.blocks.filter((b) => b.documentId === document.id).map((b) => [nameKey(b.name), b.name]) : [])
   return map.input.points.flatMap((p) => {
     const boxes = markedBoxes(map.boxes, p.places).map((id) => byId.get(id)!)
-    const components = [...new Set(boxes.flatMap((b) => (b.component !== null && names.has(nameKey(b.component)) ? [names.get(nameKey(b.component))!] : [])))]
+    const components = [...new Set(boxes.flatMap((b) => (b.component !== null && names.has(nameKey(b.component)) && !isAbout(b) ? [names.get(nameKey(b.component))!] : [])))]
     const isOfDocument = boxes.length === 0 ? document?.scope === 'overview' : boxes.some(isAbout)
     return isOfDocument || components.length > 0 ? [{ ...markJson(p), isOfDocument, components, places: p.places }] : []
   })

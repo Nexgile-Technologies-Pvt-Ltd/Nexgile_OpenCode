@@ -57,9 +57,9 @@ async function activated(options: HandbookOptions): Promise<any> {
   return good(activate(release.id))
 }
 interface Told { run: string; texts: string[]; documents: any[]; notes: string[]; state: string }
-const begin = async (question: string, workflow = 'ask'): Promise<string> => (await good(as('olga', 'POST', `${AREA}/workflows/${workflow}/runs`, { input: { number: `q-${++count}`, question } }), 201)).runId
+const begin = async (question: string, workflow = 'ask', more: object = {}): Promise<string> => (await good(as('olga', 'POST', `${AREA}/workflows/${workflow}/runs`, { input: { number: `q-${++count}`, question, ...more } }), 201)).runId
 const eventsOf = async (runId: string): Promise<any[]> => (await good(as('olga', 'GET', `${AREA}/runs/${runId}/events`))).events.map(({ event }: any) => event)
-const ask = async (question: string, workflow?: string): Promise<Told> => toldBy(await begin(question, workflow))
+const ask = async (question: string, workflow?: string, more?: object): Promise<Told> => toldBy(await begin(question, workflow, more))
 async function toldBy(runId: string): Promise<Told> {
   let run: any
   await until('the case is over', async () => (run = (await as('olga', 'GET', `${AREA}/runs/${runId}`)).body).endedAt !== null && run.isSettled)
@@ -102,6 +102,101 @@ describe('with the switch on', () => {
     const found = () => good(as('sven', 'POST', `${BASES}/${base}/search`, { question: 'When do I get a refund?', by: 'meaning' }))
     await until('it is found by its meaning', async () => (await found()).parts.length > 0)
     expect(await found()).toMatchObject({ version: 1, withoutMeaning: null, parts: [{ text: 'Die Erstattung kommt nach 14 Tagen.', by: 'meaning', document: { name: 'money', version: 1 } }] })
+  })
+
+  test('how it is searched is a setting of the base: the next run goes by it without a release, and two people do not overwrite each other (KBS-4)', async () => {
+    const base = await newBase()
+    await activated({ base, by: null, limit: null })
+    for (const key of ['one', 'two', 'three', 'four', 'five', 'six']) await good(send(base, key, `The refund of kind ${key} is paid at once.`))
+    const settings = `${BASES}/${base}/settings`
+    const first = await good(as('sven', 'GET', settings))
+    expect(first).toMatchObject({ settings: { by: 'both', limit: 5, least: 0, alike: 'keep', sort: false, draft: false, length: 1_600, shared: 0, where: [] }, isEarlier: false, answering: null, rebuild: null, drafts: { usd: '0', drafts: 0 }, models: { meaning: true, sorts: false } })
+    expect((await ask('How much is the refund?')).texts).toHaveLength(5)
+
+    expect((await as('sven', 'PATCH', settings, { limit: 2 })).status).toBe(403)
+    const changed = await good(as('eddie', 'PATCH', settings, { limit: 2, seen: first.seen }))
+    expect(changed.settings).toEqual({ ...first.settings, limit: 2 })
+    const next = await ask('How much is the refund?')
+    expect(next.texts).toHaveLength(2)
+    expect(next.notes).toContain(`Read in version 7 of the knowledge base "${base}".`)
+    expect((await good(as('sven', 'GET', `${BASES}/${base}/versions`))).versions[0]).toMatchObject({ number: 7, what: 'settings', settings: { limit: 2 }, by: { name: 'Eddie' } })
+    // Olga still has the page open that she opened before Eddie
+    const late = await as('olga', 'PATCH', settings, { limit: 9, seen: first.seen })
+    expect([late.status, late.body.error.code]).toEqual([409, 'conflict'])
+    expect(late.body.error.message).toContain('Somebody else has changed how this knowledge base is searched')
+    expect((await good(as('olga', 'GET', settings))).settings.limit).toBe(2)
+    // back to the version before brings its settings back
+    await good(as('olga', 'POST', `${BASES}/${base}/back`, { version: 6 }))
+    expect((await good(as('olga', 'GET', settings))).settings.limit).toBe(5)
+  })
+
+  test('settings that would find nothing, or too much, are refused with a sentence, and nothing of them is kept (KBS-4)', async () => {
+    const base = await newBase()
+    const settings = `${BASES}/${base}/settings`
+    const before = await good(as('eddie', 'GET', settings))
+    for (const [body, says] of [
+      [{ least: 1 }, 'A lowest score of 1 lets nothing through'], [{ limit: 0 }, 'at least 1 part'], [{ limit: 1_000 }, 'at most 50 parts'], [{ length: 400, shared: 500 }, 'Two parts cannot share 500 letters, because a part has only 400'], [{ shared: 900 }, 'Two parts would share 900 of their 1600 letters'],
+      [{ where: [{ field: 'country', is: 'equals' }] }, 'names nothing that the field is compared with'], [{}, 'says nothing that shall change'], [{ seen: 'x' }, 'says nothing that shall change'], [{ limit: 3, what: 1 }, 'what'],
+    ] as const) {
+      const { status, body: { error } } = await as('eddie', 'PATCH', settings, body)
+      expect({ body, status, says: JSON.stringify(error).includes(says) }).toEqual({ body, status: 400, says: true })
+    }
+    expect(await good(as('eddie', 'GET', settings))).toEqual(before)
+  })
+
+  test('another length of the parts reads all documents once more, and until that is done the old ones answer (KBS-4)', async () => {
+    const base = await newBase()
+    const settings = `${BASES}/${base}/settings`
+    const long = Array.from({ length: 12 }, (_, at) => `Rule ${at + 1} says that the refund for room ${at + 1} is ${at + 10} euros, and that nobody has to ask for it twice.`).join('\n\n')
+    await good(send(base, 'long', `# Rules\n\n${long}`))
+    const search = async () => (await good(as('sven', 'POST', `${BASES}/${base}/search`, { question: 'refund room 7', by: 'words' }))) as { version: number; parts: Array<{ text: string }> }
+    const old = (await search()).parts[0]!.text.length
+    const { rebuild } = await good(as('eddie', 'PATCH', settings, { length: 200, shared: 50 }))
+    expect(rebuild).toMatchObject({ settings: { length: 200, shared: 50 }, by: { name: 'Eddie' }, documents: 1 })
+    await until('the new index is there', async () => {
+      const [found, now] = [await search(), await good(as('eddie', 'GET', settings))]
+      // whichever of them answers in this moment, it finds it
+      expect(found.parts.length).toBeGreaterThan(0)
+      return now.rebuild === null
+    })
+    const found = await search()
+    expect(found.version).toBe(2)
+    expect(Math.max(...found.parts.map(({ text }) => text.length))).toBeLessThanOrEqual(200)
+    expect(old).toBeGreaterThan(200)
+    // nothing to stop is no mistake
+    expect(await good(as('eddie', 'DELETE', `${settings}/rebuild`))).toMatchObject({ rebuild: null, settings: { length: 200 } })
+  })
+
+  test('whoever may change it tries other settings on one search, and nothing of them is kept (KBS-4)', async () => {
+    const base = await newBase()
+    await good(send(base, 'limits', 'The refund is 80 euros for a night in one of our houses, and whoever wants it writes a letter.'))
+    const search = `${BASES}/${base}/search`
+    const tries = { by: 'words', least: 0.9 }
+    const found = await good(as('eddie', 'POST', search, { question: 'refund for a pool in the winter', tries }))
+    expect(found).toMatchObject({ version: 1, parts: [], underCount: 1, under: [{ document: { name: 'limits' }, by: 'words' }], alike: [], sortedBy: null, notSorted: null, draft: null, notDrafted: null })
+    expect(found.under[0].score).toBeGreaterThan(0)
+    expect(found.under[0].score).toBeLessThan(0.9)
+    await good(send(base, 'late', 'A refund after a year is not paid.'))
+    expect(await good(as('eddie', 'POST', search, { question: 'refund', tries: { sort: true, draft: true, by: 'both' } }))).toMatchObject({ sortedBy: null, notSorted: 'no_model', draft: null, notDrafted: 'no_model' })
+    expect((await as('sven', 'POST', search, { question: 'refund', tries })).status).toBe(403)
+    const { status, body } = await as('eddie', 'POST', search, { question: 'refund', tries: { length: 300 } })
+    expect([status, body.error.message]).toEqual([400, expect.stringContaining('The length of the parts cannot be tried')])
+    expect(await good(as('eddie', 'GET', `${BASES}/${base}/settings`))).toMatchObject({ settings: { least: 0, sort: false } })
+  })
+
+  test('a workflow finds only what holds in the country of its case, and nothing when the case names none (KBS-4)', async () => {
+    const base = await newBase()
+    const fields = (value: object) => `&fields=${encodeURIComponent(JSON.stringify(value))}`
+    await good(send(base, 'de', 'The refund is 80 euros.', 'eddie', fields({ Country: ['DE'] })))
+    await good(send(base, 'at', '---\ncountry: AT\n---\n\nThe refund is 90 euros.'))
+    await activated({ base, where: [{ field: 'country', is: 'equals', case: 'country' }] })
+    expect(await good(as('eddie', 'GET', `${BASES}/${base}/document?name=de`))).toMatchObject({ fields: { Country: ['DE'] } })
+    const [de, at] = [await ask('How much is the refund?', 'ask', { country: 'de' }), await ask('How much is the refund?', 'ask', { country: 'AT' })]
+    expect([de.texts, at.texts]).toEqual([['The refund is 80 euros.'], ['The refund is 90 euros.']])
+    expect(de.notes.join(' ')).toContain('whose field "country" fits')
+    const none = await ask('How much is the refund?', 'ask', { country: '' })
+    expect(none.texts).toEqual([])
+    expect(JSON.stringify(await eventsOf(none.run))).toContain('The field \\"country\\" of this case is empty')
   })
 
   test('the installation says which bases are missing, and the activation is refused until they are there', async () => {
@@ -193,6 +288,65 @@ describe('with the switch on', () => {
     expect(await good(as('eddie', 'PUT', `${BASES}/${base}/documents?name=broken&file=broken.pdf`, bytes('%PDF-1.7 nothing')))).toMatchObject({ unreadable: 1, version: null })
     expect(await good(put(`digest=${'0'.repeat(64)}`, bytes('y')))).toMatchObject({ unreadable: 1, version: null })
     expect(await good(as('eddie', 'GET', `${BASES}/${base}/unreadable`))).toMatchObject({ documents: [{ name: 'broken', message: expect.stringMatching(/\.$/) }, { name: 'x', why: 'changed', message: expect.stringMatching(/\.$/) }] })
+  })
+
+  test('whoever makes a base chooses from the roles and the packages of the area, and nobody else reads which there are (KBS-3)', async () => {
+    const base = await newBase()
+    const choices = `${AREA}/knowledge-base-choices`
+    const { roles, packages } = await good(as('ada', 'GET', choices))
+    expect(roles).toContainEqual({ role: 'editors', people: 1 })
+    // named by a base, and nobody has it
+    await good(as('ada', 'PATCH', `${BASES}/${base}`, { searchers: ['clerk', 'night-watch'] }))
+    expect((await good(as('olga', 'GET', choices))).roles).toContainEqual({ role: 'night-watch', people: 0 })
+    expect(packages).toEqual(packages.toSorted((a: any, b: any) => (a.name < b.name ? -1 : 1)))
+    for (const who of ['eddie', 'sven'] as const) expect((await as(who, 'GET', choices)).status).toBe(403)
+    expect((await as('nora', 'GET', choices)).status).toBe(404)
+    // times are those of the area
+    expect([(await good(as('sven', 'GET', BASES))).timeZone, (await good(as('sven', 'GET', `${BASES}/${base}`))).timeZone]).toEqual(['Europe/Berlin', 'Europe/Berlin'])
+  })
+
+  test('a list says how many fit, by the kind of the file too, and all of them go in one change. Whoever looked at an older version is stopped (KBS-3)', async () => {
+    const base = await newBase()
+    const documents = `${BASES}/${base}/documents`
+    await good(as('eddie', 'POST', `${BASES}/${base}/changes`, { put: ['north', 'south', 'west'].map((name) => ({ name: `houses/${name}`, text: `The house in the ${name}.` })) }), 201)
+    await good(as('eddie', 'PUT', `${documents}?name=table&file=table.csv`, bytes('a,b\n1,2')))
+    expect(await good(as('sven', 'GET', `${documents}?search=houses&limit=2`))).toMatchObject({ version: 2, count: 3, documents: [{ name: 'houses/north' }, { name: 'houses/south' }], next: 'houses/south' })
+    expect((await as('sven', 'GET', `${documents}?kind=spreadsheets`)).status).toBe(400)
+    const { count, documents: tables } = await good(as('sven', 'GET', `${documents}?kind=csv`))
+    expect([count, tables.map(({ name }: any) => name)]).toEqual([1, ['table']])
+    const change = (body: object, who: keyof typeof people = 'eddie') => as(who, 'POST', `${BASES}/${base}/changes`, body)
+    // the table came after the version that they saw. The houses are as they were
+    const late = await change({ removeAll: {}, seen: 1 })
+    expect(late).toMatchObject({ status: 409, body: { error: { reason: 'changed', message: expect.stringMatching(/\.$/) } } })
+    expect((await change({ removeAll: {} }, 'sven')).status).toBe(403)
+    expect((await change({ removeAll: {}, remove: ['table'] })).status).toBe(400)
+    expect((await change({ removeAll: { name: 'x' } })).status).toBe(400)
+    expect(await good(change({ removeAll: { search: 'houses' }, seen: 1 }), 201)).toMatchObject({ version: 3, removed: 3 })
+    expect(await good(as('sven', 'GET', documents))).toMatchObject({ count: 1, documents: [{ name: 'table', isInPart: false }], next: null })
+
+    const compare = `${BASES}/${base}/compare`
+    expect(await good(as('eddie', 'GET', `${compare}?from=1&to=3&limit=2`))).toEqual({
+      added: 1, changed: 0, removed: 3, next: 'houses/south', documents: ['north', 'south'].map((name) => ({ name: `houses/${name}`, title: `houses/${name}`, what: 'removed', isOtherText: true })),
+    })
+    expect(await good(as('eddie', 'GET', `${compare}?from=0&to=1`))).toMatchObject({ added: 3, changed: 0, removed: 0, next: null })
+    expect((await as('sven', 'GET', `${compare}?from=1&to=3`)).status).toBe(403)
+    for (const query of ['from=1', 'from=x&to=2', 'from=-1&to=2', 'from=1&to=2&limit=0']) expect((await as('eddie', 'GET', `${compare}?${query}`)).status).toBe(400)
+    expect((await as('eddie', 'GET', `${compare}?from=1&to=9`)).status).toBe(404)
+  })
+
+  test('a file that was handed in and is not wanted any more is deleted, by whoever gave it (KBS-3)', async () => {
+    const base = await newBase()
+    const files = `${BASES}/${base}/files`
+    const { id } = await good(as('eddie', 'POST', `${files}?name=long.txt`, bytes('The refund is 80 euros.')), 201)
+    expect((await as('olga', 'DELETE', `${files}/${id}`)).status).toBe(404)
+    expect((await as('sven', 'DELETE', `${files}/${id}`)).status).toBe(403)
+    expect((await as('eddie', 'DELETE', `${files}/${id}`)).status).toBe(204)
+    expect((await as('eddie', 'POST', `${BASES}/${base}/changes`, { put: [{ name: 'long', file: id }] })).status).toBe(400)
+    // one that a document stands for is not deleted by its address
+    const kept = await good(as('eddie', 'POST', `${files}?name=long.txt`, bytes('The refund is 80 euros.')), 201)
+    await good(as('eddie', 'POST', `${BASES}/${base}/changes`, { put: [{ name: 'long', file: kept.id }] }), 201)
+    expect(await as('eddie', 'DELETE', `${files}/${kept.id}`)).toMatchObject({ status: 409, body: { error: { reason: 'file_used', message: expect.stringContaining('knowledge base') } } })
+    expect((await as('eddie', 'GET', `${BASES}/${base}/document/file?name=long`)).body).toBe('The refund is 80 euros.')
   })
 
   test('a name with an umlaut is one document, whichever machine wrote it, and so is its text for the search', async () => {

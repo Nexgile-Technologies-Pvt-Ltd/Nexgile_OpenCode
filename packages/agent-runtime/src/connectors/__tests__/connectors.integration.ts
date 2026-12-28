@@ -36,7 +36,7 @@ beforeAll(async () => {
   connectors = connectorsOf({
     store: runtime.store,
     // GTW-7 brings the real sources; here a secret of the kind "environment"
-    secretOf: (areaId, name) => (areaId === 'sales' && env[name.toUpperCase()] !== undefined ? Promise.resolve(env[name.toUpperCase()]!) : Promise.reject(new Error('no such secret'))),
+    secretOf: (areaId, name) => (areaId === 'sales' && env[name.toUpperCase()] !== undefined ? Promise.resolve({ value: env[name.toUpperCase()]!, old: null }) : Promise.reject(new Error('no such secret'))),
     toolChanged: async ({ areaId, connection, tool }) => void met.push(`${areaId} ${connection} ${tool}`),
     others: { worker: crm },
   })
@@ -205,6 +205,27 @@ test('a connection of the kind http calls the service at its address, with the s
   delete env.LEDGER
   expect(await invoice()).toBe('not_sent no_settings')
   await closeLedgerly()
+})
+
+test('the secret of before is shown to a system only where the settings of now let two be right: never as a second password of one account', async () => {
+  const shown: string[] = []
+  const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (request) => (shown.push(request.headers.get('authorization') ?? ''), new Response('{}', { status: 401 })) })
+  const both = connectorsOf({ store: runtime.store, secretOf: () => Promise.resolve({ value: 'new-one', old: { value: 'old-one', used() {} } }), toolChanged: () => Promise.resolve() })
+  const call = httpCall({ method: 'GET', path: '/invoices' }, {}, { areaId: 'sales', connection: 'two-ways' })
+  const ask = async (signIn: unknown) => {
+    shown.length = 0
+    await inSales((tx) => putConnection(tx, { name: 'two-ways', kind: 'http', settings: { url: `http://127.0.0.1:${server.port}`, sign_in: signIn } as never, secret: 'tools', by: 'olivia', at }))
+    await (await both.of('sales', 'two-ways'))!.read(call)
+    return shown
+  }
+  try {
+    expect(await ask('bearer')).toEqual(['Bearer new-one', 'Bearer old-one'])
+    expect(await ask({ basic: { user: 'agents' } })).toEqual([`Basic ${btoa('agents:new-one')}`])
+  } finally {
+    await both.close()
+    await server.stop(true)
+    await inSales((tx) => deleteConnection(tx, 'two-ways'))
+  }
 })
 
 test('a connection on which people sign in themselves gets the token of the person, and without that part nothing', async () => {

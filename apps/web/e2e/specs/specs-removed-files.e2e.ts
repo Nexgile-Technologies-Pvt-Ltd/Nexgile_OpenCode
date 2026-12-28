@@ -15,7 +15,8 @@
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { expectStatus, GONE_FILE, idOf, listed, openFile, panel, pressAction, row } from './support/knowledge-page.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, HAS_NEW_SCREENS, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 import { seedDocument } from './support/spec-editor.ts'
 
 const ADMIN = 'admin@acme.test'
@@ -25,7 +26,11 @@ const QUOTE = 'A parcel that is refused twice goes back to the depot in Lund wit
 const FILE = 'Depot agreement 2026.md'
 const TEXT = `# Depot agreement\n\n## Returns\n\n${QUOTE}\n\nThe depot keeps it for thirty days.\n`
 
-const file = (page: Page, name: string) => page.locator('[data-knowledge-file]').filter({ has: page.locator('[data-knowledge-name]', { hasText: name }) })
+/** Asks to delete the file, and shows what is offered then. */
+async function askDelete(page: Page, name: string): Promise<void> {
+  await pressAction(page, name, 'delete')
+  await expect(page.locator('[data-knowledge-delete-confirm]')).toBeVisible()
+}
 
 async function fits320(page: Page) {
   const before = page.viewportSize()!
@@ -42,6 +47,7 @@ test('an Admin deletes a file for legal reasons and sees which document still qu
     { email: EDITOR, orgRole: 'editor' },
     { email: VIEWER, orgRole: 'viewer' },
   ])
+  for (const { consoleGuard } of Object.values(team.people)) consoleGuard.allow(GONE_FILE)
   const project = await createProject(team, { name: 'Parcels', key: 'PCL' })
   await addProjectMember(team, project.id, ADMIN, 'admin')
   await addProjectMember(team, project.id, EDITOR, 'editor')
@@ -52,21 +58,26 @@ test('an Admin deletes a file for legal reasons and sees which document still qu
   const admin = team.people[ADMIN]!.page
   const knowledge = `${specsPaths.project(team.orgSlug, project.key)}/knowledge`
   const settings = `/o/${team.orgSlug}/settings/knowledge`
-  await openShown(admin, team, knowledge, admin.locator('[data-knowledge-search]'))
-  await admin.locator('input[type="file"]').first().setInputFiles({ name: FILE, mimeType: 'text/markdown', buffer: Buffer.from(TEXT) })
-  await expect(file(admin, FILE)).toHaveAttribute('data-knowledge-file-status', 'ready', { timeout: 60_000 })
-  const fileId = (await file(admin, FILE).getAttribute('data-knowledge-file'))!
+  await openShown(admin, team, knowledge, panel(admin))
+  await admin.locator('[data-knowledge-file-input]').setInputFiles({ name: FILE, mimeType: 'text/markdown', buffer: Buffer.from(TEXT) })
+  await expectStatus(admin, FILE, 'ready')
+  const fileId = await idOf(admin, FILE)
   await clientOf(team).call('specs.knowledge.project.createNote', { params: { orgId: team.orgId, projectId: project.id }, body: { name: 'Our note.md', markdown: '# Our note\n' } })
 
   await test.step('an Editor may delete a file, but not for legal reasons; a Viewer neither', async () => {
     const editor = team.people[EDITOR]!.page
-    await openShown(editor, team, knowledge, file(editor, FILE))
-    await file(editor, FILE).getByRole('button', { name: `Delete ${FILE}` }).click()
-    await expect(file(editor, FILE).locator('[data-knowledge-delete-confirm]')).toBeVisible()
+    await openShown(editor, team, knowledge, panel(editor))
+    await askDelete(editor, FILE)
     await expect(editor.locator('[data-knowledge-erase]')).toHaveCount(0)
     const viewer = team.people[VIEWER]!.page
-    await openShown(viewer, team, knowledge, file(viewer, FILE))
-    await expect(file(viewer, FILE).getByRole('button', { name: `Delete ${FILE}` })).toHaveCount(0)
+    await openShown(viewer, team, knowledge, panel(viewer))
+    const read = await openFile(viewer, FILE)
+    if (HAS_NEW_SCREENS) {
+      await read.locator('[data-bar-part="menu"]').click()
+      await expect(viewer.getByRole('menuitem').first()).toBeVisible()
+      await expect(viewer.getByRole('menuitem', { name: 'Delete' })).toHaveCount(0)
+      await viewer.keyboard.press('Escape')
+    } else await expect(read.getByRole('button', { name: `Delete ${FILE}` })).toHaveCount(0)
     for (const email of [EDITOR, VIEWER]) {
       const refused = await clientOf(team, team.people[email]).call('specs.knowledgeRemovals.create', { params: { orgId: team.orgId, fileId } }, { idempotencyKey: crypto.randomUUID() }).then(() => 'done', (e: { code?: string }) => e.code)
       expect(refused).toBe('forbidden')
@@ -75,12 +86,13 @@ test('an Admin deletes a file for legal reasons and sees which document still qu
 
   await test.step('what goes is shown first; Cancel leaves the file as it is', async () => {
     await admin.reload()
-    await file(admin, 'Our note.md').getByRole('button', { name: 'Delete Our note.md' }).click()
-    await expect(file(admin, 'Our note.md').locator('[data-knowledge-delete-confirm]')).toBeVisible()
+    await askDelete(admin, 'Our note.md')
     await expect(admin.locator('[data-knowledge-erase]')).toHaveCount(0)
-    await file(admin, FILE).getByRole('button', { name: `Delete ${FILE}` }).click()
+    // on the new screens the question is a window, which names the file
+    if (HAS_NEW_SCREENS) await admin.keyboard.press('Escape')
+    await askDelete(admin, FILE)
     const open = admin.locator('[data-knowledge-erase]')
-    await expect(open).toHaveAccessibleName(`Delete for legal reasons… ${FILE}`)
+    await expect(open).toHaveAccessibleName(HAS_NEW_SCREENS ? 'Delete for legal reasons…' : `Delete for legal reasons… ${FILE}`)
     await fits320(admin)
     await open.focus()
     await admin.keyboard.press('Enter')
@@ -90,17 +102,18 @@ test('an Admin deletes a file for legal reasons and sees which document still qu
     await fits320(admin)
     await admin.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
-    await expect(open).toBeFocused()
-    await expect(file(admin, FILE)).toBeVisible()
+    await expect(HAS_NEW_SCREENS ? admin.locator('[data-bar-part="menu"]') : open).toBeFocused()
+    await expect(row(admin, FILE)).toBeVisible()
   })
 
   await test.step('it is gone at once, and the message leads to the report', async () => {
+    if (HAS_NEW_SCREENS) await askDelete(admin, FILE)
     await admin.locator('[data-knowledge-erase]').click()
     await admin.locator('[data-legal-deletion]').click()
     await expect(admin.locator('[data-knowledge-erased]')).toBeFocused()
     await expect(admin.locator('[data-knowledge-erased]')).toContainText(`${FILE} was deleted for legal reasons.`)
-    await expect(file(admin, FILE)).toHaveCount(0)
-    await expect(file(admin, 'Our note.md')).toBeVisible()
+    await expect(listed(admin, 'Our note.md')).toBeVisible()
+    await expect(listed(admin, FILE)).toHaveCount(0)
     await fits320(admin)
     await admin.keyboard.press('Tab')
     await admin.keyboard.press('Enter')
@@ -131,9 +144,9 @@ test('an Admin deletes a file for legal reasons and sees which document still qu
 
   await test.step("a file of the organisation's own list: the report on the same page shows it at once", async () => {
     await openShown(admin, team, settings, admin.locator(`[data-removed-file="${fileId}"]`))
-    await admin.locator('input[type="file"]').first().setInputFiles({ name: FILE, mimeType: 'text/markdown', buffer: Buffer.from(TEXT) })
-    await expect(file(admin, FILE)).toHaveAttribute('data-knowledge-file-status', 'ready', { timeout: 60_000 })
-    await file(admin, FILE).getByRole('button', { name: `Delete ${FILE}` }).click()
+    await admin.locator('[data-knowledge-file-input]').setInputFiles({ name: FILE, mimeType: 'text/markdown', buffer: Buffer.from(TEXT) })
+    await expectStatus(admin, FILE, 'ready')
+    await askDelete(admin, FILE)
     await admin.locator('[data-knowledge-erase]').click()
     await admin.locator('[data-legal-deletion]').click()
     await expect(admin.locator('[data-knowledge-erased]')).toBeFocused()

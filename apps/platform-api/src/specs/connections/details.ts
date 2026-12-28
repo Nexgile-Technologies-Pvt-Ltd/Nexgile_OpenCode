@@ -207,13 +207,14 @@ export async function readDetails(tx: OrgTx, reader: { projectId: string; userId
   // the time finds the block of a transcript: the names in its heading are given later, and changed. Another file with a time in a heading is no meeting
   const heading = (of: SqlFragment) => tx.fragment`${of}.heading_path[cardinality(${of}.heading_path)]`
   arm('sources', q.passages, tx.fragment`
-    select 'spoken', r.id::text, jsonb_build_object('heading', coalesce(min(${heading(tx.fragment`c`)}), ${heading(tx.fragment`r`)}), 'quote', r.quote, 'text', string_agg(c.text, chr(10) order by c.ordinal))
+    select 'spoken', r.id::text, jsonb_build_object('heading', coalesce(min(${heading(tx.fragment`c`)}), ${heading(tx.fragment`r`)}), 'quote', r.quote, 'text', string_agg(c.text, chr(10) order by c.ordinal),
+      'named', (select p.speaker_names from spec_projects p where p.org_id = r.org_id and p.id = r.project_id))
     from requirement_sources r join knowledge_files f on f.org_id = r.org_id and f.id = r.file_id
       left join knowledge_chunks c on c.org_id = f.org_id and c.file_id = f.id and c.version = f.current_version and split_part(${heading(tx.fragment`c`)}, ' ', 1) = split_part(${heading(tx.fragment`r`)}, ' ', 1)
     where r.org_id = ${org} and r.id = any(${uuids(q.passages)}::uuid[]) and r.quote is not null and ${heading(tx.fragment`r`)} ~ ${BLOCK_HEADING_SQL}
       and (exists (select 1 from knowledge_recordings k where k.org_id = f.org_id and k.file_id = f.id)
         or exists (select 1 from knowledge_versions v where v.org_id = f.org_id and v.file_id = f.id and v.version = f.current_version and v.content_type = any(${`{${KNOWLEDGE_TRANSCRIPT_CONTENT_TYPES.join(',')}}`}::text[])))
-    group by r.id, r.quote, r.heading_path`)
+    group by r.id, r.org_id, r.project_id, r.quote, r.heading_path`)
 
   if (arms.length === 0) return
   const all = arms.map((a) => tx.fragment`(${a})`).reduce((a, b) => tx.fragment`${a} union all ${b}`)
@@ -231,9 +232,9 @@ export async function readDetails(tx: OrgTx, reader: { projectId: string; userId
       case 'said': into.said.set(id, x as SaidDetails); break
       case 'withdrawn': into.withdrawn.add(id); break
       case 'spoken': {
-        const { heading, text, quote } = x as { heading: string; text: string | null; quote: string }
+        const { heading, text, quote, named } = x as { heading: string; text: string | null; quote: string; named: boolean }
         const said = saidIn(heading, text, quote)
-        if (said) into.spoken.set(id, said)
+        if (said) into.spoken.set(id, named ? said : { ...said, speaker: null })
         break
       }
     }

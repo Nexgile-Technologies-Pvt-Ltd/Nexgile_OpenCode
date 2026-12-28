@@ -222,7 +222,7 @@ export const keyParts: Phrase = (value, say) => (Array.isArray(value) && value.l
 
 export const callKind: Phrase = (value, say) => {
   const call = fieldsOf(value)
-  const kind = 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table' in call ? 'table' : null
+  const kind = 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'skill' in call ? 'skill' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table' in call ? 'table' : null
   return kind ? wordOf('call', kind, say) : any(value, say)
 }
 export const callPerson: Phrase = (value, say) => {
@@ -231,9 +231,10 @@ export const callPerson: Phrase = (value, say) => {
   return has(column) ? say.t('studio.changes.value.personColumn', { column: raw(column) }) : raw(value)
 }
 export const where: Phrase = (value, say) => {
-  const { column, is, value: other } = fieldsOf(value)
-  const said = `${raw(column)} ${word('is')(is, say)}`
-  return other === undefined ? said : `${said} ${any(other, say)}`
+  const { column, field, is, value: other, case: ofCase, today, or_empty } = fieldsOf(value)
+  const with_ = ofCase !== undefined ? say.t('studio.changes.value.ofCase', { field: raw(ofCase) }) : today === undefined ? (other === undefined ? '' : any(other, say)) : say.t('studio.changes.value.today')
+  const said = `${raw(column ?? field)} ${word('is')(is, say)}${with_ === '' ? '' : ` ${with_}`}`
+  return or_empty === undefined ? said : say.t('studio.changes.value.orEmpty', { condition: said })
 }
 export const order: Phrase = (value, say) => {
   const columns = itemsOf(value)

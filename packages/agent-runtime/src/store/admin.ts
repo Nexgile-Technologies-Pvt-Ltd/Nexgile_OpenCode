@@ -3,9 +3,11 @@
  * each of them: a new one is added there by hand, with its reason.
  */
 import type { Json, JsonObject } from '../contracts/json.ts'
+import { type Talk, talkColumns, type TalkRow, toTalk } from './a2a-talks.ts'
 import { toArea, type AreaRow } from './areas.ts'
-import { all, one, partOf, sqlOf, type AdminTx } from './internal.ts'
+import { all, one, pageSize, partOf, sqlOf, type AdminTx } from './internal.ts'
 import type { ReceiverName } from './events.ts'
+import type { RulesChangeOfStore, RulesChoiceRow, RulesRow, RulesVersionRow } from './organization-rules.ts'
 import type { KeyRole } from './people.ts'
 import type { StopRow } from './stops.ts'
 import type { StudioDay } from './studio.ts'
@@ -386,15 +388,18 @@ export interface StudioLinkRow {
   clockBehindMs: number
   releasesDigest: string | null
   rulesDigest: string | null
+  /** The newest version of the organisation's content rules of which Studio has told, whether or not it holds here (SAF-1). */
+  contentRules: { number: number; digest: string } | null
 }
 
 export async function getStudioLink(tx: AdminTx): Promise<StudioLinkRow | null> {
   const row = one(
-    await sqlOf(tx)<StudioLinkRow>`
+    await sqlOf(tx)<Omit<StudioLinkRow, 'contentRules'> & { contentRules: string | null }>`
       select runtime_id as "runtimeId", name, organization, public_key as "publicKey", private_key as "privateKey", key_id as "keyId", paired_by as "pairedBy", paired_at as "pairedAt",
-        heard_at as "heardAt", refused, refused_at as "refusedAt", clock_behind_ms::float8 as "clockBehindMs", releases_digest as "releasesDigest", rules_digest as "rulesDigest" from studio_link`,
+        heard_at as "heardAt", refused, refused_at as "refusedAt", clock_behind_ms::float8 as "clockBehindMs", releases_digest as "releasesDigest", rules_digest as "rulesDigest",
+        content_rules::text as "contentRules" from studio_link`,
   )
-  return row && { ...row, privateKey: new Uint8Array(row.privateKey) }
+  return row && { ...row, privateKey: new Uint8Array(row.privateKey), contentRules: row.contentRules === null ? null : (JSON.parse(row.contentRules) as StudioLinkRow['contentRules']) }
 }
 
 /** Keeps the key of a new pairing. False: there is one already, and somebody has to leave it first. Studio gets the numbers of every day again. */
@@ -429,6 +434,11 @@ export async function noteStudioAnswer(tx: AdminTx, publicKey: string, answer: {
 /** The list of the organisation's releases, as Studio said it last. The caller knows what is in it. */
 export async function putStudioReleases(tx: AdminTx, publicKey: string, list: { digest: string; releases: Json }): Promise<void> {
   await sqlOf(tx)`update studio_link set releases_digest = ${list.digest}, releases = ${JSON.stringify(list.releases)}::text::jsonb where public_key = ${publicKey}`
+}
+
+/** Studio has told of a newer version of the content rules of the organisation. */
+export async function putStudioContentRules(tx: AdminTx, publicKey: string, rules: NonNullable<StudioLinkRow['contentRules']>): Promise<void> {
+  await sqlOf(tx)`update studio_link set content_rules = ${JSON.stringify({ number: rules.number, digest: rules.digest })}::text::jsonb where public_key = ${publicKey}`
 }
 
 export async function getStudioReleases(tx: AdminTx): Promise<{ digest: string; releases: Json } | null> {
@@ -826,4 +836,87 @@ export async function beginNewSeries(tx: AdminTx, series: string): Promise<void>
 export async function listAreasWithNews(tx: AdminTx): Promise<string[]> {
   const rows = await sqlOf(tx)<{ area: string }>`select area_id as area from run_news_areas a where exists (select 1 from run_news_unnumbered u where u.area_id = a.area_id) order by 1`
   return rows.map(({ area }) => area)
+}
+
+// ── the rules of the whole organisation (`organization-rules.ts` says what a row is) ──
+
+interface RawRules extends RulesChangeOfStore {
+  kind: RulesRow['kind']
+  number: number | null
+  organization: string | null
+  digest: string | null
+  file: Uint8Array | null
+  takes: boolean | null
+}
+const rulesColumns = (tx: AdminTx) => partOf(tx)`change, kind, number, organization, digest, file, takes, by_id as by, reason, at, key_id as "keyId", seal`
+function toRulesRow({ kind, number, organization, digest, file, takes, ...change }: RawRules): RulesRow {
+  const common = { ...change, seal: new Uint8Array(change.seal) }
+  if (kind === 'version') return { kind, number: number!, organization: organization!, digest: digest!, file: new Uint8Array(file!), ...common }
+  return kind === 'choice' ? { kind, takes: takes!, ...common } : { kind, ...common }
+}
+
+/** The number of the newest change, 0 for none, and the areas whose record lacks some. Both are asked for every two seconds. */
+export async function lookAtOrganizationRules(tx: AdminTx): Promise<{ change: number; behind: string[] }> {
+  const row = one(await sqlOf(tx)<{ change: number; behind: string }>`
+    select n.change, coalesce((select jsonb_agg(id order by id) from areas where closed_at is null and organization_rules < n.change), '[]')::text as behind
+    from (select coalesce(max(change), 0) as change from organization_rules) n`)!
+  return { change: row.change, behind: JSON.parse(row.behind) as string[] }
+}
+
+/** Nobody else adds one until the end of the transaction. */
+export async function holdOrganizationRules(tx: AdminTx): Promise<void> {
+  await sqlOf(tx)`select pg_advisory_xact_lock(hashtextextended('organization_rules', 0))`
+}
+
+/** The changes of a kind, the newest first. */
+export async function listOrganizationRules(tx: AdminTx, kind: RulesRow['kind'], { before, limit = 1 }: { before?: number; limit?: number } = {}): Promise<RulesRow[]> {
+  const part = partOf(tx)
+  return all(await sqlOf(tx)<RawRules>`select ${rulesColumns(tx)} from organization_rules where kind = ${kind} ${before === undefined ? part`` : part`and change < ${before}`} order by change desc limit ${limit}`).map(toRulesRow)
+}
+
+/** Adds a change, after `holdOrganizationRules` in the same transaction. */
+export async function addOrganizationRules(tx: AdminTx, row: RulesRow): Promise<void> {
+  const { number = null, organization = null, digest = null, file = null, takes = null } = row as Partial<RulesVersionRow & Omit<RulesChoiceRow, 'kind'>>
+  await sqlOf(tx)`
+    insert into organization_rules (change, kind, number, organization, digest, file, takes, by_id, reason, at, key_id, seal)
+    values (${row.change}, ${row.kind}, ${number}, ${organization}, ${digest}, ${file}, ${takes}, ${row.by}, ${row.reason}, ${row.at}, ${row.keyId}, ${row.seal})`
+}
+
+/** What each change after `after` was, without its file, for the record of an area. */
+export async function listRulesForRecord(tx: AdminTx, after: number): Promise<Array<Omit<RulesRow, 'file' | 'keyId' | 'seal'>>> {
+  const rows = all(await sqlOf(tx)<Omit<RawRules, 'file' | 'keyId' | 'seal'>>`select change, kind, number, organization, digest, takes, by_id as by, reason, at from organization_rules where change > ${after} order by change`)
+  return rows.map((row) => Object.fromEntries(Object.entries(row).filter(([, value]) => value !== null)) as Omit<RulesRow, 'file' | 'keyId' | 'seal'>)
+}
+
+/** Those that two people have agreed to and Studio does not have, in all areas. The one that waits longest comes first. */
+export async function listCaseTestsForStudio(tx: AdminTx, at: Date, limit?: number): Promise<Array<{ areaId: string; id: string }>> {
+  return all(await sqlOf(tx)<{ areaId: string; id: string }>`select area_id as "areaId", id::text as id from case_tests where state = 'agreed' and next_at <= ${at} order by next_at, id limit ${pageSize(limit)}`)
+}
+
+export interface DueTalk {
+  areaId: string
+  talk: Talk
+  isWrite: boolean
+  looks: number
+  silences: number
+  begunAt: Date
+}
+
+/**
+ * Takes tasks at which somebody has to look, for the caller alone until `until`: two programs never get the same one. One whose run is over is
+ * given up at once when no other run waits for it (`isGivenUp`): nobody wants it any more.
+ */
+export async function takeDueTalks(tx: AdminTx, due: { now: Date; until: Date; limit: number }): Promise<DueTalk[]> {
+  const rows = await sqlOf(tx)<TalkRow & { areaId: string; isWrite: boolean; looks: number; silences: number; begunAt: Date }>`
+    with due as (
+      select t.area_id, t.id, t.is_given_up or (t.state <> 'over' and r.ended_at is not null and w.waits is null) as is_given_up
+      from a2a_talks t join runs r on r.area_id = t.area_id and r.id = t.run_id
+        left join lateral (
+          select true as waits from a2a_waits w join runs o on o.area_id = w.area_id and o.id = w.run_id where r.ended_at is not null and w.area_id = t.area_id and w.talk_id = t.id and o.ended_at is null limit 1) w on true
+      where t.look_at is not null and (t.look_at <= ${due.now} or (r.ended_at is not null and w.waits is null and t.state <> 'over' and not t.is_given_up))
+      order by t.look_at limit ${due.limit} for update of t skip locked
+    )
+    update a2a_talks t set look_at = ${due.until}, is_given_up = due.is_given_up from due where t.area_id = due.area_id and t.id = due.id
+    returning t.area_id as "areaId", ${talkColumns(tx)}, is_write as "isWrite", looks, silences, begun_at as "begunAt"`
+  return rows.map(({ areaId, isWrite, looks, silences, begunAt, ...talk }) => ({ areaId, isWrite, looks, silences, begunAt, talk: toTalk(talk) }))
 }

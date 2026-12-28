@@ -33,6 +33,8 @@ export class KilledLetters {
   /** The run of each letter, and how those ended that are over. */
   readonly runs = new Map<string, string>()
   readonly ends = new Map<string, string>()
+  /** What somebody does beside the letters, once in each round. The program can die in the middle of it. */
+  beside: (program: OwnProcess) => Promise<unknown> = async () => {}
   private readonly finders = new Set<number>()
   private settings = ''
   t!: TestInstallation
@@ -123,6 +125,7 @@ ${more}`),
           else if (answer) expect([i, answer.status, answer.body.error]).toEqual([i, 503, expect.anything()])
         }),
       )
+      await this.beside(program)
       await this.yes(program)
       for (const run of runs.values()) {
         if (ends.has(run)) continue

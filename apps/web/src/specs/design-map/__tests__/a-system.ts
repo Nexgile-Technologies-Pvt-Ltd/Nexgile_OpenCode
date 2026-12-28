@@ -1,5 +1,5 @@
 /** A made-up system for the tests of the map: the shop of the plan's picture, and one with as many boxes as asked for. */
-import type { DesignMap, DesignMapArrow, DesignMapBox } from '@nexgile/platform-client'
+import type { DesignMap, DesignMapArrow, DesignMapBox, DesignMapMark } from '@nexgile/platform-client'
 
 export const box = (name: string, more: Partial<DesignMapBox> & { at?: [column: number, band: DesignMapBox['place']['band'], row?: number] } = {}): DesignMapBox => {
   const { at = [0, 'middle'], ...rest } = more
@@ -29,6 +29,8 @@ export const box = (name: string, more: Partial<DesignMapBox> & { at?: [column: 
     ...rest,
   }
 }
+/** Something of the code of these boxes that must not be touched. */
+export const mark = (number: number, boxes: string[], more: Partial<DesignMapMark> = {}): DesignMapMark => ({ pointId: `point-${number}`, number, title: `Oddity ${number}`, why: null, verdict: 'keep', by: 'Adam', at: '2026-11-14T10:00:00.000Z', until: null, question: null, difference: null, boxes: boxes.map((b) => `name:${b}`), ...more })
 export const arrow = (from: string, to: string, word: string | null = null): DesignMapArrow => ({ from: `name:${from}`, to: `name:${to}`, word })
 export const system = (boxes: DesignMapBox[], arrows: DesignMapArrow[] = [], more: Partial<DesignMap> = {}): DesignMap => ({ level: 'system', documents: [], boxes, arrows, decisions: [], marks: [], features: [], others: [], differences: [], shows: ['state', 'work', 'tests', 'changes'], release: null, failed: [], truncated: false, ...more })
 

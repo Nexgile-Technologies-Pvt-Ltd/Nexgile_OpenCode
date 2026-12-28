@@ -7,12 +7,14 @@
 import { createHash } from 'node:crypto'
 import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import type { OpenedDatabase } from '../../sql-reader/index.ts'
-import { WAKE_WITHIN_MS, type JsonObject, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
+import { type ConnectionTest, notAsked, type TestAsked, WAKE_WITHIN_MS, type JsonObject, type ToolCall, type ToolConnector, type ToolOutcome } from '../../contracts/index.ts'
 import { LARGE_BYTES, roomForLarge } from '../../engine/large.ts'
 import type { Fetch } from '../../http/index.ts'
+import type { OldSecret } from '../../secrets/index.ts'
 import { withoutSecrets } from '../../secrets/without.ts'
 import { whyNoSettings } from '../failure.ts'
 import { outputSchemaOf } from '../output.ts'
+import { ifUsable, WhichFirst } from '../which-first.ts'
 import { askOver } from './asking.ts'
 import { MAX_READ_MS, type AccountReport, type Around, type RawAnswer, type Session } from './driver.ts'
 import { SqlFailure } from './failure.ts'
@@ -23,13 +25,15 @@ import { shapeRows } from './rows.ts'
 import { secretOf, secretsIn, type DatabaseSecret } from './secret.ts'
 import { SqlSettingsSchema, settingsProblem, type SqlSettings, type SystemName } from './settings.ts'
 import { refusalOf, systemOf } from './systems.ts'
-import { testConnection, type ConnectionTest } from './test.ts'
+import { takesSecret, testConnection } from './test.ts'
 
 export interface SqlConnection {
   /** `SqlSettingsSchema`. */
   settings: JsonObject
   /** The password, or JSON with the parts of a sign-in by certificate (secret.ts). */
   password: string
+  /** The one before, which an administrator lets go on for a while. It is tried when the database refuses the new one. */
+  old?: OldSecret | null
 }
 
 export interface SqlConnectorOptions {
@@ -55,7 +59,7 @@ export interface SqlConnector extends ToolConnector {
    * The test of a connection, one line for each question: is the server there, is its certificate right, does it take the account, can the
    * account read, and is a write refused. For the page of an administrator, before a connection is kept, and for the command line.
    */
-  test(areaId: string, connection: string): Promise<ConnectionTest>
+  test(asked: Pick<TestAsked, 'areaId' | 'connection'>): Promise<ConnectionTest>
   /** For the watch: what the database says now about the tables, columns and queries that entries of the map rest on. No row is read. */
   look(areaId: string, connection: string, questions: DatabaseQuestions, signal?: AbortSignal): Promise<DatabaseLook>
   /**
@@ -92,40 +96,57 @@ class OverError extends Error {
 }
 
 export function createSqlConnector({ connectionOf, addressOf, now = () => new Date(), fetch = (input, init) => globalThis.fetch(input, init) }: SqlConnectorOptions): SqlConnector {
-  const pools = new Map<string, { digest: string; pool: SessionPool }>()
+  const pools = new Map<string, { digest: string; pool: SessionPool; signedOut: () => void }>()
+  const whichFirst = new WhichFirst(now)
   /** Who asks while a test runs gets its answer too: an account with a wrong password is locked after a few tries. */
   const tests = new Map<string, Promise<ConnectionTest>>()
 
   const aroundOf = (area: string): Around => ({ fetch, now, kept: new Map(), area })
 
-  async function settingsOf(areaId: string, name: string): Promise<{ settings: SqlSettings; secret: DatabaseSecret; secrets: string[] }> {
+  async function settingsOf(areaId: string, name: string): Promise<{ settings: SqlSettings; secret: DatabaseSecret; secrets: string[]; old: { secret: DatabaseSecret; from: OldSecret; key: string } | null }> {
     let connection: SqlConnection | null
     try {
       connection = await connectionOf(areaId, name)
     } catch (error) {
-      // the reason can name where a secret is, so it stays with whoever keeps the secrets
-      const { code, mayPass } = whyNoSettings(error)
-      throw new SqlFailure('not_sent', code, `The settings or the password of the connection "${name}" cannot be read at the moment.`, mayPass)
+      const { code, message, mayPass } = whyNoSettings(error, name, 'The settings or the password')
+      throw new SqlFailure('not_sent', code, message, mayPass)
     }
     if (!connection) throw new SqlFailure('not_sent', 'no_connection', `The area has no connection "${name}".`)
     const problem = settingsProblem(connection.settings)
     if (problem !== null) throw new SqlFailure('not_sent', 'bad_connection', `The settings of the connection "${name}" are not right. ${problem}`)
     const settings = SqlSettingsSchema.parse(connection.settings)
     const secret = secretOf(settings, connection.password)
-    return { settings, secret, secrets: secretsIn(connection.password, secret) }
+    const { old: from } = connection
+    const before = from ? ifUsable(() => secretOf(settings, from.value)) : null
+    const old = from && before ? { secret: before, from, key: WhichFirst.keyOf(name, connection.password, from) } : null
+    return { settings, secret, secrets: [...secretsIn(connection.password, secret), ...(old ? secretsIn(old.from.value, old.secret) : [])], old }
   }
 
-  async function poolOf(areaId: string, name: string): Promise<{ pool: SessionPool; settings: SqlSettings; secrets: string[] }> {
-    const { settings, secret, secrets } = await settingsOf(areaId, name)
+  /** `signedOut`: a session that is open was refused, so nothing that is known of the account holds any more. */
+  async function poolOf(areaId: string, name: string): Promise<{ pool: SessionPool; settings: SqlSettings; secrets: string[]; hasOld: boolean; signedOut: () => void }> {
+    const { settings, secret, secrets, old } = await settingsOf(areaId, name)
     const key = JSON.stringify([areaId, name])
-    const digest = createHash('sha256').update(JSON.stringify([settings, secret])).digest('hex')
+    const digest = createHash('sha256').update(JSON.stringify([settings, secret, old?.secret ?? null])).digest('hex')
     const before = pools.get(key)
-    if (before?.digest === digest) return { pool: before.pool, settings, secrets }
-    const around = aroundOf(areaId)
-    const pool = new SessionPool(settings.at_once ?? DEFAULT_AT_ONCE, (signal) => openChecked(settings, secret, signal, around))
-    pools.set(key, { digest, pool })
+    if (before?.digest === digest) return { pool: before.pool, settings, secrets, hasOld: old !== null, signedOut: before.signedOut }
+    // what a system keeps for a while, such as a token, belongs to one of the two secrets
+    const [around, aroundOld] = [aroundOf(areaId), aroundOf(areaId)]
+    const open = (isOld: boolean, signal: AbortSignal) => (isOld && old ? openChecked(settings, old.secret, signal, aroundOld) : openChecked(settings, secret, signal, around))
+    const signedOut = () => [around, aroundOld].forEach(({ kept }) => kept.clear())
+    const pool = new SessionPool(settings.at_once ?? DEFAULT_AT_ONCE, async (signal) => {
+      if (!old) return open(false, signal)
+      const isOldFirst = whichFirst.isOld(old.key)
+      try {
+        return await open(isOldFirst, signal)
+      } catch (error) {
+        if (!(error instanceof SqlFailure) || error.code !== 'no_login') throw error
+        whichFirst.refused(old.key, isOldFirst ? 'old' : 'new', old.from)
+        return open(!isOldFirst, signal)
+      }
+    })
+    pools.set(key, { digest, pool, signedOut })
     before?.pool.close()
-    return { pool, settings, secrets }
+    return { pool, settings, secrets, hasOld: old !== null, signedOut }
   }
 
   async function inWordsOfDatabase(call: ToolCall): Promise<string | null> {
@@ -167,9 +188,10 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
       const label = { area: call.areaId, agent: call.from?.agentId ?? null, run: call.from?.runId ?? null }
       for (let attempt = 1; ; attempt++) {
         const at = now()
+        let isIn = false
         try {
           const answer = await found.pool.use(over.signal, (session) => {
-            hasLeft = true
+            hasLeft = isIn = true
             const leftMs = Math.max(1, Math.floor(end - performance.now()))
             return session.read({ question, person, limit, timeoutMs: Math.min(readMs, leftMs), withinMs: leftMs, label }, over.signal)
             // as in "Deadline": who comes to its turn late has no time left for the answer
@@ -178,7 +200,13 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
           const { output, notes } = shapeRows(answer, schema, { name: found.settings.time_zone ?? 'UTC', isGiven: found.settings.time_zone !== undefined })
           return { kind: 'done', output, at: at.toISOString(), version: null, more: answer.more, notes: [...notesAbout(operation, answer), ...notes], ...(answer.used && { used: answer.used }) }
         } catch (error) {
-          if (!(error instanceof SqlFailure && error.mayPass) || attempt === TRIES) throw error
+          if (!(error instanceof SqlFailure) || attempt === TRIES) throw error
+          // the warehouse takes the secret of this session no more. The next session begins with whichever of the two it takes now
+          if (isIn && error.code === 'no_login') {
+            found.signedOut()
+            if (found.hasOld) continue
+          }
+          if (!error.mayPass) throw error
           await pause(WAIT_MS * attempt ** 2, over.signal)
         }
       }
@@ -196,11 +224,12 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
 
   async function test(areaId: string, name: string): Promise<ConnectionTest> {
     try {
-      const { settings, secret, secrets } = await settingsOf(areaId, name)
-      const { steps, ...rest } = await testConnection(settings, secret, aroundOf(areaId))
-      return { ...rest, steps: steps.map((step) => ({ ...step, message: withoutSecrets(step.message, secrets) })) }
+      const { settings, secret, secrets, old } = await settingsOf(areaId, name)
+      const result = await testConnection(settings, secret, aroundOf(areaId), old && (async () => ({ works: await takesSecret(settings, old.secret, aroundOf(areaId)), until: old.from.until ?? null })))
+      const { message } = result
+      return { ...result, ...(message !== undefined && { message: withoutSecrets(message, secrets) }), steps: result.steps.map((step) => ({ ...step, message: withoutSecrets(step.message, secrets) })) }
     } catch (error) {
-      if (error instanceof SqlFailure) return { ok: false, version: null, warnings: [], steps: [], code: error.code, message: error.message }
+      if (error instanceof SqlFailure) return notAsked(error)
       throw error
     }
   }
@@ -230,7 +259,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         throw error
       }
     },
-    test(areaId, name) {
+    test({ areaId, connection: name }) {
       const key = JSON.stringify([areaId, name])
       const running = tests.get(key) ?? test(areaId, name).finally(() => tests.delete(key))
       tests.set(key, running)

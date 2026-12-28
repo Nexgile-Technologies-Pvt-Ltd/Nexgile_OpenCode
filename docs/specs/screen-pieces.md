@@ -29,6 +29,9 @@ width. `ProjectFrame` takes it as `bar`, in the place of the heading of before. 
 | `actions` | the one or two things that most people come for. The one that is next is `primary`. TypeScript refuses a third | what is needed once a month, and what cannot be undone |
 | `menu` | everything else, in groups with a name, each entry with a verb. What is not for this person is left out (`false`); what cannot be done just now stays, with `notNow` that says why | what is already a button: the bar puts it there itself when there is no room |
 
+**`menuOpen`** is a ref for a page whose bar is replaced while it loads, such as a document whose editor brings its own: a menu
+that somebody opened before stays open.
+
 **What has no room** goes into the menu, with the same words: first the fact, then the people, the second button, the first button.
 The name and the state stay; when they are cut, the menu says them whole. The bar measures itself and not the window, because the
 agent's drawer takes room from the page. No page has to do anything for that, and none should hide a part by the width of the window.
@@ -163,6 +166,7 @@ characters; it may hold any character, also a colon. A kind that a page does not
 | `difference` | the number of a difference | `differences/DifferenceSheet.tsx`, on the page of a document: the question, the sides and the answers |
 | `difference-place` | the number of a difference and the position of the side, as in `12/3` | `differences/PlaceSheet.tsx`, on the page of a difference and of a document: the passage or the lines of code |
 | `box` | which part of it (`text`, `code`, `work`, `arrows`) and the id of a box on the map of the system, as in `code:name:orders` | `design-map/BoxSheet.tsx`, on the Designs page |
+| `result` | a number of the results: `agreed`, `merged`, `sentBack`, `tested`, `differences` or `cost` | `results/ResultSheet.tsx`, on the Results page of a project: what the number was counted from |
 
 Whoever adds a kind adds its line here. So that the address, Back and the list go together:
 

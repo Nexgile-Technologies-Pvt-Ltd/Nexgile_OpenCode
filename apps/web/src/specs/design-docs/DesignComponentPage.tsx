@@ -18,9 +18,12 @@ import { UsesPanel } from '../code-uses/UsesPanel'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_SECTION } from '../components/specs-styles'
+import { MarksBeside } from '../do-not-touch/MarksBeside'
+import { useNewScreens } from '../hooks/useNewScreens'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { designComponentPath, designTextPath } from '../paths'
+import { onPartsOnly } from '../permissions'
 import { specsProblem } from '../specs-errors'
 import { INTEGRATION_QUESTION_KEYS, integrationRows, type IntegrationDetails } from './integration-model'
 import { BLOCK_KIND_KEYS, componentPlaceRows } from './links-model'
@@ -184,6 +187,7 @@ export function DefinitionCard({ d, orgSlug, projectKey, defined }: { d: DesignC
 
 function ComponentView({ org, project, name, client }: { org: CurrentOrg; project: SpecProjectDetail; name: string; client: SpecsClient }) {
   const { t } = useTranslation()
+  const isNew = useNewScreens()
   const [state, setState] = useState<State>({ status: 'loading' })
   const round = useRef(0)
   const load = useCallback(
@@ -222,6 +226,7 @@ function ComponentView({ org, project, name, client }: { org: CurrentOrg; projec
       <ShellLink href={designTextPath(org.slug, project.key)} className="self-start text-label-sm hover:text-accent">
         {t('specs.designDocs.component.back')}
       </ShellLink>
+      {isNew && !onPartsOnly(project) && <MarksBeside client={client} orgId={org.orgId} orgSlug={org.slug} project={project} of={{ component: name }} />}
       <section aria-labelledby="component-definitions" className={SPECS_SECTION} data-component-page={name}>
         <h2 id="component-definitions" className="text-label-lg font-semibold">{t('specs.designDocs.component.definedIn')}</h2>
         {state.status === 'loading' && <SkeletonRows rows={2} label={t('specs.designDocs.component.loading')} />}

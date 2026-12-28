@@ -24,6 +24,8 @@
  *   more, when the caller takes it over; its first check starts only when it never made one. The project's row is locked
  *   first, so a second press at the same time finds nothing left to do.
  * - **Not now** (`automations.manage`) hides the offer for the project.
+ * - DFT-6 asks the same when a repository is connected, together with the check of pull requests (drift/differences/checks.ts). A
+ *   repository for which somebody answered there is not offered here for as many days.
  */
 import type { OrgTx } from '@nexgile/db'
 import { CODE_DRIFT_OFFER_HIDDEN_DAYS, RECOMMENDED_FIRST_RUN_MAX_DOCUMENTS, type CodeDriftOffer, type CodeDriftOfferAnswer, type RecommendedFirstRun, type TurnOnCodeDriftAnswer } from '@nexgile/platform-client'
@@ -88,7 +90,7 @@ export function offerOf(repositories: readonly UncheckedRepository[], documents:
 // ---- reading ----
 
 /** The entry, unless a switch or the organisation's pause keeps its runs from starting (null then). */
-async function entryThatRuns(tx: OrgTx, env: OfferEnv, catalogue: RecommendedCatalogue): Promise<RecommendedAutomationEntry | null> {
+export async function entryThatRuns(tx: OrgTx, env: OfferEnv, catalogue: RecommendedCatalogue): Promise<RecommendedAutomationEntry | null> {
   const on = (key: string) => env.flagEnabled?.(key, tx.orgId) !== false
   if (env.limits.disabled || !env.featureEnabled(tx.orgId) || !on('specs.agent_chat')) return null
   const entry = offeredOf(catalogue, env, tx.orgId).find((e) => e.id === DETECT_CODE_DRIFT_ENTRY.id)
@@ -127,30 +129,48 @@ export async function withFirstCheck(tx: OrgTx, automationIds: readonly string[]
   return new Set(rows.map((r) => r.id))
 }
 
-/** The repositories whose code nobody checks, with their costs; empty when there is none. */
-async function uncheckedRepositories(tx: OrgTx, env: OfferEnv, entry: RecommendedAutomationEntry, projectId: string): Promise<{ plan: RecommendedFirstRun; repositories: UncheckedRepository[] } | null> {
+/**
+ * The repositories whose code nobody checks, with their costs; empty when there is none. `withoutLinks`: also one that no document
+ * links yet, whose first check has nothing to read (DFT-6).
+ */
+export async function uncheckedRepositories(
+  tx: OrgTx,
+  env: OfferEnv,
+  entry: RecommendedAutomationEntry,
+  projectId: string,
+  { withoutLinks = false }: { withoutLinks?: boolean } = {},
+): Promise<{ plan: RecommendedFirstRun; repositories: UncheckedRepository[] } | null> {
   const plan = await firstRunOf(tx, entry, projectId)
-  if (!plan || plan.documents === 0) return null
+  if (!plan || (plan.documents === 0 && !withoutLinks)) return null
   const connected = new Map((await connectedRepositories(tx, projectId, hostsWithPushes((flag) => env.flagEnabled?.(flag, tx.orgId) !== false))).filter((r) => r.pushes).map((r) => [r.repositoryId, r]))
   const automations = await listAutomations(tx, projectId, Math.max(env.limits.projectMax, 1000))
-  const open = plan.repositories.filter((r) => r.documents > 0 && connected.has(r.repositoryId) && !automations.some((a) => checksCodeDrift(a, r.repositoryId)))
+  const planned = new Map(plan.repositories.map((r) => [r.repositoryId, r]))
+  const candidates = withoutLinks ? [...connected.keys()].map((repositoryId) => planned.get(repositoryId) ?? { repositoryId, documents: 0, estimatedCostUsd: 0, monthlyCostUsd: 0 }) : plan.repositories.filter((r) => r.documents > 0)
+  const open = candidates.filter((r) => connected.has(r.repositoryId) && !automations.some((a) => checksCodeDrift(a, r.repositoryId)))
   const existing = new Map(open.map((r) => [r.repositoryId, automations.find((a) => a.recommendedId === entry.id && onPushesTo(a, r.repositoryId)) ?? null]))
   const checked = await withFirstCheck(tx, [...existing.values()].flatMap((a) => (a ? [a.id] : [])))
   return {
     plan,
     repositories: open.map((r) => {
       const automation = existing.get(r.repositoryId) ?? null
-      return { ...r, fullName: connected.get(r.repositoryId)!.fullName, automation, firstCheck: automation === null || !checked.has(automation.id) }
+      return { ...r, fullName: connected.get(r.repositoryId)!.fullName, automation, firstCheck: r.documents > 0 && (automation === null || !checked.has(automation.id)) }
     }),
   }
 }
 
 /** Whether **Not now** still holds for the project. */
-async function isHidden(tx: OrgTx, env: Pick<AutomationsEnv, 'now'>, projectId: string): Promise<boolean> {
+export async function isOfferHidden(tx: OrgTx, env: Pick<AutomationsEnv, 'now'>, projectId: string): Promise<boolean> {
   const rows = await tx.named('automations.code_drift_hidden')<{ at: Date | null }>`
     select code_drift_offer_hidden_at as at from spec_projects where org_id = ${tx.orgId} and id = ${projectId}`
   const at = rows[0]?.at
   return !!at && at.getTime() + HIDDEN_MS > env.now()
+}
+
+/** DFT-6: the repositories (`repositories.id`) for which somebody answered the offer of the checks within the same days. */
+async function answeredLately(tx: OrgTx, env: Pick<AutomationsEnv, 'now'>, projectId: string): Promise<Set<string>> {
+  const rows = await tx.named('automations.code_drift_answered')<{ id: string }>`
+    select git_repository_id as id from spec_project_repositories where org_id = ${tx.orgId} and project_id = ${projectId} and checks_asked_at > ${new Date(env.now() - HIDDEN_MS)}`
+  return new Set(rows.map((r) => r.id))
 }
 
 /** Some of the people who may turn the check on: the project's Owners first, then its Admins and Editors (LRN-1: or those with one of `roles`). */
@@ -180,9 +200,12 @@ async function runAnswerOf(tx: OrgTx, projectId: string, userId: string): Promis
 /** What the person sees of the offer (see the file comment). */
 export async function codeDriftOffer(tx: OrgTx, env: OfferEnv, catalogue: RecommendedCatalogue, userId: string, projectId: string): Promise<CodeDriftOfferAnswer> {
   const none: CodeDriftOfferAnswer = { offer: null, ask: null, runAnswer: null }
-  if (env.flagEnabled?.(CODE_DRIFT_OFFER_FLAG, tx.orgId) === false || (await isHidden(tx, env, projectId))) return none
+  if (env.flagEnabled?.(CODE_DRIFT_OFFER_FLAG, tx.orgId) === false || (await isOfferHidden(tx, env, projectId))) return none
   const entry = await entryThatRuns(tx, env, catalogue)
-  const open = entry ? await uncheckedRepositories(tx, env, entry, projectId) : null
+  const unchecked = entry ? await uncheckedRepositories(tx, env, entry, projectId) : null
+  // DFT-6: somebody answered lately for these repositories ("only on pull requests")
+  const answered = unchecked ? await answeredLately(tx, env, projectId) : new Set<string>()
+  const open = unchecked && { ...unchecked, repositories: unchecked.repositories.filter((r) => !answered.has(r.repositoryId)) }
   if (!open || open.repositories.length === 0) return none
   const documents = await documentsLinkingInto(tx, { projectId, kinds: FIRST_RUN_DOCUMENT_KINDS, repositoryIds: open.repositories.map((r) => r.repositoryId) })
   const mayTurnOn = automationActionsOf(await projectRoleOf(tx, userId, projectId))?.has('automations.manage') === true
@@ -211,14 +234,14 @@ export async function codeDriftState(tx: OrgTx, flags: { check: boolean; hosts: 
 /** Run-as pauses: the person the automation runs as has no access any more, so somebody must take it over. */
 export const RUN_AS_PAUSES: ReadonlyArray<AutomationRow['pausedReason']> = ['run_as_no_access', 'run_as_left']
 
-/** **Turn on**: every repository of the offer gets the automation, on, with its first check (see the file comment). */
-export async function turnOnCodeDrift(tx: OrgTx, env: AutomationsEnv, catalogue: RecommendedCatalogue, callerId: string, projectId: string): Promise<TurnOnCodeDriftAnswer> {
+/** **Turn on**: every repository of the offer gets the automation, on, with its first check (see the file comment). `withoutLinks`: also one that no document links yet. */
+export async function turnOnCodeDrift(tx: OrgTx, env: AutomationsEnv, catalogue: RecommendedCatalogue, callerId: string, projectId: string, opts: { withoutLinks?: boolean } = {}): Promise<TurnOnCodeDriftAnswer> {
   refuseWhileDisabled(env)
   if ((await countForCreate(tx, projectId)) === null) throw new ApiError('not_found')
   if (await readOrgPause(tx)) throw new ApiError('conflict', "The organisation's automations are paused, so this check would not run. Resume them first.", { details: { reason: 'org_paused' } })
   const entry = await entryThatRuns(tx, env, catalogue)
   if (!entry) throw new ApiError('feature_disabled', 'Detect code drift is turned off for now.', { details: { flag: DETECT_CODE_DRIFT_ENTRY.flag } })
-  const open = await uncheckedRepositories(tx, env, entry, projectId)
+  const open = await uncheckedRepositories(tx, env, entry, projectId, opts)
   const turnedOn: TurnOnCodeDriftAnswer['turnedOn'] = []
   for (const r of open?.repositories ?? []) {
     let row = r.automation

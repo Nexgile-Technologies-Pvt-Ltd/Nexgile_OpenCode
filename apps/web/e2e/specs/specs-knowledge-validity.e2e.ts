@@ -16,6 +16,7 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { connectPath, openFile, openSource, panel, searchFor } from './support/knowledge-page.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
 import { openPanel } from './support/side-panel.ts'
@@ -33,8 +34,6 @@ const TWO = 'A refund of a returned lamp is paid within 2 days.'
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10)
 const inWords = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en', { dateStyle: 'medium', timeZone: 'UTC' })
 
-const panel = (page: Page) => page.locator('[data-knowledge-panel]')
-const row = (page: Page, name: string) => page.locator('[data-knowledge-file]').filter({ has: page.locator('[data-knowledge-name]').getByText(name, { exact: true }) })
 const badge = (on: Locator) => on.locator('[data-knowledge-holds]')
 
 async function press(target: Locator): Promise<void> {
@@ -75,10 +74,10 @@ test('the days of a file by keyboard, what its text names as a question, the sea
 
   const field = (form: Locator, name: 'from' | 'to') => form.locator(`[data-knowledge-days-field="${name}"]`)
   await test.step('the form: the first day has the focus, Escape gives it back, an end before the start cannot be saved', async () => {
-    const change = row(page, NOW).locator('[data-knowledge-days-change]')
+    const change = (await openFile(page, NOW)).locator('[data-knowledge-days-change]')
     await expect(change).toHaveAccessibleName(`Set from when until when it is valid: ${NOW}`)
     await press(change)
-    const form = row(page, NOW).locator('[data-knowledge-days-form]')
+    const form = (await openFile(page, NOW)).locator('[data-knowledge-days-form]')
     await expect(field(form, 'from')).toBeFocused()
     await expect(form.locator('[data-knowledge-days-save]')).toBeDisabled()
     await page.keyboard.press('Escape')
@@ -96,14 +95,14 @@ test('the days of a file by keyboard, what its text names as a question, the sea
     await field(form, 'to').fill(day(60))
     await field(form, 'to').press('Enter')
     await expect(form).toHaveCount(0)
-    await expect(badge(row(page, NOW))).toHaveText(`Valid until ${inWords(day(60))}`)
-    await expect(row(page, NOW).locator('[data-knowledge-days-by]')).toHaveText(/ said so on .+\.$/)
+    await expect(badge(await openFile(page, NOW))).toHaveText(`Valid until ${inWords(day(60))}`)
+    await expect((await openFile(page, NOW)).locator('[data-knowledge-days-by]')).toHaveText(/ said so on .+\.$/)
     await expectNoSeriousViolations(page)
     await narrow(page)
   })
 
   await test.step('what the text names is asked with its words, and no badge says it before somebody answers', async () => {
-    const asked = row(page, PROPOSED)
+    const asked = await openFile(page, PROPOSED)
     await expect(asked.locator('[data-knowledge-days-found]')).toHaveText('The text says “Valid until 30 June 2026”. Are these its days?')
     await expect(badge(asked)).toHaveCount(0)
     await press(asked.locator('[data-knowledge-days-yes]'))
@@ -112,9 +111,7 @@ test('the days of a file by keyboard, what its text names as a question, the sea
   })
 
   await test.step('the search shows what is over after what holds today, each with its days', async () => {
-    await page.locator('[data-knowledge-search]').fill('refund returned lamp')
-    await page.keyboard.press('Enter')
-    const hits = page.locator('[data-knowledge-hit]')
+    const hits = await searchFor(page, 'refund returned lamp')
     await expect(hits).toHaveCount(2)
     await expect(hits.first()).toContainText(NOW)
     await expect(badge(hits.first())).toHaveText(`Valid until ${inWords(day(60))}`)
@@ -126,13 +123,13 @@ test('the days of a file by keyboard, what its text names as a question, the sea
   await test.step('somebody who only reads sees the days and has no button', async () => {
     const reader = team.people[VIEWER]!.page
     await openShown(reader, team, path, panel(reader))
-    await expect(badge(row(reader, PROPOSED))).toHaveText('Ended on Jun 30, 2026')
+    await expect(badge(await openFile(reader, PROPOSED))).toHaveText('Ended on Jun 30, 2026')
     await expect(reader.locator('[data-knowledge-days-change], [data-knowledge-days-undo]')).toHaveCount(0)
   })
 
   await test.step('taken back, the text asks again; "No" is remembered over a reload', async () => {
     await openShown(page, team, path, panel(page))
-    const asked = row(page, PROPOSED)
+    const asked = await openFile(page, PROPOSED)
     await press(asked.locator('[data-knowledge-days-undo]'))
     await expect(badge(asked)).toHaveCount(0)
     await press(asked.locator('[data-knowledge-days-no]'))
@@ -269,7 +266,7 @@ test('an Owner names the columns of a SharePoint library, and its files have the
 
   const knowledge = `${specsPaths.project(team.orgSlug, project.key)}/knowledge`
   const place = page.locator('dialog[data-settings-dialog="choose-place"]')
-  await openShown(page, team, knowledge, page.locator('[data-knowledge-connect]'))
+  await openShown(page, team, connectPath(knowledge), page.locator('[data-knowledge-connect]'))
   await page.locator('[data-knowledge-connect]').click()
   await place.getByRole('button', { name: `Handbook ${tag}`, exact: true }).click()
   await place.getByRole('button', { name: en('specs.knowledge.places.chooseOf', { name: 'Documents' }) }).click()
@@ -279,8 +276,8 @@ test('an Owner names the columns of a SharePoint library, and its files have the
   await place.locator('[data-choice="readers:everyone"]').check()
   await place.locator('[data-readers-sure]').check()
   await place.locator('[data-choose-start]').click()
-  await expect(row(page, 'Lamps.md')).toBeVisible({ timeout: 60_000 })
-  await expect(badge(row(page, 'Lamps.md'))).toHaveCount(0)
+  await expect(await openFile(page, 'Lamps.md')).toBeVisible({ timeout: 60_000 })
+  await expect(badge(await openFile(page, 'Lamps.md'))).toHaveCount(0)
 
   await test.step('the names: a shown name with a space is refused at its field; the card says what is read', async () => {
     const settings = `/o/${team.orgSlug}/settings/connections`
@@ -303,15 +300,15 @@ test('an Owner names the columns of a SharePoint library, and its files have the
   })
 
   await test.step('after the next run the file has its day, which a person can change and give back to the source', async () => {
-    await openShown(page, team, knowledge, page.locator('[data-knowledge-sync-now]'))
+    await openSource(page, team, knowledge, `Handbook ${tag} - Documents`)
     // Answered first: a reload right after the press takes the request back in Firefox, and nothing is synced
     const synced = page.waitForResponse((answer) => answer.request().method() === 'POST' && /\/knowledge-sources\/[^/]+\/sync$/.test(new URL(answer.url()).pathname))
     await page.locator('[data-knowledge-sync-now]').click()
     expect((await synced).ok()).toBe(true)
-    const lamps = row(page, 'Lamps.md')
+    const lamps = await openFile(page, 'Lamps.md')
     await expect(async () => {
       await page.reload()
-      await expect(badge(lamps)).toHaveText('Valid from Jul 1, 2027', { timeout: 3000 })
+      await expect(badge(await openFile(page, 'Lamps.md'))).toHaveText('Valid from Jul 1, 2027', { timeout: 3000 })
     }).toPass({ timeout: 90_000 })
     await expect(lamps.locator('[data-knowledge-days-by]')).toHaveText('Its source says so.')
     await press(lamps.locator('[data-knowledge-days-change]'))

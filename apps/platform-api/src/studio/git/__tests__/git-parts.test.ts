@@ -35,8 +35,8 @@ describe('the folder of a package', () => {
   })
 
   test('bytes that are no text, and the mark at the beginning of a file that stays', () => {
-    expect(textOf(new Uint8Array([0xff, 0xfe]))).toBeNull()
-    expect(textOf(new TextEncoder().encode('\uFEFFid: a'))).toBe('\uFEFFid: a')
+    expect(textOf('agents/a.yaml', new Uint8Array([0xff, 0xfe]))).toBeNull()
+    expect(textOf('agents/a.yaml', new TextEncoder().encode('\uFEFFid: a'))).toBe('\uFEFFid: a')
   })
 
   test('the sentence of a version is the first line of a commit, without signs that nobody sees', () => {

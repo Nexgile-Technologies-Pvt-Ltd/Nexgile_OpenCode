@@ -226,3 +226,65 @@ describe('a knowledge base of the area (#1995)', () => {
     expect(begins('{ title: Letters }')).toHaveLength(1)
   })
 })
+
+describe('only the documents that fit (#1997)', () => {
+  const HTTP = 'object: customer\nconnection: ledgerly\ncall: { method: GET, path: "/customers/{customerId}/letters" }\n'
+  const asks = (call: string, kind = 'kind: knowledge, base: letters'): [Change, ...Change[]] => [
+    swap(READ, HTTP, `connection: letters\ncall: { search: "\${input.customerId}", ${call} }\n`), swap('connections.yaml', 'connections:\n', `connections:\n  letters: { ${kind}, access: itself }\n`),
+  ]
+  const said = (call: string, ...more: Change[]) => found('credit', ...asks(call), ...more).map(({ path, message }) => `${path.join('.')}: ${message}`)
+
+  test('by fixed values, by the case and by the day, and the settings of the base say how many', () => {
+    for (const where of ['{ field: country, is: equals, value: DE }', '{ field: Gültig ab, is: at_most, today: true, or_empty: true }', '{ field: version, is: one_of, value: [1, 2.5, true, DE] }', '{ field: valid from, is: less, value: "2027-01-31" }', '{ field: country, is: is_empty }']) {
+      expect(said(`where: [${where}]`)).toEqual([])
+    }
+  })
+  test.each([
+    ['nothing to compare with', '{ field: country, is: equals }', 'value: Say what the field is compared with: "value", "case" or "today".'],
+    ['two things to compare with', '{ field: country, is: equals, value: DE, case: country }', 'case: The field is compared with one thing. Take "case" out.'],
+    ['a value for a field that is empty', '{ field: country, is: is_empty, value: DE }', 'value: "is_empty" compares with nothing. Take "value" out.'],
+    ['two answers for a document without the field', '{ field: country, is: is_not_empty, or_empty: true }', 'or_empty: "is_not_empty" says already what a document without the field is. Take "or_empty" out.'],
+    ['a day that a word begins with', '{ field: from, is: begins_with, today: true }', 'is: A day is compared with "at_most", "at_least", "less", "more", "equals" or "not_equals".'],
+    ['a word that is smaller', '{ field: country, is: less, value: DE }', 'value: What is smaller or larger is a number, or a day in quotes such as "2027-01-31".'],
+  ])('%s is refused', (_, where, message) => {
+    expect(said(`where: [${where}]`)).toEqual([`call.where.0.${message}`])
+  })
+  test('no condition at all is a mistake, and so is a place that is no path', () => {
+    expect(said('where: []')).toHaveLength(1)
+    expect(said('where: [{ field: country, is: equals, case: "${input.country}" }]')).toEqual(['call.where.0.case: Write the name of a field of the case, such as "country" or "customer.country".'])
+  })
+  test('only a knowledge base has fields, and settings that say how many', () => {
+    const LETTER = write('documents/letters.md', '---\nid: letters\ntitle: Letters\n---\n\n# Letters\n\nHow customers write.\n')
+    for (const kind of ['kind: documents', 'kind: sharepoint']) {
+      expect(codes('credit', ...asks('limit: 5, where: [{ field: country, is: equals, value: DE }]', kind), LETTER)).toEqual([`WRONG_CONNECTION ${READ} call.where`])
+      expect(found('credit', ...asks('by: words', kind).with(0, swap(READ, HTTP, 'connection: letters\ncall: { search: "${input.customerId}" }\n')) as [Change, ...Change[]], LETTER).map(({ path, fix }) => `${path.join('.')}: ${fix.split('"')[1]}`)).toEqual(['call: limit: 5'])
+    }
+  })
+  describe('a field of the case', () => {
+    const of = (path: string) => said(`where: [{ field: customer, is: equals, case: ${path} }]`)
+    test('is in the input of every agent that asks, or of the one that asks the helper', () => {
+      expect(of('customerId')).toEqual([])
+      const [first, ...others] = of('country')
+      expect(others.length).toBeLessThan(4)
+      expect(first).toStartWith('call.where.0.case: The read "find-letters" searches only in the documents that fit "country" of the case, and the input of the agent "')
+      expect([first, ...others].join('\n')).toContain('whose helper "letters" asks it, has no field "country". Nothing would ever be searched there.')
+    })
+    test('is a text, a number or a list of them', () => {
+      expect(of('customerId.name').join()).toContain('has no fields in "customerId"')
+    })
+    test('is in the input of the read, when a step of the workflow asks it', () => {
+      const step = (path: string) => found('knowledge', swap('ontology/reads/look-into-handbook.yaml', 'today: true', `case: ${path}`), swap('workflows/refund-question.yaml', 'steps:\n', 'steps:\n  - { id: look, kind: read, read: look-into-handbook, title: Look, with: { question: "${input.question}" } }\n')).flatMap(({ code, message }) => (code === 'CASE_WITHOUT_FIELD' ? [message] : []))
+      expect(step('question')).toEqual([])
+      expect(step('country')).toEqual([
+        'The read "look-into-handbook" searches only in the documents that fit "country" of the case, and the input of the agent "refund-answers" has no field "country". Nothing would ever be searched there.',
+        'The read "look-into-handbook" searches only in the documents that fit "country" of the case, and the input of the read itself, which a step asks, has no field "country". Nothing would ever be searched there.',
+      ])
+    })
+  })
+  test('a document of the package says what is known about it', () => {
+    const LETTER = (fields: string) => write('documents/letters.md', `---\nid: letters\ntitle: Letters\nfields: ${fields}\n---\n\n# Letters\n\nHow customers write.\n`)
+    const kind = 'kind: knowledge, base: letters, test_documents: [letters]'
+    for (const fields of ['{ country: DE }', '{ country: [DE, AT], valid from: 2027-01-01, version: 2, binding: true }']) expect(codes('credit', ...asks('by: both', kind), LETTER(fields))).toEqual([])
+    for (const fields of ['{ "1st": DE }', '{ country: [] }', '{ country: { code: DE } }', `{ country: ${'x'.repeat(201)} }`, `{ ${Array.from({ length: 31 }, (_, i) => `f${i}: 1`).join(', ')} }`]) expect(codes('credit', ...asks('by: both', kind), LETTER(fields)).length).toBeGreaterThan(0)
+  })
+})

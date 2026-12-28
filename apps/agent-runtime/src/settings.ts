@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
 import { BUDGET_ID, budgetSchema, type OwnBudgets } from '@nexgile/agent-runtime/budgets'
-import { HARM_ANSWERS, harmLevels, isInOrder, LONGEST_READABLE, parseContentPolicy, READABLE_MOST, SHAPES_FOR_PEOPLE, TOPIC_RULES, whyNoPattern, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
+import { parseContentPolicy, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { type AreaCheck, type AreaChecks, AWAY_RULES, type CheckServer, FOUND_RULES, isCloudKind, NO_CHECKS, USUAL_PLACES } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { networkSettings, type NetworkSettings, plainHost } from '@nexgile/agent-runtime/http'
@@ -22,6 +22,7 @@ import { keyOfSecret } from '@nexgile/agent-runtime/triggers'
 import { assertAreaId, type Role, ROLES } from '@nexgile/agent-runtime/store'
 import { WELL_KNOWN_SERVERS } from '@nexgile/agent-connectors/servers'
 import { isPublicKey, type TrustedKey } from '@nexgile/agent-spec/release'
+import { ContentSchema, OwnName } from '@nexgile/agent-spec/content-rules'
 import { STUDIO_LINK_TAKES, type StudioLinkTakes } from '@nexgile/agent-spec/studio-link'
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
 import { z } from 'zod'
@@ -98,6 +99,8 @@ export interface AreaSettings {
   budgets: OwnBudgets
   /** Whose work is judged after it is done, by whom and for how much money. It happens where the feature `quality` is on. */
   quality: QualityOfArea
+  /** Whether people may make a test out of a real case and give it to Studio, once two of them agree. It happens where the feature `quality` is on and `studio` is there. */
+  testsFromCases: boolean
   /**
    * `textsFor`: the roles that may read what people and agents say in their conversations, beside each person their own. Each look stands in the
    * record of the area. `releaseDays`: for so long a conversation keeps the version of the agent with which it began. `messageDays`: for so long
@@ -182,6 +185,8 @@ export interface StudioSettings {
   orders: StudioLinkTakes[]
   /** A server on which the tests of a draft get a new database each time. Its two logins are as those of `database`. Null: this Runtime runs no tests. */
   testDatabase: { url: string; ownerUrl: string } | null
+  /** Whether versions of the organisation's rules come in from Studio by themselves (SAF-1). Null: an administrator decides it on the page. */
+  contentRules: boolean | null
 }
 
 /** The service that makes sealed boxes for code: another program, `nexgile-agent-runtime boxes serve`. */
@@ -340,56 +345,8 @@ export function secretsFrom({ folder, env }: Pick<SettingsSource, 'folder' | 'en
       })
 }
 
-const partly = <K extends string, T extends z.ZodType>(names: readonly K[], value: T) => z.strictObject(Object.fromEntries(names.map((name) => [name, value.optional()])))
-// the name stands in the record, in questions to people and in what a model reads
-const ownName = z.string().trim().min(1, 'is missing').max(80, 'has more than 80 characters').regex(/^[^\p{C}"[\]<>]*$/u, 'is one line without quotes, square brackets and < >')
-const eachNameOnce = [(list: Array<{ name: string }>) => new Set(list.map(({ name }) => name)).size === list.length, 'has the same name twice'] as const
-const ownRule = z
-  .strictObject({
-    name: ownName,
-    words: z.array(z.string().trim().refine((word) => word.length >= 2, 'needs at least 2 characters').max(200, 'has more than 200 characters')).min(1).max(500).optional(),
-    pattern: z.string().min(1).superRefine((source, ctx) => {
-      const why = whyNoPattern(source)
-      if (why !== null) ctx.addIssue({ code: 'custom', message: why, input: undefined })
-    }).optional(),
-    then: z.enum(CONTENT_RULES).default('hide'),
-    places: partly(CONTENT_PLACES, z.enum(CONTENT_RULES)).optional(),
-  })
-  .refine(({ words, pattern }) => words !== undefined || pattern !== undefined, 'needs "words" or "pattern"')
-const topic = z.strictObject({
-  name: ownName,
-  about: z.string().trim().refine((sentence) => sentence.length >= 10, 'needs a sentence that says what belongs to it').max(1_000, 'has more than 1,000 characters'),
-  places: z.array(z.enum(CONTENT_PLACES)).min(1).optional(),
-  then: z.enum(TOPIC_RULES).default('refuse'),
-})
-/** One rule for every level, or one from a level on: `medium: refuse` lets a low one through. */
-const harmRule = z.union([z.enum(HARM_RULES), partly(HARM_LEVELS, z.enum(HARM_RULES)).refine((levels) => Object.keys(levels).length > 0, 'names no level').refine((levels) => isInOrder(harmLevels(levels)), 'treats a worse text with less care than one of a lower level')], {
-  error: `is one of ${HARM_RULES.join(', ')}, or one of them for each of ${HARM_LEVELS.join(', ')}`,
-})
-const LONGEST_ANSWER = 2_000
-const answerText = z.string().trim().refine((text) => text.length >= 20, 'has fewer than 20 characters: somebody reads it who may be in danger').max(LONGEST_ANSWER)
-/** Hate, threats, sexual content and self-harm (SAF-4). An empty one looks for self-harm alone. */
-const harm = z.strictObject({
-  places: partly(CONTENT_PLACES, partly(CONTENT_HARMS, harmRule)).optional(),
-  away: z.enum(['wait', 'go_on']).optional(),
-  /** One text for everybody, or one for each language: `de`, `en`, and `any` for all others. */
-  says: partly(HARM_ANSWERS, z.preprocess((given) => (typeof given === 'string' ? { any: given } : given), z.record(z.string().regex(/^(?:[a-z]{2,3}|any)$/, 'is not a language, such as de, en or any'), answerText).refine((texts) => Object.keys(texts).length > 0, 'has no text'))).optional(),
-  tell: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(20).refine((roles) => roles.length > 0, 'names nobody').optional(),
-})
 /** What happens with personal data, keys and hidden orders in texts, and with texts that can hurt people. */
-export const contentSchema = z
-  .strictObject({
-    places: partly(CONTENT_PLACES, partly(CONTENT_SHAPES, z.enum(CONTENT_RULES))).optional(),
-    marks: partly(ORDER_MARKS, z.enum(['approval', 'note'])).optional(),
-    own: z.array(ownRule).max(50).refine(...eachNameOnce).optional(),
-    topics: z.array(topic).max(20).refine(...eachNameOnce).optional(),
-    readable: z.array(z.string().trim().min(2, 'has fewer than 2 characters').max(LONGEST_READABLE, `has more than ${LONGEST_READABLE} characters`)).max(READABLE_MOST).optional(),
-    shownToPeople: z.array(z.enum(SHAPES_FOR_PEOPLE)).refine((kinds) => new Set(kinds).size === kinds.length, 'names a kind twice').optional(),
-    outsideCheckFails: z.enum(['approval', 'note', 'refuse']).optional(),
-    harm: harm.nullable().optional(),
-  })
-  .nullish()
-  .transform(parseContentPolicy)
+export const contentSchema = ContentSchema.nullish().transform((given) => parseContentPolicy(given))
 
 const CHECK_ID = /^[a-z0-9][a-z0-9-]{0,62}$/
 const NO_CHECK_ID = 'is not the id of a check: small letters, digits and "-", at most 63'
@@ -401,6 +358,7 @@ export const AREA_VALUES = {
   pageOwners: z.array(z.string().regex(ROLE, 'is not a role: small letters, digits and "-", at most 64')).max(100).transform((roles) => [...new Set(roles)]),
   confirmWithinDays: z.int().min(1).max(365),
   doorRequestsPerMinute: z.int().min(1).max(100_000),
+  testsFromCases: z.boolean(),
   budgets: z.record(z.string().regex(BUDGET_ID, 'is not a name: small letters, digits and "-", at most 64'), budgetSchema),
   quality: z.record(z.string().regex(QUALITY_ID, 'is not a name: small letters, digits and "-", at most 64'), qualitySchema).superRefine((all, ctx) => {
     for (const { key, other } of twiceIn(all)) ctx.addIssue({ code: 'custom', message: `is about the same agent as "${other}"`, path: [key] })
@@ -503,15 +461,15 @@ function schemas({ folder, env }: SettingsSource) {
   const seconds = z.number().min(0.1).max(30).default(3)
   const checkServer = z
     .discriminatedUnion('kind', [
-      z.strictObject({ kind: z.literal('http'), name: ownName.optional(), ...target, url: target.url.unwrap(), seconds, secret: secret((value) => (keyOfSecret(value) ? null : 'has fewer than 24 bytes: make it with "openssl rand -hex 32"')) }),
+      z.strictObject({ kind: z.literal('http'), name: OwnName.optional(), ...target, url: target.url.unwrap(), seconds, secret: secret((value) => (keyOfSecret(value) ? null : 'has fewer than 24 bytes: make it with "openssl rand -hex 32"')) }),
       z.strictObject({
-        kind: z.literal('opa'), name: ownName.optional(), ...target, url: target.url.unwrap(), seconds,
+        kind: z.literal('opa'), name: OwnName.optional(), ...target, url: target.url.unwrap(), seconds,
         path: z.string().max(500).regex(/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/, 'is not the path of a rule, such as nexgile/agents/decision for the rule "decision" of the package nexgile.agents'),
         /** For an OPA that wants to know who asks: `--authentication=token`. */
         token: secret((value) => (/^[\x21-\x7e]+$/.test(value) ? null : 'has a character that a header cannot have')).optional(),
       }),
-      z.strictObject({ kind: z.literal('nemo-guardrails'), name: ownName.optional(), ...target, url: target.url.unwrap(), seconds, ...nemoCheck }),
-      ...cloudChecks({ web: Web, common: { name: ownName.optional(), seconds } }),
+      z.strictObject({ kind: z.literal('nemo-guardrails'), name: OwnName.optional(), ...target, url: target.url.unwrap(), seconds, ...nemoCheck }),
+      ...cloudChecks({ web: Web, common: { name: OwnName.optional(), seconds } }),
     ], { error: (issue) => (issue.code === 'invalid_union' ? '"kind" has to be http for a server of your own, opa for an Open Policy Agent, or the service of a cloud: azure-content-safety, bedrock-guardrail, model-armor or nemo-guardrails' : undefined) })
     // the address of a cloud is looked at above: it is never without encryption
     .refine((server) => !('requireTls' in server) || isAddress(server), { path: ['url'], message: NO_WEB_TARGET })
@@ -595,6 +553,7 @@ function schemas({ folder, env }: SettingsSource) {
     doorRequestsPerMinute: AREA_VALUES.doorRequestsPerMinute.nullish().transform((v) => v ?? DOOR_REQUESTS_PER_MINUTE),
     budgets: AREA_VALUES.budgets.nullish().transform((v) => v ?? {}),
     quality: AREA_VALUES.quality.nullish().transform((v) => v ?? {}),
+    testsFromCases: AREA_VALUES.testsFromCases.nullish().transform((v) => v ?? true),
     conversations: z
       .strictObject({
         textsFor: z.array(z.enum(ROLES, { error: `is not one of ${ROLES.join(', ')}` })).nullish().transform((v): Role[] => ROLES.filter((role) => v?.includes(role))),
@@ -693,6 +652,7 @@ function schemas({ folder, env }: SettingsSource) {
         address: Web.transform((v) => v.replace(/\/+$/, '')),
         orders: z.array(z.enum(STUDIO_LINK_TAKES, { error: `is no order of Studio. Possible are ${STUDIO_LINK_TAKES.join(', ')}` })).max(10).default(['releases']).transform((orders) => [...new Set(orders)]),
         testDatabase: z.strictObject({ url: databaseUrl, ownerUrl: databaseUrl }).nullish().transform((v) => v ?? null),
+        contentRules: z.boolean().nullish().transform((v) => v ?? null),
       })
       .nullish()
       .transform((v): StudioSettings | null => v ?? null),

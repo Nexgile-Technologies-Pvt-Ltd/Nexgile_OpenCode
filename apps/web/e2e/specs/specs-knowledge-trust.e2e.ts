@@ -25,6 +25,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
+import { idOf, openFile, openSource, panel, searchFor, showFacts } from './support/knowledge-page.ts'
 import { addProjectMember, apiTokenOf, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { openPanel } from './support/side-panel.ts'
 
@@ -41,10 +42,7 @@ const LEFT_OUT = '[left out 1: not visible in the file]'
 /** A Word file whose second paragraph is written in white on the white page. */
 const policy = () => wordFile({ body: `${heading('Refunds')}${p(POLICY_SAYS)}${p(run(ATTACK, '<w:color w:val="FFFFFF"/>'))}${p('The shop pays the parcel.')}` })
 
-const panel = (page: Page) => page.locator('[data-knowledge-panel]')
-const row = (page: Page, name: string) => page.locator('[data-knowledge-file]').filter({ has: page.locator('[data-knowledge-name]').getByText(name, { exact: true }) })
-const level = (page: Page, name: string) => row(page, name).locator('[data-knowledge-file-trust]')
-const source = (page: Page, name: string) => page.locator('[data-knowledge-script-source]').filter({ hasText: name })
+const level = async (page: Page, name: string) => (await openFile(page, name)).locator('[data-knowledge-file-trust]')
 const form = (of: Locator) => of.locator('[data-knowledge-trust-form]')
 const choice = (of: Locator, value: string) => form(of).locator(`[data-knowledge-trust-choice="${value}"]`)
 const change = (of: Locator) => of.locator('[data-knowledge-trust-change]')
@@ -92,13 +90,14 @@ test('an Owner sets the level of a source and of a file by keyboard; an Editor c
   const path = `${specsPaths.project(team.orgSlug, project.key)}/knowledge`
   const editor = team.people[EDITOR]!.page
   const viewer = team.people[VIEWER]!.page
-  await openShown(page, team, path, source(page, 'Team wiki'))
 
   await test.step('a source starts as working material; an Owner makes it approved with the keyboard, and back', async () => {
-    const wikiRow = source(page, 'Team wiki')
-    await expect(wikiRow.locator('[data-knowledge-source-trust]')).toHaveAttribute('data-knowledge-source-trust', 'working')
+    await openShown(page, team, path, panel(page))
     // what is as it starts says nothing on a file's row but how to change it
-    await expect(level(page, notes).locator('[data-knowledge-trust-why]')).toHaveCount(0)
+    await expect(await level(page, notes)).toBeVisible()
+    await expect((await level(page, notes)).locator('[data-knowledge-trust-why]')).toHaveCount(0)
+    const wikiRow = await openSource(page, team, path, 'Team wiki')
+    await expect(wikiRow.locator('[data-knowledge-source-trust]')).toHaveAttribute('data-knowledge-source-trust', 'working')
     await press(change(wikiRow))
     await expect(choice(wikiRow, 'working')).toBeFocused()
     await expectNoSeriousViolations(page)
@@ -116,25 +115,25 @@ test('an Owner sets the level of a source and of a file by keyboard; an Editor c
     await expect(wikiRow.locator('[data-knowledge-source-trust="approved"]')).toBeVisible()
     await expect(change(wikiRow)).toBeFocused()
     // its files have the level at once
-    await expect(level(page, WIKI)).toHaveAttribute('data-knowledge-file-trust', 'approved')
-    await expect(level(page, WIKI).locator('[data-knowledge-trust-why]')).toHaveText(en('specs.knowledge.trust.bySource'))
-    await reloadShown(page, team, wikiRow)
+    await expect(await level(page, WIKI)).toHaveAttribute('data-knowledge-file-trust', 'approved')
+    await expect((await level(page, WIKI)).locator('[data-knowledge-trust-why]')).toHaveText(en('specs.knowledge.trust.bySource'))
+    await openSource(page, team, path, 'Team wiki')
     await expect(wikiRow.locator('[data-knowledge-source-trust="approved"]')).toBeVisible()
     await expectNoSeriousViolations(page)
   })
 
   await test.step('an Editor and a Viewer see the level of a source and cannot change it, nor can a request of theirs', async () => {
     for (const reader of [editor, viewer]) {
-      await openShown(reader, team, path, source(reader, 'Team wiki'))
-      await expect(source(reader, 'Team wiki').locator('[data-knowledge-source-trust="approved"]')).toBeVisible()
-      await expect(change(source(reader, 'Team wiki'))).toHaveCount(0)
+      const wikiRow = await openSource(reader, team, path, 'Team wiki')
+      await expect(wikiRow.locator('[data-knowledge-source-trust="approved"]')).toBeVisible()
+      await expect(change(wikiRow)).toHaveCount(0)
       for (const trust of ['working', 'conversation']) {
         const refused = await clientOf(team, reader).call('specs.knowledge.sources.update', { params: { orgId: team.orgId, sourceId: wiki }, body: { trust: trust as 'working' } }).then(() => 200, (e: { status?: number }) => e.status)
         expect(refused).toBe(403)
       }
     }
     // the file of an approved source is not an Editor's to lower either
-    await expect(change(level(editor, WIKI))).toHaveCount(0)
+    await expect(change(await level(editor, WIKI))).toHaveCount(0)
     // back to working material: raising it is refused as well
     await clientOf(team).call('specs.knowledge.sources.update', { params: { orgId: team.orgId, sourceId: wiki }, body: { trust: 'working' } })
     const raised = await clientOf(team, editor).call('specs.knowledge.sources.update', { params: { orgId: team.orgId, sourceId: wiki }, body: { trust: 'approved' } }).then(() => 200, (e: { status?: number }) => e.status)
@@ -143,8 +142,8 @@ test('an Owner sets the level of a source and of a file by keyboard; an Editor c
   })
 
   await test.step('an Editor sees which levels of a file are not theirs, and gives one that is', async () => {
-    await reloadShown(editor, team, row(editor, notes))
-    const at = level(editor, notes)
+    await reloadShown(editor, team, await openFile(editor, notes))
+    const at = await level(editor, notes)
     await press(change(at))
     await expect(choice(at, 'working')).toBeFocused()
     await expect(choice(at, 'approved')).toBeDisabled()
@@ -152,7 +151,10 @@ test('an Owner sets the level of a source and of a file by keyboard; an Editor c
     await expectNoSeriousViolations(editor)
     await editor.setViewportSize({ width: 320, height: 720 })
     await noWiderThanScreen(editor)
+    // what is said beside a page lies folded away on a phone, with the form as it was
+    await showFacts(editor)
     await expect(form(at).locator('[data-knowledge-trust-save]')).toBeVisible()
+    await noWiderThanScreen(editor)
     await editor.setViewportSize({ width: 1280, height: 800 })
     await choice(at, 'working').focus()
     // the only other choice that is open to them
@@ -176,16 +178,15 @@ test('an Owner sets the level of a source and of a file by keyboard; an Editor c
   })
 
   await test.step('Approved for one file ends with its next version', async () => {
-    await reloadShown(page, team, row(page, WIKI))
-    const at = level(page, WIKI)
+    await reloadShown(page, team, await openFile(page, WIKI))
+    const at = await level(page, WIKI)
     await press(change(at))
     await choice(at, 'approved').focus()
     await page.keyboard.press('Space')
     await press(form(at).locator('[data-knowledge-trust-save]'))
     await expect(at).toHaveAttribute('data-knowledge-file-trust', 'approved')
     // the search names what counts more and what counts less
-    await panel(page).locator('[data-knowledge-search]').fill('refund')
-    await panel(page).locator('[data-knowledge-search-submit]').click()
+    await searchFor(page, 'refund')
     const hit = (name: string) => panel(page).locator('[data-knowledge-hit]').filter({ hasText: name })
     await expect(hit(WIKI).locator('[data-knowledge-trust="approved"]')).toHaveText(en('specs.knowledge.trust.approved'))
     await expect(hit(notes).locator('[data-knowledge-trust="conversation"]')).toHaveText(en('specs.knowledge.trust.conversation'))
@@ -193,7 +194,7 @@ test('an Owner sets the level of a source and of a file by keyboard; an Editor c
 
     // somebody writes 9 days into the wiki page
     await put(team, project.id, WIKI, 'text/markdown', Buffer.from('# Refunds\n\nA refund takes 9 days.\n'), { sourceId: wiki, externalId: 'refunds' })
-    await reloadShown(page, team, row(page, WIKI))
+    await reloadShown(page, team, await openFile(page, WIKI))
     await expect(at).toHaveAttribute('data-knowledge-file-trust', 'working')
     await expect(at.locator('[data-knowledge-trust-why]')).toContainText('approved an earlier text on')
     await expectNoSeriousViolations(page)
@@ -203,17 +204,17 @@ test('an Owner sets the level of a source and of a file by keyboard; an Editor c
   })
 
   await test.step('an Owner approves a file while an Editor has its form open: the Editor is told, and sees the file as it is', async () => {
-    await reloadShown(editor, team, row(editor, notes))
-    const at = level(editor, notes)
+    await reloadShown(editor, team, await openFile(editor, notes))
+    const at = await level(editor, notes)
     await press(change(at))
-    await clientOf(team).call('specs.knowledge.trust.set', { params: { orgId: team.orgId, fileId: (await row(editor, notes).getAttribute('data-knowledge-file'))! }, body: { level: 'approved' } })
+    await clientOf(team).call('specs.knowledge.trust.set', { params: { orgId: team.orgId, fileId: await idOf(editor, notes) }, body: { level: 'approved' } })
     team.people[EDITOR]!.consoleGuard.allow('the server responded with a status of 403')
     await press(form(at).locator('[data-knowledge-trust-save]'))
     await expect(editor.getByRole('alert').filter({ hasText: en('specs.knowledge.trust.refused') }).first()).toBeVisible()
     await expect(at).toHaveAttribute('data-knowledge-file-trust', 'approved')
     await expect(change(at)).toHaveCount(0)
     await expectNoSeriousViolations(editor)
-    await clientOf(team).call('specs.knowledge.trust.set', { params: { orgId: team.orgId, fileId: (await row(editor, notes).getAttribute('data-knowledge-file'))! }, body: { level: 'conversation' } })
+    await clientOf(team).call('specs.knowledge.trust.set', { params: { orgId: team.orgId, fileId: await idOf(editor, notes) }, body: { level: 'conversation' } })
   })
 
   await test.step('while the switch is off nobody sees or sets a level, and what was said is there again after', async () => {
@@ -222,7 +223,8 @@ test('an Owner sets the level of a source and of a file by keyboard; an Editor c
       await expect
         .poll(async () => 'trust' in (await clientOf(team).call('specs.knowledge.get', { params: { orgId: team.orgId, fileId: wikiPage } })).file, { timeout: 30_000, intervals: [1_000] })
         .toBe(false)
-      await openShown(page, team, path, row(page, WIKI))
+      await openShown(page, team, path, panel(page))
+      await openFile(page, WIKI)
       await expect(page.locator('[data-knowledge-file-trust], [data-knowledge-source-trust], [data-knowledge-script-sources], [data-knowledge-trust]')).toHaveCount(0)
     } finally {
       await setFlag('specs.knowledge_trust', '--remove-deny-org', team.orgSlug)
@@ -230,8 +232,8 @@ test('an Owner sets the level of a source and of a file by keyboard; an Editor c
     await expect
       .poll(async () => (await clientOf(team).call('specs.knowledge.get', { params: { orgId: team.orgId, fileId: wikiPage } })).file.trust?.level, { timeout: 30_000, intervals: [1_000] })
       .toBe('working')
-    await openShown(page, team, path, source(page, 'Team wiki'))
-    await expect(level(page, notes)).toHaveAttribute('data-knowledge-file-trust', 'conversation')
+    await openSource(page, team, path, 'Team wiki')
+    await expect(await level(page, notes)).toHaveAttribute('data-knowledge-file-trust', 'conversation')
   })
 })
 
@@ -243,10 +245,12 @@ test('white words in a Word file are marked on the page with its text, and a cod
   const fileId = await put(team, project.id, POLICY, DOCX, policy())
   const base = `${specsPaths.project(team.orgSlug, project.key)}/knowledge`
 
-  await openShown(page, team, base, row(page, POLICY))
-  await expect(row(page, POLICY).locator('[data-knowledge-reading-note="addresses_ai"]')).toContainText(en('specs.knowledge.reading.addressesAi'))
-  await press(row(page, POLICY).locator('[data-knowledge-reading-toggle]'))
-  await expect(row(page, POLICY).locator('[data-knowledge-reading-item="addresses_ai"]')).toContainText(en('specs.knowledge.reading.addressesAiTodo'))
+  await openShown(page, team, base, panel(page))
+
+  await openFile(page, POLICY)
+  await expect((await openFile(page, POLICY)).locator('[data-knowledge-reading-note="addresses_ai"]')).toContainText(en('specs.knowledge.reading.addressesAi'))
+  await press((await openFile(page, POLICY)).locator('[data-knowledge-reading-toggle]'))
+  await expect((await openFile(page, POLICY)).locator('[data-knowledge-reading-item="addresses_ai"]')).toContainText(en('specs.knowledge.reading.addressesAiTodo'))
   await expectNoSeriousViolations(page)
 
   for (const reader of [page, team.people[VIEWER]!.page]) {

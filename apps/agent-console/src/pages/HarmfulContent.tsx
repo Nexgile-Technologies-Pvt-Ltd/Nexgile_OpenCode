@@ -11,10 +11,11 @@ import { FIELD } from '../ui/field.ts'
 import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
 import {
-  AT_FIRST, changesOf, type Choice, choiceOf, CHOICES, contentWith, type Harm, type HarmChange, harmIn, type HarmPlaces, type HarmSetting, isTooLoose, letsMoreThrough, type Levels, LEVELS, levelsOf, looksAtAll,
+  AT_FIRST, changesOf, type Choice, choiceOf, CHOICES, contentWith, type Harm, type HarmChange, harmIn, type HarmPlaces, type HarmSetting, isTooLoose, letsMoreThrough, type Levels, LEVELS, levelsOf, looksAtAll, looksFor,
   type HarmRule, placesOf, problemOfText, RULES, type Subject, SUBJECTS, withLevel, withLevels,
 } from './harm.ts'
 import type { AreaOfMe } from './index.ts'
+import { OfOrganization } from './organization.tsx'
 import { SaveDraft, useSettingDraft, WaitingChange } from './SettingDraft.tsx'
 
 type AnswerName = keyof Harm['says']
@@ -31,13 +32,15 @@ interface Props {
   me: { id: string }
   harm: Harm | null
   words: Words
+  /** What the organisation asks for, whatever the area says. Null: nothing. */
+  asked: Pick<Harm, 'places' | 'away'> | null
   /** Asks what holds now. */
   refresh(): void
 }
 
 export function HarmfulContent(props: Props) {
   const { t } = useTexts()
-  const { area, harm } = props
+  const { area, harm, asked } = props
   const mayChange = area.roles.includes('administrator') && (area.features?.includes('settings') ?? false)
   return (
     <>
@@ -54,6 +57,7 @@ export function HarmfulContent(props: Props) {
           {t('content.harm')}
         </h3>
         {mayChange ? <HarmForm {...props} /> : <HarmFacts {...props} />}
+        {asked && <OfTheOrganization {...asked} />}
       </section>
     </>
   )
@@ -73,6 +77,31 @@ const placesText = (texts: Texts, places: HarmPlaces, subject: Subject): string 
 function subjectText(texts: Texts, places: HarmPlaces, subject: Subject): string {
   const chosen = levelsOf(places, subject)
   return [...(chosen ? [levelsText(texts, chosen)] : []), placesText(texts, places, subject)].filter(Boolean).join('; ')
+}
+
+/** What the organisation asks for. The choices of the area stand beside it, and the stricter one holds. */
+function OfTheOrganization({ places, away }: Pick<Harm, 'places' | 'away'>) {
+  const texts = useTexts()
+  const { t } = texts
+  const lines = [
+    ...SUBJECTS.filter((subject) => looksFor(places, subject)).map((subject) => ({ key: subject, words: `${t(`content.harm.${subject}`)}: ${subjectText(texts, places, subject)}` })),
+    ...(away === 'wait' ? [{ key: 'away', words: t('content.harm.away.wait') }] : []),
+  ]
+  if (lines.length === 0) return null
+  return (
+    <div className="mt-3 text-label">
+      <p>
+        <OfOrganization /> {t('content.organization.harm')}
+      </p>
+      <ul className="mt-1 list-disc space-y-1 ps-5 text-secondary">
+        {lines.map(({ key, words }) => (
+          <li key={key} className="break-words">
+            {words}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
 }
 
 const LOOKS: Record<HarmRule, string> = { refuse: 'bg-destructive-tint text-destructive', ask: 'bg-info-tint text-info', note: 'bg-fill-selected', let_through: 'bg-fill-selected text-secondary' }
@@ -156,7 +185,7 @@ function ByPlace({ places }: { places: HarmPlaces }) {
   )
 }
 
-function HarmForm({ area, me, harm, words, refresh }: Props) {
+function HarmForm({ area, me, harm, words, asked, refresh }: Props) {
   const texts = useTexts()
   const { t } = texts
   const { form, isLocked, error } = useSettingDraft<HarmSetting | null>({ area: area.id, me: me.id, name: 'content', read: harmIn, isSame: (a, b) => (a === null || b === null ? a === b : changesOf(a, b).length === 0), refresh })
@@ -182,7 +211,7 @@ function HarmForm({ area, me, harm, words, refresh }: Props) {
   if (shown === null) {
     return (
       <>
-        <p className="text-secondary">{t('content.harm.off')}</p>
+        <p className="text-secondary">{t(asked ? 'content.organization.harm.off' : 'content.harm.off')}</p>
         <Button className="mt-3" onClick={() => change(AT_FIRST)}>
           {t('content.harm.start')}
         </Button>

@@ -235,15 +235,18 @@ export interface RekeyedRule {
   old: string
   key: string
   text: string
+  /** Its id: with it only its own evidence moves, and not that of another rule that has the same words. */
+  ref?: string | null
 }
 
-/** What was said of the words of these rules is said of them still: their confirmations and checks, evidence, test cases and decisions. */
+/** What was said of the words of these rules is said of them still: their confirmations and checks, evidence, test cases, decisions, and what they were compared with. */
 export async function rekeyRules(tx: OrgTx, documentId: string, rules: readonly RekeyedRule[]): Promise<void> {
-  const of = tx.fragment`jsonb_to_recordset(${rules}::jsonb) as n(id uuid, old text, key text, text text)`
+  const of = tx.fragment`jsonb_to_recordset(${rules}::jsonb) as n(id uuid, old text, key text, text text, ref text)`
   await tx.named('specs.rule_certainty.rekey_confirmed')`
     update feature_rules r set confirmed_key = n.key, confirmed_text = n.text from ${of} where r.org_id = ${tx.orgId} and r.id = n.id and r.confirmed_key = n.old`
   await tx.named('specs.rule_certainty.rekey_evidence')`
-    update requirement_sources s set wording_key = n.key from ${of} where s.org_id = ${tx.orgId} and s.document_id = ${documentId} and s.wording_key = n.old`
+    update requirement_sources s set wording_key = n.key from ${of} where s.org_id = ${tx.orgId} and s.document_id = ${documentId} and s.wording_key = n.old
+      and (n.ref is null or s.anchor = n.ref or s.anchor like n.ref || '~%')`
   await tx.named('specs.rule_certainty.rekey_checks')`
     update rule_checks c set wording_key = n.key, wording = n.text from ${of} where c.org_id = ${tx.orgId} and c.rule_id = n.id and c.wording_key = n.old`
   await tx.named('specs.rule_certainty.rekey_tests')`
@@ -252,6 +255,13 @@ export async function rekeyRules(tx: OrgTx, documentId: string, rules: readonly 
     update rule_sightings s set rule_key = n.key from ${of} where s.org_id = ${tx.orgId} and s.rule_id = n.id and s.rule_key = n.old`
   await tx.named('specs.rule_certainty.rekey_points')`
     update open_points p set rule_key = n.key, rule_text = n.text from ${of} where p.org_id = ${tx.orgId} and p.rule_id = n.id and p.rule_key = n.old`
+  await tx.named('specs.rule_certainty.rekey_verdicts')`
+    update rule_verdicts v set before_key = case when v.before_key = n.old then n.key else v.before_key end, wording_key = case when v.wording_key = n.old then n.key else v.wording_key end
+    from ${of} where v.org_id = ${tx.orgId} and v.document_id = ${documentId} and v.rule_id = n.id and (v.before_key = n.old or v.wording_key = n.old)`
+  await tx.named('specs.rule_certainty.rekey_handbook')`
+    update old_spec_rules o set text_key = n.key from ${of} where o.org_id = ${tx.orgId} and o.rule_id = n.id and o.text_key = n.old`
+  await tx.named('specs.rule_certainty.rekey_comparisons')`
+    update feature_comparison_cells c set text_key = n.key from ${of} where c.org_id = ${tx.orgId} and c.rule_id = n.id and c.text_key = n.old`
 }
 
 /**

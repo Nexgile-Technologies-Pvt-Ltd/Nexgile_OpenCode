@@ -9,6 +9,7 @@ import { Notice } from '../ui/Notice.tsx'
 import { visible } from '../ui/outside.ts'
 import { Said } from '../ui/Voice.tsx'
 import { type Content, type Kind, kindsInWords, PERSONAL, type Place, type Rule } from './kinds.ts'
+import { type FromOrganization, fromOf, OfOrganization } from './organization.tsx'
 
 export const keysOf = <K extends string>(value: Record<K, unknown>): K[] => Object.keys(value) as K[]
 
@@ -28,16 +29,17 @@ const STRICTEST_FIRST: readonly Rule[] = ['refuse', 'hide', 'ask', 'note', 'let_
 
 export interface Line {
   kinds: Kind[]
-  /** Each rule with its places. Where a kind only goes through is left out, unless it does so everywhere. */
-  rules: Array<{ rule: Rule; at: Place[] }>
+  /** Each rule with its places, those that the organisation asks for apart. Where a kind only goes through is left out, unless it does so everywhere. */
+  rules: Array<{ rule: Rule; at: Place[]; isOfOrganization: boolean }>
 }
 /** Kinds with the same rules are one line. Those that go through everywhere are the last one. */
-export function linesOf(places: Content['places'], kinds: readonly Kind[] = PERSONAL): Line[] {
+export function linesOf(places: Content['places'], from: FromOrganization, kinds: readonly Kind[] = PERSONAL): Line[] {
   const all = keysOf<Place>(places)
-  const lines = [...Map.groupBy(kinds, (kind) => all.map((place) => places[place][kind]).join())].map(([, same]): Line => ({
+  const isOf = (place: Place, kind: Kind): boolean => from.has(`places.${place}.${kind}`)
+  const lines = [...Map.groupBy(kinds, (kind) => all.map((place) => `${places[place][kind]}/${isOf(place, kind)}`).join())].map(([, same]): Line => ({
     kinds: same,
-    rules: [...Map.groupBy(all, (place) => places[place][same[0]!])]
-      .map(([rule, at]) => ({ rule, at }))
+    rules: [...Map.groupBy(all, (place) => `${places[place][same[0]!]}/${isOf(place, same[0]!)}`)]
+      .map(([, at]) => ({ rule: places[at[0]!][same[0]!], at, isOfOrganization: isOf(at[0]!, same[0]!) }))
       .filter(({ rule, at }) => rule !== 'let_through' || at.length === all.length)
       .toSorted((a, b) => STRICTEST_FIRST.indexOf(a.rule) - STRICTEST_FIRST.indexOf(b.rule)),
   }))
@@ -50,11 +52,11 @@ const wordsOf = (rule: Rule, at: readonly Place[], all: number) => {
   return rule === 'hide' && at.length === 1 && at[0] === 'to_model' ? 'content.hiddenFromModels' : (`content.rule.${rule}` as const)
 }
 
-export function PersonalData({ places, namesNotPossible, shownToPeople }: Content) {
+export function PersonalData({ places, namesNotPossible, shownToPeople, organization }: Content) {
   const texts = useTexts()
   const { t, language } = texts
   const placesOf = (at: readonly Place[]) => new Intl.ListFormat(language, { type: 'unit', style: 'long' }).format(at.map((place) => t(`content.at.${place}`)))
-  const lines = linesOf(places)
+  const lines = linesOf(places, fromOf({ organization }))
   const count = keysOf<Place>(places).length
   const isInPart = lines.some(({ rules }) => rules.reduce((sum, { at }) => sum + at.length, 0) < count)
   const missing = namesNotPossible === null ? [] : BY_MEANING.filter((kind) => keysOf<Place>(places).some((place) => places[place][kind] !== 'let_through'))
@@ -87,8 +89,8 @@ export function PersonalData({ places, namesNotPossible, shownToPeople }: Conten
           </thead>
           <tbody role="rowgroup" className="max-sm:block">
             {lines.map(({ kinds, rules }) =>
-              rules.map(({ rule, at }, index) => (
-                <tr key={`${kinds[0]}/${rule}`} role="row" className={`max-sm:block max-sm:px-4 max-sm:py-2 ${index === 0 ? 'border-t border-subtle' : 'max-sm:pt-0'}`}>
+              rules.map(({ rule, at, isOfOrganization }, index) => (
+                <tr key={`${kinds[0]}/${rule}/${isOfOrganization}`} role="row" className={`max-sm:block max-sm:px-4 max-sm:py-2 ${index === 0 ? 'border-t border-subtle' : 'max-sm:pt-0'}`}>
                   {index === 0 && (
                     <th role="rowheader" scope="rowgroup" rowSpan={rules.length} className="min-w-0 border-0 px-4 py-2 text-start align-top font-normal break-words max-sm:block max-sm:p-0">
                       {kindsInWords(texts, kinds, true)}
@@ -99,6 +101,12 @@ export function PersonalData({ places, namesNotPossible, shownToPeople }: Conten
                   </td>
                   <td role="cell" className="border-0 px-4 py-2 align-top max-sm:inline-block max-sm:p-0 sm:w-52">
                     <span className={`inline-block rounded-md px-2 py-0.5 text-label font-medium ${rule === 'hide' && at.length < count ? LOOKS.ask : LOOKS[rule]}`}>{t(wordsOf(rule, at, count))}</span>
+                    {isOfOrganization && (
+                      <>
+                        {' '}
+                        <OfOrganization />
+                      </>
+                    )}
                   </td>
                 </tr>
               )),
@@ -116,8 +124,8 @@ export function PersonalData({ places, namesNotPossible, shownToPeople }: Conten
 const FIRST = 20
 const MORE = 200
 
-/** The company, its products and its own people. */
-export function StaysReadable({ readable }: Pick<Content, 'readable'>) {
+/** The company, its products and its own people. The organisation can leave out what the area lets stay (`OrganizationNote`). */
+export function StaysReadable({ readable, organization }: Pick<Content, 'readable' | 'organization'>) {
   const { t, language } = useTexts()
   const [search, setSearch] = useState('')
   const [most, setMost] = useState(FIRST)
@@ -129,7 +137,7 @@ export function StaysReadable({ readable }: Pick<Content, 'readable'>) {
       <h3 id="readable" className="mb-1 font-medium">
         {t('content.readable')}
       </h3>
-      <p className="mb-2 text-secondary">{t(readable.length === 0 ? 'content.readable.none' : 'content.readable.why')}</p>
+      <p className="mb-2 text-secondary">{t(readable.length > 0 ? 'content.readable.why' : organization?.leftOut.readable.length ? 'content.organization.readable.none' : 'content.readable.none')}</p>
       {readable.length > FIRST && (
         <label className="mb-2 block text-label">
           <span className="mb-1 block text-secondary">{t('content.readable.search')}</span>

@@ -1,6 +1,7 @@
 ---
 id: handbook
 title: Handbook of the shop
+fields: { valid from: 2026-01-01 }
 ---
 
 # After a refund

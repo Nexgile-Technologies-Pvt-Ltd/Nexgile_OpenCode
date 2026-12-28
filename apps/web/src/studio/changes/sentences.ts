@@ -7,6 +7,7 @@
  */
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
+import { isProgram } from '@nexgile/agent-spec/schema'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioChange, StudioTextPiece } from '@nexgile/platform-client'
 import { resultWords } from '../data-words'
@@ -32,6 +33,8 @@ const all = (keys: string, how: How): [string, How][] => keys.split(' ').map((ke
 const inside = (name: string, phrase: Phrase): Phrase => (value, say) => phrase(of(value, name), say)
 
 const TEXT: How = { below: 'text' }
+/** A file of a skill that is no text: a change says only how large it is. */
+const sizeOf = (value: unknown): number | null => { const bytes = of(value, 'bytes'); return typeof bytes === 'number' ? bytes : null }
 const DATA: How = { below: 'data' }
 const PLAIN: How = { as: v.plain }
 
@@ -39,7 +42,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // names, titles, versions and references by their id
   ...all('action.connection action.object action.depends_on.value agent.model agent.model_labels agent.skills agent.temperature agent.top_p agent.title branch.title', PLAIN),
   ...all('fact.from fact.link fact.to thing.about thing.also thing.kind thing.name', PLAIN),
-  ...all('call.action call.columns call.digest call.function call.method call.path call.resource call.table call.tool call.version check.read connection.app connection.base connection.test_documents.value connection.title document.source document.title trigger.connection trigger.start trigger.version', PLAIN),
+  ...all('call.action call.columns call.digest call.function call.method call.path agent_call.digest agent_call.skill call.resource call.table call.tool call.version check.read connection.app connection.base connection.test_documents.value connection.title document.source document.title trigger.connection trigger.start trigger.version', PLAIN),
   ...all('data.currency data.currency_field data.title data.types.value entry.title form_field.label form_field.types.value', PLAIN),
   ...all('prompt.prompt prompt.digest', PLAIN),
   ...all('number.also number.day number.object number.unit object.questions.also object.questions.connection object.questions.time_zone object_field.also object_field.examples', PLAIN),
@@ -52,7 +55,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // texts for people and for models
   ...all('agent.description agent.instructions agent.role connection.description data.description entry.description form_field.help manifest.description', TEXT),
   ...all('agent.memory.what agent.sign_of_life.question kept.description', TEXT),
-  ...all('call.xml model.description policy policy.statement row.note document.body fact.words script skill.body skill.description step.description step.message step.question test.description', TEXT),
+  ...all('agent_call.message call.xml model.description policy policy.statement row.note document.body fact.words script skill.body skill.description step.description step.message step.question test.description', TEXT),
   ...all('action.limit.reason approval.reason workflow.description', TEXT),
   ...all('mail.subject mail.text mail.page', TEXT),
   ...all('call.answer call.body call.soap mail.fields test.start', DATA),
@@ -77,7 +80,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('data.nullable form_field.required object_field.ignore_changes object_field.personal test.must', { as: v.yesNo }),
   // conditions, and values with references in them
   ...all('branch.when call.is_error check.expect rule.expressions step.items step.until step.when test.expect.output', { as: v.condition }),
-  ...all('call.headers call.query call.record call.search call.facts call.to call.values check.times check.with prompt.values row.then step.key step.output step.with table.otherwise test.input', { as: v.any }),
+  ...all('agent_call.data call.headers call.query call.record call.search call.facts call.to call.values document.fields check.times check.with prompt.values row.then step.key step.output step.with table.otherwise test.input', { as: v.any }),
   ...all('kept.begin kept.key step.add step.only_if step.put step.set', { as: v.any }),
   ...all('step.forget step.look', { as: v.keptEntry }),
   ...all('kept.entries kept.schema', { as: v.dataType }),
@@ -100,6 +103,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // words of the format
   ...all('action.effect', { as: v.word('effect') }),
   ...all('agent.mode', { as: v.word('mode') }),
+  ...all('agent_call.asks_back', { as: v.word('asksBack') }),
   ...all('call.by', { as: v.word('searchBy') }),
   ...all('call.change', { as: v.word('change') }),
   ...all('connection.access', { as: v.word('access') }),
@@ -203,6 +207,18 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('judge.description judge.question', TEXT),
   ...all('judge.model judge.title judge.version', PLAIN),
   ...all('judge.good_from judge.judges', { as: v.number }),
+  // skills
+  ...all('skill.allowed_tools skill.compatibility skill.license', PLAIN),
+  ['skill.metadata', { as: v.any }],
+  ['skill_file', {
+    below: 'text',
+    as: (value, say) => (sizeOf(value) === null ? v.plain(value, say) : v.bytes(sizeOf(value)!, say)),
+    other: ({ id, before, after }) => {
+      const [was, is] = [sizeOf(before), sizeOf(after)]
+      if (was !== null || is !== null) return was === is ? 'same_size' : was !== null && is !== null || before === undefined || after === undefined ? 'size' : null
+      return id !== undefined && isProgram(id) ? 'program' : null
+    },
+  }],
   ['judge.check', { as: v.judgeCheck }],
   ['judge.examples', { as: v.judgeExample }],
   ['judge.for', { as: v.word('judgedFor') }],
@@ -259,6 +275,7 @@ export function sentenceOf(change: StudioChange, t: TFunction, titles?: StepTitl
   if (!below && how?.below && kind !== 'renamed') {
         below = { form: how.below, ...(before !== undefined && { before: asData(before, true) }), ...(after !== undefined && { after: asData(after, true) }) }
   }
+  if (sizeOf(before) !== null || sizeOf(after) !== null) below = null
   if (!below && how?.reason) {
     const [was, is] = [of(before, 'reason'), of(after, 'reason')]
     if (typeof was === 'string' || typeof is === 'string') below = { form: 'text', ...(typeof was === 'string' && was !== is && { before: was }), ...(typeof is === 'string' && { after: is }) }

@@ -442,6 +442,7 @@ export const AGENT_PROMPT_READ_TOOL_NAMES = [
   'list_projects',
   'list_work_items',
   'list_done_work_items',
+  'get_next_work_item',
   'get_work_item',
   'list_spec_documents',
   'read_spec_index',

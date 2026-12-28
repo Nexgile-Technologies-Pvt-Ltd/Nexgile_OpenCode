@@ -97,8 +97,8 @@ describe('the actions of the app', () => {
       const { kind: same, ...all } = owner[i]!
       expect(kind).toBe(same)
       const lost = Object.fromEntries(Object.entries(all).map(([place, ids]) => [place, ids.filter((id) => !shown[place as DocumentActionPlace].includes(id))]))
-      expect(Object.values(lost).flat().filter((id) => !/^agent\.|^tests\.draft$/.test(id))).toEqual([])
-      expect(Object.values(shown).flat().filter((id) => id !== 'agent.chat' && /^agent\.|^tests\.draft$/.test(id))).toEqual([])
+      expect(Object.values(lost).flat().filter((id) => !/^agent\.|^tests\.draft$|^drawings\.make/.test(id))).toEqual([])
+      expect(Object.values(shown).flat().filter((id) => id !== 'agent.chat' && /^agent\.|^tests\.draft$|^drawings\.make/.test(id))).toEqual([])
       expect(lost.selection).toContain('agent.add-to-chat')
     }
   })

@@ -100,6 +100,8 @@ export interface FileTextProps {
   client: KnowledgePreviewClient
   /** KNW-1: the page of the file, which shows also what is not a PDF as it looks, and where the text of a scanned page is corrected. */
   look?: Pick<KnowledgePreviewProps, 'canManage' | 'person' | 'onCorrected'>
+  /** KNW-1: whether a text is shown as it looks too. It stays so while a new version of it is read. */
+  looking?: { isOpen: boolean; toggle(): void }
 }
 
 /** The file's version, what is said of it, and its content. */
@@ -136,7 +138,7 @@ function FileText(props: FileTextProps) {
 }
 
 /** What the file says: a PDF as it looks, the text as agents read it, and the passage that the address names, marked. */
-export function FileContent({ detail, text, read, projectKey, passageId, asked, client, look }: FileTextProps) {
+export function FileContent({ detail, text, read, projectKey, passageId, asked, client, look, looking }: FileTextProps) {
   const { t, i18n } = useTranslation()
   const locale = i18n.language || 'en'
   const org = useCurrentOrg()
@@ -146,8 +148,8 @@ export function FileContent({ detail, text, read, projectKey, passageId, asked, 
   // the pages of a PDF are what it looks like; the preview of any other type has no place to go to
   const kind = shown?.downloadable === true ? knowledgePreviewKind(shown.contentType) : null
   const isPdf = kind === 'pdf'
-  const canLook = look !== undefined && (kind === 'markdown' || kind === 'html')
-  const [isLooking, setLooking] = useState(false)
+  const canLook = looking !== undefined && (kind === 'markdown' || kind === 'html')
+  const isLooking = looking?.isOpen === true
   const looks = isPdf || (look !== undefined && kind === 'image') || (canLook && isLooking)
   const mark = useMemo(() => (isPdf ? pdfMark(passage) : null), [isPdf, passage])
   /** Where the sentence is on the PDF's pages: not known yet, on none, or on this one. */
@@ -219,7 +221,7 @@ export function FileContent({ detail, text, read, projectKey, passageId, asked, 
           </SecondaryButton>
         )}
         {canLook && (
-          <SecondaryButton onClick={() => setLooking((on) => !on)} aria-expanded={isLooking} data-knowledge-look-toggle="">
+          <SecondaryButton onClick={looking.toggle} aria-expanded={isLooking} data-knowledge-look-toggle="">
             {t(isLooking ? 'specs.knowledge.preview.hide' : 'specs.knowledge.preview.show')}
           </SecondaryButton>
         )}

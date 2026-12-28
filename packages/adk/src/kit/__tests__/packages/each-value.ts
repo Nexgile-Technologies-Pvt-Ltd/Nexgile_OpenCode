@@ -4,7 +4,7 @@
  * The types of the kit are written by hand. That this file compiles shows that they take each value that the format takes.
  * It is no sensible process: the format can read it, and its checks find a lot in it (an action on a draft, no policy).
  */
-import { action, agent, agentPackage, date, dateTime, email, fields, file, judge, kept, link, list, money, number, object, read, role, rule, sql, testCase, time, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, date, dateTime, document, email, fields, file, judge, kept, link, list, money, number, object, read, role, rule, sql, testCase, time, workflow } from '@nexgile/adk'
 import type { ColumnSpec, Language } from '@nexgile/adk'
 import { LANGUAGE_NAMES } from '@nexgile/agent-spec/expr'
 import { COLUMN_TYPES, JUDGE_LANGUAGES, READY_JUDGES } from '@nexgile/agent-spec/schema'
@@ -81,7 +81,19 @@ export const [byItsWords, byItsMeaning] = (['words', 'meaning'] as const).map((b
   read(`by-its-${by}`, { connection: 'papers', call: ({ input }) => ({ search: input.partId, by, limit: 3 }), use: 'explain', input: PART_ID, output: list('text'), state: 'approved', ...OWNED, source: FOUND }),
 )
 
+/** Each kind of value with which a field of a document is compared, and that it can have. Yes and no stands in the package with every field. */
+export const byFields = read('by-fields', {
+  connection: 'rules',
+  call: ({ input }) => ({ search: input.partId, where: [{ field: 'country', is: 'begins_with', value: 'D' }, { field: 'version', is: 'more', value: 1.5 }, { field: 'kind', is: 'one_of', value: ['rule', 7, false] }] }),
+  input: PART_ID, output: list('text'), state: 'approved', ...OWNED, source: FOUND,
+})
+export const fieldsOfText = document('fields-of-text', { title: 'Every field', fields: { country: 'DE', version: 2, binding: true, kind: ['rule', 7, false] }, body: 'It has every field.' })
+
 export const findByQuery = read('find-by-query', { connection: 'warehouse', call: { query: 'select PART_NO as "partId" from store.parts where PART_NO = :partId', person: 'row_rules', limit: 1 }, input: PART_ID, output: { partId: 'text' }, state: 'approved', ...OWNED, source: FOUND })
+
+/** Who else answers when an agent of another platform asks something back. The package with parcels has the agent that asked. */
+const CARRIER = { digest: `sha256:${'0'.repeat(64)}` } as const
+export const askCarrier = read('ask-carrier', { connection: 'carrier', call: ({ input }) => ({ skill: 'find', ...CARRIER, message: input.partId, asksBack: 'person' }), input: PART_ID, output: { text: 'text' }, state: 'approved', ...OWNED, source: FOUND })
 
 export const mayOrder = rule('may-order', {
   input: { spare: 'boolean', count: 'integer', boughtOn: date() },
@@ -120,6 +132,7 @@ export const putPart = action('put-part', { ...COMMON, call: { method: 'PUT', pa
 export const boxPart = action('box-part', { ...COMMON, call: ({ input }) => ({ method: 'PATCH', path: '/boxes', xml: `<Box>${input.partId}</Box>`, answer: { kind: 'xml', namespaces: { stock: 'urn:stock' } } }), approval: { when: 'never', reason: 'It can be put back.' }, source: FOUND })
 export const dropPart = action('drop-part', { ...COMMON, call: { method: 'DELETE', path: '/parts/{partId}' }, approval: { when: 'never', reason: 'It can be put back.' }, source: FOUND })
 export const notePart = action('note-part', { ...COMMON, connection: 'desk', call: ({ input }) => ({ table: 'incident', change: 'create', values: { part: input.partId } }), approval: { when: 'never', reason: 'It is only a note.' }, source: FOUND })
+export const tellCarrier = action('tell-carrier', { ...COMMON, connection: 'carrier', call: ({ input }) => ({ skill: 'fetch', ...CARRIER, message: input.partId, asksBack: 'nobody' }), approval: { when: 'never', reason: 'They only fetch what is ready.' }, source: FOUND })
 
 export const keeper = agent('keeper', {
   role: 'You keep the store of spare parts.',
@@ -206,7 +219,7 @@ export default agentPackage({
   title: 'Each value',
   description: 'Each fixed value and each form of a value that the format takes.',
   owner: LEAD,
-  connections: { stock: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' } },
+  connections: { stock: { kind: 'http', access: 'itself' }, carrier: { kind: 'a2a', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' }, manuals: { kind: 'sharepoint', access: 'person' }, papers: { kind: 'documents', access: 'itself' }, rules: { kind: 'knowledge', base: 'parts', access: 'itself' } },
   models: { main: { testedWith: 'maker/model-large-1' } },
-  contents: [store, boxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, partInJson, partsWithCommas!, partsWithLines!, boxPart, waits, judged],
+  contents: [store, boxes, partShelf, shelfPart, partPart, readManual, byItsWords!, byItsMeaning!, byFields, fieldsOfText, partInJson, partsWithCommas!, partsWithLines!, askCarrier, boxPart, tellCarrier, waits, judged],
 })

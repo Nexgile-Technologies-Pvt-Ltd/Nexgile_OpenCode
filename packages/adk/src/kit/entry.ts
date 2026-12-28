@@ -15,6 +15,8 @@ export interface Compiler {
   use<E extends Entry>(ref: Ref<E>, where: string, ...parts: EntryPart[]): E
   /** Remembers the line of the code that made a part of this entry, such as a step. */
   note(path: readonly (string | number)[], place: CodePlace | null): void
+  /** A file beside the text of a skill, by its path in the folder of the skill. `words`: what `wordsOf` makes of its bytes. */
+  file(path: string, words: string): void
 }
 
 export interface Entry<Part extends EntryPart = EntryPart> {

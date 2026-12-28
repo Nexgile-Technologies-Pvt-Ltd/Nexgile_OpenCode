@@ -115,6 +115,7 @@ function whatIsSent(call: Read['call'] | Action['call'], app: AppActionFacts | u
   if (isAppCall(call)) return app ? { fields: Object.keys(app.input.properties), how: into('values') } : null
   if ('resource' in call) return { fields: addressFields(call.resource), how: (name) => `Write "{${name}}" into "resource" of "call"` }
   if ('prompt' in call) return call.values === undefined ? null : { fields: [], how: into('values') }
+  if ('skill' in call) return { fields: [], how: into(call.message === undefined ? 'data' : 'message') }
   if ('columns' in call) return { fields: [], how: (name) => `Compare a column with "\${input.${name}}" in "where" of "call"` }
   if ('values' in call) return { fields: [], how: into('values') }
   if ('search' in call) return { fields: [], how: into('search') }

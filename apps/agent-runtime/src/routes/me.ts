@@ -4,6 +4,7 @@ import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
 import { asksForHarm, asksForMeanings, CONTENT_CHECK_LIMITS, DEFAULT_HARM_POLICY, HARM_ANSWERS, textsOf, TOPIC_RULES } from '@nexgile/agent-runtime/content-checks'
 import { AWAY_RULES, CLOUD_KINDS, FOUND_RULES, isCloudKind, USUAL_FOUND } from '@nexgile/agent-runtime/company-checks'
 import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
+import { linesOf } from '@nexgile/agent-runtime/organization-rules'
 import { z } from 'zod'
 import { AREA_FEATURES, type AreaFeature } from '../features.ts'
 import { HttpError } from '../http/errors.ts'
@@ -40,6 +41,12 @@ async function whatTheySee(store: Store, area: string, roles: readonly string[],
   }, 'me.sees')
 }
 
+/** What happens with texts that can hurt people, by place, subject and level. */
+const Harm = z.object({
+  places: z.object(record(CONTENT_PLACES, z.object(record(CONTENT_HARMS, z.object(record(HARM_LEVELS, z.enum(HARM_RULES))))))),
+  /** When the small model cannot work: the text waits, or it goes on and the record says that nobody looked. */
+  away: z.enum(['wait', 'go_on']),
+})
 const Content = z.object({
   /** The rules of the organisation in Studio, or of a unit there, ask for some of it: here it can only be stricter (docs/agents/units.md). */
   fromStudio: z.boolean(),
@@ -57,11 +64,8 @@ const Content = z.object({
   shownToPeople: z.array(z.enum(CONTENT_SHAPES)),
   /** Why names and addresses cannot be looked for here now, so that the area takes nothing in. Null: they can, or the area does not ask for it. */
   namesNotPossible: z.enum(['too_little_memory', 'does_not_start', 'closed']).nullable(),
-  /** What happens with texts that can hurt people, by place, subject and level. Null: nobody looks for them. */
-  harm: z.object({
-    places: z.object(record(CONTENT_PLACES, z.object(record(CONTENT_HARMS, z.object(record(HARM_LEVELS, z.enum(HARM_RULES))))))),
-    /** When the small model cannot work: the text waits, or it goes on and the record says that nobody looked. */
-    away: z.enum(['wait', 'go_on']),
+  /** Null: nobody looks for texts that can hurt people. */
+  harm: Harm.extend({
     /** What whoever waits reads, by language, with `any` for every other one: when somebody may hurt themselves, and when a text did not get in. */
     says: z.object(record(HARM_ANSWERS, z.record(z.string(), z.string()))),
     /** The roles whose people are told at once. */
@@ -85,6 +89,21 @@ const Content = z.object({
     /** How many milliseconds it took lately, as this copy of the program saw it. Null: it was not asked since the start, or it is no service of a cloud. */
     ms: z.number().int().nullable(),
   })),
+  /** The rules of the whole organisation, which no area makes looser (SAF-1). Null: there are none. */
+  organization: z.object({
+    name: z.string(),
+    /** Of the version that holds. */
+    number: z.int(),
+    /**
+     * Which of the lines above are as they are because the organisation asks for it: `places.input.email`, `marks.<mark>`, `checks.<id>`,
+     * and `own.0` or `topics.2` for their place in the list. Every other line is the area's own.
+     */
+    from: z.array(z.string()),
+    /** What it asks for about harmful content, whatever the area says. Null: nothing. */
+    harm: Harm.nullable(),
+    /** What the area lets stay readable or lets people see, and the organisation does not: it counts for nothing. */
+    leftOut: z.object({ readable: z.array(z.string()), shownToPeople: z.array(z.enum(CONTENT_SHAPES)) }),
+  }).nullable(),
   /** What nobody looks at. */
   limits: z.array(z.enum(CONTENT_CHECK_LIMITS)),
 })
@@ -96,6 +115,10 @@ function checksOf({ settings, areaSettings, companyChecks }: Runtime, area: stri
     const check = Object.hasOwn(asked, id) ? asked[id]! : null
     return { id, name, kind, isAsked: check !== null, places: kind === 'opa' ? [] : [...(check?.places ?? [])], away: check?.away ?? 'stop', found: isCloudKind(kind) ? (check?.found ?? USUAL_FOUND) : null, ms: companyChecks.msOf(id) }
   })
+}
+
+function organizationIn({ organizationRules: { held }, areaSettings }: Runtime, area: string): z.input<typeof Content>['organization'] {
+  return held && { name: held.version.organization.name, number: held.version.number, ...linesOf(held, areaSettings.ownOf(area, 'content'), areaSettings.of(area, 'content')) }
 }
 
 export const meRoutes = [
@@ -136,7 +159,7 @@ export const meRoutes = [
       const content = runtime.areaSettings.of(area, 'content')
       const { places, marks, own, topics, readable, shownToPeople, harm } = content
       const why = asksForMeanings(content) || asksForHarm(content) ? await runtime.meanings.whyNot() : null
-      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { fromStudio: (runtime.studioRules?.contentOf(area).length ?? 0) > 0, places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], namesNotPossible: asksForMeanings(content) ? why : null, harm: harm && { places: harm.places, away: harm.away, says: textsOf(harm), tell: [...harm.tell], notPossible: asksForHarm(content) ? why : null }, harmWords: textsOf(DEFAULT_HARM_POLICY), checks: checksOf(runtime, area), limits: [...CONTENT_CHECK_LIMITS] }, ...featuresOf(runtime, area) }
+      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { fromStudio: (runtime.studioRules?.contentOf(area).length ?? 0) > 0, places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), readable: [...readable], shownToPeople: [...shownToPeople], namesNotPossible: asksForMeanings(content) ? why : null, harm: harm && { places: harm.places, away: harm.away, says: textsOf(harm), tell: [...harm.tell], notPossible: asksForHarm(content) ? why : null }, harmWords: textsOf(DEFAULT_HARM_POLICY), checks: checksOf(runtime, area), organization: organizationIn(runtime, area), limits: [...CONTENT_CHECK_LIMITS] }, ...featuresOf(runtime, area) }
     },
   }),
 ]

@@ -9,6 +9,9 @@
  * - Each place becomes a suggestion of its own on the words that change, so that a person decides one at a time and a rejected one takes
  *   no other with it. A test is no document: what it would say stays in the job's report until a person takes it (`takeTest`).
  * - When the answer was taken back in the meantime, what the job wrote is withdrawn again.
+ * - DFT-6: of differences that a person answered together, those for which nothing was suggested are open again, with the code of why; all of
+ *   them when the job ends without an answer. The answer for a single one stays, and its page offers to try again. Such a job changes no
+ *   requirement: one that says the old thing too is named (`left`), and somebody decides it by itself.
  */
 import type { OrgTx } from '@nexgile/db'
 import { testCaseKey, type DifferenceTestPart } from '@nexgile/platform-client'
@@ -30,7 +33,7 @@ import { updateTestCase } from '../../testing/service.ts'
 import { readCase } from '../../testing/store.ts'
 import { askToSettle } from './queue.ts'
 import { otherPlacesOf } from './sides.ts'
-import { changed } from './states.ts'
+import { changed, openAgain, SYSTEM } from './states.ts'
 import { lockRows, readRows, textArray, type DifferenceRow, type PlaceRow } from './store.ts'
 import { DIFFERENCE_CHANGES_KIND, knownOf, placeInWords, type DifferenceWorkEnv } from './work.ts'
 
@@ -39,6 +42,7 @@ const DOCUMENTS_MAX = 100
 const TESTS_MAX = 200
 /** `Difference.suggestions`. */
 export const SUGGESTIONS_EACH = 20
+const REQUIREMENT_KINDS: ReadonlySet<string> = new Set(['requirements', 'bugfix'])
 /** The texts of tests that a report holds. */
 const TEST_CHARS = 60_000
 
@@ -73,8 +77,11 @@ export interface DifferenceChangesReport {
   /** The documents with a place that says the old thing, by the difference. */
   documents?: Array<{ documentId: string; differences: string[] }>
   made?: MadeSuggestion[]
-  left?: Array<{ documentId: string; differences: string[]; why: string }>
+  /** `isRequirement`: left because a requirement is not changed in a group; `why` is empty then. */
+  left?: Array<{ documentId: string; differences: string[]; why: string; isRequirement?: true }>
   tests?: TestProposal[]
+  /** A person answered them together (together.ts). */
+  together?: true
   /** The retention of agent jobs took everything but the counts. */
   cleared?: true
 }
@@ -104,6 +111,8 @@ interface ToChange {
   documents: TextRow[]
   tests: TestRow[]
   places: OldPlace[]
+  /** Places in requirements that say the old thing too, which an answer for several does not change. */
+  notTogether: OldPlace[]
 }
 
 const lower = (tx: OrgTx, column: ReturnType<OrgTx['fragment']>, values: readonly string[]) => tx.fragment`exists (select 1 from unnest(${textArray(tx, values)}) v (w) where strpos(lower(${column}), v.w) > 0)`
@@ -136,7 +145,7 @@ async function testsWith(tx: OrgTx, projectId: string, criteria: ReadonlyArray<{
 }
 
 /** Everything that says the old thing of these differences. `only`: the documents that the person who asked saw when they answered. */
-export async function whatToChange(tx: OrgTx, projectId: string, ids: readonly string[], opts: { tests: boolean; only: readonly string[] | null }): Promise<ToChange> {
+export async function whatToChange(tx: OrgTx, projectId: string, ids: readonly string[], opts: { tests: boolean; only: readonly string[] | null; together: boolean }): Promise<ToChange> {
   const rows = [...(await readRows(tx, ids)).values()].filter((r) => r.projectId === projectId && r.state === 'text_wrong' && !r.beforeMerge)
   const decided: Array<{ row: DifferenceRow; known: Awaited<ReturnType<typeof knownOf>>; old: ReturnType<typeof otherPlacesOf<Awaited<ReturnType<typeof knownOf>>['places'][number]>> }> = []
   for (const row of rows) {
@@ -168,7 +177,9 @@ export async function whatToChange(tx: OrgTx, projectId: string, ids: readonly s
   })
   // a task that is done tells what was built then
   const isDoneTask = (p: OldPlace) => p.document !== null && documents[p.document]!.kind === 'tasks' && !p.isNamed && /^\s*[-*+]\s+\[[xX]\]/.test(p.text)
-  return { rows: withOld.map((d) => d.row), values: withOld.map((d) => ({ id: d.row.id, right: sayingOf(d.known.right!), ...(d.row.decideReason ? { reason: d.row.decideReason } : {}) })), differences, documents, tests, places: places.filter((p) => !isDoneTask(p)) }
+  const isRequirement = (p: OldPlace) => p.document !== null && REQUIREMENT_KINDS.has(documents[p.document]!.kind)
+  const own = places.filter((p) => !isDoneTask(p))
+  return { rows: withOld.map((d) => d.row), values: withOld.map((d) => ({ id: d.row.id, right: sayingOf(d.known.right!), ...(d.row.decideReason ? { reason: d.row.decideReason } : {}) })), differences, documents, tests, places: opts.together ? own.filter((p) => !isRequirement(p)) : own, notTogether: opts.together ? own.filter(isRequirement) : [] }
 }
 
 // ---- the job ----
@@ -204,14 +215,14 @@ export function differenceChangesKind(envOf: () => DifferenceWorkEnv): AgentJobK
       // only an answer creates it (the create route of agent jobs does not list the kind)
       if (!input.differences?.length) throw invalid('body.kind', 'is not a kind of agent job')
       await (env.checkSpecs ?? authorizeSpecs)(tx, actor, 'document.suggest', { projectId: input.projectId })
-      const c = await whatToChange(tx, input.projectId, input.differences, { tests: envOf().testsOn(tx.orgId, actor.userId), only: null })
+      const c = await whatToChange(tx, input.projectId, input.differences, { tests: envOf().testsOn(tx.orgId, actor.userId), only: null, together: input.together === true })
       if (c.places.length === 0) throw invalidTarget('nothing_to_change', 'No document of the project says the old thing any more.')
       return {
         specId: null,
         documentId: null,
         target: null,
         baseVersions: c.documents.slice(0, 20).map((d) => ({ documentId: d.id, revision: d.revision })),
-        result: { kind: DIFFERENCE_CHANGES_KIND, counts: { places: c.places.length }, differences: c.values, documents: documentsAt(c, c.places) } satisfies DifferenceChangesReport as unknown as Record<string, unknown>,
+        result: { kind: DIFFERENCE_CHANGES_KIND, counts: { places: c.places.length }, differences: c.values, documents: documentsAt(c, [...c.places, ...c.notTogether]), ...(input.together ? { together: true as const } : {}) } satisfies DifferenceChangesReport as unknown as Record<string, unknown>,
       }
     },
 
@@ -221,6 +232,7 @@ export function differenceChangesKind(envOf: () => DifferenceWorkEnv): AgentJobK
         tests: job.requestedBy !== null && envOf().testsOn(tx.orgId, job.requestedBy),
         // the dispatcher sees every part of the project: only what the person who answered could see
         only: (report.documents ?? []).map((d) => d.documentId),
+        together: report.together === true,
       })
       if (c.places.length === 0) throw new AgentJobTargetGone('nothing_to_change')
       return { prompt: buildDifferenceChangesPrompt(c), context: c, noFiles: true }
@@ -238,34 +250,55 @@ export function differenceChangesKind(envOf: () => DifferenceWorkEnv): AgentJobK
       const made: MadeSuggestion[] = []
       let skipped = 0
       let stopped: string | null = null
+      /** Why nothing could be suggested at a place, by the difference. */
+      const refused = new Map<string, string>()
       for (const { place: at, text } of answer.places) {
         const place = c.places[at]!
         if (place.document === null) continue
         const document = c.documents[place.document]!
         if (stopped !== null) {
           skipped++
+          for (const id of idsAt(c, place)) refused.set(id, stopped)
           continue
         }
         const out = await suggestPlace(env, job, result, document, place, text, noteOf(c, place))
         if ('id' in out) made.push({ id: out.id, documentId: document.id, differences: idsAt(c, place) })
         else {
           skipped++
+          for (const id of idsAt(c, place)) refused.set(id, out.refused)
           if (STOPS.has(out.refused)) stopped = out.refused
         }
       }
-      const left = answer.left.flatMap(({ place, why }) => (c.places[place]!.document === null ? [] : [{ documentId: c.documents[c.places[place]!.document!]!.id, differences: idsAt(c, c.places[place]!), why }]))
+      const left: NonNullable<DifferenceChangesReport['left']> = answer.left.flatMap(({ place, why }) => (c.places[place]!.document === null ? [] : [{ documentId: c.documents[c.places[place]!.document!]!.id, differences: idsAt(c, c.places[place]!), why }]))
+      left.unshift(...documentsAt(c, c.notTogether).map((d) => ({ ...d, why: '', isRequirement: true as const })))
       const tests = proposalsOf(c, answer.places)
       const isSaid = answer.places.map((p) => c.places[p.place]!)
       await saveReport(env, job, (r) => ({ ...r, documents: documentsAt(c, [...isSaid, ...c.places.filter((p) => p.isNamed)]), made, left, tests, counts: { ...reportOf(r).counts, changed: answer.places.length, suggestions: made.length, tests: tests.length } }))
-      await keepSuggestions(env, job, c.rows.map((r) => r.id), made, new Date(env.now()))
+      const has = new Set([...made, ...tests].flatMap((m) => m.differences))
+      const whyNot = reportOf(job.result).together ? (id: string) => (has.has(id) ? null : (refused.get(id) ?? 'nothing_written')) : () => null
+      await keepSuggestions(env, job, made, whyNot, new Date(env.now()))
       if (stopped !== null && made.length === 0 && tests.length === 0) return { error: stopped === 'feature_disabled' ? 'feature_disabled' : 'too_many_pending', detail: stopped, suggestionCount: 0, skippedCount: skipped }
       return { suggestionCount: made.length, skippedCount: skipped }
+    },
+
+    async onEndedWithout(tx, job) {
+      if (!reportOf(job.result).together) return
+      const env = envOf()
+      for (const row of await lockFollowing(tx, job.id)) {
+        if (row.state === 'text_wrong') await openAgain(tx, env.events, SYSTEM, row, 'suggestions', new Date(env.now()), { problem: job.errorCode ?? 'failed' })
+      }
     },
   }
 }
 
 /** Whether this job is what follows from its answer: one that ended meanwhile, with the first suggestion that somebody accepted, has the others still. */
 const followsFrom = (r: Pick<DifferenceRow, 'state' | 'changesJobId'>, jobId: string): boolean => (r.state === 'text_wrong' || r.state === 'gone') && r.changesJobId === jobId
+
+/** The differences whose answer a job follows from, locked. */
+async function lockFollowing(tx: OrgTx, jobId: string): Promise<DifferenceRow[]> {
+  const ids = await tx.named('drift.differences.of_job')<{ id: string }>`select id from drift_differences where org_id = ${tx.orgId} and changes_job_id = ${jobId}`
+  return [...(await lockRows(tx, ids.map((r) => r.id))).values()].filter((r) => followsFrom(r, jobId))
+}
 
 /** Those of the differences whose answer this job still follows from. */
 async function stillFollowed(env: Pick<AgentJobsEnv, 'db'>, job: Pick<AgentJobRow, 'id' | 'orgId'>, ids: readonly string[]): Promise<Set<string>> {
@@ -321,14 +354,21 @@ function proposalsOf(c: ToChange, answered: ReadonlyArray<{ place: number; text:
   return [...out.values()].slice(0, 50)
 }
 
-/** Writes down which suggestions belong to which difference; what belongs to none any more is withdrawn. */
-async function keepSuggestions(env: AgentJobsEnv, job: AgentJobRow, ids: readonly string[], made: readonly MadeSuggestion[], at: Date): Promise<void> {
+/**
+ * Writes down which suggestions belong to which difference; what belongs to none any more is withdrawn. `whyNot`: the code of why one
+ * has nothing and is open again, null for one that stays as it was answered.
+ */
+async function keepSuggestions(env: AgentJobsEnv, job: AgentJobRow, made: readonly MadeSuggestion[], whyNot: (differenceId: string) => string | null, at: Date): Promise<void> {
   const kept = await env.db.withOrg(
     job.orgId,
     async (tx) => {
-      const rows = [...(await lockRows(tx, ids)).values()].filter((r) => followsFrom(r, job.id))
       const kept = new Set<string>()
-      for (const row of rows) {
+      for (const row of await lockFollowing(tx, job.id)) {
+        const problem = whyNot(row.id)
+        if (problem !== null) {
+          if (row.state === 'text_wrong') await openAgain(tx, env.events, SYSTEM, row, 'suggestions', at, { problem })
+          continue
+        }
         for (const m of made) if (m.differences.includes(row.id)) kept.add(m.id)
         const own = made.filter((m) => m.differences.includes(row.id)).map((m) => m.id).slice(0, SUGGESTIONS_EACH)
         await tx.named('drift.differences.suggested')`

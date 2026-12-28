@@ -88,7 +88,7 @@ describe('fields', () => {
   test('the head of a skill, and nothing in its text', () => {
     const skill = 'skills/refund-letters/SKILL.md'
     const { labels, take } = ask(refund, skill, /description: .*\n/, '§\n')
-    expect(labels).toEqual(['description'])
+    expect(labels).toEqual(['description', 'license', 'compatibility', 'metadata', 'allowed-tools'])
     expect(take('description')).toMatch(/^---\nname: refund-letters\ndescription: \n---\n/)
     expect(ask(refund, skill, /\n---\n/, '\n---\n§').found).toBeNull()
   })

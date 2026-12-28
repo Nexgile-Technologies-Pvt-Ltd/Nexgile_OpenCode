@@ -250,6 +250,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   designMap: 'specs',
   // MAP-4: how each feature works inside, one lasting design for each
   featureDesigns: 'specs',
+  // MAP-5: what must not be touched, on the map, beside a design and where it is marked
+  doNotTouch: 'specs',
   editor: 'specs',
   members: 'specs',
   productDocs: 'specs',
@@ -312,6 +314,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   retirement: 'specs',
   // What was measured of the system that runs today, and the targets set from it (#1031, IMP-8).
   measurements: 'specs',
+  // SHL-5: the six numbers of a project and of an organisation, on their page, in the copied text and in the PDF.
+  results: 'specs',
   // Programs whose source is lost: their screens, what is still to be looked at, their document (#1021, DBR-10).
   lostPrograms: 'specs',
   cutover: 'specs',
@@ -429,6 +433,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   codeSort: 'specs',
   // OLD-5: a sample of the rules of an old system that experts grade, and how sure it makes.
   ruleSamples: 'specs',
+  // OLD-6: one word instead of another in all rules, or the rules written again another way.
+  wordChanges: 'specs',
   // RUL-6: the rules of a second look at the code beside those of a feature.
   secondLook: 'specs',
   // RPO-12: who owns the code, and who that is here (a recovery run, the project's settings, asking for a review).
@@ -442,6 +448,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   tests: 'specs',
   // Specs product: HND epic.
   cloudRun: 'specs',
+  // CWK-8 (#1922): which work item is next, in the list and at the end of a run.
+  next: 'specs',
   connectAgent: 'specs',
   mcp: 'specs',
   // Specs product: DOC epic (the plan against 8090).
@@ -583,6 +591,15 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.asFile.bpmn.note.*': 'apps/web/src/studio/as-file/taking.ts',
   'studio.asFile.bpmn.refused.*': 'apps/web/src/studio/as-file/taking.ts',
   'studio.changes.notes.*': 'apps/web/src/studio/changes/NoteLines.tsx',
+  // ORG-3: the rules of a unit, by the names of the fields, the kinds of data, the places and the rules themselves.
+  'studio.unit.contentKind.*': 'apps/web/src/studio/units/rules-words.ts',
+  'studio.unit.contentPlace.*': 'apps/web/src/studio/units/rules-words.ts',
+  'studio.unit.contentRule.*': 'apps/web/src/studio/units/rules-words.ts',
+  'studio.unit.has.*': 'apps/web/src/studio/units/unit-dialogs.tsx',
+  'studio.unit.place.text.*': 'apps/web/src/studio/units/Belongs.tsx',
+  'studio.unit.rule.name.*': 'apps/web/src/studio/units/RulesCard.tsx',
+  'studio.unit.rule.title.*': 'apps/web/src/studio/units/RuleDialogs.tsx',
+  'studio.unit.rules.by.*': 'apps/web/src/studio/units/RulesCard.tsx',
   'studio.changes.count.*': 'apps/web/src/studio/changes/values.ts',
   'studio.changes.part.*': 'apps/web/src/studio/changes/places.ts',
   'studio.changes.inside.*': 'apps/web/src/studio/changes/places.ts',
@@ -613,6 +630,7 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.ready.group.*': 'apps/web/src/studio/ready/ReadyDialog.tsx',
   'studio.reshape.days.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
   'studio.reshape.merge.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
+  'studio.reshape.rows.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
   'studio.reshape.sums.*': 'apps/web/src/studio/reshape/RecipeForm.tsx',
   'studio.judges.check.*': 'apps/web/src/studio/changes/values.ts',
   'studio.judges.lines.*': 'apps/web/src/studio/judges/JudgeForm.tsx',

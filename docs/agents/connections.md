@@ -16,6 +16,7 @@ These rules do not depend on a model. No agent can add, change or read the setti
 | `app` | A system of the catalogue | [ready-connections.md](ready-connections.md) | The system, the way to sign in, its fields |
 | `http` | A service over HTTP | [http.md](http.md), [sign-ins.md](sign-ins.md) | The address, the way to sign in, the certificates |
 | `mcp` (with the switch `mcp`) | An MCP server | [mcp.md](mcp.md) | The address, the way to sign in |
+| `a2a` (with the switch `a2a`) | An agent of another platform | [other-agents.md](other-agents.md) | The address, the host of the agent, the way to sign in, a card without a signature, telling the other side more, and a skill that changes something becoming one that only reads |
 | `servicenow` | ServiceNow | [servicenow.md](servicenow.md) | The address, the way to sign in |
 | `sharepoint` | SharePoint and OneDrive | [sharepoint.md](sharepoint.md) | The address, the way to sign in |
 | `sql` | PostgreSQL, SQL Server, MySQL, Oracle | [databases.md](databases.md) | The machine, the database, the user, the way to sign in, `tls`, and under which name the database hears for whom it reads |
@@ -40,15 +41,55 @@ It goes in and never comes out: the page shows who gave it and when, and no rout
 - **It was given for one place.** When the connection leads elsewhere or signs in in another way, the stored secret is deleted, and somebody gives one for the new place. So nobody can send a secret that they do not know to an address of their own.
 - A `worker` has none itself, but each of its functions can have some ([workers.md](workers.md#secrets-for-a-function)). They are given and replaced one by one. When a function no longer needs one, it is deleted.
 
+### When it ends
+
+Most systems let a key, a token or a client end after a year, and say so on the page where you make it. Give this day with the secret, or later. The operators of the area read it 14 days before, or in the last third of a short life (`connection.secret_ends`), and once more when it is over. A certificate says its own last day, so nobody types it, and no later one counts. The day is only for people: the Runtime goes on using the secret for as long as the system takes it.
+
+### A new one, while the one before goes on
+
+A new key often needs a while: somebody has to let it in at the system, or a cache there has to end. So a new secret can come with a day until which the one before goes on, at most 90 days away (`oldUntil`).
+
+- **Each call takes the new one first.** When the system refuses it, the same call goes out once more with the one before, and that one goes first for the next five minutes. A write happens once: a system that refuses the sign-in has not done it.
+- The operators read that the system does not take the new one, and until when the one before goes on (`secret.new_refused`).
+- When the day comes, nobody uses the one before any more, and within an hour it is deleted. An administrator can end it sooner. A third secret takes the place of the second one, and the first is gone.
+- Without `oldUntil` the one before is forgotten at once. This is right after a leak.
+- **Not for the password of an account.** An account has one password, and too many wrong ones lock it. So `basic`, `soap_header`, and the passwords of PostgreSQL and SQL Server have none beside them. MySQL and Oracle can [hold two passwords](https://dev.mysql.com/doc/refman/8.4/en/password-management.html) of one account, and there it works. The secrets of a worker have none either: its functions get one value.
+
+It works in the same way for a key, a token, a client of OAuth (also the one with which people connect their accounts), a signed token, the signature of AWS, a signature over what is sent, a certificate, the [two keys of a user](https://docs.snowflake.com/en/user-guide/key-pair-auth) of Snowflake, an MCP server, and for the signature on events that a system sends.
+
+## The test
+
+With `features: [connections]` in the area, an operator or an administrator asks whether a connection works: `POST /api/v1/areas/<area>/connections/<name>/test`. Before there is a running program, [`try-read`](runtime.md) asks the same from a file. Every kind gets the same five questions, and each has an answer of its own, so that you know where to look:
+
+| Question | How it is asked |
+| --- | --- |
+| `reached`: does the server answer? | One request without a sign-in, or a first word with the database. The answer says how long it took |
+| `certificate`: is its certificate right? | The same request, with the `ca` of the settings |
+| `sign_in`: does it take the account? | The first real request. Where it can, the test also asks as a stranger: when a stranger gets the same answer, nobody has looked at the secret, and the test says so (`not_proven`). An agent of another platform is asked for a task that nobody has given: that begins nothing |
+| `can_read`: may the account read? | `sql`: how many tables. `http`: what `test_path` names. `app`: whose account it is, and which [rights](ready-connections.md#what-is-missing-before-the-first-run) are missing. `mcp`: what the server offers. `a2a`: how many skills the card of the other agent names. `servicenow`: the names of tables and columns. `sharepoint`: each site |
+| `no_write`: can it only read? | `sql`: [the test tries to make a table](databases.md#try-a-connection-and-a-read), which has to be refused. For the other kinds the release says what an agent may change, so the test changes nothing and leaves this open |
+
+The answer to each is `yes`, `no` or `not_tested`, with a sentence and, where something is wrong or open, a `code`. `ok` is true when the server answers and no question has a `no`. The first `no` stands also beside `ok`, as `code` and `message`.
+
+- **The test takes the secret of today.** It keeps no token of before, and it uses the new one of two. When that one is refused and the one before goes on, the test asks with it, too, and says until when agents go on with it (`old`).
+- **Where each person has an account of their own,** the account of whoever tests is asked. Without one, the sign-in stays open (`no_person_access`).
+- **A second test beside a running one** gets the answer of the first. After too many wrong passwords many systems lock an account, so nothing asks twice.
+- A server that does not answer costs at most 40 seconds: 10 for the first question, and 15 for each sign-in that is tried.
+- No answer holds a secret, also when the system repeats it.
+- A `worker` answers when a program of it is connected. The test counts the functions that it offers, and calls none.
+
 ## For other programs
 
 | Request | Does | Who |
 | --- | --- | --- |
 | `GET /api/v1/areas/<area>/connections` | All connections with their kind, where the secret lies, and who gave it | Builder, operator, auditor, administrator |
 | `GET /api/v1/areas/<area>/connection-forms` | The fields of every kind and of every way to sign in, with their words in English and German. They are made from the schema that also reads the file | Administrator |
-| `GET /api/v1/areas/<area>/connections/<name>` | The settings of one, and which parts of its secret are missing | Operator, auditor, administrator |
-| `PUT /api/v1/areas/<area>/connections/<name>` | Saves one: `kind`, `settings`, `secret` with its parts, `test`, `reason`, and `replaces`, the number of the change that you have seen | Administrator, signed in as a person |
-| `PUT …/connections/<name>/secret` | Gives another secret: `{ "value": "…" }`, or `{ "parts": { … } }` where there are several and for a worker | Administrator, signed in as a person |
+| `GET /api/v1/areas/<area>/connections/<name>` | The settings of one, which parts of its secret are missing, when it ends (`endsAt`), until when the one before goes on (`oldUntil`), and whether that is possible here (`mayGoOn`) | Operator, auditor, administrator |
+| `PUT /api/v1/areas/<area>/connections/<name>` | Saves one: `kind`, `settings`, `secret` with its parts, `secretEndsAt`, `test`, `reason`, and `replaces`, the number of the change that you have seen | Administrator, signed in as a person |
+| `POST …/connections/<name>/test` | [Tests](#the-test) one. Needs the switch `connections` | Operator, administrator |
+| `PUT …/connections/<name>/secret` | Gives another secret: `{ "value": "…" }`, or `{ "parts": { … } }` where there are several and for a worker. With the switch `connections` also `endsAt`, when it ends, and `oldUntil`, so long the one before goes on: moments such as `2027-04-01T00:00:00Z` | Administrator, signed in as a person |
+| `PUT …/connections/<name>/secret/end` | Says when the secret ends: `{ "endsAt": "…" }`, or `null` when nobody knows it. For a worker with `"part"` | Administrator, signed in as a person |
+| `DELETE …/connections/<name>/secret/old` | Ends the one before now | Administrator, signed in as a person |
 | `DELETE …/connections/<name>/secret` | Forgets it. `?part=<name>` forgets one of a worker | Administrator, signed in as a person |
 
 A saved connection is taken away by going back to the settings file: `POST /api/v1/areas/<area>/settings/connections.<name>/back` with `"to": 0` ([area-settings.md](area-settings.md#over-the-api)).

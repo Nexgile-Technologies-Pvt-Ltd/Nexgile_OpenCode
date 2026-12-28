@@ -222,8 +222,8 @@ test('an account with fewer rights: connected, and the page, the list and the te
   const lacks = { rights: [expect.objectContaining({ right: 'data:delete' }), expect.objectContaining({ right: 'data:read_write' })], page: RIGHTS_PAGE }
   expect(await readyOf(browser)).toMatchObject({ account: { state: 'ready' }, look: { problem: null }, lacks })
   const tested = (await testOf(browser)).body
-  expect(tested).toMatchObject({ ok: false, code: 'rights_missing', steps: [], ready: { lacks } })
-  expect(tested.message).toBe('The account works, but it lacks rights that the connection allows: data:delete, data:read_write. An administrator of Todoist gives them.')
+  expect(tested).toMatchObject({ ok: false, code: 'rights_missing', steps: [{ state: 'yes' }, {}, { state: 'yes' }, { question: 'can_read', state: 'no' }, {}], ready: { lacks } })
+  expect(tested.message).toBe(`The account works, but it lacks rights that the connection allows: data:delete, data:read_write. An administrator of Todoist gives them here: ${RIGHTS_PAGE}`)
 
   // a person whose account may do less connects nothing: nobody would hear of it before their work stops
   const { visit: own } = await openAs('olivia', pageOf('own-tasks', {}), browser)
@@ -234,13 +234,17 @@ test('an account with fewer rights: connected, and the page, the list and the te
   expect((await ask(browser, 'GET', `${AREA}/my-connections`)).body.connections).toMatchObject([{ connection: 'own-tasks', state: 'none' }])
 })
 
-test('the test of a connection: whose account it is, why it does not work, and what cannot be tested', async () => {
+test('the test of a connection: whose account it is, why it does not work, and whose account is tried where each person has one', async () => {
   const { browser, visit } = await openAs('olivia')
   await connect(browser, visit, 'nora')
-  expect((await testOf(browser)).body).toMatchObject({ ok: true, version: null, steps: [], warnings: [], ready: { look: { account: { name: 'Nora Nobody' }, problem: null } } })
+  expect((await testOf(browser)).body).toMatchObject({ ok: true, version: null, steps: [{ state: 'yes' }, {}, { state: 'yes' }, { state: 'yes' }, { state: 'not_tested' }], warnings: [], ready: { look: { account: { name: 'Nora Nobody' }, problem: null } } })
   expect((await testOf(browser, 'with-key')).body).toMatchObject({ ok: true, ready: { way: 'key', account: null, look: { account: { name: 'Eddie Editor' } } } })
   expect((await testOf(browser, 'only-reads')).body).toMatchObject({ ok: false, code: 'no_secret', ready: { account: { state: 'none' } } })
-  expect(await testOf(browser, 'own-tasks')).toMatchObject({ status: 409, body: { error: { reason: 'of_people' } } })
+  const own = await openAs('olivia', pageOf('own-tasks', {}), browser)
+  expect((await testOf(browser, 'own-tasks')).body).toMatchObject({ ok: true, steps: [{ state: 'yes' }, {}, { state: 'not_tested', code: 'no_person_access' }, {}, {}] })
+  await connect(browser, own.visit, 'mia')
+  const ofOlivia = (await testOf(browser, 'own-tasks')).body
+  expect([ofOlivia.ok, ofOlivia.steps[2].message, ofOlivia.ready]).toEqual([true, expect.stringContaining('It is "Mia Member"'), undefined])
   expect((await testOf(browser, 'nothing')).status).toBe(404)
   await apps.do('todoist', 'revoke', { person: 'nora' })
   const over = (await testOf(browser)).body

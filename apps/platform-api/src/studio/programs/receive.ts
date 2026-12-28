@@ -2,6 +2,7 @@
  * A package that a program sends whole (OPN-1): what is in the archive, and what the check says about it. Pure: it runs in a process of its own
  * (`../reading`), because the archive comes from outside and a large package takes seconds.
  */
+import { wordsOf } from '@nexgile/agent-spec/files'
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { ALL_FACTS } from '@nexgile/agent-connectors/all'
 import { takeIn, type NotTaken } from '@nexgile/agent-spec/as-file'
@@ -18,7 +19,6 @@ export type Received =
   | { ok: true; files: Texts; tests: number; check: StudioPackageCheck; left: StudioPackageLeft }
   | { ok: false; mistakes: StudioPackageMistakes['mistakes']; total: number }
 
-const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 const HOW = 'Pack the folder with the file agent-package.yaml: tar -czf package.tar.gz -C <folder> .'
 
 /** What is wrong with the archive itself, in one sentence, and what to do. */
@@ -64,7 +64,7 @@ export function receive({ archive }: ReceiveTask): Received {
   const warned = findings.filter(({ severity }) => severity === 'warning')
   return {
     ok: true,
-    files: [...taken.files].map(([path, bytes]): [string, string] => [path, decoder.decode(bytes)]),
+    files: [...taken.files].map(([path, bytes]): [string, string] => [path, wordsOf(bytes)]),
     tests: [...taken.files.keys()].filter((path) => path.startsWith('tests/')).length,
     check: { warnings, findings: warned.slice(0, L.findings).map(findingOf) },
     left: { total: taken.left.length + taken.hidden, files: taken.left.slice(0, L.left).map(({ path, why }) => ({ file: cut(path), why })) },

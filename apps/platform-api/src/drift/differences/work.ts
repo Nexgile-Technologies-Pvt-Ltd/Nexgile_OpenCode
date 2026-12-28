@@ -37,6 +37,7 @@ import { bugAcceptance, bugPurpose, bugTitle, draftTest, type BugInput, type Bug
 import { differencesEnv, type DifferencesEnv } from './env.ts'
 import { readersOfLess, repositoriesOf } from './repositories.ts'
 import { otherPlacesOf, rightPlaceOf } from './sides.ts'
+import { problemCode } from './states.ts'
 import { asksOf, placesOf, readDifference, type DifferenceRow, type PlaceRow } from './store.ts'
 import { whoFits } from './who.ts'
 
@@ -309,30 +310,34 @@ export async function askSomebodyToStart(tx: OrgTx, env: DifferenceWorkEnv, acto
 /** The answer stays, and its page says why nothing follows by itself. */
 export async function noWork(tx: OrgTx, row: Pick<DifferenceRow, 'id'>, problem: string): Promise<void> {
   await tx.named('drift.differences.no_work')`
-    update drift_differences set changes_job_id = null, changes_problem = ${problem.replace(/[^a-z_]/g, '_').slice(0, 60)} where org_id = ${tx.orgId} and id = ${row.id}`
+    update drift_differences set changes_job_id = null, changes_problem = ${problemCode(problem)} where org_id = ${tx.orgId} and id = ${row.id}`
 }
 
-/** One agent job for one or several differences: a document that says two old things is changed once. */
-export async function suggestChanges(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, rows: readonly DifferenceRow[]): Promise<void> {
-  const [first] = rows
-  if (!first) return
-  if (!(await isOfWholeProject(tx, actor.userId, first.projectId))) {
-    for (const row of rows) await noWork(tx, row, 'not_for_part')
-    return
-  }
+/**
+ * One agent job for one or several differences of a project: a document that says two old things is changed once. Throws the refusals of an
+ * agent job. `together`: a person answered them as a group, so those for which it suggests nothing are open again (changes.ts).
+ */
+export async function startChanges(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, rows: ReadonlyArray<Pick<DifferenceRow, 'id' | 'projectId'>>, opts: { together: boolean }): Promise<string> {
   const jobs = env.agentJobs()
+  if (!jobs) throw new ApiError('feature_disabled')
+  const job = await createAgentJobWith(jobs, tx, { projectId: rows[0]!.projectId, kind: DIFFERENCE_CHANGES_KIND, differences: rows.map((r) => r.id), ...(opts.together ? { together: true } : {}), requestedBy: actor.userId, source: 'person', ...(actor.meta ? { meta: actor.meta } : {}) })
+  for (const row of rows) {
+    await tx.named('drift.differences.changes_started')`
+      update drift_differences set changes_job_id = ${job.id}, changes_problem = null, suggestion_ids = '{}' where org_id = ${tx.orgId} and id = ${row.id}`
+  }
+  return job.id
+}
+
+/** The same for the answer of one: when the agent cannot be asked the answer is kept, and a person changes the documents or tries again. */
+export async function suggestChanges(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsChangeActor, row: DifferenceRow): Promise<void> {
+  if (!(await isOfWholeProject(tx, actor.userId, row.projectId))) return noWork(tx, row, 'not_for_part')
   try {
-    if (!jobs) throw new ApiError('feature_disabled')
-    const job = await createAgentJobWith(jobs, tx, { projectId: first.projectId, kind: DIFFERENCE_CHANGES_KIND, differences: rows.map((r) => r.id), requestedBy: actor.userId, source: 'person', ...(actor.meta ? { meta: actor.meta } : {}) })
-    for (const row of rows) {
-      await tx.named('drift.differences.changes_started')`
-        update drift_differences set changes_job_id = ${job.id}, changes_problem = null, suggestion_ids = '{}' where org_id = ${tx.orgId} and id = ${row.id}`
-    }
+    await startChanges(tx, env, actor, [row], { together: false })
   } catch (err) {
-    // refused before anything was written: the answer is kept, and a person changes the documents or tries again
+    // refused before anything was written
     if (!(err instanceof ApiError) || err.status >= 500) throw err
     const reason = (err.details as { reason?: unknown } | undefined)?.reason
-    for (const row of rows) await noWork(tx, row, typeof reason === 'string' ? reason : err.code)
+    await noWork(tx, row, typeof reason === 'string' ? reason : err.code)
   }
 }
 
@@ -343,7 +348,7 @@ export async function startWork(tx: OrgTx, env: DifferenceWorkEnv, actor: SpecsC
   const row = await readDifference(tx, differenceNumber.projectId, differenceNumber.number)
   if (!row || row.beforeMerge) return
   if (row.state === 'code_wrong') await makeBug(tx, env, actor, row)
-  else if (row.state === 'text_wrong') await suggestChanges(tx, env, actor, [row])
+  else if (row.state === 'text_wrong') await suggestChanges(tx, env, actor, row)
 }
 
 /** Nobody started on the item: no work in it, no words of somebody else, nothing linked to it but its own test. */

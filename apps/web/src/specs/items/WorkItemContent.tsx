@@ -416,9 +416,11 @@ export function WorkItemContent({ org, project, itemKey, client, lookups, memory
       {newest && heading && hasSteps(newest) ? (
         <CloudRunBox
           ref={runPanel}
+          orgId={org.orgId}
           orgSlug={org.slug}
           projectKey={project.key}
           itemKey={itemKey}
+          client={client}
           runs={cloudRuns.runs}
           me={session?.user.id ?? ''}
           allowed={project.allowed}

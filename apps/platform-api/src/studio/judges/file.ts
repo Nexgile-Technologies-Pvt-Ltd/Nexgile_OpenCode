@@ -1,5 +1,5 @@
 /** The file of a judge: what may stand in the library, and how it counts (QUA-1). */
-import { bytesOfDraft, valueOfFile } from '@nexgile/agent-spec/files'
+import { bytesOfDraft, bytesOfWords, valueOfFile, wordsOf } from '@nexgile/agent-spec/files'
 import { judgeOf, patternProblem, READY, type AnyJudge } from '@nexgile/agent-spec/judges'
 import { JudgeSchema, rangeOfScale, type PackageJudge } from '@nexgile/agent-spec/schema'
 import { secretsInWords } from '@nexgile/agent-spec/secrets'
@@ -16,7 +16,7 @@ export const pathOf = (name: string): string => `judges/${name}.yaml`
 /** What a file says, or null when nobody can read it as a judge. The file is one that somebody else has read before: it is not checked against the limits of time. */
 export function readJudge(name: string, content: string): PackageJudge | null {
   try {
-    const { success, data } = JudgeSchema.safeParse(valueOfFile(pathOf(name), new TextEncoder().encode(content)))
+    const { success, data } = JudgeSchema.safeParse(valueOfFile(pathOf(name), bytesOfWords(content)))
     return success ? data : null
   } catch {
     return null
@@ -25,7 +25,7 @@ export function readJudge(name: string, content: string): PackageJudge | null {
 
 /** The file as `value` says it. With `before`, the file as it was: its comments and its order stay. */
 export const writeJudge = (name: string, value: Fields, before?: string): string =>
-  new TextDecoder().decode(bytesOfDraft(pathOf(name), value, before === undefined ? undefined : new TextEncoder().encode(before)))
+  wordsOf(bytesOfDraft(pathOf(name), value, before === undefined ? undefined : bytesOfWords(before)))
 
 export function countsOf(judge: AnyJudge): StudioJudgeCounts {
   if (judge.kind === 'program') return { kind: 'program', least: 0, most: 1, goodFrom: 1 }

@@ -4,11 +4,12 @@
  */
 import {
   PACKAGE_FORMAT, PACKAGE_LIMITS, PACKAGE_PARTS, PART_NAMES, emptyPackage, filePath, partOfPath, readPackageParts,
-  type AgentPackage, type Manifest, type PackageProblem, type PartName, type Problem,
+  type AgentPackage, type Manifest, type PackagePart, type PackageProblem, type PartName, type Problem,
 } from '../schema/index.ts'
+import { wordsOf } from './bytes.ts'
 import type { PackageMemory } from './memory.ts'
 import { pathProblem, samePaths } from './paths.ts'
-import { decode, placesOf } from './text.ts'
+import { decode, placesOf, tooLarge } from './text.ts'
 import { between } from './tidy.ts'
 import { offsetOf, quotesHint, readYaml, type YamlFile } from './yaml.ts'
 
@@ -61,8 +62,8 @@ interface Content {
 }
 
 /** What a text says, as a value of the format. */
-export function contentOf(format: 'yaml' | 'markdown' | 'text', text: string): Content | { message: string } {
-  if (format === 'text') return { value: text, yamlStart: 0 }
+export function contentOf(format: PackagePart['format'], text: string): Content | { message: string } {
+  if (format === 'text' || format === 'file') return { value: text, yamlStart: 0 }
   if (format === 'yaml') {
     const yaml = readYaml(text)
     return { value: yaml.value, yaml, yamlStart: 0 }
@@ -171,6 +172,15 @@ export function readPackage(files: PackageFiles, memory?: PackageMemory): ReadRe
       continue
     }
     const { part } = place
+    if (PACKAGE_PARTS[part].format === 'file') {
+      const all = files.get(path)!
+      if (all.byteLength > PACKAGE_LIMITS.fileBytes) refuse(path, 'too_large', tooLarge(all.byteLength))
+      else {
+        contents.set(path, wordsOf(all))
+        put(place, contents.get(path))
+      }
+      continue
+    }
     const decoded = decode(files.get(path)!)
     if (!decoded.ok) {
       refuse(path, decoded.code, decoded.message)

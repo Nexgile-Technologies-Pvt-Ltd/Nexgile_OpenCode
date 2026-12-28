@@ -9,7 +9,10 @@
 import { useEffect } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
+import { MarksInCards } from '../do-not-touch/MarksBeside'
+import { useNewScreens } from '../hooks/useNewScreens'
 import { designComponentPath, projectOfPath } from '../paths'
 import { blockNamesOf } from './DesignBlockView'
 import { LinkPickerHost } from './CodeLinkPicker'
@@ -24,8 +27,12 @@ import { mentionPath } from './mentions-model'
 import { useDocumentMentions } from './mentions-store'
 import { namesOutside, useDesignRegistry } from './registry-store'
 
-/** `part` (SGN-7): the names of the project's other documents are not read for somebody with a part of it. */
-export function DesignDocsHost({ orgId, projectId, documentId, editor, part = false }: { orgId: string; projectId: string; documentId: string; editor: Editor | null; part?: boolean }) {
+/**
+ * `part` (SGN-7): the names of the project's other documents are not read for somebody with a part of it. `isDesign`: what must not be touched
+ * at a component stands in its card (MAP-5); `mayDecide`: whether the person may answer a difference there.
+ */
+export function DesignDocsHost({ orgId, projectId, documentId, editor, part = false, isDesign = false, mayDecide = false }: { orgId: string; projectId: string; documentId: string; editor: Editor | null; part?: boolean; isDesign?: boolean; mayDecide?: boolean }) {
+  const isNew = useNewScreens()
   const view = useDocumentLinks(orgId, projectId, documentId)
   const mentions = useDocumentMentions(orgId, projectId, documentId)
   const registry = useDesignRegistry(orgId, part ? null : projectId)
@@ -54,6 +61,7 @@ export function DesignDocsHost({ orgId, projectId, documentId, editor, part = fa
   }, [editor, orgSlug, projectKey])
   return (
     <>
+      {isNew && isDesign && !part && editor && orgSlug && projectKey && <MarksInCards client={platform} orgId={orgId} projectId={projectId} documentId={documentId} at={{ orgSlug, projectKey }} mayDecide={mayDecide} editor={editor} />}
       <LinkPickerHost orgId={orgId} projectId={projectId} documentId={documentId} editor={editor} />
       <MentionPickerHost orgId={orgId} projectId={projectId} documentId={documentId} orgSlug={orgSlug} projectKey={projectKey} editor={editor} />
     </>

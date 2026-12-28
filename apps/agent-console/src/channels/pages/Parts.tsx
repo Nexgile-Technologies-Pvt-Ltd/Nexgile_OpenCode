@@ -1,5 +1,6 @@
 /** Parts of the box in which a chat program is set up: its fields, its switches, and whether the chat program reaches the Runtime. */
 import { type ReactNode, useId, useState } from 'react'
+import type { TextKey } from '../../i18n/index.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Field } from '../../ui/PageField.tsx'
@@ -7,13 +8,14 @@ import { Switch } from '../../ui/Switch.tsx'
 import type { Draft, Held, TextField } from '../form.ts'
 
 /** Why the chat program may not reach the Runtime, and what to do then. */
-export function Reach({ held: { reach, title } }: { held: Held }) {
+export function Reach({ held: { reach, title }, hasLine }: { held: Held; /** The Runtime can open a line to it instead. */ hasLine: boolean }) {
   const { t } = useTexts()
   if (reach === 'seen') return null
   if (reach === 'open') return <p className="text-label text-secondary">{t('channels.reach.open', { channel: title })}</p>
   return (
     <Notice kind="bad" title={t(`channels.reach.${reach}`, { channel: title })}>
       <ul className="mt-1 list-disc space-y-1 ps-5">
+        {hasLine && <li>{t('channels.reach.line', { channel: title })}</li>}
         <li>{t('channels.reach.door', { channel: title })}</li>
         <li>{t('channels.reach.mail')}</li>
       </ul>
@@ -50,12 +52,33 @@ export function TextFields({ fields, draft, isLocked, wrong, set }: TextFieldsPr
   )
 }
 
-export function More({ isOpen, children }: { isOpen: boolean; children: ReactNode }) {
+const SUMMARY = 'flex min-h-9 items-center gap-1 text-label font-medium underline underline-offset-2 pointer-coarse:min-h-11'
+
+/** What the app may do in the chat program, each with its reason. Whoever allows the app there asks for it. */
+export function Rights({ channel, rights, why }: { channel: string; rights: readonly string[]; why: Readonly<Record<string, TextKey>> }) {
   const { t } = useTexts()
+  return (
+    <details>
+      <summary className={SUMMARY}>{t('channels.rights', { channel })}</summary>
+      <dl className="space-y-2 pt-2 text-label sm:space-y-1">
+        {rights.map((right) => (
+          <div key={right} className="gap-x-3 sm:grid sm:grid-cols-[minmax(0,2fr)_minmax(0,5fr)]">
+            <dt>
+              <code className="break-all">{right}</code>
+            </dt>
+            <dd className="text-secondary">{why[right] && t(why[right])}</dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  )
+}
+
+export function More({ label, isOpen, children }: { label: string; isOpen: boolean; children: ReactNode }) {
   const [wasOpened, setOpened] = useState(isOpen)
   return (
     <details open={wasOpened || isOpen} onToggle={(event) => setOpened(event.currentTarget.open)}>
-      <summary className="flex min-h-9 items-center gap-1 text-label font-medium underline underline-offset-2 pointer-coarse:min-h-11">{t('channels.more')}</summary>
+      <summary className={SUMMARY}>{label}</summary>
       <div className="pt-3">{children}</div>
     </details>
   )

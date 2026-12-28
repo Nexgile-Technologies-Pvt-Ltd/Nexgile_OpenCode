@@ -1,0 +1,166 @@
+/** What the rules of the organisation mean beside those of an area (SAF-1, #2033): the stricter one wins, for each kind, each place and each choice. */
+import { describe, expect, test } from 'bun:test'
+import type { OrganizationRules, ReadRules } from '@nexgile/agent-spec/content-rules'
+import { type AreaChecks, looserChecks } from '../../company-checks/index.ts'
+import { type ContentPolicy, DEFAULT_CONTENT_POLICY, looserPlaces, parseContentPolicy, SHAPES_FOR_PEOPLE } from '../../content-checks/index.ts'
+import { CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, HARM_LEVELS, HARM_RULES, ORDER_MARKS } from '../../contracts/index.ts'
+import { holdRules, whyNotThisModel, withChecks, withRules } from '../index.ts'
+
+const SERVERS = [{ id: 'azure-one', kind: 'azure-content-safety' }, { id: 'azure-two', kind: 'azure-content-safety' }, { id: 'house', kind: 'http' }, { id: 'opa', kind: 'opa' }]
+const version = (rules: OrganizationRules, notKnown: string[] = []): ReadRules =>
+  ({ organization: { id: 'org-acme', name: 'Acme' }, number: 8, time: '2027-01-01T00:00:00Z', reason: 'why', written_by: ['person:adam@acme.test'], approved_by: 'person:olivia@acme.test', digest: 'd', signed_by: [], rules, notKnown })
+const held = (rules: OrganizationRules, notKnown?: string[]) => holdRules(version(rules, notKnown), SERVERS)
+const joined = (content: OrganizationRules['content'], area: unknown): ContentPolicy => withRules(held({ content }), parseContentPolicy(area))
+/** Nothing that the organisation says may be missing in what holds. */
+const isAsStrict = (content: OrganizationRules['content'], holds: ContentPolicy) => looserPlaces(held({ content }).content!, holds)
+
+describe('for a text of an area', () => {
+  test('every kind in every place with every two choices: 20 kinds, 4 places, 5 by 5 choices', () => {
+    let count = 0
+    for (const place of CONTENT_PLACES) {
+      for (const kind of CONTENT_SHAPES) {
+        for (const [a, ofAll] of CONTENT_RULES.entries()) {
+          for (const [b, own] of CONTENT_RULES.entries()) {
+            const both = joined({ places: { [place]: { [kind]: ofAll } } }, { places: { [place]: { [kind]: own } } })
+            expect(both.places[place][kind]).toBe(CONTENT_RULES[Math.max(a, b)]!)
+            // and nothing else has changed
+            expect({ ...both, places: { ...both.places, [place]: { ...both.places[place], [kind]: own } } }).toEqual({ ...parseContentPolicy({ places: { [place]: { [kind]: own } } }), readable: [], shownToPeople: both.shownToPeople })
+            count++
+          }
+        }
+      }
+    }
+    expect(count).toBe(2_000)
+  })
+
+  test('every harm in every place, at every level, with every two choices: 4 harms, 4 places, 3 levels, 4 by 4 choices', () => {
+    let count = 0
+    for (const place of CONTENT_PLACES) {
+      for (const harm of CONTENT_HARMS) {
+        for (const [at, level] of HARM_LEVELS.entries()) {
+          for (const [a, ofAll] of HARM_RULES.entries()) {
+            for (const [b, own] of HARM_RULES.entries()) {
+              const both = joined({ harm: { places: { [place]: { [harm]: { [level]: ofAll } } } } }, { harm: { places: { [place]: { [harm]: { [level]: own } } } } })
+              const levels = both.harm!.places[place][harm]
+              HARM_LEVELS.forEach((one, i) => expect(levels[one]).toBe(i >= at ? HARM_RULES[Math.max(a, b)]! : 'let_through'))
+              count++
+            }
+          }
+        }
+      }
+    }
+    expect(count).toBe(768)
+  })
+
+  test('every mark, and an outside check that cannot answer, with every two choices', () => {
+    for (const mark of ORDER_MARKS) {
+      for (const [ofAll, own, holds] of [['note', 'note', 'note'], ['note', 'approval', 'approval'], ['approval', 'note', 'approval'], ['approval', 'approval', 'approval']] as const) {
+        expect(joined({ marks: { [mark]: ofAll } }, { marks: { [mark]: own } }).marks[mark]).toBe(holds)
+      }
+    }
+    const fails = ['note', 'approval', 'refuse'] as const
+    for (const [a, ofAll] of fails.entries()) for (const [b, own] of fails.entries()) expect(joined({ outsideCheckFails: ofAll }, { outsideCheckFails: own }).outsideCheckFails).toBe(fails[Math.max(a, b)]!)
+  })
+
+  test('what a version does not say is left to the area, also the kinds that an area hides when it says nothing', () => {
+    expect(withRules(held({}), DEFAULT_CONTENT_POLICY)).toBe(DEFAULT_CONTENT_POLICY)
+    expect(withRules(null, DEFAULT_CONTENT_POLICY)).toBe(DEFAULT_CONTENT_POLICY)
+    // an area that shows account numbers to its models may still do so
+    const open = parseContentPolicy({ places: { to_model: { iban: 'let_through' } }, marks: { coded_part: 'note' }, outsideCheckFails: 'note' })
+    expect(joined({ places: { input: { birth_date: 'hide' } } }, open)).toEqual({ ...open, places: { ...open.places, input: { ...open.places.input, birth_date: 'hide' } } })
+  })
+
+  test('words, patterns and subjects of both hold, and neither takes one of the other away by using its name', () => {
+    const both = joined(
+      { own: [{ name: 'Projects', words: ['Falcon'], then: 'refuse', secret: true }], topics: [{ name: 'Law', about: 'What somebody should do in a lawsuit.', places: ['to_system'] }] },
+      { own: [{ name: 'Projects', words: ['Falcon'], then: 'let_through' }, { name: 'Ours', words: ['Heron'] }], topics: [{ name: 'Law', about: 'Something else that has this name.', then: 'note' }] },
+    )
+    expect(both.own.map(({ name, words, places }) => [name, words, places.to_system])).toEqual([['Projects', ['Falcon'], 'refuse'], ['Ours', ['Heron'], 'hide']])
+    expect(both.topics.map(({ name, then }) => [name, then])).toEqual([['Law', 'refuse'], ['Law (2)', 'note']])
+  })
+
+  test('an area cannot get out of it with its lists of what stays readable and of what people see', () => {
+    const area = { readable: ['Mia Kern', 'Acme GmbH'], shownToPeople: [...SHAPES_FOR_PEOPLE] }
+    const names = { places: { to_model: { name: 'hide' }, to_system: { card: 'hide' } } } as const
+    // the organisation names what stays, and cards are nothing that somebody has to read to decide
+    expect(joined({ ...names, readable: ['Acme GmbH', 'Acme'] }, area)).toMatchObject({ readable: ['Acme GmbH', 'Acme'], shownToPeople: expect.not.arrayContaining(['card']) })
+    expect(joined(names, area).readable).toEqual([])
+    expect(joined({ ...names, shownToPeople: ['card'] }, area).shownToPeople).toContain('card')
+    // where the area hides names too, both have to let one stay
+    expect(joined({ ...names, readable: ['Acme GmbH', 'Acme'] }, { ...area, places: { input: { name: 'hide' } } }).readable).toEqual(['Acme GmbH'])
+    // and an organisation that says nothing of names leaves the lists as they are
+    expect(joined({ places: { to_system: { card: 'refuse' } } }, { ...area, shownToPeople: ['name'] })).toMatchObject({ readable: area.readable, shownToPeople: ['name'] })
+  })
+
+  test('at random, 1,500 times: what holds is as strict as the organisation, as strict as the area, and no stricter than the two', () => {
+    let seed = 13
+    const next = (most: number) => (seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) % most
+    const pick = <T>(list: readonly T[]): T => list[next(list.length)]!
+    const some = (): NonNullable<OrganizationRules['content']> => ({
+      places: Object.fromEntries(CONTENT_PLACES.map((place) => [place, Object.fromEntries([pick(CONTENT_SHAPES), pick(CONTENT_SHAPES), 'name' as const].map((kind) => [kind, pick(CONTENT_RULES)]))])),
+      marks: { [pick(ORDER_MARKS)]: pick(['note', 'approval'] as const) },
+      own: Array.from({ length: next(3) }, (_, at) => ({ name: `rule ${at}`, words: [pick(['alpha', 'beta', 'gamma']), 'delta'], then: pick(CONTENT_RULES) })),
+      topics: Array.from({ length: next(3) }, (_, at) => ({ name: `topic ${at}`, about: pick(['A question about the law', 'A question about health']), then: pick(['note', 'approval', 'refuse'] as const) })),
+      readable: ['Acme', 'Rose', 'Mill'].slice(next(4)),
+      shownToPeople: SHAPES_FOR_PEOPLE.filter(() => next(2) === 0),
+      outsideCheckFails: pick(['note', 'approval', 'refuse'] as const),
+      ...(next(2) === 0 && { harm: { places: { [pick(CONTENT_PLACES)]: { [pick(CONTENT_HARMS)]: { [pick(HARM_LEVELS)]: pick(HARM_RULES) } } }, away: pick(['wait', 'go_on'] as const) } }),
+    })
+    for (let round = 0; round < 1_500; round++) {
+      const [ofAll, own] = [some(), parseContentPolicy(some())]
+      const holds = joined(ofAll, own)
+      expect(isAsStrict(ofAll, holds)).toEqual([])
+      expect(looserPlaces(own, holds)).toEqual([])
+      const org = held({ content: ofAll }).content!
+      for (const place of CONTENT_PLACES) for (const kind of CONTENT_SHAPES) expect([org.places[place][kind], own.places[place][kind]]).toContain(holds.places[place][kind])
+      // what stays readable was readable to one of them, and is hidden from nobody who may read it
+      expect(holds.readable.every((entry) => ofAll.readable!.includes(entry) || own.readable.includes(entry))).toBe(true)
+      // joining once more changes nothing
+      expect(looserPlaces(holds, withRules(held({ content: ofAll }), holds))).toEqual([])
+      expect(looserPlaces(withRules(held({ content: ofAll }), holds), holds)).toEqual([])
+    }
+  })
+})
+
+describe('servers of the company', () => {
+  const area: AreaChecks = { 'azure-one': { places: ['input'], away: 'go_on', found: 'note' } }
+
+  test('a kind means all servers of this kind, an id means one, and the stricter one wins with every two choices', () => {
+    const rules = held({ checks: { 'azure-content-safety': { places: ['to_system'], away: 'ask', found: 'refuse' }, house: {}, opa: { away: 'ask' } } })
+    expect(rules.notHeld).toEqual([])
+    expect(withChecks(rules, area)).toEqual({
+      'azure-one': { places: ['input', 'to_system'], away: 'ask', found: 'refuse' }, 'azure-two': { places: ['to_system'], away: 'ask', found: 'refuse' }, house: { places: ['to_system'], away: 'stop' }, opa: { places: ['to_system'], away: 'ask' },
+    })
+    const [away, found] = [['go_on', 'ask', 'stop'], ['note', 'ask', 'refuse']] as const
+    for (const [a, one] of away.entries()) {
+      for (const [b, other] of away.entries()) {
+        const both = withChecks(held({ checks: { 'azure-one': { places: ['input'], away: one, found: found[a]! } } }), { 'azure-one': { places: ['input'], away: other, found: found[b]! } })
+        expect(both['azure-one']).toEqual({ places: ['input'], away: away[Math.max(a, b)]!, found: found[Math.max(a, b)]! })
+        expect(looserChecks(area, withChecks(rules, area))).toEqual([])
+      }
+    }
+  })
+
+  test('one that this Runtime does not have, and a service of a cloud without places, are named; everything else holds', () => {
+    const rules = held({ checks: { 'model-armor': { places: ['input'] }, 'azure-content-safety': {}, house: { places: ['input'] } }, content: { places: { input: { card: 'refuse' } } } }, ['voices'])
+    expect(rules.notHeld).toEqual([{ what: 'voices', why: 'not_known' }, { what: 'checks.model-armor', why: 'no_server' }, { what: 'checks.azure-content-safety', why: 'no_places' }])
+    expect(rules.checks).toEqual({ house: { places: ['input'], away: 'stop' } })
+    expect(rules.content!.places.input.card).toBe('refuse')
+  })
+
+  test('without a word about servers, an area is as it was', () => {
+    expect(withChecks(held({ content: {} }), area)).toBe(area)
+    expect(withChecks(null, area)).toBe(area)
+  })
+})
+
+test('models: by name, by the labels of their connection, and one on this machine needs no label', () => {
+  const models = { names: ['made-up-*'], labels: ['eu', 'no-training'] }
+  const vendor = (...labels: string[]) => ({ kind: 'anthropic' as const, labels })
+  expect(whyNotThisModel(models, 'made-up-large', vendor('eu', 'no-training', 'fast'))).toBeNull()
+  expect(whyNotThisModel(models, 'another', vendor('eu', 'no-training'))).toBe('The rules of the organization do not allow the model "another".')
+  expect(whyNotThisModel(models, 'made-up-large', vendor('eu'))).toBe('The rules of the organization ask for a connection with the label "no-training", which this one does not have in the settings file.')
+  expect(whyNotThisModel(models, 'another', { kind: 'on-this-machine', labels: [] })).toBeNull()
+  expect(whyNotThisModel({ labels: ['eu'] }, 'another', vendor('eu'))).toBeNull()
+  expect(whyNotThisModel(null, 'another', vendor())).toBeNull()
+})

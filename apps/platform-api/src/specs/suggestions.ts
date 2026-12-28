@@ -639,8 +639,8 @@ async function notifyDecided(env: SuggestionsEnv, tx: OrgTx, actor: SuggestionAc
  * once).
  */
 async function checkCreate(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, answersThreadId?: string): Promise<DocumentInfo> {
-  // RVW-4: a person pressed the button of a finding: the words are the agent's, writing them is not its work
-  const pressed = actor.sourceDetails?.offer !== undefined
+  // RVW-4: a person pressed the button of a finding, or KNW-4 of a meeting: the words are the agent's, writing them is not its work
+  const pressed = actor.sourceDetails?.offer !== undefined || actor.sourceDetails?.meeting === true
   // an automation's agent job (SAG-04) is the agent's work too: the same kill switch stops it
   const agentWork = !pressed && (actor.source === 'agent' || (actor.source === 'automation' && Boolean(actor.sourceDetails?.agentRunId)))
   if (agentWork && env.flagEnabled && !env.flagEnabled('specs.agent_drafting', { orgId, userId: actor.userId })) {
@@ -813,7 +813,7 @@ export async function makeSuggestion(env: SuggestionsEnv, actor: SuggestionActor
           live,
           kind,
           (tr) => {
-            const proposed = { id, kind: input.kind, from: range.from, to: range.to, ...(input.text !== undefined ? { text: input.text } : {}), markdown: writesMarkdown(actor) }
+            const proposed = { id, kind: input.kind, from: range.from, to: range.to, ...(input.text !== undefined ? { text: input.text } : {}), markdown: writesMarkdown(actor), afterOthers: actor.source !== 'person' }
             // nobody could decide on it: what it says to write stands there. With sources it adds these.
             if (input.kind === 'replace' && !sources?.items.length && replacesNothing(tr.doc, proposed)) throw new SuggestionTargetError('unchanged')
             proposeSuggestion(tr, proposed)
@@ -862,19 +862,19 @@ export async function createBlockSuggestion(
   documentId: string,
   input: { place: BlockSuggestionPlace; note?: string; id?: string; answersThreadId?: string | undefined; quiet?: boolean | undefined; sources?: SuggestedSources | undefined; check?: AcceptedTextCheck | undefined },
 ): Promise<MadeSuggestion | { skipped: BlockSuggestionSkip }> {
-  const { place: placeOf, ...rest } = input
-  return createWrittenSuggestion(env, actor, orgId, documentId, {
-    ...rest,
-    write: () => (tr, id, kind) => {
-      const place = placeOf(tr.doc, kind)
-      if (!place) return false
-      // agents begin a text with an empty line to say that it is lines of its own: read, that line is an empty block, which no document takes
-      const markdown = asWritten(place.markdown.replace(/^(?:[ \t]*\r?\n)+/, ''), kind)
-      const blocks = markdown ? (parseSpecMarkdown(markdown, kind).doc.content ?? []).map((json) => tr.doc.type.schema.nodeFromJSON(json)) : []
-      proposeBlocksChange(tr, { id, from: place.from, to: place.to, blocks, numbersStay: kindNamesItems(kind) })
-      return true
-    },
-  })
+  const { place, ...rest } = input
+  return createWrittenSuggestion(env, actor, orgId, documentId, { ...rest, write: () => blocksWriter(place) })
+}
+
+/** Writes whole blocks at the place that is found in the document. */
+export const blocksWriter = (placeOf: BlockSuggestionPlace): SuggestionWriter => (tr, id, kind) => {
+  const place = placeOf(tr.doc, kind)
+  if (!place) return false
+  // agents begin a text with an empty line to say that it is lines of its own: read, that line is an empty block, which no document takes
+  const markdown = asWritten(place.markdown.replace(/^(?:[ \t]*\r?\n)+/, ''), kind)
+  const blocks = markdown ? (parseSpecMarkdown(markdown, kind).doc.content ?? []).map((json) => tr.doc.type.schema.nodeFromJSON(json)) : []
+  proposeBlocksChange(tr, { id, from: place.from, to: place.to, blocks, numbersStay: kindNamesItems(kind) })
+  return true
 }
 
 /** Writes a suggestion's marks into the live document's transaction; false when it does not fit there any more. */
@@ -978,7 +978,7 @@ export const offerWriter = (offer: Pick<CommentOffer, 'change' | 'text'>, at: { 
   // the pipes around the words of one cell are the table's
   const isCell = $to.depth > 1 && $to.node(1).type.name === 'specTable'
   const words = isCell ? text.replace(/^\s*\|\s*/, '').replace(/\s*(?<!\\)\|\s*$/, '') : text
-  const proposed = { id, kind: change, ...at, text: change === 'insert' ? insertedAfter(quoted, words) : words, markdown: true }
+  const proposed = { id, kind: change, ...at, text: change === 'insert' ? insertedAfter(quoted, words) : words, markdown: true, afterOthers: true }
   if (change === 'replace' && replacesNothing(tr.doc, proposed)) throw new SuggestionTargetError('unchanged')
   proposeSuggestion(tr, proposed)
   return true
@@ -1136,6 +1136,8 @@ export interface PendingDocumentsInput {
   author?: string | undefined
   chat?: string | undefined
   drift?: string | undefined
+  /** DFT-6: the agent job whose answer made them. */
+  job?: string | undefined
   after?: string | undefined
   limit: number
 }
@@ -1152,28 +1154,33 @@ const NO_ID = '00000000-0000-0000-0000-000000000000'
  * documents and specs, and other projects' documents, are left out.
  *
  * LIV-5: `place` says which one of them `after` is ("Document 1 of 3"), itself counted, whether or not something waits in it. Of a
- * chat, a document in which everything is decided still counts, so the numbers stay while a person goes through them.
+ * chat, a document in which everything is decided still counts, so the numbers stay while a person goes through them. DFT-6: with
+ * `job` all of this holds for one answer of an agent job in place of a chat.
  */
 export async function pendingDocuments(tx: OrgTx, projectId: string, input: PendingDocumentsInput): Promise<PendingSuggestionsDocuments> {
   const chat = input.chat?.toLowerCase() ?? null
+  const job = input.job?.toLowerCase() ?? null
+  const isOfOne = chat !== null || job !== null
+  const ofChat = chat ? tx.fragment`s.source = 'agent' and s.source_ref->>'agentChatId' = ${chat}` : tx.fragment`true`
+  const ofOne = tx.fragment`(${ofChat} and ${job ? tx.fragment`s.project_id = ${projectId} and s.source = 'agent' and s.source_ref->>'agentRunId' = ${job}` : tx.fragment`true`})`
   const after = input.after ?? null
   // the order's key, the same six columns either way (row comparison needs no nulls)
-  const key = chat
+  const key = isOfOne
     ? tx.fragment`0 as k1, coalesce(cf.first_at, 'infinity'::timestamptz) as k2, ${NO_ID}::uuid as k3, 0 as k4, ''::text as k5`
     : tx.fragment`(case when d.spec_id is null then 1 else 0 end) as k1, coalesce(sp.created_at, '-infinity'::timestamptz) as k2,
         coalesce(sp.id, ${NO_ID}::uuid) as k3, coalesce(array_position(${KIND_ORDER}::text[], d.kind), 99) as k4, coalesce(d.name, '') collate "C" as k5`
-  const chatFirst = chat
+  const chatFirst = isOfOne
     ? tx.fragment`left join (
         select x.document_id, min(x.at) as first_at, bool_or(x.counts) as counts from (
           select s.document_id, s.created_at as at, s.status in ('pending', 'accepted', 'rejected') as counts from spec_suggestions s
-          where s.org_id = ${tx.orgId} and s.source = 'agent' and s.source_ref->>'agentChatId' = ${chat}
+          where s.org_id = ${tx.orgId} and ${ofOne}
           union all
           select t.document_id, c.created_at, false from spec_comments c join spec_comment_threads t on t.id = c.thread_id and t.org_id = c.org_id
           where c.org_id = ${tx.orgId} and c.source = 'agent' and c.source_ref->>'agentChatId' = ${chat} and c.deleted_at is null
         ) x group by x.document_id
       ) cf on cf.document_id = d.id`
     : tx.fragment``
-  const counts = chat ? tx.fragment`coalesce(cf.counts, false)` : tx.fragment`(pend.document_id is not null or d.id = ${after}::uuid)`
+  const counts = isOfOne ? tx.fragment`coalesce(cf.counts, false)` : tx.fragment`(pend.document_id is not null or d.id = ${after}::uuid)`
   const rows = await tx.named('specs.suggestions.pending_documents')<
     Omit<PendingSuggestionsDocument, 'pending' | 'documentId'> & { documentId: string | null; pending: number | string; total: number | string; places: number | string; place: number | string | null }
   >`
@@ -1183,7 +1190,7 @@ export async function pendingDocuments(tx: OrgTx, projectId: string, input: Pend
       where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.status = 'pending'
         and (${input.source ?? null}::text is null or s.source = ${input.source ?? null}::text)
         and (${input.author ?? null}::uuid is null or s.author_user_id = ${input.author ?? null}::uuid)
-        and (${chat}::text is null or (s.source = 'agent' and s.source_ref->>'agentChatId' = ${chat}::text))
+        and ${ofOne}
         and (${input.drift?.toLowerCase() ?? null}::text is null or (s.source = 'automation' and s.source_ref->>'driftCheckId' = ${input.drift?.toLowerCase() ?? null}::text))
       group by s.document_id
     ), keyed as (

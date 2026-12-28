@@ -23,6 +23,7 @@
  * CAG-1 added five write tools for coding agents (`create_work_item`, `update_work_item`, `create_knowledge_note`,
  * `suggest_knowledge_change`, `create_feedback_theme`), for every client but the Ask the agent chat's, behind the kill
  * switch `specs.coding_agent_writes` (coding-agent-writes.ts).
+ * CWK-8 added `get_next_work_item` (which item to build next, and why) and the write tool `start_next_work_item` (takes it).
  * KB-4 added the read tool `list_done_work_items` (the items done in a range of dates, with their pull requests), for
  * every client, not listed while `specs.done_work_items` is off.
  * FB-3 added the read tools `get_feedback_item` and `get_feedback_theme`, for every client, and the project agent's
@@ -186,6 +187,7 @@ import { submitFeedbackTool } from './submit-feedback.ts'
 import { suggestKnowledgeChangeTool } from './suggest-knowledge-change.ts'
 import { suggestSpecChangeTool } from './suggest-spec-change.ts'
 import { updateWorkItemTool } from './update-work-item.ts'
+import { getNextWorkItemTool, startNextWorkItemTool } from './next-work-item.ts'
 import { updateWorkItemStatusTool } from './update-work-item-status.ts'
 import { VARIANTS_OFF, variantsToolOn } from './variants.ts'
 import { viewKnowledgeImageTool } from './view-knowledge-image.ts'
@@ -209,6 +211,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   listProjectsTool,
   listWorkItemsTool,
   listDoneWorkItemsTool,
+  getNextWorkItemTool,
   getWorkItemTool,
   listSpecDocumentsTool,
   readSpecIndexTool,
@@ -264,6 +267,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   getDocumentChangesTool,
   listBacklinksTool,
   getConnectionsTool,
+  startNextWorkItemTool,
   updateWorkItemStatusTool,
   linkPullRequestTool,
   addCommentTool,

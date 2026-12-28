@@ -1943,6 +1943,21 @@ The base tables:
   `spec_drawing_versions` (each one a whole page of at most 2 MB, with what the agent drafted and nobody kept yet) and
   `spec_drawing_comments`. A guest who was given the document sees its drawings and the versions that were kept, and no comments. Expand
   only.
+- `0498_meeting_points.sql` (KNW-4, [knowledge.md](../specs/knowledge.md#what-a-meeting-decided)) adds `spec_meeting_readings`, one for a file and
+  a project, and `spec_meeting_points`, what an agent found in it with the words it rests on and what became of it. Tenant convention, with
+  `private_area`, `area_limit`, `kept_from_model` and `source_readers`: whoever may not open the file reads neither. Both go with the file.
+  `spec_project_phases.note` is what a meeting said about a phase's time, and `spec_projects.speaker_names` whether a card names who said it.
+  Expand only.
+- `0499_word_changes.sql` (OLD-6, [../specs/terms.md](../specs/terms.md#change-a-word-everywhere)) adds three tables on the tenant convention with
+  `area_limit`. `word_changes`: one change of words in the rules of a project, with what was asked for, how far it is and what it may cost; at most one
+  of a project is under way (`word_changes_under_way_idx`). `word_change_texts`: every rule, name and test case that it is about, with its words before
+  and after, so that all of it can go back. `word_change_jobs`: what was asked of which agent job. All go with the project; the rule, the document, the
+  test case, the suggestion and the people are set to null. Expand only.
+- `0500_studio_files_of_any_kind.sql` (LIB-2, [../agents/skills.md](../agents/skills.md)) lets `studio_files` hold files that are no text, as bytes
+  behind a mark, each up to 1 MB. Expand only.
+- `0501_release_criteria.sql` (SHL-5, [measurements.md](../specs/measurements.md#results)) adds `criteria_count` and `criteria_passed` to
+  `spec_releases`: how many acceptance criteria a frozen release had and how many of them had a passed test at that moment. The first person
+  who asks for the results writes them, or the job `specs.release_criteria.catch_up`; until then both are null. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

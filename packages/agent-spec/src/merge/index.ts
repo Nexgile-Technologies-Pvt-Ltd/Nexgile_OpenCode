@@ -7,6 +7,7 @@
  * say something that makes no sense together, for example a step that uses a rule the other person deleted. That is what the check of a
  * package is for.
  */
+import { isNoText } from '../files/bytes.ts'
 import { isNotePath } from '../schema/package.ts'
 import { joinSequences, type SequenceConflict, type Side } from './sequence.ts'
 import { lines, paragraphs, statementName, statements } from './text-files.ts'
@@ -64,6 +65,8 @@ const OF_NOTES: Together = { answers: 'grows', closed: 'once' }
 
 /** Two changes of one file, by its kind. A file of a kind that this package does not know is one piece. With `prefer`, only a file that cannot be read has places. */
 export function joinTexts(file: string, base: string, theirs: string, mine: string, prefer?: Side): JoinedText {
+  // the bytes of a picture or a Word file have no lines that can be put together
+  if ([base, theirs, mine].some(isNoText)) return { places: [{ path: [], what: 'file' }] }
   if (/\.ya?ml$/i.test(file)) return joinYaml(base, theirs, mine, prefer, isNotePath(file) ? OF_NOTES : undefined)
   if (/\.cedar$/i.test(file)) return joinPieces(statements, statementName, base, theirs, mine, prefer)
   if (/\.md$/i.test(file)) return joinMarkdown(base, theirs, mine, prefer)

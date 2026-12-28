@@ -663,6 +663,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.knowledge_source.failing': (data, ctx) => knowledgeSourceEmail('failing', data, ctx),
   'specs.knowledge_source.withdrawal': (data, ctx) => knowledgeSourceEmail('withdrawal', data, ctx),
   'specs.knowledge_source.asked': knowledgeSourceAskedEmail,
+  'specs.meeting.asked': meetingAskedEmail,
   'specs.work_item.assigned': (data, ctx) => workItemEmail('assigned', data, ctx),
   'specs.work_item.unassigned': (data, ctx) => workItemEmail('unassigned', data, ctx),
   'specs.work_item.blocked': (data, ctx) => workItemEmail('blocked', data, ctx, ctx.detail === 'full' ? data.reason : null),
@@ -718,6 +719,7 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'studio.release.waits': (data, ctx) => studioReleaseEmail('waits', data, ctx),
   'studio.release.decided': (data, ctx) => studioReleaseEmail(data.what, data, ctx),
   'studio.agents.nobody': agentsOfNobodyEmail,
+  'studio.unit.no_administrator': unitOfNobodyEmail,
   'studio.access.let_in': (data, ctx) => studioLetInEmail(data, ctx),
   'studio.lock.asked': (data, ctx) => studioLockEmail('asked', data, ctx),
   'studio.lock.ended': (data, ctx) => studioLockEmail('ended', data, ctx),
@@ -1164,6 +1166,24 @@ function knowledgeSourceAskedEmail(data: NotificationPayload<'specs.knowledge_so
   }
 }
 
+/** What a meeting decided, beside its text (KNW-4): `/o/:orgSlug/specs/:projectKey/knowledge/:fileId?panel=meeting`. */
+export function meetingPath(ctx: RenderContext, data: { projectKey: string; fileId: string }): string {
+  return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/knowledge/${enc(data.fileId)}?panel=meeting`
+}
+
+/** KNW-4: decisions of a meeting that the recipient may suggest, and who asks may not. */
+function meetingAskedEmail(data: NotificationPayload<'specs.meeting.asked'>, ctx: RenderContext): EmailBody {
+  const params = { projectKey: data.projectKey, count: data.count, actorName: data.actorName ?? String(ctx.t(`${P}.specs.meeting.asked.someone`)) }
+  const subject: Msg = { key: `${P}.specs.meeting.asked.subject`, params }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.specs.meeting.asked.body`, params }],
+    action: { label: { key: `${P}.specs.meeting.asked.action` }, href: meetingPath(ctx, data) },
+    reason: reason(ctx),
+  }
+}
+
 /** The page of a test case (TST-1): `/o/:orgSlug/specs/:projectKey/tests/cases/:number`. */
 export function testCasePath(ctx: RenderContext, data: { projectKey: string; caseKey: string }): string {
   return `${orgPath(ctx)}/specs/${enc(data.projectKey)}/tests/cases/${enc(data.caseKey.replace(/^TC-/, ''))}`
@@ -1427,6 +1447,19 @@ function agentsOfNobodyEmail(data: NotificationPayload<'studio.agents.nobody'>, 
     heading: subject,
     paragraphs: [{ key: `${P}.studio.agents.nobody.body`, params }],
     action: { label: { key: `${P}.studio.agents.nobody.action` }, href: `${orgPath(ctx)}/studio/agents?owner=nobody` },
+    reason: reason(ctx),
+  }
+}
+
+/** ORG-3: that nobody looks after a unit of the organisation any more. The page of the unit says who may do it. */
+function unitOfNobodyEmail(data: NotificationPayload<'studio.unit.no_administrator'>, ctx: RenderContext): EmailBody {
+  const params = { unit: data.name, name: data.personName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.studio.unit.no_administrator.subject`, params } : { key: `${P}.studio.unit.no_administrator.subjectMinimal` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.studio.unit.no_administrator.body`, params }],
+    action: { label: { key: `${P}.studio.unit.no_administrator.action` }, href: `${orgPath(ctx)}/studio/units/${enc(data.unitId)}` },
     reason: reason(ctx),
   }
 }

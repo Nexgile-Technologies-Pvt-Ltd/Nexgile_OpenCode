@@ -73,7 +73,8 @@ A drawing is a page with a script that an agent or a stranger wrote. It is treat
 - **It cannot leave its frame.** No new window, no message box, no way to the page around it. A page that tries to go to another
   address is closed with "It did not work".
 - **It cannot hold you up.** A page that does not answer any more, because something in it goes on for ever, is closed and says so. A
-  loop in its script that does not end is stopped after 3 seconds, also on a phone, where the page and the app share one process.
+  loop in its script that does not end is stopped after 3 seconds, also on a phone, where the page and the app share one process. One that
+  goes to another page is closed at once.
 - What the page says to Nexgile (which part was pressed, how many slides it has) is taken as data and changes only what is shown. Nothing
   is stored, sent or decided because of it.
 - **The scripts of slides do not run**, and neither does any script while a drawing is printed.

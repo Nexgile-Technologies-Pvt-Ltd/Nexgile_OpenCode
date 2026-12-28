@@ -1,7 +1,8 @@
 /**
- * One tool or prompt of an MCP server as `try-read` prints it in a terminal (docs/agents/mcp.md): everything that the server says now, with the
- * digest. The page of a server gives a file for a package instead (mcp-package-file.ts).
+ * One tool or prompt of an MCP server (docs/agents/mcp.md), or one skill of an agent of another platform (docs/agents/other-agents.md), as
+ * `try-read` prints it in a terminal: everything that the other side says now, with the digest. The page of a server gives a file for a package instead (mcp-package-file.ts).
  */
+import type { SeenSkill } from '@nexgile/agent-runtime/connectors/a2a'
 import type { SeenPrompt, SeenTool } from '@nexgile/agent-runtime/connectors/mcp'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { PromptAsk } from '@nexgile/agent-spec/mcp'
@@ -28,6 +29,11 @@ export function toolForPackage(tools: readonly SeenTool[]): PackageText | null {
     text: yaml({ call: { tool: name, digest: tool.digest }, title, description, input: inputSchema, output: outputSchema, hints }),
     problem: isTwice ? 'There is another tool with this name.' : tool.problem,
   }
+}
+
+/** `id`: as the package writes it. What a skill does stands in the settings of the connection, and not on the card. */
+export function skillForPackage(id: string, { definition: { title, description, inputSchema, outputSchema }, digest, problem }: SeenSkill): PackageText {
+  return { text: yaml({ call: { skill: id, digest }, title, description, ...inputSchema, agent: outputSchema } as unknown as JsonObject), problem }
 }
 
 /** Every value that is not given now is filled in each case, from a field with the same name. */

@@ -104,24 +104,34 @@ export interface SecretSummary {
   version: number
   changedBy: string
   changedAt: Date
+  /** Only of a stored one: when it ends, as far as somebody has said so. */
+  endsAt: Date | null
+  /** Until then the one before holds too. After that it may still be here for up to an hour, and nobody uses it. */
+  oldUntil: Date | null
 }
 
-export type NewSecret = { name: string; by: string; at: Date } & ({ source: 'stored'; ciphertext: Uint8Array; keyId: string } | { source: Exclude<SecretSource, 'stored'>; reference: string })
+/** `oldUntil`: the stored value that is there now may be used until then too. The one from before that goes. */
+export type NewSecret = { name: string; by: string; at: Date } & ({ source: 'stored'; ciphertext: Uint8Array; keyId: string; endsAt?: Date | null; oldUntil?: Date | null } | { source: Exclude<SecretSource, 'stored'>; reference: string })
 
 /** Keeps a secret, or its next version in its place. The answer is the version. */
 export async function putSecret(tx: AreaTx, secret: NewSecret): Promise<number> {
   const stored = secret.source === 'stored' ? secret : null
   const reference = secret.source === 'stored' ? null : secret.reference
+  const oldUntil = stored?.oldUntil ?? null
   const [row] = await sqlOf(tx)<{ version: number }>`
-    insert into secrets (area_id, name, source, reference, ciphertext, key_id, changed_by, changed_at)
-    values (${tx.area}, ${secret.name}, ${secret.source}, ${reference}, ${stored?.ciphertext ?? null}, ${stored?.keyId ?? null}, ${secret.by}, ${secret.at})
+    insert into secrets (area_id, name, source, reference, ciphertext, key_id, changed_by, changed_at, ends_at)
+    values (${tx.area}, ${secret.name}, ${secret.source}, ${reference}, ${stored?.ciphertext ?? null}, ${stored?.keyId ?? null}, ${secret.by}, ${secret.at}, ${stored?.endsAt ?? null})
     on conflict (area_id, name) do update set source = excluded.source, reference = excluded.reference, ciphertext = excluded.ciphertext, key_id = excluded.key_id,
-      version = secrets.version + 1, changed_by = excluded.changed_by, changed_at = excluded.changed_at
+      version = secrets.version + 1, changed_by = excluded.changed_by, changed_at = excluded.changed_at, ends_at = excluded.ends_at,
+      old_ciphertext = case when ${oldUntil}::timestamptz is not null then secrets.ciphertext end,
+      old_key_id = case when ${oldUntil}::timestamptz is not null then secrets.key_id end,
+      old_until = case when secrets.ciphertext is not null then ${oldUntil}::timestamptz end
     returning version`
   return row!.version
 }
 
-export type SecretRow = SecretSummary & { ciphertext: Uint8Array | null }
+/** `old`: the one before, as long as it is here. */
+export type SecretRow = SecretSummary & { ciphertext: Uint8Array | null; old: { ciphertext: Uint8Array; keyId: string } | null }
 
 /** A secret with its ciphertext, for the one connector that needs it now. */
 export async function getSecret(tx: AreaTx, name: string): Promise<SecretRow | null> {
@@ -131,21 +141,44 @@ export async function getSecret(tx: AreaTx, name: string): Promise<SecretRow | n
   if (place?.source === row.source && (place.source === 'stored' || place.reference === row.reference)) return row
   setBy.onOther?.({ area: tx.area, what: 'secret', name, changedAt: row.changedAt })
   // a value that was never stored here is not there yet
-  return place && place.source !== 'stored' ? { ...row, ...place, ciphertext: null, keyId: null } : null
+  return place && place.source !== 'stored' ? { ...row, ...place, ciphertext: null, keyId: null, endsAt: null, oldUntil: null, old: null } : null
 }
 
 /** What stands in the database, for whoever brings it to what the settings say. */
 export async function getSecretRow(tx: AreaTx, name: string): Promise<SecretRow | null> {
   const row = one(
-    await sqlOf(tx)<SecretSummary & { ciphertext: Uint8Array | null }>`
-      select name, source, reference, ciphertext, key_id as "keyId", version, changed_by as "changedBy", changed_at as "changedAt" from secrets where area_id = ${tx.area} and name = ${name}`,
+    await sqlOf(tx)<SecretSummary & { ciphertext: Uint8Array | null; oldCiphertext: Uint8Array | null; oldKeyId: string | null }>`
+      select name, source, reference, ciphertext, key_id as "keyId", version, changed_by as "changedBy", changed_at as "changedAt", ends_at as "endsAt",
+        old_until as "oldUntil", old_ciphertext as "oldCiphertext", old_key_id as "oldKeyId" from secrets where area_id = ${tx.area} and name = ${name}`,
   )
-  return row && { ...row, ciphertext: row.ciphertext && new Uint8Array(row.ciphertext) }
+  if (!row) return null
+  const { oldCiphertext, oldKeyId, ...secret } = row
+  return { ...secret, ciphertext: row.ciphertext && new Uint8Array(row.ciphertext), old: oldCiphertext && oldKeyId !== null ? { ciphertext: new Uint8Array(oldCiphertext), keyId: oldKeyId } : null }
 }
 
 export async function listSecrets(tx: AreaTx): Promise<SecretSummary[]> {
   return all(await sqlOf(tx)<SecretSummary>`
-    select name, source, reference, key_id as "keyId", version, changed_by as "changedBy", changed_at as "changedAt" from secrets where area_id = ${tx.area} order by name`)
+    select name, source, reference, key_id as "keyId", version, changed_by as "changedBy", changed_at as "changedAt", ends_at as "endsAt", old_until as "oldUntil"
+    from secrets where area_id = ${tx.area} order by name`)
+}
+
+/** Another end of a stored secret, and of the one before when there is one. Null: nobody knows an end, or the one before goes now. False: nothing is another one than before. */
+export async function setSecretEnds(tx: AreaTx, name: string, { endsAt, oldUntil }: { endsAt: Date | null; oldUntil: Date | null }): Promise<boolean> {
+  const rows = await sqlOf(tx)`
+    update secrets set ends_at = ${endsAt}::timestamptz, old_until = case when old_until is not null then ${oldUntil}::timestamptz end,
+      old_ciphertext = case when ${oldUntil}::timestamptz is not null then old_ciphertext end, old_key_id = case when ${oldUntil}::timestamptz is not null then old_key_id end
+    where area_id = ${tx.area} and name = ${name} and source = 'stored'
+      and (ends_at is distinct from ${endsAt}::timestamptz or (old_until is not null and old_until is distinct from ${oldUntil}::timestamptz)) returning name`
+  return rows.length > 0
+}
+
+/** Deletes the one before of this secret, or of each one where its time is over. The answer names those that had one. */
+export async function deleteOldSecrets(tx: AreaTx, which: { name: string } | { until: Date }): Promise<string[]> {
+  const [name, until] = 'name' in which ? [which.name, null] : [null, which.until]
+  const rows = await sqlOf(tx)<{ name: string }>`
+    update secrets set old_ciphertext = null, old_key_id = null, old_until = null
+    where area_id = ${tx.area} and old_until is not null and (name = ${name}::text or old_until <= ${until}::timestamptz) returning name`
+  return rows.map((row) => row.name).sort()
 }
 
 /** Deletes a secret that no connection and no trigger names. */

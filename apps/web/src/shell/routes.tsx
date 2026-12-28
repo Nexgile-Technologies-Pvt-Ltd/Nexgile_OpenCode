@@ -37,6 +37,7 @@ export type ShellRouteName =
   | 'guestChangeRequest'
   | 'guestQuestions'
   | 'answerQuestions'
+  | 'runLink'
   | 'setupStep'
   | 'account'
   | 'accountTab'
@@ -142,6 +143,11 @@ const GuestPages = lazy(async () => {
   return page
 })
 
+const RunLinkPage = lazy(async () => {
+  const [page] = await Promise.all([import('../specs/items/run/RunLinkPage'), loadSpecsStrings(i18n)])
+  return page
+})
+
 /** The development runner (`/__dev/runner`) and the shared pieces of the Specs pages: in a development build only, never in production. */
 const DEV_ROUTES: ShellRouteDefinition[] = import.meta.env.DEV
   ? [
@@ -174,6 +180,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   // SCP-6: the questions somebody was asked, a guest and a member of the organisation
   { name: 'guestQuestions', pattern: '/shared/:orgSlug/questions/:setId', page: GuestPages, signIn: true, area: 'specs' },
   { name: 'answerQuestions', pattern: '/answer/:orgSlug/:setId', page: lazy(() => import('../specs/question-sets/MemberAnswerPage')), signIn: true, area: 'specs' },
+  // CWK-5: the link of a pull request to the film of a run, which names nothing but the run
+  { name: 'runLink', pattern: '/run/:runId', page: RunLinkPage, signIn: true, area: 'specs' },
   // A step of an organisation's setup handed to a colleague (docs/cloud/setup.md): the link of the email
   { name: 'setupStep', pattern: SETUP_STEP_PATH, page: lazy(() => import('../setup-step/SetupStepPage')), signIn: false, area: 'settings' },
   // WEB-15's account area: WEB-03's page is its first tab (profile); the other tabs are /account/<tab>

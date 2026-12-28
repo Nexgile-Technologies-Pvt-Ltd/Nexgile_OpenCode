@@ -236,31 +236,17 @@ function teamOf(team: TeamSpec, compiler: Compiler, named: (refs: readonly Ref<E
 }
 
 /**
- * Know-how that a model reads when it needs it: `skills/<name>/SKILL.md`.
- *
- * @example
- * export const refundLetters = skill('refund-letters', { description: 'How customers write about refunds.', body: '# Letters\n\nA customer may name the invoice …' })
- */
-export function skill(name: string, spec: { /** When this know-how is needed. The model decides by it whether to read the text. */ description: string; /** The text, in Markdown. */ body: string }): SkillEntry {
-  return makeEntry('skills', name, {}, () => {
-    needs(spec, 'description', 'body')
-    only(spec, 'A skill', ['description', 'body'])
-    return { name, description: spec.description, body: spec.body }
-  })
-}
-
-/**
  * A text that agents search: `documents/<id>.md`. A read with `search` and a connection of the kind "documents" finds it. Nothing names a
  * document, so it stands in `contents` of the package.
  *
  * @example
  * export const returns = document('returns', { title: 'Returns of the shop', source: 'returns.pdf', body: '# Returns\n\nA lamp can be returned within 30 days.' })
  */
-export function document(id: string, spec: { /** What an answer names as its source. */ title: string; /** Where it comes from: the name of the file, or an address. */ source?: string; /** From which day the text is. */ date?: Day; /** The text, in Markdown. */ body: string }): Entry<'documents'> {
+export function document(id: string, spec: { /** What an answer names as its source. */ title: string; /** Where it comes from: the name of the file, or an address. */ source?: string; /** From which day the text is. */ date?: Day; /** What is known about it beside its text, such as { country: ['DE', 'AT'] }: for a read with `where` whose knowledge base it stands in for. */ fields?: { readonly [name: string]: string | number | boolean | readonly (string | number | boolean)[] }; /** The text, in Markdown. */ body: string }): Entry<'documents'> {
   return makeEntry('documents', id, {}, () => {
     needs(spec, 'title', 'body')
-    only(spec, 'A document', ['title', 'source', 'date', 'body'])
-    return said({ id, title: spec.title, source: spec.source, date: spec.date, body: spec.body })
+    only(spec, 'A document', ['title', 'source', 'date', 'fields', 'body'])
+    return said({ id, title: spec.title, source: spec.source, date: spec.date, fields: spec.fields, body: spec.body })
   })
 }
 
@@ -339,7 +325,7 @@ export interface ConnectionSpec {
    * How the system is reached. "worker" runs own functions of the company. "documents" are those of this package. "app" is a system of the
    * catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share.
    */
-  kind: 'http' | 'mcp' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents' | 'app' | 'knowledge'
+  kind: 'http' | 'mcp' | 'a2a' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents' | 'app' | 'knowledge'
   /** Only for "app": which system of the catalogue it is, such as "todoist". */
   app?: string
   /** Only for "knowledge": the name of the knowledge base in the area, such as "refund-rules". */

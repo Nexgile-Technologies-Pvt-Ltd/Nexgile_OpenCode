@@ -21,10 +21,14 @@ import type { Place } from './place.ts'
 const MANIFEST = 'agent-package.yaml'
 /** What stands in the settings about a business system. docs/agents/runtime.md has all of it. */
 const EXAMPLES: Record<string, string> = {
+  a2a: '{ kind: a2a, settings: { url: "https://agents.example.com/.well-known/agent-card.json", sign_in: bearer }, secret: { env: OTHER_AGENT_KEY } }',
   http: '{ kind: http, settings: { url: "http://127.0.0.1:8080", sign_in: none } }',
   mcp: '{ kind: mcp, settings: { url: "http://127.0.0.1:8080/mcp", sign_in: none } }',
   sql: '{ kind: sql, settings: { system: postgresql, host: 127.0.0.1, database: orders, user: reader, tls: "off" }, secret: { env: ORDERS_PASSWORD } }',
 }
+
+/** Some kinds of connections are switched on by themselves. */
+const SWITCH_OF: Partial<Record<Connection['kind'], string>> = { a2a: 'a2a', app: 'connections' }
 
 /** A connection in its right form, in one line of YAML. */
 export function exampleFor({ kind, app }: Partial<Connection> = {}): string {
@@ -115,6 +119,7 @@ export class Deployer {
     if (!signed.ok) throw new NotDeployed(signed.problems.map(({ file, message }) => `${file}: ${message}`))
 
     const { release, missingConnections, missingModels, missingFeatures = [] } = await this.asked(() => this.developer.call<{ release: Release } & Missing>('/api/v1/areas/:area/releases', { method: 'POST', body: signed.archive }))
+    const switches = [...new Set(missingConnections.flatMap((name) => SWITCH_OF[pkg.connections?.connections[name]?.kind ?? 'http'] ?? []))].sort()
     if (missingConnections.length > 0 || missingModels.length > 0 || missingFeatures.length > 0) {
       await this.remove(release.id)
       throw new NotDeployed([
@@ -123,7 +128,7 @@ export class Deployer {
           `The package uses ${listed(missingConnections, 'connection')}. Say in ${this.settingsFile} where to find ${missingConnections.length === 1 ? 'it' : 'them'}, for example:`,
           'connections:',
           ...missingConnections.map((name) => `  ${name}: ${exampleFor(pkg.connections?.connections[name])}`),
-          ...(missingFeatures.length === 0 && missingConnections.some((name) => pkg.connections?.connections[name]?.kind === 'app') ? ['features: [connections]'] : []),
+          ...(missingFeatures.length === 0 && switches.length > 0 ? [`features: [${switches.join(', ')}]`] : []),
         ]),
         ...(missingFeatures.length === 0 ? [] : [`The package uses ${listed(missingFeatures, 'part')} of the Runtime, and ${missingFeatures.length === 1 ? 'that is' : 'those are'} switched off here. Write in ${this.settingsFile}:`, `features: [${missingFeatures.join(', ')}]`]),
       ])

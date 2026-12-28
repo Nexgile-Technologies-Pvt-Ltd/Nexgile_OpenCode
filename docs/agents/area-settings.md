@@ -26,10 +26,11 @@ Without it nothing here holds: its pages and routes are not there, and the file 
 | `content` | [What happens with personal data, keys and hidden orders in texts](content-checks.md), and with [harmful content](harmful-content.md) | Only stricter than the file, or than the usual rules where the file says nothing | To allow more than now | Gets the new value |
 | `doorRequestsPerMinute` | [Requests of an agent of another kit](open-door.md#too-many-requests) in a minute | No more than the file. Any value where the file says nothing | To allow more than now | Gets the new value |
 | `modelConnections.<name>` | [A provider of models](models.md#providers-on-the-page), without its key. Only with the switch `models` | Beside the file: a name of the file stays with the file | To lead an existing one to another address, region, project or location, or to give it another label | Gets the new value |
-| `models.<role>` | [Which model does what](models.md): `models.main`, `models.reserve`, `models.judge` and others, with the ones that step in and the values. The connection stands in the file or is a `modelConnections.<name>`. With the part `models`, [a page of its own](models.md#the-page-models) shows and changes them | Any value | No | Goes on with the one that it began with |
+| `models.<role>` | [Which model does what](models.md): `models.main`, `models.reserve`, `models.judge` and others, with the ones that step in and the values. The connection stands in the file or is a `modelConnections.<name>`. With the part `models`, [a page of its own](models.md#the-page-models) shows and changes them | Any value | No | Goes on with the one that it began with. When it [has to wait](agent-step.md#a-model-that-is-away) for a repair, or for a vendor that stays away, it takes the one of now |
 | `observationDays` | So long measurements of runs stay | No more than the file. Any value where the file says nothing | To keep them for longer than now | Gets the new value |
 | `pageOwners` | The roles that say [which documents agents may decide with](knowledge.md#who-approves-a-page) | Any value | Always | Gets the new value |
 | `quality.<name>` | Whose work is [judged after it is over](quality.md): by which judges, how much of it, for how much money, and when somebody is warned. Only with the switch `quality` | Any value | No | Does not notice it. A run that waits for its judges gets the new value |
+| `testsFromCases` | Whether [tests made of real cases](case-tests.md) may go to Studio, with made-up data and after two people have agreed. `true` without it. Only with the switch `quality` | `false` where the file says yes or nothing. Never `true` where it says no | To allow it again | Does not notice it. A test on its way waits until it is allowed again |
 
 Everything else stands in the file alone: who has which role, the place of a secret, folders, the switches of new parts, and the keys of the installation. A page cannot change it, and its route answers 403 `only_in_file`.
 
@@ -42,6 +43,7 @@ A connection that is taken away here is gone at once, with the secret that was s
 1. What the settings file says holds first.
 2. The newest change from the Console lies on top of it. Where a page may only be stricter, the two are joined: for each kind of data in each place the stricter rule wins, words and subjects of both hold, and of two numbers the smaller one. So when somebody makes the file stricter later, that holds too.
 3. The page shows both when both exist.
+4. For `content` and `checks`, the [rules of the whole organization](content-rules.md) join last, and the stricter one wins again. The page says beside each line whether it comes from them. A change that is looser than they are can be saved, and holds nothing.
 
 A change holds in every running program of the Runtime within five seconds, without a restart. Each program looks every two seconds. While the database is away, the values of the last look hold, and the log says once a minute how old they are (`settings_not_looked_at`).
 

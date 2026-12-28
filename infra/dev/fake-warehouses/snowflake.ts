@@ -25,6 +25,8 @@ interface User {
   name: string
   /** The digests of the public keys: `SHA256:…`. */
   keys: Set<string>
+  /** The one of them that stands at `rsa_public_key_2`: https://docs.snowflake.com/en/user-guide/key-pair-auth, "Configuring key-pair rotation". */
+  second: string | null
   roles: Set<string>
   /** The one that holds when a call names none. */
   usual: string
@@ -506,9 +508,9 @@ export async function startSnowflake({ url, database = 'WORLD', port }: { url: s
       if (warehouse?.state === 'RESUMING') {
         statement.state = 'waiting'
         await warehouse.awake
-        if (isOver(statement)) return
-        statement.state = 'running'
       }
+      if (isOver(statement)) return
+      statement.state = 'running'
       statement.readBytes = bytes
       statement.work = store.begin(translated, as)
       const answer: Answer = await statement.work.answer
@@ -632,7 +634,7 @@ export async function startSnowflake({ url, database = 'WORLD', port }: { url: s
       // what a user has when nobody writes it
       const { rsa_public_key: key, default_role: usual = 'PUBLIC', default_secondary_roles: secondary = "('ALL')" } = optionsOf(found[2]!, ['type', 'rsa_public_key', 'default_role', 'default_secondary_roles'])
       const isAll = /'ALL'/i.test(secondary)
-      users.set(name, { name, keys: new Set(), roles: new Set(), usual: up(usual), secondary: isAll ? 'ALL' : '' })
+      users.set(name, { name, keys: new Set(), second: null, roles: new Set(), usual: up(usual), secondary: isAll ? 'ALL' : '' })
       if (isAll) await store.makeRole(`ALL_OF_${name}`)
       if (key !== undefined) setKey(name, key)
       return []
@@ -640,10 +642,14 @@ export async function startSnowflake({ url, database = 'WORLD', port }: { url: s
     found = /^alter user (\w+) set (.*)$/i.exec(line)
     if (found) {
       const user = users.get(up(found[1]!))!
-      const { rsa_public_key: key, default_secondary_roles: secondary } = optionsOf(found[2]!, ['rsa_public_key', 'default_secondary_roles'])
+      const { rsa_public_key: key, rsa_public_key_2: other, default_secondary_roles: secondary } = optionsOf(found[2]!, ['rsa_public_key', 'rsa_public_key_2', 'default_secondary_roles'])
       if (key !== undefined) {
-        user.keys.clear()
+        for (const digest of user.keys) if (digest !== user.second) user.keys.delete(digest)
         setKey(user.name, key)
+      }
+      if (other !== undefined) {
+        if (user.second !== null) user.keys.delete(user.second)
+        user.second = setKey(user.name, other)
       }
       if (secondary !== undefined) {
         user.secondary = /'ALL'/i.test(secondary) ? 'ALL' : ''
@@ -712,11 +718,12 @@ export async function startSnowflake({ url, database = 'WORLD', port }: { url: s
     const { fields, rows } = await store.begin(translated, { role: null, context: { role: 'ACCOUNTADMIN', user: 'ADMIN', database, warehouse: '', roles: '[]', secondary: '{}' } }).answer
     return rows.map((row) => Object.fromEntries(row.map((value, at) => [fields[at]!.name, value])))
   }
-  function setKey(user: string, body: string): void {
+  function setKey(user: string, body: string): string {
     const pem = `-----BEGIN PUBLIC KEY-----\n${body.match(/.{1,64}/g)!.join('\n')}\n-----END PUBLIC KEY-----\n`
     const digest = digestOfKey(pem)
     publicKeys.set(digest, pem)
     users.get(user)!.keys.add(digest)
+    return digest
   }
   await store.makeRole('PUBLIC')
   await store.makeRole('ACCOUNTADMIN')

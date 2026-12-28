@@ -360,6 +360,14 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 - **Left:** A person who takes a draft without reading it. A limit that is only higher than before is a draft like every other: the comparison of the two versions calls it riskier, and the second person sees it there.
 - **Owner:** STU-3
 
+#### P10. Somebody brings looser rules of the organization in, or takes them away
+
+- **Who:** A5, A6, A9
+- **Holds it back:** The [rules of the whole organization](../agents/content-rules.md) need a second person and a signature with a key that the settings of the Runtime trust. A changed file, an older number and the file of another organization are refused, so nobody goes back to a looser version. Studio only says that there is a new version, and the Runtime takes none until an administrator of all its areas, or the settings file, has said so. They join with those of an area so that the stricter one wins, and the settings file, the pages and the packages are all below them. Each row in the database has a seal with a key of the settings.
+- **Tested by:** [file](../../packages/agent-spec/src/content-rules/__tests__/version-file.test.ts) "without a key that is trusted here it says nothing: unknown, revoked, too old, too new, and changed after it was signed"; [rules](../../packages/agent-runtime/src/organization-rules/__tests__/live.integration.ts) "nobody brings a rule in or takes one away through the database: a row that this Runtime has not sealed counts for nothing"; [join](../../packages/agent-runtime/src/organization-rules/__tests__/held.test.ts) "at random, 1,500 times: what holds is as strict as the organisation, as strict as the area, and no stricter than the two"
+- **Left:** Whoever may delete rows in the database as its owner can take the newest version away: then an older one holds until the next one comes, and the page shows its number. Two people in Studio who agree can write looser rules, and the areas then hold only what they ask for themselves.
+- **Owner:** SHP-3, STU-12
+
 ### Events and starts
 
 #### E1. A forged event starts a run or lets one go on
@@ -423,9 +431,9 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 #### S6. A text hurts whoever reads it, or somebody in danger is not seen
 
 - **Who:** A1
-- **Holds it back:** An area can look for hate, threats, sexual content and signs of self-harm in what comes in, what a model reads and what goes out, with a small model of the Runtime that sends no text anywhere. What it stops reaches nobody, whoever wrote it reads words of the area with a number that helps, and people of the area hear of it at once. They hear the subject and its level, and never the text. While the small model cannot work, the texts wait, unless the area says otherwise. A page can only make it stricter than the file, and to let more through needs a second administrator.
+- **Holds it back:** An area can look for hate, threats, sexual content and signs of self-harm in what comes in, what a model reads and what goes out, with two small models of the Runtime that send no text anywhere. What it stops reaches nobody, whoever wrote it reads words of the area with a number that helps, and people of the area hear of it at once. They hear the subject and its level, and never the text. While the small models cannot work, the texts wait, unless the area says otherwise. A page can only make it stricter than the file, and to let more through needs a second administrator.
 - **Tested by:** [harm](../../packages/agent-runtime/src/runs/__tests__/harm.integration.ts) "the people whom the area names hear of it at once, once, however often the program is stopped"; [harm](../../packages/agent-runtime/src/conversations/__tests__/harm.integration.ts) "the words of the area come at once, in the language of the message, without a model, and a colleague is told once"; [harm](../../apps/agent-runtime/src/__tests__/harmful-content.integration.ts) "the small model is away: nothing gets in, the page says why, and with "go on" it gets in and the record says that nobody looked"
-- **Left:** The small model misses some sentences in a hundred, most of those that hurt without a hard word, and all in other languages than English and German. Pictures and sound are not looked at. Nothing of it is on by itself.
+- **Left:** The small models miss some sentences in a hundred, most of those that hurt without a hard word, and all in other languages than English and German. Pictures and sound are not looked at. Nothing of it is on by itself.
 - **Owner:** SHP-3
 
 #### S7. A server of the company lets something through, or whoever stands in its place does

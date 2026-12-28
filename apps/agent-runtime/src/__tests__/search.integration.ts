@@ -3,10 +3,10 @@
  * a case finds what says the same in other words. Behind the switch `knowledge`: with it off, nothing of all this is there.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { type ContentPolicy, DEFAULT_CONTENT_POLICY, type MeaningFinder, MeaningsAway, processMeaningFinder } from '@nexgile/agent-runtime/content-checks'
+import { type ContentPolicy, DEFAULT_CONTENT_POLICY, type MeaningFinder, MeaningsAway, parseContentPolicy, processMeaningFinder } from '@nexgile/agent-runtime/content-checks'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
-import { COMPANY_SECRET, companyServer, handbookFiles, HANDBOOK, type HandbookOptions, type MadeUpVectorModel, madeUpModels, madeUpVectorModel, startEmbeddingVendors } from '@nexgile/agent-runtime/testing'
+import { COMPANY_SECRET, companyServer, handbookFiles, HANDBOOK, type HandbookOptions, MadeUpHarms, type MadeUpVectorModel, madeUpModels, madeUpVectorModel, startEmbeddingVendors } from '@nexgile/agent-runtime/testing'
 import { listTroubles } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { readStudioCommand, studioCommand } from '../studio-command.ts'
@@ -193,6 +193,20 @@ describe('with the switch on', () => {
     expect(JSON.stringify(vendor.calls)).not.toMatch(/Hollerbach|Magdalena/)
   })
 
+  test("a text that can hurt somebody goes to no vendor's model where a person would have to allow it, because nobody is asked about a search: it is found by its words", async () => {
+    const documents = { calm: '---\nid: calm\ntitle: Whom to ask\n---\n\n# Whom to ask\n\nThe finance team answers every question about a refund.\n', letter: '---\nid: letter\ntitle: A letter\n---\n\n# A letter\n\nSomebody wrote to the depot: <threats high>.\n' }
+    const vendor = madeUpVectorModel({ name: 'vendor@3:384', isHere: false })
+    await startWith(['knowledge'], vendor, { meanings: new MadeUpHarms(), content: parseContentPolicy({ harm: { places: { to_model: { threats: 'ask', hate: 'note' } } } }) })
+    const { id, digest } = await installed({ documents })
+    await isRead(digest)
+    expect(await activate(id)).toMatchObject({ status: 200 })
+    expect((await ask('Who knows about money back, you <hate low>?')).found[0]).toMatchObject({ title: 'Whom to ask' })
+    expect((await ask('depot <threats high>')).found[0]).toMatchObject({ title: 'A letter' })
+    expect(JSON.stringify(vendor.calls)).toContain('finance team')
+    expect(JSON.stringify([vendor.calls, vendor.questions])).not.toContain('<threats')
+    expect(vendor.questions).toEqual([expect.stringContaining('money back')])
+  })
+
   test("a server of the company looks at what goes to a vendor's model too: what it hides or stops does not go there, and while it is away nothing does", async () => {
     const documents = { people: '---\nid: people\ntitle: Whom to ask\n---\n\n# Whom to ask\n\nProject Bluebird answers every question about a refund.\n', secret: '---\nid: secret\ntitle: Secret\n---\n\n# Secret\n\nProject Nightingale is only for the board.\n' }
     const server = await companyServer(({ value }) => (String(value).includes('Nightingale') ? { decision: 'stop', reason: 'Only for the board.' } : { decision: 'go_on', hide: String(value).includes('Bluebird') ? [{ words: 'Project Bluebird' }] : [] }))
@@ -229,7 +243,9 @@ describe('with the switch on', () => {
         studio.rule([{ unit: 'Europe', packages: null, models, connections: { only: null, not: [] }, content: [] }])
         await until('the program has the rules', () => (program!.runtime.studioRules!.whyNotModelIn('finance', vendor.called) === null) === (models === null))
       }
-      await activated()
+      const { id, digest } = await installed()
+      await isRead(digest)
+      expect(await activate(id)).toMatchObject({ status: 200 })
       await says(['another-model'])
       const sent = [vendor.calls.length, vendor.questions.length]
       const { found, notes } = await ask('When is the Erstattung?')
@@ -238,7 +254,13 @@ describe('with the switch on', () => {
       const next = await installed({ documents: { ...HANDBOOK, parcels: '---\nid: parcels\ntitle: Parcels\n---\n\n# Parcels\n\nDer Versand kostet 7 Euro.\n' } })
       await until('the operators read why', async () => (await program!.runtime.store.inArea('finance', (tx) => listTroubles(tx))).some(({ code, message }) => code === 'search.model_away' && message.includes('The rules of "Europe" in Studio do not allow it.')))
       expect([vendor.calls.length, vendor.questions.length]).toEqual(sent)
+      // and for the model that reads the best parts of a knowledge base again (#1997)
+      const read: string[] = []
+      ;(program!.runtime.search.models as ReturnType<typeof madeUpModels>).sorter = { name: 'vendor/reader', called: ['reader'], isHere: false, labels: [], reads: 50, letters: null, withinMs: 5_000, scores: async (question, texts) => (read.push(question), texts.map(() => 0.5)) }
+      const sorted = async () => (await program!.runtime.search.search.ask({ areaId: 'finance', shelf: { kind: 'release', owner: digest }, question: 'Erstattung vacation', by: 'words', limit: 5, how: { meaning: 0.6, least: 0, once: false, sort: true } }))!
+      expect([(await sorted()).notSorted, read]).toEqual(['away', []])
       await says(null)
+      expect([(await sorted()).sortedBy, read]).toEqual(['vendor/reader', ['Erstattung vacation']])
       await until('it goes on by itself', () => program!.runtime.search.indexer.untilReady('finance', next.digest, 1_000))
       expect((await ask('When is the Erstattung?')).notes).toEqual([])
     } finally {

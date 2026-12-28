@@ -1,14 +1,15 @@
 /** People talk with the agents of an area in their chat program (CHN-1): the desk that takes what comes in and gives the answers, and the part that keeps it at work. docs/agents/channels.md is the page. */
-import { ChannelDesk, type ChannelOfArea, ChannelProblem, type Talks, type WaitsForPerson } from '@nexgile/agent-runtime/channels'
+import { type Asks, ChannelDesk, type ChannelOfArea, ChannelProblem, type Talks, type WaitsForPerson } from '@nexgile/agent-runtime/channels'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { USUAL_MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
 import type { OpenNetwork } from '@nexgile/agent-runtime/http'
 import { type AreaSecrets, openSecret, referenceOf, SecretUnreadable } from '@nexgile/agent-runtime/secrets'
 import { inboxLink, namesOf } from '@nexgile/agent-runtime/people'
-import { countInbox, getChannelSecret, listInbox, type PersonInArea, setChannels, type Store } from '@nexgile/agent-runtime/store'
+import { countInbox, getChannelSecret, listInbox, type PersonInArea, setAskingChannels, setChannels, type Store } from '@nexgile/agent-runtime/store'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { type ChannelSettings, placeOf, programOf } from './channel-programs.ts'
 import { hasFeature } from './features.ts'
+import { type AnswersThere, asksThere, NOTHING_THERE } from './inbox/cards/settings.ts'
 import type { Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -21,6 +22,8 @@ export interface ChannelsBase {
   network: Pick<OpenNetwork, 'fetch' | 'socket'>
   /** The conversations to which they lead. */
   talks: Talks
+  /** What waits for people, for those who may answer it there. */
+  asks(there: (areaId: string, kind: string) => AnswersThere): Asks
   clock: Clock
   /** Of this machine, for tokens and signatures. */
   machineClock: Pick<Clock, 'now'>
@@ -31,6 +34,8 @@ export interface ChannelsBase {
 export interface ChannelsOf {
   /** The chat programs of an area in place of those of its settings. It has them only when they switch `channels` on. */
   areas?: ReadonlyMap<string, readonly ChannelOfArea[]>
+  /** What people may answer in each of `areas`. Nothing without it. */
+  answers?: AnswersThere
   /** Other conversations than those of the Runtime. */
   talks?: Talks
   /** `ChannelDeskDeps.leaseMs` */
@@ -49,7 +54,7 @@ export function channelSecrets({ settings: { encryptionKeys, folder }, store, se
   }
 }
 
-export function createChannels(base: ChannelsBase, { areas: made, talks = base.talks, leaseMs, madeUp }: ChannelsOf = {}): { part: Part; channels: ChannelDesk } {
+export function createChannels(base: ChannelsBase, { areas: made, answers = NOTHING_THERE, talks = base.talks, leaseMs, madeUp }: ChannelsOf = {}): { part: Part; channels: ChannelDesk } {
   const { settings, areaSettings, store, network, clock, machineClock, log } = base
   const address = `${settings.address.origin}${settings.address.path}`
   const secretIn = channelSecrets(base)
@@ -58,7 +63,7 @@ export function createChannels(base: ChannelsBase, { areas: made, talks = base.t
   /** The bots as the settings of the area name them now. One that stays the same keeps its token. */
   const channelsOf = (area: string): readonly ChannelOfArea[] =>
     made?.get(area) ?? Object.entries(areaSettings.of(area, 'channels')).map(([kind, given]) => {
-      const { agents, inChannels, ...own } = given
+      const { agents, inChannels, approvals, alsoForGood, questions, ...own } = given
       const [name, text] = [JSON.stringify([area, kind]), JSON.stringify(own)]
       const before = known.get(name)
       const channel = before?.settings === text ? before.channel : programOf(kind)!.make(madeUp === undefined ? given : { ...given, madeUp }, {
@@ -83,13 +88,24 @@ export function createChannels(base: ChannelsBase, { areas: made, talks = base.t
     }, 'channels.waits_for')
   }
 
+  /** One that the settings do not name any more takes no answer either. */
+  const answersIn = (area: string, kind: string): AnswersThere => {
+    if (made?.has(area)) return answers
+    const all = areaSettings.of(area, 'channels')
+    return Object.hasOwn(all, kind) ? all[kind]! : NOTHING_THERE
+  }
+  /** Those who are asked get cards there. Every copy of the Runtime does this once it knows the settings, so no card stays as an older one has made it. */
+  const setAsking = (area: string): Promise<void> =>
+    store.inArea(area, (tx) => setAskingChannels(tx, (areas.get(area) ?? []).flatMap(({ channel }) => (channel.takesCards && asksThere(answersIn(area, channel.kind)) ? [channel.kind] : [])), clock.now()), 'channels.set_asking')
+
   const areas = new Map(settings.areas.filter(({ id }) => hasFeature(settings, id, 'channels')).map(({ id }) => [id, channelsOf(id)]))
-  const channels = new ChannelDesk({ store, clock, log, keys: settings.encryptionKeys, talks, address, channels: areas, waitsFor, ...(leaseMs !== undefined && { leaseMs }) })
+  const channels = new ChannelDesk({ store, clock, log, keys: settings.encryptionKeys, talks, asks: base.asks(answersIn), address, channels: areas, waitsFor, ...(leaseMs !== undefined && { leaseMs }) })
   const forget = areaSettings.onChange(({ areaId, names }) => {
     const kinds = names.flatMap((name) => (name.startsWith('channels.') ? [name.slice('channels.'.length)] : []))
     if (kinds.length === 0 || !areas.has(areaId)) return
     areas.set(areaId, channelsOf(areaId))
     for (const kind of kinds) void channels.lookAtBot(areaId, kind)
+    void setAsking(areaId).catch((error: unknown) => log.warn('channels.not_asking', { area: areaId, error: error instanceof Error ? error.name : 'unknown' }))
   })
   const stopped = new AbortController()
   let work = Promise.resolve()
@@ -99,6 +115,7 @@ export function createChannels(base: ChannelsBase, { areas: made, talks = base.t
       name: 'channels',
       start: async () => {
         for (const { id } of settings.areas) await store.inArea(id, (tx) => setChannels(tx, (areas.get(id) ?? []).map(({ channel }) => channel.kind), clock.now()), 'channels.set')
+        for (const { id } of settings.areas) await setAsking(id)
         if (areas.size > 0) work = channels.run(stopped.signal)
       },
       stop: async () => {

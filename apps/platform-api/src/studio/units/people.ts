@@ -4,12 +4,14 @@
  *
  * - Whoever looks after the people of a unit gives and takes places in it and below. Only whoever manages the unit gives and takes `manage`.
  * - Nobody gives themselves more than they have, in no unit and through no group: when a change would do that, it is refused as a whole.
- * - A unit can be without an administrator. Then those of the unit above look after it, and at the top Owners and Admins.
+ * - A unit can be without an administrator. Then those of the unit above look after it, and at the top Owners and Admins. When the last one
+ *   goes or gives it up, they hear so (alone.ts).
  */
 import type { OrgTx } from '@nexgile/db'
 import { STUDIO_UNIT_LIMITS as L, type StudioUnitAdd, type StudioUnitChange, type StudioUnitEntry, type StudioUnitFound, type StudioUnitPeople, type StudioUnitRight } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { isThere } from '../access/store.ts'
+import { tellGivenUp } from './alone.ts'
 import { changePlace, countPlaces, deletePlace, findForUnit, findPlace, insertPlace, listPeople, placeFor, reachOf, readEntry } from './people-store.ts'
 import { noUnitRight } from './rights.ts'
 import { conflict, meanwhile, openToRun, openUnit, record, type UnitsActor, type UnitsEnv } from './service.ts'
@@ -67,6 +69,7 @@ export async function changePerson(env: UnitsEnv, tx: OrgTx, by: UnitsActor, uni
     if (entry.may !== was) throw meanwhile()
     requireAbove(unit, may, entry.may)
     await withoutMore(tx, by, unitId, () => changePlace(tx, entryId, may))
+    await tellGivenUp(tx, env, by, unit)
     await record(env, tx, by, 'studio.unit.given', { type: 'org_unit', id: unitId }, { kind: entry.kind, whoId: entry.whoId, may, was })
   }
   return readEntry(tx, entryId)
@@ -78,5 +81,6 @@ export async function removePerson(env: UnitsEnv, tx: OrgTx, by: UnitsActor, uni
   if (!entry) throw new ApiError('not_found', 'This person or group has no place in the unit any more.', { details: { reason: 'entry_gone' } })
   requireAbove(unit, entry.may)
   await deletePlace(tx, entryId)
+  await tellGivenUp(tx, env, by, unit)
   await record(env, tx, by, 'studio.unit.taken_away', { type: 'org_unit', id: unitId }, { kind: entry.kind, whoId: entry.whoId, was: entry.may })
 }

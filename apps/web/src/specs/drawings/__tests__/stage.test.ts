@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { scaleOf } from '../DrawingStage'
+import { DRAWING_SANDBOX, scaleOf } from '../DrawingStage'
 import { DRAWING_SIZES, SLIDE } from '../sizes'
 
 const room = (width: number, window: number, height = 0) => ({ width, height, window })
@@ -34,4 +34,9 @@ describe('how large a drawing is drawn (KNW-5)', () => {
     expect(scaleOf(SLIDE, null, false, 'slides')).toBe(1)
     expect(scaleOf(SLIDE, room(0, 900), false, 'slides')).toBe(1)
   })
+})
+
+test('the frame of a drawing may run scripts and nothing that leads out of it', () => {
+  // an origin of ours, a window, a message box, a download or the page around it: e2e/specs/specs-clickable-design.e2e.ts tries each
+  expect(DRAWING_SANDBOX.split(' ').sort()).toEqual(['allow-forms', 'allow-scripts'])
 })

@@ -23,6 +23,7 @@ import { expertInterviewsOn } from '../expert-interviews/env.ts'
 import { callsToDecide, clausesToDeliver, DOCUMENT_COLUMNS, expertQuestionsFor, iso, openApprovals, proposalsToDecide } from '../home-lists.ts'
 import { pointDocuments } from '../open-points/store.ts'
 import { questionSetsOn } from '../question-sets/flag.ts'
+import { MEETING_POINTS_FLAG } from '../meetings/store.ts'
 import { ruleChecksOn } from '../rule-checks/service.ts'
 import { queueOf } from '../rule-checks/store.ts'
 import { mayAccept, seenJson } from '../skill-learning/proposals.ts'
@@ -63,6 +64,7 @@ export function waitReader(deps: Pick<AppDeps, 'flags' | 'now'>, orgId: string, 
     restricted_text: true,
     contract_clause: contractScopeOn(deps.flags, orgId, who.userId),
     difference: deps.flags.isEnabled(DIFFERENCES_FLAG, { orgId }),
+    meeting: deps.flags.isEnabled(MEETING_POINTS_FLAG, at),
     suggestion: may('suggestion.decide'),
     status_proposal: may('workItem.write'),
     // what people said in chats and comments of the whole project, as its page: nothing for a guest, or for somebody with a part of it
@@ -395,6 +397,33 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
         pullRequest: r.pullRequest,
       }
     })
+  },
+
+  /** A file each: what the person was asked to take over, and the decisions of a meeting that they had read and that are still ticked. */
+  async meeting(q) {
+    const { tx, project, reader } = q
+    const rows = await tx.named('specs.home.waits.meetings')<Counted & { id: string; fileId: string; name: string; waiting: number; isAsked: boolean; by: string | null; since: Date }>`
+      select r.id, r.file_id as "fileId", left(f.name, 300) as name, count(*)::int as waiting, bool_or(p.state = 'asked') as "isAsked",
+        coalesce(min(p.asked_at), r.updated_at) as since, (array_agg((select left(u.display_name, 200) from users u where u.id = p.asked_by) order by p.asked_at) filter (where p.state = 'asked'))[1] as by, count(*) over ()::int as total
+      from spec_meeting_points p join spec_meeting_readings r on r.org_id = p.org_id and r.id = p.reading_id join knowledge_files f on f.org_id = p.org_id and f.id = p.file_id and f.status <> 'deleted'
+      where p.org_id = ${tx.orgId} and p.project_id = ${project.id} and ${asked(q, tx.fragment`r.id`)}
+        and ((p.state = 'asked' and p.asked_user_id = ${reader.userId}::uuid)
+          or (p.state = 'open' and p.ticked and p.problem is null and p.kind in ('change', 'add', 'remove', 'page', 'against') and r.started_by = ${reader.userId}::uuid))
+      group by r.id, r.file_id, r.updated_at, f.name
+      order by bool_or(p.state = 'asked') desc, since, r.id
+      limit ${q.limit}`
+    return found(rows, (r) => ({
+      id: `meeting:${r.id}`,
+      kind: 'meeting',
+      ...weighed('meeting', { isAsked: r.isAsked }),
+      title: r.name,
+      person: r.isAsked ? person(r.by) : null,
+      byAgent: !r.isAsked,
+      since: iso(r.since),
+      dueOn: null,
+      fileId: r.fileId,
+      waiting: r.waiting,
+    }))
   },
 
   /** A document each, as the page goes through its suggestions one after the other. */

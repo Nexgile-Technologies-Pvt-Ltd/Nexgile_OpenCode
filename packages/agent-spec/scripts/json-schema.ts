@@ -19,7 +19,7 @@ import { PACKAGE_FORMAT, PACKAGE_PARTS, PART_NAMES, type PartName } from '../src
 const folder = resolve(import.meta.dir, '../json-schema')
 
 /** The kinds of files that are YAML, or have a head in YAML. */
-export const SCHEMA_PARTS: PartName[] = PART_NAMES.filter((part) => PACKAGE_PARTS[part].format !== 'text')
+export const SCHEMA_PARTS: PartName[] = PART_NAMES.filter((part) => PACKAGE_PARTS[part].format === 'yaml' || PACKAGE_PARTS[part].format === 'markdown')
 
 /** The text of each file by its name. */
 export function jsonSchemaFiles(): Map<string, string> {

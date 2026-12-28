@@ -7,8 +7,9 @@
  */
 import { readFile, stat } from 'node:fs/promises'
 import type { Clock } from '../contracts/index.ts'
+import { momentOf } from '../ledger/window.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
-import { addTrouble, getSecret, type Store } from '../store/index.ts'
+import { addTrouble, getArea, getSecret, type SecretRow, type Store } from '../store/index.ts'
 import { isReference, type OuterSource } from './places.ts'
 import { codeOf, type KeyService } from './service.ts'
 import { openSecret } from './stored.ts'
@@ -31,6 +32,19 @@ export interface ReadSecret {
   wasCut: boolean
 }
 
+/** What a connector signs in with. `old`: the one before, which an administrator lets go on for a while. */
+export interface SecretsToTry {
+  value: string
+  old: OldSecret | null
+}
+export interface OldSecret {
+  value: string
+  /** When nobody uses it any more. */
+  until?: Date
+  /** The system has refused the new one, so this one is used. The operators hear of it. */
+  used(): void
+}
+
 /** A value from a key service is not asked for again within this time. */
 export const FRESH_MS = 60_000
 /** While the service is away, the last value holds for this long after it was read. */
@@ -46,6 +60,7 @@ interface Kept {
   askAgainAt: number
 }
 
+const NOT_SENT = 'calls that need it do not leave'
 const SERVICES: Record<ServiceName, string> = { vault: 'HashiCorp Vault', aws: 'AWS Secrets Manager', azure: 'Azure Key Vault' }
 
 export class AreaSecrets {
@@ -57,7 +72,18 @@ export class AreaSecrets {
 
   /** The value of a secret of the area. Rejects with `SecretUnreadable`, and tells the operators of the area why. */
   read(areaId: string, name: string): Promise<string> {
-    return this.orTell(areaId, name, 'calls that need it do not leave', () => this.look(areaId, name))
+    return this.orTell(areaId, name, NOT_SENT, () => this.look(areaId, name))
+  }
+
+  /** The same with the one before, as long as that one may be used. */
+  async toTry(areaId: string, name: string): Promise<SecretsToTry> {
+    let old: OldSecret | null = null
+    const value = await this.orTell(areaId, name, NOT_SENT, async () => {
+      const { secret, before } = await this.lookAtBoth(areaId, name)
+      old = before
+      return secret
+    })
+    return { value, old }
   }
 
   /** The same for a secret that is no row of the area, because the settings themselves say where it lies. `effect`: what does not work without it. */
@@ -78,13 +104,30 @@ export class AreaSecrets {
 
   /** The same for an administrator who has just written it: nobody else is told. */
   async look(areaId: string, name: string): Promise<ReadSecret> {
+    return (await this.lookAtBoth(areaId, name)).secret
+  }
+
+  private async lookAtBoth(areaId: string, name: string): Promise<{ secret: ReadSecret; before: OldSecret | null }> {
     const row = await this.deps.store.inArea(areaId, (tx) => getSecret(tx, name), 'secrets.read')
     if (!row) throw new SecretUnreadable('not_there', `The area has no secret "${name}".`)
     const { source, reference, version } = row
     let text: string
     if (source === 'stored') text = openSecret(this.deps.keys, ['secret', areaId, name], { ciphertext: row.ciphertext!, keyId: row.keyId! })
     else text = await this.outside(areaId, name, source, reference!, version)
-    return clean(text)
+    return { secret: clean(text), before: this.before(areaId, row) }
+  }
+
+  private before(areaId: string, { name, old, oldUntil }: SecretRow): OldSecret | null {
+    if (!old || !oldUntil || oldUntil <= this.deps.clock.now()) return null
+    try {
+      const value = openSecret(this.deps.keys, ['secret', areaId, name], old)
+      const used = () => void this.tell(areaId, 'secret.new_refused', name, (timeZone) => `The system behind the connection "${name}" does not take its new secret, so calls sign in with the one before. That one goes on until ${momentOf(oldUntil, timeZone)}. After that, the calls fail. An administrator tests the new one on the page of the connection.`)
+      return { value, until: oldUntil, used }
+    } catch (error) {
+      // the new one is there, and it is the one that counts
+      if (error instanceof SecretUnreadable) return null
+      throw error
+    }
   }
 
   private async outside(areaId: string, name: string, source: OuterSource, reference: string, version: number): Promise<string> {
@@ -129,16 +172,16 @@ export class AreaSecrets {
     }
   }
 
-  private async tell(areaId: string, code: string, name: string, message: string): Promise<void> {
+  private async tell(areaId: string, code: string, name: string, message: string | ((timeZone: string) => string)): Promise<void> {
     const { store, clock, log } = this.deps
     const at = clock.now()
-    const key = JSON.stringify([areaId, code, name, message])
+    const key = JSON.stringify([areaId, code, name, typeof message === 'string' ? message : null])
     const last = this.told.get(key)
     if (last !== undefined && at.getTime() - last < TELL_AGAIN_MS) return
     for (const [other, time] of this.told) if (at.getTime() - time >= TELL_AGAIN_MS) this.told.delete(other)
     this.told.set(key, at.getTime())
     try {
-      await store.inArea(areaId, (tx) => addTrouble(tx, { code, about: { secret: name }, message, at }), 'secrets.tell')
+      await store.inArea(areaId, async (tx) => addTrouble(tx, { code, about: { secret: name }, message: typeof message === 'string' ? message : message((await getArea(tx))!.timeZone), at }), 'secrets.tell')
     } catch (error) {
       this.told.delete(key)
       log.warn('operators_not_told', { area: areaId, code, why: error instanceof Error ? error.name : 'unknown error' })

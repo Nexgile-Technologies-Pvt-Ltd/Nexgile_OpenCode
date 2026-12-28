@@ -13,7 +13,7 @@
  * first entry that is left. Shift+F10 on the name of the page (`data-names-page`), which is where a keyboard stands after a
  * page has opened, opens the menu too.
  */
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref, type RefObject } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type ReactNode, type Ref, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import * as Menu from '@radix-ui/react-dropdown-menu'
@@ -99,6 +99,8 @@ export interface PageBarProps {
   peopleLabel?: string
   actions?: PageBarActions
   menu?: readonly PageBarGroup[]
+  /** Whether the menu is open, kept outside of the bar: another bar that takes this one's place while the page loads opens it again. */
+  menuOpen?: MutableRefObject<boolean>
 }
 
 /** More faces than this are a number. */
@@ -119,7 +121,7 @@ const useIsPhone = () => useSyncExternalStore(watchPhone, () => window.matchMedi
 
 const isThere = <T,>(value: T | false | '' | null | undefined): value is T => Boolean(value)
 
-export function PageBar({ title, isHeading = true, headingRef, state, fact, people = [], peopleLabel, actions = [], menu = [] }: PageBarProps) {
+export function PageBar({ title, isHeading = true, headingRef, state, fact, people = [], peopleLabel, actions = [], menu = [], menuOpen }: PageBarProps) {
   const { t, i18n } = useTranslation()
   const place = useContext(PlaceWordContext)
   const word = isHeading ? place : null
@@ -205,7 +207,7 @@ export function PageBar({ title, isHeading = true, headingRef, state, fact, peop
         )}
         {buttons.map((action, index) => <BarButton key={action.id} action={action} isOut={index >= fit.actions} />)}
         {fit.menu && (
-          <MoreMenu dots={dots} menu={menu} first={inMenu} isOfPage label={menuWords} goesOn={goesOn !== undefined} data={{ 'data-bar-part': 'menu', 'data-page-bar-menu': '' }}>
+          <MoreMenu dots={dots} menu={menu} first={inMenu} isOfPage kept={menuOpen} label={menuWords} goesOn={goesOn !== undefined} data={{ 'data-bar-part': 'menu', 'data-page-bar-menu': '' }}>
             {about.length > 0 && (
               <div className="page-bar-about">
                 {about.map(line => <span key={line.id} dir="auto" data-about={line.id}>{line.words}</span>)}
@@ -226,6 +228,8 @@ export interface MoreMenuProps {
   first?: readonly PageBarAction[]
   /** It is the menu of the page: Shift+F10 on the page's name opens it too. */
   isOfPage?: boolean
+  /** Whether it is open, where that has to outlive it (`PageBarProps.menuOpen`). */
+  kept?: MutableRefObject<boolean>
   /** Its button. */
   dots?: RefObject<HTMLButtonElement>
   className?: string
@@ -239,12 +243,16 @@ export interface MoreMenuProps {
 }
 
 /** The menu with three dots: of a page's line, and of a side sheet, which has a line of its own. */
-export function MoreMenu({ menu, first = [], isOfPage = false, dots, className = 'page-bar-button page-bar-dots', label, goesOn = false, data, children }: MoreMenuProps) {
+export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, className = 'page-bar-button page-bar-dots', label, goesOn = false, data, children }: MoreMenuProps) {
   const { t } = useTranslation()
   const words = label ?? t('specs.pageBar.more')
   const own = useRef<HTMLButtonElement>(null)
   const button = dots ?? own
-  const [isOpen, setOpen] = useState(false)
+  const [isOpen, setIsOpen] = useState(() => kept?.current ?? false)
+  const setOpen = useCallback((next: boolean) => {
+    if (kept) kept.current = next
+    setIsOpen(next)
+  }, [kept])
   const [query, setQuery] = useState('')
   /** The menu was opened from the name of the page: the focus goes back there. */
   const openedFrom = useRef<HTMLElement | null>(null)
@@ -258,7 +266,7 @@ export function MoreMenu({ menu, first = [], isOfPage = false, dots, className =
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [isOfPage])
+  }, [isOfPage, setOpen])
 
   const groups = groupsOf(menu)
   const hasSearch = first.length + groups.reduce((sum, group) => sum + group.entries.length, 0) > PAGE_BAR_SEARCH_FROM

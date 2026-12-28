@@ -17,7 +17,7 @@ import './components/segments.css'
 import { SpecsPageContext } from './areas/places'
 import { SpecsPageBoundary } from './components/SpecsPageBoundary'
 import { useNewScreens } from './hooks/useNewScreens'
-import { matchSpecsRoute, projectPath, specStartPath, type SpecsRoute } from './paths'
+import { matchSpecsRoute, projectPath, projectSettingsPath, specStartPath, type SpecsRoute } from './paths'
 import { SpecsSearchBar } from './search/SearchBox'
 import { AgentDrawerHost } from './agent/chat/AgentDrawer'
 import { SideSheetHost } from './components/SideSheet'
@@ -35,6 +35,7 @@ const AutomationRunsPage = lazy(() => import('./automations/AutomationRunsPage')
 const AutomationsPage = lazy(() => import('./automations/AutomationsPage'))
 const ConnectAgentPage = lazy(() => import('./connect-agent/ConnectAgentPage'))
 const FeedbackDeskPage = lazy(() => import('./feedback/desk/FeedbackDeskPage'))
+const FeedbackConnectPage = lazy(() => import('./feedback/connect/ConnectPage'))
 const FeedbackInboxPage = lazy(() => import('./feedback/FeedbackInboxPage'))
 const FeedbackItemPage = lazy(() => import('./feedback/FeedbackItemPage'))
 const ThemePage = lazy(() => import('./feedback/ThemePage'))
@@ -120,6 +121,7 @@ const CutoverPage = lazy(() => import('./cutover/CutoverPage'))
 const MergePage = lazy(() => import('./merge/MergePage'))
 const RecoveryPage = lazy(() => import('./recovery/RecoveryPage'))
 const OldSystemPage = lazy(() => import('./old-system/OldSystemPage'))
+const WordChangesPage = lazy(() => import('./word-changes/WordChangesPage'))
 const PlacesPage = lazy(() => import('./places/PlacesPage'))
 const CompareSystemsPage = lazy(() => import('./compare-systems/CompareSystemsPage'))
 const ComparisonPage = lazy(() => import('./compare-systems/ComparisonPage'))
@@ -128,6 +130,8 @@ const SharedRequirementPage = lazy(() => import('./shared-requirements/SharedReq
 const PlatformUpgradesPage = lazy(() => import('./platform-upgrades/UpgradesPage'))
 const PlatformUpgradePage = lazy(() => import('./platform-upgrades/UpgradePage'))
 const MeasurementsPage = lazy(() => import('./measurements/MeasurementsPage'))
+const ResultsPage = lazy(() => import('./results/ResultsPage'))
+const OrgResultsPage = lazy(async () => ({ default: (await import('./results/ResultsPage')).OrgResultsPage }))
 const LostProgramsPage = lazy(() => import('./lost-programs/LostProgramsPage'))
 const LostProgramPage = lazy(() => import('./lost-programs/LostProgramPage'))
 const WhatChangedPage = lazy(() => import('./what-changed/WhatChangedPage'))
@@ -155,7 +159,7 @@ export { matchSpecsRoute, type SpecsRoute } from './paths'
 export function SpecsArea({ params }: ShellPageProps) {
   const route = matchSpecsRoute(params['*'] ?? '')
   const hasOwnSearch = route.page === 'home' || route.page === 'start' || route.page === 'search' || route.page === 'knowledgeNote' || route.page === 'newProject' || route.page === 'newProgramme' || route.page === 'myWork'
-    || route.page === 'connectAgent' || route.page === 'skillsLibrary' || route.page === 'standards' || route.page === 'qualityQuestions' || route.page === 'orgTopics' || route.page === 'orgControls' || route.page === 'compareSystems' || route.page === 'comparison' || 'key' in route
+    || route.page === 'connectAgent' || route.page === 'skillsLibrary' || route.page === 'standards' || route.page === 'qualityQuestions' || route.page === 'orgTopics' || route.page === 'orgControls' || route.page === 'compareSystems' || route.page === 'comparison' || route.page === 'orgResults' || 'key' in route
   return (
     <ScrollDialogBodyContext.Provider value={'key' in route || route.page === 'knowledgeNote' || route.page === 'sharedDocument'}>
       <div className="relative flex min-h-full min-w-0" data-specs-area="">
@@ -184,6 +188,13 @@ function ToProjectHome({ projectKey }: { projectKey: string }) {
 function ToSpecStart({ projectKey }: { projectKey: string }) {
   const org = useCurrentOrg()
   useEffect(() => navigateShell(specStartPath(org.slug, projectKey), { replace: true }), [org.slug, projectKey])
+  return null
+}
+
+/** Connect is a page of the new screens only (BTN-3): with the switch off its address leads to the settings of the form. */
+function ToFormSettings({ projectKey }: { projectKey: string }) {
+  const org = useCurrentOrg()
+  useEffect(() => navigateShell(projectSettingsPath(org.slug, projectKey, 'feedback-form'), { replace: true }), [org.slug, projectKey])
   return null
 }
 
@@ -216,6 +227,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <ConnectAgentPage />
     case 'skillsLibrary':
       return <SkillsLibraryPage />
+    case 'orgResults':
+      return <OrgResultsPage />
     case 'standards':
       return <StandardsPage />
     case 'qualityQuestions':
@@ -362,6 +375,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return <StageListPage key={`${route.key}/progress/${route.stage}`} projectKey={route.key} stage={route.stage} />
     case 'waits':
       return <WaitsPage key={`${route.key}/waits`} projectKey={route.key} />
+    case 'results':
+      return <ResultsPage key={`${route.key}/results`} projectKey={route.key} />
     case 'openPoints':
       return <OpenPointsPage key={`${route.key}/open-points`} projectKey={route.key} />
     case 'oddities':
@@ -381,6 +396,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
     case 'oldSystem':
       // before the switch the long recovery runs are the page of an old system
       return newScreens ? <OldSystemPage key={`${route.key}/old-system`} projectKey={route.key} /> : <RecoveryPage key={`${route.key}/recovery`} projectKey={route.key} />
+    case 'wordChanges':
+      return newScreens ? <WordChangesPage key={`${route.key}/old-system/words`} projectKey={route.key} /> : <RecoveryPage key={`${route.key}/recovery`} projectKey={route.key} />
     case 'sharedRequirements':
       return <SharedRequirementsPage key={`${route.key}/shared-requirements`} projectKey={route.key} />
     case 'sharedRequirement':
@@ -443,6 +460,8 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
       return newScreens ? <FeedbackDeskPage key={`${route.key}/feedback`} projectKey={route.key} open={null} /> : <FeedbackInboxPage key={`${route.key}/feedback`} projectKey={route.key} />
     case 'feedbackItem':
       return newScreens ? <FeedbackDeskPage key={`${route.key}/feedback`} projectKey={route.key} open={{ kind: 'item', key: route.itemKey }} /> : <FeedbackItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
+    case 'feedbackConnect':
+      return newScreens ? <FeedbackConnectPage key={`${route.key}/feedback/connect`} projectKey={route.key} /> : <ToFormSettings projectKey={route.key} />
     case 'themes':
       return <ThemesPage key={`${route.key}/themes`} projectKey={route.key} />
     case 'compareCases':

@@ -491,7 +491,7 @@ describe('agent_job', () => {
     expect([(await offered(job.id)).has('product'), (await offered(job.id)).has('steering')]).toEqual([false, true])
     expect([(await offered(prompt.id)).has('product'), (await offered(prompt.id)).has('skill')]).toEqual([true, false])
     const matches = (id: string, documentId: string) =>
-      w.t.db.withOrg(A, async (tx) => (await matchingTriggers(tx, (await readAutomation(tx, id))!, 'document_edited', { verb: 'specs.document.changed', objectType: 'spec_document', objectId: documentId, data: {} })).length)
+      w.t.db.withOrg(A, async (tx) => (await matchingTriggers(tx, (await readAutomation(tx, id))!, ['document_edited'], { verb: 'specs.document.changed', objectType: 'spec_document', objectId: documentId, data: {} })).length)
     expect([await matches(job.id, p.requirementsId), await matches(job.id, product), await matches(prompt.id, product), await matches(prompt.id, skill!.id)]).toEqual([1, 0, 1, 0])
   })
 

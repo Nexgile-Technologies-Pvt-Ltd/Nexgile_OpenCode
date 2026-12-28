@@ -233,13 +233,20 @@ export function KnowledgeFolderPage({ where, folderId, folders, isRead, level, o
 }
 
 /** Beside a page that shows no file: what the files are for, or what is known of the open folder. */
-export function AboutKnowledge({ folder }: { folder: KnowledgeFolder | undefined }) {
+/** `canAdd`: the person adds files here, and learns which; null for who only reads. */
+export function AboutKnowledge({ folder, canAdd }: { folder: KnowledgeFolder | undefined; canAdd: { recordings: boolean } | null }) {
   const { t } = useTranslation()
   return (
     <section aria-labelledby="about-knowledge" className="flex min-w-0 flex-col gap-2 text-label-sm" data-knowledge-about="">
       <h2 id="about-knowledge" className="text-label font-semibold">{t(folder ? 'specs.knowledge.folder.about' : 'specs.knowledge.home.about')}</h2>
       {folder && <p>{t('specs.knowledge.folder.counted', { files: t('specs.knowledge.folder.files', { count: folder.fileCount }), folders: t('specs.knowledge.folder.folders', { count: folder.folderCount }) })}</p>}
       <p className="text-foreground/70">{t('specs.knowledge.intro')}</p>
+      {canAdd && (
+        <div className="flex min-w-0 flex-col gap-1" data-knowledge-types="">
+          <h3 className="font-semibold">{t('specs.knowledge.add.title')}</h3>
+          <p className="text-foreground/70">{t('specs.knowledge.add.types')}{canAdd.recordings && ` ${t('specs.knowledge.recordings.add')}`}</p>
+        </div>
+      )}
     </section>
   )
 }

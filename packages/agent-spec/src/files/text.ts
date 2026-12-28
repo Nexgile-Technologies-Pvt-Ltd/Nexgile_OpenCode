@@ -16,8 +16,11 @@ const MARK = '\uFEFF'
 const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 const encoder = new TextEncoder()
 
+/** Why a file of so many bytes cannot be taken. */
+export const tooLarge = (bytes: number): string => `A file has at most ${PACKAGE_LIMITS.fileBytes} bytes (1 MB). This one has ${bytes}.`
+
 export function decode(bytes: Uint8Array): { ok: true; file: TextFile } | { ok: false; code: 'too_large' | 'wrong_value'; message: string } {
-  if (bytes.byteLength > PACKAGE_LIMITS.fileBytes) return { ok: false, code: 'too_large', message: `A file has at most ${PACKAGE_LIMITS.fileBytes} bytes (1 MB). This one has ${bytes.byteLength}.` }
+  if (bytes.byteLength > PACKAGE_LIMITS.fileBytes) return { ok: false, code: 'too_large', message: tooLarge(bytes.byteLength) }
   if ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)) return { ok: false, code: 'wrong_value', message: 'This file is saved as UTF-16. Save it as UTF-8.' }
   let raw: string
   try {

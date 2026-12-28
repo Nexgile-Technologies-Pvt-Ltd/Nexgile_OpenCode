@@ -4,7 +4,7 @@
  * is compared by itself, and the versions that touched the same thing are named, the one nearest to the newer side first.
  */
 import { describeChanges, type Change, type Thing } from '@nexgile/agent-spec/changes'
-import { readPackage } from '@nexgile/agent-spec/files'
+import { bytesOfWords, readPackage } from '@nexgile/agent-spec/files'
 import { filePath } from '@nexgile/agent-spec/schema'
 import { STUDIO_COMPARISON_LIMITS } from '@nexgile/platform-client'
 
@@ -25,7 +25,6 @@ export interface Makers {
   /** False: one or more of these versions made it, and nobody can say which. */
   sure: boolean
 }
-
 
 const MAKERS = STUDIO_COMPARISON_LIMITS.makers
 
@@ -80,8 +79,7 @@ export function whoChanged(changes: readonly Change[], shown: readonly Change[],
   return new Map(shown.map((change) => [change, makersOf(change, inSpot.get(spotOf(change)) === 1, stepsOf(change.file))]))
 }
 
-const encoder = new TextEncoder()
-const packageOf = (texts: ReadonlyMap<string, string>) => readPackage(new Map([...texts].map(([path, text]) => [path, encoder.encode(text)]))).package
+const packageOf = (texts: ReadonlyMap<string, string>) => readPackage(new Map([...texts].map(([path, text]) => [path, bytesOfWords(text)]))).package
 
 /** What each version did, the one nearest to the side "after" first. */
 function stepsIn(histories: readonly FileHistory[], backwards: boolean): Step[] {

@@ -8,7 +8,7 @@
  * page opens in a new tab with `rel="noopener noreferrer"`; "Report a problem" is an email draft (`mailto:`), which the
  * browser hands to the mail app, so it opens no tab. Its draft is filled each time the menu opens, with the current
  * page's organisation and workspace ids and the tab's last request id (report-problem.ts). Above them stands what the page that
- * is open adds (help-entry.ts): **Get started with this project** in a project of Specs (HLP-1). The button's
+ * is open adds (help-entry.ts): **Get started with this project** in a project of Specs (HLP-1), and a page's guide (BTN-3). The button's
  * `data-help-links` lists the ids of its items.
  */
 import { useRef } from 'react'
@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { Activity, BookOpen, CircleHelp, ExternalLink, ListChecks, Mail, MessageCircle, ShieldCheck } from 'lucide-react'
 import { webRelease } from '../host/methods/update-info'
 import { useBetaAllowlist } from './beta'
-import { useHelpEntry } from './help-entry'
+import { useHelpEntries } from './help-entry'
 import { HEADER_MENU_ACTION, HEADER_MENU_PANEL } from './header-menu'
 import { useScrollableMenu } from './menu-scroll'
 import { helpLinks, type HelpEnv, type HelpLink } from './help-links'
@@ -68,11 +68,11 @@ export function HelpMenu({ links: given }: { links?: HelpLink[] }) {
   const { t } = useTranslation()
   const beta = useBetaAllowlist()
   const menu = useScrollableMenu()
-  const entry = useHelpEntry()
-  /** The page's entry was chosen, and moves the focus itself. */
+  const entries = useHelpEntries()
+  /** An entry of the page was chosen that moves the focus itself. */
   const chosen = useRef(false)
   const links = given ?? helpLinks(import.meta.env as HelpEnv | undefined, { beta })
-  if (links.length === 0 && !entry) return null
+  if (links.length === 0 && entries.length === 0) return null
   const label = t('web.help.menu')
   return (
     // Not modal: a modal menu marks the rest of the page aria-hidden while it is open, and the page's focusable
@@ -103,21 +103,23 @@ export function HelpMenu({ links: given }: { links?: HelpLink[] }) {
         minWidth="min-w-0"
         className={`${HEADER_MENU_PANEL} w-60`}
       >
-        {entry && (
+        {entries.map((entry) => (
           <StyledDropdownMenuItem
+            key={entry.id}
             className={HEADER_MENU_ACTION}
             onSelect={() => {
-              chosen.current = true
+              chosen.current = entry.kind === 'steps'
               entry.run()
             }}
             data-help-entry={entry.id}
           >
             <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-md bg-sunken text-muted-foreground">
-              <ListChecks className="size-4" />
+              {entry.kind === 'guide' ? <BookOpen className="size-4" /> : <ListChecks className="size-4" />}
             </span>
             <span className="min-w-0 flex-1 wrap-anywhere">{t(entry.labelKey)}</span>
+            {entry.kind === 'guide' && <ExternalLink aria-hidden="true" className="size-3.5 text-muted-foreground" />}
           </StyledDropdownMenuItem>
-        )}
+        ))}
         {links.map((link) => <HelpMenuItem key={link.id} link={link} />)}
       </StyledDropdownMenuContent>
     </DropdownMenu>

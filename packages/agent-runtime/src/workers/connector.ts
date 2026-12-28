@@ -7,7 +7,7 @@
  */
 import { type DataSchema, fitData, FunctionCallSchema, KeySentAsSchema } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
-import type { FoundWrite, ToolCall, ToolConnector, ToolOutcome, WorkerNeed } from '../contracts/index.ts'
+import { type ConnectionTest, type FoundWrite, notTested, saidNo, saidYes, type TestAsked, TestSheet, type ToolCall, type ToolConnector, type ToolOutcome, type WorkerNeed } from '../contracts/index.ts'
 import { roomFor } from '../engine/large.ts'
 import { type CallError, isAway, NO_WORKER } from '../store/index.ts'
 import type { AskedCall, Ended, WorkerExchange } from './exchange.ts'
@@ -27,7 +27,7 @@ export class WorkerConnector implements ToolConnector {
   readonly kind = 'worker'
 
   constructor(
-    private readonly exchange: Pick<WorkerExchange, 'ask' | 'wait' | 'withdraw' | 'cancelRead' | 'forget' | 'isThere' | 'want' | 'became'>,
+    private readonly exchange: Pick<WorkerExchange, 'ask' | 'wait' | 'withdraw' | 'cancelRead' | 'forget' | 'isThere' | 'want' | 'became' | 'here'>,
     private readonly beginWithinMs = BEGIN_WITHIN_MS,
   ) {}
 
@@ -51,6 +51,23 @@ export class WorkerConnector implements ToolConnector {
       await exchange.cancelRead(areaId, id)
       return { kind: 'not_known', ...CANCELED }
     }
+  }
+
+  /** Whether a worker is there now. It comes to the Runtime by itself and with a key of the area, so there is no way to it and no secret to try. */
+  async test({ areaId, connection }: Pick<TestAsked, 'areaId' | 'connection'>): Promise<ConnectionTest> {
+    const here = await this.exchange.here(areaId, connection)
+    const sheet = new TestSheet()
+    sheet.set('certificate', notTested('A worker comes to the Runtime by itself, so there is no certificate to look at here.'))
+    sheet.set('no_write', notTested('What an agent may change is said by its release: the actions it has, their limits, and who agrees. A test changes nothing.'))
+    if (here.length === 0) {
+      sheet.set('reached', saidNo({ code: NO_WORKER, message: 'No worker of this connection is there. Start one, or look into what it wrote.' }))
+      return sheet.result()
+    }
+    const functions = new Set(here.flatMap(({ functions }) => functions.map(({ name, version }) => `${name} ${version}`)))
+    sheet.set('reached', saidYes(here.length === 1 ? 'A worker is there.' : `${here.length} workers are there.`))
+    sheet.set('sign_in', saidYes('It came with a key of this area.'))
+    sheet.set('can_read', functions.size === 0 ? saidNo({ code: 'nothing_offered', message: 'No function is offered.' }) : saidYes(functions.size === 1 ? 'One function is offered.' : `${functions.size} functions are offered.`, { count: functions.size }))
+    return sheet.result()
   }
 
   async write(call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome> {

@@ -82,6 +82,17 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       const values = { kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }
       return say('plain', lookedBy === null ? sentence('runs.story.fileNotLooked', values) : sentence('runs.story.fileGiven', { ...values, program: lookedBy }), fact('runs.fact.file', name === '' ? null : { [field]: name }))
     }
+    case 'file.came': {
+      const { connection, field, name, mediaType, size, lookedBy } = event
+      const values = { connection: words.quoted(connection), kind: kindName(words.t, mediaType), size: sizeOf(words.texts.language, size) }
+      return say('plain', lookedBy === null ? sentence('runs.story.fileCameNotLooked', values) : sentence('runs.story.fileCame', { ...values, program: lookedBy }), fact('runs.fact.file', name === '' ? null : { [field]: name }))
+    }
+    case 'other_agent.told': {
+      const values = { agent: words.quoted(event.agent), host: event.host, skill: words.quoted(event.skill) }
+      return say('waiting', sentence(event.turn === 1 ? 'runs.story.otherAgentTold' : 'runs.story.otherAgentToldMore', values), fact('runs.fact.told', event.text || null), fact('runs.fact.data', event.data), cutFact(event, words))
+    }
+    case 'other_agent.answered':
+      return answeredSentence(event, words)
     case 'file.read': {
       const recognised = event.v === 1 ? event : event.recognised
       const about = event.v === 1 ? [] : [fact('runs.fact.holds', holdsText(words, event.holds) || null), fact('runs.fact.noticed', noticedTexts(words, event.noticed).join(', ') || null)]
@@ -275,6 +286,10 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       return contentSentence(event, words)
     case 'conversation.heard':
       return heardSentence(event, words)
+    case 'case.given_out':
+      return say('plain', sentence('runs.story.caseGivenOut', { asked: words.person(event.askedBy), agreed: words.person(event.agreedBy) }), fact('runs.fact.madeUp', replacedText(event.replaced, words) || null), fact('runs.fact.testFile', event.file))
+    case 'case.kept_back':
+      return say('plain', sentence(event.mayHaveLeft ? 'runs.story.caseKeptBackLate' : 'runs.story.caseKeptBack', { who: words.person('id' in actor ? actor.id : '') }))
     case 'run.stopped':
       return say(event.form === 'pause' ? 'waiting' : 'bad', sentence(event.form === 'pause' ? 'runs.story.runPaused' : 'runs.story.runEnded', { who: words.person(event.person) }), fact('runs.fact.reason', event.reason))
     case 'run.continued':
@@ -362,6 +377,36 @@ function sourceFacts({ fields, sources, notUsed }: EventOf<'sources.compared'>, 
 const askedFacts = (event: EventOf<'action.asked'>, words: Words): Fact[] =>
   words.facts(words.fact('runs.fact.input', event.input), event.forPerson === null ? null : words.fact('runs.fact.forPerson', words.person(event.forPerson)))
 
+const cutFact = ({ isCut }: { isCut?: true }, words: Words): Fact | null => (isCut ? words.fact('runs.fact.rest', words.t('runs.fact.onlyBeginning')) : null)
+
+/** The words of the protocol for how a task stands. Another one is said as it came. */
+const TASK_STATES: Readonly<Record<string, readonly [TextKey, Tone]>> = {
+  completed: ['runs.story.otherAgentAnswered', 'plain'],
+  input_required: ['runs.story.otherAgentAsks', 'waiting'],
+  auth_required: ['runs.story.otherAgentSignIn', 'bad'],
+  submitted: ['runs.story.otherAgentAtWork', 'waiting'],
+  working: ['runs.story.otherAgentAtWork', 'waiting'],
+  canceled: ['runs.story.otherAgentCanceled', 'bad'],
+  failed: ['runs.story.otherAgentFailed', 'bad'],
+  rejected: ['runs.story.otherAgentRejected', 'bad'],
+}
+
+/** What an agent of another platform said. Its own words stand beside the sentence, and never in it. */
+function answeredSentence(event: EventOf<'other_agent.answered'>, words: Words): Sentence {
+  const { sentence } = bound(words)
+  const { state, marks, text, data, files } = event
+  const [said, tone] = Object.hasOwn(TASK_STATES, state) ? TASK_STATES[state]! : (['runs.story.otherAgentState', 'plain'] as const)
+  return {
+    text: [
+      sentence(said, { agent: words.quoted(event.agent), state: words.quoted(state) }),
+      ...(marks.includes('wants_secret') ? [sentence('runs.story.otherAgentWantsSecret')] : []),
+      ...(marks.includes('speaks_of_approval') ? [sentence('runs.story.otherAgentSpeaksOfApproval')] : []),
+    ].join(' '),
+    tone: marks.length > 0 ? 'bad' : tone,
+    facts: words.facts(words.fact('runs.fact.said', text || null), words.fact('runs.fact.data', data.length > 0 ? data : null), filesFact('runs.fact.files', files.map((name) => ({ name })), words), cutFact(event, words)),
+  }
+}
+
 /** What an agent has read in the place of the older messages of a long conversation. */
 function heardSentence({ from, summary, leftOut, noSummary }: EventOf<'conversation.heard'>, words: Words): Sentence {
   const { sentence } = bound(words)
@@ -379,6 +424,10 @@ function heardSentence({ from, summary, leftOut, noSummary }: EventOf<'conversat
 }
 
 /** What the check of the content found: by kind and number, never a value. One event can say several things. */
+/** `2 names and 1 postal address`: what made-up data took the place of. */
+export const replacedText = (replaced: ReadonlyArray<{ kind: string; count: number }>, words: Pick<Words, 't' | 'list'>): string =>
+  words.list(replaced.map(({ kind, count }) => words.t(kind === 'own' ? 'runs.content.kind.ownWord' : (`runs.content.kind.${kind}` as 'runs.content.kind.name'), { count })))
+
 function contentSentence(event: EventOf<'content.checked'>, words: Words): Sentence {
   const { sentence } = bound(words)
   const counted = (found: readonly ContentFinding[]): string => words.list(found.map(({ kind, by, count }) => (kind === 'own' ? words.t('runs.content.kind.own', { count, name: by ?? '' }) : words.t(`runs.content.kind.${kind}`, { count }))))

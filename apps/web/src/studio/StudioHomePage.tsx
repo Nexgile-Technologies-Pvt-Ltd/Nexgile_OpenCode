@@ -10,8 +10,8 @@
 import { LoadingRows } from '../shell/LoadingState'
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, Braces, Check, Info, Minus, Plus, ScrollText, Server, Store, UsersRound, type LucideIcon } from 'lucide-react'
-import { roleAllows, type StudioAction, type StudioHome } from '@nexgile/platform-client'
+import { Bot, Braces, Building2, Check, Info, Minus, Plus, ScrollText, Server, Store, UsersRound, type LucideIcon } from 'lucide-react'
+import { roleAllows, type StudioAction, type StudioHome, type StudioUnit } from '@nexgile/platform-client'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../pages/page-parts'
 import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
 import { settingsPath } from '../settings/registry'
@@ -29,9 +29,12 @@ import { Problem } from './changes/parts'
 import { DeletedProjects } from './project/DeletedProjects'
 import { NewProjectDialog } from './project/NewProjectDialog'
 import { ProjectList } from './project/ProjectList'
-import { studioAccessPath, studioAgentsPath, studioProgramsPath, studioRuntimesPath, studioSearchPath, studioStartPath, studioStorePath, studioTextsPath } from './paths'
+import { studioAccessPath, studioAgentsPath, studioProgramsPath, studioRuntimesPath, studioSearchPath, studioStartPath, studioStorePath, studioTextsPath, studioUnitsPath } from './paths'
 import { StudioHomeStore, type StudioClient, type StudioHomeSnapshot } from './home-store'
 import { studioProblem } from './studio-errors'
+import { useUnits } from './units/Belongs'
+import { inUnit, UnitFilter } from './units/UnitFilter'
+import type { UnitId } from './units/unit-words'
 
 /** The rights in the order of the work, each with its sentence. */
 const RIGHTS = Object.entries({
@@ -61,6 +64,10 @@ export interface StudioHomeViewProps {
   /** The words that are searched among the projects. */
   search: string
   onSearch(words: string): void
+  /** The units that the person sees, when there are some (ORG-3), and the one of which the list shows the projects. */
+  units?: readonly StudioUnit[] | undefined
+  unitId?: UnitId
+  onUnit?(unitId: UnitId): void
   /** Below the projects: those that somebody deleted, for whoever may bring one back. */
   deleted?: ReactNode
 }
@@ -116,11 +123,14 @@ function WayTo({ href, icon: Icon, name, children }: { href: string; icon: Lucid
   )
 }
 
-export function StudioHomeView({ snapshot, orgSlug, mayInvite, mayShare = false, hasPrograms = false, canTakeIn = false, onRetry, onNew, search, onSearch, deleted }: StudioHomeViewProps) {
+export function StudioHomeView({ snapshot, orgSlug, mayInvite, mayShare = false, hasPrograms = false, canTakeIn = false, onRetry, onNew, search, onSearch, units, unitId = null, onUnit, deleted }: StudioHomeViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const { home, projects, error, reading } = snapshot
   const mayCreate = home?.actions.includes('studio.project.create') === true
+  // A unit that is closed, or of which the person sees nothing, finds nothing and is no reason to hide everything
+  const chosen = units?.some(({ id }) => id === unitId) ? unitId : null
+  const shown = useMemo(() => (units && chosen !== null ? inUnit(units, chosen, projects) : projects), [units, chosen, projects])
   const begin = mayCreate && <ShellLink href={studioStartPath(orgSlug)} className={`${PRIMARY_BUTTON_CLASS} ${HEADER_ACTION} inline-flex items-center`} data-studio-begin="">{t('studio.home.begin')}</ShellLink>
   return (
     <div className={STUDIO_PAGE} data-studio-home="" data-ready={home ? '' : undefined}>
@@ -135,6 +145,7 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, mayShare = false,
           <WayTo href={studioTextsPath(orgSlug)} icon={ScrollText} name="texts">{t('studio.texts.title')}</WayTo>
           <WayTo href={studioRuntimesPath(orgSlug)} icon={Server} name="runtimes">{t('studio.home.runtimes')}</WayTo>
           {hasPrograms && <WayTo href={studioProgramsPath(orgSlug)} icon={Braces} name="programs">{t('studio.home.programs')}</WayTo>}
+          {units && <WayTo href={studioUnitsPath(orgSlug)} icon={Building2} name="units">{t('studio.unit.title')}</WayTo>}
           {mayShare && <WayTo href={studioAccessPath(orgSlug)} icon={UsersRound} name="access">{t('studio.access.org.title')}</WayTo>}
           {projects.length > 0 && mayCreate && (
             <SecondaryButton onClick={onNew} className={HEADER_ACTION} data-studio-new="">
@@ -151,7 +162,7 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, mayShare = false,
           {projects.length > 0 ? (
             <section aria-labelledby="studio-projects-heading" className="flex min-w-0 flex-col gap-4 rounded-xl border border-border bg-raised p-4 shadow-lift-1 sm:p-5">
               <h2 id="studio-projects-heading" className="text-label-lg font-semibold">{t('studio.projects.heading')}</h2>
-              <ProjectList projects={projects} orgSlug={orgSlug} search={search} onSearch={onSearch} />
+              <ProjectList projects={shown} orgSlug={orgSlug} search={search} onSearch={onSearch} units={units && onUnit && <UnitFilter units={units} chosen={chosen} onChoose={onUnit} />} />
             </section>
           ) : (
             <section aria-labelledby="studio-empty-heading" className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-raised px-4 py-6 text-center shadow-lift-1 sm:px-8 sm:py-10" data-studio-empty="">
@@ -194,12 +205,16 @@ export default function StudioHomePage({ client = platform }: { client?: StudioC
   const hasAccess = useGap('org', org.orgId) && !org.personal
   const hasPrograms = useGap('opn', org.orgId)
   const canTakeIn = useGap('flw', org.orgId)
-  const search = new URLSearchParams(useShellSearch()).get('search')?.slice(0, 200) ?? ''
+  const query = new URLSearchParams(useShellSearch())
+  const search = query.get('search')?.slice(0, 200) ?? ''
+  const unitId = query.get('unit')
+  const units = useUnits(client)?.units
   if (switchedOff) return <FeatureDisabledPage flag="studio.enabled" />
   return (
     <>
       <StudioHomeView
-        snapshot={snapshot} orgSlug={org.slug} mayInvite={!org.personal && roleAllows(org.role, 'member.invite')} mayShare={hasAccess && roleAllows(org.role, 'studio.people.manage')} hasPrograms={hasPrograms} canTakeIn={canTakeIn} onRetry={() => void store.read()} onNew={() => setIsMaking(true)} search={search} onSearch={(words) => navigateShell(studioSearchPath(org.slug, words), { replace: true })}
+        snapshot={snapshot} orgSlug={org.slug} mayInvite={!org.personal && roleAllows(org.role, 'member.invite')} mayShare={hasAccess && roleAllows(org.role, 'studio.people.manage')} hasPrograms={hasPrograms} canTakeIn={canTakeIn} onRetry={() => void store.read()} onNew={() => setIsMaking(true)} search={search} onSearch={(words) => navigateShell(studioSearchPath(org.slug, words, unitId), { replace: true })}
+        units={units} unitId={unitId} onUnit={(id) => navigateShell(studioSearchPath(org.slug, search, id), { replace: true })}
         deleted={<DeletedProjects client={client} orgId={org.orgId} orgSlug={org.slug} />}
       />
       {isMaking && <NewProjectDialog client={client} orgId={org.orgId} orgSlug={org.slug} onClose={() => setIsMaking(false)} />}

@@ -44,6 +44,14 @@ const EN = {
   home_more: 'and {count} more',
   home_inbox: 'Open the inbox',
   home_agents: 'Who answers here',
+  card_for_nobody: 'This does not wait for you any more.',
+  card_over: 'This does not wait for an answer any more.',
+  card_was_first: 'Your answer came too late, so it does not count. {said}',
+  card_look_again: 'Something about this has changed since you saw it, so nothing was done. Look at it, and answer once more.',
+  card_further_down: 'This stands further down now.',
+  card_by_hand: 'I cannot take this answer. Nothing was done.',
+  card_failed: 'Something went wrong here. Look at the card, and answer once more if it still waits for you.',
+  card_no_room: 'More waits for you than fits here. All of it is in the inbox of the Console, and I send you an email about it.',
   test: 'This is a test message of the area {area}. {person} has sent it from the Console.',
 }
 export type Words = Record<keyof typeof EN, string>
@@ -91,11 +99,19 @@ const DE: Words = {
   home_more: 'und {count} weitere',
   home_inbox: 'Posteingang öffnen',
   home_agents: 'Wer hier antwortet',
+  card_for_nobody: 'Das wartet nicht mehr auf Sie.',
+  card_over: 'Das wartet nicht mehr auf eine Antwort.',
+  card_was_first: 'Ihre Antwort kam zu spät, darum zählt sie nicht. {said}',
+  card_look_again: 'Daran hat sich etwas geändert, seit Sie es gesehen haben, darum ist nichts geschehen. Schauen Sie es sich an, und antworten Sie noch einmal.',
+  card_further_down: 'Das steht jetzt weiter unten.',
+  card_by_hand: 'Diese Antwort kann ich nicht annehmen. Es ist nichts geschehen.',
+  card_failed: 'Hier ist etwas schiefgegangen. Schauen Sie auf die Karte, und antworten Sie noch einmal, wenn es noch auf Sie wartet.',
+  card_no_room: 'Es wartet mehr auf Sie, als hier Platz hat. Alles steht im Posteingang der Console, und ich schicke Ihnen eine E-Mail dazu.',
   test: 'Das ist eine Testnachricht des Bereichs {area}. {person} hat sie aus der Console geschickt.',
 }
 
 /** What a person has chosen as a name is not read as Markdown, and calls nobody. */
-const plain = (value: string): string => value.replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/[\\`*_{}[\]()<>#+\-.!|~@]/g, '\\$&')
+export const plain = (value: string): string => value.replace(/[\p{Cc}\p{Cf}]/gu, '').replace(/[\\`*_{}[\]()<>#+\-.!|~@]/g, '\\$&')
 
 /** A message that says nothing but this ends the answer that is on its way. In some chat programs people write such a word as `/stop`. */
 const STOP_WORDS: ReadonlySet<string> = new Set(['stop', 'cancel', 'stopp', 'stoppen', 'halt', 'abbrechen', 'abbruch'])

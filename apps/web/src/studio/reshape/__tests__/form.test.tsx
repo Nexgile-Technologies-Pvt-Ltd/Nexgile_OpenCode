@@ -2,9 +2,11 @@
 import { describe, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
+import type { RowsRead } from '@nexgile/agent-spec/data-step'
 import type { ExprType, Json } from '@nexgile/agent-spec/expr'
 import { lookAt, readPackage, type PackageFiles } from '@nexgile/agent-spec/files'
 import { resultsNow } from '@nexgile/agent-spec/forms'
+import type { FileTable } from '@nexgile/agent-spec/schema'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { pictureOf } from '@nexgile/agent-picture'
 import { contextOf } from '../../canvas/facts'
@@ -12,8 +14,11 @@ import { example } from '../../edit/__tests__/examples'
 import type { Editing } from '../../edit/use-editing'
 import { columnsOf, Outcome } from '../Outcome'
 import { nameIn, RecipeForm, type Draft } from '../RecipeForm'
-import { NEW, recipeOf } from '../recipes'
+import { answerExample, EXAMPLE, type ExampleQuestion } from '../example-file'
+import { NEW, recipeOf, tableOf, type Rows } from '../recipes'
+import type { ExampleFile, Examples } from '../use-examples'
 import type { ValuesHere } from '../use-values'
+import { orderFile } from './made-up-order'
 
 setupI18n()
 const FLOW = 'workflows/price-order.yaml'
@@ -26,13 +31,15 @@ const VALUES: ValuesHere = {
     run: { id: 'try', caseId: null, startedAt: '2027-01-04T10:00:00Z', timeZone: 'Europe/Berlin' },
   },
 }
-function formOf(draft: Draft, { files = orders, values = VALUES }: { files?: PackageFiles; values?: ValuesHere } = {}) {
-  const picture = pictureOf(FLOW, lookAt(files, FLOW)?.value, [])
-  const step = picture.steps.find(({ id }) => id === 'together')!
+const NO_EXAMPLES: Examples = { files: new Map(), refused: null, take: async () => {}, alsoFor: () => {}, drop: () => {} }
+function formOf(draft: Draft, { files = orders, values = VALUES, examples = NO_EXAMPLES, at = [FLOW, 'together'] }: { files?: PackageFiles; values?: ValuesHere; examples?: Examples; at?: [flow: string, step: string] } = {}) {
+  const [FILE, id] = at
+  const picture = pictureOf(FILE, lookAt(files, FILE)?.value, [])
+  const step = picture.steps.find((one) => one.id === id)!
   const context = contextOf(i18n.t, readPackage(files).package.model, picture, files)
   const html = renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
-      <RecipeForm editing={{ files, findings: [], isLocked: false } as unknown as Editing} context={context} file={FLOW} path={step.path} step={step.id} results={step.value.results as Record<string, unknown>} values={values} draft={draft} onDraft={() => {}} onDone={() => true} onClose={() => {}} />
+      <RecipeForm editing={{ files, findings: [], isLocked: false } as unknown as Editing} context={context} file={FILE} path={step.path} step={step.id} results={step.value.results as Record<string, unknown>} values={values} examples={examples} draft={draft} onDraft={() => {}} onDone={() => true} onClose={() => {}} />
     </I18nextProvider>,
   )
   return { html, text: textOf(html), missing: html.split(`>${i18n.t('studio.form.isMissing')}<`).length - 1 }
@@ -89,6 +96,62 @@ describe('the form of a recipe', () => {
     expect(formOf({ was: null, name: '', from: null, recipe: NEW.merge }, { files }).html).toContain('data-no-lists')
     expect(formOf(changing('all'), { values: { ...VALUES, state: 'none', now: null } }).text).toContain(i18n.t('studio.reshape.outcome.unknown'))
     expect(formOf(changing('all'), { values: { ...VALUES, state: 'reading', now: null } }).text).toContain(i18n.t('studio.reshape.reading'))
+  })
+})
+
+describe('the form for the rows of a file', () => {
+  const bulk = example('bulk-order')
+  const at: [string, string] = ['workflows/take-order.yaml', 'order']
+  const table = (lookAt(bulk, at[0])!.value as { steps: { results: Record<string, unknown> }[] }).steps[0]!.results
+  const draft = (recipe: Partial<Rows>, was: string | null = null): Draft => ({ was, name: 'rows', from: JSON.stringify(table[was ?? '']), recipe: { ...NEW.rows, ...recipe } })
+  /** An example that was read already. */
+  const examplesOf = (bytes: Uint8Array, expression = '${input.file}', name = 'order.xlsx'): Examples => {
+    const answered = (question: ExampleQuestion) => answerExample(new Map([[EXAMPLE, bytes]]), question)
+    const looked = (sheet: string | number, header?: number) => {
+      const answer = answered({ do: 'look', name, sheet, ...(header !== undefined && { header }) })
+      return answer.do === 'look' ? { is: 'there', look: answer.look } : { is: 'failed', why: (answer as { why: string }).why }
+    }
+    const rows = (wanted: FileTable, timeZone: string) => (answered({ do: 'rows', name, table: wanted, timeZone }) as { read: RowsRead }).read
+    return { ...NO_EXAMPLES, files: new Map([[expression, { name, look: looked, rows, countOf: () => 6_000 } as unknown as ExampleFile]]) }
+  }
+
+  test('offers the files that are known here and nothing else, and says when there is none', () => {
+    const { html, missing } = formOf(draft({}), { files: bulk, at })
+    expect([...html.split('data-choose-list="file"')[1]!.split('</select>')[0]!.matchAll(/<option value="([^"]+)"/g)].map(([, value]) => value)).toEqual(['${input.file}'])
+    // the file and the columns: the name is there already
+    expect(missing).toBe(2)
+    expect(formOf(draft({})).text).toContain(i18n.t('studio.reshape.rows.noFiles'))
+    expect(formOf(draft({}), { files: bulk, at }).html).not.toContain('data-no-lists')
+  })
+
+  test('says what is in the example, offers its sheets, and shows the rows that a run would take', () => {
+    const { html, text } = formOf(draft(recipeOf(table.lines) as Rows, 'lines'), { files: bulk, at, examples: examplesOf(orderFile()) })
+    expect(text).toContain('order.xlsx — 2 sheets, 3 rows')
+    expect([...html.split('data-choose-sheet=""')[1]!.split('</select>')[0]!.matchAll(/<option value="([^"]*)"( selected="")?/g)].map(([, value, chosen]) => [value, chosen !== undefined])).toEqual([['', false], ['named:Order', true], ['named:Prices', false], ['name', false], ['number', false]])
+    expect(text).toContain('part is the column “Part number”, a text')
+    expect(text).toContain('remark is the column “Remark”, a text, and may be empty')
+    expect(html).toContain('data-outcome-count="3"')
+    expect(text).toContain('00471 1,200')
+    expect(text).toContain(i18n.t('studio.reshape.rows.first', { shown: 5_000, count: 6_000 }))
+    // the names are those of the person and not of the proposal
+    expect(html).toContain('data-take-proposed')
+    expect(text).not.toContain(i18n.t('studio.reshape.rows.proposed'))
+  })
+
+  test('says of an example what is wrong with it, and of a sheet that it does not have', () => {
+    const broken = examplesOf(new TextEncoder().encode('no workbook'))
+    expect(formOf(draft({ file: '${input.file}' }), { files: bulk, at, examples: broken }).text).toContain(i18n.t('studio.reshape.rows.why.damaged', { name: 'order.xlsx' }))
+    expect(formOf(draft({ file: '${input.file}' }), { files: bulk, at, examples: { ...NO_EXAMPLES, refused: { name: 'big.xlsx', why: 'too_large' } } }).text).toContain('big.xlsx is larger than 20.0 MB')
+    expect(formOf(draft({ file: '${input.file}', sheetBy: 'name', sheet: 'June' }), { files: bulk, at, examples: examplesOf(orderFile()) }).text).toContain(i18n.t('studio.reshape.rows.why.sheet', { name: 'order.xlsx' }))
+  })
+
+  test('keeps the name of a file and of a column from outside as a text', () => {
+    const bytes = new TextEncoder().encode('<img src=x onerror=alert(1)>;b\n1;2\n')
+    const recipe = tableOf((answerExample(new Map([[EXAMPLE, bytes]]), { do: 'look', name: 'a.csv', sheet: 1 }) as { look: { proposed: Parameters<typeof tableOf>[0] } }).look.proposed)
+    const { html, text } = formOf(draft({ file: '${input.file}', ...recipe }), { files: bulk, at, examples: examplesOf(bytes, '${input.file}', '<b>.csv') })
+    expect(html).not.toContain('<img')
+    expect(html).toContain('&lt;b&gt;.csv — 1 row')
+    expect(text).toContain(i18n.t('studio.reshape.rows.proposed'))
   })
 })
 

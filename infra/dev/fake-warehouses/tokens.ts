@@ -159,3 +159,13 @@ export function tokensOf(statement: string, vendor: Vendor): Token[] {
   }
   return tokens
 }
+
+/** Several statements that stand in one text with ";" between them, for whoever makes the tables of a test. */
+export const statementsOf = (text: string): string[] => {
+  const all = ['']
+  for (const [part] of text.matchAll(/'(?:[^'\\]|\\[\s\S])*'|"(?:[^"\\]|\\[\s\S])*"|`[^`]*`|[\s\S]/g)) {
+    if (part === ';') all.push('')
+    else all[all.length - 1] += part
+  }
+  return all.filter((one) => one.trim() !== '')
+}
