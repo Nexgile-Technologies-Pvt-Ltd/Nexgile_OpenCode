@@ -8879,6 +8879,7 @@
   "specs.agent.chat.skills.menuLabel": "Skills",
   "specs.agent.chat.skills.noMatch": "No skill matches “{{query}}”.",
   "specs.agent.chat.skills.none": "There are no skills here yet. Add them on the Skills page.",
+  "specs.agent.chat.skills.placeholder": "Say what the agent should do with “{{title}}”…",
   "specs.agent.chat.skills.remove": "Remove the skill {{title}}",
   "specs.agent.chat.skills.suggested": "Suggested skills:",
   "specs.agent.chat.skills.used_one": "Used skill: {{titles}}",

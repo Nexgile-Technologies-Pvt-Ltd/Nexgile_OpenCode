@@ -835,6 +835,8 @@ describe('AGT-3.2: skills', () => {
     expect(textOf(chosen)).toContain('Skill: Review requirements')
     expect(chosen).toContain('aria-label="Remove the skill Review requirements"')
     expect(chosen).toMatch(/aria-pressed="true"[^>]*data-chat-skill-suggestion="review-requirements"/)
+    // the empty box says that words are still missing
+    expect(view({ draft: '', skill: review }, offer())).toContain('placeholder="Say what the agent should do with “Review requirements”…"')
     // a page that suggests none, and skills off
     expect(view({}, offer({ categories: [] }))).not.toContain('data-chat-skill-suggestions')
     const off = view({ draft: 'Review it' })
