@@ -33,7 +33,7 @@ import type { ScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { documentAction, documentActions, expectDocumentAction, expectFocusAt, expectNoDocumentAction, focusDocumentAction, runDocumentAction } from './support/document-actions.ts'
-import { bar, cards } from './support/findings.ts'
+import { bar, cards, nobodyAcceptsAtOnce } from './support/findings.ts'
 import { buildSkillProject, type BuiltSkillProject } from './support/skill-projects.ts'
 import { seedDocument, selectText, storedMarkdown, untilStored } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, createProject, createSpec, expect, setNewScreens, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
@@ -380,6 +380,7 @@ test.describe('RVW-3: the review writes kinds, other places and changes, with ru
     consoleGuard.allow('net::ERR_NETWORK_CHANGED')
     for (const person of Object.values(team.people)) person.consoleGuard.allow('net::ERR_NETWORK_CHANGED')
     await setNewScreens(team, true)
+    await nobodyAcceptsAtOnce(team)
     const made = await buildSkillProject(team, 'greenfield-findings', { editor: EDITOR, fakeGithub })
     built = made
     await addProjectMember(team, made.projectId, COMMENTER, 'commenter')
