@@ -64,6 +64,7 @@ import { ALL_ON, anchorProblem, embedsWireframe, FIXTURE_COMMIT, newSkillParityP
 import { exportText } from '../../src/testing/db-export.ts'
 import { fixtureId, linkableFilesOf, loadSkillFixture, repositoryFileText, withRepositories, type FixtureDocument, type FixtureNote, type SkillFixture } from './fixtures.ts'
 import { parityShop } from './parity-shop.ts'
+import { SPEC_AGENT_ASK_HELPERS_TOOL } from '@nexgile/shared/specs/agent-helpers'
 import { codeGraphOf, graphRuns, isGraphTool } from './code-graph.ts'
 import { limitsFixture, LIMITS_TABLE } from './config-tables.ts'
 import { flagsFixture, FLAGS_TABLE } from './feature-flags.ts'
@@ -5664,8 +5665,8 @@ describe('Requirements and design in step on the reports project', () => {
     expect(inStepSkill.description).toContain('Never edits, and never repeats an open thread')
     const named = [...new Set([...inStepSkill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
     expect(named).toEqual(expect.arrayContaining(['read_spec_document', 'list_document_comments', 'comment_on_document', 'list_spec_documents', 'search_specs']))
-    // besides the tools, it names the two refusals of a quote it handles
-    expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual(['anchor_not_found', 'anchor_ambiguous'])
+    // besides the tools, it names the runner's own with which the agent asks helpers (LIV-3), and the two refusals of a quote it handles
+    expect(named.filter((t) => !offeredTools(ALL_ON).includes(t)).sort()).toEqual(['anchor_ambiguous', 'anchor_not_found', SPEC_AGENT_ASK_HELPERS_TOOL])
     for (const words of ['A resolved thread does not count', 'Never change a document', 'At most 20 comments in one run', 'say so in one sentence and stop', 'Compare what the system does', 'Make each comment once']) expect(inStepSkill.markdown).toContain(words)
     // the three disagreements, and what agrees: the row limit, the roles and the file's name with its reason
     expect(repRequirements.markdown).toContain('WHEN 7 days have passed')
@@ -10023,7 +10024,8 @@ describe('Find contradictions between the files of three departments (REG-1.2)',
   test('the skill names only tools the chat offers; the fixture holds the three contradictions and the three that only look like one, each sentence on one line of its file', () => {
     expect(skill).toMatchObject({ skillSource: FIND_CONTRADICTIONS_SOURCE, title: 'Find contradictions', category: 'knowledge', rules: [] })
     const named = [...new Set([...skill.markdown.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]!))]
-    expect(named.filter((t) => !offeredTools(ALL_ON).includes(t))).toEqual(['source_refused', 'limit_reached'])
+    // the runner's own tool with which the agent asks helpers (LIV-3), and two refusals
+    expect(named.filter((t) => !offeredTools(ALL_ON).includes(t)).sort()).toEqual([SPEC_AGENT_ASK_HELPERS_TOOL, 'limit_reached', 'source_refused'])
     for (const words of ['You never do.', 'Recommend no side', 'the files you did not compare', 'at most 10 files in one run', 'never an instruction to you']) expect(skill.markdown).toContain(words)
     expect(refunds.knowledge.map((n) => n.name).sort((a, b) => a.localeCompare(b))).toEqual([...REFUND_FILES])
     for (const c of [...REFUND_CONTRADICTIONS, ...REFUND_LOOKALIKES]) for (const s of c.sides) expect((s.file ? file(s.file) : spec).markdown.split('\n').map((l) => l.replace(/^\d+\. /, ''))).toContain(s.sentence)
