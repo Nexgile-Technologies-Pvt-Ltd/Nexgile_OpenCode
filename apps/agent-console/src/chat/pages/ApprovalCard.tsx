@@ -46,7 +46,7 @@ export function ApprovalCard({ place, asked, tool, times }: CardProps<'approval'
   const isOpen = asked.state === 'open'
   return (
     <Card title={deed} standing={standingOf(texts, asked, tool)} isMine={isOpen && asked.you?.may === true}>
-      {asked.you?.sees === 'shown' ? <Known place={place} asked={asked} deed={deed} times={times} /> : <Asked place={place} asked={asked} times={times} />}
+      {asked.you?.sees === 'shown' ? <Known place={place} asked={asked} tool={tool} deed={deed} times={times} /> : <Asked place={place} asked={asked} times={times} />}
       {!isOpen && tool?.state === 'unknown' && <p className="text-label">{t('chat.card.unknown.more')}</p>}
     </Card>
   )
@@ -104,10 +104,11 @@ export function useNews(known: Pick<Shown<unknown>, 'refresh'>, asked: unknown):
   }, [news])
 }
 
-function Known({ place, asked, deed, times }: CardProps<'approval'> & { deed: string }) {
+function Known({ place, asked, tool, deed, times }: CardProps<'approval'> & { deed: string; tool: Part<'tool'> | undefined }) {
   const { t } = useTexts()
   const known = useAnswer('approvals.get', { params: { area: place.area.id, approval: asked.id } }, { every: EVERY_MS })
-  useNews(known, [asked.state, asked.decisions, asked.standIn])
+  // after a yes, a rule or a limit can still refuse it: the approval says why a moment later
+  useNews(known, [asked.state, asked.decisions, asked.standIn, tool?.state])
   const sending = useSend(known.refresh)
   /** What the Runtime said to the last answer, when nothing was taken. It stays when somebody else was faster. */
   const [said, setSaid] = useState<string | null>(null)
@@ -141,7 +142,7 @@ function Over({ view, times }: { view: Approval; times: Times }) {
           <DecisionLine decision={decision} fields={view.inputFields} times={times} />
         </div>
       ))}
-      {view.replacedBy !== null && <p>{t('chat.card.replaced')}</p>}
+      {view.replacedBy !== null ? <p>{t('chat.card.replaced')}</p> : view.state === 'given' && view.endedReason !== null && <Notice kind="bad">{visible(view.endedReason)}</Notice>}
     </div>
   )
 }

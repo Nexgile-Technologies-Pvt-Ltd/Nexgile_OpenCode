@@ -6,7 +6,7 @@ import type { Program } from '../program.ts'
 import { type Heard, helpdeskIn, HelpdeskWorld, type Says, withDamage } from './helpdesk.ts'
 
 /** Each test has its own: the limit of a day holds for all who talk with the agent of an area. */
-export const TALK_AREAS = ['talk-one', 'talk-two', 'talk-three', 'talk-four', 'talk-five', 'talk-six']
+export const TALK_AREAS = ['talk-one', 'talk-two', 'talk-three', 'talk-four', 'talk-five', 'talk-six', 'talk-seven']
 
 const SLOW = 'Every parcel is looked at by hand when it comes back, and that takes a day or two. After that the money is on its way.'
 
