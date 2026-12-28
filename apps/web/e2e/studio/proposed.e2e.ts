@@ -233,6 +233,7 @@ test('as many as can wait: on the page within a second, in parts, on a phone, an
   await page.unroute(/\/tests\/proposals$/)
   await page.setViewportSize({ width: 320, height: 640 })
   await page.goto(proposedPath(org, project))
+  await expect(page.locator(`[data-proposed="${id}"] a`)).toBeVisible()
   await expectNoSidewaysScroll(page, 'the list at 320 px')
   const until = async (selector: string) => {
     for (let press = 0; press < 80; press++) {

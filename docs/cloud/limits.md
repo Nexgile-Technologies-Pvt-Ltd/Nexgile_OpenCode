@@ -1676,6 +1676,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.assistant.send` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/messages) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.start` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.assistant.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
+| `studio.caseTests.decline` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals/:proposalId/decline) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
+| `studio.caseTests.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals/:proposalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
+| `studio.caseTests.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
+| `studio.caseTests.take` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals/:proposalId/take) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
 | `studio.contentRules.approve` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/approve) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.ask` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/ask) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.discard` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/discard) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
@@ -1689,10 +1693,6 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.contentRules.version` (GET /api/v1/orgs/:orgId/studio/content-rules/versions/:number) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.versions` (GET /api/v1/orgs/:orgId/studio/content-rules/versions) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.withdraw` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/withdraw) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
-| `studio.caseTests.decline` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals/:proposalId/decline) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
-| `studio.caseTests.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals/:proposalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
-| `studio.caseTests.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
-| `studio.caseTests.take` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals/:proposalId/take) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
 | `studio.documents.read` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/documents/read) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | #1765 |
 | `studio.documents.read` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/documents/read) | person | 600 | 1 hour | 429 `rate_limited` with `Retry-After` | #1765 |
 | `studio.git.connect` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/git) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
@@ -1873,8 +1873,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studioLink.agents` (POST /api/v1/studio-link/agents) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.answer` (POST /api/v1/studio-link/orders/:orderId/answer) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.ask` (POST /api/v1/studio-link/ask) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
-| `studioLink.contentRules` (GET /api/v1/studio-link/content-rules/:digest) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.cases` (POST /api/v1/studio-link/cases) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
+| `studioLink.contentRules` (GET /api/v1/studio-link/content-rules/:digest) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.file` (GET /api/v1/studio-link/orders/:orderId/files/:fileId) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.numbers` (POST /api/v1/studio-link/numbers) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.package` (GET /api/v1/studio-link/orders/:orderId/package) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |

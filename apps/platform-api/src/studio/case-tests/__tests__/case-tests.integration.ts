@@ -138,6 +138,15 @@ describe('from a Runtime', () => {
     expect(await send(finance, made())).toBeNull()
     expect([(await list(plain)).open.length, (await list(released)).open.length, (await list(other)).open.length]).toEqual([1, 2, 0])
 
+    // another project releases the same package later: a case of the first release still belongs to the first project
+    const later = await refunds('Released later')
+    const laterDigest = await s.release(later, 'refund-later')
+    await s.w.t.admin`update studio_releases set package = 'refund', version = '1.1.0', published_at = now() + interval '1 hour' where org_id = ${s.A} and project_id = ${later}`
+    expect(await send(finance, made({ digest }))).toBeNull()
+    expect(await send(finance, made({ digest: laterDigest }))).toBeNull()
+    expect(await send(finance, made())).toBeNull()
+    expect([(await list(released)).open.length, (await list(later)).open.length]).toEqual([3, 2])
+
     expect(await send(finance, made({ package: 'refund-2' }))).toBe('package_unknown')
     expect(await send(finance, made({ package: 'fund' }))).toBe('package_unknown')
   })
@@ -217,6 +226,18 @@ describe('from a Runtime', () => {
     await s.ok(olivia, 'DELETE', `/runtimes/${finance.id}`)
     expect((await list(project)).open).toMatchObject([{ runtime: { id: null, name: 'Finance' } }])
     expect((await finance.send('POST', '/cases', JSON.stringify(made()))).status).toBe(401)
+  })
+
+  test('nor one that was let in just before somebody removed it, or paired another one in its place', async () => {
+    const project = await refunds()
+    const finance = await runtime('Finance')
+    const letIn = { orgId: s.A, runtimeId: finance.id, publicKey: finance.publicKey, digest: '', isOurs: false }
+    const statusOf = (me: typeof letIn) => s.w.deps.studioLink.cases(me, made()).then(({ problem }) => problem, (err: { status?: number }) => err.status)
+    expect(await statusOf({ ...letIn, publicKey: 'A'.repeat(43) })).toBe(401)
+    expect(await statusOf(letIn)).toBeNull()
+    await s.ok(olivia, 'DELETE', `/runtimes/${finance.id}`)
+    expect(await statusOf(letIn)).toBe(401)
+    expect((await list(project)).open).toHaveLength(1)
   })
 })
 
@@ -314,6 +335,7 @@ describe('for people', () => {
     expect((await s.call(eddie, 'GET', `/projects/${other}/tests/proposals/${id}`)).status).toBe(404)
     expect((await ask(other, id, 'take')).status).toBe(404)
     expect((await ask(project, Bun.randomUUIDv7(), 'decline')).status).toBe(404)
+    expect((await s.call(eddie, 'GET', `/projects/${Bun.randomUUIDv7()}/tests/proposals`)).status).toBe(404)
     // only the people of the project see it, and what a Runtime sends still reaches it
     await s.shut(project, [[vera, 'look']])
     expect((await s.call(adam, 'GET', `/projects/${project}/tests/proposals`)).status).toBe(404)
