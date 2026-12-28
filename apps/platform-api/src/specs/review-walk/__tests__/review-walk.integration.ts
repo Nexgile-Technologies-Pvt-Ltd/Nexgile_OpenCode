@@ -12,24 +12,13 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { createJobQueue, type JobQueue } from '@nexgile/db'
 import { AnsweredReviewWalk, ReviewWalk, SpecCommentThreadList, TakenBack, type CommentOffer, type CommentPlaceInput, type FindingKind, type ReviewWalkStep } from '@nexgile/platform-client'
-import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import { REVIEW_QUESTIONS_MAX } from '@nexgile/spec-model/review-questions'
 import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
-import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
+import { addKnowledgeFile, readByOnly } from '../../../../test/helpers/knowledge-file.ts'
+import { scriptedJobs, type ScriptedJobs } from '../../../../test/helpers/scripted-jobs.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person } from '../../../../test/helpers/two-orgs.ts'
-import { createAuditSink } from '../../../audit/sink.ts'
-import type { AppDeps } from '../../../http/deps.ts'
-import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
-import { createRunnerServices, type RunnerServices } from '../../../modules/runners/index.ts'
-import { FakeRunnerProvider } from '../../../modules/runners/providers/fake.ts'
-import { createCapturingLogger } from '../../../observability/logger.ts'
-import { WebSocketRouteRegistry } from '../../../server.ts'
-import { agentJobWaitsIdle, registerAgentJobJobs } from '../../agent-jobs/dispatcher.ts'
-import { agentJobsEnvOf } from '../../agent-jobs/env.ts'
-import { configureAgentJobs, DISPATCH_JOB } from '../../agent-jobs/service.ts'
-import { applyServerChange, readLiveDocument, startCollab, type CollabService } from '../../collab/index.ts'
+import { applyServerChange, readLiveDocument } from '../../collab/index.ts'
 import { commentsEnv, createThread, type CommentActor } from '../../comments.ts'
 import { createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
 import { startReviewWalks } from '../env.ts'
@@ -37,15 +26,8 @@ import { REVIEW_QUESTIONS_KIND } from '../store.ts'
 
 setDefaultTimeout(120_000)
 
-const ENGINE_WS = 'engine-ws-review-walk'
-
 let w: OrgsWorld
-let deps: AppDeps
-let queue: JobQueue
-let collab: CollabService
-let runner: FakeRunnerCalls
-let runners: RunnerServices
-let stop: () => void = () => {}
+let agent: ScriptedJobs
 let sctx: SpecsContext
 let A = ''
 let B = ''
@@ -54,14 +36,8 @@ let projectId = ''
 /** Only the owner may open it. */
 let closedProject = ''
 let otherProject = ''
-const on = { drafting: true }
 /** Editors and the owner decide; Ana and Ben may only suggest; the stranger is in the organisation, not in the project. */
 const P = {} as Record<'owner' | 'editor' | 'ana' | 'ben' | 'viewer' | 'stranger' | 'outsider', Person>
-const registry = new JobRegistry()
-const log = createCapturingLogger({ env: 'test', version: 'test' })
-const requests: SpecAgentJobRequest[] = []
-/** What the scripted agent answers. */
-let script: (prompt: string) => string | Partial<SpecAgentJobResult> = (prompt) => reply(prompt)
 
 // ── the scripted agent ──────────────────────────────────────────────────────
 
@@ -97,21 +73,7 @@ const written = (f: Asked): Written => ({
 const said = (questions: unknown[]) => `Here they are.\n\n\`\`\`json\n${JSON.stringify({ questions })}\n\`\`\`\n`
 const reply = (prompt: string, change: (q: Written, f: Asked) => Written | null = (q) => q) => said(findingsIn(prompt).flatMap((f) => change(written(f), f) ?? []))
 
-/** The agent's jobs, until none waits. */
-async function settle(): Promise<void> {
-  for (let round = 0; round < 20; round++) {
-    await w.t.admin`update jobs set run_at = now() where kind = ${DISPATCH_JOB} and status in ('queued', 'failed')`
-    const jobs = await queue.claim('walk-test', [DISPATCH_JOB], 100, 60)
-    for (const job of jobs) {
-      const ctx: JobContext = { jobId: job.id, kind: job.kind, orgId: job.orgId, attempt: job.attempt, maxAttempts: job.maxAttempts, log: log.logger, signal: new AbortController().signal, db: w.t.db, queue, now: () => new Date(w.clock.now) }
-      await registry.get(job.kind)!.handler(job.payload, ctx)
-      await queue.complete(job.id, 'walk-test')
-    }
-    await agentJobWaitsIdle()
-    if (jobs.length === 0) return
-  }
-  throw new Error('the jobs never settled')
-}
+const settle = () => agent.settle()
 
 beforeAll(async () => {
   w = await orgsWorld()
@@ -142,54 +104,18 @@ beforeAll(async () => {
     },
     { userId: P.owner.userId },
   )
-  queue = createJobQueue(w.t.db)
   await shareAiConnection(w, P.owner, A)
-
-  const collabConfig = { ...w.deps.config.specsCollab, groupCommitMs: 20, roomUnloadMs: 200, materializeDebounceMs: 20, materializeMaxMs: 100, versionsAutoIdleSeconds: 3600, versionsAutoMaxSeconds: 3600 }
-  collab = await startCollab({ db: w.t.db, config: collabConfig, logger: log.logger, authenticator: w.deps.authenticator, audit: w.deps.auditSink, now: () => w.clock.now, webSockets: new WebSocketRouteRegistry(), flags: w.deps.flags })
-  runner = createFakeRunnerCalls()
-  runner.onCall('workspaces:get', () => [{ id: ENGINE_WS, rootPath: '/data/config/workspaces/cloud' }])
-  runner.onCall('specs:runAgentJob', (args) => {
-    const req = args[1] as SpecAgentJobRequest
-    requests.push(req)
-    const sessionId = `walk-session-${requests.length}`
-    const answer = script(req.prompt)
-    const out: Partial<SpecAgentJobResult> = typeof answer === 'string' ? { reply: answer } : answer
-    const result = { jobId: req.jobId, sessionId, ok: true, usage: { model: 'fake-model', inputTokens: 100, outputTokens: 50, costUsd: 0.25 }, ...out }
-    setTimeout(() => runner.push('specs:agentJobFinished', [ENGINE_WS, result]), 5)
-    return { sessionId }
-  })
-  runner.onCall('specs:cancelAgentJob', () => ({ stopped: true }))
-  runners = createRunnerServices({ config: { ...w.config, runners: { ...w.config.runners, maxWorkspaces: 100, maxRunning: 100, maxRunningRunners: 100 } }, db: w.t.db, logger: w.deps.logger, metrics: w.deps.metrics, auditSink: createAuditSink({ db: w.t.db, env: 'test' }), keys: w.deps.keys, now: () => w.clock.now, provider: new FakeRunnerProvider(), inProcess: false })
-  deps = { ...w.deps, logger: log.logger, now: () => w.clock.now }
-  configureAgentJobs({
-    ...agentJobsEnvOf(deps),
-    config: { ...w.config.specsAgent, jobMaxCostUsd: 1, jobTimeoutMs: 600_000, orgDailyCostUsd: 1000, orgConcurrentJobs: 50, personJobsPerHour: 1000 },
-    flagEnabled: (key) => (key === 'specs.agent_drafting' ? on.drafting : key !== 'specs.agent_job_tools' && key !== 'specs.agent_job_guesses'),
-    runnerCalls: runner.deps,
-    runners,
-    waitPollMs: 25,
-    flagPollMs: 100,
-  })
-  registerAgentJobJobs(registry)
-  stop = startReviewWalks(deps)
+  agent = await scriptedJobs(w, startReviewWalks)
 }, 120_000)
 
 afterAll(async () => {
-  stop()
-  configureAgentJobs(null)
-  await agentJobWaitsIdle()
-  await collab?.close()
-  await runners?.close()
+  await agent?.close()
   await w?.close()
 }, 60_000)
 
 beforeEach(async () => {
-  on.drafting = true
-  script = (prompt) => reply(prompt)
-  await w.t.admin`delete from jobs where status in ('queued', 'failed')`
-  // the limits of an hour are unused
-  w.clock.now += 3_601_000
+  await agent.reset()
+  agent.script = (prompt) => reply(prompt)
 })
 
 // ── helpers ─────────────────────────────────────────────────────────────────
@@ -215,7 +141,7 @@ const newWords = (inProject = projectId) => newDoc(words.map((word) => `The ${wo
 /** A finding as the agent of the editor writes it. Without `exact` it is on the whole document. */
 async function finding(doc: Doc, exact: string | null, kind: FindingKind = 'unclear', extra: { offer?: CommentOffer; other?: CommentPlaceInput; by?: Person; body?: string } = {}): Promise<string> {
   const actor: CommentActor = { userId: (extra.by ?? P.editor).userId, source: 'agent', sourceDetails: { agentChatId: Bun.randomUUIDv7() } }
-  const made = await createThread({ ...commentsEnv(deps), rateLimits: undefined }, actor, A, doc.id, {
+  const made = await createThread({ ...commentsEnv(agent.deps), rateLimits: undefined }, actor, A, doc.id, {
     anchor: exact === null ? { type: 'document' } : { type: 'quote', quote: { exact } },
     body: extra.body ?? `“${exact ?? 'The page'}” can mean anything.`,
     kind,
@@ -348,7 +274,7 @@ describe('seven findings', () => {
   test('own words go behind the passage or take its place, with a space where one is missing; without a question they answer the finding', async () => {
     const doc = await newWords()
     const [a, b, c2] = [await finding(doc, 'The alpha'), await finding(doc, 'The bravo'), await finding(doc, 'The charlie comes.')]
-    script = (prompt) => reply(prompt, (q) => (q.finding === 1 ? null : q))
+    agent.script = (prompt) => reply(prompt, (q) => (q.finding === 1 ? null : q))
     const walk = await started(P.ana, doc)
     expect(stepOf(walk, a)).toMatchObject({ state: 'open', question: null })
     await own(P.ana, doc, a, '  of the first day ', 'insert')
@@ -365,7 +291,7 @@ describe('seven findings', () => {
   test('an offer that somebody pressed is not taken for an answer in own words, and the other way round', async () => {
     const doc = await newWords()
     const id = await finding(doc, 'The alpha', 'unclear', { offer: { change: 'replace', text: 'The first', label: 'Say: the first' } })
-    script = () => said([])
+    agent.script = () => said([])
     await started(P.ana, doc)
     const mine = (await own(P.ana, doc, id, 'The very first')).item!
     const pressed = await w.call(P.ben, 'POST', `/api/v1/orgs/${A}/documents/${doc.id}/comment-threads/take-offers`, { threadIds: [id] })
@@ -380,7 +306,7 @@ describe('an answer that settles others', () => {
     const doc = await newWords()
     const [a, b, c3, d] = [await finding(doc, 'The alpha'), await finding(doc, 'The bravo'), await finding(doc, 'The charlie', 'contradicts'), await finding(doc, 'The delta')]
     // the first answer about alpha settles the findings about bravo and charlie
-    script = (prompt) => {
+    agent.script = (prompt) => {
       const n = (name: string) => findingsIn(prompt).find((f) => f.passage.endsWith(name))!.n
       return reply(prompt, (q, f) => (f.passage.endsWith('alpha') ? { ...q, answers: [{ ...q.answers[0]!, settles: [n('bravo'), n('charlie')] }, q.answers[1]!] } : q))
     }
@@ -500,7 +426,7 @@ describe('several people', () => {
   test('somebody who is asked reads the question under the finding, and it is nobody else’s until they wrote', async () => {
     const doc = await newWords()
     const [a, b] = [await finding(doc, 'The alpha'), await finding(doc, 'The bravo')]
-    script = (prompt) => reply(prompt, (q) => (q.finding === 1 ? q : null))
+    agent.script = (prompt) => reply(prompt, (q) => (q.finding === 1 ? q : null))
     await started(P.ana, doc)
     const walk = await okWalk(ask(P.ana, doc, { threadId: a, userId: P.ben.userId, note: ' You wrote this page. ' }))
     expect(stepOf(walk, a)).toMatchObject({ state: 'asked', by: { id: P.ana.userId }, asked: { id: P.ben.userId, name: 'Ben [B] Berg', hasAnswered: false } })
@@ -549,7 +475,7 @@ describe('going on', () => {
     const more = await started(P.ana, doc)
     expect(more).toMatchObject({ id: first.id, others: 0 })
     expect(more.steps.map((s) => s.threadId)).toEqual([a, c4, b])
-    expect(findingsIn(requests.at(-1)!.prompt).map((f) => f.passage)).toEqual(['The charlie'])
+    expect(findingsIn(agent.requests.at(-1)!.prompt).map((f) => f.passage)).toEqual(['The charlie'])
     expect(more.steps.slice(1).every((s) => s.question !== null)).toBe(true)
 
     for (const id of [b, c4]) await answer(P.ana, doc, id, 0)
@@ -577,7 +503,7 @@ describe('going on', () => {
     const all = await started(P.editor, doc)
     expect(all.writing).toMatchObject({ state: 'done', left: 0 })
     expect(all.steps.every((s) => s.question !== null)).toBe(true)
-    expect(findingsIn(requests.at(-1)!.prompt)).toHaveLength(6)
+    expect(findingsIn(agent.requests.at(-1)!.prompt)).toHaveLength(6)
     expect(performance.now() - at).toBeLessThan(60_000)
   })
 
@@ -606,7 +532,7 @@ describe('text that changes under a question', () => {
     expect(await rowsOf(doc)).toEqual([])
     w.clock.now += 1000
     const walk = await started(P.ana, doc)
-    expect(findingsIn(requests.at(-1)!.prompt).map((f) => f.passage)).toEqual(['The alpha often comes'])
+    expect(findingsIn(agent.requests.at(-1)!.prompt).map((f) => f.passage)).toEqual(['The alpha often comes'])
     expect(stepOf(walk, a).question).toMatchObject({ question: 'What holds for “The alpha often comes”?', anchor: { quote: { exact: 'The alpha often comes' } } })
     expect(stepOf(walk, b).question).not.toBeNull()
     // an answer of the old question
@@ -627,7 +553,7 @@ describe('text that changes under a question', () => {
     expect(await markdownOf(doc)).toContain('Two alphas come.')
     w.clock.now += 1000
     const walk = await started(P.ana, doc)
-    expect(findingsIn(requests.at(-1)!.prompt).map((f) => f.passage)).toEqual(['Two alphas come', 'Ten bravos'])
+    expect(findingsIn(agent.requests.at(-1)!.prompt).map((f) => f.passage)).toEqual(['Two alphas come', 'Ten bravos'])
     expect(stepOf(walk, a).question).toMatchObject({ anchor: { quote: { exact: 'Two alphas come' } } })
     expect((await own(P.ana, doc, b, 'The second')).item).toMatchObject({ state: 'waits' })
     expect((await rowsOf(doc)).map((r) => [r.before, r.after])).toEqual([['Ten bravos', 'The second']])
@@ -637,7 +563,7 @@ describe('text that changes under a question', () => {
     const doc = await newWords()
     const [a, b, whole] = [await finding(doc, 'The alpha comes.'), await finding(doc, 'The bravo'), await finding(doc, null, 'missing')]
     const walk = await started(P.ana, doc)
-    expect(findingsIn(requests.at(-1)!.prompt)).toHaveLength(2)
+    expect(findingsIn(agent.requests.at(-1)!.prompt)).toHaveLength(2)
     expect(stepOf(walk, whole)).toMatchObject({ state: 'open', question: null })
     expect(walk.writing.left).toBe(0)
     await edit(doc, (text) => text.replace('The alpha comes.\n\n', ''))
@@ -661,6 +587,10 @@ describe('text that changes under a question', () => {
     expect(states(await read(P.ben, doc)).filter((s) => s === 'answered')).toHaveLength(2)
     expect(await rowsOf(doc)).toEqual([])
     expect(stepOf(await read(P.ben, doc), b).state).toBe('open')
+    // somebody settled it meanwhile: nothing is written below it
+    expect((await w.call(P.owner, 'POST', `/api/v1/orgs/${A}/comment-threads/${whole}/resolve`)).status).toBe(200)
+    expect((await own(P.ana, doc, whole, 'And when.')).item).toMatchObject({ state: 'refused', reason: 'settled' })
+    expect((await threadOf(doc, whole)).comments.at(-1)).toMatchObject({ body: 'It has to say who.' })
   })
 
   test('a passage that grew is asked about as it is now; one that grew longer than a passage may be is as one that is gone', async () => {
@@ -681,7 +611,7 @@ describe('text that changes under a question', () => {
     const doc = await newWords()
     const id = await finding(doc, 'The alpha')
     let isEdited: Promise<unknown> = Promise.resolve()
-    script = (prompt) => {
+    agent.script = (prompt) => {
       isEdited = edit(doc, (text) => text.replace('The alpha', 'An alpha'))
       return reply(prompt)
     }
@@ -700,9 +630,9 @@ describe('the other place of a contradiction', () => {
     const other = await newDoc('Answers come within 5 seconds.', otherProject)
     const doc = await newWords()
     const id = await finding(doc, 'The alpha', 'contradicts', { other: { type: 'document', documentId: other.id, quote: 'within 5 seconds' } as never })
-    script = there
+    agent.script = there
     const walk = await started(P.editor, doc)
-    expect(requests.at(-1)!.prompt).toContain('its words can be changed instead')
+    expect(agent.requests.at(-1)!.prompt).toContain('its words can be changed instead')
     expect(stepOf(walk, id).question!.answers.map((a) => a.side)).toEqual(['here', 'there'])
     // whoever may not open the other page does not read what the question says about it
     expect(stepOf(await read(P.ana, doc), id).question).toBeNull()
@@ -718,13 +648,23 @@ describe('the other place of a contradiction', () => {
     const secret = await newDoc('The magpie comes within 5 seconds.', closedProject)
     const doc = await newWords()
     const id = await finding(doc, 'The alpha', 'contradicts', { by: P.owner, other: { type: 'document', documentId: secret.id, quote: 'within 5 seconds' } as never })
-    script = there
+    agent.script = there
     const walk = await started(P.editor, doc)
-    expect(requests.at(-1)!.prompt).not.toContain('within 5 seconds')
-    expect(requests.at(-1)!.prompt).not.toContain('its words can be changed instead: "at": "there"]')
+    expect(agent.requests.at(-1)!.prompt).not.toContain('within 5 seconds')
+    expect(agent.requests.at(-1)!.prompt).not.toContain('its words can be changed instead: "at": "there"]')
     expect(stepOf(walk, id).question).toBeNull()
     expect((await jobsOf(doc))[0]).toMatchObject({ status: 'failed', errorCode: 'no_verdict' })
     expect(await rowsOf(secret)).toEqual([])
+  })
+
+  test('the agent does not read a file that only some people may open: everybody who reads the comments sees its questions', async () => {
+    const file = await addKnowledgeFile(w.t.admin, { orgId: A, projectId, name: 'Salaries.md', createdBy: P.owner.userId, chunks: [{ path: [], text: 'The alpha earns the most.' }] })
+    await readByOnly(w.t.admin, { orgId: A, projectId, fileId: file, people: [P.editor.userId] })
+    const doc = await newWords()
+    await finding(doc, 'The alpha')
+    await started(P.editor, doc)
+    const [job] = (await w.t.admin`select left_out_files::text[] as files from agent_jobs where id = ${(await jobsOf(doc))[0]!.id}`) as [{ files: string[] }]
+    expect(job.files).toContain(file)
   })
 })
 
@@ -741,11 +681,11 @@ describe('without the agent the walk goes on', () => {
   }
 
   test('switched off, and again when it is there', async () => {
-    const { doc, id, walk } = await refusedWith(() => (on.drafting = false))
+    const { doc, id, walk } = await refusedWith(() => (agent.isOn = false))
     expect(walk.writing).toMatchObject({ state: 'failed', jobId: null, left: 1, problem: { code: 'feature_disabled', reason: null } })
     await goesOn(doc, id)
     const b = await finding(doc, 'The bravo')
-    on.drafting = true
+    agent.isOn = true
     const now = await started(P.ana, doc)
     expect(now.writing).toMatchObject({ state: 'done', problem: null })
     expect(stepOf(now, b).question).not.toBeNull()
@@ -766,22 +706,22 @@ describe('without the agent the walk goes on', () => {
   test('an answer that is nonsense or a run that fails: the walk says so, and the person can ask again', async () => {
     const doc = await newWords()
     const [a, b] = [await finding(doc, 'The alpha'), await finding(doc, 'The bravo')]
-    script = () => 'I cannot do this today.'
+    agent.script = () => 'I cannot do this today.'
     expect((await started(P.ana, doc)).writing).toMatchObject({ state: 'failed', left: 2, problem: { code: 'no_verdict', reason: null } })
-    script = () => ({ ok: false, error: 'turn_failed' as never, reply: undefined })
+    agent.script = () => ({ ok: false, error: 'turn_failed' as never, reply: undefined })
     expect((await started(P.ana, doc)).writing).toMatchObject({ state: 'failed', problem: { code: expect.any(String) } })
     expect((await read(P.ana, doc)).steps.every((s) => s.question === null && s.state === 'open')).toBe(true)
     // one of two: the other one is left to own words, and asked about again only when somebody says so
-    script = (prompt) => reply(prompt, (q, f) => (f.passage.endsWith('bravo') ? null : q))
+    agent.script = (prompt) => reply(prompt, (q, f) => (f.passage.endsWith('bravo') ? null : q))
     const some = await started(P.ana, doc)
     expect([stepOf(some, a).question !== null, stepOf(some, b).question, some.writing.state, some.writing.left]).toEqual([true, null, 'done', 0])
     const jobs = (await jobsOf(doc)).length
     await started(P.ana, doc)
     expect(await jobsOf(doc)).toHaveLength(jobs)
-    script = (prompt) => reply(prompt)
+    agent.script = (prompt) => reply(prompt)
     const again = await started(P.ana, doc, { write: 'again' })
     expect(stepOf(again, b).question).not.toBeNull()
-    expect(findingsIn(requests.at(-1)!.prompt).map((f) => f.passage)).toEqual(['The bravo'])
+    expect(findingsIn(agent.requests.at(-1)!.prompt).map((f) => f.passage)).toEqual(['The bravo'])
     // and with “none” nobody is asked
     const c6 = await finding(doc, 'The charlie')
     expect(stepOf(await started(P.ana, doc, { write: 'none' }), c6).question).toBeNull()
@@ -792,7 +732,7 @@ describe('without the agent the walk goes on', () => {
     const doc = await newWords()
     const [a, b, c7] = [await finding(doc, 'The alpha'), await finding(doc, 'The bravo'), await finding(doc, 'The charlie')]
     const key = ['ghp', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'].join('_')
-    script = (prompt) =>
+    agent.script = (prompt) =>
       reply(prompt, (q) => {
         const third = { title: `Use ${q.finding}`, for: 'it is short', against: 'it is rare', change: { change: 'replace', text: q.finding === 1 ? `the key ${key}` : 'The third' } }
         if (q.finding === 1) return { ...q, answers: [third, ...q.answers], recommended: 1 }
@@ -872,7 +812,7 @@ describe('at random', () => {
     const doc = await newWords()
     const ids: string[] = []
     for (const word of words) ids.push(await finding(doc, `The ${word}`))
-    script = (prompt) => reply(prompt, (q) => ({ ...q, answers: q.answers.map((a, i) => (i === 1 ? { ...a, settles: [(q.finding % words.length) + 1] } : a)) }))
+    agent.script = (prompt) => reply(prompt, (q) => ({ ...q, answers: q.answers.map((a, i) => (i === 1 ? { ...a, settles: [(q.finding % words.length) + 1] } : a)) }))
     await started(P.editor, doc)
     let seed = 7
     const next = (max: number) => {
