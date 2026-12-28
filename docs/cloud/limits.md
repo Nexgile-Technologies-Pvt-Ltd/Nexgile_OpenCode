@@ -1732,6 +1732,24 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.tryFiles.delete` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/try-files/:fileId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | FIL-1 |
 | `studio.tryFiles.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/try-files) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | FIL-1 |
 | `studio.tryFiles.text` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/try-files/:fileId/text) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FIL-1 |
+| `studio.units.addPerson` (POST /api/v1/orgs/:orgId/studio/units/:unitId/people) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
+| `studio.units.changePerson` (PATCH /api/v1/orgs/:orgId/studio/units/:unitId/people/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
+| `studio.units.close` (POST /api/v1/orgs/:orgId/studio/units/:unitId/close) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
+| `studio.units.create` (POST /api/v1/orgs/:orgId/studio/units) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
+| `studio.units.find` (GET /api/v1/orgs/:orgId/studio/units/:unitId/find) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
+| `studio.units.get` (GET /api/v1/orgs/:orgId/studio/units/:unitId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
+| `studio.units.list` (GET /api/v1/orgs/:orgId/studio/units) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
+| `studio.units.lookAtClose` (GET /api/v1/orgs/:orgId/studio/units/:unitId/close) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
+| `studio.units.lookAtMove` (GET /api/v1/orgs/:orgId/studio/units/:unitId/move) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
+| `studio.units.move` (POST /api/v1/orgs/:orgId/studio/units/:unitId/move) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
+| `studio.units.people` (GET /api/v1/orgs/:orgId/studio/units/:unitId/people) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
+| `studio.units.placeEntry` (PUT /api/v1/orgs/:orgId/studio/store/:entryId/unit) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
+| `studio.units.placeProject` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/unit) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
+| `studio.units.placeRuntime` (PUT /api/v1/orgs/:orgId/studio/runtimes/:runtimeId/unit) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
+| `studio.units.placeText` (PUT /api/v1/orgs/:orgId/studio/texts/:textId/unit) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
+| `studio.units.removePerson` (DELETE /api/v1/orgs/:orgId/studio/units/:unitId/people/:entryId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
+| `studio.units.rename` (PATCH /api/v1/orgs/:orgId/studio/units/:unitId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
+| `studio.units.sight` (GET /api/v1/orgs/:orgId/studio/units/sight) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ORG-3 |
 | `studio.versions.compare` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/compare) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.download` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version/download) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.file` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version/file) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
@@ -2952,6 +2970,10 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Locks that hold at the same time in a project of Studio, and those that ended and are kept | project | 50 and 200 | — | 422 `limit_reached` (`details.limit`: `studio_locks`); of those that ended the oldest go | ORG-4 |
 | Characters of the reason of a lock, and of the words of whoever asks to unlock | request | 200 each | — | 400 `validation_failed` | ORG-4 |
 | Time until a lock ends by itself, when it has an end | request | 366 days | — | 400 `validation_failed` | ORG-4 |
+| Units of an organisation, and levels of their tree | organisation | 1,000 and 4 | — | 422 `limit_reached` (`details.limit`: `org_units` or `org_unit_levels`) | ORG-3 |
+| People and groups that a unit names | unit | 1,000 | — | 422 `limit_reached` (`details.limit`: `org_unit_people`) | ORG-3 |
+| Characters of the name of a unit | request | 200 | — | 400 `validation_failed` | ORG-3 |
+| People and groups of a unit on one page of the list, those that a search answers with, and people whom a preview calls by name | answer | 100, 20 and 10 | — | the answer says how many there are | ORG-3 |
 | Models that work on the same input side by side | request | 4 | — | 400 `validation_failed` | STU-10 |
 | Tries in the list | project | 50 | — | the newest ones are there, and the page says that there are more | STU-10 |
 | What people say to a try while it runs, and one answer | try | 100 and 1 MiB | — | 422 `limit_reached` (`details.limit`: `studio_try_answers` or `studio_try_answer_bytes`) | STU-10 |

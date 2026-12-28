@@ -84,13 +84,13 @@ export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PRO
       authz: CREATE,
       rateLimit: CHANGES,
       audit: OWN_ROWS,
-      handle(ctx, { body: { from, access, ...input } }) {
+      handle(ctx, { body: { from, access, unitId, ...input } }) {
         const { tx, orgId } = orgScope(ctx)
         const actor = actorOf(ctx)
         if (access !== undefined && !deps.flags.isEnabled('studio.gaps.org', { orgId, userId: actor.userId })) {
           throw new ApiError('feature_disabled', 'Projects for some people only are not open yet.', { details: { flag: 'studio.gaps.org' } })
         }
-        return from ? copyProject(env, tx, actor, from, { ...input, access }) : createProject(env, tx, actor, input, { access })
+        return from ? copyProject(env, tx, actor, from, { ...input, access, unitId }) : createProject(env, tx, actor, input, { access, unitId })
       },
     },
     'studio.projects.get': {

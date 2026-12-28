@@ -17,6 +17,7 @@ import { textArray } from '../../modules/oauth/clients.ts'
 import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg } from '../../notifications/email-data.ts'
 import type { StudioActor } from '../projects/service.ts'
 import { knownVersion, openProject, tokenIdOf } from '../projects/service.ts'
+import { isUnder } from '../units/store.ts'
 import { standIn, stateOf, usableRuntime } from './store.ts'
 
 /** Payload: the id of a Runtime. There is something new for it. */
@@ -82,10 +83,12 @@ function checkOurs({ open, today }: { open: number; today: number }): void {
 /** Writes the order down. 409 when the Runtime would not take it, with a sentence that says what to do. */
 export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, order: NewOrder): Promise<{ orderId: string }> {
   const { runtimeId, projectId, version, ...work } = order
-  await openProject(tx, projectId)
+  const project = await openProject(tx, projectId)
   await knownVersion(tx, projectId, version)
   const runtime = await usableRuntime(tx, runtimeId)
   if (!runtime) throw new ApiError('not_found', 'There is no such Runtime.')
+  // ORG-3: the agents of a unit reach the systems of that unit alone
+  if (!(await isUnder(tx, project.unitId, runtime.unitId)) && !(await isUnder(tx, runtime.unitId, project.unitId))) refuse('other_unit', 'This Runtime belongs to another unit than the project. Choose one of the unit of the project, or one of the whole organisation.')
   // a report lets a release be approved, and the locked cases are nobody else's to read
   if (runtime.isLent && work.do !== 'try') refuse('order_not_taken', `Our test Runtime does tries alone. ${work.do === 'tests' ? 'The tests of a draft run' : work.do === 'judge' ? 'A judge is measured' : 'A database is asked'} in a Runtime that your organisation has connected.`)
   const state = stateOf(runtime, env.now())
@@ -143,18 +146,18 @@ const RUNTIME = (tx: OrgTx) => tx.fragment`(select coalesce(r.stands_for, r.id) 
 const COLUMNS = (tx: OrgTx) => tx.fragment`
   id, ${RUNTIME(tx)} as "runtimeId", kind, area, project_id as "projectId", project_version as version, created_by as "createdBy", token_id as "tokenId", created_at as "createdAt", state, taken_at as "takenAt", ended_at as "endedAt", failed`
 
-/** How far an order is, and what came back: the result, or the sentence that says why there is none. */
+/** How far an order is, and what came back: the result, or the sentence that says why there is none. Null too when its Runtime is of a unit that is shut to the reader: what happened there is the unit's. */
 export async function readOrder(decryptForOrg: DecryptForOrg, tx: OrgTx, orderId: string): Promise<{ order: OrderState; answer: StudioLinkAnswer | null } | null> {
   const [row] = await tx.named('studio.orders.get')<OrderState & { answer: Uint8Array | null }>`select ${COLUMNS(tx)}, answer_encrypted as answer from studio_runtime_orders where org_id = ${tx.orgId} and id = ${orderId}`
-  if (!row) return null
+  if (!row?.runtimeId) return null
   const { answer, ...order } = row
   return { order, answer: answer ? (JSON.parse(new TextDecoder().decode(await decryptForOrg(tx, { label: ANSWER_LABEL, id: orderId }, unpackEncrypted(new Uint8Array(answer))))) as StudioLinkAnswer) : null }
 }
 
 /** Nobody waits for it any more: a Runtime that works on it hears so with its next question, and what it answers is not kept. */
 export async function stopOrder(env: Pick<OrderEnv, 'audit' | 'now'>, tx: OrgTx, actor: StudioActor, orderId: string): Promise<void> {
-  const [row] = await tx.named('studio.orders.stop')<{ runtimeId: string; kind: StudioLinkOrderKind }>`
-    update studio_runtime_orders set state = 'stopped', taken_until = null, ended_at = ${new Date(env.now())} where org_id = ${tx.orgId} and id = ${orderId} and state in ('waiting', 'taken') returning ${RUNTIME(tx)} as "runtimeId", kind`
+  const [row] = await forNobody(tx, () => tx.named('studio.orders.stop')<{ runtimeId: string; kind: StudioLinkOrderKind }>`
+    update studio_runtime_orders set state = 'stopped', taken_until = null, ended_at = ${new Date(env.now())} where org_id = ${tx.orgId} and id = ${orderId} and state in ('waiting', 'taken') returning ${RUNTIME(tx)} as "runtimeId", kind`)
   // a second click, or it ended meanwhile
   if (!row) return
   await env.audit.record({ orgId: tx.orgId, actor: actor.audit, action: 'studio.runtime.order_stopped', target: { type: 'studio_runtime', id: row.runtimeId }, outcome: 'success', ...actor.meta, details: { kind: row.kind, orderId } }, tx)
@@ -174,8 +177,9 @@ export async function tellRuntime(tx: OrgTx, runtimeId: string): Promise<void> {
   await tx.named('studio.runtimes.tell')`select pg_notify(${STUDIO_LINK_CHANNEL}, ${runtimeId})`
 }
 
+/** All of the organisation, also those of a unit that is shut to the person. */
 export async function tellAllRuntimes(tx: OrgTx): Promise<void> {
-  await tx.named('studio.runtimes.tell_all')`select pg_notify(${STUDIO_LINK_CHANNEL}, id::text) from studio_runtimes where org_id = ${tx.orgId} and public_key is not null`
+  await forNobody(tx, () => tx.named('studio.runtimes.tell_all')`select pg_notify(${STUDIO_LINK_CHANNEL}, id::text) from studio_runtimes where org_id = ${tx.orgId} and public_key is not null`)
 }
 
 /** Wakes who waits for the end of these orders. */

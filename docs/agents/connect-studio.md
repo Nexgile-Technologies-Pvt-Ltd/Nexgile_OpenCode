@@ -66,6 +66,11 @@ agents that are active and the runs that are open, a clock that is wrong, what a
 with what their models cost. Owners and Admins connect, rename, take a key back and remove there. A Runtime that did not ask for 5 minutes is
 "not heard from".
 
+## A Runtime of a unit
+
+A Runtime can belong to a [unit](units.md). Then only the people of that unit and of those below it see it. It hears of the releases of its unit, of those below it and of those above it, and of
+every release that was taken back. A draft can be tried there when its project belongs to one of these units.
+
 ## Whether an agent answers
 
 The list of agents in Studio says of each agent that works whether it answers. Two things tell:

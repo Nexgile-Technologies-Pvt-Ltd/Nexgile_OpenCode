@@ -43,7 +43,7 @@ No right opens these routes, not even for the token of an Owner. They answer 401
 | Approve, refuse, sign or take back a release, or allow an exception from the rules of its tests | A second person says yes to what works for real |
 | Approve or refuse an entry of the business map, and say how the map is reviewed | Whoever knows the business says what is right |
 | Set the key that signs releases, and say how long a test report counts | Whoever has the key can sign anything |
-| Say who sees a project and who may do what in it, change groups, and look up whom a [note](notes.md) can name | A program could give itself more, and has no need for a list of people |
+| Say who sees a project and who may do what in it, change groups and [units](units.md) and what belongs to them, and look up whom a [note](notes.md) can name | A program could give itself more, and has no need for a list of people |
 | Lock and unlock tests, and say that a case is right | A program could take away the test that it fails |
 | [Lock and unlock a project](project-locks.md) or a part of it. A program can ask for it | Whoever locked it has a reason, such as an audit |
 | Mark an answer, to see whether a [judge](judges.md) says the same as people do | A judge is measured against people, not against a program |

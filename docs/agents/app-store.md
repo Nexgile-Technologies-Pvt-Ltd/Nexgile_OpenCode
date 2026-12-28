@@ -97,6 +97,11 @@ they are.** It can come back, or be deleted for good.
 Everybody in the organisation can read and use what is in the store. So a version of a [private project](project-members.md) is put there only by somebody who manages the project, and
 only after they said that everybody may read it (`ofPrivate`; without it 409 `private_project`). The entry never names the project behind it to people who do not see it.
 
+## In a unit
+
+What somebody puts in from a project of a [unit](units.md) is for the people of that unit. Whoever approves it needs the right to approve releases there too. To bring it to more
+people, into a unit above or into the whole organisation, needs `manage` on the project and the same yes as for a private one.
+
 ## Limits
 
 | | |

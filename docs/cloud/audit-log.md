@@ -1150,7 +1150,7 @@ audit rows until retention or OPS-07 removes them.
 | `skills.settings_changed` | `organization` | `from`, `to` |  | The Skills Library settings changed: whether Admins approve new skills and versions, and the scan level (loosening either needs an Owner who signed in within 10 minutes). |
 | `skills.installed` | `library_skill` | `scope`, `workspaceId` |  | A skill was installed in a cloud workspace, or for the actor's own desktop apps (`person`). |
 | `skills.uninstalled` | `library_skill` | `scope`, `workspaceId` |  | A skill was uninstalled from a cloud workspace, or from the actor's own desktop apps (`person`). |
-| `studio.project.created` | `studio_project` | `files`, `sizeBytes`, `copiedFrom`, `access` |  | A person made a project in Studio, empty, with the files of its first version, or as a copy of a version of another project (`copiedFrom`). `access`: only its maker sees it at first. |
+| `studio.project.created` | `studio_project` | `files`, `sizeBytes`, `copiedFrom`, `access`, `unitId` |  | A person made a project in Studio, empty, with the files of its first version, or as a copy of a version of another project (`copiedFrom`). `access`: only its maker sees it at first. `unitId`: the unit of the organisation that it belongs to. |
 | `studio.project.described` | `studio_project` | `changed` |  | A person changed a project's title or its description. |
 | `studio.project.deleted` | `studio_project` | `version` |  | A person deleted a project. It can be brought back for 30 days, then `studio.projects.purge` deletes it with all its versions. |
 | `studio.project.brought_back` | `studio_project` | `version` |  | A person brought a deleted project back. |
@@ -1166,6 +1166,16 @@ audit rows until retention or OPS-07 removes them.
 | `studio.lock.set` | `studio_project` | `lockId`, `part`, `path`, `version`, `until`, `reason` |  | A person locked a project of Studio, a folder or a file in it (`path`), and said why. From then on nobody changes it, whichever way: `version` was the newest one. `until`: when it ends by itself. |
 | `studio.lock.asked` | `studio_project` | `lockId` |  | A person who may change the project asked that it is unlocked. Whoever locked it was told. |
 | `studio.lock.ended` | `studio_project` | `lockId`, `part`, `path`, `asked` |  | A person unlocked a project of Studio, or a part of it. `asked`: how many had asked for that. A lock that ends by itself has no row: the row that set it says when. |
+| `studio.project.placed` | `studio_project` | `from`, `to` |  | A person put a project of Studio into a unit of the organisation, or gave it to the whole organisation (null). |
+| `studio.runtime.placed` | `studio_runtime` | `from`, `to` |  | A person put a connected Runtime into a unit of the organisation, or gave it to the whole organisation (null). |
+| `studio.text.placed` | `studio_text` | `from`, `to` |  | A person put a shared text into a unit of the organisation, or gave it to the whole organisation (null). |
+| `studio.store.placed` | `studio_store_entry` | `from`, `to` |  | A person put an entry of the app store into a unit of the organisation, or gave it to the whole organisation (null). |
+| `studio.unit.created` | `org_unit` | `parentId` |  | A person made a unit in the organisation, at the top or under another one (`parentId`). |
+| `studio.unit.renamed` | `org_unit` | (none) |  | A person gave a unit another name. |
+| `studio.unit.moved` | `org_unit` | `from`, `to` |  | A person put a unit with everything in it and below it under another one. Null: the top. |
+| `studio.unit.closed` | `org_unit` | `to`, `projects`, `runtimes`, `texts`, `storeEntries`, `deleted` |  | A person closed a unit. What belonged to it belongs to the unit above from then on (`to`), or to the whole organisation (null): so many projects, Runtimes, shared texts and entries of the app store. `deleted`: so many of its projects they deleted with it. |
+| `studio.unit.given` | `org_unit` | `kind`, `whoId`, `may`, `was` |  | A person or a group got a right in a unit and in all units below it, or another one than before (`was`). |
+| `studio.unit.taken_away` | `org_unit` | `kind`, `whoId`, `was` |  | A person or a group was taken out of a unit. |
 | `studio.group.created` | `org_group` | (none) |  | An owner or admin made a group of people in the organisation. |
 | `studio.group.changed` | `org_group` | `changed` |  | An owner or admin changed the name or the description of a group. |
 | `studio.group.deleted` | `org_group` | `people`, `projects` |  | An owner or admin deleted a group. Its people lost the right that they had through it on `projects` projects. |

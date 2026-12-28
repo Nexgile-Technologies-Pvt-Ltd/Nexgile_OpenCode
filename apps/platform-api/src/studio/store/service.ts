@@ -5,6 +5,8 @@
  * - **A version is a copy.** What happens to the project that it comes from, or to the entry, changes no project that was made from it.
  * - **Nobody but its author and the approvers knows of what is not approved.** For everybody else it is 404.
  * - **A project of some people** (ORG-1) is put in by whoever manages it, who says that everybody may see it. The entry never names it to the others.
+ * - **A unit has entries of its own** (ORG-3): a project of a unit becomes one of these, for the people of the unit. An approver needs the right
+ *   to release there. What brings it to more people is for whoever manages the project, who says so.
  * - **The words keep their authors.** Whoever wrote something in a version cannot approve the release of a project that begins with it, or
  *   that took a newer version of it (STU-8).
  *
@@ -25,6 +27,8 @@ import { readFiles as readProject } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
 import { writersSinceRelease } from '../releases/service.ts'
 import { noProjectRight } from '../rights.ts'
+import { noUnitRight, requireIn } from '../units/rights.ts'
+import { holdTree, isUnder, mayInUnit } from '../units/store.ts'
 import * as db from './store.ts'
 
 /** Who asks. `approves`: has the right `studio.store.approve`. */
@@ -46,16 +50,18 @@ function refuseLimit(limit: string, max: number, message: string): never {
 
 // ── who sees what ────────────────────────────────────────────────────────────
 
-const seesOpen = (by: Caller, version: db.VersionRow): boolean => by.approves || version.putInBy === by.userId
+/** Whether the person decides about this entry: a unit lets those who may release in it. */
+const approvesIt = (by: Caller, row: db.EntryRow): boolean => by.approves && mayInUnit(row, 'release')
+const seesOpen = (by: Caller, row: db.EntryRow, version: db.VersionRow): boolean => approvesIt(by, row) || version.putInBy === by.userId
 
 /** What the caller sees of these entries: nothing of one that is withdrawn, or of which nothing is approved, unless it is theirs to know. */
 async function shown(tx: OrgTx, by: Caller, rows: readonly db.EntryRow[]): Promise<StudioStoreEntry[]> {
   const versions = Map.groupBy(await db.newestOf(tx, rows.map(({ id }) => id)), ({ entryId }) => entryId)
   return rows.flatMap((row) => {
-    if (row.withdrawnAt && !by.approves) return []
+    if (row.withdrawnAt && !approvesIt(by, row)) return []
     const of = versions.get(row.id) ?? []
     const newest = of.find(({ state }) => state === 'approved') ?? null
-    const open = of.find((version) => version.state !== 'approved' && seesOpen(by, version)) ?? null
+    const open = of.find((version) => version.state !== 'approved' && seesOpen(by, row, version)) ?? null
     return newest || open ? [db.entryJson(row, newest, open)] : []
   })
 }
@@ -72,11 +78,18 @@ async function hold(tx: OrgTx, by: Caller, entryId: string): Promise<{ row: db.E
   return { entry: await oneShown(tx, by, row), row: row! }
 }
 
+/** The same for whoever decides about it. The route has asked for the role. */
+async function holdToDecide(tx: OrgTx, by: Caller, entryId: string): Promise<{ row: db.EntryRow; entry: StudioStoreEntry }> {
+  const held = await hold(tx, by, entryId)
+  if (!approvesIt(by, held.row)) throw noUnitRight('studio.store.approve', held.row.unitId)
+  return held
+}
+
 /** A version that the caller sees. An approved one stays there for whoever has a project with it, also when the entry is withdrawn. */
 async function visible(tx: OrgTx, by: Caller, entryId: string, number: number): Promise<db.VersionRow> {
   const [row, version] = [await db.findEntry(tx, entryId), await db.findVersion(tx, entryId, number)]
-  if (!row || (row.withdrawnAt && !by.approves)) throw noEntry()
-  if (!version || (version.state !== 'approved' && !seesOpen(by, version))) {
+  if (!row || (row.withdrawnAt && !approvesIt(by, row))) throw noEntry()
+  if (!version || (version.state !== 'approved' && !seesOpen(by, row, version))) {
     // one of which the caller sees nothing at all is not there, whatever number they ask for
     await oneShown(tx, by, row)
     throw noVersion()
@@ -123,12 +136,22 @@ export interface PutIn {
 }
 
 export async function putIn(env: StudioEnv, tx: OrgTx, by: Caller, input: PutIn): Promise<StudioStoreEntry> {
+  // a unit cannot be closed meanwhile, and the project stays in it
+  await holdTree(tx, 'use')
   const project = await openProject(tx, input.projectId)
-  // ORG-1: everybody sees what is in the store, so this is for whoever says who sees the project, and they have to mean it
-  if (project.access === 'people') {
+  // more people see what is in the store (ORG-1, ORG-3), so this is for whoever says who sees the project, and they have to mean it
+  const into = input.entryId ? await db.findEntry(tx, input.entryId) : null
+  const isWider = into !== null && !(await isUnder(tx, into.unitId, project.unitId))
+  if (project.access === 'people' || isWider) {
     if (project.entry !== STUDIO_PROJECT_RIGHTS.length) throw noProjectRight('studio.project.share', project.id)
-    if (!input.ofPrivate) throw conflict('private_project', 'Only some people see this project. Everybody in the organisation can see and copy what is in the store. Say that you want that.')
+    if (!input.ofPrivate) {
+      throw conflict('private_project', `Only ${project.access === 'people' ? 'some people' : 'the people of its unit'} see this project. ${(into ?? project).unitId === null ? 'Everybody in the organisation' : 'Everybody in the unit'} can see and copy what is in the store. Say that you want that.`)
+    }
   }
+  const place = into ? into.unitId : project.unitId
+  // somebody may be asked for help in one project alone, and does not see its unit
+  if (!into && place !== null && project.unitName === null) throw noUnitRight('studio.project.create', place)
+  await requireIn(tx, by, place, 'change', 'studio.project.create')
   await knownVersion(tx, input.projectId, input.version)
   const shelved = await packageReading().shelve({ files: textsOf(await readProject(tx, input.projectId, input.version)), people: await db.membersOf(tx) })
   if (!shelved) throw new ApiError('limit_reached', 'This project is too large to be checked for the store.', { details: { limit: 'studio_store_check', reason: 'too_large' } })
@@ -160,7 +183,7 @@ export async function putIn(env: StudioEnv, tx: OrgTx, by: Caller, input: PutIn)
   if (room.sizeBytes + sizeBytes > L.storedBytes) refuseLimit('studio_store_bytes', L.storedBytes, `The store of an organisation can have at most ${L.storedBytes / 1024 / 1024} MB. Delete a project that nobody needs.`)
 
   const id = entry?.id ?? Bun.randomUUIDv7()
-  if (!entry) await db.insertEntry(tx, { id, userId: by.userId, at })
+  if (!entry) await db.insertEntry(tx, { id, userId: by.userId, at, unitId: project.unitId })
   const number = (entry?.lastNumber ?? 0) + 1
   await db.insertVersion(tx, id, input.projectId, {
     number, title: input.title, description: input.description, area: input.area, note: input.note, projectVersion: input.version, summary: shelved.summary, digest, sizeBytes,
@@ -171,7 +194,7 @@ export async function putIn(env: StudioEnv, tx: OrgTx, by: Caller, input: PutIn)
 }
 
 export async function decide(env: StudioEnv, tx: OrgTx, by: Caller, entryId: string, number: number, { decision, reason }: { decision: 'approve' | 'refuse'; reason: string }): Promise<StudioStoreEntry> {
-  const { entry } = await hold(tx, by, entryId)
+  const { entry } = await holdToDecide(tx, by, entryId)
   const version = await db.findVersion(tx, entryId, number)
   if (!version) throw noVersion()
   const state = decision === 'approve' ? 'approved' : 'refused'
@@ -194,7 +217,7 @@ export async function takeBack(env: StudioEnv, tx: OrgTx, by: Caller, entryId: s
 }
 
 export async function withdraw(env: StudioEnv, tx: OrgTx, by: Caller, entryId: string, to: 'out' | 'in'): Promise<StudioStoreEntry> {
-  const { row, entry } = await hold(tx, by, entryId)
+  const { row, entry } = await holdToDecide(tx, by, entryId)
   if ((row.withdrawnAt !== null) === (to === 'out')) return entry
   await db.markWithdrawn(tx, entryId, to === 'out' ? { userId: by.userId, at: new Date(env.now()) } : null)
   await record(env, tx, by, to === 'out' ? 'studio.store.withdrawn' : 'studio.store.brought_back', entryId, {})
@@ -203,7 +226,7 @@ export async function withdraw(env: StudioEnv, tx: OrgTx, by: Caller, entryId: s
 
 /** For good. The projects that were made from it stay, and no longer know where they come from. */
 export async function deleteFromStore(env: StudioEnv, tx: OrgTx, by: Caller, entryId: string): Promise<void> {
-  const { row } = await hold(tx, by, entryId)
+  const { row } = await holdToDecide(tx, by, entryId)
   if (!row.withdrawnAt) throw conflict('in_store', 'Take it out of the store first.')
   await db.deleteEntry(tx, entryId)
   await record(env, tx, by, 'studio.store.deleted', entryId, { uses: row.uses })
@@ -214,7 +237,8 @@ export async function deleteFromStore(env: StudioEnv, tx: OrgTx, by: Caller, ent
 export type From = { ready: string } | { entryId: string; number: number }
 
 /** A new project with these files. The package is called as the project is. */
-export async function useFromStore(env: StudioEnv, tx: OrgTx, by: Caller, { from, title, description, message }: { from: From; title: string; description: string; message: string }): Promise<StudioProject> {
+export async function useFromStore(env: StudioEnv, tx: OrgTx, by: Caller, { from, title, description, message, unitId }: { from: From; title: string; description: string; message: string; unitId?: string | null | undefined }): Promise<StudioProject> {
+  let unitOf: string | null = null
   let files: StudioFileInput[]
   let writtenBy: Array<string | null> = []
   if ('ready' in from) files = await readyFiles(from.ready)
@@ -222,11 +246,13 @@ export async function useFromStore(env: StudioEnv, tx: OrgTx, by: Caller, { from
     const version = await visible(tx, by, from.entryId, from.number)
     if (version.state !== 'approved') throw conflict('waiting', 'This version is not approved yet.')
     // an approver sees what is withdrawn, and nobody begins with it any more
-    if ((await db.findEntry(tx, from.entryId))?.withdrawnAt) throw conflict('withdrawn', 'This was taken out of the store.')
+    const entry = await db.findEntry(tx, from.entryId)
+    if (entry?.withdrawnAt) throw conflict('withdrawn', 'This was taken out of the store.')
+    unitOf = entry?.unitId ?? null
     files = await db.readFiles(tx, from.entryId, from.number)
     writtenBy = await db.writersOf(tx, from.entryId, from.number, from.number - 1)
   }
-  const project = await createProject(env, tx, by, { title, description, message, files: await called(files, title) }, { writtenBy })
+  const project = await createProject(env, tx, by, { title, description, message, files: await called(files, title) }, { writtenBy, unitId, unitOf })
   await db.setOrigin(tx, project.id, 'ready' in from ? { readyId: from.ready, entryId: null, number: null } : { readyId: null, ...from }, new Date(env.now()))
   if ('entryId' in from) await record(env, tx, by, 'studio.store.used', from.entryId, { number: from.number, projectId: project.id })
   return project
@@ -256,7 +282,9 @@ export async function originOf(tx: OrgTx, by: Caller, projectId: string): Promis
   if (!origin) return { origin: null }
   if (origin.readyId !== null) return { origin: { ready: origin.readyId } }
   const { entryId, number } = origin as { entryId: string; number: number }
-  const row = (await db.findEntry(tx, entryId))!
+  const row = await db.findEntry(tx, entryId)
+  // it belongs to a unit that the person does not see
+  if (!row) return { origin: null }
   const newest = (await db.newestOf(tx, [entryId])).find(({ state }) => state === 'approved')
   // whoever is no approver does not hear that it was withdrawn, only that nothing new is there
   if (!newest) return { origin: null }

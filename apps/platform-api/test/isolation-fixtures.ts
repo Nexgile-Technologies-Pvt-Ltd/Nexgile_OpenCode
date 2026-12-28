@@ -3902,6 +3902,35 @@ function studioLockFixture(request: { of: 'project' | 'lock'; body?: unknown }):
   }
 }
 
+/**
+ * ORG-3: a fixture of a route about the units of A: one at the top that A's editor manages, with two below it. A project, a Runtime, a text and
+ * an entry of the store belong to the first of those, in which somebody has a place.
+ */
+function studioUnitFixture(request: (u: { top: string; unitId: string; other: string; projectId: string; runtimeId: string; textId: string; entryId: string; placeId: string; userId: string; name: string }) => { params?: Record<string, string>; query?: Record<string, string>; body?: unknown; /** So there is no id of A that B could send in its own organisation. */ namesNothing?: true }): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const { admin } = ctx.world.t
+      const orgId = A(ctx)
+      const [top, unitId, other, runtimeId, textId, entryId, placeId] = Array.from({ length: 7 }, () => Bun.randomUUIDv7()) as [string, string, string, string, string, string, string]
+      const names = [`a-secret-unit-${++n}`, `a-secret-unit-below-${n}`, `a-secret-unit-beside-${n}`]
+      const { userId } = ctx.members.A.viewer
+      // those of the test before go, with everything that was in them left where it is
+      for (const table of ['studio_projects', 'studio_runtimes', 'studio_texts', 'studio_store_entries']) await admin`update ${admin(table)} set unit_id = null where org_id = ${orgId} and unit_id is not null`
+      await admin`delete from org_units where org_id = ${orgId}`
+      await admin`insert into org_units (id, org_id, parent_id, path, name) values (${top}, ${orgId}, null, ${`{${top}}`}::uuid[], ${names[0]}), (${unitId}, ${orgId}, ${top}, ${`{${top},${unitId}}`}::uuid[], ${names[1]}), (${other}, ${orgId}, ${top}, ${`{${top},${other}}`}::uuid[], ${names[2]})`
+      await admin`insert into org_unit_people (id, org_id, unit_id, user_id, may) values (${Bun.randomUUIDv7()}, ${orgId}, ${top}, ${ctx.members.A.editor.userId}, 'manage'), (${placeId}, ${orgId}, ${unitId}, ${userId}, 'look')`
+      await admin`update studio_projects set unit_id = ${unitId} where org_id = ${orgId} and id = ${p.projectId}`
+      await admin`insert into studio_runtimes (id, org_id, name, unit_id) values (${runtimeId}, ${orgId}, ${`a-secret-studio-runtime-${n}`}, ${unitId})`
+      await admin`insert into studio_texts (id, org_id, name, version, unit_id) values (${textId}, ${orgId}, ${`a-secret-text-${n}`}, 1, ${unitId})`
+      await admin`insert into studio_store_entries (id, org_id, project_id, last_number, unit_id) values (${entryId}, ${orgId}, ${p.projectId}, 1, ${unitId})`
+      const { params = {}, query, body, namesNothing } = request({ top, unitId, other, projectId: p.projectId, runtimeId, textId, entryId, placeId, userId, name: names[1]! })
+      const make = (org: string): FixtureRequest => ({ params: { orgId: org, ...params }, ...(query && { query }), ...(body !== undefined && { body }) })
+      return { input: make(orgId), ids: [...p.ids, top, unitId, other, ...names, runtimeId, textId, entryId, placeId], ...(!namesNothing && { mixed: make(B(ctx)) }) }
+    },
+  }
+}
+
 /** ONT-6: a fixture of a route of the business map of a project of A, with one entry whose words only A knows. */
 function studioMapFixture(request: { entry?: true; query?: Record<string, string>; body?: (entry: { id: string; digest: string; revision: number }) => unknown } = {}): IsolationFixture {
   return {
@@ -6740,6 +6769,25 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.locks.lock': studioLockFixture({ of: 'project', body: { reason: 'Locked by B' } }),
   'studio.locks.unlock': studioLockFixture({ of: 'lock' }),
   'studio.locks.ask': studioLockFixture({ of: 'lock', body: { words: 'Asked by B' } }),
+  // ORG-3: units
+  'studio.units.list': studioUnitFixture(() => ({ namesNothing: true })),
+  'studio.units.create': studioUnitFixture(({ top }) => ({ body: { name: 'Made by B', parentId: top } })),
+  'studio.units.sight': studioUnitFixture(({ unitId, other }) => ({ query: { from: unitId, to: other } })),
+  'studio.units.get': studioUnitFixture(({ unitId }) => ({ params: { unitId } })),
+  'studio.units.rename': studioUnitFixture(({ unitId, name }) => ({ params: { unitId }, body: { name: 'Renamed by B', was: name } })),
+  'studio.units.lookAtMove': studioUnitFixture(({ unitId, other }) => ({ params: { unitId }, query: { to: other } })),
+  'studio.units.move': studioUnitFixture(({ unitId, other, top }) => ({ params: { unitId }, body: { to: other, was: top } })),
+  'studio.units.lookAtClose': studioUnitFixture(({ unitId }) => ({ params: { unitId } })),
+  'studio.units.close': studioUnitFixture(({ unitId }) => ({ params: { unitId }, body: { projects: 'up', saw: 1 } })),
+  'studio.units.people': studioUnitFixture(({ unitId }) => ({ params: { unitId } })),
+  'studio.units.find': studioUnitFixture(({ unitId }) => ({ params: { unitId }, query: { q: 'a-secret' } })),
+  'studio.units.addPerson': studioUnitFixture(({ other, userId }) => ({ params: { unitId: other }, body: { kind: 'person', id: userId, may: 'look' } })),
+  'studio.units.changePerson': studioUnitFixture(({ unitId, placeId }) => ({ params: { unitId, entryId: placeId }, body: { may: 'change', was: 'look' } })),
+  'studio.units.removePerson': studioUnitFixture(({ unitId, placeId }) => ({ params: { unitId, entryId: placeId } })),
+  'studio.units.placeProject': studioUnitFixture(({ projectId, unitId, other }) => ({ params: { projectId }, body: { unitId: other, was: unitId } })),
+  'studio.units.placeRuntime': studioUnitFixture(({ runtimeId, unitId, other }) => ({ params: { runtimeId }, body: { unitId: other, was: unitId } })),
+  'studio.units.placeText': studioUnitFixture(({ textId, unitId, other }) => ({ params: { textId }, body: { unitId: other, was: unitId } })),
+  'studio.units.placeEntry': studioUnitFixture(({ entryId, unitId, other }) => ({ params: { entryId }, body: { unitId: other, was: unitId } })),
   'studio.groups.list': studioAccessFixture({ of: 'org' }),
   'studio.groups.create': studioAccessFixture({ of: 'org', body: () => ({ name: 'Made by B' }) }),
   'studio.groups.get': studioAccessFixture({ of: 'group' }),

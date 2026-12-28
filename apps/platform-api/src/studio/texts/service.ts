@@ -5,6 +5,7 @@
  * - **A new version changes no project.** A person takes it into each of them, so a release says what it said when it was signed.
  * - **The file says which version a project has.** Nothing has to be kept up to date when somebody goes back to an old version of the project,
  *   puts its files in anew, or gets them from Git.
+ * - **A unit has texts of its own** (ORG-3). Projects of that unit and below it take them; whoever may change things there writes them.
  * - **The words keep their authors.** Whoever wrote something in a text cannot approve the release of a project that took it (STU-8).
  *
  * Every change writes its audit row in its own transaction. No row and no log line holds a text.
@@ -23,6 +24,8 @@ import { packageFile } from '../projects/files.ts'
 import { holdProject, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { filesOf, readFiles } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
+import { requireIn, unitForNew } from '../units/rights.ts'
+import { isUnder, lineOf } from '../units/store.ts'
 import * as db from './store.ts'
 
 export interface Writer extends StudioActor {
@@ -80,20 +83,22 @@ function fileOf(name: string, { title, description, body }: Pick<Written, 'title
   return { title, description: said.description, file: content, sha256, characters: [...said.body].length }
 }
 
-export async function createText(env: StudioEnv, tx: OrgTx, by: Writer, input: Written): Promise<StudioText> {
+export async function createText(env: StudioEnv, tx: OrgTx, by: Writer, { unitId: said, ...input }: Written): Promise<StudioText> {
+  const unitId = await unitForNew(tx, by, said, 'studio.package.edit')
   const taken = await db.namesInUse(tx)
   if (taken.size >= L.texts) throw new ApiError('limit_reached', `An organisation can have at most ${L.texts} shared texts. Delete one that nobody needs.`, { details: { limit: 'studio_texts', max: L.texts } })
   const name = idFrom(input.title, 'text', taken)
   const file = fileOf(name, input)
   const id = Bun.randomUUIDv7()
-  await db.insertText(tx, id, name, { ...file, version: 1, note: input.note, userId: by.userId, at: new Date(env.now()) })
+  await db.insertText(tx, { id, name, unitId }, { ...file, version: 1, note: input.note, userId: by.userId, at: new Date(env.now()) })
   await record(env, tx, by, 'studio.text.written', id, { version: 1, characters: file.characters })
   return getText(tx, id)
 }
 
-export async function writeText(env: StudioEnv, tx: OrgTx, by: Writer, id: string, { base, ...input }: Written & { base: number }): Promise<StudioText> {
+export async function writeText(env: StudioEnv, tx: OrgTx, by: Writer, id: string, { base, ...input }: Omit<Written, 'unitId'> & { base: number }): Promise<StudioText> {
   const text = await db.lockText(tx, id, 'change')
   if (!text) throw noText()
+  await requireIn(tx, by, text.unitId, 'change', 'studio.package.edit')
   const file = fileOf(text.name, input)
   const newest = (await db.findVersion(tx, id, text.version))!
   // also a second click, or what somebody else wrote meanwhile in the same words
@@ -108,7 +113,9 @@ export async function writeText(env: StudioEnv, tx: OrgTx, by: Writer, id: strin
 
 /** For good. The projects that have it keep it as a skill of their own. */
 export async function deleteText(env: StudioEnv, tx: OrgTx, by: Writer, id: string): Promise<void> {
-  if (!(await db.lockText(tx, id, 'change'))) throw noText()
+  const text = await db.lockText(tx, id, 'change')
+  if (!text) throw noText()
+  await requireIn(tx, by, text.unitId, 'change', 'studio.package.edit')
   const { projects } = (await forNobody(tx, () => db.findText(tx, id)))!
   await db.deleteText(tx, id)
   await record(env, tx, by, 'studio.text.deleted', id, { projects })
@@ -119,11 +126,14 @@ export async function deleteText(env: StudioEnv, tx: OrgTx, by: Writer, id: stri
 export async function textsOfProject(tx: OrgTx, projectId: string): Promise<StudioProjectTexts> {
   const project = await openProject(tx, projectId)
   const standing = new Map((await db.standingIn(tx, projectId)).map((one) => [one.textId, one]))
-  const texts = (await db.listTexts(tx)).map((row) => {
+  const above = await lineOf(tx, project.unitId)
+  const texts = (await db.listTexts(tx)).flatMap((row) => {
     const { id, name, title, description, version, note, writtenAt } = db.textJson(row)
     const here = standing.get(id)
     const has = here && (here.same ?? here.taken)
-    return { text: { id, name, title, description, version, note, writtenAt }, has: here && has ? { version: has, changed: here.same === null } : null, isNameTaken: here !== undefined && !has }
+    // one of another unit is not for this project, unless it has it already
+    if (!has && row.unitId !== null && !above.includes(row.unitId)) return []
+    return [{ text: { id, name, title, description, version, note, writtenAt }, has: here && has ? { version: has, changed: here.same === null } : null, isNameTaken: here !== undefined && !has }]
   })
   return { texts, version: project.version }
 }
@@ -135,6 +145,7 @@ export async function takeText(env: StudioEnv, tx: OrgTx, by: Writer, projectId:
   if (input.base !== project.version) throw conflict('newer_version', 'Somebody saved a newer version.', { base: input.base, currentVersion: project.version, conflicts: [], total: 0 })
   const text = await db.lockText(tx, input.textId, 'use')
   if (!text) throw noText()
+  if (!(await isUnder(tx, project.unitId, text.unitId))) throw conflict('other_unit', 'This text belongs to another unit than the project. Only projects of its unit and below it can take it.')
   if (input.version !== text.version) throw conflict('newer_text', 'Somebody wrote a newer version of this text.', { version: text.version })
 
   const path = pathOf(text.name)

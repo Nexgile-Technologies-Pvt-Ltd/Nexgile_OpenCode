@@ -281,7 +281,7 @@ export class StudioLinkService {
                 select id::text from unnest(${textArray(ask.busy)}::uuid[]) as id
                 where not exists (select 1 from studio_runtime_orders o where o.org_id = ${tx.orgId} and o.runtime_id = ${me.runtimeId} and o.id = id.id and o.state = 'taken')`
         // the first programs do not say what they have heard, and would be told the same again and again
-        return { orders: await this.take(tx, me, ask), stopped: stopped.map(({ id }) => id), ...(ask.heard && { said: await saidTo(this.deps, tx, me.runtimeId, ask) }), releases: await this.newList(tx, ask) }
+        return { orders: await this.take(tx, me, ask), stopped: stopped.map(({ id }) => id), ...(ask.heard && { said: await saidTo(this.deps, tx, me.runtimeId, ask) }), releases: await this.newList(tx, me, ask) }
       },
       { name: 'studio.link.look' },
     )
@@ -359,15 +359,15 @@ export class StudioLinkService {
   }
 
   /** The list of releases, when the Runtime takes it and has another one. A Runtime without a list knows an empty one already. */
-  private async newList(tx: OrgTx, ask: StudioLinkAsk): Promise<StudioLinkReleases | null> {
+  private async newList(tx: OrgTx, { runtimeId }: SignedIn, ask: StudioLinkAsk): Promise<StudioLinkReleases | null> {
     if (!ask.takes.includes('releases')) return null
-    const mark = await this.releases.mark(tx)
-    const known = this.lists.get(tx.orgId)
+    const mark = await this.releases.mark(tx, runtimeId)
+    const known = this.lists.get(runtimeId)
     if (known?.mark === mark && known.digest === ask.releases) return null
-    const releases = await this.releases.list(tx)
+    const releases = await this.releases.list(tx, runtimeId)
     const digest = digestOfList(releases)
     if (this.lists.size >= MOST_LISTS) this.lists.clear()
-    this.lists.set(tx.orgId, { mark, digest })
+    this.lists.set(runtimeId, { mark, digest })
     return digest === ask.releases || (ask.releases === null && releases.length === 0) ? null : { digest, releases }
   }
 
@@ -432,7 +432,7 @@ export class StudioLinkService {
       me.orgId,
       async (tx) => {
         await this.requireKey(tx, me)
-        return this.releases.file(tx, digest)
+        return this.releases.file(tx, me.runtimeId, digest)
       },
       { name: 'studio.link.release' },
     )

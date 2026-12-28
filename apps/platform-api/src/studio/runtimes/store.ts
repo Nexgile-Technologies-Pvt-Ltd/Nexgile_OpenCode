@@ -2,10 +2,11 @@
  * The connected Runtimes in the database (STU-12; migration 0359_studio_runtimes.sql says what each column is). Rules are in
  * link-service.ts and service.ts. Every function runs in the caller's organisation transaction.
  */
-import type { OrgTx } from '@nexgile/db'
+import { forNobody, type OrgTx } from '@nexgile/db'
 import { STUDIO_LINK_LIMITS, type StudioLinkAsk, type StudioLinkDay } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RUNTIME_LIMITS as L, type StudioTestRuntime, type StudioRuntime, type StudioRuntimeNumbers, type StudioRuntimeState } from '@nexgile/platform-client'
 import { textList } from '../lists.ts'
+import { unitColumns, unitJoin, unitOfThing, type InUnit, type UnitId } from '../units/store.ts'
 
 /** A clock that is wrong by less than this is not worth a word: nothing of ours needs it. */
 const CLOCK_SHOWN_MS = 60_000
@@ -13,7 +14,7 @@ const CLOCK_SHOWN_MS = 60_000
 /** What a Runtime said of itself, as it stands in `said`. */
 export type Said = Pick<StudioLinkAsk, 'takes' | 'health' | 'areas' | 'releases'>
 
-export interface RuntimeRow {
+export interface RuntimeRow extends InUnit {
   id: string
   name: string
   createdAt: Date
@@ -63,6 +64,7 @@ export function runtimeJson(r: RuntimeRow, now: number, hidden: Hidden = NOTHING
     health: said?.health ?? null,
     // not its databases: they are for those who may see a project (tables/places.ts)
     areas: said?.areas.map(({ databases: _, ...area }) => ({ ...area, active: area.active.filter(({ digest }) => !hidden.digests.has(digest)), models: area.models ?? [], files: area.files ?? false })) ?? [],
+    ...unitOfThing(r),
   }
 }
 
@@ -74,8 +76,8 @@ export function testRuntimeJson(r: RuntimeRow, now: number): StudioTestRuntime {
 
 const runtimesWith = (tx: OrgTx) => tx.fragment`
   r.id, r.name, r.created_at as "createdAt", r.created_by as "createdBy", u.display_name as "createdByName", r.code_expires_at as "codeExpiresAt", r.public_key as "publicKey",
-  r.paired_at as "pairedAt", r.taken_back_at as "takenBackAt", r.version, r.link, r.last_seen_at as "lastSeenAt", r.said, r.clock_behind_ms::float8 as "clockBehindMs", r.clock_wrong_at as "clockWrongAt", false as "isLent"
-  from studio_runtimes r left join users u on u.id = r.created_by`
+  r.paired_at as "pairedAt", r.taken_back_at as "takenBackAt", r.version, r.link, r.last_seen_at as "lastSeenAt", r.said, r.clock_behind_ms::float8 as "clockBehindMs", r.clock_wrong_at as "clockWrongAt", false as "isLent", ${unitColumns(tx)}
+  from studio_runtimes r left join users u on u.id = r.created_by ${unitJoin(tx, tx.fragment`r.unit_id`)}`
 
 export function listRuntimes(tx: OrgTx): Promise<RuntimeRow[]> {
   return tx.named('studio.runtimes.list')<RuntimeRow>`select ${runtimesWith(tx)} where r.org_id = ${tx.orgId} and r.stands_for is null order by lower(r.name), r.id limit ${L.runtimes}`
@@ -91,7 +93,7 @@ export async function findRuntime(tx: OrgTx, id: string): Promise<RuntimeRow | n
 export async function testRuntime(tx: OrgTx): Promise<RuntimeRow | null> {
   const [row] = await tx.named('studio.runtimes.ours')<RuntimeRow>`
     select id, name, created_at as "createdAt", null as "createdBy", null as "createdByName", null as "codeExpiresAt", public_key as "publicKey", paired_at as "pairedAt", taken_back_at as "takenBackAt",
-      version, link, last_seen_at as "lastSeenAt", said, clock_behind_ms::float8 as "clockBehindMs", clock_wrong_at as "clockWrongAt", true as "isLent" from public.studio_test_runtime()`
+      version, link, last_seen_at as "lastSeenAt", said, clock_behind_ms::float8 as "clockBehindMs", clock_wrong_at as "clockWrongAt", true as "isLent", null as "unitId", null as "unitName", null as "unitMay" from public.studio_test_runtime()`
   return row ?? null
 }
 
@@ -120,7 +122,7 @@ export async function lockRuntime(tx: OrgTx, id: string): Promise<RuntimeRow | n
 /** How many count for the limit. One new Runtime at a time in an organisation, so that two of them cannot both be the last. */
 export async function countRuntimes(tx: OrgTx): Promise<number> {
   await tx.named('studio.runtimes.count_lock')`select pg_advisory_xact_lock(hashtextextended(${`studio-runtimes:${tx.orgId}`}, 0))`
-  const [row] = await tx.named('studio.runtimes.count')<{ n: number }>`select count(*)::int as n from studio_runtimes where org_id = ${tx.orgId} and stands_for is null`
+  const [row] = await forNobody(tx, () => tx.named('studio.runtimes.count')<{ n: number }>`select count(*)::int as n from studio_runtimes where org_id = ${tx.orgId} and stands_for is null`)
   return row!.n
 }
 

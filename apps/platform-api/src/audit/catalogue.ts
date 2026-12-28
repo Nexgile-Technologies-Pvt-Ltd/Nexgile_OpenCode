@@ -143,6 +143,7 @@ import {
   STUDIO_KEY_HOLDERS,
   STUDIO_LOCK_LIMITS,
   STUDIO_LOCK_PARTS,
+  STUDIO_UNIT_RIGHTS,
   STUDIO_REPORT_SOURCES,
   STUDIO_TEST_RULES,
   STUDIO_WHO_WAS_RIGHT,
@@ -6480,8 +6481,8 @@ export const AUDIT_ACTIONS = {
   // STU-2: Studio's projects (ids, numbers of versions and counts; never a title, a path or a text of the package).
   'studio.project.created': {
     targetType: 'studio_project',
-    details: z.strictObject({ files: Count, sizeBytes: Bytes, copiedFrom: z.strictObject({ projectId: Uuid, version: Count }).optional(), access: z.literal('people').optional() }),
-    description: 'A person made a project in Studio, empty, with the files of its first version, or as a copy of a version of another project (`copiedFrom`). `access`: only its maker sees it at first.',
+    details: z.strictObject({ files: Count, sizeBytes: Bytes, copiedFrom: z.strictObject({ projectId: Uuid, version: Count }).optional(), access: z.literal('people').optional(), unitId: Uuid.optional() }),
+    description: 'A person made a project in Studio, empty, with the files of its first version, or as a copy of a version of another project (`copiedFrom`). `access`: only its maker sees it at first. `unitId`: the unit of the organisation that it belongs to.',
     sample: { files: 12, sizeBytes: 48_211, copiedFrom: { projectId: '0192f0c1-1111-7000-8000-000000000001', version: 7 } },
   },
   'studio.project.described': {
@@ -6576,6 +6577,66 @@ export const AUDIT_ACTIONS = {
     details: z.strictObject({ lockId: Uuid, part: z.enum(STUDIO_LOCK_PARTS), path: z.string().max(200).optional(), asked: Count }),
     description: 'A person unlocked a project of Studio, or a part of it. `asked`: how many had asked for that. A lock that ends by itself has no row: the row that set it says when.',
     sample: { lockId: '0192f0c1-1111-7000-8000-000000000005', part: 'file', path: 'rules/limits.yaml', asked: 1 },
+  },
+  'studio.project.placed': {
+    targetType: 'studio_project',
+    details: z.strictObject({ from: Uuid.nullable(), to: Uuid.nullable() }),
+    description: 'A person put a project of Studio into a unit of the organisation, or gave it to the whole organisation (null).',
+    sample: { from: null, to: '0192f0c1-1111-7000-8000-000000000006' },
+  },
+  'studio.runtime.placed': {
+    targetType: 'studio_runtime',
+    details: z.strictObject({ from: Uuid.nullable(), to: Uuid.nullable() }),
+    description: 'A person put a connected Runtime into a unit of the organisation, or gave it to the whole organisation (null).',
+    sample: { from: null, to: '0192f0c1-1111-7000-8000-000000000006' },
+  },
+  'studio.text.placed': {
+    targetType: 'studio_text',
+    details: z.strictObject({ from: Uuid.nullable(), to: Uuid.nullable() }),
+    description: 'A person put a shared text into a unit of the organisation, or gave it to the whole organisation (null).',
+    sample: { from: null, to: '0192f0c1-1111-7000-8000-000000000006' },
+  },
+  'studio.store.placed': {
+    targetType: 'studio_store_entry',
+    details: z.strictObject({ from: Uuid.nullable(), to: Uuid.nullable() }),
+    description: 'A person put an entry of the app store into a unit of the organisation, or gave it to the whole organisation (null).',
+    sample: { from: null, to: '0192f0c1-1111-7000-8000-000000000006' },
+  },
+  'studio.unit.created': {
+    targetType: 'org_unit',
+    details: z.strictObject({ parentId: Uuid.nullable() }),
+    description: 'A person made a unit in the organisation, at the top or under another one (`parentId`).',
+    sample: { parentId: null },
+  },
+  'studio.unit.renamed': {
+    targetType: 'org_unit',
+    details: z.strictObject({}),
+    description: 'A person gave a unit another name.',
+    sample: {},
+  },
+  'studio.unit.moved': {
+    targetType: 'org_unit',
+    details: z.strictObject({ from: Uuid.nullable(), to: Uuid.nullable() }),
+    description: 'A person put a unit with everything in it and below it under another one. Null: the top.',
+    sample: { from: null, to: '0192f0c1-1111-7000-8000-000000000006' },
+  },
+  'studio.unit.closed': {
+    targetType: 'org_unit',
+    details: z.strictObject({ to: Uuid.nullable(), projects: Count, runtimes: Count, texts: Count, storeEntries: Count, deleted: Count }),
+    description: 'A person closed a unit. What belonged to it belongs to the unit above from then on (`to`), or to the whole organisation (null): so many projects, Runtimes, shared texts and entries of the app store. `deleted`: so many of its projects they deleted with it.',
+    sample: { to: null, projects: 12, runtimes: 2, texts: 4, storeEntries: 1, deleted: 0 },
+  },
+  'studio.unit.given': {
+    targetType: 'org_unit',
+    details: z.strictObject({ kind: z.enum(STUDIO_ACCESS_KINDS), whoId: Uuid, may: z.enum(STUDIO_UNIT_RIGHTS), was: z.enum(STUDIO_UNIT_RIGHTS).nullable() }),
+    description: 'A person or a group got a right in a unit and in all units below it, or another one than before (`was`).',
+    sample: { kind: 'person', whoId: '0192f0c1-1111-7000-8000-000000000007', may: 'people', was: null },
+  },
+  'studio.unit.taken_away': {
+    targetType: 'org_unit',
+    details: z.strictObject({ kind: z.enum(STUDIO_ACCESS_KINDS), whoId: Uuid, was: z.enum(STUDIO_UNIT_RIGHTS) }),
+    description: 'A person or a group was taken out of a unit.',
+    sample: { kind: 'group', whoId: '0192f0c1-1111-7000-8000-000000000008', was: 'change' },
   },
   'studio.group.created': {
     targetType: 'org_group',

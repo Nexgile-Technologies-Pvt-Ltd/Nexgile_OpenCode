@@ -678,6 +678,12 @@
   "org_slugs": {
     "optional": true
   },
+  "org_unit_people": {
+    "optional": true
+  },
+  "org_units": {
+    "optional": true
+  },
   "org_word_templates": {
     "optional": true
   },

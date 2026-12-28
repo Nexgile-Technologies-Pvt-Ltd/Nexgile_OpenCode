@@ -142,6 +142,12 @@ const AS_OWNER: Record<string, string> = {
   studio_project_shut_to: 'whether one project is shut to a person: yes or no, for the list of their notifications',
   studio_projects_shut: 'the ids of the projects that are shut to the reader, for the policies `project_access`, which only take away',
   studio_projects_open: 'whether the organisation has a project that is shut to the reader: yes or no, for the same policies',
+  studio_project_grant: 'the decision for one project with whether it stands in a unit, for the check before each request (ORG-3)',
+  studio_releases_shut: 'the digests and names of packages of which only projects have a release that are shut to the reader: what a Runtime says of them is left out',
+  org_unit_rights: 'the decision itself: which units of an organisation a person sees, and what they may do there, by id (ORG-3)',
+  org_unit_reached_by: 'who may at least do something in a unit, by id, for the list of those who can approve a release',
+  org_units_shut: 'the ids of the units that are shut to the reader, for the policies `unit_access`, which only take away',
+  org_units_open: 'whether the organisation has a unit that is shut to the reader: yes or no, for the same policies',
   // a step of an organisation's setup, which is nothing of a project
   my_setup_handovers: 'the steps of a setup handed to the signed-in person, with the name of the organisation: it reads nothing of a project',
   // Studio, which has no parts

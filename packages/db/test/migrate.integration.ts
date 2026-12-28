@@ -276,6 +276,8 @@ describe('bun run db:migrate', () => {
       'org_keys',
       'org_plans',
       'org_slugs',
+      'org_unit_people',
+      'org_units',
       'org_word_templates',
       'organization_topics',
       'organizations',

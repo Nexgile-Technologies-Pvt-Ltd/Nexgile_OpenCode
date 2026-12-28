@@ -15,6 +15,7 @@ Nobody has to begin with an empty page: Studio's [app store](app-store.md) has w
 Before you build one, look whether your company has it already: [all agents](agents-list.md) of every project stand in one list.
 What holds for the whole company, such as how it writes to customers, is written once: [shared texts](shared-texts.md). A project can be for
 only some people and groups: [members of a project](project-members.md). During an audit it can be [locked](project-locks.md).
+A large company divides its work into [units](units.md), each with its own people, projects and Runtimes.
 A build server or a script can do the same with a token: [Studio for programs](studio-for-programs.md) and [from a build server](build-server.md).
 
 ## Your page

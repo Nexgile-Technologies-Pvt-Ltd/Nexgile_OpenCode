@@ -40,7 +40,7 @@ export async function invitationStarts(tx: OrgTx, deps: Deps, person: HomePerson
     : []
   const agents = isOn(deps, tx, person.userId, 'agent')
     ? await tx.named('orgs.invite_start_agents')<{ id: string; name: string; isPrivate: boolean }>`
-        select id, left(title, 200) as name, access = 'people' as "isPrivate" from studio_projects where org_id = ${tx.orgId} and deleted_at is null
+        select id, left(title, 200) as name, access = 'people' or unit_id is not null as "isPrivate" from studio_projects where org_id = ${tx.orgId} and deleted_at is null
         order by updated_at desc, id limit ${LIMIT.agent}`
     : []
   return [...specs.map((s) => ({ kind: 'spec' as const, ...s })), ...agents.map((a) => ({ kind: 'agent' as const, ...a, place: null }))]

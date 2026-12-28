@@ -138,16 +138,17 @@ export async function clearOwner(tx: OrgTx, userId: string, at: Date): Promise<L
 
 /**
  * Who hears that nobody answers for these agents, and for how many of them (ORG-1): the Owners and Admins, of those that they see, and in a
- * project of some people whoever manages it.
+ * project of some people or of a unit whoever manages it.
  */
 export function whoHears(tx: OrgTx, { projects, outside }: LeftAgents): Promise<Array<{ id: string; agents: number }>> {
   return forNobody(tx, () => tx.named('studio.registry.who_hears')<{ id: string; agents: number }>`
-    with gone as (select p.id, p.access from unnest(${uuidArray(projects)}::uuid[]) g(id) join studio_projects p on p.org_id = ${tx.orgId} and p.id = g.id),
+    with gone as (select p.id, p.access, p.unit_id is not null as in_unit from unnest(${uuidArray(projects)}::uuid[]) g(id) join studio_projects p on p.org_id = ${tx.orgId} and p.id = g.id),
     heard as (
       select m.user_id::text as id, case when m.role in ('owner', 'admin') then ${outside}::int else 0 end + (select count(*)::int from gone left join studio_project_rights(m.org_id, m.user_id) r on r.project_id = gone.id
-        where case when gone.access = 'people' then r.may = 4 or (r.may is not null and m.role in ('owner', 'admin')) else m.role in ('owner', 'admin') end) as agents
+        where case when gone.access = 'people' or gone.in_unit then r.may = 4 or (r.may is not null and m.role in ('owner', 'admin')) else m.role in ('owner', 'admin') end) as agents
       from memberships m where m.org_id = ${tx.orgId} and (m.role in ('owner', 'admin') or (m.role = any(${textList(tx, SHARERS)})
-        and exists (select 1 from studio_project_people e where e.org_id = m.org_id and e.project_id in (select id from gone where access = 'people') and e.may = 'manage' and ${entryOf(tx)})))
+        and (exists (select 1 from gone where in_unit)
+          or exists (select 1 from studio_project_people e where e.org_id = m.org_id and e.project_id in (select id from gone where access = 'people') and e.may = 'manage' and ${entryOf(tx)}))))
     )
     select id, agents from heard where agents > 0 order by id`)
 }
@@ -306,10 +307,10 @@ export const projectsOfPackages = (tx: OrgTx): Promise<Array<{ package: string; 
     select distinct on (r.package) r.package, r.project_id as "projectId" from studio_releases r join studio_projects p on p.org_id = r.org_id and p.id = r.project_id and p.deleted_at is null
     where r.org_id = ${tx.orgId} and r.state in ('published', 'taken_back') order by r.package, r.for_tests, r.published_at desc, r.id desc`)
 
-/** The projects of some people at which the reader of the transaction may only look (ORG-1). */
+/** The projects of some people, or of a unit, at which the reader of the transaction may only look (ORG-1, ORG-3). */
 export async function lookedAt(tx: OrgTx): Promise<Set<string>> {
   const rows = await tx.named('studio.registry.looked_at')<{ id: string }>`
-    select p.id::text as id from studio_projects p join studio_project_rights(${tx.orgId}, studio_reader()) r on r.project_id = p.id where p.org_id = ${tx.orgId} and p.access = 'people' and r.may = 1`
+    select p.id::text as id from studio_projects p join studio_project_rights(${tx.orgId}, studio_reader()) r on r.project_id = p.id where p.org_id = ${tx.orgId} and (p.access = 'people' or p.unit_id is not null) and r.may = 1`
   return new Set(rows.map(({ id }) => id))
 }
 

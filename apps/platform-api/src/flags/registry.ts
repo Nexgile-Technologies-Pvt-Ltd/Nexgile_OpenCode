@@ -57,8 +57,8 @@ export const SPECS_ROUTE_IDS: readonly string[] = Object.keys(ROUTES).filter((id
 /** Every route id starting `studio.` (STU-1), so later Studio routes are covered without editing this file. */
 export const STUDIO_ROUTE_IDS: readonly string[] = Object.keys(ROUTES).filter((id) => id.startsWith('studio.'))
 
-/** Who sees a project of Studio, the groups of the organisation (ORG-1), and what is locked in a project (ORG-4). */
-const STUDIO_ORG_ROUTE_IDS: readonly string[] = STUDIO_ROUTE_IDS.filter((id) => ['studio.access.', 'studio.groups.', 'studio.locks.'].some((start) => id.startsWith(start)))
+/** Who sees a project of Studio, the groups of the organisation (ORG-1), what is locked in a project (ORG-4), and the units of the organisation (ORG-3). */
+const STUDIO_ORG_ROUTE_IDS: readonly string[] = STUDIO_ROUTE_IDS.filter((id) => ['studio.access.', 'studio.groups.', 'studio.locks.', 'studio.units.'].some((start) => id.startsWith(start)))
 
 /** The routes of Studio that a program reaches with an API token (OPN-1). */
 const STUDIO_TOKEN_ROUTE_IDS: readonly string[] = STUDIO_ROUTE_IDS.filter((id) => (ROUTES as RouteTable)[id]!.auth === 'session_or_token')
@@ -92,7 +92,7 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
   },
   obs: { about: 'Operations: what agents do and cost, and who hears when something is wrong.', routes: [] },
   org: {
-    about: 'Large organisations: units, rights for each project and budgets. While it is off, nobody makes a project that only some people see, or changes who sees one, and one that is there stays shut. Nobody locks a project or a part of it either, and what is locked can be changed, because nobody could unlock it.',
+    about: 'Large organisations: units, rights for each project and budgets. While it is off, nobody makes a project that only some people see, or changes who sees one, and one that is there stays shut. Nobody locks a project or a part of it either, and what is locked can be changed, because nobody could unlock it. Nobody changes the units of the organisation either, and what belongs to one stays there: whoever works in a unit still makes new projects in it.',
     routes: STUDIO_ORG_ROUTE_IDS,
     enforcedIn: 'studio/projects/routes.ts (who sees a new project), studio/locks/check.ts (what a lock refuses)',
   },

@@ -42,7 +42,7 @@ async function heard(): Promise<StudioLinkRelease[]> {
   const { releases } = StudioLinkReleases.parse((await runtime.news()).releases)
   expect(releases.length).toBeLessThanOrEqual(MOST)
   expect(new Set(releases.map(({ digest }) => digest)).size).toBe(releases.length)
-  expect(await r.m.inA((tx) => RELEASES.list(tx))).toEqual(releases)
+  expect(await r.m.inA((tx) => RELEASES.list(tx, runtime.id))).toEqual(releases)
   return releases
 }
 const versions = (list: readonly StudioLinkRelease[], name: string) => list.filter((one) => one.package === name).map(({ version }) => Number(version.split('.')[1])).sort((a, b) => a - b)
@@ -107,7 +107,7 @@ test('when very much was taken back, the last of it is in the list and the newes
   const times: number[] = []
   for (let n = 0; n < 5; n++) {
     const start = performance.now()
-    await r.m.inA((tx) => RELEASES.list(tx))
+    await r.m.inA((tx) => RELEASES.list(tx, runtime.id))
     times.push(performance.now() - start)
   }
   console.log(`the list of ${MOST} out of ${(await r.m.w.t.admin`select count(*)::int as n from studio_releases`)[0]!.n} releases: ${times.map((ms) => `${Math.round(ms)} ms`).join(', ')}`)

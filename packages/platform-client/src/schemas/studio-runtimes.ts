@@ -19,7 +19,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
-import { StudioPerson } from './studio-projects.ts'
+import { StudioPerson, StudioUnitForNew, StudioUnitOfThing } from './studio-projects.ts'
 import { studioPeople, studioRead } from './studio-rights.ts'
 
 export const STUDIO_RUNTIME_LIMITS = {
@@ -110,6 +110,7 @@ export const StudioRuntime = z.strictObject({
     })
     .nullable(),
   areas: z.array(StudioRuntimeArea).max(200),
+  unit: StudioUnitOfThing.optional(),
 })
 export type StudioRuntime = z.infer<typeof StudioRuntime>
 
@@ -157,7 +158,7 @@ const onlyOnce = { refuse: 'the answer holds a one-time code, which is stored as
 export const STUDIO_RUNTIME_ROUTES = {
   'studio.runtimes.list': defineRoute({ id: 'studio.runtimes.list', method: 'GET', path: PATH, params: OrgParams, response: StudioRuntimeList, ...studioRead }),
   'studio.runtimes.create': defineRoute({
-    id: 'studio.runtimes.create', method: 'POST', path: PATH, params: OrgParams, body: z.strictObject({ name: StudioRuntimeName }), response: StudioRuntimeMade, status: 201, idempotency: onlyOnce, ...studioPeople('runtimes'),
+    id: 'studio.runtimes.create', method: 'POST', path: PATH, params: OrgParams, body: z.strictObject({ name: StudioRuntimeName, unitId: StudioUnitForNew }), response: StudioRuntimeMade, status: 201, idempotency: onlyOnce, ...studioPeople('runtimes'),
   }),
   'studio.runtimes.get': defineRoute({ id: 'studio.runtimes.get', method: 'GET', path: `${PATH}/:runtimeId`, params: RuntimeParams, response: StudioRuntime, ...studioRead }),
   'studio.runtimes.rename': defineRoute({

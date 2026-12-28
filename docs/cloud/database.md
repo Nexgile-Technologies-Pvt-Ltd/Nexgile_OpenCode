@@ -1866,6 +1866,12 @@ The base tables:
   rule, the document, the open point and the bug are set to null. `knowledge_chunks.page_starts` says where in a passage the pages after its
   `page` begin, so that a sentence has a page of its own; null for a file that was read before this. Its check is added `not valid` and
   validated afterwards. Expand only.
+- `0476_org_units.sql` (ORG-3, [units](../agents/units.md)) adds units inside an organisation on the tenant convention: `org_units`, a tree of at most
+  four levels with the way down to each in `path`, and `org_unit_people`, what a person or a group may do in one and below it. A project of Studio, a
+  Runtime, a shared text and an entry of the app store get `unit_id`; empty: the whole organisation, as everything that is there. The restrictive
+  policies `unit_access` hide what belongs to a unit from a person who does not see it (`org_units_shut()`), and `studio_projects_shut()` and the
+  functions beside it ask for the unit of a project too. Expand only.
+- `0477_org_units_indexes.sql` (ORG-3) indexes what belongs to a unit, on each of the four tables. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

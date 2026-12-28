@@ -2839,11 +2839,12 @@ everywhere, until the test walk of the epic. Each counts only where `studio.enab
   the list is slow or wrong, or when an address that a customer wrote down is asked too often. The page Agents is then as it was
   before, without folders, tags, people who answer and agents of other platforms, and no release is refused because nobody
   answers for an agent. **Keeps working**: what people noted stays stored, and somebody who leaves is still taken out of it.
-- **`studio.gaps.org`** (epic ORG, #1972) gates every route whose id begins with `studio.access.`, `studio.groups.` or
-  `studio.locks.` ([members of a project](../agents/project-members.md), [locks](../agents/project-locks.md)), and making a project
+- **`studio.gaps.org`** (epic ORG, #1972) gates every route whose id begins with `studio.access.`, `studio.groups.`,
+  `studio.locks.` or `studio.units.` ([members of a project](../agents/project-members.md), [locks](../agents/project-locks.md),
+  [units](../agents/units.md)), and making a project
   that only some people see. Take it away when changing who sees a project goes wrong, or when locks hold up work and nobody can
   end them. **Keeps working**: a project that only some people see stays shut for everybody else, with the same people and groups
-  as before. The database keeps the rule, and no switch opens a project. **Rests**: locks hold nothing while it is off, because
+  as before, and what belongs to a unit stays shut for everybody outside it. The database keeps the rule, and no switch opens a project. **Rests**: locks hold nothing while it is off, because
   nobody could unlock, and hold again when it is on and their time is not over.
 
 The flags expire on 2027-06-20: the issue that opens a group for everyone removes its flag, and the last one this section.
