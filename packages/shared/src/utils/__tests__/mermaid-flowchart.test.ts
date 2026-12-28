@@ -56,7 +56,7 @@ describe('a flowchart written as Mermaid allows it', () => {
     expect(unread('A@{ shape: rect }')).toBe('A@{ shape: rect }')
     expect(unread('subgraph one [My-->group]', 'direction LR', 'A:::big-->|yes|B & C', 'end', 'classDef big fill:#f9f', 'class A big', 'style B fill:#fff', 'linkStyle 0 stroke:#333', '%% C[', 'click A "x"', 'A ~~~ B', '', 'D(["round"])')).toBeNull()
     expect(unreadMermaidStatement('---\ntitle: x\n---\n%% note\nflowchart LR\n A[')).toBe('A[')
-    expect(unreadMermaidStatement('sequenceDiagram\n nothing')).toBeNull()
+    expect(unreadMermaidStatement('erDiagram\n nothing')).toBeNull()
   })
 
   test('an invisible link draws both nodes and no line; without a direction it goes from the top down', () => {

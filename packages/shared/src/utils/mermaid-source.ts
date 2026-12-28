@@ -1,4 +1,5 @@
 import { plainClassDiagram, plainEntityDiagram, plainFlowchart, unreadStatement } from './mermaid-flowchart.ts'
+import { plainSequence, plainStates, unreadOfSequence, unreadOfStates } from './mermaid-sequence.ts'
 
 const MERMAID_DIAGRAM_PREFIXES = [
   'graph ',
@@ -55,10 +56,14 @@ function diagramLines(code: string): string[] {
   return lines
 }
 
-/** The first statement of a flowchart that the renderer would leave out or cut without a word, or null; null for any other kind. */
+/** The first statement of a flowchart, a sequence or states that the renderer would leave out or cut without a word, or null; null for any other kind. */
 export function unreadMermaidStatement(code: string): string | null {
   const lines = diagramLines(code)
-  return /^\s*(?:graph|flowchart)\b/i.test(lines[0] ?? '') ? unreadStatement(flowchartStatements(lines)) : null
+  const kind = lines[0]?.trim() ?? ''
+  if (/^(?:graph|flowchart)\b/i.test(kind)) return unreadStatement(flowchartStatements(lines))
+  if (/^sequenceDiagram\b/.test(kind)) return unreadOfSequence(lines)
+  if (/^stateDiagram\b/.test(kind)) return unreadOfStates(lines)
+  return null
 }
 
 /** The lines with the links and names the renderer knows (`mermaid-flowchart.ts`). */
@@ -67,6 +72,8 @@ function plainStatements(lines: string[]): string[] {
   if (/^(?:graph|flowchart)\b/i.test(kind)) return plainFlowchart(flowchartStatements(lines))
   if (/^classDiagram\b/.test(kind)) return plainClassDiagram(lines)
   if (/^erDiagram\b/.test(kind)) return plainEntityDiagram(lines)
+  if (/^sequenceDiagram\b/.test(kind)) return plainSequence(lines)
+  if (/^stateDiagram\b/.test(kind)) return plainStates(lines)
   return lines
 }
 
