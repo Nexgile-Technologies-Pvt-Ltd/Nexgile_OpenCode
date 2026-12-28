@@ -480,8 +480,8 @@ told to the project's Admins and Owners. When somebody leaves, theirs are on the
 
 Everybody who can open the project sees its differences. Somebody who cannot open a repository (where the organisation
 [reads with each person's access](ask-the-agent.md#whose-access-the-agent-reads-with)), or who has a role on parts of the
-project only, sees that the code is one of the sides, without the extract, the file or the commit; the same for documents
-outside their parts.
+project only, or a [guest of the project](guests.md), sees that the code is one of the sides, without the extract, the file
+or the commit; the same for documents outside their parts.
 
 A project keeps at most 2,000 differences that nobody decided. Nexgile's operators can pause them for an organisation (the
 `specs.drift_differences` switch, [docs/runbooks/kill-switches.md](../runbooks/kill-switches.md)); nothing is deleted.

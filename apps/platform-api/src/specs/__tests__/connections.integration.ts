@@ -362,6 +362,19 @@ describe('who asks', () => {
     }
   })
 
+  test('a guest does not read what was found in the code: a rule that rests on it has a thing they cannot open, and a link in the text stays', async () => {
+    await x.evidence(s.p, s.checkout.id, 'REQ-CHK-001', { path: 'src/returns.ts', from: 3, to: 7, state: 'checked' })
+    const [viewer, guest] = [await x.connections(s.p, s.names.checkout, 2), await x.connections(s.p, s.names.checkout, 2, P.guest)]
+    const code = 'code:octo/shop/src/returns.ts'
+    expect(nodeOf(viewer, code)).toMatchObject({ title: 'returns.ts' })
+    expectSound(guest)
+    expect(guest.nodes.filter((n) => 'hidden' in n)).toContainEqual(expect.objectContaining({ kind: 'code', hidden: true }))
+    expect([guest.nodes.length, guest.edges.length]).toEqual([viewer.nodes.length, viewer.edges.length])
+    expect(JSON.stringify(guest)).not.toContain('returns.ts')
+    // what somebody wrote into the document is in the document they read
+    expect(nodeOf(guest, s.names.cart)).toEqual(nodeOf(viewer, s.names.cart))
+  })
+
   test('a source that is not for them is hidden, with the rest unchanged; nothing of the two answers says what it is', async () => {
     for (const depth of [1, 3]) {
       const [owner, viewer] = [await x.connections(s.p, s.names.returns, depth, P.owner), await x.connections(s.p, s.names.returns, depth, P.viewer)]

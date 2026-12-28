@@ -2,10 +2,10 @@
  * DFT-1: a project's differences as one reader may see them (docs/specs/drift-checks.md, "Differences").
  *
  * Everyone who reads the project's documents reads its differences. What stands in the code is there only for who may open
- * the repository: while the organisation lets people see code by their own access at the Git host (BRN-4), and for somebody with
- * a role on parts of the project (SGN-7), whom no repository belongs to. They read "in the code" (`readable: false`), without
- * the extract, its path, the value and what the agent wrote about it. A document outside a reader's parts is not in the rows
- * that they read, and the side it stands for is there as `readable: false`.
+ * the repository: while the organisation lets people see code by their own access at the Git host (BRN-4), and neither for
+ * somebody with a role on parts of the project (SGN-7) nor for its guest (SGN-10), whom no repository belongs to. They read
+ * "in the code" (`readable: false`), without the extract, its path, the value and what the agent wrote about it. A document
+ * outside a reader's parts is not in the rows that they read, and the side it stands for is there as `readable: false`.
  */
 import type { OrgTx } from '@nexgile/db'
 import type { Difference, DifferenceDocument, DifferencePlace, GitProvider } from '@nexgile/platform-client'
@@ -22,7 +22,7 @@ export interface DifferenceReader {
   actions: ReadonlySet<SpecsAction>
   /** The reader and the people they stand in for (SGN-8). */
   me: readonly string[]
-  /** The Git repositories (lower-case ids) whose code they may read; null: every one of the project; none for a role on parts. */
+  /** The Git repositories (lower-case ids) whose code they may read; null: every one of the project; none for a role on parts and for a guest. */
   repositories: ReadonlySet<string> | null
   /** They have a role on parts of the project: a side that is not in their rows is in another part. */
   isForParts: boolean

@@ -299,7 +299,7 @@ export function thingsOf(walk: Walk): { things: Map<string, Thing>; edges: Conne
       // not known whether they may: the part is missing
       if (walk.missing.has('sources')) continue
       hidden = 'knowledge'
-    }
+    } else if (walk.isGuest && r.x?.evidence === true) hidden = 'code'
     const thing = put(hidden ? `closed:${field(r.x, 'id') ?? `${t}|${f}|${i}`}` : t, step, hidden)
     if (!thing) continue
     const edge: ConnectionEdge = edgeOf({ f, t: thing.id, m: r.m, d: r.d })

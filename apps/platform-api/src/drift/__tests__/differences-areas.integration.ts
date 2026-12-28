@@ -5,7 +5,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Difference, DifferenceCounts, DifferenceList } from '@nexgile/platform-client'
 import { aDifference } from '../../../test/helpers/differences.ts'
-import type { Person } from '../../../test/helpers/two-orgs.ts'
+import { guestRows } from '../../../test/helpers/guests.ts'
+import { uniqueEmail, type Person } from '../../../test/helpers/two-orgs.ts'
 import { areaWorld, OURS, SECRET, traces, type AreaWorld } from '../../specs/areas/__tests__/world.ts'
 
 let world: AreaWorld
@@ -85,6 +86,23 @@ describe('a role on a part of the project (DFT-1, SGN-7)', () => {
     expect(traces(world, decided.text)).toEqual([])
     // whom she asks may be somebody of the same part only when they can decide
     expect((await ask(world.P.sue, 'POST', `/${between}/decide`, { answer: 'asked', userId: world.P.vic.userId })).status).toBe(400)
+  })
+
+  test('a guest of the project reads both passages, and of a side in the code only that there is one (SGN-10)', async () => {
+    const { w, A, P, project } = world
+    const guest = await w.signIn(uniqueEmail('differences-guest', 'client.test'))
+    await guestRows(w.t.admin, { orgId: A, projectId: project.id, by: P.owner.userId, userId: guest.userId, email: guest.email, role: 'editor', now: w.clock.now })
+    const code = await ask<Difference>(guest, 'GET', `/${ours}`)
+    expect(code.body.places.map((p) => [p.kind, p.readable, p.says, p.value, p.code])).toEqual([['requirement', true, `${OURS} is kept for 90 days.`, '90 days', null], ['code', false, null, null, null]])
+    expect(code.text).not.toContain(SECRET)
+    expect((await ask<Difference>(guest, 'GET', `/${between}`)).body.places.map((p) => p.readable)).toEqual([true, true])
+    // what waits for a member waits for them
+    expect((await ask<DifferenceCounts>(guest, 'GET', '/counts')).body).toMatchObject({ waiting: (await ask<DifferenceCounts>(world.P.whole, 'GET', '/counts')).body.waiting })
+    expect((await ask<DifferenceList>(guest, 'GET', '')).body.items.map((d) => d.number).sort()).toEqual([between, theirs].sort())
+    const list = await ask<DifferenceList>(guest, 'GET', '?state=all')
+    expect(list.body.items.map((d) => d.number).sort()).toEqual([ours, between, theirs].sort())
+    expect(list.text).not.toContain(`acme/${SECRET}`)
+    expect(list.text).not.toContain(REPOSITORY)
   })
 
   test('a document of the other part that was deleted ends the waiting for those who see all, and tells the others nothing', async () => {

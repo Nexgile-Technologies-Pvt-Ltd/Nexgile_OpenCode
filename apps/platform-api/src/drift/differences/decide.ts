@@ -32,11 +32,11 @@ export const RIGHT_FOR: Readonly<Record<Answer['answer'], readonly SpecsAction[]
 export const EITHER: readonly SpecsAction[] = RIGHT_FOR.asked
 
 /** What the actor may do on the project now. */
-export async function actionsOf(tx: OrgTx, actor: SpecsActor, projectId: string): Promise<{ actions: ReadonlySet<SpecsAction>; isForParts: boolean }> {
+export async function actionsOf(tx: OrgTx, actor: SpecsActor, projectId: string): Promise<{ actions: ReadonlySet<SpecsAction>; isForParts: boolean; isGuest: boolean }> {
   const project = await findLiveProject(tx, projectId)
   if (!project) throw new ApiError('not_found')
-  const { allowed, areas } = await allowedSpecsActions(tx, actor, project)
-  return { actions: new Set(allowed), isForParts: areas === true }
+  const { allowed, areas, guest } = await allowedSpecsActions(tx, actor, project)
+  return { actions: new Set(allowed), isForParts: areas === true, isGuest: guest === true }
 }
 
 async function lockFor(tx: OrgTx, actions: ReadonlySet<SpecsAction>, projectId: string, number: number, needs: readonly SpecsAction[]): Promise<DifferenceRow> {
