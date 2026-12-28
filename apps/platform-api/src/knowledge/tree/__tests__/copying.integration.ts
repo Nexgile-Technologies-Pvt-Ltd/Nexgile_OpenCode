@@ -148,7 +148,7 @@ describe('the normal way', () => {
 
   test('what a copy takes counts in the storage of the organisation, with its pictures', async () => {
     const { page } = await drawnPage()
-    await t.upload(t.P.pia, shop, `${own('List')}.md`, 'x'.repeat(5000), (await copied(at(page), at(page))).folderId)
+    await t.upload(t.P.pia, shop, `${own('List')}.md`, 'x'.repeat(5000), (await copied(at(page), at(page))).folderId ?? undefined)
     await readAll()
     const before = await stored()
     const copy = await copied(at(page))
