@@ -537,6 +537,8 @@ const MATRIX: Record<string, RouteCase> = {
   'specs.projects.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}`) },
   // ACC-3.1's project home: whoever may view the project
   'specs.projects.home': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/home`) },
+  // SHL-1: the numbers in the side menu
+  'specs.projects.menuCounts': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/menu-counts`) },
   // RPL-4: the next step of an area dismissed for the project, by whoever may edit its documents
   'specs.projects.areaStep': {
     action: 'document.edit',

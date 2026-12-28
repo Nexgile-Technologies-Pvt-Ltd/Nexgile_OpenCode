@@ -93,6 +93,8 @@ import { ruleChecksOn } from './rule-checks/service.ts'
 import { queueOf } from './rule-checks/store.ts'
 import { coverageOn, sourceCounts } from './source-coverage.ts'
 import { dayOf, URGENT_FIXES_FLAG } from './urgent-fixes/store.ts'
+import { menuCountHandlers } from './menu-counts.ts'
+import { waitingThreads } from './waiting-threads.ts'
 
 const ITEMS = PROJECT_HOME_LIMITS.items
 
@@ -206,22 +208,7 @@ type CommentsRow = Omit<ProjectHome['needsAttention']['comments']['items'][numbe
  */
 export async function commentsFor(tx: OrgTx, projectId: string, userId: string): Promise<ProjectHome['needsAttention']['comments']> {
   const rows = await tx.named('specs.home.comments')<CommentsRow>`
-    with unseen as (
-      select t.id as thread_id, t.document_id, max(c.created_at) as latest
-      from spec_comment_threads t
-      join spec_comments c on c.org_id = t.org_id and c.thread_id = t.id and c.deleted_at is null and c.author_user_id is distinct from ${userId}::uuid
-      left join spec_comment_reads r on r.org_id = t.org_id and r.thread_id = t.id and r.user_id = ${userId}::uuid
-      left join lateral (
-        select max(m.created_at) as at from spec_comments m
-        where m.org_id = t.org_id and m.thread_id = t.id and m.author_user_id = ${userId}::uuid
-      ) wrote on true
-      where t.org_id = ${tx.orgId} and t.project_id = ${projectId} and t.status = 'open'
-        and c.created_at > greatest(r.last_read_at, wrote.at, '-infinity'::timestamptz)
-        and (t.created_by = ${userId}::uuid or exists (
-          select 1 from spec_comments mine
-          where mine.org_id = t.org_id and mine.thread_id = t.id and (mine.author_user_id = ${userId}::uuid or ${userId}::uuid = any(mine.mentions))))
-      group by t.id, t.document_id
-    )
+    with unseen as (${waitingThreads(tx, projectId, userId)})
     select ${DOCUMENT_COLUMNS(tx)}, count(*)::int as threads, (array_agg(u.thread_id order by u.latest desc, u.thread_id))[1] as "threadId",
       max(u.latest) as "latestAt", count(*) over ()::int as total
     from unseen u
@@ -573,6 +560,7 @@ export function projectHomeHandlers(deps: AppDeps): Handlers<typeof SPECS_HOME_R
       },
     },
     ...homeStageHandlers(deps),
+    ...menuCountHandlers(deps),
     ...areaStepHandlers(deps),
   }
 }

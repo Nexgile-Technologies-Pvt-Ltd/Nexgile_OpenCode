@@ -722,6 +722,11 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     expect(out.counts.all).toBeGreaterThan(0)
     return out
   },
+  // SHL-1: the numbers in the side menu
+  'specs.projects.menuCounts': async () => {
+    const s = await specsScene()
+    return s.c.call('specs.projects.menuCounts', { params: { orgId: s.orgId, projectId: s.projectId } })
+  },
   // RPL-4: a run the agent's chat saved, one of its areas dismissed
   'specs.projects.areaStep': async () => {
     const s = await specsScene()

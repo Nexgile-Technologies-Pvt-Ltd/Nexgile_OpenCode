@@ -40,6 +40,9 @@
  * GET /api/v1/orgs/:orgId/spec-projects/:projectId/stages/:stage   specs.projects.stage   specs.project.view (session)
  * is the list behind the numbers of the requirements, the designs and the tests; the work items and the feedback have lists of
  * their own. It reads the same rows as the number, so a number and its list never differ.
+ *
+ * GET /api/v1/orgs/:orgId/spec-projects/:projectId/menu-counts   specs.projects.menuCounts   specs.project.view (session)
+ * are the numbers in the side menu (SHL-1, {@link ProjectMenuCounts}), which stands on every page of the project.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -358,6 +361,17 @@ export const ProjectHome = z.strictObject({
 export type ProjectHome = z.infer<typeof ProjectHome>
 export type ProjectHomeKind = keyof ProjectHome['needsAttention']
 
+/** SHL-1: what waits for the person behind three places of the side menu. */
+export const ProjectMenuCounts = z.strictObject({
+  /** Open comment threads that wait for them (as `needsAttention.comments` has them) in the specs, the features and the product documents. */
+  requirements: z.number().int().min(0),
+  /** Work items that are theirs and in progress. */
+  work: z.number().int().min(0),
+  /** Feedback with the status New; null for somebody with a part of the project, and for a guest, who have none. */
+  feedback: z.number().int().min(0).nullable(),
+})
+export type ProjectMenuCounts = z.infer<typeof ProjectMenuCounts>
+
 export const SPECS_HOME_ROUTES = {
   'specs.projects.home': defineRoute({
     id: 'specs.projects.home',
@@ -380,6 +394,16 @@ export const SPECS_HOME_ROUTES = {
       cursor: z.string().max(1000).optional(),
     }),
     response: ProjectStageRows,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** SHL-1: the numbers in the side menu. */
+  'specs.projects.menuCounts': defineRoute({
+    id: 'specs.projects.menuCounts',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/spec-projects/:projectId/menu-counts',
+    params: z.strictObject({ orgId: Id, projectId: Id }),
+    response: ProjectMenuCounts,
     auth: 'session',
     scope: 'org',
   }),
