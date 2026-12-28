@@ -1,11 +1,22 @@
 /** Where things are on the page: whether a place can be seen, whether a dialog is open, and the corner in which the card hides nothing. */
 
-const isSeen = (element: Element): boolean => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== 'hidden'
+const isSeen = (element: Element): boolean => {
+  const { width, height } = element.getBoundingClientRect()
+  // what only a screen reader finds is one pixel large
+  return width > 1 && height > 1 && getComputedStyle(element).visibility !== 'hidden'
+}
 
 /** The first one that can be seen. */
 export const seen = (selector: string): HTMLElement | null => [...document.querySelectorAll<HTMLElement>(selector)].find(isSeen) ?? null
 
 export const hasDialog = (): boolean => seen('dialog[open], [role="dialog"], [role="alertdialog"]') !== null
+
+/** Somebody is writing: a field has the focus with something in it, or a longer text stands in one. */
+export const hasWords = (): boolean => {
+  const { activeElement: now } = document
+  if (now instanceof HTMLInputElement && now.value !== '' && !['checkbox', 'radio', 'button', 'submit'].includes(now.type)) return true
+  return [...document.querySelectorAll('textarea')].some((field) => field.value.trim() !== '' && isSeen(field)) || (now instanceof HTMLElement && now.isContentEditable)
+}
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex="0"]'
 

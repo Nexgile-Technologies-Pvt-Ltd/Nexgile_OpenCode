@@ -22,6 +22,8 @@ export interface TourWords<Words extends string> {
   /** Only heard, with the offer: how the card is reached. */
   keys(key: string): string
   reading: string
+  /** The page of the step is not there after ten seconds. */
+  stuck: string
   start: string
   later: string
   back: string
@@ -42,7 +44,7 @@ export interface TourCardProps<Words extends string, Need extends string> {
 const PLACES: Readonly<Record<Corner, string>> = { 'bottom-end': 'bottom-4 end-4', 'bottom-start': 'bottom-4 start-4', 'top-end': 'top-20 end-4', 'top-start': 'top-20 start-4' }
 const SHAPE = 'inline-flex min-h-9 items-center justify-center rounded-lg px-3 py-1.5 text-label-sm font-semibold wrap-anywhere pointer-coarse:min-h-11'
 const LOOKS = {
-  main: `${SHAPE} bg-accent-solid text-on-accent hover:brightness-95`,
+  main: `${SHAPE} bg-accent-solid text-on-accent hover:brightness-95 aria-disabled:cursor-default aria-disabled:opacity-50`,
   usual: `${SHAPE} border border-subtle bg-paper hover:bg-fill-hover aria-disabled:cursor-default aria-disabled:opacity-50`,
   link: `${SHAPE} text-accent hover:underline ms-auto`,
 }
@@ -52,7 +54,8 @@ const heardOf = <Words extends string>(view: TourView<Words>, words: TourWords<W
   const title = words.text(view.tour.title)
   if (view.kind === 'offer') return [title, words.text(view.tour.about), words.offer(view.count), words.keys(KEY)].join(' ')
   if (view.kind === 'away') return `${title}. ${words.away(view.number)}`
-  return view.says === null ? null : `${title}, ${words.progress(view.number, view.count)}. ${words.text(view.says)}`
+  if (view.says === null) return view.isStuck ? words.stuck : null
+  return `${title}, ${words.progress(view.number, view.count)}. ${words.text(view.says)}`
 }
 
 /** The page's own heading, or its content. */
@@ -77,7 +80,7 @@ export function TourCard<Words extends string, Need extends string>({ guide, wor
     const sentence = heardOf(guide.get(), latest.current)
     if (sentence !== null) say(sentence)
     // the words of another language are no other sentence
-  }, [at, heard === null])
+  }, [at, heard === null, isReading])
 
   // Each step begins in the first corner, and the card leaves it when something lies under it
   useLayoutEffect(() => setCorner(CORNERS[0]), [at])
@@ -119,12 +122,12 @@ export function TourCard<Words extends string, Need extends string>({ guide, wor
   }, [guide, isShown])
 
   useEffect(() => {
-    if (!goesOnHere.current || !isShown || isReading) return
-    goesOnHere.current = false
+    if (!(goesOnHere.current || guide.isAsked) || !isShown || isReading) return
+    goesOnHere.current = guide.isAsked = false
     const { activeElement: now } = document
     // whoever types by now, or was led to a field, stays there
     if (now === null || now === document.body || now.matches('main, h1, h2, [tabindex="-1"]')) main.current?.focus({ preventScroll: true })
-  }, [at, isShown, isReading])
+  }, [guide, view, isShown, isReading])
 
   if (view.kind === 'none') return null
   const goes = (act: () => void) => () => {
@@ -147,7 +150,7 @@ export function TourCard<Words extends string, Need extends string>({ guide, wor
         text: <>{words.text(view.tour.about)} {words.offer(view.count)}</>,
         buttons: (
           <>
-            <button ref={main} type="button" className={LOOKS.main} data-tour-press="start" onClick={goes(() => guide.take(view.tour.id))}>{words.start}</button>
+            <button ref={main} type="button" className={LOOKS.main} data-tour-press="start" onClick={() => guide.take(view.tour.id)}>{words.start}</button>
             <button type="button" className={LOOKS.usual} data-tour-press="later" onClick={close}>{words.later}</button>
             {never}
           </>
@@ -158,13 +161,13 @@ export function TourCard<Words extends string, Need extends string>({ guide, wor
     if (view.kind === 'away') return { head, text: words.away(view.number), buttons: <button ref={main} type="button" className={LOOKS.main} data-tour-press="go-on" onClick={goes(() => guide.goOn())}>{words.goOn}</button> }
     return {
       head,
-      text: view.says === null ? words.reading : words.text(view.says),
+      text: view.says === null ? (view.isStuck ? words.stuck : words.reading) : words.text(view.says),
       buttons: (
         <>
           <button type="button" className={LOOKS.usual} data-tour-press="back" aria-disabled={view.isFirst || undefined} onClick={goes(() => guide.back())}>{words.back}</button>
           {view.isLast
             ? <button ref={main} type="button" className={LOOKS.main} data-tour-press="done" onClick={ends(() => guide.finish())}>{words.done}</button>
-            : <button ref={main} type="button" className={LOOKS.main} data-tour-press="next" onClick={goes(() => guide.next())}>{words.next}</button>}
+            : <button ref={main} type="button" className={LOOKS.main} data-tour-press="next" aria-disabled={!view.hasNext || undefined} onClick={goes(() => guide.next())}>{words.next}</button>}
           {never}
         </>
       ),
