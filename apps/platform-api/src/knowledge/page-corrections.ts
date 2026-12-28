@@ -18,6 +18,7 @@ import { KNOWLEDGE_PAGE_TEXT_MAX_CHARS, type KnowledgeScan, type KnowledgeScanBo
 import { findPersonalData } from '@nexgile/shared/personal-data'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
+import { tellKnowledgeChanged } from '../specs/activity.ts'
 import { ExtractError } from './extractor.ts'
 import { isUnsure, recognisedText, wordsOf, type KnowledgePage } from './file-pages.ts'
 import { changeAuditActor, requireFile, type FileRow } from './files.ts'
@@ -120,6 +121,7 @@ export async function correctScan(tx: OrgTx, change: PictureChange, fileId: stri
     },
     tx,
   )
+  await tellKnowledgeChanged(tx, file.projectId)
   return textJson(at.version, await scanOf(tx, at, page))
 }
 

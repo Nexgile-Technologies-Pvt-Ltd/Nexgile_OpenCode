@@ -8,15 +8,14 @@
 import type { Page } from '@playwright/test'
 import { pdfFile } from '../../../../packages/file-readers/src/testing/pdf-file.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { addProjectMember, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { expectStatus, openFile, panel, row, searchFor } from './support/knowledge-page.ts'
+import { addProjectMember, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 /** A file of 900 pages is read within this on the local stack. */
 const READ_MS = 120_000
 const PAGES = 900
 
-const panel = (page: Page) => page.locator('[data-knowledge-panel]')
-const row = (page: Page, name: string) => page.locator('[data-knowledge-file]').filter({ has: page.locator('[data-knowledge-name]').getByText(name, { exact: true }) })
 const manual = (word: string) =>
   Buffer.from(
     pdfFile(
@@ -36,35 +35,37 @@ test('a PDF of 900 pages is searched to its end, names the page that is missing,
   await openShown(page, team, `${specsPaths.project(team.orgSlug, project.key)}/knowledge`, panel(page))
   const upload = (word: string) => page.locator('[data-knowledge-file-input]').setInputFiles({ name: 'Manual.pdf', mimeType: '', buffer: manual(word) })
   const file = row(page, 'Manual.pdf')
-  const status = file.locator('[data-knowledge-status]')
   const search = async (word: string) => {
-    await panel(page).locator('[data-knowledge-search]').fill(word)
-    await panel(page).locator('[data-knowledge-search-submit]').click()
+    await searchFor(page, word)
     return panel(page).locator('[data-knowledge-hit]')
   }
 
   await upload('quillwort')
-  await expect(file).toHaveAttribute('data-knowledge-file-status', 'ready', { timeout: READ_MS })
+  await expectStatus(page, 'Manual.pdf', 'ready', READ_MS)
   await expect(file).toContainText('Part of this file is missing (1).')
   await expect((await search('quillwort')).first()).toContainText('Manual.pdf')
 
   // How far the new version is: the numbers the page is given while it is read, at a point of our own choice
-  await page.route(/\/spec-projects\/[^/]+\/knowledge(\?|$)/, async (route) => {
-    if (route.request().method() !== 'GET') return route.fallback()
+  const asked = HAS_NEW_SCREENS ? /\/orgs\/[^/]+\/knowledge\/[^/]+$/ : /\/spec-projects\/[^/]+\/knowledge(\?|$)/
+  type Read = { name: string; status: string; reading: unknown }
+  let isHeld = true
+  await page.route(asked, async (route) => {
+    if (!isHeld || route.request().method() !== 'GET') return route.fallback()
     const response = await route.fetch()
-    const body = (await response.json()) as { items?: Array<{ name: string; status: string; reading: unknown }> }
-    for (const item of body.items ?? []) if (item.name === 'Manual.pdf') Object.assign(item, { status: 'processing', reading: { part: 300, total: PAGES } })
+    const body = (await response.json()) as { items?: Read[]; file?: Read }
+    for (const item of body.items ?? (body.file ? [body.file] : [])) if (item.name === 'Manual.pdf') Object.assign(item, { status: 'processing', reading: { part: 300, total: PAGES } })
     await route.fulfill({ response, json: body })
   })
+  await openFile(page, 'Manual.pdf')
   await upload('saltbush')
-  await expect(status).toHaveText('Reading: page 300 of 900', { timeout: 30_000 })
+  await expect(file).toContainText('Reading: page 300 of 900', { timeout: 30_000 })
   await expectNoSeriousViolations(page)
   await page.setViewportSize({ width: 320, height: 720 })
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1)).toBe(true)
   await page.setViewportSize({ width: 1280, height: 800 })
 
-  await page.unroute(/\/spec-projects\/[^/]+\/knowledge(\?|$)/)
-  await expect(file).toHaveAttribute('data-knowledge-file-status', 'ready', { timeout: READ_MS })
+  isHeld = false
+  await expectStatus(page, 'Manual.pdf', 'ready', READ_MS)
   await expect((await search('saltbush')).first()).toContainText('Manual.pdf')
   await expect((await search('quillwort')).first()).toHaveCount(0)
 })

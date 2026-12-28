@@ -29,6 +29,9 @@ width. `ProjectFrame` takes it as `bar`, in the place of the heading of before. 
 | `actions` | the one or two things that most people come for. The one that is next is `primary`. TypeScript refuses a third | what is needed once a month, and what cannot be undone |
 | `menu` | everything else, in groups with a name, each entry with a verb. What is not for this person is left out (`false`); what cannot be done just now stays, with `notNow` that says why | what is already a button: the bar puts it there itself when there is no room |
 
+**`menuOpen`** is a ref for a page whose bar is replaced while it loads, such as a document whose editor brings its own: a menu
+that somebody opened before stays open.
+
 **What has no room** goes into the menu, with the same words: first the fact, then the people, the second button, the first button.
 The name and the state stay; when they are cut, the menu says them whole. The bar measures itself and not the window, because the
 agent's drawer takes room from the page. No page has to do anything for that, and none should hide a part by the width of the window.

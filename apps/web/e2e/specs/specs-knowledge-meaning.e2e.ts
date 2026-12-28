@@ -13,6 +13,7 @@ import type { Page } from '@playwright/test'
 import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
+import { panel, searchFor } from './support/knowledge-page.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type GuardedTeam } from './support/specs-fixtures.ts'
 
 const VIEWER = 'viewer@acme.test'
@@ -28,15 +29,7 @@ const NOTES = [
 
 const hits = (page: Page) => page.locator('[data-knowledge-hit]')
 
-async function search(page: Page, words: string) {
-  await page.locator('[data-knowledge-search]').fill(words)
-  const answered = page.waitForResponse((r) => r.url().includes('/knowledge/search?'))
-  await page.locator('[data-knowledge-search]').press('Enter')
-  expect((await answered).status()).toBe(200)
-  await expect(page.locator('[data-knowledge-hits], [data-knowledge-no-hits]')).toBeVisible()
-}
-
-const openKnowledge = (page: Page, team: GuardedTeam & { orgSlug: string }, key: string) => openShown(page, team, `${specsPaths.project(team.orgSlug, key)}/knowledge`, page.locator('[data-knowledge-panel]'))
+const openKnowledge = (page: Page, team: GuardedTeam & { orgSlug: string }, key: string) => openShown(page, team, `${specsPaths.project(team.orgSlug, key)}/knowledge`, panel(page))
 
 test('a question finds the passage that says the same in other words or another language, and the hit says so', async ({ page, browser, specsTeam }) => {
   test.skip(!existsSync(MODEL), 'needs the model of the search by meaning: bun run models:fetch')
@@ -53,30 +46,30 @@ test('a question finds the passage that says the same in other words or another 
 
   await openKnowledge(page, team, project.key)
   const label = en('specs.knowledge.search.byMeaning')
-  await search(page, 'How much may I spend on food?')
+  await searchFor(page, 'How much may I spend on food?')
   await expect(hits(page).first()).toContainText('travel.md')
   await expect(hits(page).first()).toContainText(label)
   await expectNoSeriousViolations(page)
-  await search(page, 'Can I send something back that I do not like?')
+  await searchFor(page, 'Can I send something back that I do not like?')
   await expect(hits(page).first()).toContainText('kunden.md')
   // the code first, although more of the files speak of paying back
-  await search(page, 'What was paid back when ERR-4711 comes?')
+  await searchFor(page, 'What was paid back when ERR-4711 comes?')
   await expect(hits(page).first()).toContainText('ERR-4711')
   // words that are there say nothing about meaning
-  await search(page, '"reported twice"')
+  await searchFor(page, '"reported twice"')
   await expect(hits(page)).toHaveCount(1)
   await expect(hits(page).first()).not.toContainText(label)
 
   const viewer = team.people[VIEWER]!.page
   await viewer.setViewportSize({ width: 320, height: 800 })
   await openKnowledge(viewer, team, project.key)
-  await search(viewer, 'How much may I spend on food?')
+  await searchFor(viewer, 'How much may I spend on food?')
   await expect(hits(viewer).first()).toContainText(label)
   expect(await viewer.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
 
   await setFlag('specs.knowledge_meaning', '--deny-org', team.orgSlug)
   await expect.poll(() => found('How much may I spend on food?'), { timeout: 40_000, intervals: [1000] }).toEqual([])
-  await search(page, 'reimbursement ceiling')
+  await searchFor(page, 'reimbursement ceiling')
   await expect(hits(page)).toHaveCount(1)
   await expect(hits(page).first()).not.toContainText(label)
 })

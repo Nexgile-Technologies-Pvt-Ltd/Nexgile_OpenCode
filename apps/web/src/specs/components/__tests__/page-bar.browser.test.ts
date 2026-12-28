@@ -316,6 +316,36 @@ describe.skipIf(fixture.isMissing)('the page bar', () => {
     })
   }, 60_000)
 
+  test('another bar takes the place of this one while the page loads: a menu that is open stays open, and one that is closed stays closed', async () => {
+    await open(async page => {
+      const entries = page.locator('[data-page-bar-entries]')
+      const focused = () => page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.barEntry ?? null)
+      await openMenu(page)
+      await show(page, { bar: 2, many: 1 })
+      await isOpen(page)
+      expect(await entries.count()).toBe(1)
+      await entries.locator('[data-bar-entry="add-1"]').waitFor()
+      // the keys go on in it, and Escape leads to the three dots that are there now
+      await press(page, 'Home')
+      await press(page, 'ArrowDown')
+      expect(await focused()).toBe('search')
+      await press(page, 'Escape')
+      await entries.waitFor({ state: 'detached' })
+      expect(await page.locator('[data-page-bar-menu]').evaluate(node => node === document.activeElement)).toBe(true)
+      await show(page, { bar: 3 })
+      await page.waitForTimeout(100)
+      expect(await entries.count()).toBe(0)
+      // what was chosen closes it for the next one too
+      await openMenu(page)
+      await entries.locator('[data-bar-entry="link"]').click()
+      await entries.waitFor({ state: 'detached' })
+      await show(page, { bar: 4 })
+      await page.waitForTimeout(100)
+      expect(await entries.count()).toBe(0)
+      expect(await ran(page)).toEqual(['link'])
+    })
+  }, 60_000)
+
   test('thirty entries on a phone: the list scrolls, the field stays, and every entry has room for a finger', async () => {
     await open(async page => {
       await show(page, { width: 320, many: 25 })

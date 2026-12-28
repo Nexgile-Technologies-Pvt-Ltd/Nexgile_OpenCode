@@ -25,7 +25,8 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { connectPath, openSource, panel, searchFor } from './support/knowledge-page.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -132,7 +133,7 @@ test('an Owner chooses a library by keyboard, reads the numbers before anything 
   })
 
   await test.step('the list of sites: one is closed, says which role is missing, and is open once it was given', async () => {
-    await openShown(page, team, knowledge(team, project.key), add(page))
+    await openShown(page, team, connectPath(knowledge(team, project.key)), add(page))
     await enter(page, '[data-knowledge-connect]')
     await expect(page.locator('[data-choose-connection]')).toBeFocused()
     const closed = dialog(page).locator('[data-place-closed]')
@@ -239,7 +240,7 @@ test('an Owner chooses a library by keyboard, reads the numbers before anything 
     await page.keyboard.press('Escape')
     const waiting = row(page, nameOf(sp.open.name))
     await expect(waiting).toHaveAttribute('data-knowledge-connected-phase', 'counted')
-    await reloadShown(page, team, waiting)
+    await openSource(page, team, knowledge(team, project.key), nameOf(sp.open.name))
     await fits320(page)
     await enter(page, '[data-knowledge-review]')
     await expect(total(page)).toContainText('4 left out')
@@ -258,9 +259,8 @@ test('an Owner chooses a library by keyboard, reads the numbers before anything 
       const files = await filesOf(team, project.id)
       expect(files.map((f) => `${f.name} ${f.status}`).sort()).toEqual(['Old.md ready', 'Older.md ready', 'Refunds.md ready', 'Shipping.md ready'])
     }).toPass({ timeout: JOBS_MS })
-    await reloadShown(page, team, page.locator('[data-knowledge-search]'))
-    await page.locator('[data-knowledge-search]').fill(word)
-    await page.keyboard.press('Enter')
+    await openShown(page, team, knowledge(team, project.key), panel(page))
+    await searchFor(page, word)
     const hits = page.locator('[data-knowledge-hits]')
     await expect(hits).toContainText('Refunds.md')
     await expect(hits.getByRole('link', { name: /original of Refunds\.md/ })).toHaveAttribute('href', new RegExp(`^https://fabrikam\\.sharepoint\\.com${sp.open.path}/`))
@@ -279,7 +279,7 @@ test('what is copied is changed only after its numbers were confirmed', async ({
   await addProjectMember(team, project.id, VIEWER, 'viewer')
   const sp = await connected(team)
   for (const name of ['A.md', 'B.md', 'Old/C.md']) await sp.file(name, `# ${name}\n\nMade up.\n`)
-  await openShown(page, team, knowledge(team, project.key), add(page))
+  await openShown(page, team, connectPath(knowledge(team, project.key)), add(page))
   await countLibrary(page, sp.open.name)
   await expect(total(page)).toHaveText(/^3 files, /, { timeout: JOBS_MS })
   await forEveryone(page)
@@ -317,7 +317,7 @@ test('what is copied is changed only after its numbers were confirmed', async ({
   await fits320(page)
   for (const email of [EDITOR, VIEWER]) {
     const theirs = team.people[email]!.page
-    await openShown(theirs, team, knowledge(team, project.key), row(theirs, nameOf(sp.open.name)))
+    await openSource(theirs, team, knowledge(team, project.key), nameOf(sp.open.name))
     await expect(row(theirs, nameOf(sp.open.name))).toContainText('until an Owner or Admin of the organisation confirms them')
     await expect(row(theirs, nameOf(sp.open.name)).locator('[data-knowledge-review], [data-knowledge-change]')).toHaveCount(0)
     await expect(add(theirs)).toHaveCount(0)
@@ -352,9 +352,10 @@ test('what is copied is changed only after its numbers were confirmed', async ({
   // With the feature off nothing can be added or changed, and what is copied goes on
   await setFlag('specs.knowledge_connected_sources', '--deny-org', team.orgSlug)
   await expect(async () => {
-    await reloadShown(page, team, mine)
+    await openShown(page, team, connectPath(knowledge(team, project.key)), panel(page))
     await expect(add(page)).toHaveCount(0, { timeout: 1000 })
   }).toPass({ timeout: 60_000 })
+  await openSource(page, team, knowledge(team, project.key), nameOf(sp.open.name))
   await expect(mine.locator('[data-knowledge-change]')).toHaveCount(0)
   await expect(mine.locator('[data-knowledge-sync-now]')).toBeEnabled()
   await expect(mine.locator('[data-knowledge-remove-source]')).toBeVisible()
@@ -389,13 +390,12 @@ test('a list and the pages of a site are chosen as a whole, copied, found, and f
   const listRow = row(page, `${sp.open.name} - Countries`)
   const pagesRow = row(page, `${sp.open.name} - Site pages`)
   const find = async (who: Page, words: string, name: string) => {
-    await who.locator('[data-knowledge-search]').fill(words)
-    await who.keyboard.press('Enter')
+    await searchFor(who, words)
     await expect(who.locator('[data-knowledge-hits]')).toContainText(name)
   }
 
   await test.step('what a site has: its library opens, its pages and lists do not, and say how much is in them', async () => {
-    await openShown(page, team, knowledge(team, project.key), add(page))
+    await openShown(page, team, connectPath(knowledge(team, project.key)), add(page))
     await open('Countries')
     await expect(dialog(page).locator('[data-place]')).toHaveCount(4)
     await expect(place('Countries')).toContainText('List, 300 rows')
@@ -433,7 +433,7 @@ test('a list and the pages of a site are chosen as a whole, copied, found, and f
       expect((await filesOf(team, project.id)).map((f) => `${f.name} ${f.status} ${f.currentVersion}`)).toEqual(['Countries.md ready 1'])
     }).toPass({ timeout: JOBS_MS })
     const theirs = team.people[VIEWER]!.page
-    await openShown(theirs, team, knowledge(team, project.key), theirs.locator('[data-knowledge-search]'))
+    await openShown(theirs, team, knowledge(team, project.key), panel(theirs))
     await expect(add(theirs)).toHaveCount(0)
     await find(theirs, country, 'Countries.md')
     await expect(theirs.locator('[data-knowledge-hits]')).toContainText('750')
@@ -463,13 +463,14 @@ test('a list and the pages of a site are chosen as a whole, copied, found, and f
     await expect(async () => {
       expect((await filesOf(team, project.id)).map((f) => `${f.name} ${f.status}`).sort()).toEqual(['Countries.md ready', 'Working from home.html ready'])
     }).toPass({ timeout: JOBS_MS })
-    await reloadShown(page, team, page.locator('[data-knowledge-search]'))
+    await openShown(page, team, knowledge(team, project.key), panel(page))
     await find(page, rule, 'Working from home.html')
     await expect(page.locator('[data-knowledge-hits]').getByRole('link', { name: /original of Working from home\.html/ })).toHaveAttribute('href', new RegExp(`^https://fabrikam\\.sharepoint\\.com${sp.open.path}/SitePages/`))
     await expectNoSeriousViolations(page)
   })
 
   await test.step('a list that is too long is left out, with the reason in the numbers', async () => {
+    await openShown(page, team, connectPath(knowledge(team, project.key)), add(page))
     await open('Every order')
     await choose('Every order')
     await enter(page, '[data-choose-count]')
@@ -487,7 +488,7 @@ test('a place that is too large, the same place again, a folder that is gone and
   const project = await createProject(team, { name: 'Words', key: 'WRD' })
   const sp = await connected(team)
   await sp.file('A.md', '# A\n\nMade up.\n')
-  await openShown(page, team, knowledge(team, project.key), add(page))
+  await openShown(page, team, connectPath(knowledge(team, project.key)), add(page))
 
   // the stack's limit is 50,000 files: the answer of the count is given more
   const preview = /\/knowledge-sources\/[^/]+\/preview$/

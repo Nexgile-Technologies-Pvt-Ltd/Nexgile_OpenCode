@@ -16,7 +16,8 @@ import { setFlag } from '../support/admin.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { connectPath, openFile, openSource, searchFor, showPreview } from './support/knowledge-page.ts'
+import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const VIEWER = 'viewer@acme.test'
 const MB = 1024 * 1024
@@ -58,7 +59,6 @@ const total = (page: Page) => dialog(page).locator('[data-counted-total]')
 const start = (page: Page) => dialog(page).locator('[data-choose-start]')
 const kept = (page: Page, value: 'copied' | 'at_source') => dialog(page).locator(`[data-choice="originals:${value}"]`)
 const row = (page: Page, name: string) => page.locator('[data-knowledge-connected]').filter({ has: page.getByRole('heading', { level: 3, name, exact: true }) })
-const file = (page: Page, name: string) => page.locator('[data-knowledge-file]').filter({ hasText: name })
 const filesOf = async (team: SpecsTeam, projectId: string) => (await clientOf(team).call('specs.knowledge.project.list', { params: { orgId: team.orgId, projectId } })).items
 const usageOf = (team: SpecsTeam) => clientOf(team).call('storage.usage', { params: { orgId: team.orgId } })
 
@@ -104,7 +104,7 @@ test('a library over the limit fits as text and links; its files lead to their o
   const address = (path: string) => `https://fabrikam.sharepoint.com${sp.site.path}/Manuals/${path}`
 
   await test.step('21 GB: only the text fits, and is chosen; copies cannot be started and say why', async () => {
-    await openShown(page, team, knowledge(team, project.key), add(page))
+    await openShown(page, team, connectPath(knowledge(team, project.key)), add(page))
     await countLibrary(page, sp.site.name, 'Scans')
     await expect(total(page)).toContainText('440 files', { timeout: JOBS_MS })
     await expect(kept(page, 'at_source')).toBeChecked()
@@ -143,12 +143,9 @@ test('a library over the limit fits as text and links; its files lead to their o
   })
 
   await test.step('found, read as text, and opened there: no preview, no download, and nothing is stored', async () => {
-    await page.locator('[data-knowledge-search]').fill(`"${word}"`)
-    await page.keyboard.press('Enter')
+    await searchFor(page, `"${word}"`)
     await expect(page.locator('[data-knowledge-hits]')).toContainText('Pump.md')
-    await page.locator('[data-knowledge-search]').fill('')
-    await page.keyboard.press('Enter')
-    const pump = file(page, 'Pump.md')
+    const pump = await openFile(page, 'Pump.md')
     const link = pump.locator('a[data-knowledge-at-source]')
     await expect(link).toHaveAttribute('href', address('Pumps/Pump.md'))
     await expect(link).toHaveAttribute('target', '_blank')
@@ -162,7 +159,7 @@ test('a library over the limit fits as text and links; its files lead to their o
     expect(usage.atSource.files).toBe(2)
     expect(usage.byClass.find((c) => c.class === 'knowledge')?.bytes ?? 0).toBe(0)
     // its own page has the text and the same way to the file
-    await openShown(page, team, `${knowledge(team, project.key)}/${one!.id}`, page.locator('[data-knowledge-at-source]'))
+    await openShown(page, team, `${knowledge(team, project.key)}/${one!.id}`, page.locator('[data-knowledge-at-source]').first())
     await expect(page.getByText(`The ${word} valve opens at 4 bar.`)).toBeVisible()
     await expect(page.locator('a[data-knowledge-at-source]')).toHaveAttribute('href', address('Pumps/Pump.md'))
     await expectNoSeriousViolations(page)
@@ -170,10 +167,10 @@ test('a library over the limit fits as text and links; its files lead to their o
 
   await test.step('a Viewer finds and opens the same, and can change nothing', async () => {
     const theirs = team.people[VIEWER]!.page
-    await openShown(theirs, team, knowledge(team, project.key), row(theirs, manuals))
+    await openSource(theirs, team, knowledge(team, project.key), manuals)
     await expect(row(theirs, manuals).locator('[data-knowledge-originals="at_source"]')).toBeVisible()
     await expect(row(theirs, manuals).locator('[data-knowledge-originals-change]')).toHaveCount(0)
-    await expect(file(theirs, 'Pump.md').locator('a[data-knowledge-at-source]')).toHaveAttribute('href', address('Pumps/Pump.md'))
+    await expect((await openFile(theirs, 'Pump.md')).locator('a[data-knowledge-at-source]')).toHaveAttribute('href', address('Pumps/Pump.md'))
   })
 
   await test.step('both numbers stand in Settings, Usage', async () => {
@@ -183,7 +180,7 @@ test('a library over the limit fits as text and links; its files lead to their o
   })
 
   await test.step('copied again after a question, asked by keyboard: the safe answer has the focus', async () => {
-    await openShown(page, team, knowledge(team, project.key), mine)
+    await openSource(page, team, knowledge(team, project.key), manuals)
     const change = mine.locator('[data-knowledge-originals-change="copied"]')
     await change.focus()
     await page.keyboard.press('Enter')
@@ -197,10 +194,10 @@ test('a library over the limit fits as text and links; its files lead to their o
     await tabTo(page, '[data-knowledge-originals-yes]')
     await page.keyboard.press('Enter')
     await expect(mine.locator('[data-knowledge-originals="copied"]')).toBeVisible()
-    const pump = file(page, 'Pump.md')
-    await expect(pump.locator('[data-knowledge-preview-toggle]')).toBeVisible({ timeout: JOBS_MS })
+    const pump = await openFile(page, 'Pump.md')
+    await expect(pump.locator('[data-knowledge-preview-toggle], [data-knowledge-look-toggle]')).toBeVisible({ timeout: JOBS_MS })
     await expect(pump.locator('[data-knowledge-at-source]')).toHaveCount(0)
-    await pump.locator('[data-knowledge-preview-toggle]').click()
+    await showPreview(page, 'Pump.md')
     await expect(pump).toContainText(`The ${word} valve opens at 4 bar.`)
     // the same file, not a new version of it
     expect((await filesOf(team, project.id)).map((f) => f.currentVersion)).toEqual([1, 1])
@@ -208,25 +205,26 @@ test('a library over the limit fits as text and links; its files lead to their o
   })
 
   await test.step('and let go: the copies are deleted, the text stays', async () => {
+    await openSource(page, team, knowledge(team, project.key), manuals)
     await mine.locator('[data-knowledge-originals-change="at_source"]').click()
     await expect(mine.locator('[data-knowledge-originals-ask="at_source"]')).toContainText('All copies of files')
     await expectNoSeriousViolations(page)
     await mine.locator('[data-knowledge-originals-yes]').click()
     await expect(mine.locator('[data-knowledge-originals="at_source"]')).toBeVisible()
-    await expect(file(page, 'Pump.md').locator('a[data-knowledge-at-source]')).toBeVisible({ timeout: JOBS_MS })
+    await expect((await openFile(page, 'Pump.md')).locator('a[data-knowledge-at-source]')).toBeVisible({ timeout: JOBS_MS })
     await expect.poll(async () => (await usageOf(team)).byClass.find((c) => c.class === 'knowledge')?.bytes ?? 0, { timeout: JOBS_MS }).toBe(0)
-    await page.locator('[data-knowledge-search]').fill(`"${word}"`)
-    await page.keyboard.press('Enter')
+    await searchFor(page, `"${word}"`)
     await expect(page.locator('[data-knowledge-hits]')).toContainText('Pump.md')
   })
 
   await test.step('switched off: the source goes on and can go back to copies, and a new one has no choice', async () => {
     await setFlag('specs.knowledge_text_only', '--deny-org', team.orgSlug)
     await flagIs(team, 'specs.knowledge_text_only', false)
-    await reloadShown(page, team, mine)
+    await openSource(page, team, knowledge(team, project.key), manuals)
     await expect(mine.locator('[data-knowledge-originals-change="copied"]')).toBeVisible()
-    await expect(file(page, 'Pump.md').locator('a[data-knowledge-at-source]')).toBeVisible()
+    await expect((await openFile(page, 'Pump.md')).locator('a[data-knowledge-at-source]')).toBeVisible()
     // the numbers of the first step still wait for somebody to start it
+    await openSource(page, team, knowledge(team, project.key), `${sp.site.name} - Scans`)
     await row(page, `${sp.site.name} - Scans`).locator('[data-knowledge-review]').click()
     await expect(dialog(page).locator('[data-counted-over="bytes"]')).not.toContainText(o('fits'))
     await expect(kept(page, 'at_source')).toHaveCount(0)

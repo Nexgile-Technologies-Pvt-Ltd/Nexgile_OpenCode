@@ -33,7 +33,9 @@ const menus = (page: Page) => toolbar(page).locator('button[aria-haspopup="menu"
 /** The open menu. With a search over its entries it is a box with a menu in it. */
 const entries = (page: Page) => page.locator('[data-page-bar-entries]').or(page.locator('[role="menu"]:not([data-page-bar-entries] [role="menu"], [data-page-bar-entries])').filter({ has: page.locator('[data-document-action]') }))
 const idsIn = (place: Locator) => place.locator('[data-document-action]').evaluateAll((all) => all.map((e) => e.getAttribute('data-document-action')!))
-const agentTab = (page: Page) => page.locator('[data-frame-tab="agent"], [data-frame-open="agent"]')
+const agentTabs = (page: Page) => page.locator('[data-frame-tab="agent"], [data-frame-open="agent"]')
+/** The one of them that is in use: the tab, or the button at the edge while the panel is folded. Behind a panel that lies over the text the edge is inert. */
+const agentTab = (page: Page) => page.locator('[data-frame-tab="agent"], [data-frame-open="agent"]:not([inert] *)').filter({ visible: true })
 
 /** Opens one menu after the other and looks into it, until `look` answers true. Then this menu stays open. */
 async function lookInto(page: Page, look: (entries: Locator, menu: Locator) => Promise<boolean>, open = (menu: Locator) => menu.click()): Promise<boolean> {
@@ -57,7 +59,7 @@ export async function documentActions(page: Page): Promise<string[]> {
     ids.push(...(await idsIn(open)))
     return false
   })
-  if ((await isNewPage(page)) && (await agentTab(page).count()) > 0) ids.push('agent.chat')
+  if ((await isNewPage(page)) && (await agentTabs(page).count()) > 0) ids.push('agent.chat')
   return ids
 }
 

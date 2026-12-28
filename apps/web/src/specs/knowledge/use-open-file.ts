@@ -20,8 +20,9 @@ export type OpenFile =
 export interface OpenFileState {
   /** Null: no file is open. */
   open: OpenFile | null
-  /** It is this now, as an action answered. */
+  /** It is this now, as an action answered. An answer about a file that is no longer open changes nothing. */
   put(file: KnowledgeFile): void
+  /** Reads the file that is open when it is called, also from an action that began while another one was. */
   reread(): Promise<void>
 }
 
@@ -55,7 +56,10 @@ export function useOpenFile(client: Pick<PlatformClient, 'call'>, orgId: string,
     }
   }, [read])
 
-  const reread = useCallback(() => read(false), [read])
+  // an action answers when it is done, and somebody may have gone to another file by then
+  const latest = useRef({ fileId, read })
+  latest.current = { fileId, read }
+  const reread = useCallback(() => latest.current.read(false), [])
   const known = file.state === 'ready' ? file.detail.file : null
   useProjectEvents(orgId, known ? projectId : null, useCallback(() => void reread(), [reread]))
   usePeriodicRefresh(() => known && void reread(), RECHECK_MS)
@@ -68,13 +72,12 @@ export function useOpenFile(client: Pick<PlatformClient, 'call'>, orgId: string,
 
   const put = useCallback(
     (next: KnowledgeFile) => {
-      // an answer that was asked for before this change is older than it
-      turn.current += 1
+      if (next.id !== latest.current.fileId) return
       setHeld((now) => (now.fileId === next.id && now.file.state === 'ready' ? { ...now, file: { state: 'ready', detail: { ...now.file.detail, file: next } } } : now))
-      // its versions and who can read it come with the file
-      if (next.id === fileId) void reread()
+      // its versions and who can read it come with the file; what was asked for before this change is older than it
+      void reread()
     },
-    [fileId, reread],
+    [reread],
   )
   return { open: fileId === null ? null : file, put, reread }
 }

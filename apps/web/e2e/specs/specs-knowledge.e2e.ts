@@ -50,7 +50,8 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { holds } from '../support/waits.ts'
 import { stack } from '../support/stack.ts'
 import { pdfFile, type PdfPage } from '../../../../packages/file-readers/src/testing/pdf-file.ts'
-import { addProjectMember, apiTokenOf, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test } from './support/specs-fixtures.ts'
+import { announced, chooseFiles, deleteFile, empty, expectStatus, expectVersion, hidePreview, listed, noHits, openFile, panel, pressAction, searchFor, showFacts, showPreview, showVersions, undescribed, writeNote } from './support/knowledge-page.ts'
+import { addProjectMember, apiTokenOf, clientOf, createProject, expect, openShown, reloadShown, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
 import { expectOpenTab } from './support/project-tabs.ts'
 
 const FIXTURES = join(import.meta.dirname, '../../../../packages/file-readers/src/__tests__/fixtures')
@@ -61,18 +62,11 @@ const VIEWER = 'viewer@acme.test'
 const READY_MS = 60_000
 
 const knowledgePath = (orgSlug: string, key: string) => `${specsPaths.project(orgSlug, key)}/knowledge`
-const row = (page: Page, name: string) => page.locator('[data-knowledge-file]').filter({ has: page.locator('[data-knowledge-name]', { hasText: name }) })
 
 async function readyWithin(page: Page, name: string, status: 'ready' | 'refused' = 'ready'): Promise<number> {
   const started = Date.now()
-  await expect(row(page, name)).toHaveAttribute('data-knowledge-file-status', status, { timeout: READY_MS })
+  await expectStatus(page, name, status, READY_MS)
   return Date.now() - started
-}
-
-async function search(page: Page, words: string) {
-  await page.locator('[data-knowledge-search]').fill(words)
-  await page.locator('[data-knowledge-search-submit]').click()
-  await expect(page.locator('[data-knowledge-hits], [data-knowledge-no-hits]')).toBeVisible()
 }
 
 test('a DOCX and a note become Ready and searchable; versions download; a secret is Refused; a Viewer only reads', async ({ page, browser, specsTeam }) => {
@@ -83,39 +77,35 @@ test('a DOCX and a note become Ready and searchable; versions download; a secret
 
   await page.goto(knowledgePath(team.orgSlug, project.key))
   await expectOpenTab(page, 'knowledge')
-  await expect(page.locator('[data-knowledge-empty]')).toBeVisible()
-  await expect(page.locator('[data-knowledge-choose]')).toBeVisible()
+  await expect(empty(page)).toBeVisible()
+  await expect(chooseFiles(page)).toBeVisible()
   await expectNoSeriousViolations(page)
 
   // The DOCX through the picker: Processing, then Ready
   await page.locator('[data-knowledge-file-input]').setInputFiles(join(FIXTURES, 'requirements-3mb.docx'))
-  await expect(page.locator('[data-knowledge-announcement]')).toContainText(/uploaded|Uploading/)
+  await expect(announced(page)).toContainText(/uploaded|Uploading/)
   const docxMs = await readyWithin(page, 'requirements-3mb.docx')
 
   // A note
-  await page.locator('[data-knowledge-note-toggle]').click()
-  await page.locator('[data-knowledge-note-name]').fill('decisions.md')
-  await page.locator('[data-knowledge-note-text]').fill('# Decisions\n\n## Retention\n\nWe keep invoices for the turquoise ledger period.\n')
-  await page.locator('[data-knowledge-note-save]').click()
+  await writeNote(page, 'decisions.md', '# Decisions\n\n## Retention\n\nWe keep invoices for the turquoise ledger period.\n')
   const noteMs = await readyWithin(page, 'decisions.md')
   console.log(`[sag-02] e2e: the 3 MB DOCX was Ready ${docxMs} ms after the upload, the note ${noteMs} ms after saving`)
 
   // A phrase of the DOCX's second section comes back first, with its heading path
-  await search(page, 'magnetic lantern policy')
+  await searchFor(page, 'magnetic lantern policy')
   const first = page.locator('[data-knowledge-hit]').first()
   await expect(first).toContainText('requirements-3mb.docx')
   await expect(first.locator('[data-knowledge-hit-path]')).toContainText('Link expiry')
   await expect(first.locator('[data-knowledge-hit-snippet]')).toContainText(/magnetic lantern policy/i)
 
   // A file is found by its name too, though no passage of it has the words
-  await search(page, 'requirements-3')
+  await searchFor(page, 'requirements-3')
   await expect(page.locator('[data-knowledge-named-file]')).toHaveText(['requirements-3mb.docx'])
-  await search(page, 'magnetic lantern policy')
+  await searchFor(page, 'magnetic lantern policy')
   await expect(page.locator('[data-knowledge-named]')).toHaveCount(0)
 
   // Its versions, and the download link: a 302 to a 5-minute link of the stored copy
-  const docx = row(page, 'requirements-3mb.docx')
-  await docx.locator('[data-knowledge-versions-toggle]').click()
+  const docx = await showVersions(page, 'requirements-3mb.docx')
   const link = docx.locator('[data-knowledge-download="1"]')
   await expect(link).toBeVisible()
   const download = await page.context().request.get(new URL((await link.getAttribute('href'))!, page.url()).toString(), { maxRedirects: 0 })
@@ -125,55 +115,54 @@ test('a DOCX and a note become Ready and searchable; versions download; a secret
   // A file with a secret shape is Refused with the rule and line; the value is nowhere on the page
   await page.locator('[data-knowledge-file-input]').setInputFiles({ name: 'has-secret.md', mimeType: 'text/markdown', buffer: Buffer.from(`# Credentials\n\nThe deploy notes.\n\nvalue: ${AWS_KEY}\n`) })
   await readyWithin(page, 'has-secret.md', 'refused')
-  await expect(row(page, 'has-secret.md').locator('[data-knowledge-reason]')).toContainText('line 5')
-  await expect(row(page, 'has-secret.md').locator('[data-knowledge-reason]')).toContainText('an AWS access key')
+  await expect((await openFile(page, 'has-secret.md')).locator('[data-knowledge-reason]')).toContainText('line 5')
+  await expect((await openFile(page, 'has-secret.md')).locator('[data-knowledge-reason]')).toContainText('an AWS access key')
   expect(await page.content()).not.toContain(AWS_KEY)
   await expectNoSeriousViolations(page)
 
   // Delete asks once more inline, then the note is gone
-  const note = row(page, 'decisions.md')
-  await note.locator('[data-knowledge-delete]').click()
-  await note.locator('[data-knowledge-delete-confirm]').click()
-  await expect(row(page, 'decisions.md')).toHaveCount(0)
-  await expect(page.locator('[data-knowledge-announcement]')).toContainText('decisions.md was deleted.')
+  await deleteFile(page, 'decisions.md')
+  await expect(announced(page)).toContainText('decisions.md was deleted.')
 
   // A Viewer of the project: searches and reads, cannot add or delete
   const viewer = team.people[VIEWER]!.page
   await viewer.goto(knowledgePath(team.orgSlug, project.key))
-  await expect(row(viewer, 'requirements-3mb.docx')).toBeVisible()
-  await expect(viewer.locator('[data-knowledge-choose]')).toHaveCount(0)
-  await expect(viewer.locator('[data-knowledge-delete]')).toHaveCount(0)
-  await search(viewer, 'magnetic lantern policy')
+  await expect(listed(viewer, 'requirements-3mb.docx')).toBeVisible()
+  await expect(chooseFiles(viewer)).toHaveCount(0)
+  await expect(viewer.locator('[data-knowledge-delete], .tree-menu')).toHaveCount(0)
+  await searchFor(viewer, 'magnetic lantern policy')
   await expect(viewer.locator('[data-knowledge-hit]').first()).toContainText('requirements-3mb.docx')
 })
 
 test('a file added to a list of more than one page stays in it, and is named above it when it failed', async ({ page, browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [])
+  await setNewScreens(team, false) // the tree of the new page has pages of its own: specs-knowledge-screen-cases.e2e.ts
   const project = await createProject(team, { name: 'Long list', key: 'LL' })
+  const inList = (name: string) => page.locator('[data-knowledge-file]').filter({ has: page.locator('[data-knowledge-name]').getByText(name, { exact: true }) })
   // a page of two files stands for one of fifty
   await page.route(/\/spec-projects\/[^/]+\/knowledge\?/, (route) => route.continue({ url: route.request().url().replace(/limit=50\b/, 'limit=2') }))
   await openShown(page, team, knowledgePath(team.orgSlug, project.key), page.locator('[data-knowledge-panel]'))
   const text = (name: string) => ({ name, mimeType: 'text/markdown', buffer: Buffer.from(`# ${name}\n\nThe till of Graz.\n`) })
   await page.locator('[data-knowledge-file-input]').setInputFiles([text('a.md'), text('b.md'), text('c.md'), text('d.md')])
-  await readyWithin(page, 'd.md')
+  await expect(inList('d.md')).toHaveAttribute('data-knowledge-file-status', 'ready', { timeout: READY_MS })
   await expect(page.locator('[data-knowledge-added-without-text]')).toHaveCount(0)
   await reloadShown(page, team, page.locator('[data-knowledge-panel]'))
-  await expect(row(page, 'b.md')).toBeVisible()
-  await expect(row(page, 'd.md')).toHaveCount(0)
+  await expect(inList('b.md')).toBeVisible()
+  await expect(inList('d.md')).toHaveCount(0)
 
   await page.locator('[data-knowledge-file-input]').setInputFiles({ name: 'z no PDF.pdf', mimeType: 'application/pdf', buffer: Buffer.from('no PDF') })
-  await expect(row(page, 'z no PDF.pdf')).toHaveAttribute('data-knowledge-file-status', 'failed', { timeout: READY_MS })
+  await expect(inList('z no PDF.pdf')).toHaveAttribute('data-knowledge-file-status', 'failed', { timeout: READY_MS })
   const added = page.locator('[data-knowledge-added-without-text="1"]')
   await expect(added).toContainText('1 file that you just added cannot be searched as it is:')
   await added.getByRole('button', { name: 'See why: z no PDF.pdf' }).click()
-  await expect(row(page, 'z no PDF.pdf')).toBeFocused()
+  await expect(inList('z no PDF.pdf')).toBeFocused()
   await expectNoSeriousViolations(page)
 
   // somebody else's change reads the list again, and the file stays
   await clientOf(team).call('specs.knowledge.project.createNote', { params: { orgId: team.orgId, projectId: project.id }, body: { name: 'aa.md', markdown: 'The till of Linz.' } } as never)
-  await expect(row(page, 'aa.md')).toBeVisible()
-  await expect(row(page, 'z no PDF.pdf')).toBeVisible()
+  await expect(inList('aa.md')).toBeVisible()
+  await expect(inList('z no PDF.pdf')).toBeVisible()
 })
 
 test("the organisation's Knowledge settings page: the owner's note is found from a project's search", async ({ page, browser, specsTeam }) => {
@@ -183,15 +172,12 @@ test("the organisation's Knowledge settings page: the owner's note is found from
   await page.goto(`/o/${encodeURIComponent(team.orgSlug)}/settings/knowledge`)
   await expect(page.locator('[data-knowledge-panel="org"]')).toBeVisible()
   await expect(page.locator('[data-knowledge-search]')).toHaveCount(0)
-  await page.locator('[data-knowledge-note-toggle]').click()
-  await page.locator('[data-knowledge-note-name]').fill('glossary.md')
-  await page.locator('[data-knowledge-note-text]').fill('# Glossary\n\nA turquoise ledger is the yearly archive.\n')
-  await page.locator('[data-knowledge-note-save]').click()
+  await writeNote(page, 'glossary.md', '# Glossary\n\nA turquoise ledger is the yearly archive.\n')
   await readyWithin(page, 'glossary.md')
   await expectNoSeriousViolations(page)
 
   await page.goto(knowledgePath(team.orgSlug, project.key))
-  await search(page, 'turquoise ledger')
+  await searchFor(page, 'turquoise ledger')
   const hit = page.locator('[data-knowledge-hit]').first()
   await expect(hit).toContainText('glossary.md')
   await expect(hit).toContainText('Organisation file')
@@ -203,7 +189,7 @@ test('KB-1: a PNG screenshot is Ready, its description is written, found by sear
   const project = await createProject(team, { name: 'Image knowledge', key: 'IMG' })
   await addProjectMember(team, project.id, VIEWER, 'viewer')
   await page.goto(knowledgePath(team.orgSlug, project.key))
-  await expect(page.locator('[data-knowledge-empty]')).toBeVisible()
+  await expect(empty(page)).toBeVisible()
 
   // Refused before any request: an image over 20 MB, and an SVG
   let uploads = 0
@@ -225,15 +211,15 @@ test('KB-1: a PNG screenshot is Ready, its description is written, found by sear
   ])
   await expect(page.locator('[data-knowledge-left-out]')).toContainText('empty.md is empty.')
   const pngMs = await readyWithin(page, 'checkout-screen.png')
-  const png = row(page, 'checkout-screen.png')
-  await expect(png.locator('[data-knowledge-description-none]')).toBeVisible()
+  const png = await openFile(page, 'checkout-screen.png')
+  await expect(undescribed(png)).toBeVisible()
 
   // Describe: Escape closes the form; over 2,000 characters is refused before any request; then it is saved
-  await png.locator('[data-knowledge-describe]').click()
+  await pressAction(page, 'checkout-screen.png', 'describe')
   await expect(png.locator('[data-knowledge-describe-text]')).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(png.locator('[data-knowledge-describe-form]')).toHaveCount(0)
-  await png.locator('[data-knowledge-describe]').click()
+  await pressAction(page, 'checkout-screen.png', 'describe')
   await png.locator('[data-knowledge-describe-text]').fill('x'.repeat(2001))
   await expect(png.locator('[data-knowledge-describe-error]')).toHaveText('A description can be at most 2,000 characters.')
   await expect(png.locator('[data-knowledge-describe-save]')).toBeDisabled()
@@ -243,20 +229,20 @@ test('KB-1: a PNG screenshot is Ready, its description is written, found by sear
   const patched = page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().includes('/knowledge/'))
   await png.locator('[data-knowledge-describe-save]').dblclick()
   expect((await patched).status()).toBe(200)
-  await expect(page.locator('[data-knowledge-announcement]')).toContainText('The description of checkout-screen.png was saved.')
+  await expect(announced(page)).toContainText('The description of checkout-screen.png was saved.')
   await expect(png.locator('[data-knowledge-description]')).toContainText(description)
   expect(patches).toBe(1) // the double click saved once
   await readyWithin(page, 'checkout-screen.png')
   await expectNoSeriousViolations(page)
 
   // Search finds it by its description
-  await search(page, 'green Pay now button')
+  await searchFor(page, 'green Pay now button')
   await expect(page.locator('[data-knowledge-hit]').first()).toContainText('checkout-screen.png')
 
   // A Viewer reads the description, with no Describe; at 320 px the row still fits
   const viewer = team.people[VIEWER]!.page
   await viewer.goto(knowledgePath(team.orgSlug, project.key))
-  const seen = row(viewer, 'checkout-screen.png')
+  const seen = await openFile(viewer, 'checkout-screen.png')
   await expect(seen.locator('[data-knowledge-description]')).toContainText('green Pay now button')
   await expect(seen.locator('[data-knowledge-describe]')).toHaveCount(0)
   await viewer.setViewportSize({ width: 320, height: 800 })
@@ -264,11 +250,12 @@ test('KB-1: a PNG screenshot is Ready, its description is written, found by sear
   await expectNoSeriousViolations(viewer)
 
   // An empty description takes it away
-  await png.locator('[data-knowledge-describe]').click()
+  await openFile(page, 'checkout-screen.png')
+  await pressAction(page, 'checkout-screen.png', 'describe')
   await png.locator('[data-knowledge-describe-text]').fill('   ')
   await png.locator('[data-knowledge-describe-save]').click()
-  await expect(page.locator('[data-knowledge-announcement]')).toContainText('The description of checkout-screen.png was taken away.')
-  await expect(png.locator('[data-knowledge-description-none]')).toBeVisible()
+  await expect(announced(page)).toContainText('The description of checkout-screen.png was taken away.')
+  await expect(undescribed(png)).toBeVisible()
   console.log(`[kb-1] e2e: the PNG screenshot was Ready ${pngMs} ms after the upload`)
 })
 
@@ -297,7 +284,7 @@ test('KB-1.3: previews of a PDF, an image, Markdown and HTML; the HTML frame is 
   const project = await createProject(team, { name: 'Previews', key: 'PRV' })
   await addProjectMember(team, project.id, VIEWER, 'viewer')
   await page.goto(knowledgePath(team.orgSlug, project.key))
-  await expect(page.locator('[data-knowledge-empty]')).toBeVisible()
+  await expect(empty(page)).toBeVisible()
   const notes = `# Meeting notes\n\n## Decisions\n\nWe keep **sign-in links** for fifteen minutes.\n\n<script>window.__kb13 = 1</script>\n\n![tracker](https://example.test/pixel.png)\n`
   await page.locator('[data-knowledge-file-input]').setInputFiles([
     { name: 'handbook-80-pages.pdf', mimeType: 'application/pdf', buffer: readFileSync(join(FIXTURES, 'handbook-80-pages.pdf')) },
@@ -313,10 +300,8 @@ test('KB-1.3: previews of a PDF, an image, Markdown and HTML; the HTML frame is 
   const titleBefore = await page.title()
 
   // the PDF: one page at a time, its words in the text layer
-  const pdfRow = row(page, 'handbook-80-pages.pdf')
   const pdfStarted = Date.now()
-  await pdfRow.locator('[data-knowledge-preview-toggle]').click()
-  await expect(pdfRow.locator('[data-knowledge-preview-toggle]')).toHaveAttribute('aria-expanded', 'true')
+  const pdfRow = await showPreview(page, 'handbook-80-pages.pdf')
   const pdf = pdfRow.locator('[data-pdf-preview]')
   await expect(pdf).toHaveAttribute('data-pdf-pages', '80', { timeout: 30_000 })
   await expect(pdf.locator('.react-pdf__Page__textContent')).toContainText('Section 1: Session handbook scope', { timeout: 30_000 })
@@ -337,28 +322,30 @@ test('KB-1.3: previews of a PDF, an image, Markdown and HTML; the HTML frame is 
   await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
 
   // the image, drawn from its bytes
-  const pngRow = row(page, 'checkout-screen.png')
-  await pngRow.locator('[data-knowledge-preview-toggle]').click()
+  const pngRow = await showPreview(page, 'checkout-screen.png')
   const img = pngRow.locator('img[data-knowledge-preview-image]')
   await expect(img).toBeVisible()
   await expect(img).toHaveAttribute('src', /^blob:/)
   await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1440)
+  await pngRow.screenshot({ path: test.info().outputPath('kb-1.3-image.png') })
 
   // Markdown, as elements: its script and its image are text, nothing loads
   let pixel = 0
   page.on('request', (r) => { if (r.url().includes('example.test')) pixel += 1 })
-  const mdRow = row(page, 'meeting-notes.md')
-  await mdRow.locator('[data-knowledge-preview-toggle]').click()
+  const mdRow = await showPreview(page, 'meeting-notes.md')
   const md = mdRow.locator('[data-knowledge-preview-markdown]')
   await expect(md.getByRole('heading', { name: 'Meeting notes' })).toBeVisible()
   await expect(md.locator('strong')).toHaveText('sign-in links')
   await expect(md).toContainText('<script>window.__kb13 = 1</script>')
   await expect(md.locator('img, script')).toHaveCount(0)
   expect(await page.evaluate(() => (window as unknown as { __kb13?: number }).__kb13)).toBeUndefined()
+  await mdRow.screenshot({ path: test.info().outputPath('kb-1.3-markdown.png') })
+  // Hide preview closes it
+  await hidePreview(page, 'meeting-notes.md')
+  await expect(mdRow.locator('[data-knowledge-preview]')).toHaveCount(0)
 
   // HTML in the isolated frame, on the frames origin
-  const htmlRow = row(page, 'glossary.html')
-  await htmlRow.locator('[data-knowledge-preview-toggle]').click()
+  const htmlRow = await showPreview(page, 'glossary.html')
   const frameEl = htmlRow.locator('iframe[data-knowledge-preview-frame]')
   await expect(frameEl).toHaveAttribute('src', /^http:\/\/127\.0\.0\.1:5181\/frame\.html#/)
   const sandbox = await frameEl.getAttribute('sandbox')
@@ -386,13 +373,7 @@ test('KB-1.3: previews of a PDF, an image, Markdown and HTML; the HTML frame is 
   expect(messages.filter((m) => typeof m === 'object' && m !== null && 'kb13' in m)).toEqual([])
   expect(pixel).toBe(0)
   await expectNoSeriousViolations(page)
-  for (const [name, at] of [['image', pngRow], ['markdown', mdRow], ['html', htmlRow]] as const) {
-    await at.screenshot({ path: test.info().outputPath(`kb-1.3-${name}.png`) })
-  }
-
-  // Hide preview closes it
-  await mdRow.locator('[data-knowledge-preview-toggle]').click()
-  await expect(mdRow.locator('[data-knowledge-preview]')).toHaveCount(0)
+  await htmlRow.screenshot({ path: test.info().outputPath('kb-1.3-html.png') })
 
   // refusals: previews off, too large, and a failure that passes on Try again (the answers stubbed in the browser, in
   // the API's error envelope, which the platform client checks)
@@ -407,16 +388,16 @@ test('KB-1.3: previews of a PDF, an image, Markdown and HTML; the HTML frame is 
     await route.fulfill({ status: next.status, contentType: 'application/json', body: JSON.stringify(next.body) })
   })
   const problem = mdRow.locator('[data-knowledge-preview-problem]')
-  await mdRow.locator('[data-knowledge-preview-toggle]').click()
+  await showPreview(page, 'meeting-notes.md')
   await expect(problem).toHaveAttribute('data-knowledge-preview-problem', 'disabled')
   await expect(problem).toContainText('Previews are turned off for now. Download the file to open it.')
   await expect(problem.locator('[data-knowledge-preview-download]')).toHaveAttribute('href', /\/versions\/1\/download$/)
-  await mdRow.locator('[data-knowledge-preview-toggle]').click()
-  await mdRow.locator('[data-knowledge-preview-toggle]').click()
+  await hidePreview(page, 'meeting-notes.md')
+  await showPreview(page, 'meeting-notes.md')
   await expect(problem).toHaveAttribute('data-knowledge-preview-problem', 'too_large')
   await expect(problem).toContainText('This file is too large to preview. Download it to open it.')
-  await mdRow.locator('[data-knowledge-preview-toggle]').click()
-  await mdRow.locator('[data-knowledge-preview-toggle]').click()
+  await hidePreview(page, 'meeting-notes.md')
+  await showPreview(page, 'meeting-notes.md')
   await expect(problem).toHaveAttribute('data-knowledge-preview-problem', 'failed')
   await expect(problem.getByRole('alert')).toHaveText('The preview could not be loaded.')
   await expectNoSeriousViolations(page)
@@ -426,7 +407,7 @@ test('KB-1.3: previews of a PDF, an image, Markdown and HTML; the HTML frame is 
 
   // a new version while the preview is open: it goes while the file is converted, then shows the new version's text
   await page.locator('[data-knowledge-file-input]').setInputFiles({ name: 'meeting-notes.md', mimeType: 'text/markdown', buffer: Buffer.from('# Meeting notes, revised\n\nSign-in links last ten minutes now.\n') })
-  await expect(mdRow.locator('[data-knowledge-meta]')).toContainText('version 2', { timeout: READY_MS })
+  await expectVersion(page, 'meeting-notes.md', 2, READY_MS)
   await readyWithin(page, 'meeting-notes.md')
   await expect(md.getByRole('heading', { name: 'Meeting notes, revised' })).toBeVisible({ timeout: 20_000 })
   await expect(md).not.toContainText('fifteen minutes')
@@ -434,10 +415,9 @@ test('KB-1.3: previews of a PDF, an image, Markdown and HTML; the HTML frame is 
   // a Viewer previews the image and the HTML too; a narrow window still shows them
   const viewer = team.people[VIEWER]!.page
   await viewer.goto(knowledgePath(team.orgSlug, project.key))
-  await row(viewer, 'checkout-screen.png').locator('[data-knowledge-preview-toggle]').click()
-  await expect(row(viewer, 'checkout-screen.png').locator('img[data-knowledge-preview-image]')).toBeVisible()
+  await expect((await showPreview(viewer, 'checkout-screen.png')).locator('img[data-knowledge-preview-image]')).toBeVisible()
   await viewer.setViewportSize({ width: 320, height: 800 })
-  await row(viewer, 'glossary.html').locator('[data-knowledge-preview-toggle]').click()
+  await showPreview(viewer, 'glossary.html')
   await expect(viewer.frameLocator('iframe[data-knowledge-preview-frame]').getByRole('heading', { name: 'Glossary of terms' })).toBeVisible({ timeout: 20_000 })
   await expectNoSeriousViolations(viewer)
   console.log(`[kb-1.3] e2e: the 80-page PDF's first page drew ${pdfMs} ms after Preview; sandbox ${sandbox}; frame origin ${seen.origin}`)
@@ -449,7 +429,7 @@ test('DRD-1: a scan is Ready and says that no text was found; the details open b
   const project = await createProject(team, { name: 'Scans', key: 'SCN' })
   await addProjectMember(team, project.id, VIEWER, 'viewer')
   await page.goto(knowledgePath(team.orgSlug, project.key))
-  await expect(page.locator('[data-knowledge-empty]')).toBeVisible()
+  await expect(empty(page)).toBeVisible()
 
   // pages with lines on them and no letter, which text recognition leaves without text too (DRD-5), and a cover before empty pages
   const pdf = (name: string, pages: PdfPage[]) => ({ name, mimeType: 'application/pdf', buffer: Buffer.from(pdfFile(pages)) })
@@ -458,14 +438,15 @@ test('DRD-1: a scan is Ready and says that no text was found; the details open b
     pdf('cover-only.pdf', [{ lines: ['The signed pages follow'] }, ...Array.from({ length: 9 }, () => ({}))]),
     { name: 'rate-limits.pdf', mimeType: 'application/pdf', buffer: readFileSync(join(FIXTURES, 'rate-limits.pdf')) },
   ])
-  await Promise.all(['drawings.pdf', 'cover-only.pdf', 'rate-limits.pdf'].map((name) => readyWithin(page, name)))
+  for (const name of ['drawings.pdf', 'cover-only.pdf', 'rate-limits.pdf']) await readyWithin(page, name)
 
-  const scan = row(page, 'drawings.pdf')
+  const scan = await openFile(page, 'drawings.pdf')
   await expect(scan.locator('[data-knowledge-reading-note="no_text"]')).toContainText('No text was found in this file. It may be a scan.')
-  await expect(row(page, 'cover-only.pdf').locator('[data-knowledge-reading-note="little_text"]')).toContainText('very little text for its number of pages')
-  await expect(row(page, 'rate-limits.pdf').locator('[data-knowledge-reading]')).toHaveCount(0)
+  await expect((await openFile(page, 'cover-only.pdf')).locator('[data-knowledge-reading-note="little_text"]')).toContainText('very little text for its number of pages')
+  await expect((await openFile(page, 'rate-limits.pdf')).locator('[data-knowledge-reading]')).toHaveCount(0)
 
   // the details, by the keyboard alone
+  await openFile(page, 'drawings.pdf')
   const toggle = scan.getByRole('button', { name: 'Details of what was found in drawings.pdf' })
   await toggle.focus()
   await page.keyboard.press('Enter')
@@ -483,11 +464,11 @@ test('DRD-1: a scan is Ready and says that no text was found; the details open b
 
   // the note stays after a reload, and a Viewer reads the same words
   await page.reload()
-  await expect(row(page, 'drawings.pdf').locator('[data-knowledge-reading-note]')).toBeVisible()
+  await expect((await openFile(page, 'drawings.pdf')).locator('[data-knowledge-reading-note]')).toBeVisible()
   const viewer = team.people[VIEWER]!.page
   await viewer.goto(knowledgePath(team.orgSlug, project.key))
-  await expect(row(viewer, 'drawings.pdf').locator('[data-knowledge-reading-note]')).toContainText('No text was found in this file. It may be a scan.')
-  await expect(viewer.locator('[data-knowledge-choose]')).toHaveCount(0)
+  await expect((await openFile(viewer, 'drawings.pdf')).locator('[data-knowledge-reading-note]')).toContainText('No text was found in this file. It may be a scan.')
+  await expect(chooseFiles(viewer)).toHaveCount(0)
 })
 
 test('DRD-2: Word files say that they have open changes, comments or struck-through text; search shows both texts of a change with their marks', async ({ page, browser, specsTeam }) => {
@@ -499,20 +480,20 @@ test('DRD-2: Word files say that they have open changes, comments or struck-thro
   await page.locator('[data-knowledge-file-input]').setInputFiles(files.map((f) => join(FIXTURES, f)))
   for (const f of files) await readyWithin(page, f)
 
-  const note = (name: string) => row(page, name).locator('[data-knowledge-reading-note]')
-  await expect(note('word-changes.docx')).toContainText('This file has open changes (2).')
-  await expect(note('word-comments.docx')).toContainText('This file has comments (2).')
-  await expect(note('word-struck.docx')).toContainText('This file has struck-through text')
-  await expect(note('word-header.docx')).toHaveCount(0)
-  await row(page, 'word-changes.docx').locator('[data-knowledge-reading-toggle]').click()
-  await expect(row(page, 'word-changes.docx').locator('[data-knowledge-reading-item="open_changes"]')).toContainText('Settle the changes in Word')
+  const note = async (name: string) => (await openFile(page, name)).locator('[data-knowledge-reading-note]')
+  await expect(await note('word-changes.docx')).toContainText('This file has open changes (2).')
+  await expect(await note('word-comments.docx')).toContainText('This file has comments (2).')
+  await expect(await note('word-struck.docx')).toContainText('This file has struck-through text')
+  await expect(await note('word-header.docx')).toHaveCount(0)
+  await (await openFile(page, 'word-changes.docx')).locator('[data-knowledge-reading-toggle]').click()
+  await expect((await openFile(page, 'word-changes.docx')).locator('[data-knowledge-reading-item="open_changes"]')).toContainText('Settle the changes in Word')
   await expectNoSeriousViolations(page)
 
   const hit = (name: string) => page.locator('[data-knowledge-hit]').filter({ hasText: name })
-  await search(page, 'answer within')
+  await searchFor(page, 'answer within')
   await expect(hit('word-changes.docx')).toContainText('[deleted: 2 days][inserted: 5 days]')
   await expect(hit('word-comments.docx')).toContainText('[Comment 1: Operations says 5 days, not 2]')
-  await search(page, 'superseded')
+  await searchFor(page, 'superseded')
   await expect(hit('word-header.docx')).toContainText('Page header: DRAFT, superseded by policy 12')
 })
 
@@ -525,18 +506,18 @@ test('DRD-3: a workbook names its hidden sheets; search shows a row under its he
   await page.locator('[data-knowledge-file-input]').setInputFiles(files.map((f) => join(FIXTURES, f)))
   for (const f of files) await readyWithin(page, f)
 
-  const hidden = row(page, 'excel-hidden.xlsx')
+  const hidden = await openFile(page, 'excel-hidden.xlsx')
   await expect(hidden.locator('[data-knowledge-reading-note]')).toContainText('This workbook has hidden sheets (2). And 1 more note.')
   await hidden.locator('[data-knowledge-reading-toggle]').click()
   await expect(hidden.locator('[data-knowledge-reading-item="hidden_sheets"]')).toContainText('Where: Rates 2025, Lists.')
   await expect(hidden.locator('[data-knowledge-reading-item="hidden_cells"]')).toContainText('Where: Sheet "Rates": row 3; column C.')
-  await expect(row(page, 'excel-blanks.xlsx').locator('[data-knowledge-reading-note]')).toHaveCount(0)
+  await expect((await openFile(page, 'excel-blanks.xlsx')).locator('[data-knowledge-reading-note]')).toHaveCount(0)
 
-  await search(page, 'France')
+  await searchFor(page, 'France')
   const hit = (name: string) => page.locator('[data-knowledge-hit]').filter({ hasText: name })
   await expect(hit('excel-blanks.xlsx')).toContainText('| Row | Country | Limit | Days | Rate |')
   await expect(hit('excel-hidden.xlsx').filter({ hasText: 'Hidden sheet: Rates 2025' })).toHaveCount(1)
-  await search(page, 'Oslo')
+  await searchFor(page, 'Oslo')
   await expect(hit('excel-empty-sheet.xlsx')).toContainText('Fees')
 })
 
@@ -547,14 +528,14 @@ test('DRD-6: search finds the formula behind a fee, with the headings of what it
   await page.goto(knowledgePath(team.orgSlug, project.key))
   await page.locator('[data-knowledge-file-input]').setInputFiles(join(FIXTURES, 'excel-formulas.xlsx'))
   await readyWithin(page, 'excel-formulas.xlsx')
-  await expect(row(page, 'excel-formulas.xlsx').locator('[data-knowledge-reading-note]')).toHaveCount(0)
+  await expect((await openFile(page, 'excel-formulas.xlsx')).locator('[data-knowledge-reading-note]')).toHaveCount(0)
 
-  await search(page, 'FeeRate')
+  await searchFor(page, 'FeeRate')
   const hits = page.locator('[data-knowledge-hit]').filter({ hasText: 'excel-formulas.xlsx' })
   const formulas = hits.filter({ hasText: 'Formulas on this sheet' })
   await expect(formulas).toContainText('C2:C4 (Fee) = `IF(B2>1000,B2*FeeRate,Rates!$B$3)` (not calculated in 1 of 3 cells), with B (Order value)')
   await expect(hits.filter({ hasText: 'Named ranges' })).toContainText('now 0.02')
-  await search(page, 'paid')
+  await searchFor(page, 'paid')
   await expect(hits.filter({ hasText: 'What can be entered on this sheet' })).toContainText('one of Open, Paid')
 })
 
@@ -597,9 +578,11 @@ test('SRC-1: documents a script pushed show their source and open their original
   expect(await push()).toBe(3)
   expect(await push()).toBe(0)
 
-  await openShown(page, team, knowledgePath(team.orgSlug, project.key), row(page, 'leave.md'))
-  await Promise.all(originals.map((o) => readyWithin(page, o.name)))
-  const leave = row(page, 'leave.md')
+  await openShown(page, team, knowledgePath(team.orgSlug, project.key), panel(page))
+
+  await openFile(page, 'leave.md')
+  for (const { name } of originals) await readyWithin(page, name)
+  const leave = await openFile(page, 'leave.md')
   await expect(leave.locator('[data-knowledge-source-from]')).toHaveText(/^From Company handbook, changed there on Dec 1, 2026/)
   await expect(leave.locator('[data-knowledge-source-managed]')).toHaveText('Its name and content come from there. To rename or replace it, change the original.')
   await expect(page.locator('[data-knowledge-withdrawn]')).toHaveCount(0)
@@ -623,10 +606,10 @@ test('SRC-1: documents a script pushed show their source and open their original
   await reloadShown(page, team, leave)
   await expect(leave.locator('[data-knowledge-withdrawn]')).toHaveText(gone)
   await expect(leave.locator('[data-knowledge-withdrawn-reason]')).toHaveText('Its source no longer has it.')
-  await expect(row(page, 'travel.md').locator('[data-knowledge-withdrawn]')).toHaveCount(0)
-  await leave.locator('[data-knowledge-preview-toggle]').click()
+  await expect((await openFile(page, 'travel.md')).locator('[data-knowledge-withdrawn]')).toHaveCount(0)
+  await showPreview(page, 'leave.md')
   await expect(leave).toContainText('The quillwort rule of leave.')
-  await search(page, 'quillwort leave')
+  await searchFor(page, 'quillwort leave')
   const hit = page.locator('[data-knowledge-hit]').filter({ hasText: 'leave.md' })
   await expect(hit.locator('[data-knowledge-hit-source]')).toContainText('From Company handbook')
   await expect(hit.locator('[data-knowledge-hit-source] [data-knowledge-withdrawn]')).toHaveText(gone)
@@ -637,15 +620,18 @@ test('SRC-1: documents a script pushed show their source and open their original
   await page.locator('[data-knowledge-file-input]').setInputFiles({ name: 'travel.md', mimeType: 'text/markdown', buffer: Buffer.from('# Mine') })
   await expect(page.getByRole('alert').filter({ hasText: 'A file with this name comes from a source' })).toBeVisible()
   await expectNoSeriousViolations(page)
+  await openFile(page, 'leave.md')
   await page.setViewportSize({ width: 320, height: 720 })
+  await showFacts(page)
   await expect(leave.locator('[data-knowledge-source]')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await expectNoSeriousViolations(page)
 
   const viewer = team.people[VIEWER]!.page
-  await openShown(viewer, team, knowledgePath(team.orgSlug, project.key), row(viewer, 'leave.md'))
-  await expect(row(viewer, 'leave.md').locator('[data-knowledge-withdrawn]')).toHaveText(gone)
-  await expect(row(viewer, 'travel.md').locator('[data-knowledge-original]')).toBeVisible()
+  await openShown(viewer, team, knowledgePath(team.orgSlug, project.key), panel(viewer))
+  await openFile(viewer, 'leave.md')
+  await expect((await openFile(viewer, 'leave.md')).locator('[data-knowledge-withdrawn]')).toHaveText(gone)
+  await expect((await openFile(viewer, 'travel.md')).locator('[data-knowledge-original]')).toBeVisible()
   await expect(viewer.locator('[data-knowledge-source-managed]')).toHaveCount(0)
 })
 
@@ -658,20 +644,20 @@ test('DRD-4: an exported Confluence page says what was left out; search shows it
   await page.locator('[data-knowledge-file-input]').setInputFiles(files.map((f) => join(FIXTURES, f)))
   for (const f of files) await readyWithin(page, f)
 
-  const exported = row(page, 'confluence-export.html')
+  const exported = await openFile(page, 'confluence-export.html')
   await expect(exported.locator('[data-knowledge-reading-note]')).toContainText('This file has struck-through text (1). And 2 more notes.')
   await exported.locator('[data-knowledge-reading-toggle]').click()
   await expect(exported.locator('[data-knowledge-reading-item="hidden_text"]')).toContainText('This file has hidden text (1). It was left out.')
   await expect(exported.locator('[data-knowledge-reading-item="macros"]')).toContainText('Where: drawio.')
-  await expect(row(page, 'glossary.html').locator('[data-knowledge-reading-note]')).toHaveCount(0)
+  await expect((await openFile(page, 'glossary.html')).locator('[data-knowledge-reading-note]')).toHaveCount(0)
   await expectNoSeriousViolations(page)
 
-  await search(page, 'Iceland')
+  await searchFor(page, 'Iceland')
   const hit = page.locator('[data-knowledge-hit]').filter({ hasText: 'confluence-export.html' })
   await expect(hit).toContainText('| Region | Country | Amount | Days |')
   await expect(hit).toContainText('13,400 ISK | 21 |')
-  await search(page, 'Assistant trips approved')
-  await expect(page.locator('[data-knowledge-no-hits]')).toBeVisible()
+  await searchFor(page, 'Assistant trips approved')
+  await expect(noHits(page)).toBeVisible()
 })
 
 test('DRD-7: a presentation names its hidden slide, and search finds a decision in the speaker notes with its slide', async ({ page, browser, specsTeam }) => {
@@ -683,19 +669,19 @@ test('DRD-7: a presentation names its hidden slide, and search finds a decision 
   await page.locator('[data-knowledge-file-input]').setInputFiles(files.map((f) => join(FIXTURES, f)))
   for (const f of files) await readyWithin(page, f)
 
-  const deck = row(page, 'slides-notes.pptx')
+  const deck = await openFile(page, 'slides-notes.pptx')
   await expect(deck.locator('[data-knowledge-reading-note]')).toContainText('This presentation has hidden slides (1). And 1 more note.')
   await deck.locator('[data-knowledge-reading-toggle]').click()
   await expect(deck.locator('[data-knowledge-reading-item="hidden_slides"]')).toContainText('Where: slide 3.')
-  await expect(row(page, 'roadmap.pptx').locator('[data-knowledge-reading-note]')).toHaveCount(0)
+  await expect((await openFile(page, 'roadmap.pptx')).locator('[data-knowledge-reading-note]')).toHaveCount(0)
   await expectNoSeriousViolations(page)
 
-  await search(page, 'Legal agreed')
+  await searchFor(page, 'Legal agreed')
   // the words come first; where the search by meaning runs, another slide may follow
   const hit = page.locator('[data-knowledge-hit]').filter({ hasText: 'slides-notes.pptx' }).first()
   await expect(hit).toContainText('Slide 4: Refunds')
   await expect(hit).toContainText('Decided on 3 March: 5 days, Legal agreed.')
-  await search(page, 'bank one day')
+  await searchFor(page, 'bank one day')
   await expect(page.locator('[data-knowledge-hit]').filter({ hasText: 'slides-moved.pptx' })).toContainText('Slide 3: Send the money')
 })
 
@@ -711,19 +697,19 @@ test('DRD-10: an old text file names its encoding, and search shows its accents 
   await page.locator('[data-knowledge-file-input]').setInputFiles(files.map((f) => join(FIXTURES, f)))
   for (const f of files) await readyWithin(page, f)
 
-  const old = row(page, 'returns-windows-1252.txt')
+  const old = await openFile(page, 'returns-windows-1252.txt')
   await expect(old.locator('[data-knowledge-reading-note]')).toContainText('This file does not say how its letters are stored.')
   await old.locator('[data-knowledge-reading-toggle]').click()
   await expect(old.locator('[data-knowledge-reading-item="encoding_guessed"]')).toContainText('Where: Windows-1252.')
-  await expect(row(page, 'excel-unicode-text.txt').locator('[data-knowledge-reading-note]')).toHaveCount(0)
+  await expect((await openFile(page, 'excel-unicode-text.txt')).locator('[data-knowledge-reading-note]')).toHaveCount(0)
   await expectNoSeriousViolations(page)
 
   const hit = (name: string) => page.locator('[data-knowledge-hit]').filter({ hasText: name })
-  await search(page, 'Rückgabe')
+  await searchFor(page, 'Rückgabe')
   await expect(hit('returns-windows-1252.txt')).toContainText('erhält den Kaufpreis innerhalb von 30 Tagen zurück')
-  await search(page, 'Käthe')
+  await searchFor(page, 'Käthe')
   await expect(hit('rates-semicolon.csv')).toContainText('| Row | Zone | Straße | Gebühr |')
   await expect(hit('rates-semicolon.csv')).toContainText('| Süd | Käthe-Kollwitz-Straße 5; Hof | 12,50 |')
-  await search(page, 'Österreich')
+  await searchFor(page, 'Österreich')
   await expect(hit('excel-unicode-text.txt')).toContainText('Wien')
 })

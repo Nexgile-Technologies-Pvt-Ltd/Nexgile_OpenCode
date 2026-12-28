@@ -12,7 +12,8 @@
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { expectStatus, openFile, panel, pressAction, searchFor, showVersions } from './support/knowledge-page.ts'
+import { addProjectMember, createProject, expect, HAS_NEW_SCREENS, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 /** Key shapes, joined at run time so that no scanner sees one in the source. */
 const AWS_KEY = ['AKIA', 'Z7QW3RTY', 'UIOP4ASD'].join('')
@@ -26,21 +27,14 @@ const READ_MS = 60_000
 
 const knowledgePath = (orgSlug: string, key: string) => `${specsPaths.project(orgSlug, key)}/knowledge`
 const settingsPath = (orgSlug: string) => `/o/${encodeURIComponent(orgSlug)}/settings/knowledge`
-const panel = (page: Page) => page.locator('[data-knowledge-panel]')
-const row = (page: Page, name: string) => page.locator('[data-knowledge-file]').filter({ has: page.locator('[data-knowledge-name]', { hasText: name }) })
-const status = (page: Page, name: string, expected: 'ready' | 'refused') => expect(row(page, name)).toHaveAttribute('data-knowledge-file-status', expected, { timeout: READ_MS })
 const noWiderThanScreen = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
 
 async function add(page: Page, name: string, lines: readonly string[]): Promise<void> {
   await page.locator('[data-knowledge-file-input]').setInputFiles({ name, mimeType: 'text/markdown', buffer: Buffer.from(lines.join('\n')) })
 }
 
-async function search(page: Page, query: string): Promise<string> {
-  await panel(page).locator('[data-knowledge-search]').fill(query)
-  const answered = page.waitForResponse(r => r.url().includes('/knowledge/search?'))
-  await panel(page).locator('[data-knowledge-search-submit]').click()
-  await answered
-  await expect(panel(page).locator('[data-knowledge-hits], [data-knowledge-no-hits]').first()).toBeVisible()
+const search = async (page: Page, query: string): Promise<string> => {
+  await searchFor(page, query)
   return (await panel(page).locator('[data-knowledge-hits]').allTextContents()).join('\n')
 }
 
@@ -57,9 +51,9 @@ test('a runbook with a key is read without that line, and says which lines are h
   await openShown(page, team, knowledgePath(team.orgSlug, project.key), panel(page))
   // 600 lines, so that the 28 hidden ones are under 5 %
   await add(page, 'runbook.md', [...prose(87, 'vermilion'), `aws_access_key_id = ${AWS_KEY}`, ...prose(212, 'turquoise'), ...PRIVATE_KEY, ...prose(273, 'umber')])
-  await status(page, 'runbook.md', 'ready')
+  await expectStatus(page, 'runbook.md', 'ready')
 
-  const file = row(page, 'runbook.md')
+  const file = await openFile(page, 'runbook.md')
   await expect(file.locator('[data-knowledge-reading-note]')).toContainText(en('specs.knowledge.reading.hiddenLines', { total: 2 }))
   await file.locator('[data-knowledge-reading-toggle]').focus()
   await page.keyboard.press('Enter')
@@ -74,12 +68,13 @@ test('a runbook with a key is read without that line, and says which lines are h
   expect(await search(page, AWS_KEY)).toBe('')
 
   // the file itself still holds it, as the note says
-  await file.locator('[data-knowledge-versions-toggle]').click()
+  await showVersions(page, 'runbook.md')
   const href = await file.locator('[data-knowledge-download="1"]').getAttribute('href')
   const stored = await page.context().request.get(new URL(href!, page.url()).toString())
   expect(await stored.text()).toContain(AWS_KEY)
 
   await page.setViewportSize({ width: 320, height: 720 })
+  if (HAS_NEW_SCREENS) await file.locator('[data-knowledge-reading-toggle]').click()
   await expect(item).toBeVisible()
   await noWiderThanScreen(page)
   expect(await item.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
@@ -87,15 +82,15 @@ test('a runbook with a key is read without that line, and says which lines are h
 
   const viewer = team.people[VIEWER]!.page
   await openShown(viewer, team, knowledgePath(team.orgSlug, project.key), panel(viewer))
-  await expect(row(viewer, 'runbook.md').locator('[data-knowledge-reading-note="hidden_lines"]')).toBeVisible()
+  await expect((await openFile(viewer, 'runbook.md')).locator('[data-knowledge-reading-note="hidden_lines"]')).toBeVisible()
   await expectNoSecret(viewer)
 
   // a new version without the secrets has no note
   await page.setViewportSize({ width: 1280, height: 800 })
-  await panel(page).locator('[data-knowledge-search]').fill('')
+  if (!HAS_NEW_SCREENS) await panel(page).locator('[data-knowledge-search]').fill('')
   await add(page, 'runbook.md', [...prose(87, 'vermilion'), 'The key is in the password manager.', ...prose(60, 'turquoise')])
   await expect(file.locator('[data-knowledge-reading-note]')).toHaveCount(0, { timeout: READ_MS })
-  await status(page, 'runbook.md', 'ready')
+  await expectStatus(page, 'runbook.md', 'ready')
 })
 
 test('an owner lets files with secrets be refused, and reads a refused one again after that was turned off', async ({ page, browser, specsTeam }) => {
@@ -122,8 +117,8 @@ test('an owner lets files with secrets be refused, and reads a refused one again
 
   await openShown(page, team, knowledgePath(team.orgSlug, project.key), panel(page))
   await add(page, 'strict.md', [...prose(150, 'vermilion'), `aws_access_key_id = ${AWS_KEY}`])
-  await status(page, 'strict.md', 'refused')
-  await expect(row(page, 'strict.md').locator('[data-knowledge-reason]')).toContainText('line 151')
+  await expectStatus(page, 'strict.md', 'refused')
+  await expect((await openFile(page, 'strict.md')).locator('[data-knowledge-reason]')).toContainText('line 151')
   await expectNoSecret(page)
   await expectNoSeriousViolations(page)
 
@@ -132,9 +127,9 @@ test('an owner lets files with secrets be refused, and reads a refused one again
   await toggle.click()
   await expect(setting(page)).toContainText(en('specs.knowledge.secretFiles.savedOff'))
   await openShown(page, team, knowledgePath(team.orgSlug, project.key), panel(page))
-  await row(page, 'strict.md').locator('[data-knowledge-retry]').click()
-  await status(page, 'strict.md', 'ready')
-  await expect(row(page, 'strict.md').locator('[data-knowledge-reading-note="hidden_lines"]')).toBeVisible()
-  await expect(row(page, 'strict.md').locator('[data-knowledge-retry]')).toHaveCount(0)
+  await pressAction(page, 'strict.md', 'retry')
+  await expectStatus(page, 'strict.md', 'ready')
+  await expect((await openFile(page, 'strict.md')).locator('[data-knowledge-reading-note="hidden_lines"]')).toBeVisible()
+  await expect((await openFile(page, 'strict.md')).locator('[data-knowledge-retry]')).toHaveCount(0)
   await expectNoSecret(page)
 })

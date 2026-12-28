@@ -13,7 +13,7 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { holds } from '../support/waits.ts'
 import { dragOnto } from './support/drag.ts'
-import { addProjectMember, createProject, expect, specsPaths, test } from './support/specs-fixtures.ts'
+import { addProjectMember, createProject, expect, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -40,6 +40,7 @@ test('an Editor files three interviews in a new folder; a Viewer sees it live; a
     { email: EDITOR, orgRole: 'editor' },
     { email: VIEWER, orgRole: 'viewer' },
   ])
+  await setNewScreens(team, false) // the folders of the page of today; those of the tree: specs-knowledge-screen.e2e.ts and specs-knowledge-screen-actions.e2e.ts
   const project = await createProject(team, { name: 'Folders demo', key: 'KF' })
   await addProjectMember(team, project.id, EDITOR, 'editor')
   await addProjectMember(team, project.id, VIEWER, 'viewer')
@@ -131,6 +132,7 @@ test('an Editor files three interviews in a new folder; a Viewer sees it live; a
 test('the folder tree by keyboard; a sub-folder; axe, and at 320 px', async ({ page, browser, specsTeam }) => {
   test.setTimeout(180_000)
   const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  await setNewScreens(team, false) // as above; the keys of the tree: specs-knowledge-screen.e2e.ts
   const project = await createProject(team, { name: 'Folders keys', key: 'KK' })
   await addProjectMember(team, project.id, VIEWER, 'viewer')
   await page.goto(knowledgePath(team.orgSlug, project.key))

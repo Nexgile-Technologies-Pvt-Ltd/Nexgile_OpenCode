@@ -13,6 +13,7 @@ import type { OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_DESCRIPTION_MAX_CHARS, type KnowledgePicture } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
+import { tellKnowledgeChanged } from '../../specs/activity.ts'
 import { PICTURE_KEY, type FilePicture } from '@nexgile/file-readers/pictures'
 import { changeAuditActor, type KnowledgeActor } from '../files.ts'
 import { secretInTyped } from '../hide-secrets.ts'
@@ -134,6 +135,7 @@ async function record(tx: OrgTx, change: PictureChange, file: PictureFile, actio
     },
     tx,
   )
+  await tellKnowledgeChanged(tx, file.projectId)
 }
 
 /** The picture in the file's current version, or 404. */

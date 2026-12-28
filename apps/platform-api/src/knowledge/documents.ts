@@ -34,6 +34,7 @@ import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
 import type { Logger } from '../observability/logger.ts'
+import { tellKnowledgeChanged } from '../specs/activity.ts'
 import { documentActions } from '../specs/authz.ts'
 import { offDocumentMaterialized, onDocumentMaterialized } from '../specs/collab/materialize.ts'
 import { ensureOrgKnowledgeProject } from '../specs/org-knowledge-project.ts'
@@ -310,6 +311,7 @@ export function createDocumentIndexHandler(deps: DocumentIndexDeps | (() => Docu
               { action: 'specs.knowledge.file_refused', orgId, actor: { type: 'system', id: DOCUMENT_INDEX_JOB }, target: { type: 'knowledge_file', id: fileId }, outcome: 'success', details: { version: row.currentVersion, rule: first.rule, line } },
               tx,
             )
+            await tellKnowledgeChanged(tx, row.projectId)
           }
           return { status: 'refused', chunks: 0, rule: first.rule, line }
         }
@@ -322,6 +324,7 @@ export function createDocumentIndexHandler(deps: DocumentIndexDeps | (() => Docu
           const state = verdict.do === 'refuse' ? 'refused' : verdict.do !== 'store' ? 'listed' : found.length > 0 ? 'kept' : 'clear'
           const news = state !== row.personalData && (state === 'refused' || state === 'listed')
           if (state !== row.personalData || found.length > 0) await setPersonalData(tx, at, { state, found })
+          if (state !== row.personalData) await tellKnowledgeChanged(tx, row.projectId)
           if (news) {
             await d.auditSink?.record(
               { action: 'specs.knowledge.personal_data_found', orgId, actor: { type: 'system', id: DOCUMENT_INDEX_JOB }, target: { type: 'knowledge_file', id: fileId }, outcome: 'success', details: { version: row.currentVersion, state: state as 'refused' | 'listed', found: countsOf(found) } },
@@ -344,6 +347,7 @@ export function createDocumentIndexHandler(deps: DocumentIndexDeps | (() => Docu
         await replaceReadingReport(tx, { ...at, report: notes })
         await tx.named('knowledge.documents.ready')`
           update knowledge_files set status = 'ready', refused_reason = null, failed_reason = null, updated_at = now() where id = ${fileId} and org_id = ${orgId}`
+        if (row.status !== 'ready') await tellKnowledgeChanged(tx, row.projectId)
         return { status: 'ready', chunks }
       },
       { files: 'platform', name: 'knowledge.documents.index' },
