@@ -378,7 +378,7 @@ describe('exports', () => {
     const counts: Record<string, number> = {}
     await studioPersonalPart({ db: w.t.db, userId: c.members.A.viewer.userId, archive: { addRedactedJson: (name: string, value: unknown) => { parts[name] = value } }, count: (name: string, n: number) => { counts[name] = n } } as unknown as ExportPartContext)
     expect(parts).toEqual({ 'studio-versions.json': [{ orgId: A, projectId: id, project: 'For the export', version: 2, madeBy: 'person', createdAt: new Date(w.clock.now).toISOString(), message: 'A smaller limit' }], 'studio-decisions.json': [], 'studio-test-decisions.json': [], 'studio-releases.json': [], 'studio-store.json': [], 'studio-texts.json': [], 'studio-agents.json': [], 'studio-judges.json': [], 'studio-chats.json': [] })
-    expect(counts).toEqual({ studioVersions: 1, studioDecisions: 0, studioTestDecisions: 0, studioReleases: 0, studioStore: 0, studioTexts: 0, studioAgents: 0, studioChats: 0 })
+    expect(counts).toEqual({ studioVersions: 1, studioDecisions: 0, studioTestDecisions: 0, studioReleases: 0, studioStore: 0, studioTexts: 0, studioJudges: 0, studioAgents: 0, studioChats: 0 })
   })
 
   test("the pages of the organisation's export hold every row once", async () => {
