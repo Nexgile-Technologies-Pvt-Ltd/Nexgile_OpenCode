@@ -1,0 +1,245 @@
+/**
+ * Asks the ready connections for what has happened, for every start of the kind `app` (CNX-3). It asks again and again, also where the system
+ * tells it by itself: an event can be lost, and then the run comes a few minutes later. What is known already starts nothing.
+ *
+ * A look goes back a little behind the last one, because a system may show something later than it happened. Nothing moves on before all of a
+ * look has its runs, so a program that stops in the middle loses nothing: the next one asks for the same time again.
+ */
+import { startIn } from '@nexgile/agent-connectors/calls'
+import { APPS } from '@nexgile/agent-connectors/all'
+import { lengthOf } from '../interpreter/index.ts'
+import { pause } from '../clock/index.ts'
+import type { AppEntry, AppStartWanted, AskedForStart, AskForStart, Clock } from '../contracts/index.ts'
+import { addTrouble, type AppStartRow, dueAppStarts, endAppAsk, findTriggers, holdAppStart, hurryAppStarts, listAppStarts, listTriggers, type NewTrouble, type ReadyTrigger, settleTroubles, type Store, takeAppStart } from '../store/index.ts'
+import { coveringStop, type StoredStops } from '../stops/index.ts'
+import { nameOfError } from './keeper.ts'
+import { appStartOf } from './rows.ts'
+import { isRefusedForGood, type Starts } from './starts.ts'
+
+const PAUSE_MS = 1_000
+/** Systems that are asked at the same time. One that is slow holds up no schedule, and the others a little at most. */
+const AT_ONCE = 8
+/** So long the work belongs to one program, which says again and again that it is still there. */
+const LEASE_MS = 3 * 60_000
+const HOLD_EVERY_MS = 30_000
+/** So far a look goes back behind the last one. */
+const OVERLAP_MS = 10 * 60_000
+/** A Runtime that was off for months asks for one week after the other: no system answers for any length of time. */
+const LONGEST_WINDOW_MS = 7 * 24 * 60 * 60_000
+const SHORTEST_WINDOW_MS = 2_000
+/** While a stop holds the work. */
+const STOPPED_MS = 15_000
+/** The time after a look that failed doubles each time, up to this. */
+const LONGEST_REST_MS = 60 * 60_000
+const USUAL_EVERY_MS = 5 * 60_000
+/** One look that failed is no news. */
+const TELL_AFTER = 2
+/** What is wrong with the account of a connection, the operators read already (`connectors/area/ready.ts`). */
+const TOLD_ELSEWHERE = new Set(['no_secret', 'sign_in_needed', 'right_missing'])
+/** The entry for operators, one for each start. */
+export const ASK_TROUBLE = 'start.not_asked'
+
+export interface AppAskerOptions {
+  store: Store
+  clock: Clock
+  starts: Pick<Starts, 'newOf' | 'startByApp'>
+  stops: Pick<StoredStops, 'open'>
+  /** `Connectors.happened` */
+  happened(ask: AskForStart, signal?: AbortSignal): Promise<AskedForStart>
+  log: { warn(event: string, details: Record<string, string | number | null>): void }
+  pauseMs?: number
+}
+
+/** How often a system is asked, as its description says. */
+export function everyMsOf({ app, start, version }: Pick<AppStartWanted, 'app' | 'start' | 'version'>): number {
+  const every = Object.hasOwn(APPS, app) ? startIn(APPS[app]!, { start, version })?.ask.every : undefined
+  return every === undefined ? USUAL_EVERY_MS : lengthOf(every)
+}
+
+/** What became of a look: when to ask again, and what is known now. */
+interface Looked {
+  nextMs: number
+  askedUntil?: Date
+  problem: AppStartRow['problem']
+}
+
+export class AppAsker {
+  private woken = new AbortController()
+  private isWoken = false
+  private readonly atWork = new Map<string, Promise<void>>()
+
+  constructor(private readonly options: AppAskerOptions) {}
+
+  /** Works until `signal` is aborted, and waits for the looks that have begun. */
+  async run(signal: AbortSignal): Promise<void> {
+    const { clock, log, pauseMs = PAUSE_MS } = this.options
+    while (!signal.aborted) {
+      this.woken = new AbortController()
+      this.isWoken = false
+      try {
+        await this.begin(signal)
+      } catch (error) {
+        log.warn('app_starts.round_failed', { error: nameOfError(error) })
+      }
+      if (this.isWoken) continue
+      await pause(clock, pauseMs, AbortSignal.any([signal, this.woken.signal])).catch(() => {})
+    }
+    await this.idle()
+  }
+
+  /** Until every look that has begun is over. */
+  async idle(): Promise<void> {
+    while (this.atWork.size > 0) await Promise.all(this.atWork.values())
+  }
+
+  /** Something is new there: these starts are asked for now, and not when their time comes. */
+  async hurry(areaId: string, triggers: readonly string[]): Promise<void> {
+    await this.options.store.inArea(areaId, (tx) => hurryAppStarts(tx, triggers, this.options.clock.now()), 'app_starts.hurry')
+    this.isWoken = true
+    this.woken.abort()
+  }
+
+  /** The same for all starts with this connection, such as when somebody has just connected its account. */
+  async hurryConnection(areaId: string, connection: string): Promise<void> {
+    const rows = await this.options.store.inArea(areaId, (tx) => listTriggers(tx), 'app_starts.of_connection')
+    const mine = rows.filter((row) => appStartOf(row)?.connection === connection).map(({ id }) => id)
+    if (mine.length > 0) await this.hurry(areaId, mine)
+  }
+
+  /** Begins the looks whose time has come, as far as there is a place for them. */
+  async begin(signal?: AbortSignal): Promise<void> {
+    const { store, clock, log } = this.options
+    if (this.atWork.size >= AT_ONCE) return
+    for (const { areaId, triggerId } of await store.asAdministrator((tx) => dueAppStarts(tx, clock.now(), AT_ONCE * 2), 'app_starts.due')) {
+      const key = JSON.stringify([areaId, triggerId])
+      if (signal?.aborted || this.atWork.size >= AT_ONCE) return
+      if (this.atWork.has(key)) continue
+      const work = this.lookAt(areaId, triggerId, signal)
+        .catch((error: unknown) => log.warn('app_starts.look_failed', { area: areaId, trigger: triggerId, error: nameOfError(error) }))
+        .finally(() => this.atWork.delete(key))
+      this.atWork.set(key, work)
+    }
+  }
+
+  // --- One start --------------------------------------------------------------------------------------------------------------------------
+
+  private async lookAt(areaId: string, triggerId: string, signal?: AbortSignal): Promise<void> {
+    const { store, clock, stops } = this.options
+    const now = clock.now()
+    const [taken, trigger] = await store.inArea(areaId, async (tx) => {
+      const row = await takeAppStart(tx, triggerId, { now, until: new Date(now.getTime() + LEASE_MS) })
+      return [row, row && ((await findTriggers(tx, { id: triggerId }))[0] ?? null)] as const
+    }, 'app_starts.take')
+    if (!taken) return
+    const lease = new Lease(store, areaId, taken, clock)
+    const wanted = trigger && appStartOf(trigger)
+    let looked: Looked
+    if (!trigger || !wanted) looked = { nextMs: LONGEST_REST_MS, problem: null }
+    else if (this.isStopped(await stops.open(areaId), areaId, trigger, wanted)) looked = { nextMs: STOPPED_MS, problem: taken.problem }
+    else looked = await this.look(areaId, trigger, wanted, lease, signal)
+    // another program goes on with it, or somebody wants it to be asked anew at once: what is known already starts nothing there
+    if (!lease.isHeld) return
+    if (signal?.aborted) looked = { ...looked, nextMs: 0, problem: taken.problem }
+    const at = clock.now()
+    const isWell = looked.problem === null
+    const failed = isWell ? 0 : looked.problem === taken.problem ? taken.failed : taken.failed + 1
+    const isMine = await store.inArea(areaId, (tx) => endAppAsk(tx, { ...taken, nextAt: lease.until }, {
+      nextAt: new Date(at.getTime() + looked.nextMs), askedUntil: looked.askedUntil, askedAt: looked.askedUntil && at, failed, problem: looked.problem,
+    }), 'app_starts.end')
+    if (isMine && (!isWell || taken.problem !== null)) await this.tell(areaId)
+  }
+
+  private isStopped(open: Awaited<ReturnType<StoredStops['open']>>, areaId: string, { workflow, releaseId }: ReadyTrigger, { connection }: AppStartWanted): boolean {
+    return coveringStop(open, { areaId, workflowId: workflow, connection }, [{ runId: '', workflow, releaseId }]) !== null
+  }
+
+  private async look(areaId: string, trigger: ReadyTrigger, wanted: AppStartWanted, lease: Lease, signal?: AbortSignal): Promise<Looked> {
+    const { clock, happened, starts, store } = this.options
+    const { taken } = lease
+    const every = everyMsOf(wanted)
+    const end = clock.now()
+    let from = new Date(Math.max(taken.since.getTime(), taken.askedUntil.getTime() - OVERLAP_MS))
+    let longest = LONGEST_WINDOW_MS
+    let known: { askedUntil?: Date } = {}
+    for (;;) {
+      const until = new Date(Math.min(end.getTime(), from.getTime() + longest))
+      await lease.hold()
+      const asked = await happened({ areaId, ...wanted, since: from, until }, signal)
+      if (!asked.ok) return { ...known, nextMs: Math.min(LONGEST_REST_MS, every * 2 ** taken.failed), problem: { code: asked.code, message: asked.message } }
+      const length = until.getTime() - from.getTime()
+      if (asked.more && asked.hasUntil && length > SHORTEST_WINDOW_MS) {
+        // too much for one look: the first half of this time alone
+        longest = Math.ceil(length / 2)
+        continue
+      }
+      // a system may leave out the parts of a second
+      const entries = asked.entries.filter(({ at }) => at.getTime() >= Math.floor(taken.since.getTime() / 1000) * 1000)
+      const stands = await this.startAll(areaId, trigger.id, await starts.newOf(areaId, trigger.id, entries), lease, signal)
+      if (stands) return { ...known, nextMs: Math.min(every, 60_000 * 2 ** Math.min(taken.failed, 5)), problem: stands }
+      await this.tellLost(areaId, trigger.id, asked, clock.now())
+      known = { askedUntil: until }
+      if (until >= end) return { ...known, nextMs: every, problem: null }
+      from = until
+      longest = Math.min(LONGEST_WINDOW_MS, longest * 2)
+      await store.inArea(areaId, (tx) => lease.moveOn(tx, until, clock.now()), 'app_starts.move_on')
+      if (signal?.aborted || !lease.isHeld) return { ...known, nextMs: 0, problem: null }
+    }
+  }
+
+  /** One after the other, as they happened. Gives what stands in the way of one of them for now: nothing moves on then. */
+  private async startAll(areaId: string, trigger: string, entries: readonly AppEntry[], lease: Lease, signal?: AbortSignal): Promise<AppStartRow['problem']> {
+    for (const entry of entries) {
+      if (signal?.aborted) return { code: 'stopped', message: 'The program stopped in the middle of it.' }
+      if (!(await lease.hold())) return { code: 'busy', message: 'Another program goes on with it.' }
+      const { result, trouble } = await this.options.starts.startByApp({ areaId, trigger, entry })
+      if (result.kind === 'refused' && !isRefusedForGood(result.reason)) return { code: result.reason, message: trouble?.message ?? result.message }
+    }
+    return null
+  }
+
+  /** What nobody can start a run with: entries that do not have what the catalogue says, and more at once than anybody reads. */
+  private async tellLost(areaId: string, trigger: string, { system, unread, more }: Extract<AskedForStart, { ok: true }>, at: Date): Promise<void> {
+    const troubles: NewTrouble[] = []
+    if (unread > 0) troubles.push({ code: 'start.refused', about: { trigger, reason: 'unread' }, message: `"${trigger}" could not start a run for ${unread} ${unread === 1 ? 'entry' : 'entries'} of ${system}: something is missing that the catalogue says is always there. Look there by hand.`, at })
+    if (more) troubles.push({ code: 'start.refused', about: { trigger, reason: 'too_many' }, message: `More happened in ${system} at the same time than "${trigger}" can read at once. Some of it has no run. Look there by hand, and let the start wait for less, such as for one project.`, at })
+    if (troubles.length > 0) await this.options.store.inArea(areaId, async (tx) => { for (const one of troubles) await addTrouble(tx, one) }, 'app_starts.lost')
+  }
+
+  /** The operators read which starts nobody can ask for, and it goes from their list when it works again. */
+  private async tell(areaId: string): Promise<void> {
+    const { store, clock } = this.options
+    await store.inArea(areaId, async (tx) => {
+      const bad = (await listAppStarts(tx)).filter(({ problem, failed }) => problem !== null && failed >= TELL_AFTER && !TOLD_ELSEWHERE.has(problem.code))
+      await settleTroubles(tx, ASK_TROUBLE, bad.map(({ triggerId, problem }) => ({ about: { trigger: triggerId }, message: `"${triggerId}" starts no runs now, because nobody can ask what is new. ${problem!.message} What happens until then is not lost: it starts its runs as soon as this works again.` })), clock.now())
+    }, 'app_starts.tell')
+  }
+}
+
+/** That this program does the work, and no other one. */
+class Lease {
+  until: Date
+  isHeld = true
+  private last: number
+
+  constructor(private readonly store: Store, private readonly areaId: string, readonly taken: AppStartRow, private readonly clock: Clock) {
+    this.until = taken.nextAt
+    this.last = clock.now().getTime()
+  }
+
+  /** Now and then says that the work goes on. False: another program has it, the start is another one now, or it has to begin anew at once. */
+  async hold(): Promise<boolean> {
+    const now = this.clock.now().getTime()
+    if (!this.isHeld || now - this.last < HOLD_EVERY_MS) return this.isHeld
+    const until = new Date(now + LEASE_MS)
+    this.isHeld = await this.store.inArea(this.areaId, (tx) => holdAppStart(tx, { ...this.taken, nextAt: this.until }, until), 'app_starts.hold')
+    if (this.isHeld) [this.until, this.last] = [until, now]
+    return this.isHeld
+  }
+
+  /** What is known now stays known, also when the program stops before the end. */
+  async moveOn(tx: Parameters<typeof endAppAsk>[0], askedUntil: Date, at: Date): Promise<void> {
+    const until = new Date(at.getTime() + LEASE_MS)
+    this.isHeld = await endAppAsk(tx, { ...this.taken, nextAt: this.until }, { nextAt: until, askedUntil, askedAt: at, failed: this.taken.failed, problem: this.taken.problem })
+    if (this.isHeld) [this.until, this.last] = [until, at.getTime()]
+  }
+}

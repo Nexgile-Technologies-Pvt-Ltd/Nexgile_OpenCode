@@ -13,6 +13,7 @@ import { type ActionDescription, type ActionExample, type AppDescription, type E
 import { bodyRead, difference, withAt, withRun } from '@nexgile/agent-connectors/testing'
 import { type AppConnector, createAppConnector } from '../index.ts'
 import { uuidOf } from '../values.ts'
+import { startTests } from './start-tests.ts'
 import type { Json, JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
 
 const SECRET = 'made-up-key-0123456789'
@@ -21,7 +22,7 @@ const RUN = { key: KEY, uuid: uuidOf(KEY), attempt: 'attempt-1', version: '"v-1"
 const SHORT_MS = 300
 const LIMIT = 1_000
 
-interface Seen {
+export interface Seen {
   method: string
   /** Behind the address of the system. */
   path: string
@@ -39,7 +40,7 @@ interface Reply {
   /** It never comes. */
   silent?: true
 }
-type Play = (seen: Seen, count: number) => Reply
+export type Play = (seen: Seen, count: number) => Reply
 
 /** One server for a whole file of tests. Every scene has an address of its own in it. */
 class Stage {
@@ -98,10 +99,10 @@ export function appTests(app: AppDescription, examples: Examples, functions?: Ap
   /** The addresses at the made-up copy, without the part of the scene: `/api.todoist.com/api/v1`. */
   const addresses = Object.fromEntries(Object.entries(app.addresses).map(([name, address]) => [name, `/${address.replace(/\$\{settings\.(\w+)\}/g, (_, field: string) => fields[field] ?? '').replace(/^https:\/\//, '').replace(/\/+$/, '')}`]))
 
-  function connected(play: Play): { connector: AppConnector; seen: Seen[]; url: string } {
+  function connected(play: Play): { connector: AppConnector; seen: Seen[]; url: string; settings: JsonObject } {
     const { url, seen } = stage.scene((one, count) => (one.path.endsWith('/made-up-token') || (way !== 'key' && 'program' in way && one.body?.includes('grant_type=client_credentials')) ? { body: { access_token: SECRET, token_type: 'bearer', expires_in: 3600 } } : play(one, count)))
     const settings: JsonObject = { app: app.id, sign_in: way, ...(Object.keys(fields).length > 0 && { fields }), only: onlyOf(app, examples), made_up: url }
-    return { connector: createAppConnector({ apps: { [app.id]: app }, functions, connectionOf: async () => ({ settings, secret: SECRET, scope: null }) }), seen, url }
+    return { connector: createAppConnector({ apps: { [app.id]: app }, functions, connectionOf: async () => ({ settings, secret: SECRET, scope: null }) }), seen, url, settings }
   }
 
   const callOf = (id: string, { version }: ActionDescription, input: JsonObject, more: Partial<ToolCall> = {}): ToolCall => ({
@@ -357,6 +358,8 @@ export function appTests(app: AppDescription, examples: Examples, functions?: Ap
       })
     }
   })
+
+  startTests(app, examples, RUN, { connected, strict: (seen, example, at) => strict(app, addresses, at, seen, example) })
 
   /** Without the place that leads to another page. */
   function withoutNext(answer: Json | undefined, { answer: how = {} }: ActionDescription): Json | undefined {

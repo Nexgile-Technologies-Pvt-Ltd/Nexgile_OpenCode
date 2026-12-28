@@ -5,8 +5,8 @@
  *     app: todoist
  *     sign_in: key                       # or { program: { client_id } }, { area: { client_id } } or { person: { client_id } }
  *     actions: [find-tasks, make-task]   # nothing else is possible, and no right for anything else is asked for
- *     starts: [task-finished]            # the same for what may start work. [] is nothing
- *     only: { make-task: { project: [6XGgm6PHrGgMpCFX] } }
+ *     starts: [task-finished]            # the same for what may start work. Without it, nothing does beside a list of actions
+ *     only: { make-task: { project: [6XGgm6PHrGgMpCFX] }, task-finished: { project: [6XGgm6PHrGgMpCFX] } }
  */
 import { z } from 'zod'
 import { APPS } from '@nexgile/agent-connectors/all'
@@ -30,8 +30,8 @@ const OwnSchema = z.strictObject({
   }),
   fields: z.record(z.string(), line).describe('What this system needs to know beside the sign-in, such as the name of the site.').optional(),
   actions: z.array(line).max(1_000).describe('The only actions that this area allows. Without it, all of the catalogue.').optional(),
-  starts: z.array(line).max(1_000).describe('The only events and changes that may start work in this area. Without it, all of the catalogue.').optional(),
-  only: z.record(z.string(), z.record(z.string(), list)).describe('For an action: which values a field may have, such as the addresses that a mail may go to.').optional(),
+  starts: z.array(line).max(1_000).describe('The only events and changes that may start work in this area. Without it, none when "actions" is there, and else all of the catalogue.').optional(),
+  only: z.record(z.string(), z.record(z.string(), list)).describe('For an action: which values a field may have, such as the addresses that a mail may go to. For a start: only these begin work, such as the tasks of one project.').optional(),
   at_once: z.int().min(1).max(200).describe('Calls at the same time. The others wait.').optional(),
   per_second: z.int().min(1).max(1_000).describe('Calls that begin within one second.').optional(),
   made_up: addressSchema('http://127.0.0.1:4154').describe('Only for tests: where a made-up copy answers. The host of the system is the first part of the path there.').optional(),
@@ -54,9 +54,10 @@ export const appSettingsSchema = (apps: Apps = APPS) =>
     for (const [index, action] of actions.entries()) if (!own(app.actions, action)) say(['actions', index], `${app.name} has no action "${action}". There is ${named(Object.keys(app.actions))}.`)
     for (const [index, start] of starts.entries()) if (!own(app.starts ?? {}, start)) say(['starts', index], app.starts ? `${app.name} has no start "${start}". There is ${named(Object.keys(app.starts))}.` : `Nothing of ${app.name} can start work.`)
     for (const [action, bounds] of Object.entries(only)) {
-      const known = own(app.actions, action)
-      if (!known) say(['only', action], `${app.name} has no action "${action}".`)
-      else for (const field of Object.keys(bounds)) if (!Object.hasOwn(known.bounds ?? {}, field)) say(['only', action, field], `Nobody can hold "${field}" of "${action}" to a list.${known.bounds ? ` That is possible for ${named(Object.keys(known.bounds))}.` : ''}`)
+      // no start has the id of an action
+      const possible = own(app.actions, action) ? (own(app.actions, action)!.bounds ?? {}) : own(app.starts ?? {}, action) ? (own(app.starts!, action)!.only ?? {}) : null
+      if (possible === null) say(['only', action], `${app.name} has no action and no start "${action}".`)
+      else for (const field of Object.keys(bounds)) if (!Object.hasOwn(possible, field)) say(['only', action, field], `Nobody can hold "${field}" of "${action}" to a list.${Object.keys(possible).length > 0 ? ` That is possible for ${named(Object.keys(possible))}.` : ''}`)
     }
     const problem = made_up === undefined ? null : encryptionProblem(made_up, tls)
     if (problem !== null) say(['made_up'], problem)
@@ -87,7 +88,8 @@ function opened(apps: Apps, { app: id, sign_in, fields = {}, actions, starts, on
   const real = Object.entries(addressesOf(app.addresses, fields))
   const addresses = Object.fromEntries(real.map(([name, address]) => [name, placed(address, made_up)]))
   const hosts = Object.fromEntries(real.map(([name, address]) => [name, { real: new URL(address).origin, url: placed(new URL(address).origin, made_up) }]))
-  const allowed = { actions: actions === undefined ? null : new Set(actions), starts: starts === undefined ? null : new Set(starts) }
+  // whoever lists what is allowed means everything else not to be, so no right is asked for a start that they do not name
+  const allowed = { actions: actions === undefined ? null : new Set(actions), starts: starts !== undefined ? new Set(starts) : actions === undefined ? null : new Set<string>() }
   const pace = { at_once: at_once ?? app.pace?.at_once, per_second: per_second ?? app.pace?.per_second }
   const said = { ...(pace.at_once !== undefined && { at_once: pace.at_once }), ...(pace.per_second !== undefined && { per_second: pace.per_second }) }
   return { app, url: addresses.api!, addresses, hosts, fields, allowed, only, ...said, sign_in: signInOf(app, sign_in, allowed, at, fields) }

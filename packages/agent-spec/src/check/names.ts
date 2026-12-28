@@ -101,6 +101,12 @@ export function checkNames(known: Known, add: Add): void {
 
   for (const [id, workflow] of Object.entries(pkg.workflows)) {
     const from = filePath('workflows', id)
+    for (const [index, trigger] of workflow.triggers.entries()) {
+      if (trigger.kind !== 'app') continue
+      const kind = inside(from, ['triggers', index, 'connection'], 'connections', trigger.connection)
+      if (kind === null || kind === 'app') continue
+      add({ code: 'WRONG_CONNECTION', file: from, path: ['triggers', index, 'connection'], message: `A start of the kind "app" needs a ready connection, and "${trigger.connection}" is of the kind "${kind}".`, fix: `Name a connection of the kind "app" ${HERE}, or let the other system start the workflow with "kind: event".` })
+    }
     for (const { step, path } of known.stepsOf(workflow)) {
       const used = usedBy(step)
       if (used) file(from, [...path, step.kind], used.part, used.id)

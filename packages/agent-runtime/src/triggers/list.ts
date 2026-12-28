@@ -1,6 +1,8 @@
 /** What starts runs in an area, for the people who look after it. */
-import { type AreaTx, listLines, listTriggers, type LineLimit, type Store, type TriggerKind } from '../store/index.ts'
-import { isOpenToOne, limitOf, nameInFile, openToOf, scheduleOf } from './rows.ts'
+import type { AppStartWanted } from '../contracts/index.ts'
+import { type AppStartRow, type AreaTx, listAppStarts, listLines, listTriggers, type LineLimit, type Store, type TriggerKind, type TriggerRow } from '../store/index.ts'
+import { everyMsOf } from './app-asker.ts'
+import { appStartOf, isOpenToOne, limitOf, nameInFile, openToOf, scheduleOf } from './rows.ts'
 
 export interface StartToSee {
   /** The package, the workflow and the name of the start in it, as in the address of an event. */
@@ -20,17 +22,29 @@ export interface StartToSee {
   proof: 'signature' | 'access_key' | null
   /** `nextAt` is over while a stop holds the schedule, or while no program is there to start it. */
   schedule: { cron: string; timeZone: string; isNeverLate: boolean; nextAt: Date | null; lastAt: Date | null } | null
+  /** What it waits for in a ready connection, how often the system is asked, and what stands in the way. */
+  app: (Pick<AppStartWanted, 'connection' | 'app' | 'start' | 'version'> & { everyMs: number; since: Date | null } & Pick<AppStartRow, 'askedAt' | 'eventAt' | 'problem'>) | null
 }
 
 /** Those of the active releases, by their ids. */
 export async function listStarts(store: Store, areaId: string): Promise<StartToSee[]> {
-  const [rows, lines] = await store.inArea(areaId, async (tx) => [await listTriggers(tx), await listLines(tx)] as const, 'starts.list')
+  const [rows, lines, asked] = await store.inArea(areaId, async (tx) => [await listTriggers(tx), await listLines(tx), await listAppStarts(tx)] as const, 'starts.list')
   const lineOf = new Map(lines.map(({ triggerId, waiting, since }) => [triggerId, { waiting, since }]))
+  const askedOf = new Map(asked.map((one) => [one.triggerId, one]))
   return rows.map((row) => ({
     id: row.id, package: row.package, workflow: row.workflow, name: nameInFile(row), title: typeof row.settings.title === 'string' ? row.settings.title : null, kind: row.kind, openTo: openToOf(row), limit: limitOf(row), line: lineOf.get(row.id) ?? null,
     proof: row.kind === 'event' ? (row.settings.proof === 'access_key' ? 'access_key' : 'signature') : null,
     schedule: row.kind === 'schedule' ? { ...scheduleOf(row), nextAt: row.nextAt, lastAt: row.lastAt } : null,
+    app: appToSee(row, askedOf.get(row.id)),
   }))
+}
+
+function appToSee(row: TriggerRow, asked: AppStartRow | undefined): StartToSee['app'] {
+  const wanted = appStartOf(row)
+  if (!wanted) return null
+  const { connection, app, start, version } = wanted
+  const { since = null, askedAt = null, eventAt = null, problem = null } = asked ?? {}
+  return { connection, app, start, version, everyMs: everyMsOf(wanted), since, askedAt, eventAt, problem }
 }
 
 /** Whether somebody with these roles may use a start of the area that names one of them. */

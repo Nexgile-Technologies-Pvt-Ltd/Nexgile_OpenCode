@@ -165,6 +165,8 @@ export function* largerChanges(): Generator<OneChange> {
   yield pair('another reserve', versionOf({ models: { models: { a: { reserve: 'b' } } } }), versionOf({ models: { models: { a: { reserve: 'c' } } } }))
   const zone = (time_zone: string) => versionOf({ workflows: { w: { id: 'w', title: 'W', triggers: [{ id: 't', kind: 'schedule', cron: '0 6 * * *', time_zone }], steps: [] as Step[] } as unknown as Workflow } })
   yield pair('another time zone', zone('UTC'), zone('Europe/Berlin'))
+  const start = (version: string) => versionOf({ workflows: { w: { id: 'w', title: 'W', triggers: [{ id: 't', kind: 'app', connection: 'to-do', start: 'task-finished', version }], steps: [] as Step[] } as unknown as Workflow } })
+  yield pair('another version of a start', start('1'), start('2'))
   const policy = (id: string, text: string) => versionOf({ policies: { [id]: text } })
   yield pair('another statement', policy('p', 'permit (principal, action, resource);'), policy('p', 'forbid (principal, action, resource);'))
   yield pair('one more statement', policy('p', 'permit (principal, action, resource);'), policy('p', 'permit (principal, action, resource); forbid (principal, action, resource) when { true };'))

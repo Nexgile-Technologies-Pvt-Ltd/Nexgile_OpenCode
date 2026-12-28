@@ -4,7 +4,7 @@ import { filePath } from '../schema/index.ts'
 import { type Add, HERE, listed } from './finding.ts'
 import type { Known } from './known.ts'
 
-const COMES_BY = { api: 'a program', event: 'an event', schedule: 'the clock' } as const
+const COMES_BY = { api: 'a program', event: 'an event', app: 'a ready connection', schedule: 'the clock' } as const
 
 export function checkPeople({ pkg }: Known, add: Add): void {
   for (const workflow of Object.values(pkg.workflows)) {

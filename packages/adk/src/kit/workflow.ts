@@ -15,7 +15,7 @@ import type { ActionEntry, ReadEntry, RuleEntry, Sent } from './map.ts'
 import { callerPlace, sayPlace, type CodePlace } from './place.ts'
 
 export const WORKFLOW_FIELDS = ['title', 'description', 'timeZone', 'case', 'triggers', 'input', 'deadline', 'budget', 'onFailure', 'decidesAbout'] as const
-export const TRIGGER_FIELDS = ['id', 'title', 'kind', 'openTo', 'caseKey', 'limit', 'proof', 'cron', 'timeZone', 'whenMissed', 'input'] as const
+export const TRIGGER_FIELDS = ['id', 'title', 'kind', 'openTo', 'caseKey', 'limit', 'proof', 'cron', 'timeZone', 'whenMissed', 'connection', 'start', 'version', 'with', 'input'] as const
 /** What every step can say beside what it does. */
 export const STEP_OPTIONS = ['title', 'description', 'after', 'when', 'onFailure', 'retry', 'timeout'] as const
 export const STEP_FIELDS = {
@@ -44,6 +44,24 @@ type Trigger =
     }
   | { id: string; title?: string; kind: 'api'; caseKey?: string; limit?: { atOnce?: number; perHour?: number } }
   | { id: string; title?: string; kind: 'event'; /** How the sender shows who it is. */ proof: 'signature' | 'access_key'; caseKey?: string; limit?: { atOnce?: number; perHour?: number } }
+  | {
+      id: string
+      title?: string
+      /** Something has happened at a system of the catalogue of ready connections. */
+      kind: 'app'
+      /** The connection, as the package calls it. */
+      connection: string
+      /** What has to happen, by its id in the catalogue: "task-finished". */
+      start: string
+      /** The version of it with which the package was tested. */
+      version: string
+      /** What is chosen there, as fixed values: only this project. */
+      with?: { readonly [name: string]: Sent }
+      /** The input of the run, made of what has happened. A field of the input with the same name there goes in by itself. */
+      input?: { readonly [name: string]: Sent } | ((given: { output: UnknownExpr }) => { readonly [name: string]: Sent })
+      caseKey?: string
+      limit?: { atOnce?: number; perHour?: number }
+    }
   | {
       id: string
       title?: string
@@ -322,10 +340,15 @@ export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I
 function triggerOf(trigger: Trigger, index: number): unknown {
   if (!isGroup(trigger)) throw new DescriptionError(`triggers[${index}] says what starts the workflow: { id: 'by-hand', kind: 'manual' }.`)
   only(trigger, 'A trigger', TRIGGER_FIELDS)
-  const { id, title, kind, openTo, caseKey, limit, proof, cron, timeZone, whenMissed, input } = trigger as Record<string, unknown>
+  const { id, title, kind, openTo, caseKey, limit, proof, cron, timeZone, whenMissed, connection, start, version, with: chosen, input: given } = trigger as Record<string, unknown>
   if (limit !== undefined) only(limit as object, 'The limit of a trigger', ['atOnce', 'perHour'])
   const { atOnce, perHour } = (limit ?? {}) as { atOnce?: number; perHour?: number }
-  return said({ id, title, kind, open_to: openTo, case_key: caseKey, limit: limit === undefined ? undefined : said({ at_once: atOnce, per_hour: perHour }), proof, cron, time_zone: timeZone, when_missed: whenMissed, input: input === undefined ? undefined : passedOn(input, `triggers[${index}].input`) })
+  const where = `triggers[${index}].input`
+  const input = typeof given === 'function' ? describing(() => (given as (values: object) => unknown)({ output: root('output', undefined, 'what has happened') }), (value) => passedOn(value, where)) : given
+  return said({
+    id, title, kind, open_to: openTo, case_key: caseKey, limit: limit === undefined ? undefined : said({ at_once: atOnce, per_hour: perHour }), proof, cron, time_zone: timeZone, when_missed: whenMissed,
+    connection, start, version, with: chosen === undefined ? undefined : passedOn(chosen, `triggers[${index}].with`), input: input === undefined ? undefined : passedOn(input, where),
+  })
 }
 
 type Path = (string | number)[]

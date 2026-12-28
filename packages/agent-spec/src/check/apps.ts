@@ -1,14 +1,14 @@
 /**
- * What a package says about ready connections (`kind: app`), held against the catalogue: whether there is such a system, such an action and
- * such a version, whether what goes in and what comes out fits, and whether a read really changes nothing. This package knows no system by
+ * What a package says about ready connections (`kind: app`), held against the catalogue: whether there is such a system, such an action or
+ * start and such a version, whether what goes in and what comes out fits, and whether a read really changes nothing. This package knows no system by
  * itself. Whoever checks hands in the catalogue, and without it no ready connection is known, so nothing slips through unchecked.
  */
-import { appOf, sharedFields, valuesFor, type AppActionFacts, type AppFacts } from '../apps/index.ts'
+import { appOf, inputFrom, sharedFields, startOf, valuesFor, type AppActionFacts, type AppFacts, type AppStartFacts } from '../apps/index.ts'
 import { checkValue, typeOfData } from '../expr/index.ts'
 import type { ExprProblem } from '../expr/index.ts'
 import { closest } from '../expr/problem.ts'
 import type { PackageExprProblem, PlacePath } from '../places/index.ts'
-import { filePath, isAppCall, type Action, type AppCall, type DataSchema, type Read } from '../schema/index.ts'
+import { filePath, isAppCall, type Action, type AppCall, type AppTrigger, type DataSchema, type Read, type Workflow } from '../schema/index.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
@@ -135,6 +135,58 @@ export function checkApps(known: Known, add: Add): PackageExprProblem[] {
     say(file, ['key_sent_as'], 'wrong_value', isApp ? 'A ready connection knows by itself how its system gets the key. Write "key_sent_as: connection".' : 'Only a ready connection (kind "app") knows by itself how its system gets the key. Write { header: Idempotency-Key }, { field: correlation_id }, or none.')
   }
 
+  /** A start by something that happened there. */
+  function begins(file: string, at: PlacePath, trigger: AppTrigger, { input: wanted }: Workflow): void {
+    const connection = known.connection(trigger.connection)
+    const app = connection?.kind === 'app' ? appOf(known.apps, connection.app) : undefined
+    // said at the connection
+    if (!connection || !app) return
+    if (connection.access === 'person') say(file, [...at, 'connection'], 'wrong_value', `The connection "${trigger.connection}" works with the account of the person who starts a run, and here nobody does. Name one with "access: itself".`)
+    const facts = startOf(app, trigger)
+    if (!facts) return noStart(file, at, trigger, app)
+    chosen(file, [...at, 'with'], trigger, facts, app)
+    const types = { output: typeOfData(facts.output), hasNoRun: true }
+    // a reference that leads nowhere is found with all other places
+    if (checkValue(trigger.input ?? {}, types).errors.length > 0) return
+    const all = inputFrom(trigger, Object.keys(wanted.properties), Object.keys(facts.output.properties))
+    const { errors, warnings } = checkValue(all, types, wanted)
+    const place = ([name, ...rest]: ExprPath): PlacePath => (name === undefined ? at : Object.hasOwn(trigger.input ?? {}, String(name)) ? [...at, 'input', name, ...rest] : ['input', 'properties', name, ...rest])
+    for (const { path, code, message } of errors) {
+      const needed = code === 'missing' && path.length === 0 ? /^The field "([^"]+)" is needed here/.exec(message)?.[1] : undefined
+      say(file, place(path), code, needed === undefined ? message : `The workflow needs "${needed}", and "${trigger.start}" of ${app.name} has nothing of this name. Write into "input" of the start what it gets, such as ${needed}: "\${output.${Object.keys(facts.output.properties)[0]}}".`)
+    }
+    for (const { path, code, message } of warnings) say(file, place(path), code, message, 'warning')
+  }
+
+  function noStart(file: string, at: PlacePath, { start, version }: AppTrigger, app: AppFacts): void {
+    const versions = Object.hasOwn(app.starts, start) ? app.starts[start]!.map((one) => one.version) : null
+    if (versions) {
+      return add({
+        code: 'UNKNOWN_NAME', file, path: [...at, 'version'],
+        message: `The catalogue here has no version "${version}" of the start "${start}" in ${app.name}. There ${versions.length === 1 ? 'is' : 'are'} ${listed(versions)}.`,
+        fix: `Write "${versions[0]}" ${HERE} and test the package with it. When the version is newer, bring this program to the one that knows it.`,
+      })
+    }
+    const names = Object.keys(app.starts).sort()
+    const near = closest(start, names)
+    add({
+      code: 'UNKNOWN_NAME', file, path: [...at, 'start'],
+      message: `${app.name} has no start "${start}" in the catalogue here.${near === null ? (names.length === 0 ? ' Nothing there can start work.' : ` There ${names.length === 1 ? 'is' : 'are'} ${listed(names)}.`) : ` Did you mean "${near}"?`}`,
+      fix: names.length === 0 ? `Start the workflow in another way, such as with "kind: schedule", and read there what is new.` : `Write ${near === null ? 'the id of one of them' : `"${near}"`} ${HERE}.`,
+    })
+  }
+
+  /** What the package chooses there, as fixed values. */
+  function chosen(file: string, at: PlacePath, { start, with: values = {} }: AppTrigger, { input }: AppStartFacts, app: AppFacts): void {
+    for (const { path, code, message } of checkValue(values, {}, input).errors) {
+      const needed = code === 'missing' && path.length === 0 ? /^The field "([^"]+)" is needed here/.exec(message)?.[1] : undefined
+      say(file, path.length === 0 ? at.slice(0, -1) : [...at, ...path], code, needed === undefined ? message : `"${start}" of ${app.name} needs "${needed}" in "with".`)
+    }
+  }
+
+  for (const [id, workflow] of Object.entries(pkg.workflows)) {
+    for (const [index, trigger] of workflow.triggers.entries()) if (trigger.kind === 'app') begins(filePath('workflows', id), ['triggers', index], trigger, workflow)
+  }
   for (const [id, read] of Object.entries(pkg.reads)) entry(filePath('reads', id), read, false)
   for (const [id, action] of Object.entries(pkg.actions)) entry(filePath('actions', id), action, true)
   return problems
