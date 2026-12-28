@@ -43,7 +43,7 @@
  * - The types of a made file (SGN-3, `specs.document_file.*`): the file's page, `/o/<slug>/specs/<KEY>/files/<fileId>`;
  * - urgent fix types (IMP-5, `specs.urgent_fix.*`): the fix, `/o/<slug>/specs/<KEY>/urgent-fixes/<id>`; the weekly one,
  *   or without a usable id, the project's urgent fixes that are overdue;
- * - new code types (RPO-8, `specs.new_code.*`): the list on the project's Design page, `/o/<slug>/specs/<KEY>/design#new-code`;
+ * - new code types (RPO-8, `specs.new_code.*`): the list on the project's Design page, `/o/<slug>/specs/<KEY>/design?view=text#new-code`;
  * - fixes on release branches (RPO-14, `specs.release_fixes.*`): the list on the project's Releases page,
  *   `/o/<slug>/specs/<KEY>/releases#release-fixes`;
  * - proposed automations (LRN-5, `specs.skill_proposal.*`): the proposal beside the project's Automations page,

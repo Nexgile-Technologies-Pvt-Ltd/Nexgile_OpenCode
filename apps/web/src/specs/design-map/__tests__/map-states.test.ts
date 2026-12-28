@@ -116,10 +116,10 @@ test('the words of a box are in its size, whatever it shows', () => {
 describe('the legend', () => {
   const legend = (map: DesignMap, show: DesignMapShow = 'state', part: DesignMap | null = null) => legendOf(t, shownMap(map, part, { part: part?.level ?? null, groups: [] }, show), map.release).map((e) => [e.is, e.words])
   test('explains each word that stands on the map, and no other', () => {
-    expect(legend(SHOP)).toEqual([['differs', 'Difference'], ['matches', 'Matches the code'], ['none', 'No words']])
+    expect(legend(SHOP)).toEqual([['differs', 'Difference'], ['matches', 'Matches the code'], ['none', 'No code']])
     expect(legend(system([box('A', { state: 'matches' })]))).toEqual([['matches', 'Matches the code']])
     const all = system([box('A', { state: 'matches' }), box('B', { state: 'differs' }), box('C', { state: 'decided' }), box('D'), box('E', { checkedAt: LOOKED }), box('F', { state: 'not_written' }), box('G', { state: 'unknown' }), box('H', { kind: 'store' })])
-    expect(legend(all).map(([, words]) => words)).toEqual(['Difference', 'Not known', 'Being put right', 'Not checked lately', 'Not checked', 'Not written yet', 'Matches the code', 'No words'])
+    expect(legend(all).map(([, words]) => words)).toEqual(['Difference', 'Not known', 'Being put right', 'Not checked lately', 'Not checked', 'Not written yet', 'Matches the code', 'No code'])
     expect(legendOf(t, shownMap(all, null, { part: null, groups: [] }), null).find((e) => e.words === 'Not checked lately')!.means).toBe('not compared for more than 30 days')
   })
   test('the words of each show are explained by it', () => {
@@ -128,9 +128,9 @@ describe('the legend', () => {
       box('B', { work: [work(2, { run: 'needs_you' })], workCount: 1, tests: { criteria: 2, proved: 2, failed: 0 }, since: { text: 'changed', done: 1 } }),
       box('C', { since: { text: null, done: 0 } }),
     ], [], { release: { id: work(9).id, name: '1.4', at: LOOKED } })
-    expect(legend(map, 'work')).toEqual([['waits', 'An agent waits'], ['work', 'Work'], ['none', 'No words']])
-    expect(legend(map, 'tests')).toEqual([['failed', 'Fails'], ['proved', 'Proved'], ['none', 'No words']])
-    expect(legend(map, 'changes')).toEqual([['changed', 'New'], ['changed', 'Changed'], ['changed', 'Items done'], ['none', 'No words']])
+    expect(legend(map, 'work')).toEqual([['waits', 'An agent waits'], ['work', 'Work'], ['none', 'No work']])
+    expect(legend(map, 'tests')).toEqual([['failed', 'Fails'], ['proved', 'Proved'], ['none', 'No criteria']])
+    expect(legend(map, 'changes')).toEqual([['changed', 'New'], ['changed', 'Changed'], ['changed', 'Items done'], ['none', 'The same']])
     expect(legend({ ...map, release: null }, 'changes')).toEqual([])
     expect(legend({ ...map, release: null, failed: ['changes'] }, 'changes')).toEqual([['unknown', 'Not known']])
     expect(legend({ ...map, failed: ['tests'] }, 'tests')).toEqual([['unknown', 'Not known']])

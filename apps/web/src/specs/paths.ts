@@ -955,7 +955,7 @@ export const designTextPath = (orgSlug: string, key: string): string => `${desig
 
 /** RPO-8: the new code that no document of the project links, on that page. */
 export const NEW_CODE_ANCHOR = 'new-code'
-export const newCodePath = (orgSlug: string, key: string): string => `${designPath(orgSlug, key)}#${NEW_CODE_ANCHOR}`
+export const newCodePath = (orgSlug: string, key: string): string => `${designTextPath(orgSlug, key)}#${NEW_CODE_ANCHOR}`
 
 /** RPO-14: the fixes on release branches, on the Releases page. */
 export const RELEASE_FIXES_ANCHOR = 'release-fixes'

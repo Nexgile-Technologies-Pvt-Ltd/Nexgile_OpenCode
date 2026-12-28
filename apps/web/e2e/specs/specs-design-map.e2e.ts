@@ -791,6 +791,11 @@ test.describe('the map of a system', () => {
         expect(await small()).toEqual([])
         await phone.goBack()
         await expect(sheet(phone)).toHaveCount(0)
+        // the name of the page has its room: the switch is in the menu
+        expect(await phone.locator('[data-map-bar] h1').evaluate((h1) => h1.clientWidth >= (window.innerWidth > 350 ? h1.scrollWidth : 64))).toBe(true)
+        await phone.locator('[data-map-take-button]').tap()
+        await expect(view(phone, 'list')).toHaveAttribute('aria-checked', 'true')
+        expect(await view(phone, 'map').evaluate((one) => one.getBoundingClientRect().height)).toBeGreaterThanOrEqual(43.5)
         await view(phone, 'map').tap()
         await expect(map(phone)).toBeVisible()
         expect(await faults(phone)).toEqual([])

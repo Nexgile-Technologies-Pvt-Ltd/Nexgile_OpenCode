@@ -17,6 +17,7 @@ import { sheet } from './support/design-map.ts'
 import { designShop, JOB, type DesignShop } from './support/design-shop.ts'
 import { BASKET_JOB, basketDifference, basketShop, differenceOf, found, reopenDifference } from './support/differences.ts'
 import { runSelectionAction, selectionActions } from './support/document-actions.ts'
+import { openFacts } from './support/facts.ts'
 import { openPanel } from './support/side-panel.ts'
 import { editorContent, seedDocuments, selectText } from './support/spec-editor.ts'
 import { addProjectMember, clientOf, expect, openShown, setNewScreens, specsPaths, test } from './support/specs-fixtures.ts'
@@ -126,22 +127,31 @@ test('from a passage of a design: the form knows its words and its file, and wha
     expect(all[1]!.links).toHaveLength(1)
   })
 
-  await test.step('it stands at the top of this design at once, for others too, and on the map; the way to it is in the message', async () => {
+  await test.step('the line under the name counts it at once, and the way to it is in the message', async () => {
+    await expect(eddie.locator('[data-facts-line] [data-fact="marks"]')).toHaveText(en('specs.doNotTouch.sign_other', { count: 2 }))
+    await said(eddie, m('done')).getByRole('button', { name: en('specs.openPoints.errors.openIt', { key: 'OP-2' }) }).click()
+    await expect(eddie).toHaveURL(/\/open-points\/OP-2$/)
+    await eddie.goBack()
+    await expect(text).toContainText(NIGHT)
+  })
+
+  await test.step('it stands at the top of this design at once, for others too, and on the map', async () => {
+    await openFacts(eddie)
     await expect(block(eddie)).toContainText(NIGHT)
     await expect(block(eddie)).toContainText(WHY)
-    await expect(text.locator('[data-marks-block]')).toHaveCount(0)
+    // once: with the facts, and not in the text as well
+    await expect(block(eddie)).toHaveCount(1)
     const mark = (await clientOf(team).call('specs.designMap.get', { params: shop.at, query: { level: 'system', show: 'state' } })).marks.find((one) => one.title === NIGHT)!
     expect(mark.boxes).toContain(design)
     const victor = team.people[VICTOR]!.page
-    await openShown(victor, team, `${shop.url()}/payment-gateway`, block(victor))
+    await openShown(victor, team, `${shop.url()}/payment-gateway`, editorContent(victor))
+    await openFacts(victor)
     await expect(block(victor)).toContainText(NIGHT)
     // an item that touches the file has it in its brief
     const item = await clientOf(team).call('specs.workItems.create', { params: shop.at, body: { title: 'Change the clearing', description: { purpose: `Touches \`${JOB}\`` } } })
     const brief = JSON.stringify((await clientOf(team).call('specs.workItems.get', { params: { orgId: team.orgId, key: item.key }, query: { include: 'brief' } })).brief)
     expect(brief).toContain(NIGHT)
     expect(brief).toContain(WHY)
-    await said(eddie, m('done')).getByRole('button', { name: en('specs.openPoints.errors.openIt', { key: 'OP-2' }) }).click()
-    await expect(eddie).toHaveURL(/\/open-points\/OP-2$/)
   })
 
   await test.step('only at selected text of a design, and only for who may add one; not with the switch off', async () => {

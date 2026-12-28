@@ -607,7 +607,7 @@
   margin-inline: max(0px, calc((100% - 48rem) / 2)) auto;
   padding: 1.25rem 1.5rem 4rem;
 
-  &[data-wide] { max-width: none; }
+  &[data-wide] { max-width: none; margin-inline: 0; }
   @media (prefers-reduced-motion: no-preference) { transition: margin-inline-start .15s; }
 }
 

@@ -14,7 +14,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import type { FakeGithubHelpers } from '../support/fixtures.ts'
 import { en } from '../support/session-checks.ts'
 import { TEAM, VICTOR } from './support/connections-shop.ts'
-import { box, expectSound, first as line, map, named, outOfSight, row, sheet, view } from './support/design-map.ts'
+import { box, expectSound, first as line, map, named, outOfSight, row, sheet, showAs } from './support/design-map.ts'
 import { designShop, type DesignShop } from './support/design-shop.ts'
 import { seedDocuments, storedMarkdown } from './support/spec-editor.ts'
 import { openFacts } from './support/facts.ts'
@@ -166,7 +166,7 @@ test.describe('"do not touch" on the map', () => {
       await line(page).scrollIntoViewIfNeeded()
       await expect(line(page)).toBeInViewport()
       await expectNoSeriousViolations(page)
-      await view(page, 'map').click()
+      await showAs(page, 'map')
       await expect(map(page)).toBeVisible()
       await expect(line(page)).toBeInViewport()
       expect(await sideways(page), `${width} map`).toBeLessThanOrEqual(0)

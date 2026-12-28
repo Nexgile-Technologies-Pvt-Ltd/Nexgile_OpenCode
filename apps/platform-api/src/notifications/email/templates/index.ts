@@ -1364,7 +1364,7 @@ function newCodeEmail(kind: 'weekly' | 'waiting', projectKey: string, counts: Re
     subject,
     heading: subject,
     paragraphs: [{ key: `${P}.specs.new_code.${kind}.body`, params }],
-    action: { label: { key: `${P}.specs.new_code.action` }, href: `${orgPath(ctx)}/specs/${enc(projectKey)}/design#new-code` },
+    action: { label: { key: `${P}.specs.new_code.action` }, href: `${orgPath(ctx)}/specs/${enc(projectKey)}/design?view=text#new-code` },
     reason: reason(ctx),
   }
 }
