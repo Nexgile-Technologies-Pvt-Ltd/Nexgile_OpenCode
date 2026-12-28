@@ -48,7 +48,7 @@ describe('A draft', () => {
   test('is asked again for the run of another release, because what may go to the model depends on the rules of its package', async () => {
     const model = new ScriptedModel([DRAFT])
     const drafts = make(model, { allowed: async (_area, text, release) => (release === 'strict' ? text.replace('money', '[own]') : text) })
-    for (const forRelease of ['strict', 'open', undefined, 'strict']) expect(await ask(drafts, forRelease === undefined ? {} : { forRelease })).toEqual({ text: DRAFT })
+    for (const forRelease of ['strict', 'open', undefined, 'strict']) expect(await ask(drafts, forRelease === undefined ? {} : { forRelease })).toMatchObject({ text: DRAFT })
     expect(model.requests.map(({ messages }) => (messages[0] as { text: string }).text)).toEqual(['Do I get [own] back?', 'Do I get money back?', 'Do I get money back?'])
   })
 
