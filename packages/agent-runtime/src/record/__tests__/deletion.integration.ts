@@ -347,7 +347,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'budget_calls.*': 'as budgets',
 }
 /** What a search for a person does not read: it stands in another column of the same row, or is the address of a system for tests. */
-const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'runs.search_subject', 'try_worlds.place', 'try_worlds.urls']
+const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'runs.search_subject', 'try_worlds.place', 'try_worlds.url', 'try_worlds.urls']
 /** A digest beside its value goes with it. Any other needs a line: whoever has it can try values until one fits. */
 const isKept = (table: string, column: string): boolean => /(^|_)(id|undoes|about_approval)$/.test(column) || `${table}.*` in NOT_PERSONAL || `${table}.${column}` in NOT_PERSONAL
 

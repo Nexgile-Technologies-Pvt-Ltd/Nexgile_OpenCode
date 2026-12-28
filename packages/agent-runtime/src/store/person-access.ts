@@ -1,15 +1,10 @@
 /** The access of people to business systems with their own accounts, and the runs that wait for it (GTW-7). */
+import type { AccessRow } from './area-access.ts'
 import { all, one, sqlOf, type AreaTx } from './internal.ts'
 
-export interface PersonAccessRow {
+export interface PersonAccessRow extends AccessRow {
   connection: string
   personId: string
-  /** `over`: it ended, and the person has to agree again. `taken_back`: by the person. */
-  state: 'ready' | 'over' | 'taken_back'
-  /** What `sealSecret` made of the tokens. Null when it is not ready any more. */
-  sealed: { ciphertext: Uint8Array; keyId: string } | null
-  connectedAt: Date
-  changedAt: Date
 }
 
 type Raw = Omit<PersonAccessRow, 'sealed'> & { ciphertext: Uint8Array | null; keyId: string | null }

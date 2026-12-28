@@ -1,0 +1,163 @@
+/**
+ * How the ready connections of an area stand (CNX-3, #2011): whether an account is connected, whose it is, and what it may do. It is found out
+ * before an agent needs it: when an administrator connects or tests one, when a release is installed, and once a day by itself. What is missing
+ * is named with the place where somebody gives it, and the operators have it on their list for as long as it is so.
+ */
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { AccountNeed, Clock } from '../../contracts/index.ts'
+import { type AreaTx, type ConnectionLook, type ConnectionRow, listConnectionLooks, listConnections, listIdentities, putConnectionLook, settleTroubles, type Store } from '../../store/index.ts'
+import { type Lacking, openApp, type OpenApp, rightsLackingIn } from '../app/settings.ts'
+import type { AppConnector } from '../app/connector.ts'
+import { digestOf } from '../sign-in.ts'
+import type { AreaAccess, AreaAccount } from './access.ts'
+
+/** So long the program believes what it found out the last time. */
+const LOOK_AGAIN_MS = 24 * 60 * 60_000
+/** The code of the entry for operators, one for each connection. */
+export const ACCOUNT_TROUBLE = 'connection.account'
+
+export type SignInWay = 'key' | 'program' | 'area' | 'person'
+
+/** One ready connection of an area. */
+export interface Standing {
+  connection: string
+  /** The system, by its id in the catalogue. */
+  app: string
+  /** Its name for people. */
+  system: string
+  way: SignInWay
+  /** Only where an administrator agrees for the area. */
+  account: Omit<AreaAccount, 'connection' | 'scope'> | null
+  /** What was found the last time, or null: nobody has looked since the connection is as it is now. */
+  look: Omit<ConnectionLook, 'connection' | 'of' | 'granted'> | null
+  /** What the connection allows, and its account may not do. Null: nothing is missing, or nobody says what it may do. */
+  lacks: Lacking | null
+}
+
+interface Known {
+  row: ConnectionRow
+  open: OpenApp
+  standing: Standing
+  granted: string | null
+}
+
+export interface ReadyConnectionsDeps {
+  store: Store
+  clock: Pick<Clock, 'now'>
+  accounts: Pick<AreaAccess, 'listIn'>
+  accountOf: AppConnector['account']
+  /** The packages of the area that new runs take, or that runs still use. */
+  packagesOf(areaId: string): Promise<readonly AgentPackage[]>
+  /** Whether the area has ready connections at all. */
+  isOn(areaId: string): boolean
+}
+
+export class ReadyConnections {
+  constructor(private readonly deps: ReadyConnectionsDeps) {}
+
+  async list(areaId: string): Promise<Standing[]> {
+    return (await this.deps.store.inArea(areaId, (tx) => this.known(tx), 'ready_connections.list')).map(({ standing }) => standing)
+  }
+
+  /** Asks the system whose account this is, which changes nothing there, and keeps what it says. Null: there is no such connection, or each person has an account of their own. */
+  async look(areaId: string, connection: string, signal?: AbortSignal): Promise<Standing | null> {
+    const { store, clock, accountOf } = this.deps
+    const before = (await store.inArea(areaId, (tx) => this.known(tx), 'ready_connections.before')).find(({ row }) => row.name === connection)
+    if (!before || before.standing.way === 'person') return null
+    const answer = await accountOf(areaId, connection, null, signal)
+    const look = { of: digestOf(before.row), problem: answer.ok ? null : { code: answer.code, message: answer.message }, account: answer.ok ? { id: answer.id, name: answer.name } : null, granted: answer.ok ? answer.granted : null, at: clock.now() }
+    const standing = await store.inArea(areaId, async (tx) => {
+      const [now, there] = [(await listConnections(tx)).find(({ name }) => name === connection), await this.known(tx)]
+      // the settings have changed meanwhile, or somebody has taken the account back: this says nothing about what holds now
+      const account = there.find(({ row }) => row.name === connection)?.standing.account ?? null
+      if (now && digestOf(now) === look.of && isSame(account, before.standing.account)) await putConnectionLook(tx, { connection, ...look })
+      return (await this.known(tx)).find(({ row }) => row.name === connection)?.standing ?? null
+    }, 'ready_connections.looked')
+    await this.tell(areaId)
+    return standing
+  }
+
+  /** What a package does with the ready connections of the area, and what of it their accounts cannot do yet. */
+  async needsIn(tx: AreaTx, pkg: AgentPackage): Promise<AccountNeed[]> {
+    const used = await usedIn(tx, [pkg])
+    return used.size === 0 ? [] : needs(await this.known(tx), used)
+  }
+
+  /** Looks at each connection of which nobody has known anything for a day. One that does not answer holds up no other. */
+  async round(areaId: string, signal?: AbortSignal): Promise<void> {
+    const { store, clock, isOn } = this.deps
+    if (!isOn(areaId)) return
+    const old = clock.now().getTime() - LOOK_AGAIN_MS
+    const due = (await store.inArea(areaId, (tx) => this.known(tx), 'ready_connections.round')).filter(({ row, standing: { way, account, look } }) => way !== 'person' && row.pausedAt === null && (account === null || account.state === 'ready') && (look === null || look.at.getTime() <= old))
+    for (const { row } of due) await this.look(areaId, row.name, signal)
+    if (due.length === 0) await this.tell(areaId)
+  }
+
+  /** The operators read what holds up the releases that are in use, and it goes from their list when it is repaired. */
+  async tell(areaId: string): Promise<void> {
+    const { store, clock, packagesOf } = this.deps
+    const packages = await packagesOf(areaId)
+    await store.inArea(areaId, async (tx) => {
+      const missing = needs(await this.known(tx), await usedIn(tx, packages))
+      await settleTroubles(tx, ACCOUNT_TROUBLE, missing.map((need) => ({ about: { connection: need.connection }, message: sayNeed(need) })), clock.now())
+    }, 'ready_connections.tell')
+  }
+
+  private async known(tx: AreaTx): Promise<Known[]> {
+    const rows = (await listConnections(tx)).filter(({ kind }) => kind === 'app')
+    if (rows.length === 0) return []
+    const looks = new Map((await listConnectionLooks(tx)).map((one) => [one.connection, one]))
+    const accounts = new Map((await this.deps.accounts.listIn(tx)).map((one) => [one.connection, one]))
+    return rows.flatMap((row): Known[] => {
+      const open = openApp(row.settings)
+      if (!open) return []
+      const { connection, scope, ...account } = accounts.get(row.name) ?? { connection: row.name, scope: null }
+      const way = wayOf(row.settings.sign_in)
+      const found = looks.get(row.name)
+      const look = found && found.of === digestOf(row) ? found : null
+      // what somebody agreed to is known without a look
+      const granted = scope ?? look?.granted ?? null
+      return [{ row, open, granted, standing: { connection, app: open.app.id, system: open.app.name, way, account: 'state' in account ? account : null, look: look && { problem: look.problem, account: look.account, at: look.at }, lacks: rightsLackingIn(open, granted) } }]
+    })
+  }
+}
+
+const wayOf = (signIn: unknown): SignInWay => (typeof signIn === 'object' && signIn !== null ? (['program', 'area', 'person'] as const).find((way) => way in signIn)! : 'key')
+const isSame = (a: Standing['account'], b: Standing['account']): boolean => a?.state === b?.state && a?.connectedAt?.getTime() === b?.connectedAt?.getTime()
+
+/** By the names that the connections have in the area: the actions of the catalogue that the reads and actions of these packages call. */
+async function usedIn(tx: AreaTx, packages: readonly AgentPackage[]): Promise<Map<string, Set<string>>> {
+  const used = new Map<string, Set<string>>()
+  const own = packages.flatMap((pkg) => [...Object.values(pkg.reads), ...Object.values(pkg.actions)].flatMap(({ connection, call }) => (pkg.connections?.connections[connection]?.kind === 'app' && 'action' in call ? [{ pkg: pkg.manifest.name, connection, action: String(call.action) }] : [])))
+  if (own.length === 0) return used
+  const identities = await listIdentities(tx)
+  for (const { pkg, connection, action } of own) {
+    // an agent can have an account of its own, which is another connection of the area
+    const others = identities.flatMap((one) => (one.package === pkg && Object.hasOwn(one.connections, connection) ? [one.connections[connection]!] : []))
+    for (const name of others.length > 0 ? others : [connection]) used.set(name, (used.get(name) ?? new Set()).add(action))
+  }
+  return used
+}
+
+function needs(known: readonly Known[], used: ReadonlyMap<string, ReadonlySet<string>>): AccountNeed[] {
+  return known.flatMap(({ row, open, granted, standing: { account, way, look } }): AccountNeed[] => {
+    const actions = used.get(row.name)
+    if (!actions || way === 'person') return []
+    const state = account?.state ?? STATE_OF[look?.problem?.code ?? ''] ?? 'ready'
+    const lacks = state === 'ready' ? rightsLackingIn(open, granted, { actions, starts: new Set() }) : null
+    return state === 'ready' && lacks === null ? [] : [{ connection: row.name, system: open.app.name, state, rights: lacks?.rights ?? [], page: open.app.rights_page }]
+  })
+}
+/** What the last look says about a key or a program that signs in. */
+const STATE_OF: Partial<Record<string, AccountNeed['state']>> = { no_secret: 'none', sign_in_needed: 'over' }
+
+const STATE_WORDS: Record<Exclude<AccountNeed['state'], 'ready'>, (system: string) => string> = {
+  none: (system) => `No account of ${system} is connected yet, so every step with it fails. An administrator of the area connects one.`,
+  over: (system) => `The access to ${system} has ended, so every step with it fails. An administrator of the area connects the account again.`,
+  taken_back: (system) => `An administrator has taken back the account of ${system}, so every step with it fails, until one is connected again.`,
+}
+function sayNeed({ connection, system, state, rights, page }: AccountNeed): string {
+  if (state !== 'ready') return `The connection "${connection}": ${STATE_WORDS[state](system)}`
+  const names = rights.map(({ right, title }) => `"${title.en}" (${right})`).join(' and ')
+  return `The connection "${connection}": its account lacks ${rights.length === 1 ? 'the right' : 'the rights'} ${names}, so the steps that need ${rights.length === 1 ? 'it' : 'them'} fail. An administrator of ${system} gives ${rights.length === 1 ? 'it' : 'them'} here: ${page}`
+}

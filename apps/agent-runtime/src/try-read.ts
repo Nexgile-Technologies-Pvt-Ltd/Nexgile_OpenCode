@@ -9,7 +9,7 @@
  */
 import { parseArgs } from 'node:util'
 import { stringify } from 'yaml'
-import { personSignInOf } from '@nexgile/agent-runtime/connectors'
+import { personSignInOf, rightsLacking } from '@nexgile/agent-runtime/connectors'
 import type { ConnectionTest } from '@nexgile/agent-runtime/connectors/sql'
 import type { JsonObject, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import { ReadSchema, fitData, pathText, type Read } from '@nexgile/agent-spec/schema'
@@ -27,7 +27,7 @@ const USAGE = `Usage: try-read --connection <file> [--tool <name> | --read <file
                        and "settings:" as in docs/agents/servicenow.md, and for each of these three
                        "secret: { env: NAME }" or "secret: { file: /path }".
                        For a system of the catalogue "kind: app" and "settings:" as in docs/agents/ready-connections.md,
-                       and as the secret its key, or an access token when each person uses their own account.
+                       and as the secret its key, or an access token when somebody agrees on a page of the system.
                        For SharePoint "kind: sharepoint" and "settings:" as in docs/agents/sharepoint.md, and as the
                        secret an access token of the person who reads
   --tool <name>        Everything about one tool of an MCP server. Without it, all tools are named with their digests
@@ -159,6 +159,8 @@ function appIn({ kind, connector, settings }: Opened<'app'>, options: Options, o
       if (options.read !== undefined) return true
       const answer = await connector.account('', 'connection', forPerson ?? null, signal)
       output.err(answer.ok ? `Connected. The account is "${plain(answer.name)}" (${plain(answer.id)}). Name a read with --read to see what it gives.` : `${answer.message} (${answer.code})`)
+      const lacks = answer.ok ? rightsLacking(settings, answer.granted) : null
+      if (lacks) output.err(`Look at this: it lacks rights that these settings allow: ${lacks.rights.map(({ right, title }) => `${title.en} (${right})`).join(', ')}. An administrator of ${lacks.system} gives them here: ${lacks.page}`)
       return answer.ok
     },
   }

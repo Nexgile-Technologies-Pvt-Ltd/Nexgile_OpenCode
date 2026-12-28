@@ -5,17 +5,17 @@
  * The first call of a try makes the systems. They are its own until it ends, also after a restart of the program, and a try that goes on from
  * an earlier one is in the same: what was done there is what its next steps look for. A day after the last of these tries they are taken away.
  */
-import type { Connectors, ConnectorsParts } from '@nexgile/agent-runtime/connectors'
+import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import type { Clock, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import { CannotTest } from '@nexgile/agent-runtime/evals'
 import type { GatewayParts } from '@nexgile/agent-runtime/gateway'
 import { addTryWorld, endTryWorld, getTryWorld, listUnusedTryWorlds, type Store, type TryWorld } from '@nexgile/agent-runtime/store'
 import { TRY_TIMES } from '@nexgile/agent-runtime/tries'
-import type { ConnectionSettings, TestWorlds } from './connectors-part.ts'
+import type { ConnectionSettings, TestWorlds, WaysIntoWorld } from './connectors-part.ts'
 import { errorWords, type Log } from './log.ts'
 import type { Settings } from './settings.ts'
 import type { Fetch } from './sign-in/service.ts'
-import { closeWorld, openWorld, urlIn } from './worlds.ts'
+import { accountIn, closeWorld, openWorld, urlIn } from './worlds.ts'
 
 /** The ways to systems that no call took for so long are closed. A call takes minutes at most. */
 const IDLE_MS = 60 * 60_000
@@ -26,7 +26,7 @@ interface Options {
   clock: Clock
   fetch: Fetch
   log: Log
-  connect(urlOf: NonNullable<ConnectorsParts['urlOf']>): Connectors
+  connect(ways: WaysIntoWorld): Connectors
 }
 
 type Made = ConnectionSettings & { test: TestWorlds }
@@ -81,15 +81,15 @@ export class TrySystems implements NonNullable<GatewayParts['trySystems']> {
 
   private async make(areaId: string, caseId: string, place: string): Promise<TryWorld> {
     const { store, clock, fetch } = this.options
-    const { id, urls } = await openWorld(fetch, place, {})
-    const known = await store.inArea(areaId, async (tx) => ((await addTryWorld(tx, { caseId, place, id, urls, at: clock.now() })) ? null : getTryWorld(tx, caseId, place)), 'tries.world_made')
-    if (!known) return { place, id, urls, takenAwayAt: null }
+    const { id, url, urls } = await openWorld(fetch, place, {})
+    const known = await store.inArea(areaId, async (tx) => ((await addTryWorld(tx, { caseId, place, id, url, urls, at: clock.now() })) ? null : getTryWorld(tx, caseId, place)), 'tries.world_made')
+    if (!known) return { place, id, url, urls, takenAwayAt: null }
     // another program was first
     await this.close(areaId, { place, id })
     return known
   }
 
-  private wayInto(areaId: string, { place, id, urls }: TryWorld): Connectors {
+  private wayInto(areaId: string, { place, id, url, urls }: TryWorld): Connectors {
     const key = JSON.stringify([areaId, place, id])
     const now = this.options.clock.now().getTime()
     const there = this.ways.get(key)
@@ -97,9 +97,23 @@ export class TrySystems implements NonNullable<GatewayParts['trySystems']> {
       there.usedAt = now
       return there.connectors
     }
-    const connectors = this.options.connect((name) => {
+    const madeHere = (name: string): Made | null => {
       const made = this.connections.get(areaId)?.get(name)
-      return made?.test.worlds === place && Object.hasOwn(urls, made.test.system) ? urls[made.test.system]! : null
+      return made?.test.worlds === place && Object.hasOwn(urls, made.test.system) ? made : null
+    }
+    const tokens = new Map<string, Promise<string>>()
+    const connectors = this.options.connect({
+      urlOf: (name) => urls[madeHere(name)?.test.system ?? ''] ?? null,
+      accounts: {
+        // nobody has agreed to anything in a system that was just made, so its place gives an account
+        accessOf: async (_area, name, refused = null) => {
+          const made = madeHere(name)
+          if (made?.test.account === undefined || url === null) throw new CannotTest('no_accounts', GONE)
+          const before = await tokens.get(name)
+          if (before === undefined || before === refused) tokens.set(name, accountIn(this.options.fetch, { url }, made.test.system, made.test.account).then(({ access }) => access))
+          return { token: await tokens.get(name)!, scope: null }
+        },
+      },
     })
     this.ways.set(key, { connectors, usedAt: now })
     return connectors

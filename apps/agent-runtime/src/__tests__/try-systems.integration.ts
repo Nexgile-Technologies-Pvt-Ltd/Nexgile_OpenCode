@@ -5,7 +5,7 @@ import { addRun, addTryCase, endTryWorld, getTryWorld, moveRun, shareTryWorlds }
 import { addTestRelease, createTestStore, type TestStore } from '@nexgile/agent-runtime/store/testing'
 import { ManualClock } from '@nexgile/agent-runtime/testing'
 import { type FakeBusiness, startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
-import type { ConnectionSettings } from '../connectors-part.ts'
+import type { ConnectionSettings, WaysIntoWorld } from '../connectors-part.ts'
 import type { LogFields } from '../log.ts'
 import { TrySystems } from '../try-systems.ts'
 
@@ -31,7 +31,7 @@ const connection = (name: string, system: string, worlds = `${business.url}/_dev
 /** A program of the Runtime. The address to which a connection leads stands in the kind of its connector. */
 function program(connections = [connection('ledgerly', 'ledgerly'), connection('desk', 'servicely')], areas = ['finance', 'sales']): TrySystems {
   const log = { info() {}, error() {}, warn: (event: string, fields?: LogFields) => void warned.push([event, fields]) }
-  const connect = (urlOf: (name: string) => string | null): Connectors =>
+  const connect = ({ urlOf }: Pick<WaysIntoWorld, 'urlOf'>): Connectors =>
     ({ of: async (_area: string, name: string) => (urlOf(name) === null ? null : { kind: urlOf(name)! }), close: async () => void closed.push(urlOf('ledgerly')!) }) as unknown as Connectors
   return new TrySystems({ settings: { areas: areas.map((id) => ({ id, connections })) }, store: t.store, clock, fetch: globalThis.fetch, log, connect })
 }

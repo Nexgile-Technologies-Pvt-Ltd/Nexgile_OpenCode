@@ -7,6 +7,7 @@ export type Trouble = Answer<'troubles.list'>['troubles'][number]
 /** Each has a text `problems.about.<code>`. One that is not here yet is shown too, with its code. */
 export const TROUBLES = [
   'area.recovering',
+  'connection.account',
   'connection.refused',
   'event.refused',
   'files.scanner_away',

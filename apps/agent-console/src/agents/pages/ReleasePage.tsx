@@ -67,6 +67,7 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
           <Head release={release} />
           <Missing release={release} />
           <NoAccess area={area} release={release} />
+          <NoAccount release={release} />
           {mayChange && others.data && (
             <div className="flex flex-wrap gap-3">
               {!release.isActive && release.state !== 'revoked' && (
@@ -178,6 +179,34 @@ function NoAccess({ area, release }: { area: AreaOfMe; release: OneRelease }) {
     </Notice>
   )
 }
+
+/** Accounts at business systems that somebody has to connect first, or that lack a right. That stops nobody from activating it, and then its steps with them fail. */
+function NoAccount({ release }: { release: OneRelease }) {
+  const { t, language } = useTexts()
+  const { missingAccounts = [] } = release
+  if (missingAccounts.length === 0) return null
+  return (
+    <Notice kind={release.isActive ? 'bad' : 'info'} title={t(release.isActive ? 'agents.release.accounts.active' : 'agents.release.accounts')}>
+      <ul className="ms-4 list-disc break-words">
+        {missingAccounts.map(({ connection, system, state, rights, page }) => (
+          <li key={connection}>
+            {state === 'ready' ? (
+              <>
+                {t('agents.release.accounts.rights', { connection: visible(connection), rights: new Intl.ListFormat(language).format(rights.map(({ right, title }) => `${title[language]} (${right})`)), system })}{' '}
+                <a href={page} target="_blank" rel="noreferrer" className="font-medium underline underline-offset-2">
+                  {t('agents.release.accounts.where', { system })}
+                </a>
+              </>
+            ) : (
+              t(ACCOUNT_IS[state], { connection: visible(connection), system })
+            )}
+          </li>
+        ))}
+      </ul>
+    </Notice>
+  )
+}
+const ACCOUNT_IS = { none: 'agents.release.accounts.none', over: 'agents.release.accounts.over', taken_back: 'agents.release.accounts.taken_back' } as const
 
 /** Loaded when somebody asks for it: it can be long. */
 function Report({ area, release }: { area: string; release: string }) {

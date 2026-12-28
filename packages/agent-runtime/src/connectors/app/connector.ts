@@ -41,9 +41,9 @@ export interface AppConnectorOptions extends HttpWayOptions {
   functions?: AppFunctions
 }
 
-/** Whose account a connection has, and what it may not do. */
+/** Whose account a connection has, and what it may do. */
 export type AppAccount =
-  | { ok: true; /** As the system calls the account. */ name: string; id: string; /** The rights that the allowed actions need and that the account does not have. Null: the system does not say what it may do. */ missing: string[] | null }
+  | { ok: true; /** As the system calls the account. */ name: string; id: string; /** Its rights in the words of the service. Null: the system does not say what it may do. */ granted: string | null }
   | { ok: false; code: string; message: string }
 
 export interface AppConnector extends ToolConnector {
@@ -172,7 +172,7 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, ...opti
     const action = actionIn(app, operation)
     if (!action) throw not('no_action', `This version of the Runtime does not know "${operation.action}" of ${app.name} in the version ${operation.version}.`)
     if (action.changes !== (kind === 'write')) throw not('bad_operation', `"${operation.action}" of ${app.name} ${action.changes ? 'changes something, and this is a read' : 'only reads, and this is an action'}.`)
-    if (allowed !== null && !allowed.has(operation.action)) throw not('action_not_allowed', `The settings of the connection "${call.connection}" do not allow "${operation.action}".`)
+    if (allowed.actions !== null && !allowed.actions.has(operation.action)) throw not('action_not_allowed', `The settings of the connection "${call.connection}" do not allow "${operation.action}".`)
     const input = valuesOf(operation, action, call.input, badOf(kind))
     const problem = boundProblem(action, (Object.hasOwn(only, operation.action) && only[operation.action]) || {}, input, call.connection)
     if (problem !== null) throw not('value_not_allowed', problem)
@@ -233,19 +233,20 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, ...opti
 
     async account(areaId, connection, forPerson, signal): Promise<AppAccount> {
       const outcome = await way.run('read', { areaId, connection, forPerson, timeoutMs: ACCOUNT_MS }, async (system) => {
-        const { app, allowed } = system.settings
+        const { app } = system.settings
         const { value, at } = await asked(system, app.account.request, {}, {}, undefined, { isRead: true })
         const [name, id] = [valueAt(value, app.account.name), valueAt(value, app.account.id)]
         if (id === undefined || id === null || typeof id === 'object') throw new CallFailure('unusable', 'bad_answer', `${system.name} does not say whose account this is.`)
         const granted = tellsRights(system.settings) ? await system.scope() : null
-        const needed = Object.entries(app.actions).filter(([one]) => allowed === null || allowed.has(one)).flatMap(([, one]) => rightsOf(one))
-        const missing = granted === null ? null : missingRights(app, needed, rightsIn(granted))
-        return { kind: 'done', output: { name: typeof name === 'string' && name !== '' ? name : String(id), id: String(id), missing }, at: at.toISOString(), version: null, more: false, notes: [] }
+        return { kind: 'done', output: { name: (typeof name === 'string' && name !== '' ? name : String(id)).slice(0, MOST_SIGNS_OF_NAME), id: String(id).slice(0, MOST_SIGNS_OF_NAME), granted }, at: at.toISOString(), version: null, more: false, notes: [] }
       }, signal)
-      return outcome.kind === 'done' ? { ok: true, ...(outcome.output as { name: string; id: string; missing: string[] | null }) } : { ok: false, code: outcome.code, message: outcome.message }
+      return outcome.kind === 'done' ? { ok: true, ...(outcome.output as { name: string; id: string; granted: string | null }) } : { ok: false, code: outcome.code, message: outcome.message }
     },
   }
 }
+
+/** It is kept and shown on pages, and another system says what it is. */
+const MOST_SIGNS_OF_NAME = 200
 
 /** A mistake in a function of the catalogue. */
 class WrongFunction extends Error {}
@@ -280,7 +281,8 @@ const needsAnswer = (output: DataSchema): boolean => output.type === 'object' &&
 /** Whether the service that gave the access says what it may do. Of a key, nobody does. */
 function tellsRights({ app, sign_in }: OpenApp): boolean {
   if (typeof sign_in !== 'object') return false
-  if ('person' in sign_in) return app.sign_in.consent?.told_in !== 'nowhere'
+  // what came with a consent is kept beside its tokens
+  if ('person' in sign_in || 'area' in sign_in) return true
   return 'oauth' in sign_in && app.sign_in.program?.told_in !== 'nowhere'
 }
 

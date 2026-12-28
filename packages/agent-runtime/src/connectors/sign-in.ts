@@ -1,12 +1,16 @@
 /** How a connection of any kind signs in, whatever its settings look like: for whoever does not know the kinds, such as the access of a person. */
+import { createHash } from 'node:crypto'
 import type { Json, JsonObject } from '../contracts/index.ts'
-import { openApp } from './app/settings.ts'
-import { type PersonSignIn, PersonSignInSchema } from './settings.ts'
+import type { ConnectionRow } from '../store/index.ts'
+import { type Lacking, openApp, rightsLackingIn } from './app/settings.ts'
+import { type ConsentSignIn, PersonSignInSchema } from './settings.ts'
+
+export type { Lacking } from './app/settings.ts'
 
 const isReady = (settings: { app?: unknown }): boolean => typeof settings.app === 'string'
 
-/** Where the settings say this, or null: everybody uses one account, or none. */
-export function personSignInOf(settings: { sign_in?: unknown; app?: unknown }): PersonSignIn | null {
+/** Where the settings say that each person agrees for an account of their own, or null: everybody uses one account, or none. */
+export function personSignInOf(settings: { sign_in?: unknown; app?: unknown }): ConsentSignIn | null {
   if (isReady(settings)) {
     const signIn = openApp(settings)?.sign_in
     return typeof signIn === 'object' && 'person' in signIn ? signIn.person : null
@@ -14,6 +18,21 @@ export function personSignInOf(settings: { sign_in?: unknown; app?: unknown }): 
   const found = PersonSignInSchema.safeParse((settings.sign_in as { person?: unknown } | null | undefined)?.person)
   return found.success ? found.data : null
 }
+
+/** Where the settings say that an administrator agrees once, for an account that the whole area uses, or null. Only a ready connection has that. */
+export function areaSignInOf(settings: { sign_in?: unknown; app?: unknown }): ConsentSignIn | null {
+  const signIn = isReady(settings) ? openApp(settings)?.sign_in : undefined
+  return typeof signIn === 'object' && 'area' in signIn ? signIn.area : null
+}
+
+/** What the connection needs and this access may not do, by the catalogue. Null: nothing, or nobody can say. */
+export function rightsLacking(settings: { app?: unknown }, granted: string | null): Lacking | null {
+  const open = granted !== null && isReady(settings) ? openApp(settings) : null
+  return open && rightsLackingIn(open, granted)
+}
+
+/** Another one when the connection leads somewhere else, signs in in another way or may do something else: what was found out before says nothing then. */
+export const digestOf = ({ kind, settings, secret }: Pick<ConnectionRow, 'kind' | 'settings' | 'secret'>): string => createHash('sha256').update(JSON.stringify([kind, settings, secret])).digest('hex')
 
 /** The address of the system that the settings lead to, or null. */
 export function addressOf(settings: JsonObject): string | null {

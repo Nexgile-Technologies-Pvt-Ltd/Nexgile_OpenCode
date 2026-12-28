@@ -117,6 +117,7 @@ const AGENT = { kind: 'agent', package: 'refunds', id: 'refund-agent' } as const
 const GONE = 'person-who-left'
 const ACCESS = { connection: 'service-desk', personId: PERSON }
 const SEALED = { ciphertext: new Uint8Array([3]), keyId: 'k1' }
+const LOOK = { connection: ACCESS.connection, of: 'a'.repeat(64), problem: null, account: { id: '1', name: 'Agents' }, granted: 'read', at }
 const THERE = { kind: 'teams', place: 'dm', channelPersonId: 'sam-there' }
 const OLD_KEY = { keys: ['k1'], limit: 10 }
 const SETTING: store.SettingRow = { number: 1, name: 'content', value: {}, replaces: null, backTo: null, by: PERSON, approvedBy: null, at, reason: 'r', keyId: 'k1', seal: new Uint8Array([3]) }
@@ -412,6 +413,13 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   noteSponsorGone: { call: (tx) => store.noteSponsorGone(tx, AGENT, at), answer: false },
   claimEndNotice: { call: (tx) => store.claimEndNotice(tx, { ...AGENT, until: '2027-06-30' }), answer: false },
   // person-access.ts: the person is the same one, and what they gave holds for one area
+  putAreaAccess: { call: (tx) => store.putAreaAccess(tx, { connection: ACCESS.connection, agreedBy: PERSON, sealed: SEALED, at }), answer: 'refused' },
+  getAreaAccess: { call: (tx) => store.getAreaAccess(tx, ACCESS.connection, { hold: true }), answer: null },
+  changeAreaAccess: { call: (tx) => store.changeAreaAccess(tx, ACCESS.connection, { end: 'over' }, at), answer: false },
+  listAreaAccess: { call: (tx) => store.listAreaAccess(tx), answer: [] },
+  putConnectionLook: { call: (tx) => store.putConnectionLook(tx, LOOK), answer: 'refused' },
+  listConnectionLooks: { call: (tx) => store.listConnectionLooks(tx), answer: [] },
+  forgetConnectionLook: { call: (tx) => store.forgetConnectionLook(tx, LOOK.connection), answer: undefined },
   putPersonAccess: { call: (tx) => store.putPersonAccess(tx, { ...ACCESS, sealed: SEALED, at }), answer: 'refused' },
   getPersonAccess: { call: (tx) => store.getPersonAccess(tx, ACCESS.connection, PERSON, { hold: true }), answer: null },
   changePersonAccess: { call: (tx) => store.changePersonAccess(tx, ACCESS.connection, PERSON, { end: 'over' }, at), answer: false },
@@ -479,6 +487,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   putHiddenValues: { call: (tx) => store.putHiddenValues(tx, [{ caseId: 'case-of-sales', kind: 'card', number: 1, digest: 'mine', ...OTHER }]), answer: undefined },
   takeStoredSecrets: { call: (tx) => store.takeStoredSecrets(tx, { ...OLD_KEY, after: '' }), answer: [] },
   putStoredSecret: { call: (tx) => store.putStoredSecret(tx, { name: 'desk-key', ...OTHER }), answer: undefined },
+  takeAreaAccounts: { call: (tx) => store.takeAreaAccounts(tx, { ...OLD_KEY, after: '' }), answer: [] },
+  putAreaAccount: { call: (tx) => store.putAreaAccount(tx, { connection: ACCESS.connection, ciphertext: new Uint8Array([9]), keyId: 'k2' }), answer: undefined },
   takeAccounts: { call: (tx) => store.takeAccounts(tx, { ...OLD_KEY, after: null }), answer: [] },
   putAccount: { call: (tx) => store.putAccount(tx, { ...ACCESS, ...OTHER }), answer: undefined },
   takeEncryptedCalls: { call: (tx) => store.takeEncryptedCalls(tx, { ...OLD_KEY, after: '' }), answer: [] },
@@ -729,7 +739,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   // try-worlds.ts
   listTryWorlds: { call: (tx, ids) => store.listTryWorlds(tx, ids.caseId), answer: [] },
   getTryWorld: { call: (tx, ids) => store.getTryWorld(tx, ids.caseId, 'shop'), answer: null },
-  addTryWorld: { call: (tx, ids) => store.addTryWorld(tx, { caseId: ids.caseId, place: 'shop', id: 'mine', urls: {}, at }), answer: 'refused' },
+  addTryWorld: { call: (tx, ids) => store.addTryWorld(tx, { caseId: ids.caseId, place: 'shop', id: 'mine', url: null, urls: {}, at }), answer: 'refused' },
   shareTryWorlds: { call: (tx, ids) => store.shareTryWorlds(tx, { from: ids.caseId, to: 'mine' }), answer: undefined },
   listUnusedTryWorlds: { call: (tx) => store.listUnusedTryWorlds(tx, new Date('2030-01-01')), answer: [] },
   endTryWorld: { call: (tx) => store.endTryWorld(tx, { place: 'shop', id: 'world-of-sales', at }), answer: undefined },
@@ -890,7 +900,7 @@ beforeAll(async () => {
     await store.addSearchDocument(tx, SHELF, { ...document, id: NEWS, name: 'news' }, at)
     await store.takeSearchWork(tx, 'm', 'their program', at, at)
     await store.addShelfModel(tx, SHELF, { model: 'old', uses: {} }, at)
-    await store.addTryWorld(tx, { caseId: theirCase, place: 'shop', id: 'world-of-sales', urls: {}, at })
+    await store.addTryWorld(tx, { caseId: theirCase, place: 'shop', id: 'world-of-sales', url: null, urls: {}, at })
     await store.addTryCase(tx, { package: 'refunds', workflow: 'refund', key: 'try', caseId: 'try-of-sales', runId, until: new Date(0), at, fromTry: 'try-before-of-sales' })
     await store.putRight(tx, theirCase, 'invoice', { runId, step: 'read', agentId: 'reader', givenTo: 'clerk', givenStep: 'read/clerk/1' }, at)
     await store.holdBudget(tx, { runId, key: 'case' }, at)
@@ -948,6 +958,8 @@ beforeAll(async () => {
     // somebody who has no role any more, in every sense: what is theirs would be deleted, and only in their own area
     await store.putPersonAccess(tx, { connection: 'service-desk', personId: GONE, sealed: SEALED, at })
     await store.putPersonAccess(tx, { ...ACCESS, sealed: SEALED, at })
+    await store.putAreaAccess(tx, { connection: ACCESS.connection, agreedBy: PERSON, sealed: SEALED, at })
+    await store.putConnectionLook(tx, LOOK)
     await store.addAccessQuestion(tx, { ...ACCESS, questionId: 'question' })
     // two people of a channel: one is linked and asked something, and has left the area since; the other has a link that nobody opened
     await store.setChannels(tx, ['teams'], at)
@@ -1132,7 +1144,7 @@ describe('no function reaches a row of another area', () => {
       expect([(await store.getChannelOffer(tx, { tokenHash: 'offer of sales' }, at))?.id, (await store.getChannelTalk(tx, THERE))?.conversation, (await store.findHeldEvent(tx, THERE))?.id]).toEqual(['offer', 'talk', 'held-event'])
       expect(await store.hasGoneOnFrom(tx, 'try-of-sales', 'try-before-of-sales')).toBe(true)
       expect(await store.listNamedObjects(tx, { after: '', limit: 10 })).toHaveLength(4 + 3)
-      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 2 }, { keyId: 'k1', use: 'channel_text', count: 3 }, { keyId: 'k1', use: 'file', count: 4 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'secret', count: 1 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
+      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 3 }, { keyId: 'k1', use: 'file', count: 4 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'secret', count: 1 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
       expect(await store.readStudioArea(tx)).toEqual({ open: 2, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       // nobody but a person can look at this server, so its age says nothing
       await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { sign_in: { person: { client_id: 'x' } } }, secret: 'desk-key', by: 'p', at })
@@ -1152,6 +1164,9 @@ describe('no function reaches a row of another area', () => {
       expect([(await store.getFile(tx, FILE.coming))?.state, (await store.getFiles(tx, [FILE.waiting, FILE.ready, FILE.gone])).size, await store.listGoneFiles(tx), (await store.takeFileKeys(tx, { ...OLD_KEY, after: '' })).length]).toEqual(['coming', 2, [FILE.gone], 4])
       expect([await store.listFilesOfRuns(tx, [ids.runId]), await store.listGivenFilesOfCase(tx, ids.caseId)].map((list) => list.map(({ id }) => id))).toEqual([[FILE.given], [FILE.given]])
       expect((await store.getPersonAccess(tx, 'service-desk', PERSON))?.sealed).toEqual(SEALED)
+      expect(await store.listAreaAccess(tx)).toMatchObject([{ connection: ACCESS.connection, state: 'ready', agreedBy: PERSON }])
+      expect((await store.getAreaAccess(tx, ACCESS.connection))?.sealed).toEqual(SEALED)
+      expect(await store.listConnectionLooks(tx)).toEqual([LOOK])
       expect(await store.listAccessQuestionsOfGone(tx)).toEqual([])
       expect(await store.deleteAccessOfGone(tx)).toEqual([{ connection: 'service-desk', personId: GONE }])
       expect((await store.takeNotices(tx, at, at, new Date('2030-01-01')))?.notices).toHaveLength(1)

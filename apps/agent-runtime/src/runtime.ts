@@ -5,6 +5,7 @@ import type { ChannelDesk } from '@nexgile/agent-runtime/channels'
 import type { CodeDesk } from '@nexgile/agent-runtime/code'
 import type { Connectors } from '@nexgile/agent-runtime/connectors'
 import type { MeaningFinder } from '@nexgile/agent-runtime/content-checks'
+import type { AreaAccess, ReadyConnections } from '@nexgile/agent-runtime/connectors/area'
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import type { Clock, ContentChecks, ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { Conversations } from '@nexgile/agent-runtime/conversations'
@@ -63,6 +64,10 @@ export interface Runtime {
   readonly code: CodeDesk
   /** The accounts of people in these systems, for what is done in their name. */
   readonly personAccess: PersonAccess
+  /** The accounts to which an administrator agreed for a whole area. */
+  readonly areaAccess: AreaAccess
+  /** How the systems of the catalogue stand that an area has connected. */
+  readonly readyConnections: ReadyConnections
   /** The only way to a business system, for runs (`act`) and for an operator who takes something back (`undo`). */
   readonly gateway: Gateway
   /** What was done in business systems, and what became of it. */

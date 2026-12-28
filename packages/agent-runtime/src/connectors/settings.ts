@@ -33,8 +33,12 @@ export type TokenServiceSettings = z.infer<typeof TokenServiceSchema>
 export const PersonSignInSchema = TokenServiceSchema.extend({
   authorize_url: addressSchema('https://login.example.com/oauth2/authorize').describe('The page on which a person agrees.'),
 })
-/** `extra`: more for the address of the page, which only the catalogue of ready connections names. */
-export type PersonSignIn = z.infer<typeof PersonSignInSchema> & { extra?: Readonly<Record<string, string>> }
+/**
+ * Somebody agrees on a page of the service: each person for their own account, or an administrator for the account of the area. The last two
+ * come only from the catalogue of ready connections. `extra`: more for the address of the page. `saysNoRights`: what the service writes beside
+ * a token about its rights cannot be used.
+ */
+export type ConsentSignIn = z.infer<typeof PersonSignInSchema> & { extra?: Readonly<Record<string, string>>; saysNoRights?: true }
 
 /** Every address in what a connection says about its sign-in, with its place. */
 export function signInAddresses(signIn: unknown): Array<[string[], string]> {
