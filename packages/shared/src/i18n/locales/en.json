@@ -39809,7 +39809,7 @@
   "studio.classes.gone.of_one": "{{number}} case of \"{{step}}\" in \"{{workflow}}\".",
   "studio.classes.gone.of_other": "{{number}} cases of \"{{step}}\" in \"{{workflow}}\".",
   "studio.classes.gone.take": "Take them over",
-  "studio.classes.gone.takeOf": "Take the cases of \"{{step}}\" over",
+  "studio.classes.gone.takeOf": "Take them over: the cases of \"{{step}}\"",
   "studio.classes.gone.title": "Cases of steps that are not there any more",
   "studio.classes.last.from": "What came out of the try of {{time}}.",
   "studio.classes.last.more": "+{{count}} more",
