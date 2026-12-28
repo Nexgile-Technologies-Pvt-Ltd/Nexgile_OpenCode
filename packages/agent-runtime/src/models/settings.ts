@@ -6,7 +6,7 @@
  * `readModelSettings` gives all problems at once, each with the name of its field.
  */
 import type { ReportValues } from '@nexgile/agent-spec/test-report'
-import { EMBEDDING_MODEL } from '@nexgile/text-vectors/model'
+import { EMBEDDING_MODEL, RANKING_MODEL } from '@nexgile/text-vectors/model'
 import { z } from 'zod'
 import { isDecimal } from './decimal.ts'
 import type { ModelPrices } from './prices.ts'
@@ -112,10 +112,13 @@ const connectionWith = (place: PlaceOf, isOfArea: boolean) => z.discriminatedUni
       }),
       ...common,
     }),
-    /** The model for the search by meaning that comes with the Runtime (docs/agents/search.md). It writes no texts, and nothing leaves the machine. */
+    /** The models for the search in documents that come with the Runtime (docs/agents/search.md). They write no texts, and nothing leaves the machine. */
     z.strictObject({
       kind: z.literal('on-this-machine'),
-      /** Where its files are. In the image that is built with them: /app/models/granite. */
+      /**
+       * Where the files of the model that makes vectors are. In the image that is built with them: /app/models/granite. The one that sorts has its
+       * files in a folder beside this one, with its own name.
+       */
       folder: z.string().min(1).max(4096),
       /** Processes that read documents side by side, each on one processor. Without it, as many as there is room for, at most 4. */
       processes: z.number().int().min(1).max(64).optional(),
@@ -166,6 +169,12 @@ export type WritingConnection = Exclude<ConnectionSettings, { kind: 'on-this-mac
 
 /** The role of the model that makes vectors for the search by meaning. */
 export const EMBEDDING_ROLE = 'embedding'
+/** The role of the model that reads the best parts of a search once more, with the question, and says how well each answers it (KBS-4). */
+export const SORTING_ROLE = 'search-sorting'
+/** The role of the model that drafts an answer to search with (KBS-4). Without one, `main` does it. */
+export const DRAFT_ROLE = 'search-draft'
+/** What an area can have a model for although no agent of a package has the role. Neither of the first two writes a text. */
+export const isRoleOfSearch = (role: string): boolean => role === EMBEDDING_ROLE || role === SORTING_ROLE
 
 /**
  * How a model on Google Vertex is asked: Google's own as `gemini`, and those of other makers each in the form of their maker, or as most of them,
@@ -322,8 +331,9 @@ export function choiceProblems(role: string, connections: ModelSettings['connect
   return problems
 }
 
-/** Why this model cannot have this role: one that makes vectors writes no texts, and the other way round. */
-export const roleProblem = (role: string, connection: ConnectionSettings, chosen: ModelChoice): { at: string; message: string } | null => (role === EMBEDDING_ROLE ? embeddingProblem(connection, chosen) : writingProblem(connection, chosen))
+/** Why this model cannot have this role: one that makes vectors or sorts writes no texts, and the other way round. */
+export const roleProblem = (role: string, connection: ConnectionSettings, chosen: ModelChoice): { at: string; message: string } | null =>
+  role === EMBEDDING_ROLE ? embeddingProblem(connection, chosen) : role === SORTING_ROLE ? sortingProblem(connection, chosen) : writingProblem(connection, chosen)
 
 /** What only a model that writes has. */
 const OF_WRITING = ['temperature', 'topP', 'agentsMaySet', 'next', 'slowAfter'] as const
@@ -340,10 +350,23 @@ function embeddingProblem(connection: ConnectionSettings, chosen: ModelChoice): 
   return dimensions === undefined ? null : { at: 'dimensions', message: 'the model on this machine has vectors of one length' }
 }
 
+/** The kinds of connections that have a model that sorts: `../search/vendor-sorting.ts` says how each is asked. */
+const SORTING_KINDS: readonly ConnectionKind[] = ['on-this-machine', 'openai-compatible', 'amazon-bedrock']
+
+function sortingProblem(connection: ConnectionSettings, chosen: ModelChoice): { at: string; message: string } | null {
+  const { kind } = connection
+  if (!SORTING_KINDS.includes(kind) || isClaude(connection, chosen.model)) {
+    return { at: 'connection', message: 'has no model that sorts what a search has found. Take the one on this machine (kind: on-this-machine), one on a server of your own (kind: openai-compatible), or one in Amazon Bedrock' }
+  }
+  const other = ([...OF_WRITING, 'dimensions'] as const).find(name => chosen[name] !== undefined)
+  if (other) return { at: other, message: `is not for the role "${SORTING_ROLE}": its model writes no texts and makes no vectors` }
+  return kind === 'on-this-machine' && chosen.model !== RANKING_MODEL.name ? { at: 'model', message: `the model on this machine that sorts is "${RANKING_MODEL.name}"` } : null
+}
+
 function writingProblem(connection: ConnectionSettings, { model, dimensions, temperature: value }: Pick<ModelChoice, 'model' | 'dimensions' | 'temperature'>): { at: string; message: string } | null {
   const { kind } = connection
   const most = mostTemperature(connection, model)
-  if (kind === 'on-this-machine') return { at: 'connection', message: `the model on this machine makes vectors and writes no texts: it is for the role "${EMBEDDING_ROLE}"` }
+  if (kind === 'on-this-machine') return { at: 'connection', message: `the models on this machine write no texts: they are for the roles "${EMBEDDING_ROLE}" and "${SORTING_ROLE}"` }
   // beyond 2 no kind takes it, and its form says so already
   if (value !== undefined && value > most && value <= 2) return { at: 'temperature', message: `is more than ${most}, the most that ${kind === 'anthropic' || kind === 'amazon-bedrock' ? `a connection of the kind ${kind}` : 'Claude'} takes` }
   return dimensions === undefined ? null : { at: 'dimensions', message: `is for the role "${EMBEDDING_ROLE}" alone` }

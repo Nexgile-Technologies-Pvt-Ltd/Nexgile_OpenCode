@@ -45,7 +45,7 @@ function longestWaitMs(result: ActionResult): number {
 
 /** What the model is told, and what the step needs to know about it. */
 export type ToolOutcome =
-  | { kind: 'told'; text: string; isError: boolean; receipt: string | null; ms: number; /** Of a search for a decision. */ documents?: SourceDocument[]; /** With `keepsOutput`. */ output?: Json; /** With `keepsOutput`: why there is none, for a person. */ problem?: string }
+  | { kind: 'told'; text: string; isError: boolean; receipt: string | null; ms: number; /** Of a search for a decision. */ documents?: SourceDocument[]; /** Of a search for a decision that nobody may do for this case (KBS-4): why, without a value of the case. */ notForCase?: string; /** With `keepsOutput`. */ output?: Json; /** With `keepsOutput`: why there is none, for a person. */ problem?: string }
   | { kind: 'unknown'; attemptId: string; ms: number }
 
 type SavedAct =
@@ -154,7 +154,7 @@ async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, ke
       if (stop) return { kind: 'stopped', stopId: stop.stopId, ms }
       if (result.kind === 'unknown' || result.kind === 'waiting' || result.kind === 'needs_access' || result.kind === 'needs_worker') return { ...result, ms }
       const receipt = result.kind === 'done' ? result.receipt : null
-      const documents = keepsDocuments && result.kind === 'done' ? { documents: result.documents ?? [] } : {}
+      const documents = !keepsDocuments ? {} : result.kind === 'done' ? { documents: result.documents ?? [] } : result.code === 'not_for_case' ? { notForCase: result.message } : {}
       const output = !keepsOutput ? {} : result.kind === 'done' ? { output: result.output } : { problem: `${result.message} (${result.code})` }
       return { kind: 'told', text: tell(result, request), isError: result.kind !== 'done', receipt, ms, ...documents, ...output } satisfies ToolOutcome as unknown as Json
     },

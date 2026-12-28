@@ -371,6 +371,17 @@ deadline`)),
     changes: [swap('ontology/actions/remove-task.yaml', 'action: delete-task', 'action: read-task')],
   },
   {
+    code: 'CASE_WITHOUT_FIELD', name: 'nobody-knows-the-country', base: 'knowledge', at: { file: 'ontology/reads/look-into-handbook.yaml', path: 'call.where[1].case' },
+    changes: [swap('ontology/reads/look-into-handbook.yaml', 'or_empty: true }]', 'or_empty: true }, { field: country, is: equals, case: country }]')],
+    repair: [
+      swap('agents/refund-answers.yaml', '  required: [question]\n', '    country: { type: string, title: The country of the shop, enum: [DE, AT, CH] }\n  required: [question, country]\n'),
+      swap('workflows/refund-question.yaml', '  required: [question]\n', '    country: { type: string, title: The country of the shop, enum: [DE, AT, CH] }\n  required: [question, country]\n'),
+      swap('workflows/refund-question.yaml', 'with: { question: "${input.question}" }', 'with: { question: "${input.question}", country: "${input.country}" }'),
+      swap('tests/damaged-by-the-own-documents.yaml', 'with a photo?" }', 'with a photo?", country: DE }'),
+      swap('tests/late-by-the-real-rules.yaml', 'twelve days late? }', 'twelve days late?, country: DE }'),
+    ],
+  },
+  {
     code: 'WRONG_CONNECTION', name: 'a-request-to-a-database', base: 'complaints', at: { file: 'ontology/reads/get-letter.yaml', path: 'call' },
     changes: [
       swap('connections.yaml', `  post-room:

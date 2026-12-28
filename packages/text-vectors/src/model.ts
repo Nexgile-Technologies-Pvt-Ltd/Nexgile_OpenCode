@@ -40,13 +40,38 @@ export const EMBEDDING_MODEL: EmbeddingModel = {
   padId: 179_935,
 }
 
+/** A small model that reads a question and a text together, and says how well the one answers the other (KBS-4, docs/adr/0021-search-by-meaning.md). */
+export interface RankingModel extends ModelFiles {
+  name: string
+  licence: string
+  files: ReadonlyArray<{ from: string; as: 'model.onnx' | 'tokenizer.json'; sha256: string; bytes: number }>
+  /** What it reads: `begin` question `end` text `end`, with `pad` behind a shorter one. */
+  signs: { begin: number; end: number; pad: number }
+}
+
+/** Its numbers are plain ones, and only its list of words is made small, so every processor gives the same scores. */
+export const RANKING_MODEL: RankingModel = {
+  name: 'hs-rerank-1',
+  licence: 'MIT',
+  repository: 'hindsight-ai/hs-rerank-1',
+  revision: '6bc7caf42bfcd5873ed76309cd0785cb1f550f51',
+  files: [
+    { from: 'onnx/model.onnx', as: 'model.onnx', sha256: 'c866580692c6bf274b11ca622db4329f4cbfd6f08f96af964badc31d748ef243', bytes: 160_582_339 },
+    { from: 'tokenizer.json', as: 'tokenizer.json', sha256: '609d8f4c067cd3950f88594c5a802616cea245823836ef5848ee4fc40aab5b6f', bytes: 34_363_188 },
+  ],
+  signs: { begin: 2, end: 1, pad: 0 },
+}
+
+/** What `bun run models:fetch` can bring, by the name that stands behind it. */
+export const MODELS = { granite: EMBEDDING_MODEL, sorting: RANKING_MODEL } as const
+
 export const modelFileUrl = (model: ModelFiles, file: ModelFiles['files'][number]): string => `https://huggingface.co/${model.repository}/resolve/${model.revision}/${file.from}`
 
 /** Where `bun run models:fetch` puts the model on a developer's machine, and where the service looks in development. */
-export const devModelDir = (model: EmbeddingModel = EMBEDDING_MODEL): string => resolve(import.meta.dir, '../../../infra/.data/models', model.name)
+export const devModelDir = (model: Pick<EmbeddingModel | RankingModel, 'name'> = EMBEDDING_MODEL): string => resolve(import.meta.dir, '../../../infra/.data/models', model.name)
 
 /** Whether `dir` holds the model's files. */
-export function hasModelFiles(dir: string, model: EmbeddingModel = EMBEDDING_MODEL): boolean {
+export function hasModelFiles(dir: string, model: Pick<ModelFiles, 'files'> = EMBEDDING_MODEL): boolean {
   return model.files.every((f) => existsSync(join(dir, f.as)))
 }
 

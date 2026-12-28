@@ -68,7 +68,7 @@ export function wayWord(t: TFunction, ids: readonly string[], id: string, path: 
   if (first === 'agent') return wordOf(t, `studio.canvas.kind.${id}`) ?? id
   return wordOf(t, `studio.form.way.${groupOf(ids, path)}.${id}`) ?? id
 }
-const groupOf = (ids: readonly string[], path: StepPath): string => (path.at(-1) === 'agents_may' ? 'agents_may' : WAYS[ids[0] ?? '']) ?? (ids.includes('expr') ? 'cell' : ids.includes('each') ? 'result' : path.at(-1) === 'undo' ? 'undo' : 'until')
+const groupOf = (ids: readonly string[], path: StepPath): string => (path.at(-1) === 'agents_may' ? 'agents_may' : WAYS[ids[0] ?? '']) ?? (ids.includes('expr') ? 'cell' : ids.includes('one') && ids.includes('list') ? 'values' : ids.includes('each') ? 'result' : path.at(-1) === 'undo' ? 'undo' : 'until')
 
 /** What a form offers only where a new part is switched on: what comes with the ready connections (CNX-3), and the rows of a file (FIL-3). */
 export interface NewParts {
@@ -84,6 +84,11 @@ export function isOfferedWay(ids: readonly string[], id: string, path: StepPath,
 const NEW_KINDS: Readonly<Record<string, { needs: 'hasConnections' | 'hasBases'; fields: readonly string[] }>> = {
   app: { needs: 'hasConnections', fields: ['app'] },
   knowledge: { needs: 'hasBases', fields: ['base', 'test_documents'] },
+}
+/** What came with the knowledge bases (KBS-4) beside their kind of connection: which documents are searched, and what is known about one. */
+export function isOfBases(part: PartName, path: StepPath, call: unknown): boolean {
+  if (part === 'documents') return path.length === 1 && path[0] === 'fields'
+  return part === 'reads' && path.join('.') === 'call.where' && typeof call === 'object' && call !== null && 'search' in call
 }
 /** What has to be switched on before a form offers this kind of a connection. */
 export const kindNeeds = (part: PartName, path: StepPath, kind: unknown): 'hasConnections' | 'hasBases' | undefined => (part === 'connections' && path.at(-1) === 'kind' ? NEW_KINDS[String(kind)]?.needs : undefined)

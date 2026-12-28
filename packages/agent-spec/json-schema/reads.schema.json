@@ -618,18 +618,105 @@
                 "meaning",
                 "both"
               ],
-              "description": "What of the question is compared with the documents of the package or of the knowledge base. \"words\", when nothing is written: the words. \"meaning\": what it says, also in other words and in another language. \"both\": what stands high in one of the two comes first."
+              "description": "What of the question is compared with the documents of the package or of the knowledge base. \"words\", when nothing is written: the words. \"meaning\": what it says, also in other words and in another language. \"both\": what stands high in one of the two comes first. Left out for a knowledge base with settings of its own, these say it."
+            },
+            "where": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60,
+                    "description": "A field of the documents, such as \"country\". A Markdown file names it in its head, or a person sets it. Small and capital letters are the same."
+                  },
+                  "is": {
+                    "type": "string",
+                    "enum": [
+                      "equals",
+                      "not_equals",
+                      "less",
+                      "at_most",
+                      "more",
+                      "at_least",
+                      "one_of",
+                      "begins_with",
+                      "is_empty",
+                      "is_not_empty"
+                    ],
+                    "description": "How it is compared. \"less\", \"at_most\", \"more\" and \"at_least\" compare numbers, and days such as 2027-01-31."
+                  },
+                  "value": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "boolean"
+                      },
+                      {
+                        "minItems": 1,
+                        "maxItems": 50,
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "boolean"
+                            }
+                          ]
+                        }
+                      }
+                    ],
+                    "description": "A fixed value, or a list of which one is enough."
+                  },
+                  "case": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "pattern": "^[A-Za-z_][\\w-]*(\\.[A-Za-z_][\\w-]*){0,4}$",
+                    "description": "A field of the case in place of a fixed value: of the input of the step, as the workflow gives it. No model can say it or change it. When the case has nothing in it, nothing is searched."
+                  },
+                  "today": {
+                    "type": "boolean",
+                    "const": true,
+                    "description": "The day on which it is searched, in the time zone of the area, in place of a fixed value: \"valid_from\", at_most, today."
+                  },
+                  "or_empty": {
+                    "type": "boolean",
+                    "const": true,
+                    "description": "A document that does not have the field fits, too. Without this, it does not."
+                  }
+                },
+                "required": [
+                  "field",
+                  "is"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Only for a connection of the kind \"knowledge\": only the documents for which all of these are true. The model hears that others are left out, and cannot ask for them."
             },
             "limit": {
               "type": "integer",
               "minimum": 1,
               "maximum": 100,
-              "description": "The most parts of documents."
+              "description": "The most parts of documents. It can be left out for a connection of the kind \"knowledge\": then the settings of the knowledge base say it."
             }
           },
           "required": [
-            "search",
-            "limit"
+            "search"
           ],
           "additionalProperties": false
         },

@@ -14,6 +14,8 @@ kind of the connection    call
 ``sql``                   ``call.table`` or ``call.query``, for a read
 ``servicenow``            ``call.table`` for a read, ``call.create`` or ``call.update`` for an action
 ``sharepoint``            ``call.search``, for a read
+``documents``             ``call.search`` or ``call.facts``, for a read
+``knowledge``             ``call.search``, for a read
 ``worker``                ``call.function``
 ``app``                   ``call.app``, with an action of the catalogue of ready connections
 ========================  ================================================================
@@ -29,8 +31,8 @@ from nexgile_adk._yaml import Json
 from nexgile_adk.part import Answered, Condition, Duration, Requested, Value, maybe_duration, maybe_expression, value_with, written
 
 __all__ = [
-    "ActionCall", "AnyAnswer", "AnyCall", "Comparison", "ReadAnswer", "ReadCall", "Soap", "Where", "app", "as_csv", "as_json", "as_text", "as_xml", "create",
-    "facts", "function", "http", "prompt", "query", "resource", "search", "soap", "table", "tool", "update", "where",
+    "ActionCall", "AnyAnswer", "AnyCall", "Comparison", "Fits", "ReadAnswer", "ReadCall", "Soap", "Where", "app", "as_csv", "as_json", "as_text", "as_xml", "create",
+    "facts", "fits", "function", "http", "prompt", "query", "resource", "search", "soap", "table", "tool", "update", "where",
 ]  # fmt: skip
 
 
@@ -304,14 +306,61 @@ def query(text: str, *, limit: int, person: Literal["row_rules", "in_query"] | N
     return ReadCall(written(query=text, person=person, limit=limit, behind=maybe_duration(behind)))
 
 
-def search(text: str | Callable[[Requested], Value], *, limit: int, by: Literal["words", "meaning", "both"] | None = None) -> ReadCall:
+FixedValue: TypeAlias = str | int | float | bool
+
+
+@dataclass(frozen=True, slots=True)
+class Fits:
+    """Which documents of a knowledge base are searched at all, from :func:`fits`."""
+
+    value: Mapping[str, Json]
+
+
+@overload
+def fits(field: str, is_: Literal["is_empty", "is_not_empty"]) -> Fits: ...
+@overload
+def fits(field: str, is_: Comparison, value: FixedValue | Sequence[FixedValue], *, or_empty: bool = False) -> Fits: ...
+@overload
+def fits(field: str, is_: Comparison, *, case: str, or_empty: bool = False) -> Fits: ...
+@overload
+def fits(field: str, is_: Comparison, *, today: Literal[True], or_empty: bool = False) -> Fits: ...
+def fits(
+    field: str,
+    is_: Comparison,
+    value: FixedValue | Sequence[FixedValue] | None = None,
+    *,
+    case: str | None = None,
+    today: bool = False,
+    or_empty: bool = False,
+) -> Fits:
+    """Only the documents of which this is true: ``call.fits("country", "one_of", case="country", or_empty=True)``.
+
+    ``field`` is something that is known about a document beside its text. It is compared with a fixed value, with a field of the case
+    (``case="customer.country"``) or with the day on which it is searched (``today=True``). The case is the input of the step: no model can
+    change it. With ``or_empty`` a document that does not have the field fits, too.
+    """
+    fixed = value if value is None or isinstance(value, str | int | float) else list(value)
+    return Fits(written(field=field, is_=is_, value=fixed, case=case, today=today or None, or_empty=or_empty or None))
+
+
+def search(
+    text: str | Callable[[Requested], Value],
+    *,
+    limit: int | None = None,
+    by: Literal["words", "meaning", "both"] | None = None,
+    where: Sequence[Fits] | None = None,
+) -> ReadCall:
     """Parts of documents: ``call.search(lambda c: c.input.question, by="both", limit=5)``.
 
     ``by`` says what of the question is compared with the documents of the package or of the knowledge base.
     ``"words"``, when nothing is written: the words. ``"meaning"``: what it says, also in other words and in another language. ``"both"``:
     what stands high in one of the two comes first.
+
+    For a knowledge base of the area, ``where`` searches only in the documents for which all of these are true, each from :func:`fits`.
+    ``by`` and ``limit`` can be left out there: then the settings of the knowledge base say them.
     """
-    return ReadCall(written(search=value_with(text, Requested()), by=by, limit=limit))
+    only = None if where is None else [condition.value for condition in where]
+    return ReadCall(written(search=value_with(text, Requested()), by=by, where=only, limit=limit))
 
 
 def facts(

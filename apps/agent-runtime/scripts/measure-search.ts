@@ -1,13 +1,14 @@
 /**
  * Measures how long a search in many documents takes (#1994, docs/agents/search.md#measured): made-up parts with made-up vectors on one shelf,
- * asked by words, by meaning and by both, through the search that agents use.
+ * asked by words, by meaning and by both, through the search that agents use. Then by both as a knowledge base can want it (#1997): in the order of
+ * its settings, with no part twice, and with only a tenth of the documents, or a single one of them.
  *
  *     TEST_DATABASE_URL=postgres://… bun run apps/agent-runtime/scripts/measure-search.ts              100,000 parts
  *     … --parts 50000   another number        --without-pgvector   as on a server that has none        --most 200   the target in milliseconds
  *     … --read docs     how long the model on this machine reads 1,000 pages (of 1,800 characters) of the Markdown files in a folder, and how many
  *                       of the nearest parts the index of PostgreSQL finds there. --pages 200   another number        --processes 2   others work too
  *
- * It makes a database of its own and drops it at the end. The exit code is 0 when 95 of 100 searches by both take less than the target, or when
+ * It makes a database of its own and drops it at the end. The exit code is 0 when 95 of 100 searches of each kind by both take less than the target, or when
  * the pages are read within 5 minutes, 1 when not, and 2 for a wrong call. The vector of the question is not in the numbers: the model on this
  * machine takes 20 to 40 ms for it.
  */
@@ -15,9 +16,10 @@ import { Glob, SQL } from 'bun'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { systemClock } from '@nexgile/agent-runtime/clock'
-import { DocumentSearch, modelHere, SearchIndexer, type ShelvedDocument, type VectorModel } from '@nexgile/agent-runtime/search'
+import type { Json } from '@nexgile/agent-runtime/contracts'
+import { DocumentSearch, type HowToOrder, modelHere, SearchIndexer, type SearchQuestion, type ShelvedDocument, type VectorModel } from '@nexgile/agent-runtime/search'
 import { partsOfDocument } from '@nexgile/agent-spec/documents'
-import { SEARCH_WAYS } from '@nexgile/agent-spec/schema'
+import { SEARCH_WAYS, type SearchWay } from '@nexgile/agent-spec/schema'
 import { migrateStore, nearestParts, shelfWord, type Store, takeShelf } from '@nexgile/agent-runtime/store'
 import { createTestStore } from '@nexgile/agent-runtime/store/testing'
 import { devModelDir } from '@nexgile/text-vectors/model'
@@ -74,7 +76,9 @@ async function measure({ parts, most, neverPgvector }: { parts: number; most: nu
     await owner`insert into search_models (area_id, shelf_id, model, uses, made_at, ready_at) values ('finance', ${shelf}, ${model}, '{}', now(), now())`
     for (let first = 0; first < parts; first += AT_ONCE) {
       const documents = Array.from({ length: Math.ceil(Math.min(AT_ONCE, parts - first) / PARTS_IN_A_DOCUMENT) }, () => Bun.randomUUIDv7())
-      await owner`insert into search_documents (area_id, id, shelf_id, name, title, digest, parts, words) select 'finance', x::uuid, ${shelf}, x, 'Text', x, ${PARTS_IN_A_DOCUMENT}, ${PARTS_IN_A_DOCUMENT * WORDS_IN_A_PART} from jsonb_array_elements_text(${JSON.stringify(documents)}::text::jsonb) x`
+      await owner`insert into search_documents (area_id, id, shelf_id, name, title, digest, parts, words, fields)
+        select 'finance', x::uuid, ${shelf}, x, 'Text', x, ${PARTS_IN_A_DOCUMENT}, ${PARTS_IN_A_DOCUMENT * WORDS_IN_A_PART}, jsonb_build_object('tenth', jsonb_build_array((n % 10)::text), 'number', jsonb_build_array((n + ${first / PARTS_IN_A_DOCUMENT})::text))
+        from jsonb_array_elements_text(${JSON.stringify(documents)}::text::jsonb) with ordinality o (x, n)`
       for (let from = 0; from < documents.length; from += 10) {
         const rows = documents.slice(from, from + 10).flatMap((id) =>
           Array.from({ length: PARTS_IN_A_DOCUMENT }, (_, i) => {
@@ -103,22 +107,28 @@ async function measure({ parts, most, neverPgvector }: { parts: number; most: nu
 
     if (!neverPgvector) console.log(`the index of PostgreSQL finds ${(await foundByIndex(t.store, { shelf, model, questions: Array.from({ length: 50 }, () => about(anyOf(things))) })).toFixed(1)} of 100 of the nearest parts`)
     let vector = about(things[0]!)
-    const asked: VectorModel = { name: model, called: [model], isHere: true, labels: [], least: null, atOnce: 1, sideBySide: 1, question: async () => vector, passages: () => Promise.reject(new Error('All parts have their vectors.')) }
-    const search = new DocumentSearch({ store: t.store, clock: systemClock, models: { of: () => ({ model: asked, uses: { connection: 'made-up', model } }), again: () => null, close: async () => {} }, forVendor: async (_area, text) => text, neverPgvector })
+    const asked: VectorModel = { name: model, called: [model], isHere: true, labels: [], least: null, scale: null, atOnce: 1, sideBySide: 1, question: async () => vector, passages: () => Promise.reject(new Error('All parts have their vectors.')) }
+    const search = new DocumentSearch({ store: t.store, clock: systemClock, models: { of: () => ({ model: asked, uses: { connection: 'made-up', model } }), again: () => null, sorting: () => null, close: async () => {} }, forVendor: async (_area, what) => what, neverPgvector })
     let isFast = true
-    for (const by of SEARCH_WAYS) {
+    const how: HowToOrder = { meaning: 0.6, least: 0, once: true, sort: false }
+    const only = (field: string, value: string) => ({ how, where: [{ field, is: 'equals' as const, orEmpty: false, values: [value] }] })
+    const ways: Array<[string, Pick<SearchQuestion, 'by' | 'how' | 'where'>]> = [
+      ...SEARCH_WAYS.map((by): [string, { by: SearchWay }] => [by, { by }]),
+      ['both, by settings', { by: 'both', how }], ['both, in a tenth of the documents', { by: 'both', ...only('tenth', '3') }], ['both, in one document', { by: 'both', ...only('number', '7') }],
+    ]
+    for (const [name, asks] of ways) {
       const times: number[] = []
       // the first ones bring the pages of the indexes into memory
       for (let i = -5; i < 100; i++) {
         vector = about(anyOf(things))
-        const { ms, without } = (await search.ask({ areaId: 'finance', shelf: { kind: 'release', owner: 'large' }, question: `${Array.from({ length: 2 + below(6) }, word).join(' ')} q${i + 5}?`, by, limit: 10 }))!
+        const { ms, without } = (await search.ask({ areaId: 'finance', shelf: { kind: 'release', owner: 'large' }, question: `${Array.from({ length: 2 + below(6) }, word).join(' ')} q${i + 5}?`, ...asks, limit: 10 }))!
         if (without !== null) throw new Error(`The meaning was not compared: ${without}`)
         if (i >= 0) times.push(ms)
       }
       times.sort((a, b) => a - b)
       const [half, nearlyAll, longest] = [times[49]!, times[94]!, times[99]!].map(Math.round)
-      console.log(`${by}: half of the searches within ${half} ms, 95 of 100 within ${nearlyAll} ms, the longest ${longest} ms`)
-      if (by === 'both') isFast = nearlyAll! < most
+      console.log(`${name}: half of the searches within ${half} ms, 95 of 100 within ${nearlyAll} ms, the longest ${longest} ms`)
+      if (asks.by === 'both') isFast &&= nearlyAll! < most
     }
     return isFast
   } finally {
@@ -153,11 +163,11 @@ async function read({ folder, pages, processes }: { folder: string; pages: numbe
   if (left > 0) console.log(`The files in ${folder} have only ${Math.floor(pages - left / CHARACTERS_ON_A_PAGE)} pages.`)
   const t = await createTestStore({ statementTimeoutMs: 60_000 })
   const model = modelHere({ folder: process.env.KNOWLEDGE_EMBED_MODEL_DIR || devModelDir(), ...(processes && { processes }) })
-  const models = { of: () => ({ model, uses: {} }), again: () => null, close: () => model.close() }
+  const models = { of: () => ({ model, uses: {} }), again: () => null, sorting: () => null, close: () => model.close() }
   try {
     const { signal } = new AbortController()
     await model.question('ready', signal)
-    const base = { store: t.store, clock: systemClock, models, forVendor: async (_area: string, text: string) => text }
+    const base = { store: t.store, clock: systemClock, models, forVendor: async <T extends Json>(_area: string, what: T) => what }
     const indexer = new SearchIndexer({ ...base, areas: () => ['finance'], releases: async () => [{ digest: 'pages', name: 'pages 1.0.0', documents: async () => documents }], isStopped: async () => false, hasPgvector: async () => true, log: { info() {}, warn: (event, details) => console.log(event, details) } })
     const begun = performance.now()
     await indexer.round('finance', signal)

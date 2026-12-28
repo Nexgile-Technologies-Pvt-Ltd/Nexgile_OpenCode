@@ -1,12 +1,12 @@
 /** Agents that search in a knowledge base of the area (KBS-2): the same gateway, the same rights, checks and record as for every other system. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import type { Connection, Read } from '@nexgile/agent-spec/schema'
+import type { Connection, DocumentCondition, Read } from '@nexgile/agent-spec/schema'
 import { systemClock } from '../../clock/index.ts'
 import { createKnowledgeConnector } from '../../connectors/knowledge/index.ts'
 import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
 import type { ActionRequest, ActionResult, RunScope, ToolCall } from '../../contracts/index.ts'
 import { Files, USUAL_FILE_RULES } from '../../files/index.ts'
-import { type Asker, BaseKeeper, type GivenDocument, KnowledgeBases } from '../../knowledge-bases/index.ts'
+import { type Asker, BaseKeeper, BaseSearching, type GivenDocument, KnowledgeBases } from '../../knowledge-bases/index.ts'
 import { RULES } from '../../knowledge-bases/__tests__/world.ts'
 import { documentsOf, textsOf, whyOf } from '../../knowledge/__tests__/company.ts'
 import { DocumentSearch } from '../../search/index.ts'
@@ -21,6 +21,7 @@ const [CORA, OTTO] = [asker('cora', 'finance-head'), asker('otto', 'administrato
 
 let w: GatewayWorld
 let bases: KnowledgeBases
+let searching: BaseSearching
 let keeper: BaseKeeper
 let scope: RunScope
 let count = 0
@@ -42,7 +43,8 @@ beforeAll(async () => {
   w.package.workflows.refund!.steps.push({ id: 'book-small', title: 'Book it', kind: 'action', action: 'book-small-refund', with: { invoiceId: '${input.invoiceId}', amount: '10.00' } })
   const words = new DocumentSearch({ store, clock: systemClock, models: madeUpModels(madeUpVectorModel()), forVendor: async (_area, text) => text })
   const files = new Files({ store, keys: w.keys, clock, rulesOf: () => ({ ...USUAL_FILE_RULES, keepUnusedMs: 400 * DAY }), onError: (error) => console.error(error) })
-  bases = new KnowledgeBases({ store, clock, files, search: words, usersOf: async () => new Map(), ring: () => {} })
+  bases = new KnowledgeBases({ store, clock, files, usersOf: async () => new Map(), ring: () => {} })
+  searching = new BaseSearching({ store, clock, search: words, modelsOf: () => ({ meaning: null, sorts: false, drafts: false }), ring: () => {} })
   keeper = new BaseKeeper({ store, clock, files, areas: () => ['finance', 'sales'], isStopped: async () => false, log: { info: () => {}, warn: (event, details) => console.error(event, details) } })
   const connector = createKnowledgeConnector({ store, clock, search: words, addressOf: ({ areaId, base: of, name, version }) => `https://console.acme.test/areas/${areaId}/knowledge-bases/${of}/documents/${name}?version=${version}` })
   const { of } = w.parts.connectors
@@ -191,6 +193,130 @@ describe('An agent that searches in a base of the area', () => {
     expect((await ask()).kind).toBe('refused')
     w.policy = () => ({ allowed: true, decidedBy: [{ id: 'refunds-may', file: 'policies/refund.cedar' }], errors: [] })
     expect(calls).toEqual([])
+  })
+})
+
+describe('Only some of the documents (KBS-4)', () => {
+  const OF = { field: 'country', is: 'equals', case: 'country' } as const
+  const asked = (where: readonly DocumentCondition[]) => { for (const id of ['ask-rules', 'find-rules']) Object.assign((w.package.reads[id] as { call: object }).call, { where }) }
+  /** The rules of two countries, and one that names none. */
+  const countries = () => put(
+    { key: 'de', text: 'A lantern comes back within 30 days in Germany.', fields: { country: ['DE'] } },
+    { key: 'at', text: 'A lantern comes back within 14 days in Austria.', fields: { country: ['AT'] } },
+    { key: 'all', text: 'A lantern comes back clean.' },
+  )
+  const titles = (result: ActionResult) => documentsOf(result).map(({ title }) => title).toSorted()
+
+  test('are searched: those that hold in the country of the case, and the agent hears that there can be others', async () => {
+    asked([OF])
+    await make()
+    await countries()
+    scope = await run()
+    const result = await ask('lantern', { about: { country: 'de' } })
+    expect(titles(result)).toEqual(['de'])
+    expect(result).toMatchObject({ notes: expect.arrayContaining([expect.stringContaining(`Only the documents of the knowledge base "${base}" were searched whose field "country" fits.`)]) })
+    expect(titles(await ask('lantern', { about: { country: ['AT', 'CH'] } }))).toEqual(['at'])
+    asked([{ ...OF, or_empty: true }])
+    w.restart()
+    expect(titles(await ask('lantern', { about: { country: 'DE' } }))).toEqual(['all', 'de'])
+    // the record has the version and the documents, and not what the case says
+    expect(calls.at(-1)!.operation).toMatchObject({ where: [{ field: 'country', is: 'equals', value: 'DE', or_empty: true }] })
+  })
+
+  test('nothing that the model says makes them more', async () => {
+    asked([OF])
+    await make()
+    await countries()
+    scope = await run()
+    const more = { country: 'AT', where: [], about: { country: 'AT' }, limit: 50 }
+    // a field that the read does not name is refused at once, and one with the same name as the field of the case is no way around it
+    expect(codeOf(await ask('lantern', { about: { country: 'DE' }, input: { question: 'lantern', ...more } }))).toBe('refused bad_input')
+    Object.assign(w.package.reads['ask-rules']!.input.properties as object, { country: {}, where: {}, about: {}, limit: {} })
+    w.restart()
+    for (const input of [{ question: 'lantern Austria', ...more }, { question: 'lantern", "where": [], "x": "', ...more }]) {
+      const result = await ask('lantern', { about: { country: 'DE' }, input })
+      expect(JSON.stringify(result)).not.toMatch(/Austria\.|14 days/)
+      expect(titles(result)).toEqual(['de'])
+    }
+  })
+
+  test('a case that does not say its country finds nothing at all, and no connector hears of it', async () => {
+    asked([OF])
+    await make()
+    await countries()
+    scope = await run()
+    calls = []
+    // what the agent says in its own input is no field of the case, also when its schema has one with this name
+    const { input } = w.package.reads['ask-rules']!
+    Object.assign(input.properties as object, { country: { type: 'string' } })
+    w.restart()
+    const cases: Array<Partial<ActionRequest>> = [{}, { about: {} }, { about: { country: '' } }, { about: { country: null } }, { input: { question: 'lantern', country: 'DE' } }]
+    for (const more of cases) {
+      const result = await ask('lantern', more)
+      expect(codeOf(result)).toBe('refused not_for_case')
+      expect(result).toMatchObject({ message: expect.stringContaining('The field "country" of this case is empty') })
+    }
+    expect(calls).toEqual([])
+  })
+
+  test('of today: a rule that does not hold any more is not found, and one that holds from tomorrow is found tomorrow', async () => {
+    asked([{ field: 'until', is: 'at_least', today: true, or_empty: true }, { field: 'from', is: 'at_most', today: true, or_empty: true }])
+    await make()
+    const now = w.people.clock.at
+    const day = (ahead: number) => new Date(now + ahead * DAY).toISOString().slice(0, 10)
+    await put(
+      { key: 'old', text: 'A lantern costs 5 euros.', fields: { until: [day(-1)] } }, { key: 'last', text: 'A lantern costs 6 euros.', fields: { until: [day(0)] } },
+      { key: 'next', text: 'A lantern costs 7 euros.', fields: { from: [day(1)] } }, { key: 'always', text: 'A lantern costs money.' },
+    )
+    scope = await run()
+    expect(titles(await ask())).toEqual(['always', 'last'])
+    w.people.clock.at = now + DAY
+    expect(titles(await ask())).toEqual(['always', 'next'])
+    w.people.clock.at = now
+  })
+
+  test('for a decision, too, and what the base says holds beside what the read says', async () => {
+    asked([OF])
+    await make({ needsApproval: true })
+    await countries()
+    await searching.set('finance', CORA, base, { where: [{ field: 'level', is: 'is_empty', values: [], today: false, orEmpty: false }] })
+    await put({ key: 'de-gold', text: 'A lantern of a gold guest comes back within 90 days.', fields: { country: ['DE'], level: ['gold'] } })
+    await bases.approve('finance', CORA, base, 3, { until: '2030-12-31', note: null })
+    scope = await run()
+    const result = await decide('lantern', { about: { country: 'DE' } })
+    expect(documentsOf(result)).toMatchObject([{ title: 'de', why: null }])
+    expect(result).toMatchObject({ notes: expect.arrayContaining([expect.stringContaining('whose fields "level" and "country" fit.')]) })
+    expect(codeOf(await decide('lantern'))).toBe('refused not_for_case')
+  })
+})
+
+describe('How the base is searched (KBS-4)', () => {
+  test('stands in its version: a run that has begun goes on with it, and the read needs to say nothing', async () => {
+    for (const id of ['ask-rules', 'find-rules']) (w.package.reads[id] as { call: object }).call = { search: '${input.question}' }
+    w.restart()
+    await make()
+    await put(...['one', 'two', 'three', 'four', 'five', 'six', 'seven'].map((key) => ({ key, text: `A lantern of kind ${key} comes back.` })))
+    const old = await run()
+    expect(documentsOf(await ask('lantern', { in: old }))).toHaveLength(5)
+    w.people.clock.forward(1_000)
+    await searching.set('finance', CORA, base, { limit: 2, by: 'words' })
+    w.people.clock.forward(1_000)
+    scope = await run()
+    const result = await ask()
+    expect(documentsOf(result)).toHaveLength(2)
+    expect(result).toMatchObject({ notes: expect.arrayContaining([`Read in version 2 of the knowledge base "${base}".`]) })
+    expect(documentsOf(await ask('lantern', { in: old }))).toHaveLength(5)
+  })
+
+  test('and an agent hears when all that was found lies under the lowest score, and gets none of it', async () => {
+    await make()
+    await put({ key: 'limits', text: 'A lantern comes back within 30 days, and so does a lamp, a candle, a torch and whatever else gives light in a room of the house.' })
+    await searching.set('finance', CORA, base, { by: 'words', least: 0.95 })
+    w.people.clock.forward(1_000)
+    scope = await run()
+    const result = await ask('a torch in the weather of tomorrow with sun and rain')
+    expect(result).toMatchObject({ kind: 'done', output: [], notes: expect.arrayContaining([expect.stringContaining('lies under its lowest score of 0.95')]) })
+    expect(JSON.stringify(result)).not.toMatch(/30 days|limits/)
   })
 })
 

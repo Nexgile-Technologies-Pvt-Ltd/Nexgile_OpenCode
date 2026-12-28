@@ -2,9 +2,9 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { fetchModel } from '../fetch-model.ts'
-import { EMBEDDING_MODEL, hasModelFiles, modelFileUrl, type EmbeddingModel } from '../model.ts'
+import { join, resolve } from 'node:path'
+import { askedFor, fetchModel } from '../fetch-model.ts'
+import { devModelDir, EMBEDDING_MODEL, type EmbeddingModel, hasModelFiles, modelFileUrl, RANKING_MODEL } from '../model.ts'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -81,10 +81,20 @@ describe('fetchModel', () => {
     expect(waits).toEqual([])
   })
 
-  test('the pinned model names both files by checksum', () => {
-    expect(EMBEDDING_MODEL.revision).toMatch(/^[0-9a-f]{40}$/)
-    expect(EMBEDDING_MODEL.files.map((f) => f.as)).toEqual(['model.onnx', 'tokenizer.json'])
-    for (const f of EMBEDDING_MODEL.files) expect(f.sha256).toMatch(/^[0-9a-f]{64}$/)
+  test('the command line names a model, a folder, both or nothing', () => {
+    expect(askedFor([])).toEqual({ model: EMBEDDING_MODEL, dir: devModelDir() })
+    expect(askedFor(['/models/embedding'])).toEqual({ model: EMBEDDING_MODEL, dir: resolve('/models/embedding') })
+    expect(askedFor(['granite', '/models/granite'])).toEqual({ model: EMBEDDING_MODEL, dir: resolve('/models/granite') })
+    expect(askedFor(['sorting'])).toEqual({ model: RANKING_MODEL, dir: devModelDir(RANKING_MODEL) })
+    expect(askedFor(['constructor'])).toEqual({ model: EMBEDDING_MODEL, dir: resolve('constructor') })
+  })
+
+  test('the pinned models name both files by checksum', () => {
+    for (const { revision, files } of [EMBEDDING_MODEL, RANKING_MODEL]) {
+      expect(revision).toMatch(/^[0-9a-f]{40}$/)
+      expect(files.map((f) => f.as)).toEqual(['model.onnx', 'tokenizer.json'])
+      for (const f of files) expect(f.sha256).toMatch(/^[0-9a-f]{64}$/)
+    }
     expect(EMBEDDING_MODEL.id).toBe(`${EMBEDDING_MODEL.name}@${EMBEDDING_MODEL.revision.slice(0, 7)}:${EMBEDDING_MODEL.length}`)
   })
 })

@@ -1,7 +1,11 @@
 id: look-into-handbook
 title: Look into the handbook
 connection: handbook
-call: { search: "${input.question}", by: both, limit: 5 }
+call:
+  search: "${input.question}"
+  by: both
+  # only what holds already. A text of the handbook that names no day always does
+  where: [{ field: valid from, is: at_most, today: true, or_empty: true }]
 use: explain
 input:
   type: object

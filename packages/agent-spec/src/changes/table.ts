@@ -210,7 +210,7 @@ const READ_CALL: Shape = {
         },
       },
       query: { name: 'call', fields: { query: value(unclear), person: value(guards(), optional), ...rows } },
-      search: { name: 'call', fields: { search: value(unclear), by: value(unclear, absent('words')), limit: rows.limit } },
+      search: { name: 'call', fields: { search: value(unclear), by: value(unclear, absent('words')), where: { as: 'items', covers: ['field', 'is', 'value', 'case', 'today', 'or_empty'], like: (item) => String(item.field), one: guards(), optional: true }, limit: value(more(count), optional) } },
       resource: { name: 'call', fields: { resource: value(unclear) } },
       prompt: { name: 'prompt', fields: { prompt: value(unclear), digest: value(unclear), values: { as: 'values', one: unclear, optional: true } } },
       facts: { name: 'call', fields: { facts: value(unclear), to: value(unclear, optional), steps: value(more(count)), limit: rows.limit } },
@@ -699,7 +699,7 @@ const THING: Shape = { name: 'thing', what: 'thing', fields: { kind: value(), na
 const FACT: Shape = { name: 'fact', what: 'fact', fields: { id, from: value(unclear), link: value(unclear), to: value(unclear), words: text, state: value(more(level((state) => (state === 'approved' ? 1 : 0)))) } }
 const FACTS: Shape = { name: 'facts', fields: { id, things: { as: 'things', by: 'name', shape: THING, one: neutral }, facts: { as: 'things', by: 'id', shape: FACT, one: unclear } } }
 /** An agent answers out of it, and it gives no right. */
-const DOCUMENT: Shape = { name: 'document', fields: { id, title: value(), source: value(neutral, optional), date: value(neutral, optional), body: text } }
+const DOCUMENT: Shape = { name: 'document', fields: { id, title: value(), source: value(neutral, optional), date: value(neutral, optional), fields: { as: 'values', one: neutral, optional: true }, body: text } }
 
 /** What a program looks at, as one value: another word or another border is another check. */
 const CHECK_FIELDS = ['kind', 'words', 'how', 'value', 'pattern', 'found', 'shape', 'of', 'min', 'max', 'language', 'tool', 'tools'].map((field) => `check.${field}`)

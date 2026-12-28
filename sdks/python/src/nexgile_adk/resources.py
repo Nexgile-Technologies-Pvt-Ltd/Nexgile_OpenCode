@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import ClassVar, Literal
 
@@ -94,12 +94,21 @@ class Document(Part):
     after: ClassVar[str] = ".md"
 
 
-def document(id: str, title: str, body: str | Path, *, source: str | None = None, date: str | None = None) -> Document:
+def document(
+    id: str,
+    title: str,
+    body: str | Path,
+    *,
+    source: str | None = None,
+    date: str | None = None,
+    fields: Mapping[str, str | int | float | bool | Sequence[str | int | float | bool]] | None = None,
+) -> Document:
     """A text that agents search: ``document("returns", "Returns of the shop", Path("returns.md"), source="returns.pdf")``.
 
     A read with ``search`` and a connection of the kind ``documents`` finds it. Nothing names a document, so it stands in the package itself.
-    The ``body`` is Markdown, ``source`` says where it comes from, and ``date`` from which day the text is.
+    The ``body`` is Markdown, ``source`` says where it comes from, and ``date`` from which day the text is. ``fields`` is what is known about
+    it beside its text, such as ``{"country": ["DE", "AT"]}``: for a read with ``where`` whose knowledge base it stands in for.
     """
     place = place_of_caller()
-    value = written(id=id, title=title, source=source, date=date, body=text_or_file(body, place))
+    value = written(id=id, title=title, source=source, date=date, fields=fields, body=text_or_file(body, place))
     return Document(checked_id(id, "a document"), value, place)

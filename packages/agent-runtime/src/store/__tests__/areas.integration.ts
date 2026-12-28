@@ -18,7 +18,7 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['OUTSIDE', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone']
+const NO_QUERY = ['aboutFrom', 'cutName', 'cutOf', 'OUTSIDE', 'outsideIdOf', 'outsidePerson', 'ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'BAD_RUN_STATES', 'BY_ITS_DAYS', 'CONVERSATIONS_CHANNEL', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'LONGEST_TAG', 'MOST_TAGS', 'MOST_VIEWS', 'REST_AFTER_FAILS', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'roughMs', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL', 'MOST_NUMBERS', 'shelfWord', 'vectorSizeOf', 'waitsForNone']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
@@ -187,8 +187,11 @@ const BASE_SHELF = '01950000-0000-7000-8000-000000000004'
 const RULE = '01950000-0000-7000-8000-000000000005'
 const BASE_MESSAGE = '01950000-0000-7000-8000-000000000006'
 const BY_PERSON: store.MadeBy = { kind: 'person', id: PERSON }
-const BASE: store.BaseRow = { id: 'rules', title: 'Rules', about: '', owner: 'builder', editors: [], searchers: [], agents: ['*'], needsApproval: false, forTests: false, keepDays: 365, told: null, startsAfter: 0, shelf: BASE_SHELF, latest: 1, inUse: 1, madeBy: BY_PERSON, madeAt: at, changedAt: at }
-const comes = (name: 'rule' | 'next' | 'scan'): store.NewItem => ({ what: 'put', name, title: null, address: null, changedOn: null, source: null, readers: null, file: FILE[name] })
+const BASE: store.BaseRow = { id: 'rules', title: 'Rules', about: '', owner: 'builder', editors: [], searchers: [], agents: ['*'], needsApproval: false, forTests: false, keepDays: 365, told: null, startsAfter: 0, shelf: BASE_SHELF, latest: 1, inUse: 1, madeBy: BY_PERSON, madeAt: at, changedAt: at, settings: null }
+/** Parts of 800 letters: the document of version 1 is being read once more for it. */
+const SHORT: store.SearchSettings = { by: 'both', meaning: 0.6, limit: 5, least: 0, alike: 'keep', sort: false, draft: false, draftUsd: 1, where: [], length: 800, shared: 0 }
+const REBUILD: store.RebuildRow = { base: 'rules', settings: SHORT, madeBy: BY_PERSON, madeAt: at, answers: true }
+const comes = (name: 'rule' | 'next' | 'scan'): store.NewItem => ({ what: 'put', name, title: null, address: null, changedOn: null, source: null, readers: null, fields: {}, file: FILE[name] })
 const callOf = (runId: string, id: string): store.NewCall => ({ ...TAX, id, runId, question: id, step: id, connection: 'prices', input: SEALED, outputSchema: null, endsWithRun: true, at })
 const NOBODY: store.CallError = { code: 'no_worker', message: 'x', again: true, nothingHappened: true }
 const TIMES = { repeatKey: 'k', timeoutMs: 60_000, beginBy: null }
@@ -739,6 +742,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   readVectors: { call: (tx) => store.readVectors(tx, [HANDBOOK], 'm', null, 10), answer: [] },
   documentsWithVectors: { call: (tx) => store.documentsWithVectors(tx, { shelf: SHELF, edition: 1, model: 'm', reader: null }), answer: [] },
   documentsWithDigest: { call: (tx) => store.documentsWithDigest(tx, { shelf: SHELF, edition: 1, digests: ['same parts'], reader: null }), answer: [] },
+  deleteDocuments: { call: (tx) => store.deleteDocuments(tx, [HANDBOOK]), answer: undefined },
+  vectorsOfParts: { call: (tx) => store.vectorsOfParts(tx, [{ document: HANDBOOK, number: 1 }], 'm'), answer: [] },
   // knowledge-bases.ts
   addBase: { call: (tx) => store.addBase(tx, BASE, at), answer: true },
   getBase: { call: (tx) => store.getBase(tx, 'rules', { holds: true }), answer: null },
@@ -765,12 +770,31 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   holdItem: { call: (tx, ids) => store.holdItem(tx, ids.itemId, 'their program', new Date('2030-01-01')), answer: false },
   letGoItems: { call: (tx) => store.letGoItems(tx, 'their program'), answer: undefined },
   itemRead: { call: (tx, ids) => store.itemRead(tx, ids.itemId, RULE), answer: undefined },
-  itemUnreadable: { call: (tx, ids) => store.itemUnreadable(tx, { id: ids.itemId, file: FILE.next }, 'scan'), answer: undefined },
+  itemUnreadable: { call: (tx, ids) => store.itemUnreadable(tx, BASE, { id: ids.itemId, name: 'next', file: FILE.next }, 'scan'), answer: undefined },
   listBasesToFinish: { call: (tx) => store.listBasesToFinish(tx), answer: [] },
   finishChange: { call: (tx) => store.finishChange(tx, BASE, at), answer: null },
   listUnreadable: { call: (tx) => store.listUnreadable(tx, 'rules'), answer: [] },
   listBaseDocuments: { call: (tx) => store.listBaseDocuments(tx, BASE_SHELF, { edition: 1 }), answer: [] },
   getBaseDocument: { call: (tx) => store.getBaseDocument(tx, BASE_SHELF, { name: 'rule', edition: 1 }), answer: null },
+  addVersion: { call: (tx) => store.addVersion(tx, BASE, { what: 'change', backTo: null, madeBy: BY_PERSON, at }, { closed: [], opened: [] }), answer: 'refused' },
+  // knowledge-settings.ts
+  setFirstSettings: { call: (tx) => store.setFirstSettings(tx, 'rules', SHORT, at), answer: undefined },
+  makeSettingsVersion: { call: (tx) => store.makeSettingsVersion(tx, BASE, SHORT, { madeBy: BY_PERSON, at }), answer: 'refused' },
+  needsRebuild: { call: (tx) => store.needsRebuild(tx, BASE, SHORT), answer: false },
+  getRebuild: { call: (tx) => store.getRebuild(tx, 'rules'), answer: null },
+  listRebuilds: { call: (tx) => store.listRebuilds(tx), answer: [] },
+  setRebuild: { call: (tx) => store.setRebuild(tx, BASE, REBUILD, at), answer: 'refused' },
+  dropRebuild: { call: (tx) => store.dropRebuild(tx, 'rules'), answer: false },
+  planRereads: { call: (tx) => store.planRereads(tx, { ...BASE, latest: 2 }, SHORT, at, 10), answer: 0 },
+  takeReread: { call: (tx) => store.takeReread(tx, 'mine', new Date('2030-01-01'), new Date('2030-01-02')), answer: null },
+  holdReread: { call: (tx) => store.holdReread(tx, RULE, 'their program', new Date('2030-01-01')), answer: false },
+  letGoRereads: { call: (tx) => store.letGoRereads(tx, 'their program'), answer: undefined },
+  rereadDone: { call: (tx) => store.rereadDone(tx, RULE, RULE), answer: undefined },
+  rebuildProgress: { call: (tx) => store.rebuildProgress(tx, BASE, SHORT, null), answer: { documents: 0, read: 0, waiting: 0 } },
+  openRebuilt: { call: (tx) => store.openRebuilt(tx, BASE, REBUILD, at), answer: 'refused' },
+  holdDraftMoney: { call: (tx) => store.holdDraftMoney(tx, 'rules', '2026-12-05', '0.1', '1'), answer: false },
+  settleDraftMoney: { call: (tx) => store.settleDraftMoney(tx, 'rules', '2026-12-05', '0.5', '0'), answer: undefined },
+  draftCostOf: { call: (tx) => store.draftCostOf(tx, 'rules', '2026-12-05'), answer: { usd: '0', drafts: 0 } },
   setReaders: { call: (tx) => store.setReaders(tx, BASE_SHELF, 'rule', ['role:builder']), answer: false },
   eraseDocument: { call: (tx) => store.eraseDocument(tx, BASE, 'rule'), answer: 0 },
   forgetOldVersions: { call: (tx) => store.forgetOldVersions(tx, { ...BASE, inUse: 9 }, at, null), answer: 0 },
@@ -1187,7 +1211,7 @@ async function addBaseOfSales(tx: AreaTx): Promise<string> {
   const until = new Date('2030-01-01')
   await store.addChange(tx, BASE.id, BY_PERSON, [comes('rule'), comes('scan')], at)
   for (let item; (item = await store.takeItem(tx, 'their program', at, until)); ) {
-    if (item.name === 'scan') await store.itemUnreadable(tx, item, 'scan')
+    if (item.name === 'scan') await store.itemUnreadable(tx, BASE, item, 'scan')
     else {
       await store.addSearchDocument(tx, BASE_SHELF, { id: RULE, name: item.name, title: 'Rule', digest: 'd', about: { address: null, file: item.file }, parts: [], fromEdition: null }, at)
       await store.itemRead(tx, item.id, RULE)
@@ -1195,6 +1219,11 @@ async function addBaseOfSales(tx: AreaTx): Promise<string> {
   }
   await store.finishChange(tx, (await store.getBase(tx, BASE.id, { holds: true }))!, at)
   await store.letAnswer(tx, BASE.id, 1, at)
+  const held = (await store.getBase(tx, BASE.id, { holds: true }))!
+  await store.setRebuild(tx, held, REBUILD, at)
+  await store.planRereads(tx, held, SHORT, at, 10)
+  await store.takeReread(tx, 'their program', at, until)
+  await store.holdDraftMoney(tx, BASE.id, '2026-12-05', '0.5', '1')
   await store.addChange(tx, BASE.id, BY_PERSON, [comes('next')], at)
   await store.addChange(tx, BASE.id, BY_PERSON, [{ what: 'remove', name: 'rule' }], at)
   return (await store.takeItem(tx, 'their program', at, until))!.id

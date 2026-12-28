@@ -8,6 +8,7 @@
 import { searchWords } from '@nexgile/agent-spec/documents'
 import type { ApprovedVersion, FoundDocument, JsonObject, LeftOut, ToolConnector } from '../../contracts/index.ts'
 import { createDocumentReader, type DocumentReader } from '../../documents/index.ts'
+import { USUAL_PARTS } from '../../search/index.ts'
 import { CallFailure, NO_PERSON_ACCESS, SETTINGS_AWAY } from '../failure.ts'
 import { HttpWay, type HttpWayOptions } from '../http/way.ts'
 import { answerOf, bestParts, type Document, foundOf } from '../found-documents.ts'
@@ -94,7 +95,7 @@ export function createSharePointConnector({ reader = createDocumentReader(), rea
   return {
     kind: 'sharepoint',
     async read(call, outer) {
-      const { search, limit } = operationOf(call.operation)
+      const { search, limit = USUAL_PARTS } = operationOf(call.operation)
       const schema = outputSchemaOf(call.outputSchema)
       const begun = performance.now()
       return way.run('read', call, async (system) => {

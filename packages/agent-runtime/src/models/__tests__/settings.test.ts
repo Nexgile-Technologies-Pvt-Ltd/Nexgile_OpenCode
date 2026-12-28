@@ -112,10 +112,22 @@ describe('settings of the models', () => {
     expect(of({ connection: 'here', model: granite, dimensions: 384 })).toEqual(['models.areas.finance.embedding.dimensions: the model on this machine has vectors of one length'])
     expect(of({ connection: 'claude', model: 'm' })[0]).toStartWith('models.areas.finance.embedding.connection: Anthropic has no model that makes vectors.')
     expect(of({ connection: 'own', model: 'any', dimensions: 4000 })[0]).toStartWith('models.areas.finance.embedding.dimensions: ')
-    expect(problems({ connections, areas: { finance: { main: { connection: 'here', model: granite } } } })).toEqual(['models.areas.finance.main.connection: the model on this machine makes vectors and writes no texts: it is for the role "embedding"'])
+    expect(problems({ connections, areas: { finance: { main: { connection: 'here', model: granite } } } })).toEqual(['models.areas.finance.main.connection: the models on this machine write no texts: they are for the roles "embedding" and "search-sorting"'])
     expect(problems({ connections, areas: { finance: { main: { connection: 'own', model: 'm', dimensions: 256 } } } })).toEqual(['models.areas.finance.main.dimensions: is for the role "embedding" alone'])
     expect(withConnection({ kind: 'on-this-machine' })[0]).toStartWith('models.connections.c.folder')
     expect(withConnection({ kind: 'on-this-machine', folder: '/x', processes: 0 })[0]).toStartWith('models.connections.c.processes')
+  })
+
+  test('the model that sorts what a search has found: on this machine, on a server of one\'s own, or in Amazon Bedrock', () => {
+    const connections = { here: { kind: 'on-this-machine', folder: '/app/models/granite' }, claude: { kind: 'anthropic', key }, own: { kind: 'openai-compatible', address: 'http://models.example.test/v1', key: 'none' }, azure: { kind: 'azure-openai', address: 'https://x.openai.azure.com', key }, bedrock: { kind: 'amazon-bedrock', region: 'eu-central-1', access: 'machine' } }
+    const of = (sorting: unknown) => problems({ connections, areas: { finance: { 'search-sorting': sorting } } })
+    expect([of({ connection: 'here', model: 'hs-rerank-1' }), of({ connection: 'own', model: 'any' }), of({ connection: 'bedrock', model: 'cohere.rerank-v3-5:0' })]).toEqual([[], [], []])
+    expect(of({ connection: 'here', model: 'granite-embedding-311m-multilingual-r2' })).toEqual(['models.areas.finance.search-sorting.model: the model on this machine that sorts is "hs-rerank-1"'])
+    for (const connection of ['claude', 'azure']) expect(of({ connection, model: 'm' })[0]).toStartWith('models.areas.finance.search-sorting.connection: has no model that sorts what a search has found.')
+    expect(of({ connection: 'bedrock', model: 'anthropic.claude-sonnet-5-6' })[0]).toStartWith('models.areas.finance.search-sorting.connection: has no model')
+    for (const more of [{ dimensions: 384 }, { temperature: 0.5 }, { slowAfter: 5 }]) expect(of({ connection: 'own', model: 'any', ...more })).toEqual([`models.areas.finance.search-sorting.${Object.keys(more)[0]}: is not for the role "search-sorting": its model writes no texts and makes no vectors`])
+    // the one that writes a draft is like every other one that writes
+    expect(problems({ connections, areas: { finance: { 'search-draft': { connection: 'claude', model: 'm' } } } })).toEqual([])
   })
 })
 

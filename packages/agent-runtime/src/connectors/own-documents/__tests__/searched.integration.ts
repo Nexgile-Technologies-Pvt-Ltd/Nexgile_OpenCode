@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { PackageDocument } from '@nexgile/agent-spec/schema'
 import { systemClock } from '../../../clock/index.ts'
-import type { JsonObject, ToolCall } from '../../../contracts/index.ts'
+import type { Json, JsonObject, ToolCall } from '../../../contracts/index.ts'
 import { DocumentSearch, SearchIndexer, VectorProblem, type ReleaseIndex, type VectorModels, type WithoutMeaning } from '../../../search/index.ts'
 import { createTestStore, type TestStore } from '../../../store/testing/index.ts'
 import { madeUpModels, madeUpVectorModel } from '../../../testing/index.ts'
@@ -30,7 +30,7 @@ let search: DocumentSearch
 beforeAll(async () => {
   t = await createTestStore()
   models = madeUpModels(model)
-  const base = { store: t.store, clock: systemClock, models, forVendor: async (_area: string, text: string) => text }
+  const base = { store: t.store, clock: systemClock, models, forVendor: async <T extends Json>(_area: string, what: T) => what }
   search = new DocumentSearch(base)
   const indexer = new SearchIndexer({
     ...base, areas: () => ['finance'], isStopped: async () => false, hasPgvector: (area) => search.hasPgvector(area), log: { info() {}, warn() {} },

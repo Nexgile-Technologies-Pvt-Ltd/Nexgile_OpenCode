@@ -2,7 +2,7 @@
  * An archive, or an email with files, as one text (FIL-3): each file in it is read by its own reader, in a process that is not ours. One that brings
  * such a process down is named, and the others are read.
  */
-import { MOST_CHARACTERS, MOST_PARTS, type Part, type Unreadable, unreadable } from '@nexgile/agent-spec/documents'
+import { type Cutting, MOST_CHARACTERS, MOST_PARTS, type Part, type Unreadable, unreadable } from '@nexgile/agent-spec/documents'
 import { isOldOfficeType, isMessageType } from '@nexgile/file-readers/file-types'
 import type { OwnProcess } from '../../own-process/index.ts'
 import type { FilesInside, InsideOrder, Listed } from './look-inside.ts'
@@ -45,7 +45,7 @@ export function papersIn(type: string, files: readonly Listed[], scans: (index: 
 }
 
 /** `own`: what the file itself says, when it is an email. */
-export async function readInside(reader: Pick<OwnProcess, 'run'>, type: string, bytes: Uint8Array, own: WholeFile | null, signal?: AbortSignal): Promise<WholeFile> {
+export async function readInside(reader: Pick<OwnProcess, 'run'>, type: string, bytes: Uint8Array, own: WholeFile | null, signal?: AbortSignal, cutting?: Cutting): Promise<WholeFile> {
   const list = await filesInside(reader, type, bytes, signal)
   if (list === null) return own ?? not('too_much')
   if ('refused' in list) return own && list.refused === 'damaged' ? own : not(list.refused)
@@ -57,7 +57,7 @@ export async function readInside(reader: Pick<OwnProcess, 'run'>, type: string, 
   for (let next = 0; next < wanted.length; ) {
     if (performance.now() > end) break
     const rest = wanted.slice(next)
-    const order: InsideOrder = { most, files: rest.map((index) => ({ at: list.files[index]!.at, reader: list.files[index]!.reader! })) }
+    const order: InsideOrder = { most, files: rest.map((index) => ({ at: list.files[index]!.at, reader: list.files[index]!.reader! })), ...(cutting && { cutting }) }
     const answer = await reader.run(bytes, { args: ['inside', type, JSON.stringify(order)], ...(signal && { signal }), startsOthers: order.files.some(({ reader: kind }) => isOldOfficeType(kind)) })
     // the last line of a process that was ended can be a piece of one
     const said = (answer.said ?? '').split('\n').slice(0, -1).map((line) => JSON.parse(line) as WholeFile)

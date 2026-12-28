@@ -126,7 +126,7 @@ describe('the kinds', () => {
     }
     const here = { connection: 'here', model: 'granite-embedding-311m-multilingual-r2' }
     expect(problemOf('embedding', here)).toBe('taken')
-    expect(problemOf('main', here)).toBe('connection: the model on this machine makes vectors and writes no texts: it is for the role "embedding"')
+    expect(problemOf('main', here)).toBe('connection: the models on this machine write no texts: they are for the roles "embedding" and "search-sorting"')
     expect(problemOf('embedding', { ...here, model: 'another' })).toBe('model: the model that runs on this machine is "granite-embedding-311m-multilingual-r2"')
     expect(problemOf('embedding', { connection: 'house', model: 'x', dimensions: 1024 })).toBe('taken')
     expect(problemOf('main', { connection: 'house', model: 'x', dimensions: 1024 })).toBe('dimensions: is for the role "embedding" alone')

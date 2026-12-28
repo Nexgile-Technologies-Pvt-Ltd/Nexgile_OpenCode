@@ -62,6 +62,7 @@ tools = connection("tools", "mcp", access="person")
 warehouse = connection("warehouse", "sql", access="person")
 handbook = connection("handbook", "sharepoint", access="person")
 papers = connection("papers", "documents", access="itself")
+rules = connection("rules", "knowledge", base="shop-rules", access="person")
 desk = connection("desk", "servicenow", access="itself")
 own = connection("own", "worker", access="itself")
 
@@ -165,6 +166,19 @@ by_query = read(
 by_own_documents = read(
     "by-own-documents", title="By the documents of the package", connection=papers,
     call=call.search(lambda c: c.input.question, by="both", limit=5),
+    input={"question": data.text(optional=True)}, output=data.list(data.text()),
+    state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
+)  # fmt: skip
+by_knowledge = read(
+    "by-knowledge", title="By a knowledge base of the area", connection=rules,
+    call=call.search(
+        lambda c: c.input.question,
+        where=[
+            call.fits("country", "one_of", case="customer.country", or_empty=True),
+            call.fits("binding", "equals", True),
+            call.fits("valid from", "at_most", today=True),
+        ],
+    ),
     input={"question": data.text(optional=True)}, output=data.list(data.text()),
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip
@@ -476,7 +490,7 @@ package = agent_package(
     description="Every field of the format at least once.\nIt is no sensible process.\n",
     owner=MIA,
     parts=[
-        everything, count_again, about_a_person, order_buyer, by_table, by_query, by_search, by_own_documents, by_facts, closing_facts, look_by_tool, look_by_function, by_words, by_person, open_order, by_tool, by_function,
+        everything, count_again, about_a_person, order_buyer, by_table, by_query, by_search, by_own_documents, by_knowledge, by_facts, closing_facts, look_by_tool, look_by_function, by_words, by_person, open_order, by_tool, by_function,
         policy("all", 'permit (principal == Agent::"helper", action, resource);\n'),
         testing.package_test(
             "all", everything, title="Everything that a test can say", description="It would not pass.", must=False, at="2027-03-28T01:59:00+01:00",

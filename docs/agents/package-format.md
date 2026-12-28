@@ -1474,8 +1474,15 @@ the system shows now, and compares.
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
 | `search` | yes | text | What is searched: "${input.question}". |
-| `by` |  | `words`, `meaning`, `both` | What of the question is compared with the documents of the package or of the knowledge base. "words", when nothing is written: the words. "meaning": what it says, also in other words and in another language. "both": what stands high in one of the two comes first. |
-| `limit` | yes | whole number | The most parts of documents. |
+| `by` |  | `words`, `meaning`, `both` | What of the question is compared with the documents of the package or of the knowledge base. "words", when nothing is written: the words. "meaning": what it says, also in other words and in another language. "both": what stands high in one of the two comes first. Left out for a knowledge base with settings of its own, these say it. |
+| `where` |  | list: fields | Only for a connection of the kind "knowledge": only the documents for which all of these are true. The model hears that others are left out, and cannot ask for them. |
+| `where[].field` | yes | text | A field of the documents, such as "country". A Markdown file names it in its head, or a person sets it. Small and capital letters are the same. |
+| `where[].is` | yes | `equals`, `not_equals`, `less`, `at_most`, `more`, `at_least`, `one_of`, `begins_with`, `is_empty`, `is_not_empty` | How it is compared. "less", "at_most", "more" and "at_least" compare numbers, and days such as 2027-01-31. |
+| `where[].value` |  | text or number or `true`, `false` or list: text or number or `true`, `false` | A fixed value, or a list of which one is enough. |
+| `where[].case` |  | text | A field of the case in place of a fixed value: of the input of the step, as the workflow gives it. No model can say it or change it. When the case has nothing in it, nothing is searched. |
+| `where[].today` |  | `true` | The day on which it is searched, in the time zone of the area, in place of a fixed value: "valid_from", at_most, today. |
+| `where[].or_empty` |  | `true` | A document that does not have the field fits, too. Without this, it does not. |
+| `limit` |  | whole number | The most parts of documents. It can be left out for a connection of the kind "knowledge": then the settings of the knowledge base say it. |
 
 <!-- end -->
 
@@ -1772,6 +1779,7 @@ Mia ordered number 7. Tom paid for it.
 | `title` | yes | text | What an answer names as its source. |
 | `source` |  | text | Where it comes from: the name of the file, or an address. |
 | `date` |  | day | From which day the text is. An agent hears it with each part. |
+| `fields` |  | by name: text or number or `true`, `false` or list: text or number or `true`, `false` | What is known about the document beside its text: "country: DE" or "country: [DE, AT]". For a read with "where" in tests and tries, in which this document stands in for one of a knowledge base (`test_documents`). |
 | `body` | yes | text | The text below the head, in Markdown. A line with "#" is a heading: an answer names it as the place. |
 
 <!-- end -->
@@ -1999,6 +2007,7 @@ For a connection of the kind `knowledge`, a document says less. A base is approv
 | `text` | yes | text | Its text. A line with "#" is a heading, and lines with "> " are quoted from elsewhere. |
 | `changed_at` |  | moment | When this version was made. When the test begins, if nothing is written. |
 | `seen_by` |  | list: text | Who may read it, by the name in "person.account" of a test. Everybody when nothing is written, and nobody for an empty list. |
+| `fields` |  | by name: text or number or `true`, `false` or list: text or number or `true`, `false` | What is known about it beside its text, for a read with "where": "country: [DE, AT]". |
 
 <!-- end -->
 

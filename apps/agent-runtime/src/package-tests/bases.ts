@@ -5,7 +5,8 @@
 import { CannotTest, type TestSystem } from '@nexgile/agent-runtime/evals'
 import { type FilledDocument, fillBase } from '@nexgile/agent-runtime/knowledge-bases'
 import type { AreaTx } from '@nexgile/agent-runtime/store'
-import { type AgentPackage, type PackageTest, pathText, readPart, TestBaseDocumentsSchema } from '@nexgile/agent-spec/schema'
+import { valuesOf } from '@nexgile/agent-spec/documents'
+import { type AgentPackage, type PackageDocument, type PackageTest, pathText, readPart, TestBaseDocumentsSchema } from '@nexgile/agent-spec/schema'
 
 const DAY_MS = 86_400_000
 
@@ -31,7 +32,7 @@ export function basesOf(pkg: AgentPackage, { start = {} }: Pick<PackageTest, 'st
     } else if (base.begins === null) {
       const known = new Set(base.documents.map((one) => one.name))
       for (const document of own.flatMap((one) => pkg.documents[one] ?? [])) {
-        if (!known.has(document.id)) base.documents.push({ name: document.id, title: document.title, text: document.body, changedOn: document.date === undefined ? null : new Date(`${document.date}T00:00:00Z`), readers: null })
+        if (!known.has(document.id)) base.documents.push({ name: document.id, title: document.title, text: document.body, changedOn: document.date === undefined ? null : new Date(`${document.date}T00:00:00Z`), readers: null, fields: fieldsOf(document.fields) })
       }
     }
   }
@@ -41,8 +42,9 @@ export function basesOf(pkg: AgentPackage, { start = {} }: Pick<PackageTest, 'st
 function given(connection: string, start: unknown): FilledDocument[] {
   const read = readPart(TestBaseDocumentsSchema, start)
   if (!read.ok) throw new CannotTest('bad_test', `The documents of "${connection}" are not right: ${read.problems.map(({ path, message }) => `${pathText(['start', connection, ...path])}: ${message}`).join(' ')}`)
-  return read.value.map(({ title, text, changed_at: changedAt, seen_by: seenBy }, at) => ({ name: `document-${at + 1}`, title, text, changedOn: changedAt === undefined ? null : new Date(changedAt), readers: seenBy?.map((one) => `person:${one}`) ?? null }))
+  return read.value.map(({ title, text, changed_at: changedAt, seen_by: seenBy, fields }, at) => ({ name: `document-${at + 1}`, title, text, changedOn: changedAt === undefined ? null : new Date(changedAt), readers: seenBy?.map((one) => `person:${one}`) ?? null, fields: fieldsOf(fields) }))
 }
+const fieldsOf = (fields: PackageDocument['fields'] = {}): FilledDocument['fields'] => Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, valuesOf(value) ?? []]))
 
 /** `roles`: whoever works in this test may search. */
 export async function furnishBase(tx: AreaTx, { id, documents }: TestBase, { pkg, roles, by, at }: { pkg: AgentPackage; roles: readonly string[]; by: string; at: Date }): Promise<void> {

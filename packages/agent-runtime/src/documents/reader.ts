@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { TYPES } from '@nexgile/agent-spec/file-kinds'
 import { ownProcess } from '../own-process/index.ts'
 import type { RowsRead } from '@nexgile/agent-spec/data-step'
-import { noteOfScans, type ReadFile, unreadable } from '@nexgile/agent-spec/documents'
+import { type Cutting, noteOfScans, type ReadFile, unreadable } from '@nexgile/agent-spec/documents'
 import { isMessageType, isOldOfficeType } from '@nexgile/file-readers/file-types'
 import type { Form } from './convert.ts'
 import type { WholeType } from './whole/kinds.ts'
@@ -32,36 +32,38 @@ export interface DocumentReaderOptions {
 }
 
 export interface DocumentReader {
-  /** The text of a file, in parts. Pages that are pictures are named in its notes. Rejects only when the signal ends it. */
-  read(form: Form, bytes: Uint8Array, signal?: AbortSignal): Promise<ReadFile>
+  /** The text of a file, in parts: of the usual length, or as `cutting` says. Pages that are pictures are named in its notes. Rejects only when the signal ends it. */
+  read(form: Form, bytes: Uint8Array, signal?: AbortSignal, cutting?: Cutting): Promise<ReadFile>
   /**
    * The text of any kind of file (`readerTypeOf`), with what is in it and what was not read. Pages that are pictures are in `scans` only, and those
    * of an archive or an email in `papers`.
    */
-  readWhole(type: WholeType, bytes: Uint8Array, signal?: AbortSignal): Promise<WholeFile>
+  readWhole(type: WholeType, bytes: Uint8Array, signal?: AbortSignal, cutting?: Cutting): Promise<WholeFile>
   /** The files in an archive or on an email of which somebody can see the pages. None: nothing of it may be opened. */
   papers(type: string, bytes: Uint8Array, signal?: AbortSignal): Promise<Paper[]>
   /** The rows of a table as data, or which cell is not what its column says. `type` is one with tables (`isTable`). */
   rows(type: string, bytes: Uint8Array, order: RowsOrder, signal?: AbortSignal): Promise<RowsRead>
 }
 
+const lengthsOf = (cutting: Cutting | undefined): string[] => (cutting ? [String(cutting.length), String(cutting.shared)] : [])
+
 export function createDocumentReader({ mostMs, mostMemory, child = CHILD }: DocumentReaderOptions = {}): DocumentReader {
   const readers = ownProcess({ child, atOnce: AT_ONCE, mostMs: mostMs ?? MOST_MS, mostMemory: mostMemory ?? MOST_MEMORY })
   const ofAll = ownProcess({ child, atOnce: AT_ONCE, mostMs: mostMs ?? WHOLE.mostMs, mostMemory: mostMemory ?? WHOLE.mostMemory })
   return {
-    async read(form, bytes, signal) {
-      const answer = await readers.run(bytes, { args: [form], ...(signal && { signal }) })
+    async read(form, bytes, signal, cutting) {
+      const answer = await readers.run(bytes, { args: [form, ...lengthsOf(cutting)], ...(signal && { signal }) })
       // it says itself when a file is damaged; when it ends in another way, the file has brought it down
       if (!answer.ok) return unreadable(answer.why === 'broken' ? 'damaged' : 'too_much')
       const { scans, ...read } = JSON.parse(answer.said) as ReadFile
       return scans && read.kind === 'text' ? { ...read, notes: [noteOfScans(scans), ...read.notes] } : read
     },
-    async readWhole(type, bytes, signal) {
-      if (type === TYPES.zip) return readInside(ofAll, type, bytes, null, signal)
-      const answer = await ofAll.run(bytes, { args: ['whole', type], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })
+    async readWhole(type, bytes, signal, cutting) {
+      if (type === TYPES.zip) return readInside(ofAll, type, bytes, null, signal, cutting)
+      const answer = await ofAll.run(bytes, { args: ['whole', type, ...lengthsOf(cutting)], ...(signal && { signal }), startsOthers: isOldOfficeType(type) })
       if (!answer.ok) return { ...unreadable(answer.why === 'broken' ? 'damaged' : 'too_much'), about: { holds: {}, noticed: [] } }
       const read = JSON.parse(answer.said) as WholeFile
-      return isMessageType(type) && (read.about.holds.files ?? 0) > 0 ? readInside(ofAll, type, bytes, read, signal) : read
+      return isMessageType(type) && (read.about.holds.files ?? 0) > 0 ? readInside(ofAll, type, bytes, read, signal, cutting) : read
     },
     async papers(type, bytes, signal) {
       const inside = await filesInside(ofAll, type, bytes, signal)

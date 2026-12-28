@@ -283,7 +283,7 @@ export const CONNECTION_PLACES: readonly Place[] = [
   { file: 'packages/adk/src/kit/agent.ts', what: 'The kind in the type of a connection.', knows: has((name) => `^  kind: (?:'\\w+' \\| )*'${name}'`) },
   { file: 'packages/adk/src/kit/__tests__/packages', what: 'A connection of it in `everything.ts`, or in the same new package as in the fixtures: both kits write it alike.', knows: compared },
   { file: 'sdks/python/src/nexgile_adk/resources.py', what: 'The kind in the type of a connection.', knows: has((name) => `kind: Literal\\[.*"${name}"`) },
-  { file: 'sdks/python/src/nexgile_adk/call.py', what: 'A line in the table, and a function when the call has a form of its own.', knows: has((name) => `^\`\`${name}\`\` `), nothing: { for: ['documents', 'knowledge'], because: '`call.search` stands there for `sharepoint` too, and `facts` has a page of its own' } },
+  { file: 'sdks/python/src/nexgile_adk/call.py', what: 'A line in the table, and a function when the call has a form of its own.', knows: has((name) => `^\`\`${name}\`\` `) },
   { file: 'sdks/python/tests/packages', what: 'The same connection as in the other kit.', knows: has((name) => `['"]${name}['"]`) },
   {
     file: 'packages/adk/src/cli/dev/replay.ts',

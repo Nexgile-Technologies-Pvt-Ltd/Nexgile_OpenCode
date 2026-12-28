@@ -1,5 +1,6 @@
 /** Puts documents on a shelf: each is cut into its parts, and the words of each part go into the index. */
 import { createHash } from 'node:crypto'
+import { comparableFields, type DocumentFields } from '@nexgile/agent-spec/documents'
 import type { Clock, JsonObject } from '../contracts/index.ts'
 import type { Part } from '../documents/index.ts'
 import { addSearchDocument, type AreaTx, deleteShelf, type NewSearchPart, type ShelfKind, type Store, takeShelf } from '../store/index.ts'
@@ -16,17 +17,27 @@ export interface ShelvedDocument {
   parts: readonly Part[]
 }
 
+export interface HowItComes {
+  fromEdition?: number | null
+  turns?: Turns
+  /** What is known about it beside its text, as somebody wrote it. */
+  fields?: DocumentFields
+  /** How it was cut (`cutName`). Left out: into the usual parts. */
+  cut?: string
+  isLast?: boolean
+}
+
 /** Two documents with the same one have the same parts: they are one source under two names. */
 export const digestOf = ({ parts }: Pick<ShelvedDocument, 'parts'>): string => createHash('sha256').update(JSON.stringify(parts.map(({ place, text }) => [place, text]))).digest('hex')
 
-export async function putDocument(tx: AreaTx, shelf: string, document: ShelvedDocument, at: Date, { fromEdition, turns = new Turns() }: { fromEdition?: number | null; turns?: Turns } = {}): Promise<string> {
+export async function putDocument(tx: AreaTx, shelf: string, document: ShelvedDocument, at: Date, { fromEdition, turns = new Turns(), fields = {}, cut, isLast = false }: HowItComes = {}): Promise<string> {
   const id = Bun.randomUUIDv7()
   const parts: NewSearchPart[] = []
   for (const part of document.parts) {
     parts.push(indexedPart(document.title, part))
     if (turns.isOver) await turns.rest()
   }
-  await addSearchDocument(tx, shelf, { id, name: document.name, title: document.title, digest: digestOf(document), about: document.about, parts, ...(fromEdition !== undefined && { fromEdition }) }, at)
+  await addSearchDocument(tx, shelf, { id, name: document.name, title: document.title, digest: digestOf(document), about: document.about, parts, fields: comparableFields(fields), isLast, ...(cut !== undefined && { cut }), ...(fromEdition !== undefined && { fromEdition }) }, at)
   return id
 }
 

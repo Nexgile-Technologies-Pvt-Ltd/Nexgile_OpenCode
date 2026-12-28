@@ -4,7 +4,7 @@
  * same parts in the same order.
  */
 import { chooseParts, Finder, searchWords, startOf, tellingWords, wordsOf } from '@nexgile/agent-spec/documents'
-import type { AreaTx, FoundDocumentRow, NewSearchPart, PartKey, Reader } from '../store/index.ts'
+import type { AreaTx, FieldsWhere, FoundDocumentRow, NewSearchPart, PartKey, Reader } from '../store/index.ts'
 import { partsWithWords, readParts, readSearchDocuments } from '../store/index.ts'
 import { codesOf } from './codes.ts'
 
@@ -32,6 +32,11 @@ export interface PartHit extends PartKey {
   of: FoundDocumentRow
   /** How many of the telling words of the question it has, in any form: 1 for all of them, 0 for a part that was not found by words. */
   share: number
+  /**
+   * The same, with a rare word counted for more than one that is in many parts. One that stands nowhere is the rarest of all: "What will the weather
+   * be like tomorrow?" is not half answered by a sentence about tomorrow.
+   */
+  weighed: number
 }
 
 export interface ByWords {
@@ -42,13 +47,13 @@ export interface ByWords {
 }
 
 /** `size`: all that stands in this edition. */
-export async function findByWords(tx: AreaTx, { shelf, edition, question, most, size, reader = null, signal }: { shelf: string; edition: number; question: string; most: number; size: { parts: number; words: number }; reader?: Reader; signal?: AbortSignal }): Promise<ByWords> {
-  const words = tellingWords(searchWords(question))
+export async function findByWords(tx: AreaTx, { shelf, edition, question, most, size, reader = null, where = [], signal }: { shelf: string; edition: number; question: string; most: number; size: { parts: number; words: number }; reader?: Reader; where?: FieldsWhere; signal?: AbortSignal }): Promise<ByWords> {
+  const words = [...new Set(tellingWords(searchWords(question)))]
   if (words.length === 0) return { parts: [], more: false }
   const codes = codesOf(question).map((code) => [...new Set(wordsOf(code).map(short))])
   // a part with all words together, or with a code, must not be missed because each of its words alone is in very many parts
   const together = [...(words.length > 1 ? [words.map(anyForm)] : []), ...codes.filter((code) => code.length > 1).map((code) => code.map(exactly))].map((all) => all.join(' & '))
-  const found = await partsWithWords(tx, { shelf, edition, reader, asked: [...words.map(anyForm), ...together], most: MOST_HITS + 1 })
+  const found = await partsWithWords(tx, { shelf, edition, reader, where, asked: [...words.map(anyForm), ...together], most: MOST_HITS + 1 })
   const hits = found.map(({ asked, ...part }): Hit => ({ ...part, has: asked <= words.length ? [asked - 1] : 'all' }))
 
   const counts = words.map(() => 0)
@@ -59,7 +64,7 @@ export async function findByWords(tx: AreaTx, { shelf, edition, question, most, 
     const some = often.slice(0, 4)
     const pairs = some.flatMap((a, i) => some.slice(i + 1).map((b) => [a, b]))
     const asked = pairs.map((pair) => pair.map((one) => anyForm(words[one]!)).join(' & '))
-    hits.push(...(await partsWithWords(tx, { shelf, edition, reader, asked, most: MOST_READ })).map(({ asked: at, ...part }): Hit => ({ ...part, has: pairs[at - 1]! })))
+    hits.push(...(await partsWithWords(tx, { shelf, edition, reader, where, asked, most: MOST_READ })).map(({ asked: at, ...part }): Hit => ({ ...part, has: pairs[at - 1]! })))
   }
   const candidates = candidatesOf(hits, counts, size.parts)
   if (candidates.length === 0) return { parts: [], more: false }
@@ -79,8 +84,15 @@ export async function findByWords(tx: AreaTx, { shelf, edition, question, most, 
     ? { parts: shelved.reduce((sum, { of }) => sum + of.parts, 0), words: shelved.reduce((sum, { of }) => sum + of.words, 0) }
     : { parts: size.parts, words: size.words, having: words.map((_, i) => (counts[i]! > MOST_HITS ? Math.max(MOST_HITS, size.parts / 4) : counts[i]!)) }
   const { chosen: best, more } = await chooseParts(words.join(' '), shelved, most, { among, ...(signal && { signal }) })
-  const asked = Math.max(1, finder.size)
-  return { parts: best.map((one) => ({ ...one, share: finder.countIn(wordsOf(`${one.of.title} ${one.place} ${one.text}`)).size / asked })), more: more || !isWhole }
+  const rare = rarityOf(counts, size.parts)
+  const all = rare.reduce((sum, one) => sum + one, 0)
+  return {
+    parts: best.map((one) => {
+      const has = [...finder.countIn(wordsOf(`${one.of.title} ${one.place} ${one.text}`)).keys()]
+      return { ...one, share: has.length / Math.max(1, words.length), weighed: has.reduce((sum, word) => sum + rare[word]!, 0) / all }
+    }),
+    more: more || !isWhole,
+  }
 }
 
 const byName = (a: FoundDocumentRow, b: FoundDocumentRow): number => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
@@ -92,9 +104,12 @@ export function firstOfEach(documents: readonly FoundDocumentRow[]): FoundDocume
 /** A part that PostgreSQL has found, and which words of the question it has for sure. `all`: all of them, or a code. */
 type Hit = PartKey & { has: readonly number[] | 'all' }
 
+/** What one word says about a part that has it, by how many parts have it. Always more than 0. */
+const rarityOf = (counts: readonly number[], total: number): number[] => counts.map((count) => Math.log(1 + (Math.max(total, count) - count + 0.5) / (count + 0.5)))
+
 /** Those with rare words first, and with many of them: a rough count, for choosing which ones are read at all. */
 function candidatesOf(hits: readonly Hit[], counts: readonly number[], total: number): PartKey[] {
-  const weights = counts.map((count) => Math.log(1 + (Math.max(total, count) - count + 0.5) / (count + 0.5)))
+  const weights = rarityOf(counts, total)
   const all = weights.reduce((sum, one) => sum + one, 1)
   const found = new Map<string, PartKey & { score: number; seen: Set<number> }>()
   for (const { has, document, number } of hits) {

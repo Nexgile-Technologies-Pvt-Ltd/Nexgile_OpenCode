@@ -676,6 +676,23 @@ A call has the form of another kind of system than its connection. A database ha
 - **The check says:** The connection "archive" is of the kind "sql", and this call is written for "http".
 - **Repair:** Write "table" with "columns", or "query" into "call", or name another connection.
 
+### CASE_WITHOUT_FIELD
+
+A read searches only in the documents that fit a field of the case, and the case does not have that field. Without the country of the case nobody knows which documents are the right ones, so the Runtime searches in none.
+
+`agents/refund-answers.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+     question: { type: string, title: What somebody asks, minLength: 1, maxLength: 500 }
+-  required: [question]
++    country: { type: string, title: The country of the shop, enum: [DE, AT, CH] }
++  required: [question, country]
+ output:
+```
+
+- **The check says:** The read "look-into-handbook" searches only in the documents that fit "country" of the case, and the input of the agent "refund-answers" has no field "country". Nothing would ever be searched there.
+- **Repair:** Add "country" to "input" in agents/refund-answers.yaml, or name a field in line 8 of ontology/reads/look-into-handbook.yaml that is in there.
+
 ### READ_CHANGES_SOMETHING
 
 A read calls something of a ready connection that changes data there. A read has no limit and no approval, and is not taken back. The change would happen without any of them, so the Runtime refuses it.

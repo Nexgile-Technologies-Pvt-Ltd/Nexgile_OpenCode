@@ -69,7 +69,8 @@ const found = (...documents: SourceDocument[]) => (): ActionResult => ({ kind: '
 const requestFor = (change: Partial<AgentStepRequest['agent']> = {}, more: Partial<AgentStepRequest> = {}): AgentStepRequest => ({ ...stepRequest({ tools: SEARCHES, output: OUTPUT, outputSchema: jsonSchemaOf(OUTPUT), ...change }), ...more })
 
 interface Played {
-  documents?: SourceDocument[] | ((question: string) => SourceDocument[])
+  /** A text: why the search may look into nothing for this case. */
+  documents?: SourceDocument[] | ((question: string) => SourceDocument[] | string)
   script?: ModelAnswer[]
   read?: (request: ModelRequest) => Json | ModelAnswer
   request?: AgentStepRequest
@@ -83,7 +84,11 @@ async function play({ documents = [], script = [asks(), answers({ days: 14 })], 
   const model = new DecidingModel(script, read)
   const find = typeof documents === 'function' ? documents : () => documents
   const gateway = new PlayedGateway({
-    'find-rules': ({ input }) => found(...find(input.question as string))(), 'look-up': found(page('explained', 'days: 99')),
+    'find-rules': ({ input }) => {
+      const those = find(input.question as string)
+      return typeof those === 'string' ? { kind: 'refused', code: 'not_for_case', message: those } : found(...those)()
+    },
+    'look-up': found(page('explained', 'days: 99')),
     'get-invoice': () => ({ kind: 'done', output: { country: 'DE' }, receipt: 'seen-invoice' }),
   })
   const questions = new PlayedQuestions()
@@ -209,6 +214,15 @@ describe('"I do not know"', () => {
     const explained = await play({ documents: [page('a', 'days: 14')], script: [asks('x', 'look-up'), answers({ days: 99 })] })
     expect(messageOf(explained.result)).toBe('not_known: I do not know. The agent did not search for the approved documents.')
     expect(explained.model.readers).toEqual([])
+  })
+  test('a case that does not say in which documents to look: the person hears which field is empty, and the agent is not told to search (#1997)', async () => {
+    const EMPTY = 'The field "country" of this case is empty, and it says which documents may be searched. So nothing was searched. A person has to fill it in.'
+    const { result, model, compared } = await play({ documents: () => EMPTY })
+    expect(messageOf(result)).toBe(`not_known: I do not know. ${EMPTY}`)
+    expect([model.agents.length, model.readers.length, compared.map(({ result }) => result)]).toEqual([2, 0, ['not_known']])
+    // another search was open to the agent, and nothing stands there
+    const other = await play({ documents: (question) => (question === 'days' ? EMPTY : []), script: [says('', calls(['find-rules', { question: 'days' }], ['find-rules', { question: 'more' }])), answers({ days: 14 })] })
+    expect(messageOf(other.result)).toBe(`not_known: I do not know. No approved document says anything about it. ${EMPTY}`)
   })
   test('more of them than can be read: the agent searches again, and otherwise nobody knows whether they agree', async () => {
     const { result, model } = await play({ documents: Array.from({ length: 13 }, (_, n) => page(`p${n}`, 'days: 14')) })

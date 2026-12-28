@@ -830,6 +830,7 @@ class AgentStep {
     this.messages.push({ role: 'tool', callId: toolCallId, name: toolName, text, isError: event.message.isError })
     // the same answer has another sign when it comes again
     this.lookForCircles(toolName, this.asked.get(toolCallId) ?? null, said)
+    if (outcome?.notForCase !== undefined) this.decision?.notForCase(outcome.notForCase)
     if (outcome && !outcome.isError) this.tellDecision(toolName, outcome)
     if (!outcome?.receipt) return
     if (this.tools.get(toolName)?.ref?.kind === 'read') this.seen.add(outcome.receipt)

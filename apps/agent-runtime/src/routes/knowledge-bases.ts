@@ -3,8 +3,11 @@
  * to do with one hears that it is not there. docs/agents/knowledge-bases.md is the page.
  */
 import { MOST_OF_A_FILE } from '@nexgile/agent-runtime/files'
-import { type Asker, BASE_ID, type BaseRefusal, BaseRefused, type BaseView, EVERY_AGENT, type GivenDocument, giverOf, mayMake, MOST_IN_A_CHANGE, whyNotRead } from '@nexgile/agent-runtime/knowledge-bases'
-import type { BaseDocumentRow, ChangeRow, FileRow, MadeBy, VersionRow } from '@nexgile/agent-runtime/store'
+import { type Asker, BASE_ID, type BaseRefusal, BaseRefused, type BaseView, EVERY_AGENT, type FoundInBase, type GivenDocument, giverOf, type HowItSearches, mayMake, MOST_IN_A_CHANGE, whyNotRead } from '@nexgile/agent-runtime/knowledge-bases'
+import { baseCondition, changedSettings } from '@nexgile/agent-runtime/search'
+import type { BaseDocumentRow, ChangeRow, FileRow, MadeBy, SearchSettings, VersionRow } from '@nexgile/agent-runtime/store'
+import { valuesOf } from '@nexgile/agent-spec/documents'
+import { DocumentFieldsSchema, SEARCH_WAYS } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
@@ -18,7 +21,7 @@ import { namesIn, personOf } from './people.ts'
 
 const CODES: Record<BaseRefusal, HttpErrorCode> = {
   not_there: 'not_found', not_allowed: 'forbidden', exists: 'conflict', too_many: 'too_many', too_many_files: 'too_many', in_use: 'conflict', bad_file: 'bad_request', file_too_large: 'too_large', twice: 'bad_request',
-  not_waiting: 'conflict', is_gone: 'conflict', no_difference: 'conflict', bad_day: 'bad_request',
+  not_waiting: 'conflict', is_gone: 'conflict', no_difference: 'conflict', bad_day: 'bad_request', bad_settings: 'bad_request', changed: 'conflict',
 }
 /** What the desk refuses, as an answer of this program. `reason` says to programs what it was. */
 async function asked<T>(work: Promise<T>): Promise<T> {
@@ -112,11 +115,57 @@ const Base = z.object({
   madeAt: Time,
   changedAt: Time,
 })
+/** How a base is searched. What each of them does stands in docs/agents/knowledge-bases.md. */
+const Searching = z.object({
+  by: z.enum(SEARCH_WAYS),
+  meaning: z.number(),
+  limit: z.int(),
+  least: z.number(),
+  alike: z.enum(['keep', 'once']),
+  sort: z.boolean(),
+  draft: z.boolean(),
+  draftUsd: z.number(),
+  where: z.array(z.object({ field: z.string(), is: baseCondition.shape.is, values: z.array(z.string()), today: z.boolean(), orEmpty: z.boolean() })),
+  length: z.int(),
+  shared: z.int(),
+})
+const HowSearched = z.object({
+  /** Of the newest version, or of an empty base for its first one. */
+  settings: Searching,
+  /** The base is from before there were settings: what a read of a package leaves out means these. Whoever changes one of them keeps all of them. */
+  isEarlier: z.boolean(),
+  /** Of the version that answers, while a newer one waits for the owner. */
+  answering: z.object({ version: z.int(), settings: Searching }).nullable(),
+  /** Another length of the parts is wanted, so all documents are read once more. Until that is done, everybody finds what they found before. */
+  rebuild: z.object({ settings: Searching, by: Maker, at: Time, documents: z.int(), read: z.int(), /** Read, and without their vectors yet. */ waiting: z.int() }).nullable(),
+  /** What the drafted answers of this day cost. */
+  drafts: z.object({ day: Day, usd: z.string(), drafts: z.int() }),
+  /** Whether the area has a model for the meaning, for the second sort, and for the drafts. Without one, the setting changes nothing. */
+  models: z.object({ meaning: z.boolean(), sorts: z.boolean(), drafts: z.boolean() }),
+  /** Send it along with a change: when somebody else was faster, nothing is changed. */
+  seen: z.string(),
+})
+const Found = z.object({
+  document: z.object({ name: z.string(), title: z.string(), address: z.string().nullable(), version: z.int() }),
+  place: z.string(),
+  /** It comes from outside. */
+  text: z.string(),
+  by: z.enum(SEARCH_WAYS),
+  /** How well it fits, from 0 to 1. For a base from before there were settings it says nothing but the order. */
+  score: z.number(),
+  /** Its places in the list of the words and in that of the meaning, from 1. Null: it is not in that list. */
+  inWords: z.int().nullable(),
+  inMeaning: z.int().nullable(),
+  /** How much it says the same as the question, up to 1. */
+  likeness: z.number().nullable(),
+  /** Names of other documents that say the same. */
+  alsoIn: z.array(z.string()),
+})
 const NamedDocument = z.object({ name: z.string(), title: z.string(), what: z.enum(['added', 'changed', 'removed']) })
 const Version = z.object({
   number: z.int(),
-  /** `change`: documents came, changed or went. `back`: those of `backTo` once more. `refused`: what answered before, after the owner had refused what waited. */
-  what: z.enum(['change', 'back', 'refused']),
+  /** `change`: documents came, changed or went. `back`: those of `backTo` once more. `refused`: what answered before, after the owner had refused what waited. `settings`: the same documents, searched in another way. */
+  what: z.enum(['change', 'back', 'refused', 'settings']),
   backTo: z.int().nullable(),
   added: z.int(),
   changed: z.int(),
@@ -134,6 +183,8 @@ const Version = z.object({
   decision: z.object({ by: Maker, at: Time, note: z.string().nullable(), until: z.string().nullable() }).nullable(),
   /** Its documents were deleted, because it is too old. */
   isGone: z.boolean(),
+  /** How it is searched. Null: as the reads of the packages say it. */
+  settings: Searching.nullable(),
 })
 const Change = z.object({
   number: z.int(),
@@ -170,6 +221,10 @@ const Document = z.object({
   notes: z.array(z.string()),
   /** `role:hr`, `person:<id>`. Null: whoever may search in the base. Not there for whoever does not change documents. */
   readers: z.array(z.string()).nullable().optional(),
+  /** What is known about it beside its text, such as its country: what the head of its file says, and what somebody has said of it. A read can take only documents of which these fit. */
+  fields: z.record(z.string(), z.array(z.string())),
+  /** Of these, what somebody has said. The rest is in the file. */
+  said: z.array(z.string()),
 })
 
 /** "Rückgabe" from a Mac has other bytes than from Windows, and is the same document. */
@@ -179,6 +234,7 @@ const Address = z.url({ protocol: /^https?$/, error: 'is not the address of a pa
 const ChangedOn = z.iso.datetime({ offset: true, error: 'is not a time such as 2027-01-31T08:00:00Z' }).transform((text) => new Date(text)).refine((at) => at.getUTCFullYear() >= 1 && at.getUTCFullYear() <= 9999, 'is not a time such as 2027-01-31T08:00:00Z')
 const Reader = z.string().max(300).regex(/^(role:[a-z][a-z0-9-]{0,63}|person:[^\p{Cc}\p{Cs}]{1,200})$/u, 'is not a reader: role:hr, or person: and the id of a person')
 const Readers = z.array(Reader).min(1, 'names nobody. Say null or "all" when whoever searches in the base may read it').max(200).transform((all) => [...new Set(all)])
+const Fields = DocumentFieldsSchema.transform((fields) => Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, valuesOf(value) ?? []])))
 const VersionNumber = z.coerce.number().int().min(1).max(2_147_483_647)
 const limit = (usual: number, most: number) => z.coerce.number().int().min(1).max(most).default(usual)
 /** So many seconds the answer waits for the end of the reading. Most documents are read in one. */
@@ -220,8 +276,15 @@ async function versionsOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, 
   }))
 }
 const documentOf = ({ name, title, about, parts, words, readers }: BaseDocumentRow, seesReaders: boolean): z.input<typeof Document> => ({
-  name, title, address: about.address, changedOn: about.changedAt, version: Number(about.version), type: about.type, bytes: about.bytes, parts, words, notes: about.notes, ...(seesReaders && { readers }),
+  name, title, address: about.address, changedOn: about.changedAt, version: Number(about.version), type: about.type, bytes: about.bytes, parts, words, notes: about.notes, fields: about.fields, said: Object.keys(about.set), ...(seesReaders && { readers }),
 })
+const foundOf = ({ document: { name, title, address, version }, ...part }: FoundInBase): z.input<typeof Found> => ({ document: { name, title, address, version: Number(version) }, ...part })
+/** What is left out stays as it is, and so does what was sent without a value. */
+const named = (changed: { [Name in keyof SearchSettings]?: SearchSettings[Name] | undefined }): Partial<SearchSettings> => Object.fromEntries(Object.entries(changed).filter(([, value]) => value !== undefined))
+async function howOf({ runtime, area }: Pick<Context, 'runtime' | 'area'>, { rebuild, ...how }: HowItSearches): Promise<z.input<typeof HowSearched>> {
+  const maker = await makersIn(runtime, area, [rebuild?.madeBy ?? null])
+  return { ...how, rebuild: rebuild && { settings: rebuild.settings, by: maker(rebuild.madeBy), at: rebuild.madeAt, documents: rebuild.documents, read: rebuild.read, waiting: rebuild.waiting } }
+}
 const seesReaders = async (ctx: Context) => (await asked(ctx.runtime.bases.get(...at(ctx)))).may.change
 
 const ofDocument = z.object({ name: DocumentName, version: VersionNumber.optional() })
@@ -333,6 +396,15 @@ export const knowledgeBaseRoutes = [
       changed_on: ChangedOn.optional(),
       /** Who may read it: `role:hr,person:<id>`, or `all`. Left out: as before. */
       readers: z.string().max(10_000).transform((text) => (text === 'all' ? ('all' as const) : text.split(',').map((one) => one.trim()))).pipe(z.union([z.literal('all'), Readers])).optional(),
+      /** What is known about it beside its text, as JSON: `{"country": ["DE", "AT"]}`. Left out: as it is now. `{}`: nothing but what its own head says. */
+      fields: z.string().max(50_000).transform((text, ctx) => {
+        try {
+          return JSON.parse(text) as unknown
+        } catch {
+          ctx.addIssue({ code: 'custom', message: 'is no JSON such as {"country": "DE"}' })
+          return z.NEVER
+        }
+      }).pipe(Fields).optional(),
       type: z.string().max(200).optional(),
       /** SHA-256 of the file, in hexadecimal. When something else arrives, it is refused. */
       digest: z.string().regex(/^[0-9a-fA-F]{64}$/, 'is not a SHA-256 in hexadecimal: 64 signs').transform((v) => v.toLowerCase()).optional(),
@@ -343,9 +415,9 @@ export const knowledgeBaseRoutes = [
     answer: Change,
     errors: ['too_many'],
     async handle(ctx) {
-      const { name, file = name, title, address, changed_on: changedOn, readers, type, digest, wait: seconds } = ctx.query
+      const { name, file = name, title, address, changed_on: changedOn, readers, fields, type, digest, wait: seconds } = ctx.query
       const size = ctx.query.size ?? lengthOf(ctx.request)
-      const change = await asked(ctx.runtime.bases.put(...at(ctx), { key: name, title, address, changedOn, readers }, { name: file, size, ...(type !== undefined && { type }), ...(digest !== undefined && { digest }), bytes: ctx.pieces }))
+      const change = await asked(ctx.runtime.bases.put(...at(ctx), { key: name, title, address, changedOn, readers, ...(fields !== undefined && { fields }) }, { name: file, size, ...(type !== undefined && { type }), ...(digest !== undefined && { digest }), bytes: ctx.pieces }))
       return afterReading(ctx, change, seconds)
     },
   }),
@@ -474,8 +546,8 @@ export const knowledgeBaseRoutes = [
         put: z
           .array(
             z
-              .strictObject({ name: DocumentName, /** Left out: what the head of a Markdown file says, else as it is now, and for a new document the name of its file. */ title: Title.optional(), /** Where a person finds the original. Left out: as it is now. Null: there is none. */ address: Address.nullable().optional(), changedOn: ChangedOn.optional(), readers: z.union([z.literal('all'), Readers], { error: 'is not "all", and no list of readers such as role:hr' }).optional(), /** In Markdown. */ text: z.string().min(1, 'is empty').optional(), /** The number of a file that the caller has handed in. */ file: Id.optional() })
-              .refine(({ text, file }) => (text === undefined) !== (file === undefined), 'needs "text" or "file", and not both'),
+              .strictObject({ name: DocumentName, /** Left out: what the head of a Markdown file says, else as it is now, and for a new document the name of its file. */ title: Title.optional(), /** Where a person finds the original. Left out: as it is now. Null: there is none. */ address: Address.nullable().optional(), changedOn: ChangedOn.optional(), readers: z.union([z.literal('all'), Readers], { error: 'is not "all", and no list of readers such as role:hr' }).optional(), /** In Markdown. */ text: z.string().min(1, 'is empty').optional(), /** The number of a file that the caller has handed in. */ file: Id.optional(), /** What is known about it beside its text: `{"country": ["DE", "AT"]}`. Left out: as it is now. `{}`: nothing but what its own head says. */ fields: Fields.optional() })
+              .refine(({ text, file }) => text === undefined || file === undefined, 'has a "text" and a "file", and needs one of them. Without both, the document keeps what stands in it'),
           )
           .default([]),
         remove: z.array(DocumentName).default([]),
@@ -610,6 +682,44 @@ export const knowledgeBaseRoutes = [
 
   // ── Search ─────────────────────────────────────────────────────────────────
   route({
+    id: 'knowledge_bases.settings',
+    method: 'GET',
+    path: `${ONE}/settings`,
+    who,
+    feature,
+    summary: 'How a knowledge base is searched: by words, by meaning or by both, how many parts an agent gets, the lowest score, and how its documents are cut. While a new index is being made, also how far that is.',
+    params: BasePath,
+    answer: HowSearched,
+    handle: async (ctx) => howOf(ctx, await asked(ctx.runtime.searching.get(...at(ctx)))),
+  }),
+  route({
+    id: 'knowledge_bases.set_settings',
+    method: 'PATCH',
+    path: `${ONE}/settings`,
+    who,
+    feature,
+    summary: 'Changes how a knowledge base is searched. What is not named stays as it is. It is a new version at once; where the owner approves new versions, it waits for them. Another length of the parts reads all documents once more, and until that is done everybody finds what they found before. For the owner, the editors and an administrator.',
+    params: BasePath,
+    body: changedSettings.extend({ /** The one of the answer that the caller has looked at. When the settings are other ones by now, nothing is changed. */ seen: z.string().max(100).optional() }).refine(({ seen: _, ...all }) => Object.values(all).some((value) => value !== undefined), 'says nothing that shall change'),
+    answer: HowSearched,
+    errors: ['conflict'],
+    async handle(ctx) {
+      const { seen, ...changed } = ctx.body
+      return howOf(ctx, await asked(ctx.runtime.searching.set(...at(ctx), named(changed), seen === undefined ? {} : { seen })))
+    },
+  }),
+  route({
+    id: 'knowledge_bases.stop_rebuild',
+    method: 'DELETE',
+    path: `${ONE}/settings/rebuild`,
+    who,
+    feature,
+    summary: 'Gives up the settings for which all documents are being read once more. It is searched as before. For the owner, the editors and an administrator.',
+    params: BasePath,
+    answer: HowSearched,
+    handle: async (ctx) => howOf(ctx, await asked(ctx.runtime.searching.stopRebuild(...at(ctx)))),
+  }),
+  route({
     id: 'knowledge_bases.search',
     method: 'POST',
     path: `${ONE}/search`,
@@ -617,32 +727,45 @@ export const knowledgeBaseRoutes = [
     feature,
     summary: 'What an agent would find in the knowledge base with these words, and only what the caller may read. For the owner, the editors and those who search in it.',
     params: BasePath,
-    body: z.strictObject({ question: Search, by: z.enum(['words', 'meaning', 'both']).default('both'), limit: z.int().min(1).max(50).default(5), version: z.int().min(1).max(2_147_483_647).optional() }),
+    body: z.strictObject({
+      question: Search,
+      /** Left out: as the settings of the base say it. For a base from before there were any, by both. */
+      by: z.enum(SEARCH_WAYS).optional(),
+      /** Left out: as the settings say it. */
+      limit: z.int().min(1).max(50).optional(),
+      version: z.int().min(1).max(2_147_483_647).optional(),
+      /** Other settings for this one search, for whoever may change the base. Nothing is kept. Another length of the parts cannot be tried. */
+      tries: changedSettings.optional(),
+    }),
     answer: z.object({
       version: z.int(),
-      parts: z.array(z.object({
-        document: z.object({ name: z.string(), title: z.string(), address: z.string().nullable(), version: z.int() }),
-        place: z.string(),
-        /** It comes from outside. */
-        text: z.string(),
-        by: z.enum(['words', 'meaning', 'both']),
-        /** Names of other documents that say the same. */
-        alsoIn: z.array(z.string()),
-      })),
+      parts: z.array(Found),
       /** There is more than this. */
       more: z.boolean(),
+      /** The best of those that lie under the lowest score, and how many there are. No agent gets them. */
+      under: z.array(Found),
+      underCount: z.int(),
+      /** They made room for others, because a better part says nearly the same. */
+      alike: z.array(Found),
       /** Why only words were compared. Null: nothing was left out. */
       withoutMeaning: z.string().nullable(),
+      /** The model that has read the best parts again. Null: nobody has. */
+      sortedBy: z.string().nullable(),
+      /** Why they were not read again, although the settings want it: `no_model`, `away`, `late`, `kept`. */
+      notSorted: z.string().nullable(),
+      /** What a model has written for this question. It is made up: nobody may take it for an answer. */
+      draft: z.string().nullable(),
+      /** Why there is no draft, although the settings want one: `no_model`, `no_price`, `no_money`, `away`, `late`, `kept`. */
+      notDrafted: z.string().nullable(),
       ms: z.int(),
     }),
     errors: ['conflict'],
     async handle(ctx) {
-      const { version, ...question } = ctx.body
-      const found = await asked(ctx.runtime.bases.search(...at(ctx), { ...question, ...(version !== undefined && { version }), signal: ctx.request.signal }))
-      return {
-        version: found.version, more: found.more, withoutMeaning: found.without, ms: found.ms,
-        parts: found.parts.map(({ document: { name, title, address, version: of }, place, text, by, alsoIn }) => ({ document: { name, title, address, version: Number(of) }, place, text, by, alsoIn })),
-      }
+      const { version, by, limit: most, tries, question } = ctx.body
+      const { without, parts, under, alike, ...found } = await asked(ctx.runtime.searching.search(...at(ctx), {
+        question, signal: ctx.request.signal, ...(by !== undefined && { by }), ...(most !== undefined && { limit: most }), ...(version !== undefined && { version }), ...(tries && { tries: named(tries) }),
+      }))
+      return { ...found, withoutMeaning: without, parts: parts.map(foundOf), under: under.map(foundOf), alike: alike.map(foundOf) }
     },
   }),
 ]

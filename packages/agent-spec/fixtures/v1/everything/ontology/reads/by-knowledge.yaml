@@ -1,0 +1,15 @@
+id: by-knowledge
+title: By a knowledge base of the area
+connection: rules
+call:
+  search: "${input.question}"
+  where:
+    - { field: country, is: one_of, case: customer.country, or_empty: true }
+    - { field: binding, is: equals, value: true }
+    - { field: valid from, is: at_most, today: true }
+input: { type: object, properties: { question: { type: string } } }
+output: { type: array, items: { type: string } }
+state: tested
+source: { kind: code, ref: shop }
+owner: role:shop-lead
+valid: { from: 2027-01-01, until: 2027-12-31 }

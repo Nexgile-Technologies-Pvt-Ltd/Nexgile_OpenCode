@@ -5,13 +5,13 @@
  */
 import { asksPerson, CheckAway, type ContentPolicy, createContentChecks, forgottenValues, heldHarms, type MeaningFinder, MeaningsAway, type OutsideCheck } from '@nexgile/agent-runtime/content-checks'
 import { shelvedDocuments } from '@nexgile/agent-runtime/connectors'
-import type { Clock, Stops } from '@nexgile/agent-runtime/contracts'
+import type { Clock, Json, Stops } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
-import { type AzureTokens, EMBEDDING_ROLE, labelsInWords } from '@nexgile/agent-runtime/models'
+import { type AzureTokens, EMBEDDING_ROLE, labelsInWords, SORTING_ROLE } from '@nexgile/agent-runtime/models'
 import { isByMeaning, type StoredReleases } from '@nexgile/agent-runtime/releases'
 import { createVectorModels, DocumentSearch, type ReleaseIndex, type SearchedRelease, SearchIndexer, type VectorModel, type VectorModels, type VectorModelsParts, VectorProblem } from '@nexgile/agent-runtime/search'
 import type { SecretSource } from '@nexgile/agent-runtime/secrets'
-import { addEventCounts, listReleasesToSearch, type Store } from '@nexgile/agent-runtime/store'
+import { addEventCounts, listBases, listReleasesToSearch, type Store } from '@nexgile/agent-runtime/store'
 import type { StudioRules } from '@nexgile/agent-runtime/studio-link'
 import { AI, LABELS, NUMBERS } from '@nexgile/agent-runtime/telemetry'
 import type { AreaSettingsNow } from './area-settings/kinds.ts'
@@ -51,6 +51,8 @@ export interface SearchOptions {
   models?: VectorModels
   /** Tests: another program in place of the model on this machine. */
   here?: VectorModelsParts['here']
+  /** Tests: another program in place of the one that sorts. */
+  sortsHere?: VectorModelsParts['sortsHere']
   /** Tests: as if pgvector was not there. */
   neverPgvector?: boolean
 }
@@ -60,30 +62,39 @@ export interface SearchInProgram {
   documents: ReleaseIndex
   search: DocumentSearch
   indexer: SearchIndexer
+  models: VectorModels
+  /** What of a text may go to a model over the network, by the rules of the area. Null: nothing. Rejects when nobody can look at it now. */
+  forModel(areaId: string, text: string): Promise<string | null>
   /** There is another release: look now, and not only at the next round. */
   ring(): void
   /** Null: no area has it switched on, and then nothing works in the background. */
   part: Part | null
 }
 
-export function createSearch({ settings, areaSettings, secrets, network, azure, store, releases, stops, policyOf, whyNot, meanings, labelsOf, rules, outside, clock, machineClock, log }: Base, { models: given, here, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
+export function createSearch({ settings, areaSettings, secrets, network, azure, store, releases, stops, policyOf, whyNot, meanings, labelsOf, rules, outside, clock, machineClock, log }: Base, { models: given, here, sortsHere, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
   const areas = settings.areas.map(({ id }) => id).filter(isOn)
-  const models = given ?? createVectorModels({ connectionsOf: (area) => areaSettings.of(area, 'modelConnections'), choiceOf: (area) => areaSettings.of(area, 'models')[EMBEDDING_ROLE], whyNot, secrets, network, azure, clock: machineClock, ...(here && { here }) })
+  const models = given ?? createVectorModels({
+    connectionsOf: (area) => areaSettings.of(area, 'modelConnections'), choiceOf: (area) => areaSettings.of(area, 'models')[EMBEDDING_ROLE], sortingChoiceOf: (area) => areaSettings.of(area, 'models')[SORTING_ROLE],
+    whyNot, secrets, network, azure, clock: machineClock, ...(here && { here }), ...(sortsHere && { sortsHere }),
+  })
   const checks = createContentChecks({ values: forgottenValues, policyOf, meanings, outside })
 
   /** A text of the index belongs to no case. What the rules of the area hide from a model is hidden from this one too, and nothing of it is kept. */
-  const forVendor = async (areaId: string, text: string, model: Pick<VectorModel, 'labels' | 'called'>): Promise<string | null> => {
+  const forVendor = async <T extends Json>(areaId: string, what: T, model: Pick<VectorModel, 'labels' | 'called'>): Promise<T | null> => {
     const no = rules?.whyNotModelIn(areaId, model.called) ?? null
-    if (no !== null) throw new VectorProblem('not_allowed', `The model for the search is "${model.called[0]}". ${no} So nothing is sent to it, and the documents are found by their words.`)
+    if (no !== null) throw new VectorProblem('not_allowed', `The model for the search is "${model.called[0]}". ${no} So nothing is sent to it, and the documents are found without it.`)
     const lacks = (await labelsOf(areaId)).filter((label) => !model.labels.includes(label))
-    if (lacks.length > 0) throw new VectorProblem('not_allowed', `The connection of the model for the search lacks ${labelsInWords(lacks)}, which an agent of this area asks for. So nothing is sent to it, and the documents are found by their words.`)
+    if (lacks.length > 0) throw new VectorProblem('not_allowed', `The connection of the model for the search lacks ${labelsInWords(lacks)}, which an agent of this area asks for. So nothing is sent to it, and the documents are found without it.`)
+    return forModel(areaId, what)
+  }
+  const forModel = async <T extends Json>(areaId: string, what: T): Promise<T | null> => {
     try {
-      const { verdict, value, ...note } = await checks.check({ areaId, caseId: 'search', place: 'to_model', value: text })
+      const { verdict, value, ...note } = await checks.check({ areaId, caseId: 'search', place: 'to_model', value: what })
       const away = note.checks?.find(({ isAway }) => isAway)
       if (away) throw new VectorProblem('away', `The check "${away.check}" does not answer.`)
       // nobody is asked about a search. A value that a person would have to allow is hidden in it, and a whole sentence cannot be
-      return verdict === 'refuse' || heldHarms(note).length > 0 || asksPerson(note) ? null : value
+      return verdict === 'refuse' || heldHarms(note).length > 0 || asksPerson(note) ? null : (value as unknown as T)
     } catch (err) {
       // the index waits as for a model that is away, and a question is answered by its words
       throw err instanceof MeaningsAway || err instanceof CheckAway ? new VectorProblem('away', err.message) : err
@@ -107,6 +118,7 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
       log.info('search_without_meaning', { area, why, details })
       if (why === 'away') indexer.notAnswering(area, details)
     },
+    onNotSorted: (area, why, details) => log.info('search_not_sorted', { area, why, details }),
   })
   const indexer = new SearchIndexer({
     store, clock, models, forVendor, log,
@@ -122,12 +134,22 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
     }),
   })
 
+  /** The model that sorts takes half a gigabyte of memory, so only a base that wants it has it there before the first question. */
+  const warmSorting = async (): Promise<void> => {
+    for (const area of areas) {
+      const bases = await store.inArea(area, (tx) => listBases(tx), 'search.sorts').catch(() => [])
+      if (bases.some(({ settings }) => settings?.sort)) models.sorting(area)?.warm?.()
+    }
+  }
+
   const over = new AbortController()
   let working: Promise<void> = Promise.resolve()
   let forgetChanges = (): void => {}
   return {
     search,
     indexer,
+    models,
+    forModel,
     documents: {
       async ask({ release, ...question }) {
         return isOn(question.areaId) ? search.ask({ ...question, shelf: { kind: 'release', owner: release } }) : null
@@ -140,6 +162,7 @@ export function createSearch({ settings, areaSettings, secrets, network, azure, 
         forgetChanges = areaSettings.onChange(({ names }) => names.includes(`models.${EMBEDDING_ROLE}`) && indexer.ring())
         // the first question does not wait until the model is in the memory
         for (const area of areas) models.of(area)?.model.warm?.()
+        void warmSorting()
         working = indexer.run(over.signal)
       },
       async stop() {

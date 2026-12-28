@@ -1,6 +1,6 @@
 /** The models of an area by their roles, with all that says whether and for whom each one can work (MDL-2). `routes/models.ts` gives it out. */
 import type { ConnectionSettings, ModelChoice, ModelSettings } from '@nexgile/agent-runtime/models'
-import { EMBEDDING_ROLE, knownLeftOut, lacksLabels, modelsInOrder, mostTemperature, pricesFor, reportValuesOf, SLOW_AFTER_SECONDS, type StepInReason } from '@nexgile/agent-runtime/models'
+import { DRAFT_ROLE, EMBEDDING_ROLE, isRoleOfSearch, knownLeftOut, lacksLabels, modelsInOrder, mostTemperature, pricesFor, reportValuesOf, SLOW_AFTER_SECONDS, SORTING_ROLE, type StepInReason } from '@nexgile/agent-runtime/models'
 import { type HeldRules, notAllowed } from '@nexgile/agent-runtime/organization-rules'
 import { labelsMissing, modelsOf } from '@nexgile/agent-runtime/releases'
 import type { OpenStop } from '@nexgile/agent-runtime/stops'
@@ -42,7 +42,7 @@ export interface ModelOfRole {
 }
 
 /** The role that most agents have comes first, and those without agents at the end. */
-const LAST_ROLES = ['reserve', 'judge', EMBEDDING_ROLE]
+const LAST_ROLES = ['reserve', 'judge', EMBEDDING_ROLE, SORTING_ROLE, DRAFT_ROLE]
 const placeInList = (role: string): number => (role === 'main' ? -1 : LAST_ROLES.indexOf(role) + 1)
 
 type Known = ReadonlyMap<string, ModelTestState>
@@ -105,7 +105,7 @@ export async function rolesOfArea(runtime: AreaBase, area: string) {
         const setting = canChange ? settingsDesk.one(area, `models.${role}`) : null
         const newest = setting?.change?.row
         const waiting = proposals.find(({ name }) => name === setting?.name)
-        const writes = role !== EMBEDDING_ROLE
+        const writes = !isRoleOfSearch(role)
         const inOrder = choice ? modelsInOrder(choice) : []
         const { thinking = 'off', temperature, topP, agentsMaySet, slowAfter = SLOW_AFTER_SECONDS } = choice ?? {}
         return {

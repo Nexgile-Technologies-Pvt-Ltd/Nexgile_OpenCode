@@ -6,6 +6,7 @@
  * which connection leads to documents, and holds what stands there against this.
  */
 import { z } from 'zod'
+import { DocumentFieldsSchema } from './files.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { FieldNameSchema, RoleSchema, TitleSchema, text } from './text.ts'
 import { DateSchema, DurationSchema, MomentSchema } from './values.ts'
@@ -53,7 +54,7 @@ export type TestDocument = z.infer<typeof TestDocumentSchema>
  * What stands in a knowledge base of the area (KBS-2) when a test begins, for a connection of the kind `knowledge`. The base makes the versions
  * itself, a run keeps the one with which it began, and its owner approves a version as a whole: in a test they have.
  */
-export const TestBaseDocumentSchema = TestDocumentSchema.pick({ title: true, text: true, changed_at: true, seen_by: true })
+export const TestBaseDocumentSchema = TestDocumentSchema.pick({ title: true, text: true, changed_at: true, seen_by: true }).extend({ fields: DocumentFieldsSchema.describe('What is known about it beside its text, for a read with "where": "country: [DE, AT]".').optional() })
 export type TestBaseDocument = z.infer<typeof TestBaseDocumentSchema>
 export const TestBaseDocumentsSchema = z.array(TestBaseDocumentSchema).max(PACKAGE_LIMITS.expectations)
 

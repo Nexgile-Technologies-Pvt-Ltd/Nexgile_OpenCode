@@ -179,6 +179,11 @@ export const CODES = codes({
     says: 'A call has the form of another kind of system than its connection.',
     why: 'A database has no methods and paths, and a web service has no tables.',
   },
+  CASE_WITHOUT_FIELD: {
+    group: 'names', severity: 'error',
+    says: 'A read searches only in the documents that fit a field of the case, and the case does not have that field.',
+    why: 'Without the country of the case nobody knows which documents are the right ones, so the Runtime searches in none.',
+  },
   READ_CHANGES_SOMETHING: {
     group: 'names', severity: 'error',
     says: 'A read calls something of a ready connection that changes data there.',

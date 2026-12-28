@@ -99,6 +99,34 @@ describe('a package that decides from a knowledge base', () => {
     ])
   }, 90_000)
 
+  test('a read of one country finds the rule of the country of the case, and searches nothing for a case that names none (#1997)', async () => {
+    const country = '    country: { type: string, title: Country, maxLength: 2 }\n'
+    const named = (text: string) => text.replace('  required: [question]\n', `${country}  required: [question]\n`)
+    const byCountry = {
+      'workflows/refund-question.yaml': (text: string) => named(text).replace('with: { question: "${input.question}" }', 'with: { question: "${input.question}", country: "${input.country}" }'),
+      'agents/refund-answers.yaml': named,
+      'ontology/reads/find-rule.yaml': (text: string) => text.replace('limit: 5 }', 'where: [{ field: Country, is: equals, case: country }] }'),
+    }
+    const both = start({ rules: [rules(20, ', fields: { country: [DE, AT] }'), rules(35, ', fields: { country: CH }'), rules(50)], handbook: [] })
+    const asked = (code: string) => LATE.replace(' }', `, country: ${code} }`)
+    const results = await run(packageWith({
+      austria: `${MIA}${both}${asked('at')}${gets(20)}`,
+      france: `${MIA}${both}${asked('FR')}${gets(0)}`,
+      nobody: `${MIA}${both}${asked('""')}${gets(20)}`,
+      swiss: `${MIA}${both}${asked('CH')}${gets(35)}`,
+    }, byCountry))
+    expect(results.map(([test, result]) => [test, result])).toEqual([['austria', 'passed'], ['france', 'failed'], ['nobody', 'failed'], ['swiss', 'passed']])
+    // for a country without a rule the search finds nothing, and for no country there was none
+    expect(results[1]!.join(' ')).toContain('No approved document says anything about it.')
+    expect(results[2]!.join(' ')).toContain('I do not know. The field "country" of this case is empty, and it says which documents may be searched.')
+  }, 90_000)
+
+  test('a document that holds from a later day is found on that day, and not before (#1997)', async () => {
+    const later = start({ rules: [rules(30)], handbook: [notes(', fields: { valid from: 2027-02-02 }')] })
+    const pkg = packageWith({ before: `${MIA}${later}${LATE}${gets(30, NOTHING)}`, then: `${MIA}${later}${LATE}${gets(30, says('Large customers'))}` })
+    expect(await run({ ...pkg, tests: { ...pkg.tests, then: { ...pkg.tests.then!, at: '2027-02-02T09:00:00Z' } } })).toEqual([['before', 'passed'], ['then', 'passed']])
+  }, 90_000)
+
   test('what cannot be is said in plain words', async () => {
     const [[, result, message]] = (await run(packageWith({ broken: `${MIA}faults: [{ connection: rules, fault: error_500 }]\n${LATE}${gets(20)}` }))) as [string[]]
     expect([result, message]).toEqual(['could_not_run', 'bad_fault: The test orders "error_500" of a knowledge base. It stands in the Runtime itself, so nothing goes wrong with it on purpose.'])

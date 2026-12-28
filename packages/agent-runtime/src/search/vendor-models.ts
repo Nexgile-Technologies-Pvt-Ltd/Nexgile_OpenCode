@@ -11,85 +11,32 @@
  * - Amazon Bedrock: https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-titan-embed-text.html and
  *   https://docs.aws.amazon.com/bedrock/latest/userguide/model-parameters-embed-v4.html
  */
-import { signedForAws } from '../http/aws.ts'
-import type { Fetch } from '../http/index.ts'
-import type { ConnectionSettings, ModelChoice } from '../models/settings.ts'
-import { GoogleAccessProblem, type GoogleAccess } from '../models/google-access.ts'
-import { type AzureTokens, azureVectorsAddress, withAzureToken } from '../models/azure.ts'
+import type { ModelChoice } from '../models/settings.ts'
+import { azureVectorsAddress, withAzureToken } from '../models/azure.ts'
 import { vertexPath, addressOf } from '../models/kinds.ts'
-import { azureRepair, type RepairOf } from '../models/repair.ts'
-import { retryAfterOf } from '../models/failures.ts'
-import { SecretMissing, type SecretSource } from '../secrets/local.ts'
-import { awsMachine, type AwsIdentity } from '../secrets/aws.ts'
-import { SecretUnreadable } from '../secrets/unreadable.ts'
+import { azureRepair } from '../models/repair.ts'
 import { MOST_NUMBERS } from '../store/index.ts'
-import { type Made, ofLengthOne, passageText, type PassageText, type VectorModel, VectorProblem, type VectorProblemCode } from './vectors.ts'
+import { askVendor, bearerOf, countOf, listOf, loose, nameOf, placeOf, toBedrock, type VendorConnection, type VendorRequest, type VendorTools, whose } from './vendor-calls.ts'
+import { type Made, ofLengthOne, passageText, type PassageText, type VectorModel, VectorProblem } from './vectors.ts'
 
-export type VendorConnection = Exclude<ConnectionSettings, { kind: 'on-this-machine' | 'anthropic' }>
-
-export interface VendorTools {
-  fetch: Fetch
-  secrets: SecretSource
-  google: GoogleAccess
-  azure: AzureTokens
-  now(): Date
-}
+const WITHIN_MS = 60_000
 
 /** For a question or for passages: many models want to know which of the two a text is. */
 type Kind = 'question' | 'passage'
-interface Request {
-  address: string
-  headers: Record<string, string>
-  /** JSON. */
-  body: string
-  /** In place of the usual way, for one that signs in by itself. */
-  send?: Fetch
-  repair?: RepairOf
-}
-interface Answered {
-  status: number
-  headers: Headers
-  text: string
-}
 interface Way {
   atOnce: number
   sideBySide: number
-  request(kind: Kind, texts: readonly PassageText[], signal: AbortSignal): Promise<Request>
+  request(kind: Kind, texts: readonly PassageText[], signal: AbortSignal): Promise<VendorRequest>
   /** The lists of numbers, in the order of the texts, and the tokens that were counted. */
   read(answer: unknown, headers: Headers): { vectors: unknown[]; tokens: number | null }
 }
 
-const WITHIN_MS = 60_000
-/** 100 vectors of 3,072 numbers, each written with 25 signs. */
-const MOST_ANSWER_BYTES = 40_000_000
-
-const nameOf = ({ model, knownAs }: ModelChoice): string => (knownAs ?? model).toLowerCase()
-
 export function vendorModel(connectionName: string, connection: VendorConnection, choice: ModelChoice, tools: VendorTools): VectorModel {
   const way = wayTo(connectionName, connection, choice, tools)
+  const place = placeOf(connectionName, choice)
   const ask = async (kind: Kind, texts: readonly PassageText[], outer: AbortSignal): Promise<Made> => {
-    const signal = AbortSignal.any([outer, AbortSignal.timeout(WITHIN_MS)])
-    const place = `the model "${choice.model}" of the connection "${connectionName}"`
-    let answered: Answered
-    let request: Request
-    try {
-      request = await way.request(kind, texts, signal)
-      answered = await sent(request, request.send ?? tools.fetch, signal)
-    } catch (err) {
-      outer.throwIfAborted()
-      if (err instanceof VectorProblem) throw err
-      if (err instanceof SecretMissing) throw new VectorProblem('not_allowed', err.message)
-      if (err instanceof SecretUnreadable) throw new VectorProblem(err.code === 'away' ? 'away' : 'not_allowed', err.message)
-      if (err instanceof GoogleAccessProblem) throw new VectorProblem(err.status === null || err.status >= 500 ? 'away' : 'not_allowed', err.message)
-      // what the error says can have the address with it, and nothing that anybody could do about it
-      throw new VectorProblem('away', `There is no connection to ${place}.`)
-    }
-    if (answered.status < 200 || answered.status > 299) {
-      const repair = request.repair?.(answered.status, answered.text) ?? null
-      if (repair?.code === 'not_allowed' || repair?.code === 'model_gone' || repair?.code === 'bad_request') throw new VectorProblem(repair.code, repair.message)
-      throw refusal(answered, place, tools.now())
-    }
-    const { vectors, tokens } = way.read(parsed(answered.text), answered.headers)
+    const { answer, headers } = await askVendor({ place, tools, outer, withinMs: WITHIN_MS, request: (signal) => way.request(kind, texts, signal) })
+    const { vectors, tokens } = way.read(answer, headers)
     if (vectors.length !== texts.length) throw new VectorProblem('bad_answer', `The answer of ${place} has ${vectors.length} vectors for ${texts.length} texts.`)
     return {
       tokens,
@@ -106,6 +53,7 @@ export function vendorModel(connectionName: string, connection: VendorConnection
     isHere: false,
     labels: connection.labels,
     least: null,
+    scale: null,
     atOnce: way.atOnce,
     sideBySide: way.sideBySide,
     async question(text, signal) {
@@ -115,24 +63,13 @@ export function vendorModel(connectionName: string, connection: VendorConnection
   }
 }
 
-async function sent({ address, headers, body }: Request, send: Fetch, signal: AbortSignal): Promise<Answered> {
-  const response = await send(address, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json', 'user-agent': 'nexgile-agent-runtime', ...headers }, body, signal, redirect: 'manual' })
-  return { status: response.status, headers: response.headers, text: await textOf(response) }
-}
-
-/** Two servers can have different models under the same name. A vendor has not. */
-function whose(connection: VendorConnection): string {
-  return connection.kind === 'openai-compatible' || connection.kind === 'azure-openai' ? new URL(connection.address).host : connection.kind
-}
-
 function wayTo(name: string, connection: VendorConnection, choice: ModelChoice, tools: VendorTools): Way {
   switch (connection.kind) {
     case 'openai-compatible':
       return {
         ...LIKE_OPENAI,
         async request(kind, texts) {
-          const key = connection.key === 'none' ? null : await tools.secrets.read(connection.key)
-          return { address: `${addressOf(connection)}/embeddings`, headers: (key === null ? {} : { authorization: `Bearer ${key}` }) as Record<string, string>, body: openAiBody(kind, texts, choice) }
+          return { address: `${addressOf(connection)}/embeddings`, headers: await bearerOf(connection, tools), body: openAiBody(kind, texts, choice) }
         },
       }
     case 'azure-openai':
@@ -147,7 +84,7 @@ function wayTo(name: string, connection: VendorConnection, choice: ModelChoice, 
         },
       }
     case 'google-vertex': {
-      const send = async (path: string, body: Record<string, unknown>, signal: AbortSignal): Promise<Request> => {
+      const send = async (path: string, body: Record<string, unknown>, signal: AbortSignal): Promise<VendorRequest> => {
         const account = connection.access === 'machine' ? null : await tools.secrets.read(connection.access.serviceAccount)
         return { address: `${addressOf(connection)}/v1/${vertexPath(connection.project, connection.location, choice.model)}:${path}`, headers: { authorization: `Bearer ${await tools.google.token(account, signal)}` }, body: JSON.stringify(body) }
       }
@@ -214,20 +151,7 @@ function bedrockWay(name: string, connection: Extract<VendorConnection, { kind: 
   const isCohere = nameOf(choice).includes('cohere.embed')
   const isV3 = isCohere && /-v3/.test(nameOf(choice))
   const size = choice.dimensions
-  const { access, region } = connection
-  const address = `${addressOf(connection)}/model/${encodeURIComponent(choice.model)}/invoke`
-  const { host, pathname } = new URL(address)
-  const machine = access === 'machine' ? awsMachine(region, tools.fetch, `models.connections.${name}.access`) : null
-  const keys = async ({ accessKeyId, secretAccessKey, sessionToken }: Exclude<typeof access, 'machine' | { key: unknown }>): Promise<AwsIdentity> => ({
-    accessKeyId: await tools.secrets.read(accessKeyId), secretAccessKey: await tools.secrets.read(secretAccessKey), ...(sessionToken && { sessionToken: await tools.secrets.read(sessionToken) }),
-  })
-  // a key of Bedrock goes into the header; an access key or the role of the machine signs the request
-  const send = async (value: Record<string, unknown>): Promise<Request> => {
-    const body = JSON.stringify(value)
-    if (access !== 'machine' && 'key' in access) return { address, body, headers: { authorization: `Bearer ${await tools.secrets.read(access.key)}` } }
-    const { host: _, ...headers } = signedForAws({ method: 'POST', host, path: pathname, headers: { 'content-type': 'application/json' }, body }, machine ? await machine() : await keys(access as Parameters<typeof keys>[0]), { service: 'bedrock', region, now: tools.now() })
-    return { address, body, headers }
-  }
+  const send = toBedrock(name, connection, choice.model, tools)
   const counted = (headers: Headers): number | null => countOf(Number(headers.get('x-amzn-bedrock-input-token-count') ?? Number.NaN))
   if (isCohere) {
     return {
@@ -251,39 +175,3 @@ function bedrockWay(name: string, connection: Extract<VendorConnection, { kind: 
     },
   }
 }
-
-async function textOf(response: Response): Promise<string> {
-  const pieces: Uint8Array[] = []
-  let bytes = 0
-  for await (const piece of (response.body ?? []) as AsyncIterable<Uint8Array>) {
-    bytes += piece.byteLength
-    if (bytes > MOST_ANSWER_BYTES) throw new VectorProblem('bad_answer', 'The answer is far longer than vectors are.')
-    pieces.push(piece)
-  }
-  return Buffer.concat(pieces).toString('utf8')
-}
-
-function refusal({ status, headers, text }: Answered, place: string, now: Date): VectorProblem {
-  const codes: Array<[boolean, VectorProblemCode, string]> = [
-    [status === 401 || status === 403 || status === 407, 'not_allowed', `${place} does not take the key, or the key may not use it.`],
-    [status === 404, 'model_gone', `${place} is not there.`],
-    [status === 429, 'too_many', `${place} takes no more requests for now.`],
-    [status >= 500 || status === 408 || status === 409, 'away', `${place} cannot answer now.`],
-  ]
-  // only the word that the vendor has for it: its sentence can repeat the text that was sent
-  const said = /"(?:code|type|status|__type)"\s*:\s*"([\w.#-]{1,80})"/.exec(text)?.[1]
-  const [, code, words] = codes.find(([is]) => is) ?? [true, 'bad_request' as const, `${place} refused the request.`]
-  return new VectorProblem(code, `${words[0]!.toUpperCase()}${words.slice(1)} It answered ${status}${said === undefined ? '' : ` (${said})`}.`, retryAfterOf(headers, now))
-}
-
-const parsed = (text: string): unknown => {
-  try {
-    return JSON.parse(text)
-  } catch {
-    throw new VectorProblem('bad_answer', 'The answer is no JSON.')
-  }
-}
-type Loose = Record<string, unknown>
-const loose = (value: unknown): Loose => (typeof value === 'object' && value !== null ? (value as Loose) : {})
-const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
-const countOf = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) && value >= 0 && value < 1e9 ? value : null)

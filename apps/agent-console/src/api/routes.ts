@@ -3826,6 +3826,8 @@ export interface ApiRoutes {
         words: number
         notes: Array<string>
         readers?: Array<string> | null
+        fields: Record<string, Array<string>>
+        said: Array<string>
       }>
       next: string | null
     }
@@ -3843,6 +3845,7 @@ export interface ApiRoutes {
       address?: string
       changed_on?: string
       readers?: string
+      fields?: string
       type?: string
       digest?: string
       size?: number
@@ -3889,6 +3892,8 @@ export interface ApiRoutes {
       words: number
       notes: Array<string>
       readers?: Array<string> | null
+      fields: Record<string, Array<string>>
+      said: Array<string>
       inVersion: number
       texts: Array<{
         place: string
@@ -4056,6 +4061,7 @@ export interface ApiRoutes {
         readers?: "all" | Array<string>
         text?: string
         file?: string
+        fields?: Record<string, string | number | boolean | Array<string | number | boolean>>
       }>
       remove?: Array<string>
     }
@@ -4169,7 +4175,7 @@ export interface ApiRoutes {
       inUse: number
       versions: Array<{
         number: number
-        what: "change" | "back" | "refused"
+        what: "change" | "back" | "refused" | "settings"
         backTo: number | null
         added: number
         changed: number
@@ -4200,6 +4206,25 @@ export interface ApiRoutes {
           until: string | null
         } | null
         isGone: boolean
+        settings: {
+          by: "words" | "meaning" | "both"
+          meaning: number
+          limit: number
+          least: number
+          alike: "keep" | "once"
+          sort: boolean
+          draft: boolean
+          draftUsd: number
+          where: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+          length: number
+          shared: number
+        } | null
       }>
     }
   }
@@ -4229,7 +4254,7 @@ export interface ApiRoutes {
     }
     answer: {
       number: number
-      what: "change" | "back" | "refused"
+      what: "change" | "back" | "refused" | "settings"
       backTo: number | null
       added: number
       changed: number
@@ -4260,6 +4285,25 @@ export interface ApiRoutes {
         until: string | null
       } | null
       isGone: boolean
+      settings: {
+        by: "words" | "meaning" | "both"
+        meaning: number
+        limit: number
+        least: number
+        alike: "keep" | "once"
+        sort: boolean
+        draft: boolean
+        draftUsd: number
+        where: Array<{
+          field: string
+          is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+          values: Array<string>
+          today: boolean
+          orEmpty: boolean
+        }>
+        length: number
+        shared: number
+      } | null
     }
   }
   /** Agents do not decide any more by the version that answers. They still explain with it. For the owner of the base and an administrator. */
@@ -4286,7 +4330,7 @@ export interface ApiRoutes {
     }
     answer: {
       number: number
-      what: "change" | "back" | "refused"
+      what: "change" | "back" | "refused" | "settings"
       backTo: number | null
       added: number
       changed: number
@@ -4317,6 +4361,326 @@ export interface ApiRoutes {
         until: string | null
       } | null
       isGone: boolean
+      settings: {
+        by: "words" | "meaning" | "both"
+        meaning: number
+        limit: number
+        least: number
+        alike: "keep" | "once"
+        sort: boolean
+        draft: boolean
+        draftUsd: number
+        where: Array<{
+          field: string
+          is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+          values: Array<string>
+          today: boolean
+          orEmpty: boolean
+        }>
+        length: number
+        shared: number
+      } | null
+    }
+  }
+  /** How a knowledge base is searched: by words, by meaning or by both, how many parts an agent gets, the lowest score, and how its documents are cut. While a new index is being made, also how far that is. */
+  'knowledge_bases.settings': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      settings: {
+        by: "words" | "meaning" | "both"
+        meaning: number
+        limit: number
+        least: number
+        alike: "keep" | "once"
+        sort: boolean
+        draft: boolean
+        draftUsd: number
+        where: Array<{
+          field: string
+          is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+          values: Array<string>
+          today: boolean
+          orEmpty: boolean
+        }>
+        length: number
+        shared: number
+      }
+      isEarlier: boolean
+      answering: {
+        version: number
+        settings: {
+          by: "words" | "meaning" | "both"
+          meaning: number
+          limit: number
+          least: number
+          alike: "keep" | "once"
+          sort: boolean
+          draft: boolean
+          draftUsd: number
+          where: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+          length: number
+          shared: number
+        }
+      } | null
+      rebuild: {
+        settings: {
+          by: "words" | "meaning" | "both"
+          meaning: number
+          limit: number
+          least: number
+          alike: "keep" | "once"
+          sort: boolean
+          draft: boolean
+          draftUsd: number
+          where: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+          length: number
+          shared: number
+        }
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        documents: number
+        read: number
+        waiting: number
+      } | null
+      drafts: {
+        day: string
+        usd: string
+        drafts: number
+      }
+      models: {
+        meaning: boolean
+        sorts: boolean
+        drafts: boolean
+      }
+      seen: string
+    }
+  }
+  /** Changes how a knowledge base is searched. What is not named stays as it is. It is a new version at once; where the owner approves new versions, it waits for them. Another length of the parts reads all documents once more, and until that is done everybody finds what they found before. For the owner, the editors and an administrator. */
+  'knowledge_bases.set_settings': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: {
+      by?: "words" | "meaning" | "both"
+      meaning?: number
+      limit?: number
+      least?: number
+      alike?: "keep" | "once"
+      sort?: boolean
+      draft?: boolean
+      draftUsd?: number
+      where?: Array<{
+        field: string
+        is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+        values?: Array<string>
+        today?: boolean
+        orEmpty?: boolean
+      }>
+      length?: number
+      shared?: number
+      seen?: string
+    }
+    answer: {
+      settings: {
+        by: "words" | "meaning" | "both"
+        meaning: number
+        limit: number
+        least: number
+        alike: "keep" | "once"
+        sort: boolean
+        draft: boolean
+        draftUsd: number
+        where: Array<{
+          field: string
+          is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+          values: Array<string>
+          today: boolean
+          orEmpty: boolean
+        }>
+        length: number
+        shared: number
+      }
+      isEarlier: boolean
+      answering: {
+        version: number
+        settings: {
+          by: "words" | "meaning" | "both"
+          meaning: number
+          limit: number
+          least: number
+          alike: "keep" | "once"
+          sort: boolean
+          draft: boolean
+          draftUsd: number
+          where: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+          length: number
+          shared: number
+        }
+      } | null
+      rebuild: {
+        settings: {
+          by: "words" | "meaning" | "both"
+          meaning: number
+          limit: number
+          least: number
+          alike: "keep" | "once"
+          sort: boolean
+          draft: boolean
+          draftUsd: number
+          where: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+          length: number
+          shared: number
+        }
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        documents: number
+        read: number
+        waiting: number
+      } | null
+      drafts: {
+        day: string
+        usd: string
+        drafts: number
+      }
+      models: {
+        meaning: boolean
+        sorts: boolean
+        drafts: boolean
+      }
+      seen: string
+    }
+  }
+  /** Gives up the settings for which all documents are being read once more. It is searched as before. For the owner, the editors and an administrator. */
+  'knowledge_bases.stop_rebuild': {
+    params: {
+      area: string
+      base: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      settings: {
+        by: "words" | "meaning" | "both"
+        meaning: number
+        limit: number
+        least: number
+        alike: "keep" | "once"
+        sort: boolean
+        draft: boolean
+        draftUsd: number
+        where: Array<{
+          field: string
+          is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+          values: Array<string>
+          today: boolean
+          orEmpty: boolean
+        }>
+        length: number
+        shared: number
+      }
+      isEarlier: boolean
+      answering: {
+        version: number
+        settings: {
+          by: "words" | "meaning" | "both"
+          meaning: number
+          limit: number
+          least: number
+          alike: "keep" | "once"
+          sort: boolean
+          draft: boolean
+          draftUsd: number
+          where: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+          length: number
+          shared: number
+        }
+      } | null
+      rebuild: {
+        settings: {
+          by: "words" | "meaning" | "both"
+          meaning: number
+          limit: number
+          least: number
+          alike: "keep" | "once"
+          sort: boolean
+          draft: boolean
+          draftUsd: number
+          where: Array<{
+            field: string
+            is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+            values: Array<string>
+            today: boolean
+            orEmpty: boolean
+          }>
+          length: number
+          shared: number
+        }
+        by: {
+          kind: "person" | "access_key" | "system"
+          id: string
+          name: string | null
+        }
+        at: string
+        documents: number
+        read: number
+        waiting: number
+      } | null
+      drafts: {
+        day: string
+        usd: string
+        drafts: number
+      }
+      models: {
+        meaning: boolean
+        sorts: boolean
+        drafts: boolean
+      }
+      seen: string
     }
   }
   /** What an agent would find in the knowledge base with these words, and only what the caller may read. For the owner, the editors and those who search in it. */
@@ -4331,6 +4695,25 @@ export interface ApiRoutes {
       by?: "words" | "meaning" | "both"
       limit?: number
       version?: number
+      tries?: {
+        by?: "words" | "meaning" | "both"
+        meaning?: number
+        limit?: number
+        least?: number
+        alike?: "keep" | "once"
+        sort?: boolean
+        draft?: boolean
+        draftUsd?: number
+        where?: Array<{
+          field: string
+          is: "equals" | "not_equals" | "less" | "at_most" | "more" | "at_least" | "one_of" | "begins_with" | "is_empty" | "is_not_empty"
+          values?: Array<string>
+          today?: boolean
+          orEmpty?: boolean
+        }>
+        length?: number
+        shared?: number
+      }
     }
     answer: {
       version: number
@@ -4344,10 +4727,51 @@ export interface ApiRoutes {
         place: string
         text: string
         by: "words" | "meaning" | "both"
+        score: number
+        inWords: number | null
+        inMeaning: number | null
+        likeness: number | null
         alsoIn: Array<string>
       }>
       more: boolean
+      under: Array<{
+        document: {
+          name: string
+          title: string
+          address: string | null
+          version: number
+        }
+        place: string
+        text: string
+        by: "words" | "meaning" | "both"
+        score: number
+        inWords: number | null
+        inMeaning: number | null
+        likeness: number | null
+        alsoIn: Array<string>
+      }>
+      underCount: number
+      alike: Array<{
+        document: {
+          name: string
+          title: string
+          address: string | null
+          version: number
+        }
+        place: string
+        text: string
+        by: "words" | "meaning" | "both"
+        score: number
+        inWords: number | null
+        inMeaning: number | null
+        likeness: number | null
+        alsoIn: Array<string>
+      }>
       withoutMeaning: string | null
+      sortedBy: string | null
+      notSorted: string | null
+      draft: string | null
+      notDrafted: string | null
       ms: number
     }
   }
@@ -10451,6 +10875,9 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'knowledge_bases.refuse': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/refuse', roles: ['*'] },
   'knowledge_bases.withdraw': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/withdraw', roles: ['*'] },
   'knowledge_bases.back': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/back', roles: ['*'] },
+  'knowledge_bases.settings': { method: 'GET', path: '/api/v1/areas/{area}/knowledge-bases/{base}/settings', roles: ['*'] },
+  'knowledge_bases.set_settings': { method: 'PATCH', path: '/api/v1/areas/{area}/knowledge-bases/{base}/settings', roles: ['*'] },
+  'knowledge_bases.stop_rebuild': { method: 'DELETE', path: '/api/v1/areas/{area}/knowledge-bases/{base}/settings/rebuild', roles: ['*'] },
   'knowledge_bases.search': { method: 'POST', path: '/api/v1/areas/{area}/knowledge-bases/{base}/search', roles: ['*'] },
   'memory.list': { method: 'GET', path: '/api/v1/areas/{area}/memory', roles: ['operator', 'auditor'] },
   'memory.get': { method: 'GET', path: '/api/v1/areas/{area}/memory/{memory}', roles: ['operator', 'auditor'] },

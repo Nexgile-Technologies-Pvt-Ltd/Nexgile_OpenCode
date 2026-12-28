@@ -77,3 +77,12 @@ Search by words only. (Accepted with the measurement, so nothing waited.)
 ## How to revisit
 
 Add a model to `scripts/knowledge-search-eval/embed.ts` and run `bun scripts/knowledge-search-eval.ts --models <folder>` with `TEST_DATABASE_URL`: it downloads the models once and prints the numbers of this table. Add questions of new kinds rather than changing old ones.
+
+## Addition of 28 December 2026: a model that sorts (KBS-4)
+
+A knowledge base of the agent Runtime can have its best parts read again by a second model, which reads the question and one part together and says how well the one answers the other. It is `hs-rerank-1` under the MIT licence, as two files of its publisher by revision and SHA-256 (195 MB), in `onnxruntime-node` and a process of its own like the first one.
+
+- **Its order never holds alone.** Four small models of this kind were compared with the 60 questions. Alone, each of them puts the right part among the first five less often than the order of the search does: for 48 to 57 questions in place of 58. Counted together with that order, they put it first for 44 to 49 in place of 46, and differ from each other by a few questions. So the licence and the time decided.
+- **It reads ten parts, not fifty.** The result is as good: with ten, the right part stands among the first five for 58 questions and first for 47, with fifty for 57 and 48. Ten short parts take 101 ms for 95 of 100 questions on four processors, ten that are as long as it reads 190 ms, and fifty short ones 636 ms.
+- **Its weights are plain numbers**, and only its list of words is made small, so every processor gives the same scores.
+- It is off in a new base. A vendor's model or one on a server of your own can take its place.

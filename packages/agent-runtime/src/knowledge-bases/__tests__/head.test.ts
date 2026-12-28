@@ -23,3 +23,10 @@ test('a title that is none is left out, and the head goes all the same', () => {
 test('two lines that divide a text are no head', () => {
   for (const text of ['---\nWe refund 80 euros.\n---\nMore', '---\n---\nx', '---\n\n---\nx', '# Title\n---\nid: x\n---\n', '---\nid: x\nNobody ends it', ' ---\nid: x\n---\n', '', '---', `---\n${'a: b\n'.repeat(20_000)}---\nx`]) expect(split(text)).toEqual([null, text])
 })
+
+test('the other lines are the fields of the document, also with a name of several words', () => {
+  const fieldsOf = (text: string) => splitHead(new TextEncoder().encode(text)).fields
+  expect(fieldsOf('---\ntitle: Late orders\ncountry: [DE, AT]\nvalid from: 2027-01-31\ngültig: ja\n---\nText')).toEqual({ country: ['DE', 'AT'], 'valid from': ['2027-01-31'], gültig: ['ja'] })
+  expect(split('---\nvalid from: 2027-01-31\n---\nText')).toEqual([null, 'Text'])
+  for (const text of ['---\nPlease note: we are closed\n---\nMore', '---\nAll of this is for you: read it\n---\n', 'Text']) expect([split(text), fieldsOf(text)]).toEqual([[null, text], {}])
+})

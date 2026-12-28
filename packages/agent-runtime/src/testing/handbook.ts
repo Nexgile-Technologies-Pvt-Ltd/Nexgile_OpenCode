@@ -1,5 +1,5 @@
 /** A small package whose workflow searches in the documents that came with it, for tests of the search by meaning (#1994). */
-import type { SearchWay } from '@nexgile/agent-spec/schema'
+import type { DocumentCondition, SearchWay } from '@nexgile/agent-spec/schema'
 
 /** The words of `madeUpMeaning` stand in them, so a question can name one thing by another word. */
 export const HANDBOOK: Readonly<Record<string, string>> = {
@@ -15,6 +15,10 @@ export interface HandbookOptions {
   documents?: Readonly<Record<string, string>>
   /** The knowledge base of the area in which it searches, in place of documents of its own. */
   base?: string
+  /** Only the documents for which these are true. The workflow has a `country` in its input, too. */
+  where?: readonly DocumentCondition[]
+  /** Null: the read leaves it out, so the base says how many parts there are. */
+  limit?: number | null
   /** What the workflow does with what it finds. */
   use?: 'explain' | 'decide'
   /** Another package beside `handbook`. Its workflow is `ask-<name>`. */
@@ -22,7 +26,7 @@ export interface HandbookOptions {
 }
 
 /** The files of the package. Its workflow `ask` takes a `question` and ends with what was `found`. */
-export function handbookFiles({ by = 'both', base, documents = base === undefined ? HANDBOOK : {}, use = 'explain', name = 'handbook' }: HandbookOptions = {}): Map<string, Uint8Array> {
+export function handbookFiles({ by = 'both', base, documents = base === undefined ? HANDBOOK : {}, use = 'explain', name = 'handbook', where, limit = 3 }: HandbookOptions = {}): Map<string, Uint8Array> {
   const workflow = name === 'handbook' ? 'ask' : `ask-${name}`
   const files: Record<string, string> = {
     'agent-package.yaml': `format: nexgile.agents/v1\nname: ${name}\nversion: "1.0.0"\ntitle: Handbook\ndescription: Looks into the handbook of a company.\nowner: role:finance-lead\n`,
@@ -30,12 +34,12 @@ export function handbookFiles({ by = 'both', base, documents = base === undefine
     'ontology/reads/look-up.yaml': `id: look-up
 title: Look into the handbook
 connection: papers
-call: { search: "\${input.question}"${by === null ? '' : `, by: ${by}`}, limit: 3 }
+call: { search: "\${input.question}"${by === null ? '' : `, by: ${by}`}${limit === null ? '' : `, limit: ${limit}`}${where ? `, where: ${JSON.stringify(where)}` : ''} }
 use: ${use}
-input: { type: object, properties: { question: { type: string, maxLength: 1000 } }, required: [question] }
+input: { type: object, properties: { question: { type: string, maxLength: 1000 }${where ? ', country: { type: string, maxLength: 80 }' : ''} }, required: [question] }
 output:
   type: array
-  maxItems: 3
+  maxItems: ${limit ?? 50}
   items:
     type: object
     properties: { title: { type: string }, address: { type: string }, version: { type: string }, place: { type: string }, text: { type: string } }
@@ -54,10 +58,10 @@ triggers:
   - { id: by-hand, kind: manual }
 input:
   type: object
-  properties: { number: { type: string, maxLength: 80 }, question: { type: string, maxLength: 1000 } }
+  properties: { number: { type: string, maxLength: 80 }, question: { type: string, maxLength: 1000 }${where ? ', country: { type: string, maxLength: 80 }' : ''} }
   required: [number, question]
 steps:
-  - { id: look, title: Look into the handbook, kind: read, read: look-up, with: { question: "\${input.question}" } }
+  - { id: look, title: Look into the handbook, kind: read, read: look-up, with: { question: "\${input.question}"${where ? ', country: "\${input.country}"' : ''} } }
 output:
   found: \${steps.look.output}
 `,

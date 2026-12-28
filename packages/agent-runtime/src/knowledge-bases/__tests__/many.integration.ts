@@ -16,7 +16,7 @@ beforeAll(async () => {
   w = await basesWorld()
   // so it stays as it is right after the documents came, for as long as the test runs
   for (const table of ['search_documents', 'search_parts', 'knowledge_items', 'files']) await w.sql.unsafe(`alter table ${table} set (autovacuum_enabled = false)`)
-  const documents = Array.from({ length: MANY }, (_, i) => ({ name: `rule-${i}`, title: `Rule ${i}`, text: `# Night ${i}\n\nThe refund for a night in house ${i} is ${i % 97} euros.`, changedOn: null, readers: i % 5 === 0 ? ['role:clerk'] : null }))
+  const documents = Array.from({ length: MANY }, (_, i) => ({ name: `rule-${i}`, title: `Rule ${i}`, text: `# Night ${i}\n\nThe refund for a night in house ${i} is ${i % 97} euros.`, changedOn: null, fields: {}, readers: i % 5 === 0 ? ['role:clerk'] : null }))
   await w.t.store.inArea(AREA, (tx) => fillBase(tx, { ...RULES, id: 'large', documents, until: '2099-12-31', by: 'test' }, w.clock.now()))
 })
 afterAll(() => w.drop())
@@ -34,7 +34,7 @@ test('a base with thousands of documents answers at once, before PostgreSQL has 
   expect(counted).toBe(0)
   // a word that is in every document, for whoever may read all of them and for whoever may not
   for (const asker of [SVEN, EDDIE]) {
-    const { parts } = await timed(`a search of ${asker.id}`, () => w.bases.search(AREA, asker, 'large', { question: 'refund for a night in house 3999', by: 'words', limit: 5 }))
+    const { parts } = await timed(`a search of ${asker.id}`, () => w.searching.search(AREA, asker, 'large', { question: 'refund for a night in house 3999', by: 'words', limit: 5 }))
     expect(parts[0]?.document.name).toBe('rule-3999')
   }
   const change = await w.bases.change(AREA, EDDIE, 'large', { put: Array.from({ length: 50 }, (_, i) => ({ key: `rule-${i}`, text: `The refund for house ${i} is now 100 euros.` })), remove: Array.from({ length: 100 }, (_, i) => `rule-${i + 50}`) })

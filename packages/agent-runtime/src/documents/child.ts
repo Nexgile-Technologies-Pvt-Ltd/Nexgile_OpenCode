@@ -8,6 +8,8 @@
  * - `list` and the type of an archive or an email: the files in it
  * - `inside`, the type and an order: the texts of files in it, one line of JSON for each
  * - `rows`, the type and an order: the rows of a table as data
+ *
+ * The first two take two numbers more: how long the parts are, and how much of one stands in the next one again (KBS-4). An order has them in it.
  */
 import { cut, type ReadFile, unreadable } from '@nexgile/agent-spec/documents'
 import type { ReadableContentType } from '@nexgile/file-readers/file-types'
@@ -15,19 +17,22 @@ import { convert, type Form } from './convert.ts'
 import type { InsideOrder } from './whole/look-inside.ts'
 import type { RowsOrder } from './whole/table.ts'
 
-const [, , form = '', type = '', order = ''] = process.argv
+const [, , form = '', ...others] = process.argv
 const bytes = new Uint8Array(await Bun.stdin.arrayBuffer())
 const say = (value: unknown, end = ''): Promise<number> => Bun.write(Bun.stdout, `${JSON.stringify(value)}${end}`)
 
-if (form === 'list') await say(await (await import('./whole/look-inside.ts')).listInside(bytes, type))
-else if (form === 'inside') for await (const read of (await import('./whole/look-inside.ts')).readInside(bytes, type, JSON.parse(order) as InsideOrder)) await say(read, '\n')
+if (form === 'list') await say(await (await import('./whole/look-inside.ts')).listInside(bytes, others[0]!))
+else if (form === 'inside') for await (const read of (await import('./whole/look-inside.ts')).readInside(bytes, others[0]!, JSON.parse(others[1]!) as InsideOrder)) await say(read, '\n')
 else if (form === 'rows') {
   const { readRows } = await import('./whole/rows.ts')
-  await say(await readRows(bytes, type, JSON.parse(order) as RowsOrder))
+  await say(await readRows(bytes, others[0]!, JSON.parse(others[1]!) as RowsOrder))
 } else {
+  const type = form === 'whole' ? others.shift()! : ''
+  const [length, shared] = others.map(Number)
+  const cutting = length === undefined || shared === undefined ? undefined : { length, shared }
   let result: ReadFile
   try {
-    result = form === 'whole' ? await (await import('./whole/read-whole.ts')).readWhole(bytes, type as ReadableContentType) : cut(await convert(form as Form, bytes))
+    result = form === 'whole' ? await (await import('./whole/read-whole.ts')).readWhole(bytes, type as ReadableContentType, cutting) : cut(await convert(form as Form, bytes), cutting)
   } catch {
     result = { ...unreadable('damaged'), ...(form === 'whole' && { about: { holds: {}, noticed: [] } }) }
   }

@@ -141,6 +141,10 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "array",
     "object",
   ],
+  "documents fields.valid from": [
+    "one",
+    "list",
+  ],
   "judges check": [
     "contains",
     "equals",
@@ -250,6 +254,10 @@ exports[`a field with several forms each of them is recognised again, everywhere
   "reads call.person": [
     "row_rules",
     "column",
+  ],
+  "reads call.where.*.value": [
+    "one",
+    "list",
   ],
   "reads input.field": [
     "string",

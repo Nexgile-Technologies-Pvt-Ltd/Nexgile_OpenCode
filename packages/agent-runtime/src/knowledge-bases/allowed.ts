@@ -1,0 +1,65 @@
+/** The first question of everything that somebody does with a knowledge base: is it there for them, and may they do this? */
+import { type AreaTx, type BaseRow, getBase, getVersion, type VersionRow } from '../store/index.ts'
+import { type Asker, type BaseRights, rightsOf } from './rights.ts'
+
+/**
+ * - `not_there`: there is no such base, document, version or change, or it is not for this one
+ * - `not_allowed`: they see the base, and may not do this
+ * - `exists`: another base has this id
+ * - `too_many`: there are as many bases as there may be
+ * - `too_many_files`: so many files of the same one are on their way that this one has to wait
+ * - `in_use`: agents search in the base, so it cannot go
+ * - `bad_file`: a file of the change is not there, or it was refused. `file_too_large` says that of its size
+ * - `twice`: a change names one document two times
+ * - `not_waiting`: this version cannot be approved: it is an older one, it was refused, or this base asks for no approval
+ * - `is_gone`: the documents of this version were deleted, because it is too old, or because the base was deleted that had this name before
+ * - `no_difference`: the newest version has exactly these documents
+ * - `bad_day`: the last day of an approval is over already
+ * - `bad_settings`: the base cannot be searched in this way
+ * - `changed`: somebody else has changed the settings since this one has seen them
+ */
+export type BaseRefusal = 'not_there' | 'not_allowed' | 'exists' | 'too_many' | 'too_many_files' | 'in_use' | 'bad_file' | 'file_too_large' | 'twice' | 'not_waiting' | 'is_gone' | 'no_difference' | 'bad_day' | 'bad_settings' | 'changed'
+
+export class BaseRefused extends Error {
+  override readonly name = 'BaseRefused'
+  constructor(
+    readonly code: BaseRefusal,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+const NOT_THERE = 'There is no such knowledge base, or it is not for you.'
+const listed = (roles: readonly string[]): string => [...new Set(roles)].join(', ')
+const NEEDS: Record<keyof BaseRights, (base: BaseRow) => string> = {
+  see: () => NOT_THERE,
+  search: ({ owner, editors, searchers }) => `Only these roles read in this knowledge base: ${listed([owner, ...editors, ...searchers])}.`,
+  change: ({ owner, editors }) => `Only these roles change the documents of this knowledge base: ${listed([owner, ...editors, 'administrator'])}.`,
+  set: ({ owner }) => `Only its owner (${owner}) or an administrator may do this.`,
+  give: () => 'Only an administrator gives a knowledge base another owner.',
+  approve: ({ owner }) => `Only a person who is the owner of this knowledge base (${owner}) may say this.`,
+}
+
+/** The base with what this one may do there. For whoever may not see it, it is not there. */
+export async function baseFor(tx: AreaTx, asker: Asker, id: string, needs: keyof BaseRights, { holds = false, orElse }: { holds?: boolean; orElse?: keyof BaseRights } = {}): Promise<{ base: BaseRow; may: BaseRights }> {
+  const base = await getBase(tx, id, { holds })
+  const may = base && rightsOf(base, asker)
+  if (!base || !may!.see) throw new BaseRefused('not_there', NOT_THERE)
+  if (!may![needs] && !(orElse && may![orElse])) throw new BaseRefused('not_allowed', NEEDS[needs](base))
+  return { base, may: may! }
+}
+
+/** The version that somebody reads: the one that answers, or the one that they name. One that waits, or was refused, is only for those who change documents. */
+export async function editionFor(tx: AreaTx, base: BaseRow, may: BaseRights, number: number | undefined): Promise<number> {
+  return number === undefined || (number === base.inUse && number !== base.startsAfter) ? base.inUse : (await versionFor(tx, base, may, number)).number
+}
+
+/** One with its documents. */
+export async function versionFor(tx: AreaTx, base: BaseRow, may: BaseRights, number: number): Promise<VersionRow> {
+  if (number > 0 && number <= base.startsAfter) throw new BaseRefused('is_gone', `Version ${number} is of an earlier knowledge base with this name, which was deleted with all of its documents.`)
+  const version = await getVersion(tx, base.id, number)
+  if (!version || (version.answersFrom === null && !may.change)) throw new BaseRefused('not_there', 'There is no version with this number.')
+  if (version.isGone) throw new BaseRefused('is_gone', `Version ${number} is too old: its documents were deleted after ${base.keepDays} days.`)
+  return version
+}
