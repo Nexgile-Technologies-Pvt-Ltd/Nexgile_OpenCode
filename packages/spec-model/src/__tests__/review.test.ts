@@ -3,7 +3,7 @@
  * the skill harness apply. SYNC-2.2: the same rule for the disagreements of Requirements and design in step.
  */
 import { describe, expect, it } from 'bun:test';
-import { FINDING_KINDS, inStepFindingOf, isFindingBody, KIND_OF_LABEL, kindOfLabel, placesOfMoved, REVIEW_LABELS, REVIEW_NOTHING_BLOCKS, reviewLabelOf, sameFinding, samePassage, saysTheSame } from '../skills/review.ts';
+import { FINDING_KINDS, inStepFindingOf, isFindingBody, KIND_OF_LABEL, kindOfLabel, placesOfMoved, REVIEW_LABELS, REVIEW_NOTHING_BLOCKS, reviewLabelOf, sameFinding, samePassage, saysTheSame, withoutLabel } from '../skills/review.ts';
 
 describe('reviewLabelOf', () => {
   it('reads the four labels at the start, with a colon or a dash, in bold or not, in any case', () => {
@@ -127,6 +127,27 @@ describe('RVW-1: the kind', () => {
     expect(FINDING_KINDS).toEqual(['contradicts', 'missing', 'unclear', 'twice', 'differs']);
     expect(kindOfLabel('**Gap:** no one says')).toBe('missing');
     expect(kindOfLabel('Gaps: two')).toBeNull();
+  });
+
+  it('RVW-3: a label beside the kind that says the same is taken away, and only that', () => {
+    for (const [body, kind, rest] of [
+      ['Gap: nothing says who pays.', 'missing', 'Nothing says who pays.'],
+      ['**Gap:** nothing says who pays.', 'missing', 'Nothing says who pays.'],
+      ['**Conflict** — two numbers.\n\nSecond paragraph.', 'contradicts', 'Two numbers.\n\nSecond paragraph.'],
+      ['> _Ambiguity:_ “soon” has no number', 'unclear', '“soon” has no number'],
+      ['Duplicate: 1.3 says it.', 'twice', '1.3 says it.'],
+      ['**Gap:** **Important:** nobody pays.', 'missing', '**Important:** nobody pays.'],
+      ['**Gap: nobody pays.** Who does?', 'missing', '**Nobody pays.** Who does?'],
+      ['Gap: *nobody* pays.', 'missing', '*nobody* pays.'],
+      // another kind than the label says: the text is the writer's
+      ['Gap: nothing says who pays.', 'unclear', 'Gap: nothing says who pays.'],
+      ['Gap: the code does it.', 'differs', 'Gap: the code does it.'],
+      ['Gaps in the list are fine.', 'missing', 'Gaps in the list are fine.'],
+      ['The Gap: nobody pays.', 'missing', 'The Gap: nobody pays.'],
+      // nothing but the label: a comment is never empty
+      ['**Gap:**', 'missing', '**Gap:**'],
+      ['Gap: ', 'missing', 'Gap: '],
+    ] as const) expect(withoutLabel(body, kind), body).toBe(rest);
   });
 
   it('is compared, whether a comment has it as a field, a label, or its thread was sorted by a person', () => {

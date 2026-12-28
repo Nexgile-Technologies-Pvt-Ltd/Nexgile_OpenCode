@@ -152,8 +152,8 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 8 (#1111: starts from the project's description, and a proposed document has a row for each measure; version 4, RPL-4, #1040: a product partly built, partly new; before it GRN-1.3, #673: work items in phases, with assignees, and GRN-1, #670: the answer's text before each card) |
 | Quick requirements Q&A | GRN-3.1 (#678), in GRN-3 (#677) | Yes, version 2 |
 | Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Yes, version 2 |
-| Review requirements | GRN-4.1 (#681), in GRN-4 (#680) | Yes, version 3 (TRC-7, #934: names the requirements without a source; DSI-5, #1099: compares with the frames in Figma); version 5 (#1111: figures and names) has no score yet |
-| Review design | GRN-4.2 (#682), in GRN-4 (#680) | Yes, version 1 |
+| Review requirements | GRN-4.1 (#681), in GRN-4 (#680) | Yes, version 3 (TRC-7, #934: names the requirements without a source; DSI-5, #1099: compares with the frames in Figma); versions 5 (#1111: figures and names) and 6 (RVW-3, #1901: the kind, the other place and the offered change in fields of their own) have no score yet |
+| Review design | GRN-4.2 (#682), in GRN-4 (#680) | Yes, version 1; version 3 (RVW-3, #1901: the fields of Review requirements) has no score yet |
 | Organise features | GRN-5.1 (#685), in GRN-5 (#684) | Yes, version 1 |
 | Are the requirements done? | GRN-8 (#691) | Yes, version 1 |
 | Data migration mapping | RPL-2 (#1038) | Yes, version 1 |
@@ -171,8 +171,8 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Import from Jira or old documents | BRN-6 (#717) | Yes, version 3 (JSY-1, #1088: from the connection, group by group; JSY-3, #1092: with the comments of the tickets) |
 | Compare releases | RPO-10 (#984) | Yes, version 1 |
 | Compare old specs | BRN-7 (#718) | Yes, version 3 (RUL-4, #1000: a feature's rule that an old spec contradicts becomes an open point; RUL-9, #1005: for more than ten files it names the page that compares all of them) |
-| Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 2 (RPO-1, #963) |
-| Requirements and design in step | SYNC-2.1 (#741), in SYNC-2 (#740) | Yes, version 1 |
+| Detect code drift | SYNC-1.2 (#739), in SYNC-1 (#737) | Yes, version 6 (RPO-1, #963; RVW-3, #1901: each comment has the kind Differs and the lines of the code) |
+| Requirements and design in step | SYNC-2.1 (#741), in SYNC-2 (#740) | Yes, version 2 (RVW-3, #1901: a contradiction and a requirement without a design have their kind and name the requirement as the other place) |
 | Check design references | SYNC-3 (#743) | Yes, version 1 |
 | Fix design from drift | SYNC-4 (#744) | Yes, version 1 |
 | Extract work items | WI-1 (#747), #1111 | Yes, version 2 |
@@ -377,49 +377,57 @@ reads it from the project's list. **Review with agent** in the document's toolba
 1. reads the document, its open comment threads (`list_document_comments`), the documents it links to or names, the
    documents that name it and the project's other requirements, bug reports and feature documents touching the same
    terms (`list_spec_documents`, `search_specs`, `read_spec_document`), and the requirements writing rules;
-2. looks for four kinds of finding, and only these: **Ambiguity** (a term no document defines, a vague word where a
-   number belongs, two readings), **Gap** (a case left out, a criterion with no observable result, an open question),
-   **Conflict** (another document of the project requires the opposite) and **Duplicate** (two requirements or criteria
-   that require the same result in the same situation). A finding is what would make two careful builders build
+2. looks for four of the [kinds](comments.md#the-kind-of-a-comment), and only these: **Contradicts** (another place of the project
+   requires the opposite: a criterion, a document, or a file of its knowledge that counts), **Missing** (a case left out, a criterion with no
+   observable result, an open question), **Unclear** (a term no document defines, a vague word where a number belongs, two readings) and
+   **Written twice** (two requirements or criteria that require the same result in the same situation). A finding is what would make two careful builders build
    different things or stop and ask; wording and style, details the design settles, the introduction's background,
    cases out of the document's scope or that cannot happen, and unlikely edge cases cheap to settle later are left
-   out; at most 10 findings, the blocking ones first. It goes through the document once more for two gaps that are easy
+   out; at most 10 findings, the blocking ones first. It goes through the document once more for two missing things that are easy
    to read over: what each figure gives for two things at the same time, for one that is still open and for one over the
    end of the period, and what the answer is to a name or number that does not exist. Its closing message names the
-   criterion that says it, or "not said", which is a Gap;
-3. leaves one comment per kind of finding and passage with `comment_on_document` (two Gaps of one criterion share a
-   comment, an Ambiguity and a Gap do not), on the shortest passage that shows it, its body starting with the label and
-   a colon (`Conflict: …`). A Conflict links the other document with the page address `list_spec_documents` gives
-   (`[its title](…/o/<org>/specs/<key>/s/<spec>/<kind>)`, never an id) and quotes its passage word for word; a
-   Duplicate names the other criterion and always comes with a `suggest_spec_change` `delete` of the later one. When
-   another fix is a rewrite the team would only accept (a number for a vague word), it also suggests it, with a note
-   that starts with the label; a finding that needs a decision gets the comment alone, with the question. It never
-   writes a second comment to correct one;
-4. when it finds nothing, leaves no comment and no suggestion and says "Nothing that blocks building"; otherwise ends
-   with one line per comment (label, criterion, link) and the findings that were already open. In a project that wants a
-   source for every requirement (TRC-7, [sources.md](sources.md#requirements-without-a-source)) it also names the requirements
+   criterion that says it, or "not said", which is something missing;
+3. leaves one comment per kind of finding and passage with `comment_on_document` (two missing things of one criterion share a
+   comment, a missing and an unclear one do not), on the shortest passage that shows it. Since version 6 (RVW-3) each part has its own field:
+   `kind`; `body`, one or two sentences on what is wrong and what it would cause, without a label; `other`, always for what contradicts or is
+   written twice, with the other document's id, the criterion's number and its words, or the file and its words; and `offer`, when a sensible
+   reader would accept one change as it is ("Use the higher number"), on this passage or, in `other`, on the other one. What is written
+   twice always offers to remove the later one. When real alternatives are open it offers none and asks, naming two or three; it never offers
+   a number or a rule that no document gives. An offer stands beside the comment until a person presses it, so there is no
+   `suggest_spec_change` as well. It never writes a second comment to correct one;
+4. when it finds nothing, leaves no comment and says "Nothing that blocks building"; otherwise ends with how many findings of each kind it
+   left, what it read, what to decide first, and what it did not write (open already, called not a problem, or beyond the ten). In a project
+   that wants a source for every requirement (TRC-7, [sources.md](sources.md#requirements-without-a-source)) it also names the requirements
    without one, in one line and never as a finding. Where requirements rest on frames in Figma (DSI-5,
-   [figma-frames.md](figma-frames.md)) it reads them: a state that no frame shows and a field that no requirement names are Gaps.
+   [figma-frames.md](figma-frames.md)) it reads them: a state that no frame shows and a field that no requirement names are missing.
 
 - **Never twice.** A review run again does not repeat a finding whose thread is still open. The skill reads the open
   threads first; and `comment_on_document` itself writes no comment when an open thread of the same
   [kind](comments.md#the-kind-of-a-comment) is on the same passage (the same text, a quote inside the other, another phrase of the
   same criterion or paragraph, or the text the thread was on where it stands now): it answers that thread with `existing: true` and writes
   nothing ([mcp.md](mcp.md#comment_on_document), `saysTheSame` of `packages/spec-model/src/skills/review.ts`). A resolved thread does not
-  count, nor one whose text is gone, and a comment without a kind and a label is always written.
-- **Who may run it.** A review leaves comments: a Commenter or above may run it (a Commenter may also suggest). A
+  count, nor one whose text is gone, and a comment without a kind and a label is always written. One resolved thread counts: what a person
+  called [not a problem](comments.md#not-a-problem) comes with the open threads and its reason (`dismissed`), and is not written again while
+  its text is the same (RVW-3).
+- **A copy of before.** A project that changed its copy of the skill keeps it, and is offered the update; its comments start with a label
+  (`Conflict:`, `Gap:`, `Ambiguity:`, `Duplicate:`), and the platform reads the kind from it.
+- **Who may run it.** A review leaves comments: a Commenter or above may run it. A
   Viewer's `comment_on_document` is refused, and the skill then says that their role does not allow comments and
   writes no finding. With the agent's writes off it lists the findings in its answer instead.
 - It has no `rules` line, and runs under the kill switches of the chat (`specs.agent_chat`) and of the agent's writes
   (`specs.agent_writes`), as every skill does.
 - Its rubric for the run with a real model is
   [`review-requirements.rubric.md`](../../packages/spec-model/src/skills/rubrics/review-requirements.rubric.md): on the
-  `greenfield-reviews` project, whose checkout requirements hold four known findings (a conflict with the
-  `shopper-accounts` spec, a duplicate criterion, an undefined term and a gap), "Review this document"; a second chat
+  `greenfield-reviews` project, whose checkout requirements hold four known findings (one contradicts the
+  `shopper-accounts` spec, a criterion is written twice, a term is undefined, and a declined card is missing), "Review this document"; a second chat
   that must repeat none of them; and a clean run on `order-receipt` (two criteria that settle every field of the
   receipt, its scope stated), which must say "Nothing that blocks building" (or "Nothing blocks building") and write
-  nothing. The rubric's Conflict link counts only when it is the page's address (from the site root, or with the
-  local stack's or Nexgile's host): a link to a document id or a made-up host opens nothing.
+  nothing.
+- **The test set of findings** (RVW-3): the project `greenfield-findings` holds five documents with 24 planted findings of all four kinds and
+  10 traps that are no problems (two rules for two countries, an exception that one of them names, a term that the product document
+  defines, and others). [`review-findings.md`](../../packages/spec-model/src/skills/examples/review-findings.md) lists them with the last run;
+  `review-findings.test.ts` of the skill harness checks that each stands in its document and scores a run: found, the right kind, traps
+  reported. With a real model it needs a key ([Testing built-in skills](#testing-built-in-skills)).
 
 ### Are the requirements done?
 
@@ -522,13 +530,14 @@ it chosen. The agent:
 2. lists the design's open comment threads first (`list_document_comments`, every page) and does not comment again on
    a disagreement an open thread already raises, whoever started it: on the same passage and about the same
    requirement, or, for a requirement with no design, on the whole design naming it. A resolved thread does not
-   count: when the design still disagrees, it comments again;
+   count: when the design still disagrees, it comments again, unless a person called it not a problem;
 3. finds what **contradicts** a criterion (another number, limit, role or result, even where the design says "meets
    1.2"), what is **not designed** (a requirement no component, data or flow meets) and what **goes beyond** the
    requirements without saying why (something people will see or rely on that no requirement asks for). A detail that
    serves a requirement, or an addition whose reason the design gives, is not a disagreement; nor is wording;
 4. comments once for each, on the design only: on the passage (a sentence, item or table cell), or on the whole
-   design for a requirement that is not designed. Each comment starts with its kind and the requirement or criterion
+   design for a requirement that is not designed. A contradiction has the kind `contradicts`, a requirement that is not designed `missing`, and
+   both name the requirement as the other place (version 2). Each comment starts with its kind and the requirement or criterion
    by number, quotes its text exactly, and says what the design says instead and what would bring the two in step,
    without deciding for the team. At most 20 comments a run, contradictions first;
 5. never changes a document (no suggestion, no proposal), and ends with a summary: each comment, the disagreements
@@ -667,27 +676,27 @@ The agent:
    the kind `requirements`), the documents it names or links to (steering, system design, another spec's design), the
    project's other designs touching the same terms, the [sheets](design-documents.md#integrations) of the outside systems
    it calls (DSI-3, version 2), and the design writing rules;
-2. looks for the same four kinds of finding, for a design: **Ambiguity** (a part or term no document defines, a vague
-   word where a number or a limit belongs, such as "too many requests"), **Gap** (a criterion no part meets, a call
+2. looks for the same four kinds of finding, for a design: **Unclear** (a part or term no document defines, a vague
+   word where a number or a limit belongs, such as "too many requests"), **Missing** (a criterion no part meets, a call
    that can fail with nothing said about what then happens, an outside system with nothing said, in the design or in its
-   sheet, about what happens when it is slow, wrong or down, a part with no interface, an open question), **Conflict**
+   sheet, about what happens when it is slow, wrong or down, a part with no interface, an open question), **Contradicts**
    (the design does something a requirement of its spec, or another document, rules out, such as a form for signed-in
-   shoppers only when the criterion lets anyone ask) and **Duplicate** (two parts doing the same job, so both would be
+   shoppers only when the criterion lets anyone ask) and **Written twice** (two parts doing the same job, so both would be
    built and run). Choices any builder makes the same way, how the tests are set up, what the design says the product
    already does, and questions about what the product should do (which belong in the requirements), are left out.
    Before each comment it names the two things two builders would build: when both would meet the requirements, it
    is not a finding;
-3. leaves one comment per kind of finding and passage, labelled as Review requirements' are. A Conflict with the
-   spec's own requirements links their page (`…/s/<spec>/requirements`) and quotes the criterion; a Duplicate comes
-   with a `suggest_spec_change` `delete` of one of the two parts;
-4. when it finds nothing, leaves no comment and no suggestion and says "Nothing that blocks building"; otherwise ends
-   with one line per comment (label, part, link).
+3. leaves one comment per kind of finding and passage, with the same fields as Review requirements' (version 3, RVW-3): what contradicts the
+   spec's own requirements names their document and the criterion's words in `other`, and offers the change of the design that brings it in
+   step; what is written twice offers to remove one of the two parts;
+4. when it finds nothing, leaves no comment and says "Nothing that blocks building"; otherwise ends with how many findings of each
+   kind it left, what it read and what to decide first.
 
 - **Never twice**, **who may run it** and the kill switches are as for Review requirements: the same
   `comment_on_document` rule (`saysTheSame`) holds a repeated finding back, a Commenter or above may run it and a
   Viewer may not, under `specs.agent_chat` and `specs.agent_writes`.
 - Its rubric is [`review-design.rubric.md`](../../packages/spec-model/src/skills/rubrics/review-design.rubric.md), with
-  the same ten criteria and checks as Review requirements' (`reviewChecks` of `rubric-checks.ts`): on the
+  the same eleven criteria and checks as Review requirements' (`reviewChecks` of `rubric-checks.ts`): on the
   `greenfield-reviews` project, whose `stock-alerts` design holds four known findings (the Alert form for signed-in
   shoppers only against criterion 1.1 of its requirements, two parts that both email the waiting addresses, a rate
   limit of "too many requests", and nothing said when an email cannot be sent though both senders delete their
@@ -721,8 +730,8 @@ before, unless the person edited the request. Escape closes the drawer and gives
   Skills tab brings the copy back. A renamed copy is still found, by its source.
 - **How long:** a review reads the document, those around it and the code before it writes, so it may take up to 15
   minutes and cost up to 5 USD, as a [workflow skill](ask-the-agent.md) may, while today's agent cost has room for that.
-- **The threads:** each finding is a comment thread on its passage with the **Agent** badge, labelled Ambiguity, Gap,
-  Conflict or Duplicate; the team discusses and resolves it in the Comments tab, rating it on resolve (EDT-8).
+- **The threads:** each finding is a comment thread on its passage with the **Agent** badge, with its kind (Contradicts,
+  Missing, Unclear or Written twice); the team discusses and resolves it in the Comments tab, rating it on resolve (EDT-8).
 - Review requirements is also among the drawer's **suggested skills** on its documents (AGT-3.2's chips). On a design
   the four chips are taken by the other design skills, which come first by title, so there the button (or "/") is the
   way to Review design.
@@ -1336,7 +1345,8 @@ these documents against the code"). The agent:
    lines and whether a push changed them ([rule-evidence.md](rule-evidence.md#sources-to-check)), then reads each document and its open comments, and decides for each passage its links point at whether the code now
    makes it wrong (a number, limit, name, rule, step, error, order or behaviour), not when code only moved or was
    added, or only tests, comments or formatting changed; unsure is no comment;
-4. leaves one `comment_on_document` per passage that drifted, quoting it: what no longer matches, what the document
+4. leaves one `comment_on_document` per passage that drifted, of the kind `differs` and with the lines of the code as the other place
+   (version 6), quoting it: what no longer matches, what the document
    says and what the code does, and "Source: commit <7 characters>, <file>"; technical words on a design document,
    product words on a feature, product or requirements document; none when an open comment already says the same; at
    most 20; never `suggest_spec_change`;
@@ -1849,7 +1859,8 @@ and nightly with a real model scored by a rubric.
   parts), used by Extract work items, `greenfield-reviews` (**Corner shop**, `REV`: a product document and the
   specs `checkout`, whose requirements hold four known findings, `shopper-accounts`, which checkout conflicts with,
   `stock-alerts`, whose design holds four known findings, and `order-receipt`, whose requirements and design hold
-  none), used by Review requirements and Review design, `brownfield-billing` (**Billing service**,
+  none), used by Review requirements and Review design, `greenfield-findings` (**Market hall**, `MRKT`: a product document, the minutes of a
+  meeting and six specs, five of whose documents hold 24 planted findings and 10 traps), the test set of both reviews, `brownfield-billing` (**Billing service**,
   `BIL`: the `billing-demo` repository and the system design document **Billing**, which links none of its code yet),
   used by Link design to code, `greenfield-jira` (**Online shop**, `WEB`: a product document and the attachment
   `jira-export.csv`, a 60-row Jira export) and `greenfield-jira-connected` (**Garden shop**, `GRN`: a product document and

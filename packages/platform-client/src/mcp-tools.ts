@@ -165,6 +165,8 @@ export const SPECS_MCP_LIMITS = {
   /** `list_document_comments` (AGT-2): threads a page holds. */
   commentThreadsPageDefault: 50,
   commentThreadsPageMax: 100,
+  /** RVW-3: the findings that people called not a problem, the newest, which follow the first page of the open threads. */
+  dismissedFindings: 50,
   /** `read_spec_document`: one page of Markdown. */
   documentPageChars: 100_000,
   /** `read_wireframe` (UX-3): one page of a wireframe's or HTML prototype's page, as written (a page holds at most 1 MB). */
@@ -4773,6 +4775,8 @@ const CommentOnDocumentOutput = z.strictObject({
   droppedMentions: z.array(z.string().max(200)).max(20).optional(),
   /** GRN-4.1: an open thread on the passage already makes this review finding, or (SYNC-2.2) raises this disagreement (`saysTheSame`): `thread` is it, and nothing was written. */
   existing: z.literal(true).optional(),
+  /** RVW-3: with `existing`: `thread` is one that a person resolved as not a problem while its text is the same, and this is why (empty when that comment was deleted). */
+  notAProblem: z.string().max(COMMENT_LIMITS.bodyChars).optional(),
 })
 
 const ListDocumentCommentsOutput = z.strictObject({
@@ -4809,6 +4813,23 @@ const ListDocumentCommentsOutput = z.strictObject({
       }),
     )
     .max(SPECS_MCP_LIMITS.commentThreadsPageMax),
+  /** RVW-3: with the first page of the open threads: what people called not a problem, the newest first. Absent when there is none. */
+  dismissed: z
+    .array(
+      z.strictObject({
+        id: Id,
+        kind: z.enum(FINDING_KINDS).nullable(),
+        quote: z.string().max(COMMENT_LIMITS.quoteExact).nullable(),
+        /** What the finding said, and why it is not a problem; empty when that comment was deleted. */
+        finding: z.string().max(COMMENT_LIMITS.bodyChars),
+        reason: z.string().max(COMMENT_LIMITS.bodyChars),
+        /** The words of its passage are others than when it was called so. */
+        textChanged: z.boolean(),
+        url: Url,
+      }),
+    )
+    .max(SPECS_MCP_LIMITS.dismissedFindings)
+    .optional(),
   /** RVW-1: the open findings of the document, by kind, on every page. */
   openFindings: FindingCounts,
   nextCursor: z.string().max(512).nullable(),

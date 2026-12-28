@@ -230,6 +230,9 @@ export function skillSectionText(body: string, max: number = AUTOMATION_LIMITS.a
   return { text, cut }
 }
 
+/** The longest line that says that a skill's text was cut (its name takes at most 200 characters). */
+const CUT_LINE_CHARS = 400
+
 function skillLines(skill: { name: string; body: string | null }, max: number): string[] {
   const name = oneLine(skill.name)
   if (skill.body === null) {
@@ -243,7 +246,8 @@ function skillLines(skill: { name: string; body: string | null }, max: number): 
     text,
     '</skill>',
   ]
-  if (cut) lines.push(`(The skill's text was cut at ${max.toLocaleString('en')} characters.)`)
+  // RVW-3: the rest holds rules too (the review skills say there how a finding is written)
+  if (cut) lines.push(`(The skill's text was cut at ${max.toLocaleString('en')} characters. Read all of it with \`read_skill\` (\`skill\`: "${name}") before you do anything else.)`)
   return lines
 }
 
@@ -275,7 +279,7 @@ export function agentPromptMessage(m: AgentPromptMessageInput): string {
   if (over <= 0 || !m.skill?.body) return text
   // too long for a chat: the skill's text gives way, not the instructions or the notes (a line says where it was cut)
   const skillChars = Math.min(agentSkillChars, charsOf(m.skill.body.replace(/\r\n?/g, '\n').trim()))
-  return messageWith(m, Math.max(0, skillChars - over - 100))
+  return messageWith(m, Math.max(0, skillChars - over - CUT_LINE_CHARS))
 }
 
 function messageWith(m: AgentPromptMessageInput, skillChars: number): string {

@@ -923,7 +923,9 @@ describe('the Review design skill (GRN-4.2): the story\'s first criterion', () =
     expect(question!.text).toContain('<skill>\n# Review design\n')
     expect(question!.text).toContain('call `comment_on_document` on the design')
     expect(question!.text).not.toContain('name: review-design')
-    expect(run.turn.req.prompt).toContain('Start the body with the label and a colon')
+    // RVW-3: the kind of a finding is in the message; the end of this skill is not, so the run is sent to read all of it
+    expect(run.turn.req.prompt).toContain('- **`kind`**: `contradicts`, `missing`')
+    expect(run.turn.req.prompt).toContain('Read all of it with `read_skill` (`skill`: "review-design") before you do anything else.')
     expect(await chatRow(run.chatId)).toMatchObject({ title: NAME, context: { kind: 'document', documentId: p.designId }, automationId: a.id })
 
     await asAgent(run.turn, async (c) => {

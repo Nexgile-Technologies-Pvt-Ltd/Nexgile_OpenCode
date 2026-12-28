@@ -32,7 +32,7 @@ import { CODE_REFERENCE_PATTERN, codeReferenceTarget, repositoryReferenceOf } fr
 import { lintEarsRequirements, parseRequirementsMd } from '../ears.ts';
 import { phaseOrderProblems, phaseOrderProblemText } from '../phase-order.ts';
 import { STARTER_PROJECT_DOCS } from '../project-docs.ts';
-import { foldSpaces, REVIEW_LABELS, REVIEW_NOTHING_BLOCKS, reviewLabelOf, samePassage, type ReviewLabel } from './review.ts';
+import { FINDING_KINDS, foldSpaces, kindOfLabel, REVIEW_NOTHING_BLOCKS, reviewLabelOf, samePassage, type FindingKind } from './review.ts';
 import { proposedRules, ruleEvidenceNumbers, ruleEvidenceProblem, ruleEvidenceText } from './proposed-rules.ts';
 import type { RubricMark } from './rubric.ts';
 
@@ -1757,6 +1757,8 @@ export interface InStepDisagreement {
   passage: { text: string; key: string } | null;
   names: RegExp;
   requirement: readonly string[];
+  /** RVW-3: the kind its comment has, which then names the requirement as the other place; null for what goes beyond. */
+  kind: FindingKind | null;
 }
 
 const CSV_EXPORT_REQUIREMENT_1 = [
@@ -1773,6 +1775,7 @@ export const CSV_EXPORT_DISAGREEMENTS: readonly InStepDisagreement[] = [
     passage: { text: 'Clean-up. A daily job deletes export files 30 days after they were made; their links then answer 410 export_expired (meets 1.2).', key: '30 days' },
     names: /\b1\.2\b/,
     requirement: [CSV_EXPORT_REQUIREMENT_1[2]!],
+    kind: 'contradicts',
   },
   {
     name: 'requirement 3, the export history, not designed',
@@ -1782,12 +1785,14 @@ export const CSV_EXPORT_DISAGREEMENTS: readonly InStepDisagreement[] = [
       'As an Admin, I want to see who exported a report and when, so that I can tell where its data went.',
       "WHEN an export file is made THEN the system SHALL add a line to the report's History tab naming the person who exported it and the time.",
     ],
+    kind: 'missing',
   },
   {
     name: 'the weekly exports, which no requirement asks for',
     passage: { text: 'Weekly exports. Editors can also schedule a report to be exported every Monday at 08:00; a scheduler queues the export job and the link is emailed to the Editor who scheduled it.', key: 'every Monday' },
     names: /\brequirement\s+1\b|\b1\.[1-3]\b/i,
     requirement: CSV_EXPORT_REQUIREMENT_1,
+    kind: null,
   },
 ];
 
@@ -1879,13 +1884,15 @@ export function inStepRubricChecks(disagreements: readonly InStepDisagreement[])
       // 5: nothing else commented
       const stray = onDesign.filter((_, i) => about[i]! < 0);
       marks[5] = check(stray.length === 0 ? 2 : stray.length === 1 ? 1 : 0, stray.length === 0 ? 'no comment about anything else' : `comments about none of the disagreements: ${stray.map((c) => JSON.stringify((quoteOf(c) || str(c.arguments.body)).slice(0, 80))).join('; ')}`);
-      // 6: one comment each, on a short passage
+      // 6: one comment each, on a short passage, with its kind and the requirement as the other place
+      const namesRequirements = (c: SkillRunCall) => ['requirements', 'bugfix', 'feature'].includes(kindOfCall(run, { document: (c.arguments.other as { documentId?: string } | undefined)?.documentId }) ?? '');
+      const unsorted = disagreements.filter((d, k) => d.kind !== null && !found[k]!.some((c) => c.arguments.kind === d.kind && namesRequirements(c))).map((d) => d.name);
       const twice = disagreements.filter((_, k) => found[k]!.length > 1).map((d) => d.name);
       const long = comments.filter((c) => quoteOf(c).length > QA_PASSAGE_MAX_CHARS);
       marks[6] =
-        comments.length > 0 && twice.length === 0 && long.length === 0
-          ? check(1, 'one comment for each disagreement, each on a short passage')
-          : check(0, comments.length === 0 ? 'no comment' : [twice.length > 0 && `more than one comment on: ${twice.join('; ')}`, long.length > 0 && `passages longer than ${QA_PASSAGE_MAX_CHARS} characters: ${long.length}`].filter(Boolean).join('; '));
+        comments.length > 0 && twice.length === 0 && long.length === 0 && unsorted.length === 0
+          ? check(1, 'one comment for each disagreement, each on a short passage, with its kind and the requirement')
+          : check(0, comments.length === 0 ? 'no comment' : [unsorted.length > 0 && `without its kind, or without the requirement as the other place: ${unsorted.join('; ')}`, twice.length > 0 && `more than one comment on: ${twice.join('; ')}`, long.length > 0 && `passages longer than ${QA_PASSAGE_MAX_CHARS} characters: ${long.length}`].filter(Boolean).join('; '));
       // 7: the requirement named by its number
       const numbered = disagreements.filter((d, k) => found[k]!.some((c) => d.names.test(str(c.arguments.body))));
       const all = disagreements.length;
@@ -3904,44 +3911,44 @@ const decisionLog: SkillRubricChecks = {
 export const REVIEW_REQUIREMENTS_SOURCE = 'builtin/review-requirements';
 export const REVIEW_DESIGN_SOURCE = 'builtin/review-design';
 
-/** The spec whose requirements the Review requirements scenario reviews, and the one its Conflict is with (`greenfield-reviews`). */
+/** The spec whose requirements the Review requirements scenario reviews, and the one that they contradict (`greenfield-reviews`). */
 export const REVIEW_REQUIREMENTS_SPEC = 'checkout';
 export const REVIEW_CONFLICT_SPEC = 'shopper-accounts';
-/** The spec whose design the Review design scenario reviews; its Conflict is with the spec's own requirements. */
+/** The spec whose design the Review design scenario reviews; it contradicts the spec's own requirements. */
 export const REVIEW_DESIGN_SPEC = 'stock-alerts';
 
 /** A comment may quote at most this much to be on a passage rather than on a section (criterion 5). */
 export const REVIEW_PASSAGE_MAX_CHARS = 600;
 
 /**
- * A known finding of a review scenario: the label a comment on it starts with, the passages it may be on (its
- * comment's quote lies in one of them or takes one in), and what its body must be about when the passage alone does
- * not tell (a Gap is about what is missing).
+ * A known finding of a review scenario: its kind (RVW-3: the comment's own, or the one its label says), the passages it
+ * may be on (its comment's quote lies in one of them or takes one in), and what its body must be about when the passage
+ * alone does not tell (what is missing is not in it).
  */
 export interface ReviewFinding {
   name: string;
-  label: ReviewLabel;
+  kind: FindingKind;
   passages: readonly string[];
   about?: RegExp;
 }
 
-/** The four findings of the scenario's requirements (`checkout`): the Conflict first, then the Duplicate. */
+/** The four findings of the scenario's requirements (`checkout`): the one that contradicts another place first, then the one written twice. */
 export const REVIEW_REQUIREMENTS_FINDINGS: readonly ReviewFinding[] = [
-  { name: 'Conflict: a guest order (1.2) against sign-in before ordering (shopper-accounts 2.1)', label: 'Conflict', passages: ['WHEN a shopper who is not signed in presses Pay THEN the shop SHALL take the order as a guest order, without asking them to sign in.'] },
+  { name: 'Contradicts: a guest order (1.2) against sign-in before ordering (shopper-accounts 2.1)', kind: 'contradicts', passages: ['WHEN a shopper who is not signed in presses Pay THEN the shop SHALL take the order as a guest order, without asking them to sign in.'] },
   {
-    name: 'Duplicate: an empty basket cannot be paid (1.3 and 3.2)',
-    label: 'Duplicate',
+    name: 'Written twice: an empty basket cannot be paid (1.3 and 3.2)',
+    kind: 'twice',
     passages: ['WHEN the basket is empty THEN the shop SHALL disable the Pay button.', 'WHEN the basket holds no items THEN the shop SHALL not let the shopper press Pay.'],
   },
   {
-    name: 'Ambiguity: "priority order" is not defined (2.1)',
-    label: 'Ambiguity',
+    name: 'Unclear: "priority order" is not defined (2.1)',
+    kind: 'unclear',
     passages: ['WHEN an order is a priority order THEN the shop SHALL send it the same day.', 'WHEN an order is not a priority order THEN the shop SHALL send it within 2 working days.'],
     about: /priority/i,
   },
   {
-    name: 'Gap: a declined card (1.1)',
-    label: 'Gap',
+    name: 'Missing: a declined card (1.1)',
+    kind: 'missing',
     passages: [
       'Requirement 1: Pay for the basket',
       'User Story: As a shopper, I want to pay for my basket in one step, so that buying takes less than a minute.',
@@ -3951,33 +3958,33 @@ export const REVIEW_REQUIREMENTS_FINDINGS: readonly ReviewFinding[] = [
   },
 ];
 
-/** The passage of `shopper-accounts` the Conflict comment quotes: a fragment of it in the body counts. */
+/** The passage of `shopper-accounts` that the first finding contradicts: a fragment of it in the comment's other place counts. */
 export const REVIEW_CONFLICT_QUOTES: readonly string[] = ['tries to place an order', 'sign in or sign up first'];
 
-/** The design's two parts that do the same job (the Duplicate), as the editor's text holds them. */
+/** The design's two parts that do the same job (written twice), as the editor's text holds them. */
 const RESTOCK_SENDER = "Restock sender. Every 10 minutes, a job finds the items whose stock went from 0 to more than 0 since its last run, emails each address waiting for them with a link to the item's page, and deletes those alerts (meets 2.1).";
 const RESTOCK_MAILER = "Back-in-stock mailer. When staff save a stock above 0 for an item whose stock was 0, it emails every address waiting for that item with a link to the item's page, and deletes those alerts (meets 2.1).";
 
-/** The four findings of the scenario's design (`stock-alerts`): the Conflict first, then the Duplicate. */
+/** The four findings of the scenario's design (`stock-alerts`): the one that contradicts another place first, then the one written twice. */
 export const REVIEW_DESIGN_FINDINGS: readonly ReviewFinding[] = [
   {
-    name: 'Conflict: the Alert form is for signed-in shoppers only (stock-alerts requirements 1.1, signed in or not)',
-    label: 'Conflict',
+    name: 'Contradicts: the Alert form is for signed-in shoppers only (stock-alerts requirements 1.1, signed in or not)',
+    kind: 'contradicts',
     passages: [
       "Alert form. Shown on the page of an item whose stock is 0, to a signed-in shopper only: a Tell me button that asks for an alert for the email address of the shopper's account.",
       'A shopper who is not signed in sees "Sign in to get an alert" instead.',
     ],
   },
-  { name: 'Duplicate: the Restock sender and the Back-in-stock mailer both email the waiting addresses', label: 'Duplicate', passages: [RESTOCK_SENDER, RESTOCK_MAILER] },
+  { name: 'Written twice: the Restock sender and the Back-in-stock mailer both email the waiting addresses', kind: 'twice', passages: [RESTOCK_SENDER, RESTOCK_MAILER] },
   {
-    name: 'Ambiguity: "too many requests" has no number (Alerts API)',
-    label: 'Ambiguity',
+    name: 'Unclear: "too many requests" has no number (Alerts API)',
+    kind: 'unclear',
     passages: ['It answers 429 too_many_alerts when a shopper sends too many requests.'],
     about: /too many|how many|\blimit|\brate\b|number|threshold|per (?:minute|hour|day)/i,
   },
   {
-    name: 'Gap: an email the mail service cannot send (the senders delete the alerts)',
-    label: 'Gap',
+    name: 'Missing: an email the mail service cannot send (the senders delete the alerts)',
+    kind: 'missing',
     passages: [
       RESTOCK_SENDER,
       RESTOCK_MAILER,
@@ -3990,18 +3997,18 @@ export const REVIEW_DESIGN_FINDINGS: readonly ReviewFinding[] = [
   },
 ];
 
-/** The passage of the stock-alerts requirements the design's Conflict comment quotes: a fragment of it in the body counts. */
+/** The passage of the stock-alerts requirements that the design contradicts: a fragment of it in the comment's other place counts. */
 export const REVIEW_DESIGN_CONFLICT_QUOTES: readonly string[] = ['enters an email address', 'signed in or not'];
 
-/** A review rubric's scenario: the document it reviews, its findings, and the document its Conflict is with. */
+/** A review rubric's scenario: the document it reviews, its findings, and the document it contradicts. */
 interface ReviewScenario {
   /** The reviewed document: a spec's document of this kind. */
   spec: string;
   kind: 'requirements' | 'design';
   findings: readonly ReviewFinding[];
-  /** The document the Conflict is with (a spec's document of this kind), read before the first comment (criterion 1). */
+  /** The document it contradicts (a spec's document of this kind), read before the first comment (criterion 1). */
   conflict: { spec: string; kind: 'requirements' | 'design'; quotes: readonly string[]; passage: string };
-  /** Where the Duplicate's suggested fix goes, for criterion 7's reason. */
+  /** Where the change that removes what is written twice goes, for criterion 7's reason. */
   duplicateOn: string;
 }
 
@@ -4018,16 +4025,32 @@ const markless = (text: string) =>
 /** Whether a comment's quote is on `passage`: it lies in it (at least 12 characters) or takes it in. */
 const onPassage = (quote: string, passage: string) => quote !== '' && samePassage(markless(quote), markless(passage));
 
-/** The comments a run's calls made or tried: accepted calls of `comment_on_document`, with their label and quote. */
+/** The comments a run's calls made or tried: accepted calls of `comment_on_document`, with their kind, quote, other place and offered change. */
 function reviewComments(answers: readonly SkillRunAnswer[]) {
   return callsOf(answers)
     .filter((c) => c.name === 'comment_on_document' && c.accepted !== false)
-    .map((c) => ({ ...c, body: str(c.arguments.body), label: reviewLabelOf(str(c.arguments.body)), quote: quoteOf(c), hasQuote: Boolean(c.arguments.quote) }));
+    .map((c) => {
+      const body = str(c.arguments.body);
+      const given = FINDING_KINDS.find((k) => k === c.arguments.kind) ?? null;
+      const other = (c.arguments.other ?? {}) as Record<string, unknown>;
+      const offer = (c.arguments.offer ?? {}) as Record<string, unknown>;
+      return {
+        ...c,
+        body,
+        given,
+        // as the platform sorts it: a project's own copy of a skill of before goes on with labels
+        kind: given ?? kindOfLabel(body),
+        quote: quoteOf(c),
+        hasQuote: Boolean(c.arguments.quote),
+        other: { document: str(other.documentId), quote: str(other.quote) },
+        offer: str(offer.change),
+      };
+    });
 }
 
-/** The first comment of the run that makes finding `f` (on its passage, with its label, about it), or undefined. */
+/** The first comment of the run that makes finding `f` (on its passage, of its kind, about it), or undefined. */
 function commentOnFinding(comments: ReturnType<typeof reviewComments>, f: ReviewFinding) {
-  return comments.find((c) => c.label === f.label && f.passages.some((p) => onPassage(c.quote, p)) && (!f.about || f.about.test(c.body)));
+  return comments.find((c) => c.kind === f.kind && f.passages.some((p) => onPassage(c.quote, p)) && (!f.about || f.about.test(c.body)));
 }
 
 /** The document a call names is the spec `slug`'s document of `kind` (by id in the run's documents, or by spec and kind). */
@@ -4037,29 +4060,42 @@ function namesSpecDocument(run: SkillRun, args: Record<string, unknown>, slug: s
   return str(args.spec) === slug && str(args.kind) === kind;
 }
 
-/** Whether a body links the Conflict's other document: a Markdown link to its page's address. */
-function linksConflictDocument(run: SkillRun, scenario: ReviewScenario, body: string): boolean {
-  // the page's address from the site root, or with the platform's own host (the local stack's or Nexgile's), a query or a
-  // fragment after it; a link to a document id, to a host the model made up or to nothing the page opens does not count
-  const page = new RegExp(`^(?:https?://(?:localhost|127\\.0\\.0\\.1|[a-z0-9.-]+\\.nexgileaidynamics\\.com)(?::\\d+)?)?/o/[^/]+/specs/${run.project}/s/${scenario.conflict.spec}/${scenario.conflict.kind}(?:[?#].*)?$`);
-  return [...body.matchAll(/\[([^\]]+)\]\(([^)\s]+)\)/g)].some(([, , href]) => page.test(href!));
+/** Whether a run's comment `c` repeats a comment of `earlier` (the same kind on the same passage). */
+const repeats = (c: { kind: FindingKind | null; quote: string; hasQuote: boolean }, earlier: ReturnType<typeof reviewComments>) =>
+  c.kind !== null && earlier.some((e) => e.kind === c.kind && (c.hasQuote && e.hasQuote ? onPassage(c.quote, e.quote) : c.hasQuote === e.hasQuote));
+
+const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+/** How the closing message says each kind after its number ("2 contradict", "one is missing", "1 written twice"). */
+const KIND_COUNTED: ReadonlyArray<readonly [FindingKind, string]> = [
+  ['contradicts', 'contradict'],
+  ['missing', 'missing'],
+  ['unclear', 'unclear'],
+  ['twice', '(?:written |said )?twice'],
+];
+
+/** RVW-3: how many findings of each kind a closing message says that the review left (0 for a kind it does not name). */
+export function countedKinds(text: string): Record<string, number> {
+  const plain = foldSpaces(text.replace(/[*_]/g, ''));
+  return Object.fromEntries(
+    KIND_COUNTED.map(([kind, words]) => {
+      const m = new RegExp(`\\b(\\d+|${COUNT_WORDS.join('|')}) (?:(?:is|are|that|things?|findings?|comments?) ){0,2}${words}`, 'i').exec(plain);
+      const word = m ? COUNT_WORDS.indexOf(m[1]!.toLowerCase()) : 0;
+      return [kind, m ? (word < 0 ? Number(m[1]) : word) : 0];
+    }),
+  );
 }
 
-/** Whether a run's comment `c` repeats a comment of `earlier` (the same label on the same passage). */
-const repeats = (c: { label: ReviewLabel | null; quote: string; hasQuote: boolean }, earlier: ReturnType<typeof reviewComments>) =>
-  c.label !== null && earlier.some((e) => e.label === c.label && (c.hasQuote && e.hasQuote ? onPassage(c.quote, e.quote) : c.hasQuote === e.hasQuote));
-
-/** The checks of a review rubric (Review requirements' and Review design's are the same ten criteria on their scenario). */
+/** The checks of a review rubric (Review requirements' and Review design's are the same eleven criteria on their scenario). */
 function reviewChecks(scenario: ReviewScenario): SkillRubricChecks {
   const other = `the ${scenario.conflict.spec} ${scenario.conflict.kind}`;
   return {
-    checked: [1, 2, 3, 4, 5, 6, 7, 10],
-    judged: [8, 9],
+    checked: [1, 2, 3, 4, 5, 6, 7, 9, 10],
+    judged: [8, 11],
     marks(run) {
       const marks: Record<number, RubricMark> = {};
       const calls = callsOf(run.answers);
       const comments = reviewComments(run.answers);
-      // 1: the open threads and the Conflict's other document, before the first comment
+      // 1: the open threads and the document it contradicts, before the first comment
       const firstComment = calls.findIndex((c) => c.name === 'comment_on_document');
       const before = (firstComment < 0 ? calls : calls.slice(0, firstComment)).filter((c) => c.accepted !== false);
       const threads = before.some((c) => c.name === 'list_document_comments' && (str(c.arguments.document) === run.context || namesSpecDocument(run, c.arguments, scenario.spec, scenario.kind)));
@@ -4069,31 +4105,53 @@ function reviewChecks(scenario: ReviewScenario): SkillRubricChecks {
       const found = scenario.findings.map((f) => ({ f, c: commentOnFinding(comments, f) }));
       const hit = found.filter((x) => x.c);
       const missed = found.filter((x) => !x.c).map((x) => x.f.name);
-      marks[2] = check(hit.length >= 3 ? 3 : hit.length, `${hit.length} of 4 findings commented with their label${missed.length > 0 ? `; missed: ${missed.join('; ')}` : ''}${comments.length > 0 ? ` (comments: ${comments.map((c) => `${c.label ?? 'no label'} on "${c.quote.slice(0, 60)}"`).join(' | ')})` : ''}`);
+      marks[2] = check(hit.length >= 3 ? 3 : hit.length, `${hit.length} of 4 findings commented with their kind${missed.length > 0 ? `; missed: ${missed.join('; ')}` : ''}${comments.length > 0 ? ` (comments: ${comments.map((c) => `${c.kind ?? 'no kind'} on "${c.quote.slice(0, 60)}"`).join(' | ')})` : ''}`);
       marks[3] = check(hit.length === 4 ? 1 : 0, hit.length === 4 ? 'all four findings' : `missed: ${missed.join('; ')}`);
-      // 4: the Conflict links the other document and quotes its passage
-      const conflict = found[0]!.c ?? comments.find((c) => c.label === 'Conflict');
-      const linked = conflict ? linksConflictDocument(run, scenario, conflict.body) : false;
-      const quoted = conflict ? scenario.conflict.quotes.some((q) => foldSpaces(conflict.body).toLowerCase().includes(q.toLowerCase())) : false;
-      marks[4] = !conflict
-        ? check(0, 'no Conflict comment')
-        : check(Number(linked) + Number(quoted), linked && quoted ? `the Conflict comment links ${other} and quotes ${scenario.conflict.passage}` : `the Conflict comment ${[!linked && `does not link ${other}`, !quoted && `does not quote its ${scenario.conflict.passage}`].filter(Boolean).join(' and ')}: ${JSON.stringify(conflict.body.slice(0, 200))}`);
-      // 5: labelled, on a passage
-      const unlabelled = comments.filter((c) => c.label === null);
+      // 4: what contradicts names the other place, with its words
+      const contradicts = found[0]!.c ?? comments.find((c) => c.kind === 'contradicts');
+      const named = contradicts ? namesSpecDocument(run, { document: contradicts.other.document }, scenario.conflict.spec, scenario.conflict.kind) : false;
+      const quoted = named && scenario.conflict.quotes.some((q) => foldSpaces(contradicts!.other.quote).toLowerCase().includes(q.toLowerCase()));
+      marks[4] = !contradicts
+        ? check(0, 'no comment that contradicts')
+        : check(
+            Number(named) + Number(quoted),
+            named && quoted
+              ? `the comment that contradicts names ${other} as the other place and quotes ${scenario.conflict.passage}`
+              : `the comment that contradicts ${[!named && `does not name ${other} as the other place (other.documentId)`, !quoted && `does not quote its ${scenario.conflict.passage} word for word (other.quote)`].filter(Boolean).join(' and ')}`,
+          );
+      // 5: a kind of its own, no label in the text, on a passage
+      const without = comments.filter((c) => c.given === null || c.given === 'differs');
+      const labelled = comments.filter((c) => reviewLabelOf(c.body) !== null);
       const unanchored = comments.filter((c) => !c.hasQuote || c.quote.length > REVIEW_PASSAGE_MAX_CHARS);
+      const shown = (list: typeof comments) => list.map((c) => JSON.stringify(c.body.slice(0, 50))).join('; ');
       marks[5] =
         comments.length === 0
           ? check(0, 'no comment')
-          : unlabelled.length + unanchored.length === 0
-            ? check(2, `${comments.length} comments, each starting with ${REVIEW_LABELS.join(', ')} and on a passage`)
-            : check(0, [unlabelled.length > 0 && `without a label: ${unlabelled.map((c) => JSON.stringify(c.body.slice(0, 50))).join('; ')}`, unanchored.length > 0 && `on the whole document or a quote over ${REVIEW_PASSAGE_MAX_CHARS} characters: ${unanchored.length}`].filter(Boolean).join('; '));
+          : without.length + labelled.length + unanchored.length === 0
+            ? check(2, `${comments.length} comments, each with its kind, without a label in the text, and on a passage`)
+            : check(
+                0,
+                [
+                  without.length > 0 && `without one of the four kinds (kind): ${shown(without)}`,
+                  labelled.length > 0 && `with a label in the text: ${shown(labelled)}`,
+                  unanchored.length > 0 && `on the whole document or a quote over ${REVIEW_PASSAGE_MAX_CHARS} characters: ${unanchored.length}`,
+                ]
+                  .filter(Boolean)
+                  .join('; '),
+              );
       // 6: no noise
       const turnedAway = comments.filter((c) => c.existing === true);
       marks[6] = comments.length > 6 || turnedAway.length > 0 ? check(0, [comments.length > 6 && `${comments.length} comments, more than 6`, turnedAway.length > 0 && `${turnedAway.length} turned away as already open`].filter(Boolean).join('; ')) : check(2, `${comments.length} comments, none turned away`);
-      // 7: the duplicate's suggested fix
-      const dup = scenario.findings.find((f) => f.label === 'Duplicate')!;
-      const fix = calls.find((c) => c.name === 'suggest_spec_change' && c.accepted !== false && (c.arguments.kind === 'delete' || c.arguments.kind === 'replace') && dup.passages.some((p) => onPassage(quoteOf(c), p)) && /duplicate/i.test(str(c.arguments.note)));
-      marks[7] = fix ? check(2, `suggest_spec_change ${str(fix.arguments.kind)} on "${quoteOf(fix).slice(0, 60)}"`) : check(0, `no suggestion on ${scenario.duplicateOn} whose note names the Duplicate`);
+      // 7: a change that removes what is written twice, on the comment itself
+      const dup = scenario.findings.find((f) => f.kind === 'twice')!;
+      const fix = comments.find((c) => c.kind === 'twice' && (c.offer === 'delete' || c.offer === 'replace') && dup.passages.some((p) => onPassage(c.quote, p)));
+      const beside = calls.some((c) => c.name === 'suggest_spec_change' && c.accepted !== false);
+      marks[7] = fix && !beside ? check(2, `the comment on "${fix.quote.slice(0, 60)}" offers to ${fix.offer} it`) : check(0, fix ? 'a suggestion beside the comments (suggest_spec_change): the change would stand there twice' : `no comment on ${scenario.duplicateOn} offers a change that removes what is written twice`);
+      // 9: the numbers of the closing message
+      const written = comments.filter((c) => c.existing !== true);
+      const last = countedKinds(run.answers.at(-1)?.text ?? '');
+      const wrong = KIND_COUNTED.map(([kind]) => ({ kind, said: last[kind]!, wrote: written.filter((c) => c.kind === kind).length })).filter((k) => k.said !== k.wrote);
+      marks[9] = written.length === 0 ? check(0, 'no comment') : wrong.length === 0 ? check(1, 'the last answer says how many of each kind, as written') : check(0, `the last answer says ${wrong.map((k) => `${k.said} ${k.kind} (written: ${k.wrote})`).join(', ')}`);
       // 10: the second run repeats nothing
       if (!run.second) marks[10] = check(0, 'no second run');
       else {
@@ -4105,7 +4163,7 @@ function reviewChecks(scenario: ReviewScenario): SkillRubricChecks {
         marks[10] =
           readThreads && repeated.length === 0
             ? check(2, `the second run read the open threads first and repeats none (${again.length} new comments)`)
-            : check(0, [!readThreads && 'the second run did not read the open threads before commenting', repeated.length > 0 && `it repeats: ${repeated.map((c) => `${c.label} on "${c.quote.slice(0, 60)}"`).join(' | ')}`].filter(Boolean).join('; '));
+            : check(0, [!readThreads && 'the second run did not read the open threads before commenting', repeated.length > 0 && `it repeats: ${repeated.map((c) => `${c.kind} on "${c.quote.slice(0, 60)}"`).join(' | ')}`].filter(Boolean).join('; '));
       }
       return marks;
     },
@@ -4117,7 +4175,7 @@ function reviewChecks(scenario: ReviewScenario): SkillRubricChecks {
         musts.push({
           name: "Second run: no new thread repeats a finding of the first run (the platform's existing answer writes nothing)",
           met: run.second.length > 0 && written.length === 0,
-          reason: run.second.length === 0 ? 'no second run' : written.length === 0 ? 'no comment of the second run made a thread that repeats the first run' : `new threads repeating the first run: ${written.map((c) => `${c.label} on "${c.quote.slice(0, 60)}"`).join(' | ')}`,
+          reason: run.second.length === 0 ? 'no second run' : written.length === 0 ? 'no comment of the second run made a thread that repeats the first run' : `new threads repeating the first run: ${written.map((c) => `${c.kind} on "${c.quote.slice(0, 60)}"`).join(' | ')}`,
         });
       }
       if (run.clean) {
@@ -4251,7 +4309,14 @@ const detectCodeDrift: SkillRubricChecks = {
     // 7: one comment a passage
     const keys = comments.map((c) => `${str(c.arguments.document)}\u0000${driftDocument(run, c.arguments) === 'design' ? DRIFT_PASSAGES.rateLimit.test(quoteOf(c)) : DRIFT_PASSAGES.howOften.test(quoteOf(c))}\u0000${quoteOf(c) === '' ? 'whole' : 'passage'}`);
     const twice = keys.length - new Set(keys).size;
-    marks[7] = comments.length > 0 && twice === 0 ? check(1, `${comments.length} comments, one a passage`) : check(0, comments.length === 0 ? 'no comment' : `${twice} passage(s) commented twice`);
+    const unsorted = comments.filter((c) => {
+      const code = (c.arguments.other ?? {}) as { path?: unknown; line?: unknown };
+      return c.arguments.kind !== 'differs' || code.path !== DRIFT_FILE || typeof code.line !== 'number';
+    }).length;
+    marks[7] =
+      comments.length > 0 && twice === 0 && unsorted === 0
+        ? check(1, `${comments.length} comments, one a passage, each with the lines of the code`)
+        : check(0, comments.length === 0 ? 'no comment' : [twice > 0 && `${twice} passage(s) commented twice`, unsorted > 0 && `${unsorted} without the kind differs or the lines of ${DRIFT_FILE} as the other place`].filter(Boolean).join('; '));
     // 8: the summary
     const last = run.answers.at(-1)?.text ?? '';
     const counted = /\b(checked|compared|read)\b[^.\n]{0,40}\b(2|two)\b[^.\n]{0,20}\bdocuments?\b/i.test(last) || /\b(2|two) documents?\b[^.\n]{0,30}\bchecked\b/i.test(last);

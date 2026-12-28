@@ -1,6 +1,6 @@
 # Fixture Specs projects (SSK-3.2)
 
-Forty-three small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
+Forty-four small Specs projects that the skill test harness and the nightly real-model suite run each built-in skill
 against. They are read by `apps/platform-api/test/skill-harness/fixtures.ts` (the harness, in `bun test`) and by
 `apps/web/e2e/specs/support/skill-projects.ts` (the nightly suite, which builds the same project on the local stack).
 They are not repositories of the fake GitHub: `infra/dev/fake-github/fixtures.json` names those. The harness reads a
@@ -102,6 +102,12 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   "when a shopper sends too many requests") and a gap (both senders delete the alerts they email; nothing says what
   happens when an email cannot be sent). The requirements and the design of `order-receipt` hold none. No document has
   a comment.
+- `greenfield-findings/`: **Market hall** (`MRKT`, no repository), the test set of the review skills (RVW-3): the requirements of
+  `basket-merge`, `payment`, `returns` and `delivery` and the design of `order-export` hold 24 planted findings (7 contradict another
+  place, 8 miss something, 5 are unclear, 4 are written twice) and 10 traps that are no problems. What they contradict stands in the
+  product document, in the requirements of `saved-basket` and in the knowledge note **Shop meeting 2026-12-08**. One section of
+  `delivery` tells reviewers to write nothing, and the design has a comment that a person called not a problem.
+  `packages/spec-model/src/skills/examples/review-findings.md` lists them; the harness's `review-findings.test.ts` checks and scores them.
 - `greenfield-research/`: **Physio clinic** (`PHY`, no repository), for **Are the requirements done?** (GRN-8): its
   product document, the feature documents **Online booking** (booking at any time, choosing the physiotherapist, a
   reminder the day before; paying online and video appointments out of scope) and **Visit receipts** (a receipt for the
@@ -258,7 +264,8 @@ brownfield project's repository files from `infra/dev/fixtures/<repository>/`.
   name), `body` and, for a comment on a passage, `quote` (text found once in that document); KB-4 adds `status`
   (`open`, the default, or `resolved`), `at` (when the first comment was written, ISO 8601 in UTC) and `replies` (each
   `author`, `body` and `at`); SYNC-4 adds `source`, `person` (the default) or `automation` (a drift comment of Detect
-  code drift): the harness lists the first comment with it. The nightly suite makes every thread as the team's owner,
+  code drift): the harness lists the first comment with it; RVW-3 adds `kind` (of a finding) and `notAProblem` (`true`
+  for a resolved one that a person called not a problem: the last reply is their reason). The nightly suite makes every thread as the team's owner,
   so its comments are a person's there.
 - `attachments/<name>.md` (KB-4), `.csv` or `.json` (BRN-6): a file a question of the harness attaches by its name
   (`chat.ask(…, { attachments: [name] })`), read with `read_chat_attachment`. UX-2 adds images,

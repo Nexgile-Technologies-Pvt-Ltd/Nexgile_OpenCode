@@ -254,13 +254,15 @@ export async function openThreadsOn(read: ReadLive, orgId: string, documentId: s
   return on ?? new Map()
 }
 
-/** How a new thread is compared with the open ones: what `createThread` found out before it wrote. */
+/** How a new thread is compared with those that are there: what `createThread` found out before it wrote. */
 export interface OnlyOnce {
   kind: FindingKind | null
   /** An agent's finding: the paragraph it is in counts, and the words alone too. A person means the words they chose. */
   near: boolean
   block: string | null
   on: ReadonlyMap<string, boolean>
+  /** The words that an agent's finding stands in now (`wordsAround`): one that a person called not a problem there is not written again. */
+  mark?: string | null
 }
 
 const quoteOf = (a: CommentAnchor) => (a.type === 'range' ? a.quote.exact : null)
@@ -293,14 +295,14 @@ export async function threadThatSays(tx: OrgTx, open: readonly OpenThread[], anc
 /** The words of a text as a mark that says later whether they changed: the text itself is not kept a second time. */
 export const markOfWords = (text: string): string => createHash('sha256').update(text.replace(/\s+/g, ' ').trim()).digest('hex')
 
-/** For each passage the mark of the words it stands in now: its whole paragraph, criterion or heading, or the lines of code it touches. Null where its text is gone. */
+/** For each passage the mark of the words it stands in now: its whole paragraph, criterion or heading, the lines of code it touches, or all of the document. Null where its text is gone. */
 export async function wordsAround(read: ReadLive, orgId: string, documentId: string, anchors: readonly CommentAnchor[]): Promise<Array<string | null>> {
-  const none = anchors.map(() => null)
-  if (!anchors.some((a) => a.type === 'range')) return none
+  if (anchors.length === 0) return []
   const marks = await read(orgId, documentId, ({ doc, adapter, kind }) => {
     const pm = adapter.read(doc, kind)
-    const ranges = anchors.map((a) => (a.type === 'range' ? (adapter.resolveAnchors(doc, kind, [a as SpecAnchor])[0] ?? null) : null))
-    return ranges.map((at) => {
+    return anchors.map((anchor) => {
+      if (anchor.type !== 'range') return markOfWords(pm.textBetween(0, pm.content.size, '\n'))
+      const at = adapter.resolveAnchors(doc, kind, [anchor as SpecAnchor])[0]
       if (!at || at.from >= at.to) return null
       const parts: string[] = []
       pm.nodesBetween(at.from, at.to, (node, pos) => {
@@ -311,7 +313,65 @@ export async function wordsAround(read: ReadLive, orgId: string, documentId: str
       return markOfWords(parts.join('\n'))
     })
   })
-  return marks ?? none
+  return marks ?? anchors.map(() => null)
+}
+
+/** A finding that a person resolved as not a problem. */
+export interface DismissedFinding {
+  id: string
+  anchor: CommentAnchor
+  kind: FindingKind | null
+  other: StoredPlace | null
+  of: string | null
+}
+
+/** At most so many of a document are looked at, the newest first. */
+export const DISMISSED_MAX = 100
+
+/** What people called not a problem on the document, the newest first. */
+export async function dismissedFindings(tx: OrgTx, documentId: string): Promise<DismissedFinding[]> {
+  return tx.named('specs.comments.dismissed')<DismissedFinding>`
+    select id, anchor, kind, other, not_a_problem_of as "of" from spec_comment_threads
+    where org_id = ${tx.orgId} and document_id = ${documentId} and status = 'resolved' and not_a_problem is not null
+    order by resolved_at desc, id desc limit ${DISMISSED_MAX}`
+}
+
+/** RVW-3: one of them as the next review reads it: what the finding said, and why it is none (each empty when that comment was deleted). */
+export interface DismissedWithReason extends Omit<DismissedFinding, 'other'> {
+  finding: string
+  reason: string
+  membersOnly: boolean
+}
+
+/** The newest `max` of them with their reasons; a guest gets those of threads for members only no more than the threads. */
+export async function dismissedWithReasons(tx: OrgTx, documentId: string, max: number): Promise<DismissedWithReason[]> {
+  return tx.named('specs.comments.dismissed_reasons')<DismissedWithReason>`
+    select t.id, t.anchor, t.kind, t.not_a_problem_of as "of", t.members_only as "membersOnly", coalesce(r.body, '') as reason,
+      coalesce((select f.body from spec_comments f where f.org_id = t.org_id and f.thread_id = t.id order by f.seq limit 1), '') as finding
+    from spec_comment_threads t left join spec_comments r on r.org_id = t.org_id and r.id = t.not_a_problem
+    where t.org_id = ${tx.orgId} and t.document_id = ${documentId} and t.status = 'resolved' and t.not_a_problem is not null
+    order by t.resolved_at desc, t.id desc limit ${max}`
+}
+
+/** Whether two findings of a kind name the same other place; one that names none could mean any. */
+function sameOther(a: StoredPlace | null, b: StoredPlace | null): boolean {
+  if (!a || !b) return true
+  if (a.type === 'document' && b.type === 'document') {
+    if (a.documentId !== b.documentId) return false
+    if ((a.anchor ?? a.quote) === null || (b.anchor ?? b.quote) === null) return true
+    return (a.anchor !== null && a.anchor === b.anchor) || samePassage(a.quote, b.quote)
+  }
+  return a.type === 'file' && b.type === 'file' && a.fileId === b.fileId && (!a.quote || !b.quote || samePassage(a.quote, b.quote))
+}
+
+/**
+ * RVW-3: the finding of the same kind that a person called not a problem in these words, or null: it is not written again
+ * while they are the same. Another place that it contradicts is another finding. What the code does (`differs`) changes without the words, so
+ * there the skill reads the reason and decides.
+ */
+export function dismissedThatSays(dismissed: readonly DismissedFinding[], kind: FindingKind | null, other: StoredPlace | null, mark: string | null): string | null {
+  if (kind === null || kind === 'differs' || mark === null) return null
+  return dismissed.find((d) => d.kind === kind && d.of === mark && sameOther(d.other, other))?.id ?? null
 }
 
 /** The whole lines of `text` that the characters from `from` to `to` touch. */

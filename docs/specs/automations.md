@@ -365,16 +365,17 @@ A call of a tool set to **Confirm** is not made at once (AUTO-1.2):
 
 The instructions can follow one of the project's skills (SSK-1), chosen by its name: each run's first message carries
 the skill's text as it is when the run starts (without its front matter, up to 8,000 characters), after the
-instructions. Editing the skill changes the next run. If the project no longer has a skill of that name (it was
+instructions. Of a longer skill the message says that it was cut, and that the agent reads all of it with `read_skill`
+before it does anything else. Editing the skill changes the next run. If the project no longer has a skill of that name (it was
 deleted or renamed), the run goes on with the instructions alone and the agent is told the skill is missing. A skill
 never widens what the automation may do: its tools' settings still apply.
 
 For example, **On document edited: review the design** (trigger: a design edited, 5 quiet minutes) with the project's
 copy of the built-in skill **Review design** (`review-design`, GRN-4.2; [skills.md](skills.md#review-design)) and
-`comment_on_document` set to **Allow** reviews each design once people stop editing it. Every finding (Ambiguity, Gap,
-Conflict or Duplicate) is a comment on its passage of the edited design, shown as **Automation "On document edited:
-review the design" (runs as <person>)**; a finding an open thread already makes is not written again. The suggestion a
-Duplicate comes with waits for approval while `suggest_spec_change` stays at **Confirm**. With `comment_on_document`
+`comment_on_document` set to **Allow** reviews each design once people stop editing it. Every finding (something that contradicts another
+place, is missing, unclear or written twice) is a comment on its passage of the edited design, shown as **Automation "On document edited:
+review the design" (runs as <person>)**; a finding that an open thread already makes, or that a person called
+[not a problem](comments.md#not-a-problem), is not written again. A change that a finding offers changes nothing until a person takes it. With `comment_on_document`
 on **Deny**, the run comments nothing and its answer lists the findings instead.
 
 ### The knowledge file it checks against

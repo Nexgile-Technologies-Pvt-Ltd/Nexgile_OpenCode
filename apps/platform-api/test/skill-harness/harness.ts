@@ -40,7 +40,8 @@
  *   `now`: KB-4), `get_push_changes` (a push of the fixture's `pushes.json`) and `list_linked_documents` (the
  *   documents' Markdown links into the repository, SYNC-1.2), `open_code_release` and `compare_code_releases` (RPO-10:
  *   the releases of the fixture, releases.ts). `comment_on_document` holds back a review finding an
- *   open thread already makes (GRN-4.1's `sameFinding`, as the server does) and answers that thread with `existing`.
+ *   open thread already makes (GRN-4.1's `sameFinding`, as the server does) and answers that thread with `existing`;
+ *   RVW-3: so does one that a person called not a problem (`notAProblem`), and `list_document_comments` lists those.
  *   A note's document (`read_knowledge_file`'s `documentId`) is read and suggested on like any document (KB-4's
  *   decision log, with `suggest_spec_change` `at: 'end'`), and a proposed note's links to proposed work items are
  *   checked as propose.ts does (`agentChatProposalLinkProblem`). `report_security_finding` (IMP-10) keeps a report on
@@ -116,7 +117,7 @@ import { countRules, isMarked, NO_RULES, ruleCountsText, rulesIn, type RuleCerta
 import { SKILL_CATEGORIES, skillInstructionsOf, skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model/skills'
 import { criterionIdsOf } from '@nexgile/spec-model/skills/draft-test-cases'
 import { proposedRules } from '@nexgile/spec-model/skills/proposed-rules'
-import { FINDING_KINDS, kindOfLabel, sameFinding, type FindingKind } from '@nexgile/spec-model/skills/review'
+import { FINDING_KINDS, kindOfLabel, sameFinding, withoutLabel, type FindingKind } from '@nexgile/spec-model/skills/review'
 import type { SkillRun, SkillRunAnswer, SkillRunDemand, SkillRunDemandList, SkillRunDocument, SkillRunParityFeature, SkillRunProposal, SkillRunTopics } from '@nexgile/spec-model/skills/rubric-checks'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { knowledgeActionsIn } from '../../src/knowledge/authz.ts'
@@ -572,6 +573,10 @@ export interface SkillStoreThread {
   quote: string | null
   body: string
   status: 'open' | 'resolved'
+  /** RVW-1: what is wrong with the passage; null for a normal comment. */
+  kind: FindingKind | null
+  /** RVW-3: a person resolved it as not a problem, for this reason. */
+  notAProblem: string | null
 }
 
 export function newSkillProjectStore(): SkillProjectStore {
@@ -581,11 +586,12 @@ export function newSkillProjectStore(): SkillProjectStore {
 /** RVW-1: how many open findings of each kind there are, as the platform counts them. */
 const openFindingsOf = (kinds: ReadonlyArray<FindingKind | null>) => Object.fromEntries(FINDING_KINDS.map((k) => [k, kinds.filter((x) => x === k).length])) as Record<FindingKind, number>
 
-/** A person resolves a thread a chat started (by its id, as `comment_on_document` answered it). */
-export function resolveSkillThread(store: SkillProjectStore, threadId: string): void {
+/** A person resolves a thread a chat started (by its id, as `comment_on_document` answered it); RVW-3: with a reason, as not a problem. */
+export function resolveSkillThread(store: SkillProjectStore, threadId: string, notAProblem: string | null = null): void {
   const thread = store.threads.find((t) => t.id === threadId)
   if (!thread) throw new Error(`no thread ${threadId} in the store`)
   thread.status = 'resolved'
+  thread.notAProblem = notAProblem
 }
 
 /**
@@ -748,6 +754,9 @@ export interface SkillComment {
   turn: number
   /** GRN-4.1: the passage it is on, as the document's text holds it (no Markdown marks); null: the whole document. */
   quote: string | null
+  /** RVW-3: its kind and its text as the platform keeps them: the kind given or read from the label, the text without a label beside a kind. */
+  kind: FindingKind | null
+  body: string
 }
 
 /** UX-1: a version of a wireframe a turn proposed (`propose_wireframe`): its wireframe, number, attachment and page. */
@@ -1123,17 +1132,17 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
   const mayManageKnowledge = () => Boolean(knowledgeActionsIn({ kind: 'project', role })?.has('knowledge.manage'))
   // a chat's comment ids, apart from those of the earlier chats it is given (each chat after one that wrote has more)
   const generation = String(options.openThreads?.length ?? 0)
-  type HarnessThread = { id: string; status: 'open' | 'resolved'; quote: string | null; source: 'person' | 'automation' | 'agent'; author: { id: string; name: string }; body: string; at: string; replies: Array<{ author: { id: string; name: string }; body: string; at: string }> }
+  type HarnessThread = { id: string; status: 'open' | 'resolved'; quote: string | null; source: 'person' | 'automation' | 'agent'; author: { id: string; name: string }; body: string; at: string; replies: Array<{ author: { id: string; name: string }; body: string; at: string }>; kind: FindingKind | null; notAProblem: string | null }
   /**
    * A document's threads: the fixture's (a person's, open or resolved, with their replies: GRN-3.1, KB-4), then the
    * agent's: an earlier chat's (`openThreads`, open: GRN-4.1), and those of this chat and of the store's other chats
    * (SYNC-2.1: open until `resolveSkillThread`).
    */
   const threadsOf = (documentId: string): HarnessThread[] => [
-    ...fixture.comments.filter((c) => c.documentId === documentId).map((c) => ({ id: c.id, status: c.status, quote: c.quote, source: c.source, author: c.author, body: c.body, at: c.at, replies: c.replies })),
-    ...[...(options.openThreads ?? []).map((c) => ({ id: c.id, documentId: c.documentId, status: 'open' as const, quote: c.quote, body: String(c.input.body ?? '') })), ...store.threads]
+    ...fixture.comments.filter((c) => c.documentId === documentId).map((c) => ({ id: c.id, status: c.status, quote: c.quote, source: c.source, author: c.author, body: c.body, at: c.at, replies: c.replies, kind: c.kind ?? kindOfLabel(c.body), notAProblem: c.notAProblem ? c.replies.at(-1)!.body : null })),
+    ...[...(options.openThreads ?? []).map((c) => ({ id: c.id, documentId: c.documentId, status: 'open' as const, quote: c.quote, body: c.body, kind: c.kind, notAProblem: null })), ...store.threads]
       .filter((c) => c.documentId === documentId)
-      .map((c) => ({ id: c.id, status: c.status, quote: c.quote, source: 'agent' as const, author: { id: FIXTURE_PERSON.id, name: FIXTURE_PERSON.name }, body: c.body, at: STAMP, replies: [] })),
+      .map((c) => ({ id: c.id, status: c.status, quote: c.quote, source: 'agent' as const, author: { id: FIXTURE_PERSON.id, name: FIXTURE_PERSON.name }, body: c.body, at: STAMP, replies: [], kind: c.kind, notAProblem: c.notAProblem })),
   ]
   const rulesOn = switches.skills && switches.rules
 
@@ -2072,16 +2081,21 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           anchor(doc, input.quote as QuotedPassage)
           passage = foundPassage(doc.markdown, input.quote as QuotedPassage)
         }
+        const kind = (str('kind') as FindingKind | undefined) ?? kindOfLabel(str('body')!)
+        const body = str('kind') ? withoutLabel(str('body')!, kind!) : str('body')!
+        if (input.offer && !passage) throw new Refusal('invalid_input', 'offer: needs a passage to change: this comment is on the whole document')
+        if (input.other) checkOther(input.other as Record<string, unknown>)
         // GRN-4.1 (SYNC-2.2: and the disagreements of Requirements and design in step): the no-duplicate rule, as
-        // comment_on_document applies it (comments.ts `sameOpenThread`)
+        // comment_on_document applies it (comments.ts `sameOpenThread`); RVW-3: and what a person called not a problem,
+        // of the same kind in the same paragraph (comment-kinds.ts `dismissedThatSays`; the texts of a fixture stay the same)
         const same = threadsOf(doc.id)
-          .filter((t) => t.status === 'open')
-          .find((t) => sameFinding({ quote: passage?.text ?? null, block: passage?.block ?? null, body: str('body')! }, { quote: t.quote === null ? null : markdownTextLevels(t.quote)[2], bodies: [t.body, ...t.replies.map((r) => r.body)] }))
-        if (same) return { thread: { id: same.id, url: `https://app.test/threads/${same.id}` }, existing: true }
+          .filter((t) => t.status === 'open' || (t.notAProblem !== null && kind !== 'differs'))
+          .find((t) => sameFinding({ quote: passage?.text ?? null, block: passage?.block ?? null, body, kind }, { quote: t.quote === null ? null : markdownTextLevels(t.quote)[2], bodies: [t.body, ...t.replies.map((r) => r.body)], kind: t.kind }))
+        if (same) return { thread: { id: same.id, url: `https://app.test/threads/${same.id}` }, existing: true, ...(same.status === 'resolved' ? { notAProblem: same.notAProblem! } : {}) }
         // SYNC-2.1: numbered in the store too, so that the threads of two chats on it never share an id
         const id = fixtureId(fixture.folder, 'comment', generation, String(turn.index), String(turn.comments.length), String(store.threads.length))
-        turn.comments.push({ id, documentId: doc.id, input, turn: turn.index, quote: passage?.text ?? null })
-        store.threads.push({ id, documentId: doc.id, quote: passage?.text ?? null, body: str('body')!, status: 'open' })
+        turn.comments.push({ id, documentId: doc.id, input, turn: turn.index, quote: passage?.text ?? null, kind, body })
+        store.threads.push({ id, documentId: doc.id, quote: passage?.text ?? null, body, status: 'open', kind, notAProblem: null })
         return { thread: { id, url: `https://app.test/threads/${id}` } }
       }
       case 'propose_document': {
@@ -2472,25 +2486,30 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // other chats, open or resolved (`threadsOf`)
         const doc = documentOf(str('document')!)
         const status = str('status') ?? 'open'
-        const threads = threadsOf(doc.id).filter((c) => status === 'all' || c.status === status)
+        const threads = threadsOf(doc.id).filter((c) => (status === 'all' || c.status === status) && (!str('kind') || (c.kind ?? 'none') === str('kind')))
+        const dismissed = str('kind') ? [] : threadsOf(doc.id).filter((c) => c.notAProblem !== null)
         return {
           threads: threads.slice(0, typeof input.limit === 'number' ? input.limit : 50).map((c) => ({
             id: c.id,
             status: c.status,
             quote: c.quote,
             orphaned: false,
-            // RVW-1: the kind a label says, as the platform reads it
-            kind: kindOfLabel(c.body),
+            kind: c.kind,
+            // the offered change and the other place of a comment are not carried here: the turn's `comments` have them
             offer: null,
             other: null,
-            notAProblem: null,
+            notAProblem: c.notAProblem,
             comments: [
               { id: fixtureId(fixture.folder, 'comment-body', c.id), author: { id: c.author.id, name: c.author.name }, source: c.source, body: c.body, createdAt: new Date(c.at).toISOString() },
               ...c.replies.map((r, i) => ({ id: fixtureId(fixture.folder, 'comment-body', c.id, String(i + 1)), author: { id: r.author.id, name: r.author.name }, source: 'person', body: r.body, createdAt: new Date(r.at).toISOString() })),
             ],
             url: `https://app.test/threads/${c.id}`,
           })),
-          openFindings: openFindingsOf(threadsOf(doc.id).flatMap((c) => (c.status === 'open' ? [kindOfLabel(c.body)] : []))),
+          // RVW-3: what people called not a problem, with the open ones
+          ...(status === 'open' && dismissed.length > 0
+            ? { dismissed: dismissed.map((c) => ({ id: c.id, kind: c.kind, quote: c.quote, finding: c.body, reason: c.notAProblem!, textChanged: false, url: `https://app.test/threads/${c.id}` })) }
+            : {}),
+          openFindings: openFindingsOf(threadsOf(doc.id).flatMap((c) => (c.status === 'open' ? [c.kind] : []))),
           nextCursor: null,
         }
       }
@@ -3316,6 +3335,22 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     })
     const sum = (of: 'files' | 'covered') => counted.reduce((n, r) => n + r[of], 0)
     return { repositories: counted, totals: { files: sum('files'), covered: sum('covered'), documents: documents.size }, paused: false }
+  }
+
+  /** RVW-1: the other place of a finding, as comment-kinds.ts looks it up: a document or a file the person opens, with the words and the criterion it names. */
+  function checkOther(other: Record<string, unknown>): void {
+    const { documentId, fileId, anchor: at, quote } = other as { documentId?: string; fileId?: string; anchor?: string; quote?: string }
+    if (documentId) {
+      const doc = docs().find((d) => d.id === documentId) ?? noteDocuments().find((d) => d.id === documentId)
+      if (!doc) throw new Refusal('invalid_input', 'other.documentId: is not a document you can open')
+      if (at && !resolveSourceAnchor(at, sourceAnchorsOf(doc.markdown, doc.kind))) throw new Refusal('invalid_input', 'other.anchor: is not a criterion, requirement or heading of that document')
+      const problem = quote ? anchorProblem(doc.markdown, { exact: quote }) : null
+      if (problem === 'anchor_not_found') throw new Refusal('invalid_input', 'other.quote: is not in that document')
+      if (problem && other.offer) throw new Refusal('invalid_input', 'other.quote: stands more than once in that document: quote more of it, so that the change has one place')
+    } else if (fileId) {
+      const note = allNotes().find((n) => n.id === fileId)
+      if (!note || anchorProblem(note.markdown, { exact: quote ?? '' }) === 'anchor_not_found') throw new Refusal('source_refused', 'other: the file was not found, or it does not hold these words.')
+    }
   }
 
   function anchor(doc: FixtureDocument, quote: QuotedPassage, replacement?: string): void {

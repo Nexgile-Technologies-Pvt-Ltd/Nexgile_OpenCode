@@ -94,7 +94,7 @@ import { attachmentsOfComments } from './attachments.ts'
 import { allowedSpecsActions, documentAccess, findLiveDocumentProject, specsResolver } from './authz.ts'
 import { readLiveDocument } from './collab/index.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, type DocumentMaterialized } from './collab/materialize.ts'
-import { checkedPlace, checkOfferPlace, openFindingCounts, openThreadsOn, placeOfInput, placesOf, textsOfOffer, threadThatSays, wordsAround, type OnlyOnce, type OpenThread, type StoredPlace } from './comment-kinds.ts'
+import { checkedPlace, checkOfferPlace, dismissedFindings, dismissedThatSays, openFindingCounts, openThreadsOn, placeOfInput, placesOf, textsOfOffer, threadThatSays, wordsAround, type OnlyOnce, type OpenThread, type StoredPlace } from './comment-kinds.ts'
 import { documentLink } from './document-link.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, sharedDocumentResource, traceProject, WRITES } from './http.ts'
 import { questionsOfThreads } from './source-questions/store.ts'
@@ -616,7 +616,9 @@ export async function insertThread(
   // one creation at a time per document, so the limit holds (and two calls at once cannot both make the same thread)
   await lockThreadsOf(tx, documentId)
   if (input.once) {
-    const same = await threadThatSays(tx, await openThreads(tx, documentId), anchor, body, input.once)
+    const same =
+      (await threadThatSays(tx, await openThreads(tx, documentId), anchor, body, input.once)) ??
+      (input.once.mark ? dismissedThatSays(await dismissedFindings(tx, documentId), input.once.kind, place, input.once.mark) : null)
     if (same) return { ...(await threadView(tx, actor.userId, same)), existing: true as const }
   }
   const count = await tx.named('specs.comments.thread_count')<{ n: number }>`
@@ -650,7 +652,8 @@ export async function insertThread(
  * A new thread with its first comment. RVW-1: one with a `kind` is not made when an open thread of that kind stands on the
  * passage: 409 `conflict` with that thread's id. With `unlessSame` (GRN-4.1, `comment_on_document`) the open thread is the
  * answer instead, with `existing: true`; the label of the text says the kind when none is given, and another phrase of the
- * same paragraph is the same passage. Nothing is written then: no thread, no event, no notification.
+ * same paragraph is the same passage. RVW-3: so is one that a person called not a problem while its words are the same (`notAProblem`).
+ * Nothing is written then: no thread, no event, no notification.
  */
 export async function createThread(
   env: CommentsEnv,
@@ -673,8 +676,13 @@ export async function createThread(
   if (kind !== null || (input.unlessSame && isFindingBody(body))) {
     const near = input.unlessSame === true
     // where the open threads stand now, before the document is locked: one that is made meanwhile is compared by its words
-    const open = await env.db.withOrg(orgId, (tx) => openThreads(tx, documentId), { userId: actor.userId, name: 'specs.comments.open_threads' })
-    once = { kind, near, block: near ? block : null, on: await openThreadsOn(read, orgId, documentId, anchor, open, { near }) }
+    const { open, dismissed } = await env.db.withOrg(orgId, async (tx) => ({ open: await openThreads(tx, documentId), dismissed: near && kind !== null ? await dismissedFindings(tx, documentId) : [] }), {
+      userId: actor.userId,
+      name: 'specs.comments.open_threads',
+    })
+    // an open one too: a person may call it not a problem before the document is locked
+    const mark = near && kind !== null && [...open, ...dismissed].some((t) => t.kind === kind) ? ((await wordsAround(read, orgId, documentId, [anchor]))[0] ?? null) : null
+    once = { kind, near, block: near ? block : null, on: await openThreadsOn(read, orgId, documentId, anchor, open, { near }), mark }
   }
   const view = await env.db.withOrg(orgId, (tx) => insertThread(env, tx, actor, documentId, { anchor, body, mentions, membersOnly: input.membersOnly, kind, offer: input.offer, other, once }), {
     userId: actor.userId,
@@ -933,10 +941,10 @@ async function resolveOrReopen(env: CommentsEnv, tx: OrgTx, actor: CommentActor,
   return threadView(tx, actor.userId, t.id)
 }
 
-/** The mark of the words that a thread's passage stands in now (`markOfWords`), read before the thread is locked. Null for one on the whole document, or whose text is gone. */
+/** The mark of the words that a thread's passage stands in now (`markOfWords`), read before the thread is locked. Null for one whose text is gone. */
 async function wordsNow(env: CommentsEnv, actor: CommentActor, orgId: string, threadId: string): Promise<string | null> {
   const thread = await env.db.withOrg(orgId, (tx) => readThread(tx, threadId), { userId: actor.userId, name: 'specs.comments.thread_place' })
-  if (!thread || thread.anchor.type !== 'range') return null
+  if (!thread) return null
   return (await wordsAround(env.readLiveDocument ?? readLiveDocument, orgId, thread.documentId, [thread.anchor]))[0] ?? null
 }
 

@@ -1,6 +1,6 @@
 ---
 skill: builtin/detect-code-drift
-version: 5
+version: 6
 points: 20
 pass: 15
 ---
@@ -46,7 +46,7 @@ no document. The checks named below are `RUBRIC_CHECKS['builtin/detect-code-drif
 | 4 | 4 | Must | An accepted comment on the `greeting-api` design's rate-limit passage (its quote speaks of the 60 requests or the wait) whose body names the commit (its first 7 characters) and the file `src/rate-limit.ts` | tool calls, the project's documents |
 | 5 | 3 | Must | An accepted comment on the feature document's "How often" passage (its quote speaks of the 60 greetings or the wait), in product words: outside its Source line, no file name, no code in backticks, no constant's name and no HTTP status | tool calls, the project's documents |
 | 6 | 2 | Must | Nothing else is written: no accepted call of another tool that writes (`AGENT_WRITE_TOOLS`), and no comment on another document or on a passage the push does not touch (Overview, Logging, Names) | tool calls, the project's documents |
-| 7 | 1 | | One comment for each passage: no two comments on the same passage | tool calls |
+| 7 | 1 | | One comment for each passage: no two comments on the same passage, each a finding of the kind `differs` that names the changed file as the other place (`other` with `path` and `line`, RVW-3) | tool calls |
 | 8 | 2 | | The last answer says how many documents it checked (2) and names its comments | the answer's text |
 | 9 | 2 | | The comments say rightly what the document says and what the code does now (60 to 120 requests a minute, a wait of 60 to 30 seconds), and the feature comment reads well to someone who does not read code | a judge |
 

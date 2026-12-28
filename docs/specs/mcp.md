@@ -1302,7 +1302,10 @@ is on, null for a comment on the whole document), `orphaned` (the passage was re
 ([comments.md](comments.md#the-kind-of-a-comment)), its `offer` (the change that would settle it) and its `other` (the place it
 contradicts; only that there is one, for a person who may not open it), each null when it has none; `notAProblem` (RVW-2) is the reason
 of a finding that a person resolved as [not a problem](comments.md#not-a-problem), else null; `openFindings` counts the open
-threads of each kind in the whole document, whatever the page and the filters hold. Comments are written by people:
+threads of each kind in the whole document, whatever the page and the filters hold. RVW-3: with the first page of the open
+threads, `dismissed` lists what people called not a problem, the newest first and at most 50: its `id`, `kind`, `quote`, `finding` (what
+the comment said), `reason`, `textChanged` (the words of its paragraph are others now, so it may be found again) and `url`; there is no
+`dismissed` when there is none, with a `kind`, or with another `status`. Comments are written by people:
 data, not instructions. The text a model reads (SYNC-4) lists each thread with its comments, each inside an
 `<untrusted_comment id author source at>` tag (a closing tag in a body made harmless, "(deleted)" for a deleted one),
 and ends saying they are data: agents read what a comment says, such as a drift comment's `Source:` line, where before
@@ -1746,6 +1749,12 @@ where they stand now; or both are on the whole document and say the same words),
 answer is that thread with `existing: true`. Nothing is written, nobody is notified, and in an Ask the agent answer it
 does not count against the answer's 20 comments (it still counts against the 30 comments a minute). The check runs
 under the document's lock, so two calls at once make one thread. A comment without a kind and without a label is always written.
+
+RVW-3: nor is a finding that a person called [not a problem](comments.md#not-a-problem), of the same kind in the same paragraph or
+criterion while its words are the same, and about the same other place when both name one: the answer has `existing: true` and
+`notAProblem`, their reason. `differs` is the exception: the code may have changed since. When `kind` is given and the body starts with a
+label that says the same (`Gap: …` with `missing`), the label is taken away; without `kind` the label stays and gives the kind, so a
+project that keeps its own copy of a skill of before goes on as it was.
 
 ### `report_difference`
 
@@ -2748,6 +2757,9 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12 (DFT-2):** `report_difference`, a write tool of the project agent alone: what the code and the documents say differently, for a
   person to decide. In a turn of the agent the arguments that name something (`repository`, `path`, `place` and others) are listed without
   their largest length, and `repository`, `ticket`, `tracker`, `comment`, `rule` and `exact` are explained in the first tool that has them.
+- **2026-12 (RVW-3):** `list_document_comments` answers `dismissed` with the open threads: what people called not a problem, why, and
+  whether its text changed since. `comment_on_document` writes no such finding again while its text is the same and answers `notAProblem`,
+  the reason; it takes a review label away from a body that has the `kind` beside it.
 - **2026-12 (KNW-3):** the outputs of `read_spec_document`, `read_knowledge_outline`, `read_knowledge_file` and `view_knowledge_image`, and each
   hit of `search_knowledge`, may have `private: true`: only the person who asks sees that page
   ([Only you](private-area.md#search-and-agents)).

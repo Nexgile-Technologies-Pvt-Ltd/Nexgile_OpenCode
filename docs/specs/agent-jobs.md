@@ -181,8 +181,8 @@ Commenters, Editors, Admins and Owners (anyone who may suggest). It opens the **
 | Who | Commenter and up (anyone who may suggest) | Commenter and up (anyone who may comment) |
 | What runs | The deterministic checks at once, then an agent job | A chat with the review skill (Review requirements or Review design), sent when the person sends it |
 | What it reads | The document, the checks' report and the frames in Figma that its requirements rest on | The document, its open threads, the documents it links to and that name it, the project's other documents on the same terms, the writing rules |
-| Where the findings go | The **Analyze** tab, grouped; EARS rewrites as suggestions | A comment thread on each passage that would block building or cause rework (Ambiguity, Gap, Conflict with a link to the other document, Duplicate with a delete suggestion), for the team to discuss and resolve; "Nothing that blocks building" when there is none |
-| Run twice | A new analysis replaces the tab's list | No second comment on a passage whose open thread already says the same |
+| Where the findings go | The **Analyze** tab, grouped; EARS rewrites as suggestions | A comment thread on each passage that would block building or cause rework (contradicts, with the other place; missing; unclear; written twice, with the change that removes one), for the team to discuss and resolve; "Nothing that blocks building" when there is none |
+| Run twice | A new analysis replaces the tab's list | No second comment on a passage whose open thread already says the same, or that a person called not a problem |
 | Kill switches | `specs.agent_drafting` (Analyze requirements then answers "Agent drafting is turned off for now" and lists nothing; the same checks still answer in the document's **Checks** tab, [checks.md](checks.md)) | `specs.agent_chat`, `specs.agent_writes`, `specs.agent_chat_skills` (each hides the button) |
 
 Analyze is for the form of each criterion (EARS, structure); a review is for what would make two builders build

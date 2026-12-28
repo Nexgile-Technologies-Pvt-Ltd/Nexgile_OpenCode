@@ -17103,6 +17103,72 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
         {
           "additionalProperties": false,
           "properties": {
+            "dismissed": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "finding": {
+                    "maxLength": 4000,
+                    "type": "string",
+                  },
+                  "id": {
+                    "format": "uuid",
+                    "type": "string",
+                  },
+                  "kind": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "contradicts",
+                          "missing",
+                          "unclear",
+                          "twice",
+                          "differs",
+                        ],
+                        "type": "string",
+                      },
+                      {
+                        "type": "null",
+                      },
+                    ],
+                  },
+                  "quote": {
+                    "anyOf": [
+                      {
+                        "maxLength": 4000,
+                        "type": "string",
+                      },
+                      {
+                        "type": "null",
+                      },
+                    ],
+                  },
+                  "reason": {
+                    "maxLength": 4000,
+                    "type": "string",
+                  },
+                  "textChanged": {
+                    "type": "boolean",
+                  },
+                  "url": {
+                    "maxLength": 2048,
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "quote",
+                  "finding",
+                  "reason",
+                  "textChanged",
+                  "url",
+                ],
+                "type": "object",
+              },
+              "maxItems": 50,
+              "type": "array",
+            },
             "nextCursor": {
               "anyOf": [
                 {
@@ -24287,6 +24353,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "existing": {
               "const": true,
               "type": "boolean",
+            },
+            "notAProblem": {
+              "maxLength": 4000,
+              "type": "string",
             },
             "thread": {
               "additionalProperties": false,

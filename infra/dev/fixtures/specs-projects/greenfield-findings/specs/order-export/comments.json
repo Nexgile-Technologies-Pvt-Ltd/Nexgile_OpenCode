@@ -1,0 +1,12 @@
+[
+  {
+    "document": "design",
+    "quote": "The files lie in the shop's own storage",
+    "author": "Mia Member",
+    "body": "Nothing says whether the files are encrypted, and they hold addresses.",
+    "kind": "missing",
+    "status": "resolved",
+    "notAProblem": true,
+    "replies": [{ "author": "Adam Admin", "body": "The storage encrypts every file by itself." }]
+  }
+]

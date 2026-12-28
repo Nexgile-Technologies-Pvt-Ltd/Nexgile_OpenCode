@@ -10,18 +10,23 @@ import { createHash } from 'node:crypto'
 import { InviteGuestResult, SpecCommentThread, SpecCommentThreadList } from '@nexgile/platform-client'
 import { uniqueEmail, type Answer, type Person } from '../../../test/helpers/two-orgs.ts'
 import { areaWorld, type AreaWorld, type Part } from '../areas/__tests__/world.ts'
-import { commentsEnv, createThread, type CommentActor } from '../comments.ts'
+import { dismissedWithReasons } from '../comment-kinds.ts'
+import { commentsEnv, createThread, setThreadStatus, type CommentActor } from '../comments.ts'
+import { startCollab, type CollabService } from '../collab/index.ts'
 import { indexThread } from '../search/indexer.ts'
 
 setDefaultTimeout(60_000)
 
 const DAY = 86_400_000
 let s: AreaWorld
+let collab: CollabService
 
 beforeAll(async () => {
   s = await areaWorld()
+  collab = await startCollab({ db: s.w.t.db, config: s.w.config.specsCollab, logger: s.w.deps.logger, authenticator: s.w.deps.authenticator, audit: s.w.deps.auditSink, now: () => s.w.clock.now })
 }, 120_000)
 afterAll(async () => {
+  await collab?.close()
   await s?.w.close()
 }, 60_000)
 
@@ -199,6 +204,22 @@ describe('a finding for members only (RVW-1)', () => {
     const seen = await call(guest, 'GET', threadsPath(doc))
     expect(seen.body.items.map((t: { kind: string; other: unknown }) => [t.kind, t.other])).toEqual([['contradicts', { readable: false, type: 'document' }]])
     expect(seen.text).not.toContain(secret)
+  })
+
+  test('RVW-3: what a member called not a problem in such a thread holds the members’ agents back; the agent of a guest neither reads the reason nor hears of it', async () => {
+    const doc = (await aSpec('Rebates')).docs.requirements!
+    const partner = await guestWith({ wholeProject: true, role: 'editor' })
+    const agentOf = (who: Person) => createThread(commentsEnv(s.w.deps), { userId: who.userId, source: 'agent' }, s.A, doc, { anchor: { type: 'document' }, body: 'Nobody says who gets a rebate', kind: 'missing', unlessSame: true })
+    const made = await agentOf(s.P.lead)
+    expect(made.membersOnly).toBe(true)
+    await setThreadStatus(commentsEnv(s.w.deps), { userId: s.P.lead.userId, source: 'person' }, s.A, made.id, 'resolved', { notAProblem: 'We settle that with each customer.' })
+    const told = async (who: Person) => [...(await s.w.deps.db.withOrg(s.A, (tx) => dismissedWithReasons(tx, doc, 50), { userId: who.userId }))]
+    expect(await told(s.P.lead)).toMatchObject([{ id: made.id, membersOnly: true, finding: 'Nobody says who gets a rebate', reason: 'We settle that with each customer.' }])
+    expect(await told(partner)).toEqual([])
+    expect(await agentOf(s.P.whole)).toMatchObject({ id: made.id, existing: true, status: 'resolved' })
+    const theirs = await agentOf(partner)
+    expect([theirs.id === made.id, theirs.existing]).toEqual([false, undefined])
+    expect(JSON.stringify(theirs)).not.toContain('each customer')
   })
 })
 

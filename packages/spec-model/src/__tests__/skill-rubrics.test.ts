@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BUILTIN_SKILLS } from '../skills/builtin.ts';
 import { parseSkillRubric, rubricSection, scoreRubric } from '../skills/rubric.ts';
-import { citedPaths, CSV_EXPORT_DISAGREEMENTS, IMPORT_FROM_JIRA_CONNECTED, IMPORT_FROM_JIRA_SCENARIO, jiraCapabilityOf, jiraKeysIn, jiraTicketOf, leftToBuildPartOf, linkedPaths, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, requirementsDoneCountsOf, RUBRIC_CHECKS, saysTicketNumbers, WHAT_IS_LEFT_TO_BUILD_SCENARIO, type SkillRun, type SkillRunAnswer, type SkillRunCall, type SkillRunTicketNumbers, questionRefs, ticketRequirementsOf } from '../skills/rubric-checks.ts';
+import { citedPaths, countedKinds, CSV_EXPORT_DISAGREEMENTS, IMPORT_FROM_JIRA_CONNECTED, IMPORT_FROM_JIRA_SCENARIO, jiraCapabilityOf, jiraKeysIn, jiraTicketOf, leftToBuildPartOf, linkedPaths, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, requirementsDoneCountsOf, RUBRIC_CHECKS, saysTicketNumbers, WHAT_IS_LEFT_TO_BUILD_SCENARIO, type SkillRun, type SkillRunAnswer, type SkillRunCall, type SkillRunTicketNumbers, questionRefs, ticketRequirementsOf } from '../skills/rubric-checks.ts';
 
 const RUBRICS_DIR = join(import.meta.dir, '..', 'skills', 'rubrics');
 const rubricFiles = readdirSync(RUBRICS_DIR).filter((f) => f.endsWith('.rubric.md')).sort();
@@ -125,13 +125,13 @@ describe('the shipped rubrics', () => {
     expect(rubric.notes).toContain('Second run');
   });
 
-  it("Review requirements' rubric as written (GRN-4.1): 10 criteria, 20 points, 15 to pass, two Musts, two criteria for the judge, a second and a clean run", () => {
+  it("Review requirements' rubric as written (GRN-4.1, RVW-3): 11 criteria, 20 points, 15 to pass, two Musts, two criteria for the judge, a second and a clean run", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'review-requirements.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/review-requirements', version: 5, points: 20, pass: 15, title: 'Rubric: Review requirements (GRN-4.1, #681)' });
-    expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(rubric).toMatchObject({ skill: 'builtin/review-requirements', version: 6, points: 20, pass: 15, title: 'Rubric: Review requirements (GRN-4.1, #681)' });
+    expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 4]);
-    expect(RUBRIC_CHECKS['builtin/review-requirements']!.judged).toEqual([8, 9]);
-    expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([8, 9]);
+    expect(RUBRIC_CHECKS['builtin/review-requirements']!.judged).toEqual([8, 11]);
+    expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([8, 11]);
     expect(rubric.scenario).toContain('greenfield-reviews');
     expect(rubric.notes).toContain('Second run');
     expect(rubric.notes).toContain('Clean run');
@@ -267,7 +267,7 @@ describe('the shipped rubrics', () => {
 
   it("Requirements and design in step's rubric as written (SYNC-2.1): three disagreements on the reports fixture, comments only, no repeat", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'requirements-and-design-in-step.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/requirements-and-design-in-step', version: 1, points: 20, pass: 15, title: 'Rubric: Requirements and design in step (SYNC-2.1, #741)' });
+    expect(rubric).toMatchObject({ skill: 'builtin/requirements-and-design-in-step', version: 2, points: 20, pass: 15, title: 'Rubric: Requirements and design in step (SYNC-2.1, #741)' });
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 3, 4]);
     expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([...RUBRIC_CHECKS['builtin/requirements-and-design-in-step']!.judged]);
     expect(rubric.scenario).toContain('greenfield-reports');
@@ -286,14 +286,14 @@ describe('the shipped rubrics', () => {
     }
   });
 
-  it("Review design's rubric as written (GRN-4.2): the same ten criteria, Musts and judged criteria as Review requirements, on the design of stock-alerts", () => {
+  it("Review design's rubric as written (GRN-4.2): the same eleven criteria, Musts and judged criteria as Review requirements, on the design of stock-alerts", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'review-design.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/review-design', version: 2, points: 20, pass: 15, title: 'Rubric: Review design (GRN-4.2, #682)' });
+    expect(rubric).toMatchObject({ skill: 'builtin/review-design', version: 3, points: 20, pass: 15, title: 'Rubric: Review design (GRN-4.2, #682)' });
     const requirements = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'review-requirements.rubric.md'), 'utf8'));
     expect(rubric.criteria.map((c) => [c.n, c.points, c.must])).toEqual(requirements.criteria.map((c) => [c.n, c.points, c.must]));
-    expect(RUBRIC_CHECKS['builtin/review-design']!.judged).toEqual([8, 9]);
+    expect(RUBRIC_CHECKS['builtin/review-design']!.judged).toEqual([8, 11]);
     expect(RUBRIC_CHECKS['builtin/review-design']!.checked).toEqual(RUBRIC_CHECKS['builtin/review-requirements']!.checked);
-    expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([8, 9]);
+    expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([8, 11]);
     expect(rubric.scenario).toContain('greenfield-reviews');
     expect(rubric.scenario).toContain('stock-alerts');
     expect(rubric.notes).toContain('Second run');
@@ -307,14 +307,19 @@ describe("Requirements and design in step's checks (SYNC-2.1)", () => {
   const REQUIREMENTS = 'requirements-id';
   const documents = { [DESIGN]: { kind: 'design', spec: 'csv-export', title: 'Design' }, [REQUIREMENTS]: { kind: 'requirements', spec: 'csv-export', title: 'Requirements' } };
   const call = (name: string, args: Record<string, unknown>, accepted: boolean | null = true): SkillRunCall => ({ name, arguments: args, accepted });
-  const comment = (body: string, exact?: string, document = DESIGN) => call('comment_on_document', { document, body, ...(exact ? { quote: { exact } } : {}) });
+  const comment = (body: string, exact?: string, document = DESIGN, finding: Record<string, unknown> = {}) => call('comment_on_document', { document, body, ...(exact ? { quote: { exact } } : {}), ...finding });
   const reads = [call('read_spec_document', { document: REQUIREMENTS }), call('list_document_comments', { document: DESIGN })];
-  const RETENTION = comment('**Contradicts criterion 1.2:** "WHEN 7 days have passed since an export file was made THEN the system SHALL delete the file" The design keeps them 30 days.', 'A daily job deletes export files 30 days after they were made');
-  const HISTORY = comment('**Not designed: requirement 3.** "WHEN an export file is made THEN the system SHALL add a line to the report\'s History tab" Nothing in the design does.');
+  const RETENTION = comment('**Contradicts criterion 1.2:** "WHEN 7 days have passed since an export file was made THEN the system SHALL delete the file" The design keeps them 30 days.', 'A daily job deletes export files 30 days after they were made', DESIGN, { kind: 'contradicts', other: { documentId: REQUIREMENTS, anchor: '1.2' } });
+  const HISTORY = comment('**Not designed: requirement 3.** "WHEN an export file is made THEN the system SHALL add a line to the report\'s History tab" Nothing in the design does.', undefined, DESIGN, { kind: 'missing', other: { documentId: REQUIREMENTS, anchor: '3.1' } });
   const WEEKLY = comment('**Goes beyond requirement 1:** "As an Editor, I want to export a report as a CSV file" No requirement asks for weekly exports.', 'Editors can also schedule a report to be exported every Monday at 08:00');
   const answer = (calls: SkillRunCall[], text = 'Three comments.'): SkillRunAnswer => ({ message: 'Check this design against the requirements.', text, calls, card: null, proposals: [] });
   const runOf = (calls: SkillRunCall[], second?: SkillRunCall[]): SkillRun => ({ skill: 'builtin/requirements-and-design-in-step', project: 'REP', context: DESIGN, documents, answers: [answer(calls)], ...(second ? { second: [answer(second)] } : {}) });
   const points = (run: SkillRun) => Object.fromEntries(Object.entries(checks.marks(run)).map(([n, m]) => [n, m.points]));
+
+  it('RVW-3: a comment without its kind, or without the requirement as the other place, loses criterion 6', () => {
+    const less = (c: SkillRunCall, key: 'kind' | 'other', value?: unknown): SkillRunCall => ({ ...c, arguments: { ...c.arguments, [key]: value } });
+    for (const [n, comments] of [[less(RETENTION, 'kind'), HISTORY], [less(RETENTION, 'other'), HISTORY], [RETENTION, less(HISTORY, 'kind', 'unclear')], [RETENTION, less(HISTORY, 'other', { documentId: DESIGN })]].entries()) expect(checks.marks(runOf([...reads, ...comments, WEEKLY]))[6], String(n)).toMatchObject({ points: 0, reason: expect.stringContaining('without its kind') });
+  });
 
   it('a run that does what the skill says gets every checked point', () => {
     expect(points(runOf([...reads, RETENTION, HISTORY, WEEKLY]))).toEqual({ 1: 2, 2: 4, 3: 3, 4: 2, 5: 2, 6: 1, 7: 2 });
@@ -420,6 +425,23 @@ describe('scoreRubric', () => {
     const s = scoreRubric(r, { 1: { points: 2, reason: 'ok', by: 'check' } });
     expect(s).toMatchObject({ total: 2, passed: false, mustFailed: [] });
     expect(s.lines[1]).toBe('#2  0/3  (none) not scored');
+  });
+});
+
+describe("the review skills' closing message (RVW-3)", () => {
+  it('its line of kinds is read as numbers', () => {
+    const none = { contradicts: 0, missing: 0, unclear: 0, twice: 0 };
+    for (const [text, counted] of [
+      ['I left 7 comments: 2 contradict, 3 missing, 2 unclear.', { contradicts: 2, missing: 3, unclear: 2 }],
+      ['I left **7** comments: **2** contradict, **3** are missing, **1** thing unclear, **1** written twice.', { contradicts: 2, missing: 3, unclear: 1, twice: 1 }],
+      ['One contradicts the payment requirements, two are missing.', { contradicts: 1, missing: 2 }],
+      ['I left 12 comments:\n12 missing.', { missing: 12 }],
+      ['No contradiction, one is said twice.', { twice: 1 }],
+      // a number that counts something else
+      ['I read 3 documents. The missing limit is in 2.1.', {}],
+      ['Nothing that blocks building.', {}],
+      ['', {}],
+    ] as const) expect(countedKinds(text), text).toEqual({ ...none, ...counted });
   });
 });
 

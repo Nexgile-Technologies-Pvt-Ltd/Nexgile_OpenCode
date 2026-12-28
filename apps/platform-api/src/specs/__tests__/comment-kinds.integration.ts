@@ -643,17 +643,84 @@ describe('not a problem', () => {
     const kept = [await stored(text.id), await stored(code.id), await stored(whole.id)].map((r) => r.of)
     expect(kept[0]).toMatch(/^[0-9a-f]{64}$/)
     expect(kept[1]).toMatch(/^[0-9a-f]{64}$/)
-    expect([kept[2], kept[0] === kept[1]]).toEqual([null, false])
-    const all = [text.id, code.id, whole.id]
-    expect(await marks(all)).toEqual(kept)
+    expect(kept[2]).toMatch(/^[0-9a-f]{64}$/)
+    expect(new Set(kept).size).toBe(3)
+    const all = [text.id, code.id]
+    expect(await marks([...all, whole.id])).toEqual(kept)
+    kept.pop()
     // another paragraph and another line of the code
     await rewrite(doc, (m) => m.replace('halved', 'cut to a third').replace('pay(order)', 'payBack(order)'))
     expect(await marks(all)).toEqual(kept)
+    // all of the document is another when any of it changed
+    expect((await marks([whole.id]))[0]).not.toBe((await stored(whole.id)).of)
     await rewrite(doc, (m) => m.replace('A refund is paid within 30 days.', 'A refund is paid within 30 days, to the card.').replace('days > 30)', 'days > 30 && !used)'))
     const now = await marks(all)
     expect([now[0] === kept[0], now[1] === kept[1], now[0] === null, now[1] === null]).toEqual([false, false, false, false])
     await rewrite(doc, (m) => m.replace('A refund is paid within 30 days, to the card.', 'Nothing of it is left.'))
     expect((await marks(all))[0] === kept[0]).toBe(false)
+  })
+})
+
+describe('RVW-3: what a person called not a problem does not come back', () => {
+  const refusal = async (doc: Doc, exact: string | null, kind: FindingKind, extra: Extra = {}) => {
+    const t = await byAgent(doc, exact, `Again, in other words (${kind}).`, { kind, ...extra })
+    return t.existing ? t.id : null
+  }
+
+  test('an agent’s finding of the same kind in the same words writes nothing, also from an old copy of the skill with a label; another kind and another paragraph do; changed words bring it back', async () => {
+    const doc = await newDoc(LIMITS)
+    const found = await byAgent(doc, 'within 30 days', 'Nobody says when the days begin.', { kind: 'unclear' })
+    await noProblem(P.editor, found.id, 'They begin with the delivery.')
+    const before = await threadsIn(doc)
+    expect(await refusal(doc, 'A refund is paid', 'unclear')).toBe(found.id)
+    const labelled = await byAgent(doc, 'within 30 days', 'Ambiguity: when do they begin?')
+    expect([labelled.existing, labelled.id, labelled.status, labelled.comments.at(-1)!.body]).toEqual([true, found.id, 'resolved', 'They begin with the delivery.'])
+    // two at the same moment
+    expect(await Promise.all([refusal(doc, 'within 30 days', 'unclear'), refusal(doc, 'within 30 days', 'unclear')])).toEqual([found.id, found.id])
+    expect(await threadsIn(doc)).toBe(before)
+    expect(await verbsOf(found.id)).toEqual(['thread_created', 'replied', 'resolved'])
+    // a text elsewhere in the document says nothing of this one
+    await rewrite(doc, (m) => `${m}\n\nOne more line at the end.\n`)
+    expect(await refusal(doc, 'within 30 days', 'unclear')).toBe(found.id)
+    expect(await refusal(doc, 'One more line', 'unclear')).toBeNull()
+    expect(await refusal(doc, 'within 30 days', 'missing')).toBeNull()
+    await rewrite(doc, (m) => m.replace('A refund is paid within 30 days.', 'A refund is paid within 30 days or so.'))
+    expect(await refusal(doc, 'within 30 days or so', 'unclear')).toBeNull()
+  })
+
+  test('a person may say it again; resolved without a reason, or opened again, it holds nothing back', async () => {
+    const doc = await newDoc(LIMITS)
+    const found = await byAgent(doc, 'within 30 days', 'Nobody says when the days begin.', { kind: 'unclear' })
+    await noProblem(P.editor, found.id, 'They begin with the delivery.')
+    const own = await made(P.ana, doc, 'within 30 days', { kind: 'unclear' })
+    expect(own.id).not.toBe(found.id)
+    expect((await w.call(P.ana, 'POST', `${threadPath(own.id)}/resolve`)).status).toBe(200)
+    await reopen(P.editor, found.id)
+    expect(await refusal(doc, 'within 30 days', 'unclear')).toBe(found.id)
+    expect((await w.call(P.editor, 'POST', `${threadPath(found.id)}/resolve`)).status).toBe(200)
+    expect(await refusal(doc, 'within 30 days', 'unclear')).toBeNull()
+  })
+
+  test('another place that it contradicts is another finding; what the code does may have changed; the whole document counts with all of its words', async () => {
+    const doc = await newDoc(LIMITS)
+    const [law, plan] = [await newDoc('Money is back after 14 days.\n\nIn December after 20 days.'), await newDoc('We pay on the same day.')]
+    const at = (documentId: string, quote?: string) => ({ other: { type: 'document', documentId, ...(quote ? { quote } : {}) } }) as Extra
+    const clash = await byAgent(doc, 'within 30 days', 'The law says 14.', { kind: 'contradicts', ...at(law.id, 'back after 14 days') })
+    await noProblem(P.editor, clash.id, 'That law is not for shops.')
+    expect(await refusal(doc, 'within 30 days', 'contradicts', at(law.id, 'Money is back after 14 days.'))).toBe(clash.id)
+    expect(await refusal(doc, 'within 30 days', 'contradicts', at(law.id))).toBe(clash.id)
+    expect(await refusal(doc, 'within 30 days', 'contradicts')).toBe(clash.id)
+    expect(await refusal(doc, 'within 30 days', 'contradicts', at(law.id, 'In December after 20 days.'))).toBeNull()
+    const lines = { other: { type: 'code', path: 'src/refund.ts', line: 3 } } as Extra
+    const code = await byAgent(doc, 'days > 30', 'The code allows 60.', { kind: 'differs', ...lines })
+    await noProblem(P.editor, code.id, 'The next release changes it.')
+    expect(await refusal(doc, 'days > 30', 'differs', lines)).toBeNull()
+
+    const whole = await byAgent(plan, null, 'Nobody says who pays.', { kind: 'missing' })
+    await noProblem(P.editor, whole.id, 'The shop does.')
+    expect(await refusal(plan, null, 'missing')).toBe(whole.id)
+    await rewrite(plan, (m) => m.replace('same day', 'next day'))
+    expect(await refusal(plan, null, 'missing')).toBeNull()
   })
 })
 

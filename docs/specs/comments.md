@@ -60,11 +60,12 @@ text, and works on an approved document too.
   reopening or skipping keeps it. Nobody is notified of a rating. Admins and Owners see the counts per skill on the
   Skills tab ([skills.md](skills.md#ratings-of-the-agents-comments)).
 - A review by the agent (the built-in skill Review requirements, [skills.md](skills.md#review-requirements)) leaves one
-  thread per finding, its first comment starting with the kind: **Ambiguity:**, **Gap:**, **Conflict:** or
-  **Duplicate:**. Run again, it does not repeat a finding while its thread is open: the agent or a coding agent over
-  MCP that comments with the same label on the same passage (or another phrase of the same criterion or paragraph)
-  is answered with the open thread, and nothing is written. Once the thread is resolved, the finding can be made again
-  ([The kind of a comment](#the-kind-of-a-comment)).
+  thread per finding, with its [kind](#the-kind-of-a-comment), the place it contradicts or repeats, and the change that would settle it
+  when one is obvious. Run again, it does not repeat a finding while its thread is open: the agent or a coding agent over
+  MCP that comments with the same kind on the same passage (or another phrase of the same criterion or paragraph)
+  is answered with the open thread, and nothing is written. Once the thread is resolved, the finding can be made again,
+  unless a person called it [not a problem](#not-a-problem). A project that keeps its own copy of a review skill of before December 2026
+  still gets comments that start with **Ambiguity:**, **Gap:**, **Conflict:** or **Duplicate:**; they get their kind from that word.
 - A thread that says "A question about a source, to …" was made with **Ask the owner**
   ([sources.md](sources.md#ask-who-keeps-the-file)). **Use as source** at a reply makes its words a source of the requirement.
 - **Copy link** copies the address of the document with the thread (`…/<document>?thread=<id>`). Anyone who can read
@@ -153,7 +154,10 @@ Whoever may resolve a finding can also say that it is **not a problem**, with th
 - The reason is written as the last comment of the thread, by the person who gave it, and the thread is resolved. Whoever started the
   thread is told that it is resolved.
 - The reason and the words that it was given for go to the next review, so that the same finding does not come back while the text
-  is the same. When the paragraph or criterion was changed since, it can be found again.
+  is the same: the agent reads both before it writes, and what it writes all the same (the same kind in the same paragraph or criterion) is
+  not kept. When the paragraph or criterion was changed since, it can be found again. A finding that another document or file says otherwise
+  is another one when it is about another place, and what the code does (**Differs**) can always be said again. A person may write
+  what they want.
 - For a finding of an agent it counts as **Not useful**, unless the person rates it themselves. The counts of each skill hold it.
 - Opening the thread again takes the "not a problem" away; the comment with the reason stays.
 

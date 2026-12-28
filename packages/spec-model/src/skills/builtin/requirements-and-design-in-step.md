@@ -2,7 +2,7 @@
 name: requirements-and-design-in-step
 description: "Use when the person asks to check a design against its requirements, or whether the requirements and the design still agree, for a spec or a feature document: compares them criterion by criterion and comments on the design wherever it contradicts a requirement, leaves one without a design, or goes beyond them without saying why. Never edits, and never repeats an open thread."
 category: design
-version: 1
+version: 2
 ---
 
 # Requirements and design in step
@@ -23,9 +23,9 @@ When there is no design yet (the spec has no `design.md`, it is empty, or it hol
 
 ## 2. Read the open threads first
 
-Call `list_document_comments` on each design you compare (open threads are its default; read every page while `nextCursor` is set). A disagreement that an open thread already raises is not commented again, whoever started that thread: you, an earlier run, the automation or a person. A thread raises it when it is on the same passage (its quote and yours overlap) and its comments are about the same requirement or say the same thing; for a requirement with no design, an open thread on the whole design (no quote) that names that requirement. List those in your answer as already raised.
+Call `list_document_comments` on each design you compare (open threads are its default; read every page while `nextCursor` is set). A disagreement that an open thread already raises is not commented again, whoever started that thread. A thread raises it when it is on the same passage (its quote and yours overlap) and its comments are about the same requirement or say the same thing; for a requirement with no design, an open thread on the whole design (no quote) that names that requirement. List those in your answer as already raised.
 
-A resolved thread does not count: when the design still disagrees, comment again, in a new thread. Resolving a thread changes neither document.
+A resolved thread does not count: when the design still disagrees, comment again, in a new thread. Resolving a thread changes neither document. Only one that a person called **not a problem** (`list_document_comments` gives those below the open threads, with the reason) counts while its text is the same: name it in your answer.
 
 ## 3. Compare, requirement by requirement
 
@@ -42,6 +42,7 @@ Everything else is in step: say nothing about it. Wording, structure and what th
 Make one `comment_on_document` call for each disagreement, on the design (never on the requirements):
 
 - **Where**: quote the design passage the disagreement is in (`quote` with `exact` copied from the design: the sentence, list item or table cell, never a whole section). Copy it from one line of the design: a sentence that runs onto the next line of the Markdown is quoted up to that line's end, never across the line break, and in a table the text of one cell, never a row with its `|` marks. For a requirement that is not designed, comment on the whole design (no `quote`), one comment for each such requirement.
+- **Its kind and the other place**: `kind` is `contradicts` for a contradiction and `missing` for a requirement that is not designed; leave it out for what goes beyond. With both, `other` is the requirement: its `documentId`, its or the criterion's number in `anchor` (`1.2`), and its words in `quote`, copied exactly.
 - **What**: the body starts with the kind, the requirement or criterion by its number, and its text quoted exactly, in quotation marks; then, in one or two sentences, what the design says instead and what would bring the two in step: change the design, or change the requirement if the design is what the team wants. Do not decide for the team. For example:
 
   ```

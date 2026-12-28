@@ -224,7 +224,11 @@ describe("the skill's part of a run's first message", () => {
     const { text, cut } = skillSectionText(long)
     expect(cut).toBe(true)
     expect([...text]).toHaveLength(AUTOMATION_LIMITS.agentSkillChars)
-    expect(agentPromptMessage({ ...base, skill: { name: 'x', body: long } })).toContain(`(The skill's text was cut at ${AUTOMATION_LIMITS.agentSkillChars.toLocaleString('en')} characters.)`)
+    expect(agentPromptMessage({ ...base, skill: { name: 'x', body: long } })).toContain(
+      `(The skill's text was cut at ${AUTOMATION_LIMITS.agentSkillChars.toLocaleString('en')} characters. Read all of it with \`read_skill\` (\`skill\`: "x") before you do anything else.)`,
+    )
+    // the rest is not asked for when the message has all of it
+    expect(agentPromptMessage({ ...base, skill: { name: 'x', body: 'Rules' } })).not.toContain('read_skill')
     expect(skillSectionText('😀'.repeat(AUTOMATION_LIMITS.agentSkillChars)).cut).toBe(false)
   })
 
@@ -241,8 +245,17 @@ describe("the skill's part of a run's first message", () => {
       skill: { name: 's'.repeat(64), body: '<skill'.repeat(AUTOMATION_LIMITS.agentSkillChars) },
     })
     expect([...text].length).toBeLessThanOrEqual(AGENT_CHAT_LIMITS.textChars)
-    const worstSkill = agentPromptMessage({ ...base, instructions: 'i'.repeat(AUTOMATION_LIMITS.agentInstructionsChars), skill: { name: 'x', body: '</skill>'.repeat(AUTOMATION_LIMITS.agentSkillChars / 8) } })
-    expect([...worstSkill].length).toBeLessThanOrEqual(AGENT_CHAT_LIMITS.textChars)
+    // a skill that just fits, so that only the length of the whole message cuts it: the line about that fits too
+    for (const name of ['x', 's'.repeat(200)]) {
+      const worstSkill = agentPromptMessage({
+        ...base,
+        runAsName: 'p'.repeat(500),
+        instructions: 'i'.repeat(AUTOMATION_LIMITS.agentInstructionsChars),
+        tools: effectiveAgentTools({ tools }, 'editor'),
+        skill: { name, body: '</skill>'.repeat(AUTOMATION_LIMITS.agentSkillChars / 8) },
+      })
+      expect([...worstSkill].length).toBeLessThanOrEqual(AGENT_CHAT_LIMITS.textChars)
+    }
   })
 })
 

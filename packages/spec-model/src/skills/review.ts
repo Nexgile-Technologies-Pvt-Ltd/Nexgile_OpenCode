@@ -23,6 +23,8 @@
  *   label says (`kindOfLabel`). An open thread is of its own kind and of every kind one of its comments has as a label, so a
  *   review does not write anew what a person sorted differently. `placesOfMoved` says where words that are no longer in the
  *   document as they were quoted stand now, moved and slightly changed.
+ * - RVW-3: the review skills give the kind in a field of its own, and their text has no label: `withoutLabel` takes away one that
+ *   a model writes all the same. A project that changed its copy of a skill of before goes on with labels.
  */
 import { wordsOf } from '../source-anchors.ts';
 
@@ -60,6 +62,18 @@ export function reviewLabelOf(body: string): ReviewLabel | null {
 export function kindOfLabel(body: string): FindingKind | null {
   const label = reviewLabelOf(body);
   return label ? KIND_OF_LABEL[label] : null;
+}
+
+/** RVW-3: the text of a finding of `kind` without the label that says the same (`**Gap:** nothing says …` is `Nothing says …`); any other text as it is. */
+export function withoutLabel(body: string, kind: FindingKind): string {
+  if (kindOfLabel(body) !== kind) return body;
+  const [label] = LABEL.exec(body)!;
+  // the marks that end with the label (`**Gap:** x`), or go on after it (`**Gap: x**`)
+  const opened = /^[\s>]*([*_]*)/.exec(label)![1]!;
+  const [after] = /^[*_]*/.exec(body.slice(label.length))!;
+  const open = after || /[*_]\s*[:\u2013\u2014-]$/.test(label) ? '' : opened;
+  const rest = body.slice(label.length + after.length).trimStart();
+  return rest.trim() === '' ? body : open + rest.charAt(0).toUpperCase() + rest.slice(1);
 }
 
 /** SYNC-2.2: the kinds of disagreement of Requirements and design in step, in the order its skill lists them. */
