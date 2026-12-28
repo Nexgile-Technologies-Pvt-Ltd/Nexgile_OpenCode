@@ -233,3 +233,13 @@ export function lowerCase(text: string, locale?: string): string {
     return text.toLocaleLowerCase()
   }
 }
+
+/** A sentence made of parts, with its first letter in upper case as the person's language writes it ("i" is "İ" in Turkish). */
+export function startSentence(text: string, locale?: string): string {
+  const [first = ''] = text
+  try {
+    return first.toLocaleUpperCase(locale) + text.slice(first.length)
+  } catch {
+    return first.toLocaleUpperCase() + text.slice(first.length)
+  }
+}

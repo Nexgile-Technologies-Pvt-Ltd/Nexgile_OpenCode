@@ -9,6 +9,7 @@
  */
 import { AGENT_CHAT_STEP_LIMITS, feedbackKey, themeKey, type AgentChatMessage, type AgentChatStep, type AgentChatStepTarget, type AgentChatTodo, type AgentChatTodoLine } from '@nexgile/platform-client'
 import { isSafeHref } from '@nexgile/spec-editor'
+import { formatList, startSentence } from '../../../format'
 import { feedbackItemPath, knowledgeFilePath, ownDocPath, skillPath, specPartPath, testCasePath, themePath, workItemPath } from '../../paths'
 import { durationWords, elapsedSeconds } from '../model'
 import type { ChatPlace } from './answer'
@@ -98,7 +99,7 @@ export function sumLine(steps: readonly AgentChatStep[], count: number, t: Words
   }
   const things = THINGS.flatMap((x) => (read.has(x.key) ? [t(key(x.key), { count: read.get(x.key)!.size })] : []))
   const parts = [
-    ...(things.length > 0 ? [t(key('read'), { things: new Intl.ListFormat(locale, { type: 'conjunction' }).format(things) })] : []),
+    ...(things.length > 0 ? [t(key('read'), { things: formatList(things, { locale }) })] : []),
     ...(code > 0 ? [t(key('code'), { count: code })] : []),
     ...(searches > 0 ? [t(key('searches'), { count: searches })] : []),
     ...(writes > 0 ? [t(key('writes'), { count: writes })] : []),
@@ -112,7 +113,7 @@ export function sumLine(steps: readonly AgentChatStep[], count: number, t: Words
   const failed = steps.filter((s) => s.state === 'failed').length
   if (failed > 0) named.push(t(key('failed'), { count: failed }))
   const line = named.join(', ')
-  return line === '' ? '' : line.charAt(0).toLocaleUpperCase(locale) + line.slice(1)
+  return startSentence(line, locale)
 }
 
 /** How long the answer took, or takes so far: "2 min 10 s". */

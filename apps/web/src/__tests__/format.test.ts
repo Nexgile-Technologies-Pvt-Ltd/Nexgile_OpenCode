@@ -27,6 +27,7 @@ import {
   lowerCase,
   numberFormat,
   relativeTimeFormat,
+  startSentence,
   typedNumber,
   zoneName,
 } from '../format'
@@ -237,6 +238,15 @@ describe('the formatters', () => {
     expect(lowerCase('İSTANBUL', 'tr')).toBe('istanbul')
     expect(lowerCase('ÉCOLE Ünïcode')).toBe('école ünïcode')
     expect(lowerCase('ABC', 'not a language!')).toBe('abc')
+  })
+
+  it('starts a sentence with a capital letter by the language', () => {
+    expect(startSentence('read 6 documents')).toBe('Read 6 documents')
+    expect(startSentence('iki belge', 'tr')).toBe('İki belge')
+    expect(startSentence('élan', 'fr')).toBe('Élan')
+    expect(startSentence('𐐨x and y')).toBe('𐐀x and y')
+    expect(startSentence('abc', 'not a language!')).toBe('Abc')
+    expect(startSentence('')).toBe('')
   })
 
   it('are the only ones under apps/web/src: no other file makes an Intl formatter or calls toLocale…', () => {

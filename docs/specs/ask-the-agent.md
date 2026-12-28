@@ -810,7 +810,7 @@ switch.
 
 This comes with the new screens of Specs (the switch `specs.new_screens`), and shows over the text of the answer:
 
-- **What the agent does now**, from the first second on: "Thinking about your question…", then "Reading Saved basket › Requirements" or
+- **What the agent does now**, from the first second on: "Working on the answer…", then "Reading Saved basket › Requirements" or
   "Searching the code".
 - **To do**: the list the agent made, with "4 of 6 done". A line is finished (a tick), being worked on (a turning ring, in
   bold), still open (a circle) or left out (struck through). Of a list with more than seven lines the finished ones are folded

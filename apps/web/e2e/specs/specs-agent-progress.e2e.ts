@@ -199,7 +199,10 @@ test('LIV-2: the connection breaks for 20 seconds: "Connecting again", then ever
     const { fetch } = window
     let isCut = false
     Object.assign(window, { cutStreams: () => (isCut = true, cut.abort()) })
-    window.fetch = (input, init) => fetch(input, !isCut && /\/agent-chats\/[^/]+\/events/.test(String(input instanceof Request ? input.url : input)) ? { ...init, signal: AbortSignal.any([cut.signal, ...(init?.signal ? [init.signal] : [])]) } : init)
+    window.fetch = Object.assign((input: RequestInfo | URL, init?: RequestInit) => {
+      const isStream = /\/agent-chats\/[^/]+\/events/.test(input instanceof Request ? input.url : String(input))
+      return fetch(input, isStream && !isCut ? { ...init, signal: AbortSignal.any([cut.signal, ...(init?.signal ? [init.signal] : [])]) } : init)
+    }, fetch)
   })
   await openShown(ana, team, askPage(team, target), box(ana))
   const { player } = await ask(ana, team, target.project.id, 'Bring the design in line.')
