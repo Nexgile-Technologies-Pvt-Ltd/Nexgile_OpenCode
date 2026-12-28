@@ -1374,6 +1374,28 @@ describe('somebody else works meanwhile', () => {
     expect(await markdownOf(f.id)).toBe(f.markdown)
   })
 
+  test('somebody types in the moment in which the words go in: the new words count whoever wrote them, other ones stay', async () => {
+    const s = await scene()
+    const f = await feature(s, ['The policy one ends.', 'The policy two ends.', 'The policy three ends.'])
+    const id = await madeAll(s, exchange())
+    ok(await act(s, id, 'put'), WordChange)
+    let job: Promise<unknown> = Promise.resolve()
+    // the change of a person is written first, and the job has read the document before it
+    await heldUp(
+      (tx) => tx`select pg_advisory_xact_lock(hashtextextended(${`specs.collab.server-change:${f.id}`}, 0))`,
+      () => write(f.id, f.markdown.replace('policy one', 'contract one').replace('policy two', 'paper two')),
+      async () => {
+        job = run(WORD_CHANGES_PUT_JOB)
+        // changes of one document wait for each other inside the service, where nobody can look; what comes out is the same when this is too short
+        await Bun.sleep(700)
+      },
+    )
+    await job
+    await settle()
+    expect(await get(s, id)).toMatchObject({ state: 'done', rules: count({ all: 3, changed: 2, person: 1 }), reasons: [{ reason: 'changed_meanwhile', rules: 1 }] })
+    expect((await rulesOf(s, f.id)).map((r) => r.text)).toEqual(['The contract one ends.', 'The paper two ends.', 'The contract three ends.'])
+  })
+
   test('a job that another one overtook writes over nothing that was said since; what it did can still be taken back', async () => {
     const s = await scene()
     const f = await feature(s, ['The policy one ends.'])
