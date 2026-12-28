@@ -512,6 +512,19 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
   organisation), then `set specs.agent_web_search --enabled true`. Runbook:
   [specs-agent-chat.md](specs-agent-chat.md#web-search).
 
+### specs.agent_helpers
+
+- **When**: the helpers of Ask the agent answers (LIV-3) misbehave: answers that cost or take more than they should,
+  agent workspaces that run out of memory, or helpers that come back with nothing.
+- **What stops**: an answer that starts has no helpers. The agent is not offered `ask_helpers` and reads everything
+  itself, so a question about many documents takes longer. An answer that is being written keeps the helpers it has; stop
+  it, or wait for its end. **Keeps working**: the chat and all its other tools; the helpers of answers already given stay
+  readable. Owners and admins can also set how many helpers work at the same time for their own organisation, 0 to 4
+  (**Settings → AI → Helpers of the agent**); the switch is for operators.
+- **Command and back on**: `kill specs.agent_helpers` (or `set specs.agent_helpers --deny-org <slug>` for one
+  organisation), then `set specs.agent_helpers --enabled true`. Runbook:
+  [specs-agent-chat.md](specs-agent-chat.md#helpers).
+
 ### specs.open_repository
 
 - **When**: opening repositories on demand (RPO-5, [code-index.md](../cloud/code-index.md#repositories-opened-on-demand))

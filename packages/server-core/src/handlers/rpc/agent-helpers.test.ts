@@ -199,6 +199,50 @@ describe('the normal way', () => {
     expect(logs).toContain('helper h1 done')
   })
 
+  it('"compare 12 documents" with three helpers takes at least 40 % less time than without, and finds the same six contradictions (scripted delays)', async () => {
+    const READ_MS = 40
+    const WRITE_MS = 60
+    // twelve documents of three facts each; six facts are said twice, with another value: four inside a helper's part, two across parts
+    const facts = Array.from({ length: 12 }, (_, d) => Array.from({ length: 3 }, (_, f) => ({ doc: d + 1, name: `fact ${d}.${f}`, value: `${d * 3 + f}` })))
+    for (const [first, second] of [[0, 1], [2, 3], [4, 7], [8, 11], [1, 5], [3, 10]] as const) facts[second]![2] = { doc: second + 1, name: facts[first]![0]!.name, value: 'another' }
+    const contradictions = (text: string) => {
+      const said = [...text.matchAll(/(fact \d+\.\d) is (\w+) \[doc:(\d+)\]/g)]
+      return said.flatMap((a, i) => said.slice(i + 1).filter((b) => b[1] === a[1] && b[2] !== a[2]).map((b) => [a[3], b[3]].map(Number).sort((x, y) => x - y).join(' and '))).sort()
+    }
+    const reads = async (t: FakeTurn, docs: number[]) => {
+      let text = ''
+      for (const doc of docs) {
+        t.activity({ type: 'tool_start', toolName: 'mcp__specs__read_spec_document', toolUseId: `r${doc}`, input: { document: `${doc}` } })
+        await Bun.sleep(READ_MS)
+        t.activity({ type: 'tool_result', toolName: 'mcp__specs__read_spec_document', toolUseId: `r${doc}`, isError: false, result: 'text' })
+        text += facts[doc - 1]!.map((f) => `${f.name} is ${f.value} [doc:${f.doc}]\n`).join('')
+      }
+      await Bun.sleep(WRITE_MS)
+      return text
+    }
+    const planted = ['1 and 2', '2 and 6', '3 and 4', '4 and 11', '5 and 8', '9 and 12']
+
+    const alone = ids()
+    const one = chatHarness(async (t) => void (async () => t.finish(await reads(t, Array.from({ length: 12 }, (_, i) => i + 1))))(), { pollMs: 5 })
+    let from = performance.now()
+    await one.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(alone, { helpers: undefined }))
+    expect(contradictions((await one.ended(alone.messageId)).text!)).toEqual(planted)
+    const without = performance.now() - from
+
+    const id = ids()
+    const part = (n: number) => async (t: FakeTurn) => t.finish(await reads(t, [1, 2, 3, 4].map((d) => n * 4 + d)))
+    const h = play({
+      calls: [[task('Documents 1 to 4'), task('Documents 5 to 8'), task('Documents 9 to 12')]],
+      answer: (told) => told[0]!,
+      helper: { 'Documents 1 to 4': part(0), 'Documents 5 to 8': part(1), 'Documents 9 to 12': part(2) },
+    }, { pollMs: 5 })
+    from = performance.now()
+    await h.send(id)
+    expect(contradictions((await h.ended(id.messageId)).text!)).toEqual(planted)
+    const withThree = performance.now() - from
+    expect(withThree / without).toBeLessThan(0.6)
+  })
+
   it('tells the steps of each helper with its id, and none has the id of a step of the agent', async () => {
     const id = ids()
     const slug = specAgentHelpersSourceSlug(id.chatId)

@@ -448,6 +448,16 @@ export const FLAGS = [
     enforcedIn: 'mcp/tools/web.ts (search_web, read_web_page), mcp/tools/index.ts (their listing) and specs/agent-chat/turns.ts (the prompt of a turn that starts)',
   },
   {
+    key: 'specs.agent_helpers',
+    description:
+      "The helpers of an Ask the agent answer (LIV-3): while off, an answer that starts has none: the agent is not offered ask_helpers and does all the reading itself. Organisation owners and admins also set how many work at the same time, 0 to 4 (settings/agent-helpers).",
+    owner: OWNER,
+    killSwitch: true,
+    defaultOn: true,
+    created: '2026-12-28',
+    enforcedIn: 'specs/agent-chat/turns.ts (the request of an answer that starts)',
+  },
+  {
     key: 'specs.open_repository',
     description:
       "Repositories the agent opens on demand (RPO-5): while off, a project's agent reads its five main repositories only, open_repository is not listed and answers feature_disabled, and the chat, the prompt and each answer name the repositories that are not read. The agent workspaces give up the clones of the others at their next chat turn or job.",

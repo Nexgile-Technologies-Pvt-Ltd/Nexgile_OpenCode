@@ -57,11 +57,11 @@ const SPECS_CHATS: AnswerSource<AgentChatMessageRow> = {
     // AGT-2.4: what an answer that ended changed goes with its `done`, read only while `done` is still to be sent
     const ending = answers.filter((a) => a.status !== 'streaming' && !(at?.messageId === a.id && at.done))
     const changes = ending.length > 0 ? await turnChanges(tx, chat.id, ending.map((a) => a.id)) : null
-    // LIV-1: what the page did not get of the steps and the to-do list
+    // LIV-1, LIV-3: what the page did not get of the steps, the to-do list and the helpers
     const events = new Map<string, ProgressEvent[]>()
     for (const a of answers) {
       const since = at?.messageId === a.id ? at.seq : 0
-      if (!(at?.messageId === a.id && at.done) && Math.max(a.stepsSeq ?? 0, a.todoSeq ?? 0) > since) {
+      if (!(at?.messageId === a.id && at.done) && Math.max(a.stepsSeq ?? 0, a.todoSeq ?? 0, a.helpersSeq ?? 0) > since) {
         events.set(a.id, await progressSince(tx, { userId, projectId: chat.projectId, owner: true }, a, since))
       }
     }

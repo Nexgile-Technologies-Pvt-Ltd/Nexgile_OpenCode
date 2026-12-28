@@ -18,6 +18,7 @@
  *   `version_conflict` shows `web.settings.ai.changedElsewhere` with the edits kept and Reload.
  * - What agents may spend (`AgentLimitsPanel.tsx`), for owners and admins only.
  *
+ * - Helpers of the agent (LIV-3, `AgentHelpersPanel.tsx`): how many read at the same time for an answer.
  * - The agent may search the web (AGT-8, `SpecsWebSearchPanel.tsx`): the Ask the agent chat's web search, on by
  *   default; owners and admins switch it, everyone else reads it.
  * - The agent may look at pictures in files (DRD-8, `DescribePicturesPanel.tsx`), off by default.
@@ -39,6 +40,7 @@ import { PERMISSION_LEVEL_LABEL_KEYS } from '@/lib/permission-labels'
 import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
+import { AgentHelpersPanel } from './AgentHelpersPanel'
 import { AgentLimitsPanel } from './AgentLimitsPanel'
 import { ConnectionDialog, ReplaceKeyDialog } from './AiConnectionDialog'
 import { HostedModelPanel } from './AiHostedModelPanel'
@@ -268,6 +270,8 @@ function AiSettings() {
       </SettingsCard>
 
       {controls.editPolicy && <AgentLimitsPanel />}
+
+      <AgentHelpersPanel canEdit={controls.editPolicy} />
 
       <SettingsCard icon={Globe} id="settings-ai-web-search" title={t('web.settings.ai.webSearch.title')}>
         <SpecsWebSearchPanel canEdit={controls.editPolicy} />

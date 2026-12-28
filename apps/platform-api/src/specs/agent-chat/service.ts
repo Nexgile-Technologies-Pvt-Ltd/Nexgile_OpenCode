@@ -138,6 +138,7 @@ import { mayOnTests } from '../../testing/authz.ts'
 import type { TestsEnv } from '../../testing/service.ts'
 import { recoveryAnswerEnded, recoveryDocumentCreated, recoveryTurnOf } from '../recovery/work-store.ts'
 import { citedReleases, finalCodeRead } from './code-read.ts'
+import { endHelpers } from './helpers.ts'
 import { endSteps } from './steps.ts'
 import { lastMessage, lockMessageAndChat, notifyAnswer, ownChat, readChat, readMessage, shownProposals, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
 
@@ -277,6 +278,8 @@ export interface AgentChatEnv {
    * the turn took it. Without it a steer waits as a queued message does.
    */
   steerTurn?: (turn: { orgId: string; chatId: string; messageId: string; userId: string; text: string }) => Promise<boolean>
+  /** LIV-3: ends one helper of the running answer (turns.ts → `specs:agentChatHelperStop`); false: it does not work any more. */
+  stopHelper?: (turn: { orgId: string; chatId: string; messageId: string; userId: string; helperId: string }) => Promise<boolean>
 }
 
 export interface ChatActor {
@@ -473,13 +476,14 @@ export const mayRaiseTurnCaps = (turn: AgentChatTurnStart): boolean => turn.time
  * answer from now on (the day's cost reserves them); null when it took none, the day or the plan has no room, or it ended.
  */
 export async function raiseTurnCaps(env: AgentChatEnv, turn: AgentChatTurnStart): Promise<TurnCaps | null> {
-  if (!mayRaiseTurnCaps(turn) || !workflowSkillsOn(env, turn.orgId, turn.userId)) return null
+  if (!mayRaiseTurnCaps(turn)) return null
+  const workflows = workflowSkillsOn(env, turn.orgId, turn.userId)
   try {
     return await env.db.withOrg(
       turn.orgId,
       async (tx) => {
         const message = await lockMessageAndChat(tx, turn.messageId)
-        const workflow = message?.status === 'streaming' ? await longRunRead(tx, turn) : null
+        const workflow = message?.status === 'streaming' ? await longRunRead(tx, turn, { workflows }) : null
         const chat = workflow === null ? null : await readChat(tx, turn.chatId)
         if (!chat) return null
         const hosted = await turnOnHostedModel(env, tx, chat, turn.userId, (await refuseWhenNotReady(tx, chat.projectId, env.hostedModel)).hostedModel)
@@ -1032,10 +1036,13 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   const toolsUnreachable = input.toolsUnreachable ?? message.toolsUnreachable
   // LIV-1: a step that still goes on ends with the answer
   const stepsEnded = await endSteps(tx, message, { state: input.status === 'done' ? 'done' : 'stopped', at, ...(input.commits ? { commits: input.commits } : {}) })
+  // LIV-3: and so does a helper
+  const helpersEnded = await endHelpers(tx, { id: message.id, seq: message.seq + stepsEnded }, at)
   const [finished] = await tx.named('specs.agent_chat.finish')<{ seq: number }>`
     update spec_agent_chat_messages set
-      status = ${input.status}, text = ${text}, error_code = ${errorCode}, seq = seq + ${stepsEnded + 1},
+      status = ${input.status}, text = ${text}, error_code = ${errorCode}, seq = seq + ${stepsEnded + helpersEnded + 1},
       steps_seq = case when ${stepsEnded > 0} then seq + ${stepsEnded} else steps_seq end,
+      helpers_seq = case when ${helpersEnded > 0} then seq + ${stepsEnded + helpersEnded} else helpers_seq end,
       citations = ${JSON.stringify(citations)}::text::jsonb, proposals = ${JSON.stringify(proposals)}::text::jsonb,
       questions = case when ${input.status}::text = 'done' then questions end, code_read = ${codeRead}::text::jsonb,
       knowledge_read = ${knowledgeRead.length > 0 ? JSON.stringify(knowledgeRead) : null}::text::jsonb,

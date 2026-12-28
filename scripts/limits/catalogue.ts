@@ -18,6 +18,7 @@ import {
   CLOUD_RUN_LIMITS,
   CODE_RULE_LIMITS,
   MEMBERSHIP_DAYS_MAX,
+  AGENT_CHAT_HELPER_LIMITS,
   AGENT_CHAT_LIMITS,
   AGENT_JOB_LIMITS,
   type AgentLimitName,
@@ -236,6 +237,7 @@ import { INDEXED_FILE_MAX_BYTES, SOURCE_FILE_MAX_BYTES } from '@nexgile/shared/c
 import { SUBMODULE_LIMITS } from '@nexgile/shared/codebase-index/git-pointers'
 import { LARGE_FILE_MAX_BYTES } from '@nexgile/shared/large-files'
 import { AGENT_CHAT_PROMPT_REPOSITORIES, AGENT_CHAT_PROMPT_SKILL_CHARS, AGENT_CHAT_PROMPT_SKILLS, AGENT_CHAT_PROMPT_SOURCE_CHARS, AGENT_CHAT_RELEASES_NAMED } from '@nexgile/shared/specs/agent-chat-prompt'
+import { SPEC_AGENT_HELPER_MAX_MS, SPEC_AGENT_HELPERS_FINISH_AT, SPEC_AGENT_HELPERS_PER_CALL } from '@nexgile/shared/specs/agent-helpers'
 import { SPEC_AGENT_WEB_OPEN_TIMEOUT_MS, SPEC_AGENT_WEB_PAGES_PER_TURN, SPEC_AGENT_WEB_SEARCHES_PER_TURN, SPEC_AGENT_WEB_TEXT_MAX } from '@nexgile/shared/specs/agent-web'
 import { WORK_ITEM_CONTRACTS_MAX, WORK_ITEM_CONTRACTS_MAX_BYTES } from '@nexgile/shared/threads/work-items'
 import { PARTS_MAX } from '../../apps/platform-api/src/specs/frames/content.ts'
@@ -362,6 +364,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['orgs.domainJoin.*', 'PLT-18'],
   ['orgs.egress.*', 'RUN-09'],
   ['orgs.specsWebSearch.*', 'AGT-8'],
+  ['orgs.agentHelpers.*', 'LIV-3'],
   ['orgs.coworkSpecs.*', 'CWK-1'],
   ['orgs.personalData.*', 'DSI-6'],
   ['orgs.describePictures.*', 'DRD-8'],
@@ -423,6 +426,8 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.statusProposals.*', 'SAG-08'],
   ['specs.agentChats.*', 'SAG-09'],
   ['specs.agentChats.steps', 'LIV-1'],
+  ['specs.agentChats.helper', 'LIV-3'],
+  ['specs.agentChats.stopHelper', 'LIV-3'],
   ['specs.agentChats.changes', 'EDT-1'],
   ['specs.agentChats.decideChanges', 'EDT-1'],
   ['specs.agentChats.shares', 'AGT-6'],
@@ -2429,6 +2434,12 @@ function agentRows(c: PlatformConfig): Limit[] {
     { what: 'Differences between code and documents of a project that wait for a decision', key: 'project', limit: num(DIFFERENCE_LIMITS.waiting), window: 'at once', over: 'a new one is not written down: report_difference answers `limit_reached`, a check goes on without it', owner: 'DFT-1' },
     { what: 'Proposals an Ask the agent answer carries (its tools and its text together)', key: 'answer', limit: num(AGENT_CHAT_LIMITS.proposalsPerMessage), window: '—', over: 'a proposal tool answers `limit_reached`; more in the text are dropped', owner: 'AGT-2' },
     { what: "People the Ask the agent's comment mentions (members of the project only)", key: 'comment', limit: num(AGENT_CHAT_LIMITS.mentionsPerComment), window: '—', over: 'the other mentions are left as plain names (`droppedMentions`); nothing is refused', owner: 'AGT-2' },
+    // LIV-3: the helpers of one answer
+    { what: 'Helpers of an Ask the agent answer that work at the same time', key: 'answer', limit: `${num(AGENT_CHAT_HELPER_LIMITS.atOnceStart)}, or what the organisation set, 0 to ${num(AGENT_CHAT_HELPER_LIMITS.atOnce)} (**Settings → AI → Helpers of the agent**)`, window: 'at once', over: 'the next ones wait until one ends', owner: 'LIV-3' },
+    { what: 'Helpers the agent asks in one call; for one answer', key: 'call; answer', limit: `${num(SPEC_AGENT_HELPERS_PER_CALL)}; ${num(AGENT_CHAT_HELPER_LIMITS.perAnswer)}`, window: '—', over: 'none is started, and the agent is told', owner: 'LIV-3' },
+    { what: 'A helper', key: 'helper', limit: duration(SPEC_AGENT_HELPER_MAX_MS / 1000), window: '—', over: 'it is told to finish shortly before, then ended; the agent gets what it wrote', owner: 'LIV-3' },
+    { what: 'What a helper tells the agent', key: 'helper', limit: `${num(AGENT_CHAT_HELPER_LIMITS.resultWords)} words, ${num(AGENT_CHAT_HELPER_LIMITS.resultChars)} characters`, window: '—', over: 'the rest is cut, and the agent is told', owner: 'LIV-3' },
+    { what: "The model cost of an answer's helpers (it is part of the answer's own cost)", key: 'answer', limit: `${num(SPEC_AGENT_HELPERS_FINISH_AT * 100)} % of what the answer may cost`, window: '—', over: 'the open helpers are told to finish and no new one begins; at 100 % they are ended, and the agent writes the answer with what it has', owner: 'LIV-3' },
     // AGT-8: the web of one answer (search_web, read_web_page)
     { what: 'Web searches an Ask the agent answer makes', key: 'answer', limit: num(SPEC_AGENT_WEB_SEARCHES_PER_TURN), window: '—', over: 'search_web answers `limit_reached`; the agent says what it could not look up', owner: 'AGT-8' },
     { what: 'Web pages an Ask the agent answer reads', key: 'answer', limit: num(SPEC_AGENT_WEB_PAGES_PER_TURN), window: '—', over: 'read_web_page answers `limit_reached`', owner: 'AGT-8' },

@@ -11,6 +11,8 @@
  * - LIV-1: the copy holds an answer's to-do list and its steps by the ids of what they were about, at most
  *   `AGENT_CHAT_STEP_LIMITS.shared` steps in all. A step names and links that only for a reader who may open it at that moment
  *   (`itemShare`, steps.ts). `read_shared_chats` leaves both out.
+ * - LIV-3: of an answer's helpers the copy holds only that they were there, when, and how they ended: their titles and what they
+ *   told the agent are in its words about documents that a reader may not open. `read_shared_chats` leaves them out.
  * - The owner unshares it, and the project's Admins and Owners (`specs.project.manage`) may remove any; others 403.
  *   The row is deleted, so it is gone for everyone at once.
  * - The copy is the project's from then on: it stays when the chat is deleted or purged, goes with the item and the
@@ -24,8 +26,10 @@ import type { OrgTx } from '@nexgile/db'
 import {
   AGENT_CHAT_LIMITS,
   AGENT_CHAT_STEP_LIMITS,
+  type AgentChatHelper,
   type AgentChatQuestions,
   type SharedAgentChat,
+  type SharedAgentChatHelper,
   type SharedAgentChatMessage,
   type SharedAgentChatSummary,
 } from '@nexgile/platform-client'
@@ -35,6 +39,7 @@ import { fitText } from '../fit-text.ts'
 import { getProject } from '../store.ts'
 import { findItem, requireItem } from '../work-items/records.ts'
 import { metaOf, type AgentChatEnv, type ChatActor } from './service.ts'
+import { helperJson } from './helpers.ts'
 import { shownStepsOf, stepsOfChat, type StoredStep } from './steps.ts'
 import { ownChat, readMessages, steersBeforeTheirAnswers, type AgentChatMessageRow } from './store.ts'
 
@@ -60,6 +65,8 @@ const invalid = (path: string, message: string) => new ApiError('validation_fail
 
 /** A message as the copy keeps it: its steps as they are stored, named only when they are read. */
 type CopiedMessage = Omit<SharedAgentChatMessage, 'steps'> & { steps?: StoredStep[] }
+
+const sharedHelper = ({ id, state, startedAt, endedAt }: AgentChatHelper): SharedAgentChatHelper => ({ id, state, startedAt, endedAt })
 
 /** The questions of a Questions card, as the copy keeps them: each question with its options. */
 function questionsOf(questions: AgentChatQuestions): NonNullable<SharedAgentChatMessage['questions']> {
@@ -107,6 +114,7 @@ export function snapshotOf(all: readonly AgentChatMessageRow[], steps: ReadonlyM
     const did = (steps.get(m.id) ?? []).slice(0, stepsLeft)
     stepsLeft -= did.length
     if (did.length > 0) message.steps = did
+    if (m.helpers.length > 0) message.helpers = m.helpers.map((h) => sharedHelper(helperJson(h)))
     if (m.questions) message.questions = questionsOf(m.questions)
     if (m.answers) {
       const questions = asked.get(m.answers.messageId) ?? []
@@ -206,7 +214,7 @@ export async function itemShareCopies(tx: OrgTx, itemId: string): Promise<Array<
   for (const r of rows) {
     const raw = await tx.named('specs.agent_chat.share_messages')<{ messages: CopiedMessage[] }>`
       select messages from spec_work_item_shared_chats where org_id = ${tx.orgId} and id = ${r.id}`
-    out.push({ share: summaryJson(r, false), messages: (raw[0]?.messages ?? []).map(({ steps: _steps, stepCount: _count, todo: _todo, ...m }) => m) })
+    out.push({ share: summaryJson(r, false), messages: (raw[0]?.messages ?? []).map(({ steps: _steps, stepCount: _count, todo: _todo, helpers: _helpers, ...m }) => m) })
   }
   return out
 }

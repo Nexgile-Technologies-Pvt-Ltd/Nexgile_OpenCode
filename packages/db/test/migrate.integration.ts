@@ -366,6 +366,7 @@ describe('bun run db:migrate', () => {
       'source_sign_ins',
       'spec_activity',
       'spec_agent_chat_attachments',
+      'spec_agent_chat_helpers',
       'spec_agent_chat_messages',
       'spec_agent_chat_steps',
       'spec_agent_chats',

@@ -17,6 +17,8 @@
  * GET    /api/v1/orgs/:orgId/spec-projects/:projectId/agent-models            specs.agentModels.list    specs.project.view (AGT-7)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/apply    specs.agentChats.apply    the owner, with the right the proposal's change needs
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/steps    specs.agentChats.steps    the owner (LIV-1)
+ * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/helpers/:helperId       specs.agentChats.helper      the owner (LIV-3)
+ * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/helpers/:helperId/stop  specs.agentChats.stopHelper  the owner (LIV-3)
  * GET    /api/v1/orgs/:orgId/agent-chats/:chatId/changes                      specs.agentChats.changes  the owner (EDT-1)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/changes/decide               specs.agentChats.decideChanges  the owner, per document with specs.suggestion.decide (EDT-1)
  * POST   /api/v1/orgs/:orgId/agent-chats/:chatId/attachments                  specs.agentChats.createAttachment  the owner (201; Idempotency-Key; AGT-4.2)
@@ -103,6 +105,10 @@
  * target, state and times, and the agent's to-do list. The answer stream sends them as `step` and `todo` events beside the
  * text; an answer carries its list as it is now (`todo`) and how many steps it has (`stepCount`), and **steps** gives the
  * steps themselves, page by page, in their order.
+ *
+ * LIV-3: an answer may have helpers, which look into parts of the work at the same time (specs-agent-chat-helpers.ts). The
+ * answer carries them as they are now (`helpers`), the stream sends each when it changes (`helper`), **helper** gives what one
+ * told the agent, and **stopHelper** ends one while the others and the answer go on.
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -112,6 +118,7 @@ import { Sha256Hex } from './file-transfers.ts'
 import { AgentJobSelection, isStorableText, repairedText } from './specs-agent-jobs.ts'
 import { AttachmentMediaType, NewAttachmentName } from './specs-attachments.ts'
 import { AcceptRestricted } from './specs-restricted.ts'
+import { AGENT_CHAT_HELPER_LIMITS, AgentChatHelper, AgentChatHelperId, AgentChatHelperWithResult, SharedAgentChatHelper, StoppedAgentChatHelper } from './specs-agent-chat-helpers.ts'
 import { AGENT_CHAT_STEP_LIMITS, AgentChatStep, AgentChatStepsQuery, AgentChatTodo } from './specs-agent-chat-steps.ts'
 import { SPEC_CONTENTS_LIMITS } from './specs-contents.ts'
 import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_NOTES_MAX, KnowledgeReadingNote } from './specs-knowledge.ts'
@@ -1090,6 +1097,8 @@ export const AgentChatMessage = z.strictObject({
   todo: AgentChatTodo.optional(),
   /** LIV-1: how many steps the answer took so far, also the ones that are not kept (`AGENT_CHAT_STEP_LIMITS.steps`). Absent for none. */
   stepCount: z.number().int().min(1).optional(),
+  /** LIV-3: the helpers of the answer as they are now, in the order they were asked. Absent for none (and on questions). */
+  helpers: z.array(AgentChatHelper).max(AGENT_CHAT_HELPER_LIMITS.perAnswer).optional(),
   /** TRC-8: the knowledge files of which the answer read some chapters and not others. Absent when there is none (and on questions). */
   knowledgeRead: z.array(KnowledgeRead).max(KNOWLEDGE_READ_FILES_MAX).optional(),
   /** SRC-15: how many knowledge files the answer did not get because of their labels. */
@@ -1434,6 +1443,8 @@ export const SharedAgentChatMessage = z.strictObject({
   todo: AgentChatTodo.optional(),
   stepCount: z.number().int().min(1).optional(),
   steps: z.array(AgentChatStep).max(AGENT_CHAT_STEP_LIMITS.steps).optional(),
+  /** LIV-3: the answer's helpers. */
+  helpers: z.array(SharedAgentChatHelper).max(AGENT_CHAT_HELPER_LIMITS.perAnswer).optional(),
   createdAt: Timestamp,
 })
 export type SharedAgentChatMessage = z.infer<typeof SharedAgentChatMessage>
@@ -1498,6 +1509,7 @@ export const AgentModels = z.strictObject({
 export type AgentModels = z.infer<typeof AgentModels>
 
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
+const HelperParams = z.strictObject({ orgId: Id, chatId: Id, messageId: Id, helperId: AgentChatHelperId })
 const ChatParams = z.strictObject({ orgId: Id, chatId: Id })
 const ItemShareListParams = z.strictObject({ orgId: Id, key: WorkItemRef })
 const ItemShareParams = z.strictObject({ orgId: Id, key: WorkItemRef, shareId: Id })
@@ -1660,6 +1672,26 @@ export const SPECS_AGENT_CHAT_ROUTES = {
     params: z.strictObject({ orgId: Id, chatId: Id, messageId: Id }),
     query: AgentChatStepsQuery,
     response: Page(AgentChatStep),
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** LIV-3: one helper of an answer, with what it told the agent (404 for a helper that the answer does not have). */
+  'specs.agentChats.helper': defineRoute({
+    id: 'specs.agentChats.helper',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/helpers/:helperId',
+    params: HelperParams,
+    response: AgentChatHelperWithResult,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** LIV-3: ends one helper; one that has ended stays as it is (`stopped: false`), so pressing twice does it once. */
+  'specs.agentChats.stopHelper': defineRoute({
+    id: 'specs.agentChats.stopHelper',
+    method: 'POST',
+    path: '/api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/helpers/:helperId/stop',
+    params: HelperParams,
+    response: StoppedAgentChatHelper,
     auth: 'session',
     scope: 'org',
   }),

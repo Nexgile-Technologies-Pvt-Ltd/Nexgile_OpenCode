@@ -2534,6 +2534,17 @@ the same as a chat that is not there, to project members, admins and other organ
   `org.specs_web_search_changed` once per change, `settings.specs.webSearch`, absent is on), and the kill switch
   `specs.agent_web_search` answer `feature_disabled`; a turn's prompt then says web search is turned off here. No query,
   address or page text is logged or audited.
+- **Helpers** (LIV-3, helpers.ts, migration `0435_agent_chat_helpers.sql`, [ask-the-agent.md](../../docs/specs/ask-the-agent.md#helpers)):
+  with the kill switch `specs.agent_helpers` on and what the organisation set (`GET`/`PUT /api/v1/orgs/:orgId/settings/agent-helpers`,
+  `orgs.agentHelpers.get|set`: `org.read` and `org.update`, 300 and 60 a minute, audit `org.agent_helpers_changed`,
+  `settings.specs.helpers` 0 to 4, absent is 3), a turn's request carries `helpers`: how many at once, what each is told, and a second
+  token of the turn with `oauth_tokens.agent_chat_helper` set. For it the Specs MCP server lists and answers `SPEC_AGENT_HELPER_TOOLS`
+  alone (mcp/agent-turn.ts `helperToolRefusal`) and counts it apart from the agent's own calls (`turn:<answer>:helpers`). A runner that is
+  older refuses the request, and gets it without helpers. The runner's `helper` events are written with the steps (one `seq`),
+  each step names its helper, and the end of the answer ends what still works. The first helper gives the turn a workflow's
+  caps (workflow-caps.ts). `GET …/messages/:messageId/helpers/:helperId` is one with what it told the agent, `POST …/stop` ends it
+  (60 a minute, 503 `unavailable` while the runner cannot be told); both are the chat owner's, 404 for anybody else. Titles
+  and results are neither logged, audited nor in a shared copy.
 - **Queue and steer** (AGT-9, queue.ts, migration `0140_agent_chat_queue.sql`): a send while an answer streams needs
   `delivery` (409 `turn_in_progress` without it, 400 with `answers`) and the kill switch `specs.agent_chat_queue` (403
   `feature_disabled`). In the chat's lock it checks that at most `AGENT_CHAT_LIMITS.queuedPerChat` (3) messages wait

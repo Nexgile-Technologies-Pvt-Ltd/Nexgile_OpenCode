@@ -100,11 +100,12 @@ export const SCANS: readonly Scan[] = [
   },
   {
     kind: 'chat',
-    tables: ['spec_agent_chats', 'spec_agent_chat_messages', 'spec_agent_chat_attachments', 'automation_pending_calls'],
+    tables: ['spec_agent_chats', 'spec_agent_chat_messages', 'spec_agent_chat_helpers', 'spec_agent_chat_attachments', 'automation_pending_calls'],
     rows: 10,
     read: (tx, after, limit) => tx.named('knowledge.places.chats')<ScanRow>`
       select c.id::text as id, c.id::text as object, c.project_id as "projectId", null::uuid as "documentId", jsonb_build_array(c.title,
         (select jsonb_agg(to_jsonb(m) - '{id,org_id,chat_id,role,status,model,created_at,finished_at,queued_at}'::text[]) from spec_agent_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id),
+        (select jsonb_agg(jsonb_build_array(h.title, h.result)) from spec_agent_chat_helpers h join spec_agent_chat_messages m on m.org_id = h.org_id and m.id = h.message_id where m.org_id = c.org_id and m.chat_id = c.id),
         (select jsonb_agg(a.text) from spec_agent_chat_attachments a where a.org_id = c.org_id and a.chat_id = c.id),
         (select jsonb_agg(jsonb_build_array(p.arguments, p.reason, p.result, p.note)) from automation_pending_calls p where p.org_id = c.org_id and p.chat_id = c.id)) as text
       from spec_agent_chats c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,

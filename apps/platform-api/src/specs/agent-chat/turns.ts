@@ -17,10 +17,14 @@
  *   `pg_notify('agent_chat', '<chatId>:<messageId>:<seq>')` in its transaction, for the event streams (events.ts).
  * - LIV-1: the runner also says when a step of the agent starts and ends, and when its to-do list changed. These are written
  *   at once, with the text that waits (steps.ts); those that come while a write is under way go with the next one.
+ * - LIV-3: with `specs.agent_helpers` on and what the organisation set (helpers.ts), the request also carries what the answer's
+ *   helpers need: how many work at the same time, a token of their own with which the MCP server lets them read alone, and what
+ *   each is told before its part. The runner tells what becomes of them, which is written like the steps. An older runner that
+ *   refuses the request for them gets it without. Not for an automation's run, nor for an answer of a long recovery run.
  * - Every 2 s the answer's status is read (cancel and delete end it in the database; the runner is then told to
  *   stop), every 10 s the kill switch `specs.agent_chat` (off: the answer ends `canceled` with `feature_disabled`).
- *   With the same read it sees the skills that the agent took by itself: when one runs a workflow, the turn gets that
- *   workflow's time and cost from then on (`extendTurn`, `specs:agentChatLimits`, #1346).
+ *   With the same read it sees the skills that the agent took by itself, and the first helper it asked: when a skill runs a
+ *   workflow, or there are helpers, the turn gets a workflow's time and cost from then on (`extendTurn`, `specs:agentChatLimits`, #1346).
  *   The instance's own deadline is the turn's timeout plus 30 s (`timeout`); a lost runner connection ends the answer
  *   `runner_unavailable`, or `running_limit` / `runner_time_limit` / `plan_limit` when a limit of the organisation's plan
  *   refused its start.
@@ -48,6 +52,7 @@ import {
   agentChatCarryOutPlanLines,
   agentChatCodeNotWholeNote,
   agentChatTaskLines,
+  buildAgentChatHelperInstructions,
   agentChatHeldTextLines,
   agentChatProposalStateLines,
   agentChatContextLines,
@@ -69,7 +74,8 @@ import {
 import { skillInstructionsOf, skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { termsPromptLines } from '@nexgile/spec-model/terms'
 import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
-import { SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatLimits, type SpecAgentChatLimitsSet, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, isOlderThanHelpers, specAgentChatEventOf, type SpecAgentChatEvent, type SpecAgentChatLimits, type SpecAgentChatLimitsSet, type SpecAgentChatRequest, type SpecAgentChatStart, type SpecAgentChatSteered, type SpecAgentChatStopped } from '@nexgile/shared/specs/agent-chat-runner'
+import { SPEC_AGENT_HELPER_PROMPT_MAX_CHARS, type SpecAgentChatHelpers, type SpecAgentChatHelperStopped } from '@nexgile/shared/specs/agent-helpers'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { hasReadableKnowledge } from '../../knowledge/authz.ts'
 import { keptAmong, keptNotes, noteFiles } from '../../knowledge/labels/kept.ts'
@@ -103,6 +109,7 @@ import { promptReferencesOf, referenceLabelsOf, type StoredReference } from './r
 import { recordSkillReads, ruleSkillsOf, turnSkillReads } from './skill-rules.ts'
 import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
+import { helpersAtOnce } from './helpers.ts'
 import { choiceOfChat, connectionOfTurn, type TurnConnection } from './models.ts'
 import { readsOfStreaming } from './workflow-caps.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, lowerTurnCaps, mayRaiseTurnCaps, raiseTurnCaps, roundUsd, startNext, watchdogOf, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput, type Misquoted, type TurnUsage } from './service.ts'
@@ -161,6 +168,8 @@ const SEND_BUSY = /turn of this chat is still running/i
 const STEER_CALL_TIMEOUT_MS = 15_000
 /** How long `specs:agentChatLimits` may take: the runner only sets its timers. */
 const LIMITS_CALL_TIMEOUT_MS = 5_000
+/** LIV-3: how long `specs:agentChatHelperStop` may take. */
+const HELPER_STOP_CALL_TIMEOUT_MS = 10_000
 const SERVICE = 'specs-agent'
 const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/
 
@@ -171,9 +180,10 @@ export interface AgentChatTurnsDeps {
    * OPS-16's `specs.mcp` (the tools), `specs.knowledge` (SAG-02's tools in the prompt), AGT-2's `specs.agent_writes`
    * (the turn's token may suggest, comment and propose), GRN-2's `specs.agent_questions` (the Questions card),
    * TST-2's `specs.agent_test_cases` with TST-1's `specs.tests` (Draft test cases), and FB-3's `specs.feedback_agent`
-   * (the feedback writes in the prompt), and IMP-10's `specs.security_findings` (where a weakness goes).
+   * (the feedback writes in the prompt), IMP-10's `specs.security_findings` (where a weakness goes), and LIV-3's
+   * `specs.agent_helpers` (the answer's helpers).
    */
-  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.folders' | 'specs.contracts' | 'specs.tests' | 'specs.test_case_rules' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.variants' | 'specs.measurements' | 'specs.demands' | 'specs.missing_topics' | 'specs.question_sets' | 'specs.goals' | 'specs.open_points' | 'specs.change_requests' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.platform_upgrades' | 'specs.places' | 'specs.programmes' | 'specs.connected_systems' | 'specs.knowledge_connections' | 'specs.drift_differences', ctx: { orgId: string; userId?: string }) => boolean
+  toolFlag: (key: 'specs.mcp' | 'specs.knowledge' | 'specs.agent_helpers' | 'specs.agent_writes' | 'specs.agent_questions' | 'specs.agent_test_cases' | 'specs.agent_work_item_changes' | 'specs.agent_wireframes' | 'specs.folders' | 'specs.contracts' | 'specs.tests' | 'specs.test_case_rules' | 'specs.agent_web_search' | 'specs.feedback_agent' | 'specs.requirement_sources' | 'specs.security_findings' | 'specs.terms' | 'specs.quality_targets' | 'specs.variants' | 'specs.measurements' | 'specs.demands' | 'specs.missing_topics' | 'specs.question_sets' | 'specs.goals' | 'specs.open_points' | 'specs.change_requests' | 'specs.rule_files' | 'specs.impact' | 'specs.rule_states' | 'specs.repository_templates' | 'specs.parity' | 'specs.cutover' | 'specs.parity_runs' | 'specs.closing' | 'specs.product_merge' | 'specs.platform_upgrades' | 'specs.places' | 'specs.programmes' | 'specs.connected_systems' | 'specs.knowledge_connections' | 'specs.drift_differences', ctx: { orgId: string; userId?: string }) => boolean
   /** The Specs MCP address the runner calls (SPECS_AGENT_MCP_URL). */
   mcpUrl: string
   /** Text is written at most this often (default 250 ms). */
@@ -249,10 +259,10 @@ export async function stopAgentChatTurns(): Promise<void> {
   await agentChatTurnsIdle()
 }
 
-/** `env` with the runner side of this module as its `startTurn`, `stopTurn` and `steerTurn` (main.ts; tests). */
+/** `env` with the runner side of this module as its `startTurn`, `stopTurn`, `steerTurn` and `stopHelper` (main.ts; tests). */
 export function withAgentChatTurns(env: AgentChatEnv, deps: AgentChatTurnsDeps): AgentChatEnv {
   const turns = agentChatTurns(deps)
-  const out: AgentChatEnv = { ...env, startTurn: (turn) => turns.start(out, turn), stopTurn: (turn) => turns.stop(out, turn), steerTurn: (turn) => turns.steer(out, turn) }
+  const out: AgentChatEnv = { ...env, startTurn: (turn) => turns.start(out, turn), stopTurn: (turn) => turns.stop(out, turn), steerTurn: (turn) => turns.steer(out, turn), stopHelper: (turn) => turns.stopHelper(out, turn) }
   return out
 }
 
@@ -371,8 +381,10 @@ type Prepared =
   | { kind: 'gone'; detail: string }
   | {
       kind: 'go'
-      request: Omit<SpecAgentChatRequest, 'mcp'>
+      request: Omit<SpecAgentChatRequest, 'mcp' | 'helpers'>
       tools: boolean
+      /** LIV-3: what the answer's helpers get, but their token; null: the answer has none. */
+      helpers: Omit<SpecAgentChatHelpers, 'token'> | null
       /** AGT-2: the token gets `specs:write`, bound to the turn. */
       writes: boolean
       workspaceId: string | null
@@ -447,6 +459,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   const securityFindings = tools && deps.toolFlag('specs.security_findings', { orgId: turn.orgId, userId: turn.userId })
   // AGT-8: the web while its kill switch is on (and the organisation's setting, read below)
   const webFlag = tools && deps.toolFlag('specs.agent_web_search', { orgId: turn.orgId, userId: turn.userId })
+  // LIV-3: helpers while their kill switch is on (and as many as the organisation set, read below)
+  const helpersOn = tools && deps.toolFlag('specs.agent_helpers', { orgId: turn.orgId, userId: turn.userId })
   // the organisation's other systems, while their kill switch is on
   const systemsOnHere = tools && systemsOn(deps.toolFlag, turn.orgId, turn.userId)
   // BRN-4: before the transaction (it may ask GitHub, at most once per repository and 10 minutes)
@@ -726,7 +740,10 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const isFresh = (last !== undefined && last.agentModel !== connection.model) || all.some(labels.isKeptAnswer)
       await tx.named('specs.agent_chat.agent_model')`update spec_agent_chat_messages set agent_model = ${connection.model} where id = ${answer.id} and org_id = ${tx.orgId}`
       await noteFiles(tx, { messageId: answer.id }, labels.ofQuestion(question, asked))
-      const request: Omit<SpecAgentChatRequest, 'mcp'> = {
+      // LIV-3: they read for the person who asks; an automation's run works alone
+      const atOnce = chat.automationMessageId === turn.messageId ? 0 : await helpersAtOnce(tx, helpersOn)
+      const helpers = atOnce > 0 ? { atOnce, prompt: buildAgentChatHelperInstructions({ ...base, toolsAvailable: true }, partLines).slice(0, SPEC_AGENT_HELPER_PROMPT_MAX_CHARS) } : null
+      const request: Omit<SpecAgentChatRequest, 'mcp' | 'helpers'> = {
         chatId: turn.chatId,
         messageId: turn.messageId,
         ...prompts,
@@ -742,6 +759,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         kind: 'go',
         request,
         tools,
+        helpers,
         writes,
         workspaceId: facts.workspaceId,
         ownerUserId: facts.ownerUserId,
@@ -842,6 +860,7 @@ async function prepareRecovery(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn
           ...connection.named,
           ...(deps.idleMs !== undefined ? { idleMs: deps.idleMs } : {}),
         },
+        helpers: null,
         tools,
         writes,
         workspaceId: facts.workspaceId,
@@ -874,6 +893,7 @@ export function agentChatTurns(deps: AgentChatTurnsDeps): {
   start: (env: AgentChatEnv, turn: AgentChatTurnStart) => void
   stop: (env: AgentChatEnv, turn: TurnRef) => Promise<TurnUsage | null>
   steer: (env: AgentChatEnv, turn: TurnRef & { text: string }) => Promise<boolean>
+  stopHelper: (env: AgentChatEnv, turn: TurnRef & { helperId: string }) => Promise<boolean>
 } {
   /** The chat's agent workspace on its runner (any instance may reach it), or null when the project has none. */
   const runnerOf = async (env: AgentChatEnv, turn: TurnRef, timeoutMs: number): Promise<{ target: RunnerCallTarget; runnerWsId: string } | null> => {
@@ -929,6 +949,17 @@ export function agentChatTurns(deps: AgentChatTurnsDeps): {
         timeoutMs: STEER_CALL_TIMEOUT_MS,
       })
       return out?.steered === true
+    },
+    async stopHelper(env, turn) {
+      const runner = await runnerOf(env, turn, HELPER_STOP_CALL_TIMEOUT_MS)
+      if (!runner) return false
+      const out = await deps.runnerCalls.callRunner<SpecAgentChatHelperStopped>(runner.target, 'specs:agentChatHelperStop', [runner.runnerWsId, { chatId: turn.chatId, messageId: turn.messageId, helperId: turn.helperId }], {
+        service: SERVICE,
+        actingFor: actingForOf(turn),
+        wake: false,
+        timeoutMs: HELPER_STOP_CALL_TIMEOUT_MS,
+      })
+      return out?.stopped === true
     },
   }
 }
@@ -1000,6 +1031,8 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     await end({ status: 'failed', errorCode: unreachableCode(err), usage })
   }
   let token: string | null = null
+  /** LIV-3: the token of the answer's helpers: it reads, and nothing else. */
+  let helperToken: string | null = null
   let runner: { target: RunnerCallTarget; runnerWsId: string } | null = null
   const lease = turn.recovery ? keepLease(env, turn, self) : null
   try {
@@ -1070,22 +1103,26 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
     /**
      * HLP-4: `request` with what the agent has not read whole at this moment, for its own words, and the same for the line
      * under the answer. Asked again after a wait: the code may be there then. A turn of a recovery run reads its area only.
+     * `helperPrompt` with the same: an answer's helpers read the same code (LIV-3).
      */
     let toldNotWhole = false
-    const withCodeNote = async (request: SpecAgentChatRequest): Promise<SpecAgentChatRequest> => {
-      if (request.reads || !env.flagEnabled('specs.code_index', { orgId: turn.orgId })) return request
+    const withCodeNote = async (request: SpecAgentChatRequest, helperPrompt = ''): Promise<{ request: SpecAgentChatRequest; helperPrompt: string }> => {
+      if (request.reads || !env.flagEnabled('specs.code_index', { orgId: turn.orgId })) return { request, helperPrompt }
       const notWhole = await codeNotWhole({ db: env.db, runnerCalls: deps.runnerCalls, now: env.now, logger: env.logger }, { orgId: turn.orgId, workspaceId: ranOn, userId: turn.userId }, p.repositoryIds)
       if (notWhole.length > 0 || toldNotWhole) await env.db.withOrg(turn.orgId, (tx) => noteNotWhole(tx, turn, p.repositoryIds.length, notWhole), { name: 'specs.agent_chat.not_whole' })
       toldNotWhole = notWhole.length > 0
       const note = agentChatCodeNotWholeNote(notWhole)
       const max = deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS
       // a message that is as long as the runner takes one goes without it: the line under the answer says the same
-      const noted = (text: string) => (text.length + note.length > max ? text : text + note)
-      return { ...request, prompt: noted(request.prompt), promptWithoutTools: noted(request.promptWithoutTools), followUp: noted(request.followUp) }
+      const noted = (text: string, most = max) => (text.length + note.length > most ? text : text + note)
+      return {
+        request: { ...request, prompt: noted(request.prompt), promptWithoutTools: noted(request.promptWithoutTools), followUp: noted(request.followUp) },
+        helperPrompt: noted(helperPrompt, SPEC_AGENT_HELPER_PROMPT_MAX_CHARS),
+      }
     }
     /** The request with a token that is new: one that waited for the code would not have its whole time any more. */
     const requestNow = async (): Promise<SpecAgentChatRequest> => {
-      const noted = await withCodeNote(p.request)
+      const { request: noted, helperPrompt } = await withCodeNote(p.request, p.helpers?.prompt)
       if (!p.tools) return noted
       const before = token
       const ttlSeconds = Math.min(INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, Math.ceil(longestTimeoutMs(env, turn) / 1000) + 60)
@@ -1095,7 +1132,12 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       // for a token bound to a turn, and each checks that turn's answer
       token = (await issueInternalAgentToken(env.db, { userId: turn.userId, orgId: turn.orgId, projectId: turn.projectId, scopes, ttlSeconds, now: new Date(env.now()), turn: { chatId: turn.chatId, messageId: turn.messageId }, model: p.model })).accessToken
       if (before) await revokeInternalAgentToken(env.db, before, new Date(env.now()))
-      return { ...noted, mcp: { url: deps.mcpUrl, token } }
+      const request = { ...noted, mcp: { url: deps.mcpUrl, token } }
+      if (!p.helpers) return request
+      const helpersBefore = helperToken
+      helperToken = (await issueInternalAgentToken(env.db, { userId: turn.userId, orgId: turn.orgId, projectId: turn.projectId, scopes: ['specs:read'], ttlSeconds, now: new Date(env.now()), turn: { chatId: turn.chatId, messageId: turn.messageId, helper: true }, model: p.model })).accessToken
+      if (helpersBefore) await revokeInternalAgentToken(env.db, helpersBefore, new Date(env.now()))
+      return { ...request, helpers: { ...p.helpers, prompt: helperPrompt, token: helperToken } }
     }
     const request = await requestNow()
     if (self.stopped) return
@@ -1166,8 +1208,9 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       // AGT-9: a message that waited for this answer is started by an instance that stays
       await end({ status: 'failed', errorCode: 'lost', queue: 'later', usage: self.usage }).catch(() => {})
     }
-    if (token) {
-      await revokeInternalAgentToken(env.db, token, new Date(env.now())).catch((err: unknown) => {
+    for (const issued of [token, helperToken]) {
+      if (!issued) continue
+      await revokeInternalAgentToken(env.db, issued, new Date(env.now())).catch((err: unknown) => {
         env.logger.warn('Ask the agent: the turn token was not revoked (it expires by itself)', { event: 'specs.agent_chat.token_not_revoked', org_id: turn.orgId, chat_id: turn.chatId, error: err instanceof Error ? err.name : 'error' })
       })
     }
@@ -1215,15 +1258,19 @@ function tellWait(env: AgentChatEnv, turn: AgentChatTurnStart, repositories: num
   }
 }
 
+const withoutHelpers = ({ helpers: _helpers, ...request }: SpecAgentChatRequest): SpecAgentChatRequest => request
+
 /**
  * `specs:agentChatSend`; AGT-9: sent again while the runner says the chat's turn before is still ending (it was stopped
  * a moment ago, and the message that waited for it starts now), at most `SEND_BUSY_TRIES` times. RPO-7.2: and while it
  * still fetches the repository that the turn reads, or has no memory for one more turn beside those that work, for as long
- * as a first clone may take: `waited` then, and the answer says so meanwhile.
+ * as a first clone may take: `waited` then, and the answer says so meanwhile. LIV-3: a runner older than helpers gets the
+ * request without them, and the agent does all the work itself.
  */
 async function sendToRunner(env: AgentChatEnv, deps: AgentChatTurnsDeps, target: RunnerCallTarget, runnerWsId: string, first: SpecAgentChatRequest, turn: AgentChatTurnStart, self: HeldTurn, again: { repositories: number; request: () => Promise<SpecAgentChatRequest> }): Promise<{ start: SpecAgentChatStart; waited: boolean }> {
   const until = Date.now() + MAX_STARTING_MS
   let request = first
+  let withHelpers = true
   let wait: ReturnType<typeof tellWait> | null = null
   let busy = 0
   try {
@@ -1233,13 +1280,22 @@ async function sendToRunner(env: AgentChatEnv, deps: AgentChatTurnsDeps, target:
         return { start, waited: wait !== null }
       } catch (err) {
         if (!(err instanceof RunnerCallError) || err.reason !== 'runner_error' || self.stopped) throw err
+        if (withHelpers && request.helpers && isOlderThanHelpers(err.message)) {
+          withHelpers = false
+          request = withoutHelpers(request)
+          env.logger.info('Ask the agent: the runner is older than helpers; the agent works alone', { event: 'specs.agent_chat.no_helpers', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId })
+          continue
+        }
         if (err.message.includes(SPEC_AGENT_CHAT_CODE_COMING) && Date.now() < until) wait ??= tellWait(env, turn, again.repositories, 0)
         else if (err.message.includes(SPEC_AGENT_CHAT_NO_ROOM) && Date.now() < until) wait ??= tellWait(env, turn, again.repositories, 0, 'memory')
         else if (!SEND_BUSY.test(err.message) || ++busy >= SEND_BUSY_TRIES) throw err
         // a turn that waits for memory may wait for minutes, beside others that wait too
         await sleep((deps.busyRetryMs ?? SEND_BUSY_RETRY_MS) * (err.message.includes(SPEC_AGENT_CHAT_NO_ROOM) ? 3 : 1))
         if (self.stopped) throw err
-        if (wait) request = await again.request()
+        if (wait) {
+          request = await again.request()
+          if (!withHelpers) request = withoutHelpers(request)
+        }
       }
     }
   } finally {
@@ -1483,6 +1539,10 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
     if (e.kind === 'step' || e.kind === 'todo') {
       if (e.step) steps.step(e.step)
       if (e.todo) steps.todo(e.todo)
+      continue
+    }
+    if (e.kind === 'helper') {
+      if (e.helper) steps.helper(e.helper)
       continue
     }
     if (!(await flush())) return void (await endedElsewhere())

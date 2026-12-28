@@ -151,6 +151,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `objects.get` (GET /api/v1/orgs/:orgId/objects/:objectId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
 | `openapi.get` (GET /api/v1/openapi.json) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `ops.launchStatus` (GET /internal/v1/ops/launch-status) | all callers together | 30 | 1 min | 429 `rate_limited` with `Retry-After` | OPS-10 |
+| `orgs.agentHelpers.get` (GET /api/v1/orgs/:orgId/settings/agent-helpers) | person | 300 | 1 min | 429 `rate_limited` with `Retry-After` | LIV-3 |
+| `orgs.agentHelpers.set` (PUT /api/v1/orgs/:orgId/settings/agent-helpers) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIV-3 |
 | `orgs.apiTokens.create` (POST /api/v1/orgs/:orgId/api-tokens) | person | 10 | 1 hour | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `orgs.apiTokens.list` (GET /api/v1/orgs/:orgId/api-tokens) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
 | `orgs.apiTokens.revoke` (DELETE /api/v1/orgs/:orgId/api-tokens/:tokenId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-14 |
@@ -296,6 +298,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.agentChats.events` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/events) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
 | `specs.agentChats.export` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/export.md) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-5 |
 | `specs.agentChats.get` (GET /api/v1/orgs/:orgId/agent-chats/:chatId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
+| `specs.agentChats.helper` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/helpers/:helperId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIV-3 |
 | `specs.agentChats.itemShare` (GET /api/v1/orgs/:orgId/work-items/:key/shared-chats/:shareId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-6 |
 | `specs.agentChats.itemShares` (GET /api/v1/orgs/:orgId/work-items/:key/shared-chats) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-6 |
 | `specs.agentChats.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/agent-chats) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-09 |
@@ -306,6 +309,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.agentChats.share` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/shares) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | AGT-6 |
 | `specs.agentChats.shares` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/shares) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-6 |
 | `specs.agentChats.steps` (GET /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/steps) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | LIV-1 |
+| `specs.agentChats.stopHelper` (POST /api/v1/orgs/:orgId/agent-chats/:chatId/messages/:messageId/helpers/:helperId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | LIV-3 |
 | `specs.agentChats.unshare` (DELETE /api/v1/orgs/:orgId/work-items/:key/shared-chats/:shareId) | person | 60 | 1 hour | 429 `rate_limited` with `Retry-After` | AGT-6 |
 | `specs.agentChats.update` (PATCH /api/v1/orgs/:orgId/agent-chats/:chatId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | AGT-5 |
 | `specs.agentJobs.cancel` (POST /api/v1/orgs/:orgId/agent-jobs/:jobId/cancel) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-01 |
@@ -2320,6 +2324,11 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | Differences between code and documents of a project that wait for a decision | project | 2,000 | at once | a new one is not written down: report_difference answers `limit_reached`, a check goes on without it | DFT-1 |
 | Proposals an Ask the agent answer carries (its tools and its text together) | answer | 30 | — | a proposal tool answers `limit_reached`; more in the text are dropped | AGT-2 |
 | People the Ask the agent's comment mentions (members of the project only) | comment | 5 | — | the other mentions are left as plain names (`droppedMentions`); nothing is refused | AGT-2 |
+| Helpers of an Ask the agent answer that work at the same time | answer | 3, or what the organisation set, 0 to 4 (**Settings → AI → Helpers of the agent**) | at once | the next ones wait until one ends | LIV-3 |
+| Helpers the agent asks in one call; for one answer | call; answer | 4; 8 | — | none is started, and the agent is told | LIV-3 |
+| A helper | helper | 5 min | — | it is told to finish shortly before, then ended; the agent gets what it wrote | LIV-3 |
+| What a helper tells the agent | helper | 2,000 words, 20,000 characters | — | the rest is cut, and the agent is told | LIV-3 |
+| The model cost of an answer's helpers (it is part of the answer's own cost) | answer | 80 % of what the answer may cost | — | the open helpers are told to finish and no new one begins; at 100 % they are ended, and the agent writes the answer with what it has | LIV-3 |
 | Web searches an Ask the agent answer makes | answer | 8 | — | search_web answers `limit_reached`; the agent says what it could not look up | AGT-8 |
 | Web pages an Ask the agent answer reads | answer | 20 | — | read_web_page answers `limit_reached` | AGT-8 |
 | Text of one web page the agent reads | page | 60,000 characters | — | the rest is cut (`truncated`) | AGT-8 |

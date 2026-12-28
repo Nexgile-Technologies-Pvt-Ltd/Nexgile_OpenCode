@@ -40,6 +40,8 @@ function row(over: Partial<AgentChatMessageRow>): AgentChatMessageRow {
     todoSeq: null,
     stepCount: 0,
     stepsSeq: null,
+    helpers: [],
+    helpersSeq: null,
     context: null,
     references: [],
     questions: null,

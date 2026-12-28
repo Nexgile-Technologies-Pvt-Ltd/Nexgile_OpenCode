@@ -38,11 +38,12 @@ export function chargeOf(body: unknown, clientId: string, scopes?: readonly stri
 /**
  * Whose limits a request counts against: `grant:<grant id>`, `token:<token id>` for a personal API token, or
  * `turn:<answer id>` for an Ask the agent turn's token (AGT-2: each turn has the limits a grant has, so one person's
- * chats do not share them), or `cowork:<grant id>:<workspace id>` for a Cowork session's (CWK-1: the runs of one person in
+ * chats do not share them), `turn:<answer id>:helpers` for that of the answer's helpers (LIV-3: they read beside the agent and
+ * do not use up what it may call), or `cowork:<grant id>:<workspace id>` for a Cowork session's (CWK-1: the runs of one person in
  * several workspaces do not share them either).
  */
-export function limitKeyOf(principal: McpPrincipal, turn: Pick<AgentTurnRef, 'messageId'> | null = null, coworkWorkspaceId: string | null = null): string {
-  if (turn) return `turn:${turn.messageId}`
+export function limitKeyOf(principal: McpPrincipal, turn: Pick<AgentTurnRef, 'messageId' | 'helper'> | null = null, coworkWorkspaceId: string | null = null): string {
+  if (turn) return turn.helper ? `turn:${turn.messageId}:helpers` : `turn:${turn.messageId}`
   if (coworkWorkspaceId && principal.kind === 'oauth') return `cowork:${principal.grantId}:${coworkWorkspaceId}`
   return principal.kind === 'oauth' ? `grant:${principal.grantId}` : `token:${principal.tokenId}`
 }

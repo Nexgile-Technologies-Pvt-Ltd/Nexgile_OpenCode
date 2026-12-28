@@ -297,7 +297,8 @@ export function specAgentChatHelperOf(value: unknown): SpecAgentChatHelper | nul
   if (reason !== null && (typeof reason !== 'string' || !Object.hasOwn(WHY, reason))) return null;
   if (typeof h.costUsd !== 'number' || !Number.isFinite(h.costUsd) || h.costUsd < 0) return null;
   if (h.result !== undefined && (typeof h.result !== 'string' || h.result.length > SPEC_AGENT_HELPER_RESULT_MAX_CHARS)) return null;
-  return { id: h.id, title: h.title, state: h.state as AgentChatHelperState, reason: reason as AgentChatHelperReason | null, costUsd: h.costUsd, ...(h.result ? { result: h.result as string } : {}) };
+  const result = whole((h.result as string | undefined) ?? '');
+  return { id: h.id, title: whole(h.title), state: h.state as AgentChatHelperState, reason: reason as AgentChatHelperReason | null, costUsd: h.costUsd, ...(result ? { result } : {}) };
 }
 
 // ── one helper stopped ──────────────────────────────────────────────────────

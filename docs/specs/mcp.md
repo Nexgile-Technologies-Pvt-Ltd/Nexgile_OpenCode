@@ -54,6 +54,10 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   tools and `get_code_coverage` included). A person's turn also lists AGT-8's `search_web` and `read_web_page` while
   the kill switch `specs.agent_web_search` and the organisation's setting are on; no other client and no automation's
   turn may call them.
+  The helpers of an answer (LIV-3, [ask-the-agent.md](ask-the-agent.md#helpers)) call with a token of their own, bound to the same
+  answer. It holds `specs:read` and is given a fixed list of tools that read the project
+  (`SPEC_AGENT_HELPER_TOOLS`, packages/shared/src/specs/agent-helpers.ts): every other one, the web tools and the ones that write
+  included, is not listed and answers `forbidden`, with nothing done.
   With the kill switch `specs.agent_writes` on (AGT-2), a chat turn's token also holds `specs:write` and lists the
   suggestions-only writes `suggest_spec_change`, `comment_on_document` and `add_comment`, and TST-5's `file_bug` (a
   bug the team triages); they act as the person who asked with source `agent`

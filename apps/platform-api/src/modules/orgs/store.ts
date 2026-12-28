@@ -27,6 +27,7 @@ import { refusesSecretFiles } from '../../knowledge/hide-secrets.ts'
 import { keepsRecordings } from '../../knowledge/recordings/store.ts'
 import { personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
 import { describePicturesAllowed } from '../../knowledge/pictures/store.ts'
+import { helpersSetOf } from '../../specs/agent-chat/limits.ts'
 import { isSwitchedOff } from '../directory/store.ts'
 import { MEMBERSHIP_ENDS, runMemberRemovedHooks, runMemberRoleChangedHooks, runOrgCreatedHooks, seatsFull } from './hooks.ts'
 import { emailHash, INVITATION_TTL_MS, maskEmail, newInvitationToken } from './invitation-token.ts'
@@ -491,6 +492,28 @@ export class OrgStore {
       where id = ${tx.orgId}`
     await this.record(tx, actor, 'org.specs_web_search_changed', { type: 'organization', id: tx.orgId }, { enabled })
     return enabled
+  }
+
+  /** LIV-3: how many helpers an answer of the Specs agent has at work at the same time (`settings.specs.helpers`; absent: 3). */
+  async agentHelpers(tx: OrgTx): Promise<number> {
+    const rows = await tx.named('orgs.agent_helpers_get')<{ helpers: unknown }>`
+      select settings->'specs'->'helpers' as helpers from organizations where id = ${tx.orgId} and deleted_at is null`
+    if (rows.length === 0) throw new ApiError('not_found')
+    return helpersSetOf(rows[0]?.helpers)
+  }
+
+  /** LIV-3: change it (0: the agent works alone); `org.agent_helpers_changed` when it changed. An answer that is being written keeps what it began with. */
+  async setAgentHelpers(tx: OrgTx, actor: Actor, atOnce: number): Promise<number> {
+    const rows = await tx.named('orgs.agent_helpers_lock')<{ helpers: unknown }>`
+      select settings->'specs'->'helpers' as helpers from organizations where id = ${tx.orgId} and deleted_at is null for update`
+    if (rows.length === 0) throw new ApiError('not_found')
+    if (helpersSetOf(rows[0]?.helpers) === atOnce) return atOnce
+    await tx.named('orgs.agent_helpers_set')`
+      update organizations
+      set settings = jsonb_set(settings, '{specs}', coalesce(settings->'specs', '{}'::jsonb) || jsonb_build_object('helpers', ${atOnce}::integer), true)
+      where id = ${tx.orgId}`
+    await this.record(tx, actor, 'org.agent_helpers_changed', { type: 'organization', id: tx.orgId }, { at_once: atOnce })
+    return atOnce
   }
 
   /** CWK-1: whether Cowork workspaces know the spec projects of their repositories by themselves (`settings.specs.cowork`; absent: on). */

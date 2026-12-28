@@ -242,6 +242,26 @@ the connection deleted) answers on the default and marks the answer `model_fallb
   organisation (owners and admins: **Settings → AI**), or for everyone with the kill switch, and keep the chat's id
   for the report; never select the answer's text to find it.
 
+### Helpers
+
+An answer's helpers (LIV-3) are sessions of their own on the project's runner, beside the agent's. The rows are
+`spec_agent_chat_helpers` (`state`, `reason`, `cost_usd`, when each began and ended); never select `title` or `result` to look
+into a problem, they are the person's.
+
+- **Answers have no helpers**: the kill switch [`specs.agent_helpers`](kill-switches.md#specsagent_helpers), or the
+  organisation's own number is 0 (`settings.specs.helpers`). `specs.agent_chat.no_helpers` in the log means that the runner
+  is older than helpers: the answer goes on without them, and restarting the workspace on the new image brings them.
+- **Helpers end `memory`**: the agent workspace has no memory for another session. The answer goes on. Lower the
+  organisation's number, or give the workspace a larger size.
+- **Helpers end `time` or `cost` often**: count the reasons, as the organisation:
+  `select reason, count(*) from spec_agent_chat_helpers where ended_at > now() - interval '1 day' group by 1;`. The answer's limits are
+  those of a workflow (`SPECS_AGENT_CHAT_WORKFLOW_MAX_COST_USD`, `SPECS_AGENT_CHAT_WORKFLOW_TIMEOUT_MS`) once it asked one, when the day's
+  agent cost has room for them.
+- **A person cannot stop one helper** (503 `unavailable`, `specs.agent_chat.helper_not_stopped`): the runner did not answer. Cancel
+  still ends the whole answer.
+- **A helper's call is refused**: `mcp_tool_calls_total{outcome="forbidden"}` counts what its token may not call. That is the
+  design: the token (`oauth_tokens.agent_chat_helper`) gets only what reads.
+
 ### Queued and steered messages
 
 A message sent while an answer streams (AGT-9) is a `person` row with `delivery` `queue` or `steer` and `queued_at`:

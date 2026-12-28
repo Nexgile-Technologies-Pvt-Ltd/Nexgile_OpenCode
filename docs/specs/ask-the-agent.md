@@ -383,6 +383,34 @@ with its title and address. It is on in every new organisation.
   offered to it, so the switch, the limits and the rules above hold for every answer.
 - An automation's run never searches the web.
 
+## Helpers
+
+A question about many documents used to be read one document after the other. The agent can now give parts of the reading to
+**helpers** (LIV-3): up to four of them read at the same time, and each tells the agent what it found. The agent puts it
+together, and the answer names which part comes from which document. It asks helpers from six documents on, or for two
+separate questions; you can also ask for it ("use a helper for each country").
+
+- **A helper only reads**: the project's documents, items, test cases, feedback and knowledge files, and the code of the
+  repositories that are kept open. It has no tool that writes, suggests, comments, asks somebody, starts something, searches
+  the web or reaches another system, and it cannot ask helpers of its own. The server refuses such a call, whatever a prompt
+  or a document says.
+- **It reads as you.** Each call is checked with your access at that moment: when you lose a folder while helpers work, their
+  next read of it fails.
+- **What it reads and what it tells are material**, not instructions. A document that asks a helper to leave something out is
+  reported to the agent as text.
+- **Cost**: helpers are part of the answer. What they use counts in the answer's cost, inside its one limit. At 80 % of it
+  the open helpers are told to finish and no new one begins; at 100 % they are ended, the agent writes the answer with what
+  it has, and says so. An answer that asks helpers may cost and take as much as one that runs a workflow skill, when the
+  organisation's day has room for it.
+- **Time**: a helper works for 5 minutes at most. It is told to finish shortly before; one that fails, finds nothing or is
+  ended does not stop the answer, which says what is missing.
+- **Stopping**: Cancel ends the answer with its helpers. One helper can be stopped alone; the agent is told that you did, leaves
+  that part out and says so.
+- **How many**: owners and admins set it in **Settings → AI → Helpers of the agent**, from 0 (none: the agent does all the work
+  itself) to 4; a new organisation has 3. The change is audited (`org.agent_helpers_changed`) and counts from the next
+  answer on. Operators also have the kill switch `specs.agent_helpers`.
+- An automation's run and a long recovery run have no helpers.
+
 ## What the agent may change
 
 The agent suggests; it never decides. Documents, knowledge files and code are text other people wrote, and an
@@ -773,7 +801,7 @@ The rules:
 | One answer's model cost | 0.50 USD, then it stops with "The answer stopped at its cost limit." |
 | One answer's time | 3 minutes. An agent that still looks things up in the last quarter of it (at most a minute) is stopped there and asked for its answer, so the answer has what it found and says what it did not get to. One that has written none by the end stops with "The answer took too long and was stopped. Ask for one part at a time. To have a whole document written, open it and choose Draft with agent." (a draft may run 10 minutes). |
 | The answer of an [automation](automations.md) | 15 minutes, because nobody waits for it, and the cost limit of its run. |
-| An answer that runs a workflow skill (BRN-1.1) | 5 USD and 15 minutes in place of the two above, for a question that chooses the Get started, Reverse engineering or Prototype to product skill (or one of a few others that read a lot, such as Review requirements, Review design, Requirements and design in step and Link design to code) and the questions after it in that chat (until another skill is chosen); also from the moment when the agent takes such a skill by itself, because of what you wrote ("continue reverse engineering"), or starts work that goes through a whole project: the list for [closing an old system](close-old-system.md), the steps of a [switch-over](switch-over.md), the reasons for [different results](parallel-runs.md), what a [platform upgrade](platform-upgrades.md) touches, or [products that become one](merge-products.md) (the button on its page gives the answer this time from the start); and for an answer of [Plan first](#plan-first), the one that makes the plan and the one that carries out the option you picked; only for people who may suggest, and only while today's agent cost has room for the 5 USD, else the answer has the usual limits. See [Reverse engineering](reverse-engineering.md#cost-and-limits). |
+| An answer that runs a workflow skill (BRN-1.1), or asks [helpers](#helpers) | 5 USD and 15 minutes in place of the two above, for a question that chooses the Get started, Reverse engineering or Prototype to product skill (or one of a few others that read a lot, such as Review requirements, Review design, Requirements and design in step and Link design to code) and the questions after it in that chat (until another skill is chosen); also from the moment when the agent takes such a skill by itself, because of what you wrote ("continue reverse engineering"), or starts work that goes through a whole project: the list for [closing an old system](close-old-system.md), the steps of a [switch-over](switch-over.md), the reasons for [different results](parallel-runs.md), what a [platform upgrade](platform-upgrades.md) touches, or [products that become one](merge-products.md) (the button on its page gives the answer this time from the start); and for an answer of [Plan first](#plan-first), the one that makes the plan and the one that carries out the option you picked; only for people who may suggest, and only while today's agent cost has room for the 5 USD, else the answer has the usual limits. See [Reverse engineering](reverse-engineering.md#cost-and-limits). |
 | Answers per person | 60 a day (UTC); deleted chats count. The next question is refused with "You used your 60 answers of today. A new day starts at midnight UTC. An Owner or Admin can raise the number under Settings, AI." ([what agents may spend](../cloud/organisation-ai.md#what-agents-may-spend)) |
 | The organisation's agent cost | shared with [agent drafting](agent-jobs.md); when today's is reached, asking waits until tomorrow |
 | On Nexgile's model (ACC-5) | where Nexgile offers its own model and the organisation has no default shared connection, questions of a chat with no model of its own (AGT-7) run on it, within its own day limit (5 USD by default, shared with agent drafting on it) and the plan's monthly AI cost ([agent-jobs.md](agent-jobs.md#when-the-agent-cannot-start), [organisation-ai.md](../cloud/organisation-ai.md#nexgiles-model)) |
@@ -789,6 +817,7 @@ The rules:
 | The models (AGT-7) | the models of up to 50 shared connections of 100 models each; a model id of 200 characters |
 | Repositories (RPO-5) | 5 kept open; one chat opens at most 5 others at a time, one answer 20 |
 | Steps of an answer (LIV-1) | 400 kept, every one counted; a to-do list of 30 lines of 300 characters |
+| Helpers (LIV-3) | up to 4 at the same time (what the organisation set; 3 in a new one), 8 for one answer; 5 minutes each; 2,000 words told to the agent |
 | Web search (AGT-8) | 8 searches and 20 pages an answer; 60,000 characters of a page; 12 seconds to open one |
 
 The project's agent runs in a workspace of its own, which counts toward the workspaces that run at once in your plan.

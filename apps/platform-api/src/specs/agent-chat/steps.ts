@@ -8,6 +8,7 @@
  * - The first `AGENT_CHAT_STEP_LIMITS.steps` steps of an answer are kept; every one is counted (`step_count`).
  * - `progressSince` gives the events after a `seq`, for the answer stream (events.ts): a page that comes back gets each once,
  *   in order. Of the list only the last state is kept, so a page gets it as it is now.
+ * - LIV-3: what changes of the answer's helpers goes the same way (helpers.ts); a step of a helper says whose it is.
  * - When an answer ends, `endSteps` ends what still goes on: `stopped`, or `done` when the answer ended well.
  * - `stepsPage` is the list of an answer's steps for the chat's owner (`specs.agentChats.steps`).
  */
@@ -15,13 +16,16 @@ import type { OrgTx } from '@nexgile/db'
 import {
   AGENT_CHAT_LIMITS,
   AGENT_CHAT_STEP_LIMITS,
+  type AgentChatHelper,
   type AgentChatStep,
   type AgentChatStepKind,
   type AgentChatStepState,
   type AgentChatTodo,
 } from '@nexgile/platform-client'
+import type { SpecAgentChatHelper } from '@nexgile/shared/specs/agent-helpers'
 import { specAgentStepName, stepToolOf, type SpecAgentChatStep, type SpecAgentChatStepTarget, type SpecAgentChatTodo } from '@nexgile/shared/specs/agent-chat-steps'
 import { ApiError } from '../../http/errors.ts'
+import { helperId, helperPosition, helpersSince, TurnHelpers, writeHelpers, type HelperChange, type HelperRow } from './helpers.ts'
 import { lookUpTargets, targetReader, type StepReader, type StoredTarget } from './step-targets.ts'
 import { notifyAnswer, ownChat, readMessage } from './store.ts'
 
@@ -35,6 +39,8 @@ export interface StepRow {
   targetPath: string | null
   targetLine: number | null
   targetCommit: string | null
+  /** LIV-3: the helper whose step it is (null: the agent's own). */
+  helper: number | null
   state: AgentChatStepState
   startedSeq: number
   endedSeq: number | null
@@ -44,14 +50,15 @@ export interface StepRow {
 
 const stepColumns = (tx: OrgTx) =>
   tx.fragment`position, kind, tool, target_kind as "targetKind", target_id as "targetId", target_path as "targetPath", target_line as "targetLine",
-    target_commit as "targetCommit", state, started_seq as "startedSeq", ended_seq as "endedSeq", started_at as "startedAt", ended_at as "endedAt"`
+    target_commit as "targetCommit", helper, state, started_seq as "startedSeq", ended_seq as "endedSeq", started_at as "startedAt", ended_at as "endedAt"`
 
 // ── while the answer is written ─────────────────────────────────────────────
 
 type Change =
-  | { is: 'start'; position: number; tool: string; target?: SpecAgentChatStepTarget; at: number }
+  | { is: 'start'; position: number; tool: string; target?: SpecAgentChatStepTarget; helper?: number; at: number }
   | { is: 'end'; position: number; state: Exclude<AgentChatStepState, 'running'>; at: number }
   | { is: 'todo'; todo: SpecAgentChatTodo }
+  | HelperChange
 
 /** What waits to be written. */
 export interface StepChanges {
@@ -66,6 +73,7 @@ export class TurnSteps {
   private count = 0
   private counted = 0
   private waiting: Change[] = []
+  private readonly helpers = new TurnHelpers()
 
   constructor(private readonly now: () => number) {}
 
@@ -85,7 +93,8 @@ export class TurnSteps {
       const position = ++this.count
       this.places.set(step.id, position)
       if (position > AGENT_CHAT_STEP_LIMITS.steps) return
-      this.waiting.push({ is: 'start', position, tool: step.tool, ...(step.target ? { target: step.target } : {}), at })
+      const helper = step.helper === undefined ? null : helperPosition(step.helper)
+      this.waiting.push({ is: 'start', position, tool: step.tool, ...(step.target ? { target: step.target } : {}), ...(helper === null ? {} : { helper }), at })
       return
     }
     const position = this.places.get(step.id)
@@ -101,6 +110,14 @@ export class TurnSteps {
     this.waiting.push({ is: 'todo', todo })
   }
 
+  /** LIV-3: only the last state of each one that waits is kept, at its place. */
+  helper(helper: SpecAgentChatHelper): void {
+    const change = this.helpers.change(helper, this.now())
+    if (!change) return
+    this.waiting = this.waiting.filter((c) => c.is !== 'helper' || c.position !== change.position)
+    this.waiting.push(change)
+  }
+
   take(): StepChanges {
     const taken = { changes: this.waiting, count: this.count }
     this.waiting = []
@@ -111,7 +128,8 @@ export class TurnSteps {
   /** The write did not happen: what it was to write waits again, before what came since. */
   giveBack(taken: StepChanges): void {
     const later = this.waiting
-    this.waiting = later.some((c) => c.is === 'todo') ? [...taken.changes.filter((c) => c.is !== 'todo'), ...later] : [...taken.changes, ...later]
+    const isLater = (c: Change) => later.some((l) => (c.is === 'todo' && l.is === 'todo') || (c.is === 'helper' && l.is === 'helper' && l.position === c.position))
+    this.waiting = [...taken.changes.filter((c) => !isLater(c)), ...later]
     this.counted = -1
   }
 }
@@ -131,7 +149,8 @@ export async function writeProgress(tx: OrgTx, turn: { chatId: string; messageId
   const targets = await lookUpTargets(tx, turn, starts.map((s) => s.target))
   const writesText = text !== '' || from !== null
   const added = (writesText ? 1 : 0) + changes.length
-  const lastStep = changes.findLastIndex((c) => c.is !== 'todo')
+  const lastStep = changes.findLastIndex((c) => c.is === 'start' || c.is === 'end')
+  const lastHelper = changes.findLastIndex((c) => c.is === 'helper')
   const listAt = changes.findIndex((c) => c.is === 'todo')
   const list = listAt < 0 ? null : (changes[listAt] as Extract<Change, { is: 'todo' }>).todo
   // the place of a change in `seq`, counted from what the answer had
@@ -141,6 +160,7 @@ export async function writeProgress(tx: OrgTx, turn: { chatId: string; messageId
       text = case when ${writesText} then left(coalesce(${from}, text) || ${text}, ${AGENT_CHAT_LIMITS.textChars}) else text end,
       seq = seq + ${added},
       steps_seq = case when ${lastStep >= 0} then seq + ${place(lastStep)} else steps_seq end,
+      helpers_seq = case when ${lastHelper >= 0} then seq + ${place(lastHelper)} else helpers_seq end,
       todo = case when ${list !== null} then ${list ? JSON.stringify(list) : null}::text::jsonb else todo end,
       todo_seq = case when ${list !== null} then seq + ${place(listAt)} else todo_seq end,
       step_count = greatest(step_count, ${count})
@@ -149,14 +169,16 @@ export async function writeProgress(tx: OrgTx, turn: { chatId: string; messageId
   const before = row.seq - added
   const rows = new Map<number, Record<string, unknown>>()
   const ends: Array<Record<string, unknown>> = []
+  const helpers: Array<HelperChange & { seq: number }> = []
   let started = 0
   changes.forEach((c, i) => {
     if (c.is === 'todo') return
+    if (c.is === 'helper') return void helpers.push({ ...c, seq: before + place(i) })
     if (c.is === 'start') {
       const target = targets[started++]
       rows.set(c.position, {
         position: c.position, kind: stepToolOf(c.tool).kind, tool: c.tool, target_kind: target?.kind ?? null, target_id: target?.id ?? null, target_path: target?.path ?? null, target_line: target?.line ?? null,
-        state: 'running', started_seq: before + place(i), ended_seq: null, started_at: new Date(c.at).toISOString(), ended_at: null,
+        helper: c.helper ?? null, state: 'running', started_seq: before + place(i), ended_seq: null, started_at: new Date(c.at).toISOString(), ended_at: null,
       })
       return
     }
@@ -167,9 +189,9 @@ export async function writeProgress(tx: OrgTx, turn: { chatId: string; messageId
   })
   if (rows.size > 0) {
     await tx.named('specs.agent_chat.steps_start')`
-      insert into spec_agent_chat_steps (org_id, message_id, position, kind, tool, target_kind, target_id, target_path, target_line, state, started_seq, ended_seq, started_at, ended_at)
-      select ${tx.orgId}, ${turn.messageId}, r.position, r.kind, r.tool, r.target_kind, r.target_id, r.target_path, r.target_line, r.state, r.started_seq, r.ended_seq, r.started_at, r.ended_at
-      from jsonb_to_recordset(${JSON.stringify([...rows.values()])}::text::jsonb) as r(position integer, kind text, tool text, target_kind text, target_id uuid, target_path text, target_line integer,
+      insert into spec_agent_chat_steps (org_id, message_id, position, kind, tool, target_kind, target_id, target_path, target_line, helper, state, started_seq, ended_seq, started_at, ended_at)
+      select ${tx.orgId}, ${turn.messageId}, r.position, r.kind, r.tool, r.target_kind, r.target_id, r.target_path, r.target_line, r.helper, r.state, r.started_seq, r.ended_seq, r.started_at, r.ended_at
+      from jsonb_to_recordset(${JSON.stringify([...rows.values()])}::text::jsonb) as r(position integer, kind text, tool text, target_kind text, target_id uuid, target_path text, target_line integer, helper integer,
         state text, started_seq integer, ended_seq integer, started_at timestamptz, ended_at timestamptz)`
   }
   if (ends.length > 0) {
@@ -178,6 +200,7 @@ export async function writeProgress(tx: OrgTx, turn: { chatId: string; messageId
       from jsonb_to_recordset(${JSON.stringify(ends)}::text::jsonb) as r(position integer, state text, ended_seq integer, ended_at timestamptz)
       where s.org_id = ${tx.orgId} and s.message_id = ${turn.messageId} and s.position = r.position and s.state = 'running'`
   }
+  await writeHelpers(tx, turn.messageId, helpers)
   if (added > 0) await notifyAnswer(tx, turn.chatId, turn.messageId, row.seq)
   return row.seq
 }
@@ -205,7 +228,7 @@ export async function endSteps(tx: OrgTx, message: { id: string; seq: number }, 
 
 // ── reading ─────────────────────────────────────────────────────────────────
 
-export type StoredStep = Pick<StepRow, 'position' | 'tool' | 'kind' | 'targetKind' | 'targetId' | 'targetPath' | 'targetLine' | 'targetCommit' | 'state'> & { startedAt: Date | string; endedAt: Date | string | null }
+export type StoredStep = Pick<StepRow, 'position' | 'tool' | 'kind' | 'targetKind' | 'targetId' | 'targetPath' | 'targetLine' | 'targetCommit' | 'state'> & { helper?: number | null } & { startedAt: Date | string; endedAt: Date | string | null }
 
 /** Steps as `reader` may see them now: each with its name, and its target when they may open it. */
 export async function shownSteps(tx: OrgTx, reader: StepReader, steps: readonly StoredStep[]): Promise<AgentChatStep[]> {
@@ -230,6 +253,7 @@ async function named(read: ReturnType<typeof targetReader>, steps: readonly Stor
       name: specAgentStepName(s.tool, s.state, shown?.title ?? null),
       target: shown?.target ?? null,
       state: s.state,
+      ...(s.helper ? { helper: helperId(s.helper) } : {}),
       startedAt: new Date(s.startedAt).toISOString(),
       endedAt: s.endedAt === null ? null : new Date(s.endedAt).toISOString(),
     })
@@ -271,16 +295,16 @@ export async function stepsPage(tx: OrgTx, userId: string, chatId: string, messa
 
 /** An event of the answer stream beside the text. */
 export interface ProgressEvent {
-  event: 'step' | 'todo'
+  event: 'step' | 'todo' | 'helper'
   seq: number
-  data: { messageId: string; seq: number } & ({ step: AgentChatStep } | { todo: AgentChatTodo })
+  data: { messageId: string; seq: number } & ({ step: AgentChatStep } | { todo: AgentChatTodo } | { helper: AgentChatHelper })
 }
 
 /**
  * What happened in an answer after `seq` and up to the one it was read at, in order: a step when it started and when it ended,
- * and the to-do list as it is now when it changed since.
+ * and the to-do list and each helper as they are now when they changed since.
  */
-export async function progressSince(tx: OrgTx, reader: StepReader, answer: { id: string; seq: number; todo: AgentChatTodo | null; todoSeq: number | null; stepsSeq: number | null }, seq: number): Promise<ProgressEvent[]> {
+export async function progressSince(tx: OrgTx, reader: StepReader, answer: { id: string; seq: number; todo: AgentChatTodo | null; todoSeq: number | null; stepsSeq: number | null; helpers: readonly HelperRow[]; helpersSeq: number | null }, seq: number): Promise<ProgressEvent[]> {
   const out: ProgressEvent[] = []
   if (answer.stepsSeq !== null && answer.stepsSeq > seq) {
     const rows = await tx.named('specs.agent_chat.steps_since')<StepRow>`
@@ -295,5 +319,6 @@ export async function progressSince(tx: OrgTx, reader: StepReader, answer: { id:
     told.forEach((t, i) => out.push({ event: 'step', seq: t.at, data: { messageId: answer.id, seq: t.at, step: shown[i]! } }))
   }
   if (answer.todo && answer.todoSeq !== null && answer.todoSeq > seq) out.push({ event: 'todo', seq: answer.todoSeq, data: { messageId: answer.id, seq: answer.todoSeq, todo: answer.todo } })
+  for (const { seq: at, helper } of await helpersSince(tx, answer, seq)) out.push({ event: 'helper', seq: at, data: { messageId: answer.id, seq: at, helper } })
   return out.sort((a, b) => a.seq - b.seq)
 }

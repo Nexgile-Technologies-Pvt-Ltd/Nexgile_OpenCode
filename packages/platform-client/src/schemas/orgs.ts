@@ -10,6 +10,7 @@ import { defineRoute } from '../define.ts'
 import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Slug, Timestamp } from './common.ts'
 import { PersonalDataSettings, PersonalDataSettingsBody } from './personal-data.ts'
 import { OrgRoleSchema } from './roles.ts'
+import { AgentHelpersSettings } from './specs-agent-chat-helpers.ts'
 import { TimeZone } from './workspaces.ts'
 
 /** Slugs that are never given to an organisation (they name parts of the product). */
@@ -223,6 +224,26 @@ export const ORG_ROUTES = {
     params: OrgParams,
     body: SpecsWebSearchSettings,
     response: SpecsWebSearchSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  /** LIV-3: how many helpers an answer of the Specs agent may have at work at the same time. */
+  'orgs.agentHelpers.get': defineRoute({
+    id: 'orgs.agentHelpers.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/settings/agent-helpers',
+    params: OrgParams,
+    response: AgentHelpersSettings,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.agentHelpers.set': defineRoute({
+    id: 'orgs.agentHelpers.set',
+    method: 'PUT',
+    path: '/api/v1/orgs/:orgId/settings/agent-helpers',
+    params: OrgParams,
+    body: AgentHelpersSettings,
+    response: AgentHelpersSettings,
     auth: 'session',
     scope: 'org',
   }),

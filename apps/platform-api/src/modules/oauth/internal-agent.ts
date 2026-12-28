@@ -40,7 +40,12 @@ export interface InternalAgentTokenInput {
   ttlSeconds: number
   now: Date
   /** The chat turn the token is for (AGT-2): needed for `specs:write`, stored with the token. */
-  turn?: { chatId: string; messageId: string }
+  turn?: {
+    chatId: string
+    messageId: string
+    /** LIV-3: it is for the helpers of the turn's answer: `specs:read` alone, and the MCP server gives it only what reads (mcp/agent-turn.ts). */
+    helper?: true
+  }
   /**
    * TST-4: the test agent turn the token is for instead (its agent run and the one execution it runs): `specs:write`
    * with it lets the turn record that execution's result (`record_test_result`) and file its bugs, nothing else.
@@ -84,6 +89,7 @@ export async function issueInternalAgentToken(db: Db, input: InternalAgentTokenI
   }
   if (input.turn && input.testTurn) throw new RangeError('an internal agent token is bound to a chat turn or to a test agent turn, not both')
   if (scopes.includes('specs:write') && !input.turn && !input.testTurn) throw new RangeError('an internal agent token with specs:write needs its turn')
+  if (input.turn?.helper && scopes.includes('specs:write')) throw new RangeError('the token of an answer\'s helpers only reads')
   if (input.jobId && (input.turn || input.testTurn)) throw new RangeError('an internal agent token is bound to a turn or to an agent job, not both')
   const expiresAt = new Date(input.now.getTime() + input.ttlSeconds * 1000)
   return db.system(
@@ -97,7 +103,7 @@ export async function issueInternalAgentToken(db: Db, input: InternalAgentTokenI
         on conflict (user_id, client_id) where revoked_at is null do update set last_used_at = excluded.last_used_at, scopes = excluded.scopes
         returning id`
       if (!grant) throw new Error('the internal agent grant could not be made')
-      const turn = input.turn ? { orgId: input.orgId, chatId: input.turn.chatId, messageId: input.turn.messageId } : undefined
+      const turn = input.turn ? { orgId: input.orgId, chatId: input.turn.chatId, messageId: input.turn.messageId, ...(input.turn.helper ? { helper: true as const } : {}) } : undefined
       const testAgent = input.testTurn ? { orgId: input.orgId, agentRunId: input.testTurn.agentRunId, executionId: input.testTurn.executionId } : undefined
       const accessToken = await issueAccessOnly(tx, { grantId: grant.id, resource: RESOURCE, scopes, now: input.now, expiresAt, ...(input.model ? { model: input.model } : {}), ...(turn ? { agentChat: turn } : {}), ...(testAgent ? { testAgent } : {}), ...(input.jobId ? { agentJob: { orgId: input.orgId, jobId: input.jobId } } : {}) })
       return { accessToken, expiresAt, grantId: grant.id, scopes: [...scopes] }

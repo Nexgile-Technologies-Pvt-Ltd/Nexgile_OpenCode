@@ -46,6 +46,7 @@ import { chatShares, itemShare, itemShares, shareChat, shareTarget, unshareChat 
 import { exportChat, markChatRead, updateChat } from './history.ts'
 import { agentModelsOf } from './models.ts'
 import { removeQueued } from './queue.ts'
+import { helperOf, stopHelper } from './helpers.ts'
 import { stepsPage } from './steps.ts'
 import { chatJson, listChats, messageJson, ownChat, readMessages, type AgentChatMessageRow } from './store.ts'
 import { askBeforeShowing, askEnv } from '../restricted/ways-out.ts'
@@ -298,6 +299,29 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
         const { projectId, ...page } = await stepsPage(orgScope(ctx).tx, actorOf(ctx).userId, params.chatId, params.messageId, query)
         traceProject(ctx, projectId)
         return page
+      },
+    },
+
+    // LIV-3: one helper of an answer with what it told the agent, and the stop of it alone (helpers.ts)
+    'specs.agentChats.helper': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: agentChatResource },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params }) {
+        const { projectId, helper } = await helperOf(orgScope(ctx).tx, actorOf(ctx).userId, params)
+        traceProject(ctx, projectId)
+        return helper
+      },
+    },
+
+    'specs.agentChats.stopHelper': {
+      authz: { action: 'specs.project.view', orgFrom: 'params.orgId', resource: agentChatResource, transaction: 'authz-only' },
+      rateLimit: AGENT_CHAT_CHANGES,
+      audit: { none: CHAT_AUDIT },
+      async handle(ctx, { params }) {
+        const { projectId, ...out } = await stopHelper(envOf(), params.orgId, actorOf(ctx).userId, params)
+        traceProject(ctx, projectId)
+        return out
       },
     },
 

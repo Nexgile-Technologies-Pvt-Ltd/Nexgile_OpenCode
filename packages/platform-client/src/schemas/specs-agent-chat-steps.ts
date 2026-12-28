@@ -11,6 +11,7 @@
  */
 import { z } from 'zod'
 import { Id, Timestamp } from './common.ts'
+import { AgentChatHelperId } from './specs-agent-chat-helpers.ts'
 import { SPEC_DOCUMENT_NAME_CHARS } from './specs.ts'
 
 export const AGENT_CHAT_STEP_LIMITS = {
@@ -77,6 +78,8 @@ export const AgentChatStep = z.strictObject({
   /** Null: the step had none that can be opened, or the reader may not open it. */
   target: AgentChatStepTarget.nullable(),
   state: z.enum(AGENT_CHAT_STEP_STATES),
+  /** LIV-3: the helper whose step it is (specs-agent-chat-helpers.ts). Absent for the agent's own. */
+  helper: AgentChatHelperId.optional(),
   startedAt: Timestamp,
   endedAt: Timestamp.nullable(),
 })

@@ -2201,6 +2201,23 @@ function agentChatFixture(make: (r: { projectId: string; chatId: string; message
   }
 }
 
+/** LIV-3: a route that names a helper of an answer in A's chat, with what the helper looks into and told the agent. */
+function agentChatHelperFixture(): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const r = await anAgentChat(ctx)
+      const title = `A's helper ${++n}`
+      const result = `what A's helper found ${n}`
+      await ctx.world.t.admin`
+        insert into spec_agent_chat_helpers (org_id, message_id, position, title, state, result, seq, started_at, ended_at)
+        values (${ctx.orgA.id}, ${r.messageId}, 1, ${title}, 'done', ${result}, 1, now(), now())`
+      await ctx.world.t.admin`update spec_agent_chat_messages set helpers_seq = 1 where org_id = ${ctx.orgA.id} and id = ${r.messageId}`
+      const input = { params: { orgId: A(ctx), chatId: r.chatId, messageId: r.messageId, helperId: 'h1' } }
+      return { input, ids: [...r.ids, title, result], mixed: underB(ctx, input) }
+    },
+  }
+}
+
 /**
  * AGT-4.2: a ready file that A's owner attached to their chat and has not sent yet (its object and row, with a name of
  * A's), with the chat's ids.
@@ -4137,6 +4154,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'orgs.coworkSpecs.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.coworkSpecs.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: false } }, ids: [] }) },
   'orgs.specsWebSearch.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { enabled: false } }, ids: [] }) },
+  // LIV-3: how many helpers A's agent has
+  'orgs.agentHelpers.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'orgs.agentHelpers.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { atOnce: 0 } }, ids: [] }) },
   // TRC-4: A's time zone
   'orgs.timeZone.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.timeZone.set': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { timeZone: 'Asia/Tokyo' } }, ids: [] }) },
@@ -5559,6 +5579,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.agentChats.changes': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId } })),
   // LIV-1: the steps of an answer of A's chat
   'specs.agentChats.steps': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId, messageId: r.messageId }, query: { limit: '20' } })),
+  // LIV-3: a helper of an answer of A's chat
+  'specs.agentChats.helper': agentChatHelperFixture(),
+  'specs.agentChats.stopHelper': agentChatHelperFixture(),
   'specs.agentChats.decideChanges': agentChatFixture((r, ctx) => ({ params: { orgId: A(ctx), chatId: r.chatId }, body: { decision: 'accept' } })),
   // AGT-4.2: the files of A's chat; B's owner gets 404, uploads nothing into A's chat and reads or deletes none of A's files
   'specs.agentChats.createAttachment': agentChatFixture((r, ctx) => ({

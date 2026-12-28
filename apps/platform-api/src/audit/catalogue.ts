@@ -704,6 +704,12 @@ export const AUDIT_ACTIONS = {
     description: "The Specs agent's web search was turned on or off for the organisation (AGT-8).",
     sample: { enabled: false },
   },
+  'org.agent_helpers_changed': {
+    targetType: ORG,
+    details: z.strictObject({ at_once: z.number().int().min(0).max(4) }),
+    description: 'How many helpers an answer of the Specs agent may have at work at the same time was changed for the organisation (LIV-3; 0: none).',
+    sample: { at_once: 2 },
+  },
   'org.cowork_specs_changed': {
     targetType: ORG,
     details: z.strictObject({ enabled: z.boolean() }),

@@ -26,6 +26,7 @@ import { AGENT_CHAT_TASKS, AgentChatCodeRead, AgentChatTodo, RepositoryNotRead, 
 import { ApiError } from '../../http/errors.ts'
 import { parseReadingReport } from '../../knowledge/reading-report.ts'
 import { chatContextOf, messageContextOf, type ChatContext, type MessageContext } from './context.ts'
+import { helperJson, helpersColumn, type HelperRow } from './helpers.ts'
 import { referenceJson, storedReferencesOf, type StoredReference } from './references.ts'
 
 export interface AgentChatRow {
@@ -121,6 +122,9 @@ export interface AgentChatMessageRow {
   /** LIV-1: how many steps the answer took, and the `seq` of the last one that started or ended. */
   stepCount: number
   stepsSeq: number | null
+  /** LIV-3: the answer's helpers in their order (helpers.ts), and the `seq` of the last one that changed. */
+  helpers: HelperRow[]
+  helpersSeq: number | null
   /** The long tool that a question's button asked for (workflow-caps.ts); null for an answer. */
   task: AgentChatTask | null
   createdAt: Date
@@ -128,8 +132,9 @@ export interface AgentChatMessageRow {
 }
 
 type RawChat = Omit<AgentChatRow, 'context'> & { context: unknown }
-type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citations' | 'proposals' | 'context' | 'references' | 'questions' | 'answers' | 'attachments' | 'skills' | 'repositoriesNotRead' | 'codeRead' | 'knowledgeRead' | 'todo'> & {
+type RawMessage = Omit<AgentChatMessageRow, 'maxCostUsd' | 'costUsd' | 'citations' | 'proposals' | 'context' | 'references' | 'questions' | 'answers' | 'attachments' | 'skills' | 'repositoriesNotRead' | 'codeRead' | 'knowledgeRead' | 'todo' | 'helpers'> & {
   todo: unknown
+  helpers: unknown
   repositoriesNotRead: unknown
   codeRead: unknown
   knowledgeRead: unknown
@@ -149,9 +154,10 @@ const chatOf = (r: RawChat): AgentChatRow => ({ ...r, context: chatContextOf(r.c
 
 const num = (v: string | null): number | null => (v === null ? null : Number(v))
 
-const messageOf = ({ refs, attachments, repositoriesNotRead, codeRead, knowledgeRead, todo, ...r }: RawMessage): AgentChatMessageRow => ({
+const messageOf = ({ refs, attachments, repositoriesNotRead, codeRead, knowledgeRead, todo, helpers, ...r }: RawMessage): AgentChatMessageRow => ({
   ...r,
   todo: todoOf(todo),
+  helpers: Array.isArray(helpers) ? (helpers as HelperRow[]) : [],
   repositoriesNotRead: storedNotRead(repositoriesNotRead),
   codeRead: codeReadOf(codeRead),
   knowledgeRead: Array.isArray(knowledgeRead) ? (knowledgeRead as KnowledgeRead[]) : [],
@@ -193,6 +199,7 @@ const messageColumns = (tx: OrgTx) =>
               where d.org_id = spec_agent_chat_messages.org_id and d.kind = 'skill' and d.id = any(spec_agent_chat_messages.skill_ids)), '[]'::jsonb) as skills,
     delivery, steered_into as "steeredInto", queued_at as "queuedAt", plan_only as "planOnly", ${taskColumn(tx)},
     todo, todo_seq as "todoSeq", step_count as "stepCount", steps_seq as "stepsSeq",
+    ${helpersColumn(tx)}, helpers_seq as "helpersSeq",
     created_at as "createdAt", finished_at as "finishedAt"`
 
 /**
@@ -485,6 +492,7 @@ export function messageJson(m: AgentChatMessageRow, changes?: readonly AgentChat
     ...(m.role === 'agent' && m.privateFiles.length > 0 ? { privateFiles: m.privateFiles.length } : {}),
     ...(m.role === 'agent' && m.todo ? { todo: m.todo } : {}),
     ...(m.role === 'agent' && m.stepCount > 0 ? { stepCount: m.stepCount } : {}),
+    ...(m.role === 'agent' && m.helpers.length > 0 ? { helpers: m.helpers.map(helperJson) } : {}),
     ...(m.role === 'person' && m.delivery ? { delivery: m.delivery } : {}),
     ...(m.role === 'person' && m.steeredInto ? { steeredInto: m.steeredInto } : {}),
     ...(m.role === 'person' && m.queuedAt ? { queuedAt: iso(m.queuedAt) } : {}),

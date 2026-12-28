@@ -954,6 +954,9 @@
   "spec_agent_chat_attachments": {
     "optional": true
   },
+  "spec_agent_chat_helpers": {
+    "optional": true
+  },
   "spec_agent_chat_messages": {
     "optional": true
   },

@@ -38,12 +38,16 @@
  * others are neither listed nor answered (`recoveryToolRefusal`), so that it reads nothing of the project beyond its
  * area and the common list in its prompt.
  *
+ * LIV-3: the helpers of an answer call with a token of their own (`helper` on the turn). It gets `SPEC_AGENT_HELPER_TOOLS`,
+ * which only read, and nothing else is listed or answered (`helperToolRefusal`), whatever the answer itself may do.
+ *
  * LRN-3: `note_for_next_run` is there for the run of an automation that keeps notes (never for a Test, whatever the run's
  * settings say: a note changes nothing of the project), and for the answers to a person who goes on with the chat of such a run
  * (`afterRun`). No other turn lists it.
  */
 import type { ModelReader } from '@nexgile/db'
 import type { AgentPromptToolPolicy } from '@nexgile/platform-client'
+import { SPEC_AGENT_HELPER_TOOLS } from '@nexgile/shared/specs/agent-helpers'
 import { leaveDifference, releaseDifference, releaseTurnWrite, reserveDifference, reserveTurnWrite, turnLimitMessage, turnWritesOf, type TurnWrite, type TurnWriteLimits, type TurnWrites } from '../specs/agent-chat/limits.ts'
 import { isPlaceOf } from '../specs/private-areas/store.ts'
 import type { RecoveryTurn } from '../specs/recovery/work-store.ts'
@@ -87,6 +91,8 @@ export interface AgentTurnRef {
   leftOut?: readonly string[]
   /** TRC-9: set only for a call that the person let through after the answer ended (approved-call.ts). */
   approved?: true
+  /** LIV-3: the call comes from a helper of the answer, not from the agent itself. */
+  helper?: true
 }
 
 /** Whether a person let this one call through after its answer ended (AUTO-1.2, TRC-9). */
@@ -107,6 +113,14 @@ export function recoveryToolRefusal(turn: AgentTurnRef | null, tool: string): st
   return work.kind === 'area'
     ? `${tool} is not there for an area of a long recovery run: it reads the code of its area and the list in your instructions, and proposes features and designs. Go on without it.`
     : `${tool} is not needed here: judge by the list in your instructions and end your answer with the JSON block.`
+}
+
+const HELPER_TOOLS: ReadonlySet<string> = new Set(SPEC_AGENT_HELPER_TOOLS)
+
+/** LIV-3: why a helper of an answer may not call `tool` (null: it may, or the call is the agent's own). */
+export function helperToolRefusal(turn: AgentTurnRef | null, tool: string): string | null {
+  if (!turn?.helper || HELPER_TOOLS.has(tool)) return null
+  return `${tool} is not there for a helper: a helper only reads the project's documents, items and code. Nothing was done. Go on without it, and tell the agent what is missing.`
 }
 
 /** A tool's policy in an automation's turn: what the run set, `deny` for anything else and once the run is gone. */
@@ -138,14 +152,14 @@ function notesRefusal(turn: AgentTurnRef | null, tool: string): string | null {
   return "note_for_next_run keeps notes for an automation's next run, and this chat belongs to no run of an automation that keeps notes. Do not call it."
 }
 
-/** Whether a turn leaves `tool` out of its list: an automation's (above), one of a long recovery run (RPO-7.2), or the notes of an automation in any other chat (LRN-3). */
-export const turnHidesTool = (turn: AgentTurnRef | null, tool: string): boolean => automationHidesTool(turn, tool) || Boolean(turn?.recovery && !RECOVERY_TOOLS[turn.recovery.kind].has(tool)) || notesRefusal(turn, tool) !== null
+/** Whether a turn leaves `tool` out of its list: an automation's (above), one of a long recovery run (RPO-7.2), or the notes of an automation in any other chat (LRN-3); a helper's, all that does more than read (LIV-3). */
+export const turnHidesTool = (turn: AgentTurnRef | null, tool: string): boolean => helperToolRefusal(turn, tool) !== null || automationHidesTool(turn, tool) || Boolean(turn?.recovery && !RECOVERY_TOOLS[turn.recovery.kind].has(tool)) || notesRefusal(turn, tool) !== null
 
 /** Why a turn may not call `tool` now; null: it may. */
-export const turnToolRefusal = (turn: AgentTurnRef | null, tool: string): string | null => automationToolRefusal(turn, tool) ?? recoveryToolRefusal(turn, tool) ?? notesRefusal(turn, tool)
+export const turnToolRefusal = (turn: AgentTurnRef | null, tool: string): string | null => helperToolRefusal(turn, tool) ?? automationToolRefusal(turn, tool) ?? recoveryToolRefusal(turn, tool) ?? notesRefusal(turn, tool)
 
 /** Where a refused call of an automation's turn is recorded: the turn's organisation (null for any other caller). */
-export const automationRefusalScope = (turn: AgentTurnRef | null): { orgId: string | null; projectId: null } => ({ orgId: turn?.automation || turn?.recovery ? turn.orgId : null, projectId: null })
+export const automationRefusalScope = (turn: AgentTurnRef | null): { orgId: string | null; projectId: null } => ({ orgId: turn?.automation || turn?.recovery || turn?.helper ? turn.orgId : null, projectId: null })
 
 /**
  * The refusal of a tool an automation's turn may not call now (null: it may, a Confirm tool as a pending call): Deny,

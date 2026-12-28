@@ -23,7 +23,7 @@
  * `keepAgentMentions`), unit-tested without a database.
  */
 import type { OrgTx } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, COMMENT_MENTION } from '@nexgile/platform-client'
+import { AGENT_CHAT_HELPER_LIMITS, AGENT_CHAT_LIMITS, COMMENT_MENTION } from '@nexgile/platform-client'
 import { utcDay } from '../agent-jobs/limits.ts'
 
 export type DailyTurnsDecision = { allowed: true; used: number } | { allowed: false; used: number; retryAfterSeconds: number; resetsAt: Date }
@@ -191,3 +191,7 @@ export function keepAgentMentions(body: string, isMember: (userId: string) => bo
   })
   return { body: out, kept, dropped }
 }
+
+/** LIV-3: how many helpers of an answer an organisation wants at work at the same time (`settings.specs.helpers`); one that set nothing has `atOnceStart`. */
+export const helpersSetOf = (raw: unknown): number =>
+  typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= AGENT_CHAT_HELPER_LIMITS.atOnce ? raw : AGENT_CHAT_HELPER_LIMITS.atOnceStart

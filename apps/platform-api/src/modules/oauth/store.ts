@@ -388,7 +388,7 @@ export async function issueAccessOnly(
     scopes: readonly OAuthScope[]
     now: Date
     expiresAt: Date
-    agentChat?: { orgId: string; chatId: string; messageId: string }
+    agentChat?: { orgId: string; chatId: string; messageId: string; helper?: true }
     /** TST-4: a test agent turn's agent run and execution. */
     testAgent?: { orgId: string; agentRunId: string; executionId: string }
     /** TRC-8: the agent job it is for. */
@@ -426,24 +426,24 @@ export async function issueAccessOnly(
     return accessToken
   }
   await tx.named('oauth.token.issue_access_turn')`
-    insert into oauth_tokens (token_hash, grant_id, kind, resource, scopes, family_id, created_at, expires_at, absolute_expires_at, agent_chat_org_id, agent_chat_id, agent_chat_message_id, agent_model)
+    insert into oauth_tokens (token_hash, grant_id, kind, resource, scopes, family_id, created_at, expires_at, absolute_expires_at, agent_chat_org_id, agent_chat_id, agent_chat_message_id, agent_chat_helper, agent_model)
     values (${hashCredential(accessToken)}, ${i.grantId}, 'access', ${i.resource}, ${textArray(i.scopes)}::text[], ${randomUUID()}, ${i.now}, ${i.expiresAt}, ${i.expiresAt},
-            ${turn.orgId}::uuid, ${turn.chatId}::uuid, ${turn.messageId}::uuid, ${i.model ?? null})`
+            ${turn.orgId}::uuid, ${turn.chatId}::uuid, ${turn.messageId}::uuid, ${turn.helper === true}, ${i.model ?? null})`
   return accessToken
 }
 
-/** The chat turn an internal agent token was issued for (AGT-2), or null for any other token. */
-export async function agentChatTurnOfToken(db: Db, hash: Buffer): Promise<{ orgId: string; chatId: string; messageId: string; model?: ModelReader } | null> {
+/** The chat turn an internal agent token was issued for (AGT-2), or null for any other token. `helper`: for the helpers of its answer (LIV-3). */
+export async function agentChatTurnOfToken(db: Db, hash: Buffer): Promise<{ orgId: string; chatId: string; messageId: string; helper?: true; model?: ModelReader } | null> {
   const rows = await db.system(
     'oauth.verify',
-    (tx) => tx.named('oauth.token.agent_chat')<{ orgId: string | null; chatId: string | null; messageId: string | null; model: ModelReader | null }>`
-      select t.agent_chat_org_id as "orgId", t.agent_chat_id as "chatId", t.agent_chat_message_id as "messageId", t.agent_model as model
+    (tx) => tx.named('oauth.token.agent_chat')<{ orgId: string | null; chatId: string | null; messageId: string | null; helper: boolean; model: ModelReader | null }>`
+      select t.agent_chat_org_id as "orgId", t.agent_chat_id as "chatId", t.agent_chat_message_id as "messageId", t.agent_chat_helper as helper, t.agent_model as model
       from oauth_tokens t join oauth_grants g on g.id = t.grant_id
       where t.token_hash = ${hash} and t.kind = 'access' and g.client_id = ${INTERNAL_AGENT_CLIENT_ID}`,
     { name: 'oauth.token.agent_chat' },
   )
   const r = rows[0]
-  return r?.orgId && r.chatId && r.messageId ? { orgId: r.orgId, chatId: r.chatId, messageId: r.messageId, ...(r.model ? { model: r.model } : {}) } : null
+  return r?.orgId && r.chatId && r.messageId ? { orgId: r.orgId, chatId: r.chatId, messageId: r.messageId, ...(r.helper ? { helper: true as const } : {}), ...(r.model ? { model: r.model } : {}) } : null
 }
 
 /** The test agent turn an internal agent token was issued for (TST-4), or null for any other token. */

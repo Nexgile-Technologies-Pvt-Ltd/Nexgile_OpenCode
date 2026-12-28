@@ -4,7 +4,9 @@
  *
  * - `id` is the helper's place among the answer's helpers (`h1`, `h2`, …). Its steps are in the answer's list of steps,
  *   each with this id (`AgentChatStep.helper`).
- * - `result` is what the helper told the agent, once it is done. It may quote documents, so it is the chat owner's alone.
+ * - What the helper told the agent is read on its own (`specs.agentChats.helper`), and only by the owner of the chat: it may
+ *   quote documents. In a copy of the chat (AGT-6) a helper has neither that nor its title.
+ * - The owner may stop one helper (`specs.agentChats.stopHelper`); the others and the answer go on.
  */
 import { z } from 'zod'
 import { Id, Timestamp } from './common.ts'
@@ -50,11 +52,27 @@ export const AgentChatHelper = z.strictObject({
   endedAt: Timestamp.nullable(),
   /** What it cost, as part of the answer's cost. */
   costUsd: z.number().min(0),
-  /** What it told the agent; null while it works, and when it told nothing. */
-  result: z.string().max(AGENT_CHAT_HELPER_LIMITS.resultChars).nullable(),
+  /** It told the agent something, which `specs.agentChats.helper` gives. */
+  hasResult: z.boolean(),
 })
 export type AgentChatHelper = z.infer<typeof AgentChatHelper>
 
-/** The event `helper` of `specs.agentChats.events`: the helper as it is now, when it is asked, begins, ends or costs more. */
+/** A helper with what it told the agent, in its words (null while it works, and when it told nothing). */
+export const AgentChatHelperWithResult = AgentChatHelper.extend({ result: z.string().max(AGENT_CHAT_HELPER_LIMITS.resultChars).nullable() })
+export type AgentChatHelperWithResult = z.infer<typeof AgentChatHelperWithResult>
+
+/** `stopped`: the helper worked or waited, and was told to stop. False: it, or the answer, had ended. */
+export const StoppedAgentChatHelper = z.strictObject({ stopped: z.boolean(), helper: AgentChatHelper })
+export type StoppedAgentChatHelper = z.infer<typeof StoppedAgentChatHelper>
+
+/** A helper in a copy of a chat: without its title and what it told the agent, which are in the agent's words. */
+export const SharedAgentChatHelper = AgentChatHelper.pick({ id: true, state: true, startedAt: true, endedAt: true })
+export type SharedAgentChatHelper = z.infer<typeof SharedAgentChatHelper>
+
+/** The event `helper` of `specs.agentChats.events`: the helper as it is now, when it is asked, begins, ends or costs more, in the same stream and count (`seq`) as the steps. */
 export const AgentChatHelperEvent = z.strictObject({ messageId: Id, seq: z.number().int().min(0), helper: AgentChatHelper })
 export type AgentChatHelperEvent = z.infer<typeof AgentChatHelperEvent>
+
+/** How many helpers an answer may have at work at the same time, in the organisation's settings: 0 for none. */
+export const AgentHelpersSettings = z.strictObject({ atOnce: z.number().int().min(0).max(AGENT_CHAT_HELPER_LIMITS.atOnce) })
+export type AgentHelpersSettings = z.infer<typeof AgentHelpersSettings>

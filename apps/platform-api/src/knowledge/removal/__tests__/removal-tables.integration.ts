@@ -339,6 +339,7 @@ describe('what the report reads', () => {
     spec_rule_changes: 'criterion_id action status source source_ref',
     spec_agent_chats: 'context model_connection model_id',
     spec_agent_chat_messages: 'role status model',
+    spec_agent_chat_helpers: 'state reason',
     spec_agent_chat_attachments: 'name content_type sha256 status reason reading_report',
     automation_pending_calls: 'tool status',
     agent_jobs: 'kind target source status base_versions runner_session_id model error_code base_commit',

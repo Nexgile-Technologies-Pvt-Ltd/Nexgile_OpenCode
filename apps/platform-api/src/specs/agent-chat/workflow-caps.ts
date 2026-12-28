@@ -39,6 +39,8 @@
  *   after 3 minutes, its list was cut to what it had, and the chat said only that the answer took too long (#1113).
  *   The button's request says which tool it is for (`task` of the send), and has the caps from the start: an agent that
  *   searched the documents before it called the tool was stopped all the same, with nothing proposed (#1123).
+ * - **Helpers** (LIV-3) neither. An answer whose agent asked helpers has several readings to do and to put together: it has the
+ *   caps from the first helper on, for whoever asked, since helpers only read. All of them count inside the one cost cap.
  * - A turn that passes its cap ends as every turn does, `failed` / `cost_limit` or `timeout`; the workflow's progress
  *   is what its last `set_workflow_state` saved (each save commits at once), so the run resumes from the last finished
  *   step.
@@ -77,7 +79,7 @@ export const WORKFLOW_SKILL_SOURCES: Readonly<Record<string, LongRun>> = Object.
 })
 
 /** What a turn with the raised caps runs: a guided workflow, SCP-1's reading of a tender, RPL-1.2's run through a parity plan, SCP-12's check for missing topics, RPO-10's comparison of two releases, SCP-6's questions for each role, a review of a whole document, or the changes of a picked plan, or a tool that goes through a whole project (`LONG_TOOLS`). */
-export type LongRun = SpecAgentWorkflow | 'demand_list' | 'parity' | 'missing_topics' | 'compare_releases' | 'questions_for_roles' | 'review' | 'plan' | 'closing' | 'switch_over' | 'platform_upgrade' | 'merge'
+export type LongRun = SpecAgentWorkflow | 'demand_list' | 'parity' | 'missing_topics' | 'compare_releases' | 'questions_for_roles' | 'review' | 'plan' | 'closing' | 'switch_over' | 'platform_upgrade' | 'merge' | 'helpers'
 
 /**
  * The tools whose turn takes long although no skill says so: each is called first to read what it is about, then the agent
@@ -162,16 +164,26 @@ export async function recordLongTool(tx: OrgTx, turn: TurnAnswerRef, tool: LongT
     where id = ${turn.messageId} and org_id = ${tx.orgId} and chat_id = ${turn.chatId} and role = 'agent' and status = 'streaming'`
 }
 
-/** How many skills a streaming answer has read and long tools it has called, or null once it ended: more of them may give the turn more time. */
+/** How many skills a streaming answer has read and long tools it has called, and one more once it has helpers, or null when it ended: more of them may give the turn more time. */
 export async function readsOfStreaming(tx: OrgTx, messageId: string): Promise<number | null> {
   const [row] = await tx.named('specs.agent_chat.status')<{ status: string; reads: number }>`
-    select status, cardinality(skill_ids) + (select count(*)::int from jsonb_array_elements_text(${LONG_TOOL_KEYS}::text::jsonb) k where jsonb_exists(coalesce(skill_reads, '{}'::jsonb), k)) as reads
+    select status, cardinality(skill_ids) + (select count(*)::int from jsonb_array_elements_text(${LONG_TOOL_KEYS}::text::jsonb) k where jsonb_exists(coalesce(skill_reads, '{}'::jsonb), k)) + (helpers_seq is not null)::int as reads
     from spec_agent_chat_messages where id = ${messageId} and org_id = ${tx.orgId}`
   return row?.status === 'streaming' ? row.reads : null
 }
 
-/** #1346: the workflow whose skill the agent of a streaming answer has read, or that of a long tool it called, or null. */
-export async function longRunRead(tx: OrgTx, who: { userId: string; projectId: string; messageId: string }): Promise<LongRun | null> {
+/** #1346: the workflow whose skill the agent of a streaming answer has read, or that of a long tool it called, `helpers` once it asked any (LIV-3), or null. `workflows`: their kill switches are on. */
+export async function longRunRead(tx: OrgTx, who: { userId: string; projectId: string; messageId: string }, { workflows = true }: { workflows?: boolean } = {}): Promise<LongRun | null> {
+  return (workflows ? await workflowRead(tx, who) : null) ?? ((await hasHelpers(tx, who.messageId)) ? 'helpers' : null)
+}
+
+async function hasHelpers(tx: OrgTx, messageId: string): Promise<boolean> {
+  const rows = await tx.named('specs.agent_chat.has_helpers')<{ id: string }>`
+    select id from spec_agent_chat_messages where org_id = ${tx.orgId} and id = ${messageId} and status = 'streaming' and helpers_seq is not null`
+  return rows.length > 0
+}
+
+async function workflowRead(tx: OrgTx, who: { userId: string; projectId: string; messageId: string }): Promise<LongRun | null> {
   if (!(await mayRunWorkflow(tx, who))) return null
   const read = await tx.named('specs.agent_chat.long_skill_read')<{ skillId: string }>`
     select d.id::text as "skillId" from spec_agent_chat_messages m

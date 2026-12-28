@@ -9,6 +9,8 @@
  * PUT    /api/v1/orgs/:orgId/settings/egress                orgs.egress.set           org.update
  * GET    /api/v1/orgs/:orgId/settings/specs-web-search      orgs.specsWebSearch.get   org.read (AGT-8)
  * PUT    /api/v1/orgs/:orgId/settings/specs-web-search      orgs.specsWebSearch.set   org.update (AGT-8)
+ * GET    /api/v1/orgs/:orgId/settings/agent-helpers         orgs.agentHelpers.get     org.read (LIV-3)
+ * PUT    /api/v1/orgs/:orgId/settings/agent-helpers         orgs.agentHelpers.set     org.update (LIV-3)
  * GET    /api/v1/orgs/:orgId/settings/cowork-specs          orgs.coworkSpecs.get      org.read (CWK-1)
  * PUT    /api/v1/orgs/:orgId/settings/cowork-specs          orgs.coworkSpecs.set      org.update (CWK-1)
  * GET    /api/v1/orgs/:orgId/settings/describe-pictures     orgs.describePictures.get org.read (DRD-8)
@@ -136,6 +138,8 @@ export function orgHandlers(
   'orgs.egress.set': HandlerDef<Routes['orgs.egress.set']>
   'orgs.specsWebSearch.get': HandlerDef<Routes['orgs.specsWebSearch.get']>
   'orgs.specsWebSearch.set': HandlerDef<Routes['orgs.specsWebSearch.set']>
+  'orgs.agentHelpers.get': HandlerDef<Routes['orgs.agentHelpers.get']>
+  'orgs.agentHelpers.set': HandlerDef<Routes['orgs.agentHelpers.set']>
   'orgs.coworkSpecs.get': HandlerDef<Routes['orgs.coworkSpecs.get']>
   'orgs.coworkSpecs.set': HandlerDef<Routes['orgs.coworkSpecs.set']>
   'orgs.describePictures.get': HandlerDef<Routes['orgs.describePictures.get']>
@@ -295,6 +299,25 @@ export function orgHandlers(
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
         return { enabled: await store.setSpecsWebSearch(orgScope(ctx).tx, actorOf(ctx), body.enabled) }
+      },
+    },
+
+    // LIV-3: how many helpers of the Specs agent work at the same time (every member reads it; owners and admins change it)
+    'orgs.agentHelpers.get': {
+      authz: { action: 'org.read', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        return { atOnce: await store.agentHelpers(orgScope(ctx).tx) }
+      },
+    },
+
+    'orgs.agentHelpers.set': {
+      authz: { action: 'org.update', orgFrom: 'params.orgId' },
+      rateLimit: WRITES,
+      audit: { none: OWN_AUDIT },
+      async handle(ctx, { body }) {
+        return { atOnce: await store.setAgentHelpers(orgScope(ctx).tx, actorOf(ctx), body.atOnce) }
       },
     },
 
