@@ -44,6 +44,8 @@ export interface TrialMachines {
   /** The volume and each copy of it. How many copies there were. */
   removeSpace(trialId: string): Promise<number>
   list(): Promise<FoundMachine[]>
+  /** This program ends. */
+  close?(): Promise<void>
 }
 
 /** Why the place did not do it, as a person hears it. */

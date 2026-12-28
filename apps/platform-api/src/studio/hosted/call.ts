@@ -3,7 +3,7 @@ import { z } from 'zod'
 
 export const DOOR_KEY_HEADER = 'x-nexgile-door'
 export const PERSON_HEADER = 'x-nexgile-person'
-/** Below it is what is no page of the Runtime: `state` and the sign-in of the machine, `models` and `enter` of the platform. */
+/** Below it is what is no page of the Runtime: `state` and `sign-in` of the machine, and `enter` of the platform. */
 export const TRIAL_PATHS = '/.nexgile'
 const ASK_MS = 5_000
 

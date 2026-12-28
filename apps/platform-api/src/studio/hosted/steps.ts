@@ -15,6 +15,7 @@ import { randomUUID } from 'node:crypto'
 import { type Db, forNobody, type OrgTx } from '@nexgile/db'
 import { ORG_ROLES, roleAllows, STUDIO_TRIAL_LIMITS as L, type StudioTrialEnd } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
+import type { NexgileEnv } from '../../config.ts'
 import type { Notifier } from '../../notifications/notify.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { textList } from '../lists.ts'
@@ -38,6 +39,7 @@ export interface TrialEnv extends KeyEnv {
   isOn(orgId: string): boolean
   /** Studio's own address, as the machine reaches it. */
   studioAddress: string
+  nexgileEnv: NexgileEnv
   audit: AuditSink
   notifier: Notifier
   logger: Logger
@@ -162,7 +164,7 @@ class Work {
       trial = await this.inOrg('machine', async (tx) => {
         const code = trial.connectedAt || !trial.runtimeId ? null : (await giveCode(this.env, tx, trial.runtimeId)).code
         const machineId = Bun.randomUUIDv7()
-        return setMachine(tx, this.me, trial, machineId, await sealKeys(this.env, tx, machineId, newTrialKeys(code)))
+        return setMachine(tx, this.me, trial, machineId, await sealKeys(this.env, tx, machineId, newTrialKeys(trial.id, code)))
       })
     }
     const keys = await this.inOrg('keys', (tx) => openKeys(this.env, tx, trial.machineId!, trial.keys!))
@@ -318,14 +320,16 @@ async function whoHears(tx: OrgTx, askedBy: string | null): Promise<string[]> {
   return rows.map(({ id }) => id)
 }
 
-/** What the program in the machine reads of itself. Nothing of it is a secret, and nothing says whose it is. */
-export function machineEnv(env: Pick<TrialEnv, 'config' | 'studioAddress'>, trial: Pick<TrialRow, 'label' | 'limitUsd'>): Record<string, string> {
-  const { config, studioAddress } = env
+/** What the program in the machine reads of itself. Nothing of it is a secret, and nothing says whose it is. Its gateway to the internet reads it too, and lets it reach Studio alone. */
+export function machineEnv({ config, nexgileEnv, studioAddress }: Pick<TrialEnv, 'config' | 'nexgileEnv' | 'studioAddress'>, trial: Pick<TrialRow, 'label'>): Record<string, string> {
   return {
+    NEXGILE_ENV: nexgileEnv,
+    NEXGILE_PLATFORM_URL: studioAddress,
+    NEXGILE_EGRESS_BROWSE_MODE: 'allowlist',
+    NEXGILE_EGRESS_ALLOWED_DOMAINS: new URL(studioAddress).hostname,
     NEXGILE_TRIAL_ADDRESS: addressOf(config, trial.label),
     NEXGILE_TRIAL_STUDIO: studioAddress,
     NEXGILE_TRIAL_MODELS: config.models.list.map(({ role, model, inputUsd, outputUsd }) => `${role}=${model}:${inputUsd}:${outputUsd}`).join(','),
-    NEXGILE_TRIAL_LIMIT_USD: trial.limitUsd,
   }
 }
 

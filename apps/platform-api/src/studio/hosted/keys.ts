@@ -14,7 +14,10 @@ export interface TrialKeys {
   code: string | null
 }
 
-export const newTrialKeys = (code: string | null): TrialKeys => ({ door: randomBytes(32).toString('base64url'), models: `ngt_${randomBytes(32).toString('base64url')}`, code })
+export const newTrialKeys = (trialId: string, code: string | null): TrialKeys => ({ door: randomBytes(32).toString('base64url'), models: `ngt_${trialId}_${randomBytes(32).toString('base64url')}`, code })
+
+/** The trial that a key for models names. Whether it is right is another question. */
+export const trialOfModelsKey = (key: string): string | null => /^ngt_([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12})_[\w-]{43}$/.exec(key)?.[1] ?? null
 
 export interface KeyEnv {
   encryptForOrg: EncryptForOrg

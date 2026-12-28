@@ -1,0 +1,116 @@
+/**
+ * The database of a trial. On a machine of its own the PostgreSQL that comes with the image, on the machine's volume, which listens on this machine alone. For
+ * development and tests, a database of its own on a server that is there already.
+ *
+ * It gets the two logins of docs/agents/install.md: one that owns the tables, and one for the program, which cannot change them.
+ */
+import { SQL } from 'bun'
+import { existsSync } from 'node:fs'
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+
+const PORT = 5432
+const ANSWERS_MS = 60_000
+const NAME = /^[a-z][a-z0-9_]{0,50}$/
+const PASSWORD = /^[A-Za-z0-9_-]{20,100}$/
+
+export interface Passwords {
+  admin: string
+  owner: string
+  program: string
+}
+export interface TrialDatabase {
+  /** For the program, and for whoever changes the tables. */
+  url: string
+  ownerUrl: string
+}
+
+/** The two logins and the database; what is there already stays as it is. */
+export async function prepareDatabase(adminUrl: string, name: string, { owner, program }: Passwords): Promise<TrialDatabase> {
+  if (!NAME.test(name) || !PASSWORD.test(owner) || !PASSWORD.test(program)) throw new Error('A name or a password of the database cannot be used')
+  const logins = { owner: `${name}_owner`, program: `${name}_program` }
+  const sql = new SQL(adminUrl, { max: 1 })
+  try {
+    for (const [login, password] of [[logins.owner, owner], [logins.program, program]]) {
+      const [there] = await sql`select 1 from pg_roles where rolname = ${login}`
+      await sql.unsafe(`${there ? 'alter' : 'create'} role ${login} login password '${password}'`)
+    }
+    const [there] = await sql`select 1 from pg_database where datname = ${name}`
+    if (!there) await sql.unsafe(`create database ${name} owner ${logins.owner}`)
+  } finally {
+    await sql.close()
+  }
+  const as = (login: string, password: string): string => {
+    const url = new URL(adminUrl)
+    Object.assign(url, { username: login, password, pathname: `/${name}` })
+    return url.toString()
+  }
+  return { url: as(logins.program, program), ownerUrl: as(logins.owner, owner) }
+}
+
+/** Takes away what `prepareDatabase` made. */
+export async function dropDatabase(adminUrl: string, name: string): Promise<void> {
+  if (!NAME.test(name)) throw new Error('A name of the database cannot be used')
+  const sql = new SQL(adminUrl, { max: 1 })
+  try {
+    await sql.unsafe(`drop database if exists ${name} with (force)`)
+    for (const login of [`${name}_owner`, `${name}_program`]) await sql.unsafe(`drop role if exists ${login}`)
+  } finally {
+    await sql.close()
+  }
+}
+
+export interface Server {
+  adminUrl: string
+  /** Settles when it ends. */
+  exited: Promise<number>
+  /** It writes what it has, and ends. */
+  stop(): Promise<void>
+}
+
+/** Starts the PostgreSQL of this machine in `folder`, and makes its cluster the first time. `bin`: where its programs are. */
+export async function startServer({ folder, bin, password, port = PORT }: { folder: string; bin: string; password: string; port?: number }): Promise<Server> {
+  const data = join(folder, 'pg')
+  const quiet = { stdin: 'ignore', stdout: 'ignore', stderr: 'inherit', env: { PATH: process.env.PATH ?? '', LANG: 'C.UTF-8', TZ: 'UTC' } } as const
+  if (!existsSync(data)) {
+    // half a cluster of a start that was cut off is not used
+    const made = join(folder, 'pg.new')
+    const secret = join(folder, 'pg.password')
+    await rm(made, { recursive: true, force: true })
+    await mkdir(folder, { recursive: true })
+    await writeFile(secret, password, { mode: 0o600 })
+    const failed = await Bun.spawn([join(bin, 'initdb'), '-D', made, '-U', 'trial_admin', '--encoding=UTF8', '--locale=C.UTF-8', '--auth=scram-sha-256', `--pwfile=${secret}`, '--data-checksums'], quiet).exited
+    await rm(secret, { force: true })
+    if (failed) throw new Error(`initdb ended with ${failed}`)
+    await rename(made, data)
+  }
+  // only one machine ever has this volume, so a file of the last one says nothing about a program here
+  await rm(join(data, 'postmaster.pid'), { force: true })
+  // a statement that fails is not written to the log: one of them sets a password
+  const settings = { listen_addresses: '127.0.0.1', port, unix_socket_directories: '', max_connections: 60, shared_buffers: '128MB', logging_collector: 'off', log_min_error_statement: 'panic', log_checkpoints: 'off' }
+  const server = Bun.spawn([join(bin, 'postgres'), '-D', data, ...Object.entries(settings).flatMap(([name, value]) => ['-c', `${name}=${value}`])], quiet)
+  const adminUrl = `postgres://trial_admin:${password}@127.0.0.1:${port}/postgres`
+  const until = performance.now() + ANSWERS_MS
+  for (;;) {
+    if (server.exitCode !== null) throw new Error(`PostgreSQL ended with ${server.exitCode} while it started`)
+    const sql = new SQL(adminUrl, { max: 1, connectionTimeout: 2 })
+    try {
+      await sql`select 1`
+      break
+    } catch (err) {
+      if (performance.now() > until) throw new Error('PostgreSQL does not answer', { cause: err })
+      await Bun.sleep(100)
+    } finally {
+      await sql.close().catch(() => {})
+    }
+  }
+  return {
+    adminUrl,
+    exited: server.exited,
+    async stop() {
+      // SIGINT: it does not wait for whoever is still connected
+      server.kill('SIGINT')
+      await server.exited
+    },
+  }
+}
