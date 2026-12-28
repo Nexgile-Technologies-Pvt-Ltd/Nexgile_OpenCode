@@ -1290,6 +1290,9 @@ export function recoveryPath(orgSlug: string, key: string, runId?: string): stri
 export function oldSystemPath(orgSlug: string, key: string): string {
   return `${projectPath(orgSlug, key)}/old-system`
 }
+/** The repositories of a project, for somebody who needs one there: that page leads back. */
+export const codeForOldSystemPath = (orgSlug: string, key: string): string => `${projectSettingsPath(orgSlug, key, 'repositories')}?for=old-system`
+export const isForOldSystem = (search: string): boolean => new URLSearchParams(search).get('for') === 'old-system'
 /** One word instead of another in all rules (OLD-6). */
 export function wordChangesPath(orgSlug: string, key: string): string {
   return `${oldSystemPath(orgSlug, key)}/words`
