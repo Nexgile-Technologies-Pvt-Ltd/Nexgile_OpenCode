@@ -2,7 +2,7 @@
 name: requirements-and-design-in-step
 description: "Use when the person asks to check a design against its requirements, or whether the requirements and the design still agree, for a spec or a feature document: compares them criterion by criterion and comments on the design wherever it contradicts a requirement, leaves one without a design, or goes beyond them without saying why. Never edits, and never repeats an open thread."
 category: design
-version: 2
+version: 3
 ---
 
 # Requirements and design in step
@@ -18,6 +18,8 @@ This skill is the project's own copy: edit it to check the way your team does.
 - **A system design document**: compare it with the feature documents it links to, or that link to it, the same way.
 
 Read each side whole with `read_spec_document` (read on with `offset` while `truncated` is true), unless its whole text is in your prompt. Read the steering and system design documents the design names when a passage depends on them: a design may follow them where the requirements say nothing.
+
+From six documents on (a feature with several designs), or when you were asked about two specs that have nothing to do with each other, and you have `ask_helpers`: give each helper one design, with the id of the requirements it must meet, and ask for every place where the two disagree as in step 3, with both passages copied word for word and the open threads that raise it already (step 2). Look at each of these passages yourself before you comment: the comments are yours, a helper makes none. Do yourself what a helper did not get to, or name it in your answer.
 
 When there is no design yet (the spec has no `design.md`, it is empty, or it holds only its sections' lines of guidance), or the feature has no design you can find, or the requirements hold no requirement yet, say so in one sentence and stop: comment nothing.
 

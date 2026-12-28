@@ -1,6 +1,6 @@
 ---
 skill: builtin/requirements-and-design-in-step
-version: 2
+version: 3
 points: 20
 pass: 15
 ---

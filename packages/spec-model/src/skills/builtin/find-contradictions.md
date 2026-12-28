@@ -2,7 +2,7 @@
 name: find-contradictions
 description: "Use when the person asks whether sources contradict each other (knowledge files, attached files, a source and a document), or to find contradictions between them: reads the files side by side and proposes an open point for each pair that cannot both hold, with the words of both. Never chooses a side and never changes a document."
 category: knowledge
-version: 1
+version: 2
 ---
 
 # Find contradictions
@@ -18,7 +18,9 @@ This skill is the project's own copy: edit it to compare the way your team does.
 
 Compare at most 10 files in one run. When there are more, take the ones the person named, else the first 10 by name. Keep a list of every file you did not compare, and why: it was the eleventh, it has no text yet, it could not be opened, you did not read it to its end. Your answer names each of them.
 
-Read each file whole with `read_knowledge_file` (read on with `cursor` while `next` is set); a file attached to this chat with `read_chat_attachment`.
+**With helpers.** From six files and documents on, when you have `ask_helpers`, give the reading to helpers: each file to exactly one of them, about as much text to each. Ask each for every rule, number, limit, duration, role, channel and order of steps in its files, each as the whole sentence or table row copied word for word, with the file's id and the heading it stands under; and for the country, the edition, since when it holds and the `documentState` of each file. Then compare what they told you as in step 3: you do that yourself, because no helper sees all files. Read the passage in the file yourself before you quote it in a point. Read yourself what a helper did not get to, or name it in your answer.
+
+Otherwise read the files yourself. Read each file whole with `read_knowledge_file` (read on with `cursor` while `next` is set); a file attached to this chat with `read_chat_attachment`.
 
 Then find the documents of the project that speak of the same subjects: the ones the person named, else `search_specs` with the main words. Read them with `read_spec_document`. A document can be a side of a contradiction like a file.
 
