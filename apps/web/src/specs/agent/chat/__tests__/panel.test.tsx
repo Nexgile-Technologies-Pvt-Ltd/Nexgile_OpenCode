@@ -860,9 +860,8 @@ describe('AGT-3.2: skills', () => {
     expect(view({ messages, draft: 'x'.repeat(3199) }, written)).toMatch(/class="sr-only" data-chat-hint=""/)
     // the words of the buttons that are pictures only
     for (const words of ['@ Add item', 'Attach files']) expect(view({ messages }, { ...written, onOpenPicker: () => {}, onAddFiles: () => {} })).toContain(`title="${words}"`)
-    for (const [state, over] of [[{ messages: [] }, written], [{ messages }, offer()], [{ messages }, { ...written, layout: 'split' as const }], [{ messages }, { ...written, setup: 'Connect a model' }]] as const) {
-      expect(view(state, over)).not.toContain('data-chat-dock')
-    }
+    const elsewhere: Parameters<typeof view>[] = [[{ messages: [] }, written], [{ messages }, offer()], [{ messages }, { ...written, layout: 'split' }], [{ messages }, { ...written, setup: 'Connect a model' }]]
+    for (const [state, over] of elsewhere) expect(view(state, over)).not.toContain('data-chat-dock')
   })
 
   test('a question names the skill it chose; an ended answer the skills it used, a deleted one marked; a streaming one none yet', () => {
