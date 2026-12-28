@@ -1,6 +1,6 @@
 /** Programs and people come to our agents with a token of the company's sign-in service, over A2A (OPN-4). */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { deactivatePerson, giveRole, putPerson } from '@nexgile/agent-runtime/store'
+import { deactivatePerson, giveRole, putPerson, setOfferCallers } from '@nexgile/agent-runtime/store'
 import { workflow } from '@nexgile/agent-runtime/triggers/testing'
 import type { JWTPayload } from 'jose'
 import { ASKED, type AskedWorld, askedWorld, callerKey, serve } from './asked-world.ts'
@@ -21,6 +21,12 @@ let olga: TestCaller
 /** The program "shop", as the sign-in service knows it. */
 let shop: string
 
+/** `asks` once more, that ends without a result and says so with the words of whoever was asked. */
+const DENIES = Object.fromEntries(Object.entries(ASKED).filter(([path]) => /\basks\b/.test(path))
+  .map(([path, text]) => [path.replace('asks', 'denies'), text.replaceAll('asks', 'denies').replace('result: taken }', 'result: refused, state: failed, message: "No: ${steps.sure.output.note}" }')]))
+
+const SERVED = ['tells', 'asks', 'waits', 'inner', 'counter', 'denies']
+
 const KEYS = '/api/v1/areas/finance/access-keys'
 const addClient = async (id: string, more: object = {}) => await call(w.program, ada, 'POST', KEYS, { name: `The program ${id}`, role: 'caller', client: { id }, endsAt: new Date(Date.now() + 86_400_000).toISOString(), ...more })
 const as = (token: string): TestCaller => ({ id: 'token', headers: { authorization: `Bearer ${token}` } })
@@ -28,7 +34,7 @@ const forPerson = async ({ id }: TestCaller, client?: string, more?: JWTPayload)
 
 beforeAll(async () => {
   service = await TokenService.start()
-  w = await askedWorld(service.settings, { ...ASKED, ...workflow({ id: 'counter', triggers: '- { id: by-hand, kind: manual, open_to: [role:shop-floor] }' }) })
+  w = await askedWorld(service.settings, { ...ASKED, ...DENIES, ...workflow({ id: 'counter', triggers: '- { id: by-hand, kind: manual, open_to: [role:shop-floor] }' }) })
   ada = await addPerson(w.program, 'Ada', { finance: ['administrator'] })
   sam = await addPerson(w.program, 'Sam', { finance: ['shop-floor'] })
   lena = await addPerson(w.program, 'Lena', { finance: ['finance-lead', 'shop-floor'] })
@@ -36,7 +42,7 @@ beforeAll(async () => {
   const { status, body } = await addClient('shop')
   expect([status, body.key]).toEqual([201, null])
   shop = body.id
-  await serve(w.program, ['tells', 'asks', 'waits', 'inner', 'counter'], [{ id: shop, headers: {} }])
+  await serve(w.program, SERVED, [{ id: shop, headers: {} }])
 })
 afterAll(async () => {
   await w?.drop()
@@ -234,6 +240,38 @@ describe('in the name of a person', () => {
     expect((await send(await forPerson(sam), 'asks', message({ note: 'I say so' }, { taskId: his.id }))).error).toMatchObject({ code: -32004 })
   })
 
+  test('whoever reads what is asked and is not asked themselves sees that the run waits, and nothing to answer', async () => {
+    const his = await forPerson(await addPerson(w.program, 'Otto', { finance: ['operator', 'shop-floor'] }))
+    const { result: { task } } = await send(his, 'asks', message({ order: 'S-30' }), { returnImmediately: true })
+    const now = async () => (await rpc(his, 'asks', 'GetTask', { id: task.id })).result.status
+    await until('somebody is asked', async () => (await now()).message !== undefined)
+    expect(await now()).toMatchObject({ state: 'TASK_STATE_WORKING', message: { parts: [{ text: 'It waits for the answer of a person here.' }] } })
+    expect((await rpc(his, 'asks', 'ListTasks', { status: 'TASK_STATE_INPUT_REQUIRED' })).result.tasks).toEqual([])
+  })
+
+  test('why the work ended without a result is told to whoever may read the values, and to nobody else', async () => {
+    const said = async (who: TestCaller, order: string): Promise<string> => {
+      const token = await forPerson(who)
+      const { id } = (await send(token, 'denies', message({ order }))).result.task
+      const { result: { task } } = await send(token, 'denies', message({ note: 'It was worn.' }, { taskId: id }))
+      expect(task.status.state).toBe('TASK_STATE_FAILED')
+      return task.status.message.parts[0].text
+    }
+    expect(await said(lena, 'S-31')).toBe('The work ended without a result. The people who look after it here can see why.')
+    expect(await said(olga, 'S-32')).toBe('No: It was worn.')
+  })
+
+  test('the same number of a message through another program is another message', async () => {
+    const twin = await addClient('twin')
+    await w.program.runtime.store.inArea('finance', (tx) => setOfferCallers(tx, 'tells', [shop, twin.body.id]))
+    const one = message({ order: 'S-33', note: 'x' })
+    const { result: { task } } = await send(await forPerson(sam), 'tells', one)
+    const other = await send(await forPerson(sam, 'twin'), 'tells', one)
+    expect([other.error, other.result?.task.status.state]).toEqual([undefined, 'TASK_STATE_COMPLETED'])
+    expect(other.result.task.id).not.toBe(task.id)
+    expect((await send(await forPerson(sam), 'tells', one)).result.task.id).toBe(task.id)
+  })
+
   test('the same answer many times at once is one answer, and every one of them is told so', async () => {
     const hers = await forPerson(lena)
     const said = async (): Promise<number> => (await w.t.owner`select count(*)::int as n from decisions where person_id = ${lena.id}`)[0].n
@@ -303,7 +341,7 @@ describe('in the name of a person', () => {
     // she is known, and has no role in this area: as on the pages, there is nothing here for her
     expect(await comesIn(known)).toEqual([403, 'The person of this token has no role in this area.'])
     const cards = async (who: TestCaller) => (await call(w.program, who, 'GET', '/a2a/finance/agents')).body.agents.length
-    expect([await cards(as(known)), await cards(await forPerson(lena))]).toEqual([0, 5])
+    expect([await cards(as(known)), await cards(await forPerson(lena))]).toEqual([0, SERVED.length])
     await w.program.runtime.store.inArea('finance', (tx) => giveRole(tx, { personId: 'eve', role: 'shop-floor', by: 'test', at }))
     expect(await comesIn(known)).toBe(200)
     expect((await comesIn(await service.personToken('eve-at-the-api', 'shop', { tid: 'other', oid: '0E1E', scp: 'agents.ask' })) as unknown[])[0]).toBe(403)
