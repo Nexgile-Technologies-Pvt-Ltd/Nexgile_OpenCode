@@ -116,7 +116,7 @@ export function coworkSpecsNote(projects: readonly CoworkSpecsProject[], instruc
   return block('connected', [
     `The team's work items, requirements and designs for this repository are in Nexgile Specs, and you can read them with ${TOOLS}. It is connected already: nobody has to set anything up. You act there as the person who wrote to you, with their rights and in their name.`,
     ...list,
-    `When the person names an item by its key, such as "build ${first}-2", that is the whole order: read the item with get_work_item, and the requirement and the design that it links, before you do anything else. To build, continue or hand in an item, work as the skill nexgile-work-item says.`,
+    `When the person names an item by its key, such as "build ${first}-2", that is the whole order: read the item with get_work_item, and the requirement and the design that it links, before you do anything else. The item names them as files under .nexgile/specs/<spec>/, which the repository has only when the project publishes them there: read them with read_spec_document, giving spec (that folder's name), kind (requirements, design or tasks) and project. To build, continue or hand in an item, work as the skill nexgile-work-item says.`,
     several
       ? "This work belongs to more than one project. An item's key says which one it is: take that one. When no key says it and it makes a difference, ask the person once which project they mean, naming them, and keep to the answer in this chat."
       : 'When a question is about what was decided or required, look there (search_specs) before you answer from the code alone.',
