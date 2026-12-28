@@ -235,6 +235,19 @@ describe('what the record has from before', () => {
     expect(await report('all', months[0])).toEqual(once)
   }, 60_000)
 
+  test('is counted once, also what another program with a slower clock writes afterwards', async () => {
+    await area.activate(spending())
+    const run = await area.started({ order: 'A-1' })
+    await spend(run)
+    await area.clock.advance(10 * 60_000)
+    await desk.ready(area.id)
+    record = new StoredRunRecord({ store: world.t.store, clock: new ManualClock(new Date(area.clock.now().getTime() - 5 * 60_000)), keys: KEYS })
+    await spend(run, { usd: '0.25' })
+    while (await desk.countOld(area.id));
+    expect((await report('agent')).total).toMatchObject({ costUsd: '0.35', calls: 2, runs: 1 })
+    await expectSame('2026-12', '2026-12-01', '2026-12-31')
+  })
+
   test('is counted once by five programs that do it at the same time', async () => {
     await area.activate(twoWorkflows())
     await work(60, 13, HOUR)
