@@ -228,6 +228,23 @@ The roadmap (`/o/<org>/specs/<KEY>/items/roadmap`) shows the items with dates as
 - A change shows at once; if it could not be saved the bar goes back and **Your change was not saved** offers **Try
   again**.
 
+## An item beside the view
+
+With the [new screens](screen-pieces.md#the-switch), a press on an item opens it in a sheet beside the view, with everything that its page has
+([work items](work-items.md#the-work-items-tab)). The view keeps its filters, order, groups, ticked rows and place, and the item's row, card or
+bar is marked. With Ctrl or Cmd the item's own page opens in a new tab.
+
+| View | What opens an item | Next (J) and Previous (K) |
+|---|---|---|
+| Table | its title | the row below or above, over the groups; the rows of a folded group are passed over |
+| Board | its card. A card that is dragged opens nothing | the card below or above, then the next column |
+| Roadmap | its bar, or its line in **Unscheduled**. A bar that is dragged, and Alt with an arrow, only change the dates | the next bar, then the unscheduled items |
+| My work | its title. The people, phases and rights are those of the item's own project | the next line, over the projects |
+| Epics | its title | the next item that the open epics show |
+
+An item that was changed so that it no longer fits the filter or its group stays where it is, with a note, until another item is opened or the
+sheet is closed.
+
 ## Keyboard use
 
 Every change on the three views can be made without a mouse.
