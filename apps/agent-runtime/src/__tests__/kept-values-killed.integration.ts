@@ -1,8 +1,9 @@
 /**
  * What workflows keep between their runs, in the real program as a process of its own (#2084): many runs change the same value at the same
- * moment, and the program is killed while they do. Nothing is counted twice, nothing is lost, and every run comes to its end once.
+ * moment, and the program is killed while they do, or loses its database. Nothing is counted twice, nothing is lost, and every run comes to its end once.
  */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
+import { type Proxy, startProxy } from '@nexgile/agent-runtime/testing'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { activeLetters } from './letters.ts'
@@ -12,8 +13,11 @@ import { createInstallation, type TestInstallation, withFeatures } from './test-
 setDefaultTimeout(120_000)
 
 const LETTERS = 100
+/** How long the database is away. Tried once with 30 seconds too. */
+const AWAY_MS = Number(process.env.AWAY_MS ?? 5_000)
 let t: TestInstallation
 let settings = ''
+let line: Proxy
 let olga: TestCaller
 /** The program that runs now. Null: it was killed, and the next one is not there yet. */
 let now: OwnProcess | null = null
@@ -24,10 +28,15 @@ beforeAll(async () => {
   await activeLetters(program)
   olga = await addPerson(program, 'Olga', { finance: ['operator'] })
   await program.stop()
+  const database = new URL(t.env.DB_URL!)
+  line = await startProxy({ host: database.hostname, port: Number(database.port || 5432) }, Buffer.from('no statement has these words'))
+  database.host = `127.0.0.1:${line.port}`
+  t.env.DB_URL = database.href
   now = await startProcess(t, settings)
 })
 afterAll(async () => {
   killAll()
+  await line?.close()
   await t?.drop()
 })
 
@@ -75,4 +84,15 @@ test(`${LETTERS} letters of one customer at the same moment, and the program is 
   expect(changes.map(({ before, after }: { before: number; after: number }) => [before, after])).toEqual(Array.from({ length: 50 }, (_, at) => [LETTERS - at - 1, LETTERS - at]))
   const [{ n }] = (await t.owner`select count(distinct run_id)::int as n from kept_changes where value_id = ${kept['letters-of-customer'].id}`) as [{ n: number }]
   expect(n).toBe(LETTERS)
+})
+
+test('the database goes away while forty letters are being counted: they are forty, and no run fails', async () => {
+  const numbers = Array.from({ length: 40 }, (_, at) => 1_000 + at)
+  const runs = await Promise.all(numbers.map(async (number) => (await ask('POST', '/workflows/one-letter/runs', { input: { number, customer: 'C-2' } })).runId))
+  await line.fault('not_reachable')
+  await Bun.sleep(AWAY_MS)
+  await line.fault('none')
+  expect((await Promise.all(runs.map(ended))).filter(({ state }) => state !== 'done')).toEqual([])
+  const { values } = await ask('GET', '/kept?search=C-2')
+  expect(values.find(({ name }: { name: string }) => name === 'letters-of-customer')).toMatchObject({ value: 40, version: 40 })
 })
