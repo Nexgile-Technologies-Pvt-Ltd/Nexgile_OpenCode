@@ -7,7 +7,7 @@
  * token in no log line and no audit row), calls with it on `/mcp` as the person (reading an item with its requirement and its
  * design, the history says "Cowork", the project's skills, a Viewer who may read and not take the item), what ends it at the
  * next call (removed from the project, from the workspace, the organisation's setting, the kill switch), another organisation's
- * things (not found, also for a person of both), two people at once, the organisation's setting (roles, audit), bad input
+ * things (not found, also for a person of both), a person who was given one spec only, two people at once, the organisation's setting (roles, audit), bad input
  * (400, 401, 413) and the rate limit. Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
@@ -15,6 +15,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { RunnerSpecsAccess, SPECS_ACCESS_TTL_SECONDS } from '@nexgile/platform-client/internal'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
+import { guestRows } from '../../../test/helpers/guests.ts'
 import { issueTestGrant } from '../../../test/helpers/oauth.ts'
 import { authHeaders } from '../../../test/helpers/sign-in.ts'
 import { addMember, BASE, createOrg, orgsWorld, uniqueEmail, type Answer, type OrgRef, type OrgsWorld, type Person, type WorldApp } from '../../../test/helpers/two-orgs.ts'
@@ -25,6 +26,7 @@ import { COWORK_CLIENT_ID, ensureCoworkClient } from '../../modules/oauth/cowork
 import { listGrants } from '../../modules/oauth/grants.ts'
 import type { RunnerControl } from '../../modules/runners/control.ts'
 import { archiveProject, connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, removeMember, type SpecsContext } from '../../specs/store.ts'
+import { putShare } from '../../specs/shares.ts'
 import { createWorkItem } from '../../specs/work-items/service.ts'
 import { COWORK_PRESENCE_HOURS, COWORK_SPECS_FLAG } from '../access.ts'
 
@@ -283,6 +285,24 @@ describe('the projects a workspace knows', () => {
     // a runner of Globex that names Acme's workspace finds nothing there either
     expect(await ask(globex, shop, P.gus, true)).toEqual(NOTHING)
     expect(await ask(globex, shop, P.olivia, true)).toEqual(NOTHING)
+  })
+
+  test('nothing for a person who was given one spec only: a member it is shared with, and a guest of the organisation', async () => {
+    const { documents } = await inOrg(acme, P.olivia, async (tx) => {
+      const { spec, documents } = await createSpec(tx, sctx, actorOf(P.olivia), PROJECT.back.id, { name: 'Shared alone', type: 'feature', markdown: { requirements: REQUIREMENTS } })
+      return { spec, documents }
+    })
+    const requirements = documents.find((d) => d.kind === 'requirements')!
+    const other = await w.signIn(uniqueEmail('cwk1-shared', 'cwk.test'))
+    await addMember(w, acme.id, other, 'editor')
+    await inOrg(acme, P.olivia, (tx) => putShare(tx, sctx, actorOf(P.olivia), requirements.id, other.userId, 'commenter'))
+    // A guest is no member, so nobody can put them on a workspace's list; this row is there to see that it would give nothing
+    const guest = await guestRows(w.t.admin, { orgId: acme.id, projectId: PROJECT.back.id, specId: requirements.specId!, email: uniqueEmail('cwk1-guest', 'guest.test'), by: P.olivia.userId, now: w.clock.now })
+    const ws = await workspace(acme, P.olivia, [REPO.shop], [[other]])
+    for (const who of [other, { userId: guest.userId }]) {
+      expect(await ask(acme, ws, who)).toEqual(NOTHING)
+      expect(await ask(acme, ws, who, true)).toEqual(NOTHING)
+    }
   })
 
   test('a project connected while the workspace lives is there at the next question; one that is archived, and a repository that was taken away, are not', async () => {
