@@ -120,6 +120,7 @@ const service = await startFakeSignIn({
   users: [
     { email: 'owner@acme.test', name: 'Olivia Owner' },
     { email: 'nobody@acme.test', name: 'Nora Nobody' },
+    { email: 'admin@acme.test', name: 'Adam Admin' },
   ],
 })
 /** A collector of the customer, which takes everything. */
@@ -590,9 +591,16 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const response = await sendEvent(program!, channelOf(area, kind).event({ key: crypto.randomUUID() }, { secret: 'another one' }), { place: area, channel: kind })
     return { status: response.status }
   },
-  /** What the bot has sent to one person alone. */
-  async channelSays({ area, kind, link }) {
-    return { texts: channelOf(area, kind).in(`dm:T1/${link}`) }
+  /** Somebody writes to the bot, in their own chat with it: `{ area, kind, id, name, text }`. */
+  async writes({ area, kind, id, name, text }) {
+    const event = channelOf(area, kind).event({ key: crypto.randomUUID(), person: { id: `T1/${id}`, name }, place: { id: `dm:T1/${id}`, isPrivate: true }, text })
+    return { status: (await sendEvent(program!, event, { place: area, channel: kind })).status }
+  },
+  /** What the bot has sent to one person alone, and the last link in it. `link`: their number, as `writes` and `channelPerson` have it. */
+  async channelSays({ area, kind, link: id }) {
+    const channel = channelOf(area, kind)
+    const buttons = channel.sent.filter(({ place }) => place === `dm:T1/${id}`).flatMap(({ message }) => message.buttons ?? [])
+    return { texts: channel.in(`dm:T1/${id}`), link: buttons.flatMap((button) => ('link' in button ? [button.link] : [])).at(-1) ?? null }
   },
   async letAnswer() {
     letAnswer()

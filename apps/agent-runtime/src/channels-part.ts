@@ -1,5 +1,5 @@
 /** People talk with the agents of an area in their chat program (CHN-1): the desk that takes what comes in and gives the answers, and the part that keeps it at work. docs/agents/channels.md is the page. */
-import { ChannelDesk, type ChannelDeskDeps, type ChannelOfArea, noTalks, type Talks } from '@nexgile/agent-runtime/channels'
+import { ChannelDesk, type ChannelOfArea, noTalks, type Talks } from '@nexgile/agent-runtime/channels'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { setChannels, type Store } from '@nexgile/agent-runtime/store'
 import { hasFeature } from './features.ts'
@@ -18,15 +18,17 @@ export interface ChannelsBase {
 export interface ChannelsOf {
   areas: ReadonlyMap<string, readonly ChannelOfArea[]>
   talks: Talks
+  /** `ChannelDeskDeps.leaseMs`, for a test. */
+  leaseMs?: number
 }
 
 /** No area has channels. Each chat program (CHN-2 to CHN-4) brings its settings with it. */
 const NONE: ChannelsOf = { areas: new Map(), talks: noTalks }
 
-export function createChannels({ settings, store, clock, log }: ChannelsBase, { areas: all, talks }: ChannelsOf = NONE, times: Pick<ChannelDeskDeps, 'leaseMs'> = {}): { part: Part; channels: ChannelDesk } {
+export function createChannels({ settings, store, clock, log }: ChannelsBase, { areas: all, talks, leaseMs }: ChannelsOf = NONE): { part: Part; channels: ChannelDesk } {
   const { origin, path } = settings.address
   const areas = new Map(settings.areas.filter(({ id }) => hasFeature(settings, id, 'channels')).map(({ id }) => [id, all.get(id) ?? []]))
-  const channels = new ChannelDesk({ store, clock, log, keys: settings.encryptionKeys, talks, address: `${origin}${path}`, channels: areas, ...times })
+  const channels = new ChannelDesk({ store, clock, log, keys: settings.encryptionKeys, talks, address: `${origin}${path}`, channels: areas, ...(leaseMs !== undefined && { leaseMs }) })
   const stopped = new AbortController()
   let work = Promise.resolve()
   return {

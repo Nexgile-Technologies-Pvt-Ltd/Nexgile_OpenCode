@@ -3,7 +3,9 @@
  * goes the whole way from the link of the bot through the sign-in of the company to the first answer.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import type { Turn } from '@nexgile/agent-runtime/channels'
 import { listAreaEvents, linkChannelPerson, listTroubles, setGroupRoles, takeEveryRole } from '@nexgile/agent-runtime/store'
+import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import { startFakeSignIn, type FakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import type { Program } from '../program.ts'
 import { TestBrowser, type Visit } from './browser.ts'
@@ -367,7 +369,48 @@ test('nothing that somebody wrote, and no secret of a link, stands in the log or
   for (const { name } of tables) expect(JSON.stringify(await t.owner.unsafe(`select to_jsonb(x)::text as row from ${name} x`))).not.toMatch(new RegExp(`Donaudampfschifffahrt|${link}`))
 })
 
-// the last one: it starts the program anew
+/** So long the database is away in the next test. 30 seconds were tried by hand. */
+const AWAY_MS = Number(process.env.NEXGILE_TEST_AWAY_MS ?? 2000)
+// the last two start the program anew
+test('the database is away in the middle: what was taken is answered once, and what was not taken the chat program sends again', async () => {
+  const before = program.runtime.settings
+  await program.stop()
+  const target = new URL(t.env.DB_URL!)
+  const proxy = startTcpProxy({ host: target.hostname, port: Number(target.port) })
+  const url = Object.assign(new URL(t.env.DB_URL!), { host: `127.0.0.1:${proxy.port}` }).toString()
+  program = await t.start({ fetch: (url, init) => fetch(url, init), channels: { ...made, leaseMs: 3000 } }, { ...before, database: { url, ownerUrl: null, connections: 5 } })
+  const mia = somebody('Mia M.')
+  await mia.writes('Hello')
+  await mia.hears(1)
+  const { id: person } = await addPerson(program, 'Mia', { finance: ['operator'] })
+  const [{ id }] = (await t.owner`select id from channel_people where outside_id = ${mia.id}`) as [{ id: string }]
+  await program.runtime.store.inArea('finance', (tx) => linkChannelPerson(tx, id, person, new Date()))
+  // an agent that is at work when the line goes. What a program was at when it lost the database, it takes up again when the time for one piece of work is over, a minute without this setting
+  made.talks.answer = null
+  await mia.writes('One', { key: 'away-1' })
+  await until('the agent has it', () => made.talks.said.at(-1)?.text === 'One')
+  proxy.stop()
+  const second = made.chat.event({ key: 'away-2', person: { id: mia.id, name: 'Mia M.' }, place: { id: mia.dm, isPrivate: true }, text: 'Two' })
+  const send = async () => (await sendEvent(program, second)).status
+  expect(await send()).toBeGreaterThanOrEqual(500)
+  const done = (text: string): Turn => ({ kind: 'done', answer: { text: `About "${text}"`, sources: [], link: null, seenBy: 'asker' } })
+  for (const turn of made.talks.turns.values()) turn.turn = done(turn.said.text)
+  made.talks.answer = ({ text }) => done(text)
+  await Bun.sleep(AWAY_MS)
+  const again = startTcpProxy({ host: target.hostname, port: Number(target.port) }, proxy.port)
+  try {
+    await until('the event is taken', async () => (await send()) === 200)
+    expect(await mia.hears(3)).toEqual([expect.stringContaining('First we have to know'), 'About "One"', 'About "Two"'])
+    expect(await send()).toBe(200)
+    await Bun.sleep(300)
+    expect(made.chat.in(mia.dm)).toHaveLength(3)
+    await program.stop()
+  } finally {
+    again.stop()
+  }
+  program = await t.start({ fetch: (url, init) => fetch(url, init), channels: made }, before)
+}, 90_000)
+
 test('without the switch, an area has nothing of it: no route, no event, no message, and nobody at the chat program is asked', async () => {
   const link = (await call(program, admin, 'GET', `${AREA}/channel-links?limit=1`)).body.links[0].id as string
   const { areas, ...settings } = program.runtime.settings

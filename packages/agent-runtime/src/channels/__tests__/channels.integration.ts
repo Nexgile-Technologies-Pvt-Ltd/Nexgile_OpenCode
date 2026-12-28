@@ -294,6 +294,20 @@ describe('when something fails', () => {
     expect(w.chat.in(MIA).at(-1)).toBe('About "One"')
   })
 
+  test('the bot is taken out of a place and put in again: what it says there meanwhile is given up, the link stays, and nobody asks again who it is', async () => {
+    await w.link('ada')
+    await w.write({ kind: 'removed', person: null, place: GROUP })
+    w.chat.without.add(GROUP.id)
+    await w.write({ text: 'One', place: GROUP })
+    expect([...(await w.sql`select state, result from channel_messages where place = ${GROUP.id}`)]).toMatchObject([{ state: 'ended', result: 'gone' }])
+    w.chat.without.clear()
+    await w.write({ kind: 'added', person: null, place: GROUP })
+    await w.write({ text: 'Two', place: GROUP })
+    expect(w.chat.in(GROUP.id)).toEqual(['About "Two"'])
+    await w.write({ text: 'Three' })
+    expect(w.chat.in(MIA).at(-1)).toBe('About "Three"')
+  })
+
   test('a message that the chat program never takes does not hold up the next one', async () => {
     await w.link('ada')
     w.chat.faults.push('refused')
