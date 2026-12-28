@@ -9,6 +9,7 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { placeOf } from '../../components/SpecsPageBoundary'
 import { fileFact, fileState, kindWords } from '../file-facts'
 import { AboutKnowledge, isKnowledgeEmpty, KnowledgeFolderPage, type KnowledgeWhere } from '../KnowledgeMiddle'
+import { KnowledgeFileView, type KnowledgeFileViewProps } from '../KnowledgeFileView'
 import { KnowledgeStrip, percentOf, type KnowledgeStripProps } from '../KnowledgeStrip'
 import { kindIcon, knowledgeLook, NEEDS, sourceSaid } from '../tree-look'
 import type { KnowledgeRow, TreeLevel } from '../tree-model'
@@ -215,6 +216,32 @@ describe('the page of a folder', () => {
     const fifth = page({ noPages: 'too_deep' })
     expect(textOf(fifth)).toContain(en('specs.knowledge.tree.add.files'))
     expect(fifth).not.toContain('data-knowledge-folder-connected')
+  })
+})
+
+describe('an open page', () => {
+  const none = () => undefined
+  const page = (over: Partial<KnowledgeFileViewProps> = {}) =>
+    render(
+      <KnowledgeFileView
+        {...({ orgSlug: 'acme', projectId: 'p', projectKey: 'SHOP', client: {}, place: { version: null, passage: null }, folders: [], isMeetingAsked: false, connections: null, headingRef: null, onNewBelow: null } as unknown as KnowledgeFileViewProps)}
+        detail={{ file: aFile({ kind: 'note', name: 'Rate limits', documentId: 'd', checks: [] }), versions: [] } as unknown as KnowledgeFileViewProps['detail']}
+        actions={{ orgId: 'o', orgSlug: 'acme', canManage: false, locale: 'en', busy: false } as unknown as KnowledgeFileViewProps['actions']}
+        isPart={false}
+        onRename={none}
+        onMove={none}
+        onCopy={none}
+        onDelete={none}
+        below={<p data-below="" />}
+        {...over}
+      />,
+    )
+  test('is the editor for who works on the whole project, and its text for a guest or who sees a part', () => {
+    expect(page()).toContain('data-knowledge-note-page="d"')
+    expect(page()).toContain('data-below')
+    const read = page({ isPart: true })
+    expect(read).toContain('data-knowledge-file-page="f"')
+    expect(read).not.toContain('data-knowledge-note-page')
   })
 })
 

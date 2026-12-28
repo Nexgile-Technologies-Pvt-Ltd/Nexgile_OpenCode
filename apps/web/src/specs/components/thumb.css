@@ -16,13 +16,13 @@
       label:has(> input[type="checkbox"], > input[type="radio"])
     ):where(:not(.page-bar *, .spec-editor-content *, p > *, [role="switch"], [data-roadmap-bar])) { min-height: 2.75rem; }
 
-    & :where(button, a[href], [role="button"]):where(:not(.page-bar *, .spec-editor-content *, p > *, [role="switch"], [data-roadmap-bar])) { min-width: 2.75rem; }
+    & :where(button, a[href], [role="button"], label:has(> input[type="checkbox"], > input[type="radio"])):where(:not(.page-bar *, .spec-editor-content *, p > *, [role="switch"], [data-roadmap-bar])) { min-width: 2.75rem; }
 
     /* A link that is a block of its own has its words in the middle of its height, as a button has */
     & :where(a[href]) { align-content: center; }
 
-    /* A link that is all there is in its cell, as the name of a record, is one too */
-    & :where(th, td, .spec-record-title) > a:only-child { display: inline-grid; min-height: 2.75rem; align-content: center; }
+    /* A link that is all there is in its cell, in a heading or in a row of links, as the name of a record and the way back, is one too */
+    & :where(th, td, h2, h3, nav, .spec-record-title, .item-rest > span) > a:only-child { display: inline-grid; min-height: 2.75rem; align-content: center; }
 
     /* A tick without words beside it, and a switch (36 by 20) */
     & :where(input[type="checkbox"], input[type="radio"])::after { position: absolute; inset: -.875rem; content: ""; }

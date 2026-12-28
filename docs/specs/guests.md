@@ -89,8 +89,8 @@ and the last day, which has to be named here.
   repositories. In the project itself they see the names of the people who work in it, and do not see its settings, its guests,
   its automations and its connected trackers and repositories. They do not approve: give them the spec as an Approver beside it, and they do both.
 - They have the tabs Specs, Work items, Tests, Features, Product, Design, Knowledge and Open points, and Agent where the
-  organisation allows it. A skill opens from the search and from the project's home. What is read from the code and the
-  database (coverage, components, uploads, configuration tables), the phases of the roadmap, test runs by the agent and
+  organisation allows it. The files and pages of Knowledge are there to be read: adding and changing them is for members. A
+  skill opens from the search and from the project's home. What is read from the code and the database (coverage, components, uploads, configuration tables), the phases of the roadmap, test runs by the agent and
   deleting are for members. Beside a requirement that rests on code, and in a [difference between code and a
   document](drift-checks.md), they see that there is a place in the code, not which. The bug of such a difference holds the code only while
   the project has no guest: look through the open bugs before you invite the first one.

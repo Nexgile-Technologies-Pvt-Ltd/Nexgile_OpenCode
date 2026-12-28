@@ -217,9 +217,10 @@ function MeetingOf(p: KnowledgeFileViewProps & { meeting: OpenMeeting | null }) 
 
 const canListen = (file: KnowledgeFileDetail['file']): boolean => file.recording?.isKept === true && hasSpeakers(file)
 
+/** The editor of a page is for people of the whole project (SGN-7, SGN-10); who sees less reads its text, as that of a file. */
 export function KnowledgeFileView(p: KnowledgeFileViewProps) {
   const { file } = p.detail
-  return file.kind === 'note' && file.documentId !== null ? <NoteView {...p} documentId={file.documentId} /> : <FileView {...p} />
+  return file.kind === 'note' && file.documentId !== null && !p.isPart ? <NoteView {...p} documentId={file.documentId} /> : <FileView {...p} />
 }
 
 function FileView(p: KnowledgeFileViewProps) {
@@ -231,7 +232,7 @@ function FileView(p: KnowledgeFileViewProps) {
   const row: FileRowProps = { ...actions, file, expanded: true, versions: detail.versions, onToggleVersions: NOTHING }
   const { onOpen } = actions
   // KB-3: a note from before the editor gets its document when somebody opens it, and is written here from then on
-  const isOldNote = file.kind === 'note' && file.status !== 'uploading'
+  const isOldNote = file.kind === 'note' && file.status !== 'uploading' && !p.isPart
   const asked = useRef<string | null>(null)
   useEffect(() => {
     if (!isOldNote || asked.current === file.id) return
@@ -248,7 +249,7 @@ function FileView(p: KnowledgeFileViewProps) {
       <FileTabs file={file} row={row} />
       <div className="flex min-w-0 flex-col gap-4 font-sans text-foreground" data-knowledge-file-page={file.id} data-knowledge-file-status={file.status}>
         <div className="flex min-w-0 flex-col gap-3 empty:hidden" data-knowledge-trouble=""><FileTrouble {...row} /></div>
-        <FileDecisions key={`decided:${file.id}`} orgId={actions.orgId} orgSlug={p.orgSlug} projectId={p.projectId} projectKey={p.projectKey} fileId={file.id} client={client} />
+        {!p.isPart && <FileDecisions key={`decided:${file.id}`} orgId={actions.orgId} orgSlug={p.orgSlug} projectId={p.projectId} projectKey={p.projectKey} fileId={file.id} client={client} />}
         {stillWorking([file]) && <LoadingStatus data-knowledge-file-reading="">{t(file.status === 'uploading' ? 'specs.knowledge.page.arriving' : 'specs.knowledge.page.reading')}</LoadingStatus>}
         {canListen(file) && <MeetingPlayer key={file.id} ref={meeting?.player ?? null} src={recordingPath(actions.orgId, file.id)} name={file.name} seconds={file.recording!.seconds} />}
         <MeetingOf {...p} meeting={meeting} />
