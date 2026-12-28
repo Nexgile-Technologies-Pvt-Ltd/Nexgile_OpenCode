@@ -15,6 +15,8 @@ import { useBaseDesk } from './AddFiles.tsx'
 import { Documents } from './Documents.tsx'
 import { Decision } from './Decision.tsx'
 import { HowSearched } from './HowSearched.tsx'
+import { Worse } from './KnownAnswers.tsx'
+import { TestSearch } from './TestSearch.tsx'
 import { Versions } from './Versions.tsx'
 import { WhoMay } from './WhoMay.tsx'
 
@@ -27,10 +29,12 @@ export interface OfBase {
   known: Shown<OneBase>
   /** For a dialog that takes the whole base away. */
   kept: Kept<OneBase>
+  /** What stands behind the name of the tab: a page of its own. */
+  part: string
 }
 
-const NAMES: Record<Tab, TextKey> = { '': 'bases.tab.documents', how: 'bases.tab.how', who: 'bases.tab.who', versions: 'bases.tab.versions' }
-const PARTS: Record<Tab, (of: OfBase) => ReactNode> = { '': Documents, how: HowSearched, who: WhoMay, versions: Versions }
+const NAMES: Record<Tab, TextKey> = { '': 'bases.tab.documents', how: 'bases.tab.how', test: 'bases.tab.test', who: 'bases.tab.who', versions: 'bases.tab.versions' }
+const PARTS: Record<Tab, (of: OfBase) => ReactNode> = { '': Documents, how: HowSearched, test: TestSearch, who: WhoMay, versions: Versions }
 
 export function BackToBases({ area }: { area: string }) {
   const { t } = useTexts()
@@ -41,7 +45,7 @@ export function BackToBases({ area }: { area: string }) {
   )
 }
 
-export function BasePage({ area, me, id, tab }: { area: AreaOfMe; me: string; id: string; tab: string }) {
+export function BasePage({ area, me, id, tab, part }: { area: AreaOfMe; me: string; id: string; tab: string; part: string }) {
   const texts = useTexts()
   const { t } = texts
   usePlace()
@@ -69,9 +73,14 @@ export function BasePage({ area, me, id, tab }: { area: AreaOfMe; me: string; id
               <bdi>{visible(base.about)}</bdi>
             </p>
           )}
-          {base.latest > base.inUse && base.state === 'waits' && <Decision area={area} me={me} base={base} known={known} kept={kept} />}
+          {base.latest > base.inUse && base.state === 'waits' && <Decision area={area} base={base} known={known} />}
+          {base.worse && tab !== 'test' && (
+            <div className="mb-4">
+              <Worse area={area.id} base={base.id} worse={base.worse} />
+            </div>
+          )}
           <Tabs label={t('bases.tabs')} tabs={TABS.map((one) => ({ to: basePath(area.id, id, one), name: t(NAMES[one]), isShown: one === tab }))} />
-          <Part area={area} me={me} base={base} known={known} kept={kept} />
+          <Part area={area} me={me} base={base} known={known} kept={kept} part={part} />
         </>
       )}
     </Page>

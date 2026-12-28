@@ -9,7 +9,7 @@ import { keyNamed, type TextKey } from '../i18n/index.ts'
 import { sizeOf } from '../ui/FormField.tsx'
 import { replacedText } from './replaced.ts'
 import { goesBack } from './run-index.ts'
-import type { RunEventView } from './types.ts'
+import type { RunEventView, ValueState } from './types.ts'
 import { nameIn } from './types.ts'
 import type { Fact, Words } from './words.ts'
 
@@ -55,7 +55,7 @@ function whyPassedOver({ model, passedOver }: Extract<EventOf<'model.called'>, {
   }))
 }
 
-export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, asked: Asked, words: Words): Sentence {
+export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'> & Partial<Pick<RunEventView, 'values'>>, asked: Asked, words: Words): Sentence {
   const { event, actor } = view
   const { fact, facts, sentence } = bound(words)
   const say = (tone: Tone, text: string, ...more: Said): Sentence => ({ text, tone, facts: facts(...more) })
@@ -254,7 +254,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       const tool = toolOf(event.requestKey)
       const { receipt } = event
       const more = [...(request ? askedFacts(request, words) : []), fact('runs.fact.output', event.output), ...('documents' in event ? documentFacts(event.documents, words) : []), 'used' in event && event.used ? usedFact(event.used, words) : null, fact('runs.fact.notes', event.v !== 1 && event.notes.length > 0 ? event.notes : null), fact('runs.fact.seen', event.saw), fact('runs.fact.approvedBy', event.allowedBy.length > 0 ? event.allowedBy : null)]
-      if (isRead(event.requestKey)) return say('plain', sentence('runs.story.readDone', { tool }), ...more)
+      if (isRead(event.requestKey)) return say('plain', sentence('runs.story.readDone', { tool }), ...more, request && maySeeValues(view.values) ? searchFact(request.tool.id, receipt, words) : null)
       if (actor.kind === 'person' && isSeen(event.requestKey)) return say('good', sentence('runs.story.actionDoneSeen', { who: words.person(actor.id), tool, receipt }), ...more)
       if (request && request.undoes !== null) {
         const undone = words.quoted(request.undoes)
@@ -386,6 +386,14 @@ export const pageOfDocument = (address: string | null): string | null => /\/(are
 const withPages = (fact: Fact | null, documents: ReadonlyArray<{ title: string; address: string | null }>): Fact | null => {
   const pages = documents.flatMap(({ title, address }) => (pageOfDocument(address) === null ? [] : [{ name: title, to: pageOfDocument(address)! }]))
   return fact && pages.length > 0 ? { ...fact, pages } : fact
+}
+
+/** Whoever may not see what a search has answered hears nothing of its question either. */
+const maySeeValues = (values: ValueState = 'shown'): boolean => values === 'shown' || values === 'too_large'
+/** The way to what a search in a knowledge base has found, for whoever may look there. */
+function searchFact(read: string, receipt: string, words: Words): Fact | null {
+  const page = nameIn(words.names.searches ?? {}, read)
+  return page ? { label: words.t('runs.fact.search'), values: [], pages: [{ name: words.t('runs.fact.search.open'), to: page(receipt), is: 'search' }] } : null
 }
 
 /** Whose a source is, which version was read, and how old it is: "Owner: Legal · version 3.0 · changed on 2 January 2027 · approved until 31 December 2027". */

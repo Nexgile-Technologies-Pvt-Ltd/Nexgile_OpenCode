@@ -17,7 +17,7 @@ interface PartOfText {
 }
 
 /** `Page 4` and `Line 12` are words of the Runtime, and a chapter has its own. */
-function placeText({ t }: Pick<Texts, 't'>, place: string): string {
+export function placeText({ t }: Pick<Texts, 't'>, place: string): string {
   const [, what, number] = /^(Page|Line) (\d+)$/.exec(place) ?? []
   return what === undefined ? visible(place) : t(what === 'Page' ? 'bases.place.page' : 'bases.place.line', { number: number! })
 }

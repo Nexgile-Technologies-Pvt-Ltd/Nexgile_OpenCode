@@ -118,7 +118,7 @@ function Compared({ area, sides: [one, other], runs, workflows, times, isList }:
   const { t } = useTexts()
   const { address } = useConsole()
   const names = namesBeside(runs, times)
-  const [a, b] = [useComparedSide(runs[0], names[0], one.followed, workflows[0], times), useComparedSide(runs[1], names[1], other.followed, workflows[1], times)]
+  const [a, b] = [useComparedSide(area.id, runs[0], names[0], one.followed, workflows[0], times), useComparedSide(area.id, runs[1], names[1], other.followed, workflows[1], times)]
   const comparison = useMemo(() => compareRuns({ on: a.on, run: a.soFar }, { on: b.on, run: b.soFar }), [a.on, b.on, a.soFar, b.soFar])
   const compared = useMemo(() => ({ names: [a.name, b.name], releases: [a.release, b.release], words: [a.words, b.words] }) as const, [a.name, b.name, a.release, b.release, a.words, b.words])
   const { steps, first, parts, time } = comparison

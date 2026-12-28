@@ -50,9 +50,9 @@ export interface ComparedSide {
   on: RunOnPicture<RunTime>
 }
 
-export function useComparedSide(run: Run, name: string, followed: Followed, { workflow }: Answer<'runs.picture'>, times: Times): ComparedSide {
+export function useComparedSide(area: string, run: Run, name: string, followed: Followed, { workflow }: Answer<'runs.picture'>, times: Times): ComparedSide {
   const now = useNow()
-  const words = useWords(run, followed, times)
+  const words = useWords(area, run, followed, times)
   const { events } = followed
   const soFar = useMemo(() => runSoFar(events, words.names), [events, words])
   const picture = useMemo(() => pictureOfRun(workflow, run.workflow, soFar.index, words), [run.workflow, ...(workflow === null ? [soFar, words] : [JSON.stringify(workflow)])])
