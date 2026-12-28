@@ -1,7 +1,7 @@
 /** STU-12: the messages between a Runtime and Studio: those of the first programs, those of a newer one, and what has no place in them. */
 import { describe, expect, test } from 'bun:test'
 import {
-  readOrder, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, StudioLinkAnswer, StudioLinkAsk, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, studioLinkSignedText, StudioLinkTested,
+  readOrder, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, studioLinkSignedText, StudioLinkTested,
 } from '@nexgile/agent-spec/studio-link'
 import first from './messages-1.json'
 
@@ -14,6 +14,8 @@ describe('the messages of the first programs', () => {
     expect(StudioLinkNews.parse(first.news)).toEqual(first.news as never)
     for (const order of first.news.orders) expect(readOrder(order)).toEqual({ id: order.id, order: order as never })
     expect(StudioLinkNumbers.parse(first.numbers)).toEqual(first.numbers)
+    // LIB-1: said since the programs of 28 December 2026
+    expect(StudioLinkAgents.parse(first.agents)).toEqual(first.agents)
     for (const answer of first.answers) expect(StudioLinkAnswer.parse(answer)).toEqual(answer as never)
   })
 
@@ -74,6 +76,23 @@ describe('what has no place in what a Runtime tells', () => {
       expect([over, StudioLinkNumbers.safeParse({ days: [{ ...line, ...over }] }).success]).toEqual([over, false])
     }
     expect(Object.keys(StudioLinkNumbers.parse({ days: [{ ...line, output: 'booked for Mia' }] }).days[0]!).sort()).toEqual(Object.keys(line!).sort())
+  })
+
+  test('what is told of an agent holds ids, times, counts and a code: not what it was asked, not what it said, and no error message', () => {
+    const [line, agent] = [first.agents.days[0]!, first.agents.areas[0]!.agents[0]!]
+    const isRead = (over: { day?: object; agent?: object }) => StudioLinkAgents.safeParse({ days: [{ ...line, ...over.day }], areas: [{ id: 'finance', agents: [{ ...agent, ...over.agent }] }] }).success
+    expect(isRead({})).toBe(true)
+    for (const day of [{ runs: -1 }, { failed: 1.5 }, { costUsd: '1e9' }, { agent: 'Reader of Mia' }, { day: '2026-02-30' }]) expect([day, isRead({ day })]).toEqual([day, false])
+    for (const over of [{ problem: 'The key sk-1 of Mia is wrong' }, { problem: 'E'.repeat(61) }, { problem: '' }, { lastUsedAt: 'yesterday' }, { lastUsedAt: '2026-12-28' }, { agent: 'mia@acme.test' }, { asked: { ...agent.asked, answers: 'I take care of refunds.' } }, { asked: {} }]) {
+      expect([over, isRead({ agent: over })]).toEqual([over, false])
+    }
+    const more = StudioLinkAgents.parse({ days: [{ ...line, output: 'booked for Mia' }], areas: [{ id: 'finance', title: 'Mia', agents: [{ ...agent, title: 'Mia', asked: { ...agent.asked, question: 'Mia', text: 'Mia' } }] }] })
+    expect(JSON.stringify(more)).not.toContain('Mia')
+    const many = (count: number) => ({ days: [], areas: [{ id: 'finance', agents: Array.from({ length: count }, () => agent) }] })
+    expect([L.agents, L.agents + 1].map((count) => StudioLinkAgents.safeParse(many(count)).success)).toEqual([true, false])
+    // the longest message that one side sends has room in what the other one takes
+    const longest = { package: 'p'.repeat(100), agent: 'a'.repeat(100), lastUsedAt: '2026-12-28T08:14:01.551Z', asked: { at: '2026-12-28T08:14:01.551Z', answers: false, since: '2026-12-28T08:14:01.551Z', tookMs: 1_000_000_000 }, problem: 'p'.repeat(60) }
+    expect(JSON.stringify({ days: [], areas: Array.from({ length: L.areas }, (_, n) => ({ id: 'a'.repeat(60) + n, agents: n === 0 ? Array.from({ length: L.agents }, () => longest) : [] })) }).length).toBeLessThan(L.agentsBytes)
   })
 })
 

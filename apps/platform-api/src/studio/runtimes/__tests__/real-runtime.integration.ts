@@ -19,6 +19,7 @@ import { StudioRelease, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers }
 import { hasOpenssl, openCompany, type Company } from '../../../../../../packages/agent-runtime/src/testing/company-network.ts'
 import { DEV_LEDGERLY, startFakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
 import { addPerson, call, type TestCaller } from '../../../../../agent-runtime/src/__tests__/callers.ts'
+import { type Asked, startScriptedModel } from '../../../../../agent-runtime/src/package-tests/__tests__/scripted-model.ts'
 import { movesDatabaseClock } from '../../../../../agent-runtime/src/__tests__/moved-database-clock.ts'
 import { createInstallation, type TestInstallation } from '../../../../../agent-runtime/src/__tests__/test-program.ts'
 import { until } from '../../../../../agent-runtime/src/__tests__/test-runs.ts'
@@ -70,6 +71,7 @@ areas:
   finance:
     name: Finanzbuchhaltung Nordstern
     timeZone: Europe/Berlin
+    features: [signs]
     connections:
       ledgerly:
         kind: http
@@ -84,6 +86,13 @@ areas:
     roles:
       administrator: { people: [administrator@nordstern.test] }
 `
+
+/** The one model of the company, in its own network. */
+const modelsText = (address: string, areas: string[]) => `models:
+  exchangeRates: { EUR: "1.10" }
+  connections: { own: { kind: openai-compatible, address: "${address}", key: none } }
+  areas:
+${areas.map((area) => `    ${area}: { main: { connection: own, model: made-up, prices: { input: "1.00", output: "2.00" } } }\n`).join('')}`
 
 /** The example, without its model: a person answers a question, and a refund above 500 euros needs the yes of another person. */
 const WORKFLOW = `id: refund
@@ -118,11 +127,39 @@ steps:
   - { id: booked, title: Booked, kind: end, result: booked }
 deadline: 20d
 `
+/** No run uses this agent. Studio hears all the same whether it answers: the package has a question for it. */
+const HELPER = `id: helper
+title: Refund helper
+description: Says which refunds the company takes care of.
+role: You help the people who book refunds.
+instructions: Answer in one sentence.
+model: main
+mode: read
+tools: []
+input:
+  type: object
+  properties:
+    text: { type: string, maxLength: 1000 }
+  required: [text]
+output:
+  type: object
+  properties:
+    text: { type: string, maxLength: 1000 }
+  required: [text]
+budget:
+  money: { amount: "0.05", currency: EUR }
+max_model_calls: 3
+sign_of_life:
+  question: Which refunds do you take care of?
+`
 const POLICY = 'permit (\n  principal == Workflow::"refund",\n  action == Action::"book-refund",\n  resource\n);\n'
 const TEST = 'id: small\ntitle: A small refund\nworkflow: refund\ninput: { invoiceId: INV-1, amount: "10.00", letter: Broken. }\nanswers:\n  - { step: ask, by: role:finance-lead, value: { note: Yes. } }\nmust: true\nexpect:\n  result: booked\n  actions:\n    - { action: book-refund, times: 1 }\nstart:\n  ledgerly:\n    customers: [{ id: cus-1 }]\n    invoices: [{ id: INV-1, customerId: cus-1, total: "120.00", description: Lamp }]\n'
 
 /** What the operator adds for the tests of drafts: a server for their databases, and an area whose systems make a world for each test. */
-const withTests = (text: string, business: string) => `${text.replace(`address: https://${HOST}\n`, (line) => `${line}  orders: [releases, tests]\n  testDatabase: { url: { env: TESTS_URL }, ownerUrl: { env: TESTS_OWNER_URL } }\n`)}  try-out:
+const withTests = (text: string, business: string) =>
+  text
+    .replace(`address: https://${HOST}\n`, (line) => `${line}  orders: [releases, tests]\n  testDatabase: { url: { env: TESTS_URL }, ownerUrl: { env: TESTS_OWNER_URL } }\n`)
+    .replace('models:\n', (line) => `  try-out:
     name: Versuchsfeld Nordstern
     timeZone: Europe/Berlin
     forTests: true
@@ -134,13 +171,13 @@ const withTests = (text: string, business: string) => `${text.replace(`address: 
         test: { worlds: ${business}/_dev/worlds, system: ledgerly }
     roles:
       administrator: { people: [administrator@nordstern.test] }
-`
+${line}`)
 
 /** The files of the project, as an editor has written them. */
 function packageFiles(): Array<{ path: string; content: string }> {
-  const files = new Map([...refundFiles()].filter(([path]) => /^(agent-package|connections|ontology|policies)/.test(path)).map(([path, bytes]) => [path, new TextDecoder().decode(bytes)]))
+  const files = new Map([...refundFiles()].filter(([path]) => /^(agent-package|connections|models|ontology|policies)/.test(path)).map(([path, bytes]) => [path, new TextDecoder().decode(bytes)]))
   for (const [path, text] of files) if (path.startsWith('ontology/')) files.set(path, text.replace('from: 2027-01-01', 'from: 2026-01-01').replace('until: 2027-12-31', 'until: null'))
-  for (const [path, content] of [['workflows/refund.yaml', WORKFLOW], ['tests/small.yaml', TEST], ['policies/refund.cedar', POLICY]] as const) files.set(path, content)
+  for (const [path, content] of [['workflows/refund.yaml', WORKFLOW], ['agents/helper.yaml', HELPER], ['tests/small.yaml', TEST], ['policies/refund.cedar', POLICY]] as const) files.set(path, content)
   // as the made-up finance system wants it
   const [action, look] = ['ontology/actions/book-refund.yaml', 'ontology/reads/get-refund.yaml']
   files.set(action, files.get(action)!.replace('  required: [invoiceId, amount]', '    currency: { type: string, enum: [EUR] }\n  required: [invoiceId, amount, currency]').replaceAll('refundId', 'id').replace("== 'booked'", "== 'paid'"))
@@ -212,6 +249,7 @@ let t: TestInstallation
 let store: Store
 let signInService: ReturnType<typeof Bun.serve>
 let business: Awaited<ReturnType<typeof startFakeBusiness>>
+let model: ReturnType<typeof startScriptedModel>
 let settingsFile = ''
 let clockFile = ''
 let databaseClock: Awaited<ReturnType<typeof movesDatabaseClock>>
@@ -302,7 +340,8 @@ beforeAll(async () => {
       return Response.json({ issuer: origin, authorization_endpoint: `${origin}/authorize`, token_endpoint: `${origin}/token`, jwks_uri: `${origin}/keys` })
     },
   })
-  settings = settingsText(company.address, business.url, `https://127.0.0.1:${signInService.port}`)
+  model = startScriptedModel()
+  settings = settingsText(company.address, business.url, `https://127.0.0.1:${signInService.port}`) + modelsText(model.url, ['finance', 'sandbox'])
   t = await createInstallation(() => settings)
   settingsFile = join(t.folder, 'runtime.yaml')
   clockFile = join(t.folder, 'clock')
@@ -326,6 +365,7 @@ afterAll(async () => {
   await t?.drop()
   await business?.stop()
   await signInService?.stop(true)
+  await model?.stop()
   await server?.stop(true)
   await link?.close()
   company?.close()
@@ -334,6 +374,7 @@ afterAll(async () => {
 
 test.skipIf(!hasOpenssl)('a day with Studio and a day without: all runs, approvals and stops work, the numbers are complete, and no word of the work left', async () => {
   const { id, code, shown } = await makeRuntime('Nordstern')
+  model.refuses = 401
   const first = await startRuntime()
   expect((await shown()).state).toBe('waiting')
   expect(await pairWith(code)).toMatchObject({ code: 0, err: '' })
@@ -415,6 +456,26 @@ test.skipIf(!hasOpenssl)('a day with Studio and a day without: all runs, approva
   expect((await numbers()).days).toEqual([{ day, ...zero, started: 4, done: 2, failed: 1 }])
   await untilShown('the page says what is active', async () => (await shown()).areas[0]!.active.length === 1)
   expect((await shown()).areas[0]).toMatchObject({ open: 1, active: [{ package: 'refund', version: '1.0.0', digest: one.digest }] })
+  // the agent was asked whether it answers, and the key of its model is refused. It has worked in no run
+  const agents = async () => await w.t.admin`select area, package, agent, last_used_at as used, answers, problem from studio_runtime_agents where runtime_id = ${id}`
+  await until('the agent is asked', () => first.log.some(({ event }) => event === 'agent_does_not_answer'), 70_000)
+  await pass(6 * MINUTE)
+  await untilShown('Studio hears that the agent does not answer', async () => (await agents()).some((one: { answers: boolean | null }) => one.answers === false))
+  expect(await agents()).toEqual([{ area: 'finance', package: 'refund', agent: 'helper', used: null, answers: false, problem: 'not_allowed' }])
+  // the model answers again, and what it says stays here. One that did not answer is asked again after a quarter of an hour
+  const heard: Array<Pick<Asked, 'tools' | 'asked'>> = []
+  model.script = ({ tools, asked }) => {
+    heard.push({ tools, asked })
+    return { says: { text: 'Hans Kundenname' } }
+  }
+  model.refuses = null
+  await pass(16 * MINUTE)
+  await until('the agent answers', () => first.log.some(({ event }) => event === 'agent_answers_again'), 70_000)
+  expect(heard).toEqual([{ tools: [], asked: ['Which refunds do you take care of?'] }])
+  await pass(6 * MINUTE)
+  await untilShown('Studio hears that the agent answers', async () => (await agents())[0].answers === true)
+  expect(await agents()).toEqual([{ area: 'finance', package: 'refund', agent: 'helper', used: null, answers: true, problem: null }])
+  model.refuses = 503
 
   // ── a day without Studio, on which it also takes the release back and brings out another one
   await closeStudio()
@@ -455,12 +516,17 @@ test.skipIf(!hasOpenssl)('a day with Studio and a day without: all runs, approva
   await untilShown('Studio hears of it again', async () => (await shown()).state === 'connected')
   const next = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(w.clock.now)
   await untilShown('the day without Studio is told', async () => (await numbers()).days[0]?.day === next && (await numbers()).days[0]!.done === 3)
-  expect((await numbers()).days).toEqual([{ day: next, ...zero, started: 4, done: 3, canceled: 2 }, { day, ...zero, started: 4, done: 2, failed: 1 }])
-  expect((await numbers()).packages).toEqual([{ area: 'finance', package: 'refund', ...zero, started: 8, done: 5, failed: 1, canceled: 2 }])
+  // the runs used no model, and the question to the agent has cost less than a cent
+  const costUsd = (await numbers()).days[1]!.costUsd
+  expect([Number(costUsd) > 0, Number(costUsd) < 0.01]).toEqual([true, true])
+  expect((await numbers()).days).toEqual([{ day: next, ...zero, started: 4, done: 3, canceled: 2 }, { day, ...zero, started: 4, done: 2, failed: 1, costUsd }])
+  expect((await numbers()).packages).toEqual([{ area: 'finance', package: 'refund', ...zero, started: 8, done: 5, failed: 1, canceled: 2, costUsd }])
+  expect(await w.t.admin`select agent, runs, failed, trim_scale(cost_usd)::text as "costUsd" from studio_runtime_agent_numbers where runtime_id = ${id}`).toEqual([{ agent: 'helper', runs: 0, failed: 0, costUsd }])
   // what was taken back meanwhile starts nothing new
   await untilShown('the release is retired', async () => (await shown()).areas[0]!.active.length === 0)
   expect((await start('inv-1010', '2.00')).status).toBeGreaterThanOrEqual(400)
   expect((await shown()).health!.troubles).toContainEqual({ code: 'release.taken_back', count: 1 })
+  await untilShown('its agent is not there any more', async () => (await agents()).length === 0)
 
   // ── one that is only for tests: the area for tests takes it, and the one for real work does not
   const draft = await release('1.2.0', true)
@@ -473,9 +539,9 @@ test.skipIf(!hasOpenssl)('a day with Studio and a day without: all runs, approva
   // ── what left the company
   expect([...new Set(company.asked.map(({ host, allowed }) => `${host} ${allowed}`))]).toEqual([`${HOST}:443 true`])
   const all = arrived.map(({ text }) => text).join('\n')
-  expect(new Set(arrived.map(({ path }) => path.replace(/[0-9a-f]{64}$/, '…')))).toEqual(new Set(['pair', 'ask', 'numbers', 'releases/…'].map((name) => `/api/v1/studio-link/${name}`)))
+  expect(new Set(arrived.map(({ path }) => path.replace(/[0-9a-f]{64}$/, '…')))).toEqual(new Set(['pair', 'ask', 'numbers', 'agents', 'releases/…'].map((name) => `/api/v1/studio-link/${name}`)))
   const secrets = Object.entries(environment).filter(([name]) => /KEY|LOGIN|URL/.test(name)).flatMap(([, value]) => [value, encodeURIComponent(value), Buffer.from(value).toString('base64')])
-  const words = ['Hans', 'Kundenname', 'Brief', 'inv-10', 'INV-', '4711081599', 'Begründung', 'Lena', 'Olga', 'Personenname', 'Ottilie', 'nordstern.test', 'Finanzbuchhaltung', 'Spielwiese', 'Refund a customer', 'Geprüft', 'Gestoppt', '700.00', '600.00', 'finance-lead', business.url, t.folder, operator.id, lead.id, small, large]
+  const words = ['Hans', 'Kundenname', 'Brief', 'inv-10', 'INV-', '4711081599', 'Begründung', 'Lena', 'Olga', 'Personenname', 'Ottilie', 'nordstern.test', 'Finanzbuchhaltung', 'Spielwiese', 'Refund a customer', 'Which refunds', 'Refund helper', 'Geprüft', 'Gestoppt', '700.00', '600.00', 'finance-lead', business.url, t.folder, operator.id, lead.id, small, large]
   for (const word of [...words, ...secrets]) expect([word, all.includes(word)]).toEqual([word, false])
   if (process.env.KEEP_BYTES) writeFileSync(process.env.KEEP_BYTES, all)
   expect(await second.stop()).toBe(0)
@@ -533,7 +599,7 @@ test.skipIf(!hasOpenssl)('the tests of a draft run in it beside the work, also w
   const [before, beside] = [settings, (url: string) => Object.assign(new URL(url), { pathname: '/postgres' }).href]
   Object.assign(t.env, { TESTS_URL: beside(t.env.DB_URL!), TESTS_OWNER_URL: beside(t.env.DB_OWNER_URL!) })
   Object.assign(environment, t.env)
-  settings = withTests(before, business.url)
+  settings = withTests(before.replace(modelsText(model.url, ['finance', 'sandbox']), modelsText(model.url, ['finance', 'sandbox', 'try-out'])), business.url)
   writeFileSync(settingsFile, settings)
   const databases = async () => [...(await w.t.admin`select datname from pg_database where datname like 'nexgile_tests_%'`)] as unknown[]
   const work = new SQL(t.env.DB_OWNER_URL!, { max: 1 })

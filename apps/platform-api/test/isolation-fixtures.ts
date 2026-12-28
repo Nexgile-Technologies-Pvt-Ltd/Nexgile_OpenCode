@@ -4319,6 +4319,9 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studioLink.numbers': {
     exempt: 'signed with the key of one Runtime, and written for it alone (src/studio/runtimes/__tests__/runtimes.integration.ts)',
   },
+  'studioLink.agents': {
+    exempt: 'signed with the key of one Runtime, and written for it alone (src/studio/runtimes/__tests__/runtimes.integration.ts)',
+  },
   'studioLink.release': {
     exempt: "signed with the key of one Runtime; a release of another organisation is a 404 (src/studio/runtimes/__tests__/runtimes.integration.ts)",
     // the last part of its address is a digest

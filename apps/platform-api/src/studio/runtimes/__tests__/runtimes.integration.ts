@@ -277,6 +277,7 @@ describe('a request that is not from the Runtime it says, or not new', () => {
     const UNKNOWN = [401, 'unauthenticated', 'runtime_unknown']
     expect(refusal(await taken.ask())).toEqual(UNKNOWN)
     expect(refusal(await taken.numbers({ started: 1 }))).toEqual(UNKNOWN)
+    expect(refusal(await taken.agents({ days: [{ runs: 1 }], areas: { finance: [{}] } }))).toEqual(UNKNOWN)
     expect(refusal(await taken.answer(orderId, { result: {} }))).toEqual(UNKNOWN)
     expect(refusal(await taken.package(orderId))).toEqual(UNKNOWN)
     expect(refusal(await taken.send('GET', `/releases/${'a'.repeat(64)}`))).toEqual(UNKNOWN)
@@ -551,6 +552,111 @@ describe('numbers', () => {
   })
 })
 
+describe('agents', () => {
+  const NOON = () => new Date(w.clock.now).toISOString()
+  const rows = (of: MadeUpRuntime) => w.t.admin`
+    select area, package, agent, known_since as "knownSince", last_used_at as "lastUsedAt", asked_at as "askedAt", answers, took_ms as "tookMs", since, problem from studio_runtime_agents
+    where runtime_id = ${of.id} order by area, package, agent` as Promise<Array<Record<string, unknown>>>
+  const names = async (of: MadeUpRuntime) => (await rows(of)).map(({ area, agent }) => `${String(area)} ${String(agent)}`)
+  const days = (of: MadeUpRuntime) => w.t.admin`
+    select to_char(day, 'YYYY-MM-DD') as day, area, package, agent, runs, failed, trim_scale(cost_usd)::text as "costUsd" from studio_runtime_agent_numbers where runtime_id = ${of.id} order by day, area, package, agent`
+
+  test('what each agent did on a day: the newest numbers hold, and nothing is counted twice', async () => {
+    const program = await connected()
+    const line = { day: today(), area: 'finance', package: 'refunds', agent: 'reader' }
+    expect([(await program.agents({ days: [{ runs: 5, failed: 1, costUsd: '0.120001' }] })).status, await days(program)]).toEqual([200, [{ ...line, runs: 5, failed: 1, costUsd: '0.120001' }]])
+    // twice in one request, a day of the year 2199, and one of long ago
+    await program.agents({ days: [{ runs: 6 }, { runs: 7, costUsd: '0.5' }, { agent: 'writer', runs: 2 }, { day: '2199-01-01', runs: 7 }, { day: '2001-01-01', runs: 7 }] })
+    expect(await days(program)).toEqual([{ ...line, runs: 7, failed: 0, costUsd: '0.5' }, { ...line, agent: 'writer', runs: 2, failed: 0, costUsd: '0' }])
+    await watchRuntimes(w.t.db, w.clock.now + (L.numberDays + 1) * DAY)
+    expect(await days(program)).toEqual([])
+  })
+
+  test('the list of an area takes the place of the one before, and an agent keeps since when it is known', async () => {
+    const program = await connected()
+    const first = NOON()
+    const asked = { at: first, answers: false, since: first, tookMs: 120 }
+    await program.agents({ areas: { finance: [{ lastUsedAt: first }, { agent: 'writer', asked, problem: 'no_connection' }], sales: [{}] } })
+    const at = new Date(first)
+    const none = { lastUsedAt: null, askedAt: null, answers: null, tookMs: null, since: null, problem: null }
+    expect(await rows(program)).toEqual([
+      { area: 'finance', package: 'refunds', agent: 'reader', knownSince: at, ...none, lastUsedAt: at },
+      { area: 'finance', package: 'refunds', agent: 'writer', knownSince: at, ...none, askedAt: at, answers: false, tookMs: 120, since: at, problem: 'no_connection' },
+      { area: 'sales', package: 'refunds', agent: 'reader', knownSince: at, ...none },
+    ])
+    w.clock.now += 60_000
+    // the reader is gone, the writer answers again, another one is new; nothing was said of the other area
+    const again = { at: NOON(), answers: true, since: NOON(), tookMs: 80 }
+    expect((await program.agents({ areas: { finance: [{ agent: 'writer', asked: again }, { agent: 'zed' }] } })).body).toEqual({})
+    const now = new Date(w.clock.now)
+    expect(await rows(program)).toEqual([
+      { area: 'finance', package: 'refunds', agent: 'writer', knownSince: at, ...none, askedAt: now, answers: true, tookMs: 80, since: now },
+      { area: 'finance', package: 'refunds', agent: 'zed', knownSince: now, ...none },
+      { area: 'sales', package: 'refunds', agent: 'reader', knownSince: at, ...none },
+    ])
+    // an area without agents, and an empty message
+    expect([(await program.agents({ areas: { finance: [] } })).status, await names(program)]).toEqual([200, ['sales reader']])
+    expect([(await program.agents({})).status, await names(program)]).toEqual([200, ['sales reader']])
+  })
+
+  test('a clock that is ahead puts nothing into the future, and an agent that stands there twice counts once', async () => {
+    const program = await connected()
+    const [ahead, now] = [new Date(w.clock.now + DAY).toISOString(), new Date(w.clock.now)]
+    const sent = await program.agents({ areas: { finance: [{ lastUsedAt: null }, { lastUsedAt: ahead, asked: { at: ahead, answers: true, since: '2026-01-04T09:00:00+02:00', tookMs: 0 } }] } })
+    expect([sent.status, sent.body]).toEqual([200, {}])
+    expect((await rows(program)).map(({ lastUsedAt, askedAt, since }) => [lastUsedAt, askedAt, since])).toEqual([[now, now, new Date('2026-01-04T07:00:00Z')]])
+  })
+
+  test('what is no message of agents is refused, and nothing of it is kept', async () => {
+    const program = await connected()
+    const asked = { at: NOON(), answers: true, since: NOON(), tookMs: 1 }
+    for (const agent of [{ agent: 'Mia Chen' }, { package: '../x' }, { lastUsedAt: 'yesterday' }, { problem: 'The key sk-1 is wrong' }, { problem: 'x'.repeat(61) }, { asked: { ...asked, tookMs: -1 } }, { asked: { ...asked, tookMs: 2 ** 31 } }, { asked: { ...asked, answers: 'yes' as never } }, { asked: { at: asked.at } as never }]) {
+      expect([agent, (await program.agents({ areas: { finance: [{ agent: 'good' }, agent] } })).status]).toEqual([agent, 400])
+    }
+    for (const day of [{ runs: -1 }, { runs: 1.5 }, { costUsd: '-1' }, { day: '2026-02-30' }, { agent: '' }]) expect([day, (await program.agents({ days: [day] })).status]).toEqual([day, 400])
+    expect((await program.agents({ areas: { 'Finance Dept': [] } })).status).toBe(400)
+    for (const body of ['', '[]', '{}', '{"days":[]}', 'null', '{"days":[],"areas":{}}']) expect([body, (await program.send('POST', '/agents', body)).status]).toEqual([body, 400])
+    const tooMany = Array.from({ length: STUDIO_LINK_LIMITS.agents + 1 }, (_, n) => ({ agent: `a${n}` }))
+    expect((await program.agents({ areas: { finance: tooMany } })).status).toBe(400)
+    expect([await rows(program), await days(program)]).toEqual([[], []])
+    // what a later Runtime says beside it is left out, and no text of it is kept
+    expect((await program.agents({ areas: { finance: [{ note: 'Mia Chen' } as never] } })).status).toBe(200)
+    expect(JSON.stringify(await rows(program))).not.toContain('Mia')
+  })
+
+  test('there is room for so many agents: more are left out, those that are there are written on, and nobody else has less room', async () => {
+    const [program, other] = [await connected(), await connected()]
+    const most = STUDIO_LINK_LIMITS.agentLinesOfDay
+    const list = (from: number, count: number) => Array.from({ length: count }, (_, n) => ({ agent: `a${from + n}` }))
+    const perArea = STUDIO_LINK_LIMITS.agents
+    for (const [area, count] of [['one', perArea], ['two', perArea], ['three', most - 2 * perArea - 1]] as const) expect((await program.agents({ areas: { [area]: list(0, count) } })).body).toEqual({})
+    expect((await program.agents({ areas: { four: list(0, 3) } })).body).toEqual({ leftOut: 2 })
+    expect((await rows(program)).length).toBe(most)
+    // an area that is told anew has its room back
+    expect((await program.agents({ areas: { one: list(5, 10), four: list(0, 3) } })).body).toEqual({})
+    expect((await rows(program)).length).toBe(2 * perArea + (most - 2 * perArea - 1) - perArea + 10 + 3)
+    const day = (from: number, count: number) => list(from, count).map((line) => ({ ...line, runs: 1 }))
+    for (let from = 0; from < most; from += 1_000) expect((await program.agents({ days: day(from, 1_000) })).body).toEqual({})
+    expect((await program.agents({ days: [...day(most, 2), { agent: 'a0', runs: 9 }, { agent: 'late', day: today(-1), runs: 5 }] })).body).toEqual({ leftOut: 2 })
+    expect((await days(program)).length).toBe(most + 1)
+    expect((await days(program)).filter((line) => line.agent === 'a0')).toMatchObject([{ runs: 9 }])
+    expect((await other.agents({ days: [{ runs: 1 }], areas: { finance: [{}] } })).body).toEqual({})
+  }, 60_000)
+
+  test('two requests at the same moment, an area that is gone from the settings, and a Runtime that is removed', async () => {
+    const program = await connected()
+    const both = await Promise.all(Array.from({ length: 4 }, () => program.agents({ days: [{ runs: 3 }], areas: { finance: [{}, { agent: 'writer' }], old: [{}] } })))
+    expect(both.map(({ status }) => status)).toEqual([200, 200, 200, 200])
+    expect([await names(program), (await days(program)).length]).toEqual([['finance reader', 'finance writer', 'old reader'], 1])
+    await w.t.admin`update studio_runtime_agents set told_at = told_at - interval '31 days' where runtime_id = ${program.id} and area = 'old'`
+    await program.agents({ areas: { finance: [{}] } })
+    expect(await names(program)).toEqual(['finance reader'])
+    expect((await w.call(c.members.A.admin, 'DELETE', at(program.id))).status).toBe(204)
+    expect([await rows(program), await days(program)]).toEqual([[], []])
+    expect((await program.agents({ areas: { finance: [{}] } })).status).toBe(401)
+  })
+})
+
 describe('the list of releases', () => {
   let releases: StudioLinkRelease[] = []
   const FILE = new Uint8Array([1, 2, 3])
@@ -739,11 +845,12 @@ test('one Runtime that asks without end is told to wait; the others are not', as
 test('the routes are those of the messages, with their sizes', () => {
   const link = Object.values(STUDIO_LINK_ROUTES)
   expect(link.map((route) => `${route.method} ${route.path}`).sort()).toEqual([
-    'GET /api/v1/studio-link/orders/:orderId/package', 'GET /api/v1/studio-link/releases/:digest', 'POST /api/v1/studio-link/ask', 'POST /api/v1/studio-link/numbers', 'POST /api/v1/studio-link/orders/:orderId/answer', 'POST /api/v1/studio-link/orders/:orderId/progress', 'POST /api/v1/studio-link/pair',
+    'GET /api/v1/studio-link/orders/:orderId/package', 'GET /api/v1/studio-link/releases/:digest', 'POST /api/v1/studio-link/agents', 'POST /api/v1/studio-link/ask', 'POST /api/v1/studio-link/numbers', 'POST /api/v1/studio-link/orders/:orderId/answer', 'POST /api/v1/studio-link/orders/:orderId/progress', 'POST /api/v1/studio-link/pair',
   ])
   expect(STUDIO_LINK_ROUTES['studioLink.ask'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.askBytes)
+  expect(STUDIO_LINK_ROUTES['studioLink.agents'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.agentsBytes)
   expect(STUDIO_LINK_ROUTES['studioLink.answer'].maxBodyBytes).toBe(STUDIO_LINK_LIMITS.resultBytes)
   expect(STUDIO_LINK_ROUTES['studioLink.progress'].maxBodyBytes).toBeGreaterThan(TRY_LIMITS.progressBytes)
   // nobody can approve, stop, activate or read anything in a Runtime: this is all there is
-  expect(Object.keys(ROUTES).filter((id) => id.startsWith('studioLink.')).sort()).toEqual(['studioLink.answer', 'studioLink.ask', 'studioLink.numbers', 'studioLink.package', 'studioLink.pair', 'studioLink.progress', 'studioLink.release'])
+  expect(Object.keys(ROUTES).filter((id) => id.startsWith('studioLink.')).sort()).toEqual(['studioLink.agents', 'studioLink.answer', 'studioLink.ask', 'studioLink.numbers', 'studioLink.package', 'studioLink.pair', 'studioLink.progress', 'studioLink.release'])
 })

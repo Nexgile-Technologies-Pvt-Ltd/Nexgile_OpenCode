@@ -1609,6 +1609,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.versions.restore` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version/restore) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.save` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/versions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.sittings` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/sittings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
+| `studioLink.agents` (POST /api/v1/studio-link/agents) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.answer` (POST /api/v1/studio-link/orders/:orderId/answer) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.ask` (POST /api/v1/studio-link/ask) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.numbers` (POST /api/v1/studio-link/numbers) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
@@ -1865,6 +1866,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.tries.say` | request | 1 MiB | — | 413 `payload_too_large` | STU-10 |
 | A request body of `studio.tries.start` | request | 9 MiB | — | 413 `payload_too_large` | STU-10 |
 | A request body of `studio.versions.save` | request | 32 MiB | — | 413 `payload_too_large` | STU-2 |
+| A request body of `studioLink.agents` | request | 2 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.answer` | request | 16 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.ask` | request | 1 MiB | — | 413 `payload_too_large` | STU-12 |
 | A request body of `studioLink.numbers` | request | 1 MiB | — | 413 `payload_too_large` | STU-12 |

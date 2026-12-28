@@ -34,5 +34,19 @@
     }
   },
   "numbers": { "days": [{ "day": "2026-12-24", "area": "finance", "package": "refunds", "started": 12, "done": 9, "failed": 1, "canceled": 0, "overdue": 0, "costUsd": "1.75" }] },
+  "agents": {
+    "days": [{ "day": "2026-12-28", "area": "finance", "package": "refunds", "agent": "reader", "runs": 12, "failed": 1, "costUsd": "1.75" }],
+    "areas": [
+      {
+        "id": "finance",
+        "agents": [
+          { "package": "refunds", "agent": "reader", "lastUsedAt": "2026-12-28T08:14:01.551Z", "asked": { "at": "2026-12-28T08:00:00.000Z", "answers": true, "since": "2026-12-27T08:00:00.000Z", "tookMs": 840 }, "problem": null },
+          { "package": "refunds", "agent": "writer", "lastUsedAt": null, "asked": { "at": "2026-12-28T08:00:00.000Z", "answers": false, "since": "2026-12-28T08:00:00.000Z", "tookMs": 60000 }, "problem": "too_late" },
+          { "package": "refunds", "agent": "quiet", "lastUsedAt": null, "asked": null, "problem": null }
+        ]
+      },
+      { "id": "sales", "agents": [] }
+    ]
+  },
   "answers": [{ "failed": "area_not_for_tests", "message": "The area \"finance\" is for real work." }, { "result": { "output": { "booked": true } } }]
 }

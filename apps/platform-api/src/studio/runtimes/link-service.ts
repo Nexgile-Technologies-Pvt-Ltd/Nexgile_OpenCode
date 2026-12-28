@@ -9,7 +9,8 @@
  *   is written down, so that the same request is refused the second time. Only then is a body read.
  * - **A question** (`ask`) stays open until there is something new: an order, an order that was stopped, something that a person said to a
  *   try, or another list of releases. Each look reads the key again, so a key that is taken back ends a question that is open.
- * - **Numbers** take the place of those of the same day, so a Runtime that was away for days sends all of them, as often as it likes.
+ * - **Numbers** take the place of those of the same day, so a Runtime that was away for days sends all of them, as often as it likes. Those of
+ *   each agent too, and the list of an area's agents takes the place of the one before (agents.ts).
  *
  * - **The test Runtime of ours** (ours.ts, STU-10) hears in the same way of the drafts that other organisations try in it, and answers them.
  *
@@ -19,7 +20,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, StudioLinkOrder, studioLinkSignedText,
-  type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkNews, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkTold, type TryProgress,
+  type StudioLinkAgents, type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkNews, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkTold, type TryProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RUNTIME_LIMITS, STUDIO_TRY_LIMITS } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -34,6 +35,7 @@ import { readFiles } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
 import type { PackagePlaces } from '../reading/places.ts'
 import { endTry, saidTo, storeProgress } from '../tries/told.ts'
+import { storeAgentDays, storeAgents } from './agents.ts'
 import { failLent, homeOf, keepLent, lentOrders, takeLent, type LentOrder } from './ours.ts'
 import { ANSWER_LABEL, failOpenOrders, LEASE_MS, ORDER_LABEL, STUDIO_LINK_CHANNEL, tellRuntime, tellWaiting, TRIES, type OrderKeepers } from './orders.ts'
 import { digestOfList, NO_RELEASES, type ReleaseList } from './releases.ts'
@@ -50,6 +52,12 @@ const HEARD_MS = 60_000
 /** Orders of one answer: a Runtime reads at most 48 MB, and an order can have 8. It asks again at once, and gets the next ones. */
 const ORDERS_OF_NEWS = 4
 const DAY_MS = 86_400_000
+/** A day begins up to 14 hours before ours. What a wrong clock dates into another year is no day of a Runtime. */
+const isOfRuntime = (now: number) => {
+  const day = (at: number) => new Date(at).toISOString().slice(0, 10)
+  const [first, last] = [day(now - STUDIO_RUNTIME_LIMITS.numberDays * DAY_MS), day(now + DAY_MS)]
+  return (line: { day: string }): boolean => line.day >= first && line.day <= last
+}
 /** Organisations of whose list of releases the digest is remembered. */
 const MOST_LISTS = 10_000
 
@@ -359,10 +367,7 @@ export class StudioLinkService {
 
   async numbers(me: SignedIn, { days }: StudioLinkNumbers): Promise<StudioLinkTold> {
     const now = this.deps.now()
-    const day = (at: number) => new Date(at).toISOString().slice(0, 10)
-    // a day begins up to 14 hours before ours; what a wrong clock dates into another year is no day of this Runtime
-    const [first, last] = [day(now - STUDIO_RUNTIME_LIMITS.numberDays * DAY_MS), day(now + DAY_MS)]
-    const kept = days.filter((line) => line.day >= first && line.day <= last)
+    const kept = days.filter(isOfRuntime(now))
     const leftOut = await this.deps.db.withOrg(
       me.orgId,
       async (tx) => {
@@ -372,6 +377,21 @@ export class StudioLinkService {
       { name: 'studio.link.numbers' },
     )
     if (leftOut > 0) this.deps.logger.warn('A Runtime told more lines of numbers for a day than Studio keeps', { event: 'studio.link.numbers_left_out', org_id: me.orgId, runtime_id: me.runtimeId, lines: leftOut })
+    return leftOut > 0 ? { leftOut } : {}
+  }
+
+  async agents(me: SignedIn, { days, areas }: StudioLinkAgents): Promise<StudioLinkTold> {
+    const now = this.deps.now()
+    const kept = days.filter(isOfRuntime(now))
+    const leftOut = await this.deps.db.withOrg(
+      me.orgId,
+      async (tx) => {
+        await this.requireKey(tx, me)
+        return (await storeAgentDays(tx, me.runtimeId, kept, new Date(now))) + (await storeAgents(tx, me.runtimeId, areas, new Date(now)))
+      },
+      { name: 'studio.link.agents' },
+    )
+    if (leftOut > 0) this.deps.logger.warn('A Runtime told of more agents than Studio keeps', { event: 'studio.link.agents_left_out', org_id: me.orgId, runtime_id: me.runtimeId, lines: leftOut })
     return leftOut > 0 ? { leftOut } : {}
   }
 

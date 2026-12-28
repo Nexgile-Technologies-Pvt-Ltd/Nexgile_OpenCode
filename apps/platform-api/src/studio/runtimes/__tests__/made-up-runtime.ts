@@ -3,7 +3,7 @@
  * protocol, so that a mistake in one of the two is found. `send` can be told to do it wrongly.
  */
 import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
-import type { StudioLinkDay, StudioLinkOrder, StudioLinkReleases, TryProgress, TryResult, TrySaid, TryStep } from '@nexgile/agent-spec/studio-link'
+import type { StudioLinkAgent, StudioLinkAgentDay, StudioLinkDay, StudioLinkOrder, StudioLinkReleases, TryProgress, TryResult, TrySaid, TryStep } from '@nexgile/agent-spec/studio-link'
 
 /** The app of a test, or a server: apps/web/e2e/studio/runtimes.e2e.ts uses this too. */
 interface App {
@@ -90,6 +90,15 @@ export class MadeUpRuntime {
   numbers(...days: Array<Partial<StudioLinkDay>>): Promise<Sent> {
     const line = { day: new Date(this.clock.now).toISOString().slice(0, 10), area: 'finance', package: 'refunds', started: 0, done: 0, failed: 0, canceled: 0, overdue: 0, costUsd: '0' }
     return this.send('POST', '/numbers', JSON.stringify({ days: days.map((day) => ({ ...line, ...day })) }))
+  }
+  /** What it tells of its agents: parts of the lines are enough. */
+  agents({ days = [], areas = {} }: { days?: Array<Partial<StudioLinkAgentDay>>; areas?: Record<string, Array<Partial<StudioLinkAgent>>> }): Promise<Sent> {
+    const name = { package: 'refunds', agent: 'reader' }
+    const line = { ...name, day: new Date(this.clock.now).toISOString().slice(0, 10), area: 'finance', runs: 0, failed: 0, costUsd: '0' }
+    return this.send('POST', '/agents', JSON.stringify({
+      days: days.map((day) => ({ ...line, ...day })),
+      areas: Object.entries(areas).map(([id, agents]) => ({ id, agents: agents.map((agent) => ({ ...name, lastUsedAt: null, asked: null, problem: null, ...agent })) })),
+    }))
   }
   answer(orderId: string, body: object): Promise<Sent> {
     return this.send('POST', `/orders/${orderId}/answer`, JSON.stringify(body))
