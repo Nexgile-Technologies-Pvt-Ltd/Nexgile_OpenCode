@@ -104,8 +104,9 @@ test('the agent\'s setup card: the Editor is told who sets it up; the owner sets
   await card(home(owner)).locator('[data-agent-setup-start]').click()
   const dialog = owner.locator('[data-settings-dialog="add-ai-connection"]')
   await expect(dialog).toBeVisible()
-  await field(owner, 'name').fill('Team model')
+  // on the new screens the name is folded until a server of one's own is chosen
   await field(owner, 'preset').selectOption('custom')
+  await field(owner, 'name').fill('Team model')
   await field(owner, 'baseUrl').fill(model.baseUrl)
   await field(owner, 'models').fill(model.model)
   await field(owner, 'apiKey').fill(MODEL_KEY)
