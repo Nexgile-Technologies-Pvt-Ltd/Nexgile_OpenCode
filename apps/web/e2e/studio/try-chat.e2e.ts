@@ -515,6 +515,68 @@ test('the conversations so far: the newest first, found by their first message, 
   await expectNoSidewaysScroll(page, '1,000 conversations')
 })
 
+test('what fails on the way loses nothing: five seconds, a server that fails, an answer that never arrives, and a sign-in that ends', async ({ page, org, browser, consoleGuard }) => {
+  test.slow()
+  consoleGuard.allow(/Failed to load resource/)
+  const project = await helpdesk(page, org)
+  const runtime = await connect(page, org)
+  const [starts, looks] = ['**/api/v1/orgs/*/studio/projects/*/tries', '**/tries/chats/*']
+  const turns = column(page).locator('[data-chat-turn]')
+  await page.goto(triesPath(org, project, { chat: 'new' }))
+  await page.route(starts, (route) => route.request().method() === 'POST' ? route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something broke.', requestId: 'r-1' } } }) : route.fallback())
+  await send(page, 'Is INV-7 paid?')
+  await expect(page.locator('.web-request-error')).toHaveCount(1)
+  await expect(box(page)).toHaveValue('Is INV-7 paid?')
+  await page.unroute(starts)
+
+  // the message arrives, and the word that it did does not: sent again, it is still one message
+  await page.route(starts, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    await route.fetch()
+    await route.abort()
+  })
+  await page.keyboard.press('Enter')
+  await expect(sendButton(page)).not.toHaveAttribute('aria-disabled')
+  await expect(box(page)).toHaveValue('Is INV-7 paid?')
+  await page.unroute(starts)
+  await page.keyboard.press('Enter')
+  await expect(turns).toHaveCount(1)
+  const [order] = await runtime.take()
+  await answers(runtime, order!, 'Yes, it is.')
+  await expect(lastAnswer(page)).toContainText('Yes, it is.')
+  expect((await runtime.ask()).status).toBe(200)
+
+  // reading it takes long, and then fails
+  await page.route(looks, async (route) => {
+    await new Promise((over) => setTimeout(over, 5_000))
+    await route.fallback()
+  })
+  await page.reload()
+  await expect(page.getByText(en('studio.try.chat.opening'))).toBeVisible()
+  await expect(lastAnswer(page)).toContainText('Yes, it is.', { timeout: 15_000 })
+  await page.unroute(looks)
+  await page.route(looks, (route) => route.fulfill({ status: 503, json: { error: { code: 'unavailable', message: 'Away.', requestId: 'r-2' } } }))
+  await page.reload()
+  const problem = page.locator('[data-studio-problem]')
+  await expect(problem).toBeVisible()
+  await page.unroute(looks)
+  await problem.getByRole('button', { name: en('common.retry') }).click()
+  await expect(lastAnswer(page)).toContainText('Yes, it is.')
+
+  // A sign-in of its own, so that its end is not the end of the one that the other tests use
+  const place = new URL(page.url())
+  const theirs = await (await browser.newContext()).newPage()
+  await signInAs(theirs, org.owner.email, `${place.pathname}${place.search}`, { fresh: true })
+  await box(theirs).fill('And INV-8?')
+  await theirs.context().clearCookies()
+  await theirs.keyboard.press('Enter')
+  await expect(theirs).toHaveURL(/\/sign-in/)
+  await signInAs(theirs, org.owner.email, `${place.pathname}${place.search}`, { fresh: true })
+  await theirs.goto(`${place.pathname}${place.search}`)
+  await expect(box(theirs)).toHaveValue('And INV-8?')
+  await theirs.context().close()
+})
+
 test('on a phone one model shows at a time, the keyboard reaches everything, and a reload keeps what was written', async ({ page, org }) => {
   test.slow()
   const project = await helpdesk(page, org)
