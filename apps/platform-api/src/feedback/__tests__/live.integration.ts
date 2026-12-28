@@ -410,12 +410,14 @@ describe('when a theme is live', () => {
     const { p, t, item } = await finished({ reports: [{ email: somebody(), agreed: true }] })
     const open = await work(p, 'And on the phone')
     await link(t.id, open.id)
+    // planned or open: the status follows both ways
+    await ok(call(P.editor, 'PATCH', `${org()}/themes/${t.id}`, { status: 'planned' }))
     await release(p, '1.0')
     await after()
     expect((await shown(t.id)).live.now).toBeNull()
     await move(open.key, 'canceled')
     await after()
-    expect((await shown(t.id)).live.now).toMatchObject({ source: 'release', version: '1.0' })
+    expect(await shown(t.id)).toMatchObject({ status: 'shipped', live: { now: { source: 'release', version: '1.0' } } })
     expect(item.key).toMatch(/^LV/)
 
     // a release with a day to come is out at the end of that day, and nobody has to press anything then
@@ -701,6 +703,25 @@ describe('what becomes of an email', () => {
     expect((await shown(t.id)).live).toMatchObject({ told: { emails: 4, failed: 3, again: 0, message: { words: 'Once more.' } }, tell: { emails: 0 } })
   })
 
+  test('an email that never got to the mail server does not stay "on its way" for ever: after eight days it is said, and may be sent again', async () => {
+    const ada = somebody('ada')
+    const { t } = await finished({ reports: [{ email: ada, agreed: true }] })
+    await ok(live(t.id))
+    await ok(send(t.id))
+    // the outbox gave it up and swept it away
+    await w.t.admin`delete from email_outbox where to_address = ${ada}`
+    w.clock.now += 7 * DAY
+    await forgetToldAddresses(w.t.db, w.clock.now)
+    await sameSessions()
+    expect((await shown(t.id)).live).toMatchObject({ told: { waiting: 1, failed: 0 }, tell: { emails: 0 } })
+    w.clock.now += 2 * DAY
+    await forgetToldAddresses(w.t.db, w.clock.now)
+    await sameSessions()
+    expect((await shown(t.id)).live).toMatchObject({ told: { waiting: 0, failed: 1, again: 1 }, tell: { emails: 1 } })
+    await ok(send(t.id))
+    expect(await mail()).toEqual([ada])
+  })
+
   test('switched off for the organisation: Send is refused, what is on its way waits, and goes out when it is on again', async () => {
     const ada = somebody('ada')
     const { t } = await finished({ reports: [{ email: ada, agreed: true }] })
@@ -785,6 +806,22 @@ describe('an address is kept only for this', () => {
       { project_id: p.id, items: 2, by: 'person' },
       { project_id: p.id, items: 1, by: 'person' },
     ])
+  })
+
+  test('asked once more in the moment an email goes out: not when the theme just came back, and not without the yes of the person', async () => {
+    const [ada, ben] = [somebody('ada'), somebody('ben')]
+    const back = await finished({ reports: [{ email: ada, agreed: true }] })
+    const took = await finished({ reports: [{ email: ben, agreed: true }] })
+    for (const { t } of [back, took]) {
+      await ok(live(t.id))
+      await ok(send(t.id))
+    }
+    // as a change does that comes between the outbox and the mail server: the emails are on their way already
+    await w.t.admin`update feedback_theme_lives set ended_at = ${new Date(w.clock.now)}, ended = 'taken_back' where theme_id = ${back.t.id}`
+    await w.t.admin`update feedback_items set submitter = submitter - 'agreedAt' where id = ${took.reports[0]!.id}`
+    expect(await mail()).toEqual([])
+    w.clock.now += DAY
+    expect(await mail()).toEqual([])
   })
 
   test('90 days after the message the address is gone; one that got no message yet stays until its own time', async () => {
@@ -939,6 +976,8 @@ describe('a theme that comes back', () => {
     const again = await report(p, t.id, { email: ben, agreed: true })
     await after()
     expect((await shown(t.id)).live).toMatchObject({ now: null, back: { fixedIn: '1.0', version: null, item: { id: again.id } } })
+    // Ada was told nothing: nothing says that she was, also before the outbox comes to her email
+    expect(await w.t.admin`select x.state from feedback_told x join feedback_theme_lives l on l.id = x.live_id where l.theme_id = ${t.id}`).toHaveLength(0)
     expect(await mail()).toEqual([])
     // a mistake: Ben meant something else
     await triage(again.id, { status: 'declined' })
@@ -947,6 +986,23 @@ describe('a theme that comes back', () => {
     expect(twice).toMatchObject({ status: 'shipped', live: { now: { version: '1.0' }, back: null, tell: { emails: 1 } } })
     await ok(send(t.id))
     expect(await mail()).toEqual([ada])
+  })
+
+  test('who writes that it is there again gets no message that it is fixed, also before anything looked at the theme', async () => {
+    const [ada, ben, cleo] = [somebody('ada'), somebody('ben'), somebody('cleo')]
+    const { p, t, reports } = await finished({ reports: [{ email: ada, agreed: true, version: '1.0' }] })
+    await release(p, '1.1')
+    await after()
+    w.clock.now += MINUTE
+    // Cleo wrote from the version before the fix: it is news for them
+    const late = await report(p, t.id, { email: cleo, agreed: true, version: '1.0' })
+    await report(p, t.id, { email: ben, agreed: true, version: '1.1' })
+    // "fixed by updating" stands beside a message from after the fix only: Ada wrote when there was nothing to update to
+    const said = ThemeReports.parse((await ok(call(P.editor, 'GET', `${org()}/themes/${t.id}/reports`))).body).items
+    expect([reports[0]!, late].map((r) => said.find((x) => x.id === r.id)!.fixedIn)).toEqual([null, '1.1'])
+    expect((await shown(t.id)).live.tell).toMatchObject({ emails: 2 })
+    await ok(send(t.id))
+    expect(await mail()).toEqual([ada, cleo])
   })
 
   test('the first report of the new version comes with the release: the theme is not called live in between, and versions are compared as numbers', async () => {
@@ -985,6 +1041,23 @@ describe('a theme that comes back', () => {
     await link(t.id, item.id)
     await after()
     expect((await shown(t.id)).live).toMatchObject({ now: { version: '0.1' }, tell: { emails: 1 } })
+    const notices = async (type: string) => (await noticesOf(type)).filter((n) => n.payload.projectId === p.id)
+    expect(await notices('specs.theme_live.ready')).toEqual([])
+    // and a message of three weeks ago that is sorted only now says that it came back, but it is no news either
+    const older = await report(p, null, { title: 'Long ago, again' })
+    await w.t.admin`update feedback_items set created_at = ${new Date(w.clock.now - 21 * DAY)} where id = ${older.id}`
+    await triage(older.id, { themeId: t.id })
+    await after()
+    expect((await shown(t.id)).live).toMatchObject({ now: null, back: { item: { id: older.id } } })
+    expect(await notices('specs.theme_live.back')).toEqual([])
+  })
+
+  test('who has the screens of before is not sent to a message that is not there; the theme is live all the same', async () => {
+    flags['specs.new_screens'] = false
+    const { p, t } = await finished({ reports: [{ email: somebody(), agreed: true }] })
+    await release(p, '1.0')
+    await after()
+    expect((await shown(t.id)).live.now).toMatchObject({ version: '1.0' })
     expect((await noticesOf('specs.theme_live.ready')).filter((n) => n.payload.projectId === p.id)).toEqual([])
   })
 })

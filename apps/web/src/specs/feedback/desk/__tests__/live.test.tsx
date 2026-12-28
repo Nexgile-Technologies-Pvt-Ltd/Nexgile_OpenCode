@@ -206,7 +206,7 @@ describe('the other places that say it', () => {
   })
 
   test('the list: a theme stands at its end for a week after it became live, and says since when', () => {
-    const list = [theme(1, { status: 'shipped', liveSince: SINCE, people: 9, peopleThisWeek: 9 }), theme(2, { status: 'shipped', liveSince: '2027-01-02T00:00:00.000Z', people: 9 }), theme(3, { people: 1 })]
+    const list = [theme(1, { status: 'shipped', liveSince: SINCE, people: 9 }), theme(2, { status: 'shipped', liveSince: '2027-01-02T00:00:00.000Z', people: 9 }), theme(3, { people: 1 })]
     expect(growingThemes(list, NOW).map((x) => x.key)).toEqual(['THM-3', 'THM-1'])
     const chip = themeChip(list[0]!, NOW)
     expect([chip.tone, t(chip.words.key, chip.words.values)]).toEqual(['good', 'Live since January 12'])

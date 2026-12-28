@@ -148,6 +148,9 @@ describe('What people said', () => {
     expect(textOf(said([alarm({ quoted: true, quoteIds: ['q'] })]))).toContain('“alarm: PaymentTimeouts”')
     expect(said([alarm({ title: SCRIPT })])).not.toContain('<script>')
     expect(said([report(1)])).not.toContain('data-desk-alarm')
+    // FDB-3: who wrote from an older version than the fix
+    expect(said([report(1)])).not.toContain('data-desk-fixed-in')
+    expect(textOf(said([report(1, { fixedIn: '4.12' })], { canTriage: false }))).toContain('Fixed by updating to 4.12')
   })
 
   test('only what stands in this theme can be moved or chosen; who only reads has nothing to change', () => {

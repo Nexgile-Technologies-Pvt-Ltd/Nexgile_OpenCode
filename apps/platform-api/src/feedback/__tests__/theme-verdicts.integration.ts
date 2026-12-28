@@ -533,11 +533,19 @@ describe('back again needs a finished item and a date', () => {
       } as never, { at: new Date(w.clock.now), source: 'github' } as never),
     )
     expect(await queuedLooks(t.id)).toBeGreaterThan(0)
+    // the code is there, but nobody has it: nobody is told that it is live (FDB-3)
+    await after()
+    const theThemeNow = async () => ThemeAnswer.parse((await ok(call(P.editor, 'GET', `${org()}/themes/${t.id}`))).body).theme
+    expect(await theThemeNow()).toMatchObject({ status: 'open', live: { now: null, back: null } })
     w.clock.now += 2 * DAY
     await report(p, t.id, 'Again', 'Empty again.')
     await after()
     expect((await shown(t.id)).verdict).toMatchObject({ verdict: 'back_again', back: { days: 2, version: null } })
     expect((await shown(t.id)).verdict!.sentence).toStartWith('Came back after 2 days: ')
+    expect(await theThemeNow()).toMatchObject({ status: 'open', cameBack: true, live: { now: null, back: { since: mergedAt, fixedIn: null } } })
+    const verbs = (await w.t.admin`select verb from spec_activity where object_id = ${t.id} order by id`) as Array<{ verb: string }>
+    expect(verbs.filter((v) => v.verb.startsWith('specs.feedback.theme_')).map((v) => v.verb).slice(-1)).toEqual(['specs.feedback.theme_back'])
+    expect(verbs.map((v) => v.verb)).not.toContain('specs.feedback.theme_live')
   })
 })
 
