@@ -118,6 +118,7 @@ export interface ISessionManager {
   personsOf?(sessionId: string): readonly string[]
   /** Where the access to Specs comes from, when there is one here (CWK-1). */
   readonly coworkSpecsHost?: CoworkSpecsHost | null
+  setCoworkSpecsHost?(host: CoworkSpecsHost | null): void
   /** Whether this chat may have the specs: MCP servers are on, and its project's tools do not leave them out. */
   mayHaveCoworkSpecs?(sessionId: string): boolean
   /** Announce a session to the workspace's clients (`session_created`), except `exclude` (a client id). */

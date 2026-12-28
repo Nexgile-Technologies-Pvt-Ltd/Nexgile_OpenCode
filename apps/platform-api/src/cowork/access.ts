@@ -35,7 +35,8 @@ export interface CoworkDeps {
 /** Who switched it off; null: it is on. */
 export type OffBy = 'operator' | 'organisation' | null
 
-async function offBy(flags: CoworkDeps['flags'], tx: OrgTx, userId: string): Promise<OffBy> {
+/** Whether the specs in Cowork are switched off for this person in the transaction's organisation, and by whom. */
+export async function offBy(flags: CoworkDeps['flags'], tx: OrgTx, userId: string): Promise<OffBy> {
   const scope = { orgId: tx.orgId, userId }
   if (!flags.isEnabled('specs.enabled', scope) || !flags.isEnabled('specs.mcp', scope) || !flags.isEnabled(COWORK_SPECS_FLAG, scope)) return 'operator'
   const [org] = await tx.named('cowork.specs_setting')<{ enabled: unknown }>`

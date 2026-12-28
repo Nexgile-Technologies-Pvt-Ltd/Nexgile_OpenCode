@@ -116,6 +116,28 @@ export class CloudSpecsService {
     return resolveCloudAddress({ settings: getCloudSettings().address, env: this.env })
   }
 
+  /** The address in force when this computer is signed in to it and the organisation's MCP allow-list has it (CWK-1). */
+  connectedAddress(): string | null {
+    const { address } = this.resolvedAddress()
+    return address && this.account.isSignedInTo(address) && !this.notAllowed(address) ? address : null
+  }
+
+  /** Whether the workspace's own Nexgile Specs source is for `address` and turned on. */
+  isSourceOn(workspaceId: string, address: string): boolean {
+    const workspace = getWorkspaceByNameOrId(workspaceId)
+    const source = workspace && loadSource(workspace.rootPath, NEXGILE_SPECS_SOURCE_SLUG)
+    return isCloudSpecsSourceOf(source, address) && source.config.enabled
+  }
+
+  /** Turns the workspace's own source off and keeps its sign-in. */
+  turnSourceOff(workspaceId: string): void {
+    const { id, rootPath } = this.root(workspaceId)
+    const config = loadSourceConfig(rootPath, NEXGILE_SPECS_SOURCE_SLUG)
+    if (!config?.enabled) return
+    saveSourceConfig(rootPath, { ...config, enabled: false, updatedAt: Date.now() })
+    this.deps.sourcesChanged?.(id)
+  }
+
   /** The state of a workspace's Specs source (without asking the cloud). */
   sourceState(source: LoadedSource, address: string | null): CloudSpecsSourceState {
     const url = source.config.mcp?.url

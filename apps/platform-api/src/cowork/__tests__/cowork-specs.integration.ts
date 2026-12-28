@@ -15,6 +15,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { RunnerSpecsAccess, SPECS_ACCESS_TTL_SECONDS } from '@nexgile/platform-client/internal'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
+import { issueTestGrant } from '../../../test/helpers/oauth.ts'
 import { authHeaders } from '../../../test/helpers/sign-in.ts'
 import { addMember, BASE, createOrg, orgsWorld, uniqueEmail, type Answer, type OrgRef, type OrgsWorld, type Person, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
@@ -529,6 +530,45 @@ describe('what ends the access of a session that runs', () => {
       }
       expect(codeOf(await use(c, 'get_work_item', { item }))).toBeNull()
     })
+  })
+})
+
+// ---- an app on somebody's own computer ----
+
+describe('the projects of a folder on a computer', () => {
+  test('an app finds them by the repositories of each project: only those the person can open, and not where the organisation or the kill switch says no', async () => {
+    const appOf = async (who: Person) => session((await issueTestGrant({ db: w.t.db, userId: who.userId, scopes: ['specs:read'], resources: ['/mcp'], now: new Date(w.clock.now) })).accessToken)
+    const listed = async (c: Client, input: Record<string, unknown> = { repositories: true }) =>
+      ((await use(c, 'list_projects', input)).structuredContent.projects as Array<{ key: string; repositories?: string[]; inCowork?: false }>).map(({ key, repositories, inCowork }) => ({ key, repositories, inCowork }))
+    const [eddie, mia, both] = [await appOf(P.eddie), await appOf(P.mia), await appOf(P.both)]
+    const shop = `cwk-${run}/shop`
+    try {
+      expect(await listed(eddie)).toEqual([{ key: 'BACK', repositories: [shop, `cwk-${run}/tools`], inCowork: undefined }, { key: 'SHOP', repositories: [shop], inCowork: undefined }])
+      expect(await listed(mia)).toEqual([{ key: 'SHOP', repositories: [shop], inCowork: undefined }])
+      // Not asked for, not said
+      expect(await listed(mia, {})).toEqual([{ key: 'SHOP', repositories: undefined, inCowork: undefined }])
+      const text = (await use(mia, 'list_projects', { repositories: true })).content[0]!.text
+      expect(text).toContain(`: ${shop}`)
+      expect((await setting(P.olivia, false)).status).toBe(200)
+      try {
+        // the projects are still there for the person, and the app is told not to offer them
+        expect(await listed(mia)).toEqual([{ key: 'SHOP', repositories: [shop], inCowork: false }])
+        expect(await listed(both, { organisation: acme.slug, repositories: true })).toEqual([{ key: 'SHOP', repositories: [shop], inCowork: false }])
+        expect(await listed(mia, {})).toEqual([{ key: 'SHOP', repositories: undefined, inCowork: undefined }])
+      } finally {
+        await setting(P.olivia, true)
+      }
+      await setKillSwitch(false)
+      try {
+        expect((await listed(eddie)).map((p) => p.inCowork)).toEqual([false, false])
+      } finally {
+        await setKillSwitch(true)
+      }
+      const wrong = await use(eddie, 'list_projects', { repositories: 'yes' })
+      expect([wrong.isError, codeOf(wrong)]).toEqual([true, 'invalid_input'])
+    } finally {
+      await Promise.all([eddie.close(), mia.close(), both.close()])
+    }
   })
 })
 

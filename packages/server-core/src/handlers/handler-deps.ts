@@ -60,6 +60,11 @@ export interface HandlerDeps<
    * started.
    */
   skillsLibrary?: 'host'
+  /**
+   * CWK-1: `'account'`: the chats may have the specs of the projects of this computer's cloud account (the desktop,
+   * `cloud/desktop-cowork-specs.ts`). Absent: no host, or its own one (the cloud runner's).
+   */
+  coworkSpecs?: 'account'
   /** RUN-08: how the cloud runner's Threads differ from the desktop's (absent: the desktop's rules). */
   threads?: {
     /** False: every client may act on a project; no window owns it (`ThreadsServiceHost.singleWindowOwner`). */

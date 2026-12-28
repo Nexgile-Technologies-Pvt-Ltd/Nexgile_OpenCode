@@ -12,11 +12,12 @@ export interface ChatSpecs {
 }
 
 /**
- * What a chat knows of Specs by itself (CWK-1). It is asked for when the chat opens, when the window comes back to the front
- * (a repository may have been connected meanwhile) and when the server says that something changed.
+ * What a chat knows of Specs by itself (CWK-1). It is asked for when the chat opens or gets another folder, when that one is trusted,
+ * when the window comes back to the front (a repository may have been connected meanwhile) and when the server says that
+ * something changed.
  */
-export function useCoworkSpecs(workspaceId: string | null | undefined, sessionId: string | null | undefined): ChatSpecs {
-  const chat = `${workspaceId ?? ''} ${sessionId ?? ''}`
+export function useCoworkSpecs(workspaceId: string | null | undefined, sessionId: string | null | undefined, folder: string | null | undefined, isTrusted: boolean | null): ChatSpecs {
+  const chat = JSON.stringify([workspaceId, sessionId, folder, isTrusted])
   const [known, setKnown] = React.useState<{ chat: string; specs: CoworkSpecs }>()
   const latest = React.useRef(0)
   const isOffered = !!workspaceId && !!window.electronAPI?.getCoworkSpecs && hostOffersMethod('getCoworkSpecs')

@@ -7,8 +7,10 @@
  * sources changed, `sources:changed`, so Settings, the sources list and Work items reload.
  */
 
+import { join } from 'node:path'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
+import { CONFIG_DIR } from '@nexgile/shared/config/paths'
 import { loadWorkspaceSources } from '@nexgile/shared/sources'
 import type { CloudAccountSignInResult, CloudGatewayToken, CloudSpecsSignInResult, CloudSpecsStatus, CloudWorkspaceChoice, CloudWorkspaceList } from '@nexgile/shared/cloud/types'
 import type { Workspace } from '@nexgile/core/types'
@@ -17,6 +19,7 @@ import type { HandlerDeps } from '../handler-deps'
 import { nexgileCloudAccount } from '../../cloud/cloud-account'
 import { startCloudLibrarySkills, type CloudLibrarySkills } from '../../cloud/cloud-library-skills'
 import { cloudSpecsService, type CloudSpecsService } from '../../cloud/cloud-specs-source'
+import { DesktopCoworkSpecs } from '../../cloud/desktop-cowork-specs'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.cloudSpecs.GET_STATUS,
@@ -68,12 +71,14 @@ export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): CloudSpecs
   const changed = (workspaceId: string | null) => pushTyped(server, RPC_CHANNELS.cloudSpecs.CHANGED, { to: 'all' }, workspaceId)
   let service: CloudSpecsService | null = null
   let library: CloudLibrarySkills | null = null
+  let coworkSpecs: DesktopCoworkSpecs | null = null
   const account = nexgileCloudAccount({
     log,
     // Signing the computer out signs every workspace's source of that address out with it
     onSignOut: async address => { await service?.signOutWorkspacesOf(address) },
     onChanged: () => {
       changed(null)
+      coworkSpecs?.accountChanged()
       // SAG-03: the Skills Library entries follow the account (its organisations, or none once signed out)
       void library?.accountChanged().catch(error => logger.warn(`[skills-library] ${error instanceof Error ? error.message : String(error)}`))
     },
@@ -98,6 +103,18 @@ export function wireCloudSpecs(server: RpcServer, deps: HandlerDeps): CloudSpecs
       }
     },
   })
+  // CWK-1: the desktop's chats have the specs of the folder's repository, once its person said so
+  if (deps.coworkSpecs === 'account') {
+    const own = service
+    coworkSpecs = new DesktopCoworkSpecs({
+      address: () => own.connectedAddress(),
+      account,
+      source: { isOn: (workspaceId, address) => own.isSourceOn(workspaceId, address), switchOff: workspaceId => own.turnSourceOff(workspaceId) },
+      file: join(CONFIG_DIR, 'cowork-specs.json'),
+      log,
+    })
+    deps.sessionManager.setCoworkSpecsHost?.(coworkSpecs)
+  }
   return service
 }
 

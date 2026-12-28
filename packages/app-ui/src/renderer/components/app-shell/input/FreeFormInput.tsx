@@ -1011,7 +1011,7 @@ export function FreeFormInput({
   )
 
   // The specs of the chat's repository (CWK-1): the line over the box, and work items and specs in the `@` menu
-  const coworkSpecs = useCoworkSpecs(workspaceId, sessionId)
+  const coworkSpecs = useCoworkSpecs(workspaceId, sessionId, workingDirectory, folderTrusted)
 
   // Inline mention hook (for skills, sources, files and specs)
   const inlineMention = useInlineMention({

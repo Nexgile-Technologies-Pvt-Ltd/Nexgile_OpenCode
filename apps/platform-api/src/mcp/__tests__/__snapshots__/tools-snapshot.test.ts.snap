@@ -154,6 +154,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "description": "Its slug (whoami); without it, all of yours",
           "type": "string",
         },
+        "repositories": {
+          "description": "true: also the code repositories each project is connected to",
+          "type": "boolean",
+        },
       },
       "type": "object",
     },
@@ -171,6 +175,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "id": {
                     "format": "uuid",
                     "type": "string",
+                  },
+                  "inCowork": {
+                    "const": false,
+                    "type": "boolean",
                   },
                   "key": {
                     "maxLength": 6,
@@ -197,6 +205,14 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "organisation": {
                     "maxLength": 40,
                     "type": "string",
+                  },
+                  "repositories": {
+                    "items": {
+                      "maxLength": 512,
+                      "type": "string",
+                    },
+                    "maxItems": 50,
+                    "type": "array",
                   },
                 },
                 "required": [

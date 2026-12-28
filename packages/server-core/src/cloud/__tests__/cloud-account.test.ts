@@ -241,6 +241,19 @@ describe('signing in', () => {
 })
 
 describe('tokens', () => {
+  it('renews the /mcp token that the platform refused, and leaves the others and a newer one (CWK-1)', async () => {
+    const account = makeAccount()
+    await account.signIn(base)
+    const first = await account.getMcpToken(base)
+    const api = await account.getApiToken(base)
+    account.mcpTokenRefused(first)
+    const second = await account.getMcpToken(base)
+    expect(second).not.toBe(first)
+    // A late refusal of the old one does not throw the new one away
+    account.mcpTokenRefused(first)
+    expect([await account.getMcpToken(base), await account.getApiToken(base)]).toEqual([second, api])
+  })
+
   it('keeps one access token per resource from the same family', async () => {
     const account = makeAccount()
     await account.signIn(base)
@@ -516,6 +529,31 @@ describe('the workspaces of the account', () => {
     expect(stored).toBeNull()
     expect(existsSync(join(accountDir, 'cloud-account.json'))).toBe(false)
     expect(after).toMatchObject({ account: { signedIn: false }, source: { enabled: false } })
+  })
+
+  it("the chats' own specs (CWK-1): only while signed in to the address in force and allowed; a workspace's source is on or off there, and off keeps its sign-in", async () => {
+    let refusal: string | null = null
+    const account = makeAccount()
+    const specs = service(account, () => refusal)
+    expect(specs.connectedAddress()).toBeNull()
+    await specs.signIn('ws-a', base)
+    await sourceSignedIn(roots.a, 'src-rt-a')
+    expect(specs.connectedAddress()).toBe(base)
+    refusal = 'Your organisation does not allow this MCP server.'
+    expect(specs.connectedAddress()).toBeNull()
+    refusal = null
+
+    expect([specs.isSourceOn('ws-a', base), specs.isSourceOn('ws-b', base), specs.isSourceOn('ws-a', 'https://cloud.example.com'), specs.isSourceOn('gone', base)]).toEqual([true, false, false, false])
+    specs.turnSourceOff('ws-a')
+    expect(specs.isSourceOn('ws-a', base)).toBe(false)
+    expect(loadSourceConfig(roots.a, 'nexgile-specs')).toMatchObject({ enabled: false, isAuthenticated: true })
+    // A workspace without one has nothing to turn off
+    specs.turnSourceOff('ws-b')
+    expect(cloud.revoked).toHaveLength(0)
+
+    // Another address in Settings than the one signed in to
+    setCloudSettings({ address: 'https://cloud.example.com' })
+    expect(specs.connectedAddress()).toBeNull()
   })
 
   it("signing one workspace out keeps the account and the other workspace's source", async () => {

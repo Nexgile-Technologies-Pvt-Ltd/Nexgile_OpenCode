@@ -189,6 +189,8 @@ export const SPECS_MCP_LIMITS = {
   framesPage: 10,
   frameChars: 8_000,
   /** `list_projects` answers at most this many projects. */
+  /** CWK-1: the code repositories named for one project. */
+  projectRepositories: 50,
   projects: 200,
   /** The tasks of a story that `get_work_item` names. */
   storyTasks: 200,
@@ -556,7 +558,10 @@ export const SPECS_MCP_ASSIGNEE_FILTERS = ['me', 'unassigned', 'anyone'] as cons
 
 const NoInput = z.strictObject({})
 
-const ListProjectsInput = z.strictObject({ organisation: Organisation.optional() })
+const ListProjectsInput = z.strictObject({
+  organisation: Organisation.optional(),
+  repositories: z.boolean().optional().describe('true: also the code repositories each project is connected to'),
+})
 
 const ListWorkItemsInput = z.strictObject({
   organisation: Organisation.optional(),
@@ -3045,7 +3050,7 @@ const WhoamiOutput = z.strictObject({
 
 const ListProjectsOutput = z.strictObject({
   projects: z
-    .array(z.strictObject({ organisation: z.string().max(40), id: Id, key: z.string().max(6), name: Name, myRole: SpecsRoleSchema, /** SGN-4: a programme of several projects. */ kind: z.literal('programme').optional() }))
+    .array(z.strictObject({ organisation: z.string().max(40), id: Id, key: z.string().max(6), name: Name, myRole: SpecsRoleSchema, /** SGN-4: a programme of several projects. */ kind: z.literal('programme').optional(), /** CWK-1, asked with `repositories`: their full names. */ repositories: z.array(z.string().max(512)).max(SPECS_MCP_LIMITS.projectRepositories).optional(), /** Its organisation switched the specs in Cowork off. */ inCowork: z.literal(false).optional() }))
     .max(SPECS_MCP_LIMITS.projects),
 })
 

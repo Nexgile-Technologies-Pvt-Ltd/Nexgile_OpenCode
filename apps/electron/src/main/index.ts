@@ -873,6 +873,7 @@ app.whenReady().then(async () => {
             windowManager: windowManager ?? undefined,
             browserPaneManager: browserPaneManager ?? undefined,
             oauthFlowStore: ofs,
+            coworkSpecs: 'account',
           }
         },
         registerAllRpcHandlers,

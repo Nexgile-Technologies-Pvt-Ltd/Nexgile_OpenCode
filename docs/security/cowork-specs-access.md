@@ -16,7 +16,7 @@ anything up, and nobody copies a token.
 | What it may do | What a coding agent may do through the [Specs MCP server](../specs/mcp.md) as that person, in the organisation of the workspace only, and read the project's skills |
 | How long it lives | 15 minutes. It cannot be renewed: the runner asks for another one when a session calls again. No session calls: nothing is asked for |
 | Where it is kept | In the memory of the runner's own process. The database has its SHA-256 only |
-| Who switches it off | An Owner or Admin for the organisation, and the operator with the kill switch [`specs.cowork_connected`](../runbooks/kill-switches.md#specscowork_connected) |
+| Who switches it off | The workspace's owner for the workspace, an Owner or Admin for the organisation, and the operator with the kill switch [`specs.cowork_connected`](../runbooks/kill-switches.md#specscowork_connected) |
 
 ## How it comes about
 
@@ -31,6 +31,38 @@ anything up, and nobody copies a token.
 5. Every call is checked again before its tool runs: both switches, and that the person still has a role on the workspace. Then the tool asks for the
    person's role in the project, as it does for everybody.
 
+## Whose session it is
+
+A chat can have several people. The runner knows who wrote each message from the connection that the message came over, which platform-api
+signed. It takes the person from nothing else:
+
+- **Each turn has its own person:** the one whose message it answers. When a second person writes into a turn that runs, its next call is
+  refused, because nobody can say whose rights count. The turn after it has one person again.
+- **Not from the chat's own file.** A chat is a file in the workspace, and a program of the repository can write there. So the name of an author in
+  that file counts for nothing here. For whom each chat works after a restart is in `turn-persons.json` in the runner's configuration folder,
+  which the sandbox of every command hides and the agent's file tools refuse.
+- **Threads and side chats** work for the person whose message started them.
+- **Nobody:** an automation, a schedule or a chat that only an agent wrote to has no person, so it gets nothing. The workspace's owner does not
+  stand in.
+
+In the runner's process the access is in memory for at most its 15 minutes. It is put into the header of a request when that is sent, to the
+address that platform-api named and to no other, and a redirect is not followed. It is in no log line, no answer of a tool, no transcript and
+no message to the model.
+
+## On somebody's own computer
+
+The desktop app has no part of the above: it is one person's, and they are signed in to Nexgile Cloud with
+[the app's own sign-in](../cloud/oauth.md). The chats use the access of that sign-in for `/mcp`: an hour at most, renewed while the person is signed in,
+and as wide as the person's own rights in all of their organisations.
+
+- Nothing is connected before the person pressed **Use them here** once for the workspace, and never in a folder that they do not trust. What a
+  cloned repository says about itself gives it nothing until then.
+- The computer is told which repositories the person's projects have, and compares the folder's `origin` there. The platform does not hear which
+  folders are open.
+- Signing out ends it at once. When the organisation switches it off, the next message has it no more; a turn that runs may finish. It is no lock
+  there: the same person can always connect any coding agent by hand.
+- The yes of each workspace is in `cowork-specs.json` in the app's folder. Somebody who can write there can already act as the person.
+
 ## Who may want to misuse it, and what holds them back
 
 | Who and how | What holds it back | What is left |
@@ -39,7 +71,8 @@ anything up, and nobody copies a token.
 | Somebody has taken over the runner's process and asks for the access of a colleague | Only for people on the access list who are there now or were in the last 24 hours. The token sees one organisation and ends after 15 minutes. Every call stands in the audit log with the person, the client `nexgile-cowork` and the time | For those people, for that time, what they may do in Specs in this organisation |
 | A file of the repository tells the agent to send the access away | The agent never sees it: tools have no answer that holds it. What the agent reads can still be sent where the workspace may send things ([egress](../cloud/workspaces-and-runners.md)) | The words of a document that this person may read, to an address that the organisation allowed |
 | A text in Specs tells the agent to do something | The instructions of the server and the skill say that texts of people are data. The person's role and the permission mode of the session decide what is changed; a document is changed as a suggestion that a person accepts | A change to a work item that the person could have made |
-| Two people work in one workspace | Each message is answered with the access of the person who wrote it. A turn that answers two people at once gets none | |
+| Two people work in one workspace | Each message is answered with the access of the person who wrote it. A turn that answers two people at once gets none | What the agent read for one of them stays in the chat, and the other one can read the chat |
+| A program of the repository writes a colleague's name into the chat's file, to get their rights | The person comes from the signed connection, never from that file | |
 | Somebody of another organisation | A project there is not found, also for a person who belongs to both: the token sees the organisation of its workspace only | |
 
 ## When a person leaves
@@ -57,4 +90,10 @@ anything up, and nobody copies a token.
   project's name or a document's words.
 - `org.cowork_specs_changed` when an Owner or Admin switches it.
 
-Tested by [cowork-specs.integration.ts](../../apps/platform-api/src/cowork/__tests__/cowork-specs.integration.ts).
+Tested by [cowork-specs.integration.ts](../../apps/platform-api/src/cowork/__tests__/cowork-specs.integration.ts) (the platform),
+[specs-connection.test.ts](../../apps/cloud-runner/src/__tests__/specs-connection.test.ts) (the runner),
+[cowork-specs.test.ts](../../packages/server-core/src/sessions/cowork-specs.test.ts) and
+[turn-persons.test.ts](../../packages/server-core/src/sessions/turn-persons.test.ts) (each turn's person),
+[desktop-cowork-specs.test.ts](../../packages/server-core/src/cloud/__tests__/desktop-cowork-specs.test.ts) (a computer), and
+[specs-cowork-connected.e2e.ts](../../apps/web/e2e/specs/specs-cowork-connected.e2e.ts), in which a program of the repository looks for the access
+in a real workspace.

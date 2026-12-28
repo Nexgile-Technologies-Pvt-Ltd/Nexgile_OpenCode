@@ -148,7 +148,10 @@ signed in as. No input.
 ### `list_projects`
 
 Read. The spec projects the person can open (`organisation`, `id`, `key`, `name`, `myRole`), at most 200. Input:
-`organisation` (optional). An organisation that refuses the person (suspended, single sign-on) is left out of a search
+`organisation` (optional) and `repositories` (optional): with `true` each project also has `repositories`, the full names of
+the code repositories it is connected to (at most 50), and `inCowork: false` when its organisation switched
+[the specs in Cowork](connect-coding-agents.md) off. A coding app finds with it which projects a folder belongs to, and
+does not have to say which folder that is. An organisation that refuses the person (suspended, single sign-on) is left out of a search
 of all of them, which names it with the reason, and answers `forbidden` when named.
 
 ### `list_work_items`

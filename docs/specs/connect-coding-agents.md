@@ -9,6 +9,32 @@ linked from the Specs home and from each work item's "Work on this in your edito
 address and a **Copy** button. This guide uses `https://cloud.example.com/mcp`: put your web app's address before
 `/mcp` instead (on the local stack, `http://localhost:5180/mcp`).
 
+## In Cowork there is nothing to do
+
+**In a cloud workspace** whose repository is connected to a project ([repository.md](repository.md)), the agent knows the
+project from the first message. Write "build SHOP-2" and it reads the item, its requirement and its design. There is no
+address to copy, no key to make and no file to add to the repository.
+
+- Over the message box stands **Knows the specs of Storefront checkout**. Its menu opens each project, and the
+  workspace's owner can switch the specs off for this workspace there.
+- Type `@` and some words to find a work item, requirements or a design, and put its name into the message.
+- The agent acts as the person who wrote the message, with their role in each project. Two people in one workspace each
+  have their own. Somebody who cannot open a project sees no line, and the agent does not know that there is a project.
+- With several projects on one repository, name the item (`SHOP-2`) and it takes that project. Otherwise it asks once.
+- The skill `nexgile-work-item` and the project's own skills are there without being copied into the repository.
+- An automation or a schedule that starts by itself works for nobody, so it has no specs.
+
+**In the desktop app** you sign in to Nexgile Cloud once, in **Settings, Account, Nexgile Cloud**. In a folder that is a
+clone of a project's repository, and that you trust, the same line then says **This folder has specs**. Press **Use them
+here**: that is one press for each workspace, and **Not now** ends the question. The app compares the folder's `origin` with
+the repositories of your projects on your computer. It does not tell the cloud which folders you open.
+
+An owner or admin can switch this off for the organisation in **Settings, AI, Specs in Cowork**. What the access may do,
+how long it lives and what happens when a person leaves is in
+[cowork-specs-access.md](../security/cowork-specs-access.md).
+
+Every other coding agent needs the few steps below.
+
 ## What the agent can do
 
 The agent acts as you, with your role in each project, so it sees only what you can open.

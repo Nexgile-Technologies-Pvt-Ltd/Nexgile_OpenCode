@@ -148,7 +148,7 @@ export function ProjectChatComposer({ workspaceId, projectSlug, folder, folderTr
   // `@` mentions files and folders of a trusted folder only (the coordinator cannot read others).
   const basePath = folder && folderTrusted ? folder : undefined
   // The specs of the project's repository (CWK-1), as in every chat
-  const coworkSpecs = useCoworkSpecs(workspaceId, coordinatorSessionId)
+  const coworkSpecs = useCoworkSpecs(workspaceId, coordinatorSessionId, folder, folderTrusted)
   const mention = useInlineMention({ inputRef, skills: NO_SKILLS, sources: NO_SOURCES, basePath, onSelect: () => {}, workspaceId, findSpecs: coworkSpecs.find })
   const { invocations } = useSlashMenuSources(workspaceId, basePath, folderTrusted ?? undefined)
   const commands = commandsDismissed ? null : projectChatMenu(text, invocations, { sideQuestions: !!onSideQuestion, commands: !!onCommand })

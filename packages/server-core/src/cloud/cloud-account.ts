@@ -516,6 +516,11 @@ export class NexgileCloudAccount {
     return this.accessToken(address, cloudMcpResource(address))
   }
 
+  /** The platform refused this `/mcp` token (CWK-1): the next `getMcpToken` renews it, or finds that the sign-in ended. */
+  mcpTokenRefused(token: string): void {
+    for (const [resource, kept] of this.tokens) if (kept.token === token) this.tokens.delete(resource)
+  }
+
   /**
    * The signed-in person and organisations, from `whoami` (cached 10 minutes; `fresh` reads again). Null when not
    * signed in to `address`. Throws when the cloud cannot be reached.
