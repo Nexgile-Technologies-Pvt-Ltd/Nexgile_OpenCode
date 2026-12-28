@@ -7,7 +7,7 @@
  */
 import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { settingDigest } from '@nexgile/agent-runtime/area-settings'
-import { activateRelease, addMemoryProposal, addObservation, addRunView, addSummary, addTrouble, beginRecoveries, getActiveRelease, getPerson, getRelease, getSettingProposal, listPeopleFor, listTurns, markRecoveryTold, putAreaAccess, putConnection, putPersonAccess, type Role, type WebhookRow } from '@nexgile/agent-runtime/store'
+import { activateRelease, addMemoryProposal, addObservation, addRunView, addSummary, addTrouble, beginRecoveries, getActiveRelease, getPerson, getRelease, getSettingProposal, listAreaPeople, listPeopleFor, listTurns, markRecoveryTold, putAlertTime, putAreaAccess, putConnection, putPersonAccess, type Role, takeAlert, type WebhookRow } from '@nexgile/agent-runtime/store'
 import { hasFeature } from '../features.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, type TestCaller } from './callers.ts'
@@ -41,8 +41,8 @@ export interface RouteFixture {
   status: number
   /** What the route acts on is the matter of these roles alone. Others who may call the route are told that it does not exist. */
   onlyFor?: readonly Role[]
-  /** Whoever sees the whole area hears in place of that that they may not. `to_all`: everybody with a role does, because they see what it is about. `to_auditor`: an auditor does, who sees it too. */
-  saysNo?: true | 'to_all' | 'to_auditor'
+  /** Whoever sees the whole area hears in place of that that they may not. `to_all`: everybody with a role does, because they see what it is about. `to_auditor`: an auditor does, who sees it too. `to_readers`: so does a builder. */
+  saysNo?: true | 'to_all' | 'to_auditor' | 'to_readers'
   /** The call ends the session that it comes with. */
   endsSession?: true
   /** `roles`: those of the caller in the area `finance`. `caller`: for what is only theirs, such as a file that they have handed in. Without one, it is somebody's. */
@@ -206,6 +206,19 @@ async function newBudget({ runtime: { settingsDesk, budgets } }: Program): Promi
   if (made.kind !== 'changed') throw new Error(JSON.stringify(made))
   const shown = (await budgets.list('finance'))?.budgets.find((one) => one.id === id)
   return { id, limit: String(runs), until: (shown?.window.end ?? new Date()).toISOString() }
+}
+const ALERTS = '/api/v1/areas/finance/alerts'
+const QUEUE_LONG = { when: { kind: 'queue_long', runs: 1000 }, tell: [{ by: 'email', roles: ['administrator'] }] }
+/** An alert that was told a moment ago. The cause is gone, and it is over ten minutes later. */
+async function toldAlert({ runtime: { settingsDesk, areaSettings, store } }: Program, isTaken = false): Promise<string> {
+  const id = crypto.randomUUID()
+  if (!areaSettings.of('finance', 'alerts').told) await settingsDesk.change('finance', { name: 'alerts.told', value: QUEUE_LONG, replaces: null, reason: 'For a test', by: 'mia' })
+  const at = new Date()
+  await store.inArea('finance', async (tx) => {
+    await putAlertTime(tx, { id, alert: 'told', about: { connection: id }, asked: { when: QUEUE_LONG.when, forMinutes: 0 }, found: { runs: 1200 }, since: at, seenAt: at, openedAt: at, fineSince: null, calmMinutes: 10, telling: 1, againAt: null, overAt: null, overWhy: null, endTold: false })
+    if (isTaken) await takeAlert(tx, id, { by: (await listAreaPeople(tx))[0]!.id, at })
+  })
+  return `/api/v1/areas/finance/told-alerts/${id}`
 }
 const waiting = new WeakMap<Program, Promise<unknown>>()
 /** A change that waits for a second administrator. A setting has only one: whoever asks at the same time gets the same. */
@@ -424,6 +437,15 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'budgets.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/budgets') },
   // whoever begins to look at an area is there in the first moments of the program, or a little later
   'usage.get': { who: ['builder', 'operator', 'auditor', 'administrator'], costsKey: true, status: 200, request: async ({ runtime }) => (await runtime.usage.ready('finance'), { path: '/api/v1/areas/finance/usage?by=model' }) },
+  'alerts.list': { who: 'any_role', status: 200, request: at(ALERTS) },
+  // the same once more changes nothing
+  'alerts.save': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: `${ALERTS}/test-${crypto.randomUUID().slice(0, 8)}`, body: { rule: QUEUE_LONG, replaces: null, reason: 'For a test' } }) },
+  'alerts.test': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: `${ALERTS}/not-saved/test`, body: { tell: QUEUE_LONG.tell } }) },
+  'alerts.turn_on': { who: ['administrator'], keys: false, status: 200, request: async () => ({ path: '/api/v1/areas/finance/alert-proposals', body: { reason: 'We want to know' } }) },
+  'alerts.told': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/told-alerts') },
+  'alerts.told_one': { who: 'any_role', status: 200, onlyFor: ['administrator', 'operator', 'builder', 'auditor'], request: async (program) => ({ path: await toldAlert(program) }) },
+  'alerts.take': { who: 'any_role', keys: false, status: 200, onlyFor: ['administrator', 'operator'], saysNo: 'to_readers', request: async (program) => ({ path: `${await toldAlert(program)}/taker` }) },
+  'alerts.give_back': { who: 'any_role', keys: false, status: 204, onlyFor: ['administrator', 'operator'], saysNo: 'to_readers', request: async (program) => ({ path: `${await toldAlert(program, true)}/taker` }) },
   'budgets.give': { who: ['administrator'], keys: false, status: 200, request: async (program) => { const { id, limit, until } = await newBudget(program); return { path: `/api/v1/areas/finance/budgets/${id}/more`, body: { amount: '5', reason: 'The end of the month', limit, until } } } },
   'organization_rules.get': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/organization-rules') },
   // the rules hold in every area, and nobody here administers both: organization-rules.integration.ts

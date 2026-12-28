@@ -20,6 +20,8 @@ export interface Inbox {
   approvals: PostgresApprovals
   questions: PostgresQuestions
   outside: Outside
+  /** The one of this program, which the part opens and closes. Null: the settings name no mail server. */
+  mailer: Pick<Mailer, 'send'> | null
   part: Part
 }
 
@@ -35,8 +37,9 @@ export function createInbox(base: { settings: Settings; store: Store; record: Re
   // one for everything, so that a mail server sees one program
   let mailer: Mailer | null = null
   const open = (): Mailer | null => (mailer ??= settings.mail && mailerOf(settings.mail))
-  const desk = new OutsideDesk(deps, { questions, approvals, mailer: settings.mail && { send: (mail) => open()!.send(mail) } })
-  return { approvals, questions, outside: { parts, desk, rules: new OutsideRules({ store, clock }) }, part: inboxPart(deps, open, settings, log) }
+  const shared: Inbox['mailer'] = settings.mail && { send: (mail) => open()!.send(mail) }
+  const desk = new OutsideDesk(deps, { questions, approvals, mailer: shared })
+  return { approvals, questions, outside: { parts, desk, rules: new OutsideRules({ store, clock }) }, mailer: shared, part: inboxPart(deps, open, settings, log) }
 }
 
 function inboxPart(deps: PeopleDeps & { clock: Clock }, open: () => Mailer | null, { address }: Settings, log: Log): Part {

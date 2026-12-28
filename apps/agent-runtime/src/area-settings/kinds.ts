@@ -12,6 +12,7 @@ import { type Quality, QUALITY_ID, qualitySchema } from '@nexgile/agent-runtime/
 import { type UsageRules, USUAL_USAGE } from '@nexgile/agent-runtime/usage'
 import { DOOR_REQUESTS_PER_MINUTE } from '../door-limit.ts'
 import { AREA_VALUES, type AreaSettings, CONFIRM_WITHIN_DAYS, contentSchema, problemsOfChecks, readValue, type Settings, withoutPlaces } from '../settings.ts'
+import { alertsKind } from './alerts.ts'
 import { channelsKind } from './channels.ts'
 import { type AroundConnections, connectionsKind, serverRules, type ServerRules } from './connections.ts'
 import { modelConnectionsKind, problemsWith } from './model-connections.ts'
@@ -25,7 +26,7 @@ const WITHOUT_AREA: OfArea = {
 }
 const withoutMissing = <T extends object>(value: T): T => Object.fromEntries(Object.entries(value).filter(([, inner]) => inner !== undefined)) as T
 
-export function areaSettingKinds({ areas, checks, models, development, signIn, folder }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn' | 'folder'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>, around?: AroundConnections) {
+export function areaSettingKinds({ areas, checks, models, development, signIn, folder, network }: Pick<Settings, 'areas' | 'checks' | 'models' | 'development' | 'signIn' | 'folder' | 'network'>, clock: Pick<Clock, 'now'> = systemClock, rules: ServerRules = serverRules({ areas, development }), studio?: Pick<StudioRules, 'contentOf'>, around?: AroundConnections) {
   const kindOfCheck = (id: string): string | null => checks.find((server) => server.id === id)?.kind ?? null
   const byId = new Map(areas.map((area) => [area.id, area]))
   /** An area that the settings do not name any more is closed: for what is still read of it, the values without any setting hold. */
@@ -58,6 +59,7 @@ export function areaSettingKinds({ areas, checks, models, development, signIn, f
     })
 
   return {
+    alerts: alertsKind({ areas, development, network }, clock),
     // nobody has to ask for more or less: a budget gives no right, and whoever changes one says why
     budgets: keyedKind<Budget>({
       key: BUDGET_ID,

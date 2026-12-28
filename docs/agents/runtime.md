@@ -222,6 +222,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | Name | What it is |
 | --- | --- |
 | `a2a` | Agents ask [agents of other platforms](other-agents.md): suppliers, customers, other departments. And [theirs can ask yours](asked-by-others.md), as soon as an administrator switches one on |
+| `alerts` | [Alerts](alerts.md): somebody is told by email, in Teams or Slack, or with a signed call when agents fail, cost too much, get worse or wait |
 | `budgets` | [Budgets for a day, a week and a month](budgets.md): what an area, a package, an agent, a person or an access key may use, and what waits or is refused at its end |
 | `channels` | [People talk with agents](channels.md) in the chat program that they use anyway |
 | `chat` | [Conversations with agents](conversations.md), and the [pages for employees](work.md) at `/work` |

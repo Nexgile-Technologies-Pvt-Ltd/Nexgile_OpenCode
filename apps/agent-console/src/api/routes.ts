@@ -79,7 +79,7 @@ export interface ApiRoutes {
           runs: boolean
           bases?: boolean
         }
-        features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "usage">
+        features?: Array<"a2a" | "alerts" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "usage">
       }>
       version: string
       development: boolean
@@ -459,7 +459,7 @@ export interface ApiRoutes {
         }> | null
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words" | "harm">
       }
-      features?: Array<"a2a" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "usage">
+      features?: Array<"a2a" | "alerts" | "budgets" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "memory" | "models" | "organization_rules" | "outside_index" | "programs" | "quality" | "questions" | "runs" | "sealed_box" | "settings" | "signs" | "usage">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
@@ -2757,6 +2757,242 @@ export interface ApiRoutes {
     answer: {
       isNew: boolean
     }
+  }
+  /** The alerts of the area: when somebody is told, who, by which way, and when that was the last time. A person without the role of an administrator, operator, builder or auditor gets an empty list: they see the alerts of which they were told. No secret is in the answer. */
+  'alerts.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      timeZone: string
+      seesAll: boolean
+      sendsMail: boolean
+      canChange: boolean
+      locked: boolean
+      twoPeople: boolean
+      kinds: Array<"runs_failed" | "run_slow" | "cost" | "budget" | "score" | "connection_away" | "approval_waits" | "schedule_late" | "queue_long" | "ends_soon" | "action_unknown">
+      alerts: Array<{
+        alert: string
+        rule: Record<string, unknown>
+        secrets: Array<{
+          state: "kept" | "missing"
+          changedBy: {
+            id: string
+            name: string | null
+          } | null
+          changedAt: string | null
+          oldUntil: string | null
+        } | null>
+        from: "file" | "page"
+        change: number | null
+        locked: boolean
+        twoPeople: boolean
+        isGone: boolean
+        isFailing: boolean
+        last: {
+          id: string
+          openedAt: string
+          overAt: string | null
+          about: Record<string, string>
+          isTaken: boolean
+        } | null
+        now: Array<{
+          id: string
+          openedAt: string
+          overAt: string | null
+          about: Record<string, string>
+          isTaken: boolean
+        }>
+      }>
+      proposals: Array<{
+        alert: string
+        rule: Record<string, unknown>
+      }>
+    }
+  }
+  /** Makes an alert, changes it or switches it off, with what its ways need in the same step: the secret that signs the calls of a webhook, or the address that a chat has given. Both are stored encrypted, and nobody can read them back. A new secret of a webhook holds at once, and the one before it for a day more. An alert is taken away as every setting is. */
+  'alerts.save': {
+    params: {
+      area: string
+      alert: string
+    }
+    query: undefined
+    body: {
+      rule: Record<string, unknown>
+      secrets?: Record<string, string>
+      replaces: number | null
+      reason: string
+    }
+    answer: {
+      state: "changed" | "waits"
+      number: number | null
+      proposal: string | null
+    }
+  }
+  /** Sends a test by each of these ways and waits for the answers, also of an alert that nobody has saved yet. The test of an email goes to whoever asks for it, and to nobody else. What is not in `secrets` is taken from what is kept. */
+  'alerts.test': {
+    params: {
+      area: string
+      alert: string
+    }
+    query: undefined
+    body: {
+      tell: Array<unknown>
+      secrets?: Record<string, string>
+    }
+    answer: {
+      ways: Array<{
+        by: "email" | "teams" | "slack" | "webhook"
+        ok: boolean
+        status: number | null
+        problem: string | null
+      }>
+    }
+  }
+  /** Turns on all alerts that are proposed for this area and that it does not have yet. They tell the operators and the administrators, the owner of an agent and the group of an approval by email. Where the installation sends no emails, `instead` says where all of them go. */
+  'alerts.turn_on': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      instead?: {
+        way: unknown
+        secret: string
+      } | null
+      reason: string
+    }
+    answer: {
+      made: Array<string>
+      waits: Array<string>
+    }
+  }
+  /** What was told in the last ninety days, the newest first: what it was about, whom it has reached, who has taken it, and when it was over. An administrator, operator, builder or auditor sees everything, everybody else that of which they were told. */
+  'alerts.told': {
+    params: {
+      area: string
+    }
+    query: {
+      alert?: string
+      state?: "now" | "over"
+      search?: string
+      after?: string
+      limit?: number
+    }
+    body: undefined
+    answer: {
+      timeZone: string
+      entries: Array<{
+        id: string
+        alert: string
+        about: Record<string, string>
+        titles: Record<string, string>
+        asked: {
+          when: Record<string, unknown>
+          forMinutes: number
+        }
+        found: Record<string, unknown>
+        since: string
+        openedAt: string
+        taken: {
+          by: {
+            id: string
+            name: string | null
+          }
+          at: string
+        } | null
+        overAt: string | null
+        overWhy: "fine" | "off" | "removed" | null
+        againAt: string | null
+        messages: Array<{
+          kind: "open" | "again" | "over"
+          isLast: boolean
+          by: "email" | "teams" | "slack" | "webhook"
+          to: string
+          state: "waits" | "sent" | "failed" | "not_needed"
+          tries: number
+          status: number | null
+          problem: string | null
+          at: string
+          endedAt: string | null
+        }>
+      }>
+      next: string | null
+    }
+  }
+  /** One alert that was told: the page behind the link of its messages. */
+  'alerts.told_one': {
+    params: {
+      area: string
+      id: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      alert: string
+      about: Record<string, string>
+      titles: Record<string, string>
+      asked: {
+        when: Record<string, unknown>
+        forMinutes: number
+      }
+      found: Record<string, unknown>
+      since: string
+      openedAt: string
+      taken: {
+        by: {
+          id: string
+          name: string | null
+        }
+        at: string
+      } | null
+      overAt: string | null
+      overWhy: "fine" | "off" | "removed" | null
+      againAt: string | null
+      messages: Array<{
+        kind: "open" | "again" | "over"
+        isLast: boolean
+        by: "email" | "teams" | "slack" | "webhook"
+        to: string
+        state: "waits" | "sent" | "failed" | "not_needed"
+        tries: number
+        status: number | null
+        problem: string | null
+        at: string
+        endedAt: string | null
+      }>
+      timeZone: string
+      mayTake: boolean
+    }
+  }
+  /** "I take it": from now on nobody hears of this alert again before it is over, and everybody sees who looks after it. When somebody was faster, the answer names them, and nothing changes. */
+  'alerts.take': {
+    params: {
+      area: string
+      id: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      by: {
+        id: string
+        name: string | null
+      }
+      isYou: boolean
+    }
+  }
+  /** Nobody looks after this alert any more: it is told again as before, as long as it lasts. */
+  'alerts.give_back': {
+    params: {
+      area: string
+      id: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
   }
   /** What the agents of the area cost in a month, by agent, workflow, release, model, person or program, cost centre or day, with the month before; or by all of these at once. As JSON or as a file with commas (CSV). By person only for administrators, auditors and the access key of the role costs. */
   'usage.get': {
@@ -14094,6 +14330,14 @@ agents.get GET ~/agents/{package}/{agent} builder,operator,auditor,administrator
 costs.list GET ~/costs builder,operator,auditor,administrator
 budgets.list GET ~/budgets builder,operator,auditor,administrator
 budgets.give POST ~/budgets/{budget}/more administrator
+alerts.list GET ~/alerts *
+alerts.save PUT ~/alerts/{alert} administrator
+alerts.test POST ~/alerts/{alert}/test administrator
+alerts.turn_on POST ~/alert-proposals administrator
+alerts.told GET ~/told-alerts *
+alerts.told_one GET ~/told-alerts/{id} *
+alerts.take PUT ~/told-alerts/{id}/taker *
+alerts.give_back DELETE ~/told-alerts/{id}/taker *
 usage.get GET ~/usage builder,operator,auditor,administrator
 quality.list GET ~/quality builder,operator,auditor,administrator
 quality.days GET ~/quality/days builder,operator,auditor,administrator

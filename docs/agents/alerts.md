@@ -1,0 +1,148 @@
+# Alerts: somebody is told when agents fail, cost too much or get worse
+
+The Runtime tells people itself, without a system for monitoring: by email, in Microsoft Teams or Slack, and with a signed call to another program such as an on-call service. An administrator says on a page of the Console when, whom, and by which way. Everybody else in the area sees what was told, and one of them says "I take it".
+
+This part is off until the settings file names it for an area:
+
+```yaml
+areas:
+  finance:
+    features: [alerts, settings]   # "settings": administrators change alerts in the Console
+```
+
+Nobody is told anything before the first alert is there. **Turn on the proposed alerts** on the page makes five that are useful in most areas. For customers with Prometheus there are also [rules](telemetry.md#charts-and-alerts). Where both ask the same, both have the same numbers.
+
+## What an alert can ask
+
+| Kind | There is a cause when | Needs the part |
+| --- | --- | --- |
+| `runs_failed` | More than `percent` of the runs that ended `withinMinutes` failed or came too late, and at least `atLeast` of them. A run that a person canceled does not count | |
+| `run_slow` | A run works for longer than `seconds`, without the time at which it waits for a person | |
+| `cost` | The models have cost more than `usd` US dollars on this day or in this month (`per`) | [`usage`](usage.md) |
+| `budget` | A budget, or any of them, is used up to `percent` | [`budgets`](budgets.md) |
+| `score` | The score of an agent is under `under`, on average of the last days with enough judged runs | [`quality`](quality.md) |
+| `connection_away` | A [connection](connections.md) does not answer, or does not take our sign-in | [`connections`](connections.md) |
+| `approval_waits` | An [approval](approvals.md) waits for a person | |
+| `schedule_late` | A schedule should have started a run | |
+| `queue_long` | More than `runs` runs wait for their turn | |
+| `ends_soon` | A certificate, a secret, a key or an agent has its last day within `days`, at most 14 | |
+| `action_unknown` | Nobody can say whether an action happened in a business system | |
+
+`runs_failed`, `run_slow`, `cost` and `score` can ask about one package (`package`), or about one of its agents (`package` and `agent`). Test runs never count.
+
+`forMinutes` says how long the cause has to last. For `connection_away`, `approval_waits`, `schedule_late` and `action_unknown` it is the question itself: "waits for longer than a day".
+
+The Runtime asks every 15 seconds, and a connection once a minute. So somebody hears of it within two minutes, or two minutes after the time in `forMinutes`. A person who has [stopped](stops.md) the whole area knows that runs wait, so `queue_long` says nothing then.
+
+## Who is told, and how
+
+`tell` has up to five ways. All of them are told at once. A way with `onlyIfFailed: true` is only taken when the one before it does not work.
+
+| Way | Whom it reaches |
+| --- | --- |
+| `{ by: email, roles: [operator] }` | Everybody with this role in the area, each in an email of their own. Also `people` with addresses, `owner: true` for whoever answers for the agent it is about, and `group: true` for those who may decide about the approval that waits |
+| `{ by: teams, name: Finance agents }` | A channel or a chat in Microsoft Teams. [How to get its address](#a-chat-in-teams-or-slack) |
+| `{ by: slack, name: "#agents" }` | A channel in Slack |
+| `{ by: webhook, address: https://on-call.example.com/agents }` | A program, with a [signed call](#for-the-program-that-is-called) |
+
+**A message holds no text of a case**: no name of a customer, no number of an order, no reason of a run. It names the agent or the connection, the area and the numbers, and has a link to the page. Whoever opens it signs in as always.
+
+**When something does not arrive**, it is sent again after 10 seconds, 30 seconds and a minute and a half. Then the next way with `onlyIfFailed` is taken. When no way of the alert works, the administrators of the area get an email. The page **Problems** of the area shows each way that does not work and why, until it works again.
+
+A message can come twice, when a program is killed at the moment at which it sends. To a program that is called, both have the same `webhook-id`.
+
+## When it lasts, and when it is over
+
+- **Once for each cause.** The same cause opens an alert once, however often it is found, and however many programs run.
+- **Again.** When nobody takes it, it is told again after `againMinutes`, which is 240. `null` tells it once.
+- **"I take it"** on its page: nobody hears of it again before the end, and everybody sees who looks after it. Whoever has it can give it back, and so can an operator or an administrator.
+- **Over.** When the cause is gone for five minutes, everybody who was told hears that it is over and how long it lasted. A cause that comes back within two hours has to be gone for half an hour the next time, so one that comes and goes is not told every few minutes.
+- **Many at once.** When a network is down, a hundred connections are away. The first five are told one by one, and all others together in one message.
+- **Quiet times.** With `quiet`, such as from 22:00 to 07:00 or on weekends, in the time zone of the area, nobody is told. What still lasts afterwards is told then. The end is not told in quiet times either, but after them.
+- **Switched off or taken away** while it lasts: whoever was told hears that.
+
+The page shows what was told in the last seven days, and keeps ninety.
+
+## The settings
+
+Administrators set all of this up on the page **Alerts**. The [settings file](area-settings.md) can have alerts too, `alerts.<name>`, for the whole installation in one place. The secrets are given on the page in both cases, because no secret stands in a file.
+
+```yaml
+areas:
+  finance:
+    features: [alerts, budgets, quality, settings]
+    alerts:
+      runs-fail:
+        when: { kind: runs_failed, percent: 5 }        # atLeast: 3, withinMinutes: 60
+        tell:
+          - { by: teams, name: Finance agents }
+          - { by: webhook, address: https://on-call.example.com/agents }
+      approval-waits:
+        when: { kind: approval_waits }
+        forMinutes: 1440
+        tell: [{ by: email, group: true }]
+        againMinutes: 1440
+        quiet: { from: "18:00", to: "08:00", weekends: true }
+```
+
+An area has at most 100 alerts. A change counts at the next look, within 15 seconds. When a budget or a connection that an alert names is gone, the page says so, because the alert never comes then.
+
+## A chat in Teams or Slack
+
+The chat gives an address of its own. Whoever has it can write into the chat, so it is a secret: it is typed once, stored encrypted, and nobody can read it back.
+
+- **Microsoft Teams:** in the channel, open **Workflows** and take the template **Send webhook alerts to a channel**. Copy the address that it shows at the end. The old addresses of connectors (`….webhook.office.com`) do not work any more since May 2026, and the page refuses them. ([Microsoft's page](https://learn.microsoft.com/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook))
+- **Slack:** in your Slack app, switch on **Incoming Webhooks**, press **Add New Webhook**, choose the channel, and copy the address. It begins with `https://hooks.slack.com/services/`. ([Slack's page](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks))
+
+**Send a test** on the page sends one before anything is saved. The test of an email goes to whoever presses, and to nobody else.
+
+## For the program that is called
+
+A call is a `POST` with JSON, signed as [Standard Webhooks](https://www.standardwebhooks.com) says, as every other [call of the Runtime](programs.md). The page makes the secret and shows it once.
+
+```json
+{
+  "type": "alert.open",
+  "timestamp": "2026-12-28T13:10:12.000Z",
+  "data": {
+    "area": "finance", "alert": "runs-fail", "id": "01a2be7d-…", "about": {},
+    "title": "12.5 % of the runs failed within an hour",
+    "says": ["You hear of it again after 4 hours, unless somebody takes it."],
+    "facts": { "Runs": "5 of 40", "Since": "28 Dec 2026, 14:09" },
+    "text": "[Finance] 12.5 % of the runs failed within an hour",
+    "link": "https://agents.example.com/areas/finance/alerts/01a2be7d-…"
+  }
+}
+```
+
+| `type` | Means |
+| --- | --- |
+| `alert.open` | It has begun |
+| `alert.again` | Nobody has taken it, and it still lasts |
+| `alert.over` | It is over. Close the incident with the same `data.id` |
+| `alert.test` | Somebody pressed **Send a test** |
+
+- `data.id` is the same in all calls about one alert. Use it as the key of the incident in your on-call service.
+- Answer with 2xx within 20 seconds. 408, 425, 429 and 5xx are tried again, other 4xx are not. The Runtime follows no redirect.
+- **Another secret** holds at once, and the one before it signs beside it for 24 hours. So there are two signatures in the header, and yours has to be one of them.
+- An address in your own network is refused, unless whoever runs the installation allows its host under `network.insideHosts` ([settings](runtime.md)).
+
+## Who may do what
+
+| Who | Does |
+| --- | --- |
+| Administrators | Make, change, test and switch off alerts, and take one |
+| Operators | See all alerts and what was told, and take one |
+| Builders and auditors | See all alerts and what was told |
+| Everybody else in the area | See what they were told themselves, and take it |
+
+A key of a program with one of these roles reads the same, and changes nothing. Whoever is not in the area hears that it is not there. Who has changed an alert, given a secret, sent a test, taken an alert or given it back stands in the record of the area.
+
+## For whoever runs the Runtime
+
+- **No mail server.** Without the setting `mail` no alert reaches anybody by email, and the page asks for another way before it turns on the proposed ones.
+- **More than one program.** Each of them asks, and the database lets one of them write down what it means. When one is killed, another one goes on within 15 seconds.
+- **Where it is.** [The tables](database.md) `alert_times`, `alert_messages`, `alert_secrets`, `alert_rounds` and `alert_looks`. They are in each [backup](restore.md). The secrets are encrypted with the [keys of the installation](change-secrets.md).
+- **Switched off again**, nobody is told, and what was there stays. Switched on again, it goes on.
+- **In the log:** `alerts_failed` when a look did not work, for example because the database was away. The next one comes after 15 seconds. `alert_not_sent` when a way does not work.
+- **When the Runtime itself is down, it tells nobody.** Watch `/health/ready` from outside ([runtime.md](runtime.md)), or use the [rule for a silent Runtime](telemetry.md#charts-and-alerts).

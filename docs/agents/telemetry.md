@@ -122,10 +122,12 @@ Both are files of this repository, for Grafana and Prometheus. Prometheus writes
 | [`AgentActionUnknown`](../runbooks/agent-action-unknown.md) | For ten minutes nobody can say whether an action happened | Somebody in the day |
 | [`AgentGatewayRefusesAll`](../runbooks/agent-gateway-refuses-all.md) | In half an hour at least five reads and actions of an area were refused, and none was let through. A stop that a person set, and the no of an approver, do not count | At once |
 | [`AgentWatchStopped`](../runbooks/agent-watch-stopped.md), [`AgentScheduleLate`](../runbooks/agent-watch-stopped.md#a-schedule-is-late) | Nobody looked at the tools of a connected server for three hours, or a schedule is 15 minutes late | Somebody in the day |
+| [`AgentRunsFail`](../runbooks/agent-runs-fail.md) | More than 5 % of the runs of the last hour failed or came too late, and at least three of them | Somebody in the day |
+| [`AgentApprovalWaits`](../runbooks/agent-work-waits.md), [`AgentQueueLong`](../runbooks/agent-work-waits.md#many-runs-wait-for-their-turn) | An approval waits for more than a day, or 100 runs wait for their turn for 15 minutes | Somebody in the day |
 | [`AgentRuntimeSilent`](../runbooks/agent-runtime-silent.md) | No numbers come any more. Then no other alert can come either | At once |
 | [`AgentTelemetryWaiting`](../runbooks/agent-telemetry-waiting.md) | A receiver has not taken anything for 15 minutes | Somebody in the day |
 
-When you use another tool than Prometheus, take the conditions from the same file.
+When you use another tool than Prometheus, take the conditions from the same file. **Without any such tool**, the Runtime tells people itself, by email, in Microsoft Teams or Slack and with a webhook: [alerts](alerts.md). Where both ask the same, both have the same numbers.
 
 **To try it on your machine** you need Docker, for Grafana only:
 
