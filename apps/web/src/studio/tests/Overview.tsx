@@ -30,12 +30,14 @@ interface OverviewProps {
   mayEdit: boolean
   /** The part of the judges, of the tests from real cases and of the trend is switched on (QUA-1, QUA-3, QUA-6). */
   hasQuality: boolean
+  /** How many steps decide between classes with a score (FLW-6). 0 too while this part is switched off. */
+  classSteps: number
   onChanged(): void
   /** Reads the newest version of the project. */
   onReload(): Promise<void>
 }
 
-export function Overview({ client, params, place, hrefOf, onMove, heading, tests, version, mayEdit, hasQuality, onChanged, onReload }: OverviewProps) {
+export function Overview({ client, params, place, hrefOf, onMove, heading, tests, version, mayEdit, hasQuality, classSteps, onChanged, onReload }: OverviewProps) {
   const { t } = useTranslation()
   return (
     <>
@@ -62,6 +64,12 @@ export function Overview({ client, params, place, hrefOf, onMove, heading, tests
             <ShellLink href={hrefOf({ page: 'simulate' })} onClick={onMove} className={`${SECONDARY_BUTTON_CLASS} w-fit`} data-to-simulate="">{t('studio.rounds.toUsers')}</ShellLink>
           </Section>
         </div>
+      )}
+      {classSteps > 0 && (
+        <Section title={t('studio.classes.title')} name="scores">
+          <p className="text-secondary">{t('studio.classes.overview', { count: classSteps, number: formatNumber(classSteps) })}</p>
+          <ShellLink href={hrefOf({ page: 'scores' })} onClick={onMove} className={`${SECONDARY_BUTTON_CLASS} w-fit`} data-to-scores="">{t('studio.classes.toScores')}</ShellLink>
+        </Section>
       )}
       {hasQuality && <Suspense fallback={<Section title={t('studio.trend.titleNone')} name="trend"><LoadingRows label={t('studio.trend.reading')} /></Section>}><Trend {...{ client, params, place, hrefOf, onMove, version }} /></Suspense>}
       <div className="grid min-w-0 gap-4 lg:grid-cols-2">

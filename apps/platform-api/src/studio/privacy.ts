@@ -4,8 +4,8 @@
  * `studio-decisions.json` (ONT-6); and in which settled cases they said who was right, `studio-test-decisions.json` (EVL-4), without the
  * cases; which tests of real cases they took over or declined, `studio-case-tests.json` (QUA-3); what they did with releases, `studio-releases.json` (STU-8); and what they put in the app store or decided about it,
  * `studio-store.json` (#1775); and the versions of shared texts and skills that they wrote, approved or refused, `studio-texts.json` (#1771), each with their words about it; and
- * the versions of judges that they wrote and the answers that they marked for one, `studio-judges.json` (QUA-1); what they did with the content rules of the
- * organisation, `studio-content-rules.json` (SAF-1), without the rules, and which examples for them they wrote (SAF-2), without the texts; the agents that they answer for
+ * the versions of judges that they wrote and the answers that they marked for one, `studio-judges.json` (QUA-1); for which cases of a step they said
+ * which class is right, `studio-class-cases.json` (FLW-6), without the cases; what they did with the content rules of the organisation, `studio-content-rules.json` (SAF-1), without the rules, and which examples for them they wrote (SAF-2), without the texts; the agents that they answer for
  * with the lists of agents that they keep, `studio-agents.json` (LIB-1); and what they locked, unlocked and asked to unlock in projects,
  * `studio-locks.json` (ORG-4). The files, the entries, the cases and the
  * reports belong to the organisation, whose export has them (privacy/export-studio-tables.ts).
@@ -22,6 +22,7 @@ import type { DecryptForOrg } from '../notifications/email-data.ts'
 import { registerDeletionStep, registerExportPart, type ExportPartContext } from '../privacy/index.ts'
 import { listDocuments, readDocumentTexts } from './assistant/documents.ts'
 import { listMessages, readDraft } from './assistant/store.ts'
+import { CLASS_CASES_EXPORT_PART, classCasesPart } from './classes/privacy.ts'
 import { CONTENT_RULES_EXPORT_PART, contentRulesPart, RULE_EXAMPLES_EXPORT_PART, ruleExamplesPart } from './content-rules/privacy.ts'
 import { JUDGE_ANSWERS_EXPORT_PART, judgeAnswersPart } from './judges/privacy.ts'
 import { purgeStudioOf } from './projects/purge.ts'
@@ -124,6 +125,17 @@ interface JudgeRow {
   note: string
 }
 
+interface ClassRow {
+  org_id: string
+  id: string
+  project_id: string
+  title: string | null
+  workflow: string
+  step: string
+  class: string
+  marked_at: Date
+}
+
 interface RulesStepRow {
   org_id: string
   /** Null: of an example, which belongs to no version. */
@@ -173,6 +185,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
   const store: StoreStepRow[] = []
   const texts: TextRow[] = []
   const judges: JudgeRow[] = []
+  const classes: ClassRow[] = []
   const rules: RulesStepRow[] = []
   const agents: AgentsRow[] = []
   const locks: LockStepRow[] = []
@@ -254,6 +267,16 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
             left join studio_judges j on j.org_id = a.org_id and j.id = a.judge_id left join studio_judge_versions v on v.org_id = j.org_id and v.judge_id = j.id and v.version = j.version
           where a.org_id = ${tx.orgId} and a.marked_by = ${ctx.userId} order by at`,
         { name: 'studio.export', userId: ctx.userId },
+      )),
+    )
+    classes.push(
+      ...(await ctx.db.withOrg(
+        org_id,
+        (tx) => tx.named('studio.export_classes')<ClassRow>`
+          select c.org_id, c.id, c.project_id, ${titleFor(tx, ctx.userId)} as title, c.workflow, c.step, c.class, c.marked_at
+          from studio_class_cases c join studio_projects p on p.org_id = c.org_id and p.id = c.project_id
+          where c.org_id = ${tx.orgId} and c.marked_by = ${ctx.userId} order by c.marked_at, c.id`,
+        { name: 'studio.export' },
       )),
     )
     rules.push(
@@ -352,6 +375,11 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
   )
   ctx.count('studioJudges', judges.length)
   ctx.archive.addRedactedJson(
+    'studio-class-cases.json',
+    classes.map((r) => ({ orgId: r.org_id, projectId: r.project_id, project: r.title, workflow: r.workflow, step: r.step, caseId: r.id, class: r.class, at: new Date(r.marked_at).toISOString() })),
+  )
+  ctx.count('studioClassCases', classes.length)
+  ctx.archive.addRedactedJson(
     'studio-content-rules.json',
     rules.map((r) => ({ orgId: r.org_id, version: r.number, step: r.step, at: new Date(r.at).toISOString(), words: r.words })),
   )
@@ -423,6 +451,7 @@ let registered = false
 export function registerStudioExportPart(decryptForOrg: DecryptForOrg): void {
   if (registered) return
   registerExportPart('org', JUDGE_ANSWERS_EXPORT_PART, judgeAnswersPart(decryptForOrg))
+  registerExportPart('org', CLASS_CASES_EXPORT_PART, classCasesPart(decryptForOrg))
   registerExportPart('org', CONTENT_RULES_EXPORT_PART, contentRulesPart(decryptForOrg))
   registerExportPart('org', RULE_EXAMPLES_EXPORT_PART, ruleExamplesPart(decryptForOrg))
   registerExportPart('personal', STUDIO_EXPORT_PART, studioPersonalPart)

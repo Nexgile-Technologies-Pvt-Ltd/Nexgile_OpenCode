@@ -432,6 +432,20 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select org_id, id, judge_id, ready, version, (select p.id from studio_projects p where p.org_id = m.org_id and p.id = m.project_id) as project_id, runtime, area, times, answers, created_by, created_at, state, message, ended_at, model, trim_scale(cost_usd)::text as cost_usd, results, compared, agreed
       from studio_judge_measurements m where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
+  // what the step looks at and the reasons of the model are encrypted: studio-class-cases.jsonl has them (studio/classes/privacy.ts)
+  studio_class_cases: {
+    columns: ['org_id', 'id', 'project_id', 'workflow', 'step', 'bytes', 'class', 'marked_by', 'marked_at', 'added_by', 'created_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_class_cases')<Row>`
+      select org_id, id, project_id, workflow, step, bytes, class, marked_by, marked_at, added_by, created_at from studio_class_cases
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  studio_class_measurements: {
+    columns: ['org_id', 'id', 'project_id', 'workflow', 'step', 'classes_digest', 'runtime', 'area', 'cases', 'created_by', 'created_at', 'state', 'message', 'ended_at', 'model', 'cost_usd', 'results'],
+    pageRows: 50,
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_class_measurements')<Row>`
+      select org_id, id, project_id, workflow, step, classes_digest, runtime, area, cases, created_by, created_at, state, message, ended_at, model, trim_scale(cost_usd)::text as cost_usd, results
+      from studio_class_measurements where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
   studio_text_uses: {
     columns: ['org_id', 'project_id', 'text_id', 'version', 'at'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_text_uses')<Row>`

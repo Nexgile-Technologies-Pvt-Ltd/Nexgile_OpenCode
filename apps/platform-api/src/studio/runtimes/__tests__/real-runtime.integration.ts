@@ -32,6 +32,8 @@ import { contentRulesForRuntimes } from '../../content-rules/for-runtimes.ts'
 import { orgRulesHold, studioEnv } from '../../env.ts'
 import { releasesWorld, textOf, type ReleasesWorld } from '../../releases/__tests__/releases-world.ts'
 import { RELEASES } from '../../releases/list.ts'
+import { CLASSES, DIGEST, mailbox } from '../../classes/__tests__/classes-world.ts'
+import { classesKeeper } from '../../classes/measure.ts'
 import { measurementKeeper } from '../../judges/measure.ts'
 import { roundKeeper } from '../../rounds/told.ts'
 import { reportKeeper } from '../../releases/test-runs.ts'
@@ -342,7 +344,7 @@ beforeAll(async () => {
   }
   link = new StudioLinkService({
     db: w.t.db, auditSink: w.deps.auditSink, places: w.deps.packagePlaces, objects: () => w.deps.objects, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, enabled: () => true,
-    takesCases: (orgId) => w.deps.flags.isEnabled('studio.gaps.qua', { orgId }), releases: RELEASES, rules: rulesForRuntimes(orgRulesHold(w.deps.flags)), contentRules: contentRulesForRuntimes({ decryptForOrg: keys.decryptForOrg, isOn: () => true }), keepers: { tests: reportKeeper(keeping), judge: measurementKeeper({ ...keeping, ...keys }), simulate: roundKeeper }, ...keys,
+    takesCases: (orgId) => w.deps.flags.isEnabled('studio.gaps.qua', { orgId }), releases: RELEASES, rules: rulesForRuntimes(orgRulesHold(w.deps.flags)), contentRules: contentRulesForRuntimes({ decryptForOrg: keys.decryptForOrg, isOn: () => true }), keepers: { tests: reportKeeper(keeping), judge: measurementKeeper({ ...keeping, ...keys }), simulate: roundKeeper, classify: classesKeeper({ ...keeping, ...keys }) }, ...keys,
   })
   app = w.app({ deps: { studioLink: link } })
   openStudio()
@@ -836,6 +838,63 @@ test.skipIf(!hasOpenssl)('simulated users talk with an agent, also when the prog
     await model.stop()
   }
 }, 300_000 + Number(process.env.NEXGILE_KILLS ?? 2) * 60_000)
+
+test.skipIf(!hasOpenssl)('the model of a Runtime says how sure it is of marked cases, also when the program is killed, and no mark leaves Studio (FLW-6)', async () => {
+  const model = startScriptedModel()
+  try {
+    let isOpen = false
+    const prompts: string[] = []
+    // a letter that asks for something with "send" is an order. The letters of the classes stand in the question, in another order each time
+    model.script = async ({ asked }) => {
+      prompts.push(...asked)
+      while (!isOpen) await Bun.sleep(100)
+      const [text] = asked
+      const titles = [...text!.matchAll(/^([A-C])\. (.+?): /gm)].map(([, letter, title]) => [letter!, title!] as const)
+      // the letter stands after the classes, one of which has an example with these words
+      const right = text!.slice(text!.indexOf('<data-')).includes('Please send') ? 'Order' : 'Question'
+      const percent = Object.fromEntries(titles.map(([letter, title]) => [letter, title === right ? 90 : 5]))
+      return { says: { class: titles.find(([, title]) => title === right)![0], percent, reason: `It is about ${right}.` } }
+    }
+    settings = settings.replace('  connections: { ', () => `  connections: { sorting: { kind: openai-compatible, address: "${model.url}", key: none }, `)
+      .replace('    try-out: { ', '    try-out: { small: { connection: sorting, model: quick-model-1, prices: { input: "1.00", output: "2.00" } }, ')
+    writeFileSync(settingsFile, settings)
+    arrived.length = 0
+    const editor = await r.fresh(c.members.A.editor)
+    const studio = async (method: string, rest: string, body?: unknown, status = 200) => {
+      const answer = await w.call(editor, method, `/api/v1/orgs/${c.orgA.id}/studio${rest}`, body)
+      expect([rest, answer.status, answer.text.slice(0, 400)]).toEqual([rest, status, expect.any(String)])
+      return answer.body
+    }
+    const draft = await studio('POST', '/projects', { title: 'Mailbox', files: mailbox() }, 201)
+    const at = `/projects/${draft.id}/classes/mailbox/sort`
+    const letters = [['Please send me two chairs.', 'order'], ['When do you open?', 'question'], ['Please send me word when you open.', 'question'], ['Not marked', null]]
+    const { cases } = await studio('POST', `${at}/cases`, { cases: letters.map(([of, right]) => ({ of, class: right })) }, 201)
+
+    const first = await startRuntime()
+    const place = async () => (await studio('GET', at)).places.find((one: Record<string, any>) => one.area === 'try-out')
+    await untilShown('Studio hears of the model', async () => (await place())?.isThere && (await place()).roles?.includes(CLASSES.model))
+    const started = await studio('POST', `${at}/measure`, { of: DIGEST, runtimeId: (await place()).runtimeId, area: 'try-out' }, 201)
+    const now = async () => (await studio('GET', at)).measurement
+    await until('the model is asked', async () => prompts.length > 0)
+    expect(await now()).toMatchObject({ id: started.id, state: 'running' })
+    expect(await first.stop('SIGKILL')).not.toBe(0)
+    isOpen = true
+    const second = await startRuntime()
+    await pass(3 * MINUTE)
+    await untilShown('the result came', async () => !['running', 'waiting'].includes((await now()).state), 60_000)
+    expect(await now()).toMatchObject({ id: started.id, state: 'done', message: null, model: 'quick-model-1', cases: 3, none: 0, costUsd: expect.stringMatching(/^0\.0*[1-9]/) })
+    expect((await studio('GET', at)).cases.map(({ said }: Record<string, any>) => said)).toEqual([{ class: 'order', score: '0.90' }, { class: 'question', score: '0.90' }, { class: 'order', score: '0.90' }, null])
+    expect(await studio('GET', `${at}/cases/${cases[2].id}`)).toMatchObject({ reason: 'It is about Order.' })
+    // the model got the question, the classes and the letter. Which one is right is in no request of the Runtime and in no question of the model
+    expect(prompts.every((prompt) => prompt.includes('What does the customer want?') && !prompt.includes('Not marked'))).toBe(true)
+    expect(arrived.filter(({ text }) => text.includes('/package'))).toEqual([])
+    expect(second.log.filter(({ level }) => level === 'error')).toEqual([])
+    expect(JSON.stringify([...first.log, ...second.log])).not.toMatch(/two chairs|When do you/)
+    expect(await second.stop()).toBe(0)
+  } finally {
+    await model.stop()
+  }
+})
 
 test.skipIf(!hasOpenssl)('the rules of a unit arrive in the network of the company, hold there while Studio is away and after a restart, and end when they are taken back', async () => {
   // the tests before this one may have written another list

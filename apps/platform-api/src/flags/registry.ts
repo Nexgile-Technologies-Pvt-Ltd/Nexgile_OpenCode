@@ -14,7 +14,7 @@
  * `RPC_CHANNELS`, and that the keys are platform-client's `FLAG_KEYS`. A feature issue adds its flag here, to
  * `FLAG_KEYS`, and its section to the kill-switch runbook, in its own change (docs/cloud/feature-flags.md).
  */
-import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_NOTE_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
+import { FLAG_KEYS, FLAG_KEY_PATTERN, ROUTES, STUDIO_CONTENT_RULES_ROUTES, STUDIO_GAPS_GROUPS, STUDIO_CLASS_ROUTES, STUDIO_NOTE_ROUTES, STUDIO_RULE_TRY_ROUTES, STUDIO_PIPELINE_ROUTES, STUDIO_REGISTRY_ROUTES, STUDIO_SKILL_ROUTES, STUDIO_ROUND_ROUTES, STUDIO_TABLES_ROUTES, STUDIO_TRY_FILE_ROUTES, STUDIO_TRY_PIN_ROUTES, type FlagKey, type RouteTable, type StudioGapsGroup } from '@nexgile/platform-client'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 
 export interface FlagGates {
@@ -109,7 +109,7 @@ const STUDIO_GAPS: Record<StudioGapsGroup, { about: string; routes: readonly str
     tokenRoutes: STUDIO_TOKEN_ROUTE_IDS,
     enforcedIn: 'modules/api-tokens/handlers.ts (a new token with a right for Studio)',
   },
-  flw: { about: 'Flows: new steps, new starts and new ways to repair a flow, a project as a file, and notes on the picture.', routes: ['studio.versions.download', ...Object.keys(STUDIO_NOTE_ROUTES), ...Object.keys(STUDIO_TRY_PIN_ROUTES)], enforcedIn: 'studio/tries/routes.ts (the pinned answers of a try)' },
+  flw: { about: 'Flows: new steps, new starts and new ways to repair a flow, a project as a file, and notes on the picture.', routes: ['studio.versions.download', ...Object.keys(STUDIO_NOTE_ROUTES), ...Object.keys(STUDIO_TRY_PIN_ROUTES), ...Object.keys(STUDIO_CLASS_ROUTES)], enforcedIn: 'studio/tries/routes.ts (the pinned answers of a try)' },
   sbx: { about: 'Sealed box: code and a computer in a closed place.', routes: [] },
   lib: { about: 'Library: finding, sharing and beginning with agents, skills and ready projects. The list of all agents says who answers for each one, with folders, tags, kept views, how each one does in the Runtimes, and the agents of other platforms. The library of skills holds folders with files and small programs, taken in from a zip or from Git, whose versions a second person approves.', routes: [...Object.keys(STUDIO_REGISTRY_ROUTES), ...Object.keys(STUDIO_SKILL_ROUTES)], enforcedIn: 'studio/texts (a new version of a shared text waits for its approval only while it is on)' },
   mem: { about: 'Memory: what agents remember, and the pages that show it.', routes: [] },

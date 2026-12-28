@@ -146,7 +146,7 @@ areas:
 | Setting | What it means |
 | --- | --- |
 | `studio.address` | The one address that the Runtime calls. It follows no redirect to another one. Without it the program calls no Studio |
-| `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. With `tests` it also runs [rounds of simulated users](simulated-users.md) with an agent of a draft, up to the limit of money that whoever starts one gives. With `try` or `tests` it also takes [answers for a judge](judges.md#does-it-judge-as-people-do), which only ask a model of an area for tests, and [texts that somebody tries with the content rules](#a-text-that-somebody-tries). `tables`: [look at the tables of a database for tests](#the-tables-of-a-database). `rules`: hold [the rules and budgets of units](units.md#in-a-runtime) beside the own settings. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
+| `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. With `tests` it also runs [rounds of simulated users](simulated-users.md) with an agent of a draft, up to the limit of money that whoever starts one gives. With `try` or `tests` it also takes [answers for a judge](judges.md#does-it-judge-as-people-do) and [cases for the scores of a step](scores.md#are-the-scores-right), which only ask a model of an area for tests, and [texts that somebody tries with the content rules](#a-text-that-somebody-tries). `tables`: [look at the tables of a database for tests](#the-tables-of-a-database). `rules`: hold [the rules and budgets of units](units.md#in-a-runtime) beside the own settings. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
 | `studio.contentRules` | Whether new versions of the [content rules of the organisation](content-rules.md) come in by themselves. Without it, an administrator of every area decides on the page "Overview" of the Console. Until then none comes in |
 | `areas.<id>.forTests` | Drafts run only in such an area. A draft is not signed and nobody approved it. So a [try](try-a-draft.md#what-a-try-can-reach) reaches only the connections that have `test: true`. Give the area no connection to a system with real work all the same: its releases may use every one |
 | `studio.testDatabase` | A PostgreSQL server for the [tests of a draft](#the-tests-of-a-draft). `tests` needs it |
@@ -294,8 +294,9 @@ run `studio leave` in the copy.
   of the first programs, `messages-2.json` the order for a judge, `messages-3.json` those about the tables of a database, and
   `messages-4.json` a try of one step alone, with whether each area runs code (`areas[].code`) and what the programs of a step printed,
   `messages-5.json` a try with [pinned answers](try-a-draft.md#pinned-answers), `messages-6.json` a text that somebody tries, `messages-7.json`
-  a [chat with an agent](try-a-draft.md#talk-with-an-agent), with whether each area has one (`areas[].chat`), and `messages-8.json` a round of
-  [simulated users](simulated-users.md). The schemas have to read them for ever.
+  a [chat with an agent](try-a-draft.md#talk-with-an-agent), with whether each area has one (`areas[].chat`), `messages-8.json` a round of
+  [simulated users](simulated-users.md), and `messages-9.json` the classes of a step with
+  [cases that people have marked](scores.md#are-the-scores-right). The schemas have to read them for ever.
 - **The lock of a text** is `texts.ts` beside the messages: X25519, HKDF-SHA-256 and AES-256-GCM. The Runtime makes its key for it from the one with
   which it signs, so every copy of the program has the same one, and says the public half with each question (`textKey`).
 

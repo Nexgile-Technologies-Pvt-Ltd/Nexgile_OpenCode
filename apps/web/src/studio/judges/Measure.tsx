@@ -13,9 +13,8 @@ import { useOnce } from '../once'
 import { studioRuntimesPath } from '../paths'
 import { useStep } from '../release/parts'
 import { FIELD, Labelled, Refused } from './parts'
+import { canAsk, PlaceField, placeOf } from './PlaceField'
 import { judgesProblem } from './words'
-
-const keyOf = ({ runtimeId, area }: StudioJudgePlace): string => `${runtimeId} ${area}`
 
 interface MeasureProps {
   client: StudioClient
@@ -35,10 +34,8 @@ export function Measure({ client, params, orgSlug, judge, places, last, answers,
   const id = useId()
   const once = useOnce()
   const { busy, error, run } = useStep(undefined, judgesProblem)
-  const can = (place: StudioJudgePlace) => place.isThere && !place.isTooOld
-  const usual = places.find((place) => can(place) && place.name === last?.runtime && place.area === last.area) ?? places.find(can) ?? places[0]
   const [chosen, setChosen] = useState<string | null>(null)
-  const place = places.find((one) => keyOf(one) === chosen) ?? usual
+  const place = placeOf(places, chosen, last)
   const [times, setTimes] = useState(1)
   const start = () => {
     if (!place) return
@@ -48,7 +45,6 @@ export function Measure({ client, params, orgSlug, judge, places, last, answers,
       onStarted()
     })
   }
-  const nameOf = (one: StudioJudgePlace) => t(one.isTooOld ? 'studio.judges.measure.placeOld' : one.isThere ? 'studio.releases.run.place' : 'studio.releases.run.placeAway', { runtime: one.name, area: one.area })
   return (
     <SettingsDialog
       name="measure-judge" wide title={t('studio.judges.measure.title', { title: written(judge.title) })} busy={busy !== null} onClose={onClose} onSubmit={start}
@@ -56,19 +52,13 @@ export function Measure({ client, params, orgSlug, judge, places, last, answers,
       actions={
         <>
           <SecondaryButton onClick={onClose} disabled={busy !== null}>{t('cloud.common.cancel')}</SecondaryButton>
-          {place && <PrimaryButton type="submit" disabled={busy !== null || !can(place)} data-start-measuring="">{t(busy ? 'studio.judges.measure.starting' : 'studio.judges.measure.start')}</PrimaryButton>}
+          {place && <PrimaryButton type="submit" disabled={busy !== null || !canAsk(place)} data-start-measuring="">{t(busy ? 'studio.judges.measure.starting' : 'studio.judges.measure.start')}</PrimaryButton>}
         </>
       }
     >
       {place ? (
         <div className="flex min-w-0 flex-col gap-3">
-          <Labelled id={`${id}-place`} label={t('studio.judges.measure.where')} hint={t('studio.judges.measure.whereHint')}>
-            <select id={`${id}-place`} aria-describedby={`${id}-place-hint`} value={keyOf(place)} disabled={busy !== null} onChange={(event) => setChosen(event.target.value)} className={`${FIELD} select-long-label h-9 w-full truncate`} data-measure-place="">
-              {places.map((one) => <option key={keyOf(one)} value={keyOf(one)}>{nameOf(one)}</option>)}
-            </select>
-          </Labelled>
-          {!place.isThere && <p className="text-label-sm">{t('studio.releases.run.away')}</p>}
-          {place.isTooOld && <p className="text-label-sm">{t('studio.judges.refused.runtimeTooOld')}</p>}
+          <PlaceField places={places} place={place} disabled={busy !== null} onChoose={setChosen} tooOld={t('studio.judges.refused.runtimeTooOld')} />
           <Labelled id={`${id}-times`} label={t('studio.judges.measure.howOften')} hint={t('studio.judges.measure.howOftenHint')}>
             <select id={`${id}-times`} aria-describedby={`${id}-times-hint`} value={times} disabled={busy !== null} onChange={(event) => setTimes(Number(event.target.value))} className={`${FIELD} select-long-label h-9 w-full truncate`} data-measure-times="">
               <option value={1}>{t('studio.judges.measure.once')}</option>

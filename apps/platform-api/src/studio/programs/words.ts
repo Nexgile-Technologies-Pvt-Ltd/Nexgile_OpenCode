@@ -144,6 +144,13 @@ export const STUDIO_ROUTE_WORDS: Readonly<Record<string, RouteWords>> = {
   'studio.rounds.talk': { says: 'One conversation of a round, with what was said and why it is good or not.' },
   'studio.rounds.start': { says: 'Let simulated users talk with an agent of a version, for at most so much money.' },
   'studio.rounds.stop': { says: 'Stop a round.' },
+  'studio.classes.list': { says: 'The steps that decide between classes and have marked cases.' },
+  'studio.classes.get': { says: 'The marked cases of such a step, with what its model said of them.' },
+  'studio.classes.case': { says: 'One of these cases, with its whole text.' },
+  'studio.classes.delete': { says: 'Delete some of these cases.' },
+  'studio.classes.take': { says: 'Give a step the marked cases of another one, after it was renamed.' },
+  'studio.classes.measure': { says: 'Let a Runtime say how sure its model is of the marked cases.' },
+  'studio.classes.stop': { says: 'Stop that.' },
   // what the organisation has
   'studio.agents.list': { says: 'Every agent of every project that you see.' },
   'studio.progress.list': { says: 'How far each project is on its way to a Runtime.' },

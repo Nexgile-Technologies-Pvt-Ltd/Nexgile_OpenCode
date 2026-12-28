@@ -21,6 +21,19 @@ export interface Part {
 /** What a project has, in the order in which it goes. A table that hangs on a project and is not here has few rows for each: `purge.integration.ts` knows them. */
 export const PARTS: readonly Part[] = [
   {
+    // each up to some hundred kilobytes
+    table: 'studio_class_cases', rows: 200,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_class_cases')`
+      delete from studio_class_cases where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_class_cases where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
+    table: 'studio_class_measurements', rows: 50,
+    go: (tx, id, rows) => tx.named('studio.projects.purge_class_measurements')`
+      delete from studio_class_measurements where org_id = ${tx.orgId} and ctid = any(array(
+        select ctid from studio_class_measurements where org_id = ${tx.orgId} and project_id = ${id} limit ${rows})) returning 1`,
+  },
+  {
     table: 'studio_chat_documents', rows: 200,
     go: (tx, id, rows) => tx.named('studio.projects.purge_chat_documents')`
       delete from studio_chat_documents where org_id = ${tx.orgId} and ctid = any(array(

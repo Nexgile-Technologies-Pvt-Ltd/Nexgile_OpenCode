@@ -1762,6 +1762,12 @@
   "studio_judges": {
     "optional": true
   },
+  "studio_class_cases": {
+    "optional": true
+  },
+  "studio_class_measurements": {
+    "optional": true
+  },
   "studio_judge_versions": {
     "optional": true
   },

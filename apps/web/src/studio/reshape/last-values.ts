@@ -50,15 +50,31 @@ export function stepValues(steps: readonly Pick<TryStep, 'key' | 'output'>[]): P
   return { steps: Object.fromEntries(found), cut }
 }
 
+export interface LastTry extends Pick<LastValues, 'tryId' | 'startedAt'> {
+  /** With those that a try before it had done, when it began at a step. */
+  steps: readonly TryStep[]
+}
+
+async function stepsOfTry(client: StudioClient, params: { orgId: string; projectId: string }, tryId: string, model: PackageModel, signal: AbortSignal): Promise<LastTry | null> {
+  const read = (id: string) => new TryStore({ client, params }, id).readWhole(signal)
+  const seen = await read(tryId)
+  if (!seen) return null
+  const { seen: { try: { startedAt }, steps } } = await wholeTry(seen, model, read)
+  return { tryId, startedAt, steps }
+}
+
+/** What the steps of the last try did. Null: nobody has tried this workflow, or the try is gone. */
+export async function lastTry(client: StudioClient, params: { orgId: string; projectId: string }, workflow: string, model: PackageModel, signal: AbortSignal): Promise<LastTry | null> {
+  const last = await newestOf(client, params, workflow, signal)
+  return last && await stepsOfTry(client, params, last.id, model, signal)
+}
+
 /** Null: nobody has tried this workflow, or the try is gone. */
 export async function lastValues(client: StudioClient, params: { orgId: string; projectId: string }, workflow: string, model: PackageModel, signal: AbortSignal): Promise<LastValues | null> {
   const last = await newestOf(client, params, workflow, signal)
   if (!last) return null
-  const read = (tryId: string) => new TryStore({ client, params }, tryId).readWhole(signal)
-  const [seen, { input }] = await Promise.all([read(last.id), client.call('studio.tries.input', { params: { ...params, tryId: last.id } }, { signal })])
-  if (!seen) return null
-  const { seen: { try: { startedAt }, steps } } = await wholeTry(seen, model, read)
-  return { tryId: last.id, startedAt, input, ...stepValues(steps) }
+  const [seen, { input }] = await Promise.all([stepsOfTry(client, params, last.id, model, signal), client.call('studio.tries.input', { params: { ...params, tryId: last.id } }, { signal })])
+  return seen && { tryId: seen.tryId, startedAt: seen.startedAt, input, ...stepValues(seen.steps) }
 }
 
 export const valuesOf = ({ tryId, startedAt, input, steps }: LastValues, timeZone: unknown): ExprValues => ({

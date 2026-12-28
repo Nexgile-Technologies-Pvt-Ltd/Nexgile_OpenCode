@@ -2010,6 +2010,10 @@ The base tables:
   tenant convention: a text that must stay right when somebody changes the content rules, and what has to become of it, encrypted with the organisation's key.
   `studio_content_rules.examples_*`: how they were when a version was approved, and why it was approved all the same. The orders for a Runtime get the kind
   `text`. Expand only.
+- `0518_studio_class_cases.sql` (FLW-6, [Are the scores right?](../agents/scores.md#are-the-scores-right)) adds, on the tenant convention,
+  `studio_class_cases`: cases of a step that decides between classes, with the class that a person called right, their texts encrypted with the
+  organisation's key; and `studio_class_measurements`: which class and which score a model gave them in a connected Runtime, with the reasons
+  encrypted. Both go with their project. `studio_runtime_orders` takes the kind `classify`. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

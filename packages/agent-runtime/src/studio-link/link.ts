@@ -83,7 +83,7 @@ const TELL_EVERY_MS = 5 * MINUTE
 const TELL_AGENTS_AGAIN_MS = 6 * 60 * MINUTE
 /** What the messages take as the code of a trouble or the name of a part. */
 /** They come without a package. */
-const ABOUT_NO_DRAFT: ReadonlySet<string> = new Set(['judge', 'tables', 'text'] satisfies StudioLinkOrderKind[])
+const ABOUT_NO_DRAFT: ReadonlySet<string> = new Set(['judge', 'tables', 'text', 'classify'] satisfies StudioLinkOrderKind[])
 const WORD = /^[a-z][a-z0-9._-]{0,99}$/
 /** Packages that are active, in all areas of one question together: more would not fit into it. */
 const MOST_ACTIVE = 5000

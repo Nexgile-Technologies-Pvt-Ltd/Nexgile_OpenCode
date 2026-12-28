@@ -1691,6 +1691,15 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.caseTests.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals/:proposalId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
 | `studio.caseTests.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
 | `studio.caseTests.take` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/proposals/:proposalId/take) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | QUA-3 |
+| `studio.classes.add` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/classes/:workflow/:step/cases) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-6 |
+| `studio.classes.case` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/classes/:workflow/:step/cases/:caseId) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-6 |
+| `studio.classes.delete` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/classes/:workflow/:step/cases/delete) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-6 |
+| `studio.classes.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/classes/:workflow/:step) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-6 |
+| `studio.classes.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/classes) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-6 |
+| `studio.classes.mark` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId/classes/:workflow/:step/cases/:caseId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-6 |
+| `studio.classes.measure` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/classes/:workflow/:step/measure) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-6 |
+| `studio.classes.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/classes/:workflow/:step/measure/:id/stop) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-6 |
+| `studio.classes.take` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/classes/:workflow/:step/take) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | FLW-6 |
 | `studio.contentRules.addExample` (POST /api/v1/orgs/:orgId/studio/content-rules/examples) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.approve` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/approve) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
 | `studio.contentRules.ask` (POST /api/v1/orgs/:orgId/studio/content-rules/draft/ask) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAF-1 |
@@ -2173,6 +2182,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `studio.assistant.refuse` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
 | A request body of `studio.assistant.send` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
 | A request body of `studio.assistant.start` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
+| A request body of `studio.classes.add` | request | 8 MiB | — | 413 `payload_too_large` | FLW-6 |
 | A request body of `studio.contentRules.save` | request | 6 MiB | — | 413 `payload_too_large` | SAF-1 |
 | A request body of `studio.contentRules.try` | request | 4 MiB | — | 413 `payload_too_large` | SAF-1 |
 | A request body of `studio.contentRules.tryFile` | request | 20 MiB | — | 413 `payload_too_large` | SAF-1 |
@@ -3172,6 +3182,9 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Tests of real cases that wait for a person, and the size of one | project; test | 200; 1 MiB | — | Studio does not take it: the Runtime keeps it, says why, and sends it again | QUA-3 |
 | Such tests that were taken over or declined, and are kept | project | 500 | — | the oldest one goes. What was taken over stays in the project | QUA-3 |
 | Test reports whose numbers are kept for the trend, and the tests of one whose outcome is | project; report | 1,000; 10,000 | — | the numbers of the oldest report go, unless a release has it; of a larger report nobody can say which test began to fail | QUA-6 |
+| Marked cases of a step that decides between classes, and what they have together | step | 500 and 5 MiB | — | 422 `limit_reached` (`details.limit`: `studio_class_cases` or `studio_class_case_bytes`) | FLW-6 |
+| Characters of such a case | case | 100,000 | — | 400 `validation_failed` | FLW-6 |
+| Measurements of the scores of a step that are kept | step | 20 | — | the oldest measurement goes | FLW-6 |
 | Judges that an organisation writes | organisation | 1,000 | — | 422 `limit_reached` (`details.limit`: `studio_judges`) | QUA-1 |
 | Versions of a judge that are kept | judge | 50 | — | the oldest one goes, but none that a project has | QUA-1 |
 | Answers that people mark for a judge, and what they have together | judge | 200 and 5 MiB | — | 422 `limit_reached` (`details.limit`: `studio_judge_answers` or `studio_judge_answer_bytes`) | QUA-1 |

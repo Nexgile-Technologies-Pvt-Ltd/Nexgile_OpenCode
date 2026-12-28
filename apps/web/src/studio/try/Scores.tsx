@@ -18,15 +18,17 @@ const groupsOf = (value: unknown): readonly Fields[] => (Array.isArray(value) ? 
 const wholeOf = (output: TryValue | null): Fields | null => (output && 'value' in output && isGroup(output.value) ? output.value : null)
 const entryWords = (t: TFunction, entry: unknown): string => (isGroup(entry) ? decisionWords(t, entry, []) : valueWords(t, entry, undefined))
 
+/** What the words of a class are taken from: the step, or as much of it as its file has while somebody changes it. */
+type ClassesOf = Exclude<Step, { kind: 'classify' }> | { kind: 'classify'; classes: readonly { id: string; title: string }[] }
 /** The title of a class, or its name in the files when the package does not have it any more. */
-const classTitle = (step: Step | null, id: string): string => (step?.kind === 'classify' ? step.classes.find((one) => one.id === id)?.title : undefined) ?? id
+const classTitle = (step: ClassesOf | null, id: string): string => (step?.kind === 'classify' ? step.classes.find((one) => one.id === id)?.title : undefined) ?? id
 export const scoreWords = (t: TFunction, { score, most }: Pick<TryAnswer, 'score' | 'most'>): string =>
   most === null ? numberWords(score) : t('studio.try.scores.of', { score: numberWords(score), most: numberWords(most) })
 /** The answer that went on: the highest score, and of two that are the same the earlier one. */
 export const bestOf = (answers: readonly TryAnswer[]): TryAnswer | null => answers.reduce<TryAnswer | null>((best, one) => (best === null || Number(one.score) > Number(best.score) ? one : best), null)
 
 /** What a closed step with a score says in one line. Null: the step is none, or did not end. */
-export function scoreLine(t: TFunction, { kind, output }: Pick<TryStep, 'kind' | 'output'>, step: Step | null): string | null {
+export function scoreLine(t: TFunction, { kind, output }: Pick<TryStep, 'kind' | 'output'>, step: ClassesOf | null): string | null {
   const said = wholeOf(output)
   if (said === null) return null
   switch (kind) {
@@ -35,6 +37,53 @@ export function scoreLine(t: TFunction, { kind, output }: Pick<TryStep, 'kind' |
     case 'improve': return t('studio.try.scores.best', { score: scoreWords(t, { score: textOf(said.score), most: textOf(said.most) || null }), count: groupsOf(said.answers).length })
     default: return null
   }
+}
+
+/** The score of the answer that went on, such as "4.6 of 5". Null: the step does not try until an answer is good enough. */
+export function bestLine(t: TFunction, { kind, output }: Pick<TryStep, 'kind' | 'output'>): string | null {
+  const said = kind === 'improve' ? wholeOf(output) : null
+  return said && textOf(said.score) ? scoreWords(t, { score: textOf(said.score), most: textOf(said.most) || null }) : null
+}
+
+/** So many scores of answers stand side by side on a card. */
+const ON_CARD = 5
+/** The scores of these answers in their order. Where there are too many, the best ones, and of two that are the same the earlier one. */
+export function scoresOnCard(answers: readonly Fields[]): { shown: { number: number; score: string; isBest: boolean }[]; more: number } {
+  const scored = answers.map((one) => ({ number: Number(one.number), score: textOf(one.score) })).filter(({ score }) => score !== '')
+  const best = [...scored].sort((one, other) => Number(other.score) - Number(one.score) || one.number - other.number)
+  const kept = new Set(best.slice(0, ON_CARD))
+  return { shown: scored.filter((one) => kept.has(one)).map((one) => ({ ...one, isBest: one === best[0] })), more: scored.length - kept.size }
+}
+
+/** The first entries of a list in its order: the card has two lines. */
+const FIRST_ENTRIES = 3
+
+/** On the card of a step, in place of `what`, which says what it does. A screen reader hears also that this comes from the newest try. */
+export function ScoresOnCard({ scored, step, what }: { scored: Pick<TryStep, 'kind' | 'output'>; step: ClassesOf | null; what: string }) {
+  const { t } = useTranslation()
+  const said = wholeOf(scored.output)
+  if (said === null) return what
+  const inTry = <span className="sr-only">{t('studio.classes.last.title')}: </span>
+  if (scored.kind === 'improve') {
+    const { shown, more } = scoresOnCard(groupsOf(said.answers))
+    if (shown.length === 0) return what
+    return (
+      <>
+        <span className="block whitespace-nowrap" data-card-scores={shown.length}>
+          {inTry}
+          {shown.map(({ number, score, isBest }) => (
+            <span key={number} className={`me-1 inline-block rounded border px-1.5 align-top leading-4 tabular-nums ${isBest ? 'border-accent bg-fill-selected font-semibold text-foreground' : 'border-border'}`} data-best={isBest || undefined}>{numberWords(score)}</span>
+          ))}
+          {more > 0 && <span>{t('studio.classes.last.more', { count: more })}</span>}
+        </span>
+        {what}
+      </>
+    )
+  }
+  const line = scored.kind === 'rank'
+    ? groupsOf(said.entries).slice(0, FIRST_ENTRIES).map((one) => t('studio.try.scores.class', { title: entryWords(t, one.entry), score: numberWords(textOf(one.score)) })).join(' · ')
+    : scoreLine(t, scored, step)
+  return line ? <span data-card-scores="">{inTry}{line}</span> : what
 }
 
 /** Null: there is nothing of a score to show, and the step shows its output like any other. */
@@ -48,7 +97,7 @@ const STOPPED: Readonly<Record<StopOfImprove, string>> = {
 const isStop = (value: unknown): value is StopOfImprove => typeof value === 'string' && Object.hasOwn(STOPPED, value)
 
 /** The output of a step with a score. `fields`: what the agent of `improve` answers. */
-export function ScoredOutput({ step: { kind, output }, inPackage, fields }: { step: Pick<TryStep, 'kind' | 'output'>; inPackage: Step | null; fields: readonly Field[] }) {
+export function ScoredOutput({ step: { kind, output }, inPackage, fields }: { step: Pick<TryStep, 'kind' | 'output'>; inPackage: ClassesOf | null; fields: readonly Field[] }) {
   const { t } = useTranslation()
   const said = wholeOf(output)
   if (said === null) return null
@@ -78,7 +127,7 @@ const Bar = ({ score }: { score: string }) => (
   </span>
 )
 
-function ClassScores({ said, step }: { said: Fields; step: Step | null }) {
+function ClassScores({ said, step }: { said: Fields; step: ClassesOf | null }) {
   const { t } = useTranslation()
   const isSetRight = typeof said.said === 'string'
   return (

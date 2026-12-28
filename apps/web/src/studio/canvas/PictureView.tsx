@@ -3,7 +3,7 @@
  *
  * One step at a time can be reached with Tab. The arrow keys go to the others (`moveFrom`), and Enter opens the side page.
  */
-import { memo, useCallback, useMemo, useRef, type CSSProperties } from 'react'
+import { memo, useCallback, useMemo, useRef, type CSSProperties, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus, TriangleAlert } from 'lucide-react'
 import { around, CARD, isWrong, moveFrom, nameOfStep, rem, type Arrangement, type Box, type FactName, type Move, type Picture, type PictureLane, type PlacedStep, type Point } from '@nexgile/agent-picture'
@@ -27,6 +27,8 @@ export interface StepsViewProps {
   context: Context
   /** A word on a step by its key (`StepMarks`). */
   words: ReadonlyMap<string, string>
+  /** What a step came to in the newest try, by its key: it stands in place of what the step does. */
+  came: ReadonlyMap<string, ReactNode>
   /** The step that the keyboard is on. */
   active: string | null
   /** The step whose side page is open. */
@@ -66,8 +68,8 @@ export function FactIcon({ name }: { name: FactName }) {
 /** The word of `StepMarks`. */
 export const Mark = ({ word }: { word: string }) => <span className="shrink-0 rounded border border-accent bg-[color-mix(in_srgb,var(--accent-solid)_14%,var(--surface-raised))] px-1.5 font-semibold text-foreground" data-mark="">{word}</span>
 
-const StepCard = memo(function StepCard({ placed, context, word, isActive, isOpen, isFound, isHeld, place, onActive, onOpen }: {
-  placed: PlacedStep; context: Context; word: string | undefined; isActive: boolean; isOpen: boolean; isFound: boolean; isHeld: boolean; place: string; onActive(key: string): void; onOpen(key: string): void
+const StepCard = memo(function StepCard({ placed, context, word, came, isActive, isOpen, isFound, isHeld, place, onActive, onOpen }: {
+  placed: PlacedStep; context: Context; word: string | undefined; came: ReactNode; isActive: boolean; isOpen: boolean; isFound: boolean; isHeld: boolean; place: string; onActive(key: string): void; onOpen(key: string): void
 }) {
   const { step } = placed
   const wrong = isWrong(step)
@@ -76,7 +78,7 @@ const StepCard = memo(function StepCard({ placed, context, word, isActive, isOpe
     <StepBox
       placed={placed} kind={kindWord(context.t, step)} title={step.title || context.t('studio.canvas.noTitle')} place={place} isActive={isActive} isOpen={isOpen} isFound={isFound} onActive={onActive} onOpen={onOpen}
       aside={(word || wrong) && <>{word && <Mark word={word} />}{wrong && <TriangleAlert aria-hidden="true" className="size-4 text-destructive" />}</>}
-      facts={factsInWords(context, step).map(({ name, lines, text }) => ({ name, lines, text: <><FactIcon name={name} />{text}</>, look: name === 'circle' || name === 'finding' ? 'text-destructive' : 'text-secondary' }))}
+      facts={factsInWords(context, step).map(({ name, lines, text }) => ({ name, lines, text: <><FactIcon name={name} />{(name === 'what' && came) || text}</>, look: name === 'circle' || name === 'finding' ? 'text-destructive' : 'text-secondary' }))}
       stroke={wrong ? 'stroke-[var(--destructive-solid)]' : (own ?? 'stroke-[var(--border-control)]')} strokeWidth={wrong || own ? 2 : 1.25}
       // In the hand it leaves a hole behind: its words stay readable, so nothing is faded
       dashes={isHeld ? '1 5' : step.known ? undefined : '6 4'} roundDashes={isHeld} {...(isHeld && { fill: 'fill-[var(--surface-sunken)]' })}
@@ -85,7 +87,7 @@ const StepCard = memo(function StepCard({ placed, context, word, isActive, isOpe
   )
 })
 
-export function PictureView({ picture, context, words, arrangement, zoom, onZoom, active, open, found, onActive, onOpen, places: inserts, onInsert, onStart, notes, onPlace }: StepsViewProps & {
+export function PictureView({ picture, context, words, came, arrangement, zoom, onZoom, active, open, found, onActive, onOpen, places: inserts, onInsert, onStart, notes, onPlace }: StepsViewProps & {
   arrangement: Arrangement; zoom: number; onZoom(zoom: number): void; notes: { of: PictureWithNotes; on: NotesOnPicture } | null; /** A press on a free place chooses it. */ onPlace: ((at: PlaceOnPicture) => void) | null
 }) {
   const { t } = useTranslation()
@@ -136,7 +138,7 @@ export function PictureView({ picture, context, words, arrangement, zoom, onZoom
       </StartBox>
       {steps.map((placed) => (
         <StepCard
-          key={nameOfStep(picture, placed.step)} placed={placed} context={context} word={words.get(placed.step.key)} place={placeOf(placed.step.key)}
+          key={nameOfStep(picture, placed.step)} placed={placed} context={context} word={words.get(placed.step.key)} came={came.get(placed.step.key)} place={placeOf(placed.step.key)}
           isActive={placed.step.key === current} isOpen={placed.step.key === open} isFound={found.has(placed.step.key)}
           isHeld={isInHand(held, placed.step.key)} onActive={onActive} onOpen={onOpen}
         />

@@ -408,6 +408,36 @@ const ScoredBySchema: z.ZodType<ScoredBy> = z
   )
   .meta({ id: 'ScoredBy' })
 
+const ClassifySchema = z.strictObject({
+  ...head('classify'),
+  of: JsonSchema.describe('What is looked at: a text or data, "${input.letter}" or { subject: "${input.subject}", text: "${input.text}" }.'),
+  question: text({ max: PACKAGE_LIMITS.judgeQuestion }).describe('What the classes answer: "What does the customer want?" Without it, the title of the step is the question.').optional(),
+  classes: z
+    .array(
+      z.strictObject({
+        id: IdSchema.describe('What the step gives as "class": order.'),
+        title: TitleSchema,
+        description: text({ max: PACKAGE_LIMITS.description }).describe('What belongs to it, and what does not: "The customer wants to buy something. A question about a price is no order."'),
+        examples: z.array(text({ max: PACKAGE_LIMITS.quote })).min(1).max(PACKAGE_LIMITS.classExamples).describe('Made-up texts that belong to it.').optional(),
+      }),
+    )
+    .min(2, 'With one class there is nothing to decide. Write at least two: the other one can be "Something else".')
+    .max(PACKAGE_LIMITS.classes, `At most ${PACKAGE_LIMITS.classes} classes are possible. Decide in two steps: first between groups, then within one.`)
+    .superRefine(eachOnce('classes'))
+    .describe('The classes. One of them is the result, so one is for what fits nowhere else.'),
+  model: IdSchema.describe('The role of the model in models.yaml, such as "small".'),
+  votes: z.int().min(1).max(PACKAGE_LIMITS.votes).describe(`How often the model is asked, each time with the classes in another order. The mean is the score. When nothing is written: ${USUAL_VOTES} times, and twice when the vendor of the model says how likely its words are.`).optional(),
+  set_right: SetRightSchema.optional(),
+  budget: stepBudget('What this step may cost. It ends before the call that would pass it.'),
+  retry: working.retry,
+  timeout,
+  on_failure,
+})
+
+/** What of a step `classify` decides about a class, without what it looks at and what it may cost. Fields that are not of it are left out. */
+export const ClassesSchema = ClassifySchema.pick({ title: true, question: true, classes: true, model: true, votes: true }).strip()
+export type Classes = z.output<typeof ClassesSchema>
+
 const STEP_SCHEMAS = [
   z.strictObject({ ...head('agent'), agent: IdSchema.describe('A file in agents/.'), ...working }),
   z.strictObject({ ...head('read'), read: IdSchema.describe('A file in ontology/reads/.'), ...working }),
@@ -560,31 +590,7 @@ const STEP_SCHEMAS = [
     output: DataSchemaSchema.describe('The shape of what the function gives.'),
     ...working,
   }),
-  z.strictObject({
-    ...head('classify'),
-    of: JsonSchema.describe('What is looked at: a text or data, "${input.letter}" or { subject: "${input.subject}", text: "${input.text}" }.'),
-    question: text({ max: PACKAGE_LIMITS.judgeQuestion }).describe('What the classes answer: "What does the customer want?" Without it, the title of the step is the question.').optional(),
-    classes: z
-      .array(
-        z.strictObject({
-          id: IdSchema.describe('What the step gives as "class": order.'),
-          title: TitleSchema,
-          description: text({ max: PACKAGE_LIMITS.description }).describe('What belongs to it, and what does not: "The customer wants to buy something. A question about a price is no order."'),
-          examples: z.array(text({ max: PACKAGE_LIMITS.quote })).min(1).max(PACKAGE_LIMITS.classExamples).describe('Made-up texts that belong to it.').optional(),
-        }),
-      )
-      .min(2, 'With one class there is nothing to decide. Write at least two: the other one can be "Something else".')
-      .max(PACKAGE_LIMITS.classes, `At most ${PACKAGE_LIMITS.classes} classes are possible. Decide in two steps: first between groups, then within one.`)
-      .superRefine(eachOnce('classes'))
-      .describe('The classes. One of them is the result, so one is for what fits nowhere else.'),
-    model: IdSchema.describe('The role of the model in models.yaml, such as "small".'),
-    votes: z.int().min(1).max(PACKAGE_LIMITS.votes).describe(`How often the model is asked, each time with the classes in another order. The mean is the score. When nothing is written: ${USUAL_VOTES} times, and twice when the vendor of the model says how likely its words are.`).optional(),
-    set_right: SetRightSchema.optional(),
-    budget: stepBudget('What this step may cost. It ends before the call that would pass it.'),
-    retry: working.retry,
-    timeout,
-    on_failure,
-  }),
+  ClassifySchema,
   z.strictObject({
     ...head('rank'),
     items: ExpressionSchema.describe('The list: "${steps.find.output.claims}".'),

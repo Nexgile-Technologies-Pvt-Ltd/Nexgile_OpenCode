@@ -1,13 +1,14 @@
 /** STU-12: the messages between a Runtime and Studio: those of the first programs, those of a newer one, and what has no place in them. */
 import { describe, expect, test } from 'bun:test'
 import {
-  readOrder, TABLES_LIMITS as T, TablesChecked, TablesDrafted, TablesListed, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_RULE_LIMITS as R, STUDIO_LINK_TAKES, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkJudged, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, StudioLinkRules, studioLinkSignedText, StudioLinkTested, takesOrder, TRY_TOLD, TryProgress, TryToldInput,
+  readOrder, TABLES_LIMITS as T, TablesChecked, TablesDrafted, TablesListed, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_RULE_LIMITS as R, STUDIO_LINK_TAKES, STUDIO_LINK_VERSION, StudioLinkAgents, StudioLinkAnswer, StudioLinkAsk, StudioLinkClassified, StudioLinkJudged, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, StudioLinkRules, studioLinkSignedText, StudioLinkTested, takesOrder, TRY_TOLD, TryProgress, TryToldInput,
 } from '@nexgile/agent-spec/studio-link'
 import first from './messages-1.json'
 import second from './messages-2.json'
 import third from './messages-3.json'
 import fourth from './messages-4.json'
 import seventh from './messages-7.json'
+import ninth from './messages-9.json'
 
 describe('the messages of the first programs', () => {
   test('are read as they were sent', () => {
@@ -45,8 +46,8 @@ describe('a newer program on the other side', () => {
   })
 })
 
-test('there are six orders, and none that approves, stops, activates or reads anything', () => {
-  expect(StudioLinkOrder.options.map((option) => option.shape.do.value)).toEqual(['try', 'tests', 'judge', 'tables', 'text', 'simulate'])
+test('there are seven orders, and none that approves, stops, activates or reads anything', () => {
+  expect(StudioLinkOrder.options.map((option) => option.shape.do.value)).toEqual(['try', 'tests', 'judge', 'tables', 'text', 'simulate', 'classify'])
 })
 
 describe('a judge and answers (QUA-1), the messages of the number 2', () => {
@@ -70,6 +71,33 @@ describe('a judge and answers (QUA-1), the messages of the number 2', () => {
   test('is taken by a Runtime that takes tries or tests, and by no other', () => {
     expect([['try'], ['tests'], ['releases'], []].map((takes) => takesOrder(takes, 'judge'))).toEqual([true, true, false, false])
     expect([takesOrder(['tests'], 'try'), takesOrder(['try'], 'tests')]).toEqual([false, false])
+  })
+})
+
+describe('the classes of a step and marked cases (FLW-6), the messages of the number 8', () => {
+  test('are read as they were sent', () => {
+    expect(STUDIO_LINK_VERSION).toBeGreaterThanOrEqual(8)
+    expect(readOrder(ninth.order)).toEqual({ id: ninth.order.id, order: ninth.order as never })
+    expect(StudioLinkClassified.parse(ninth.classified)).toEqual(ninth.classified)
+  })
+
+  test('have no place for the marks of people: the model is not to know them', () => {
+    const [one] = ninth.order.cases
+    expect(readOrder({ ...ninth.order, cases: [{ ...one, class: 'order' }] }).order).toEqual({ ...ninth.order, cases: [one] } as never)
+  })
+
+  test('hold 500 cases at most, and one at least', () => {
+    const many = (count: number) => ({ ...ninth.order, cases: Array.from({ length: count }, (_, n) => ({ id: `c${n}`, of: '' })) })
+    expect([many(500), many(501), many(0)].map((order) => readOrder(order).order !== null)).toEqual([true, false, false])
+  })
+
+  test('are taken by a Runtime that takes tries or tests, and by no other', () => {
+    expect([['try'], ['tests'], ['releases'], []].map((takes) => takesOrder(takes, 'classify'))).toEqual([true, true, false, false])
+  })
+
+  test('a score is a share from 0 to 1, and nothing else is taken for one', () => {
+    const of = (score: string) => StudioLinkClassified.safeParse({ ...ninth.classified, cases: [{ ...ninth.classified.cases[0], said: { class: 'order', score } }] }).success
+    expect(['0', '0.5', '0.94', '1', '1.00', '1.01', '2', '-0.1', '.5', '94', 'NaN', ''].map(of)).toEqual([true, true, true, true, true, false, false, false, false, false, false, false])
   })
 })
 
@@ -122,7 +150,7 @@ describe('the rules of the units (ORG-3)', () => {
 
   test('are taken by a Runtime whose settings name them, and are no order', () => {
     expect(STUDIO_LINK_TAKES).toContain('rules')
-    for (const kind of ['try', 'tests', 'judge', 'tables', 'text'] as const) expect(takesOrder(['rules'], kind)).toBe(false)
+    for (const kind of ['try', 'tests', 'judge', 'tables', 'text', 'classify'] as const) expect(takesOrder(['rules'], kind)).toBe(false)
   })
 
   test('a content rule in words of a newer Studio is read: the Runtime says that it cannot hold it', () => {
@@ -226,7 +254,7 @@ describe('a try of one step alone (SBX-2), the messages of the number 4', () => 
 describe('a chat with an agent of a draft (CHT-6), the messages of the number 7', () => {
   const { area, order, progress } = seventh
   test('are read as they were sent', () => {
-    expect(STUDIO_LINK_VERSION).toBeGreaterThanOrEqual(7)
+    expect(STUDIO_LINK_VERSION).toBeGreaterThanOrEqual(8)
     expect(readOrder(order)).toEqual({ id: order.id, order: order as never })
     expect(StudioLinkAsk.parse({ ...first.ask, link: 7, areas: [area] }).areas).toEqual([area] as never)
     expect(TryProgress.parse(progress)).toEqual(progress as never)

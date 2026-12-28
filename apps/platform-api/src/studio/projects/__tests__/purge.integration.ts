@@ -82,6 +82,9 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
   await s`insert into studio_judge_versions (org_id, judge_id, version, title, about, file, counts_as, least, most, good_from, note, written_at) values (${org}, ${judge}, 1, 'x', '', 'x', 'yes_no', 0, 1, 1, '', ${at})`
   await s`insert into studio_judge_answers (org_id, id, judge_id, about_encrypted, content_encrypted, bytes, created_at) values (${org}, gen_random_uuid(), ${judge}, 'x', 'x', 1, ${at})`
   await s`insert into studio_judge_measurements (org_id, id, judge_id, version, project_id, runtime, area, times, answers, created_at) values (${org}, gen_random_uuid(), ${judge}, 1, ${id}, 'Finance', 'test', 1, 1, ${at})`
+  await s`insert into studio_class_cases (org_id, id, project_id, workflow, step, about_encrypted, content_encrypted, bytes) select ${org}, gen_random_uuid(), ${id}, 'mailbox', 'sort', 'x', 'x', 1 from generate_series(1, ${n('studio_class_cases')}::int) i`
+  await s`insert into studio_class_measurements (org_id, id, project_id, workflow, step, classes_digest, runtime, area, cases, created_at)
+    select ${org}, gen_random_uuid(), ${id}, 'mailbox', 'sort', ${`sha256:${sum}`}, 'Finance', 'test', 1, ${at} from generate_series(1, ${n('studio_class_measurements')}::int) i`
   await s`insert into studio_registry_notes (org_id, project_id, agent, tags, changed_at) select ${org}, ${id}, 'agent-' || i, '{EU only}', ${at} from generate_series(1, ${n('studio_registry_notes')}::int) i`
   await s`insert into studio_project_people (id, org_id, project_id, user_id, may, how) values (${Bun.randomUUIDv7()}, ${org}, ${id}, ${owner}, 'manage', 'made')`
   const lock = Bun.randomUUIDv7()
