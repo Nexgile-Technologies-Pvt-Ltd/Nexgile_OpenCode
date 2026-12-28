@@ -307,6 +307,7 @@ describe('what is wrong in a call', () => {
       page('without an app', { client_id: '' }, "'client_id'"),
       back('an answer in a form', { response_mode: 'form_post' }, 'AADSTS70007'),
       back('a challenge that is none', { code_challenge: 'x', code_challenge_method: 'S256' }, 'AADSTS90023'),
+      back('a right to our bot that it does not have', { scope: `api://botid-${DEV_ENTRA.bot.clientId}/nothing` }, 'AADSTS70011'),
       back('without a scope', { scope: '' }, "'scope'"),
       back('a right that no person has', { scope: 'Mail.ReadBasic.All' }, 'AADSTS70011'),
       back('all, and one more', { scope: 'https://graph.microsoft.com/.default Mail.Read' }, "can't be combined"),
