@@ -40,8 +40,8 @@ test('a dialog opens in one way, which keeps Chromium from reading out again wha
 })
 
 test('a part of a page that takes the focus from a part that goes away waits until a screen reader knows it', () => {
-  // The first is the question itself, which stands in `Lingers`. The second opens with its page
-  const takes = placesOf(/\bautoFocus\b/, ['ui/Question.tsx', 'shell/AfterRestore.tsx']).toSorted()
+  // The first is the question itself, which stands in `Lingers`. The second opens with its page. The third opens below the choice that had the focus, which stays
+  const takes = placesOf(/\bautoFocus\b/, ['ui/Question.tsx', 'shell/AfterRestore.tsx', 'runs/pages/RunFilter.tsx']).toSorted()
   expect(takes).toEqual(['channels/pages/UndoLink.tsx', 'documents/pages/DocumentPage.tsx', 'identities/pages/OneEntry.tsx', 'keys/pages/MakeKey.tsx', 'keys/pages/OneKey.tsx', 'people/pages/People.tsx'])
   expect(takes.filter((file) => !placesOf(/<Lingers isShown/).includes(file))).toEqual([])
   expect(placesOf(/<Question\b/).filter((file) => !takes.includes(file))).toEqual([])
@@ -75,7 +75,7 @@ test('each page has an address of its own, and shows for the roles that may ask 
   expect([seesAllRuns(['finance-lead']), seesAllRuns(['finance-lead', 'approver']), seesAllRuns([])]).toEqual([false, true, false])
 })
 
-test('the size of a start: the document, its code with what that needs, the styles, and the largest page', () => {
+test('the size of a start: the document, its code with what that needs, the styles, the texts of one language, and the largest page', () => {
   const chunk = (code: string, more: object = {}) => ({ type: 'chunk' as const, code, imports: [], isEntry: false, isDynamicEntry: false, ...more })
   const random = (bytes: number) => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString('hex')
   const [entry, shared, small, large, css] = [2000, 1000, 100, 3000, 500].map(random) as [string, string, string, string, string]
@@ -92,4 +92,10 @@ test('the size of a start: the document, its code with what that needs, the styl
   // hexadecimal digits of random bytes shrink to a little more than half
   expect(all.bytes - alone).toBeGreaterThan(4500)
   expect(all.bytes - alone).toBeLessThan(5600)
+  // the longer one of two languages counts beside the page, however long it is
+  const texts = { 'en.js': chunk(random(3500), { isDynamicEntry: true, facadeModuleId: '/src/i18n/locales/en.json' }), 'de.js': chunk(random(4000), { isDynamicEntry: true, facadeModuleId: 'C:\\src\\i18n\\locales\\de.json' }) }
+  const withTexts = startSize({ 'index.html': { type: 'asset', source: '' }, 'a.js': chunk(entry, { isEntry: true }), 'large.js': chunk(large, { isDynamicEntry: true }), ...texts })
+  expect(withTexts.page).toBe('large.js')
+  expect(withTexts.bytes - alone).toBeGreaterThan(7000)
+  expect(withTexts.bytes - alone).toBeLessThan(8400)
 })

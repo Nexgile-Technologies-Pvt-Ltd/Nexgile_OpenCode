@@ -1,6 +1,6 @@
 /** A made-up run: events with numbers and times, and the names of its release. */
 import type { Actor, RunEvent } from '@nexgile/agent-runtime/contracts'
-import { type Language, textsOf } from '../../i18n/index.ts'
+import { type Language, textsOf } from '../../i18n/all.ts'
 import type { StoryItem } from '../story.ts'
 import { timesIn } from '../times.ts'
 import { NO_NAMES, type RunEventView, type RunNames } from '../types.ts'

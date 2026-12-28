@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { CHANGE_KEYS, describeChanges } from '@nexgile/agent-spec/changes'
 import type { ChangeRefusal, InstallRefusal } from '@nexgile/agent-runtime/releases'
 import { everyChange, largerChanges } from '@nexgile/agent-spec/changes/__tests__/every-change'
-import { LANGUAGES, LOCALES, textsOf } from '../../i18n/index.ts'
+import { LANGUAGES, LOCALES, textsOf } from '../../i18n/all.ts'
 import { changeWords, refusalText, unclearText, valueText, type ReleaseChange } from '../changes.ts'
 
 const en = textsOf('en')

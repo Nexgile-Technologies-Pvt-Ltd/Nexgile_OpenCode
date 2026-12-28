@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { textsOf } from '../../i18n/index.ts'
+import { textsOf } from '../../i18n/all.ts'
 import { actionsText, approvalCondition, canEnd, coveredBy, dollarsIn, doorLine, doorWords, effectOf, limitText, NOT_GIVEN, stopCommand, toolSentences, usedText, type Limit, type OpenStop, type StopTarget, type Tool } from '../words.ts'
 
 const en = textsOf('en')

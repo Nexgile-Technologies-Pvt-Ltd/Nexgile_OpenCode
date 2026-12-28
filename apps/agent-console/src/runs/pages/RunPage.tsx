@@ -29,6 +29,7 @@ import { EventsView } from './EventsView.tsx'
 import { Proof } from './Proof.tsx'
 import { RunAgain, WhyNotAgain } from './RunAgain.tsx'
 import { Cost } from './RunList.tsx'
+import { RunTags } from './RunTags.tsx'
 import { StateMark } from './StateMark.tsx'
 import { StepsView } from './StepsView.tsx'
 import { StoryView } from './StoryView.tsx'
@@ -110,6 +111,7 @@ export function RunPage({ area, me, run: id, depth }: Pick<ConsolePageProps, 'ar
           )}
           <Said>{byOthers && <Notice>{t('runs.again.byOthers')}</Notice>}</Said>
           <Head area={area.id} run={run} times={times} />
+          {!isPrint && <RunTags area={area} known={known} />}
           {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, Date.now()) })}</p> : <Depths area={area.id} run={id} depth={depth} />}
           {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} run={run} followed={followed} times={times} depth={depth} />}
           <Proof area={area.id} run={id} isPrint={isPrint} />

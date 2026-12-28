@@ -227,3 +227,30 @@ test('an agent is stopped and let go again, and Studio is not there', async () =
   expect(then).toEqual(['model', 'GET /ledgerly/invoices', 'model', 'GET /ledgerly/invoices/inv-3'])
   await kill(program)
 })
+
+test('killed at any place while 50 runs work: what people find of them is what their records say, and nothing counts twice or is lost', async () => {
+  let program = await start()
+  await activate(program, releases[0]!)
+  const ids: string[] = []
+  for (let n = 1; n <= 50; n++) ids.push(await startRun(program, `killed-${n}`, 1 + (n % 3)))
+  const pauses: number[] = []
+  const working = async () => (await t.owner<{ id: string }[]>`select id from runs where id = any(${ids}) and state in ('queued', 'running')`).length
+  while (pauses.length < 5 && (await working()) > 0) {
+    pauses.push(Math.round(Math.random() * 250))
+    await Bun.sleep(pauses.at(-1)!)
+    await kill(program)
+    program = await start()
+  }
+  expect(pauses.length).toBeGreaterThan(0)
+  await until(`all of them are over, or wait for a person, after ${pauses.join(', ')} ms`, async () => (await working()) === 0, 60_000)
+  // two things that have to be the same are asked for each run in one look, because the program goes on
+  const compared = await t.owner<Array<{ id: string; isSame: boolean; models: number; foundModels: number; tools: number; foundTools: number }>>`
+    select r.id, (f.state, f.cost_usd, f.error) is not distinct from (r.state, r.cost_usd + r.cost_rest, r.error ->> 'code') as "isSame",
+      (select count(*)::int from run_events e where e.area_id = r.area_id and e.run_id = r.id and e.type = 'model.called') as models, (select sum(times)::int from run_uses u where u.area_id = r.area_id and u.run_id = r.id and u.kind = 'model') as "foundModels",
+      (select count(*)::int from run_events e where e.area_id = r.area_id and e.run_id = r.id and e.type in ('action.done', 'action.refused', 'action.failed')) as tools, (select sum(times)::int from run_uses u where u.area_id = r.area_id and u.run_id = r.id and u.kind <> 'model') as "foundTools"
+    from runs r left join run_facts f on f.area_id = r.area_id and f.run_id = r.id where r.id = any(${ids})`
+  expect(compared).toHaveLength(50)
+  for (const { id, isSame, models, foundModels, tools, foundTools } of compared) expect({ id, isSame, foundModels, foundTools }).toEqual({ id, isSame: true, foundModels: models, foundTools: tools })
+  expect(compared.every(({ models, tools }) => models >= 2 && tools >= 2)).toBe(true)
+  await kill(program)
+})

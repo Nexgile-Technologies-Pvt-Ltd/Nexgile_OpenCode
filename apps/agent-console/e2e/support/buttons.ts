@@ -145,6 +145,17 @@ async function release(bench: Bench, context: BrowserContext) {
   return { ...opened, one }
 }
 
+/** A person who finds runs by everything (#2047), with a view of their own. `view`: what it is now. */
+async function views(bench: Bench, context: BrowserContext) {
+  const name = unique('Slow refunds')
+  const opened = await at(bench, context, 'plain', 'runs?longerThanMs=5000', ['operator'], { first: (send) => send('POST', 'run-views', { name, isShared: false, filter: { longerThanMs: '5000' } }) })
+  const view = async (named = name): Promise<any> => (await opened.get('run-views')).views.find((one: any) => one.name === named)
+  const { id } = await view()
+  await opened.page.goto(`${bench.address}/areas/plain/runs?longerThanMs=5000&view=${id}`)
+  await settled(opened.page)
+  return { ...opened, viewName: name, view, chosen: () => main(opened.page).getByRole('combobox', { name: 'View' }).locator('option:checked') }
+}
+
 export const BUTTONS: Record<string, PressedButton> = {
   'yes to an approval': {
     route: 'approvals.decide',
@@ -590,6 +601,52 @@ export const BUTTONS: Record<string, PressedButton> = {
       const entry = main(page).getByRole('listitem').filter({ hasText: message })
       const button = (): Locator => entry.getByRole('button', { name: 'I have seen it' })
       return { page, button, shows: isGone(button), count: async () => (JSON.stringify(await get('troubles')).includes(message) ? 0 : 1) }
+    },
+  },
+  'a view of the runs that is saved': {
+    route: 'run_views.add',
+    hears: /^The view “.+” is saved\./,
+    async open(bench, context) {
+      const { page, view, chosen } = await views(bench, context)
+      const name = unique('Last week')
+      await main(page).getByRole('button', { name: 'Save this view' }).click()
+      const written = (): Locator => dialog(page).getByLabel('Name')
+      await written().fill(name)
+      return { page, written, words: name, button: () => dialog(page).getByRole('button', { name: 'Save' }), shows: () => expect(chosen()).toHaveText(name), count: async () => ((await view(name)) ? 1 : 0) }
+    },
+  },
+  'a view of the runs that is shared': {
+    route: 'run_views.change',
+    hears: /^The view “.+” is changed\./,
+    async open(bench, context) {
+      const { page, view, viewName } = await views(bench, context)
+      await main(page).getByRole('button', { name: 'Rename or share' }).click()
+      await dialog(page).getByRole('checkbox', { name: /^Share it with everybody/ }).check()
+      return { page, written: () => dialog(page).getByLabel('Name'), words: viewName, button: () => dialog(page).getByRole('button', { name: 'Save' }), shows: () => expect(dialog(page)).toHaveCount(0), count: async () => (await view()).version - 1 }
+    },
+  },
+  'a view of the runs that is deleted': {
+    route: 'run_views.delete',
+    hears: /^The view “.+” is deleted\./,
+    async open(bench, context) {
+      const { page, view } = await views(bench, context)
+      const button = (): Locator => main(page).getByRole('button', { name: 'Delete view' })
+      await button().click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Delete it' }), shows: isGone(button), count: async () => ((await view()) ? 0 : 1) }
+    },
+  },
+  'a tag on a run': {
+    route: 'runs.tag',
+    hears: /^“.+” is a tag of this run now\./,
+    async open(bench, context) {
+      const { releaseId } = await bench.tell('bookings', { area: 'knoll', looks: true, pays: true })
+      await bench.tell('runsToFind', { area: 'knoll', count: 3, release: releaseId })
+      const tag = unique('to look at')
+      const { page, get } = await at(bench, context, 'knoll', 'runs/found-knoll-1', ['operator'])
+      await settled(page)
+      const written = (): Locator => main(page).getByRole('textbox', { name: 'New tag' })
+      await written().fill(tag)
+      return { page, written, words: tag, button: () => main(page).getByRole('button', { name: 'Add', exact: true }), shows: () => expect(main(page).getByRole('listitem').filter({ hasText: tag })).toBeVisible(), count: async () => (await get('runs/found-knoll-1')).facts.tags.filter((one: string) => one === tag).length }
     },
   },
   'the way out': {

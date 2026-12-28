@@ -4,9 +4,10 @@
  *
  * The files are written as theirs: flat keys in order, `{{value}}`, `_one` and `_other`. They are read by these few lines and not by
  * i18next, which puts one value into another when a name holds `{{…}}`: the names here come from packages and from people.
+ *
+ * A browser loads only the language that somebody reads. Tests have all of them at once, from `all.ts`.
  */
-import de from './locales/de.json'
-import en from './locales/en.json'
+import type en from './locales/en.json'
 
 export const LANGUAGES = ['en', 'de'] as const
 export type Language = (typeof LANGUAGES)[number]
@@ -24,10 +25,12 @@ export interface Texts {
   t(key: TextKey, values?: TextValues): string
 }
 
-export const LOCALES: Readonly<Record<Language, Record<string, string>>> = { en, de }
+export type Locale = Record<string, string>
+const FILES: Readonly<Record<Language, () => Promise<{ default: Locale }>>> = { en: () => import('./locales/en.json'), de: () => import('./locales/de.json') }
+const known = new Map<Language, { locale: Locale; texts: Texts }>()
 
 /** Texts from any file. A key without a text or a place without its value is an error: nobody should read either on a page. */
-export function makeTexts(language: Language, locale: Record<string, string>): Texts {
+export function makeTexts(language: Language, locale: Locale): Texts {
   const plural = new Intl.PluralRules(language)
   const number = new Intl.NumberFormat(language)
   return {
@@ -45,14 +48,22 @@ export function makeTexts(language: Language, locale: Record<string, string>): T
   }
 }
 
-const made = new Map<Language, Texts>()
+export const learn = (language: Language, locale: Locale): unknown => known.set(language, { locale, texts: makeTexts(language, locale) })
 
-/** The texts of one language of the Console. */
-export function textsOf(language: Language): Texts {
-  const texts = made.get(language) ?? makeTexts(language, LOCALES[language])
-  made.set(language, texts)
-  return texts
+/** Before `textsOf`. It rejects when the Runtime is away, or has another version by now. */
+export async function loadTexts(language: Language): Promise<void> {
+  if (!known.has(language)) learn(language, (await FILES[language]()).default)
 }
+
+/** The texts of a language that is loaded. */
+export function textsOf(language: Language): Texts {
+  const found = known.get(language)
+  if (!found) throw new Error(`The texts of ${language} are not loaded. A test imports textsOf from i18n/all.ts`)
+  return found.texts
+}
+
+/** The key with this name, for one that ends with a word of the Runtime. Null: there is no such text. Each language has the same ones. */
+export const keyNamed = (name: string): TextKey | null => ([...known.values()].some(({ locale }) => Object.hasOwn(locale, name)) ? (name as TextKey) : null)
 
 /** The language of the browser that the Console has, else English. */
 export function languageOf(wanted: readonly string[]): Language {

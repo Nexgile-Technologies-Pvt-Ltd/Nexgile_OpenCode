@@ -58,6 +58,26 @@ One run (`runs/<run>`) has four depths, each with an address of its own:
 - **Times** are those of the person's own time zone. When the clocks change during a run, each time says how far it is from UTC.
 - A long run shows its first 200 entries and its last 20, and more on request.
 
+### Finding runs by everything
+
+An area with the [new part](runtime.md#new-parts-of-an-area) `runs` has more on this page (`src/runs/pages/FindRuns.tsx`). It begins with the last seven days; an address that asks for something else, such as one from before, still finds runs of any time. What is asked for stands in the address (`src/runs/filter.ts`), so a link, "Back" and a reload come to the same runs.
+
+| Part | What it does |
+| --- | --- |
+| Filter | Time, agent, state, slower than, model and tool stand there always. **+ Filter** has the others: workflow, package, release, who, what kind of start, dearer than, error, tag, and when it ended. Each lists only what the runs of this time have. The words at the right say how many runs fit, and of how many. The days are those of the area, also when its clocks change |
+| How long a run takes | Half of the runs, 95% and 99% of them are over within this time. It is the time in which a run works, without the times at which it waits for a person, an event or a day. Runs that are not over do not count here |
+| Runs with an error | Those that failed or became overdue |
+| Cost | What the models of these runs cost |
+| A press on a time in a chart | Asks for the runs of that time, in the second chart only for those with an error. The same stands under **The numbers as a table**, with a link for each time, for whoever uses a keyboard or a screen reader |
+| Numbers by tool and by model | How often it was called, by how many runs, how long one call takes, how many went wrong or were refused, and the cost of a model. Its name leads to its runs |
+| **Save this view** | Keeps the filter under a name. It can be shared with everybody of the area: each of them finds the runs that they may see, with numbers of these runs only. Its owner and an administrator change and delete it. When two change it at the same time, the second one is told. The words of the search are not kept, because they can be the name of a customer |
+| Tags | Everybody with a role of the Runtime puts words of their own on a run, on its page, and finds it by them. Somebody who has only a role that a package names does not see them. They are deleted with the personal data of the case |
+| Two runs that are chosen in the list | **Compare the two** shows them side by side (`runs/compare/<run>/<run>`) |
+
+- **The numbers are those of the list**: one short row for each run is written in the same moment as the run itself ([database.md](database.md)). So they are never behind, nothing counts twice after a program was killed, and a filter over a million runs answers within a second. After the update that brought it, the Runtime counts the runs of before beside its other work, the newest first, in areas that have this part. Until all are counted, the page says from when on its numbers are complete.
+- The page asks again every five seconds, for the charts of an area with more than 50,000 runs every 30.
+- Programs read the same with an access key: `GET /api/v1/areas/<area>/runs?with=facts`, `/runs/numbers`, `/runs/uses` and `/runs/choices` ([the description of all routes](runtime-openapi.json)).
+
 ### Trying a failed step again
 
 An operator who opens a run that failed has the button **Try the step again**, with a reason (`src/runs/pages/RunAgain.tsx`). The run goes on from the step at which it failed, and the page says before what that means for this one: the agent begins its task from the start, those who have to approve are asked once more, the budget begins from zero. What was done stays done, so an action that has happened does not happen a second time. When the step fails once more, what the workflow does after a failure is done anew: a person is asked again, and the page shows that step as "done again, time 2". Who did it, when and why stands in the story of the run. When the step fails again, it can be tried once more.
@@ -282,7 +302,7 @@ When two administrators change the same agent, the second is told and sees what 
 
 1. Write `src/pages/<Name>.tsx`, a component that takes `ConsolePageProps` (`area` with the person's roles in it, `me`, and `rest`, the parts of the address after the page) and begins with `<Page title={…} known={…}>`.
 2. Add a line to `PAGES` in `src/pages/index.ts`: its `path`, its title, and in `needs` the route whose callers see it. Its code is loaded when somebody opens it.
-3. Put its texts into `src/i18n/locales/en.json` and `de.json`.
+3. Put its texts into `src/i18n/locales/en.json` and `de.json`. A browser loads only the one that is read, so a unit test takes `textsOf` and `LOCALES` from `src/i18n/all.ts`, which has both. A text whose key ends with a word of the Runtime is found with `keyNamed`.
 4. Add a test in `e2e/`, with `expectAccessible(page)` on each state of the page. `bench.signInAs(context, 'Ada', { finance: ['auditor'] })` signs a person in.
 5. Put each button that changes something into `e2e/support/buttons.ts`. `e2e/buttons.e2e.ts` presses all of them while the answer goes wrong, and fails when a request of the Console that changes something is not in this table.
 
@@ -344,7 +364,7 @@ A press can also replace the button that has the keyboard, such as "Take back" b
 </Lingers>
 ```
 
-`Lingers` keeps a part for 300 ms after its end, unseen. `Question` is a group whose name is the question, and its first button has the keyboard, so the person hears both. `autoFocus` stands in no other place; the same test holds this.
+`Lingers` keeps a part for 300 ms after its end, unseen. `Question` is a group whose name is the question, and its first button has the keyboard, so the person hears both. `autoFocus` stands in no other place but the filter of the runs, whose fields open below the choice that had the keyboard, which stays; the same test holds this.
 
 ### Listening to it
 

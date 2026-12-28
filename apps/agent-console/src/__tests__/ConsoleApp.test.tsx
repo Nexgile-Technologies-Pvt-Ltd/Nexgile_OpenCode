@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { ConsoleApp } from '../ConsoleApp.tsx'
+import '../i18n/all.ts'
 import { DEV_PORT } from '../port.ts'
 import { ConsoleProvider, createConsole } from '../state/console.tsx'
 

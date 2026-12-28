@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createClient, type Answer, type CallInput, type Client, type ClientOptions } from '../api/client.ts'
 import type { RouteId } from '../api/routes.ts'
-import { languageOf, LANGUAGES, textsOf, type Language, type Texts } from '../i18n/index.ts'
+import { languageOf, LANGUAGES, loadTexts, textsOf, type Language, type Texts } from '../i18n/index.ts'
 import { Address, type AddressOptions, type Place } from './address.ts'
 import { Answers, type Known } from './answers.ts'
 import { Connection, type ConnectionOptions, type ConnectionState } from './connection.ts'
@@ -34,15 +34,19 @@ export function createConsole({ base, build, memory = createMemory(), ...options
   return { client, connection, answers: new Answers(client, options.connection?.now), address: new Address({ base: new URL(base).pathname, window: options.window }), memory, voice: new Voice() }
 }
 
+/** The one that somebody has chosen in this browser, else that of the browser. */
+export const languageNow = ({ memory }: Pick<Console, 'memory'>): Language => LANGUAGES.find((one) => one === memory.get('language')) ?? languageOf(globalThis.navigator?.languages ?? [])
+
 interface Shared extends Console {
   texts: Texts
   setLanguage(language: Language): void
 }
 const Context = createContext<Shared | null>(null)
 
+/** The texts of `languageNow` have to be loaded before. */
 export function ConsoleProvider({ console, children }: { console: Console; children: ReactNode }) {
-  const { memory, connection } = console
-  const [language, setOwn] = useState<Language>(() => LANGUAGES.find((one) => one === memory.get('language')) ?? languageOf(globalThis.navigator?.languages ?? []))
+  const { memory, connection, client } = console
+  const [language, setOwn] = useState<Language>(() => languageNow(console))
   useEffect(() => {
     document.documentElement.lang = language
   }, [language])
@@ -66,10 +70,14 @@ export function ConsoleProvider({ console, children }: { console: Console; child
       texts: textsOf(language),
       setLanguage(next) {
         memory.set('language', next)
-        setOwn(next)
+        loadTexts(next).then(
+          () => setOwn(next),
+          // its answer, or that there is none, says why: the page stays in the language that it has
+          () => client('me.get').catch(() => undefined),
+        )
       },
     }),
-    [console, language, memory],
+    [console, language, memory, client],
   )
   return <Context.Provider value={shared}>{children}</Context.Provider>
 }

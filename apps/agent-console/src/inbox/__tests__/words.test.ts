@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { AnswerProblemCode, InboxRefusal } from '@nexgile/agent-runtime/people'
-import { LANGUAGES, LOCALES, textsOf } from '../../i18n/index.ts'
+import { LANGUAGES, LOCALES, textsOf } from '../../i18n/all.ts'
 import { NO_NAMES } from '../../runs/types.ts'
 import { askerOf, deedOf, limitWords, problemText, roleName } from '../words.ts'
 

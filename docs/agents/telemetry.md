@@ -75,6 +75,8 @@ An administrator can let the traces of one area hold what goes in and out, for 3
 
 ## Numbers
 
+For looking into the runs of one area nobody needs a system of their own: [the page Runs of the Console](console.md#finding-runs-by-everything) has charts of time, errors and cost, and numbers by tool and by model.
+
 Once a minute all numbers go out, those of all areas together. The attribute `nexgile.area` says of which area one is.
 
 **What happened** is counted from the events of the record, since the setting is there for the first time. Each event counts once, also when a program stops in the middle, and a restart does not begin at 0 again. Test runs do not count. A duration is a histogram in seconds.

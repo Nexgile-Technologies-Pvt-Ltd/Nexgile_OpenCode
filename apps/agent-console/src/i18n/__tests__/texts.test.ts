@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { LANGUAGES, languageOf, LOCALES, makeTexts, textsOf } from '../index.ts'
+import { LANGUAGES, languageOf, LOCALES, makeTexts, textsOf } from '../all.ts'
 
 const SRC = join(import.meta.dir, '../..')
 const places = (text: string): string[] => [...text.matchAll(/\{\{(\w+)\}\}/g)].map((match) => match[1]!).sort()

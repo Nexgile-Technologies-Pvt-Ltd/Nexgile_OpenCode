@@ -1,0 +1,245 @@
+/** The filters that a person keeps, and those that others share with the area. A view keeps what is asked for, never the runs: everybody finds their own with it. */
+import { useEffect, useId, useRef, useState } from 'react'
+import { ApiError, type Answer } from '../../api/client.ts'
+import { useAnswer, useConsole, useTexts, type Shown } from '../../state/console.tsx'
+import { ErrorWords } from '../../ui/ErrorNotice.tsx'
+import { FIELD } from '../../ui/field.ts'
+import { Notice } from '../../ui/Notice.tsx'
+import { visible } from '../../ui/outside.ts'
+import { ReasonDialog, type Failure } from '../../ui/ReasonDialog.tsx'
+import { type Filter, keptOf } from '../filter.ts'
+import { type Choices, filterWords, isUnchanged } from '../find-words.ts'
+
+type View = Answer<'run_views.list'>['views'][number]
+type Views = Shown<Answer<'run_views.list'>>
+
+const LONGEST = 100
+
+export interface RunViewsProps {
+  area: string
+  views: Views
+  /** The one that the filter came from, as the address has it. */
+  chosen: View | undefined
+  filter: Filter
+  choices: Choices | undefined
+  timeZone: string
+  onView(filter: Filter, view: string): void
+}
+
+export function RunViews({ area, views, chosen, filter, choices, timeZone, onView }: RunViewsProps) {
+  const texts = useTexts()
+  const { t } = texts
+  const all = views.data?.views ?? []
+  const [own, others] = [all.filter(({ owner }) => owner.isMe), all.filter(({ owner }) => !owner.isMe)]
+  const isChanged = chosen !== undefined && !isUnchanged(chosen, filter)
+  const shared = { area, views, filter, words: filterWords(texts, { ...filter, search: undefined }, choices, timeZone), onView }
+  const option = (view: View) => (
+    <option key={view.id} value={view.id}>
+      {visible(view.name)}
+      {view === chosen && isChanged && ` ${t('runs.views.isChanged')}`}
+      {!view.owner.isMe && ` (${visible(view.owner.name)})`}
+    </option>
+  )
+  return (
+    <>
+      <select
+        aria-label={t('runs.views')} value={chosen?.id ?? ''} className={`${FIELD} min-w-44 max-sm:flex-1 sm:w-56`}
+        onChange={({ target: { value } }) => {
+          const view = all.find(({ id }) => id === value)
+          onView(view ? (view.filter as Filter) : filter, view?.id ?? '')
+        }}
+      >
+        <option value="">{t(all.length === 0 ? 'runs.views.none' : 'runs.views.choose')}</option>
+        {own.length > 0 && <optgroup label={t('runs.views.own')}>{own.map(option)}</optgroup>}
+        {others.length > 0 && <optgroup label={t('runs.views.shared')}>{others.map(option)}</optgroup>}
+      </select>
+      <KeepView {...shared} chosen={isChanged && chosen.mayChange ? chosen : undefined} />
+      {chosen?.mayChange && (
+        <>
+          <EditView key={chosen.id} {...shared} chosen={chosen} />
+          <DeleteView {...shared} chosen={chosen} />
+        </>
+      )}
+    </>
+  )
+}
+
+interface DialogProps {
+  area: string
+  views: Views
+  filter: Filter
+  /** What it asks for, in a line. */
+  words: string
+  onView(filter: Filter, view: string): void
+}
+
+/** What the Runtime says no to, in the words of the page. */
+function Failed({ failure: { error, isHeard } }: { failure: Failure }) {
+  const { t } = useTexts()
+  if (error === null) return <Notice kind="bad">{t(isHeard ? 'shell.notDone' : 'runs.views.unsure')}</Notice>
+  if (error.reason === 'name_taken') return <Notice kind="bad">{t('runs.views.nameTaken')}</Notice>
+  if (error.reason === 'too_many_views') return <Notice kind="bad">{t('runs.views.tooMany')}</Notice>
+  if (error.reason === 'changed') return <Notice kind="bad">{t('runs.views.changedMeanwhile')}</Notice>
+  return <ErrorWords error={error} />
+}
+
+interface Written {
+  name: string
+  isShared: boolean
+}
+
+function Fields({ written, isMissing, onWrite }: { written: Written; isMissing: boolean; onWrite(change: Partial<Written>): void }) {
+  const { t } = useTexts()
+  const id = useId()
+  const field = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (isMissing) field.current?.focus()
+  }, [isMissing])
+  return (
+    <>
+      <div>
+        <label htmlFor={id} className="mb-1 block text-label font-medium">
+          {t('runs.views.name')}
+        </label>
+        <input ref={field} id={id} value={written.name} maxLength={LONGEST} autoComplete="off" aria-invalid={isMissing} aria-describedby={isMissing ? `${id}-missing` : undefined} onChange={(event) => onWrite({ name: event.target.value })} className={FIELD} />
+        {isMissing && (
+          <p id={`${id}-missing`} role="alert" className="text-label font-medium text-destructive">
+            {t('runs.views.name.missing')}
+          </p>
+        )}
+      </div>
+      <label className="flex min-h-8 items-start gap-2 text-label pointer-coarse:min-h-11">
+        <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={written.isShared} onChange={(event) => onWrite({ isShared: event.target.checked })} />
+        <span>
+          {t('runs.views.share')} <span className="text-secondary">{t('runs.views.share.more')}</span>
+        </span>
+      </label>
+    </>
+  )
+}
+
+/** Keeps the filter as a new view, or in the one that it came from. */
+function KeepView({ area, views, filter, words, onView, chosen }: DialogProps & { chosen: View | undefined }) {
+  const { t } = useTexts()
+  const { client } = useConsole()
+  const [written, setWritten] = useState<Written>({ name: '', isShared: false })
+  const [isNew, setNew] = useState(true)
+  const [isMissing, setMissing] = useState(false)
+  /** As the person has seen it. What somebody else makes of it while the dialog is open, the Runtime has to notice. */
+  const [seen, setSeen] = useState<View>()
+  const kept = useRef({ id: '', name: '' })
+  const before = useRef<ReadonlySet<string>>(new Set())
+  const change = isNew ? undefined : seen
+  const name = change?.name ?? written.name.trim()
+  const send = async (): Promise<void> => {
+    before.current = new Set(views.data?.views.map(({ id }) => id))
+    const params = { area }
+    const { id } = change
+      ? await client('run_views.change', { params: { ...params, view: change.id }, body: { version: change.version, name: change.name, isShared: change.isShared, filter: keptOf(filter) } })
+      : await client('run_views.add', { params, body: { name, isShared: written.isShared, filter: keptOf(filter) } })
+    kept.current = { id, name }
+  }
+  /** After an answer that got lost, the list says it. */
+  const hasArrived = (): boolean => {
+    const found = views.data?.views.find((one) => one.owner.isMe && (change ? one.id === change.id && one.version > change.version && isUnchanged(one, filter) : one.name === name && !before.current.has(one.id)))
+    if (found) kept.current = { id: found.id, name }
+    return found !== undefined
+  }
+  return (
+    <ReasonDialog
+      label={t('runs.views.keep')} title={t('runs.views.keep')} confirm={t('runs.views.keep.now')} confirmLook="main" reasonLabel={null}
+      onOpen={() => {
+        setSeen(chosen)
+        setNew(chosen === undefined)
+        setWritten({ name: '', isShared: false })
+        setMissing(false)
+      }}
+      isReady={() => {
+        setMissing(name === '')
+        return name !== ''
+      }}
+      send={send} failed={(failure) => <Failed failure={failure} />} refresh={() => void views.refresh()} at={views.at} hasArrived={hasArrived}
+      said={() => t('runs.views.kept', { name: kept.current.name })}
+      onDone={() => {
+        void views.refresh()
+        onView(filter, kept.current.id)
+      }}
+    >
+      <p className="text-label break-words text-secondary">{words}</p>
+      {filter.search !== undefined && <Notice>{t('runs.views.noSearch', { search: visible(filter.search) })}</Notice>}
+      {seen && (
+        <fieldset className="text-label">
+          <legend className="sr-only">{t('runs.views.keep')}</legend>
+          {[false, true].map((asNew) => (
+            <label key={String(asNew)} className="flex min-h-8 items-center gap-2 pointer-coarse:min-h-11">
+              <input type="radio" name="as" className="size-4 shrink-0" checked={isNew === asNew} onChange={() => setNew(asNew)} />
+              <span className="min-w-0 break-words">{asNew ? t('runs.views.keep.new') : t('runs.views.keep.change', { name: visible(seen.name) })}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {isNew && <Fields written={written} isMissing={isMissing && name === ''} onWrite={(more) => setWritten({ ...written, ...more })} />}
+    </ReasonDialog>
+  )
+}
+
+/** Another name, or shared with others or not. Its filter stays. */
+function EditView({ area, views, onView, filter, chosen }: DialogProps & { chosen: View }) {
+  const { t } = useTexts()
+  const { client } = useConsole()
+  const [written, setWritten] = useState<Written>(chosen)
+  const [isMissing, setMissing] = useState(false)
+  const [seen, setSeen] = useState(chosen)
+  const name = written.name.trim()
+  return (
+    <ReasonDialog
+      label={t('runs.views.edit')} title={t('runs.views.edit.title', { name: visible(chosen.name) })} confirm={t('runs.views.keep.now')} confirmLook="main" reasonLabel={null}
+      onOpen={() => {
+        setSeen(chosen)
+        setWritten({ name: chosen.name, isShared: chosen.isShared })
+        setMissing(false)
+      }}
+      isReady={() => {
+        setMissing(name === '')
+        return name !== ''
+      }}
+      send={() => client('run_views.change', { params: { area, view: seen.id }, body: { version: seen.version, name, isShared: written.isShared, filter: seen.filter } })}
+      failed={(failure) => <Failed failure={failure} />} refresh={() => void views.refresh()} at={views.at}
+      hasArrived={() => chosen.version > seen.version && chosen.name === name && chosen.isShared === written.isShared}
+      said={() => t('runs.views.edited', { name })}
+      onDone={() => {
+        void views.refresh()
+        onView(filter, chosen.id)
+      }}
+    >
+      {!chosen.owner.isMe && <Notice>{t('runs.views.ofOther', { name: visible(chosen.owner.name) })}</Notice>}
+      <Fields written={written} isMissing={isMissing && name === ''} onWrite={(more) => setWritten({ ...written, ...more })} />
+    </ReasonDialog>
+  )
+}
+
+function DeleteView({ area, views, onView, filter, chosen }: DialogProps & { chosen: View }) {
+  const { t } = useTexts()
+  const { client } = useConsole()
+  const send = async (): Promise<void> => {
+    try {
+      await client('run_views.delete', { params: { area, view: chosen.id }, query: { version: chosen.version } })
+    } catch (error) {
+      // somebody else was faster: it is gone, and that is what was wanted
+      if (!(error instanceof ApiError && error.code === 'not_found')) throw error
+    }
+  }
+  return (
+    <ReasonDialog
+      label={t('runs.views.delete')} title={t('runs.views.delete.title', { name: visible(chosen.name) })} confirm={t('runs.views.delete.now')} confirmLook="danger" reasonLabel={null}
+      send={send} failed={(failure) => <Failed failure={failure} />} refresh={() => void views.refresh()} at={views.at}
+      goesAway said={() => t('runs.views.deleted', { name: visible(chosen.name) })}
+      onDone={() => {
+        void views.refresh()
+        onView(filter, '')
+      }}
+    >
+      <p className="text-label">{t(chosen.isShared ? 'runs.views.delete.shared' : 'runs.views.delete.own')}</p>
+    </ReasonDialog>
+  )
+}

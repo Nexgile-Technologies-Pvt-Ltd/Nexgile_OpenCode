@@ -2518,6 +2518,7 @@ export interface ApiRoutes {
         } | null
       }>
       next: string | null
+      timeZone?: string
     }
   }
   /** One run: its state, its release, the names of what is in it, and how many events it has. */
@@ -2606,6 +2607,19 @@ export interface ApiRoutes {
         }>
         agents: Record<string, string>
       }
+      facts?: {
+        version: string
+        tookMs: number | null
+        isWorking: boolean
+        tools: Array<{
+          id: string
+          title: string | null
+          times: number
+          errors: number
+          tookMs: number
+        }>
+        tags: Array<string>
+      } | null
     }
   }
   /** What happened in a run, in its order, after the event with the number `after`. Ask again with the last number to follow a run. */

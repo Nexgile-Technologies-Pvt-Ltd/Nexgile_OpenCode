@@ -1,7 +1,7 @@
 /** Every event has its sentence in every language, and the sentence never holds a value of the case. */
 import { describe, expect, test } from 'bun:test'
 import type { Actor, BoxLimit, CodeRefusal, ContentGapKind, ContentKind, ContentMarkKind, ContentPlace, LeftOut, Refusal, RunEvent, RunEventType } from '@nexgile/agent-runtime/contracts'
-import { LANGUAGES, LOCALES, makeTexts } from '../../i18n/index.ts'
+import { LANGUAGES, LOCALES, makeTexts } from '../../i18n/all.ts'
 import { sentenceOf } from '../sentence.ts'
 import { NO_NAMES } from '../types.ts'
 import { Words } from '../words.ts'

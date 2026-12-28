@@ -1,6 +1,6 @@
 /** What a run waits for, in every language: a person who looks at the list sees why a case does not go on. */
 import { expect, test } from 'bun:test'
-import { textsOf } from '../../i18n/index.ts'
+import { textsOf } from '../../i18n/all.ts'
 import { type WaitsFor, waitSentences } from '../waits.ts'
 
 const one = (about: WaitsFor['about'], more: Partial<WaitsFor> = {}): WaitsFor => ({ about, id: 'a', role: null, people: [], name: null, key: null, since: 'Monday', until: 'Friday', ...more })

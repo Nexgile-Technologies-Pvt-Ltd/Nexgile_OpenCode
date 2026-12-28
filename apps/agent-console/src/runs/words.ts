@@ -1,6 +1,6 @@
 /** Names and values as they stand in a sentence. */
 import type { ApprovalDecision, Json, Problem, ToolRef } from '@nexgile/agent-runtime/contracts'
-import { LOCALES, type TextKey, type Texts, type TextValues } from '../i18n/index.ts'
+import { keyNamed, type TextKey, type Texts, type TextValues } from '../i18n/index.ts'
 import type { Times } from './times.ts'
 import { nameIn, type RunNames } from './types.ts'
 
@@ -156,4 +156,4 @@ export class Words {
 }
 
 /** The text for a known reason. */
-export const problemKey = (code: string): TextKey | null => (Object.hasOwn(LOCALES.en, `runs.problem.${code}`) ? (`runs.problem.${code}` as TextKey) : null)
+export const problemKey = (code: string): TextKey | null => keyNamed(`runs.problem.${code}`)

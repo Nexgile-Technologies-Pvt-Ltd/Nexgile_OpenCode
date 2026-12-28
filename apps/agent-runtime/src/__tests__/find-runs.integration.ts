@@ -210,6 +210,10 @@ test('the list says of each run what it did only to who asks for it', async () =
   expect(more.facts.tools.map(({ id, title, times, errors }: { id: string; title: string; times: number; errors: number }) => ({ id, title, times, errors })).sort((a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : 1))).toEqual([{ id: 'book-refund', title: 'Book a refund', times: 1, errors: 0 }, { id: 'get-refund', title: 'Read the refund of an invoice', times: 1, errors: 0 }])
   const { facts, ...rest } = more
   expect(rest).toEqual(plain)
+  expect((await get('/runs?search=INV-1&with=facts')).body.timeZone).toBe('Europe/Berlin')
+  expect((await get('/runs?search=INV-1')).body).not.toHaveProperty('timeZone')
+  // one run has them too
+  expect((await get(`/runs/${run.slow}`)).body.facts).toEqual(facts)
 })
 
 describe('tags', () => {

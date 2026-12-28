@@ -3,7 +3,7 @@
  * different, with a key; `agents.change.<key>` is its name, and a test goes through all keys of `CHANGE_KEYS`.
  */
 import type { Answer } from '../api/client.ts'
-import { LOCALES, type TextKey, type Texts } from '../i18n/index.ts'
+import { keyNamed, type TextKey, type Texts } from '../i18n/index.ts'
 import { moneyIn } from '../inbox/money.ts'
 import { roleName } from '../inbox/words.ts'
 import { visible } from '../ui/outside.ts'
@@ -25,7 +25,10 @@ const PART_THINGS: Readonly<Record<string, string>> = { actions: 'action', agent
 const INSIDE_THINGS: Readonly<Record<string, string>> = { step: 'step', trigger: 'trigger', branch: 'branch', row: 'row', form_field: 'form_field', connection: 'connection', model: 'model', statement: 'policy.statement' }
 
 /** While a Runtime is replaced, a newer one can answer an older page: then the key itself stands there. */
-const nameOf = ({ t, language }: Texts, key: string): string => (Object.hasOwn(LOCALES[language], `agents.change.${key}`) ? t(`agents.change.${key}` as TextKey) : key)
+const nameOf = ({ t }: Texts, key: string): string => {
+  const name = keyNamed(`agents.change.${key}`)
+  return name ? t(name) : key
+}
 
 const called = (texts: Texts, key: string, name: string | undefined): string => (name ? texts.t('agents.change.called', { thing: nameOf(texts, key), name: visible(name) }) : nameOf(texts, key))
 

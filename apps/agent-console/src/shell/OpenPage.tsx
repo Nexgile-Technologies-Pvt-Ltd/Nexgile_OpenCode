@@ -1,4 +1,4 @@
-/** Loads the code of a page and shows it. A mistake in one page leaves the frame around it, with the way to the other pages. */
+/** Loads the code of a page, or of a large part of one, and shows it. A mistake in one page leaves the frame around it, with the way to the other pages. */
 import { Component, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import type { ConsolePage, ConsolePageProps } from '../pages/index.ts'
 import { useConnection, useConsole, useTexts } from '../state/console.tsx'
@@ -8,7 +8,8 @@ import { Notice } from '../ui/Notice.tsx'
 
 const loaded = new Map<string, ComponentType<ConsolePageProps>>()
 
-export function OpenPage({ page, ...props }: ConsolePageProps & { page: ConsolePage }) {
+/** `path`: under which it is remembered that the code is there. */
+export function OpenPage({ page, ...props }: ConsolePageProps & { page: Pick<ConsolePage, 'path' | 'load'> }) {
   const [Loaded, setLoaded] = useState<ComponentType<ConsolePageProps> | null>(() => loaded.get(page.path) ?? null)
   const [hasFailed, setFailed] = useState(false)
   useEffect(() => {

@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { ConsoleApp } from './ConsoleApp.tsx'
-import { ConsoleProvider, createConsole } from './state/console.tsx'
+import { loadTexts } from './i18n/index.ts'
+import { ConsoleProvider, createConsole, languageNow } from './state/console.tsx'
 import './style.css'
 
 const dark = matchMedia('(prefers-color-scheme: dark)')
@@ -9,8 +10,14 @@ follow()
 dark.addEventListener('change', follow)
 
 const build = document.querySelector<HTMLMetaElement>('meta[name="runtime-build"]')?.content ?? ''
-createRoot(document.getElementById('root')!).render(
-  <ConsoleProvider console={createConsole({ base: document.baseURI, build })}>
-    <ConsoleApp />
-  </ConsoleProvider>,
+const console = createConsole({ base: document.baseURI, build })
+loadTexts(languageNow(console)).then(
+  () =>
+    createRoot(document.getElementById('root')!).render(
+      <ConsoleProvider console={console}>
+        <ConsoleApp />
+      </ConsoleProvider>,
+    ),
+  // The Runtime went away, or got another version, since the first file. There is no text yet that could say it: the browser does
+  () => setTimeout(() => location.reload(), 2000),
 )

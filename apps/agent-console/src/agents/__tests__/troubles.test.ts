@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { PAGES } from '../../pages/index.ts'
-import { LANGUAGES, textsOf } from '../../i18n/index.ts'
+import { LANGUAGES, textsOf } from '../../i18n/all.ts'
 import { pageOf, titleOf, TROUBLES } from '../troubles.ts'
 
 test('each trouble has a title of its own in each language, and one that nobody knows here is shown with its code', () => {

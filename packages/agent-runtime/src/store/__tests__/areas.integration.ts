@@ -1179,6 +1179,11 @@ const READS_MANY: Record<string, string> = {
   takeOldRuns: 'cleaning up: of the runs that are old enough to go, none may in this history, so it looks at each',
   listLostRuns: 'the check of the whole record',
   listRunsOfList: 'gives all runs of a list, which here are 20,000',
+  // one short row for each run of the asked time, which on the page are seven days. A million runs take less than 0.8 seconds (#2047)
+  findRuns: 'the page of the runs: from the newest run on, until 50 are found that fit',
+  numbersOfRuns: 'as findRuns: its charts add up all runs of the asked time',
+  sumRunUses: 'as numbersOfRuns, when somebody opens the numbers by tool and by model',
+  listRunChoices: 'as numbersOfRuns: what there is to choose from in the filter',
 }
 
 test('no function reads a whole table after 20,000 runs, but for those that are named with their reason', async () => {

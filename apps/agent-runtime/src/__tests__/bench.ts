@@ -80,6 +80,9 @@ BOOKING_AREAS.push('ramp')
 BOOKING_AREAS.push('fort')
 // and those of the channels (#1989): with three of them, with a thousand people in one, and with none yet. The buttons are pressed in `echo`
 BOOKING_AREAS.push('lagoon', 'atoll', 'geyser')
+// and those in which runs are found by everything (#2047): with many, with a few, with none yet, for people with fewer rights, and for the tests by hand
+const WITH_RUNS = ['vista', 'summit', 'plain', 'ridge', 'crest', 'knoll']
+BOOKING_AREAS.push(...WITH_RUNS)
 const channels = madeUpChannels({ echo: [['chat', 'Made-up chat']], lagoon: [['teams', 'Microsoft Teams'], ['slack', 'Slack'], ['telegram', 'Telegram']], atoll: [['teams', 'Microsoft Teams']], geyser: [] })
 channels.talks.offered = [{ id: 'help.desk', title: 'Help desk' }, { id: 'refunds.agent', title: 'Refunds' }]
 // and those of the sealed boxes (#2072): where code is off, where it is allowed, and where it was broken off. The buttons are pressed in `echo`
@@ -87,7 +90,7 @@ const BOX_AREAS = ['canyon', 'grotto', 'cavern']
 BOOKING_AREAS.push(...BOX_AREAS)
 const boxes = await madeUpBoxes()
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : [])]
+const partsIn = (area: string): string[] => [...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
@@ -415,6 +418,35 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       select cases.area_id, cases.run_id, cases.id, runs.release_id, 'refunds', 'refund', 'done', 'event', 'trigger-1', '{}', cases.created_at, cases.created_at, cases.created_at
       from cases, runs where cases.area_id = ${area} and cases.id like 'many-%' and runs.area_id = ${area} and runs.id = ${like}`
     await owner`analyze runs`
+  },
+  /**
+   * So many runs of the package `bookings` in the last days until now, `LETTER-1` the newest. One of 40 has failed and one of 60 waits. Since the
+   * last third of the days the read takes ten times as long. `release`: of `bookings`. `person`: one of five works in their name. An area
+   * that has them already keeps them.
+   */
+  async runsToFind({ area, count, days = 7, release, person }) {
+    const [byKind, by] = [installation.owner`case when ${person !== undefined}::boolean and i % 5 = 0 then 'person' else 'event' end`, installation.owner`case when ${person !== undefined}::boolean and i % 5 = 0 then ${person ?? ''} else 'trigger-1' end`]
+    if ((await installation.owner`select 1 from runs where area_id = ${area} and id = ${`found-${area}-1`}`).length > 0) return
+    await installation.owner.begin(async (sql) => {
+      // the rows are written as they stand at last
+      await sql`set local session_replication_role = replica`
+      await sql`create temporary table made on commit drop as
+        select i, 'found-' || ${area}::text || '-' || i as id, at, case when i % 40 = 7 then 'failed' when i % 60 = 3 then 'waiting' else 'done' end as state, case when i % 4 = 0 then 'pay' else 'look' end as workflow,
+          800 + (i * 7919 % 1500) as own, (120 + (i * 104729 % 200)) * case when at > now() - ${days}::int * interval '8 hours' then 10 else 1 end as read, (20 + i % 60)::numeric / 1000 as usd, ${byKind} as by_kind, ${by} as by
+        from generate_series(1, ${count}::int) i cross join lateral (select now() - (i - 0.9) * ${days}::int * interval '1 day' / ${count}::int as at) t`
+      await sql`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at) select ${area}, id, 'bookings', workflow, 'LETTER-' || i, id, at, at from made`
+      await sql`insert into runs (area_id, id, case_id, release_id, package, workflow, state, started_by_kind, started_by, input, created_at, started_at, ended_at, cost_usd, error)
+        select ${area}, id, id, ${release}, 'bookings', workflow, state, by_kind, by, '{}', at, at, case when state <> 'waiting' then at + (own + read) * interval '1 millisecond' end, usd,
+          case when state = 'failed' then '{"code":"unavailable","message":"The system did not answer.","step":"read"}'::jsonb end from made`
+      await sql`insert into run_facts (area_id, run_id, case_id, at, package, workflow, release_id, state, started_by_kind, started_by, error, cost_usd, worked_ms, uses)
+        select ${area}, id, id, at, 'bookings', workflow, ${release}, state, by_kind, by, case when state = 'failed' then 'unavailable' end, usd, own + read,
+          array['agent:refund-booker', 'model:own/made-up', 'tool:get-invoice'] || case when workflow = 'pay' then array['tool:book-refund'] else '{}' end from made`
+      if (person !== undefined) await sql`insert into starts (area_id, run_id, trigger_id, for_person, asked_at, begun_at, given_at) select ${area}, id, 'by-hand', by, at, at, at from made where by_kind = 'person'`
+      await sql`insert into run_uses (area_id, run_id, kind, name, times, errors, took_ms, cost_usd)
+        select ${area}, id, kind, name, 1, case when state = 'failed' and kind = 'read' then 1 else 0 end, case kind when 'read' then read when 'model' then own * 2 / 3 else own / 5 end, case when kind = 'model' then usd else 0 end
+        from made cross join (values ('read', 'get-invoice'), ('model', 'own/made-up'), ('action', 'book-refund')) used (kind, name) where kind <> 'action' or workflow = 'pay'`
+    })
+    await installation.owner`vacuum analyze`
   },
   /**
    * So many people with the role `operator`, `Person 0001` and on, so many access keys that are newer than the first one, `Key 0001`, and so

@@ -27,7 +27,10 @@ export interface ReasonDialogProps {
   confirm: string
   /** Of that button, when it is another one than that of the first. */
   confirmLook?: Look
-  reasonLabel: string
+  /** Null: nobody has to say why. What the person writes then stands in `children`. */
+  reasonLabel: string | null
+  /** Asked before it is sent: false when something is missing in `children`, which says so itself. */
+  isReady?(): boolean
   /** What will happen, and what else has to be chosen. */
   children?: ReactNode
   /** The person opens it: for a dialog about something that can change while they write. */
@@ -65,7 +68,7 @@ export function ReasonDialog({ label, look, confirmLook = look, onOpen, ...rest 
   )
 }
 
-function Asking({ look, title, confirm, reasonLabel, children, send, failed, refresh, at, hasArrived, said, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'confirmLook' | 'onOpen'> & { close(): void }) {
+function Asking({ look, title, confirm, reasonLabel, isReady, children, send, failed, refresh, at, hasArrived, said, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'confirmLook' | 'onOpen'> & { close(): void }) {
   const { voice, address, texts: { t } } = useConsole()
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -84,7 +87,7 @@ function Asking({ look, title, confirm, reasonLabel, children, send, failed, ref
   const toHeading = (): void => document.querySelector<HTMLElement>('main h1')?.focus()
   useEffect(() => {
     openDialog(dialog.current)
-    field.current?.focus()
+    ;(field.current ?? dialog.current?.querySelector<HTMLElement>('input, select, textarea'))?.focus()
     const here = address.here()
     return () => {
       // the page took the button away while the dialog was open, because what it does was done already
@@ -95,8 +98,8 @@ function Asking({ look, title, confirm, reasonLabel, children, send, failed, ref
     }
   }, [])
   const done = (): void => {
-    // Without a dialog, the page was faster than the answer, and has said it
-    if (dialog.current) {
+    // Without a dialog, the page was faster than the answer, and has said it. It can still be there for a moment
+    if (dialog.current && !isClosed.current) {
       isClosed.current = true
       dialog.current.close()
       if (goesAway) toHeading()
@@ -119,8 +122,10 @@ function Asking({ look, title, confirm, reasonLabel, children, send, failed, ref
     event.preventDefault()
     if (isBusy.current) return
     const why = reason.trim()
-    setMissing(why === '')
-    if (why === '') return field.current?.focus()
+    const lacks = reasonLabel !== null && why === ''
+    setMissing(lacks)
+    if (lacks) return field.current?.focus()
+    if (isReady?.() === false) return
     isBusy.current = true
     setSending(true)
     try {
@@ -142,28 +147,30 @@ function Asking({ look, title, confirm, reasonLabel, children, send, failed, ref
         </h2>
         <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4 sm:px-6 sm:py-5">
           {children}
-          <div>
-            <label htmlFor={`${id}-reason`} className="mb-1 block text-label font-medium">
-              {reasonLabel}
-            </label>
-            <textarea
-              ref={field}
-              id={`${id}-reason`}
-              rows={2}
-              maxLength={2000}
-              value={reason}
-              aria-invalid={isMissing}
-              // what is about to be done: Orca leaves the name of the dialog out in Firefox
-              aria-describedby={isMissing ? `${id}-missing ${id}-title` : `${id}-title`}
-              onChange={(event) => setReason(event.target.value)}
-              className={FIELD}
-            />
-            {isMissing && (
-              <p id={`${id}-missing`} role="alert" className="text-label font-medium text-destructive">
-                {t('reason.missing')}
-              </p>
-            )}
-          </div>
+          {reasonLabel !== null && (
+            <div>
+              <label htmlFor={`${id}-reason`} className="mb-1 block text-label font-medium">
+                {reasonLabel}
+              </label>
+              <textarea
+                ref={field}
+                id={`${id}-reason`}
+                rows={2}
+                maxLength={2000}
+                value={reason}
+                aria-invalid={isMissing}
+                // what is about to be done: Orca leaves the name of the dialog out in Firefox
+                aria-describedby={isMissing ? `${id}-missing ${id}-title` : `${id}-title`}
+                onChange={(event) => setReason(event.target.value)}
+                className={FIELD}
+              />
+              {isMissing && (
+                <p id={`${id}-missing`} role="alert" className="text-label font-medium text-destructive">
+                  {t('reason.missing')}
+                </p>
+              )}
+            </div>
+          )}
           <div role="alert" className="empty:hidden">
             {failure && !isThere && !isSending && failed(failure)}
           </div>
