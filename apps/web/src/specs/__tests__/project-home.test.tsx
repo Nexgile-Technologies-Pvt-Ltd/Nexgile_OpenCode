@@ -120,6 +120,14 @@ describe('this browser\'s list of what the person opened', () => {
     expect(forgetRecentHref(SCOPE, '/o/acme/specs/NEX/items/NEX-1?thread=abc', s).map(e => e.id)).toEqual(['w2'])
     expect(readRecent(SCOPE, s).map(e => e.id)).toEqual(['w2'])
   })
+
+  test('a spec that was deleted leaves the list with each of its documents, and one with a longer name stays', () => {
+    const s = new MemoryStorage()
+    for (const [id, href] of [['d1', 's/basket/requirements'], ['d2', 's/basket/design?chat=c1'], ['d3', 's/basket'], ['d4', 's/basket-merge/requirements']] as const) {
+      recordRecent(SCOPE, { kind: 'document', id, label: id, href: `/o/acme/specs/NEX/${href}` }, NOW, s)
+    }
+    expect(forgetRecentHref(SCOPE, '/o/acme/specs/NEX/s/basket', s).map(e => e.id)).toEqual(['d4'])
+  })
 })
 
 describe('prompt chips', () => {

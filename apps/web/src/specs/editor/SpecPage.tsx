@@ -73,7 +73,7 @@ import { RepoSyncStatus, SpecDownload } from '../repo/RepoSyncStatus'
 import { SpecPublicationLine } from '../publishing/SpecPublicationLine'
 import { SpecRequestsField } from '../requests/SpecRequestsField'
 import { useSpecApprovals } from '../approvals/store'
-import { isDocumentKind, projectPath, scopePath, sourcesToCheckPath, specContractPath, specImpactPath, specPath, specPlanPath } from '../paths'
+import { isDocumentKind, projectPath, requirementsPath, scopePath, sourcesToCheckPath, specContractPath, specImpactPath, specPath, specPlanPath } from '../paths'
 import { specWorkItemsPath } from '../views/model/query-url'
 import { DOCUMENT_NAME_KEYS, flowWords, phaseOf, TYPE_KEYS, workflowState } from '../phase'
 import { specsProblem } from '../specs-errors'
@@ -474,7 +474,11 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
               project={project}
               item={{ of: 'spec', id: ready.id, title: ready.title }}
               onRenamed={() => void loadSpec(true)}
-              onDeleted={() => navigateShell(projectPath(org.slug, project.key), { replace: true })}
+              onDeleted={() => {
+                if (userId) forgetRecentHref({ userId, orgId: org.orgId, projectId: project.id }, specPath(org.slug, project.key, specSlug))
+                // to the list that has it under "Deleted specs" now, from where it can be restored
+                navigateShell((isNew ? requirementsPath : projectPath)(org.slug, project.key), { replace: true })
+              }}
             />
             <SpecDownload orgId={org.orgId} projectId={project.id} specId={ready.id} />
           </div>
