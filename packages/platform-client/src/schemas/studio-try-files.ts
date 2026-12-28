@@ -13,7 +13,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { StudioPerson } from './studio-projects.ts'
 
 export const STUDIO_TRY_FILE_LIMITS = {
@@ -34,7 +34,7 @@ const L = STUDIO_TRY_FILE_LIMITS
 /** A file in the input of a try, in that of one step or in an answer: at the place `path` of the value, which has nothing there. */
 export const StudioTryFile = z.strictObject({
   path: z.array(z.union([z.string().max(200), z.number().int().min(0).max(1_000)])).min(1).max(20),
-  name: z.string().min(1).max(300),
+  name: z.string().min(1).max(300).refine(noBidiControls, BIDI_CONTROLS_MESSAGE),
   /** It is made up, and this is its text. With neither this nor `file` nobody can read anything in it, as in a photo. */
   text: z.string().max(L.textChars).optional(),
   /** It was handed in. */
