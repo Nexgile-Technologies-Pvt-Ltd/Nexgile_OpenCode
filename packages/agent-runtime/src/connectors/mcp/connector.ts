@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { ReadTool } from '@nexgile/agent-spec/mcp'
-import { KeySentAsSchema, ToolCallSchema } from '@nexgile/agent-spec/schema'
+import { KeyPlaceSchema, ToolCallSchema } from '@nexgile/agent-spec/schema'
 import { Turns } from '../../clock/index.ts'
 import type { JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { roomFor } from '../../engine/large.ts'
@@ -67,7 +67,7 @@ const LOOK_WITHIN_MS = 60_000
 const IDLE_MS = 10 * 60_000
 
 /** An action also says where the server gets the key. */
-const OperationSchema = z.strictObject({ ...ToolCallSchema.shape, key_sent_as: KeySentAsSchema.optional() })
+const OperationSchema = z.strictObject({ ...ToolCallSchema.shape, key_sent_as: KeyPlaceSchema.optional() })
 type Operation = z.infer<typeof OperationSchema>
 
 function operationOf(operation: JsonObject): Operation {

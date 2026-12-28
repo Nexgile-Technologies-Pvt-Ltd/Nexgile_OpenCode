@@ -24,6 +24,8 @@ export interface HttpConnection {
   secret: string | null
   /** For a person: another token, after the system did not accept this one. */
   renew?(): Promise<string>
+  /** What the secret may do, when it is a token and its service has said so. */
+  scope?: string | null
 }
 
 export interface HttpWayOptions {
@@ -52,6 +54,8 @@ export interface OpenSystem<S> {
   signal: AbortSignal
   /** Nobody gets to read this in the outcome. */
   hide(secret: string): void
+  /** What the access may do, in the words of the service that gave it. Null: nobody has said so. */
+  scope(): Promise<string | null>
   /** One request. `take` gets a good answer; any other one is a `CallFailure`. */
   send<T>(request: HttpRequest, take: Take<T>, options?: SendOptions): Promise<T>
   /** The same, and once more when a failure may pass: a read always, a write only when nothing came of it (`mayWriteAgain`). */
@@ -84,6 +88,7 @@ interface Access {
   secret: string
   /** Whether another one can be asked for when it is not accepted. */
   isRenewable: boolean
+  scope?: string | null
 }
 /** `refused`: the secret that the system did not accept. Null: nothing is needed. */
 type SignIn = (refused: string | null) => Promise<Access | null>
@@ -154,6 +159,7 @@ export class HttpWay<S extends WaySettings> {
           name,
           signal,
           hide: (secret) => void secrets.push(secret),
+          scope: async () => (await within(signInOnce()(null), signal))?.scope ?? null,
           send,
           async ask(request, take, options) {
             for (let attempt = 1; ; attempt++) {
@@ -198,7 +204,7 @@ export class HttpWay<S extends WaySettings> {
     return { ...connection, settings: this.schema.parse(connection.settings) }
   }
 
-  private signInOf({ settings: { sign_in }, secret, renew }: Omit<HttpConnection, 'settings'> & { settings: S }, { connection, forPerson }: Asked, system: string): SignIn {
+  private signInOf({ settings: { sign_in }, secret, renew, scope }: Omit<HttpConnection, 'settings'> & { settings: S }, { connection, forPerson }: Asked, system: string): SignIn {
     const fixed = (name: string, secret: string, before = ''): SignIn => async () => ({ name, value: before + secret, secret, isRenewable: false })
     checkWay(typeof sign_in === 'object' && 'person' in sign_in, forPerson, system)
     if (sign_in === 'none') return async () => null
@@ -212,13 +218,13 @@ export class HttpWay<S extends WaySettings> {
       return async (refused) => {
         // requests that run at the same time meet the end of the token together
         if (refused === token) await (renewing ??= readable(connection, renew!()).then((other) => { token = other }))
-        return { name: 'authorization', value: `Bearer ${token}`, secret: token, isRenewable: renew !== undefined }
+        return { name: 'authorization', value: `Bearer ${token}`, secret: token, isRenewable: renew !== undefined, scope }
       }
     }
     const client: Client = { settings: sign_in.oauth, secret: usable, system }
     return async (refused) => {
-      const token = await this.tokens.of(client, refused)
-      return { name: 'authorization', value: `Bearer ${token}`, secret: token, isRenewable: true }
+      const { access: token, scope } = await this.tokens.of(client, refused)
+      return { name: 'authorization', value: `Bearer ${token}`, secret: token, isRenewable: true, scope }
     }
   }
 
@@ -238,10 +244,11 @@ export class HttpWay<S extends WaySettings> {
         tell('sent')
         const response = await follow(this.fetch, { ...request, headers }, { way, signal, system, takesRedirects })
         const failure = takesRedirects && isMoved(response) ? null : await failureIn(response, system, at, secrets)
-        if (failure === null) return await take(response, at, secrets)
-        if (failure.kind === 'refused') tell('refused')
-        if (failure.waitMs !== null) gate.pause(failure.waitMs)
-        if (response.status !== 401 || !access?.isRenewable || refused !== null) throw failure
+        const taken = failure ?? (await taking(take(response, at, secrets)))
+        if (!(taken instanceof CallFailure)) return taken.value
+        if (taken.kind === 'refused') tell('refused')
+        if (taken.waitMs !== null) gate.pause(taken.waitMs)
+        if (!isNotSignedIn(taken) || !access?.isRenewable || refused !== null) throw taken
         refused = access.secret
       } catch (error) {
         if (error instanceof CallFailure || error instanceof NoRoom) throw error
@@ -254,6 +261,9 @@ export class HttpWay<S extends WaySettings> {
   }
 }
 
+/** An answer can say no with a good status too. */
+const taking = <T>(work: Promise<T>): Promise<{ value: T } | CallFailure> => work.then((value) => ({ value }), (error: unknown) => { if (error instanceof CallFailure) return error; throw error })
+const isNotSignedIn = ({ kind, code }: CallFailure): boolean => kind === 'refused' && code === 'sign_in_needed'
 const isMoved = ({ status }: Response): boolean => [301, 302, 303, 307, 308].includes(status)
 
 /** One request, and for a read also the next address of the same system. Nothing goes to another host, and so no secret does. */

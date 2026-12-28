@@ -3,7 +3,7 @@
  * such a version, whether what goes in and what comes out fits, and whether a read really changes nothing. This package knows no system by
  * itself. Whoever checks hands in the catalogue, and without it no ready connection is known, so nothing slips through unchecked.
  */
-import { actionOf, appOf, valuesFor, type AppActionFacts, type AppFacts } from '../apps/index.ts'
+import { appOf, sharedFields, valuesFor, type AppActionFacts, type AppFacts } from '../apps/index.ts'
 import { checkValue, typeOfData } from '../expr/index.ts'
 import type { ExprProblem } from '../expr/index.ts'
 import { closest } from '../expr/problem.ts'
@@ -113,7 +113,7 @@ export function checkApps(known: Known, add: Add): PackageExprProblem[] {
         else say(file, [...path, 'properties', name], 'never_filled', `"${action}" of ${app.name} never gives "${name}", so it is never there, and nobody hears why.${guess || ' Take the field out.'}`, 'warning')
       }
     }
-    const [asked, known] = [onlyOf(output, facts.output), onlyOf(facts.output, output)]
+    const [asked, known] = [sharedFields(output, facts.output), sharedFields(facts.output, output)]
     const { errors, warnings } = checkValue('${output}', { output: typeOfData(known), hasNoRun: true }, asked)
     for (const { code, message } of errors) say(file, ['output'], code, `What "${action}" of ${app.name} gives does not fit. ${message}`)
     for (const { code, message } of warnings) say(file, ['output'], code, message, 'warning')
@@ -141,11 +141,3 @@ export function checkApps(known: Known, add: Add): PackageExprProblem[] {
 }
 
 type ExprPath = ReadonlyArray<string | number>
-
-/** The schema with only those fields that the other one has too, however deep. */
-function onlyOf(schema: DataSchema, other: DataSchema): DataSchema {
-  if (schema.type === 'array' && other.type === 'array') return { ...schema, items: onlyOf(schema.items, other.items) }
-  if (schema.type !== 'object' || other.type !== 'object') return schema
-  const both = Object.entries(schema.properties).filter(([name]) => Object.hasOwn(other.properties, name))
-  return { ...schema, properties: Object.fromEntries(both.map(([name, one]) => [name, onlyOf(one, other.properties[name]!)])), ...(schema.required && { required: schema.required.filter((name) => Object.hasOwn(other.properties, name)) }) }
-}

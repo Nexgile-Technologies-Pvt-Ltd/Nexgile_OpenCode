@@ -1,0 +1,117 @@
+/**
+ * The settings of a connection of the kind `app`: which system of the catalogue it is, how the area signs in, and what of the system the area
+ * allows. The addresses and the way to sign in come from the description of the system, so nobody writes them down here.
+ *
+ *     app: todoist
+ *     sign_in: key                       # or { program: { client_id } }, or { person: { client_id } }
+ *     actions: [find-tasks, make-task]   # nothing else is possible, and no right for anything else is asked for
+ *     only: { make-task: { project: [6XGgm6PHrGgMpCFX] } }
+ */
+import { z } from 'zod'
+import { APPS } from '@nexgile/agent-connectors/all'
+import { fieldProblems } from '@nexgile/agent-connectors/settings'
+import { rightsNeeded } from '@nexgile/agent-connectors/rights'
+import { addressesOf, filledLine } from '@nexgile/agent-connectors/calls'
+import type { AppDescription } from '@nexgile/agent-connectors/schema'
+import type { HttpSettings } from '../http/settings.ts'
+import { addressSchema, encryptionProblem, line, type PersonSignIn, problemIn, TlsSchema } from '../settings.ts'
+
+/** The catalogue: the descriptions by the id of the system. */
+export type Apps = Readonly<Record<string, AppDescription>>
+
+const client = z.strictObject({ client_id: line.describe('The id of the program that you have registered over there.') })
+const list = z.array(line).min(1).max(1_000)
+
+const OwnSchema = z.strictObject({
+  app: line.describe('The system, by its id in the catalogue: "todoist".'),
+  sign_in: z.union([z.literal('key'), z.strictObject({ program: client }), z.strictObject({ person: client })], {
+    error: 'Say how the Runtime signs in: key, { program: { client_id: ... } }, or { person: { client_id: ... } } when each person uses their own account.',
+  }),
+  fields: z.record(z.string(), line).describe('What this system needs to know beside the sign-in, such as the name of the site.').optional(),
+  actions: z.array(line).max(1_000).describe('The only actions that this area allows. Without it, all of the catalogue.').optional(),
+  only: z.record(z.string(), z.record(z.string(), list)).describe('For an action: which values a field may have, such as the addresses that a mail may go to.').optional(),
+  at_once: z.int().min(1).max(200).describe('Calls at the same time. The others wait.').optional(),
+  per_second: z.int().min(1).max(1_000).describe('Calls that begin within one second.').optional(),
+  made_up: addressSchema('http://127.0.0.1:4154').describe('Only for tests: where a made-up copy answers. The host of the system is the first part of the path there.').optional(),
+  tls: TlsSchema.optional(),
+})
+export type AppSettings = z.infer<typeof OwnSchema>
+
+const own = <T>(all: Readonly<Record<string, T>>, id: string): T | undefined => (Object.hasOwn(all, id) ? all[id] : undefined)
+const named = (names: readonly string[]): string => names.map((name) => `"${name}"`).join(', ')
+
+/** The settings as they are written, held against the catalogue. */
+export const appSettingsSchema = (apps: Apps = APPS) =>
+  OwnSchema.superRefine(({ app: id, sign_in, fields = {}, actions = [], only = {}, made_up, tls }, ctx) => {
+    const say = (path: PropertyKey[], message: string) => ctx.addIssue({ code: 'custom', path, message })
+    const app = own(apps, id)
+    if (!app) return say(['app'], `The catalogue here has no system "${id}". There is ${named(Object.keys(apps))}.`)
+    const ways = [...(app.sign_in.key ? ['key'] : []), ...(app.sign_in.program ? ['{ program: { client_id: ... } }'] : []), ...(app.sign_in.consent ? ['{ person: { client_id: ... } }'] : [])]
+    if (waysOf(app, sign_in) === undefined) say(['sign_in'], `${app.name} does not sign in like this. It takes ${ways.join(' or ')}.`)
+    for (const { field, message } of fieldProblems(app, fields)) say(['fields', field], message)
+    for (const [index, action] of actions.entries()) if (!own(app.actions, action)) say(['actions', index], `${app.name} has no action "${action}". There is ${named(Object.keys(app.actions))}.`)
+    for (const [action, bounds] of Object.entries(only)) {
+      const known = own(app.actions, action)
+      if (!known) say(['only', action], `${app.name} has no action "${action}".`)
+      else for (const field of Object.keys(bounds)) if (!Object.hasOwn(known.bounds ?? {}, field)) say(['only', action, field], `Nobody can hold "${field}" of "${action}" to a list.${known.bounds ? ` That is possible for ${named(Object.keys(known.bounds))}.` : ''}`)
+    }
+    const problem = made_up === undefined ? null : encryptionProblem(made_up, tls)
+    if (problem !== null) say(['made_up'], problem)
+  })
+
+const waysOf = (app: AppDescription, signIn: AppSettings['sign_in']) => (signIn === 'key' ? app.sign_in.key : 'program' in signIn ? app.sign_in.program : app.sign_in.consent)
+
+/** A connection with everything that the description says: the settings of the way over HTTP, and what the area allows. */
+export interface OpenApp extends Pick<HttpSettings, 'url' | 'at_once' | 'per_second'> {
+  sign_in: HttpSettings['sign_in'] | { person: PersonSignIn }
+  app: AppDescription
+  /** By their names in the description. */
+  addresses: Readonly<Record<string, string>>
+  /** The host behind each of these addresses, for a link that the system gives. `real`: as the system writes it. */
+  hosts: Readonly<Record<string, { url: string; real: string }>>
+  fields: Readonly<Record<string, string>>
+  /** Null: all of them. */
+  allowed: ReadonlySet<string> | null
+  only: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>
+}
+
+/** `https://slack.com/api` at a made-up copy: `http://127.0.0.1:4154/slack.com/api`. */
+const placed = (address: string, madeUp: string | undefined): string => (madeUp === undefined ? address : `${madeUp.replace(/\/+$/, '')}/${address.replace(/^https?:\/\//, '')}`)
+
+function opened(apps: Apps, { app: id, sign_in, fields = {}, actions, only = {}, at_once, per_second, made_up }: AppSettings): OpenApp {
+  const app = apps[id]!
+  const at = (address: string): string => placed(filledLine(address, { settings: fields }), made_up)
+  const real = Object.entries(addressesOf(app.addresses, fields))
+  const addresses = Object.fromEntries(real.map(([name, address]) => [name, placed(address, made_up)]))
+  const hosts = Object.fromEntries(real.map(([name, address]) => [name, { real: new URL(address).origin, url: placed(new URL(address).origin, made_up) }]))
+  const allowed = actions === undefined ? null : new Set(actions)
+  const pace = { at_once: at_once ?? app.pace?.at_once, per_second: per_second ?? app.pace?.per_second }
+  const said = { ...(pace.at_once !== undefined && { at_once: pace.at_once }), ...(pace.per_second !== undefined && { per_second: pace.per_second }) }
+  return { app, url: addresses.api!, addresses, hosts, fields, allowed, only, ...said, sign_in: signInOf(app, sign_in, allowed, at, fields) }
+}
+
+function signInOf(app: AppDescription, signIn: AppSettings['sign_in'], allowed: ReadonlySet<string> | null, at: (address: string) => string, fields: Readonly<Record<string, string>>): OpenApp['sign_in'] {
+  if (signIn === 'key') {
+    const { as } = app.sign_in.key!
+    return typeof as === 'object' && 'basic' in as ? { basic: { user: filledLine(as.basic, { settings: fields }) } } : as
+  }
+  if ('program' in signIn) {
+    const { token_url, client_in, scope, audience } = app.sign_in.program!
+    return { oauth: { token_url: at(token_url), client_id: signIn.program.client_id, ...(client_in && { client_in }), ...(scope !== undefined && { scope }), ...(audience !== undefined && { audience }) } }
+  }
+  const { authorize_url, token_url, client_in, between_rights = ' ', always = [], extra } = app.sign_in.consent!
+  const scope = [...always, ...rightsNeeded(app, allowed)].join(between_rights)
+  return { person: { authorize_url: at(authorize_url), token_url: at(token_url), client_id: signIn.person.client_id, ...(client_in && { client_in }), ...(scope !== '' && { scope }), ...(extra && { extra }) } }
+}
+
+/** For the way over HTTP: what the settings say, together with what the description says. */
+export const openAppSchema = (apps: Apps = APPS): z.ZodType<OpenApp> => appSettingsSchema(apps).transform((settings) => opened(apps, settings))
+
+/** The connection as the calls see it, or null when the settings are not right. */
+export function openApp(settings: unknown, apps: Apps = APPS): OpenApp | null {
+  const result = openAppSchema(apps).safeParse(settings)
+  return result.success ? result.data : null
+}
+
+/** What a person has to repair in the settings, or null. */
+export const appSettingsProblem = (settings: unknown, apps: Apps = APPS): string | null => problemIn(appSettingsSchema(apps), settings)

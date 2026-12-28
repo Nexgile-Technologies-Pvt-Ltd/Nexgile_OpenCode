@@ -32,7 +32,8 @@ describe.each(appIds())('%s', (id) => {
     for (const [name, { event }] of Object.entries(app.starts ?? {})) if (event) expect(examples.starts![name]!.some((one) => one.event !== undefined)).toBeTrue()
   })
 
-  test.each(actions)('%s sends what its examples say, and reads what they answer', (name, action) => {
+  // what a function sends is seen by the common list of tests of the Runtime, which plays the whole talk
+  test.each(actions.filter(([, { code }]) => code === undefined))('%s sends what its examples say, and reads what they answer', (name, action) => {
     for (const raw of examples.actions[name]!) {
       const example = withRun(raw, RUN)
       expect(checkData(action.input, example.input)).toEqual([])

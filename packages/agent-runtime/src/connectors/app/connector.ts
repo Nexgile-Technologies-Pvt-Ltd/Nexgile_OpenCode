@@ -1,0 +1,324 @@
+/**
+ * The connector for the systems of the catalogue (CNX-3). The package names an action and its version; the description of the system says the
+ * request, the pages, the refusals and the right. The settings of the area say with which account, and what of it all is allowed.
+ *
+ * It goes the same way over HTTP as every other connector, so the sign-in, the line in front of the system, the repeats of a read and the end of a
+ * call that is not known are the same for forty systems. A system that needs more has a function in the catalogue (`code`), which gets no
+ * secret and asks through here. (docs/agents/ready-connections.md)
+ */
+import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import { ask, BadInput, nextPage, type PageAsk, recordOf, requestOf, valueAt, withCodes } from '@nexgile/agent-connectors/calls'
+import { missingRights, rightsIn } from '@nexgile/agent-connectors/rights'
+import { type AppFunctions, FUNCTIONS } from '@nexgile/agent-connectors/run'
+import { type ActionDescription, type AppAnswer, type AppDescription, type AppRequest, isList, referencesIn, rightsOf } from '@nexgile/agent-connectors/schema'
+import { APPS } from '@nexgile/agent-connectors/all'
+import { AppActionCallSchema, AppReadCallSchema, type DataSchema, IdSchema, KeySentAsSchema, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
+import { Turns } from '../../clock/index.ts'
+import type { FoundWrite, Json, JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
+import { CallFailure } from '../failure.ts'
+import { valueIn } from '../http/answer.ts'
+import { checked, type HttpRequest } from '../http/request.ts'
+import { HttpWay, type HttpWayOptions, type OpenSystem } from '../http/way.ts'
+import { outputSchemaOf } from '../output.ts'
+import { entriesIn, entryIn, outputFrom, refusedBehind, type Run, versionIn } from './answer.ts'
+import { boundProblem } from './bounds.ts'
+import { type Apps, type OpenApp, openAppSchema } from './settings.ts'
+import { uuidOf, valuesOf } from './values.ts'
+
+/** A list that never ends would keep a run for nothing. */
+const MOST_PAGES = 1_000
+const ACCOUNT_MS = 30_000
+
+/** `app`: the system that the package means. The gateway puts it in, from the connection of the package. */
+const ReadOperationSchema = z.strictObject({ ...AppReadCallSchema.shape, app: IdSchema })
+const WriteOperationSchema = z.strictObject({ ...AppActionCallSchema.shape, app: IdSchema, key_sent_as: KeySentAsSchema.optional() })
+type Operation = z.infer<typeof ReadOperationSchema> | z.infer<typeof WriteOperationSchema>
+
+export interface AppConnectorOptions extends HttpWayOptions {
+  /** Without it, the catalogue. */
+  apps?: Apps
+  functions?: AppFunctions
+}
+
+/** Whose account a connection has, and what it may not do. */
+export type AppAccount =
+  | { ok: true; /** As the system calls the account. */ name: string; id: string; /** The rights that the allowed actions need and that the account does not have. Null: the system does not say what it may do. */ missing: string[] | null }
+  | { ok: false; code: string; message: string }
+
+export interface AppConnector extends ToolConnector {
+  /** The test of a connection: it asks the system whose account this is, and changes nothing. */
+  account(areaId: string, connection: string, forPerson: string | null, signal?: AbortSignal): Promise<AppAccount>
+}
+
+type System = OpenSystem<OpenApp>
+interface Answered {
+  value: Json | undefined
+  headers: Headers
+  at: Date
+  notes: string[]
+}
+
+export function createAppConnector({ apps = APPS, functions = FUNCTIONS, ...options }: AppConnectorOptions): AppConnector {
+  const way = new HttpWay(openAppSchema(apps), options)
+  const now = options.now ?? (() => new Date())
+
+  /** One request as the description writes it, to its answer. A refusal behind a good status is a failure here. */
+  function asked(system: System, request: AppRequest, input: JsonObject, run: Run, answer: AppAnswer | undefined, { page = {}, isRead, hasKey = false }: { page?: PageAsk; isRead: boolean; hasKey?: boolean }): Promise<Answered> {
+    const { at, path, query, headers, body, method } = madeOf(() => requestOf(request, { input, run, settings: system.settings.fields }, page), isRead ? 'read' : 'write')
+    const base = system.settings.addresses[at]!
+    const search = new URLSearchParams(query).toString()
+    return sent(system, { method, url: checked(`${base}${path}${search === '' ? '' : `?${search}`}`, base), headers: headersOf(headers), body }, run, answer, { isRead, hasKey })
+  }
+
+  function sent(system: System, request: HttpRequest, run: Run, answer: AppAnswer | undefined, { isRead, hasKey }: { isRead: boolean; hasKey: boolean }): Promise<Answered> {
+    return system.ask(request, async (response, at, secrets) => {
+      const { value, notes } = await valueIn(response, system.name)
+      const refused = refusedBehind(value, answer?.says_no, run, { system: system.name, headers: response.headers, at, secrets })
+      if (refused) throw refused
+      return { value, notes: response.status === 202 && !isRead ? ['The system has taken the order and does the work later.', ...notes] : notes, headers: response.headers, at }
+    }, { hasKey, ...(isRead && { isRead }) })
+  }
+
+  /** The entries of a list, page by page, until there are enough of them. */
+  async function listed(system: System, action: ActionDescription, input: JsonObject, run: Run, most: number): Promise<{ entries: Json[]; at: Date; notes: string[]; more: boolean }> {
+    const { answer = {} } = action
+    const { next, size } = answer
+    // one more than is wanted says whether there are more
+    const each = size ? Math.min(size.most, most + 1) : null
+    const sizeAsk = size ? ask(size.as, each, size.in) : {}
+    const turns = new Turns(system.signal)
+    const seen = new Set<string>()
+    const all: Json[] = []
+    const notes = new Set<string>()
+    let first: Date | null = null
+    let at: PageAsk | { link: string } = {}
+    for (let page = 1; ; page++) {
+      const got: Answered = await ('link' in at
+        ? sent(system, { method: 'GET', url: linkIn(system, action.request!, at.link), headers: headersOf({ accept: 'application/json' }), body: null }, run, answer, { isRead: true, hasKey: false })
+        : asked(system, action.request!, input, run, answer, { page: both(sizeAsk, at), isRead: true }))
+      first ??= got.at
+      for (const note of got.notes) notes.add(note)
+      const { entries, count } = entriesIn(got.value, answer, action, run, system.name)
+      all.push(...entries)
+      await turns.rest()
+      const then = nextPage(next, { answer: got.value, link: got.headers.get('link'), page, count, had: all.length, size: each })
+      if (all.length > most || then === null) return { entries: all.slice(0, most), at: first, notes: [...notes], more: all.length > most }
+      const name = JSON.stringify(then)
+      if (seen.has(name)) throw new CallFailure('unusable', 'bad_answer', `${system.name} gives the same page of the list again and again.`)
+      seen.add(name)
+      if (page === MOST_PAGES) return { entries: all, at: first, notes: [...notes, `Only the first ${MOST_PAGES} pages of the list were read.`], more: true }
+      at = then
+    }
+  }
+
+  /** What the description has a function for. */
+  async function byFunction(system: System, app: AppDescription, action: ActionDescription, input: JsonObject, run: Run, kind: 'read' | 'write', hasKey: boolean): Promise<Answered> {
+    const named = Object.hasOwn(functions, app.id) && Object.hasOwn(functions[app.id]!, action.code!) ? functions[app.id]![action.code!]! : null
+    if (!named) throw new CallFailure('not_sent', 'no_action', `This version of the Runtime has no function "${action.code}" for ${app.name}.`)
+    let last: Answered | null = null
+    let isChanged = false
+    try {
+      const value = await named({
+        input,
+        run,
+        async ask(request, values = input) {
+          const isRead = request.method === 'GET' || request.method === 'HEAD'
+          if (kind === 'read' && !isRead && request.method !== 'POST') throw new WrongFunction(`The function "${action.code}" of ${app.name} changes something, and this is a read.`)
+          last = await asked(system, request, values, run, action.answer, { isRead: isRead || kind === 'read', hasKey })
+          isChanged ||= kind === 'write' && !isRead
+          return { value: last.value, version: last.headers.get('etag') }
+        },
+      })
+      const { at = now(), headers = new Headers(), notes = [] } = (last ?? {}) as Partial<Answered>
+      return { value, at, headers, notes }
+    } catch (error) {
+      // it did not find in an answer what has to be there
+      if (error instanceof TypeError) throw new CallFailure('unusable', 'bad_answer', `The answer of ${system.name} is not what "${action.code}" of the catalogue expects.`)
+      // a part of the work is done, so a no to the next part is no no to the whole
+      if (isChanged && error instanceof CallFailure && error.kind !== 'unusable') throw new CallFailure('not_known', error.code, `A part of this was done, and then it went wrong. ${error.message}`)
+      throw error
+    }
+  }
+
+  async function run(kind: 'read' | 'write', call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome> {
+    const operation = operationOf(kind, call.operation)
+    const wanted = outputSchemaOf(call.outputSchema)
+    return way.run(kind, call, async (system) => {
+      const { app, action, input } = await prepared(kind, operation, call, system)
+      const hasKey = action.repeat === 'key' && call.key !== null
+      const values = kind === 'read' ? {} : runOf(call)
+      return telling(app, action, async () => {
+        if (isList(action)) {
+          const { entries, at, notes, more } = await listed(system, action, input, values, ('limit' in operation && operation.limit) || PACKAGE_LIMITS.readRows)
+          const { output, notes: ofNumbers } = outputFrom({ there: action.output, wanted }, entries, system.name)
+          return { kind: 'done', output, at: at.toISOString(), version: null, more, notes: [...notes, ...ofNumbers] }
+        }
+        const { value, headers, at, notes } = action.code === undefined ? await asked(system, action.request!, input, values, action.answer, { isRead: kind === 'read', hasKey }) : await byFunction(system, app, action, input, values, kind, hasKey)
+        const said = { kind: 'done', at: at.toISOString(), version: versionIn(value, action.answer ?? {}, headers, values), more: false } as const
+        // the system has said yes, and nothing about what it made
+        if (kind === 'write' && value === undefined && needsAnswer(action.output)) return { ...said, output: null, notes }
+        const { output, notes: ofNumbers } = outputFrom({ there: action.output, wanted }, entryIn(value, action.answer ?? {}, action, values), system.name)
+        return { ...said, output, notes: [...notes, ...ofNumbers] }
+      })
+    }, signal)
+  }
+
+  /** The action, what goes into it, and every reason not to send it. */
+  async function prepared(kind: 'read' | 'write', operation: Operation, call: ToolCall, system: System): Promise<{ app: AppDescription; action: ActionDescription; input: JsonObject }> {
+    const { app, allowed, only } = system.settings
+    const not = (code: string, message: string) => new CallFailure('not_sent', code, message)
+    if (app.id !== operation.app) throw not('other_connection', `The connection "${call.connection}" leads to ${app.name} here, and the package needs "${operation.app}".`)
+    const action = actionIn(app, operation)
+    if (!action) throw not('no_action', `This version of the Runtime does not know "${operation.action}" of ${app.name} in the version ${operation.version}.`)
+    if (action.changes !== (kind === 'write')) throw not('bad_operation', `"${operation.action}" of ${app.name} ${action.changes ? 'changes something, and this is a read' : 'only reads, and this is an action'}.`)
+    if (allowed !== null && !allowed.has(operation.action)) throw not('action_not_allowed', `The settings of the connection "${call.connection}" do not allow "${operation.action}".`)
+    const input = valuesOf(operation, action, call.input, badOf(kind))
+    const problem = boundProblem(action, (Object.hasOwn(only, operation.action) && only[operation.action]) || {}, input, call.connection)
+    if (problem !== null) throw not('value_not_allowed', problem)
+    const granted = tellsRights(system.settings) ? await system.scope() : null
+    const missing = granted === null ? [] : missingRights(app, rightsOf(action), rightsIn(granted))
+    if (missing.length > 0) throw not('right_missing', `The account of the connection "${call.connection}" may not do this in ${app.name}.${rightWords(app, missing)}`)
+    return { app, action, input: withCodes(action.codes, input) }
+  }
+
+  return {
+    kind: 'app',
+    read: (call, signal) => run('read', call, signal),
+    write: (call, signal) => run('write', call, signal),
+
+    /** Only when the change carries the version, and both name the same record in the same words. */
+    isSameRecord(read, write) {
+      const [asks, changes] = [ReadOperationSchema.safeParse(read.operation), WriteOperationSchema.safeParse(write.operation)]
+      if (!asks.success || !changes.success || asks.data.app !== changes.data.app) return false
+      const app = Object.hasOwn(apps, asks.data.app) ? apps[asks.data.app]! : null
+      const [from, to] = [asks.data, changes.data].map((one) => (app ? actionIn(app, one) : null))
+      if (!from || !to || !referencesIn(to.request).some(([root, name]) => root === 'run' && name === 'version')) return false
+      try {
+        const [record, changed] = [recordOf(from, valuesOf(asks.data, from, read.input, badOf('read'))), recordOf(to, valuesOf(changes.data, to, write.input, badOf('write')))]
+        return record !== null && record === changed
+      } catch (error) {
+        // one that cannot be made is told by the call itself
+        if (error instanceof CallFailure) return false
+        throw error
+      }
+    },
+
+    async findWrite(call, signal): Promise<FoundWrite | null> {
+      const operation = operationOf('write', call.operation)
+      const wanted = outputSchemaOf(call.outputSchema)
+      let found: { times: number } | null = null
+      const outcome = await way.run('read', call, async (system) => {
+        const nothing: Extract<ToolOutcome, { kind: 'done' }> = { kind: 'done', output: null, at: now().toISOString(), version: null, more: false, notes: [] }
+        const { app } = system.settings
+        const action = app.id === operation.app ? actionIn(app, operation) : null
+        // only a mark of ours tells our work from the same work of somebody else
+        if (!action?.look || call.attemptId === null) return nothing
+        const input = withCodes(action.codes, valuesOf(operation, action, call.input, badOf('read')))
+        const values = runOf(call)
+        const { request, answer } = action.look
+        const { value, notes, at } = await asked(system, request, input, values, answer, { isRead: true })
+        const { entries } = answer.list === undefined && !Array.isArray(value) ? { entries: valueAt(value, answer.value ?? [], values) === undefined ? [] : [entryIn(value, answer, action, values)] } : entriesIn(value, answer, action, values, system.name)
+        found = { times: entries.length }
+        if (entries.length === 0) return nothing
+        const { output, notes: ofNumbers } = outputFrom({ there: action.output, wanted }, entries[0]!, system.name)
+        return { ...nothing, output, at: at.toISOString(), notes: [...notes, ...ofNumbers] }
+      }, signal)
+      if (outcome.kind === 'refused' && outcome.code === 'not_found') return { kind: 'not_found' }
+      if (outcome.kind !== 'done') return { kind: 'not_known', code: outcome.code, message: outcome.message }
+      const { times } = (found ?? {}) as { times?: number }
+      if (times === undefined) return null
+      return times === 0 ? { kind: 'not_found' } : { kind: 'found', times, output: outcome.output, notes: outcome.notes }
+    },
+
+    async account(areaId, connection, forPerson, signal): Promise<AppAccount> {
+      const outcome = await way.run('read', { areaId, connection, forPerson, timeoutMs: ACCOUNT_MS }, async (system) => {
+        const { app, allowed } = system.settings
+        const { value, at } = await asked(system, app.account.request, {}, {}, undefined, { isRead: true })
+        const [name, id] = [valueAt(value, app.account.name), valueAt(value, app.account.id)]
+        if (id === undefined || id === null || typeof id === 'object') throw new CallFailure('unusable', 'bad_answer', `${system.name} does not say whose account this is.`)
+        const granted = tellsRights(system.settings) ? await system.scope() : null
+        const needed = Object.entries(app.actions).filter(([one]) => allowed === null || allowed.has(one)).flatMap(([, one]) => rightsOf(one))
+        const missing = granted === null ? null : missingRights(app, needed, rightsIn(granted))
+        return { kind: 'done', output: { name: typeof name === 'string' && name !== '' ? name : String(id), id: String(id), missing }, at: at.toISOString(), version: null, more: false, notes: [] }
+      }, signal)
+      return outcome.kind === 'done' ? { ok: true, ...(outcome.output as { name: string; id: string; missing: string[] | null }) } : { ok: false, code: outcome.code, message: outcome.message }
+    },
+  }
+}
+
+/** A mistake in a function of the catalogue. */
+class WrongFunction extends Error {}
+
+function operationOf(kind: 'read' | 'write', operation: JsonObject): Operation {
+  const result = (kind === 'read' ? ReadOperationSchema : WriteOperationSchema).safeParse(operation)
+  if (!result.success) throw new TypeError(`The operation is no ${kind} of a ready connection: ${result.error.issues[0]!.path.join('.')} ${result.error.issues[0]!.message}`)
+  return result.data
+}
+
+/** The action in the version that the package was tested with. */
+function actionIn(app: AppDescription, { action, version }: Pick<Operation, 'action' | 'version'>): ActionDescription | null {
+  const all = Object.hasOwn(app.actions, action) ? [app.actions[action]!, ...(Object.hasOwn(app.older ?? {}, action) ? app.older![action]! : [])] : []
+  return all.find((one) => one.version === version) ?? null
+}
+
+/** A request that cannot be made from this input says which field it is. */
+function madeOf<T>(make: () => T, kind: 'read' | 'write'): T {
+  try {
+    return make()
+  } catch (error) {
+    if (error instanceof BadInput) throw badOf(kind)(error.message)
+    throw error
+  }
+}
+
+/** Nothing has left. A system that was only to be read is as unchanged as after a no. */
+const badOf = (kind: 'read' | 'write') => (message: string) => new CallFailure(kind === 'read' ? 'refused' : 'not_sent', 'bad_input', message)
+
+function runOf({ key, attemptId, expectVersion }: Pick<ToolCall, 'key' | 'attemptId' | 'expectVersion'>): Run {
+  // without one of ours, each call is one of its own
+  const own = key ?? attemptId ?? randomUUID()
+  return { key: own, uuid: uuidOf(own), attempt: attemptId ?? own, version: expectVersion }
+}
+
+const needsAnswer = (output: DataSchema): boolean => output.type === 'object' && (output.required?.length ?? 0) > 0
+
+/** Whether the service that gave the access says what it may do. Of a key, nobody does. */
+function tellsRights({ app, sign_in }: OpenApp): boolean {
+  if (typeof sign_in !== 'object') return false
+  if ('person' in sign_in) return app.sign_in.consent?.told_in !== 'nowhere'
+  return 'oauth' in sign_in && app.sign_in.program?.told_in !== 'nowhere'
+}
+
+/** Which right is missing, and where somebody gives it. */
+function rightWords(app: AppDescription, rights: readonly string[]): string {
+  const names = rights.map((right) => `"${app.rights[right]?.title.en ?? right}" (${right})`)
+  return `${names.length === 0 ? '' : ` It needs the ${names.length === 1 ? 'right' : 'rights'} ${names.join(' and ')}.`} An administrator of ${app.name} gives it here: ${app.rights_page}`
+}
+
+/** When the system says that the account may not do this, the person who reads it has to know which right to ask for. */
+async function telling<T>(app: AppDescription, action: ActionDescription, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work()
+  } catch (error) {
+    if (!(error instanceof CallFailure) || error.code !== 'not_allowed') throw error
+    throw new CallFailure(error.kind, error.code, `${error.message}${rightWords(app, rightsOf(action))}`, error.mayPass, error.waitMs)
+  }
+}
+
+const both = (a: PageAsk, b: PageAsk): PageAsk => ({ ...((a.query ?? b.query) && { query: { ...a.query, ...b.query } }), ...((a.body ?? b.body) && { body: { ...a.body, ...b.body } }) })
+
+const headersOf = (own: Record<string, string>): Headers => new Headers({ 'user-agent': 'Nexgile-Agents', ...own })
+
+/** The next page as the system names it: a full address or a path, and never one at another host. */
+function linkIn({ settings: { hosts }, name }: System, { at = 'api' }: AppRequest, link: string): string {
+  const { url, real } = hosts[at]!
+  const path = link.startsWith('/') && !link.startsWith('//') ? link : link.startsWith(`${real}/`) ? link.slice(real.length) : null
+  const full = path === null ? link : url + path
+  try {
+    if (URL.canParse(full)) return checked(full, url)
+  } catch (error) {
+    if (!(error instanceof TypeError)) throw error
+  }
+  throw new CallFailure('refused', 'redirected', `${name} says that the next page of the list is at another address, which does not belong to it. It was not called.`)
+}
