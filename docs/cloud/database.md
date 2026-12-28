@@ -2006,6 +2006,8 @@ The base tables:
   tenant convention, with `project_access`: rounds of simulated users with an agent of a draft, each beside its row in `studio_runtime_orders`, and
   the conversations of each round, encrypted with the organisation's key, with what a person says of one in place of the judge. They go with the
   order after 30 days. `studio_runtime_orders.kind` takes `simulate`. Expand only.
+- `0516_user_tours.sql` (LIB-5, [../agents/tours.md](../agents/tours.md)) adds `user_tours`, a person's table: which short tours of Studio they were
+  offered, and where they left one. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
