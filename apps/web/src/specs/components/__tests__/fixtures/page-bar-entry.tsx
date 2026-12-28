@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client'
 import { initReactI18next } from 'react-i18next'
 import { Archive, History, Link2, Search, Sparkles } from 'lucide-react'
 import { setupI18n } from '@nexgile/shared/i18n'
+import { useShellPath } from '../../../../shell/router'
 import { PageBar } from '../../PageBar'
 
 export interface PageBarPage {
@@ -27,6 +28,8 @@ interface Shown {
   namedInText: boolean
   /** Another number is another bar in the place of this one. */
   bar: number
+  /** With an entry that puts another bar in the place of this one. */
+  leadsOn: boolean
 }
 
 const page = window as unknown as PageBarPage
@@ -36,14 +39,15 @@ const run = (name: string) => () => void page.ran.push(name)
 setupI18n([initReactI18next])
 
 function Fixture() {
-  const [shown, setShown] = useState<Shown>({ width: 1200, title: 'Checkout with saved cards', state: 'Draft', fact: 'Version 3, changed two days ago', people: 2, buttons: 2, hasMenu: true, many: 0, namedInText: false, bar: 1 })
+  const [shown, setShown] = useState<Shown>({ width: 1200, title: 'Checkout with saved cards', state: 'Draft', fact: 'Version 3, changed two days ago', people: 2, buttons: 2, hasMenu: true, many: 0, namedInText: false, bar: 1, leadsOn: false })
   const menuOpen = useRef(false)
+  const path = useShellPath()
   page.set = next => flushSync(() => setShown(before => ({ ...before, ...next })))
   return (
     <div id="box" style={{ width: shown.width }}>
       {shown.namedInText && <h1 tabIndex={-1} data-names-page="">Checkout</h1>}
       <PageBar
-        key={shown.bar}
+        key={`${shown.bar} ${path}`}
         menuOpen={menuOpen}
         title={shown.title}
         isHeading={!shown.namedInText}
@@ -58,6 +62,7 @@ function Fixture() {
           { id: 'go', label: 'Go to', entries: [{ id: 'history', label: 'History', icon: History, href: '/history' }, { id: 'search', label: 'Search', icon: Search, onSelect: run('search') }] },
           { id: 'this', label: 'This page', entries: [
             { id: 'link', label: 'Copy link', icon: Link2, onSelect: run('link') },
+            shown.leadsOn && { id: 'next', label: 'Next page', onSelect: () => setShown(before => ({ ...before, bar: before.bar + 1 })) },
             { id: 'watch', label: 'Watch', checked: true, onSelect: run('watch') },
             { id: 'archive', label: 'Archive', icon: Archive, danger: true, notNow: 'Only an admin can do this', onSelect: run('archive') },
           ] },

@@ -253,6 +253,11 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
     if (kept) kept.current = next
     setIsOpen(next)
   }, [kept])
+  // before what was chosen draws another page: a bar that takes this one's place there does not open the menu again
+  const onChosen = useCallback((isLink: boolean) => {
+    if (isLink) setOpen(false)
+    else if (kept) kept.current = false
+  }, [kept, setOpen])
   const [query, setQuery] = useState('')
   /** The menu was opened from the name of the page: the focus goes back there. */
   const openedFrom = useRef<HTMLElement | null>(null)
@@ -313,13 +318,13 @@ export function MoreMenu({ menu, first = [], isOfPage = false, kept, dots, class
           <div className="page-bar-groups" role={hasSearch ? 'menu' : 'none'} aria-label={hasSearch ? words : undefined}>
             {foundFirst.length > 0 && (
               <Menu.Group data-bar-group="bar">
-                {foundFirst.map(action => <BarEntry key={action.id} entry={action} from={button.current} />)}
+                {foundFirst.map(action => <BarEntry key={action.id} entry={action} from={button.current} onChosen={onChosen} />)}
               </Menu.Group>
             )}
             {foundGroups.map(group => (
               <Menu.Group key={group.id} aria-label={group.label} data-bar-group={group.id}>
                 {group.label && <div aria-hidden="true" className="page-bar-group">{group.label}</div>}
-                {group.entries.map(entry => <BarEntry key={entry.id} entry={entry} from={button.current} />)}
+                {group.entries.map(entry => <BarEntry key={entry.id} entry={entry} from={button.current} onChosen={onChosen} />)}
               </Menu.Group>
             ))}
           </div>
@@ -440,13 +445,14 @@ function BarButton({ action, isOut }: { action: PageBarAction; isOut: boolean })
   )
 }
 
-function BarEntry({ entry, from }: { entry: PageBarEntry | PageBarAction; from: HTMLElement | null }) {
+function BarEntry({ entry, from, onChosen }: { entry: PageBarEntry | PageBarAction; from: HTMLElement | null; onChosen(isLink: boolean): void }) {
   const Icon = entry.icon
   const isLocked = Boolean(entry.notNow) || entry.busy === true
   const checked = 'checked' in entry ? entry.checked : undefined
   const select = (event: Event) => {
     if (isLocked) return event.preventDefault()
     if (entry.href !== undefined) return
+    onChosen(false)
     // What it opens gives the focus back to where it was, and this entry is gone by then
     from?.focus({ preventScroll: true })
     entry.onSelect(from)
@@ -481,6 +487,7 @@ function BarEntry({ entry, from }: { entry: PageBarEntry | PageBarAction; from: 
       <a href={href} onClick={event => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
         event.preventDefault()
+        onChosen(true)
         navigateShell(href)
       }}>
         {words}

@@ -343,6 +343,15 @@ describe.skipIf(fixture.isMissing)('the page bar', () => {
       await page.waitForTimeout(100)
       expect(await entries.count()).toBe(0)
       expect(await ran(page)).toEqual(['link'])
+      // also when what was chosen is what leads to the page with the next one
+      await show(page, { leadsOn: true })
+      for (const entry of ['next', 'history']) {
+        await openMenu(page)
+        await entries.locator(`[data-bar-entry="${entry}"]`).click()
+        await page.waitForTimeout(300)
+        expect([entry, await entries.count()]).toEqual([entry, 0])
+      }
+      expect(await page.evaluate(() => window.location.pathname)).toBe('/history')
     })
   }, 60_000)
 
