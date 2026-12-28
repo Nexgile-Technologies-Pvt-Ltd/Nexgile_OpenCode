@@ -64,6 +64,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   deleteOldUnsent: 'as putReceivers',
   countUnsent: 'what waits is a matter of the installation',
   areasWithStarts: 'says in which areas a schedule or an event waits',
+  dueAppStarts: 'as areasWithStarts',
   getStudioLink: 'a Runtime is paired with Studio once, for all areas',
   addStudioLink: 'as getStudioLink',
   deleteStudioLink: 'as getStudioLink',
@@ -566,6 +567,16 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   noteTrouble: { call: (tx, ids) => store.noteTrouble(tx, ids.troubleId, { by: 'p', at, times: 1 }), answer: false },
   settleTroubles: { call: (tx) => store.settleTroubles(tx, TROUBLE.code, [], at), answer: undefined },
   deleteOldTroubles: { call: (tx) => store.deleteOldTroubles(tx, new Date('2030-01-01')), answer: 0 },
+  // app-starts.ts: the start "tasks" of the other area is not there
+  putAppStart: { call: (tx) => store.putAppStart(tx, { triggerId: 'daily', since: at }), answer: 'refused' },
+  goOnWithAppStart: { call: (tx) => store.goOnWithAppStart(tx, { triggerId: 'tasks', isNewVersion: true, at }), answer: 'refused' },
+  endAppStarts: { call: (tx) => store.endAppStarts(tx, 'refunds', []), answer: 0 },
+  listAppStarts: { call: (tx) => store.listAppStarts(tx), answer: [] },
+  takeAppStart: { call: (tx) => store.takeAppStart(tx, 'tasks', { now: new Date('2030-01-01'), until: new Date('2031-01-01') }), answer: null },
+  holdAppStart: { call: (tx) => store.holdAppStart(tx, { triggerId: 'tasks', since: at, nextAt: at }, new Date('2031-01-01')), answer: false },
+  endAppAsk: { call: (tx) => store.endAppAsk(tx, { triggerId: 'tasks', since: at, nextAt: at }, { nextAt: new Date('2031-01-01'), failed: 1, problem: null }), answer: false },
+  hurryAppStarts: { call: (tx) => store.hurryAppStarts(tx, ['tasks'], new Date('2001-01-01')), answer: undefined },
+  noteAppEvent: { call: (tx) => store.noteAppEvent(tx, ['tasks'], at), answer: undefined },
   // triggers.ts
   putTrigger: { call: (tx) => store.putTrigger(tx, { id: 'daily', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at }), answer: undefined },
   getTrigger: { call: (tx) => store.getTrigger(tx, 'daily'), answer: null },
@@ -575,6 +586,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listDueSchedules: { call: (tx) => store.listDueSchedules(tx, new Date('2030-01-01')), answer: [] },
   moveSchedule: { call: (tx) => store.moveSchedule(tx, 'daily', { from: at, lastAt: at, nextAt: null }), answer: false },
   keepTriggerEvent: { call: (tx) => store.keepTriggerEvent(tx, { id: 'new', triggerId: 'form', key: 'k', digest: null, at }), answer: 'refused' },
+  knownTriggerEvents: { call: (tx) => store.knownTriggerEvents(tx, 'form', ['k']), answer: new Set() },
+  refuseTriggerEvent: { call: (tx) => store.refuseTriggerEvent(tx, { id: 'refused', triggerId: 'form', key: 'other', at }), answer: 'refused' },
   getTriggerEvent: { call: (tx) => store.getTriggerEvent(tx, 'form', ['k']), answer: null },
   listNamedStarts: { call: (tx) => Promise.all([store.listNamedStarts(tx, { workflow: 'refund' }, ['k']), store.listNamedStarts(tx, { id: 'form' }, ['k'])]), answer: [[], []] },
   endTriggerEvent: { call: (tx) => store.endTriggerEvent(tx, 'event-of-sales', { runId: 'x', at }), answer: false },
@@ -932,6 +945,8 @@ beforeAll(async () => {
     await store.addRecordList(tx, listWith(2), [{ runId, number: 1, digest: 'a'.repeat(64) }, { runId: 'lost', number: 1, digest: 'b'.repeat(64) }])
     await store.putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at })
     await store.keepTriggerEvent(tx, { id: 'event-of-sales', triggerId: 'form', key: 'k', digest: null, at })
+    await store.putTrigger(tx, { id: 'tasks', package: 'refunds', workflow: 'refund', kind: 'app', settings: {}, nextAt: null, at })
+    await store.putAppStart(tx, { triggerId: 'tasks', since: at })
     await store.addStart(tx, { runId, triggerId: 'form', forPerson: null, accessKey: 'key-of-sales', content: null, at, waits: true })
     await store.putChatAgents(tx, 'refunds', [{ agent: 'refund-agent', title: 'Refunds', description: null, openTo: ['operator'] }])
     await store.addConversation(tx, { ...TALK, caseId: theirCase, firstRunId: runId, releaseId })
@@ -1152,7 +1167,8 @@ describe('no function reaches a row of another area', () => {
       await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { sign_in: { person: { client_id: 'x' } } }, secret: 'desk-key', by: 'p', at })
       expect((await store.readAreaStanding(tx, at)).sinceWatch).toBeNull()
       expect((await store.getHiddenValues(tx, 'case-of-sales', [{ kind: 'card', number: 1 }])).map((x) => x.tag)).toEqual(['ccccc'])
-      expect((await store.listTriggers(tx)).map((x) => x.id)).toEqual(['daily', 'form'])
+      expect((await store.listTriggers(tx)).map((x) => x.id)).toEqual(['daily', 'form', 'tasks'])
+      expect(await store.listAppStarts(tx)).toEqual([{ triggerId: 'tasks', since: at, askedUntil: at, nextAt: at, askedAt: null, eventAt: null, failed: 0, problem: null }])
       const operator = { personId: PERSON, who: ['operator'] }
       expect((await store.listInbox(tx, operator)).map((x) => x.id)).toEqual(['approval', 'question'])
       expect(await store.countInbox(tx, operator)).toBe(2)

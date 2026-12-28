@@ -4,13 +4,13 @@
  */
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { packageOf } from '@nexgile/agent-runtime/triggers/testing'
-import { DEV_TODOIST, type FakeApps, startFakeApps } from '../../../../infra/dev/fake-apps.ts'
-import { startFakeSignIn, type FakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
+import { DEV_TODOIST, type FakeApps } from '../../../../infra/dev/fake-apps.ts'
 import type { Program } from '../program.ts'
+import { AccountsWorld, pageOf } from './accounts-world.ts'
 import { TestBrowser, type Visit } from './browser.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { installedRelease } from './installed-release.ts'
-import { createInstallation, type TestInstallation } from './test-program.ts'
+import type { TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
 const AREA = '/api/v1/areas/finance'
@@ -63,88 +63,32 @@ approval: { when: never, reason: Everybody may write one down }
   'policies/tasks.cedar': 'permit (principal is Workflow, action, resource);\n',
 }
 
-let service: FakeSignIn
+let world: AccountsWorld
 let apps: FakeApps
-let proxy: ReturnType<typeof Bun.serve>
+let proxy: AccountsWorld['proxy']
 let t: TestInstallation
 let program: Program
 let address: string
 let sales: TestCaller
-/** What the token service answers in place of its own answer. */
-let instead: ((ask: Request) => Response | Promise<Response>) | null
-
 beforeAll(async () => {
-  let behind = ''
-  // what stands before Todoist and before this program, as in a real installation
-  proxy = Bun.serve({
-    port: 0,
-    hostname: 'localhost',
-    async fetch(request) {
-      const { pathname, search } = new URL(request.url)
-      if (pathname.endsWith('/oauth/access_token') && instead) return instead(request)
-      const to = pathname.startsWith('/todoist/') ? `${apps.url}${pathname.slice('/todoist'.length)}` : `${behind}${pathname}`
-      return fetch(`${to}${search}`, { method: request.method, headers: request.headers, body: await request.arrayBuffer().then((body) => (body.byteLength ? body : undefined)), redirect: 'manual', decompress: false })
-    },
-  })
-  address = `http://localhost:${proxy.port}/tools/agents`
-  const people = ['olivia', 'adam', 'otto', 'mia'].map((name) => ({ email: `${name}@acme.test`, name: `${name[0]!.toUpperCase()}${name.slice(1)}` }))
-  ;[service, apps] = await Promise.all([startFakeSignIn({ clientId: 'agents', clientSecret: 'hidden-word', license: null, users: people }), startFakeApps({ port: 0 })])
-  const settings = (signIn: string, more = '') => `{ app: todoist, sign_in: ${signIn}, made_up: "http://localhost:${proxy.port}/todoist"${more} }`
   const client = `{ client_id: ${DEV_TODOIST.clientId} }`
   const secret = 'secret: { env: TODOIST_CLIENT }, test: true'
-  t = await createInstallation((text) =>
-    text
-      .replace('https://tools.example.com/agents', address)
-      .replace('https://sign-in.example.com', service.issuer)
-      .replace(
-        '    roles:\n      administrator: { people: [owner@acme.test] }\n',
-        `    features: [connections]
-    connections:
-      to-dos: { kind: app, settings: ${settings(`{ area: ${client} }`)}, ${secret} }
+  world = await AccountsWorld.open((settings) => `      to-dos: { kind: app, settings: ${settings(`{ area: ${client} }`)}, ${secret} }
       only-reads: { kind: app, settings: ${settings(`{ area: ${client} }`, ', actions: [find-tasks]')}, ${secret} }
       own-tasks: { kind: app, settings: ${settings(`{ person: ${client} }`)}, ${secret} }
-      with-key: { kind: app, settings: ${settings('key')}, secret: { env: TODOIST_KEY }, test: true }
-    roles:
-      administrator: { people: [olivia@acme.test, adam@acme.test] }
-      operator: { people: [otto@acme.test, olivia@acme.test] }
-`,
-      ),
-  )
-  program = await t.start({ fetch: (url, init) => fetch(url, init), env: { ...t.env, TODOIST_CLIENT: DEV_TODOIST.clientSecret, TODOIST_KEY: DEV_TODOIST.personalToken('eddie') } })
-  behind = program.url
+      with-key: { kind: app, settings: ${settings('key')}, secret: { env: TODOIST_KEY }, test: true }`, { TODOIST_KEY: DEV_TODOIST.personalToken('eddie') })
+  ;({ apps, proxy, t, program, address } = world)
   sales = await addPerson(program, 'Grace', { sales: ['administrator', 'operator'] })
 }, 30_000)
-afterAll(async () => {
-  await t?.drop()
-  await Promise.all([proxy?.stop(true), service?.close(), apps?.stop()])
-})
+afterAll(() => world?.drop())
 beforeEach(() => {
-  instead = null
+  world.instead = null
 })
 
-const pageOf = (connection = 'to-dos', more: Record<string, string> = { for: 'area' }) => `/connect?${new URLSearchParams({ area: 'finance', connection, ...more })}`
-/** The person is known to the sign-in service of the company: there they pick who they are. */
-async function openAs(name: string, page = pageOf(), browser = new TestBrowser()): Promise<{ browser: TestBrowser; visit: Visit }> {
-  const atService = (url: string) => url.startsWith(`${service.issuer}/authorize`)
-  const { url } = await browser.open(`${address}${page}`, atService)
-  return { browser, visit: await browser.open(atService(url) ? `${url}&login_hint=${name}%40acme.test` : url) }
-}
-async function press(browser: TestBrowser, visit: Visit, headers: Record<string, string> = { origin: new URL(address).origin }): Promise<{ status: number; to: string }> {
-  const form = /<form method="post" action="([^"]+)">/.exec(visit.text)![1]!.replaceAll('&#38;', '&')
-  const response = await browser.send(new URL(form, address).href, { method: 'POST', headers })
-  return { status: response.status, to: response.headers.get('location') ?? '' }
-}
-/** The whole way of an administrator who agrees with this account of Todoist. */
-async function connect(browser: TestBrowser, visit: Visit, account: string): Promise<Visit> {
-  const { status, to } = await press(browser, visit)
-  expect([status, to.startsWith(`http://localhost:${proxy.port}/todoist/app.todoist.com/oauth/authorize?`)]).toEqual([303, true])
-  return browser.open(`${to}&as=${account}`)
-}
-async function ask(browser: TestBrowser, method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> {
-  const response = await browser.send(`${address}${path}`, { method, headers: { origin: new URL(address).origin, ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
-  const text = await response.text()
-  return { status: response.status, body: text === '' ? null : JSON.parse(text) }
-}
+const openAs = (name: string, page = pageOf(), browser?: TestBrowser) => world.openAs(name, page, browser)
+const press = (...of: Parameters<AccountsWorld['press']>) => world.press(...of)
+const connect = (...of: Parameters<AccountsWorld['connect']>) => world.connect(...of)
+const ask = (...of: Parameters<AccountsWorld['ask']>) => world.ask(...of)
 const titleOf = ({ text }: Visit) => /<h1>(.*?)<\/h1>/.exec(text)?.[1]
 const readyOf = async (browser: TestBrowser, name = 'to-dos') => (await ask(browser, 'GET', LIST)).body.connections.find((one: { name: string }) => one.name === name).ready
 const testOf = (browser: TestBrowser, name = 'to-dos') => ask(browser, 'POST', `${LIST}/${name}/test`)
@@ -285,7 +229,7 @@ test('the service is away or set up wrongly: a page says which, and the log has 
     [() => Response.json({ error: 'incorrect_application_credentials' }, { status: 400 }), 502, 'This connection is not set up correctly'],
     [() => Response.json({ error: 'invalid_grant' }, { status: 400 }), 400, 'This took too long'],
   ] as const) {
-    instead = answer
+    world.instead = answer
     t.lines.length = 0
     const page = await connect(browser, visit, 'nora')
     expect([page.status, titleOf(page)]).toEqual([status, title])
@@ -300,9 +244,9 @@ test('an account with fewer rights: connected, and the page, the list and the te
     const answer = await fetch(`${apps.url}/api.todoist.com/oauth/access_token`, { method: 'POST', headers: { 'content-type': request.headers.get('content-type')! }, body: await request.arrayBuffer() })
     return Response.json({ ...((await answer.json()) as object), scope: 'data:read' }, { status: answer.status })
   }
-  instead = lessThanAsked
+  world.instead = lessThanAsked
   const end = await connect(browser, visit, 'nora')
-  instead = null
+  world.instead = null
   expect([end.status, titleOf(end)]).toEqual([200, 'The account is connected'])
   for (const words of ['This account lacks rights', 'Read and change tasks and projects', '<code>data:read_write</code>', '<code>data:delete</code>', `href="${RIGHTS_PAGE}"`, 'Somebody who looks after Todoist']) expect(end.text).toContain(words)
   const lacks = { rights: [expect.objectContaining({ right: 'data:delete' }), expect.objectContaining({ right: 'data:read_write' })], page: RIGHTS_PAGE }
@@ -313,7 +257,7 @@ test('an account with fewer rights: connected, and the page, the list and the te
 
   // a person whose account may do less connects nothing: nobody would hear of it before their work stops
   const { visit: own } = await openAs('olivia', pageOf('own-tasks', {}), browser)
-  instead = lessThanAsked
+  world.instead = lessThanAsked
   const refused = await connect(browser, own, 'mia')
   expect([refused.status, titleOf(refused)]).toEqual([403, 'Your account may not do enough'])
   for (const words of ['Nothing was connected', '<code>data:read_write</code>', `href="${RIGHTS_PAGE}"`, 'Try again']) expect(refused.text).toContain(words)

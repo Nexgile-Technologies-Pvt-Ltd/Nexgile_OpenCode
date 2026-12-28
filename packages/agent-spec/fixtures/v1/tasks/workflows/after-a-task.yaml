@@ -1,0 +1,27 @@
+id: after-a-task
+title: After a task is finished
+time_zone: Europe/Berlin
+case: { key: "${input.task}", keep: 30d }
+triggers:
+  - id: task-done
+    title: Somebody has finished a task
+    kind: app
+    connection: to-do
+    start: task-finished
+    version: "1"
+    with: { project: 6X2AZS7YUDKENV63 }
+    input: { name: "${output.title}" }
+    # a task that is opened again and finished again is a case of its own
+    case_key: ${run.id}
+    limit: { at_once: 5, per_hour: 200 }
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    task: { type: string, title: Number of the task, minLength: 1, maxLength: 100 }
+    name: { type: string, title: What it was about, maxLength: 500 }
+    finishedAt: { type: string, format: date-time }
+  required: [task, name]
+steps:
+  - { id: noted, title: Somebody has done it, kind: end, result: noted, message: "\"${input.name}\" is done." }
+deadline: 1d

@@ -151,10 +151,11 @@ const EventSchema = z.strictObject({
       secret: z.enum(['client_secret', 'own']).describe('"client_secret": the one of the program. "own": one that is only for events.'),
     })
     .describe('HMAC with SHA-256 over the bytes of the event.'),
-  id: z.union([z.strictObject({ header: HeaderNameSchema }), z.strictObject({ at: PlaceSchema })]).describe('What stays the same when the system sends the event again.'),
+  page: link.describe('Where somebody writes down the address that gets the events.'),
   is: z.strictObject({ at: PlaceSchema, one_of: z.array(line(200)).min(1).max(20) }).describe('Which events mean this start. Others are taken and forgotten.'),
   account: PlaceSchema.describe('Where the event says whose it is. It has to be the account of the connection.').optional(),
   value: PlaceSchema.describe('Where the entry stands in the event. Without it, the event is the entry.').optional(),
+  tells_only: z.literal(true).describe('The event says only that something is new, and what it is comes with the next question. We ask at once then.').optional(),
 })
 export type AppEvent = z.infer<typeof EventSchema>
 
@@ -177,18 +178,23 @@ export const StartDescriptionSchema = z
         every: DurationSchema,
         request: RequestSchema,
         answer: AnswerSchema,
-        id: line(500).describe('What makes an entry new: "{id}/{finishedAt}", from fields of the output.'),
-        time: FieldNameSchema.describe('The field of the output that says when it happened.'),
+        id: line(500).describe('What makes an entry new: "{id}/{finishedAt}", from fields of the output that are always there. An event and an answer about the same thing have to give the same.'),
+        time: FieldNameSchema.describe('The field of the output that says when it happened. It is always there, with a date and a time.'),
       })
       .describe('We ask again and again, also when the system tells us by itself: an event can be lost.'),
   })
   .superRefine((start, ctx) => {
     if (!referencesIn(start.ask.request).some(([root, name]) => root === 'run' && name === 'since')) ctx.addIssue({ code: 'custom', path: ['ask', 'request'], message: 'Ask only for what is new: ${run.since} has to stand in it.' })
     referencesAre(start.ask.request, start.input, ['since', 'until'], ['ask', 'request'], ctx)
-    const names = start.output.properties
-    for (const name of [start.ask.time, ...[...start.ask.id.matchAll(/\{([^{}]*)\}/g)].map((match) => match[1]!), ...Object.values(start.only ?? {})]) {
-      if (!Object.hasOwn(names, name)) ctx.addIssue({ code: 'custom', path: ['output'], message: `The output has no field "${name}".` })
-    }
+    const { properties: names, required = [] } = start.output
+    const inId = [...start.ask.id.matchAll(/\{([^{}]*)\}/g)].map((match) => match[1]!)
+    for (const name of [start.ask.time, ...inId, ...Object.values(start.only ?? {})]) if (!Object.hasOwn(names, name)) ctx.addIssue({ code: 'custom', path: ['output'], message: `The output has no field "${name}".` })
+    for (const name of new Set([start.ask.time, ...inId])) if (Object.hasOwn(names, name) && !required.includes(name)) ctx.addIssue({ code: 'custom', path: ['output', 'required'], message: `"${name}" says what is new, so it has to be there each time.` })
+    if (inId.length === 0) ctx.addIssue({ code: 'custom', path: ['ask', 'id'], message: 'Without a field, all entries would be the same one.' })
+    const time = Object.hasOwn(names, start.ask.time) ? names[start.ask.time]! : null
+    if (time && !(time.type === 'string' && time.format === 'date-time')) ctx.addIssue({ code: 'custom', path: ['ask', 'time'], message: `"${start.ask.time}" has to be a text with "format: date-time".` })
+    if (start.event?.tells_only && start.event.value !== undefined) ctx.addIssue({ code: 'custom', path: ['event', 'value'], message: 'An event that only tells that something is new holds no entry.' })
+    if (start.ask.answer.list === undefined && start.ask.answer.value !== undefined) ctx.addIssue({ code: 'custom', path: ['ask', 'answer'], message: 'The answer is a list. Write "list".' })
     for (const name of Object.keys(start.only ?? {})) if (!Object.hasOwn(start.input.properties, name)) ctx.addIssue({ code: 'custom', path: ['only', name], message: `The input has no field "${name}".` })
     fieldsAreThere(start.output, start.fields, ['fields'], ctx)
   })
@@ -214,6 +220,7 @@ export const AppDescriptionSchema = z
     actions: z.record(IdSchema, ActionDescriptionSchema),
     older: z.record(IdSchema, z.array(ActionDescriptionSchema).min(1)).describe('Versions before, for releases that name them.').optional(),
     starts: z.record(IdSchema, StartDescriptionSchema).optional(),
+    older_starts: z.record(IdSchema, z.array(StartDescriptionSchema).min(1)).describe('The same for the starts.').optional(),
   })
   .superRefine((app, ctx) => appProblems(app, ctx))
 export type AppDescription = z.infer<typeof AppDescriptionSchema>
@@ -279,6 +286,13 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
   const requests = (path: Array<string | number>, one: unknown) => {
     for (const [root = '', name = ''] of referencesIn(one)) if (root === 'settings' && !Object.hasOwn(app.settings ?? {}, name)) say(path, `"settings" has no field "${name}".`)
   }
+  const startIsRight = (path: Array<string | number>, start: StartDescription) => {
+    rights(path, start.right)
+    requests(path, start.ask.request)
+    const { at } = start.ask.request
+    if (at !== undefined && !Object.hasOwn(app.addresses, at)) say([...path, 'ask', 'request', 'at'], `"addresses" has no "${at}".`)
+    if (start.event?.signature.secret === 'client_secret' && !app.sign_in.consent && !app.sign_in.program) say([...path, 'event', 'signature', 'secret'], 'Nobody signs in as a program here, so there is no such secret. Write "own".')
+  }
   for (const [id, action] of Object.entries(app.actions)) {
     const path = ['actions', id]
     rights(path, action.right)
@@ -297,7 +311,16 @@ function appProblems(app: z.infer<typeof AppDescriptionSchema>, ctx: Report): vo
     if (new Set(versions).size !== versions.length) say(['older', id], 'Two of its versions have the same number.')
     olds.forEach((action, index) => { rights(['older', id, index], action.right); requests(['older', id, index], [action.request, action.look?.request]) })
   }
-  for (const [id, start] of Object.entries(app.starts ?? {})) { rights(['starts', id], start.right); requests(['starts', id], start.ask.request) }
+  for (const [id, start] of Object.entries(app.starts ?? {})) {
+    startIsRight(['starts', id], start)
+    // the settings of an area name both in one list: `only`
+    if (Object.hasOwn(app.actions, id)) say(['starts', id], 'An action has this id already.')
+  }
+  for (const [id, olds] of Object.entries(app.older_starts ?? {})) {
+    const versions = [app.starts?.[id]?.version, ...olds.map(({ version }) => version)]
+    if (new Set(versions).size !== versions.length) say(['older_starts', id], 'Two of its versions have the same number.')
+    olds.forEach((start, index) => startIsRight(['older_starts', id, index], start))
+  }
   for (const [name, { includes = [] }] of Object.entries(app.rights)) for (const one of includes) if (!Object.hasOwn(app.rights, one) || one === name) say(['rights', name], `There is no other right "${one}".`)
   requests(['addresses'], app.addresses)
   requests(['sign_in'], app.sign_in)

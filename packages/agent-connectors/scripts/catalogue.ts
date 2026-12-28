@@ -27,7 +27,7 @@ const digestOf = (value: unknown): string => createHash('sha256').update(JSON.st
 function formOf(one: ActionDescription | StartDescription): string {
   const bare = (value: unknown): unknown => (Array.isArray(value) ? value.map(bare) : typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).filter(([name, inside]) => !((name === 'title' || name === 'description') && typeof inside === 'string')).map(([name, inside]) => [name, bare(inside)])) : value)
   const { input, output } = one
-  return digestOf({ input: bare(input), output: bare(output), rights: rightsOf(one), ...('changes' in one ? { changes: one.changes, undo: one.undo ?? null, repeat: one.repeat ?? null } : {}) })
+  return digestOf({ input: bare(input), output: bare(output), rights: rightsOf(one), ...('changes' in one ? { changes: one.changes, undo: one.undo ?? null, repeat: one.repeat ?? null } : { id: one.ask.id }) })
 }
 
 export function versionsOf(app: AppDescription): Record<string, string> {
@@ -35,6 +35,7 @@ export function versionsOf(app: AppDescription): Record<string, string> {
     ...Object.entries(app.actions).map(([id, one]): [string, ActionDescription] => [`${app.id}/${id}@${one.version}`, one]),
     ...Object.entries(app.older ?? {}).flatMap(([id, olds]) => olds.map((one): [string, ActionDescription] => [`${app.id}/${id}@${one.version}`, one])),
     ...Object.entries(app.starts ?? {}).map(([id, one]): [string, StartDescription] => [`${app.id}/start:${id}@${one.version}`, one]),
+    ...Object.entries(app.older_starts ?? {}).flatMap(([id, olds]) => olds.map((one): [string, StartDescription] => [`${app.id}/start:${id}@${one.version}`, one])),
   ]
   return Object.fromEntries(all.map(([name, one]) => [name, formOf(one)]))
 }
@@ -42,8 +43,8 @@ export function versionsOf(app: AppDescription): Record<string, string> {
 /** What is wrong with the forms of today beside those of before. */
 export function versionProblems(before: Readonly<Record<string, string>>, now: Readonly<Record<string, string>>): string[] {
   return Object.entries(before).flatMap(([name, digest]) => {
-    if (!Object.hasOwn(now, name)) return [`${name} is gone. A release may name it: keep it in "older".`]
-    return now[name] === digest ? [] : [`${name} has another input, output or meaning than before. Give it the next version, and move the old one into "older".`]
+    if (!Object.hasOwn(now, name)) return [`${name} is gone. A release may name it: keep it in ${name.includes('/start:') ? '"older_starts"' : '"older"'}.`]
+    return now[name] === digest ? [] : [`${name} has another input, output or meaning than before. Give it the next version, and move the old one into ${name.includes('/start:') ? '"older_starts"' : '"older"'}.`]
   })
 }
 

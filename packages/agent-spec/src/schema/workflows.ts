@@ -14,6 +14,7 @@
  */
 import { z } from 'zod'
 import { ObjectDataSchema, DataSchemaSchema, type DataSchema, type ObjectData } from './data.ts'
+import { AppVersionSchema } from './calls.ts'
 import { FormSchema, type FormField } from './forms.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DescriptionSchema, FieldNameSchema, IdSchema, OpenToSchema, RoleSchema, TitleSchema, text } from './text.ts'
@@ -258,7 +259,7 @@ const triggerFields = {
     .describe('Above it, starts wait in line.')
     .optional(),
 }
-const triggerHead = <Kind extends 'manual' | 'api' | 'event' | 'schedule'>(kind: Kind) => ({ ...triggerName, kind: z.literal(kind), ...triggerFields })
+const triggerHead = <Kind extends 'manual' | 'api' | 'event' | 'app' | 'schedule'>(kind: Kind) => ({ ...triggerName, kind: z.literal(kind), ...triggerFields })
 
 const CRON_FIELD = /^(\*|[0-9A-Za-z]+(-[0-9A-Za-z]+)?)(\/[0-9]+)?(,(\*|[0-9A-Za-z]+(-[0-9A-Za-z]+)?)(\/[0-9]+)?)*$/
 const CRON_RANGES = [[0, 59], [0, 23], [1, 31], [1, 12], [0, 7]] as const
@@ -300,6 +301,17 @@ export const TriggerSchema = z
         proof: z.enum(['signature', 'access_key']).describe('How the sender shows who it is: a signature over time and body, or an access key.'),
       }),
       z.strictObject({
+        ...triggerHead('app'),
+        connection: IdSchema.describe('A ready connection of connections.yaml, of the kind "app".'),
+        start: IdSchema.describe('What has to happen over there, by its id in the catalogue: "task-finished".'),
+        version: AppVersionSchema.describe('The version of it with which the package was tested, in quotes.'),
+        with: z.record(FieldNameSchema, JsonSchema).describe('What is chosen there, as fixed values: only this project. The catalogue says what can be chosen.').optional(),
+        input: z
+          .record(FieldNameSchema, JsonSchema)
+          .describe('The input of the run, made of what has happened: "${output.title}". A field of the input that has the same name there goes in by itself.')
+          .optional(),
+      }),
+      z.strictObject({
         ...triggerHead('schedule'),
         cron: z
           .string()
@@ -313,10 +325,11 @@ export const TriggerSchema = z
         input: z.record(FieldNameSchema, JsonSchema).describe('The input of the run, because nobody gives one.').optional(),
       }),
     ],
-    { error: (issue) => (issue.code === 'invalid_union' && (issue.input as { kind?: unknown } | null)?.kind !== undefined ? 'A workflow starts by "manual", "api", "event" or "schedule".' : undefined) },
+    { error: (issue) => (issue.code === 'invalid_union' && (issue.input as { kind?: unknown } | null)?.kind !== undefined ? 'A workflow starts by "manual", "api", "event", "app" or "schedule".' : undefined) },
   )
   .meta({ id: 'Trigger' })
 export type Trigger = z.infer<typeof TriggerSchema>
+export type AppTrigger = Extract<Trigger, { kind: 'app' }>
 
 // --- The workflow -----------------------------------------------------------------------------------------------------------------------
 

@@ -163,6 +163,8 @@ async function testReady(runtime: Runtime, area: string, connection: string, by:
   // it was changed while the system was asked
   const why = look ? problem : { code: 'changed_meanwhile', message: 'The connection was changed while it was tested. Test it again.' }
   runtime.log.info('connection_tested', { area, connection, by, ok: why === null, ...(why && { code: why.code }) })
+  // it may have been repaired just now
+  if (why === null) await runtime.appAsker.hurryConnection(area, connection)
   return { ok: why === null, version: null, steps: [], warnings: [], ...(why ?? {}), ready: readyOf(standing, await namesIn(runtime, area, agreedBy([standing]))) }
 }
 /** Somebody waits in front of the page. */

@@ -372,7 +372,7 @@ describe('a file that a person gives in a test', () => {
 
 describe('a new entry', () => {
   test('has a free id from its form, and nothing else that was not chosen', () => {
-    expect(waysOfEntry(refund, FLOW, ['triggers'])).toEqual(['manual', 'api', 'event', 'schedule'])
+    expect(waysOfEntry(refund, FLOW, ['triggers'])).toEqual(['manual', 'api', 'event', 'app', 'schedule'])
     expect(newEntry(refund, FLOW, ['triggers'], 'schedule')).toEqual({ id: 'schedule', kind: 'schedule' })
     let files = refund
     for (let count = 0; count < 3; count++) {

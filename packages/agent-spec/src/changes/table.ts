@@ -412,6 +412,18 @@ const TRIGGER_KINDS: Record<string, Shape> = {
   manual: { name: 'trigger', fields: { kind: id, open_to: { as: 'set', one: gives(), optional: true } } },
   api: { name: 'trigger', fields: { kind: id } },
   event: { name: 'trigger', fields: { kind: id, proof: value(more(rank('signature', 'access_key'))) } },
+  // something else begins the work from now on
+  app: {
+    name: 'trigger',
+    fields: {
+      kind: id,
+      connection: value(forAction),
+      start: value(forAction),
+      version: value(forAction),
+      with: { as: 'values', one: forAction, optional: true },
+      input: { as: 'values', one: forAction, optional: true },
+    },
+  },
   schedule: {
     name: 'trigger',
     fields: {

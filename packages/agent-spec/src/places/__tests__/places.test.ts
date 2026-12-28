@@ -3,6 +3,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse } from 'yaml'
+import { EXAMPLE_APPS } from '../../check/examples/index.ts'
 import { evaluate, evaluateTemplate, evaluateValue } from '../../expr/index.ts'
 import { fixture, fixtureNames, fixtureRoot } from '../../schema/__tests__/fixtures.ts'
 import { ActionSchema, ReadSchema, readPackageParts } from '../../schema/index.ts'
@@ -52,7 +53,7 @@ describe('the example packages', () => {
     for (const name of fixtureNames) {
       const value = fixture(name)
       const listed = new Set<string>()
-      for (const place of placesOf(value)) {
+      for (const place of placesOf(value, EXAMPLE_APPS)) {
         const found = at(value, place.file, place.path)
         expect(found === undefined ? {} : found).toEqual(place.form === 'value' ? place.value : place.text)
         listed.add(`${place.file} ${place.path.join('.')}`)
