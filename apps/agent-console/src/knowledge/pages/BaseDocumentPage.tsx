@@ -2,7 +2,7 @@
  * One document of a knowledge base as an agent reads it, in the version that answers or in an older one: `?name=…&version=3`. The record of a
  * run leads here, so an old run still shows what stood there then (docs/agents/knowledge-bases.md). With `&from=2` it shows what is different to that version.
  */
-import { useId, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { addressOf, ApiError } from '../../api/client.ts'
 import { isNotInText, noticedTexts } from '../../files/words.ts'
 import { OutsideBox } from '../../inbox/pages/Values.tsx'
@@ -17,6 +17,7 @@ import { ReasonDialog } from '../../ui/ReasonDialog.tsx'
 import { dayIn } from '../../ui/time.ts'
 import { type AskedDocument, basePath, documentPath } from '../address.ts'
 import { desksOf } from '../adding.ts'
+import { type Kept, useKept } from '../kept.ts'
 import { type OneBase, type OneDocument, readerName } from '../words.ts'
 import { AboutDocument, ReadersOfDocument } from './DocumentDialogs.tsx'
 import { Differences, DocumentText } from './DocumentText.tsx'
@@ -42,17 +43,26 @@ export interface OfDocument {
 
 export function BaseDocumentPage({ area, me, base: id, name, version, from }: PageOfDocument) {
   const { t } = useTexts()
+  const { address } = useConsole()
   const params = { area: area.id, base: id }
   const known = useAnswer('knowledge_bases.document', { params, query: { name, ...(version !== null && { version }) } })
-  const { data } = known
+  const kept = useKept(known)
+  const { data } = kept
   // whoever sees the document sees the base too
   const ofBase = useAnswer('knowledge_bases.get', { params })
   const base = ofBase.data
-  const isNotThere = known.error instanceof ApiError && known.error.code === 'not_found'
+  const isNotThere = kept.isGone && !kept.isKept
   const isNewest = base !== undefined && data !== undefined && data.inVersion === base.latest
   const refresh = async (): Promise<void> => void (await Promise.all([known.refresh(), ofBase.refresh()]))
+  // somebody has changed the document here, and where the owner has to approve it, the version of this address stays as it was
+  const [follows, setFollows] = useState(false)
+  useEffect(() => {
+    if (!follows || !base || !data) return
+    setFollows(false)
+    if (data.inVersion !== base.latest) address.go(documentPath(area.id, id, { name, version: base.latest === base.inUse ? null : base.latest }), { replace: true, isByPerson: true })
+  }, [follows])
   return (
-    <Page title={visible(data?.title ?? t('documents.one'))} above={<BackToBase area={area.id} id={id} title={base?.title ?? id} />} {...(!isNotThere && { known })}>
+    <Page title={visible(data?.title ?? t('documents.one'))} above={<BackToBase area={area.id} id={id} title={base?.title ?? id} />} {...(!isNotThere && { known: kept.shown })}>
       {isNotThere && <Notice>{t('bases.document.notThere')}</Notice>}
       {!isNotThere && data && (
         <>
@@ -68,7 +78,7 @@ export function BaseDocumentPage({ area, me, base: id, name, version, from }: Pa
               </Notice>
             </div>
           )}
-          {base?.may.change && isNewest && <Ways area={area} me={me} base={base} document={data} at={known.at} refresh={refresh} />}
+          {base?.may.change && (isNewest || kept.isKept) && <Ways area={area} me={me} base={base} document={data} at={kept.at} refresh={refresh} kept={kept} onSaved={() => void refresh().then(() => setFollows(true))} />}
           <About document={data} of={id} area={area.id} seesReaders={base?.may.change === true} />
           {data.texts === null ? (
             <Notice>{t('bases.document.notForYou')}</Notice>
@@ -226,7 +236,7 @@ function Compared({ area, base, name, from, document, texts }: { area: string; b
 }
 
 /** What somebody does with it who changes documents. */
-function Ways(of: OfDocument) {
+function Ways({ kept, onSaved, ...of }: OfDocument & { kept: Kept<OneDocument>; onSaved(): void }) {
   const { area, me, base, document: { name, title }, at, refresh } = of
   const { t } = useTexts()
   const { client, connection, address } = useConsole()
@@ -234,6 +244,22 @@ function Ways(of: OfDocument) {
   const params = { area: area.id, base: base.id }
   const toBase = (): void => address.go(basePath(area.id, base.id))
   const waits = base.needsApproval && !base.may.approve
+  // when the answer to a change gets lost, the list of versions says whether the next one is that of this person
+  const versions = useAnswer('knowledge_bases.versions', { params, query: { limit: 5 } })
+  const seen = useRef(base.latest)
+  const sending = {
+    onOpen(): void {
+      seen.current = base.latest
+      kept.keep(true)
+    },
+    onClose: () => kept.keep(false),
+  }
+  const ofChange = {
+    ...sending,
+    at: versions.at,
+    refresh: () => Promise.all([refresh(), versions.refresh()]).then(() => {}),
+    isMine: () => versions.data?.versions.some(({ number, by, named }) => number === seen.current + 1 && by.id === me && named[0]?.name === name) ?? false,
+  }
   return (
     <div className="mb-4 flex flex-wrap gap-2">
       <Button onClick={() => chooser.current?.click()}>{t('bases.document.replace')}</Button>
@@ -251,7 +277,7 @@ function Ways(of: OfDocument) {
           toBase()
         }}
       />
-      <AboutDocument {...of} />
+      <AboutDocument {...of} {...ofChange} onSaved={onSaved} />
       <ReadersOfDocument {...of} />
       <ReasonDialog
         label={t('bases.takeOut')}
@@ -261,8 +287,11 @@ function Ways(of: OfDocument) {
         reasonLabel={null}
         send={() => client('knowledge_bases.change', { params, query: { wait: 15 }, body: { remove: [name], seen: base.latest } }, { timeoutMs: 60_000 })}
         failed={(failure) => <Refused failure={failure} />}
-        refresh={() => void refresh()}
-        at={at}
+        onOpen={sending.onOpen}
+        onClose={sending.onClose}
+        refresh={() => void ofChange.refresh()}
+        at={ofChange.at}
+        hasArrived={ofChange.isMine}
         said={() => t('bases.takeOut.said', { count: 1 })}
         onDone={toBase}
       >
@@ -277,8 +306,11 @@ function Ways(of: OfDocument) {
           reasonLabel={null}
           send={() => client('knowledge_bases.erase', { params, query: { name } })}
           failed={(failure) => <Refused failure={failure} />}
+          onOpen={sending.onOpen}
+          onClose={sending.onClose}
           refresh={() => void refresh()}
           at={at}
+          hasArrived={() => kept.isGone}
           said={() => t('bases.erase.said')}
           onDone={toBase}
         >

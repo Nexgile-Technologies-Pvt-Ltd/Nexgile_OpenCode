@@ -2,7 +2,6 @@
 import type { ReactNode } from 'react'
 import type { TextKey } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
-import { ApiError } from '../../api/client.ts'
 import { useAnswer, usePlace, useTexts, type Shown } from '../../state/console.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -10,6 +9,7 @@ import { Page } from '../../ui/Page.tsx'
 import { Pill } from '../../ui/Pill.tsx'
 import { Tabs } from '../../ui/Tabs.tsx'
 import { basePath, basesPath, isTab, type Tab, TABS } from '../address.ts'
+import { type Kept, useKept } from '../kept.ts'
 import { type OneBase, stateOf } from '../words.ts'
 import { useBaseDesk } from './AddFiles.tsx'
 import { Documents } from './Documents.tsx'
@@ -25,6 +25,8 @@ export interface OfBase {
   me: string
   base: OneBase
   known: Shown<OneBase>
+  /** For a dialog that takes the whole base away. */
+  kept: Kept<OneBase>
 }
 
 const NAMES: Record<Tab, TextKey> = { '': 'bases.tab.documents', how: 'bases.tab.how', who: 'bases.tab.who', versions: 'bases.tab.versions' }
@@ -45,8 +47,9 @@ export function BasePage({ area, me, id, tab }: { area: AreaOfMe; me: string; id
   usePlace()
   const known = useAnswer('knowledge_bases.get', { params: { area: area.id, base: id } }, { every: (last) => (last?.state === 'reads' ? 3_000 : 30_000) })
   const { adding } = useBaseDesk(area.id, id, me)
-  const { data: base } = known
-  if ((known.error instanceof ApiError && known.error.code === 'not_found') || !isTab(tab))
+  const kept = useKept(known)
+  const { data: base } = kept
+  if ((kept.isGone && !kept.isKept) || !isTab(tab))
     return (
       <Page title={t('bases.notThere')} above={<BackToBases area={area.id} />}>
         <p className="max-w-prose">{t('bases.notThere.more')}</p>
@@ -55,7 +58,7 @@ export function BasePage({ area, me, id, tab }: { area: AreaOfMe; me: string; id
   const state = base && stateOf(texts, base, adding)
   const Part = PARTS[tab]
   return (
-    <Page title={visible(base?.title ?? id)} of={t('bases.title')} above={<BackToBases area={area.id} />} known={known} actions={state && <Pill tone={state.tone}>{state.text}</Pill>}>
+    <Page title={visible(base?.title ?? id)} of={t('bases.title')} above={<BackToBases area={area.id} />} known={kept.shown} actions={state && <Pill tone={state.tone}>{state.text}</Pill>}>
       {base && (
         <>
           <p className="-mt-3 mb-1 text-label text-secondary sm:-mt-5">
@@ -66,9 +69,9 @@ export function BasePage({ area, me, id, tab }: { area: AreaOfMe; me: string; id
               <bdi>{visible(base.about)}</bdi>
             </p>
           )}
-          {base.latest > base.inUse && base.state === 'waits' && <Decision area={area} me={me} base={base} known={known} />}
+          {base.latest > base.inUse && base.state === 'waits' && <Decision area={area} me={me} base={base} known={known} kept={kept} />}
           <Tabs label={t('bases.tabs')} tabs={TABS.map((one) => ({ to: basePath(area.id, id, one), name: t(NAMES[one]), isShown: one === tab }))} />
-          <Part area={area} me={me} base={base} known={known} />
+          <Part area={area} me={me} base={base} known={known} kept={kept} />
         </>
       )}
     </Page>

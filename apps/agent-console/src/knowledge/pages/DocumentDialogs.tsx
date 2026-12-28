@@ -21,7 +21,7 @@ const isAddress = (text: string): boolean => {
   }
 }
 
-export function AboutDocument({ area, base, document, at, refresh }: OfDocument) {
+export function AboutDocument({ area, base, document, at, refresh, onOpen, onClose, isMine, onSaved }: OfDocument & { onOpen(): void; onClose(): void; isMine(): boolean; onSaved(): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const { name, fields, said } = document
@@ -42,6 +42,7 @@ export function AboutDocument({ area, base, document, at, refresh }: OfDocument)
       reasonLabel={null}
       isForm
       onOpen={() => {
+        onOpen()
         setTitle(document.title)
         setAddress(document.address ?? '')
         setWritten(saidFields(document))
@@ -58,8 +59,10 @@ export function AboutDocument({ area, base, document, at, refresh }: OfDocument)
       failed={(failure) => <Refused failure={failure} />}
       refresh={() => void refresh()}
       at={at}
+      onClose={onClose}
+      hasArrived={isMine}
       said={() => t('bases.about.said')}
-      onDone={() => void refresh()}
+      onDone={onSaved}
     >
       <div ref={form} className="space-y-4">
         <Field field="title" label={t('bases.about.name')} error={wrong.title ? t('bases.form.missing') : null}>

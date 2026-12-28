@@ -4,6 +4,7 @@
  */
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { API_ROUTES, type RouteId } from '../../src/api/routes.ts'
+import { BASE_AREA, type GivenBase, handIn, madeBase, rule } from './bases.ts'
 import type { Bench } from './bench.ts'
 import { settled } from './settled.ts'
 import { answerOf, invoice, read, talking } from './talk.ts'
@@ -93,7 +94,7 @@ const LIMIT = (max: string) => `{ sum_of: "\${input.amount}", currency: EUR, max
 const AREA = 'echo'
 
 /** Sends a request of the person, as another window of theirs would. */
-type Send = (method: 'POST' | 'PUT' | 'DELETE', of: string, data?: object) => Promise<void>
+type Send = (method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', of: string, data?: object) => Promise<void>
 /** `first`: what they have done before this page opens. */
 async function at(bench: Bench, context: BrowserContext, area: string, path: string, roles: string[], { name = unique('Pia'), first }: { name?: string; first?: (send: Send) => Promise<unknown> } = {}): Promise<{ page: Page; id: string; name: string; get(path: string): Promise<any> }> {
   const { id } = await bench.signInAs(context, name, { [area]: roles })
@@ -131,6 +132,28 @@ async function agreed(bench: Bench, context: BrowserContext, connection: string)
   const begun = await context.request.post(`${bench.address}/api/v1/areas/${APP_AREA}/${connection}/connect`, { headers: { origin: new URL(bench.address).origin }, maxRedirects: 0 })
   const done = await context.request.get(`${begun.headers().location}&as=eddie`)
   if (!done.ok()) throw new Error(`${connection}: ${done.status()} ${await done.text()}`)
+}
+
+/** A page of a knowledge base of its own, for an administrator who owns it (#1996). */
+async function ofBase(bench: Bench, context: BrowserContext, path: string, { files = [], ...base }: GivenBase & { files?: string[] } = {}) {
+  const id = await madeBase(bench, base)
+  const opened = await at(bench, context, base.area ?? BASE_AREA, `knowledge-bases/${id}${path}`, ['administrator', 'support'], {
+    async first() {
+      for (const file of files) await handIn(bench, context, id, file, '%PDF-1.7 nothing')
+    },
+  })
+  const { page, get } = opened
+  // the way back to all of them, or from a document to its base
+  await expect(main(page).getByRole('link', { name: path.startsWith('/document') ? 'Refund rules' : 'Knowledge bases' })).toBeVisible()
+  await settled(page)
+  const button = (name: string) => (): Locator => main(page).getByRole('button', { name, exact: true })
+  /** In the dialog that `opener` opens. */
+  const confirm = async (opener: string, name: string): Promise<{ button(): Locator }> => {
+    await button(opener)().click()
+    return { button: () => dialog(page).getByRole('button', { name, exact: true }) }
+  }
+  const its = (more = ''): Promise<any> => get(`knowledge-bases/${id}${more}`)
+  return { page, id, button, confirm, its }
 }
 
 /** An approval that waits for a role of its own, open on the page. */
@@ -1890,6 +1913,187 @@ export const BUTTONS: Record<string, PressedButton> = {
       const written = (): Locator => dialog(page).getByLabel('Why? It stands in the record.')
       await written().fill('We need it')
       return { page, written, words: 'We need it', button: () => dialog(page).getByRole('button', { name: 'Refuse' }), shows: isGone(button), count: async () => ((await waits()) ? 0 : 1) }
+    },
+  },
+  'a new knowledge base': {
+    route: 'knowledge_bases.make',
+    hears: /^The knowledge base is made\. Add its first documents now\./,
+    async open(bench, context) {
+      const title = unique('Rules')
+      const { page, get } = await at(bench, context, BASE_AREA, 'knowledge-bases', ['administrator'])
+      await main(page).getByRole('button', { name: 'New knowledge base' }).click()
+      const written = (): Locator => dialog(page).getByLabel('Name', { exact: true })
+      await written().fill(title)
+      await dialog(page).getByLabel('Owner', { exact: true }).selectOption('administrator')
+      return {
+        page, written, words: title, button: () => dialog(page).getByRole('button', { name: 'Make it' }),
+        shows: () => expect(page.getByRole('heading', { level: 1, name: title })).toBeVisible(),
+        count: async () => (await get('knowledge-bases')).bases.filter((base: any) => base.title === title).length,
+      }
+    },
+  },
+  'a knowledge base that is changed': {
+    route: 'knowledge_bases.set',
+    hears: /^It is saved\./,
+    async open(bench, context) {
+      const { page, confirm, its } = await ofBase(bench, context, '/who')
+      const form = await confirm('Change', 'Save')
+      const written = (): Locator => dialog(page).getByLabel('What is in it')
+      await written().fill('What we pay back.')
+      return { page, ...form, written, words: 'What we pay back.', shows: () => expect(main(page).getByRole('paragraph').filter({ hasText: 'What we pay back.' })).toBeVisible(), count: async () => ((await its()).about === '' ? 0 : 1) }
+    },
+  },
+  'a knowledge base that is deleted': {
+    route: 'knowledge_bases.delete',
+    hears: /^“.*” is deleted\./,
+    async open(bench, context) {
+      const { page, id, confirm } = await ofBase(bench, context, '/who', { changes: [[rule('late')]] })
+      const isThere = async (): Promise<boolean> => (await page.request.get(`${bench.address}/api/v1/areas/${BASE_AREA}/knowledge-bases/${id}`)).ok()
+      return { page, ...(await confirm('Delete', 'Delete for ever')), shows: () => expect(page.getByRole('heading', { level: 1, name: 'Knowledge bases' })).toBeVisible(), count: async () => ((await isThere()) ? 0 : 1) }
+    },
+  },
+  'documents that are taken out': {
+    route: 'knowledge_bases.change',
+    hears: /^2 documents are taken out\./,
+    async open(bench, context) {
+      const { page, confirm, its } = await ofBase(bench, context, '', { changes: [[rule('late'), rule('lost'), rule('broken')]] })
+      for (const name of ['late', 'lost']) await main(page).getByRole('checkbox', { name: `Choose Rule for ${name}` }).check()
+      return { page, ...(await confirm('Take out', 'Take out now')), shows: () => expect(main(page).locator('[data-document]')).toHaveCount(1), count: async () => (await its()).latest - 1 }
+    },
+  },
+  'one document that is taken out on its page': {
+    route: 'knowledge_bases.change',
+    hears: /^The document is taken out\./,
+    async open(bench, context) {
+      const { page, confirm, its } = await ofBase(bench, context, '/document?name=late', { changes: [[rule('late'), rule('lost')]] })
+      return { page, ...(await confirm('Take out', 'Take out now')), shows: () => expect(main(page).locator('[data-document]')).toHaveCount(1), count: async () => (await its()).latest - 1 }
+    },
+  },
+  'the title of a document': {
+    route: 'knowledge_bases.change',
+    hears: /^It is saved, as a new version of the knowledge base\./,
+    async open(bench, context) {
+      const { page, confirm, its } = await ofBase(bench, context, '/document?name=late', { changes: [[rule('late')]] })
+      const form = await confirm('Title and fields', 'Save')
+      const written = (): Locator => dialog(page).getByLabel('Title', { exact: true })
+      await written().fill('When a parcel is late')
+      return { page, ...form, written, words: 'When a parcel is late', shows: () => expect(page.getByRole('heading', { level: 1, name: 'When a parcel is late' })).toBeVisible(), count: async () => (await its()).latest - 1 }
+    },
+  },
+  'who may read a document': {
+    route: 'knowledge_bases.set_readers',
+    hears: /^Who may read the document is changed\./,
+    async open(bench, context) {
+      const { page, confirm, its } = await ofBase(bench, context, '/document?name=late', { changes: [[rule('late')]] })
+      const form = await confirm('Who may read it', 'Save')
+      await dialog(page).getByRole('radio', { name: 'Only some of them' }).check()
+      await dialog(page).getByRole('checkbox', { name: /^support/ }).check()
+      return { page, ...form, shows: () => expect(main(page).getByText('support', { exact: true })).toBeVisible(), count: async () => ((await its('/document?name=late')).readers === null ? 0 : 1) }
+    },
+  },
+  'a document that is deleted from every version': {
+    route: 'knowledge_bases.erase',
+    hears: /^The document is deleted from every version\./,
+    async open(bench, context) {
+      const { page, id, confirm } = await ofBase(bench, context, '/document?name=late', { changes: [[rule('late'), rule('lost')]] })
+      const isThere = async (): Promise<boolean> => (await page.request.get(`${bench.address}/api/v1/areas/${BASE_AREA}/knowledge-bases/${id}/document?name=late&version=1`)).ok()
+      return { page, ...(await confirm('Delete for ever', 'Delete from every version')), shows: () => expect(main(page).locator('[data-document]')).toHaveCount(1), count: async () => ((await isThere()) ? 0 : 1) }
+    },
+  },
+  'a file that nobody could read, taken off the list': {
+    route: 'knowledge_bases.forget_unreadable',
+    hears: /^Taken off the list\./,
+    async open(bench, context) {
+      const { page, button, its } = await ofBase(bench, context, '', { files: ['a.pdf', 'b.pdf'] })
+      return { page, button: button('Take off the list: a.pdf'), shows: () => expect(main(page).locator('[data-unreadable]')).toHaveCount(1), count: async () => 2 - (await its()).unreadable }
+    },
+  },
+  'the last file that nobody could read, taken off the list': {
+    route: 'knowledge_bases.forget_unreadable',
+    hears: /^Taken off the list\./,
+    async open(bench, context) {
+      const { page, button, its } = await ofBase(bench, context, '', { files: ['a.pdf'], changes: [[rule('late')]] })
+      return { page, button: button('Take off the list: a.pdf'), shows: isGone(button('Take off the list: a.pdf')), count: async () => 1 - (await its()).unreadable }
+    },
+  },
+  'a version of a knowledge base that is approved': {
+    route: 'knowledge_bases.approve',
+    hears: /^Version 1 answers now\./,
+    async open(bench, context) {
+      const { page, confirm, its } = await ofBase(bench, context, '', { needsApproval: true, changes: [[rule('late')]] })
+      return { page, ...(await confirm('Approve', 'Approve now')), shows: () => expect(main(page).getByText('Ready', { exact: true })).toBeVisible(), count: async () => (await its()).inUse }
+    },
+  },
+  'a version of a knowledge base that is refused': {
+    route: 'knowledge_bases.refuse',
+    hears: /^The version is refused\./,
+    async open(bench, context) {
+      const { page, button, its } = await ofBase(bench, context, '/versions', { needsApproval: true, changes: [[rule('late')]] })
+      const form = await inDialog(page, button('Refuse')(), 'Why? Whoever made the change reads it.', 'Refuse now')
+      return { page, ...form, shows: () => expect(main(page).getByText('“For a good reason.”')).toBeVisible(), count: async () => (await its('/versions')).versions.filter(({ state }: any) => state === 'refused').length }
+    },
+  },
+  'an approval of a knowledge base that is withdrawn': {
+    route: 'knowledge_bases.withdraw',
+    hears: /^The approval is withdrawn\./,
+    async open(bench, context) {
+      const id = await madeBase(bench, { needsApproval: true, changes: [[rule('late')]] })
+      const { page, get } = await at(bench, context, BASE_AREA, `knowledge-bases/${id}/versions`, ['administrator'], { first: (send) => send('POST', `knowledge-bases/${id}/approve`, { version: 1 }) })
+      const button = main(page).getByRole('button', { name: 'Withdraw the approval' })
+      await expect(button).toBeVisible()
+      await settled(page)
+      const form = await inDialog(page, button, 'Why?', 'Withdraw now')
+      return { page, ...form, shows: isGone(() => button), count: async () => ((await get(`knowledge-bases/${id}/versions`)).versions[0].decision.until === null ? 1 : 0) }
+    },
+  },
+  'an approval of a knowledge base that is given once more': {
+    route: 'knowledge_bases.approve',
+    hears: /^Agents may decide by version 1 until the new last day\./,
+    async open(bench, context) {
+      const id = await madeBase(bench, { needsApproval: true, changes: [[rule('late')]] })
+      const { page, get } = await at(bench, context, BASE_AREA, `knowledge-bases/${id}/versions`, ['administrator'], { first: (send) => send('POST', `knowledge-bases/${id}/approve`, { version: 1 }) })
+      await main(page).getByRole('button', { name: 'Approve again' }).click()
+      const written = (): Locator => dialog(page).getByLabel('Last day')
+      await written().fill('2030-03-31')
+      return { page, written, words: '2030-03-31', button: () => dialog(page).getByRole('button', { name: 'Approve now' }), shows: () => expect(main(page).locator('[data-version="1"]')).toContainText('until 31 Mar 2030'), count: async () => ((await get(`knowledge-bases/${id}/versions`)).versions[0].decision.until === '2030-03-31' ? 1 : 0) }
+    },
+  },
+  'an older version of a knowledge base': {
+    route: 'knowledge_bases.back',
+    hears: /^The documents of version 1 answer again\./,
+    async open(bench, context) {
+      const { page, confirm, its } = await ofBase(bench, context, '/versions', { changes: [[rule('late')], [rule('late', 30)]] })
+      return { page, ...(await confirm('Go back to it', 'Go back now')), shows: () => expect(main(page).locator('[data-version="3"]')).toContainText('Back to version 1'), count: async () => (await its()).latest - 2 }
+    },
+  },
+  'how a knowledge base searches': {
+    route: 'knowledge_bases.set_settings',
+    hears: /^The settings hold now\./,
+    async open(bench, context) {
+      const { page, confirm, its } = await ofBase(bench, context, '/how', { changes: [[rule('late')]] })
+      const written = (): Locator => main(page).getByLabel('Parts for the agent')
+      await written().fill('12')
+      return { page, ...(await confirm('Keep these settings', 'Keep them')), written, words: '12', shows: async () => {
+        await expect(main(page).getByRole('button', { name: 'Keep these settings' })).toHaveCount(0)
+        await expect(written()).toHaveValue('12')
+      }, count: async () => (await its()).latest - 1 }
+    },
+  },
+  'a new length of the parts that is given up': {
+    route: 'knowledge_bases.stop_rebuild',
+    hears: /^The new length is given up\./,
+    async open(bench, context) {
+      const id = await madeBase(bench, { area: 'papyrus', changes: [[rule('late')]] })
+      const { page, get } = await at(bench, context, 'papyrus', `knowledge-bases/${id}/how`, ['administrator'], {
+        async first(send) {
+          await bench.tell('holdMeaning', { isHeld: true })
+          const { seen } = await (await context.request.get(`${bench.address}/api/v1/areas/papyrus/knowledge-bases/${id}/settings`)).json()
+          await send('PATCH', `knowledge-bases/${id}/settings`, { length: 700, shared: 0, seen })
+        },
+      })
+      const button = main(page).getByRole('button', { name: 'Give it up' })
+      await button.click()
+      return { page, button: () => dialog(page).getByRole('button', { name: 'Give it up' }), shows: isGone(() => main(page).getByRole('progressbar')), count: async () => ((await get(`knowledge-bases/${id}/settings`)).rebuild === null ? 1 : 0) }
     },
   },
   'the way out': {

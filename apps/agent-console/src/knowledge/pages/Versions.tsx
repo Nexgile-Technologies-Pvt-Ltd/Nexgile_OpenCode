@@ -1,7 +1,8 @@
 /** Every version of a knowledge base: what it changed, who made it, and the way back to it. With `?from=…&to=…`: what is different between two of them. */
 import { useId, useRef } from 'react'
 import type { TextKey } from '../../i18n/index.ts'
-import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
+import type { Answer } from '../../api/client.ts'
+import { type Shown, useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
 import { ListPages } from '../../ui/ListPages.tsx'
@@ -14,6 +15,7 @@ import { dayIn, momentIn } from '../../ui/time.ts'
 import { basePath, documentPath, numberIn } from '../address.ts'
 import { makerName, type Version, VERSION_TONES, whatChanged } from '../words.ts'
 import type { OfBase } from './BasePage.tsx'
+import { Approve } from './Decision.tsx'
 import { Refused } from './Refused.tsx'
 
 const ON_A_PAGE = 50
@@ -35,16 +37,29 @@ function VersionList(of: OfBase) {
   const after = numberIn(address.query(), 'after')
   const known = useAnswer('knowledge_bases.versions', { params: { area: area.id, base: base.id }, query: { limit: ON_A_PAGE, ...(after !== null && { after }) } })
   const { versions = [] } = known.data ?? {}
+  // on the first page of the list it is the same answer
+  const newest = useAnswer('knowledge_bases.versions', { params: { area: area.id, base: base.id }, query: { limit: ON_A_PAGE } })
   const { may, timeZone, latest } = base
   const id = useId()
-  const refresh = (): void => void Promise.all([known.refresh(), ofBase.refresh()])
+  const refresh = (): void => void Promise.all([known.refresh(), newest.refresh(), ofBase.refresh()])
+  // it was withdrawn already, or nobody had to approve it when it came. When this page of the list does not have the version, the Runtime says it
+  const answering = versions.find(({ number }) => number === base.inUse)
+  const isApproved = answering ? answering.decision !== null && answering.decision.until !== null : known.data !== undefined
   return (
     <section aria-labelledby={id}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <h2 id={id} className="text-label-lg font-semibold">
           {t('bases.tab.versions')}
         </h2>
-        {may.set && base.needsApproval && base.inUse > 0 && <Withdraw {...of} refresh={refresh} />}
+        {base.needsApproval && base.inUse > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {/* the last day comes nearer, or the approval was withdrawn. What waits has its own question above the tabs */}
+            {may.approve && base.state !== 'waits' && known.data && (
+              <Approve area={area.id} base={base} version={base.inUse} label={t('bases.approve.again')} more={t('bases.approve.again.more')} at={known.at} hasArrived={(until) => answering?.decision?.until === until} refresh={refresh} />
+            )}
+            {may.set && isApproved && <Withdraw {...of} refresh={refresh} />}
+          </div>
+        )}
       </div>
       <KnownPart known={known} isSecond>
         {versions.length === 0 && <p className="text-label">{t(after === null ? 'bases.versions.none' : 'bases.versions.noMore')}</p>}
@@ -65,7 +80,7 @@ function VersionList(of: OfBase) {
                     </p>
                     {decision && (
                       <p className="text-secondary">
-                        {t(state === 'refused' ? 'bases.decision.refused' : 'bases.decision.approved', { who: makerName(texts, decision.by), at: momentIn(language, Date.parse(decision.at), timeZone) })}
+                        {t(state === 'refused' ? 'bases.decision.refused' : decision.until === null ? 'bases.decision.withdrawn' : 'bases.decision.approved', { who: makerName(texts, decision.by), at: momentIn(language, Date.parse(decision.at), timeZone) })}
                         {decision.until && ` ${t('bases.decision.until', { day: dayIn(language, decision.until) })}`}
                         {decision.note && ` ${t('bases.decision.note', { note: visible(decision.note) })}`}
                       </p>
@@ -79,7 +94,7 @@ function VersionList(of: OfBase) {
                   <Cell className="max-sm:pt-1.5">
                     <Pill tone={VERSION_TONES[state]}>{t(`bases.version.state.${state}`)}</Pill>
                   </Cell>
-                  {may.change && <Cell className="max-sm:pt-2">{isGone ? <span className="text-secondary">{t('bases.version.isGone')}</span> : state !== 'answers' && number !== latest && <GoBack {...of} version={version} refresh={refresh} />}</Cell>}
+                  {may.change && <Cell className="max-sm:pt-2">{isGone ? <span className="text-secondary">{t('bases.version.isGone')}</span> : state !== 'answers' && number !== latest && <GoBack {...of} version={version} newest={newest} refresh={refresh} />}</Cell>}
                 </Row>
               )
             })}
@@ -96,7 +111,7 @@ function VersionList(of: OfBase) {
   )
 }
 
-function GoBack({ area, base, version: { number, documents }, refresh }: OfBase & { version: Version; refresh(): void }) {
+function GoBack({ area, base, version: { number, documents }, newest, refresh }: OfBase & { version: Version; newest: Shown<Answer<'knowledge_bases.versions'>>; refresh(): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const before = useRef(base.latest)
@@ -112,8 +127,8 @@ function GoBack({ area, base, version: { number, documents }, refresh }: OfBase 
       send={() => client('knowledge_bases.back', { params: { area: area.id, base: base.id }, body: { version: number } }, { timeoutMs: 60_000 })}
       failed={(failure) => <Refused failure={failure} />}
       refresh={refresh}
-      at={null}
-      hasArrived={() => base.latest > before.current}
+      at={newest.at}
+      hasArrived={() => newest.data?.versions.some((one) => one.number > before.current && one.what === 'back' && one.backTo === number) ?? false}
       said={() => t(waits ? 'bases.back.saidWaits' : 'bases.back.said', { version: number })}
       onDone={refresh}
       goesAway
@@ -141,6 +156,7 @@ function Withdraw({ area, base, known, refresh }: OfBase & { refresh(): void }) 
       at={known.at}
       said={() => t('bases.withdraw.said')}
       onDone={refresh}
+      goesAway
     >
       <p className="text-label">{t('bases.withdraw.more')}</p>
     </ReasonDialog>

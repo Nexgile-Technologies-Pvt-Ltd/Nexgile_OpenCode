@@ -30,15 +30,15 @@ describe('how a knowledge base stands', () => {
 test('a version says what it changed: one document by its title, more by their numbers', () => {
   const said = (more: Partial<Parameters<typeof whatChanged>[1]>) => whatChanged(en, { what: 'change', backTo: null, added: 0, changed: 0, removed: 0, named: [], ...more })
   expect([
-    said({ changed: 1, named: [{ what: 'changed', title: 'VPN on a new laptop' }] }), said({ added: 6, removed: 1, named: [{ what: 'added', title: 'One' }] }), said({}), said({ what: 'settings' }),
-    said({ what: 'back', backTo: 4, removed: 2 }), said({ what: 'back', backTo: 4 }), said({ what: 'refused', backTo: 2, removed: 1, named: [{ what: 'removed', title: 'Prices' }] }),
+    said({ changed: 1, named: [{ name: 'a.pdf', what: 'changed', title: 'VPN on a new laptop' }] }), said({ added: 6, removed: 1, named: [{ name: 'a.pdf', what: 'added', title: 'One' }] }), said({}), said({ what: 'settings' }),
+    said({ what: 'back', backTo: 4, removed: 2 }), said({ what: 'back', backTo: 4 }), said({ what: 'refused', backTo: 2, removed: 1, named: [{ name: 'a.pdf', what: 'removed', title: 'Prices' }] }),
   ] as string[]).toEqual([
     '“VPN on a new laptop” changed', '6 documents added, 1 document taken out', 'No document is different', 'How it is searched', 'Back to version 4: 2 documents taken out', 'Back to version 4', 'Refused, so again as version 2: “Prices” taken out',
   ])
 })
 
 test('a title from outside that hides signs is shown with them', () => {
-  expect(whatChanged(en, { what: 'change', backTo: null, added: 1, changed: 0, removed: 0, named: [{ what: 'added', title: 'a\u202Efdp.exe' }] })).not.toContain('\u202E')
+  expect(whatChanged(en, { what: 'change', backTo: null, added: 1, changed: 0, removed: 0, named: [{ name: 'a.pdf', what: 'added', title: 'a\u202Efdp.exe' }] })).not.toContain('\u202E')
 })
 
 test('whoever made it has a name, also a key, a source, and somebody who is gone', () => {

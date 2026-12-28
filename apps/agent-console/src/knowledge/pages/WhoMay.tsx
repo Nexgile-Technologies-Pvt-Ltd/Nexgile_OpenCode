@@ -164,7 +164,7 @@ function Fields({ area, mayGive, ...fields }: { area: string; mayGive: boolean; 
   )
 }
 
-function Delete({ area, base, known }: OfBase) {
+function Delete({ area, base, known, kept }: OfBase) {
   const texts = useTexts()
   const { t } = texts
   const { client, address } = useConsole()
@@ -179,8 +179,10 @@ function Delete({ area, base, known }: OfBase) {
       send={() => client('knowledge_bases.delete', { params: { area: area.id, base: base.id } })}
       failed={(failure) => <Refused failure={failure}>{failure.error?.reason === 'in_use' && users.length > 0 && <Users users={users} />}</Refused>}
       refresh={() => void known.refresh()}
-      at={known.at}
-      hasArrived={() => known.error?.code === 'not_found'}
+      onOpen={() => kept.keep(true)}
+      onClose={() => kept.keep(false)}
+      at={kept.at}
+      hasArrived={() => kept.isGone}
       said={() => t('bases.delete.said', { title: visible(base.title) })}
       onDone={() => address.go(basesPath(area.id))}
     >

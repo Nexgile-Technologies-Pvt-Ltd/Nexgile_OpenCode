@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { isNotInText, kindName, noticedTexts } from '../../files/words.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
-import { failureOf, Lost } from '../../state/lost.ts'
+import { failureOf, Lost, useLostRemoval } from '../../state/lost.ts'
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { sizeOf } from '../../ui/FormField.tsx'
@@ -339,32 +339,43 @@ function Unreadable({ area, base, known: ofBase }: OfBase) {
   const known = useAnswer('knowledge_bases.unreadable', { params: { area: area.id, base: base.id }, query: { limit: MOST_UNREAD } })
   const [state, setState] = useState<string | Failed | null>(null)
   const { documents } = known.data ?? {}
+  const list = useRef<HTMLElement>(null)
   // another change has brought more, or a file has come again
   const { unreadable: count } = base
   const ask = useRef(known.refresh)
   ask.current = known.refresh
   useEffect(() => void ask.current(), [count])
-  const forget = async (name: string | null): Promise<void> => {
-    setState(name ?? '')
+  const isThere = ({ id }: { id: string }): boolean => documents === undefined || (id === '' ? documents.length > 0 : documents.some(({ name }) => name === id))
+  // also after an answer: the list without the line is there first, and then the keyboard goes to what is left
+  const [, onSent] = useLostRemoval<{ id: string }>('', known.at, isThere, () => {
+    setState(null)
+    // its button is not there any more, and after the last one the whole list is not
+    ;(list.current?.querySelector<HTMLElement>('h2') ?? document.querySelector<HTMLElement>('main h1'))?.focus()
+    voice.say(t('bases.unreadable.gone'))
+  })
+  /** One of them, or all with an empty name: no document has that. */
+  const forget = async (name: string): Promise<void> => {
+    setState(name)
     try {
-      await client('knowledge_bases.forget_unreadable', { params: { area: area.id, base: base.id }, query: { ...(name !== null && { name }) } })
-      setState(null)
-      voice.say(t('bases.unreadable.gone'))
+      await client('knowledge_bases.forget_unreadable', { params: { area: area.id, base: base.id }, query: { ...(name !== '' && { name }) } })
+      onSent({ id: name })
     } catch (error) {
-      setState({ why: failureOf(error) })
+      const why = failureOf(error)
+      setState({ why })
+      if (why instanceof Lost) onSent({ id: name })
     }
     await Promise.all([known.refresh(), ofBase.refresh()])
   }
   if (!documents || documents.length === 0) return null
   const isBusy = typeof state === 'string'
   return (
-    <section aria-labelledby={id} className="mb-4 rounded-lg border border-destructive/40 bg-destructive-tint px-4 py-3 text-label">
+    <section ref={list} aria-labelledby={id} className="mb-4 rounded-lg border border-destructive/40 bg-destructive-tint px-4 py-3 text-label">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id={id} className="font-semibold">
+        <h2 id={id} tabIndex={-1} className="font-semibold">
           {t('bases.unreadable', { count })}
         </h2>
         {documents.length > 1 && (
-          <Button disabled={isBusy} onClick={() => void forget(null)}>
+          <Button disabled={isBusy} onClick={() => void forget('')}>
             {t('bases.unreadable.all')}
           </Button>
         )}
