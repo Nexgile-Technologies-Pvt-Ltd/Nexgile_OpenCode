@@ -296,7 +296,7 @@ test('publish: where it goes, what is asked on the way, and that nothing is half
   test.setTimeout(300_000)
   consoleGuard.allow(/status of (409|422|500)/)
   // a page that became a requirement is gone from here, and the open one may hear of it before the next one opens
-  consoleGuard.allow(/\/(knowledge|meetings|documents)\/[0-9a-f-]{36}(\/restricted-sources)?$/)
+  consoleGuard.allow(/\/(knowledge|meetings|documents)\/[0-9a-f-]{36}(\/restricted-sources|\/comment-threads\?status=all&limit=500)?$/)
   const team = await specsTeam(browser, [])
   const shop = await knowledgeShop(team)
   const client = clientOf(team)
@@ -529,6 +529,8 @@ test('private pages have pages below them: made, copied, deleted and brought bac
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
   const shop = await knowledgeShop(team, { [EDITOR]: 'editor' })
   const editor = team.people[EDITOR]!
+  // what is below a deleted page may be asked for just before the tree knows that it is gone
+  editor.consoleGuard.allow(GONE_FILE)
   const { page } = editor
   for (const one of [owners, page]) await one.setViewportSize(DESK)
   const place = { orgId: team.orgId, placeId: shop.project.id }
