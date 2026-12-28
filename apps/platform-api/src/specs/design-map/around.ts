@@ -22,6 +22,7 @@ import { criterionRows } from '../home-stages.ts'
 import { wordingKey } from '../rule-certainty.ts'
 import type { Place, SystemMap } from './build.ts'
 import { NOTHING_AROUND, type AroundAsk, type AroundDifference, type AroundItem, type AroundRelease, type AroundWork, type DocumentPlace, type MapAround } from './known.ts'
+import { repositoryNames } from './read.ts'
 
 /** Differences and items that are read: a project with more has them in their lists. */
 const ROWS = 2_000
@@ -48,22 +49,24 @@ const names = (tx: OrgTx, values: readonly string[]) => tx.fragment`array(select
 
 /** Those that wait, and those that were decided and whose sides do not agree yet: the ones that the project's home counts as waiting. */
 async function differencesOf(tx: OrgTx, projectId: string, me: readonly string[]): Promise<AroundDifference[]> {
-  const rows = await tx.named('specs.design_map.differences')<{ number: number; waits: boolean; isMine: boolean; itemId: string | null; places: Array<{ documentId: string | null; heading: string | null; repository: string | null; path: string | null }> }>`
+  const rows = await tx.named('specs.design_map.differences_known')<{ number: number; waits: boolean; isMine: boolean; itemId: string | null; places: Array<{ documentId: string | null; heading: string | null; repositoryId: string | null; repository: string | null; path: string | null }> }>`
     with n as materialized (
       select d.id, d.number, d.state, d.since, d.work_item_id, ${waitsSql(tx, projectId)} as waits, coalesce(${waitsForSql(tx, me)}, false) as mine
       from drift_differences d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and not d.before_merge and d.state in ('open', 'asked', 'code_wrong', 'text_wrong'))
     select n.number, n.waits, n.waits and n.mine as "isMine", n.work_item_id as "itemId",
-      (select coalesce(jsonb_agg(jsonb_build_object('documentId', x.document_id, 'heading', x.anchor_text, 'repository', r.full_name, 'path', x.path) order by x.position), '[]')
+      (select coalesce(jsonb_agg(jsonb_build_object('documentId', x.document_id, 'heading', x.anchor_text, 'repositoryId', x.repository_id, 'repository', r.full_name, 'path', x.path) order by x.position), '[]')
        from drift_difference_places x left join repositories r on r.org_id = x.org_id and r.id = x.repository_id
        where x.org_id = ${tx.orgId} and x.difference_id = n.id and x.gone_at is null) as places
     from n where n.waits or n.state in ('code_wrong', 'text_wrong')
     order by n.waits desc, (n.waits and n.mine) desc, n.since desc, n.number desc limit ${ROWS}`
+  // the boxes name a repository the same way, also for a guest, who may not read its name
+  const nameOf = rows.some((r) => r.places.some((p) => p.path !== null)) ? await repositoryNames(tx, projectId) : () => null
   return rows.map((r) => ({
     number: r.number,
     state: r.waits ? 'waits' : 'decided',
     isMine: r.isMine,
     itemId: r.itemId,
-    places: r.places.flatMap((p): Array<DocumentPlace | Place> => (p.documentId !== null ? [{ documentId: p.documentId, heading: p.heading }] : p.path !== null ? [{ repository: p.repository, path: p.path }] : [])),
+    places: r.places.flatMap((p): Array<DocumentPlace | Place> => (p.documentId !== null ? [{ documentId: p.documentId, heading: p.heading }] : p.path !== null ? [{ repository: nameOf(p.repositoryId) ?? p.repository, path: p.path }] : [])),
   }))
 }
 
