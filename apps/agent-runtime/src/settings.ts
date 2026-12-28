@@ -22,6 +22,7 @@ import { z } from 'zod'
 import { connectionsSchema, type ConnectionSettings } from './connectors-part.ts'
 import { DOOR_REQUESTS_PER_MINUTE } from './door-limit.ts'
 import { eventsSchema, type EventSecrets } from './event-secrets.ts'
+import { AREA_FEATURES, isFeature, type AreaFeature } from './features.ts'
 
 export const DEFAULT_PORT = 4150
 /** Two weeks: longer than most holidays of an owner, and short enough that a wrong limit is not used for a quarter. */
@@ -60,6 +61,8 @@ export interface AreaSettings {
   pageOwners: string[]
   /** An area for trying things out: it also takes a release without a test report, and drafts from Studio when `studio.orders` has them. */
   forTests: boolean
+  /** The new parts that are on here. */
+  features: AreaFeature[]
   /** By role: one of the five of the Runtime, or a role that a package names. */
   roles: Record<string, RoleHolders>
 }
@@ -426,6 +429,11 @@ function schemas({ folder, env }: SettingsSource) {
     confirmWithinDays: z.int().min(1).max(365).nullish().transform((v) => v ?? CONFIRM_WITHIN_DAYS),
     doorRequestsPerMinute: z.int().min(1).max(100_000).nullish().transform((v) => v ?? DOOR_REQUESTS_PER_MINUTE),
     forTests: z.boolean().default(false),
+    features: z
+      .array(z.string().transform((name, ctx) => (isFeature(name) ? name : (ctx.addIssue({ code: 'custom', message: `is not one of ${AREA_FEATURES.join(', ')}`, input: undefined }), z.NEVER))))
+      .refine((names) => new Set(names).size === names.length, 'has the same name twice')
+      .nullish()
+      .transform((v): AreaFeature[] => (v ?? []).toSorted()),
     roles: z.record(z.string(), holders),
   })
 

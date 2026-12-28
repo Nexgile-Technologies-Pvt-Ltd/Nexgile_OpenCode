@@ -69,6 +69,9 @@ test('each page has an address of its own, and shows for the roles that may ask 
   expect(shown(['employee'], all)).toEqual(['inbox', 'runs', 'starts', 'tools', 'sources', 'pages'])
   expect(shown(['employee'], { starts: false, runs: true })).toEqual(['inbox', 'runs', 'tools', 'sources', 'pages'])
   expect(shown(['finance-lead'], none)).toEqual(['inbox', 'tools', 'sources', 'pages'])
+  const page = { needs: 'area.get', feature: 'sealed_box' } as const
+  const at = (features?: AreaOfMe['features'], roles = ['auditor']) => isInNavigation(page, { roles, sees: all, features })
+  expect([at(), at([]), at(['files']), at(['files', 'sealed_box']), at(['sealed_box'], [])]).toEqual([false, false, false, true, false])
   expect([seesAllRuns(['finance-lead']), seesAllRuns(['finance-lead', 'approver']), seesAllRuns([])]).toEqual([false, true, false])
 })
 

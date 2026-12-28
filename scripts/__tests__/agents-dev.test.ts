@@ -132,6 +132,7 @@ describe('the arguments', () => {
     expect(parseAgentsDevArgs(['reset', '--yes'])).toEqual({ command: 'reset', detach: false, yes: true, telemetry: false })
     expect(parseAgentsDevArgs(['--yes', 'reset'])).toEqual({ command: 'reset', detach: false, yes: true, telemetry: false })
     expect(parseAgentsDevArgs(['--telemetry', '--detach'])).toEqual({ command: 'start', detach: true, yes: false, telemetry: true })
+    expect(parseAgentsDevArgs(['--features=files,sealed_box'])).toEqual({ command: 'start', detach: false, yes: false, telemetry: false, features: ['files', 'sealed_box'] })
     for (const help of ['help', '--help', '-h']) expect(parseAgentsDevArgs([help]).command).toBe('help')
   })
 
@@ -139,6 +140,8 @@ describe('the arguments', () => {
     expect(() => parseAgentsDevArgs(['stop', '--detach'])).toThrow('--detach goes with a start')
     expect(() => parseAgentsDevArgs(['status', '--detach'])).toThrow('--detach goes with a start')
     expect(() => parseAgentsDevArgs(['stop', '--telemetry'])).toThrow('--telemetry goes with a start')
+    expect(() => parseAgentsDevArgs(['stop', '--features=files'])).toThrow('--features goes with a start')
+    for (const wrong of ['--features', '--features=', '--features=files,', '--features=a]']) expect(() => parseAgentsDevArgs([wrong])).toThrow('--features needs names')
     expect(() => parseAgentsDevArgs(['--yes'])).toThrow('--yes goes with reset')
     expect(() => parseAgentsDevArgs(['stop', '--yes'])).toThrow('--yes goes with reset')
   })
@@ -780,6 +783,13 @@ describe('the settings that the Runtime gets', () => {
     expect(support!.connections).toEqual([])
     // Each secret that they name is one that the command gives to the Runtime
     expect(finance!.connections.flatMap(({ secret }) => (secret === null ? [] : [(secret as { env: string }).env])).sort()).toEqual(Object.keys(CONNECTION_SECRETS).sort())
+  })
+
+  test('with --features new parts are on in one area, and without it in none', () => {
+    const featuresIn = (features?: string[]) => read(runtimeSettings(ports, 'a-client', null, features)).areas.map((area) => area.features)
+    expect(featuresIn()).toEqual([[], []])
+    expect(featuresIn(['sealed_box', 'files'])).toEqual([['files', 'sealed_box'], []])
+    expect(() => featuresIn(['made_up'])).toThrow('areas.finance.features.0')
   })
 
   test('with --telemetry the Runtime sends to the collector of this machine, and without it nothing goes out', () => {

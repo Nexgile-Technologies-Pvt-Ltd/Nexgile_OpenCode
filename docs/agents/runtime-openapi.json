@@ -438,6 +438,27 @@
                               "runs"
                             ],
                             "additionalProperties": false
+                          },
+                          "features": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "a2a",
+                                "channels",
+                                "chat",
+                                "connections",
+                                "files",
+                                "flows",
+                                "hosted",
+                                "knowledge",
+                                "mcp",
+                                "outside_index",
+                                "quality",
+                                "runs",
+                                "sealed_box"
+                              ]
+                            }
                           }
                         },
                         "required": [
@@ -524,7 +545,7 @@
     "/api/v1/areas/{area}": {
       "get": {
         "operationId": "area.get",
-        "summary": "The name and the time zone of an area, and what is looked for in its texts.",
+        "summary": "The name and the time zone of an area, what is looked for in its texts, and the new parts that are on there.",
         "description": "Needs the role builder or approver or operator or auditor or administrator in the area.",
         "parameters": [
           {
@@ -1047,6 +1068,27 @@
                         "limits"
                       ],
                       "additionalProperties": false
+                    },
+                    "features": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "a2a",
+                          "channels",
+                          "chat",
+                          "connections",
+                          "files",
+                          "flows",
+                          "hosted",
+                          "knowledge",
+                          "mcp",
+                          "outside_index",
+                          "quality",
+                          "runs",
+                          "sealed_box"
+                        ]
+                      }
                     }
                   },
                   "required": [

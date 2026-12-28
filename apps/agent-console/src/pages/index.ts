@@ -4,7 +4,10 @@
  */
 import type { ComponentType } from 'react'
 import { API_ROUTES, type RouteId } from '../api/routes.ts'
+import type { Answer } from '../api/client.ts'
 import type { TextKey } from '../i18n/index.ts'
+
+export type Feature = NonNullable<Answer<'area.get'>['features']>[number]
 
 export interface AreaOfMe {
   id: string
@@ -12,6 +15,8 @@ export interface AreaOfMe {
   roles: readonly string[]
   /** Whether there are starts and runs that they see: whoever has only a role that a package names may have none. */
   sees: { starts: boolean; runs: boolean }
+  /** The new parts that are on in this area. */
+  features?: readonly Feature[] | undefined
 }
 
 export interface ConsolePageProps {
@@ -30,6 +35,8 @@ export interface ConsolePage {
   needs: RouteId
   /** And only when there is something on it for them. The page opens all the same by its address. */
   sees?: keyof AreaOfMe['sees']
+  /** And only in an area where this part is on. Elsewhere the page is not there, also not by its address. */
+  feature?: Feature
   load(): Promise<ComponentType<ConsolePageProps>>
 }
 
@@ -55,7 +62,9 @@ export function maySee(page: Pick<ConsolePage, 'needs'>, roles: readonly string[
   return needed === null || needed.some((role) => (role === '*' ? roles.length > 0 : roles.includes(role)))
 }
 
-export const isInNavigation = (page: Pick<ConsolePage, 'needs' | 'sees'>, { roles, sees }: Pick<AreaOfMe, 'roles' | 'sees'>): boolean => maySee(page, roles) && (page.sees === undefined || sees[page.sees])
+export const isHere = ({ feature }: Pick<ConsolePage, 'feature'>, { features }: Pick<AreaOfMe, 'features'>): boolean => feature === undefined || (features?.includes(feature) ?? false)
+
+export const isInNavigation = (page: Pick<ConsolePage, 'needs' | 'sees' | 'feature'>, area: Pick<AreaOfMe, 'roles' | 'sees' | 'features'>): boolean => maySee(page, area.roles) && isHere(page, area) && (page.sees === undefined || area.sees[page.sees])
 
 /** Whoever has a role of the Runtime sees all runs of the area and everything that starts them. A role that only a package names shows the runs in the name of its person. */
 export const seesAllRuns = (roles: readonly string[]): boolean => maySee({ needs: 'area.get' }, roles)

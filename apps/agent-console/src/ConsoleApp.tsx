@@ -1,7 +1,7 @@
 /** Which page stands at which address, for whom. */
 import { useEffect, useRef, type ReactNode } from 'react'
 import type { Answer } from './api/client.ts'
-import { maySee, PAGES, type AreaOfMe } from './pages/index.ts'
+import { isHere, maySee, PAGES, type AreaOfMe } from './pages/index.ts'
 import { Frame, LanguageChoice } from './shell/Frame.tsx'
 import { Notices, SignedOutDialog } from './shell/Notices.tsx'
 import { OpenPage, PageGuard } from './shell/OpenPage.tsx'
@@ -115,7 +115,7 @@ function ForPerson({ me }: { me: Me }) {
   const place = usePlace()
   const areas: readonly AreaOfMe[] = me.areas
   const area = place.kind === 'area' ? (areas.find((one) => one.id === place.area) ?? null) : null
-  const pages = area ? PAGES.filter((page) => maySee(page, area.roles)) : []
+  const pages = area ? PAGES.filter((page) => maySee(page, area.roles) && isHere(page, area)) : []
   const wanted = place.kind === 'area' ? place.page : ''
   const page = pages.find((one) => one.path === wanted)
 

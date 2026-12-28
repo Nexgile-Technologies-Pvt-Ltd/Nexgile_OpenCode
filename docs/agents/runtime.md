@@ -166,6 +166,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.doorRequestsPerMinute` | no | So many requests may one access key of an [agent of another kit](open-door.md#too-many-requests) send through the open door in a minute: 1 to 100000, 300 without it. Each process of the Runtime counts for itself |
 | `areas.<id>.forTests` | no | `true`: an area for trying things out. It also takes a release without a test report, and [drafts from Studio](try-a-draft.md) when `studio.orders` has them. Agents there use its connections [without an identity](identities.md#where-nothing-is-real). Give it no connection to a system with real work |
 | `areas.<id>.connections.<name>.test` | no | `true`: the system behind it is there for tests. Only then does a [draft that somebody tries](try-a-draft.md) reach it, and only in an area with `forTests` |
+| `areas.<id>.features` | no | The [new parts](#new-parts-of-an-area) that are on in this area, such as `[files, sealed_box]`. What is not named is off |
 | `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |
 
 ### When the settings change while cases are open
@@ -186,6 +187,36 @@ A secret that cannot be read stops the calls of its connection and not the progr
 Your own certificate authority: set `NODE_EXTRA_CA_CERTS` to its PEM file.
 
 **A database that wants encryption** gets `?sslmode=verify-full` at the end of its address. The program then checks the certificate and the name in it. It knows the public authorities. Name another one in `NODE_EXTRA_CA_CERTS`, or for the database alone in its address: `?sslmode=verify-full&sslrootcert=/etc/nexgile-agents/database-ca.pem`. The weaker words `require`, `prefer` and `verify-ca` mean `verify-full` here too, because a certificate that nobody checks keeps nobody out.
+
+### New parts of an area
+
+A new part of the Runtime is off until the settings name it for an area:
+
+```yaml
+areas:
+  finance:
+    features: [files, sealed_box]
+```
+
+Then its pages come into the Console of this area and its routes answer. In every other area the page is not there, and the routes answer 404. `GET /api/v1/areas/<area>` and `GET /api/v1/me` say in `features` which parts are on, to whoever has a role there; without one, the field is not there. A change holds from the next start of the program. The settings are not read again before.
+
+| Name | What it is |
+| --- | --- |
+| `a2a` | Agents of other companies |
+| `channels` | People talk with agents in the chat program that they use anyway |
+| `chat` | Conversations with agents |
+| `connections` | Connections to more business systems, set up in the Console |
+| `files` | Runs that begin with a file, and files that agents write |
+| `flows` | Schedules and addresses for events on a page |
+| `hosted` | A Runtime of ours for trials |
+| `knowledge` | Knowledge bases |
+| `mcp` | More parts of the protocol for tools |
+| `outside_index` | An index for the search outside of this Runtime |
+| `quality` | Judging the answers of agents |
+| `runs` | Finding and comparing runs by everything in them |
+| `sealed_box` | [Code in a sealed box](sealed-box.md) |
+
+A name turns a part on when it is there. The names of parts that are still being built change nothing.
 
 ### The object store
 

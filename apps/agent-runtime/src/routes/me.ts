@@ -4,12 +4,21 @@ import { hasOpenStart } from '@nexgile/agent-runtime/triggers'
 import { CONTENT_CHECK_LIMITS, DEFAULT_CONTENT_POLICY, TOPIC_RULES } from '@nexgile/agent-runtime/content-checks'
 import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { z } from 'zod'
+import { AREA_FEATURES, type AreaFeature } from '../features.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, RoleName } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import type { Runtime } from '../runtime.ts'
 
 /** The same schema under each name. */
 const record = <K extends string, T extends z.ZodType>(names: readonly K[], value: T) => Object.fromEntries(names.map((name) => [name, value])) as Record<K, T>
+
+/** The new parts that the settings turn on in this area. Not there: none is. */
+const Features = z.array(z.enum(AREA_FEATURES)).optional()
+const featuresOf = ({ settings }: Runtime, area: string): { features?: AreaFeature[] } => {
+  const { features = [] } = settings.areas.find(({ id }) => id === area) ?? {}
+  return features.length > 0 ? { features } : {}
+}
 
 const Area = z.object({
   id: Id,
@@ -17,6 +26,7 @@ const Area = z.object({
   roles: z.array(RoleName),
   /** `starts`: there are starts that they see. `runs`: there are runs that they may see, or that they can start. Somebody whose roles only a package names may have neither. */
   sees: z.object({ starts: z.boolean(), runs: z.boolean() }),
+  features: Features,
 })
 type Area = z.output<typeof Area>
 
@@ -55,7 +65,7 @@ export const meRoutes = [
       const development = settings.development !== null
       if (caller.kind === 'access_key') {
         const area = await store.inArea(caller.area, (tx) => getArea(tx))
-        return { kind: 'access_key' as const, id: caller.id, name: caller.name, email: null, areas: area ? [{ id: area.id, name: area.name, roles: [caller.role], sees: { starts: true, runs: true } }] : [], version, development }
+        return { kind: 'access_key' as const, id: caller.id, name: caller.name, email: null, areas: area ? [{ id: area.id, name: area.name, roles: [caller.role], sees: { starts: true, runs: true }, ...featuresOf(runtime, area.id) }] : [], version, development }
       }
       if (caller.kind !== 'person') throw new HttpError('not_signed_in', 'Sign in first.')
       const areas = new Map<string, { id: string; name: string; roles: string[] }>()
@@ -64,7 +74,7 @@ export const meRoutes = [
         entry.roles.push(role)
         areas.set(area, entry)
       }
-      return { kind: 'person' as const, id: caller.id, name: caller.name, email: caller.email, areas: await Promise.all([...areas.values()].map(async (one) => ({ ...one, sees: await whatTheySee(store, one.id, one.roles, caller.id) }))), version, development }
+      return { kind: 'person' as const, id: caller.id, name: caller.name, email: caller.email, areas: await Promise.all([...areas.values()].map(async (one) => ({ ...one, sees: await whatTheySee(store, one.id, one.roles, caller.id), ...featuresOf(runtime, one.id) }))), version, development }
     },
   }),
   route({
@@ -72,13 +82,13 @@ export const meRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area',
     who: { kind: 'roles', roles: ROLES },
-    summary: 'The name and the time zone of an area, and what is looked for in its texts.',
-    answer: z.object({ id: Id, name: z.string(), timeZone: z.string(), content: Content }),
+    summary: 'The name and the time zone of an area, what is looked for in its texts, and the new parts that are on there.',
+    answer: z.object({ id: Id, name: z.string(), timeZone: z.string(), content: Content, features: Features }),
     handle: async ({ runtime, area }) => {
       const found = await runtime.store.inArea(area, (tx) => getArea(tx))
       if (!found) throw new HttpError('not_found', 'There is no such area, or you have no role in it.')
       const { places, marks, own, topics } = runtime.settings.areas.find(({ id }) => id === area)?.content ?? DEFAULT_CONTENT_POLICY
-      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), limits: [...CONTENT_CHECK_LIMITS] } }
+      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { places, marks, own: own.map(({ name, places }) => ({ name, places })), topics: topics.map((topic) => ({ ...topic, places: [...topic.places] })), limits: [...CONTENT_CHECK_LIMITS] }, ...featuresOf(runtime, area) }
     },
   }),
 ]

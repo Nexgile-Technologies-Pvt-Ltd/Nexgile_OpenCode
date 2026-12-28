@@ -76,12 +76,13 @@ export interface ApiRoutes {
           starts: boolean
           runs: boolean
         }
+        features?: Array<"a2a" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "outside_index" | "quality" | "runs" | "sealed_box">
       }>
       version: string
       development: boolean
     }
   }
-  /** The name and the time zone of an area, and what is looked for in its texts. */
+  /** The name and the time zone of an area, what is looked for in its texts, and the new parts that are on there. */
   'area.get': {
     params: {
       area: string
@@ -151,6 +152,7 @@ export interface ApiRoutes {
         }>
         limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words">
       }
+      features?: Array<"a2a" | "channels" | "chat" | "connections" | "files" | "flows" | "hosted" | "knowledge" | "mcp" | "outside_index" | "quality" | "runs" | "sealed_box">
     }
   }
   /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */

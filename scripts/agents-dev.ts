@@ -37,6 +37,7 @@ import { STACK_PORTS } from './cloud-dev/ports.ts'
 export const AGENTS_DEV_USAGE = `Usage:
   bun run agents:dev [--detach]   start PostgreSQL with the made-up database Stockly, the made-up business systems, the made-up outside services, the scripted model, the sign-in, the Runtime and the console
   bun run agents:dev --telemetry  the same, and the Runtime sends traces, numbers and its log to the Grafana of this machine (docs/agents/telemetry.md)
+  bun run agents:dev --features=files,sealed_box  the same, with these new parts on in the area finance (docs/agents/runtime.md)
   bun run agents:dev status       what answers now
   bun run agents:dev stop         stop what a start left running
   bun run agents:dev reset --yes  stop it, and delete its database and its logs
@@ -52,6 +53,8 @@ export interface AgentsDevArgs {
   yes: boolean
   /** The Runtime sends what it does to the collector on this machine. */
   telemetry: boolean
+  /** The new parts that are on in the area `finance` (docs/agents/runtime.md, "New parts of an area"). The Runtime says which names there are. */
+  features?: string[]
 }
 
 export function parseAgentsDevArgs(argv: readonly string[]): AgentsDevArgs {
@@ -59,8 +62,11 @@ export function parseAgentsDevArgs(argv: readonly string[]): AgentsDevArgs {
   let detach = false
   let yes = false
   let telemetry = false
+  let features: string[] | undefined
   for (const arg of argv) {
     if (arg === '--detach') detach = true
+    else if (/^--features=[a-z0-9_]+(,[a-z0-9_]+)*$/.test(arg)) features = arg.slice('--features='.length).split(',')
+    else if (/^--features(=|$)/.test(arg)) throw new Error('--features needs names, such as --features=files,sealed_box')
     else if (arg === '--yes') yes = true
     else if (arg === '--telemetry') telemetry = true
     else if (arg === '--help' || arg === '-h') command = 'help'
@@ -70,8 +76,9 @@ export function parseAgentsDevArgs(argv: readonly string[]): AgentsDevArgs {
   command ??= 'start'
   if (detach && command !== 'start') throw new Error('--detach goes with a start')
   if (telemetry && command !== 'start') throw new Error('--telemetry goes with a start')
+  if (features && command !== 'start') throw new Error('--features goes with a start')
   if (yes && command !== 'reset') throw new Error('--yes goes with reset')
-  return { command, detach, yes, telemetry }
+  return { command, detach, yes, telemetry, ...(features && { features }) }
 }
 
 /** The address of Stockly for a program that reads it, in the cluster of this command. */
@@ -222,7 +229,7 @@ export const SCRIPTED_MODEL = 'scripted'
  *
  * With `otlpPort` the Runtime sends traces, numbers and its log to the collector there.
  */
-export function runtimeSettings(ports: AgentsPorts, signInClientId: string, otlpPort: number | null = null): string {
+export function runtimeSettings(ports: AgentsPorts, signInClientId: string, otlpPort: number | null = null, features: readonly string[] = []): string {
   return `# Written by \`bun run agents:dev\` at each start: change scripts/agents-dev.ts, not this file.
 # The settings of the Runtime on this machine. docs/agents/runtime.md explains each field.
 # People open the console, which passes on what it does not have itself, so sign-ins and links in emails lead there
@@ -271,7 +278,8 @@ areas:
     timeZone: Europe/Berlin
     releasesFolder: ./${RELEASES_FOLDER}/finance
     # so that a package can be tried without a test report
-    forTests: true
+    forTests: true${features.length === 0 ? '' : `
+    features: [${features.join(', ')}]`}
     # The made-up systems that agents:dev starts. Only this area reaches them
     connections:
       ledgerly:
@@ -731,7 +739,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
       let client = signInClient(readFileSync(logOf('signin'), 'utf8'))
       for (const until = Date.now() + 10_000; client === null && Date.now() < until; client = signInClient(readFileSync(logOf('signin'), 'utf8'))) await Bun.sleep(50)
       if (client === null) return giveUp(`the development sign-in did not say which client it takes (see ${logOf('signin')})`)
-      writeFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), runtimeSettings(ports, client.id, telemetry?.otlp))
+      writeFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), runtimeSettings(ports, client.id, telemetry?.otlp, args.features))
       more[SIGN_IN_SECRET_VARIABLE] = client.secret
     }
     const logFile = logOf(part.name)
