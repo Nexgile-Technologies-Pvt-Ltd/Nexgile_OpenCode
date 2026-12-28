@@ -7,7 +7,7 @@ import type { Place, PlaceCheck } from '../places/index.ts'
 import { isAboutAction, policyHeads, wordIn } from '../policy/index.ts'
 import { addressFields } from '../mcp/resource.ts'
 import { pathFields } from '../schema/calls.ts'
-import { filePath, isAppCall, type Action, type Read } from '../schema/index.ts'
+import { filePath, isAppCall, isFileCall, type Action, type Read } from '../schema/index.ts'
 import { PERSON_PARAMETER, readQuery } from '../schema/query.ts'
 import type { Add } from './finding.ts'
 import type { Known } from './known.ts'
@@ -121,6 +121,7 @@ function whatIsSent(call: Read['call'] | Action['call'], app: AppActionFacts | u
   if ('search' in call) return { fields: [], how: into('search') }
   if ('page' in call) return { fields: [], how: into('about') }
   if ('browse' in call) return { fields: [], how: into('steps') }
+  if (isFileCall(call)) return { fields: [], how: into('files_in' in call ? 'files_in' : 'fetch' in call ? 'fetch' : 'put' in call ? 'name" or "into' : 'make_folder' in call ? 'make_folder' : 'remove_file') }
   if ('query' in call) return { fields: [...readQuery(call.query as string).parameters.keys()].filter((name) => name !== PERSON_PARAMETER), how: (name) => `Write ":${name}" into "query" of "call"` }
   return null
 }

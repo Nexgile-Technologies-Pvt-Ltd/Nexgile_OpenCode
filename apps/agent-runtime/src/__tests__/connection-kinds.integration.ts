@@ -1,6 +1,6 @@
 /**
  * An administrator sets up a connection of every kind on a page (CNX-1, #2009), over the routes of the real program: a database, ServiceNow,
- * SharePoint, a system of the catalogue, an MCP server and a worker. Nobody touches the server, and what is saved works in the same moment.
+ * SharePoint, a server for files, a system of the catalogue, an MCP server and a worker. Nobody touches the server, and what is saved works in the same moment.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { Json, JsonObject, ToolCall } from '@nexgile/agent-runtime/contracts'
@@ -10,6 +10,7 @@ import { readTool } from '@nexgile/agent-spec/mcp'
 import { DEV_TODOIST, type FakeApps, startFakeApps } from '../../../../infra/dev/fake-apps.ts'
 import { DEV_SERVICELY, type FakeBusiness, startFakeBusiness, type World } from '../../../../infra/dev/fake-business.ts'
 import { KEY, type MadeUpServers, partsShop, startFakeOAuthMcp } from '../../../../infra/dev/fake-oauth-mcp.ts'
+import { DEV_SFTP, type FakeSftp, startFakeSftp } from '../../../../infra/dev/fake-sftp.ts'
 import type { PartsBase, Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { everyRow } from './killed-letters.ts'
@@ -24,6 +25,7 @@ let business: FakeBusiness
 let world: World
 let apps: FakeApps
 let servers: MadeUpServers
+let files: FakeSftp
 let closeServers: () => Promise<void>
 let t: TestInstallation
 let program: Program
@@ -32,10 +34,10 @@ let max: TestCaller
 let database: { host: string; port: number; database: string; user: string }
 
 beforeAll(async () => {
-  ;[business, apps, { servers, close: closeServers }] = await Promise.all([startFakeBusiness({ port: 0 }), startFakeApps({ port: 0 }), startFakeOAuthMcp({ port: 0 })])
+  ;[business, apps, { servers, close: closeServers }, files] = await Promise.all([startFakeBusiness({ port: 0 }), startFakeApps({ port: 0 }), startFakeOAuthMcp({ port: 0 }), startFakeSftp({ port: 0 })])
   world = business.openWorld()
   t = await createInstallation()
-  program = await t.start({ parts: PARTS, fetch: undefined }, t.settings((text) => withFeatures('connections', 'mcp', 'settings')(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, localhost]\n')))
+  program = await t.start({ parts: PARTS, fetch: undefined }, t.settings((text) => withFeatures('connections', 'files', 'mcp', 'settings')(text).replace(/^( {2}finance:\n)/m, '$1    connectionHosts: [127.0.0.1, localhost]\n')))
   ada = await addPerson(program, 'Ada', { finance: ['administrator'] })
   max = await addPerson(program, 'Max', { finance: ['administrator'] })
   const { hostname, port, pathname } = new URL(t.env.DB_OWNER_URL!)
@@ -46,7 +48,7 @@ afterAll(async () => {
   await program?.stop()
   await t?.owner.unsafe(`drop table test_prices; drop owned by ${database.user}; drop role ${database.user}`)
   await t?.drop()
-  await Promise.all([business?.stop(), apps?.stop(), closeServers?.()])
+  await Promise.all([business?.stop(), apps?.stop(), closeServers?.(), files?.stop()])
 })
 
 const api = async (method: string, path: string, body?: unknown, who = ada) => {
@@ -102,6 +104,25 @@ test('SharePoint, where the secret is the one of the client and each person sign
   expect(await read('sites', { search: 'x', limit: 3 }, {}, ada.id!)).toBe('not_sent no_person_access')
   // nobody has connected an account yet, so only the way there is known
   expect(await tested('sites')).toEqual([true, 'yes', 'not_tested', 'not_tested no_person_access', 'not_tested', 'not_tested'])
+})
+
+test('a server for files, with a password and then with a key: the test says how many files are there, and an agent finds them', async () => {
+  files.put(`${DEV_SFTP.home}/claims/Contract.pdf`, '%PDF-1.7')
+  files.put(`${DEV_SFTP.home}/other.pdf`, '%PDF-1.7')
+  const settings = { host: '127.0.0.1', port: files.port, user: DEV_SFTP.clerk.user, host_key: files.hostKey, folder: `${DEV_SFTP.home}/claims`, sign_in: 'password' }
+  expect(await save('archive', 'sftp', { ...settings, host: 'sftp://127.0.0.1' }, null)).toMatchObject({ status: 400, error: { fields: [{ field: 'settings.host' }] } })
+  expect(await save('archive', 'sftp', settings, {})).toMatchObject({ status: 400, error: { reason: 'wrong_secret', fields: [{ field: 'secret.password' }] } })
+  expect(await save('archive', 'sftp', settings, { password: DEV_SFTP.clerk.password })).toMatchObject({ status: 200, state: 'changed', secret: 'kept' })
+  expect(await tested('archive')).toEqual([true, 'yes', 'yes', 'yes', 'yes', 'not_tested'])
+  expect(await read('archive', { files_in: '/', limit: 5 })).toMatchObject([{ id: 'Contract.pdf', size: 8 }])
+  expect(await get('archive')).toMatchObject({ kind: 'sftp', from: 'page', settings, parts: [{ name: 'password', isRequired: true, isLong: false }], missing: [] })
+  // to put files there is more than before, so a second administrator says yes
+  expect(await save('archive', 'sftp', { ...settings, may_write: true }, null)).toMatchObject({ state: 'waits' })
+  // and a key alone takes the account of a program
+  const robot = { ...settings, user: DEV_SFTP.robot.user, sign_in: 'key' }
+  expect(await save('robots', 'sftp', robot, { private_key: 'no-key-MARKER' })).toMatchObject({ status: 400 })
+  expect(await save('robots', 'sftp', robot, { private_key: files.robotKey })).toMatchObject({ status: 200, secret: 'kept' })
+  expect(await tested('robots')).toEqual([true, 'yes', 'yes', 'yes', 'yes', 'not_tested'])
 })
 
 test('a system of the catalogue: with a key, at a made-up copy that only tests may reach', async () => {
@@ -189,9 +210,9 @@ test('another kind under the same name leads elsewhere: a second administrator a
 test('no secret of any kind stands in an answer, in the log or in a row of the database', async () => {
   const { connections } = await api('GET', '/connections')
   const names = connections.map(({ name }: { name: string }) => name)
-  expect([...new Set(connections.map(({ kind }: { kind: string }) => kind))].sort()).toEqual(['app', 'mcp', 'servicenow', 'sharepoint', 'sql', 'worker'])
+  expect([...new Set(connections.map(({ kind }: { kind: string }) => kind))].sort()).toEqual(['app', 'mcp', 'servicenow', 'sftp', 'sharepoint', 'sql', 'worker'])
   const answers = [api('GET', '/connections'), api('GET', '/settings'), api('GET', '/settings/changes'), ...names.flatMap((name: string) => [get(name), ...['test', 'changes', 'uses'].map((what) => api(what === 'test' ? 'POST' : 'GET', `/connections/${name}/${what}`))])]
   const texts = [['an answer', JSON.stringify(await Promise.all(answers))], ['the log', JSON.stringify(t.lines)]]
   for await (const { table, text } of everyRow(t.owner)) texts.push([`the table ${table}`, text])
-  for (const secret of ['MARKER', KEY, DEV_SERVICELY.users['svc.agents'].password, DEV_TODOIST.personalToken('mia')]) expect(texts.filter(([, text]) => text!.includes(secret)).map(([where]) => where)).toEqual([])
+  for (const secret of ['MARKER', KEY, DEV_SFTP.clerk.password, files.robotKey.split('\n')[2]!, DEV_SERVICELY.users['svc.agents'].password, DEV_TODOIST.personalToken('mia')]) expect(texts.filter(([, text]) => text!.includes(secret)).map(([where]) => where)).toEqual([])
 })

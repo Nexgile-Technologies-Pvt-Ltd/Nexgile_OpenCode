@@ -649,6 +649,47 @@ describe('the business systems of an area', () => {
     expect(finance!.connections.filter(({ forTests }) => forTests).map(({ name }) => name)).toEqual(['stock'])
   })
 
+  const KEY = `SHA256:${'A'.repeat(43)}`
+  const FILES = `      archive:
+        kind: sftp
+        settings: { host: files.example.com, user: agents, host_key: "${KEY}", folder: /claims }
+        secret: { env: ARCHIVE_PASSWORD }
+      contracts:
+        kind: sharepoint
+        settings: { sites: [https://example.sharepoint.com/sites/legal], files: { folder: https://example.sharepoint.com/sites/legal/Shared%20Documents, may_write: true }, sign_in: { person: { authorize_url: https://login.example.com/authorize, token_url: https://login.example.com/token, client_id: studio, scope: offline_access Sites.ReadWrite.All } } }
+        secret: { env: HANDBOOK_CLIENT }
+    features: [files]
+`
+  const withFiles = (change: (text: string) => string = (text) => text) => withThem((text) => change(`${text}${FILES}`))
+
+  test('a server for files, and a folder of SharePoint, are there in an area with files', () => {
+    const { connections } = read(withFiles()).areas[0]!
+    expect(connections.at(-2)).toEqual({ name: 'archive', kind: 'sftp', settings: { host: 'files.example.com', user: 'agents', host_key: KEY, folder: '/claims' }, forTests: false, secret: { env: 'ARCHIVE_PASSWORD' } })
+    expect(connections.at(-1)).toMatchObject({ name: 'contracts', settings: { files: { folder: 'https://example.sharepoint.com/sites/legal/Shared%20Documents', may_write: true } } })
+    // and nowhere else: what was there before the switch stays as it is
+    expect(problems(withFiles((text) => text.replace('    features: [files]\n', '')))).toMatchObject([
+      { field: 'areas.finance.connections.archive.kind', message: expect.stringContaining('Write "features: [files]"') },
+      { field: 'areas.finance.connections.contracts.settings.files', message: expect.stringContaining('Write "features: [files]"') },
+    ])
+  })
+  test.each<[string, string, string, string, string]>([
+    ['no key of the server', `host_key: "${KEY}", `, '', 'archive.settings.host_key', 'is missing'],
+    ['a key that is no fingerprint', `"${KEY}"`, '"AAAAC3NzaC1lZDI1NTE5"', 'archive.settings.host_key', 'ssh-keygen -l'],
+    ['an address in place of a host', 'host: files.example.com', 'host: "sftp://files.example.com"', 'archive.settings.host', 'without "sftp://"'],
+    ['a folder that leads out', 'folder: /claims', 'folder: /claims/../..', 'archive.settings.folder', 'Leave out ".."'],
+    ['a password in the settings', 'folder: /claims', 'folder: /claims, password: hidden-word', 'archive.settings.password', 'is not a setting'],
+    ['a server without its secret', '        secret: { env: ARCHIVE_PASSWORD }\n', '', 'archive.secret', 'is missing'],
+    ['a server that is made for each test', '        secret: { env: ARCHIVE_PASSWORD }\n', '        secret: { env: ARCHIVE_PASSWORD }\n        test: { worlds: "http://127.0.0.1:4151/_dev/worlds", system: files }\n', 'archive.test', 'has to be true'],
+    ['a folder of another site', 'files: { folder: https://example.sharepoint.com/sites/legal/', 'files: { folder: https://example.sharepoint.com/sites/other/', 'contracts.settings.files.folder', 'in none of the sites'],
+    ['files that are put there with a right to read', 'Sites.ReadWrite.All', 'Sites.Read.All', 'contracts.settings.sign_in.person.scope', 'Without a permission to write'],
+    ['a right to write that nobody uses', ', may_write: true', '', 'contracts.settings.sign_in.person.scope', 'only reads'],
+  ])('files: %s', (_, from, to, at, says) => {
+    expect(FILES).toContain(from)
+    const all = problems(withFiles((text) => text.replace(FILES, FILES.replace(from, to))))
+    expect(all).toMatchObject([{ field: `areas.finance.connections.${at}`, line: expect.any(Number), message: expect.stringContaining(says) }])
+    expect(JSON.stringify(all)).not.toContain('hidden-word')
+  })
+
   const field = 'areas.finance.connections'
   const testIs = (value: string): [string, string] => ['        secret: { env: LEDGER_KEY }\n', `        secret: { env: LEDGER_KEY }\n        test: ${value}\n`]
   test.each<[string, string, string, string, string]>([
@@ -659,8 +700,8 @@ describe('the business systems of an area', () => {
     ['a name that no package can write', '      ledger:', '      Ledger:', `${field}.Ledger`, 'is not a name that can stand here'],
     ['a library without its site', 'sites: [https://example.sharepoint.com/sites/handbook]', 'sites: []', `${field}.handbook.settings.sites`, 'has to be 1 or more'],
     ['documents that nobody may read', 'https://login.example.com/token, client_id: studio, scope: offline_access Sites.Read.All }', 'https://login.example.com/token, client_id: studio }', `${field}.handbook.settings.sign_in.person.scope`, 'Without a permission to read'],
-    ['a kind that nobody speaks', 'kind: http', 'kind: soap', `${field}.ledger.kind`, 'http, mcp, servicenow, sharepoint, sql, web or worker'],
-    ['no kind', '        kind: http\n', '', `${field}.ledger.kind`, 'http, mcp, servicenow, sharepoint, sql, web or worker'],
+    ['a kind that nobody speaks', 'kind: http', 'kind: soap', `${field}.ledger.kind`, 'http, mcp, servicenow, sftp, sharepoint, sql, web or worker'],
+    ['no kind', '        kind: http\n', '', `${field}.ledger.kind`, 'http, mcp, servicenow, sftp, sharepoint, sql, web or worker'],
     ['no settings', '        settings: { url: https://tools.example.com/mcp, sign_in: none }\n', '', `${field}.search.settings`, 'is missing'],
     ['no address', 'url: https://ledger.example.com/api, ', '', `${field}.ledger.settings.url`, 'is missing'],
     ['a login in the address', 'https://ledger', 'https://clerk:hidden-word@ledger', `${field}.ledger.settings.url`, 'Take the name and the password out'],

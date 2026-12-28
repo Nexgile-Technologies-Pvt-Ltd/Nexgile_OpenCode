@@ -195,7 +195,9 @@ const APP = { action: value(unclear), version: value(unclear), values: { as: 'va
 /** What a read gives at most, and how old it may be. */
 const rows = { limit: value(more(count)), behind: time(more(level((old) => (old === undefined ? 0 : durationMs(old as string)!))), optional) } satisfies Shape['fields']
 
-const callForm = (call: JsonObject): string => ('action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'skill' in call ? 'skill' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'change' in call ? 'record' : 'table')
+/** A folder, or a record that has files. */
+const FILE_PLACE = { covers: ['table', 'record'] }
+const callForm = (call: JsonObject): string => ('action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'skill' in call ? 'skill' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'question' in call ? 'question' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'page' in call ? 'page' : 'browse' in call ? 'browse' : 'files_in' in call ? 'files' : 'fetch' in call ? 'fetch' : 'put' in call ? 'put' : 'make_folder' in call ? 'make_folder' : 'remove_file' in call ? 'remove_file' : 'change' in call ? 'record' : 'table')
 
 const READ_CALL: Shape = {
   name: 'call',
@@ -228,6 +230,8 @@ const READ_CALL: Shape = {
       browse: { name: 'browser', fields: { browse: value(unclear), steps: value(gives(), optional) } },
       function: FUNCTION,
       app: { name: 'call', fields: { ...APP, limit: value(more(count), optional) } },
+      files: { name: 'call', fields: { files_in: value(unclear, FILE_PLACE), named: value(unclear, optional), limit: rows.limit } },
+      fetch: { name: 'call', fields: { fetch: value(unclear), from: value(unclear, { ...optional, covers: ['table', 'record'] }) } },
     },
   },
 }
@@ -244,6 +248,18 @@ const ACTION_CALL: Shape = {
       record: { name: 'call', fields: { table: value(unclear), change: value(unclear), record: value(unclear, optional), values: { as: 'values', one: unclear } } },
       function: FUNCTION,
       app: { name: 'call', fields: APP },
+      put: {
+        name: 'call',
+        fields: {
+          put: value(unclear),
+          into: value(unclear, FILE_PLACE),
+          name: value(unclear, optional),
+          // what takes the place of another file can lose something
+          when_there: value(more(level((way) => (way === 'replace' ? 2 : way === 'rename' || way === 'both' ? 1 : 0))), absent('refuse')),
+        },
+      },
+      make_folder: { name: 'call', fields: { make_folder: value(unclear) } },
+      remove_file: { name: 'call', fields: { remove_file: value(unclear), from: value(unclear, { ...optional, covers: ['table', 'record'] }) } },
     },
   },
 }

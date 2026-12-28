@@ -149,6 +149,10 @@ The connector for [ServiceNow](servicenow.md) is tested with it. It is a REST AP
 | `GET /api/now/table/{table}/{sys_id}` | One record |
 | `PATCH /api/now/table/{table}/{sys_id}` | Changes the fields that the body names. `PUT` does the same |
 | `DELETE /api/now/table/{table}/{sys_id}` | An administrator only: 204 |
+| `GET /api/now/attachment` | The files of records, with `sysparm_query`, `sysparm_limit` and `sysparm_offset` |
+| `GET /api/now/attachment/{sys_id}` | What is known of one file, and with `/file` behind it its bytes |
+| `POST /api/now/attachment/file` | A new file: `table_name`, `table_sys_id` and `file_name` in the address, and the bytes as the body |
+| `DELETE /api/now/attachment/{sys_id}` | Takes it away: 204 |
 | `GET /oauth_auth.do` | The page on which a user agrees that a program works in their name (OAuth 2.0 with `response_type=code`, with or without PKCE). It lists the made-up users as links and asks for no password. A test takes the address with `&user=<user name>` and is sent back with a code, or with `&user=` and is sent back with `access_denied`. `redirect_uri` has to be an address of this machine |
 | `POST /oauth_token.do` | A token for a user, for 1800 seconds: a form with `grant_type=authorization_code` (a code holds once and for 60 seconds), `grant_type=password` or `grant_type=refresh_token` |
 
@@ -308,6 +312,10 @@ curl -X POST http://127.0.0.1:4151/_dev/worlds -H 'Content-Type: application/jso
 
 - All commands of `/_dev` are there again below `url`, for this world alone: `<url>/_dev/faults`, `<url>/_dev/state`, `<url>/_dev/settle`, `<url>/_dev/accounts`.
 - `DELETE /_dev/worlds/<id>` takes it away. There are at most 1,000.
+
+### A server for files
+
+`bun infra/dev/fake-sftp.ts` is a server for files over SFTP on port 4158, for the kind `sftp` of [a connection](file-places.md#sftp). `agents:dev` does not start it. It prints the fingerprint of its key, which is new at each start, and the name of its made-up account. The password stands in `DEV_SFTP` in that file. Its files lie in memory. It begins with one empty folder, `/home/desk`.
 
 ## The made-up outside services
 

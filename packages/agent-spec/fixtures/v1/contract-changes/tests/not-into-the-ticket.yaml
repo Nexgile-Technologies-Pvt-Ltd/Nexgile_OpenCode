@@ -1,0 +1,29 @@
+id: not-into-the-ticket
+title: After a no of the legal desk the comparison is taken out of the folder again
+workflow: compare-contract
+person: { account: lea.legal, roles: [role:legal-desk] }
+start:
+  contracts:
+    files:
+      - { folder: Contracts/Nordwind, name: Contract.pdf, text: "%PDF-1.7\nWe deliver for two years.\n%%EOF\n" }
+  tickets:
+    incident:
+      - { number: INC0010012, short_description: New contract with Nordwind, caller_id: mia.member }
+input:
+  ticket: INC0010012
+  supplier: Nordwind
+  contract: { name: Contract 2027.pdf, text: We deliver for three years. }
+  folder: Claims/2027
+answers:
+  - { step: tell, by: role:legal-desk, answer: "no", reason: The comparison is for the desk alone. }
+expect:
+  state: failed
+  actions:
+    - { action: put-comparison, times: 1 }
+    - { action: remove-comparison, times: 1 }
+    - { action: add-to-ticket, times: 0 }
+    - { action: hand-to-archive, times: 0 }
+  systems:
+    - read: look-in-folder
+      with: { folder: Claims/2027, name: Comparison }
+      expect: len(${output}) == 0

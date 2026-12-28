@@ -1,0 +1,15 @@
+id: no-ticket
+title: Without the ticket nothing is fetched and nothing is written
+workflow: compare-contract
+person: { account: lea.legal, roles: [role:legal-desk] }
+start:
+  tickets: { incident: [] }
+input:
+  ticket: INC0010099
+  supplier: Nordwind
+  contract: { name: Contract 2027.pdf, text: We deliver for three years. }
+  folder: Claims/2027
+expect:
+  result: no-ticket
+  actions:
+    - { action: put-comparison, times: 0 }

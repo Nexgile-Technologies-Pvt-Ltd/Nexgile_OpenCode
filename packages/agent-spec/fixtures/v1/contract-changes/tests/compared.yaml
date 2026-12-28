@@ -1,0 +1,38 @@
+id: compared
+title: The comparison stands in the folder and beside the ticket, and the archive has the new contract
+workflow: compare-contract
+person: { account: lea.legal, roles: [role:legal-desk] }
+start:
+  contracts:
+    files:
+      - { folder: Contracts/Nordwind, name: Contract.pdf, text: "%PDF-1.7\nWe deliver for two years.\n%%EOF\n" }
+      # somebody has compared this contract before
+      - { folder: Claims/2027, name: Comparison Nordwind.docx, text: An older comparison. }
+  tickets:
+    incident:
+      - { number: INC0010012, short_description: New contract with Nordwind, caller_id: mia.member }
+  archive:
+    files:
+      - { name: Nordwind.pdf, text: The one before. }
+input:
+  ticket: INC0010012
+  supplier: Nordwind
+  contract: { name: Contract 2027.pdf, text: We deliver for three years. }
+  folder: Claims/2027
+answers:
+  - { step: tell, by: role:legal-desk, answer: "yes" }
+expect:
+  result: compared
+  output:
+    - not is_missing(${output.comparison}) and not is_missing(${output.put})
+  actions:
+    - { action: put-comparison, times: 1, with: { folder: Claims/2027 } }
+    - { action: add-to-ticket, times: 1, with: { supplier: Nordwind } }
+    - { action: hand-to-archive, times: 1, with: { supplier: Nordwind } }
+  systems:
+    - read: look-in-folder
+      with: { folder: Claims/2027, name: Comparison }
+      expect: len(${output}) == 2 and len(where(${output}, "name", "==", "Comparison Nordwind (2).docx")) == 1
+    - read: look-in-archive
+      with: { name: Nordwind }
+      expect: len(${output}) == 1 and len(where(${output}, "size", ">", 20)) == 1

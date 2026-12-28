@@ -1,0 +1,9 @@
+id: new-year
+title: The folder of a year is made
+workflow: open-year
+person: { account: lea.legal, roles: [role:legal-desk] }
+input: { year: 2028 }
+expect:
+  result: opened
+  actions:
+    - { action: open-folder, times: 1, with: { folder: Claims/2028 } }

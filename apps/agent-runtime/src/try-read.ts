@@ -128,7 +128,7 @@ const bytes = (of: number | null): string => (of === null ? 'unknown' : of === 1
 /** The file, when it is of this kind. */
 type Opened<Kind extends OpenedConnection['kind']> = Extract<OpenedConnection, { kind: Kind }>
 
-const NAMES: Record<OpenedConnection['kind'], string> = { a2a: 'an agent of another platform', sql: 'a database', app: 'a ready connection', http: 'an HTTP service', mcp: 'an MCP server', servicenow: 'ServiceNow', sharepoint: 'SharePoint', web: 'the web' }
+const NAMES: Record<OpenedConnection['kind'], string> = { a2a: 'an agent of another platform', sql: 'a database', app: 'a ready connection', http: 'an HTTP service', mcp: 'an MCP server', servicenow: 'ServiceNow', sftp: 'a server for files', sharepoint: 'SharePoint', web: 'the web' }
 
 function triedIn(options: Options, output: Output, env: Record<string, string | undefined>, signal?: AbortSignal): Tried {
   const opened = openConnectionFile(options.connection, env)
@@ -141,6 +141,7 @@ function triedIn(options: Options, output: Output, env: Record<string, string | 
     case 'sql': return databaseIn(opened, options, output)
     case 'app': return appIn(opened, options, output, signal)
     case 'http': return serviceIn(opened, options, output, signal)
+    case 'sftp': return filesIn(opened, options, output, signal)
     case 'sharepoint': return documentsIn(opened, options, output, signal)
     case 'web': return pagesIn(opened, options, output, signal)
     case 'servicenow': return serviceNowIn(opened, options, output, signal)
@@ -215,7 +216,23 @@ function serviceIn({ kind, connector }: Opened<'http'>, options: Options, output
 function serviceNowIn({ kind, connector }: Opened<'servicenow'>, options: Options, output: Output, signal?: AbortSignal): Tried {
   return {
     what: NAMES[kind],
-    reads: ({ call }) => 'table' in call && !('change' in call),
+    reads: ({ call }) => ('table' in call && !('change' in call)) || isFileRead(call),
+    connector,
+    async look() {
+      if (options.read !== undefined) return true
+      const isGood = sayTest(await connector.test({ ...ONE, signal }), output)
+      if (isGood) output.err('Name a read with --read to see what it gives.')
+      return isGood
+    },
+  }
+}
+
+const isFileRead = (call: object): boolean => 'files_in' in call || 'fetch' in call
+
+function filesIn({ kind, connector }: Opened<'sftp'>, options: Options, output: Output, signal?: AbortSignal): Tried {
+  return {
+    what: NAMES[kind],
+    reads: ({ call }) => isFileRead(call),
     connector,
     async look() {
       if (options.read !== undefined) return true
@@ -229,7 +246,7 @@ function serviceNowIn({ kind, connector }: Opened<'servicenow'>, options: Option
 function documentsIn({ kind, connector }: Opened<'sharepoint'>, options: Options, output: Output, signal?: AbortSignal): Tried {
   return {
     what: NAMES[kind],
-    reads: ({ call }) => 'search' in call,
+    reads: ({ call }) => 'search' in call || isFileRead(call),
     forPerson: OF_THE_TOKEN,
     connector,
     async look() {

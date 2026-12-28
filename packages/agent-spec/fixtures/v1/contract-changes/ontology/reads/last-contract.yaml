@@ -1,0 +1,23 @@
+id: last-contract
+title: Fetch the last contract
+description: The contract of a supplier as it stands in its folder.
+object: document
+connection: contracts
+call: { fetch: "Contracts/${input.supplier}/Contract.pdf" }
+input:
+  type: object
+  properties:
+    supplier: { type: string, title: Supplier, minLength: 1, maxLength: 80 }
+  required: [supplier]
+output:
+  type: object
+  properties:
+    file: { type: string, title: The contract, format: file, types: [application/pdf], max_bytes: 25000000 }
+    name: { type: string, title: Its name }
+    changed_at: { type: string, title: Last changed, format: date-time }
+    version: { type: string, title: Its version there }
+  required: [file, name]
+state: approved
+source: { kind: person, ref: "role:legal-lead", quote: The contract in force is always called Contract.pdf. }
+owner: role:legal-lead
+valid: { from: 2026-12-01, until: null }

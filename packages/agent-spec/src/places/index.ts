@@ -18,6 +18,7 @@ import type { AskMail, Outside } from '../schema/asks.ts'
 import type { AppCall } from '../schema/calls.ts'
 import { looseData, withoutLimits } from '../schema/data.ts'
 import type { DataSchema, ObjectData } from '../schema/data.ts'
+import { isFileCall } from '../schema/file-calls.ts'
 import { formShape } from '../schema/forms.ts'
 import { filePath } from '../schema/package.ts'
 import type { AgentPackage, PartName } from '../schema/package.ts'
@@ -33,11 +34,13 @@ import type { AppTrigger, DataStep, KeptValue, RememberStep, Step, StepPath, Tab
 import { outputOfClassify, outputOfImprove, outputOfRank } from '../scores/output.ts'
 import { checkRule } from '../tables/index.ts'
 import { checkAddress } from './address.ts'
+import { checkFileCall, placesOfFileCall } from './file-calls.ts'
 import { checkHttpCall } from './http.ts'
 import { checkMeanings } from './meanings.ts'
 import { checkDatabaseRead } from './reads.ts'
 import { checkXml } from './xml.ts'
 
+export { checkFileCall, folderProblem } from './file-calls.ts'
 export { checkHttpCall, sentAs } from './http.ts'
 export { checkRowsOfRoles } from './meanings.ts'
 export { movesFiles } from './moves-files.ts'
@@ -585,6 +588,7 @@ export function placesOfAction(action: Action, known: Known): Place[] {
   }
   if ('action' in call) places.push(...placesOfApp(call, inCall))
   if ('skill' in call) places.push(...placesOfSkill(call, inCall))
+  if (isFileCall(call)) places.push(...placesOfFileCall(call, inCall, ONE_VALUE))
   return places
 }
 
@@ -633,6 +637,7 @@ export const typesForFilesOf = ({ input }: Pick<Agent, 'input'>): ExprTypes => (
 export function placesOfRead(read: Read): Place[] {
   const { call } = read
   const types: ExprTypes = { input: typeOfData(read.input), hasNoRun: true }
+  if (isFileCall(call)) return placesOfFileCall(call, types, ONE_VALUE)
   if ('action' in call) return placesOfApp(call, types)
   if ('method' in call) return placesOfHttp(call, types, read.output)
   if ('search' in call) return [{ form: 'template', path: ['call', 'search'], text: call.search, types, result: ONE_VALUE }]
@@ -869,8 +874,12 @@ export function checkExpressions(pkg: AgentPackage, seen?: (place: Place & { fil
     add(filePath('reads', id), checkDatabaseRead(read, pkg.connections))
     add(filePath('reads', id), checkHttpCall(read))
     add(filePath('reads', id), checkAddress(read))
+    add(filePath('reads', id), checkFileCall(read, pkg.connections))
   }
-  for (const [id, action] of Object.entries(pkg.actions)) add(filePath('actions', id), checkHttpCall(action))
+  for (const [id, action] of Object.entries(pkg.actions)) {
+    add(filePath('actions', id), checkHttpCall(action))
+    add(filePath('actions', id), checkFileCall(action, pkg.connections))
+  }
   found.push(...checkMeanings(pkg))
   for (const place of placesOf(pkg, apps)) {
     const check = checkPlace(place)

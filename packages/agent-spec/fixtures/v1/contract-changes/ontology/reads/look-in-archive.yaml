@@ -1,0 +1,25 @@
+id: look-in-archive
+title: Look which files the archive got
+object: document
+connection: archive
+call: { files_in: "/", named: "${input.name}*", limit: 20 }
+input:
+  type: object
+  properties:
+    name: { type: string, title: What its name begins with, minLength: 1, maxLength: 200 }
+  required: [name]
+output:
+  type: array
+  maxItems: 20
+  items:
+    type: object
+    properties:
+      id: { type: string, title: Its number there }
+      name: { type: string, title: Name }
+      size: { type: integer, title: Size in bytes }
+      changed_at: { type: string, title: Last changed, format: date-time }
+    required: [id, name, size]
+state: approved
+source: { kind: service, ref: archive }
+owner: role:legal-lead
+valid: { from: 2026-12-01, until: null }

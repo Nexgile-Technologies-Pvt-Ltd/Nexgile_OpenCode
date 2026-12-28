@@ -14,6 +14,8 @@ import { partsIn, signingKey } from './http/sign-ins/secret.ts'
 import type { SignedTokenSettings } from './http/sign-ins/settings.ts'
 import { signedToken } from './http/sign-ins/token.ts'
 import type { HttpSettings } from './http/settings.ts'
+import { signInOf } from './sftp/session.ts'
+import type { SftpSettings } from './sftp/settings.ts'
 import { SqlFailure } from './sql/failure.ts'
 import { secretOf as databaseSecret } from './sql/secret.ts'
 import type { SqlSettings } from './sql/settings.ts'
@@ -60,6 +62,7 @@ export async function lookAtSecret(connection: Connection, text: string, now: Da
     if (certificate && certificate.until <= now) return { ok: false, message: `The certificate ended on ${day(certificate.until)}. Give one that still holds.` }
     if (certificate && certificate.from > now) return { ok: false, message: `The certificate holds from ${day(certificate.from)} on, and until then every call would be refused. Give it then.` }
     if (connection.kind === 'sql') databaseSecret(connection.settings as unknown as SqlSettings, text)
+    else if (connection.kind === 'sftp') signInOf(connection.settings as unknown as SftpSettings, text, `the system "${connection.name}"`)
     // what a function gets is a matter between it and its system
     else if (connection.kind !== 'worker') await checkHttp(connection.name, settingsOnTheWay(connection) as unknown as HttpSettings, text, now)
     return { ok: true, certificate }

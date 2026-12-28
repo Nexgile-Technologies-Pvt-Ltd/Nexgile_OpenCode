@@ -57,7 +57,7 @@ function Closed({ area, above }: { area: AreaOfMe; above: ReactNode }) {
 export const About = ({ children }: { children: ReactNode }) => <p className="-mt-3 mb-4 max-w-prose text-secondary sm:-mt-5">{children}</p>
 
 /** What people look for first stands first. A kind that this page does not know yet comes behind them, with the name that the settings have for it. */
-const IN_ORDER = ['app', 'http', 'sql', 'mcp', 'a2a', 'servicenow', 'sharepoint', 'web', 'worker']
+const IN_ORDER = ['app', 'http', 'sql', 'mcp', 'a2a', 'servicenow', 'sharepoint', 'web', 'sftp', 'worker']
 
 export function Choose({ area, above }: { area: AreaOfMe; above: ReactNode }) {
   const { t } = useTexts()

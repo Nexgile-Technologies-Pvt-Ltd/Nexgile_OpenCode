@@ -600,7 +600,7 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       forms: Array<{
-        kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "web" | "worker" | "a2a"
+        kind: "app" | "http" | "mcp" | "servicenow" | "sftp" | "sharepoint" | "sql" | "web" | "worker" | "a2a"
         system: {
           id: string
           title: string
@@ -767,7 +767,7 @@ export interface ApiRoutes {
       test: boolean
       replaces: number | null
       reason: string
-      kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "web" | "worker"
+      kind: "app" | "http" | "mcp" | "servicenow" | "sftp" | "sharepoint" | "sql" | "web" | "worker"
     }
     answer: {
       state: "changed" | "waits"
@@ -1299,7 +1299,7 @@ export interface ApiRoutes {
       hosts: Array<string>
       form: {
         forms: Array<{
-          kind: "app" | "http" | "mcp" | "servicenow" | "sharepoint" | "sql" | "web" | "worker" | "a2a"
+          kind: "app" | "http" | "mcp" | "servicenow" | "sftp" | "sharepoint" | "sql" | "web" | "worker" | "a2a"
           system: {
             id: string
             title: string

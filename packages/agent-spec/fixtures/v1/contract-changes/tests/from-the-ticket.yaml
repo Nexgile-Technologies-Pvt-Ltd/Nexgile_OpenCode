@@ -1,0 +1,23 @@
+id: from-the-ticket
+title: The contract beside a ticket goes to the archive, in place of the one before
+workflow: archive-contract
+person: { account: lea.legal, roles: [role:legal-desk] }
+start:
+  tickets:
+    incident:
+      - { number: INC0010012, short_description: New contract with Nordwind, caller_id: mia.member }
+    sys_attachment:
+      - { record: INC0010012, file_name: Contract 2027.pdf, content_type: application/pdf, text: "%PDF-1.7\nWe deliver for three years.\n%%EOF\n" }
+      - { record: INC0010012, file_name: Letter.txt, text: Please sign it. }
+  archive:
+    files:
+      - { name: Nordwind.pdf, text: The one before. }
+input: { ticket: INC0010012, supplier: Nordwind, name: Contract 2027.pdf }
+expect:
+  result: archived
+  actions:
+    - { action: hand-to-archive, times: 1, with: { supplier: Nordwind } }
+  systems:
+    - read: look-in-archive
+      with: { name: Nordwind }
+      expect: len(${output}) == 1 and len(where(${output}, "size", "==", 43)) == 1

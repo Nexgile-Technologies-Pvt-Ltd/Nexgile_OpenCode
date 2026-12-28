@@ -9,7 +9,7 @@ import type { FileProblem, OpenPackage } from '../files/index.ts'
 import { contentOf } from '../files/read.ts'
 import { decode } from '../files/text.ts'
 import { filesOfTest } from '../places/index.ts'
-import { filePath, PACKAGE_PARTS, partOfPath, pathText, readPart, TestBaseDocumentsSchema, TestDocumentsSchema, TestFileSchema, TestPagesSchema, type AgentPackage, type ProblemPath } from '../schema/index.ts'
+import { filePath, PACKAGE_PARTS, partOfPath, pathText, readPart, startSchemaOf, TestFileSchema, type AgentPackage, type ProblemPath } from '../schema/index.ts'
 import type { CheckCode } from './codes.ts'
 import { askedIn, guessIn, type Finding } from './finding.ts'
 
@@ -127,15 +127,16 @@ export function readingOf({ model, files, broken }: OpenPackage, problems: reado
 
 /**
  * What is wrong with the documents with which a test begins. The form of a test leaves `start` open, because each system has a form of its
- * own, and only `connections.yaml` says which connection leads to documents.
+ * own, and only `connections.yaml` says which connection leads to documents or to files.
  */
 export const documentProblems = ({ tests, connections }: Pick<AgentPackage, 'tests' | 'connections'>): FileProblem[] =>
   Object.entries(tests).flatMap(([id, { start = {} }]) =>
     Object.entries(start).flatMap(([connection, documents]) => {
       const known = connections?.connections ?? {}
       const kind = Object.hasOwn(known, connection) ? known[connection]!.kind : null
-      if (kind !== 'sharepoint' && kind !== 'knowledge' && kind !== 'web') return []
-      const read = readPart<unknown>({ knowledge: TestBaseDocumentsSchema, sharepoint: TestDocumentsSchema, web: TestPagesSchema }[kind], documents)
+      const schema = startSchemaOf(kind, documents)
+      if (!schema) return []
+      const read = readPart<unknown>(schema, documents)
       return read.ok ? [] : withoutMisspelt(read.problems.map(({ path, ...problem }) => ({ ...problem, file: filePath('tests', id), path: ['start', connection, ...path] })))
     }),
   )

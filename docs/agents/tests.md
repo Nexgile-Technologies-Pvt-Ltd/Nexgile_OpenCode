@@ -388,6 +388,32 @@ expect:
 
 All fields are in [the format](package-format.md#a-file-in-a-test).
 
+### Files that stand somewhere
+
+A read or an action can fetch a file from ServiceNow, SharePoint or a server for files, and put one there ([file-places.md](file-places.md)). What stands there at the start is part of the test:
+
+```yaml
+start:
+  contracts:                                # a connection of the kind sharepoint or sftp
+    files:
+      - { folder: Contracts/Nordwind, name: Contract.pdf, text: "%PDF-1.7\nWe deliver for two years.\n%%EOF\n" }
+  tickets:                                  # one of the kind servicenow
+    incident:
+      - { number: INC0010012, short_description: New contract with Nordwind, caller_id: mia.member }
+    sys_attachment:
+      - { record: INC0010012, file_name: Letter.pdf, content_type: application/pdf, text: "%PDF-1.7\nPlease sign it.\n%%EOF\n" }
+expect:
+  systems:
+    - read: look-in-folder
+      with: { folder: Claims/2027, name: Comparison }
+      expect: len(${output}) == 1
+```
+
+- **SharePoint and a server for files need no made-up system.** Their files lie in the memory of the test, and the rules for names, for a file that is there already and after a lost answer are the real ones. A connection to SharePoint that has documents too says both: `{ documents: […], files: […] }`.
+- **The text is the file, byte for byte.** So one that says it is a PDF has to begin like one, as every file that comes from outside: `%PDF-1.7`.
+- **A folder** is there when a file stands in it. `changed_at` says when a file was last changed.
+- **What went wrong** can be ordered for a connection or for one of its calls: `slow`, `error_500`, `limit_429`, `wrong_shape`, and `lost_answer` for an action, which has put the file there and does not hear so.
+
 ## Your own functions
 
 A package can use [functions of your own](workers.md): for a step that calculates, a read or an action. In a test they run in the same worker as in production, and it asks the program of the tests for work in place of a Runtime. In `.nexgile-dev.yaml`:

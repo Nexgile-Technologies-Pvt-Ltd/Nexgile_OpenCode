@@ -270,7 +270,8 @@ export interface ContentChecks {
    * The signs of what the case hides and what stands in these texts all the same, in another spelling too: for what strangers read, such as the
    * words of a search. A check of the texts alone can miss a name that it found in a letter, where more stood beside it.
    *
-   * - Repeat and restart: the same result, as long as the case has its values.
+   * - Repeat: the same result, as long as the case has its values.
+   * - Restart: call it again.
    * - Cancel: there is nothing to end.
    */
   knownIn(request: { areaId: string; caseId: string; value: Json }): Promise<string[]>

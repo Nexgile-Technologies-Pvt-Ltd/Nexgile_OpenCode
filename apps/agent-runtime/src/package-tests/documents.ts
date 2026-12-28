@@ -3,6 +3,8 @@
  * SharePoint for each test: its documents stand in the test, below `start`. The connector is the real one, with its search, its limits and
  * the look right before an action. Only what Microsoft would answer comes from here, for the few questions that the connector has about the
  * pages of a site (`packages/agent-runtime/src/connectors/sharepoint/graph.ts`). Nothing leaves the program.
+ *
+ * The files of SharePoint, and those of a server for files, lie beside them (`stored-files.ts`).
  */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { GivenAccount } from '@nexgile/agent-runtime/connectors/person'
@@ -10,7 +12,10 @@ import { likeness, wordsOf } from '@nexgile/agent-runtime/documents'
 import { CannotTest, type FaultOrder, type TestSystem } from '@nexgile/agent-runtime/evals'
 import type { Fetch } from '@nexgile/agent-runtime/http'
 import type { NewApprovedPage } from '@nexgile/agent-runtime/store'
-import { durationMs, type TestDocument } from '@nexgile/agent-spec/schema'
+import { durationMs, type TestDocument, type TestStoredFile } from '@nexgile/agent-spec/schema'
+import type { ToolConnector } from '@nexgile/agent-runtime/contracts'
+import { FaultLine } from './faults.ts'
+import { isAboutFiles, StoredFiles } from './stored-files.ts'
 
 /** No name below `.invalid` leads anywhere (RFC 2606): a request that comes past this file ends at once. */
 const HOST = 'https://documents.invalid'
@@ -20,18 +25,23 @@ const SITE = 'https://example.sharepoint.com/sites/documents'
 const SITE_NUMBER = 'test'
 const DAY_MS = 86_400_000
 
+/** Nobody opens a line there: the files lie in the test. */
+const NOWHERE: JsonObject = { host: 'files.invalid', user: 'test', host_key: `SHA256:${'A'.repeat(43)}`, folder: '/', may_write: true }
+
 /** A document as it is at one moment. */
 type State = Pick<TestDocument, 'title' | 'text' | 'seen_by'> & { version: string; changedAt: string }
 
 export interface Shelf {
   /** The kind of its connection. */
-  kind: 'sharepoint' | 'web'
-  /** Nobody can change a document, so nothing is ever different at the end. */
+  kind: 'sftp' | 'sharepoint' | 'web'
+  /** Nobody can change a document or a page. What is different at the end are files. */
   system: TestSystem
   /** The settings of the connection in the area of this test. */
   settings: JsonObject
   /** The access of a person, as if they had agreed at Microsoft. Null: nobody has one there. */
   accountOf(account: string): GivenAccount | null
+  /** The connector with the files of this test. Without it: what the connector asks is answered here. */
+  around?(connector: ToolConnector): ToolConnector
   /** What the owners have approved, as the table of the area has it. */
   approved(): Array<NewApprovedPage>
   close(): void
@@ -40,7 +50,9 @@ export interface Shelf {
 export interface ShelfOptions {
   areaId: string
   connection: string
-  documents: readonly TestDocument[]
+  kind?: 'sftp' | 'sharepoint'
+  documents?: readonly TestDocument[]
+  files?: readonly TestStoredFile[]
   /** The settings that the company has for this connection: their addresses stand in what an agent reads. */
   sites?: unknown
   now(): Date
@@ -59,7 +71,7 @@ interface Open {
 export class TestDocuments {
   private readonly open = new Map<string, Open>()
 
-  shelf({ areaId, connection, documents, sites, now }: ShelfOptions): Shelf {
+  shelf({ areaId, connection, kind = 'sharepoint', documents = [], files = [], sites, now }: ShelfOptions): Shelf {
     const name = `${encodeURIComponent(areaId)}/${encodeURIComponent(connection)}`
     const begin = now()
     const site = Array.isArray(sites) && typeof sites[0] === 'string' ? sites[0].replace(/\/+$/, '') : SITE
@@ -75,21 +87,23 @@ export class TestDocuments {
         { title, text, seen_by, version, changedAt },
       )
     }
-    const faults = new FaultsOfReads(connection, 'Documents')
+    const faults = new FaultsOfReads(connection, 'Documents', (call) => kind === 'sftp' || isAboutFiles(call))
+    const stored = new StoredFiles({ kind, connection, files, at: kind === 'sftp' ? null : `${site}/Shared%20Documents`, faults: faults.line, now })
     this.open.set(name, { site, now, stateOf, addressOf, count: documents.length, faults })
     return {
-      kind: 'sharepoint',
+      kind,
+      around: (connector) => stored.around(connector),
       system: {
-        state: () => Promise.resolve({}),
+        state: async () => stored.state(),
         settle: () => Promise.resolve(),
         fault: (order) => faults.order(order),
       },
-      settings: {
+      settings: kind === 'sftp' ? NOWHERE : {
         sites: [site], url: `${HOST}/${name}`,
         // nobody opens these: the person of a test has agreed already, and their access does not end
         sign_in: { person: { authorize_url: `${HOST}/authorize`, token_url: `${HOST}/token`, client_id: 'test', scope: 'Sites.Read.All' } },
       },
-      accountOf: (account) => ({ access: Buffer.from(account).toString('base64url'), refresh: null, seconds: null }),
+      accountOf: (account) => (kind === 'sftp' ? null : { access: Buffer.from(account).toString('base64url'), refresh: null, seconds: null }),
       approved: () =>
         documents.flatMap(({ title, version = '1.0', approved }, at) => {
           if (!approved) return []
@@ -129,27 +143,28 @@ const FAULTS: Partial<Record<FaultOrder['fault'], (delayMs: number | null) => Pr
   wrong_shape: async () => Response.json({ value: 'another shape' }),
 }
 
-/** What the test has ordered for the next reads of one connection, in the order in which it names them. */
+/** What the test has ordered for the next calls of one connection, in the order in which it names them. */
 export class FaultsOfReads {
-  private readonly waiting: FaultOrder[] = []
+  readonly line = new FaultLine()
 
   constructor(
     private readonly connection: string,
     private readonly what: 'Documents' | 'Pages',
+    private readonly isOfFiles: (call: FaultOrder['call']) => boolean = () => false,
   ) {}
 
   async order(order: FaultOrder): Promise<void> {
-    if (!Object.hasOwn(FAULTS, order.fault)) throw new CannotTest('bad_fault', `The test orders "${order.fault}" of "${this.connection}". ${this.what} are only read, so it is one of ${Object.keys(FAULTS).join(', ')}.`)
-    if (order.call !== null) throw new CannotTest('bad_fault', `The test orders "${order.fault}" for one read of "${this.connection}". For ${this.what.toLowerCase()}, only an order without "tool" is possible.`)
-    this.waiting.push({ ...order })
+    const ofFiles = this.isOfFiles(order.call)
+    const possible = [...Object.keys(FAULTS), ...(ofFiles ? ['lost_answer'] : [])]
+    if (!possible.includes(order.fault)) throw new CannotTest('bad_fault', `The test orders "${order.fault}" of "${this.connection}". ${ofFiles ? 'With files' : `${this.what} are only read, so`} it is one of ${possible.join(', ')}.`)
+    if (order.call !== null && !ofFiles) throw new CannotTest('bad_fault', `The test orders "${order.fault}" for one read of "${this.connection}". For ${this.what.toLowerCase()}, only an order without "tool" is possible.`)
+    this.line.add(order)
   }
 
   /** How the next question ends. Null: well. */
   async next(): Promise<Response | null> {
-    const [next] = this.waiting
-    if (!next) return null
-    if (--next.times <= 0) this.waiting.shift()
-    return FAULTS[next.fault]!(next.delayMs)
+    const next = this.line.next(null, (fault) => Object.hasOwn(FAULTS, fault))
+    return next && FAULTS[next.fault]!(next.delayMs)
   }
 }
 

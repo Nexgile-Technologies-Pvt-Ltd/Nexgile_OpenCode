@@ -31,6 +31,8 @@ const WAYS: Readonly<Record<string, Words>> = {
   signed_body: words('connect.way.signed_body', 'connect.way.signed_body.more'),
   soap_header: words('connect.way.soap_header', 'connect.way.soap_header.more'),
   none: words('connect.way.none', 'connect.way.none.more'),
+  password: words('connect.way.password', 'connect.way.password.more'),
+  key: words('connect.way.key', 'connect.way.key.more'),
 }
 export const wayWords = (way: string): Words => WAYS[way] ?? NO_WORDS
 
@@ -96,6 +98,15 @@ const FIELDS: Readonly<Record<string, Words>> = {
   'person.issuer': words('connect.field.issuer.oauth', 'connect.field.issuer.oauth.hint'),
   resource: words('connect.field.resource', 'connect.field.resource.hint'),
   tells_issuer: words('connect.field.tells_issuer'),
+  host: words('connect.field.host', 'connect.field.host.hint'),
+  port: words('connect.field.port', 'connect.field.port.hint'),
+  host_key: words('connect.field.host_key', 'connect.field.host_key.hint'),
+  next_host_key: words('connect.field.next_host_key', 'connect.field.next_host_key.hint'),
+  folder: words('connect.field.folder', 'connect.field.folder.hint'),
+  may_write: words('connect.field.may_write'),
+  files: words('connect.field.files'),
+  'files.folder': words('connect.field.folder', 'connect.field.files.folder.hint'),
+  'files.may_write': words('connect.field.may_write', 'connect.field.files.may_write.hint'),
 }
 /** Of the connection itself, beside every way to sign in. The same name means something else inside a way. */
 const OF_CONNECTION: Readonly<Record<string, Words>> = {
@@ -141,6 +152,8 @@ const PARTS: Readonly<Record<string, Words>> = {
   access_key_id: words('connect.part.access_key_id'),
   secret_access_key: words('connect.part.secret_access_key'),
   session_token: words('connect.part.session_token', 'connect.part.session_token.hint'),
+  private_key: words('connect.part.private_key', 'connect.part.private_key.ssh.hint'),
+  private_key_password: words('connect.part.key_password', 'connect.part.onlyLocked'),
 }
 const PRIVATE_KEY = words('connect.part.private_key', 'connect.part.private_key.hint')
 export const partWords = ({ name, isLong }: { name: string; isLong: boolean }): Words => (name === 'key' && isLong ? PRIVATE_KEY : (PARTS[name] ?? NO_WORDS))

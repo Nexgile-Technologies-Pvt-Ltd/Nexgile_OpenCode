@@ -13,8 +13,9 @@ kind of the connection    call
 ``mcp``                   ``call.tool``, and for a read ``call.resource`` or ``call.prompt``
 ``a2a``                   ``call.skill``
 ``sql``                   ``call.table`` or ``call.query``, for a read, and :func:`nexgile_adk.ask_tables` for questions
-``servicenow``            ``call.table`` for a read, ``call.create`` or ``call.update`` for an action
-``sharepoint``            ``call.search``, for a read
+``servicenow``            ``call.table``, ``call.files`` or ``call.fetch`` for a read, ``call.create``, ``call.update``, ``call.put`` or ``call.remove_file`` for an action
+``sharepoint``            ``call.search``, ``call.files`` or ``call.fetch`` for a read, ``call.put``, ``call.make_folder`` or ``call.remove_file`` for an action
+``sftp``                  ``call.files`` or ``call.fetch`` for a read, ``call.put``, ``call.make_folder`` or ``call.remove_file`` for an action
 ``documents``             ``call.search`` or ``call.facts``, for a read
 ``knowledge``             ``call.search``, for a read
 ``web``                   ``call.search``, ``call.page`` or ``call.browse``, for a read
@@ -33,8 +34,8 @@ from nexgile_adk._yaml import Json
 from nexgile_adk.part import Answered, Condition, Duration, Requested, Value, maybe_duration, maybe_expression, value_with, written
 
 __all__ = [
-    "ActionCall", "AnyAnswer", "AnyCall", "Comparison", "Fits", "ReadAnswer", "ReadCall", "Soap", "Where", "app", "as_csv", "as_file", "as_json", "as_text", "as_xml",
-    "browse", "create", "facts", "fits", "function", "http", "page", "prompt", "query", "resource", "search", "skill", "soap", "table", "tool", "update", "where",
+    "ActionCall", "AnyAnswer", "AnyCall", "Comparison", "Fits", "ReadAnswer", "ReadCall", "Record", "Soap", "Where", "app", "as_csv", "as_file", "as_json", "as_text", "as_xml",
+    "browse", "create", "facts", "fetch", "files", "fits", "function", "http", "page", "make_folder", "prompt", "put", "query", "record", "remove_file", "resource", "search", "skill", "soap", "table", "tool", "update", "where",
 ]  # fmt: skip
 
 
@@ -449,3 +450,72 @@ def create(table: str, values: Asked) -> ActionCall:
 def update(table: str, record: str | Callable[[Requested], Value], values: Asked) -> ActionCall:
     """A change of a record that is there: ``call.update("incident", lambda c: c.input.id, {"state": 2})``."""
     return ActionCall(written(table=table, change="update", record=value_with(record, Requested()), values=value_with(values, Requested())))
+
+
+@dataclass(frozen=True, slots=True)
+class Record:
+    """A record that has files, as in ServiceNow. Made by :func:`record`."""
+
+    table: str
+    id: str | Callable[[Requested], Value]
+
+
+Place: TypeAlias = "str | Callable[[Requested], Value] | Record"
+
+
+def record(table: str, id: str | Callable[[Requested], Value]) -> Record:
+    """The record of ServiceNow that has the files: ``call.record("incident", lambda c: c.input.ticket_id)``."""
+    return Record(table, id)
+
+
+def _place(place: Place) -> Json:
+    if isinstance(place, Record):
+        return {"table": place.table, "record": value_with(place.id, Requested())}
+    return value_with(place, Requested())
+
+
+def files(place: Place, *, named: str | Callable[[Requested], Value] | None = None, limit: int) -> ReadCall:
+    """What files are there, the newest first: ``call.files(expr("Claims/{c.input.year}"), named="*.pdf", limit=20)``.
+
+    ``place`` is a folder below the one that the settings of the connection name, and ``"/"`` is that folder itself. For ServiceNow it is a
+    :func:`record`. In ``named`` a ``*`` stands for any signs, and small and capital letters are the same. Where the output has a field
+    ``file``, the files themselves come too.
+    """
+    only = None if named is None else value_with(named, Requested())
+    return ReadCall(written(files_in=_place(place), named=only, limit=limit))
+
+
+def fetch(file: str | Callable[[Requested], Value], *, of: Record | None = None) -> ReadCall:
+    """One file: ``call.fetch(lambda c: c.input.id)``.
+
+    It is named by its ``id``, as :func:`files` or an action gives it, or for a folder by its path: ``"Claims/2026/Contract.pdf"``.
+    ServiceNow needs ``of`` as well, the :func:`record` that the file belongs to.
+    """
+    return ReadCall(written(fetch=value_with(file, Requested()), from_=None if of is None else _place(of)))
+
+
+def put(
+    file: Callable[[Requested], Value],
+    into: Place,
+    *,
+    name: str | Callable[[Requested], Value] | None = None,
+    when_there: Literal["refuse", "rename", "replace", "both"] | None = None,
+) -> ActionCall:
+    """Put a file there: ``call.put(lambda c: c.input.letter, "Claims/2026", when_there="rename")``.
+
+    A folder that is not there yet is made. ``when_there`` says what happens when a file with this name is there already. ``"refuse"``, when
+    nothing is written: nothing is sent, and the step says so. ``"rename"``: it is called ``Contract (2).pdf``. ``"replace"``: it takes the
+    place of the other one. ``"both"``: the two stand side by side, as ServiceNow does it.
+    """
+    called = None if name is None else value_with(name, Requested())
+    return ActionCall(written(put=value_with(file, Requested()), into=_place(into), name=called, when_there=when_there))
+
+
+def make_folder(folder: str | Callable[[Requested], Value]) -> ActionCall:
+    """A folder below the one that the settings of the connection name. When it is there already, that is fine too."""
+    return ActionCall(written(make_folder=value_with(folder, Requested())))
+
+
+def remove_file(file: str | Callable[[Requested], Value], *, of: Record | None = None) -> ActionCall:
+    """Take a file away, named as in :func:`fetch`. When it is gone already, that is fine too."""
+    return ActionCall(written(remove_file=value_with(file, Requested()), from_=None if of is None else _place(of)))

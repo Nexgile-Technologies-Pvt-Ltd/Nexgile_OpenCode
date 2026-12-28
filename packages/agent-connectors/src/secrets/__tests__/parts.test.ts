@@ -56,6 +56,8 @@ test('two secrets at the same time: where a system can know two keys, and never 
   expect([undefined, 'key_pair', 'oauth'].map((signIn) => both('sql', { system: 'snowflake', sign_in: signIn }))).toEqual([true, true, true])
   // so does an application in Microsoft Entra, and the machine keeps nothing that could overlap
   expect([undefined, 'password', 'oauth', 'certificate', 'machine', 'kerberos'].map((signIn) => both('sql', { system: 'sqlserver', sign_in: signIn }))).toEqual([false, false, true, true, false, false])
+  // a server for files knows several keys of one account, and one password
+  expect([undefined, 'password', 'key'].map((signIn) => both('sftp', { host: 'files.example.com', user: 'a', ...(signIn && { sign_in: signIn }) }))).toEqual([false, false, true])
   expect(both('worker', { functions: { computeTax: { secrets: ['key'] } } })).toBe(false)
   // a key of a search belongs to a program, and without a search there is none
   expect([both('web', { search: 'brave', sites: ['customs.example.com'] }), both('web', { sites: ['customs.example.com'] })]).toEqual([true, false])

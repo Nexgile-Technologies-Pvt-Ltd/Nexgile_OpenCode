@@ -382,7 +382,7 @@ export interface ConnectionSpec {
    * catalogue of ready connections. "knowledge" is a knowledge base of the area, which many agents share. "web" are the sites that the area
    * allows, with a search, their pages and a browser.
    */
-  kind: 'http' | 'mcp' | 'a2a' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents' | 'app' | 'knowledge' | 'web'
+  kind: 'http' | 'mcp' | 'a2a' | 'sql' | 'sharepoint' | 'servicenow' | 'worker' | 'documents' | 'app' | 'knowledge' | 'web' | 'sftp'
   /** Only for "app": which system of the catalogue it is, such as "todoist". */
   app?: string
   /** Only for "knowledge": the name of the knowledge base in the area, such as "refund-rules". */

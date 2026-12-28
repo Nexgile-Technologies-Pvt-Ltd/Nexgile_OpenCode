@@ -11,6 +11,7 @@ import { HttpSettingsSchema } from './http/settings.ts'
 import { McpSettingsSchema } from './mcp/settings.ts'
 import { ServiceNowSettingsSchema } from './servicenow/settings.ts'
 import { SharePointSettingsSchema } from './sharepoint/settings.ts'
+import { SftpSettingsSchema } from './sftp/settings.ts'
 import { databaseForms } from './sql/forms.ts'
 import { WebSettingsSchema } from './web/settings.ts'
 
@@ -27,7 +28,7 @@ export interface WayToSignIn {
 }
 
 export interface ConnectionForm {
-  kind: 'a2a' | 'app' | 'http' | 'mcp' | 'servicenow' | 'sharepoint' | 'sql' | 'web' | 'worker'
+  kind: 'a2a' | 'app' | 'http' | 'mcp' | 'servicenow' | 'sftp' | 'sharepoint' | 'sql' | 'web' | 'worker'
   /** Of a database: which one it is, with the port when nobody writes one. */
   system: { id: string; title: string; port: number } | null
   /** Where it is and how it is asked. */
@@ -57,11 +58,15 @@ const OF_WEB = ['hide']
 
 let made: ConnectionForms | null = null
 /** The schemas are the same as long as the program runs. */
-export const connectionForms = (): ConnectionForms => (made ??= { forms: [...services(), ...databases(), worker()], entra: ENTRA })
+export const connectionForms = (): ConnectionForms => (made ??= { forms: [...services(), ...databases(), forFiles(), worker()], entra: ENTRA })
 
-/** Without a browser in the service of the sealed boxes, nobody is asked about one. */
+/** Without the switch "files", nobody is asked about files in another system. */
+export function formsOfArea({ hasFiles, hasBrowser }: { hasFiles: boolean; hasBrowser: boolean }): ConnectionForms {
+  const all = connectionForms()
+  const isLeftOut = (kind: string, field: string): boolean => (kind === 'sharepoint' && field === 'files' && !hasFiles) || (kind === 'web' && OF_BROWSER.includes(field) && !hasBrowser)
+  return { ...all, forms: all.forms.filter(({ kind }) => hasFiles || kind !== 'sftp').map((form) => (form.fields.some(({ name }) => isLeftOut(form.kind, name)) ? { ...form, fields: form.fields.filter(({ name }) => !isLeftOut(form.kind, name)) } : form)) }
+}
 const OF_BROWSER = ['browser', 'forms']
-export const formsWithoutBrowser = (): ConnectionForms => ({ ...connectionForms(), forms: connectionForms().forms.map((form) => (form.kind === 'web' ? { ...form, fields: form.fields.filter(({ name }) => !OF_BROWSER.includes(name)) } : form)) })
 
 /** What people call the system of a database: `Oracle` for `oracle`. */
 export const titleOfDatabase = (id: unknown): string | null => connectionForms().forms.find(({ system }) => system !== null && system.id === id)?.system?.title ?? null
@@ -96,5 +101,17 @@ const databases = (): ConnectionForm[] =>
     account: fields.filter(({ name }) => name === 'user'),
     signIn: signIn.map(({ way, fields: own }, at) => ({ way, isOne: false, isUsual: at === 0, ...(own.length > 0 && { isBeside: true as const }), fields: own })),
   }))
+
+/** Files over SFTP: who signs in stands beside the way, as for a database. */
+function forFiles(): ConnectionForm {
+  const described = describe(SftpSettingsSchema)
+  return {
+    kind: 'sftp',
+    system: null,
+    fields: formFields(described, ['user', 'sign_in']),
+    account: formFields({ ...described, properties: { user: described.properties!.user! } }),
+    signIn: described.properties!.sign_in!.enum!.map((way) => ({ way, isOne: false, isUsual: way === described.properties!.sign_in!.usual, fields: [] })),
+  }
+}
 
 const worker = (): ConnectionForm => ({ kind: 'worker', system: null, fields: formFields(describe(WorkerSettingsSchema)), account: [], signIn: [] })

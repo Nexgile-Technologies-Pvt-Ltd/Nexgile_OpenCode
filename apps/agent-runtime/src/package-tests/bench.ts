@@ -17,7 +17,7 @@ import { InboxClockwork, OPERATOR_ROLE } from '@nexgile/agent-runtime/people'
 import { giveRole, putApprovedPage, putConnection, putPerson, usedBy } from '@nexgile/agent-runtime/store'
 import { functionsOf, withSystem } from '@nexgile/agent-runtime/workers'
 import type { LevelsPart } from '@nexgile/agent-spec/test-report'
-import { type AgentPackage, durationMs, type PackageTest, pathText, readPart, TestDocumentsSchema, TestPagesSchema } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, durationMs, type PackageTest, pathText, readPart, startSchemaOf, type TestDocument, TestPagesSchema, type TestStoredFile } from '@nexgile/agent-spec/schema'
 import type { ConnectionSettings } from '../connectors-part.ts'
 import { enginePart } from '../engine-part.ts'
 import { hasFeature } from '../features.ts'
@@ -129,7 +129,7 @@ const partsOf = (base: PartsBase): Part[] => [releasesPart(base), base.actions, 
 const TASKS_IN_TESTS: Partial<FollowTimes> = { roundMs: 200, pausesMs: [5_000, 60_000, 3_600_000, 43_200_000] }
 
 /** What stands in the test itself: nothing is asked of the system behind such a connection. */
-const IN_TEST: ReadonlySet<string> = new Set(['sharepoint', 'web'])
+const IN_TEST: ReadonlySet<string> = new Set(['sftp', 'sharepoint', 'web'])
 
 /** Tests need an own database and a mode in which nobody works. The answer is the area whose connections and models they get. */
 export function areaIn({ development, areas }: Settings): AreaSettings {
@@ -169,6 +169,8 @@ export class ProgramBench implements Bench {
   private key: Promise<{ key: TestKey; releases: TestReleases }> | null = null
   /** Of the rooms that are open, by their areas. */
   private readonly writes = new Map<string, Writes>()
+  /** What lies in the tests themselves, by their areas. */
+  private readonly shelves = new Map<string, ReadonlyMap<string, Shelf>>()
   /** What each area adds to the package that is installed there. */
   private readonly started = new Map<string, Tested['inTest']>()
   /** The answers of those tests that hold them, by their areas. */
@@ -213,8 +215,8 @@ export class ProgramBench implements Bench {
 
   /** The documents and the pages that the test names, one shelf for each connection to them. */
   private shelvesOf(pkg: AgentPackage, { start = {} }: PackageTest, areaId: string, now: () => Date): Map<string, Shelf> {
-    const read = <T>(connection: string, what: string, schema: Parameters<typeof readPart<T>>[0]): T => {
-      const given = readPart(schema, start[connection] ?? [])
+    const read = <T>(connection: string, what: string, schema: Parameters<typeof readPart<T>>[0], nothing: unknown = []): T => {
+      const given = readPart(schema, start[connection] ?? nothing)
       if (!given.ok) throw new CannotTest('bad_test', `The ${what} of "${connection}" are not right: ${given.problems.map(({ path, message }) => `${pathText(['start', connection, ...path])}: ${message}`).join(' ')}`)
       return given.value
     }
@@ -226,8 +228,9 @@ export class ProgramBench implements Bench {
         const pages = read(connection, 'pages', TestPagesSchema)
         return [connection, () => this.pages.shelf({ areaId, connection, pages, sites })]
       }
-      const documents = read(connection, 'documents', TestDocumentsSchema)
-      return [connection, () => this.documents.shelf({ areaId, connection, documents, sites: sitesOf(connection), now })]
+      const nothing = kind === 'sftp' ? { files: [] } : []
+      const holds = read<TestDocument[] | { documents?: TestDocument[]; files?: TestStoredFile[] }>(connection, kind === 'sftp' ? 'files' : 'documents', startSchemaOf(kind, start[connection] ?? nothing) as Parameters<typeof readPart<TestDocument[] | { documents?: TestDocument[]; files?: TestStoredFile[] }>>[0], nothing)
+      return [connection, () => this.documents.shelf({ areaId, connection, kind: kind as 'sftp' | 'sharepoint', ...(Array.isArray(holds) ? { documents: holds } : holds), sites: sitesOf(connection), now })]
     })
     return new Map(shelves.map(([connection, open]) => [connection, open()]))
   }
@@ -275,6 +278,7 @@ export class ProgramBench implements Bench {
       if (recorded) this.recorded.set(areaId, recorded)
       const named = this.connections.filter(({ name }) => isNamed(pkg, name) && !answered.includes(name))
       const shelves = this.shelvesOf(pkg, test, areaId, () => runtime.clock.now())
+      this.shelves.set(areaId, shelves)
       const bases = basesOf(pkg, test)
       const systems = await openSystems(named, (test.start ?? {}) as Parameters<typeof openSystems>[1], runtime.network.fetch, actsIn(pkg), shelves, bases.flatMap(({ connections }) => connections))
       try {
@@ -426,7 +430,7 @@ export class ProgramBench implements Bench {
       models: { ...settings.models, areas: Object.fromEntries(areas.map((id) => [id, settings.models.areas[area.id] ?? {}])), areaConnections: Object.fromEntries(areas.map((id) => [id, settings.models.areaConnections?.[area.id] ?? {}])) },
       areas: areas.map((id) => ({ ...area, id, name: id, features, connections: this.connections, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
-    const program = await startProgram(own, { ...options, connectionsIn: 'database', clock, aroundCalls: this.aroundCalls, aroundFunctions: this.aroundFunctions, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
+    const program = await startProgram(own, { ...options, connectionsIn: 'database', clock, insteadOf: (id, name, connector) => this.shelves.get(id)?.get(name)?.around?.(connector) ?? connector, aroundCalls: this.aroundCalls, aroundFunctions: this.aroundFunctions, aroundModels: this.aroundModels, workerTimes: TIMES_IN_TESTS, followTimes: TASKS_IN_TESTS, documentsFetch: this.documents.fetch, web: this.pages.web, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
     const { store, record, engine, content, log, outside } = program.runtime
     this.running = { program, judgeArea, free, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log, outside: outside.parts }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }
   }
@@ -473,6 +477,7 @@ export class ProgramBench implements Bench {
     this.over.clear()
     this.recorded.clear()
     this.started.clear()
+    this.shelves.clear()
   }
 
   private inTurn<T>(work: () => Promise<T>): Promise<T> {

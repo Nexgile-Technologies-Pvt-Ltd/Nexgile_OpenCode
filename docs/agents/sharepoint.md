@@ -47,7 +47,8 @@ areas:
 | Setting | What it says |
 | --- | --- |
 | `sites` | 1 to 20 sites, each with its full address. A site below one of them is another site: name it too when it is meant |
-| `sign_in.person` | How a person signs in ([person-access.md](person-access.md)). A `scope` that could write is refused, and so is one that cannot read |
+| `sign_in.person` | How a person signs in ([person-access.md](person-access.md)). A `scope` that could write is refused, unless [files are put there](file-places.md#sharepoint), and so is one that cannot read |
+| `files` | Only to fetch and to put whole files: the folder below which they stay, and whether a file may be put there ([file-places.md](file-places.md#sharepoint)). For that, the area needs `files` among its `features` |
 | `url` | Only for another cloud of Microsoft. Without it, `https://graph.microsoft.com/v1.0` |
 
 The Runtime has to reach `login.microsoftonline.com`, `graph.microsoft.com` and the host of your sites, such as `example.sharepoint.com`, because Microsoft gives out the text of a file from there. The proxy and the certificates of the setting `network` hold for all three.

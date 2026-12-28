@@ -1,0 +1,29 @@
+id: remove-comparison
+title: Take the comparison away
+object: document
+connection: contracts
+call: { remove_file: "${input.id}" }
+input:
+  type: object
+  properties:
+    folder: { type: string, title: Folder, minLength: 1, maxLength: 200 }
+    id: { type: string, title: Its number there, minLength: 1, maxLength: 400 }
+  required: [folder, id]
+output:
+  type: object
+  properties:
+    id: { type: string, title: Its number there }
+    name: { type: string, title: Its name there }
+    folder: { type: string, title: Where it is }
+    address: { type: string, title: Its address there }
+effect: reversible
+undo: put-comparison
+key: ["${run.caseId}", "${input.id}"]
+key_sent_as: none
+check: { read: look-in-folder, with: { folder: "${input.folder}", name: "Comparison" }, expect: "len(where(${output}, \"id\", \"==\", ${input.id})) == 0" }
+limit: { count_of: actions, max: 200, per: day, for: area }
+approval: { when: never, reason: "The folder is as it was before." }
+state: approved
+source: { kind: person, ref: "role:legal-lead" }
+owner: role:legal-lead
+valid: { from: 2026-12-01, until: null }
