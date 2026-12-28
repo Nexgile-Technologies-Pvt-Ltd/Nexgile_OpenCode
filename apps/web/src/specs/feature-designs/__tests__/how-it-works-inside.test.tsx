@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import type { ComponentProps } from 'react'
 import { FEATURE_DESIGN_STATES, type FeatureDesign } from '@nexgile/platform-client'
 import { en, project, render, textOf } from '../../__tests__/fixtures'
-import { behindAlert, HowItWorksInsideView, insideWords, notBegun, useWorksInside, type WorksInsideProps } from '../HowItWorksInside'
+import { behindAlert, HowItWorksInsideView, insideWords, notBegun, notUpdated, useWorksInside, type WorksInsideProps } from '../HowItWorksInside'
 import { designOf, notIn } from './fixtures'
 
 const EVIL = '<img src=x onerror=alert(1)>'
@@ -90,8 +90,11 @@ describe('on the page of the design', () => {
     const html = render(view(behind, { on: 'design' }))
     expect(textOf(html)).toContain('It is older than “Gift cards”')
     expect(buttons(html)).toEqual([])
-    const line = notBegun({ key: 'specs.featureDesigns.refused.nothingToWriteFrom' }, async () => {}, en)
+    const line = notBegun(notUpdated(behind, { key: 'specs.featureDesigns.refused.nothingToWriteFrom' }, en)!, async () => {}, en)
     expect([line.isLine, line.text, line.main.label]).toEqual([true, 'There is nothing to write it from yet. Finish a spec that has a design, or connect a repository.', 'Try again'])
+    // not by itself when the spec was finished: said before anybody presses
+    expect(notUpdated(behind, null, en)).toContain('AI')
+    expect(notUpdated({ behind: [notIn('Basket')] }, null, en)).toBeNull()
   })
   test('names are text, whatever is in them', () => {
     const html = render(view({ ...behind, featureTitle: EVIL, behind: [notIn(EVIL)], behindCount: 1 }, { on: 'design' }))

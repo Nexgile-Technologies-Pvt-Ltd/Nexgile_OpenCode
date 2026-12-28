@@ -61,7 +61,8 @@ export function useWorksInside({ client, orgId, orgSlug, project, featureId, on 
     on === 'design' && card !== null && { id: FEATURE_DESIGN_ENTRY, group: 'agent', icon: Workflow, label: t('specs.featureDesigns.update'), data: { 'data-feature-design-update': '' }, onSelect: () => write() },
   ])
   // the card asks also while the facts are closed, and says there why the agent did not begin
-  useDocumentAlerts('feature-design', [isInMenu && on === 'design' ? card && problem && notBegun(problem, write, t) : card])
+  const reason = design && card && notUpdated(design, problem, t)
+  useDocumentAlerts('feature-design', [isInMenu && on === 'design' ? (reason ? notBegun(reason, write, t) : null) : card])
   if (!design) return { fact: null, isReading: featureId !== undefined && state.status === 'loading' }
   return {
     isReading: false,
@@ -116,12 +117,17 @@ export function insideWords(design: Pick<FeatureDesign, 'state' | 'suggestions' 
   return t(INSIDE_KEYS[state], { count, formatted: formatNumber(count) })
 }
 
+/** Why it is still out of date: the agent did not begin when somebody pressed it (`problem`), or not by itself when a spec was finished. */
+export function notUpdated(design: Pick<FeatureDesign, 'behind'>, problem: AgentProblem | null, t: T): string | null {
+  const why = notUpdatedKey(design.behind)
+  return problem ? t(problem.key, problem.values) : why ? t(why) : null
+}
+
 /** The card that asks to bring the design up to date. `problem`: why the agent did not begin when somebody pressed it. */
 export function behindAlert(design: FeatureDesign, problem: AgentProblem | null, onWrite: () => Promise<void>, t: T): DocumentAlert | null {
   const older = design.state === 'behind' ? behindLine(design, formatDate) : null
   if (!older) return null
-  const why = notUpdatedKey(design.behind)
-  const reason = problem ? t(problem.key, problem.values) : why && t(why)
+  const reason = notUpdated(design, problem, t)
   return {
     id: 'feature-design-behind',
     weight: 40,
@@ -133,13 +139,13 @@ export function behindAlert(design: FeatureDesign, problem: AgentProblem | null,
 }
 
 /** On the design the card is the page's: a line below it says why the agent did not begin. */
-export const notBegun = (problem: AgentProblem, onWrite: () => Promise<void>, t: T): DocumentAlert => ({
+export const notBegun = (reason: string, onWrite: () => Promise<void>, t: T): DocumentAlert => ({
   id: 'feature-design-not-begun',
   weight: 0,
   kind: 'warning',
   isLine: true,
   title: '',
-  text: t(problem.key, problem.values),
+  text: reason,
   main: { label: t('specs.featureDesigns.tryAgain'), onPress: onWrite },
 })
 

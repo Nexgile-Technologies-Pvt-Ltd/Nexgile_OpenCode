@@ -226,10 +226,15 @@ test('MAP-4: no AI connection, a server that is away, a double click: the reason
   const card = editor.locator('[data-alert-card="warning"]').filter({ hasText: m('behindTitle') })
   await expect(card).toContainText('Baskets are kept for a year')
   await expect(card).not.toContainText('Shorter words')
-  await expect(card).toContainText(/AI/)
+  // why the agent did not do it by itself, and then why it did not begin when it was asked
+  const notBegun = editor.locator('[data-document-alert="feature-design-not-begun"]')
+  await expect(notBegun).toContainText(/AI/)
   await expectNoSeriousViolations(editor, { include: '[data-feature-design]' })
+  const asked = editor.waitForResponse((res) => /\/feature-designs$/.test(res.url()) && res.request().method() === 'POST')
   await card.getByRole('button', { name: m('update') }).click()
+  expect((await asked).status()).toBe(409)
   await expect(line(editor).getByRole('alert')).toContainText(/AI/)
+  await expect(notBegun).toContainText(/AI/)
   await expect(line(editor)).toHaveAttribute('data-feature-design', 'behind')
 
   // who only reads sees what it is older than, and has nothing to press

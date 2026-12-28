@@ -310,7 +310,7 @@ test('a skill: its long description is one line, its tree lists the skills, and 
 
   // the tree: an area is closed and open again with the keys, the search finds by what a skill is for
   await page.locator('[data-tree-filter-button]').click()
-  await page.locator('[data-tree-search]').fill('click through')
+  await page.locator('[data-tree-search]').fill('page of the shop')
   await expect(page.locator('.document-tree a')).toHaveCount(1)
   await page.locator('[data-tree-search]').fill('zanzibar')
   await expect(page.locator('.document-tree a')).toHaveCount(0)

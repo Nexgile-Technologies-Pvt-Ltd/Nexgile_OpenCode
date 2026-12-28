@@ -208,7 +208,7 @@ test.describe('"do not touch" in the designs', () => {
       await expect(block(page)).toHaveCount(1)
       await expect(block(page)).toContainText(NIGHT)
       await expect(block(page).locator('[data-mark-place="services/checkout/index.ts"]')).toContainText(en('specs.oddities.place.atLine', { path: 'services/checkout/index.ts', line: 1 }))
-      await expect(page.locator('.spec-editor [data-marks-block]')).toHaveCount(0)
+      await expect(text(page).locator('[data-marks-block]:not([data-facts] *)')).toHaveCount(0)
     })
     let price = 0
     await test.step('another person names one in the price check: it comes into the card of that component, in a page that is open', async () => {
@@ -222,10 +222,10 @@ test.describe('"do not touch" in the designs', () => {
       await expectNoSeriousViolations(page)
     })
     await test.step('writing in the document goes on around it', async () => {
-      await text(page).locator('p').first().click()
+      await text(page).locator(':scope > p').first().click()
       await page.keyboard.press('End')
       await page.keyboard.type(' And more.')
-      await expect(text(page).locator('p').first()).toContainText('orders. And more.')
+      await expect(text(page).locator(':scope > p').first()).toContainText('orders. And more.')
       await expect(block(page)).toHaveCount(2)
     })
     await test.step('the way to why, from the card', async () => {
