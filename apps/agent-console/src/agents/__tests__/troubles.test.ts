@@ -20,5 +20,6 @@ test('the page on which it is repaired is one of the Console', () => {
   expect(page('record.wrong', { run: 'run-1' })).toEqual(['runs', 'run-1'])
   expect(page('model.not_allowed')).toEqual(['models'])
   expect([page('record.wrong'), page('mail.not_sent'), page('secret.unreadable')]).toEqual([null, null, null])
+  expect([page('budget.near'), page('budget.used_up')]).toEqual([['cost', 'budgets'], ['cost', 'budgets']])
   expect([page('map.stopped'), page('tools.changed'), page('start.refused'), page('pages.nobody'), page('key.ends_soon'), page('release.key_ends_soon')]).toEqual([['sources'], ['tools'], ['starts'], ['pages'], ['access'], ['releases']])
 })

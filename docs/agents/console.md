@@ -160,6 +160,7 @@ The page **Cost** (`areas/<area>/cost`), for the same people, says what the call
 - A click on a column shows that day alone, with its agents, workflows and models. The table below the chart has the same days as links, for the keyboard and for a screen reader.
 - **Calls without a price** stand there loudly, because the real cost is higher than the sum. Put the price into the settings ([models.md](models.md)). It counts from then on.
 - Agents that have used at least 80 % of a limit stand above everything, each with the way to its page. These are the limits of actions. A step of an agent has a budget of its own. What an area, a package, an agent or a person may use in a day, a week or a month is said by a [budget](budgets.md).
+- **Budgets** stand below the lists when the area has the part [`budgets`](budgets.md#the-page): for whom, how much, how much is used and what happens at the end. A budget at its end stands beside the page, with what waits and a way to give more. `cost/budgets` opens the page there.
 
 ## Problems
 

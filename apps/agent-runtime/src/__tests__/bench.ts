@@ -124,6 +124,15 @@ for (const area of ['haven', 'refuge', 'shelter', 'cloister', 'abode', 'nest']) 
 SETTING_AREAS.bastion = `    content: { harm: ${HARM_IN_FILE} }\n`
 SETTING_AREAS.convent = `    locked: [content]\n    content: { harm: ${HARM_IN_FILE} }\n`
 BOOKING_AREAS.push(...Object.keys(SETTING_AREAS))
+// and those of the budgets (#2054): one that begins without any, where two people have to agree, where the file holds them, where no page changes a setting, and one with a thousand. The buttons are pressed in `echo`
+const BUDGET_AREAS: Record<string, { parts?: string[]; settings?: string }> = {
+  treasury: {}, exchequer: {}, bursary: {}, purse: {}, strongbox: {}, counter: {}, wallet: {}, kitty: {},
+  abacus: { settings: '    twoPeople: [budgets]\n    budgets: { all: { for: area, per: month, money: "1500.00", atEnd: wait } }\n' },
+  safe: { settings: '    locked: [budgets]\n    budgets: { all: { for: area, per: day, runs: 1, atEnd: refuse } }\n' },
+  till: { parts: ['budgets'], settings: '    budgets: { all: { for: area, per: day, runs: 2, atEnd: wait } }\n' },
+  coffer: { settings: `    budgets: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`b-${i + 1}`, { for: 'package', package: `package-${String(i + 1).padStart(4, '0')}`, per: 'month', money: '5.00', atEnd: 'warn' }])))}\n` },
+}
+BOOKING_AREAS.push(...Object.keys(BUDGET_AREAS))
 // and those of the ready connections (#2011), with the made-up Todoist. The last one has none yet
 const APP_AREAS = ['bakery', 'brewery', 'cannery', 'dyery', 'foundry', 'glassworks', 'grindery', 'hatchery']
 BOOKING_AREAS.push(...APP_AREAS)
@@ -189,13 +198,13 @@ const mcpIn = (area: string): string => {
   return area === MANY_SERVERS ? Array.from({ length: 1000 }, (_, at) => one(`server-${at + 1}`, `https://tools-${at + 1}.example.com/mcp`)).join('') : ''
 }
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && area !== WITHOUT_SETTINGS) || (MCP_AREAS.includes(area) && area !== OF_FILE) ? ['settings'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(APP_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : [])]
+const partsIn = (area: string): string[] => [...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && area !== WITHOUT_SETTINGS) || (MCP_AREAS.includes(area) && area !== OF_FILE) ? ['settings'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(APP_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
 const bookingArea = (id: string): string =>
-  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${mcpIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n${partsIn(id).length === 0 ? '' : `    features: [${partsIn(id).join(', ')}]\n`}${filesIn(id)}${mcpServersIn(id)}${SETTING_AREAS[id] ?? ''}${MODEL_AREAS[id]?.is ?? ''}${BUDGET_AREAS[id]?.settings ?? ''}    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n${appsIn(id)}${mcpIn(id)}${TWO_ACCOUNTS.includes(id) ? `      ledgerly-of-agents: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n` : ''}    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
 /** An area that hides personal data (SAF-3), with a long list of what stays readable. */
 const CLINIC = `  clinic:
@@ -774,10 +783,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     return { releaseId: await installedRelease(program!, { files }, area) }
   },
   /** A run in which `refund-booker` books this. `isHeld`: the finance system has done it, and answers after `letAnswer`. `waits`: a stop holds it. `others`: for the workflow `pair`. */
-  async book({ area, workflow = 'mail', waits, invoiceId = `INV-${crypto.randomUUID().slice(0, 8)}`, amount = '10.00', others, isHeld }) {
+  async book({ area, workflow = 'mail', waits, invoiceId = `INV-${crypto.randomUUID().slice(0, 8)}`, amount = '10.00', others, isHeld, person = 'person-1' }) {
     if (isHeld) bookings.holdAnswer = new Promise<void>((resolve) => (letAnswer = resolve))
     const { arrived } = bookings
-    const result = await program!.runtime.starts.start({ areaId: area, workflow, input: { invoiceId, ...(others ? { others } : { amount }) }, by: { kind: 'person', id: 'person-1' } })
+    const result = await program!.runtime.starts.start({ areaId: area, workflow, input: { invoiceId, ...(others ? { others } : { amount }) }, by: { kind: 'person', id: person } })
     if (result.kind === 'refused') throw new Error(JSON.stringify(result))
     const { runId } = result
     if (isHeld) await until('the refund is at the finance system', () => bookings.arrived > arrived)
@@ -913,6 +922,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** How often somebody asked them for an answer. */
   async askedModels() {
     return { count: models.seen.length }
+  },
+  /** The Runtime looks now at what was reached of the budgets, as it does from time to time. */
+  async budgetRound({ area }) {
+    return program!.runtime.budgets.round(area)
   },
   /** A version of the Runtime that comes later has stored a setting that this one does not know. */
   async newerSetting({ area, by }) {

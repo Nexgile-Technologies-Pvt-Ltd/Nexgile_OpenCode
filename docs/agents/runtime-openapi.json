@@ -12772,6 +12772,9 @@
                                     "minimum": -9007199254740991,
                                     "maximum": 9007199254740991
                                   },
+                                  "limit": {
+                                    "type": "string"
+                                  },
                                   "those": {
                                     "type": "array",
                                     "items": {
@@ -12939,6 +12942,7 @@
                                 },
                                 "required": [
                                   "count",
+                                  "limit",
                                   "those"
                                 ],
                                 "additionalProperties": false

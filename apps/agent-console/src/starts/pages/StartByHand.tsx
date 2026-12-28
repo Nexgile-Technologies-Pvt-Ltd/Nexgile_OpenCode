@@ -1,7 +1,8 @@
 /** `starts/<id>`: a person starts a run. The form has the fields of the input, and what the Runtime says about one stands beside it. */
 import { useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { ObjectData } from '@nexgile/agent-spec/schema'
-import { ApiError, type Answer } from '../../api/client.ts'
+import { ApiError, type Answer, type BudgetTold } from '../../api/client.ts'
+import { toldSentence } from '../../budgets/words.ts'
 import { useFileDesk } from '../../files/FileField.tsx'
 import { isOnItsWay } from '../../files/sending.ts'
 import { problemOfCode } from '../../files/words.ts'
@@ -16,6 +17,7 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
+import { momentIn } from '../../ui/time.ts'
 import { useFocusAfterDrawing } from '../../ui/use-focus.ts'
 import { inputOf, placeFor, placesOf, takesFiles, type Draft } from '../input.ts'
 import { namesOfRequests, refusalText } from '../refusal.ts'
@@ -82,6 +84,8 @@ function InputForm({ area, form: { package: name, workflow, id, input, needsPers
   const refusal = state.kind === 'error' ? state.error : null
   const refused = refusal && refusalText(refusal, problems.size > 0 || isInRow)
 
+  // the budget of a person is that of whoever starts it here
+  const budgetSays = (budget: BudgetTold, does: 'waits' | 'refused'): string => toldSentence(texts, budget, { does, isTheirs: true, moment: (at) => momentIn(texts.language, Date.parse(at)) })
   const show = (found: ReadonlyMap<string, string>, hasRows = false): void => {
     setProblems(found)
     setIsInRow(hasRows)
@@ -122,11 +126,11 @@ function InputForm({ area, form: { package: name, workflow, id, input, needsPers
           throw error
         }
       },
-      ({ runId, isNew }) => {
+      ({ runId, isNew, waitsFor }) => {
         if (!isNew) return setThere(runId)
         desk?.files.handOver()
         address.go(areaPath(area, 'runs', runId))
-        voice.say(t('starts.form.started'))
+        voice.say(waitsFor ? budgetSays(waitsFor, 'waits') : t('starts.form.started'))
       },
     )
   }
@@ -155,6 +159,7 @@ function InputForm({ area, form: { package: name, workflow, id, input, needsPers
             {/* what a check of the area says is in the words of the area */}
             {refusal.reason === 'content_refused' && <p className="break-words">{visible(refusal.message)}</p>}
             {refusal.say !== null && <p className="mt-2 break-words whitespace-pre-line">{visible(refusal.say)}</p>}
+            {refusal.budget && <p className="break-words">{budgetSays(refusal.budget, 'refused')}</p>}
           </Notice>
         )}
         {there !== null && (

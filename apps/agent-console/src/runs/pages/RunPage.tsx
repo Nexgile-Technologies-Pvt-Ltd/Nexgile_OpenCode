@@ -4,6 +4,7 @@ import { StopButton } from '../../agents/pages/StopButton.tsx'
 import { maySetStops, StopsThatHold, useStops } from '../../agents/pages/StopsThatHold.tsx'
 import { coveredBy, type StopTarget } from '../../agents/words.ts'
 import { addressOf, type Answer } from '../../api/client.ts'
+import { toldSentence } from '../../budgets/words.ts'
 import { LANGUAGE_NAMES, LANGUAGES, type TextKey, type Texts } from '../../i18n/index.ts'
 import { maySee, type AreaOfMe, type ConsolePageProps } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
@@ -110,7 +111,7 @@ export function RunPage({ area, me, run: id, depth }: Pick<ConsolePageProps, 'ar
             </section>
           )}
           <Said>{byOthers && <Notice>{t('runs.again.byOthers')}</Notice>}</Said>
-          <Head area={area.id} run={run} times={times} />
+          <Head area={area.id} me={me.id} run={run} times={times} />
           {!isPrint && <RunTags area={area} known={known} />}
           {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, Date.now()) })}</p> : <Depths area={area.id} run={id} depth={depth} />}
           {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} run={run} followed={followed} times={times} depth={depth} />}
@@ -151,8 +152,9 @@ function useRunEvents(area: string, run: string): [Followed, () => Promise<void>
 }
 
 /** What it is, how it stands and whom it waits for. */
-function Head({ area, run, times }: { area: string; run: Run; times: Times }) {
-  const { t, language } = useTexts()
+function Head({ area, me, run, times }: { area: string; /** Of the person who reads it. */ me: string; run: Run; times: Times }) {
+  const texts = useTexts()
+  const { t, language } = texts
   const { address } = useConsole()
   const now = useNow()
   const { startedBy, release, names } = run
@@ -214,6 +216,7 @@ function Head({ area, run, times }: { area: string; run: Run; times: Times }) {
       </dl>
       <div className="mt-3 max-w-3xl space-y-3">
         <Waits waitsFor={run.waitsFor} moment={times.moment} />
+        {run.budget && <Notice title={t('runs.head.budget')}>{toldSentence(texts, run.budget, { does: 'waits', isTheirs: run.startedBy.kind === 'person' && run.startedBy.id === me, moment: times.moment })}</Notice>}
         {run.isTest && <Notice>{t('runs.head.test')}</Notice>}
         {run.door && <Notice title={t(run.door.namedCase ? 'runs.head.door' : 'runs.head.door.noCase')}>{t(run.door.namedCase ? 'runs.head.door.more' : 'runs.head.door.noCase.more', { agent: agentName })}</Notice>}
         {isQuiet && <Notice title={t('runs.head.quiet', { at: times.moment(run.lastEventAt!), ago: agoIn(language, now - Date.parse(run.lastEventAt!)) })}>{t('runs.head.quiet.more')}</Notice>}

@@ -1630,6 +1630,7 @@ export interface ApiRoutes {
         } | null
         each: {
           count: number
+          limit: string
           those: Array<{
             subject: {
               id: string

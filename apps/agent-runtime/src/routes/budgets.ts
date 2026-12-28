@@ -86,8 +86,8 @@ export const budgetRoutes = [
         end: Time,
         /** Null for a budget for each person or each access key. */
         all: Part.nullable(),
-        /** `count`: how many have used something. `those`: everybody for whom a run waits, and the 20 who have used the most. */
-        each: z.object({ count: z.int(), those: z.array(Part) }).nullable(),
+        /** `count`: how many have used something. `limit`: what each of them has, with what was given to everybody. `those`: everybody for whom a run waits, and the 20 who have used the most. */
+        each: z.object({ count: z.int(), limit: Amount, those: z.array(Part) }).nullable(),
       })),
     }),
     async handle({ runtime, area }) {
@@ -115,7 +115,7 @@ export const budgetRoutes = [
           })
           return {
             id, for: budget.for, package: pkg, packageTitle: pkg && titles.package(pkg), agent, agentTitle: pkg && agent && titles.agent(pkg, agent), per, what, limit: limitOfBudget(budget), atEnd, ...rulesOf(id), start: window.start, end: window.end,
-            all: whole && part(whole), each: each && { count: each.count, those: each.those.map(part) },
+            all: whole && part(whole), each: each && { ...each, those: each.those.map(part) },
           }
         }),
       }
