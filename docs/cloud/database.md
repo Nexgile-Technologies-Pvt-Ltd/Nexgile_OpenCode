@@ -2002,6 +2002,8 @@ The base tables:
   to an agent belongs to (`chat_id`, the id of the first try of its first message), the number of the message in it (`chat_turn`) and the first
   words for the list (`chat_title_encrypted`, with the organisation's key). Empty for every other try. Expand only.
 - `0514_studio_try_chats_index.sql` adds the index `studio_tries_chat_idx` for them, built while the table is in use.
+- `0515_user_tours.sql` (LIB-5, [../agents/tours.md](../agents/tours.md)) adds `user_tours`, a person's table: which short tours of Studio they were
+  offered, and where they left one. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:
