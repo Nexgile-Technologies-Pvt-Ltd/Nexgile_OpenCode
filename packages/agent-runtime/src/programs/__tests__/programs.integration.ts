@@ -149,7 +149,8 @@ describe('a call', () => {
       { ...same, number: 2, id: 'approval-1', result: 'given' },
       { ...same, number: 3, result: 'done' },
     ])
-    expect(there.got.map(({ text }) => text).join()).not.toMatch(/Ada|case|otto/i)
+    // the number of a run can have "ada" in it
+    expect(there.got.map(({ text }) => text.replaceAll(run.runId, '')).join()).not.toMatch(/Ada|case|otto/i)
     // the clock stands still here, so all three came at the same moment
     expect((await calls()).toSorted((a, b) => b.number! - a.number!)).toMatchObject([{ event: 'run.done', state: 'sent', status: 200, tries: 1, webhookId: id }, { event: 'approval.decided' }, { event: 'run.waits' }])
     // once, also when somebody looks again

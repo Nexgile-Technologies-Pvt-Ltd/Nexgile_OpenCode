@@ -43,6 +43,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   getPerson: 'as putPerson',
   deactivatePerson: 'who left has no role anywhere',
   closeAccount: 'as deactivatePerson',
+  findPersonOfToken: 'as putPerson: the sign-in service names in a token who a program speaks for',
   findPeople: 'an administrator gives a role to somebody who has none yet, by their address',
   rolesInAreas: 'the first page after the sign-in asks which areas there are',
   setGroupRoles: 'the sign-in service names groups, and the settings map them to roles in several areas',
@@ -639,7 +640,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   // a2a-tasks.ts
   addAskedTask: { call: (tx, ids) => store.addAskedTask(tx, { ...ASKED_TASK, runId: ids.goneId }), answer: 'refused' },
   getAskedTask: { call: (tx, ids) => store.getAskedTask(tx, ids.runId, OWNER), answer: null },
-  findAskedTask: { call: (tx) => store.findAskedTask(tx, OWNER, ASKED_TASK.messageId), answer: null },
+  getTaskForCall: { call: (tx, ids) => store.getTaskForCall(tx, ids.runId), answer: null },
   holdAskedTask: { call: (tx, ids) => store.holdAskedTask(tx, ids.runId), answer: [] },
   setTaskAnswers: { call: (tx, ids) => store.setTaskAnswers(tx, ids.runId, [{ message: 'mine', to: 'question' }]), answer: undefined },
   listAskedTasks: { call: (tx) => store.listAskedTasks(tx, OWNER, { limit: 10 }), answer: [] },
@@ -647,10 +648,13 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listRunsOfTasks: { call: (tx, ids) => store.listRunsOfTasks(tx, [ids.runId], { isOpen: false }), answer: [] },
   isBelowTaskOf: { call: (tx, ids) => store.isBelowTaskOf(tx, ids.runId, OWNER), answer: false },
   listEndsOfRuns: { call: (tx, ids) => store.listEndsOfRuns(tx, [ids.runId]), answer: new Map() },
-  claimContext: { call: (tx) => store.claimContext(tx, CONTEXT, { at, staleBefore: at }), answer: 'refused' },
-  setContextConversation: { call: async (tx) => [await store.setContextConversation(tx, CONTEXT, 'mine'), await store.setContextConversation(tx, CONTEXT, null)], answer: [undefined, undefined] },
+  findContext: { call: (tx) => store.findContext(tx, CONTEXT), answer: null },
+  addContext: { call: (tx) => store.addContext(tx, CONTEXT, { conversationId: 'mine', at }), answer: 'refused' },
   putCallBack: { call: (tx, ids) => store.putCallBack(tx, { runId: ids.runId, id: 'mine', webhookId: HOST.id, url: 'https://erp.acme.test/z', secrets: null }, at), answer: 'refused' },
   listCallBacks: { call: (tx, ids) => store.listCallBacks(tx, [ids.runId]), answer: [] },
+  takeCallBackSecrets: { call: (tx) => store.takeCallBackSecrets(tx, { ...OLD_KEY, after: null }), answer: [] },
+  putCallBackKey: { call: (tx, ids) => store.putCallBackKey(tx, { runId: ids.runId, id: 'back', ...OTHER }), answer: undefined },
+  hasOpenHost: { call: (tx) => store.hasOpenHost(tx), answer: false },
   deleteCallBack: { call: (tx, ids) => store.deleteCallBack(tx, { runId: ids.runId, id: 'back' }, at), answer: false },
   endCallBack: { call: (tx, ids) => store.endCallBack(tx, { runId: ids.runId, id: 'back' }, at), answer: undefined },
   listCallBacksOfNews: { call: (tx, ids) => store.listCallBacksOfNews(tx, [ids.runId]), answer: [] },
@@ -1047,6 +1051,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listAccessKeys: { call: (tx) => store.listAccessKeys(tx), answer: [] },
   listEndingKeys: { call: (tx) => store.listEndingKeys(tx, { from: new Date(0), until: new Date('2099-01-01'), usedSince: new Date(0) }), answer: [] },
   getAccessKey: { call: (tx) => store.getAccessKey(tx, 'key-of-sales'), answer: null },
+  isKeyThere: { call: (tx) => store.isKeyThere(tx, 'client of sales'), answer: false },
   freeEndedClients: { call: (tx) => store.freeEndedClients(tx, 'client of sales', new Date('2100-01-01')), answer: undefined },
   revokeAccessKey: { call: (tx) => store.revokeAccessKey(tx, 'key-of-sales', { by: 'p', at }), answer: null },
   // inbox.ts
@@ -1578,9 +1583,7 @@ beforeAll(async () => {
     await store.noteRefusal(tx, { address: OFFER.address, key: OWNER.key, code: 'INVALID_PARAMS', message: 'x', at })
     await store.addAskedTask(tx, { ...ASKED_TASK, runId })
     await store.setTaskAnswers(tx, runId, [{ message: 'answer', to: 'question' }])
-    await store.claimContext(tx, CONTEXT, { at, staleBefore: at })
-    await store.setContextConversation(tx, CONTEXT, 'talk-with-them')
-    await store.claimContext(tx, { ...CONTEXT, contextId: 'begins' }, { at, staleBefore: at })
+    await store.addContext(tx, CONTEXT, { conversationId: 'talk-with-them', at })
     await store.putCallBack(tx, { runId, id: 'back', webhookId: HOST.id, url: 'https://erp.acme.test/z', secrets: SEALED }, at)
     await store.addAccessKey(tx, { id: WORKER_KEY, name: 'w', hash: 'hash-w', start: 'nxa_', role: 'worker', worker: { connection: 'prices', functions: ['computeTax'] }, by: 'p', at, endsAt: new Date('2027-01-01') })
     await store.noteWorker(tx, { keyId: WORKER_KEY, name: 'w', connection: 'prices', functions: [TAX], offer: 'o', at }, MOST)
@@ -1816,7 +1819,7 @@ describe('no function reaches a row of another area', () => {
       await sqlOf(tx)`update recoveries set opened_at = ${at}, opened_by = 'p', look_until = ${at}`
       expect((await store.takeWebhookCalls(tx, { now: at, until: new Date('2030-01-02'), atOnce: 10, limit: 10 })).map(({ id, address }) => [id, address])).toEqual([[WAITING_CALL.id, HOOK.address]])
             expect(await store.listNamedObjects(tx, { after: '', limit: 20 })).toHaveLength(6 + 3 + 2 + 2)
-      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 5 }, { keyId: 'k1', use: 'file', count: 10 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'secret', count: 4 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
+      expect(await store.countKeyUses(tx)).toEqual([{ keyId: 'k1', use: 'account', count: 3 }, { keyId: 'k1', use: 'channel_text', count: 5 }, { keyId: 'k1', use: 'file', count: 10 }, { keyId: 'k1', use: 'hidden_value', count: 1 }, { keyId: 'k1', use: 'outside_link', count: 1 }, { keyId: 'k1', use: 'secret', count: 5 }, { keyId: 'k1', use: 'setting', count: 1 }, { keyId: 'k1', use: 'worker_call', count: 5 }])
       expect(await store.readStudioArea(tx)).toEqual({ open: 2, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       // nobody but a person can look at this server, so its age says nothing
       await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { sign_in: { person: { client_id: 'x' } } }, secret: 'desk-key', by: 'p', at })

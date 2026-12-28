@@ -9,9 +9,10 @@ import { HttpError, httpError } from '../http/errors.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { givenFile } from '../inbox/given-file.ts'
 import { errorWords } from '../log.ts'
-import { cardUrlOf, mayAsk, notThere, openOffer, type OpenOffer, signedCardOf } from '../asked/offers.ts'
+import { addCallBack, callBacksOf, dropCallBack, oneCallBack, readCallBack } from '../asked/call-backs.ts'
+import { cardUrlOf, notThere, openOffer, type OpenOffer, signedCardOf, whyNot } from '../asked/offers.ts'
 import { type Asking, getTask, listTasks, longCard, takeMessage, taskRow } from '../asked/operations.ts'
-import { AskedError, assertVersion, isObject, MEDIA_TYPE, type Operation, readRequest, type StreamEvent } from '../asked/protocol.ts'
+import { AskedError, assertVersion, type CallBackAsked, isObject, MEDIA_TYPE, type Operation, readRequest, type StreamEvent } from '../asked/protocol.ts'
 import { canceled, streamOf, whenSettled } from '../asked/stream.ts'
 import { ownerOf, readerOf } from '../asked/tasks.ts'
 import { type Asker, askerOf } from '../asked/who.ts'
@@ -35,8 +36,7 @@ const WHY = 'agents of other platforms sign in as the card says, and the route l
 const OPERATIONS: { [Name in Operation]?: (asking: Asking, params: unknown, wrap: Wrap) => Promise<Given> } = {
   async SendMessage(asking, params) {
     const { message, configuration } = readRequest('SendMessage', params)
-    noCallBacks(configuration?.taskPushNotificationConfig)
-    const { row } = await takeMessage(asking, message)
+    const { row } = await takeMessage(asking, message, await wantedCall(asking, configuration?.taskPushNotificationConfig))
     return { value: { task: (configuration?.returnImmediately ? { task: await getTask(asking, { id: row.runId }) } : await whenSettled(asking, row)).task } }
   },
   async GetTask(asking, params) {
@@ -53,23 +53,27 @@ const OPERATIONS: { [Name in Operation]?: (asking: Asking, params: unknown, wrap
   },
   async GetExtendedAgentCard(asking, params) {
     readRequest('GetExtendedAgentCard', params)
-    return { value: longCard(asking) }
+    return { value: await longCard(asking) }
   },
-  CreateTaskPushNotificationConfig: async () => noCallBacks(true),
-  GetTaskPushNotificationConfig: async () => noCallBacks(true),
-  ListTaskPushNotificationConfigs: async () => noCallBacks(true),
-  DeleteTaskPushNotificationConfig: async () => noCallBacks(true),
+  async CreateTaskPushNotificationConfig(asking, params) {
+    return { value: await addCallBack(asking, readRequest('CreateTaskPushNotificationConfig', params)) }
+  },
+  async GetTaskPushNotificationConfig(asking, params) {
+    return { value: await oneCallBack(asking, readRequest('GetTaskPushNotificationConfig', params)) }
+  },
+  async ListTaskPushNotificationConfigs(asking, params) {
+    return { value: await callBacksOf(asking, readRequest('ListTaskPushNotificationConfigs', params)) }
+  },
+  async DeleteTaskPushNotificationConfig(asking, params) {
+    return { value: await dropCallBack(asking, readRequest('DeleteTaskPushNotificationConfig', params)) }
+  },
 }
 async function sendStreaming(asking: Asking, params: unknown, wrap: Wrap): Promise<Given> {
   const { message, configuration } = readRequest('SendMessage', params)
-  noCallBacks(configuration?.taskPushNotificationConfig)
-  const { row } = await takeMessage(asking, message)
+  const { row } = await takeMessage(asking, message, await wantedCall(asking, configuration?.taskPushNotificationConfig))
   return { line: await streamOf(asking, row, { isAnswer: true, wrap }) }
 }
-function noCallBacks(asked: unknown): never {
-  if (asked === undefined) return undefined as never
-  throw new AskedError('PUSH_NOTIFICATION_NOT_SUPPORTED', 'This agent calls no address back. Follow the task over an open line, or ask for it again.')
-}
+const wantedCall = async (asking: Asking, asked: CallBackAsked | undefined) => (asked === undefined ? undefined : (await readCallBack(asking, asked, 'configuration.taskPushNotificationConfig.')).write)
 
 const methodNamed = (name: string) => (name === 'SendStreamingMessage' ? sendStreaming : Object.hasOwn(OPERATIONS, name) ? OPERATIONS[name as Operation]! : null)
 
@@ -85,7 +89,8 @@ async function enter({ runtime, request, params: { place = '', offer: address = 
   known.offer = offer
   const asker = await askerOf(runtime, request, offer.area)
   known.asker = asker
-  if (!(await mayAsk(runtime, offer, asker))) throw new AskedError('NOT_ALLOWED', 'This program may not ask this agent. An administrator of the area can allow it.')
+  const words = await whyNot(runtime, offer, asker)
+  if (words !== null) throw new AskedError('NOT_ALLOWED', words)
   return { runtime, offer, asker, request }
 }
 
@@ -222,7 +227,7 @@ export const a2aRoutes = [
             if (err instanceof AskedError && err.code === 'NOT_THERE') return null
             throw err
           })
-          if (offer) agents.push({ url: cardUrlOf(runtime.settings, place, address), card: signedCardOf(runtime, place, address, offer.offered, { isLong: false }).card })
+          if (offer) agents.push({ url: cardUrlOf(runtime.settings, place, address), card: (await signedCardOf(runtime, place, address, offer.offered, { isLong: false })).card })
         }
         return Response.json({ agents })
       } catch (err) {
@@ -241,7 +246,7 @@ export const a2aRoutes = [
       const { runtime, request, params: { place = '', offer: address = '' } } = ctx
       try {
         const { offered } = await openOffer(runtime, place, address)
-        const { card, etag } = signedCardOf(runtime, place, address, offered, { isLong: false })
+        const { card, etag } = await signedCardOf(runtime, place, address, offered, { isLong: false })
         const headers = { etag, 'cache-control': `public, max-age=${CARD_SECONDS}`, 'access-control-allow-origin': '*' }
         const known = (request.headers.get('if-none-match') ?? '').split(',').map((one) => one.trim().replace(/^W\//, ''))
         if (known.includes('*') || known.includes(etag.replace(/^W\//, ''))) return new Response(null, { status: 304, headers })
@@ -256,7 +261,7 @@ export const a2aRoutes = [
     method: 'POST',
     path: '/a2a/:place/:offer',
     who: { kind: 'anyone', why: WHY },
-    summary: 'Asks an agent over JSON-RPC, as A2A 1.0 says: SendMessage, SendStreamingMessage, GetTask, ListTasks, CancelTask, SubscribeToTask and GetExtendedAgentCard.',
+    summary: 'Asks an agent over JSON-RPC, as A2A 1.0 says: SendMessage, SendStreamingMessage, GetTask, ListTasks, CancelTask, SubscribeToTask, GetExtendedAgentCard, and those for the addresses that are called back.',
     errorsAs: 'json-rpc',
     answer: { own: 'An answer of JSON-RPC, also for every error of the protocol; or a line that stays open (`text/event-stream`).', or: OR },
     handle: (ctx) => answerRpc(ctx),

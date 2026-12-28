@@ -137,6 +137,8 @@ export interface SignInSettings {
   sessionHours: number
   /** More parameters for the page of the sign-in service, such as `prompt`. */
   parameters: Record<string, string>
+  /** Programs that ask our agents (OPN-4) can come with a token of this service, made for `audience`. Null: only with an access key. */
+  programs: { audience: string; scopes: string[] } | null
 }
 
 /** For one person on their own machine: `nexgile-agents dev` writes them. The Runtime then has no sign-in service, and everything is a test. */
@@ -659,8 +661,15 @@ function schemas({ folder, env }: SettingsSource) {
         trustAddresses: z.boolean().default(false),
         sessionHours: z.int().min(1).max(168).default(12),
         parameters: z.record(z.string().regex(/^(?!(?:response_type|client_id|redirect_uri|scope|state|nonce|code_challenge|code_challenge_method)$)[a-z_]{1,100}$/), z.string().max(500)).default({}),
+        programs: z
+          .strictObject({
+            audience: text(500),
+            /** What the card of an agent tells a program to ask the service for. */
+            scopes: z.array(z.string().max(500).regex(/^[\x21\x23-\x5b\x5d-\x7e]+$/, 'is not a scope')).max(30).default([]),
+          })
+          .nullish(),
       })
-      .transform((v): SignInSettings => ({ ...v, clientSecret: v.clientSecret ?? null })),
+      .transform((v): SignInSettings => ({ ...v, clientSecret: v.clientSecret ?? null, programs: v.programs ?? null })),
     mail: z
       .strictObject({
         smtp: z.strictObject({ url: mailUrl, from: text().regex(SENDER, 'is not a sender such as agents@example.com or "Agents <agents@example.com>"'), requireTls: z.boolean().default(true) }).optional(),

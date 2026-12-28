@@ -44,6 +44,7 @@ export async function countKeyUses(tx: AreaTx): Promise<KeyUseRow[]> {
         union all select key_id, 'secret' from secrets where area_id = ${tx.area} and key_id is not null
         union all select old_key_id, 'secret' from secrets where area_id = ${tx.area} and old_key_id is not null
         union all select key_id, 'secret' from webhook_secrets where area_id = ${tx.area} and key_id is not null
+        union all select key_id, 'secret' from a2a_call_backs where area_id = ${tx.area} and key_id is not null
         union all select key_id, 'secret' from channel_secrets where area_id = ${tx.area}
         union all select key_id, 'account' from person_access where area_id = ${tx.area} and key_id is not null
         union all select key_id, 'account' from area_access where area_id = ${tx.area} and key_id is not null

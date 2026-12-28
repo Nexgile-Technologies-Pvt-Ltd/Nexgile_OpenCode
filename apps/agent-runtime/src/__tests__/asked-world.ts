@@ -18,13 +18,14 @@ export const ASKED: Record<string, string> = {
   ...asking('tells', (text) => text.replace('deadline: 1d', 'output: { told: "${input.note}", order: "${input.order}" }\ndeadline: 1d')),
   ...asking('asks', (text) => text.replace('steps:\n', `steps:\n${SURE}`).replace('deadline: 1d', 'output: { why: "${steps.sure.output.note}" }\ndeadline: 1d')),
   ...asking('waits', (text) => text.replace('steps:\n', 'steps:\n  - { id: rest, title: A rest, kind: wait, for: 1h }\n')),
+  ...asking('inner', (text) => text.replace('steps:\n', 'steps:\n  - { id: ask, title: Ask somebody, kind: workflow, workflow: asks, with: { order: "${input.order}" } }\n')),
 }
 
 export interface AskedWorld {
   t: TestInstallation
   program: Program
-  /** Another one with the same database and the same address, for whatever has to come through the database. */
-  start(options?: ProgramOptions): Promise<Program>
+  /** Another one with the same database and the same address, for whatever has to come through the database. It works on no run: a process has one engine. */
+  start(options?: ProgramOptions, change?: (text: string) => string): Promise<Program>
   apps: FakeApps
   /** `…/a2a/finance/tells` */
   at(address: string): string
@@ -43,7 +44,7 @@ export async function askedWorld(change: (text: string) => string = (text) => te
   const at = (address: string): string => `http://127.0.0.1:${port}/agents/a2a/finance/${address}`
   return {
     t, program, apps, at,
-    start: (options = {}) => t.start({ fetch: undefined, ...options }, t.settings((text) => text.replace(/^listen: .*\n/m, 'listen: 127.0.0.1:0\n'))),
+    start: (options = {}, other = (text) => text) => t.start({ fetch: undefined, parts: () => [], ...options }, t.settings((text) => other(text.replace(/^listen: .*\n/m, 'listen: 127.0.0.1:0\n')))),
     cardAt: (address) => `${at(address)}/.well-known/agent-card.json`,
     other: (command, input) => apps.do('a2a', command, input),
     async drop() {

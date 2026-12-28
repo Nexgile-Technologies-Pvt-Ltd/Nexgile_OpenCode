@@ -259,7 +259,7 @@ export const MEDIA_TYPE = 'application/a2a+json'
 /** Refused, with each field that does not fit. */
 export const invalid = (violations: readonly Violation[], words?: string): AskedError =>
   new AskedError('INVALID_PARAMS', words ?? `The request is wrong: ${violations.slice(0, 20).map(({ field, description }) => `${field} ${description}`).join('; ')}`, { violations: violations.slice(0, 20) })
-export const noSuchTask = (id: string): AskedError => new AskedError('TASK_NOT_FOUND', 'There is no such task.', { about: { taskId: id.slice(0, 200) } })
+export const noSuchTask = (id: string, words = 'There is no such task.'): AskedError => new AskedError('TASK_NOT_FOUND', words, { about: { taskId: id.slice(0, 200) } })
 
 /** The version that somebody speaks: in a header, or in the address (3.6.1). Who names none speaks 0.3. */
 export function assertVersion(request: Request): void {

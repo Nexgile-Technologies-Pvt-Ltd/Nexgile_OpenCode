@@ -12645,6 +12645,19 @@
                           "forPeople": {
                             "type": "boolean"
                           },
+                          "needs": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "sign_in"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "callers": {
                             "type": "array",
                             "items": {
@@ -12812,6 +12825,7 @@
                           "changed",
                           "forPrograms",
                           "forPeople",
+                          "needs",
                           "callers",
                           "asked",
                           "refused"
@@ -13714,7 +13728,7 @@
     "/a2a/{place}/{offer}": {
       "post": {
         "operationId": "a2a.call",
-        "summary": "Asks an agent over JSON-RPC, as A2A 1.0 says: SendMessage, SendStreamingMessage, GetTask, ListTasks, CancelTask, SubscribeToTask and GetExtendedAgentCard.",
+        "summary": "Asks an agent over JSON-RPC, as A2A 1.0 says: SendMessage, SendStreamingMessage, GetTask, ListTasks, CancelTask, SubscribeToTask, GetExtendedAgentCard, and those for the addresses that are called back.",
         "description": "Needs no sign-in: agents of other platforms sign in as the card says, and the route looks who it is before it reads anything.",
         "parameters": [
           {
@@ -18606,6 +18620,19 @@
                     ],
                     "additionalProperties": false
                   },
+                  "client": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[\\x21-\\x7e]{1,300}$"
+                      }
+                    },
+                    "required": [
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  },
                   "endsAt": {
                     "type": "string",
                     "format": "date-time",
@@ -18637,7 +18664,10 @@
                       "pattern": "^[^\\p{Cc}\\p{Cs}]*$"
                     },
                     "key": {
-                      "type": "string"
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "endsAt": {
                       "type": "string",
@@ -18687,6 +18717,16 @@
           },
           "404": {
             "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -18907,11 +18947,15 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "clients": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "workers",
-                    "agents"
+                    "agents",
+                    "clients"
                   ],
                   "additionalProperties": false
                 }

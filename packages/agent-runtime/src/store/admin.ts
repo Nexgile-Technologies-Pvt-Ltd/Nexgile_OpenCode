@@ -83,6 +83,14 @@ export async function putPerson(tx: AdminTx, person: { id: string; issuer: strin
   return row!
 }
 
+/** Whom the sign-in service names in a token: by its own number for them, or by theirs in the directory of Microsoft Entra. Null: nobody who was ever here. */
+export async function findPersonOfToken(tx: AdminTx, { issuer, subject, directoryId }: { issuer: string; subject: string; directoryId: string | null }): Promise<PersonRow | null> {
+  const rows = await sqlOf(tx)<PersonRow>`
+    select id, issuer, subject, email, name, created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt" from people
+    where issuer = ${issuer} and (subject = ${subject} or directory_id = ${directoryId}::text) order by subject = ${subject} desc limit 1`
+  return rows[0] ?? null
+}
+
 /** The name and the address as the sign-in service says them now. It is no visit of the person. */
 export async function renamePerson(tx: AdminTx, personId: string, now: { name: string; email: string | null }): Promise<void> {
   await sqlOf(tx)`update people set name = ${now.name}, email = ${now.email} where id = ${personId} and (name, email) is distinct from (${now.name}, ${now.email}::text)`

@@ -30,6 +30,8 @@ const Offer = z.object({
   forPrograms: z.boolean(),
   /** Whether they can in the name of people, with a token of the sign-in service. */
   forPeople: z.boolean(),
+  /** `sign_in`: only people start it, and this Runtime takes no tokens of a sign-in service (`signIn.programs` in its settings). So nobody can ask it. */
+  needs: z.enum(['sign_in']).nullable(),
   callers: z.array(z.object({ key: Id, name: z.string(), /** What the sign-in service of the company calls it, for a program that comes with its token. */ clientId: z.string().nullable(), hasEnded: z.boolean() })),
   asked: z.object({ tasks: z.int(), failed: z.int(), lastAt: Time.nullable(), /** Who asked last, at most five. */ by: z.array(z.object({ key: Id, name: z.string(), tasks: z.int(), lastAt: Time })) }),
   /** The newest reasons for which somebody was refused, at most five. `key` null: nobody that is known here. */

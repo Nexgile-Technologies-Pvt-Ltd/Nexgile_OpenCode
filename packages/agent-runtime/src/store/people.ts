@@ -189,6 +189,13 @@ export async function getAccessKey(tx: AreaTx, keyId: string): Promise<AccessKey
 /** What stands in the place of the hash for a program that comes with a token of the sign-in service. No key has it, and nobody can add the same program twice. */
 export const hashOfClient = (area: string, issuer: string, clientId: string): string => `client:${sha256(JSON.stringify([area, issuer, clientId]))}`
 
+/** Whether a key or a program is here already. Of two who add the same one at once, the second waits here for the first. */
+export async function isKeyThere(tx: AreaTx, hash: string): Promise<boolean> {
+  const sql = sqlOf(tx)
+  await sql`select pg_advisory_xact_lock(hashtextextended(${`access key ${hash}`}, 0))`
+  return (await sql`select 1 from access_keys where area_id = ${tx.area} and key_hash = ${hash}`).length > 0
+}
+
 /** Makes room for the same program of the sign-in service, when its row has ended. */
 export async function freeEndedClients(tx: AreaTx, hash: string, now: Date): Promise<void> {
   await sqlOf(tx)`update access_keys set key_hash = 'ended:' || id where area_id = ${tx.area} and key_hash = ${hash} and client_id is not null and (revoked_at is not null or ends_at <= ${now})`

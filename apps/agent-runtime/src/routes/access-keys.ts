@@ -1,7 +1,7 @@
 /** Access keys: how a program calls this API. A key is shown once and kept as a hash, has one role in one area, and ends. */
 import { randomBytes } from 'node:crypto'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
-import { addAccessKey, getConnection, type KeyRole, listAccessKeys, revokeAccessKey, ROLES, sha256 } from '@nexgile/agent-runtime/store'
+import { addAccessKey, freeEndedClients, getConnection, hashOfClient, isKeyThere, type KeyRole, listAccessKeys, revokeAccessKey, ROLES, sha256 } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { choicesForKeys } from '../agents/for-keys.ts'
 import { keyStartOf } from '../http/caller.ts'
@@ -24,7 +24,7 @@ const Agent = z.object({ package: PartId, agent: PartId, workflow: PartId })
 const Key = z.object({
   id: Id,
   name: z.string(),
-  /** The first characters of the key, to know it again. */
+  /** The first characters of the key, to know it again. Empty: it comes with a token and no key. */
   start: z.string(),
   role: z.enum([...ROLES, 'worker', 'agent', 'caller']),
   /** Only for the role `worker`. */
@@ -86,8 +86,10 @@ export const accessKeyRoutes = [
         }),
       ),
       agents: z.array(z.object({ package: z.string(), packageTitle: z.string(), agent: z.string(), title: z.string(), workflows: z.array(z.object({ id: Id, title: z.string() })), /** Its tools that need a person: through the open door it does not get them. */ forPerson: z.array(z.object({ kind: z.enum(['read', 'action']), id: Id, title: z.string() })) })),
+      /** The settings say for whom the sign-in service makes the tokens of programs, so a program can be added by the name that it has there. */
+      clients: z.boolean(),
     }),
-    handle: ({ runtime, area }) => choicesForKeys(runtime, area),
+    handle: async ({ runtime, area }) => ({ ...(await choicesForKeys(runtime, area)), clients: Boolean(runtime.settings.signIn?.programs) }),
   }),
   route({
     id: 'access_keys.create',
@@ -101,33 +103,46 @@ export const accessKeyRoutes = [
         role: z.enum(KEY_ROLES, { error: `is not one of ${KEY_ROLES.join(', ')}: an approval is given by a person` }),
         worker: z.strictObject(Worker.shape).optional(),
         agent: z.strictObject(Agent.shape).optional(),
+        /** Of the role `caller`: a program that the sign-in service of the company knows under this name. It comes with a token of that service, and gets no key. */
+        client: z.strictObject({ id: z.string().regex(/^[\x21-\x7e]{1,300}$/, 'is not the number or the name of a program at a sign-in service') }).optional(),
         endsAt: z.iso.datetime({ offset: true }),
       })
-      .superRefine(({ role, worker, agent }, ctx) => {
+      .superRefine(({ role, worker, agent, client }, ctx) => {
+        if (role !== 'caller' && client) ctx.addIssue({ code: 'custom', path: ['client'], message: 'belongs to the role caller' })
         if (role === 'worker' && !worker) ctx.addIssue({ code: 'custom', path: ['worker'], message: 'is missing: { "connection", "functions" }' })
         if (role !== 'worker' && worker) ctx.addIssue({ code: 'custom', path: ['worker'], message: 'belongs to the role worker' })
         if (role === 'agent' && !agent) ctx.addIssue({ code: 'custom', path: ['agent'], message: 'is missing: { "package", "agent", "workflow" }' })
         if (role !== 'agent' && agent) ctx.addIssue({ code: 'custom', path: ['agent'], message: 'belongs to the role agent' })
       }),
     status: 201,
-    answer: z.object({ id: Id, key: z.string(), endsAt: Time }),
+    errors: ['conflict'],
+    answer: z.object({ id: Id, /** Null: a program that comes with a token of the sign-in service has none. */ key: z.string().nullable(), endsAt: Time }),
     handle: async ({ runtime, area, caller, body }) => {
-      const { store, clock } = runtime
+      const { store, clock, settings: { signIn } } = runtime
       const actor = personOf(caller)
       const at = clock.now()
+      if (body.client && !signIn?.programs) {
+        throw new HttpError('bad_request', 'This Runtime takes no tokens of a sign-in service. Its settings name it with "signIn.programs". Make a key without "client" instead.', { fields: [{ field: 'client', message: 'needs "signIn.programs" in the settings' }] })
+      }
       const endsAt = new Date(body.endsAt)
       if (endsAt <= at) throw new HttpError('bad_request', 'The key would have ended already.', { fields: [{ field: 'endsAt', message: 'is over' }] })
       if (endsAt > yearAfter(at)) throw new HttpError('bad_request', 'An access key ends after a year at the latest.', { fields: [{ field: 'endsAt', message: 'is more than a year away' }] })
       const id = Bun.randomUUIDv7()
-      const key = `${keyStartOf(body.role)}${randomBytes(32).toString('base64url')}`
+      const key = body.client ? null : `${keyStartOf(body.role)}${randomBytes(32).toString('base64url')}`
+      const hash = key === null ? hashOfClient(area, signIn!.issuer, body.client!.id) : sha256(key)
       const worker = body.worker ? { connection: body.worker.connection, functions: [...new Set(body.worker.functions)] } : null
       await store.inArea(area, async (tx) => {
         if (worker && (await getConnection(tx, worker.connection))?.kind !== 'worker') {
           throw new HttpError('bad_request', `This area has no connection "${worker.connection}" of the kind "worker". The settings of the installation name it.`, { fields: [{ field: 'worker.connection', message: 'is no connection of the kind worker' }] })
         }
         const agent = body.agent ?? null
-        await addAccessKey(tx, { id, name: body.name, hash: sha256(key), start: key.slice(0, keyStartOf(body.role).length + 6), role: body.role, worker, agent, by: actor.id, at, endsAt })
-        await addAreaEvent(tx, clock, { type: 'key.created', v: 1, actor, details: { id, name: body.name, role: body.role, ...(worker ? { worker } : {}), ...(agent ? { agent } : {}), endsAt: endsAt.toISOString() } })
+        const clientId = body.client?.id ?? null
+        if (clientId !== null) {
+          await freeEndedClients(tx, hash, at)
+          if (await isKeyThere(tx, hash)) throw new HttpError('conflict', 'This program of the sign-in service is here already. Take that one back first.', { reason: 'there_already' })
+        }
+        await addAccessKey(tx, { id, name: body.name, hash, start: key?.slice(0, keyStartOf(body.role).length + 6) ?? '', role: body.role, worker, agent, clientId, by: actor.id, at, endsAt })
+        await addAreaEvent(tx, clock, { type: 'key.created', v: 1, actor, details: { id, name: body.name, role: body.role, ...(worker ? { worker } : {}), ...(agent ? { agent } : {}), ...(clientId !== null ? { client: clientId } : {}), endsAt: endsAt.toISOString() } })
       })
       return { id, key, endsAt }
     },

@@ -57,13 +57,20 @@ const TOUCH_MS = 60_000
 export async function keyCaller(runtime: Runtime, header: string | null): Promise<KeyCaller | null> {
   if (header === null) return null
   const key = /^Bearer +(\S+)$/i.exec(header)?.[1] ?? ''
-  const now = runtime.clock.now()
-  const known = KEY.test(key) ? await runtime.store.asAdministrator((tx) => findAccessKey(tx, sha256(key), now), 'access_key') : null
+  const known = KEY.test(key) ? await callerByHash(runtime, sha256(key)) : null
   // a key that begins as the keys of another kind do was not made by this program
   const found = known && key.startsWith(keyStartOf(known.role)) ? known : null
   // one answer for a wrong, an old and a revoked key: only who has a list of the keys is told which
   if (!found) throw new HttpError('not_signed_in', 'This access key is not known here, or it has ended.', { headers: { 'www-authenticate': 'Bearer' } })
-  if (!found.lastUsedAt || now.getTime() - found.lastUsedAt.getTime() > TOUCH_MS) await runtime.store.asAdministrator((tx) => touchAccessKey(tx, found.area, found.id, now), 'access_key.used')
+  return found
+}
+
+/** The program with this hash, when its row still holds. */
+export async function callerByHash({ store, clock }: Pick<Runtime, 'store' | 'clock'>, hash: string): Promise<KeyCaller | null> {
+  const now = clock.now()
+  const found = await store.asAdministrator((tx) => findAccessKey(tx, hash, now), 'access_key')
+  if (!found) return null
+  if (!found.lastUsedAt || now.getTime() - found.lastUsedAt.getTime() > TOUCH_MS) await store.asAdministrator((tx) => touchAccessKey(tx, found.area, found.id, now), 'access_key.used')
   return { kind: 'access_key', id: found.id, name: found.name, area: found.area, role: found.role, worker: found.worker, agent: found.agent, madeBy: found.createdBy }
 }
 

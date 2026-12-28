@@ -30,6 +30,8 @@ type KeyList = Shown<Answer<'access_keys.list'>>
 export function MakeKey({ area, list, onOpen }: { area: string; list: KeyList; onOpen(): void }) {
   const { t } = useTexts()
   const [shows, setShows] = useState<'button' | 'form' | Made>('button')
+  /** The program that was added last without a key. */
+  const [added, setAdded] = useState<string | null>(null)
   // whoever closes the form or the key goes on where they began
   const wasOpen = useRef(false)
   useEffect(() => {
@@ -43,6 +45,7 @@ export function MakeKey({ area, list, onOpen }: { area: string; list: KeyList; o
           className="mb-3"
           onClick={() => {
             setShows('form')
+            setAdded(null)
             onOpen()
           }}
         >
@@ -50,14 +53,26 @@ export function MakeKey({ area, list, onOpen }: { area: string; list: KeyList; o
         </Button>
       </Lingers>
       <Lingers isShown={shows === 'form'}>
-        <KeyForm area={area} list={list} close={() => setShows('button')} made={setShows} />
+        <KeyForm
+          area={area}
+          list={list}
+          close={() => setShows('button')}
+          made={setShows}
+          added={(name) => {
+            setShows('button')
+            setAdded(name)
+          }}
+        />
       </Lingers>
+      <Said when={added !== null} isAnswer>
+        {added !== null && <Notice kind="good">{t('keys.client.made', { name: visible(added) })}</Notice>}
+      </Said>
       <Lingers isShown={typeof shows === 'object'}>{typeof shows === 'object' && <MadeKey made={shows} close={() => setShows('button')} />}</Lingers>
     </>
   )
 }
 
-function KeyForm({ area, list, close, made }: { area: string; list: KeyList; close(): void; made(key: Made): void }) {
+function KeyForm({ area, list, close, made, added }: { area: string; list: KeyList; close(): void; made(key: Made): void; /** It comes with a token, and there is no key to show. */ added(name: string): void }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const id = useId()
@@ -83,19 +98,21 @@ function KeyForm({ area, list, close, made }: { area: string; list: KeyList; clo
   }, [state])
   const submit = (event: FormEvent): void => {
     event.preventDefault()
-    const wanted = newKeyOf(draft, known.data ?? { workers: [], agents: [] }, new Date())
+    const wanted = newKeyOf(draft, known.data ?? { workers: [], agents: [], clients: false }, new Date())
     if ('missing' in wanted) return lacks(wanted.missing)
     setMissing([])
     if (state.kind !== 'sends') setSent({ name: wanted.body.name, before: list.data?.keys.map((key) => key.id) ?? [] })
     void send(
       () => client('access_keys.create', { params: { area }, body: wanted.body }),
       async ({ key, endsAt }) => {
-        made({ key, name: wanted.body.name, endsAt })
+        if (key === null) added(wanted.body.name)
+        else made({ key, name: wanted.body.name, endsAt })
         await list.refresh()
       },
     )
   }
   const errorOf = (field: KeyField): string | null => (missing.includes(field) ? t(`keys.missing.${field}`) : null)
+  const isClient = draft.role === 'caller' && draft.comesWith === 'token' && known.data?.clients === true
   const wasMade = list.data?.keys.some((key) => key.name === sent?.name && !sent.before.includes(key.id)) === true
   return (
     <form ref={form} onSubmit={submit} noValidate aria-labelledby={`${id}-title`} className="mb-4 space-y-5 rounded-lg border bg-paper px-4 py-4">
@@ -116,10 +133,11 @@ function KeyForm({ area, list, close, made }: { area: string; list: KeyList; clo
           </label>
         ))}
       </Choices>
-      {(draft.role === 'worker' || draft.role === 'agent') && (
+      {(draft.role === 'worker' || draft.role === 'agent' || draft.role === 'caller') && (
         <KnownPart known={known}>
           {known.data && draft.role === 'worker' && <ForWorker choices={known.data} draft={draft} change={change} errorOf={errorOf} />}
           {known.data && draft.role === 'agent' && <ForAgent choices={known.data} draft={draft} change={change} errorOf={errorOf} />}
+          {known.data?.clients && draft.role === 'caller' && <ForCaller draft={draft} change={change} errorOf={errorOf} />}
         </KnownPart>
       )}
       <Field field="lastDay" label={t('keys.lastDay')} hint={t('keys.lastDay.more')} error={errorOf('lastDay')}>
@@ -127,7 +145,7 @@ function KeyForm({ area, list, close, made }: { area: string; list: KeyList; clo
       </Field>
       <div className="flex flex-wrap gap-3">
         <Button type="submit" look="main" disabled={state.kind === 'sends'}>
-          {t('keys.make.now')}
+          {t(isClient ? 'keys.client.add' : 'keys.make.now')}
         </Button>
         <Button onClick={close}>{t('reason.back')}</Button>
       </div>
@@ -238,6 +256,32 @@ function ForAgent({ choices: { agents }, draft, change, errorOf }: PartProps) {
               ))}
             </select>
           )}
+        </Field>
+      )}
+    </>
+  )
+}
+
+/** Whether a program that asks our agents gets a key, or comes with a token of the sign-in service that the company has. */
+function ForCaller({ draft, change, errorOf }: Omit<PartProps, 'choices'>) {
+  const { t } = useTexts()
+  const id = useId()
+  return (
+    <>
+      <Choices field="comesWith" label={t('keys.comesWith')} error={null}>
+        {(['key', 'token'] as const).map((way) => (
+          <label key={way} className="flex min-h-8 items-start gap-2 py-1 text-label pointer-coarse:min-h-11">
+            <input type="radio" name={`${id}-way`} className="mt-1 size-4 shrink-0" checked={draft.comesWith === way} onChange={() => change({ comesWith: way })} />
+            <span className="min-w-0">
+              <span className="block font-medium">{t(`keys.comesWith.${way}`)}</span>
+              <span className="block text-secondary">{t(`keys.comesWith.${way}.more`)}</span>
+            </span>
+          </label>
+        ))}
+      </Choices>
+      {draft.comesWith === 'token' && (
+        <Field field="clientId" label={t('keys.clientId')} hint={t('keys.clientId.more')} error={errorOf('clientId')}>
+          {(shared) => <input {...shared} maxLength={300} autoComplete="off" spellCheck={false} value={draft.clientId} onChange={(event) => change({ clientId: event.target.value })} />}
         </Field>
       )}
     </>

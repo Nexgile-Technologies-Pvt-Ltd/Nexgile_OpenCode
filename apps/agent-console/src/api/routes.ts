@@ -1616,6 +1616,7 @@ export interface ApiRoutes {
         } | null
         forPrograms: boolean
         forPeople: boolean
+        needs: "sign_in" | null
         callers: Array<{
           key: string
           name: string
@@ -2200,11 +2201,14 @@ export interface ApiRoutes {
         agent: string
         workflow: string
       }
+      client?: {
+        id: string
+      }
       endsAt: string
     }
     answer: {
       id: string
-      key: string
+      key: string | null
       endsAt: string
     }
   }
@@ -2242,6 +2246,7 @@ export interface ApiRoutes {
           title: string
         }>
       }>
+      clients: boolean
     }
   }
   /** Ends an access key at once. It stays in the list. */

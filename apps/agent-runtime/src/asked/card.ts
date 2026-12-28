@@ -18,6 +18,12 @@ export type Offered =
   | { kind: 'workflow'; pkg: AgentPackage; id: string }
   | { kind: 'agent'; pkg: AgentPackage; id: string }
 
+/** Who can ask for it: a program for itself, and one in the name of a person. */
+export function openToOf({ kind, pkg, id }: Offered): { programs: boolean; people: boolean } {
+  const has = (start: 'api' | 'manual'): boolean => kind === 'workflow' && pkg.workflows[id]!.triggers.some((trigger) => trigger.kind === start)
+  return { programs: has('api'), people: kind === 'agent' || has('manual') }
+}
+
 /** How callers sign in, beside an access key. */
 export interface CardSignIns {
   /** Where a program of the company gets its token, and with which scopes. */
@@ -94,16 +100,20 @@ export function cardOf({ url, area, signIns, canCallBack }: CardPlace, offered: 
   const words = description ?? pkg.manifest.description
   const [modes, output] = isAgent ? [['text/plain'], null] : modesOf(pkg.workflows[id]!.input, outputOf(pkg, id))
   const examples = isAgent ? (pkg.agents[id]!.chat?.examples ?? []) : [JSON.stringify(sampleInput(pkg.workflows[id]!.input))]
-  const schemes: JsonObject = { key: { httpAuthSecurityScheme: { scheme: 'Bearer', description: 'An access key that an administrator of this Runtime has made for you.' } } }
+  const schemes: JsonObject = {}
   // each way names something: a list that is empty is signed in one way by the document and in another one by the kits
-  const requirements: JsonObject[] = isAgent ? [] : [{ schemes: { key: { list: ['ask'] } } }]
-  if (isAgent) delete schemes.key
-  if (signIns.program && !isAgent) {
+  const requirements: JsonObject[] = []
+  const openTo = openToOf(offered)
+  if (openTo.programs) {
+    schemes.key = { httpAuthSecurityScheme: { scheme: 'Bearer', description: 'An access key that an administrator of this Runtime has made for you.' } }
+    requirements.push({ schemes: { key: { list: ['ask'] } } })
+  }
+  if (signIns.program && openTo.programs) {
     const { tokenUrl, scopes } = signIns.program
     schemes.program = { oauth2SecurityScheme: { description: 'A program that the sign-in service of the company knows.', flows: { clientCredentials: { tokenUrl, scopes: Object.fromEntries(scopes.map((scope) => [scope, 'Ask the agents of this Runtime'])) } } } }
     requirements.push({ schemes: { program: { list: [...scopes] } } })
   }
-  if (signIns.person !== null) {
+  if (signIns.person !== null && openTo.people) {
     schemes.person = { openIdConnectSecurityScheme: { openIdConnectUrl: signIns.person, description: 'In the name of a person: a token of the sign-in service that was made for this person.' } }
     requirements.push({ schemes: { person: { list: signIns.program ? [...signIns.program.scopes] : ['openid'] } } })
   }

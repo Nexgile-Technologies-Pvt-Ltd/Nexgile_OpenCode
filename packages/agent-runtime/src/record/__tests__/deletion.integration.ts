@@ -18,7 +18,6 @@ import {
   addOffer,
   addWebhook,
   putCallBack,
-  setContextConversation,
   setTaskAnswers,
   beginTalk,
   addObservation,
@@ -31,7 +30,7 @@ import {
   answerTurn,
   askWorkers,
   changeKept,
-  claimContext,
+  addContext,
   changeRunTags,
   deleteRunRecords,
   endApproval,
@@ -233,8 +232,7 @@ async function fullRun(): Promise<RunScope> {
     await waitForTalk(tx, talk, { runId, requestKey: 'read/1' }, `wait-${runId}`)
     // an agent of another platform has asked for this run
     await addAskedTask(tx, { runId, address: 'refund', key: 'partner', personId: 'sam', contextId: `context of ${ADA}`, messageId: `message of ${ADA}`, conversationId: `talk-with-${runId}`, turnId: '1', begunAt: at })
-    await claimContext(tx, { address: 'refund', key: 'partner', personId: 'sam', contextId: `context of ${ADA} ${runId}` }, { at, staleBefore: at })
-    await setContextConversation(tx, { address: 'refund', key: 'partner', personId: 'sam', contextId: `context of ${ADA} ${runId}` }, `talk-with-${runId}`)
+    await addContext(tx, { address: 'refund', key: 'partner', personId: 'sam', contextId: `context of ${ADA} ${runId}` }, { conversationId: `talk-with-${runId}`, at })
     await setTaskAnswers(tx, runId, [{ message: `answer of ${ADA}`, to: `question-${runId}` }])
     await putCallBack(tx, { runId, id: ADA, webhookId: 'partner-host', url: `https://partner.test/${runId}`, secrets: { ciphertext: new TextEncoder().encode(ADA), keyId: 'k' } }, at)
     await waitForConnection(tx, { connection: 'freight', kind: 'a2a', isMissing: true }, { runId, requestKey: 'read/1' }, `connection-${runId}`, new Date())

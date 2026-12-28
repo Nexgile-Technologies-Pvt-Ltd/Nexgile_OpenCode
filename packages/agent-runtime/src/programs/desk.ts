@@ -159,18 +159,27 @@ export class WebhookDesk {
 
   /** The address that the start of a run names. `add` writes it down in the transaction that makes the run. */
   async forRun(areaId: string, given: { address: string; events: readonly string[] | undefined }): Promise<{ kind: 'taken'; address: string; add(tx: AreaTx, runId: string): Promise<boolean> } | WebhookRefused> {
-    const url = webhookAddress(given.address, this.deps)
-    if (typeof url === 'string') return refused('address_wrong', 'webhook.address', ADDRESS_WORDS[url])
     const events = eventsOf(given.events ?? CALLED_FOR)
+    const host = await this.hostOf(areaId, given.address)
+    if (host.kind === 'refused') return { ...host, field: 'webhook.address' }
     if (events === null) return { ...EVENTS_WRONG, field: 'webhook.events' }
-    const found = await this.deps.store.inArea(areaId, (tx) => getWebhook(tx, { kind: 'host', address: url.host }), 'webhooks.host')
-    if (!found || found.offAt !== null) return refused('host_wrong', 'webhook.address', `is at the host ${url.host}, which this area does not allow for the start of a run. An administrator allows it on the page "For programs"`)
-    return { kind: 'taken', address: url.href, add: async (tx, runId) => {
-      const now = await getWebhook(tx, { id: found.id })
+    return { kind: 'taken', address: host.address, add: async (tx, runId) => {
+      const now = await getWebhook(tx, { id: host.webhookId })
       if (now?.offAt !== null) return false
-      await addRunWebhook(tx, { runId, webhookId: found.id, address: url.href, events })
+      await addRunWebhook(tx, { runId, webhookId: host.webhookId, address: host.address, events })
       return true
     } }
+  }
+
+  /** An address that somebody outside names, at a host that an administrator has allowed for this. `question`: what follows the "?", with it, for whoever keeps it as a secret. */
+  async hostOf(areaId: string, address: string, { takesQuestion = false } = {}): Promise<{ kind: 'taken'; address: string; question: string; webhookId: string } | WebhookRefused> {
+    const url = webhookAddress(address, { ...this.deps, takesQuestion })
+    if (typeof url === 'string') return refused('address_wrong', null, ADDRESS_WORDS[url])
+    const found = await this.deps.store.inArea(areaId, (tx) => getWebhook(tx, { kind: 'host', address: url.host }), 'webhooks.host')
+    if (!found || found.offAt !== null) return refused('host_wrong', null, `is at the host ${url.host}, which this area does not allow for the start of a run. An administrator allows it on the page "For programs"`)
+    const { search: question } = url
+    url.search = ''
+    return { kind: 'taken', address: url.href, question, webhookId: found.id }
   }
 
   /** What signs the calls of this address now. Null: the secret that holds cannot be read, and the operators hear why. */
