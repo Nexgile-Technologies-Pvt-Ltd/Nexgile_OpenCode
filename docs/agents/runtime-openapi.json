@@ -2967,6 +2967,151 @@
         "security": []
       }
     },
+    "/connect/client.json": {
+      "get": {
+        "operationId": "oauth_client.document",
+        "summary": "What this program is to the sign-in service of an MCP server: a client with this address as its name, the page that people come back to, and the public key with which it signs.",
+        "description": "Needs no sign-in: the sign-in service of an MCP server reads it to know this program, and it holds only an address and a public key.",
+        "responses": {
+          "200": {
+            "description": "The document (OAuth Client ID Metadata Document)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "client_id": {
+                      "type": "string"
+                    },
+                    "client_name": {
+                      "type": "string"
+                    },
+                    "client_uri": {
+                      "type": "string"
+                    },
+                    "redirect_uris": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "grant_types": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "response_types": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "token_endpoint_auth_method": {
+                      "type": "string"
+                    },
+                    "token_endpoint_auth_signing_alg": {
+                      "type": "string"
+                    },
+                    "jwks": {
+                      "type": "object",
+                      "properties": {
+                        "keys": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "kty": {
+                                "type": "string"
+                              },
+                              "crv": {
+                                "type": "string"
+                              },
+                              "x": {
+                                "type": "string"
+                              },
+                              "y": {
+                                "type": "string"
+                              },
+                              "kid": {
+                                "type": "string"
+                              },
+                              "alg": {
+                                "type": "string"
+                              },
+                              "use": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "kty",
+                              "crv",
+                              "x",
+                              "y",
+                              "kid",
+                              "alg",
+                              "use"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "keys"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "client_id",
+                    "client_name",
+                    "client_uri",
+                    "redirect_uris",
+                    "grant_types",
+                    "response_types",
+                    "token_endpoint_auth_method",
+                    "token_endpoint_auth_signing_alg",
+                    "jwks"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
     "/connect/callback": {
       "get": {
         "operationId": "my_connections.complete",
@@ -2998,6 +3143,15 @@
             "schema": {
               "type": "string",
               "maxLength": 200
+            }
+          },
+          {
+            "name": "iss",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 2000
             }
           }
         ],

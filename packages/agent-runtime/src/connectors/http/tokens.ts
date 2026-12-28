@@ -1,7 +1,7 @@
 /** Access tokens of OAuth 2.0 with client credentials (RFC 6749, 4.4): asked for once, kept until shortly before their end, and never written down. */
 import { createHash } from 'node:crypto'
 import type { Fetch } from '../../http/index.ts'
-import { askForTokens, type Client, type GivenTokens } from '../token-service.ts'
+import { askForTokens, type Client, type GivenTokens, type Signer } from '../token-service.ts'
 
 const keyOf = ({ settings, secret }: Client): string => createHash('sha256').update(JSON.stringify([settings, secret])).digest('hex')
 
@@ -12,6 +12,7 @@ export class Tokens {
   constructor(
     private readonly fetch: Fetch,
     private readonly now: () => Date,
+    private readonly sign?: Signer,
   ) {}
 
   /** A token that holds. Calls at the same moment share one question. `refused`: this one was not accepted. */
@@ -42,6 +43,6 @@ export class Tokens {
 
   private ask(client: Client): Promise<GivenTokens> {
     const { scope, audience } = client.settings
-    return askForTokens(client, { grant_type: 'client_credentials', ...(scope === undefined ? {} : { scope }), ...(audience === undefined ? {} : { audience }) }, { fetch: this.fetch, now: this.now })
+    return askForTokens(client, { grant_type: 'client_credentials', ...(scope === undefined ? {} : { scope }), ...(audience === undefined ? {} : { audience }) }, { fetch: this.fetch, now: this.now, sign: this.sign })
   }
 }

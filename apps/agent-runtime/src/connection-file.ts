@@ -7,7 +7,7 @@ import { parse as parseYaml } from 'yaml'
 import { z } from 'zod'
 import { appSettingsProblem, createAppConnector } from '@nexgile/agent-runtime/connectors/app'
 import { createHttpConnector, httpSettingsProblem } from '@nexgile/agent-runtime/connectors/http'
-import { createMcpConnector, mcpSettingsProblem } from '@nexgile/agent-runtime/connectors/mcp'
+import { createMcpConnector, type McpConnection, mcpSettingsProblem } from '@nexgile/agent-runtime/connectors/mcp'
 import { createServiceNowConnector, serviceNowSettingsProblem } from '@nexgile/agent-runtime/connectors/servicenow'
 import { createSharePointConnector, sharePointSettingsProblem } from '@nexgile/agent-runtime/connectors/sharepoint'
 import { createSqlConnector, settingsProblem } from '@nexgile/agent-runtime/connectors/sql'
@@ -29,7 +29,7 @@ export type OpenedConnection = { path: string } & (
   | { kind: 'sql'; connector: ReturnType<typeof createSqlConnector> }
   | { kind: 'app'; settings: JsonObject; connector: ReturnType<typeof createAppConnector> }
   | { kind: 'http'; connector: ReturnType<typeof createHttpConnector> }
-  | { kind: 'mcp'; connector: ReturnType<typeof createMcpConnector> }
+  | { kind: 'mcp'; connection: McpConnection; connector: ReturnType<typeof createMcpConnector> }
   | { kind: 'servicenow'; connector: ReturnType<typeof createServiceNowConnector> }
   | { kind: 'sharepoint'; connector: ReturnType<typeof createSharePointConnector> }
 )
@@ -57,7 +57,7 @@ export function openConnectionFile(path: string, env: Record<string, string | un
   switch (kind) {
     case 'app': return { kind, path, settings: connection.settings, connector: createAppConnector(options) }
     case 'http': return { kind, path, connector: createHttpConnector(options) }
-    case 'mcp': return { kind, path, connector: createMcpConnector(options) }
+    case 'mcp': return { kind, path, connection, connector: createMcpConnector(options) }
     case 'servicenow': return { kind, path, connector: createServiceNowConnector(options) }
     case 'sharepoint': return { kind, path, connector: createSharePointConnector(options) }
   }

@@ -59,7 +59,7 @@ describe('every field', () => {
   test('is set and taken away, and nothing else in the file is different', () => {
     const missing = new Set((Object.keys(PACKAGE_PARTS) as PartName[]).filter((part) => part !== 'policies').flatMap((part) => [...fieldsOfFormat(part)]))
     let count = 0
-    for (const files of [everything, refund, good('credit'), good('complaints'), good('helpdesk'), good('judges'), good('tasks')]) {
+    for (const files of [everything, refund, good('credit'), good('complaints'), good('helpdesk'), good('judges'), good('servers'), good('tasks')]) {
       for (const file of YAML(files)) {
         const { part } = partOfPath(file)!
         const value = valueIn(files, file)

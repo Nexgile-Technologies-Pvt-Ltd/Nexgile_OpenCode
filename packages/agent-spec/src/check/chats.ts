@@ -8,6 +8,7 @@ export function checkChats(known: Known, add: Add): void {
     if (!agent.chat) continue
     checkActions(known, agent, add)
     checkMemories(known, agent, add)
+    checkPromptValues(agent, add)
   }
 }
 
@@ -27,6 +28,20 @@ function checkActions(known: Known, agent: Agent, add: Add): void {
         path: at >= 0 ? ['tools', at] : ['team', 'helpers', agent.team!.helpers.findIndex((helper) => helper.agent === member.id), 'agent'],
         message: `People can talk with the agent "${agent.id}", and ${member === agent ? 'it' : `its helper "${member.id}"`} can use the action "${id}", which has no limit and needs no approval. Nothing would hold it up in a conversation.`,
         fix: `Write a limit into ${file}: { count_of: actions, max: 5, per: day, for: person }. Or an approval: { when: always, by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }. Or take "chat" out of ${filePath('agents', agent.id)}.`,
+      })
+    }
+  }
+}
+
+/** The same holds for the values of the prompts in its instructions. A helper gets them from the agent that asks it. */
+function checkPromptValues({ id, prompts = [] }: Agent, add: Add): void {
+  for (const [index, { read, with: given = {} }] of prompts.entries()) {
+    for (const [name, text] of Object.entries(given)) {
+      if (!text.includes('${')) continue
+      add({
+        code: 'CHAT_WITHOUT_INPUT', file: filePath('agents', id), path: ['prompts', index, 'with', name],
+        message: `People can talk with the agent "${id}", and the value "${name}" of the prompt "${read}" comes from its input. Nobody gives an input in a conversation, so the value would be missing.`,
+        fix: `Write a fixed text for "${name}" ${HERE}, or take "chat" out. Or make a second agent for conversations, without this value.`,
       })
     }
   }

@@ -1,5 +1,5 @@
 /** What several agents have, given to one. */
-import { type Agent, type DataSchema, durationMs, PACKAGE_LIMITS } from '../schema/index.ts'
+import { type Agent, type DataSchema, durationMs, PACKAGE_LIMITS, promptReadsOf } from '../schema/index.ts'
 import { Impossible } from './impossible.ts'
 
 /** What counts when the file of an agent says nothing (docs/agents/agent-step.md). */
@@ -15,7 +15,8 @@ const once = <T>(lists: ReadonlyArray<readonly T[] | undefined>): T[] => [...new
 
 /** `more`: tools that no agent has, because a step of the workflow used them. */
 export function toolsOf(agents: readonly Agent[], more: readonly string[]): Pick<Agent, 'tools' | 'mode' | 'knows' | 'skills'> {
-  const tools = once([...agents.map((agent) => agent.tools), more])
+  // the values of a prompt come from the input of its own agent, which this one does not have. So it reads the prompt with a tool
+  const tools = once([...agents.map((agent) => agent.tools), more, ...agents.map(promptReadsOf)])
   const knows = once(agents.map((agent) => agent.knows))
   const skills = once(agents.map((agent) => agent.skills))
   if (tools.length > PACKAGE_LIMITS.tools) throw new Impossible('too_many_tools', `Together they use ${tools.length} tools, and one agent has at most ${PACKAGE_LIMITS.tools}.`)
@@ -42,7 +43,7 @@ const LONGEST_MINUTES = 24 * 60
 /** The instructions of one agent as a part of those of another one. */
 export function partFor(agent: Agent): string {
   const finds = Object.entries(agent.output.properties).map(([name, field]) => `- ${name}${field.description === undefined ? '' : `: ${field.description}`}${choicesOf(field)}`)
-  return [`## ${agent.id}: ${agent.title}`, agent.role.trim(), agent.instructions.trim(), `What has to come out of it:\n${finds.join('\n')}`].join('\n\n')
+  return [`## ${agent.id}: ${agent.title}`, agent.role.trim(), agent.instructions.trim(), ...promptReadsOf(agent).map((ref) => `More about what to do stands in what "${ref}" gives.`), `What has to come out of it:\n${finds.join('\n')}`].join('\n\n')
 }
 const choicesOf = (field: DataSchema): string => (field.type === 'string' && field.enum ? ` (${field.enum.join(', ')})` : '')
 

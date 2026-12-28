@@ -27,14 +27,52 @@ export const TokenServiceSchema = z.strictObject({
   /** Where the client and its secret stand in the question. Without it, `header`, which every such service has to take. */
   client_in: z.enum(['header', 'body']).optional(),
 })
-export type TokenServiceSettings = z.infer<typeof TokenServiceSchema>
+
+/** What a service of an MCP server needs on top of that, and what the page "Add an MCP server" finds out and writes here. */
+const McpTokenServiceSchema = TokenServiceSchema.extend({
+  /**
+   * `none`: the service wants no proof, because the answer comes back to an address that it knows. `signed`: the program signs with a key of its
+   * own, whose public half stands in its client document.
+   */
+  client_in: z.enum(['header', 'body', 'none', 'signed']).optional(),
+  /** The name of the service, letter by letter. The client and its tokens belong to it. */
+  issuer: addressSchema('https://login.example.com').optional(),
+  /** For whom the token is: the address by which the server calls itself (RFC 8707). */
+  resource: addressSchema('https://tools.example.com/mcp').optional(),
+})
+export type TokenServiceSettings = z.infer<typeof McpTokenServiceSchema>
+
+/** The program itself signs in, without a person (OAuth 2.0 with client credentials). */
+export const McpProgramSignInSchema = McpTokenServiceSchema
 
 /** Each person signs in with their own account of the system, on a page of its service. */
-export const PersonSignInSchema = TokenServiceSchema.extend({
-  authorize_url: addressSchema('https://login.example.com/oauth2/authorize').describe('The page on which a person agrees.'),
-})
+const page = { authorize_url: addressSchema('https://login.example.com/oauth2/authorize').describe('The page on which a person agrees.') }
+export const PersonSignInSchema = TokenServiceSchema.extend(page)
 /** `extra`: more for the address of the page, which only the catalogue of ready connections names. */
-export type PersonSignIn = z.infer<typeof PersonSignInSchema> & { extra?: Readonly<Record<string, string>> }
+type Extra = { extra?: Readonly<Record<string, string>> }
+export type AppPersonSignIn = z.infer<typeof PersonSignInSchema> & Extra
+export const McpPersonSignInSchema = McpTokenServiceSchema.extend({
+  ...page,
+  /** Whether each answer of the page has to name the service (RFC 9207). */
+  tells_issuer: z.boolean().optional(),
+})
+export type PersonSignIn = z.infer<typeof McpPersonSignInSchema> & Extra
+
+/** Headers that say who calls, from where, or how the request is written. None of them comes from whoever starts a run. */
+const NOT_PASSED_ON = /^(authorization|proxy-.*|cookie2?|set-cookie|host|origin|referer|forwarded|via|x-forwarded-.*|x-real-ip|x-api-key|content-.*|accept|accept-encoding|transfer-encoding|te|trailer|upgrade|connection|keep-alive|expect|date|user-agent|mcp-.*|idempotency-key|if-.*|sec-.*|.*(token|secret|password|api-?key|session).*)$/i
+export const MOST_PASSED_ON = 20
+
+/** Names of headers that come with the start of a run and go along with each call of this connection, such as the tenant of the caller. */
+export const PassOnSchema = z
+  .array(
+    z.string().superRefine((name, ctx) => {
+      if (!/^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,100}$/.test(name)) ctx.addIssue({ code: 'custom', message: 'This is not the name of a header. For example "x-acme-tenant".' })
+      else if (NOT_PASSED_ON.test(name)) ctx.addIssue({ code: 'custom', message: `"${name}" says who calls or how, and nobody who starts a run says that for the connection.` })
+    }),
+  )
+  .max(MOST_PASSED_ON)
+  .refine((names) => new Set(names.map((name) => name.toLowerCase())).size === names.length, 'A name stands here twice.')
+export const isPassedOn = (name: string): boolean => PassOnSchema.safeParse([name]).success
 
 /** Every address in what a connection says about its sign-in, with its place. */
 export function signInAddresses(signIn: unknown): Array<[string[], string]> {
@@ -43,6 +81,22 @@ export function signInAddresses(signIn: unknown): Array<[string[], string]> {
     typeof given === 'object' && given !== null ? Object.entries(given as Record<string, unknown>).flatMap(([name, value]) => (name.endsWith('_url') && typeof value === 'string' ? [[['sign_in', way, name], value] as [string[], string]] : [])) : [],
   )
 }
+
+/** What a sign-in needs so that it can be proven, with its place, or null. */
+export function proofProblem(signIn: unknown): [string[], string] | null {
+  if (typeof signIn !== 'object' || signIn === null) return null
+  for (const [way, given] of Object.entries(signIn)) {
+    const { client_in, issuer, tells_issuer } = (typeof given === 'object' && given !== null ? given : {}) as Partial<PersonSignIn>
+    if (client_in === 'signed' && issuer === undefined) return [['sign_in', way, 'issuer'], 'What the program signs is for one service alone. Write its name: "issuer".']
+    if (tells_issuer === true && issuer === undefined) return [['sign_in', way, 'issuer'], 'Write the name of the service, so that its answer can be compared with it: "issuer".']
+    if (way === 'oauth' && client_in === 'none') return [['sign_in', way, 'client_in'], 'A program that signs in for itself has to prove who it is: "header", "body" or "signed".']
+  }
+  return null
+}
+
+/** Whether the secret of the connection is a part of its sign-in. A client that signs, or that proves nothing, has none. */
+export const needsNoSecret = ({ sign_in: signIn }: { sign_in?: unknown }): boolean =>
+  signIn === 'none' || (typeof signIn === 'object' && signIn !== null && Object.values(signIn).some((given) => ['none', 'signed'].includes((given as { client_in?: string } | null)?.client_in ?? '')))
 
 function addressProblem(value: string, example: string): string | null {
   if (!URL.canParse(value)) return `This is not a full address. ${example}`

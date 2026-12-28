@@ -506,7 +506,8 @@ export class Gateway implements ActionGateway {
     const { tool: ref, forPerson } = p.request
     if (!tool || !holder.tools.has(`${ref.kind}:${ref.id}`)) throw new Refused('not_named', `There is no tool "${ref.kind}:${ref.id}" for you.`)
     if (ref.kind === 'action' && !holder.mayAct) throw new Refused('not_named', 'This agent only reads. It cannot change anything.')
-    if (caller && (!caller.tools.has(`${ref.kind}:${ref.id}`) || (ref.kind === 'action' && !caller.mayAct))) throw new Refused('not_named', `The agent that asked you has no right to "${ref.kind}:${ref.id}", so you have none now.`, { calledBy: p.request.calledBy! })
+    // the agent that asks a helper does not hear what the instructions of the helper say, so it needs no right to them
+    if (caller && !holder.prompts?.has(`${ref.kind}:${ref.id}`) && (!caller.tools.has(`${ref.kind}:${ref.id}`) || (ref.kind === 'action' && !caller.mayAct))) throw new Refused('not_named', `The agent that asked you has no right to "${ref.kind}:${ref.id}", so you have none now.`, { calledBy: p.request.calledBy! })
     if (forPerson === null && connectionsOf(tool, 'person').length > 0) throw new Refused('not_valid', 'This system is used with the access of a person, and nobody is named.')
     return tool
   }
@@ -523,7 +524,7 @@ export class Gateway implements ActionGateway {
     const { own, others } = actor.kind === 'agent' || actor.kind === 'workflow' ? await this.accountsOf(areaId, p.release, actor) : { own: new Map(), others: new Map() }
     const accounts = new Map([...others, ...own, ...Object.entries(before?.accounts ?? {})])
     if (before === null && !own.has(tool.connection.name)) throw new Refused('no_access', `You may not use the system "${tool.connection.name}" in this area.`, { connection: tool.connection.name })
-    if (before === null && calledBy !== undefined) {
+    if (before === null && calledBy !== undefined && !(actor.kind === 'agent' && p.release.agent(actor.id)?.prompts?.has(`${tool.kind}:${tool.id}`))) {
       const callers = await this.accountsOf(areaId, p.release, { kind: 'agent', id: calledBy })
       if (!callers.own.has(tool.connection.name)) throw new Refused('no_access', `The agent that asked you may not use the system "${tool.connection.name}" in this area, so you may not use it now.`, { connection: tool.connection.name, calledBy })
     }

@@ -113,6 +113,11 @@ export const helper: Phrase = (value, say) => {
   const { agent, hands_over: objects } = fieldsOf(value)
   return itemsOf(objects).length > 0 ? say.t('studio.changes.value.helperWrites', { name: raw(agent), objects: formatList(itemsOf(objects).map(raw)) }) : raw(agent)
 }
+/** A prompt of a server in the instructions of an agent, and what it gets. */
+export const prompt: Phrase = (value, say) => {
+  const { read, with: given } = fieldsOf(value)
+  return Object.keys(fieldsOf(given)).length > 0 ? say.t('studio.changes.value.promptWith', { name: raw(read), values: any(given, say) }) : raw(read)
+}
 /** Who may talk with an agent, and what one conversation may cost. */
 export const chat: Phrase = (value, say) => {
   const { open_to: people, budget } = fieldsOf(value)
@@ -198,7 +203,7 @@ export const keyParts: Phrase = (value, say) => (Array.isArray(value) && value.l
 
 export const callKind: Phrase = (value, say) => {
   const call = fieldsOf(value)
-  const kind = 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table' in call ? 'table' : null
+  const kind = 'action' in call ? 'app' : 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'resource' in call ? 'resource' : 'prompt' in call ? 'prompt' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table' in call ? 'table' : null
   return kind ? wordOf('call', kind, say) : any(value, say)
 }
 export const callPerson: Phrase = (value, say) => {

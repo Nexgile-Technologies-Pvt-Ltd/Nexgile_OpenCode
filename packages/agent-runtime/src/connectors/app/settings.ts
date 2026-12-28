@@ -14,7 +14,7 @@ import { rightsNeeded } from '@nexgile/agent-connectors/rights'
 import { addressesOf, filledLine } from '@nexgile/agent-connectors/calls'
 import type { ActionDescription, AppDescription } from '@nexgile/agent-connectors/schema'
 import type { HttpSettings } from '../http/settings.ts'
-import { addressSchema, encryptionProblem, line, type PersonSignIn, problemIn, TlsSchema } from '../settings.ts'
+import { addressSchema, type AppPersonSignIn, encryptionProblem, line, problemIn, TlsSchema } from '../settings.ts'
 
 /** The catalogue: the descriptions by the id of the system. */
 export type Apps = Readonly<Record<string, AppDescription>>
@@ -63,7 +63,7 @@ const waysOf = (app: AppDescription, signIn: AppSettings['sign_in']) => (signIn 
 
 /** A connection with everything that the description says: the settings of the way over HTTP, and what the area allows. */
 export interface OpenApp extends Pick<HttpSettings, 'url' | 'at_once' | 'per_second'> {
-  sign_in: HttpSettings['sign_in'] | { person: PersonSignIn }
+  sign_in: HttpSettings['sign_in'] | { person: AppPersonSignIn }
   app: AppDescription
   /** By their names in the description. */
   addresses: Readonly<Record<string, string>>

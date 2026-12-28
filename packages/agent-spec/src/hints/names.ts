@@ -88,6 +88,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'model') return models(here)
       if (/^(?:tools|knows|team\.tools)\.\*$/.test(where)) return tools(here)
       if (where === 'skills.*') return things(here, 'skills')
+      if (where === 'prompts.*.read') return things(here, 'reads').filter(({ name }) => textAt(here.value('reads', name), ['call', 'prompt']) !== '')
       if (where === 'memory.about') return fieldsOf(at(file, ['input']))
       if (where === 'team.helpers.*.agent') return things(here, 'agents').filter(({ name }) => name !== here.id)
       return where === 'team.helpers.*.hands_over.*' ? things(here, 'objects') : null
@@ -155,6 +156,7 @@ export function fieldNamesAt(here: Here, path: ProblemPath): Name[] | null {
   const where = patternOf(path)
   const last = path.at(-1)
   switch (here.part) {
+    case 'agents': return where === 'prompts.*.with' ? inputOf(here, 'reads', textAt(file, [...path.slice(0, -1), 'read'])) : null
     case 'workflows': {
       if (where === 'triggers.*.input') return fieldsOf(at(file, ['input']))
       if (last !== 'with') return null

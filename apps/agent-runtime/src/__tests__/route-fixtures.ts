@@ -237,6 +237,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'my_connections.take_back': { who: 'any_role', keys: false, status: 204, request: async (program, roles) => ({ path: `/api/v1/areas/finance/my-connections/${await ownAccounts(program, { connectedBy: roles })}` }) },
   // it says so to everybody: the address names no connection. `person-access.integration.ts` goes the whole way
   'my_connections.page': { who: 'anyone', status: 400, request: at('/connect') },
+  'oauth_client.document': { who: 'anyone', status: 200, request: at('/connect/client.json') },
   // a page that says so: this browser has not begun it
   'my_connections.complete': { who: 'anyone', status: 400, request: at('/connect/callback?state=x&code=x') },
   // nobody has signed this event

@@ -20,9 +20,10 @@ import {
 } from '../../store/index.ts'
 import { CallFailure, NO_PERSON_ACCESS, SETTINGS_AWAY, whyNoSettings } from '../failure.ts'
 import { Gate } from '../http/gate.ts'
-import type { PersonSignIn } from '../settings.ts'
+import { issuerProblem } from '../mcp/sign-in/answer.ts'
+import { needsNoSecret, type PersonSignIn } from '../settings.ts'
 import { addressOf, personSignInOf } from '../sign-in.ts'
-import { askForTokens, type GivenTokens, lifeOf, TokenRefused } from '../token-service.ts'
+import { askForTokens, type GivenTokens, lifeOf, type Signer, TokenRefused } from '../token-service.ts'
 
 /** So long a run waits for a person, who is reminded once in the middle of it. */
 const WAIT_MS = 14 * 86_400_000
@@ -44,6 +45,8 @@ export interface PersonAccessDeps {
   clock: Clock
   /** Where the service sends the browser back to. It has to be registered there. */
   redirectUri: string
+  /** For a service that knows this program by its client document. */
+  sign?: Signer
   /** The page of this program that begins it, for the text of a question. */
   linkTo(areaId: string, connection: string): string
 }
@@ -120,18 +123,26 @@ export class PersonAccess {
   async begin(areaId: string, connection: string, { state, challenge }: { state: string; challenge: string }): Promise<string | null> {
     const found = await this.deps.store.inArea(areaId, (tx) => findIn(tx, connection), 'person_access.begin')
     if (!found) return null
-    const { authorize_url, client_id, scope, audience, extra } = found.signIn
+    const { authorize_url, client_id, scope, audience, resource, extra } = found.signIn
     const url = new URL(authorize_url)
-    const asks = { ...extra, response_type: 'code', client_id, redirect_uri: this.deps.redirectUri, scope, audience, state, code_challenge: challenge, code_challenge_method: 'S256' }
+    const asks = { ...extra, response_type: 'code', client_id, redirect_uri: this.deps.redirectUri, scope, audience, resource, state, code_challenge: challenge, code_challenge_method: 'S256' }
     for (const [name, value] of Object.entries(asks)) if (value !== undefined) url.searchParams.set(name, value)
     return url.href
   }
 
-  /** The person has agreed, and the browser brought this code back. The runs that wait for it go on. */
-  async complete(areaId: string, connection: string, personId: string, { code, verifier }: { code: string; verifier: string }): Promise<Connected> {
+  /** Why what a browser brought back is not from the service of this connection, or null. Then nobody uses anything of it, also not its error. */
+  async problemOfAnswer(areaId: string, connection: string, issuer: string | null): Promise<string | null> {
+    const found = await this.deps.store.inArea(areaId, (tx) => findIn(tx, connection), 'person_access.answer')
+    return found && issuerProblem({ expected: found.signIn.issuer ?? null, tellsIssuer: found.signIn.tells_issuer === true, said: issuer })
+  }
+
+  /** The person has agreed, and the browser brought this code back. The runs that wait for it go on. `issuer`: who says that the code is from it. */
+  async complete(areaId: string, connection: string, personId: string, { code, verifier, issuer = null }: { code: string; verifier: string; issuer?: string | null }): Promise<Connected> {
     const { store, clock, redirectUri } = this.deps
     const found = await store.inArea(areaId, (tx) => findIn(tx, connection), 'person_access.complete')
     if (!found) return { kind: 'gone', message: `Nobody connects an account of their own to "${connection}".` }
+    const foreign = issuerProblem({ expected: found.signIn.issuer ?? null, tellsIssuer: found.signIn.tells_issuer === true, said: issuer })
+    if (foreign !== null) return { kind: 'wrong', message: foreign }
     let given: GivenTokens
     try {
       given = await this.asked(found, await this.clientSecret(areaId, found.row), { grant_type: 'authorization_code', code, redirect_uri: redirectUri, code_verifier: verifier })
@@ -339,7 +350,8 @@ export class PersonAccess {
     return sealSecret(this.deps.keys, ['access', areaId, connection, personId], JSON.stringify(kept))
   }
 
-  private async clientSecret(areaId: string, row: ConnectionRow): Promise<string> {
+  private async clientSecret(areaId: string, row: ConnectionRow): Promise<string | null> {
+    if (needsNoSecret(row.settings)) return null
     if (row.secret === null) throw new CallFailure('not_sent', 'no_secret', `The connection "${row.name}" needs the secret of its client, and none is stored.`)
     try {
       return await this.deps.secretOf(areaId, row.secret)
@@ -350,8 +362,8 @@ export class PersonAccess {
     }
   }
 
-  private asked({ row, signIn }: Found, secret: string, grant: Record<string, string>): Promise<GivenTokens> {
-    return askForTokens({ settings: signIn, secret, system: `"${row.name}"` }, grant, { fetch: this.deps.fetch, now: () => this.deps.clock.now(), withinMs: SERVICE_WITHIN_MS })
+  private asked({ row, signIn }: Found, secret: string | null, grant: Record<string, string>): Promise<GivenTokens> {
+    return askForTokens({ settings: signIn, secret, system: `"${row.name}"` }, grant, { fetch: this.deps.fetch, now: () => this.deps.clock.now(), sign: this.deps.sign, withinMs: SERVICE_WITHIN_MS })
   }
 
   /** The runs that wait for exactly this go on. */
@@ -367,4 +379,4 @@ async function findIn(tx: AreaTx, connection: string): Promise<Found | null> {
   return row && signIn && { row, signIn }
 }
 
-const fingerprint = ({ row, signIn }: Found): string => createHash('sha256').update(JSON.stringify([row.kind, addressOf(row.settings), signIn.token_url, signIn.client_id])).digest('hex')
+const fingerprint = ({ row, signIn }: Found): string => createHash('sha256').update(JSON.stringify([row.kind, addressOf(row.settings), signIn.token_url, signIn.client_id, ...(signIn.issuer === undefined ? [] : [signIn.issuer])])).digest('hex')

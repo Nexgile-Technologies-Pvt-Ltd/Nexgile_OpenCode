@@ -625,4 +625,8 @@ permit (principal == Agent::"summary", action == Action::"get-invoice", resource
 `, `              amount: \${steps.read-letter.output.amount}
 `)],
   },
+  {
+    code: 'PROMPT_DOES_NOT_FIT', name: 'a-value-that-is-missing', base: 'servers', at: { file: 'agents/answers.yaml', path: 'prompts[0]' },
+    changes: [swap('agents/answers.yaml', '{ read: house-style, with: { language: "${input.language}" } }', '{ read: house-style }')],
+  },
 ]

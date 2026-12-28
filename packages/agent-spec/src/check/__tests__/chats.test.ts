@@ -47,6 +47,17 @@ describe('a memory in a conversation', () => {
   })
 })
 
+describe('a prompt in a conversation', () => {
+  const CHAT = 'agents/answers.yaml'
+  const talks = [swap(CHAT, 'budget:', `${TALKS}budget:`), swap('policies/handbook.cedar', 'principal == Agent::"answers"', 'principal')] as const
+  test('its values are fixed texts, because nobody gives an input', () => {
+    const [finding, ...others] = found('servers', ...talks)
+    expect(others).toEqual([])
+    expect(finding).toMatchObject({ code: 'CHAT_WITHOUT_INPUT', file: CHAT, path: ['prompts', 0, 'with', 'language'] })
+    expect(codes('servers', ...talks, swap(CHAT, 'language: "${input.language}"', 'language: German'))).toEqual([])
+  })
+})
+
 describe('the right of the person', () => {
   const CEDAR = 'policies/helpdesk.cedar'
   const EMPLOYEE = 'principal in Role::"employee"'

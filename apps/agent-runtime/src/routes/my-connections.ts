@@ -4,6 +4,9 @@
  * take it back here. (docs/agents/person-access.md)
  */
 import { z } from 'zod'
+import { clientDocument, programKeysOf } from '@nexgile/agent-runtime/connectors/mcp'
+import { clientAddress, CLIENT_PATH, CONNECT_PATH } from '../connectors-part.ts'
+import { hasFeature } from '../features.ts'
 import { HttpError } from '../http/errors.ts'
 import { Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
@@ -19,6 +22,19 @@ const attempts = new Attempts(
 /** A page of the console to come back to: a path below this Runtime. */
 const To = z.object({ to: z.string().optional() })
 const params = z.object({ area: z.string(), connection: z.string().max(200) })
+
+/** The fields that a service reads (OAuth Client ID Metadata Document, RFC 7591). */
+const ClientDocument = z.object({
+  client_id: z.string(),
+  client_name: z.string(),
+  client_uri: z.string(),
+  redirect_uris: z.array(z.string()),
+  grant_types: z.array(z.string()),
+  response_types: z.array(z.string()),
+  token_endpoint_auth_method: z.string(),
+  token_endpoint_auth_signing_alg: z.string(),
+  jwks: z.object({ keys: z.array(z.object({ kty: z.string(), crv: z.string(), x: z.string(), y: z.string(), kid: z.string(), alg: z.string(), use: z.string() })) }),
+})
 
 interface About {
   area: string
@@ -116,15 +132,29 @@ export const myConnectionRoutes = [
     },
   }),
   route({
+    id: 'oauth_client.document',
+    method: 'GET',
+    path: CLIENT_PATH,
+    who: { kind: 'anyone', why: 'the sign-in service of an MCP server reads it to know this program, and it holds only an address and a public key' },
+    summary: 'What this program is to the sign-in service of an MCP server: a client with this address as its name, the page that people come back to, and the public key with which it signs.',
+    errors: ['not_found'],
+    answer: { own: 'The document (OAuth Client ID Metadata Document)', json: { 200: ClientDocument } },
+    handle: async ({ runtime: { settings } }) => {
+      if (!settings.areas.some(({ id }) => hasFeature(settings, id, 'mcp'))) throw new HttpError('not_found', 'No area of this Runtime uses it.')
+      const home = `${settings.address.origin}${settings.address.path}`
+      return Response.json(ClientDocument.parse(clientDocument({ address: clientAddress(settings), home, redirectUri: `${home}${CONNECT_PATH}/callback`, keys: programKeysOf(settings.encryptionKeys) })))
+    },
+  }),
+  route({
     id: 'my_connections.complete',
     method: 'GET',
     path: '/connect/callback',
     who: { kind: 'anyone', why: 'it takes only what the service gave to the same browser and the same person that began it' },
     summary: 'Where the sign-in service of a business system sends the browser back to. Register this address there.',
-    query: z.object({ state: z.string().max(200).optional(), code: z.string().max(10_000).optional(), error: z.string().max(200).optional() }),
+    query: z.object({ state: z.string().max(200).optional(), code: z.string().max(10_000).optional(), error: z.string().max(200).optional(), iss: z.string().max(2_000).optional() }),
     answer: { own: 'The way to the page that the person came from', status: 302, or: { 200: 'A page: the account is connected', 400: 'A page: this came too late, or twice', 403: 'A page: the person or the service said no', 404: 'A page: there is no such connection any more', 502: 'A page: the answer of the service cannot be used', 503: 'A page: the service does not answer' } },
     async handle(ctx) {
-      const { runtime, request, query: { state = '', code, error } } = ctx
+      const { runtime, request, query: { state = '', code, error, iss = null } } = ctx
       const { attempt, isOver, cookies } = attempts.take(ctx, state)
       // the attempt has the whole path, and the page that begins it wants what stands below the address of this Runtime
       const again = attempt && { ...attempt, to: attempt.to?.slice(runtime.settings.address.path.length) }
@@ -133,12 +163,15 @@ export const myConnectionRoutes = [
       const caller = await sessionCaller(runtime, request)
       // somebody else has signed in to this browser meanwhile, or the person has no role any more
       if (caller?.id !== person || !caller.areas.get(area)?.size) return page('ended', ctx, again, { cookies })
+      // from another service, its error says nothing about this one
+      const foreign = await runtime.personAccess.problemOfAnswer(area, connection, iss)
+      if (foreign !== null) return page('wrong', ctx, again, { cookies, reason: foreign })
       if (error !== undefined || code === undefined) {
         const isDown = error === 'temporarily_unavailable' || error === 'server_error'
         const isDenied = error === undefined || error === 'access_denied'
         return page(isDown ? 'down' : isDenied ? 'denied' : 'wrong', ctx, again, { cookies, ...(isDenied ? {} : { reason: `The service sent the browser back with ${/^[a-z_]{1,60}$/.test(error!) ? error : 'an error'}.` }) })
       }
-      const result = await runtime.personAccess.complete(area, connection, person, { code, verifier })
+      const result = await runtime.personAccess.complete(area, connection, person, { code, verifier, issuer: iss })
       if (result.kind === 'gone') return page('unknown', ctx, null, { cookies })
       if (result.kind !== 'connected') return page(result.kind, ctx, again, { cookies, reason: result.message })
       runtime.log.info('access_connected', { area, connection, person })

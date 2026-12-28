@@ -1,0 +1,7 @@
+# Everything here comes from one MCP server: a tool that finds pages, the pages as texts, and a prompt that says how the shop answers.
+format: nexgile.agents/v1
+name: servers
+version: "1.0.0"
+title: Questions about the handbook
+description: Answers questions of employees with the pages of the handbook, in their language and in the way the shop writes.
+owner: role:people-lead

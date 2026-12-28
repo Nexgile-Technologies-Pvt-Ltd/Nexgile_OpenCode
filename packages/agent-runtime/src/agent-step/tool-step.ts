@@ -45,7 +45,7 @@ function longestWaitMs(result: ActionResult): number {
 
 /** What the model is told, and what the step needs to know about it. */
 export type ToolOutcome =
-  | { kind: 'told'; text: string; isError: boolean; receipt: string | null; ms: number; /** Of a search for a decision. */ documents?: SourceDocument[] }
+  | { kind: 'told'; text: string; isError: boolean; receipt: string | null; ms: number; /** Of a search for a decision. */ documents?: SourceDocument[]; /** With `keepsOutput`. */ output?: Json; /** With `keepsOutput`: why there is none, for a person. */ problem?: string }
   | { kind: 'unknown'; attemptId: string; ms: number }
 
 type SavedAct =
@@ -68,6 +68,8 @@ export interface ToolStepInput {
   request: ActionRequest
   /** The step needs the documents that a read has found, and not only its answer. */
   keepsDocuments?: boolean
+  /** The step needs the answer itself, and not only the text for the model. */
+  keepsOutput?: boolean
   /** When the time of the run is over: a person is not waited for any longer. */
   until?: Date | null
 }
@@ -118,7 +120,7 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
 }
 
 /** `again`: the call was held back here, and the stop may be over. `waitedMs`: for its system. */
-async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false }: ToolStepInput, request: ActionRequest, key: string, again: boolean, waitedMs = 0): Promise<SavedAct> {
+async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false, keepsOutput = false }: ToolStepInput, request: ActionRequest, key: string, again: boolean, waitedMs = 0): Promise<SavedAct> {
   const { scope, requestKey, agentId, calledBy } = request
   // Only what stops the whole run is asked here: the gateway knows the tool, and asks before each call. A stop of the agent that asked holds its helper too
   const agents = [agentId, calledBy].flatMap((id) => (typeof id === 'string' ? [{ agentId: id }] : []))
@@ -146,7 +148,8 @@ async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false }: 
       if (result.kind === 'unknown' || result.kind === 'waiting' || result.kind === 'needs_access' || result.kind === 'needs_worker') return { ...result, ms }
       const receipt = result.kind === 'done' ? result.receipt : null
       const documents = keepsDocuments && result.kind === 'done' ? { documents: result.documents ?? [] } : {}
-      return { kind: 'told', text: tell(result, request), isError: result.kind !== 'done', receipt, ms, ...documents } satisfies ToolOutcome as unknown as Json
+      const output = !keepsOutput ? {} : result.kind === 'done' ? { output: result.output } : { problem: `${result.message} (${result.code})` }
+      return { kind: 'told', text: tell(result, request), isError: result.kind !== 'done', receipt, ms, ...documents, ...output } satisfies ToolOutcome as unknown as Json
     },
     TOOL_OPTIONS,
   )

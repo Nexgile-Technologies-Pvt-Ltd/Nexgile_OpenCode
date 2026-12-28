@@ -25,7 +25,7 @@ docker run --rm -v /etc/nexgile-agents:/etc/nexgile-agents:ro nexgile/agent-runt
 | `studio` | Connects this Runtime with Nexgile Studio, says how the connection is, and ends it ([connect-studio.md](connect-studio.md#pair-a-runtime)) |
 | `boxes` | `boxes serve` is the service that makes sealed boxes for code, a program of its own with [settings of its own](sealed-box.md#settings-of-the-service). `boxes state` says how it is, and `boxes try` runs a program in a box ([sealed-box.md](sealed-box.md#try-a-program)) |
 | `draft-map` | Drafts the business map from a SQL database ([business-map.md](business-map.md#drafts-from-a-database)), from the OpenAPI file of a service ([drafts-from-openapi.md](drafts-from-openapi.md)), or from written procedures ([drafts-from-documents.md](drafts-from-documents.md)). It needs no settings and no running Runtime |
-| `try-read` | Checks a connection to a database ([databases.md](databases.md#try-a-connection-and-a-read)) or to a system of the catalogue ([ready-connections.md](ready-connections.md#try-it)), or names the tools of an MCP server ([mcp.md](mcp.md#find-a-tool-and-its-digest)), and tries a read of a package with it, also from an HTTP service ([http.md](http.md#try-a-connection-and-a-read)), from ServiceNow ([servicenow.md](servicenow.md#try-it)) or from SharePoint ([sharepoint.md](sharepoint.md#try-it)). It needs no settings and no running Runtime |
+| `try-read` | Checks a connection to a database ([databases.md](databases.md#try-a-connection-and-a-read)) or to a system of the catalogue ([ready-connections.md](ready-connections.md#try-it)), or names the tools, texts and prompts of an MCP server ([mcp.md](mcp.md#find-a-tool-and-its-digest)), and tries a read of a package with it, also from an HTTP service ([http.md](http.md#try-a-connection-and-a-read)), from ServiceNow ([servicenow.md](servicenow.md#try-it)) or from SharePoint ([sharepoint.md](sharepoint.md#try-it)). It needs no settings and no running Runtime |
 | `check-map` | Holds the business map of a package in a folder against its databases, its systems and past cases ([map-checks.md](map-checks.md#reads-and-actions)): `nexgile-agents map check`, and with it the reads and the actions. It needs no settings and no running Runtime |
 | `try-models` | Asks every model of the settings one short question: does it answer, can it call a tool, what did it cost ([models.md](models.md#try-the-models)). It needs no running Runtime and no database |
 | `version` | Prints the version |
@@ -214,7 +214,7 @@ Then its pages come into the Console of this area and its routes answer. In ever
 | `flows` | Schedules and addresses for events on a page |
 | `hosted` | A Runtime of ours for trials |
 | `knowledge` | [Search by meaning](search.md) in the documents of a package. Knowledge bases that many agents share are being built |
-| `mcp` | More parts of the protocol for tools |
+| `mcp` | More of [MCP servers](mcp.md): the program signs in by itself, by its own document |
 | `outside_index` | An index for the search outside of this Runtime |
 | `quality` | Judging the answers of agents |
 | `runs` | Finding and comparing runs by everything in them. Runs from before the update are counted beside the other work, the newest first; the log says `old_runs_counted` when it is done |

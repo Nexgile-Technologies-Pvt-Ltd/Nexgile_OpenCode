@@ -27,6 +27,8 @@ export const MAP_FIELDS = {
   together: ['maxAmount', 'reason'],
   httpCall: ['method', 'path', 'query', 'headers', 'body', 'isError'],
   toolCall: ['tool', 'digest'],
+  resourceCall: ['resource'],
+  promptCall: ['prompt', 'digest', 'values'],
   functionCall: ['function', 'version'],
   appCall: ['action', 'version', 'values', 'limit'],
   tableCall: ['table', 'columns', 'where', 'person', 'order', 'limit', 'behind'],
@@ -152,6 +154,18 @@ interface ToolCall {
   /** The digest of the name, the description and both schemas of the tool. */
   digest: Sha256
 }
+interface ResourceCall {
+  /** The address of one text of the MCP server. A field of the input stands in braces: "invoices://{invoiceId}". */
+  resource: string
+}
+interface PromptCall {
+  /** The name of one prompt of the MCP server. */
+  prompt: string
+  /** The digest of the prompt: its description, its values and its text. */
+  digest: Sha256
+  /** For each value of the prompt a fixed text, which the server gets, or a field of the input, which it never sees. Without it, each field of the input. */
+  values?: { readonly [name: string]: string | AnyExpr }
+}
 interface FunctionCall {
   /** The name of the function in the action worker. */
   function: string
@@ -223,11 +237,14 @@ interface RecordCall {
   values: { readonly [column: string]: Sent }
 }
 
-export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST'> | ToolCall | TableCall | QueryCall | SearchCall | FactsCall | FunctionCall | AppReadCall
+export type ReadCall = HttpCall<'GET' | 'HEAD' | 'POST'> | ToolCall | ResourceCall | PromptCall | TableCall | QueryCall | SearchCall | FactsCall | FunctionCall | AppReadCall
 export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCall | RecordCall | FunctionCall | AppCall
 
 /** The call as it is, or a function that gets the input and gives the call, so that fields of the input can be sent. */
 type CallOf<Call, I extends Shape> = Call | ((values: { input: ObjectExpr<I>; output: UnknownExpr }) => Call)
+
+const textsOf = (values: object, where: string): Record<string, string> =>
+  Object.fromEntries(Object.entries(values).map(([name, value]) => [name, templateText(typeof value === 'number' || typeof value === 'boolean' ? String(value) : value, `${where}.${name}`)]))
 
 function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'action'): Record<string, unknown> {
   const call = typeof given === 'function' ? describing(() => (given as (values: object) => unknown)({ input: root('input', input, `the input of ${of}`), output: root('output', undefined, `the answer to ${of}`) }), touch) : given
@@ -235,10 +252,15 @@ function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'actio
   const sent = (value: unknown, where: string) => (value === undefined ? undefined : passedOn(value, where))
   if ('method' in call) {
     only(call, 'A call with "method"', MAP_FIELDS.httpCall)
-    const query = call.query === undefined ? undefined : Object.fromEntries(Object.entries(call.query as object).map(([name, value]) => [name, templateText(typeof value === 'number' || typeof value === 'boolean' ? String(value) : value, `call.query.${name}`)]))
+    const query = call.query === undefined ? undefined : textsOf(call.query as object, 'call.query')
     return said({ method: call.method, path: call.path, query, headers: call.headers, body: sent(call.body, 'call.body'), is_error: call.isError === undefined ? undefined : conditionText(call.isError, 'call.isError') })
   }
   if ('tool' in call) return only(call, 'A call with "tool"', MAP_FIELDS.toolCall) ?? { tool: call.tool, digest: call.digest }
+  if ('resource' in call) return only(call, 'A call with "resource"', MAP_FIELDS.resourceCall) ?? { resource: call.resource }
+  if ('prompt' in call) {
+    only(call, 'A call with "prompt"', MAP_FIELDS.promptCall)
+    return said({ prompt: call.prompt, digest: call.digest, values: call.values === undefined ? undefined : textsOf(call.values as object, 'call.values') })
+  }
   if ('function' in call) return only(call, 'A call with "function"', MAP_FIELDS.functionCall) ?? { function: call.function, version: call.version }
   if ('action' in call) {
     only(call, 'A call with "action"', MAP_FIELDS.appCall)

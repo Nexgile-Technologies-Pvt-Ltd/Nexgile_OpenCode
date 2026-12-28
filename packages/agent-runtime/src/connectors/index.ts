@@ -21,6 +21,10 @@ export interface ConnectorsParts {
   people?: Pick<PersonAccess, 'tokenOf'>
   /** A call has met another tool than the approved one: `ToolWatch.sawAtCall`. */
   toolChanged?: McpConnectorOptions['changed']
+  /** Whether the new parts of MCP are on in this area: texts, prompts, and what a server asks back. */
+  hasNewMcp?(areaId: string): boolean
+  /** With what the program shows at a sign-in service that its client is its own. */
+  sign?: McpConnectorOptions['sign']
   /** When something was read. The actions of a run have the same time, so that it is known what was read before and after them. */
   now?: () => Date
   /** `Network.fetch` of the program. */
@@ -44,6 +48,9 @@ export interface Connectors {
   accountOf: AppConnector['account']
   /** For the watch: all tools that a server offers now. */
   lookAtTools: McpConnector['look']
+  /** For the page that adds an MCP server: what it offers, and one of its prompts. Nothing of it is saved. */
+  surveyMcp: McpConnector['survey']
+  mcpPrompt: McpConnector['prompt']
   /** For the watch: what a database says about the tables, columns and queries that entries rest on. */
   lookAtDatabase: SqlConnector['look']
   /** For the watch: what a service says about itself. */
@@ -57,12 +64,13 @@ export interface Connectors {
   close(): Promise<void>
 }
 
+export { needsNoSecret } from './settings.ts'
 export { personSignInOf, settingsAt } from './sign-in.ts'
 export { databaseForms, type DatabaseForm, type FormField } from './sql/index.ts'
 export { shelvedDocuments } from './own-documents/index.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
-export function connectorsOf({ store, secretOf, people, toolChanged, fetch, documentsFetch = fetch, others = {}, urlOf, now }: ConnectorsParts): Connectors {
+export function connectorsOf({ store, secretOf, people, toolChanged, hasNewMcp, sign, fetch, documentsFetch = fetch, others = {}, urlOf, now }: ConnectorsParts): Connectors {
   const rowOf = async (areaId: string, name: string): Promise<ConnectionRow | null> => {
     const url = urlOf?.(name)
     if (url === null) return null
@@ -98,6 +106,8 @@ export function connectorsOf({ store, secretOf, people, toolChanged, fetch, docu
     connectionOf: connectionsOf('mcp'),
     confirmed: ({ areaId, connection, tool, digest }) => store.inArea(areaId, (tx) => confirmedToolDigests(tx, { connection, tool, pinnedDigest: digest }), 'connectors.confirmed_tools'),
     changed: toolChanged,
+    isNew: hasNewMcp,
+    sign,
     fetch,
     now,
   })
@@ -112,6 +122,8 @@ export function connectorsOf({ store, secretOf, people, toolChanged, fetch, docu
     testDatabase: sql.test,
     accountOf: app.account,
     lookAtTools: mcp.look,
+    surveyMcp: mcp.survey,
+    mcpPrompt: mcp.prompt,
     lookAtDatabase: sql.look,
     descriptionOf: http.description,
     async fetchFile({ areaId, from, address, signal }, take) {

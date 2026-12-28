@@ -1,0 +1,26 @@
+id: search-pages
+title: Find pages of the handbook
+connection: handbook
+call: { tool: search_pages, digest: sha256:6700505403258668c871da3cca5d0e150adb2fa508964bf9c4fd31ea6af345aa }
+input:
+  type: object
+  properties:
+    words: { type: string, title: What to look for, minLength: 1, maxLength: 200 }
+  required: [words]
+output:
+  type: object
+  properties:
+    pages:
+      type: array
+      maxItems: 20
+      items:
+        type: object
+        properties:
+          topic: { type: string }
+          title: { type: string }
+        required: [topic, title]
+  required: [pages]
+state: approved
+source: { kind: tool, ref: handbook, place: search_pages }
+owner: role:people-lead
+valid: { from: 2026-01-01, until: null }

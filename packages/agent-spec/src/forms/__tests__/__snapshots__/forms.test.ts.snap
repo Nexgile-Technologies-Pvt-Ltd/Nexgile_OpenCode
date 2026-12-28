@@ -173,6 +173,8 @@ exports[`a field with several forms each of them is recognised again, everywhere
   "reads call": [
     "method",
     "tool",
+    "resource",
+    "prompt",
     "table",
     "query",
     "search",
@@ -220,6 +222,20 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "object",
   ],
   "reads output.properties.lines.items": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "reads output.properties.pages.items": [
+    "string",
+    "integer",
+    "boolean",
+    "array",
+    "object",
+  ],
+  "reads output.properties.pages.items.field": [
     "string",
     "integer",
     "boolean",

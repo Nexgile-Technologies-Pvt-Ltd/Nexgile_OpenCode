@@ -1,7 +1,7 @@
 /** How a connection of any kind signs in, whatever its settings look like: for whoever does not know the kinds, such as the access of a person. */
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { openApp } from './app/settings.ts'
-import { type PersonSignIn, PersonSignInSchema } from './settings.ts'
+import { McpPersonSignInSchema, type PersonSignIn } from './settings.ts'
 
 const isReady = (settings: { app?: unknown }): boolean => typeof settings.app === 'string'
 
@@ -11,7 +11,7 @@ export function personSignInOf(settings: { sign_in?: unknown; app?: unknown }): 
     const signIn = openApp(settings)?.sign_in
     return typeof signIn === 'object' && 'person' in signIn ? signIn.person : null
   }
-  const found = PersonSignInSchema.safeParse((settings.sign_in as { person?: unknown } | null | undefined)?.person)
+  const found = McpPersonSignInSchema.safeParse((settings.sign_in as { person?: unknown } | null | undefined)?.person)
   return found.success ? found.data : null
 }
 
@@ -28,7 +28,8 @@ export function settingsAt(settings: JsonObject, url: string): JsonObject {
   const { url: before, sign_in: signIn } = settings
   if (typeof before !== 'string' || typeof signIn !== 'object' || signIn === null || Array.isArray(signIn)) return { ...settings, url }
   const [from, to] = [before, url].map((one) => one.replace(/\/+$/, '')) as [string, string]
-  const moved = ([name, value]: [string, Json]): [string, Json] => [name, name.endsWith('_url') && typeof value === 'string' && value.startsWith(`${from}/`) ? to + value.slice(from.length) : value]
+  const isOf = (value: Json): value is string => typeof value === 'string' && (value === from || value.startsWith(`${from}/`))
+  const moved = ([name, value]: [string, Json]): [string, Json] => [name, (name.endsWith('_url') || name === 'issuer' || name === 'resource') && isOf(value) ? to + value.slice(from.length) : value]
   const ways = Object.entries(signIn).map(([way, given]): [string, Json] => [way, typeof given === 'object' && given !== null && !Array.isArray(given) ? Object.fromEntries(Object.entries(given).map(moved)) : given])
   return { ...settings, url, sign_in: Object.fromEntries(ways) }
 }

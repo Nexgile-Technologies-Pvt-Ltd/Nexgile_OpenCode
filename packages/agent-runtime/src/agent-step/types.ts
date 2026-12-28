@@ -59,6 +59,16 @@ export interface ChatMessage {
 /** What the step gives in a conversation. */
 export type ChatAnswer = { text: string; sources: AnswerSource[] }
 
+/** A prompt of a server that belongs to the instructions of the agent. People have approved it with a sign in place of each value. */
+export interface StepPrompt {
+  ref: ToolRef
+  title: string
+  /** What its read gets: a sign for each value, so the server never sees the value itself. */
+  signs: JsonObject
+  /** The values, which the agent gets as data. A text says why they cannot be made out of this input. */
+  values: JsonObject | string
+}
+
 export interface AgentStepRequest {
   /** Unique in the run: the step's id, with the item of an `each` and the round of a `repeat`. */
   key: string
@@ -69,6 +79,7 @@ export interface AgentStepRequest {
     id: string
     role: string
     instructions: string
+    prompts?: readonly StepPrompt[]
     /** A role of `models.yaml`, such as `main`. */
     model: string
     /** Exactly the reads and actions that the agent's file names. */
@@ -171,6 +182,8 @@ export type AgentStepFailure =
   | 'content_refused'
   /** An action was started and nobody knows its result. A person has to look before the work goes on. */
   | 'action_unknown'
+  /** A prompt of its instructions cannot be used: the server has changed it, does not answer, or may not be used. */
+  | 'prompt_refused'
   /** It asked a helper the same three times and got the same answer, and nothing new came in between. */
   | 'in_circles'
   /** The time of the run was over. What was under way came to its end. */

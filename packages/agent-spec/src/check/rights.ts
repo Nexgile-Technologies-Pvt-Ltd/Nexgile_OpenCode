@@ -6,7 +6,7 @@ import { closest } from '../expr/problem.ts'
 import { placesOf } from '../files/text.ts'
 import { canEverAllow, policyHeads, type CedarEngine, type NamedEntity, type PolicyHead } from '../policy/index.ts'
 import { chatAgents } from '../chats/index.ts'
-import { filePath, toolOf, type ProblemPath } from '../schema/index.ts'
+import { filePath, promptReadsOf, toolOf, type ProblemPath } from '../schema/index.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 import { checkPolicies, type PolicyFile } from './policies.ts'
@@ -68,7 +68,8 @@ export function checkRights(known: Known, cedar: CedarEngine | null, add: Add): 
     const own = agent.tools.map((ref, index) => ({ ref, path: ['tools', index] }))
     // What its helpers do, the policies have to allow for both.
     const ofHelpers = (agent.team?.tools ?? []).map((ref, index) => ({ ref, path: ['team', 'tools', index] }))
-    for (const { ref, path } of [...own, ...ofHelpers.filter(({ ref }) => !agent.tools.includes(ref))]) {
+    const ofPrompts = promptReadsOf(agent).map((ref, index) => ({ ref, path: ['prompts', index, 'read'] })).filter(({ ref }) => !agent.tools.includes(ref))
+    for (const { ref, path } of [...own, ...ofPrompts, ...ofHelpers.filter(({ ref }) => !agent.tools.includes(ref))]) {
       const { kind, id } = toolOf(ref)
       // An action of an agent that only reads is a mistake of its own.
       if (kind === 'read' || (kind === 'action' && agent.mode === 'act')) need({ type: 'Agent', id: agent.id }, kind, id, filePath('agents', agent.id), path)

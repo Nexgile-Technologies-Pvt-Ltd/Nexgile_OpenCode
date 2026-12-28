@@ -88,6 +88,7 @@ export function checkNames(known: Known, add: Add): void {
       })
     }
     agent.skills?.forEach((name, index) => file(from, ['skills', index], 'skills', name))
+    agent.prompts?.forEach(({ read }, index) => file(from, ['prompts', index, 'read'], 'reads', read))
     agent.team?.helpers.forEach(({ agent: helper, hands_over }, index) => {
       file(from, ['team', 'helpers', index, 'agent'], 'agents', helper)
       hands_over?.forEach((name, at) => file(from, ['team', 'helpers', index, 'hands_over', at], 'objects', name))
@@ -243,7 +244,7 @@ export function usedBy(step: Step): { part: 'agents' | 'reads' | 'rules' | 'acti
 /** The kinds of connections for which a call is written (the table in `../schema/calls.ts`). */
 function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
   if ('method' in call) return ['http']
-  if ('tool' in call) return ['mcp']
+  if ('tool' in call || 'resource' in call || 'prompt' in call) return ['mcp']
   if ('function' in call) return ['worker']
   if ('search' in call) return ['documents', 'sharepoint']
   if ('facts' in call) return ['documents']
@@ -255,7 +256,7 @@ function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
 
 const CALL_OF: Record<ConnectionKind, string> = {
   http: '"method" and "path"',
-  mcp: '"tool" and "digest"',
+  mcp: '"tool" and "digest", or for a read also "resource", or "prompt" and "digest"',
   sql: '"table" with "columns", or "query"',
   sharepoint: '"search"',
   servicenow: '"table" with "columns" for a read, or with "change" and "values" for an action,',

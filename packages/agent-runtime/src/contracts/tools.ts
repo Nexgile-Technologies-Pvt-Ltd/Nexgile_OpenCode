@@ -1,6 +1,17 @@
 import type { ApprovedVersion, FoundDocument } from './documents.ts'
 import type { Json, JsonObject, Time } from './json.ts'
 
+/** What a system asks before it does the work: each question under a name of the system, and a text that only the system can read. */
+export interface AskedBack {
+  requests: Record<string, JsonObject>
+  /** It goes back exactly as it came. Null: there is none. */
+  state: string | null
+}
+/** The same with what people said, for the call that is sent once more. */
+export interface AnsweredBack extends AskedBack {
+  responses: Record<string, JsonObject>
+}
+
 /** One call to a business system. Everything in it is checked by the gateway before. */
 export interface ToolCall {
   areaId: string
@@ -25,6 +36,10 @@ export interface ToolCall {
   expectVersion: string | null
   /** The run that asks, and its request, for a system that takes calls over a restart of this program, such as an action worker. Every call of the gateway has it. */
   from?: { runId: string; requestKey: string }
+  /** What the system asked about this same work in calls before, with the answers, the first one first. */
+  answers?: readonly AnsweredBack[]
+  /** Headers from the start of the run, for a connection whose settings take them. The connector sends those that its settings name, and no other one. */
+  passOn?: Readonly<Record<string, string>>
   /** For the whole call, the repeats of a read included. When it is over, the outcome is `not_known` with the code `timeout`, or `not_sent` when nothing left. */
   timeoutMs: number
   /**
@@ -76,13 +91,15 @@ export type ToolOutcome =
       documents?: FoundDocument[]
     }
   /** The system answered no, so nothing was changed. */
-  | ({ kind: 'refused'; code: string; message: string } & AboutAttempt)
+  | ({ kind: 'refused'; code: string; message: string; asks?: AskedBack } & AboutAttempt)
   /** Proven: the call never reached the system (no address, no connection). Nothing was changed. */
   | ({ kind: 'not_sent'; code: string; message: string } & AboutAttempt)
   /** The call left and no clear answer came: a timeout, a closed connection, a 502 or 504. It may have happened. */
-  | { kind: 'not_known'; code: string; message: string }
+  | { kind: 'not_known'; code: string; message: string; asks?: AskedBack }
 
 /**
+ * `asks`, for the code `asks_back`: a person can answer this, and then the same call is sent again with `answers`.
+ *
  * `ofAttempt`: said of a write by a system that takes each `attemptId` once and gives a repeat the end of the first call. So it holds for all
  * calls of this attempt, and the ledger need not look what an earlier one did. Without it, a no to a repeat says nothing about the first call.
  */

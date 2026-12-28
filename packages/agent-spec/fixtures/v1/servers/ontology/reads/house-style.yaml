@@ -1,0 +1,21 @@
+id: house-style
+title: How the shop answers
+connection: handbook
+call:
+  prompt: answer_in_house_style
+  digest: sha256:a8c72b8ad6f3fe8c3e3caab7b263b40a471a8c711010da236c8602572b6e7025
+  values: { tone: friendly, language: "${input.language}" }   # the server gets "friendly", and never the language
+input:
+  type: object
+  properties:
+    language: { type: string, title: Language of the answer }
+  required: [language]
+output:
+  type: object
+  properties:
+    text: { type: string }
+  required: [text]
+state: approved
+source: { kind: tool, ref: handbook, place: answer_in_house_style }
+owner: role:people-lead
+valid: { from: 2026-01-01, until: null }

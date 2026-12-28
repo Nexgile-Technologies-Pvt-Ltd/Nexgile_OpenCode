@@ -10,7 +10,7 @@ No address and no secret stands here: they are in the settings of the area. Whic
 kind of the connection    call
 ========================  ================================================================
 ``http``                  ``call.http``
-``mcp``                   ``call.tool``
+``mcp``                   ``call.tool``, and for a read ``call.resource`` or ``call.prompt``
 ``sql``                   ``call.table`` or ``call.query``, for a read
 ``servicenow``            ``call.table`` for a read, ``call.create`` or ``call.update`` for an action
 ``sharepoint``            ``call.search``, for a read
@@ -29,7 +29,8 @@ from nexgile_adk._yaml import Json
 from nexgile_adk.part import Answered, Condition, Duration, Requested, Value, maybe_duration, maybe_expression, value_with, written
 
 __all__ = [
-    "ActionCall", "AnyCall", "Comparison", "ReadCall", "Where", "app", "create", "facts", "function", "http", "query", "search", "table", "tool", "update", "where",
+    "ActionCall", "AnyCall", "Comparison", "ReadCall", "Where", "app", "create", "facts", "function", "http", "prompt", "query", "resource", "search", "table",
+    "tool", "update", "where",
 ]  # fmt: skip
 
 
@@ -116,6 +117,21 @@ def tool(name: str, digest: str) -> AnyCall:
     When the server changes one of them, the tool is refused until somebody looked at it.
     """
     return AnyCall(written(tool=name, digest=digest))
+
+
+def resource(address: str) -> ReadCall:
+    """A text of an MCP server, by its address: ``call.resource("docs://handbook/{topic}")``. A field of the input stands in braces."""
+    return ReadCall(written(resource=address))
+
+
+def prompt(name: str, digest: str, *, values: Asked | None = None) -> ReadCall:
+    """A prompt of an MCP server, with the digest of its description, its values and its text.
+
+    ``values`` has for each value of the prompt a fixed text, which the server gets, or a field of the input, which it never sees:
+    ``values=lambda c: {"tone": "friendly", "language": c.input.language}``. Without it, each field of the input is the value of the same name.
+    An agent gets the prompt with ``agent(prompts=[...])``.
+    """
+    return ReadCall(written(prompt=name, digest=digest, values=None if values is None else value_with(values, Requested())))
 
 
 def function(name: str, version: str) -> AnyCall:

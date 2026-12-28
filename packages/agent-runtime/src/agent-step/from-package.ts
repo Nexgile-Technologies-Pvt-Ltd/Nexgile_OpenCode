@@ -18,6 +18,8 @@ import {
   useOf,
   whyNotInUse,
 } from '@nexgile/agent-spec/schema'
+import { fillFromInput } from '@nexgile/agent-spec/expr'
+import { placeOf } from '@nexgile/agent-spec/mcp'
 import { checkRule } from '@nexgile/agent-spec/tables'
 import type { Decimal, Json, JsonObject, RunScope, SeenBy, Time } from '../contracts/index.ts'
 import { spelled } from '../ledger/key.ts'
@@ -30,7 +32,7 @@ import { asMoney, type LimitHit, moneyToBillionths, type StepLimits } from './li
 import type { StepMemory } from './memory-step.ts'
 import type { RuleStanding, RunTime, StepRule } from './own-tools.ts'
 import type { KnowledgeEntry, WithheldEntry } from './prompt.ts'
-import type { AgentStepRequest, StepTool } from './types.ts'
+import type { AgentStepRequest, StepPrompt, StepTool } from './types.ts'
 
 /** What counts when the agent's file says nothing. The descriptions in `agents.ts` of the package format name the same numbers. */
 export const DEFAULTS = { answerTokens: 4_096, toolCalls: 50, activeMs: 600_000, helpersAtOnce: 4 } as const
@@ -106,6 +108,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       id: agentId,
       role: agent.role,
       instructions: agent.instructions,
+      ...(agent.prompts && { prompts: agent.prompts.map((prompt) => promptOf(pkg, prompt, input.input)) }),
       model: input.model ?? agent.model,
       ...toolsOf(pkg, agent, names, day),
       skills,
@@ -122,6 +125,17 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       maxOutputTokens: agent.max_answer_tokens ?? DEFAULTS.answerTokens,
       limits: limitsOf(agent, dollarsFor),
     },
+  }
+}
+
+/** The server is asked with a sign for each value, and the agent gets the values beside the text. */
+function promptOf(pkg: AgentPackage, { read, with: given = {} }: NonNullable<Agent['prompts']>[number], input: JsonObject): StepPrompt {
+  const values = fillFromInput(given, input)
+  return {
+    ref: { kind: 'read', id: read },
+    title: pkg.reads[read]!.title,
+    signs: Object.fromEntries(Object.keys(given).map((name) => [name, placeOf(name)])),
+    values: values.ok ? (values.value as JsonObject) : values.message,
   }
 }
 
@@ -175,6 +189,10 @@ export function agentProblem(pkg: AgentPackage, agentId: string): string | null 
   for (const ref of [...agent.tools, ...(agent.knows ?? [])]) {
     const { kind, id } = partOf(ref)
     if (!has(parts[kind], id)) return `${file}: the release has no ${kind} "${id}".`
+  }
+  for (const { read } of agent.prompts ?? []) {
+    if (!has(pkg.reads, read)) return `${file}: the release has no read "${read}".`
+    if (!('prompt' in pkg.reads[read]!.call)) return `${file}: the read "${read}" gives no prompt.`
   }
   for (const id of agent.skills ?? []) if (!has(pkg.skills, id)) return `${file}: the release has no skill "${id}".`
   for (const ref of agent.tools) {

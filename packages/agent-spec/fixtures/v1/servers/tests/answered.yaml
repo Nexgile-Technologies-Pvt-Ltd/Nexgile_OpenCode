@@ -1,0 +1,6 @@
+id: answered
+title: A question about returns gets an answer from the handbook
+workflow: question
+input: { questionId: Q-1, question: How long can a lamp be returned?, language: English }
+expect:
+  result: answered

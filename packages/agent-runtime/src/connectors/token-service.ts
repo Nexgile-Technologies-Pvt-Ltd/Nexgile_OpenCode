@@ -6,9 +6,13 @@ import { CallFailure, networkFailure } from './failure.ts'
 import { readJson, textOf } from './json.ts'
 import type { TokenServiceSettings } from './settings.ts'
 
+/** What the program signs to prove that a client is its own: for this client, and for this service alone. */
+export type Signer = (client: { clientId: string; issuer: string }) => string
+
 export interface Client {
   settings: TokenServiceSettings
-  secret: string
+  /** Null for a client that needs none. */
+  secret: string | null
   /** How the business system is called in a message for a person. */
   system: string
 }
@@ -61,16 +65,23 @@ const saysNoToAnyone = (status: number, error: string | null): boolean => status
  */
 const wantsMore = (error: string | null): boolean => error === 'invalid_scope'
 
-export async function askForTokens({ settings, secret, system }: Client, grant: Record<string, string>, { fetch, now, withinMs = ASK_WITHIN_MS }: { fetch: Fetch; now: () => Date; withinMs?: number }): Promise<GivenTokens> {
+export async function askForTokens({ settings, secret, system }: Client, grant: Record<string, string>, { fetch, now, sign, withinMs = ASK_WITHIN_MS }: { fetch: Fetch; now: () => Date; sign?: Signer; withinMs?: number }): Promise<GivenTokens> {
   const service = `the service that signs in to ${system}`
   const failed = (message: string, mayPass = false, waitMs: number | null = null) => new CallFailure('not_sent', 'sign_in_not_possible', message, mayPass, waitMs)
-  const { token_url, client_id, client_in = 'header' } = settings
+  const { token_url, client_id, client_in = 'header', issuer, resource } = settings
   const form = new URLSearchParams(grant)
   const headers = new Headers({ accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' })
-  if (client_in === 'body') {
-    form.set('client_id', client_id)
-    form.set('client_secret', secret)
-  } else headers.set('authorization', `Basic ${Buffer.from(`${encodeURIComponent(client_id)}:${encodeURIComponent(secret)}`).toString('base64')}`)
+  if (resource !== undefined) form.set('resource', resource)
+  if (client_in !== 'header') form.set('client_id', client_id)
+  if (client_in === 'signed') {
+    if (!sign || issuer === undefined) throw failed(`The Runtime has no key to sign with at ${service}, or the connection does not name the service.`)
+    form.set('client_assertion_type', 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer')
+    form.set('client_assertion', sign({ clientId: client_id, issuer }))
+  } else if (client_in === 'none') {
+    // the answer comes back to an address that the service knows, and with a value that only this program has (PKCE)
+  } else if (secret === null) throw new CallFailure('not_sent', 'no_secret', `The connection to ${system} needs the secret of its client, and none is stored.`)
+  else if (client_in === 'body') form.set('client_secret', secret)
+  else headers.set('authorization', `Basic ${Buffer.from(`${encodeURIComponent(client_id)}:${encodeURIComponent(secret)}`).toString('base64')}`)
 
   const at = now()
   let status: number

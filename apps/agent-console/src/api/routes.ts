@@ -344,6 +344,33 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
+  /** What this program is to the sign-in service of an MCP server: a client with this address as its name, the page that people come back to, and the public key with which it signs. */
+  'oauth_client.document': {
+    params: undefined
+    query: undefined
+    body: undefined
+    answer: {
+      client_id: string
+      client_name: string
+      client_uri: string
+      redirect_uris: Array<string>
+      grant_types: Array<string>
+      response_types: Array<string>
+      token_endpoint_auth_method: string
+      token_endpoint_auth_signing_alg: string
+      jwks: {
+        keys: Array<{
+          kty: string
+          crv: string
+          x: string
+          y: string
+          kid: string
+          alg: string
+          use: string
+        }>
+      }
+    }
+  }
   /** Where the sign-in service of a business system sends the browser back to. Register this address there. */
   'my_connections.complete': {
     params: undefined
@@ -351,6 +378,7 @@ export interface ApiRoutes {
       state?: string
       code?: string
       error?: string
+      iss?: string
     }
     body: undefined
     answer: unknown
@@ -5661,6 +5689,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'my_connections.connect': { method: 'POST', path: '/api/v1/areas/{area}/my-connections/{connection}/connect', roles: ['*'] },
   'my_connections.take_back': { method: 'DELETE', path: '/api/v1/areas/{area}/my-connections/{connection}', roles: ['*'] },
   'my_connections.page': { method: 'GET', path: '/connect', roles: null },
+  'oauth_client.document': { method: 'GET', path: '/connect/client.json', roles: null },
   'my_connections.complete': { method: 'GET', path: '/connect/callback', roles: null },
   'channels.take': { method: 'POST', path: '/api/v1/channels/{channel}/{place}', roles: null, file: 'application/json' },
   'channels.list': { method: 'GET', path: '/api/v1/areas/{area}/channels', roles: ['administrator', 'operator', 'auditor'] },

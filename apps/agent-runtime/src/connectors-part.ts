@@ -3,10 +3,10 @@
  * at each call. What an area no longer names is taken out again.
  */
 import { z } from 'zod'
-import { connectorsOf, type Connectors, type ConnectorsParts } from '@nexgile/agent-runtime/connectors'
+import { connectorsOf, type Connectors, type ConnectorsParts, needsNoSecret } from '@nexgile/agent-runtime/connectors'
 import { appSettingsSchema } from '@nexgile/agent-runtime/connectors/app'
 import { HttpSettingsSchema } from '@nexgile/agent-runtime/connectors/http'
-import { McpSettingsSchema } from '@nexgile/agent-runtime/connectors/mcp'
+import { McpSettingsSchema, programSigner } from '@nexgile/agent-runtime/connectors/mcp'
 import { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import { ServiceNowSettingsSchema } from '@nexgile/agent-runtime/connectors/servicenow'
 import { SharePointSettingsSchema } from '@nexgile/agent-runtime/connectors/sharepoint'
@@ -17,7 +17,7 @@ import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
 import { AreaSecrets, keyServices, localSecrets, outerPlace, referenceOf, SECRET_PLACES, secretPlace, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
 import { deleteConnection, deleteSecret, getSecretRow, listConnectionRows, listSecrets, putConnection, putSecret, type AreaTx, type SetConnection, type SetConnections, type Store } from '@nexgile/agent-runtime/store'
 import { WORKER_SECRET, workerSecretName, WorkerSettingsSchema } from '@nexgile/agent-runtime/workers'
-import type { AreaFeature } from './features.ts'
+import { type AreaFeature, hasFeature } from './features.ts'
 import type { Log } from './log.ts'
 import type { Environment } from './models-part.ts'
 import type { Settings } from './settings.ts'
@@ -61,9 +61,9 @@ export const connectionsSchema = z
       .superRefine((connection, ctx) => {
         if (connection.kind === 'worker') return checkWorker(connection, ctx)
         const { settings, secret: place } = connection
-        const signsIn = !('sign_in' in settings && settings.sign_in === 'none')
+        const signsIn = !('sign_in' in settings && needsNoSecret(settings))
         if (signsIn && place === undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: `is missing: ${SECRET_PLACES}` })
-        if (!signsIn && place !== undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: 'is never sent, because "sign_in" is none' })
+        if (!signsIn && place !== undefined) ctx.addIssue({ code: 'custom', path: ['secret'], message: `is never sent, because "sign_in" ${'sign_in' in settings && settings.sign_in === 'none' ? 'is none' : 'needs none'}` })
         if (connection.kind === 'app' && connection.settings.made_up !== undefined && connection.test !== true) ctx.addIssue({ code: 'custom', path: ['settings', 'made_up'], message: 'leads to a made-up copy of the system. Write "test: true" beside "settings", so that nobody takes it for the real one' })
       }),
   )
@@ -97,12 +97,26 @@ const BEFORE_THE_SWITCH = ['postgresql', 'sqlserver']
 /** What the connections of an area need and its `features` do not have. */
 export function checkSwitches({ connections, features }: { connections: readonly ConnectionSettings[]; features: readonly AreaFeature[] }, ctx: z.RefinementCtx): void {
   // after a mistake in one of the two it is not in its form yet, and that mistake is said first
-  if (!Array.isArray(connections) || !Array.isArray(features) || features.includes('connections')) return
+  if (!Array.isArray(connections) || !Array.isArray(features)) return
   for (const { name, kind, settings } of connections) {
+    const place = kind === 'mcp' && !features.includes('mcp') ? newInMcp(settings) : null
+    if (place) ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', ...place], message: 'is a new part of MCP servers, which is off in this area. Write "features: [mcp]" beside "connections" to switch it on', input: undefined })
+    if (features.includes('connections')) continue
     if (kind === 'app') ctx.addIssue({ code: 'custom', path: ['connections', name, 'kind'], message: 'is a ready connection, and those are off in this area. Write "features: [connections]" beside "connections" to switch them on', input: undefined })
     if (kind !== 'sql' || BEFORE_THE_SWITCH.includes(settings.system as string)) continue
     ctx.addIssue({ code: 'custom', path: ['connections', name, 'settings', 'system'], message: 'is one of the new databases, which are off in this area. Write "features: [connections]" beside "connections" to switch them on', input: undefined })
   }
+}
+
+/** Where the settings of an MCP server say something that a Runtime without the switch does not do, or null. */
+function newInMcp({ sign_in: signIn, pass_on }: JsonObject): string[] | null {
+  if (pass_on !== undefined) return ['pass_on']
+  if (typeof signIn !== 'object' || signIn === null || Array.isArray(signIn)) return null
+  if ('oauth' in signIn) return ['sign_in', 'oauth']
+  const person = signIn.person as JsonObject | undefined
+  const field = person && ['issuer', 'resource', 'tells_issuer'].find((name) => name in person)
+  if (field !== undefined) return ['sign_in', 'person', field]
+  return person && ['none', 'signed'].includes(String(person.client_in)) ? ['sign_in', 'person', 'client_in'] : null
 }
 
 function checkWorker({ settings: { functions }, secrets }: { settings: { functions: Record<string, { secrets: string[] }> }; secrets: Record<string, unknown> }, ctx: z.RefinementCtx): void {
@@ -217,6 +231,10 @@ export function createSecrets({ settings, store, network, env, clock, log }: Bas
   return new AreaSecrets({ store, clock, keys: settings.encryptionKeys, env, services: keyServices(settings.secrets, { fetch: network.fetch, own: localSecrets(env, settings.folder), now }), log })
 }
 
+/** By this address the sign-in services of MCP servers know the program. The document stands there (`oauth_client.document`). */
+export const clientAddress = ({ address }: Pick<Settings, 'address'>): string => `${address.origin}${address.path}${CLIENT_PATH}`
+export const CLIENT_PATH = '/connect/client.json'
+
 /** The page on which a person connects their own account. The questions of runs lead there, and the business system sends the browser back below it. */
 export const CONNECT_PATH = '/connect'
 
@@ -229,6 +247,7 @@ export function createPersonAccess({ settings, store, network, secrets, question
     secretOf: (areaId, name) => secrets.read(areaId, name),
     fetch: network.fetch,
     clock,
+    sign: programSigner(settings.encryptionKeys, () => clock.now()),
     redirectUri: `${page}/callback`,
     linkTo: (area, connection) => `${page}?${new URLSearchParams({ area, connection })}`,
   })
@@ -251,12 +270,15 @@ export async function createConnectors({ settings, store, network, secrets, work
       }
     }
   }
-  return connectorsOf({ store, people, toolChanged, fetch: network.fetch, documentsFetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.read(areaId, name), others: { worker } })
+  return connectorsOf({ store, people, toolChanged, ...ofMcp({ settings, clock }), fetch: network.fetch, documentsFetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.read(areaId, name), others: { worker } })
 }
+
+/** What the new parts of MCP need in every place that calls a server (CNX-11, #2019). */
+const ofMcp = ({ settings, clock }: Pick<ConnectorsBase, 'settings' | 'clock'>): Pick<ConnectorsParts, 'hasNewMcp' | 'sign'> => ({ hasNewMcp: (area) => hasFeature(settings, area, 'mcp'), sign: programSigner(settings.encryptionKeys, () => clock.now()) })
 
 /**
  * The ways to systems that were made for one try: they have their own limits and access tokens. A person's own account is not used there, and
  * a worker is none that anybody could make once more.
  */
-export const connectorsInWorld = ({ store, network, secrets, toolChanged, clock }: Pick<ConnectorsBase, 'store' | 'network' | 'secrets' | 'toolChanged' | 'clock'>, urlOf: NonNullable<ConnectorsParts['urlOf']>): Connectors =>
-  connectorsOf({ store, toolChanged, fetch: network.fetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.read(areaId, name), urlOf })
+export const connectorsInWorld = ({ settings, store, network, secrets, toolChanged, clock }: Pick<ConnectorsBase, 'settings' | 'store' | 'network' | 'secrets' | 'toolChanged' | 'clock'>, urlOf: NonNullable<ConnectorsParts['urlOf']>): Connectors =>
+  connectorsOf({ store, toolChanged, ...ofMcp({ settings, clock }), fetch: network.fetch, now: () => clock.now(), secretOf: (areaId, name) => secrets.read(areaId, name), urlOf })

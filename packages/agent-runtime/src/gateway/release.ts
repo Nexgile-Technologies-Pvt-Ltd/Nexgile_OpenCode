@@ -8,7 +8,7 @@ import { actionOf, appOf } from '@nexgile/agent-spec/apps'
 import type { CheckedExpression, CheckedTemplate, CheckedValue } from '@nexgile/agent-spec/expr'
 import { checkPlace, type Place, placesOfAction } from '@nexgile/agent-spec/places'
 import {
-  type Action, type AgentPackage, type ConnectionKind, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, type Read, type SumLimit,
+  type Action, type AgentPackage, type ConnectionKind, type CountLimit, type DataSchema, type DocumentUse, durationMs, limitsOf, mayFindNothing, type NeededApproval, needsApproval, type ObjectData, promptReadsOf, type Read, type SumLimit,
   isAppCall, type ToolKind, toolOf, useOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
 import { createOwnDocuments, OWN_DOCUMENTS, type OwnIndex } from '../connectors/own-documents/index.ts'
@@ -73,6 +73,8 @@ export type PreparedTool = PreparedRead | PreparedAction
 /** Who may use which tools: an agent by its file, a workflow by its steps. */
 export interface Holder {
   tools: ReadonlySet<string>
+  /** Those of its tools that it does not call itself: they give the prompts in its instructions. */
+  prompts?: ReadonlySet<string>
   mayAct: boolean
   /** The rules that it decides with. */
   rules: Entry[]
@@ -110,7 +112,8 @@ export class PreparedRelease {
     const agent = own(this.pkg.agents, id)
     return agent && this.holder(`agent/${id}`, () => {
       const refs = [...agent.tools, ...(agent.knows ?? [])].map(toolOf)
-      return { tools: new Set(agent.tools), mayAct: agent.mode === 'act', rules: this.rules(refs.filter(({ kind }) => kind === 'rule').map(({ id: rule }) => rule)) }
+      const prompts = promptReadsOf(agent).filter((ref) => !agent.tools.includes(ref))
+      return { tools: new Set([...agent.tools, ...prompts]), prompts: new Set(prompts), mayAct: agent.mode === 'act', rules: this.rules(refs.filter(({ kind }) => kind === 'rule').map(({ id: rule }) => rule)) }
     })
   }
 
