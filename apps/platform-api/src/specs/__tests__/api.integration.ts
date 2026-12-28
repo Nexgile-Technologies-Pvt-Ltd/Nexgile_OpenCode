@@ -1205,6 +1205,8 @@ const MATRIX: Record<string, RouteCase> = {
   // SPC-11: the views (a shared view is changed by its owner and the project's admins: `project.manage` here)
   'specs.workItems.groups': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/work-items/groups?groupBy=status`) },
   'specs.workItems.next': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/work-items/next`) },
+  // CWK-7: the words that stand for the models of the organisation
+  'specs.modelWords.get': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/model-words`) },
   'specs.workItems.export': { action: 'project.view', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/spec-projects/${s.projectId}/work-items/export.csv?columns=key,title`) },
   'specs.workItems.bulk': {
     action: 'workItem.write',
