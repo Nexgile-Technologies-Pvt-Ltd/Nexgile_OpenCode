@@ -371,6 +371,7 @@ export const FIELD_BY_HAND: readonly string[] = [
   '`packages/agent-spec/src/hints/half-written.ts`, when it is a list or an object that is looked into: half of it can be written.',
   '`packages/agent-runtime` or `apps/agent-runtime`: what the Runtime does with it, and what it does without it: exactly what it did before.',
   '`packages/adk/src/kit/__tests__/packages/each-value.ts` and `sdks/python/tests/packages/`: both kits write it, and `map-to-code` reads it back.',
+  '`agents.change.<part>.<field>` in the words of the Console, `apps/agent-console/src/i18n/locales`, in English and in German, when the comparison of two versions names the field itself. Its test `changes.test.ts` says which name is missing.',
   'Write it only when somebody has chosen something. A default that is written down changes the digest of old packages.',
   'A Runtime from before refuses a package with the field and names it. Say so where the field is explained.',
 ]
