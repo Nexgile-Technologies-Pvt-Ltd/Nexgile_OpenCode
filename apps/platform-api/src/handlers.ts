@@ -96,6 +96,7 @@ import { studioDocumentHandlers } from './studio/documents/routes.ts'
 import { studioGitHandlers } from './studio/git/routes.ts'
 import { studioMapHandlers } from './studio/ontology/routes.ts'
 import { studioProgressHandlers } from './studio/progress/routes.ts'
+import { studioPipelineHandlers } from './studio/programs/routes.ts'
 import { studioProjectHandlers } from './studio/projects/routes.ts'
 import { withPlaces } from './studio/reading/places.ts'
 import { studioLinkHandlers } from './studio/runtimes/link-routes.ts'
@@ -191,6 +192,7 @@ export function createHandlers(deps: AppDeps): Handlers<typeof ROUTES> {
       ...studioHandlers(deps),
       ...studioAccessHandlers(deps),
       ...studioLockHandlers(deps),
+      ...studioPipelineHandlers(deps),
       ...studioAssistantHandlers(deps),
       ...studioDocumentHandlers(deps),
       ...studioStoreHandlers(deps),

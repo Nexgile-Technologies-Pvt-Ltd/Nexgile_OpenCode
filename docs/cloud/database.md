@@ -1807,6 +1807,9 @@ The base tables:
 - `0459_line_tests.sql` (WRK-3, [../specs/tests.md](../specs/tests.md#tests-in-a-work-item)) adds two tables on the tenant convention, with
   `area_limit`: `test_case_item_lines` (which line of an item's Done when a test case checks, known by the line's words; a row goes with
   the link between the case and the item) and `work_item_ticks` (who ticked which line, in which words, when). Expand only.
+- `0460_studio_sent_packages.sql` (OPN-1, [../agents/build-server.md](../agents/build-server.md)) adds `studio_projects.sent_version`: the version
+  that has exactly the files that a program sent last. As long as it is the newest one, the next package takes its place without a question;
+  null when no program sent one, or when changes of others went into it. Expand only.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

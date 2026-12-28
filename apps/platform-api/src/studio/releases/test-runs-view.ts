@@ -49,6 +49,14 @@ export async function runOf(env: Env, tx: OrgTx, projectId: string, id: string):
   }
 }
 
+/** The id of the report that this run brought: the stored answer of the Runtime names it (`reportKeeper`). */
+export async function reportIdOf(env: Env, tx: OrgTx, projectId: string, id: string): Promise<string | null> {
+  const found = await readOrder(env.decryptForOrg, tx, id)
+  if (!found || found.order.projectId !== projectId || found.order.kind !== 'tests' || !found.answer || !('result' in found.answer)) return null
+  const { report } = found.answer.result as { report?: unknown }
+  return typeof report === 'string' ? report : null
+}
+
 /** The run that somebody started last, of whatever version. */
 export async function lastRun(env: Env, tx: OrgTx, projectId: string): Promise<StudioTestRun | null> {
   const [last] = await tx.named('studio.test_runs.last')<{ id: string }>`

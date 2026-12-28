@@ -2,7 +2,7 @@
 
 A build server, a script or a page of your own can do in Studio what you do there by hand: make a project, save a version, start its tests, read the
 report and ask for a release. It calls the same REST API as Studio itself, with an [API token](../cloud/api-tokens.md). What somebody has to answer for
-stays with people: no token approves anything.
+stays with people: no token approves anything. [From a build server to Studio](build-server.md) shows the whole way, from the package to the release.
 
 This part of Studio is behind the switch `studio.gaps.opn` ([switches of the new parts](new-parts.md)). While it is off for your organisation, no token
 reaches Studio (403 `feature_disabled`), and none can be made with a right for it.
@@ -15,7 +15,7 @@ You make the token on your account page, under **API tokens**, and choose under 
 | --- | --- |
 | `studio:read` | Look: projects, versions and their files, the map, tests, tries, reports, releases, the library, the app store and the Runtimes |
 | `studio:write` | Make a project, save a version, draw a branch, start tests and tries, bring files in, write judges, shared texts and notes |
-| `studio:release` | Ask for a release, and withdraw what was asked for |
+| `studio:release` | Ask for a release, follow it to a Runtime, and withdraw what was asked for |
 
 The right to write does not hold the right to read: give a build server all that it needs, and nothing else.
 

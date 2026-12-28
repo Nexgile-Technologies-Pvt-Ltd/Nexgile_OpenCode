@@ -37,7 +37,7 @@ const PEOPLE: Record<(typeof STUDIO_PEOPLE_ONLY)[number], string> = {
   settings: 'registry.settings',
 }
 /** What a program asks for with `studio:release`, and nothing else of Studio. */
-const RELEASE = ['studio.releases.ask', 'studio.releases.withdraw']
+const RELEASE = ['studio.pipeline.release', 'studio.releases.ask', 'studio.releases.withdraw']
 
 let s: AccessWorld
 let eddie: Person

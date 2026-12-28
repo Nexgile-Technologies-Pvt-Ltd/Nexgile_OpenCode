@@ -213,6 +213,15 @@ export async function advanceProject(tx: OrgTx, projectId: string, v: NewVersion
     where org_id = ${tx.orgId} and id = ${projectId}`
 }
 
+/** The version that has exactly the files that a program sent last (OPN-1), or null. Notes of people may stand beside them. */
+export async function sentVersionOf(tx: OrgTx, projectId: string): Promise<number | null> {
+  const [row] = await tx.named('studio.projects.sent_version')<{ sent: number | null }>`select sent_version as sent from studio_projects where org_id = ${tx.orgId} and id = ${projectId}`
+  return row?.sent ?? null
+}
+export async function setSentVersion(tx: OrgTx, projectId: string, version: number | null): Promise<void> {
+  await tx.named('studio.projects.set_sent_version')`update studio_projects set sent_version = ${version} where org_id = ${tx.orgId} and id = ${projectId}`
+}
+
 // ── files ────────────────────────────────────────────────────────────────────
 
 const standsIn = (tx: OrgTx, projectId: string, version: number) =>

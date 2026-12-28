@@ -62,6 +62,7 @@ import type { PlatformConfig } from '../config.ts'
 import type { AppEnv, RequestContext } from './context.ts'
 import type { AppDeps } from './deps.ts'
 import { ApiError } from './errors.ts'
+import { readForm } from './form.ts'
 import { authenticateMiddleware, principalSatisfies } from './middleware/authenticate.ts'
 import { requireLegalAcceptance } from '../legal/acceptance.ts'
 import { bodyLimitMiddleware, cappedBodyStream, readBodyCapped, routeBodyLimit } from './middleware/body-limit.ts'
@@ -114,6 +115,8 @@ export interface RouteInput<Route extends AnyRouteDef = AnyRouteDef> {
   rawBody: Uint8Array | undefined
   /** `rawBody` routes: the unread body, cut off with 413 past the route's size limit. */
   bodyStream: ReadableStream<Uint8Array> | undefined
+  /** `form` routes: the bytes of the form's file. */
+  file: Uint8Array | undefined
 }
 
 /** A JSON answer with a status other than the route's default (for example /readyz answering 503). */
@@ -331,6 +334,11 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
     if (!Number.isInteger(route.rawBody.timeoutSeconds) || route.rawBody.timeoutSeconds < 1 || route.rawBody.timeoutSeconds > 3600) {
       throw new RouteBindingError(id, 'rawBody.timeoutSeconds must be a whole number from 1 to 3600')
     }
+  }
+  if (route.form) {
+    if (route.method !== 'POST') throw new RouteBindingError(id, 'a route with a form is a POST')
+    if (route.rawBody || route.keepRawBody || !route.body) throw new RouteBindingError(id, 'a route with a form has a body schema for its other fields, and no raw body')
+    if (route.auth !== 'session' && route.auth !== 'session_or_token') throw new RouteBindingError(id, 'only people and their tokens send a form')
   }
   if (route.answerSeconds !== undefined && (!Number.isInteger(route.answerSeconds) || route.answerSeconds < 1 || route.answerSeconds > 110)) {
     throw new RouteBindingError(id, 'answerSeconds must be a whole number from 1 to 110')
@@ -581,7 +589,12 @@ async function readInput(c: Context<AppEnv>, route: AnyRouteDef, limit: number):
   let body: unknown
   let rawBody: Uint8Array | undefined
   let bodyStream: ReadableStream<Uint8Array> | undefined
-  if (route.rawBody) {
+  let file: Uint8Array | undefined
+  if (route.form) {
+    const form = await readForm(await readBodyCapped(c.req.raw, limit), c.req.header('content-type') ?? '', route.form.file)
+    body = validate(route.body, form.fields, 'body')
+    file = form.file
+  } else if (route.rawBody) {
     bodyStream = c.get('rawBodyStream') ?? cappedBodyStream(c.req.raw.body, limit)
   } else if (route.auth === 'webhook') {
     rawBody = await readBodyCapped(c.req.raw, limit)
@@ -594,7 +607,7 @@ async function readInput(c: Context<AppEnv>, route: AnyRouteDef, limit: number):
     if (route.keepRawBody) rawBody = received
     body = validateJson(route.body, parseJson(received))
   }
-  return { params, query, body, rawBody, bodyStream } as RouteInput
+  return { params, query, body, rawBody, bodyStream, file } as RouteInput
 }
 
 /** Check a redirect target: a local path (one leading slash) or an https URL on an allowed origin. */

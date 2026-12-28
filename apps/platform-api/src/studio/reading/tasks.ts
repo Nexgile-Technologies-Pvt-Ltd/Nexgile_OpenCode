@@ -5,6 +5,7 @@ import { packPackage } from '@nexgile/agent-spec/release'
 import { saveAsFile, type SavedAsFile, type SaveAsFileTask } from '../projects/as-file.ts'
 import { agentsSay, type AgentSays } from '../agents/says.ts'
 import { propose, type Proposed, type ProposeTask } from '../assistant/propose.ts'
+import { receive, type Received, type ReceiveTask } from '../programs/receive.ts'
 import { shelve, type Shelved, type ShelveTask } from '../store/shelve.ts'
 import { letRead, type LetRead, type LetReadTask } from '../texts/let-read.ts'
 import { compareVersions, type Compared, type ComparisonTask } from '../comparison/compare.ts'
@@ -30,6 +31,8 @@ export type ReadingTask =
   | ({ task: 'propose' } & ProposeTask)
   /** What somebody puts in the app store: checked, and without what must not be in it (#1775). */
   | ({ task: 'shelve' } & ShelveTask)
+  /** A package that a program sends whole (OPN-1): unpacked and checked. */
+  | ({ task: 'receive' } & ReceiveTask)
   /** Agents that read a skill from now on (#1771). */
   | ({ task: 'letRead' } & LetReadTask)
 
@@ -43,6 +46,8 @@ export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' 
         ? Uint8Array | null
         : T extends { task: 'asFile' }
           ? SavedAsFile
+        : T extends { task: 'receive' }
+          ? Received
         : T extends { task: 'propose' }
           ? Proposed
           : T extends { task: 'shelve' }
@@ -56,7 +61,7 @@ export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' 
 const encoder = new TextEncoder()
 
 export function runReading<T extends ReadingTask>(task: T): ReadingResult<T>
-export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Proposed | Shelved | LetRead | null {
+export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | SavedAsFile | Received | Proposed | Shelved | LetRead | null {
   switch (task.task) {
     case 'problems':
       return task.files.flatMap(([path, content]) => unreadableBecause(path, encoder.encode(content)))
@@ -78,6 +83,8 @@ export function runReading(task: ReadingTask): FileProblem[] | unknown[] | Joine
       return propose(task)
     case 'shelve':
       return shelve(task)
+    case 'receive':
+      return receive(task)
     case 'letRead':
       return letRead(task)
   }

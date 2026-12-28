@@ -458,6 +458,7 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
     if (notHere(id)) await loadMoreRoutes(id)
     const { route, given } = checked(id, input, (r) => (isNonJsonResponse(r.response) ? 'call() serves JSON routes only' : null))
     if (!route.rawBody !== !opts.rawBody || (opts.rawBody && !route.rawBody?.contentTypes.includes(opts.rawBody.contentType))) throw refuse(id, 'rawBody does not fit the route')
+    if (route.form) throw refuse(id, 'the route takes a form with a file, which call() does not send')
     const key = opts.idempotencyKey
     if (key !== undefined) {
       if (route.idempotency !== 'supported') throw refuse(id, 'the route does not accept an idempotency key')

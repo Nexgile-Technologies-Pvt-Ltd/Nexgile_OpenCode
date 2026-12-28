@@ -47,6 +47,13 @@ function responses(route: AnyRouteDef): Record<string, unknown> {
   return out
 }
 
+/** The fields of a form, and its file beside them. */
+function formBody(route: AnyRouteDef, { file, contentType }: NonNullable<AnyRouteDef['form']>): JsonSchema {
+  const fields = toSchema(route.body!, 'input')
+  const schema = { ...fields, properties: { [file]: { type: 'string', contentMediaType: contentType }, ...(fields.properties as JsonSchema) }, required: [file, ...((fields.required as string[] | undefined) ?? [])] }
+  return { required: true, content: { 'multipart/form-data': { schema } } }
+}
+
 export interface OpenApiDocument {
   openapi: '3.1.0'
   info: { title: string; version: string; description: string }
@@ -66,7 +73,8 @@ export function openApiDocument(routes: RouteTable = ROUTES): OpenApiDocument {
       parameters: [...parameters(route.params, 'path'), ...parameters(route.query, 'query')],
       responses: responses(route),
     }
-    if (route.body) op.requestBody = { required: true, content: { 'application/json': { schema: toSchema(route.body, 'input') } } }
+    if (route.form) op.requestBody = formBody(route, route.form)
+    else if (route.body) op.requestBody = { required: true, content: { 'application/json': { schema: toSchema(route.body, 'input') } } }
     if (route.idempotency === 'supported') op['x-idempotency'] = 'supported'
     else if (route.idempotency) op['x-idempotency'] = 'refused'
     if (route.deprecated) {

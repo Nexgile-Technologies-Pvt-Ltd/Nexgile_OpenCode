@@ -120,6 +120,7 @@ import { anEntry, anImpactReport } from './helpers/impact.ts'
 import { anOverlap } from './helpers/overlaps.ts'
 import { anUrgentFix } from './helpers/urgent-fixes.ts'
 import { guestInvitationRows, guestRows } from './helpers/guests.ts'
+import { packageForm, SMALL_PACKAGE } from './helpers/package-form.ts'
 import { packLibraryBundle } from '@nexgile/shared/skills/library-bundle'
 import { publishVersion, type LibraryEnv } from '../src/skills-library/service.ts'
 
@@ -6629,6 +6630,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
       return { input: { params: { orgId: A(ctx) } }, ids: p.ids }
     },
   },
+  'studio.pipeline.send': studioProjectFixture({ body: packageForm(SMALL_PACKAGE, { base: 'newest' }) }),
+  'studio.pipeline.check': studioProjectFixture({ body: packageForm(SMALL_PACKAGE) }),
+  'studio.pipeline.tests': studioTestRunFixture({ stop: true }),
+  'studio.pipeline.release': studioReleaseFixture({ ofRelease: true }),
   'studio.projects.create': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) }, body: { title: 'Made by B' } }, ids: [] }) },
   'studio.projects.get': studioProjectFixture(),
   'studio.projects.update': studioProjectFixture({ body: { title: 'Renamed by B' } }),

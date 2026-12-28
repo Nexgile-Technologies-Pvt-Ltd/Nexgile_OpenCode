@@ -11,6 +11,7 @@ import type { AgentSays } from '../agents/says.ts'
 import type { Proposed, ProposeTask } from '../assistant/propose.ts'
 import type { Compared, ComparisonTask } from '../comparison/compare.ts'
 import type { SavedAsFile, SaveAsFileTask } from '../projects/as-file.ts'
+import type { Received, ReceiveTask } from '../programs/receive.ts'
 import type { Shelved, ShelveTask } from '../store/shelve.ts'
 import type { LetRead, LetReadTask } from '../texts/let-read.ts'
 import { hasPlace, needPlace } from './places.ts'
@@ -53,6 +54,8 @@ export interface PackageReading {
   propose(task: ProposeTask): Promise<Proposed | null>
   /** What somebody puts in the app store, or why it cannot be there. Null when the package is too large for it. */
   shelve(task: ShelveTask): Promise<Shelved | null>
+  /** The package in an archive that a program sent, checked (OPN-1). */
+  receive(task: ReceiveTask): Promise<Received>
   /** The files of agents in which each of them reads a skill from now on. */
   letRead(task: LetReadTask): Promise<LetRead>
   close(): void
@@ -119,6 +122,12 @@ export function createPackageReading({ timeoutMs = TIMEOUT_MS, createWorker = ()
       const packed = await run({ task: 'pack', files: texts }, size(texts), 'process')
       if (!packed) throw new ApiError('unavailable', 'This package could not be packed. Try again in a moment.', { details: { reason: 'packing_unavailable' } })
       return packed
+    },
+    async receive(task) {
+      // never on the thread of the service, however small it is: nobody knows yet what comes out of it
+      const received = await run({ task: 'receive', ...task }, READ_AT_ONCE + 1, 'process')
+      if (!received) throw new ApiError('validation_failed', 'Checking this package takes too much time or memory. Make its largest files smaller, or make two packages of it.', { details: { reason: 'too_long' } })
+      return received
     },
     asFile: (task) => run({ task: 'asFile', ...task }, size(task.files), 'process'),
     propose(task) {

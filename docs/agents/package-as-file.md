@@ -96,5 +96,5 @@ The other way round, pack the folder with whatever you have: `zip -r refund.zip 
 
 `GET /api/v1/orgs/{orgId}/studio/projects/{projectId}/versions/{version}/download?as=zip` gives the file. It needs the right to see the project
 and the switch. Without a right the answer is 404, as if the project did not exist; with a key in the project it is 409 with `reason: secret`
-and the places. There is no route that takes a whole file: a program sends the files themselves to `studio.projects.create` or
-`studio.versions.save`, which check them as they check those of a person.
+and the places. A program sends a whole package as a file with `POST …/projects/{projectId}/package`, which checks it and
+starts its tests: [From a build server to Studio](build-server.md).

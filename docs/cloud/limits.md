@@ -1604,6 +1604,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.map.serviceFile` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/map/service-file) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.settings` (PATCH /api/v1/orgs/:orgId/studio/projects/:projectId/map) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
 | `studio.map.source` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/map/source) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | ONT-6 |
+| `studio.pipeline.check` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/package/check) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | OPN-1 |
+| `studio.pipeline.release` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/progress) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPN-1 |
+| `studio.pipeline.send` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/package) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | OPN-1 |
+| `studio.pipeline.tests` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/test-runs/:testRunId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | OPN-1 |
 | `studio.progress.list` (GET /api/v1/orgs/:orgId/studio/progress) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | STU-1 |
 | `studio.projects.bringBack` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/bring-back) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.projects.create` (POST /api/v1/orgs/:orgId/studio/projects) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
