@@ -14,9 +14,9 @@ export function ordersIn(program: Program): Promise<string> {
   return made
 }
 
-/** Installs these files as a new version of `orders`, and makes it the active one. */
-export async function activate(program: Program, files: Record<string, string>, areaId = 'finance'): Promise<string> {
-  const releaseId = await installedRelease(program, { files: packageOf(files) }, areaId)
+/** Installs these files as a new version of `orders`, or of another package, and makes it the active one. */
+export async function activate(program: Program, files: Record<string, string>, areaId = 'finance', name = 'orders'): Promise<string> {
+  const releaseId = await installedRelease(program, { files: packageOf(files, name) }, areaId)
   const result = await program.runtime.releases.activate({ areaId, releaseId, actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
   if (result.kind === 'refused') throw new Error(result.message)
   return releaseId

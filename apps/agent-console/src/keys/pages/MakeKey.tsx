@@ -82,7 +82,7 @@ function KeyForm({ area, list, close, made, added }: { area: string; list: KeyLi
   const [missing, setMissing] = useState<readonly KeyField[]>([])
   const { state, send } = useSend(list.refresh)
   /** What was sent last, and the keys that were there. By this the page finds it again when the answer gets lost. */
-  const [sent, setSent] = useState<{ name: string; before: readonly string[] } | null>(null)
+  const [sent, setSent] = useState<{ name: string; isClient: boolean; before: readonly string[] } | null>(null)
   const focusOn = useFocusAfterDrawing()
   const days = daysFor(new Date())
   const change = (more: Partial<KeyDraft>): void => setDraft((all) => ({ ...all, ...more }))
@@ -96,12 +96,13 @@ function KeyForm({ area, list, close, made, added }: { area: string; list: KeyLi
   useEffect(() => {
     if (state.kind === 'error') lacks(fieldsNamed(state.error.fields))
   }, [state])
+  const isClient = draft.role === 'caller' && draft.comesWith === 'token' && known.data?.clients === true
   const submit = (event: FormEvent): void => {
     event.preventDefault()
     const wanted = newKeyOf(draft, known.data ?? { workers: [], agents: [], clients: false }, new Date())
     if ('missing' in wanted) return lacks(wanted.missing)
     setMissing([])
-    if (state.kind !== 'sends') setSent({ name: wanted.body.name, before: list.data?.keys.map((key) => key.id) ?? [] })
+    if (state.kind !== 'sends') setSent({ name: wanted.body.name, isClient, before: list.data?.keys.map((key) => key.id) ?? [] })
     void send(
       () => client('access_keys.create', { params: { area }, body: wanted.body }),
       async ({ key, endsAt }) => {
@@ -112,8 +113,12 @@ function KeyForm({ area, list, close, made, added }: { area: string; list: KeyLi
     )
   }
   const errorOf = (field: KeyField): string | null => (missing.includes(field) ? t(`keys.missing.${field}`) : null)
-  const isClient = draft.role === 'caller' && draft.comesWith === 'token' && known.data?.clients === true
   const wasMade = list.data?.keys.some((key) => key.name === sent?.name && !sent.before.includes(key.id)) === true
+  // a lost answer took no key with it when there was none: the program is there, and nothing has to be done again
+  const isAdded = state.kind === 'unsure' && sent?.isClient === true && wasMade
+  useEffect(() => {
+    if (isAdded) added(sent!.name)
+  }, [isAdded])
   return (
     <form ref={form} onSubmit={submit} noValidate aria-labelledby={`${id}-title`} className="mb-4 space-y-5 rounded-lg border bg-paper px-4 py-4">
       <h3 id={`${id}-title`} className="text-label-lg font-semibold">

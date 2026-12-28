@@ -59,7 +59,7 @@ import { createInstallation, RELEASE_KEY } from './test-program.ts'
 import { until } from './test-runs.ts'
 import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly, type Refunds } from './undo-things.ts'
 import { longTalk, manyTalks } from './many-talks.ts'
-import { COUNT_AREAS, TALK_AREAS, TalkDesk, WORK_AREAS } from './talk-desk.ts'
+import { COUNT_AREAS, TALK_AREAS, TalkDesk, TALKS_OUTSIDE, WORK_AREAS } from './talk-desk.ts'
 import { FILES as SHOP_FILES, openShopIn, shopWorkflow } from './worker-shop.ts'
 import { DELIVERIES, delivery } from './yardly-things.ts'
 import { shipment } from './freight-things.ts'
@@ -370,6 +370,9 @@ const databasesIn = (area: string): string => {
 }
 // and those of the agents of other platforms (#2059): for one test each, one with a thousand of them, and one where only the settings file names them. The buttons are pressed in the first
 const FREIGHT_AREAS = ['shipyard', 'pilotage', 'drydock', 'boatyard', 'dockyard', 'wharfage', 'breakwater']
+// and those whose workflows agents of other platforms ask (#2060): one for each test, one with a thousand of them, and one in which the buttons are pressed
+const ASKED_AREAS = ['agora', 'forum', 'rostrum', 'podium', 'lectern', 'pulpit', 'tribune', 'plaza']
+FREIGHT_AREAS.push(...ASKED_AREAS)
 BOOKING_AREAS.push(...FREIGHT_AREAS)
 const [MANY_AGENTS, AGENTS_OF_FILE] = ['wharfage', 'breakwater']
 /** Each test has a freight agent of its own, whose card it can change. */
@@ -386,7 +389,7 @@ const WITH_DESK = [...TALK_AREAS, ...WORK_AREAS]
 const twice = BOOKING_AREAS.filter((area, at) => BOOKING_AREAS.indexOf(area) !== at)
 if (twice.length > 0) throw new Error(`two groups of tests have an area with the same name, so one of them needs another: ${twice.join(', ')}`)
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(COUNT_AREAS.includes(area) ? ['chat', 'sealed_box', ...(area === 'reckon-three' ? ['files'] : [])] : WITH_DESK.includes(area) ? ['chat', 'files'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(KEPT_AREAS.includes(area) ? ['memory'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(REPEAT_AREAS.includes(area) ? ['runs', 'flows', 'memory', ...(area === 'trowel' ? ['quality'] : [])] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (DATABASE_AREAS.includes(area) && area !== DATABASES_OF_FILE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'echo' || area === RULES_AREA ? ['organization_rules'] : []), ...(APP_AREAS.includes(area) || HTTP_AREAS.includes(area) || DATABASE_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
+const partsIn = (area: string): string[] => [...(COUNT_AREAS.includes(area) ? ['chat', 'sealed_box', ...(area === 'reckon-three' ? ['files'] : [])] : WITH_DESK.includes(area) ? ['chat', 'files'] : []), ...(WORK_AREAS.includes(area) ? ['quality', 'settings'] : []), ...(Object.hasOwn(BOT_AREAS, area) ? ['chat', 'channels', 'settings'] : area === NO_PAGE_SETS_UP ? ['chat', 'channels'] : []), ...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(KEPT_AREAS.includes(area) ? ['memory'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(REPEAT_AREAS.includes(area) ? ['runs', 'flows', 'memory', ...(area === 'trowel' ? ['quality'] : [])] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || area === 'agora' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) || (DATABASE_AREAS.includes(area) && area !== DATABASES_OF_FILE) || (FREIGHT_AREAS.includes(area) && area !== AGENTS_OF_FILE) ? ['settings'] : []), ...(FREIGHT_AREAS.includes(area) || area === TALKS_OUTSIDE ? ['a2a'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(area === 'echo' || area === RULES_AREA ? ['organization_rules'] : []), ...(APP_AREAS.includes(area) || HTTP_AREAS.includes(area) || DATABASE_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
@@ -458,6 +461,7 @@ const installation = await createInstallation(
       .replace('https://tools.example.com/agents', address)
       .replace('listen: 127.0.0.1:0', `listen: 127.0.0.1:${port}`)
       .replace('https://sign-in.example.com', service.issuer)
+      .replace(/^( {2})issuer: .*\n/m, '$&$1programs: { audience: "https://agents.acme.test", scopes: [agents.ask] }\n')
       .replace(/^areas:\n/m, `telemetry:\n  openTelemetry: { url: '${collector.url.origin}', metrics: false, logs: false }\n${COMPANY_CHECKS}areas:\n`),
 )
 
@@ -586,6 +590,18 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** Where a shipment is, asked over a connection of the area, or what went wrong. */
   async shipment({ area, connection }) {
     return shipment(program!, area, connection)
+  },
+  /** Workflows that agents of other platforms can ask, all in one package, which is active then: `{ area, name, workflows: [{ id, title, onlyPeople }] }`. */
+  async offers({ area, name, workflows }: { area: string; name?: string; workflows: Array<{ id: string; title: string; onlyPeople?: boolean }> }) {
+    const files = workflows.map(({ id, title, onlyPeople }) => Object.entries(workflow({ id, ...(onlyPeople && { triggers: '- { id: by-hand, kind: manual }' }) })).map(([path, text]) => [path, text.replace('title: Take back an order', `title: ${JSON.stringify(title)}`)]))
+    await activate(program!, Object.fromEntries(files.flat()), area, name)
+  },
+  /** A program that may be named as one that asks. `clientId`: it comes from the sign-in service. */
+  async caller({ area, name, clientId }: { area: string; name: string; clientId?: string }) {
+    return addKey(program!, area, 'caller', { name, clientId })
+  },
+  async endKey({ area, id }) {
+    await program!.runtime.store.inArea(area, (tx) => revokeAccessKey(tx, id, { by: 'test', at: program!.runtime.clock.now() }))
   },
   /** The server says something else about its first tool from now on, or again what it said at the beginning. */
   async mcpServerSays({ name, description }) {

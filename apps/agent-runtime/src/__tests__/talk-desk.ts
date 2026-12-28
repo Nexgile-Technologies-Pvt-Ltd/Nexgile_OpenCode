@@ -72,6 +72,10 @@ expect: { result: decided }
 export const COUNT_AREAS = ['reckon-one', 'reckon-two', 'reckon-three']
 TALK_AREAS.push(...COUNT_AREAS)
 
+/** Where agents of other platforms may talk with the agent too (OPN-4). */
+export const TALKS_OUTSIDE = 'talk-outside'
+TALK_AREAS.push(TALKS_OUTSIDE)
+
 /** What it says after its program, and what it does with the sum. */
 function countingSays(said: string, answers: readonly string[]): Says | null {
   const [, rows] = /spend of (\d+) suppliers/.exec(said) ?? []

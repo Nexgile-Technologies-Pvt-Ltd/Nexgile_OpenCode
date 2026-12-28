@@ -354,6 +354,21 @@ async function teams(bench: Bench, context: BrowserContext, isThere = false) {
   return { page, bot, box: main(page).getByRole('region', { name: isThere ? 'Microsoft Teams' : 'Add Microsoft Teams', exact: true }), one: () => get('channels/teams') }
 }
 
+/** The page on which ours are asked (#2060), with a workflow and a program of its own. `isOn`: whether anybody can ask in this area. */
+async function askedOf(bench: Bench, context: BrowserContext, isOn: boolean) {
+  const [id, caller] = [unique('refund').toLowerCase(), unique('Freight')]
+  const title = `Pay back ${id}`
+  await bench.tell('offers', { area: 'plaza', workflows: [{ id, title }] })
+  await bench.tell('caller', { area: 'plaza', name: caller })
+  const opened = await at(bench, context, 'plaza', 'connections?list=agents', ['administrator'], {
+    async first(send) {
+      const asked = await (await context.request.get(`${bench.address}/api/v1/areas/plaza/asked`)).json()
+      if (asked.on !== isOn) await send('POST', 'asked/switch', { on: isOn, seen: asked.version, reason: 'First' })
+    },
+  })
+  return { ...opened, id, title, caller, asked: (): Promise<any> => opened.get('asked') }
+}
+
 /** An agent of another platform that takes a key (#2059), with its page open. `isThere`: it is saved already. */
 async function otherAgent(bench: Bench, context: BrowserContext, { isThere = false } = {}) {
   const connection = unique('freight').toLowerCase()
@@ -1191,6 +1206,31 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: () => expect(main(page).getByText('You have changed this connection. It is not saved yet.')).toHaveCount(0), count: async () => Object.keys((await one()).settings.skills).length - 1 }
     },
   },
+  'that agents of other platforms may ask ours': {
+    route: 'asked.switch',
+    hears: /^Agents of other platforms can ask ours now\./,
+    async open(bench, context) {
+      const { page, asked } = await askedOf(bench, context, false)
+      await settled(page)
+      await main(page).getByRole('switch', { name: 'They ask ours' }).click()
+      const form = await inDialog(page, null, 'Reason, for the record', 'Let them ask')
+      const { version } = await asked()
+      return { page, ...form, shows: () => expect(main(page).getByRole('switch', { name: 'They ask ours' })).toBeChecked(), count: async () => (await asked()).version - version }
+    },
+  },
+  'a workflow that agents of other platforms may ask': {
+    route: 'asked.change',
+    hears: /^Others can ask “.+” now\./,
+    async open(bench, context) {
+      const { page, asked, id, title, caller } = await askedOf(bench, context, true)
+      await settled(page)
+      const turn = (): Locator => main(page).getByRole('switch', { name: `Others may ask “${title}”` })
+      await turn().click()
+      await dialog(page).getByRole('checkbox', { name: new RegExp(`^${caller}`) }).check()
+      const form = await inDialog(page, null, 'Reason, for the record', 'Let them ask')
+      return { page, ...form, shows: () => expect(turn()).toBeChecked(), count: async () => (await asked()).offers.find(({ name }: { name: string }) => name === id).version }
+    },
+  },
   'an agent of another platform that is removed': {
     route: 'settings.back',
     hears: /^“freight-.*” is removed\./,
@@ -1441,6 +1481,23 @@ export const BUTTONS: Record<string, PressedButton> = {
       await form.getByRole('radio', { name: 'Auditor' }).check()
       await settled(page)
       return { page, written, words: name, button: () => form.getByRole('button', { name: 'Make the key' }), shows: says(page, /^The key of “|^The key was made, but the answer with it got lost/), count: async () => (await get('access-keys')).keys.filter((key: any) => key.name === name).length }
+    },
+  },
+  'a program of the sign-in service that may ask ours': {
+    route: 'access_keys.create',
+    hears: /^“.+” can come now with a token of the sign-in service\./,
+    async open(bench, context) {
+      const { page, get } = await at(bench, context, 'plaza', 'access', ['administrator'])
+      await page.getByRole('button', { name: 'Make an access key' }).click()
+      const form = page.getByRole('form', { name: 'Make an access key' })
+      const name = unique('Shop')
+      const written = (): Locator => form.getByLabel('What is the program called?')
+      await written().fill(name)
+      await form.getByRole('radio', { name: /^Platform that asks our agents/ }).check()
+      await form.getByRole('radio', { name: /^With a token of the sign-in service/ }).check()
+      await form.getByLabel('Its number or name at the sign-in service').fill(name.toLowerCase())
+      await settled(page)
+      return { page, written, words: name, button: () => form.getByRole('button', { name: 'Add the program' }), shows: says(page, `“${name}” can come now with a token of the sign-in service.`), count: async () => (await get('access-keys')).keys.filter((one: { name: string }) => one.name === name).length }
     },
   },
   'a key that is taken back': {
