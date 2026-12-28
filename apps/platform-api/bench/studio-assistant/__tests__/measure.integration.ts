@@ -61,9 +61,9 @@ test('the whole set with a model that does it right: both targets are met', asyn
   expect(said).toContain('| `ohne-waehrung` | In welcher Währung die Beträge sind. | In welcher Währung sind die Beträge 500 und 5.000 gemeint? | yes |')
   expect(said).toMatch(/Model: scripted-1-2027-01-04, 2026-12-25\. Answers of the model: 70\. Tokens: [\d,]+ read, [\d,]+ written\. Cost: \d+\.\d\d US dollars\.$/)
 
-  // the model got what the runner gives it: the prompt, the seven tools, and later only what is new
+  // the model got what the runner gives it: the prompt, its tools, and later only what is new
   const first = model.requests.find(({ messages }) => messages[0]!.text.endsWith(of('like-last-time').text))!
-  expect(first.tools.map(({ name }) => name).sort()).toEqual(['ask_questions', 'propose_package_change', 'read_business_map', 'read_documents', 'read_package', 'read_package_format', 'read_test_report'])
+  expect(first.tools.map(({ name }) => name).sort()).toEqual(['ask_questions', 'propose_package_change', 'propose_systems', 'read_business_map', 'read_documents', 'read_package', 'read_package_format', 'read_ready_connections', 'read_test_report'])
   expect(first.messages[0]!.text).toStartWith('You are the assistant of a project in Nexgile Studio.')
   const later = model.requests.filter(({ messages }) => messages[0]!.text.endsWith(of('like-last-time').text)).at(-1)!
   expect(later.messages.map(({ role }) => role)).toEqual(['user', 'assistant', 'tool', 'user', 'assistant', 'tool'])

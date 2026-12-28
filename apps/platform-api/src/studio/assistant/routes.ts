@@ -47,6 +47,7 @@ export function assistantEnvOf(deps: AppDeps): AssistantEnv {
     logger: deps.logger,
     config: deps.config.specsAgent,
     usage: deps.usage.recorder,
+    hasSystems: (orgId, userId) => deps.flags.isEnabled('studio.gaps.cnx', { orgId, userId }),
     startTurn: (turn) => turns.start(env, turn),
     stopTurn: (answer) => turns.stop(env, answer),
   }

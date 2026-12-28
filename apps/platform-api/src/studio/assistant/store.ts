@@ -4,7 +4,7 @@
  * service.ts and draft.ts. Every function runs in the caller's organisation transaction.
  */
 import type { OrgTx } from '@nexgile/db'
-import { STUDIO_ASSISTANT_LIMITS as L, type AgentChatAnswers, type AgentChatQuestion, type OrgRole, type StudioAnswerError, type StudioAssistantNote, type StudioChatDocument, type StudioChatMessage, type StudioChatSummary, type StudioDocumentReading } from '@nexgile/platform-client'
+import { STUDIO_ASSISTANT_LIMITS as L, type AgentChatAnswers, type AgentChatQuestion, type OrgRole, type StudioAnswerError, type StudioAssistant, type StudioAssistantNote, type StudioChatDocument, type StudioChatMessage, type StudioChatSummary, type StudioDocumentReading, type StudioNeed } from '@nexgile/platform-client'
 import { allowsInProject, studioProjectGrant } from '../../authz/studio-project.ts'
 import type { Changes } from './propose.ts'
 
@@ -93,6 +93,7 @@ export interface MessageRow {
   seq: number
   errorCode: StudioAnswerError | null
   questions: AgentChatQuestion[] | null
+  proposals: StudioNeed[] | null
   answers: AgentChatAnswers | null
   note: StudioAssistantNote | null
   documents: StudioChatDocument[]
@@ -107,12 +108,12 @@ export interface MessageRow {
 }
 
 export const messageJson = (m: MessageRow): StudioChatMessage => ({
-  id: m.id, role: m.role, status: m.status, text: m.text, seq: m.seq, error: m.errorCode, questions: m.questions, answers: m.answers, note: m.note, documents: m.documents, reading: m.reading, rounds: m.rounds, model: m.model, costUsd: m.costUsd,
+  id: m.id, role: m.role, status: m.status, text: m.text, seq: m.seq, error: m.errorCode, questions: m.questions, proposals: m.proposals, answers: m.answers, note: m.note, documents: m.documents, reading: m.reading, rounds: m.rounds, model: m.model, costUsd: m.costUsd,
   createdAt: m.createdAt.toISOString(), finishedAt: m.finishedAt?.toISOString() ?? null,
 })
 
 const messagesWith = (tx: OrgTx) => tx.fragment`
-  m.id, m.chat_id as "chatId", m.role, m.status, m.text, m.seq, m.error_code as "errorCode", m.questions, m.answers, m.note, m.reading, m.rounds, m.workspace_id as "workspaceId", m.model,
+  m.id, m.chat_id as "chatId", m.role, m.status, m.text, m.seq, m.error_code as "errorCode", m.questions, m.proposals, m.answers, m.note, m.reading, m.rounds, m.workspace_id as "workspaceId", m.model,
   m.cost_usd::float8 as "costUsd", m.max_cost_usd::float8 as "maxCostUsd", m.created_at as "createdAt", m.finished_at as "finishedAt",
   coalesce((
     select jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name, 'pages', d.pages, 'scanned', d.scanned, 'chars', d.chars) order by d.place)
@@ -189,6 +190,19 @@ export async function storeQuestions(tx: OrgTx, id: string, questions: readonly 
   await tx.named('studio.assistant.questions')`update studio_chat_messages set questions = ${JSON.stringify(questions)}::text::jsonb where org_id = ${tx.orgId} and id = ${id}`
 }
 
+export async function storeProposals(tx: OrgTx, id: string, proposals: readonly StudioNeed[]): Promise<void> {
+  await tx.named('studio.assistant.proposals')`update studio_chat_messages set proposals = ${JSON.stringify(proposals)}::text::jsonb where org_id = ${tx.orgId} and id = ${id}`
+}
+
+/** What was proposed last in the person's chats about a project. */
+export async function lastProposals(tx: OrgTx, projectId: string, userId: string): Promise<StudioAssistant['proposed']> {
+  const [row] = await tx.named('studio.assistant.proposed')<NonNullable<StudioAssistant['proposed']>>`
+    select m.chat_id as "chatId", m.proposals as needs from studio_chat_messages m join studio_chats c on c.org_id = m.org_id and c.id = m.chat_id
+    where c.org_id = ${tx.orgId} and c.project_id = ${projectId} and c.user_id = ${userId} and c.deleted_at is null and m.proposals is not null and m.status = 'done'
+    order by m.created_at desc, m.id desc limit 1`
+  return row ?? null
+}
+
 /** How far the answer is with the documents. False when the answer is over. */
 export async function setReading(tx: OrgTx, chatId: string, id: string, reading: StudioDocumentReading): Promise<boolean> {
   const [row] = await tx.named('studio.assistant.reading')<{ seq: number }>`
@@ -224,11 +238,12 @@ export interface AnswerEnd {
   at: Date
 }
 
-/** Ends an answer. The questions stay only on one that is whole: nobody can answer those of an answer that was cut off. */
+/** Ends an answer. Its cards stay only on one that is whole: nobody can answer those of an answer that was cut off. */
 export async function endAnswer(tx: OrgTx, chatId: string, id: string, end: AnswerEnd): Promise<MessageRow | null> {
   const [row] = await tx.named('studio.assistant.end')<{ seq: number }>`
     update studio_chat_messages set status = ${end.status}, error_code = ${end.errorCode}, text = left(${end.text}, ${L.answerChars}), model = coalesce(${end.model}, model),
-      cost_usd = coalesce(reading_cost_usd + ${end.costUsd}::numeric, cost_usd), questions = case when ${end.status}::text = 'done' then questions end, finished_at = ${end.at}, seq = seq + 1
+      cost_usd = coalesce(reading_cost_usd + ${end.costUsd}::numeric, cost_usd), questions = case when ${end.status}::text = 'done' then questions end,
+      proposals = case when ${end.status}::text = 'done' then proposals end, finished_at = ${end.at}, seq = seq + 1
     where org_id = ${tx.orgId} and id = ${id} and status = 'streaming' returning seq`
   if (!row) return null
   await notify(tx, chatId, id, row.seq)

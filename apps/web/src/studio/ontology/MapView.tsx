@@ -209,6 +209,7 @@ export default function MapView({ project, version, files, read, mayEdit, onRelo
       <Suspense fallback={<LoadingRows label={t('studio.map.loading')} className="p-4" />}>
         <ServicePage
           client={client} params={params} mayEdit={mayEdit} files={files} read={read} version={version} roles={roles} services={services} backHref={path({})} hrefOf={hrefOf}
+          readyHref={(name) => studioProjectPath(org.slug, project.id, 'picture', { ready: name })} thingHref={(name) => studioProjectPath(org.slug, project.id, 'picture', { thing: name })}
           listHref={(ref) => path({ filters: { ...NO_FILTERS, source: `${SERVICE}${ref}` } })} onReload={onReload} onDone={() => void list.read(filters)}
         />
       </Suspense>

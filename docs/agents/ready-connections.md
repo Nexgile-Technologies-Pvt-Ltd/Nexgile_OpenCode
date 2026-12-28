@@ -104,6 +104,8 @@ A step gets one in the same way: **New…** in its list of reads or actions, the
 
 The forms and [the editor](code-editor.md) know what the systems of the project can do. They offer its actions, its starts and their fields. The form writes the newest version beside the action, and never changes it afterwards by itself.
 
+[Studio's assistant](assistant.md#when-a-step-needs-a-system-that-is-not-there) looks in the same catalogue when a sentence needs a system that the project does not have. It shows what fits on a card, and **Use it** brings it into the project.
+
 ## The pages in the Console
 
 **Connections** (`areas/<area>/connections`) is there for administrators, operators, builders and auditors of an area with the switch `connections`.

@@ -39,7 +39,9 @@ import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
 import { headFor, takeAction, takeStart } from '../ready/take'
 import type { Adding } from '../ready/TakeIn'
+import { whatOfName } from '../ready/standing'
 import type { Wanted } from '../ready/ReadyDialog'
+import type { What } from '../ready/take'
 import type { TriesOf } from '../reshape/use-values'
 import { queryOf } from '../try/place'
 import { EditNotes, EditTools } from './EditNotes'
@@ -247,7 +249,15 @@ export default function EditWorkflows({ project, version, files: saved, findings
 
   const [making, setMaking] = useState<{ part: PartName; use?: (id: string) => void; problem: string | null } | null>(null)
   /** What of a ready connection is taken into the project (`../ready`). */
-  const [taking, setTaking] = useState<{ wanted: Wanted; use?: (id: string) => void; problem: string | null } | null>(null)
+  const [taking, setTaking] = useState<{ wanted: Wanted; first?: What; use?: (id: string) => void; problem: string | null } | null>(null)
+  // The assistant proposed it, or the page for services led here
+  const wantedReady = editing.hasConnections && !isLocked ? query.get('ready') : null
+  useEffect(() => {
+    if (wantedReady === null) return
+    const first = whatOfName(wantedReady)
+    setTaking({ wanted: 'all', problem: null, ...(first && (first.kind === 'action' || shownId !== undefined) && { first }) })
+    go({ workflow: shownId, step: wantedStep })
+  }, [wantedReady, shownId, wantedStep, go])
   const make = (part: PartName, id: string, title: string, value?: Json) => {
     const own = value ?? newThing(part, id, { title, files, day: today(), workflow: shownId, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
     const added: Command = part === 'manifest' ? { do: 'setField', file: filePath('manifest'), path: [], value: own } : { do: 'addThing', part, id, value: own }
@@ -483,7 +493,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
           ))}
       {taking && (
         <Suspense>
-          <ReadyDialog files={files} wanted={taking.wanted} hasWorkflow={shown !== undefined} problem={taking.problem} onAdd={take} onClose={() => setTaking(null)} />
+          <ReadyDialog files={files} wanted={taking.wanted} first={taking.first} hasWorkflow={shown !== undefined} problem={taking.problem} onAdd={take} onClose={() => setTaking(null)} />
         </Suspense>
       )}
       {leave && (

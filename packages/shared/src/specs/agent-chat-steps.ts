@@ -115,6 +115,7 @@ export const SPEC_AGENT_STEP_TOOLS: Readonly<Record<string, StepTool>> = {
   read_business_map: read('the business map'),
   read_documents: read('the documents you gave'),
   read_test_report: read('why tests did not pass'),
+  read_ready_connections: look('the ready connections'),
   // searches
   search_specs: tool('search', 'Searching', 'Searched', 'the specs'),
   search_knowledge: tool('search', 'Searching', 'Searched', 'the knowledge base'),
@@ -170,6 +171,7 @@ export const SPEC_AGENT_STEP_TOOLS: Readonly<Record<string, StepTool>> = {
   propose_closing: propose('points to close'),
   propose_merge: propose('a merge'),
   propose_package_change: suggest('a change of the project'),
+  propose_systems: suggest('systems that fit'),
   record_topics: tool('write', 'Noting', 'Noted', 'which topics are missing'),
   report_security_finding: tool('write', 'Reporting', 'Reported', 'a security finding'),
   file_bug: tool('write', 'Reporting', 'Reported', 'a bug'),

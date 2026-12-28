@@ -27,6 +27,7 @@ import { AssistantStore, writtenNow, type AssistantClient } from './assistant-st
 import { AttachedStore } from './attached'
 import { ChatList, DeleteChat } from './ChatList'
 import { Composer } from './Composer'
+import { useGap } from '../gaps'
 import { Conversation, liveWords } from './Conversation'
 import { Draft, type DraftPlace } from './Draft'
 import { keepUnsentDocuments, keepUnsentText, unsentText } from './unsent'
@@ -45,6 +46,7 @@ export default function AssistantView({ mayEdit, ...props }: ProjectViewProps & 
 function Assistant({ project, version, files, read, findings, onReload, client = platform }: Omit<ProjectViewProps, 'mayEdit'> & { client?: AssistantClient }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
+  const hasSystems = useGap('cnx', org.orgId)
   const search = useShellSearch()
   const query = useMemo(() => new URLSearchParams(search), [search])
   const wanted = query.get('chat') ?? ''
@@ -243,7 +245,8 @@ function Assistant({ project, version, files, read, findings, onReload, client =
           <div className="flex w-full max-w-full min-w-0 flex-col gap-4">
             {chatError !== null && <Problem error={chatError} onRetry={() => void store.readChat()} />}
             {!chat && chatError === null && <Reading text={t('studio.assistant.readingChat')} />}
-            {chat && <Conversation messages={messages} isSending={doing === 'send'} versionPath={(to) => comparisonPath(org.slug, project.id, { from: to > 1 ? to - 1 : null, to })} onAnswer={(answers) => void send({ answers })} onGoOn={() => void send({ text: t('studio.assistant.goOnText') })} />}
+            {chat && <Conversation messages={messages} isSending={doing === 'send'} versionPath={(to) => comparisonPath(org.slug, project.id, { from: to > 1 ? to - 1 : null, to })} onAnswer={(answers) => void send({ answers })} onGoOn={() => void send({ text: t('studio.assistant.goOnText') })}
+              proposals={hasSystems ? { files, ownHref: studioProjectPath(org.slug, project.id, 'map', { page: 'service' }), onUse: (words) => void send({ text: words }) } : null} />}
             {isSaved && (
               <div ref={savedLine} tabIndex={-1} className="rounded-md outline-none" data-assistant-saved={saved.version.version}>
                 <Notice tone="info">

@@ -5,7 +5,7 @@ import { SPEC_AGENT_CHAT_PROMPT_MAX_CHARS } from '@nexgile/shared/specs/agent-ch
 import { SPECS_STUDIO_TOOLS } from '../../../mcp/client-tools.ts'
 import { assistantPrompt, nextMessage, noteText, type PromptMessage, type PromptProject } from '../prompt.ts'
 
-const PROJECT: PromptProject = { title: 'Refunds', description: 'Money back', version: 3, files: ['agent-package.yaml', 'workflows/refund.yaml'], draft: null, documents: [], found: null }
+const PROJECT: PromptProject = { title: 'Refunds', description: 'Money back', version: 3, files: ['agent-package.yaml', 'workflows/refund.yaml'], draft: null, documents: [], found: null, hasSystems: true }
 const person = (text: string): PromptMessage => ({ role: 'person', text, questions: null, note: null })
 const assistant = (text: string, questions: PromptMessage['questions'] = null): PromptMessage => ({ role: 'assistant', text, questions, note: null })
 const note = (kind: 'accepted' | 'refused' | 'outdated', files: string[]): PromptMessage => ({ role: 'note', text: '', questions: null, note: kind === 'accepted' ? { kind, version: 4, files } : { kind, files } })
@@ -17,6 +17,20 @@ describe('what a new session of the assistant is told', () => {
     expect(SPECS_STUDIO_TOOLS).toEqual([...SPECS_MCP_STUDIO_ONLY_TOOLS, 'ask_questions'])
     for (const part of STUDIO_FORMAT_PARTS) expect(prompt).toContain(`  - ${part}: `)
     expect(prompt).toContain(`You may propose ${L.rounds} times in one answer.`)
+  })
+
+  test('without the ready connections nothing names them, and the rest is the same', () => {
+    const [on, off] = [PROJECT, { ...PROJECT, hasSystems: false }].map((project) => assistantPrompt(project, [person('Pay money back.')])) as [string, string]
+    for (const word of ['read_ready_connections', 'propose_systems', 'a system that is not there']) expect([on.includes(word), off.includes(word)]).toEqual([true, false])
+    expect(off).toContain('what went wrong in them.\n- propose_package_change')
+    expect(off).toContain('beside its words: say so.\n\n# When agents shall answer')
+    expect(on).toContain('call propose_systems first and then ask_questions.\n\n# When agents shall answer')
+  })
+
+  test('what it showed on a card stands in the conversation, so that "the first one" means something', () => {
+    const card = { sentence: 'tell the customer', fits: [{ kind: 'ready' as const, app: 'todoist', does: 'action' as const, id: 'make-task', name: 'Todoist', title: 'Make a task' }, { kind: 'entry' as const, entry: 'action/write-letter', title: 'Write a letter' }] }
+    const prompt = assistantPrompt(PROJECT, [person('Build it.'), { ...assistant('I looked.'), proposals: [card, { sentence: 'ring the bell', fits: [] }] }, person('The first one.')])
+    expect(prompt).toContain('> I looked.\n>\n> [On a card, for "tell the customer": todoist/make-task (Make a task, in Todoist); action/write-letter (Write a letter)]\n>\n> [On a card, for "ring the bell": that nothing fits]')
   })
 
   // Real models put the question behind the action when they were asked for one more approval "after the one that there is"

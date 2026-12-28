@@ -40,6 +40,8 @@ The page **Take in a service** does the same without a terminal. It is in the st
 
 **An address** is read by Studio's service, with `https` and without a sign-in, up to 10 MB in 20 seconds and through up to four other addresses. It never reaches an address inside a network. An address that holds a key is refused before it leaves the page, and so is one that leads to a sign-in page, a picture or nothing. For all of these there is the way by file. The page says what was the matter in one sentence.
 
+Beside the page stands what [the assistant](assistant.md#when-a-step-needs-a-system-that-is-not-there) proposed last for a sentence that needs a system, and the way to the [ready connections](ready-connections.md), which need no file.
+
 ## What becomes what
 
 | In the file | In the draft |

@@ -51,7 +51,7 @@ export class ToolRefusal extends Error {
   }
 }
 
-interface Said<T> {
+export interface Said<T> {
   result: T
   text: string
 }
@@ -76,7 +76,7 @@ const LINE_CHARS = 200
 /** How often a proposal is laid over anew because somebody saved, or a second call was faster. */
 const TRIES = 5
 
-const ENDED = 'This answer has ended. Stop here: nothing more can be done in it.'
+export const ENDED = 'This answer has ended. Stop here: nothing more can be done in it.'
 const LOCKED = 'Somebody locked this project, so nothing in it changes now. Do not propose anything: say so to the person, who can ask on the page Members that it is unlocked. You can still read and explain.'
 const FILE_LOCKED = 'This file is locked, so it stays as it is. Leave it out, and say so to the person, who can ask on the page Members that it is unlocked.'
 const TOO_LARGE = 'This package is too large to be checked here, so nothing can be proposed for it. Tell the person that they have to change it by hand.'
@@ -95,8 +95,8 @@ export async function inTurn<T>(env: ToolsEnv, turn: StudioTurnRef, name: string
   )
 }
 
-const list = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join('\n')
-const plural = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`
+export const list = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join('\n')
+export const plural = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`
 
 // ── reading ──────────────────────────────────────────────────────────────────
 
@@ -115,7 +115,7 @@ function checkLines(check: DraftCheck | null): string[] {
 }
 
 /** A fence that no line of the text ends. */
-function fenced(path: string, text: string): string {
+export function fenced(path: string, text: string): string {
   const longest = Math.max(2, ...[...text.matchAll(/`{3,}/g)].map(([ticks]) => ticks.length))
   const fence = '`'.repeat(longest + 1)
   return `${path}\n${fence}\n${text}${text.endsWith('\n') || text === '' ? '' : '\n'}${fence}`

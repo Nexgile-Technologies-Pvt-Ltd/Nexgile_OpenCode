@@ -538,7 +538,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     spec_agent_chat_helpers: ['org_id', 'message_id', 'position', 'title', 'state', 'reason', 'cost_usd', 'result', 'stopped_by', 'started_at', 'ended_at'],
     // studio-chats.json (STU-3): the person's chats with Studio's assistant that are not deleted, with what it proposes in them
     studio_chats: ['id', 'org_id', 'project_id', 'user_id', 'title', 'created_at', 'updated_at'],
-    studio_chat_messages: ['id', 'role', 'status', 'text', 'questions', 'answers', 'note', 'model', 'cost_usd', 'created_at'],
+    studio_chat_messages: ['id', 'role', 'status', 'text', 'questions', 'proposals', 'answers', 'note', 'model', 'cost_usd', 'created_at'],
     studio_drafts: ['base_version', 'summary', 'files', 'tests_because'],
     studio_chat_documents: ['id', 'name', 'message_id', 'content'],
     // studio-versions.json (STU-2's part, studio/privacy.ts): the versions the person made of Studio's projects
