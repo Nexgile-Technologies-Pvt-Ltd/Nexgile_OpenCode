@@ -2,7 +2,7 @@
 import type { Network } from '../http/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { googleAccess, type GoogleAccess } from '../models/google-access.ts'
-import { type ConnectionSettings, EMBEDDING_ROLE, type ModelChoice, type ModelSettings } from '../models/settings.ts'
+import type { ConnectionSettings, ModelChoice, ModelSettings } from '../models/settings.ts'
 import type { SecretSource } from '../secrets/local.ts'
 import type { JsonObject } from '../contracts/index.ts'
 import { type HereOptions, modelHere } from './here.ts'
@@ -21,7 +21,9 @@ export interface VectorModels {
 }
 
 export interface VectorModelsParts {
-  settings(): ModelSettings
+  connections: ModelSettings['connections']
+  /** The model that an area has for the role `embedding`. It is asked each time, because a page of the Console can change it. */
+  choiceOf(areaId: string): ModelChoice | undefined
   secrets: SecretSource
   network: Network
   clock: Clock
@@ -33,7 +35,7 @@ export interface VectorModelsParts {
 /** What has to be known to ask the same model again: nothing of it is a secret. */
 type Uses = Pick<ModelChoice, 'connection' | 'model' | 'knownAs' | 'dimensions'>
 
-export function createVectorModels({ settings, secrets, network, clock, google = googleAccess({ fetch: network.fetch, clock }), here }: VectorModelsParts): VectorModels {
+export function createVectorModels({ connections, choiceOf, secrets, network, clock, google = googleAccess({ fetch: network.fetch, clock }), here }: VectorModelsParts): VectorModels {
   const made = new Map<string, VectorModel>()
   const onThisMachine = new Map<string, ReturnType<typeof modelHere>>()
 
@@ -52,15 +54,11 @@ export function createVectorModels({ settings, secrets, network, clock, google =
     return one
   }
   const usesOf = ({ connection, model, knownAs, dimensions }: Uses): Uses => ({ connection, model, ...(knownAs !== undefined && { knownAs }), ...(dimensions !== undefined && { dimensions }) })
-  const find = (uses: Uses): VectorModel | null => {
-    const { connections } = settings()
-    return Object.hasOwn(connections, uses.connection) ? modelOf(connections[uses.connection]!, uses) : null
-  }
+  const find = (uses: Uses): VectorModel | null => (Object.hasOwn(connections, uses.connection) ? modelOf(connections[uses.connection]!, uses) : null)
 
   return {
     of(areaId) {
-      const { areas } = settings()
-      const choice = Object.hasOwn(areas, areaId) && Object.hasOwn(areas[areaId]!, EMBEDDING_ROLE) ? areas[areaId]![EMBEDDING_ROLE]! : null
+      const choice = choiceOf(areaId)
       if (!choice) return null
       const uses = usesOf(choice)
       const model = find(uses)

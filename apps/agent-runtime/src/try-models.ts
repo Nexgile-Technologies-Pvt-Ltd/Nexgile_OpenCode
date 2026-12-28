@@ -84,7 +84,7 @@ export async function tryModels(settings: Settings, output: Output, env: Environ
     tell: () => Promise.resolve(),
     clock: systemClock,
   })
-  const vectors = createVectorModels({ settings: () => settings.models, secrets: localSecrets(env, settings.folder), network, clock: systemClock })
+  const vectors = createVectorModels({ connections: settings.models.connections, choiceOf: (area) => settings.models.areas[area]?.[EMBEDDING_ROLE], secrets: localSecrets(env, settings.folder), network, clock: systemClock })
   let isAllGood = true
   try {
     for (const { area, role, name, usedAs } of asked) {

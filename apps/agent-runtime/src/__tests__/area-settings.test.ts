@@ -10,6 +10,7 @@ const MODELS = `models:
   connections:
     house: { kind: openai-compatible, address: https://models.example.com/v1, key: none }
     other: { kind: openai-compatible, address: https://other.example.com/v1, key: none }
+    here: { kind: on-this-machine, folder: /app/models/granite }
   areas:
     finance:
       main: { connection: house, model: large }
@@ -91,6 +92,20 @@ describe('the kinds', () => {
       ['0: is not a role: small letters, digits and "-", at most 64'], [': has to be 1 or more'], [': has to be a number'], [': has to be a whole number'],
     ])
     expect(JSON.stringify(wrong)).not.toMatch(/geheim(?!: is not a setting)/i)
+  })
+
+  test('a model that makes vectors has the role "embedding" and no other one', () => {
+    const { models } = kinds()
+    const problemOf = (role: string, value: Json) => {
+      const reading = models.read('finance', value, role)
+      return reading.ok ? 'taken' : reading.problems.map(({ path, message }) => `${path.join('.')}: ${message}`).join('; ')
+    }
+    const here = { connection: 'here', model: 'granite-embedding-311m-multilingual-r2' }
+    expect(problemOf('embedding', here)).toBe('taken')
+    expect(problemOf('main', here)).toBe('connection: the model on this machine makes vectors and writes no texts: it is for the role "embedding"')
+    expect(problemOf('embedding', { ...here, model: 'another' })).toBe('model: the model that runs on this machine is "granite-embedding-311m-multilingual-r2"')
+    expect(problemOf('embedding', { connection: 'house', model: 'x', dimensions: 1024 })).toBe('taken')
+    expect(problemOf('main', { connection: 'house', model: 'x', dimensions: 1024 })).toBe('dimensions: is for the role "embedding" alone')
   })
 
   test('models: main and reserve are not the same, and subjects of texts need a judge', () => {

@@ -40,7 +40,7 @@ const connections = () => {
 function modelsWith(embedding: Record<string, unknown>) {
   const reading = readModelSettings({ connections: connections(), areas: { finance: { embedding } } })
   if (!reading.ok) throw new Error(JSON.stringify(reading.problems))
-  return createVectorModels({ settings: () => reading.settings, secrets: localSecrets(env()), network: { fetch: fetch as Fetch } as never, clock: systemClock })
+  return createVectorModels({ connections: reading.settings.connections, choiceOf: (area) => reading.settings.areas[area]?.embedding, secrets: localSecrets(env()), network: { fetch: fetch as Fetch } as never, clock: systemClock })
 }
 const modelOf = (embedding: Record<string, unknown>): VectorModel => modelsWith(embedding).of('finance')!.model
 const never = new AbortController().signal

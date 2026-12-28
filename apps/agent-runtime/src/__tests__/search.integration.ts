@@ -4,12 +4,12 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { type ContentPolicy, DEFAULT_CONTENT_POLICY, type MeaningFinder, MeaningsAway, processMeaningFinder } from '@nexgile/agent-runtime/content-checks'
-import { handbookFiles, HANDBOOK, type HandbookOptions, type MadeUpVectorModel, madeUpModels, madeUpVectorModel } from '@nexgile/agent-runtime/testing'
+import { handbookFiles, HANDBOOK, type HandbookOptions, type MadeUpVectorModel, madeUpModels, madeUpVectorModel, startEmbeddingVendors } from '@nexgile/agent-runtime/testing'
 import { listTroubles } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
 import { newRelease } from './installed-release.ts'
-import { createInstallation, type TestInstallation } from './test-program.ts'
+import { createInstallation, quietSignInService, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
 setDefaultTimeout(60_000)
@@ -193,4 +193,45 @@ describe('with the switch on', () => {
   test('no question and no text of a document stands in the log', async () => {
     expect(JSON.stringify(t.lines)).not.toMatch(/Erstattung|refund\?|14 Tagen|downtime|Hollerbach|Lindenstra/)
   })
+})
+
+test('an administrator names the model in the Console: the documents are read at once with it, and the questions go to it', async () => {
+  await program?.stop()
+  const vendors = startEmbeddingVendors()
+  const own = await createInstallation(
+    (text) => `${text}models:
+  connections:
+    house: { kind: openai-compatible, address: "${vendors.address}/v1", key: { env: VECTOR_KEY } }
+    writes: { kind: anthropic, key: { env: VECTOR_KEY } }
+  areas:
+    finance: { embedding: { connection: house, model: text-embedding-3-small, dimensions: 512 } }
+`,
+  )
+  try {
+    const settings = own.settings()
+    program = await own.start({ env: { VECTOR_KEY: 'made-up-key' }, fetch: (url, init) => (String(url).startsWith(vendors.address) ? fetch(url, init) : quietSignInService(url, init)) }, { ...settings, areas: settings.areas.map((area) => ({ ...area, features: ['knowledge', 'settings'] })) })
+    olga = await addPerson(program, 'Olga', { finance: ['operator'] })
+    const ada = await addPerson(program, 'Ada', { finance: ['administrator'] })
+    await activated()
+    expect((await ask('When do I get a refund?')).found[0]).toMatchObject({ place: 'Money back > Erstattung' })
+    const choose = (value: unknown, replaces: number | null = null) => call(program!, ada, 'PUT', `${AREA}/settings/models.embedding`, { value, replaces, reason: 'A better one' })
+    expect(await choose({ connection: 'writes', model: 'x' })).toMatchObject({ status: 400, body: { error: { reason: 'not_usable', fields: [{ field: 'value.connection' }] } } })
+    expect(await choose({ connection: 'house', model: 'text-embedding-3-large', dimensions: 256 })).toMatchObject({ status: 200, body: { state: 'changed' } })
+    const digests = async () => (await program!.runtime.search.indexer.states('finance')).map(({ model, readyAt }) => [model?.split('/').at(-1), readyAt !== null])
+    // far sooner than the indexer looks by itself
+    const begun = performance.now()
+    await until('the new model has read them, and what the old one made is gone', async () => JSON.stringify(await digests()) === '[["text-embedding-3-large:256",true]]')
+    expect(performance.now() - begun).toBeLessThan(10_000)
+    const { found, notes } = await ask('When do I get a refund?')
+    expect(found[0]).toMatchObject({ place: 'Money back > Erstattung' })
+    // a vendor's model has no least likeness, so there is always more
+    expect(notes).toEqual(['There is more than this: a limit cut it.'])
+    expect(vendors.seen.at(-1)!.body).toMatchObject({ model: 'text-embedding-3-large', dimensions: 256 })
+    expect(vendors.refused).toEqual([])
+    expect(JSON.stringify(own.lines)).not.toContain('made-up-key')
+  } finally {
+    await own.drop()
+    program = null
+    await vendors.close()
+  }
 })

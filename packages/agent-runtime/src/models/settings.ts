@@ -152,14 +152,16 @@ export const modelSettings = z
           })
           continue
         }
-        const { kind } = settings.connections[chosen.connection]!
-        const problem = role === EMBEDDING_ROLE ? embeddingProblem(kind, chosen) : writingProblem(kind, chosen)
+        const problem = roleProblem(role, settings.connections[chosen.connection]!.kind, chosen)
         if (problem) context.addIssue({ code: 'custom', path: ['areas', area, role, problem.at], message: problem.message })
       }
       if (isSameReserve(byRole)) context.addIssue({ code: 'custom', path: ['areas', area, 'reserve'], message: SAME_RESERVE })
     }
   })
 export type ModelSettings = z.output<typeof modelSettings>
+
+/** Why this model cannot have this role: one that makes vectors writes no texts, and the other way round. */
+export const roleProblem = (role: string, kind: ConnectionKind, chosen: ModelChoice): { at: string; message: string } | null => (role === EMBEDDING_ROLE ? embeddingProblem(kind, chosen) : writingProblem(kind, chosen))
 
 function embeddingProblem(kind: ConnectionKind, { model, dimensions }: ModelChoice): { at: string; message: string } | null {
   if (kind === 'anthropic') return { at: 'connection', message: 'Anthropic has no model that makes vectors. Take the one on this machine (kind: on-this-machine), or a model of another connection' }

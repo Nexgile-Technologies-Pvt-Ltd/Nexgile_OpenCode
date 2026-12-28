@@ -7,11 +7,13 @@ import { type ContentPolicy, createContentChecks, forgottenValues, type MeaningF
 import { shelvedDocuments } from '@nexgile/agent-runtime/connectors'
 import type { Clock, Stops } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
+import { EMBEDDING_ROLE } from '@nexgile/agent-runtime/models'
 import { isByMeaning, type StoredReleases } from '@nexgile/agent-runtime/releases'
 import { createVectorModels, DocumentSearch, type ReleaseIndex, type SearchedRelease, SearchIndexer, type VectorModels, type VectorModelsParts, VectorProblem } from '@nexgile/agent-runtime/search'
 import { localSecrets } from '@nexgile/agent-runtime/secrets'
 import { addEventCounts, listReleasesToSearch, type Store } from '@nexgile/agent-runtime/store'
 import { AI, LABELS, NUMBERS } from '@nexgile/agent-runtime/telemetry'
+import type { AreaSettingsNow } from './area-settings/kinds.ts'
 import { hasFeature } from './features.ts'
 import { errorWords, type Log } from './log.ts'
 import type { Environment } from './models-part.ts'
@@ -20,6 +22,7 @@ import type { Settings } from './settings.ts'
 
 interface Base {
   settings: Settings
+  areaSettings: AreaSettingsNow
   env: Environment
   network: Network
   store: Store
@@ -54,10 +57,10 @@ export interface SearchInProgram {
   part: Part | null
 }
 
-export function createSearch({ settings, env, network, store, releases, stops, policyOf, meanings, clock, machineClock, log }: Base, { models: given, here, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
+export function createSearch({ settings, areaSettings, env, network, store, releases, stops, policyOf, meanings, clock, machineClock, log }: Base, { models: given, here, neverPgvector = false }: SearchOptions = {}): SearchInProgram {
   const isOn = (area: string): boolean => hasFeature(settings, area, 'knowledge')
   const areas = settings.areas.map(({ id }) => id).filter(isOn)
-  const models = given ?? createVectorModels({ settings: () => settings.models, secrets: localSecrets(env, settings.folder), network, clock: machineClock, ...(here && { here }) })
+  const models = given ?? createVectorModels({ connections: settings.models.connections, choiceOf: (area) => areaSettings.of(area, 'models')[EMBEDDING_ROLE], secrets: localSecrets(env, settings.folder), network, clock: machineClock, ...(here && { here }) })
   const checks = createContentChecks({ values: forgottenValues, policyOf, meanings })
 
   /** A text of the index belongs to no case. What the rules of the area hide from a model is hidden from this one too, and nothing of it is kept. */
@@ -102,6 +105,7 @@ export function createSearch({ settings, env, network, store, releases, stops, p
 
   const over = new AbortController()
   let working: Promise<void> = Promise.resolve()
+  let forgetChanges = (): void => {}
   return {
     search,
     indexer,
@@ -114,11 +118,13 @@ export function createSearch({ settings, env, network, store, releases, stops, p
     part: areas.length === 0 ? null : {
       name: 'search',
       async start() {
+        forgetChanges = areaSettings.onChange(({ names }) => names.includes(`models.${EMBEDDING_ROLE}`) && indexer.ring())
         // the first question does not wait until the model is in the memory
         for (const area of areas) models.of(area)?.model.warm?.()
         working = indexer.run(over.signal)
       },
       async stop() {
+        forgetChanges()
         over.abort()
         await working
         await models.close()
