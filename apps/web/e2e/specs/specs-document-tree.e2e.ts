@@ -334,6 +334,11 @@ test.describe('the tree beside a document', () => {
       await page.getByRole('dialog').getByRole('textbox').first().fill('Delivery')
       await page.locator('[data-folder-save]').click()
       await expect(rowOf(page, 'Delivery')).toBeVisible()
+      // the person is faster than the page, which reads the folders for three seconds: the new page is in this folder all the same
+      await page.route('**/contents', async (route) => {
+        await new Promise((done) => setTimeout(done, 3_000))
+        await route.fallback().catch(() => {})
+      })
       await choose(page, 'Delivery', 'newSpec')
       // the page New change, which keeps the folder; the dialog stands behind its "More choices"
       await expect(page.locator('[data-change-form] textarea')).toBeFocused()
@@ -341,6 +346,7 @@ test.describe('the tree beside a document', () => {
       await page.getByRole('dialog').getByRole('textbox').first().fill('Delivery address')
       await page.locator('[data-create-spec]').click()
       await expect(ready(page)).toBeVisible({ timeout: 30_000 })
+      await page.unroute('**/contents')
       await expect(current(page)).toHaveText('Delivery address')
       await expect(rowOf(page, 'Delivery address')).toHaveAttribute('aria-level', '2')
       await choose(page, 'Delivery', 'delete')

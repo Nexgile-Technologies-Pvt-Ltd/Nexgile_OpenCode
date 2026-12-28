@@ -21,7 +21,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { codeOf } from '../../shell/errors'
 import { useFlag } from '../../shell/flags'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { checkNewSpec, NEW_SPEC_DEFAULTS, newSpecBody, onlyRepository, SPEC_DESCRIPTION_MAX, SPEC_NAME_MAX, type NewSpecValues } from '../new-spec-form'
+import { checkNewSpec, folderAskedFor, NEW_SPEC_DEFAULTS, newSpecBody, onlyRepository, SPEC_DESCRIPTION_MAX, SPEC_NAME_MAX, type NewSpecValues } from '../new-spec-form'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { AI_FEATURES_FLAG } from '../tests/ai/test-sets'
@@ -31,8 +31,8 @@ export interface NewSpecDialogProps {
   orgId: string
   projectId: string
   client: SpecsClient
-  /** DOC-7: the folders of the specification, in the order of its index, and the one the dialog starts with. */
-  folders?: readonly FolderChoice[]
+  /** DOC-7: the folders of the specification, in the order of its index (null: not read yet), and the one the dialog starts with. */
+  folders?: readonly FolderChoice[] | null
   folderId?: string | null
   onClose(): void
   onCreated(spec: Spec): void
@@ -233,8 +233,7 @@ export function NewSpecDialog({ orgId, projectId, client, folders = [], folderId
     const outcome = await submitter.submit(newSpecBody({
       ...values,
       template: values.template && starters.includes(values.template) ? values.template : null,
-      // a folder that somebody deleted since the dialog opened: the spec is in none
-      folderId: folders.some(f => f.id === values.folderId) ? values.folderId : null,
+      folderId: folderAskedFor(values.folderId, folders),
     }))
     if (!open.current) return
     if (outcome.kind === 'failed' && codeOf(outcome.error) === 'not_found' && (await dropDeletedFeatures())) {
@@ -292,7 +291,7 @@ export function NewSpecDialog({ orgId, projectId, client, folders = [], folderId
         }}
         repositories={repositories}
         features={features}
-        folders={folders}
+        folders={folders ?? []}
         starters={starters}
         nameError={nameError}
         descriptionError={descriptionError}

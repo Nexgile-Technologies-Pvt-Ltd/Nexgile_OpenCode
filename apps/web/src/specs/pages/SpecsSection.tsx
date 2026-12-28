@@ -366,7 +366,8 @@ type Contents = ReturnType<typeof useContents>['state']
 
 /** The folders that a new spec may start in. */
 function foldersToChoose(contents: Contents) {
-  return contents.status === 'ready' && contents.contents.enabled && contents.contents.mayEdit ? folderChoices(contents.contents.tree.folders, contents.items) : []
+  if (contents.status !== 'ready') return null
+  return contents.contents.enabled && contents.contents.mayEdit ? folderChoices(contents.contents.tree.folders, contents.items) : []
 }
 
 /** **New spec**, which opens the spec once it is made. */

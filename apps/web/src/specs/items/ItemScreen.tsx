@@ -3,7 +3,8 @@
  * and saves it is `WorkItemContent`; the unit tests render this with `react-dom/server`.
  *
  * - The main part: title, purpose, **Done when**, "Not part of this", the run, the sub-tasks, **Talk**, and under it the folded sections,
- *   each with its number and only while something is in it. What is kept on purpose in the code stands open: the builder must see it.
+ *   each with its number and only while something is in it. What is kept on purpose in the code stands open, and so does an assumption that
+ *   turned out wrong: the builder must see it.
  * - At the right: the fields that have a value (`ItemFields`), what the item rests on (`ItemRestsOn`), its code (`ItemCode`). Where the item has
  *   less than 640 pixels, the fields are one line of chips under the title, and the rest follows the run (`item-screen.css`).
  * - In the page itself the order is the one in which it is read aloud: title, purpose, criteria, run, fields, talk.
@@ -402,7 +403,7 @@ export function ItemScreen(props: ItemScreenProps) {
                 </ItemFold>
               )}
               {(item.assumptions?.length ?? 0) > 0 && (
-                <ItemFold name="assumptions" title={t('specs.workItems.fold.assumptions')} count={item.assumptions!.length}>
+                <ItemFold name="assumptions" isOpen={item.assumptions!.some((one) => one.state === 'wrong')} title={t('specs.workItems.fold.assumptions')} count={item.assumptions!.length}>
                   <div data-item-assumptions={item.assumptions!.length}><AssumptionList orgSlug={orgSlug} projectKey={project.key} assumptions={item.assumptions!} /></div>
                 </ItemFold>
               )}

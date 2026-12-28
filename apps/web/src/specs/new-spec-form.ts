@@ -30,6 +30,13 @@ export interface NewSpecValues {
   folderId: string | null
 }
 
+/**
+ * The folder that is asked for: none when somebody deleted it meanwhile. While the folders are being read (null), or could not be, it is the one
+ * that the person came from: the server knows whether it is there.
+ */
+export const folderAskedFor = (folderId: string | null, folders: ReadonlyArray<{ id: string }> | null): string | null =>
+  folders === null || folders.some((folder) => folder.id === folderId) ? folderId : null
+
 export const NEW_SPEC_DEFAULTS: NewSpecValues = {
   name: '',
   type: 'feature',

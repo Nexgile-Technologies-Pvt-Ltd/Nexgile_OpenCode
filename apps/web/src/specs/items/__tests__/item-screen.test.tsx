@@ -207,14 +207,15 @@ describe('the parts of an item', () => {
     expect(html).toContain('data-item-criteria="4"')
   })
 
-  test('what is kept on purpose stands open; the others are folded, with their number', () => {
-    const html = screen(full, { events: [event(), event()] })
+  test('what is kept on purpose stands open, and an assumption that was wrong; the others are folded, with their number', () => {
+    const html = screen({ ...full, assumptions: full.assumptions!.map((one) => ({ ...one, state: 'open' as const })) }, { events: [event(), event()] })
     const fold = (name: string) => new RegExp(`data-item-fold="${name}"[^>]*>.*?</button>`, 's').exec(html)?.[0] ?? ''
     expect(fold('oddities')).toContain('aria-expanded="true"')
     expect(textOf(fold('oddities'))).toContain(en('specs.workItems.fold.kept'))
     expect(fold('assumptions')).toContain('aria-expanded="false"')
     expect(fold('assumptions')).toContain('data-item-fold-count="2"')
     expect(fold('history')).toContain('data-item-fold-count="2"')
+    expect(screen(full)).toMatch(/data-item-fold="assumptions" data-open=""/)
     // Not decided yet, or to be fixed: it is not said to be kept
     const fix = screen({ ...full, oddities: [{ ...full.oddities![0]!, verdict: 'fix' } as never] })
     expect(textOf(fix)).toContain(en('specs.oddities.item.heading'))
