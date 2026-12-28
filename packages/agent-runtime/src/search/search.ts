@@ -14,7 +14,7 @@ import { codesOf, hasCode, saysSomething } from './codes.ts'
 import { type FoundBy, joinByRank } from './join.ts'
 import type { VectorModels } from './models.ts'
 import { OneByOne } from './one-by-one.ts'
-import type { VectorModel } from './vectors.ts'
+import { type VectorModel, VectorProblem } from './vectors.ts'
 import { type ByWords, findByWords, firstOfEach, type PartHit } from './words.ts'
 
 /** Parts of each list before they are joined. */
@@ -166,7 +166,13 @@ export class DocumentSearch {
   }
 
   private async vectorOf(areaId: string, model: VectorModel, question: string, signal?: AbortSignal): Promise<{ vector: Float32Array } | { without: 'away' | 'late'; why: string }> {
-    const text = model.isHere ? question : await this.parts.forVendor(areaId, question)
+    let text: string | null = question
+    try {
+      if (!model.isHere) text = await this.parts.forVendor(areaId, question)
+    } catch (err) {
+      if (!(err instanceof VectorProblem)) throw err
+      return { without: 'away', why: err.message }
+    }
     if (text === null) return { without: 'away', why: 'the rules of the area keep this question from the model' }
     const key = `${model.name} ${text}`
     const known = this.questions.get(key)

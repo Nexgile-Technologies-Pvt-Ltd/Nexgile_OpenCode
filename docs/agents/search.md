@@ -69,7 +69,7 @@ Every kind of connection works except `anthropic`, which has no such model. It h
 ```
 
 - `dimensions` is the length of a vector, for a model that lets one choose. At most 3,072.
-- **The texts go to the vendor,** all of them once, and each question. Before, the [rules of the area for contents](content-checks.md) take out what no model may see. A text that they refuse is not sent. It is found by its words alone.
+- **The texts go to the vendor,** all of them once, and each question. Before, the [rules of the area for contents](content-checks.md) take out what no model may see. A text that they refuse is not sent. It is found by its words alone. Names and addresses are hidden there too, when the area [hides them](personal-data.md); while the Runtime cannot look for them, no text goes out, the documents wait, and questions are answered by their words.
 - The tokens are counted for the [numbers of the area](telemetry.md#numbers), with the operation `embeddings`. A limit in money for them does not exist.
 - `nexgile-agent-runtime try-models` asks it for the vectors of two texts, before an agent needs it ([models.md](models.md#try-the-models)).
 - Tried with made-up services that refuse what the documents of the vendors forbid, not yet with real accounts.

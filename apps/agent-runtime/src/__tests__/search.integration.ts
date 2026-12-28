@@ -3,6 +3,7 @@
  * a case finds what says the same in other words. Behind the switch `knowledge`: with it off, nothing of all this is there.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { type ContentPolicy, DEFAULT_CONTENT_POLICY, type MeaningFinder, MeaningsAway, processMeaningFinder } from '@nexgile/agent-runtime/content-checks'
 import { handbookFiles, HANDBOOK, type HandbookOptions, type MadeUpVectorModel, madeUpModels, madeUpVectorModel } from '@nexgile/agent-runtime/testing'
 import { listTroubles } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
@@ -23,10 +24,10 @@ beforeAll(async () => {
 afterAll(() => t.drop())
 
 /** One program at a time: the library of the engine allows one in a process. */
-async function startWith(features: Array<'knowledge'>, model: MadeUpVectorModel | null = madeUpVectorModel()): Promise<Program> {
+async function startWith(features: Array<'knowledge'>, model: MadeUpVectorModel | null = madeUpVectorModel(), { meanings, content }: { meanings?: MeaningFinder; content?: ContentPolicy } = {}): Promise<Program> {
   await program?.stop()
   const settings = t.settings()
-  program = await t.start({ search: { models: madeUpModels(model) } }, { ...settings, areas: settings.areas.map((area) => ({ ...area, features: area.id === 'finance' ? features : [] })) })
+  program = await t.start({ search: { models: madeUpModels(model) }, ...(meanings && { meanings }) }, { ...settings, areas: settings.areas.map((area) => ({ ...area, features: area.id === 'finance' ? features : [], ...(content && { content }) })) })
   olga ??= await addPerson(program, 'Olga', { finance: ['operator'] })
   return program
 }
@@ -155,7 +156,41 @@ describe('with the switch on', () => {
     expect((await ask('refund')).notes).toEqual([])
   })
 
+  test("a vendor's model reads no name and no address that the area hides, and while nobody can look for them, no text goes to it", async () => {
+    const hides = { name: 'hide', address: 'hide', email: 'hide' } as const
+    const content: ContentPolicy = { ...DEFAULT_CONTENT_POLICY, places: { ...DEFAULT_CONTENT_POLICY.places, to_model: { ...DEFAULT_CONTENT_POLICY.places.to_model, ...hides } } }
+    const documents = { people: '---\nid: people\ntitle: Whom to ask\n---\n\n# Whom to ask\n\nMagdalena Hollerbach answers every question about a refund. She lives in Lindenstraße 5, 10117 Berlin, and her email is magda@example.test.\n' }
+    let why: 'too_little_memory' | null = null
+    const real = processMeaningFinder()
+    const meanings: MeaningFinder = { find: async (texts, signal) => (why ? Promise.reject(new MeaningsAway(why)) : real.find(texts, signal)), whyNot: async () => why, close: () => real.close() }
+    const vendor = madeUpVectorModel({ name: 'vendor@1:384', isHere: false })
+    await startWith(['knowledge'], vendor, { meanings, content })
+    const { id, digest } = await installed({ documents })
+    await isRead(digest)
+    expect(await activate(id)).toMatchObject({ status: 200 })
+    expect((await ask('What does Magdalena Hollerbach say about money back?')).found[0]).toMatchObject({ title: 'Whom to ask' })
+    const sent = JSON.stringify([vendor.calls, vendor.questions])
+    expect(sent).not.toMatch(/Hollerbach|Magdalena|Lindenstra|magda@/)
+    expect(sent).toContain('[person]')
+    expect(vendor.questions).toEqual([expect.stringMatching(/\[person\].*money back/)])
+    // the agent itself reads the document as it is, and the rules hide the name when a model reads it
+    why = 'too_little_memory'
+    const calls = vendor.calls.length
+    const next = await installed({ documents: { ...documents, more: '---\nid: more\ntitle: More\n---\n\n# More\n\nMagdalena Hollerbach is away in May.\n' } })
+    const states = async () => (await call(program!, olga, 'GET', `${AREA}/troubles`)).body
+    await until('it is told', async () => (await program!.runtime.store.inArea('finance', (tx) => listTroubles(tx))).some(({ code }) => code === 'search.model_away'))
+    expect(JSON.stringify(await states())).not.toMatch(/Hollerbach/)
+    expect(vendor.calls.length).toBe(calls)
+    const words = await ask('Hollerbach refund')
+    expect(words.found[0]).toMatchObject({ title: 'Whom to ask' })
+    expect(words.notes).toEqual([expect.stringContaining('Only words were compared this time')])
+    expect(vendor.questions).toHaveLength(1)
+    why = null
+    await until('it goes on by itself', () => program!.runtime.search.indexer.untilReady('finance', next.digest, 1_000))
+    expect(JSON.stringify(vendor.calls)).not.toMatch(/Hollerbach|Magdalena/)
+  })
+
   test('no question and no text of a document stands in the log', async () => {
-    expect(JSON.stringify(t.lines)).not.toMatch(/Erstattung|refund\?|14 Tagen|downtime/)
+    expect(JSON.stringify(t.lines)).not.toMatch(/Erstattung|refund\?|14 Tagen|downtime|Hollerbach|Lindenstra/)
   })
 })
