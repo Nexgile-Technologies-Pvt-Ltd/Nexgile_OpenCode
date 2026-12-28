@@ -36,7 +36,8 @@ describe('many answers', () => {
     expect(done.answers.map(({ id, said }) => [id, said.map(({ result }) => result)])).toEqual(answers(30).map(({ id }, n) => [id, [n % 3]]))
     expect(done.costUsd).toBe('0.03')
     expect(ask.most).toBe(8)
-    expect(ask.seen[0]).toMatchObject({ answer: 'Answer 0', input: 'Letter 0', told: 'Be brief.', read: [{ source: 'what the program has read', text: 'The list.' }], known: null, writers: new Set() })
+    // the results are in their order. Which one is asked first depends on how long its text was looked through
+    expect(ask.seen.find(({ answer }) => answer === 'Answer 0')).toMatchObject({ answer: 'Answer 0', input: 'Letter 0', told: 'Be brief.', read: [{ source: 'what the program has read', text: 'The list.' }], known: null, writers: new Set() })
   })
 
   test('and each one as often as asked', async () => {
