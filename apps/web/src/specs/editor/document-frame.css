@@ -335,6 +335,9 @@
 .frame-agent-seat { min-height: 0; flex: 1; }
 .frame-agent > [data-frame-slot] { max-height: 50%; flex: none; overflow: auto; scrollbar-width: thin; }
 .frame-agent > [data-frame-slot]:empty { display: none; }
+/* Whoever fills in what the agent has to do sees the whole form with its button */
+.frame-agent > [data-frame-slot]:has(> .frame-agent-job form) { max-height: none; flex: 1; }
+.frame-agent > [data-frame-slot]:has(> .frame-agent-job form) ~ .frame-agent-seat { display: none; }
 /* What a meeting decided is what the person came for (KNW-4); a chat about it keeps its box */
 .frame-agent > [data-frame-slot]:has(> .meeting-panel) { max-height: 68%; }
 

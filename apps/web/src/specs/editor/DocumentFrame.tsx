@@ -371,7 +371,7 @@ export function DocumentFrame({ label, tree, treeOf = 'requirements', isWide = f
     if (!element || !area) return
     const place = () => {
       const [own, all] = [element.getBoundingClientRect(), area.getBoundingClientRect()]
-      setAgentSeat({ top: own.top - all.top, left: own.left - all.left, width: own.width, height: own.height })
+      setAgentSeat(own.height > 0 ? { top: own.top - all.top, left: own.left - all.left, width: own.width, height: own.height } : 'hidden')
     }
     place()
     if (typeof ResizeObserver === 'undefined') return
