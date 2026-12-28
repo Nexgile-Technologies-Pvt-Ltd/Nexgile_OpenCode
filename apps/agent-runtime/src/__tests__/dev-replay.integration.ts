@@ -566,7 +566,7 @@ test('what cannot be a recording is said before anything starts', async () => {
 }, 60_000)
 
 test('what runs before the recording had kept stands in it, and a colleague who has kept nothing sees the same', async () => {
-  const folder = join(folders.root, 'letters')
+  const folder = join(folders.root, 'kept')
   cpSync(join(import.meta.dir, '../../../../packages/agent-spec/fixtures/v1/letters'), folder, { recursive: true })
   writeFileSync(join(folder, '.nexgile-dev.yaml'), 'features: [memory]\n')
   // what the run finds when it begins, beside what its steps look up
@@ -581,8 +581,8 @@ test('what runs before the recording had kept stands in it, and a colleague who 
     await stop(dev)
   }
   await work([], [letter(107, 'C-1', 'paper-a')], /: done, after .*taken/)
-  const recording = join(folders.root, 'letters.json')
-  await work(['--record', recording], [letter(107, 'C-1', 'paper-0'), letter(108, 'C-1', 'paper-b'), letter(109, 'C-2', 'paper-a'), letter(110, 'C-2', 'paper-c')], / is in .*letters\.json now, which has 1 run\.$/)
+  const recording = join(folders.root, 'kept.json')
+  await work(['--record', recording], [letter(107, 'C-1', 'paper-0'), letter(108, 'C-1', 'paper-b'), letter(109, 'C-2', 'paper-a'), letter(110, 'C-2', 'paper-c')], / is in .*kept\.json now, which has 1 run\.$/)
 
   const [run] = read(recording).runs
   expect(run.output).toEqual({ taken: 3, twice: 1, last_time: 107 })
@@ -590,7 +590,7 @@ test('what runs before the recording had kept stands in it, and a colleague who 
   // the count of the customer who had written before goes on in the inner run
   expect(run.calls.filter(({ asked: { operation } }: { asked: { operation: object } }) => (operation as { name?: string }).name === 'letters-of-customer').map(({ asked, answer }: any) => [asked.input.key, answer.output.value]).toSorted()).toEqual([['C-1', 2], ['C-2', 1]])
 
-  const replayed = colleague('letters-too', folder)
+  const replayed = colleague('kept-too', folder)
   const again = folders.start(replayed, ['--replay', recording])
   await again.line(/^Replayed 1 run: as in the recording\.$/)
   // a step that keeps something else now finds no answer, and says so
