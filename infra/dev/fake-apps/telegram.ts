@@ -78,6 +78,11 @@ export function parseMarkup(text: string, mode: unknown): { text: string; entiti
   if (mode === 'MarkdownV2') {
     const RESERVED = '_*[]()~`>#+-=|{}.!'
     const MARKS: Array<[string, string]> = [['```', 'pre'], ['||', 'spoiler'], ['__', 'underline'], ['*', 'bold'], ['_', 'italic'], ['~', 'strikethrough'], ['`', 'code']]
+    const noEnd = () => {
+      const { type, at } = open.at(-1)!
+      const name = MARKS.find(([sign]) => sign === type)![1]
+      return wrong(`Can't find end of ${name[0]!.toUpperCase()}${name.slice(1)} entity at byte offset ${Buffer.byteLength(text.slice(0, at))}`)
+    }
     for (let i = 0; i < text.length; ) {
       const inCode = open.at(-1)?.type === '`' || open.at(-1)?.type === '```'
       if (text[i] === '\\' && i + 1 < text.length && text.charCodeAt(i + 1) <= 126) {
@@ -90,7 +95,7 @@ export function parseMarkup(text: string, mode: unknown): { text: string; entiti
         const [sign, type] = mark
         if (open.at(-1)?.type === sign) close(type)
         else {
-          if (open.some(o => o.type === sign)) throw wrong(`Can't find end of ${MARKS.find(([s]) => s === open.at(-1)!.type)?.[1] ?? 'the'} entity at byte offset ${Buffer.byteLength(text.slice(0, open.at(-1)!.at))}`)
+          if (open.some(o => o.type === sign)) throw noEnd()
           open.push({ type: sign, offset: out.length, at: i })
         }
         i += sign.length
@@ -117,7 +122,7 @@ export function parseMarkup(text: string, mode: unknown): { text: string; entiti
       if (RESERVED.includes(text[i]!)) throw wrong(`Character '${text[i]}' is reserved and must be escaped with the preceding '\\'`)
       out += text[i++]
     }
-    if (open.length > 0) throw wrong(`Can't find end of ${MARKS.find(([s]) => s === open.at(-1)!.type)![1]} entity at byte offset ${Buffer.byteLength(text.slice(0, open.at(-1)!.at))}`)
+    if (open.length > 0) throw noEnd()
     return { text: out, entities }
   }
   if (mode === 'Markdown') return { text, entities: [] }

@@ -237,6 +237,7 @@ describe('what is wrong in a request', () => {
       row('without a statement', { grant_type: service }, 'invalid_request', 'Missing required parameter: assertion'),
       row('with a statement that is none', { grant_type: service, assertion: 'made-up' }, 'invalid_grant', 'Bad Request'),
       row('with a statement without scopes', { grant_type: service, assertion: statement(file, { sub: 'member@acme.test' }) }, 'invalid_scope', 'Invalid OAuth scope or ID token audience provided.'),
+      row('with a statement with an empty scope', { grant_type: service, assertion: statement(file, { scope: ' ', sub: 'member@acme.test' }) }, 'invalid_scope', 'Invalid OAuth scope or ID token audience provided.'),
     ])).toEqual([])
     // What the administrator forbids later ends a consent that is there
     expect((await refresh(held)).status).toBe(200)

@@ -702,6 +702,8 @@ describe('version 0.3', () => {
       [{}, 'message'],
     ] as const) expect(no(await old('message/send', params))).toEqual([-32602, field])
     expect((await old('message/send', { message: 'x' })).text).toContain('is an object')
+    expect((await old('message/send', words('x', { parts: ['x'] }))).text).toContain('"field":"message.parts[0]","description":"is an object"')
+    expect((await old('tasks/pushNotificationConfig/set', { taskId: 'x' })).text).toContain('"field":"pushNotificationConfig","description":"is required"')
     expect((await old('message/send', words('x', { parts: [{ kind: 'file', file: 'x' }] }))).text).toContain('is an object')
     const { id: taskId } = (await old('message/send', words('Where is my parcel?'))).body.result
     expect((await old('tasks/pushNotificationConfig/set', { taskId })).text).toContain('is required')

@@ -209,6 +209,7 @@ describe('it refuses', () => {
 
   it('markup that is not right', () => {
     for (const text of ['<b>open', '<b>x</i>', '</b>', '<script>x</script>', 'a < b', '<br>']) expect(() => parseMarkup(text, 'HTML'), text).toThrow("can't parse entities")
+    expect(() => parseMarkup('*a _b* c_', 'MarkdownV2')).toThrow("Can't find end of Italic entity at byte offset 3")
     for (const text of ['Done.', '1+1', 'a-b', '*open', '_x', '[a](b', '(x)', '#1', 'a!']) expect(() => parseMarkup(text, 'MarkdownV2'), text).toThrow("can't parse entities")
     expect(parseMarkup('*Paid* 120\\.50 \\(`a.b-c`\\) [here](https://x.test/a\\)b)', 'MarkdownV2')).toEqual({
       text: 'Paid 120.50 (a.b-c) here',
@@ -309,6 +310,7 @@ it('says what is wrong in a call', async () => {
   const group = (apps.state('telegram').group as any).id
   expect(await notRefused([
     row('buttons that are a text', 'sendMessage', { ...mia(), text: 'x', reply_markup: 'yes or no' }, "can't parse reply keyboard markup JSON object"),
+    row('buttons that are no list', 'sendMessage', { ...mia(), text: 'x', reply_markup: { inline_keyboard: { text: 'x' } } }, "can't parse inline keyboard button"),
     row('one row in place of rows', 'sendMessage', { ...mia(), text: 'x', reply_markup: { inline_keyboard: [{ text: 'x' }] } }, "can't parse inline keyboard button"),
     row('a message to answer that is a text', 'sendMessage', { ...mia(), text: 'x', reply_parameters: 'the last one' }, "can't parse reply parameters JSON object"),
     row('no file', 'sendDocument', mia(), 'there is no document in the request'),

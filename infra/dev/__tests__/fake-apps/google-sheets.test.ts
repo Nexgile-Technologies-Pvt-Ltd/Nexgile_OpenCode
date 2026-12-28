@@ -396,7 +396,7 @@ describe('what is wrong in a call', () => {
   })
 
   it('stands in the cell of a formula', async () => {
-    const formulas = { '=1 2': '#ERROR!', '=(1': '#ERROR!', '=1/0+1': '#DIV/0!', '=IF("yes",1,2)': '#VALUE!', '=AVERAGE(A2:A3)': '#DIV/0!', '=VLOOKUP("Carla",A1:B3,3,FALSE)': '#REF!' }
+    const formulas = { '=1 2': '#ERROR!', '=(1': '#ERROR!', '=1/0+1': '#DIV/0!', '=IF("yes",1,2)': '#VALUE!', '=AVERAGE(A2:A3)': '#DIV/0!', '=VLOOKUP("Carla",A1:B3,3,FALSE)': '#REF!', '=H3+1': '#DIV/0!' }
     await put(`H1:H${Object.keys(formulas).length}`, Object.keys(formulas).map(f => [f]))
     expect((await read('H1:H')).flat()).toEqual(Object.values(formulas))
   })

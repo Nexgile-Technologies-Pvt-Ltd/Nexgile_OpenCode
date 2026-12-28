@@ -553,6 +553,7 @@ describe('what is wrong in a call', () => {
       row('a drive without its corpora', `files?driveId=${drive}&${EVERY}`, 'driveId'),
       row('the corpora without a drive', `files?corpora=drive&${EVERY}`, 'driveId'),
       search('a day in words', "modifiedTime > 'yesterday'"),
+      search('a year', "modifiedTime > '2026'"),
       search('a day that is not there', "modifiedTime > '2026-13-40'"),
       search('a visibility that is not there', "visibility = 'secret'"),
       row('changes of a drive without the flags', `changes?driveId=${drive}&pageToken=${token}`, 'driveId'),
@@ -560,6 +561,8 @@ describe('what is wrong in a call', () => {
       row('changes in pages of nothing', `changes?pageToken=${token}&pageSize=0`, 'pageSize'),
       row('drives by what they have not', "drives?q=owner%3D'mia'", '"q"'),
       ['a drive without its number of a request', () => call(mia, 'POST', `${V3}/drives`, { name: 'x' }), 400, 'requestId'],
+      ['a drive without a name', () => call(mia, 'POST', `${V3}/drives?requestId=r1`, {}), 400, 'needs a name'],
+      row('no number for a new file', 'files/generateIds?count=0', 'count'),
       ['the trash of a drive that one may only read', () => call(mia, 'DELETE', `${V3}/files/trash?driveId=${drive}`), 403, 'insufficientFilePermissions'],
     ])).toEqual([])
   })
@@ -570,6 +573,9 @@ describe('what is wrong in a call', () => {
     const [own] = (await get(`files/${id}/permissions`)).body.permissions
     const victor = (await share(id, { type: 'user', role: 'reader', emailAddress: 'viewer@acme.test' })).body.id
     await share(id, { type: 'user', role: 'reader', emailAddress: 'admin@acme.test' })
+    const drive = (await order('shared_drive', { name: 'Team' })).id
+    await order('policy', { internal: false })
+    const otto = await asPerson('otto', 'drive')
     const row = (what: string, body: Record<string, unknown>, says: string, status = 400, query = ''): Wrong => [what, () => share(id, { role: 'reader', type: 'user', emailAddress: 'editor@acme.test', ...body }, query), status, says]
     expect(await notRefused([
       row('an end that is no time', { expirationTime: 'soon' }, 'TYPE_DATETIME'),
@@ -580,6 +586,10 @@ describe('what is wrong in a call', () => {
       ['an owner by a change', () => call(mia, 'PATCH', `${V3}/files/${id}/permissions/${victor}`, { role: 'owner' }), 403, 'transferOwnership'],
       ['the right of somebody else, taken by a reader', () => call(adam, 'DELETE', `${V3}/files/${id}/permissions/${victor}`), 403, 'insufficientFilePermissions'],
       ['the right of the owner', () => call(mia, 'DELETE', `${V3}/files/${id}/permissions/${own.id}`), 403, 'insufficientFilePermissions'],
+      ['who else may see it, asked by a reader', () => get(`files/${id}/permissions`, adam), 403, 'insufficientFilePermissions'],
+      ['a whole shared drive for the company', () => share(drive, { type: 'domain', role: 'reader', domain: 'fabrikam.test' }, `?${ALL}`), 400, 'ACL change not allowed'],
+      ['a limit of a shared drive that is not there', () => call(mia, 'PATCH', `${V3}/drives/${drive}`, { restrictions: { nobody: true } }), 400, 'drive.restrictions'],
+      ['a shared drive by somebody from outside', () => call(otto, 'POST', `${V3}/drives?requestId=r2`, { name: 'x' }), 403, 'userCannotCreateTeamDrives'],
     ])).toEqual([])
   })
 
@@ -622,9 +632,9 @@ describe('what is wrong in a call', () => {
       ['another length than was named', () => put(ten, 5, 'bytes 0-4/5'), 400, 'another size'],
       ['more bytes than the range says', () => put(ten, 5, 'bytes 0-9/10'), 400, 'and 5 came'],
       ['a range above the most', () => put(open, 1, `bytes 0-0/${6 * 1024 ** 4}`), 413, 'uploadTooLarge'],
-      ['a mail above 35 MB', () => call(mail, 'POST', `${mails}?uploadType=media`, large, { 'content-type': 'message/rfc822' }), 413, `at most ${MOST} bytes`],
-      ['a mail above 35 MB with a description', () => call(mail, 'POST', `${mails}?uploadType=multipart`, both(MOST + 1), { 'content-type': 'multipart/related; boundary=x' }), 413, `at most ${MOST} bytes`],
-      ['a mail above 35 MB in parts', () => ask(begun, 'PUT', large, { 'content-range': `bytes 0-${MOST}/*` }), 413, `at most ${MOST} bytes`],
+      ['a mail above 35 MB', () => call(mail, 'POST', `${mails}?uploadType=media`, large, { 'content-type': 'message/rfc822' }), 413, `Request is too large: at most ${MOST} bytes`],
+      ['a mail above 35 MB with a description', () => call(mail, 'POST', `${mails}?uploadType=multipart`, both(MOST + 1), { 'content-type': 'multipart/related; boundary=x' }), 413, `Request is too large: at most ${MOST} bytes`],
+      ['a mail above 35 MB in parts', () => ask(begun, 'PUT', large, { 'content-range': `bytes 0-${MOST}/*` }), 413, `Request is too large: at most ${MOST} bytes`],
       ['a batch without parts', () => call(mia, 'POST', 'www.googleapis.com/batch/drive/v3', 'x', { 'content-type': 'text/plain' }), 400, 'multipart/mixed'],
       ['fields that are cut off', () => get('files?fields=files('), 400, 'Invalid field selection'],
       ['fields with an end too many', () => get('files?fields=files)'), 400, 'Invalid field selection'],

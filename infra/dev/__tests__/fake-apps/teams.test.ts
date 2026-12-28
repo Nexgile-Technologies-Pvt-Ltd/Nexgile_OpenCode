@@ -264,6 +264,7 @@ describe('what the bot writes', () => {
     expect(named('Refunds').messages.at(-1)).toMatchObject({ only: 'mia', text: 'only for you' })
     expect(await refused(call('POST', path, { type: 'message', text: 'x' }))).toEqual([400, 'Bad Argument'])
     expect(await refused(call('POST', path, { type: 'message', text: 'x', recipient: { id: teamsUser(person('victor')) } }))).toEqual([400, 'Bad Argument'])
+    expect((await call('POST', path, { type: 'message', text: 'x' })).text).toContain('recipient of a targeted message is missing')
     expect(await refused(call('PUT', `/conversations/${encodeURIComponent(id)}/activities/${sent.body.id}?isTargetedActivity=true`, { type: 'message', text: 'x', recipient: { id: teamsUser(person('mia')) } }))).toEqual([400, 'Bad Argument'])
     await expect(apps.do('teams', 'react', { person: 'mia', id: sent.body.id })).resolves.toMatchObject({ sent: true })
     await apps.forward(25 * 3_600_000)

@@ -61,8 +61,7 @@ export const FAKE_APPS_PORT_VARIABLE = 'NEXGILE_DEV_APPS_PORT'
 
 const LOG_KEPT = 20_000
 const LOG_SHOWN = 500
-/** Above the largest file that one of the services takes in one call (Telegram: 50 MB), so that the service itself refuses it. */
-/** A little more than the most that one of the services takes in one call: 250 MB for a file of OneDrive. */
+/** Above the largest file that one of the services takes in one call (OneDrive: 250 MB), so that the service itself refuses it. */
 const LARGEST_BODY = 256 * 1024 * 1024
 const LARGEST_ANSWER = 1024 * 1024
 export const MOST_WORLDS = 1000

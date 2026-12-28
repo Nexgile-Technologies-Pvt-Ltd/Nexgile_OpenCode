@@ -215,7 +215,7 @@ describe('worlds', () => {
 
 describe('what the tests of a package ask a world for (docs/agents/tests.md)', () => {
   it('a start that nobody can hold makes no world', async () => {
-    const wrong = [{ start: { slack: {} } }, { start: { nothing: {} } }, { start: { toString: {} } }, { start: [] }, { start: { todoist: { tasks: 'x' } } }, { other: 1 }, []]
+    const wrong: unknown[] = [{ start: { slack: {} } }, { start: { nothing: {} } }, { start: { toString: {} } }, { start: [] }, { start: { todoist: { tasks: 'x' } } }, { other: 1 }, []]
     for (const body of wrong) expect((await ask(`${apps.url}/_dev/worlds`, 'POST', body)).status, JSON.stringify(body)).toBe(400)
     expect((await ask(`${apps.url}/_dev/worlds`)).body.worlds).toEqual([])
     expect(() => apps.openWorld({ slack: {} })).toThrow('nobody can say with what "slack" begins: that is possible for todoist')
