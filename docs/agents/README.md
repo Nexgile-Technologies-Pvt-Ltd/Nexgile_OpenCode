@@ -50,6 +50,7 @@ The journeys in [The acceptance](acceptance.md) play all of this from the first 
 | --- | --- |
 | Business map | What your business consists of, in words that people read: objects (an invoice), links between them, what an agent may read, what it may do, and the rules. Each entry has an owner and a source, such as a sentence of a procedure |
 | Number with one meaning | A number that everybody in the company works out in the same way, such as turnover: its formula, which rows count, its unit, its owner and one known answer ([questions.md](questions.md)) |
+| Question about tables | A question to an agent in everyday words, such as "How did turnover change by month?". A model writes the query over the words of the business map, and a program holds it against the map before the database hears of it. The answer shows the lines, only those that this person may see, and how it was asked ([questions.md](questions.md#let-an-agent-ask)) |
 | Workflow | The steps of a case, and who does each: a system, an agent, a rule or a person |
 | Package | The map, the workflow, the agents and their tests, as files. A **release** is a package with a number and a signature. It never changes |
 | Judge | Says in a test how good a text of an agent is, with points and a reason: whether a refund letter is complete, or friendly. It is a program or a model, never the one that wrote the text ([Judges](judges.md)) |
