@@ -106,12 +106,15 @@ describe('who', () => {
     const mia = await addPerson(program, 'Mia', { finance: [role] })
     const question = await askQuestion(program, { run, role })
     const { body } = await call(program, mia, 'POST', `${AREA}/questions/${question}/files?field=letter&name=letter.pdf&type=application/pdf`, new Blob([pdfFile([{ lines: ['Dear shop'] }]) as Uint8Array<ArrayBuffer>], { type: 'application/octet-stream' }))
-    const files = async (caller: TestCaller) => (await get(caller, `/runs/${run}/files`)).body.files?.map(({ id }: { id: string }) => id)
-    // she has not answered yet, so it is still hers alone
-    expect(await files(olga)).toEqual([file])
+    const files = async (caller: TestCaller) => {
+      const { body } = await get(caller, `/runs/${run}/files`)
+      return [...body.files.map(({ id }: { id: string }) => id), body.hidden]
+    }
+    // she has not answered yet, so it is still hers alone, and nobody else hears of it
+    expect(await files(olga)).toEqual([file, 0])
     expect((await call(program, mia, 'POST', `${AREA}/questions/${question}/answer`, { answer: { address: 'new', letter: body.file.id } })).body.outcome).toBe('taken')
-    expect(await files(olga)).toEqual([file, body.file.id])
-    expect(await files(await addPerson(program, 'Ben', { finance: ['builder'] }))).toEqual([])
+    expect(await files(olga)).toEqual([file, body.file.id, 0])
+    expect(await files(await addPerson(program, 'Ben', { finance: ['builder'] }))).toEqual([2])
     expect((await get(await addPerson(program, 'Otto', { sales: ['operator'] }), `/runs/${run}/files`)).status).toBe(404)
     // whoever gave it with an answer says what a word in it is, and a PDF has a picture too
     expect([(await picture(mia, body.file.id)).status, (await picture(olga, body.file.id, '?side=300')).headers.get('content-type')]).toEqual([200, 'image/webp'])
@@ -143,7 +146,7 @@ describe('no picture', () => {
     const { caseId } = await scopeOf(program, run)
     await store.inArea('finance', (tx) => moveRun(tx, run, { from: ['queued', 'running', 'waiting'], to: 'done', at: clock.now() }), 'test')
     await deletePersonalData({ store, clock, keys: settings.encryptionKeys }, 'finance', caseId, { actor: { kind: 'person', id: 'test' }, reason: 'For a test' })
-    expect([(await get(olga, `/files/${file}/pages/1`)).status, (await picture(olga, file)).status, (await say(olga, file, 2, { was: 'l2', now: '12' })).status, (await get(olga, `/runs/${run}/files`)).body]).toEqual([404, 404, 404, { files: [] }])
+    expect([(await get(olga, `/files/${file}/pages/1`)).status, (await picture(olga, file)).status, (await say(olga, file, 2, { was: 'l2', now: '12' })).status, (await get(olga, `/runs/${run}/files`)).body]).toEqual([404, 404, 404, { files: [], hidden: 0 }])
   })
 })
 

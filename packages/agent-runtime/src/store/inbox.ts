@@ -429,7 +429,8 @@ export async function listQuestionFiles(tx: AreaTx, questionId: string): Promise
 }
 
 /** One of them, with the run that asked for it. */
-export type AnswerFile = QuestionFile & { runId: string; caseId: string; givenBy: string | null }
+/** `isAnswered`: until then it is a draft of whoever has put it into the form. */
+export type AnswerFile = QuestionFile & { runId: string; caseId: string; givenBy: string | null; isAnswered: boolean }
 export const getQuestionFile = async (tx: AreaTx, id: string): Promise<AnswerFile | null> => one(await answerFiles(tx, partOf(tx)`f.id = ${id}`))
 /** Those of all questions of a case, the oldest first. */
 export const listQuestionFilesOfCase = (tx: AreaTx, caseId: string): Promise<AnswerFile[]> => answerFiles(tx, partOf(tx)`q.run_id in (select id from runs where area_id = ${tx.area} and case_id = ${caseId})`)
@@ -437,7 +438,7 @@ export const listQuestionFilesOfCase = (tx: AreaTx, caseId: string): Promise<Ans
 async function answerFiles(tx: AreaTx, which: ReturnType<ReturnType<typeof partOf>>): Promise<AnswerFile[]> {
   return all(await sqlOf(tx)<AnswerFile>`
     select f.id, f.question_id as "questionId", coalesce('outside:' || f.outside_id, f.person_id) as "personId", f.field, f.name, f.type, f.digest, f.size::float8 as size, f.told, f.added_at as "addedAt",
-      q.run_id as "runId", r.case_id as "caseId", (select p.name from people p where p.id = f.person_id) as "givenBy"
+      q.run_id as "runId", q.state <> 'open' as "isAnswered", r.case_id as "caseId", (select p.name from people p where p.id = f.person_id) as "givenBy"
     from question_files f join questions q on q.area_id = f.area_id and q.id = f.question_id join runs r on r.area_id = q.area_id and r.id = q.run_id
     where f.area_id = ${tx.area} and ${which} order by f.added_at, f.id`)
 }

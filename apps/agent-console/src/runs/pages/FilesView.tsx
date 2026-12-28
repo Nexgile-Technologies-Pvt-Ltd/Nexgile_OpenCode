@@ -1,6 +1,7 @@
 /** The files of the case to which a run belongs: what came in, and beside it the one that is chosen, with the places that the agents used. `files/<file>/<page>` in the address. */
 import { useEffect, useMemo, useState } from 'react'
 import { wordOfType } from '@nexgile/agent-spec/file-kinds'
+import type { Answer } from '../../api/client.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
@@ -25,6 +26,7 @@ import { LongList } from './LongList.tsx'
 
 /** With more of them, people look for a name. */
 const MANY = 12
+const NOTHING: Answer<'runs.files'> = { files: [], hidden: 0 }
 
 export interface FilesViewProps {
   area: AreaOfMe
@@ -42,7 +44,7 @@ export function FilesView({ area, run, rest: [chosen, page = '1'], events, words
   const { address } = useConsole()
   const values = useMemo(() => valuesOfAgents(events, words), [events, words])
   const known = useAnswer('runs.files', { params: { area: area.id, run } })
-  const files = known.data?.files ?? []
+  const { files, hidden } = known.data ?? NOTHING
   // the first one with something to do is open. The address names it then, so that it stays open when it is done, and after a reload
   const first = chosen === undefined ? (files.find((one) => standingOf(one) === 'look') ?? files[0]) : undefined
   const file = first ?? files.find(({ id }) => id === chosen)
@@ -52,10 +54,10 @@ export function FilesView({ area, run, rest: [chosen, page = '1'], events, words
   return (
     <KnownPart known={known} isSecond>
       {files.length === 0 ? (
-        <Notice title={t('paper.case.none')}>{t('paper.case.none.more')}</Notice>
+        <Notice title={hidden > 0 ? t('paper.case.allHidden', { count: hidden }) : t('paper.case.none')}>{t(hidden > 0 ? 'paper.case.allHidden.more' : 'paper.case.none.more')}</Notice>
       ) : (
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(18rem,26rem)_minmax(0,1fr)]">
-          <CameIn area={area.id} run={run} files={files} chosen={file?.id ?? null} />
+          <CameIn area={area.id} run={run} files={files} hidden={hidden} chosen={file?.id ?? null} />
           {file ? <Chosen key={file.id} area={area.id} run={run} file={file} page={/^[1-9]\d{0,5}$/.test(page) ? Number(page) : 1} values={values} times={times} onCorrected={known.refresh} /> : <Notice>{t('paper.case.unknown')}</Notice>}
         </div>
       )}
@@ -65,7 +67,7 @@ export function FilesView({ area, run, rest: [chosen, page = '1'], events, words
 
 const LOOKS = { look: 'bg-info-tint', read: 'bg-success-tint' } as const
 
-function CameIn({ area, run, files, chosen }: { area: string; run: string; files: readonly FileOfCase[]; chosen: string | null }) {
+function CameIn({ area, run, files, hidden, chosen }: { area: string; run: string; files: readonly FileOfCase[]; hidden: number; chosen: string | null }) {
   const texts = useTexts()
   const { t } = texts
   const [looked, setLooked] = useState('')
@@ -105,6 +107,7 @@ function CameIn({ area, run, files, chosen }: { area: string; run: string; files
           )
         }}
       </LongList>
+      {hidden > 0 && <p className="mt-3 text-label text-secondary">{t('paper.case.hidden', { count: hidden })}</p>}
     </section>
   )
 }

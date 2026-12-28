@@ -186,6 +186,26 @@ test('who may look and who may correct: an auditor looks only, and a person of a
   const say = (context: BrowserContext) => context.request.post(`${base}/${word}`, { headers: { origin: new URL(bench.address).origin }, data: { was: 'l2', since: null, now: '12' } })
   expect((await say(auditor)).status()).toBe(403)
   await auditor.close()
+  // a role that reads no values of a case hears that there is a file, and gets nothing of it
+  for (const role of ['administrator', 'approver', 'builder']) {
+    const context = await browser.newContext({ locale: 'en-GB' })
+    await bench.signInAs(context, 'Ben', { frieze: [role] })
+    for (const path of [`files/${made.files[0]}`, `files/${made.files[0]}/content`, `files/${made.files[0]}/pages`, `files/${made.files[0]}/pages/1`, `files/${made.files[0]}/pages/1/picture`]) expect((await context.request.get(`${base}/${path}`)).status(), `${role}: ${path}`).toBe(404)
+    expect((await say(context)).status()).toBe(404)
+    const theirs = await context.newPage()
+    await theirs.goto(addressOf(bench, 'frieze', made))
+    await expect(theirs.getByRole('main')).toContainText('1 file belongs to this case, and your role does not open it.')
+    await expect(theirs.locator('body')).not.toContainText('note.png')
+    await expectAccessible(theirs)
+    await context.close()
+  }
+  // somebody without a role for runs does not even hear that there is this one
+  for (const role of ['employee', 'frieze-lead']) {
+    const context = await browser.newContext({ locale: 'en-GB' })
+    await bench.signInAs(context, 'Eve', { frieze: [role] })
+    for (const path of [`runs/${made.run}/files`, `files/${made.files[0]}/pages/1`]) expect((await context.request.get(`${base}/${path}`)).status(), `${role}: ${path}`).toBe(404)
+    await context.close()
+  }
   const stranger = await browser.newContext({ locale: 'en-GB' })
   await bench.signInAs(stranger, 'Grace', { easel: ['operator', 'administrator'] })
   for (const path of [`runs/${made.run}/files`, `files/${made.files[0]}/pages`, `files/${made.files[0]}/pages/1`, `files/${made.files[0]}/pages/1/picture`]) expect((await stranger.request.get(`${base}/${path}`)).status(), path).toBe(404)

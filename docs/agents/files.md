@@ -221,7 +221,7 @@ A word that was not sure can be put right. From then on every agent of the case 
 
 | Route | What it does |
 | --- | --- |
-| `GET …/runs/{run}/files` | The files of the case of a run, those of an answer too. `recognised` says of each how many pictures were read, how many words, and how many of them are not sure |
+| `GET …/runs/{run}/files` | The files of the case of a run, those of an answer too. Whoever may read the values of a case gets them. Everybody else who may look at the run gets `hidden`, how many more there are, and the page says so. `recognised` says of each how many pictures were read, how many words, and how many of them are not sure |
 | `GET …/files/{file}/pages` and `…/pages/{page}` | The pages that were read, with `count`, how many the file has, and the words of one: text, place, `isSure`, and `corrected` with who, when and what the program had read |
 | `GET …/files/{file}/pages/{page}/picture?side=2000` | The page as a picture (WebP). It is drawn anew, so the place and the phone that a photo names inside do not go along |
 | `POST …/files/{file}/pages/{page}/words/{word}` with `{"was": "l2", "since": null, "now": "12"}` | What stands there. `was` and `since` are the word and its `corrected.at` as the person has seen them. When somebody was faster, the answer is 409 `word_changed`, and nothing is changed |

@@ -64,14 +64,19 @@ export async function givenFile(runtime: Runtime, area: string, caller: Caller, 
   return found && (await mayOpen(runtime, area, caller, found, new Map())) ? found : null
 }
 
-/** The files of a case that this caller may open, the oldest first: those with which its runs began, and those of the answers. */
-export async function filesOfCase(runtime: Runtime, area: string, caller: Caller, caseId: string): Promise<GivenFile[]> {
+/** The files of a case that this caller may open, the oldest first: those with which its runs began, and those of the answers. `hidden`: how many others there are. */
+export async function filesOfCase(runtime: Runtime, area: string, caller: Caller, caseId: string): Promise<{ files: GivenFile[]; hidden: number }> {
   const all = await runtime.store.inArea(area, async (tx): Promise<Found[]> => [
     ...(await listGivenFilesOfCase(tx, caseId)).map((file) => ({ kind: 'start' as const, file })), ...(await listQuestionFilesOfCase(tx, caseId)).map((file) => ({ kind: 'answer' as const, file })),
   ], 'inbox.files')
   const [open, known]: [Found[], Known] = [[], new Map()]
-  for (const found of all) if (await mayOpen(runtime, area, caller, found, known)) open.push(found)
-  return viewsOfFiles(runtime, area, open)
+  let hidden = 0
+  for (const found of all) {
+    if (await mayOpen(runtime, area, caller, found, known)) open.push(found)
+    // what somebody has only put into the form of an answer belongs to nobody else yet
+    else if (found.kind === 'start' || found.file.isAnswered) hidden += 1
+  }
+  return { files: await viewsOfFiles(runtime, area, open), hidden }
 }
 
 /** What was found out for another file of the same run or the same question, and holds for all of them. */

@@ -4568,6 +4568,7 @@ export interface ApiRoutes {
         } | null
         hasPictures: boolean
       }>
+      hidden: number
     }
   }
   /** The pages of a file that are pictures and that a program has read for an agent: how many words, and how many of them a person has to look at; and how many pages the file has. For whoever may open the file. */
