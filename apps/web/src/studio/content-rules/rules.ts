@@ -1,0 +1,166 @@
+/**
+ * What the page about the content rules reads in a version, and how one change of a person goes into it (SAF-1, docs/agents/content-rules.md). Without React.
+ * Each change says only what the person changed, so that it can go into a version that somebody else changed meanwhile.
+ */
+import {
+  type AwayRule, CONTENT_HARMS, CONTENT_PLACES, CONTENT_SHAPES, type ContentPlace, type ContentRule, type ContentShape, type FoundRule, HARM_AT_FIRST, HARM_LEVELS, harmIn, type HarmLevels, type HarmRule, type HarmSetting, isSameHarm,
+  looksForAnyHarm, NO_HARM_PLACES, PERSONAL_SHAPES, writtenSays,
+} from '@nexgile/agent-spec/content'
+import { changesOfRules, type OrganizationRules, type ShownOwnRule, type ShownRules } from '@nexgile/agent-spec/content-rules'
+import type { StudioContentRulesAt } from '@nexgile/platform-client'
+
+export type Rules = ShownRules
+export type OwnRule = ShownOwnRule
+type Content = NonNullable<Rules['content']>
+export type Topic = NonNullable<Content['topics']>[number]
+export type Check = NonNullable<Rules['checks']>[string]
+export type Change = (rules: Rules) => Rules
+
+export const rulesOf = (at: Pick<StudioContentRulesAt, 'rules'> | null): Rules => (at?.rules ?? {}) as Rules
+
+/** For whoever sees every word, so nothing is hidden from the comparison. */
+export const isSameRules = (a: Rules, b: Rules): boolean => changesOfRules(a as OrganizationRules, b as OrganizationRules).length === 0
+
+const isGroup = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const saysNothing = (value: unknown): boolean => value === undefined || (Array.isArray(value) ? value.length === 0 : isGroup(value) && Object.keys(value).length === 0)
+const said = <T extends object>(fields: T): T => Object.fromEntries(Object.entries(fields).filter(([, value]) => !saysNothing(value))) as T
+
+/** Whatever says nothing any more is left out, so that a version never holds an empty list. */
+export function withContent(rules: Rules, change: Partial<Content>): Rules {
+  const { harm, ...others } = { ...rules.content, ...change }
+  // an empty `harm` says something: somebody looks for self-harm
+  return said({ ...rules, content: { ...said(others), ...(harm !== undefined && harm !== null && { harm }) } })
+}
+
+// ── kinds of data ────────────────────────────────────────────────────────────
+
+/** `let_through`: the version says nothing about the kind there, and each area decides. */
+export type KindRules = Readonly<Record<ContentPlace, ContentRule>>
+const everywhere = (rule: ContentRule): KindRules => ({ input: rule, from_outside: rule, to_model: rule, to_system: rule })
+export const KIND_CHOICES = {
+  let_through: everywhere('let_through'),
+  note: everywhere('note'),
+  models: { ...everywhere('let_through'), to_model: 'hide' },
+  hide: everywhere('hide'),
+  ask: everywhere('ask'),
+  refuse: everywhere('refuse'),
+} as const satisfies Record<string, KindRules>
+export type KindChoice = keyof typeof KIND_CHOICES
+export const isSameKindRule = (a: KindRules, b: KindRules): boolean => CONTENT_PLACES.every((place) => a[place] === b[place])
+export const kindChoiceOf = (rules: KindRules): KindChoice | null => (Object.keys(KIND_CHOICES) as KindChoice[]).find((choice) => isSameKindRule(KIND_CHOICES[choice], rules)) ?? null
+
+export const rulesOfKind = ({ content }: Rules, kind: ContentShape): KindRules => Object.fromEntries(CONTENT_PLACES.map((place) => [place, content?.places?.[place]?.[kind] ?? 'let_through'])) as unknown as KindRules
+
+export const withKinds = (changed: ReadonlyMap<ContentShape, KindRules>): Change => (rules) => {
+  const places = Object.fromEntries(CONTENT_PLACES.map((place) => {
+    const rule = (kind: ContentShape): ContentRule => changed.get(kind)?.[place] ?? rules.content?.places?.[place]?.[kind] ?? 'let_through'
+    return [place, Object.fromEntries(CONTENT_SHAPES.filter((kind) => rule(kind) !== 'let_through').map((kind) => [kind, rule(kind)]))]
+  }))
+  return withContent(rules, { places: said(places) })
+}
+
+const STRICTEST_FIRST: readonly ContentRule[] = ['refuse', 'hide', 'ask', 'note', 'let_through']
+export interface KindLine {
+  kinds: ContentShape[]
+  /** Each rule with its places. Where the version says nothing is left out, unless it says nothing about the kind at all: then there is none. */
+  rules: Array<{ rule: ContentRule; at: ContentPlace[] }>
+}
+/** Kinds with the same rules are one line, and those about which nothing is said are the last one. */
+export function kindLines(rules: Rules): KindLine[] {
+  const lines = [...Map.groupBy(PERSONAL_SHAPES, (kind) => Object.values(rulesOfKind(rules, kind)).join()).values()].map((kinds): KindLine => {
+    const of = rulesOfKind(rules, kinds[0]!)
+    const byRule = [...Map.groupBy(CONTENT_PLACES, (place) => of[place])].filter(([rule]) => rule !== 'let_through')
+    return { kinds, rules: byRule.map(([rule, at]) => ({ rule, at })).toSorted((a, b) => STRICTEST_FIRST.indexOf(a.rule) - STRICTEST_FIRST.indexOf(b.rule)) }
+  })
+  return [...lines.filter((line) => line.rules.length > 0), ...lines.filter((line) => line.rules.length === 0)]
+}
+
+// ── harmful content ──────────────────────────────────────────────────────────
+
+/** What the version asks for. Without a word about it nothing is looked for, also not self-harm. */
+export const harmOf = (rules: Rules): HarmSetting => harmIn(rules.content) ?? { ...HARM_AT_FIRST, places: NO_HARM_PLACES }
+/** The first choice for one subject also brings the usual care for somebody who may hurt themselves, and the page shows it at once. */
+export const harmToChange = (rules: Rules): HarmSetting => harmIn(rules.content) ?? HARM_AT_FIRST
+
+/** From the level on where something follows, each word once: `{ medium: refuse }`. */
+function shortest(levels: HarmLevels): HarmRule | Partial<Record<(typeof HARM_LEVELS)[number], HarmRule>> {
+  if (levels.low === levels.high) return levels.low
+  return Object.fromEntries(HARM_LEVELS.filter((level, i) => levels[level] !== (i === 0 ? 'let_through' : levels[HARM_LEVELS[i - 1]!])).map((level) => [level, levels[level]]))
+}
+
+/** Only what differs from the usual values is written, and those hold for everything that is not. */
+export const withHarmSetting = (change: (was: HarmSetting) => HarmSetting): Change => (rules) => {
+  const is = change(harmToChange(rules))
+  if (!looksForAnyHarm(is)) return withContent(rules, { harm: undefined })
+  const places = said(Object.fromEntries(CONTENT_PLACES.map((place) => [
+    place, Object.fromEntries(CONTENT_HARMS.filter((harm) => !isSameHarm(is.places[place][harm], HARM_AT_FIRST.places[place][harm])).map((harm) => [harm, shortest(is.places[place][harm])])),
+  ])))
+  const isUsual = is.tell.length === HARM_AT_FIRST.tell.length && is.tell.every((role) => HARM_AT_FIRST.tell.includes(role))
+  return withContent(rules, { harm: { ...said({ places, says: writtenSays(is) }), ...(is.away === 'go_on' && { away: is.away }), ...(!isUsual && { tell: is.tell }) } })
+}
+
+// ── checks outside ───────────────────────────────────────────────────────────
+
+/** The services of clouds, in the order in which the page names them. Each is asked by its kind, whatever a Runtime calls it. */
+export const CLOUDS = ['azure-content-safety', 'bedrock-guardrail', 'model-armor', 'nemo-guardrails'] as const
+export type Cloud = (typeof CLOUDS)[number]
+export const isCloud = (id: string): id is Cloud => (CLOUDS as readonly string[]).includes(id)
+/** All servers of the company of one kind. Each other name is the id of a server in the settings file of a Runtime. */
+export const OWN_KINDS = ['http', 'opa'] as const
+export type OwnKind = (typeof OWN_KINDS)[number]
+export const isOwnKind = (id: string): id is OwnKind => (OWN_KINDS as readonly string[]).includes(id)
+
+export interface OneCheck { places: ContentPlace[]; away: AwayRule; found: FoundRule }
+/** A model reads the same text many times, so that place has to be chosen. */
+export const checkAtFirst = (id: string): OneCheck => ({ places: isCloud(id) ? ['input', 'from_outside', 'to_system'] : ['to_system'], away: 'stop', found: 'ask' })
+export const checkOf = ({ checks }: Rules, id: string): OneCheck | null => {
+  const check = checks?.[id]
+  return check ? { places: check.places ? CONTENT_PLACES.filter((place) => check.places!.includes(place)) : ['to_system'], away: check.away ?? 'stop', found: check.found ?? 'ask' } : null
+}
+export const ownChecks = ({ checks = {} }: Rules): string[] => Object.keys(checks).filter((id) => !isCloud(id))
+
+/** An OPA server is asked for each read and each action, so it has no places. What follows when something is found is said only for the service of a cloud. `was`: as the person saw it. */
+export const withCheck = (id: string, wanted: OneCheck | null, was: OneCheck | null = null): Change => (rules) => {
+  const { [id]: _, ...others } = rules.checks ?? {}
+  const now = checkOf(rules, id)
+  const check = wanted && was && now ? changedIn(now, was, wanted) : wanted
+  const written: Check | null = check && { ...(id !== 'opa' && { places: check.places }), away: check.away, ...(isCloud(id) && { found: check.found }) }
+  // one that is there keeps its place in the list
+  const checks = written === null ? others : { ...rules.checks, [id]: written }
+  return said({ ...rules, checks })
+}
+
+// ── lists ────────────────────────────────────────────────────────────────────
+
+type Named = NonNullable<Content['own']>[number] | NonNullable<Content['topics']>[number]
+const isSame = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b)
+
+/** Only the fields that the person changed go in, and of a list of words only what came and went: somebody else may have changed the rest meanwhile. */
+function changedIn<T extends object>(now: T, was: T, is: T): T {
+  const [next, before, after] = [{ ...now }, was, is] as unknown as [Record<string, unknown>, Record<string, unknown>, Record<string, unknown>]
+  for (const field of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (isSame(before[field], after[field])) continue
+    const value = field === 'words' ? withWords(next.words as string[] | undefined, differenceOf((before.words ?? []) as string[], (after.words ?? []) as string[])) : after[field]
+    if (saysNothing(value)) delete next[field]
+    else next[field] = value
+  }
+  return next as unknown as T
+}
+
+/** `was`: the entry as the person saw it. Null: a new one. `is` null: it goes. */
+export const withEntry = <K extends 'own' | 'topics'>(list: K, was: NonNullable<Content[K]>[number] | null, is: NonNullable<Content[K]>[number] | null): Change => (rules) => {
+  const all: readonly Named[] = rules.content?.[list] ?? []
+  const at = was === null ? -1 : all.findIndex(({ name }) => name === was.name)
+  const next = is === null ? all.filter((_, i) => i !== at) : at === -1 ? [...all, is] : all.with(at, changedIn<Named>(all[at]!, was!, is))
+  return withContent(rules, { [list]: next } as Partial<Content>)
+}
+
+/** `added` and `gone`: of a list of single words, such as the names that stay readable. */
+export const withWords = (all: readonly string[] = [], { added, gone }: { added: readonly string[]; gone: readonly string[] }): string[] => [...new Set([...all.filter((one) => !gone.includes(one)), ...added])]
+/** The lines of a field with one entry in each, without the empty ones and without the same one twice. */
+export const linesOf = (text: string): string[] => [...new Set(text.split('\n').map((line) => line.trim()).filter(Boolean))]
+export const differenceOf = (was: readonly string[], is: readonly string[]): { added: string[]; gone: string[] } => ({ added: is.filter((one) => !was.includes(one)), gone: was.filter((one) => !is.includes(one)) })
+
+/** Models: a list that is empty allows each name, so it is left out. */
+export const withModels = (change: { names: { added: string[]; gone: string[] }; labels: { added: string[]; gone: string[] } }): Change => (rules) =>
+  said({ ...rules, models: said({ names: withWords(rules.models?.names, change.names), labels: withWords(rules.models?.labels, change.labels) }) })

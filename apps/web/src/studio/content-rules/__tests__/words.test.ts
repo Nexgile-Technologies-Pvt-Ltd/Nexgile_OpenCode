@@ -1,0 +1,160 @@
+/** What the page about the content rules says (SAF-1). */
+import { describe, expect, test } from 'bun:test'
+import { PlatformApiError, type PlatformErrorCode, STUDIO_CONTENT_RULES_REACH, STUDIO_CONTENT_RULES_REFUSALS, STUDIO_CONTENT_RULES_STATES, type StudioContentRulesRuntime } from '@nexgile/platform-client'
+import { AWAY_RULES, CONTENT_HARMS, CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, FOUND_RULES, HARM_CHOICES, HARM_LEVELS, HARM_RULES, MARK_RULES, ORDER_MARKS, OUTSIDE_FAILS, TOPIC_RULES } from '@nexgile/agent-spec/content'
+import { changesOfRules, type OrganizationRules, RULES_PARTS, type RulesChange } from '@nexgile/agent-spec/content-rules'
+import en from '@nexgile/shared/i18n/locales/en.json'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { CLOUDS, KIND_CHOICES } from '../rules'
+import { checkName, checkWords, type Difference, differenceLines, everywhereWords, happensWord, isWell, kindsInWords, levelsWord, momentWord, notHeldWords, placesWord, reachWords, rulesProblem, summaryOf, titleOf } from '../words'
+
+setupI18n()
+const t = i18n.t.bind(i18n)
+const words = en as Record<string, string>
+const said = (key: string) => words[`studio.contentRules.${key}`]
+
+test('every word that the page puts together has its text', () => {
+  const groups: ReadonlyArray<readonly [string, readonly string[]]> = [
+    ['at', ['all', ...CONTENT_PLACES]], ['kinds.choice', [...Object.keys(KIND_CHOICES), 'places']], ['harm', CONTENT_HARMS], ['harm.level', HARM_LEVELS], ['harm.rule', HARM_RULES], ['harm.choice', [...Object.keys(HARM_CHOICES), 'byLevel', 'byPlace']],
+    ...CONTENT_HARMS.map((harm) => [`harm.${harm}`, HARM_LEVELS] as const), ['harm.away', ['wait', 'go_on']], ['harm.role', ['operator', 'approver', 'administrator', 'builder', 'auditor']], ['harm.says', ['self_harm', 'refused', 'short', 'long']],
+    ['checks.away', AWAY_RULES], ['checks.found', FOUND_RULES], ['marks', ORDER_MARKS], ['marks.then', MARK_RULES], ['outside', OUTSIDE_FAILS], ['topics.then', TOPIC_RULES], ['title', STUDIO_CONTENT_RULES_STATES],
+    ['reach', STUDIO_CONTENT_RULES_REACH.filter((reach) => reach !== 'holds' && reach !== 'refused')], ['review.not', ['role', 'other_unit', 'edited_by_you', 'asked_by_you', 'personal_space']],
+  ]
+  for (const [group, list] of groups) for (const one of list) expect(said(`${group}.${one}`), `${group}.${one}`).toBeTruthy()
+})
+
+/** Every line of the difference between two versions, as the table shows it. */
+const lines = (before: OrganizationRules, after: OrganizationRules) => differenceLines(t, changesOfRules(before, after)).map(({ what, before: was, after: is }) => [what, was, is])
+const summary = (before: OrganizationRules, after: OrganizationRules, more = 0) => summaryOf(t, changesOfRules(before, after), more)
+
+const BEFORE: OrganizationRules = {
+  content: {
+    places: { input: { birth_date: 'note' }, to_model: { birth_date: 'note' } }, marks: { invisible_characters: 'note' }, harm: { places: { input: { hate: { medium: 'refuse' } } } },
+    own: [{ name: 'Projects', words: ['Bluebird', 'Kingfisher'] }, { name: 'Old', words: ['Magpie'], then: 'refuse' }], topics: [{ name: 'Prices', about: 'Prices that are not public.' }], readable: ['Example Corp'], outsideCheckFails: 'note',
+  },
+  checks: { http: { away: 'stop' } }, models: { names: ['claude-*'], labels: ['eu'] },
+}
+const AFTER: OrganizationRules = {
+  content: {
+    places: { input: { birth_date: 'hide' }, to_model: { birth_date: 'hide' } }, harm: { places: { input: { hate: { low: 'ask', high: 'refuse' } } }, away: 'go_on', says: { refused: { any: 'We cannot take this text in at all.' } }, tell: ['approver'] },
+    own: [{ name: 'Projects', words: ['Bluebird', 'Heron', 'Stork'], pattern: 'P-[0-9]{4}', then: 'refuse' }], topics: [{ name: 'Prices', about: 'Prices and discounts.', then: 'note' }, { name: 'Plans', about: 'Plans that are not public.' }],
+    readable: ['Example Corp', 'Example GmbH'], shownToPeople: ['email'], outsideCheckFails: 'refuse',
+  },
+  checks: { http: { away: 'ask', places: ['input'] }, 'model-armor': { places: ['input'], found: 'refuse' } }, models: { names: ['gpt-*'], labels: ['eu', 'no-training'] },
+}
+
+describe('what is different', () => {
+  test('each part of the rules has its line, and no line has a bare name of the program in it', () => {
+    const all = [...changesOfRules(BEFORE, AFTER), ...changesOfRules({}, AFTER), ...changesOfRules(BEFORE, {}), ...changesOfRules({}, { content: { harm: {} } })]
+    expect(new Set(all.map(({ part }) => part))).toEqual(new Set(RULES_PARTS))
+    for (const change of all) {
+      const [{ what, before, after }, ...others] = differenceLines(t, [change]) as [Difference, ...Difference[]]
+      expect(others).toEqual([])
+      expect(`${what}|${before}|${after}`, JSON.stringify(change)).not.toMatch(/studio\.|undefined|\{\{|birth_date|self_harm|to_model|from_outside|invisible_|go_on/)
+      expect([what, after].every(Boolean), JSON.stringify(change)).toBe(true)
+    }
+  })
+  test('says what it was and what it is', () => {
+    const table = lines(BEFORE, AFTER)
+    expect(table[0]).toEqual(['Dates of birth, what comes in and what models read', 'Only counted', 'Hidden'])
+    expect(table).toContainEqual(['Characters that nobody sees', 'Only noted', 'Each area decides'])
+    expect(table).toContainEqual(['Hate, what comes in, “low”', 'Each area decides', 'Ask a person'])
+    expect(table).toContainEqual(['Words “Projects”', 'Hidden', 'Refused (2 added, 1 removed, and another pattern)'])
+    expect(table).toContainEqual(['Topic “Plans”', 'Nothing', 'Refused'])
+    expect(table).toContainEqual(['What stays readable', '', '1 added'])
+    expect(table).toContainEqual(['For people who decide: Email addresses', 'Nothing', 'Readable'])
+    expect(table).toContainEqual(['Check “Google Model Armor”', 'Nothing', 'Away: stop'])
+    expect(table).toContainEqual(['Model “claude-*”', 'Allowed', 'Nothing'])
+  })
+  test('what is the same in several places is one line, and what is not stays apart', () => {
+    const iban = (input: 'hide' | 'refuse') => ({ content: { places: { input: { iban: input }, from_outside: { iban: 'hide' as const }, to_model: { iban: 'hide' as const }, to_system: { iban: 'hide' as const } } } })
+    expect(lines({}, iban('hide'))).toEqual([['Account numbers (IBAN), all texts', 'Each area decides', 'Hidden']])
+    expect(lines({}, iban('refuse'))).toEqual([['Account numbers (IBAN), what comes in', 'Each area decides', 'Refused'], ['Account numbers (IBAN), documents and systems, what models read, and what goes out', 'Each area decides', 'Hidden']])
+  })
+  test('a version that somebody wrote with a later program shows its own words in place of nothing', () => {
+    expect(differenceLines(t, [{ part: 'pictures', what: 'faces', before: null, after: 'blur' }])[0]).toEqual({ key: '0', what: 'pictures', before: 'Nothing', after: 'blur' })
+    expect(differenceLines(t, [{ part: 'kind', what: 'voice_print', place: 'on_paper', before: 'note', after: 'hide' }])[0]).toEqual({ key: '0', what: 'voice_print, on_paper', before: 'Only counted', after: 'Hidden' })
+  })
+})
+
+describe('what somebody changed, in one sentence', () => {
+  test('as the picture says it', () => {
+    const [before, after]: [OrganizationRules, OrganizationRules] = [
+      { content: { places: { input: { birth_date: 'note' }, to_model: { birth_date: 'note' } } } },
+      { content: { places: { input: { birth_date: 'hide' }, to_model: { birth_date: 'hide' } }, topics: [{ name: 'Prices', about: 'Prices that are not public.' }] } },
+    ]
+    expect(summary(before, after)).toBe('“Dates of birth” from only counted to hidden and one topic added')
+    expect(summary({}, after)).toBe('“Dates of birth” now hidden and one topic added')
+    expect(summary(after, {})).toBe('“Dates of birth” left to each area and one topic removed')
+    expect(summary(before, { content: { places: { input: { birth_date: 'hide' }, to_model: { birth_date: 'refuse' } } } })).toBe('“Dates of birth” changed')
+    expect(summary(before, before)).toBe('')
+  })
+  test('names three things, and says that there is more', () => {
+    expect(summary(BEFORE, AFTER)).toBe('“Dates of birth” from only counted to hidden, one topic added, one topic changed, and more')
+    expect(summary({}, { content: { readable: ['Example Corp'] } }, 7)).toBe('what stays readable changed and more')
+  })
+})
+
+describe('where a version works', () => {
+  const NOW = Date.parse('2026-12-28T16:00:00.000Z')
+  const runtime = (more: Partial<StudioContentRulesRuntime> = {}): StudioContentRulesRuntime => ({ id: 'a', name: 'Production', state: 'connected', lastSeenAt: '2026-12-28T02:10:00.000Z', areas: ['finance'], number: 8, reach: 'holds', problem: null, notHeld: [], ...more } as StudioContentRulesRuntime)
+  const newest = { version: { number: 8 } } as Parameters<typeof everywhereWords>[1]['newest']
+  test('the badge: everywhere, in some, and nowhere', () => {
+    expect(everywhereWords(t, { newest: null, runtimes: [runtime()] })).toBeNull()
+    expect(everywhereWords(t, { newest, runtimes: [] })).toEqual({ text: 'Version 8, and no Runtime is connected', tone: 'quiet' })
+    expect(everywhereWords(t, { newest, runtimes: [runtime(), runtime()] })).toEqual({ text: 'Version 8 works everywhere', tone: 'good' })
+    expect(everywhereWords(t, { newest, runtimes: [runtime(), runtime({ reach: 'silent', number: 7 }), runtime({ notHeld: [{ what: 'checks.valid-sql', why: 'no_server', area: null }] } as never)] })).toEqual({ text: 'Version 8 works in 1 of 3 Runtimes', tone: 'attention' })
+    expect(isWell(runtime({ notHeld: [{ what: 'content.pictures', why: 'not_known' }] } as never))).toBe(false)
+  })
+  test('each other state says why, and since when nobody heard of it', () => {
+    expect(reachWords(t, runtime(), NOW)).toBeNull()
+    expect(reachWords(t, runtime({ reach: 'silent' }), NOW)).toMatch(/^not reached since \d\d?:\d\d/)
+    expect(reachWords(t, runtime({ reach: 'silent', lastSeenAt: '2026-12-21T02:10:00.000Z' }), NOW)).toContain('2026')
+    expect(reachWords(t, runtime({ reach: 'silent', lastSeenAt: null }), NOW)).toBe('not reached yet')
+    for (const problem of ['bad_signature', 'older_number', 'other_organization', 'unknown_key', 'key_revoked', 'key_expired', 'format_too_new', 'not_found', 'not_rules']) expect(reachWords(t, runtime({ reach: 'refused', problem }), NOW), problem).toMatch(/^refused: [a-z ]+/)
+    expect(reachWords(t, runtime({ reach: 'refused', problem: 'made_up' }), NOW)).toBe('refused: made_up')
+    for (const reach of STUDIO_CONTENT_RULES_REACH) expect(reachWords(t, runtime({ reach }), NOW) ?? '', reach).not.toContain('studio.')
+    expect(momentWord('2026-12-21T02:10:00.000Z', NOW).length).toBeGreaterThan(8)
+  })
+  test('what does not hold there is called by its name', () => {
+    const line = (what: string, why: string) => notHeldWords(t, { what, why } as StudioContentRulesRuntime['notHeld'][number])
+    expect(line('checks.model-armor', 'no_server')).toBe('Does not hold there: Google Model Armor. It is not set up.')
+    expect(line('checks.valid-sql', 'no_places')).toBe('Does not hold there: valid-sql. The rules do not say where to ask it.')
+    expect(line('content.topics', 'no_judge')).toBe('Does not hold there: Topics. The area has no model that looks for them.')
+    expect(line('content.pictures', 'not_known')).toBe('Does not hold there: content.pictures. Its program is too old for it.')
+    expect(line('content.pictures', 'made_up')).toBe('Does not hold there: content.pictures (made_up).')
+  })
+})
+
+describe('short words of a card', () => {
+  test('places, kinds, levels and checks in a line', () => {
+    expect(placesWord(t, CONTENT_PLACES)).toBe('All texts')
+    expect(placesWord(t, ['to_system', 'input'])).toBe('What comes in and what goes out')
+    expect(kindsInWords(t, ['name', 'address', 'ip_address'])).toBe('Names of people, postal addresses, IP addresses')
+    expect([happensWord(t, 'hide', CONTENT_PLACES), happensWord(t, 'hide', ['to_model']), happensWord(t, 'hide', ['input']), happensWord(t, 'note', CONTENT_PLACES)]).toEqual(['Hidden everywhere', 'Hidden from models', 'Hidden', 'Only counted'])
+    expect(levelsWord(t, HARM_CHOICES.refuse_medium)).toBe('Stop from “medium”')
+    expect(levelsWord(t, { low: 'note', medium: 'ask', high: 'refuse' })).toBe('“low”: Note, “medium”: Ask a person, and “high”: Stop')
+    expect(checkWords(t, 'model-armor', { places: ['input'], away: 'ask', found: 'refuse' })).toBe('What comes in. What it finds: Stop. Away: ask a person.')
+    expect(checkWords(t, 'opa', { places: [], away: 'stop', found: 'ask' })).toBe('Each time something is read or changed. Away: stop.')
+    expect([...CLOUDS, 'http', 'opa', 'valid-sql'].map((id) => checkName(t, id))).toEqual(['Azure AI Content Safety', 'Amazon Bedrock Guardrails', 'Google Model Armor', 'NVIDIA NeMo Guardrails', 'All HTTP servers', 'All OPA servers', 'valid-sql'])
+    expect(titleOf(t, { number: 9, state: 'draft' })).toBe('Version 9, a draft')
+  })
+  test('each kind of data and each rule has a word', () => {
+    for (const kind of CONTENT_SHAPES) expect(kindsInWords(t, [kind]), kind).not.toBe(kind)
+    for (const rule of CONTENT_RULES) expect(happensWord(t, rule, ['input']), rule).not.toBe(rule)
+  })
+})
+
+test('each refusal of the service says what to do, and none shows a code', () => {
+  const refused = (code: PlatformErrorCode, details: unknown = undefined) => (rulesProblem(t, new PlatformApiError({ status: 409, code, message: 'Not now.', ...(details === undefined ? {} : { details }) } as never)) as { text: string }).text
+  const all = STUDIO_CONTENT_RULES_REFUSALS.map((reason) => refused('conflict', { reason }))
+  expect(new Set(all).size).toBe(STUDIO_CONTENT_RULES_REFUSALS.length)
+  for (const text of [...all, refused('conflict'), refused('payload_too_large'), refused('validation_failed'), refused('forbidden', { reason: 'edited_by_you' })]) expect(text).toMatch(/^[A-Z][^_{}]+\.$/)
+  // everything else is said as on every page of Studio
+  expect(rulesProblem(t, new PlatformApiError({ status: 403, code: 'forbidden', message: 'x' }))).toHaveProperty('key')
+  expect(refused('conflict', { reason: 'made_up' })).toBe(refused('conflict', { reason: 'changed' }))
+})
+
+/** A type that the page takes from the service, and one that the format has, are the same lines. */
+const _same: (change: RulesChange) => Parameters<typeof summaryOf>[1][number] = (change) => change
+void _same

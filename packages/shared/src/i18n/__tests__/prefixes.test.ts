@@ -110,7 +110,7 @@ describe("prefix registry", () => {
     expect(ownerOfKey("")).toBeUndefined();
   });
 
-  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, how far a colleague is with a step of the setup, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, what a program looks at in a judge, ONT-6's words of the business map, STU-6's kinds of files, STU-9's findings and refusals of a table, what Studio's documents and facts say was done and by whom, the menus of the document's toolbar, LIV-2's sums of what the agent did, DFT-3's sides of a difference, the buttons of the direct Cowork chat, the file of all agents of Studio (LIB-1), and what is deleted together and why it stays (KNW-2)", () => {
+  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, how far a colleague is with a step of the setup, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, what a program looks at in a judge, ONT-6's words of the business map, STU-6's kinds of files, STU-9's findings and refusals of a table, what Studio's documents and facts say was done and by whom, the menus of the document's toolbar, LIV-2's sums of what the agent did, DFT-3's sides of a difference, the buttons of the direct Cowork chat, the file of all agents of Studio (LIB-1), what is deleted together and why it stays (KNW-2), and the content rules of a company (SAF-1)", () => {
     expect(SHARED_SPECS_KEYS).toEqual([
       "specs.designLevel.highLevel",
       "specs.designLevel.lowLevel",
@@ -185,6 +185,32 @@ describe("prefix registry", () => {
       "studio.asFile.bpmn.left.*": "apps/web/src/studio/as-file/taking.ts",
       "studio.asFile.bpmn.note.*": "apps/web/src/studio/as-file/taking.ts",
       "studio.asFile.bpmn.refused.*": "apps/web/src/studio/as-file/taking.ts",
+      "studio.contentRules.at.*": "apps/web/src/studio/content-rules/parts.tsx",
+      "studio.contentRules.checks.away.*": "apps/web/src/studio/content-rules/words.ts",
+      "studio.contentRules.checks.found.*": "apps/web/src/studio/content-rules/words.ts",
+      "studio.contentRules.difference.column.*": "apps/web/src/studio/content-rules/Draft.tsx",
+      "studio.contentRules.difference.field.*": "apps/web/src/studio/content-rules/words.ts",
+      "studio.contentRules.difference.part.*": "apps/web/src/studio/content-rules/words.ts",
+      "studio.contentRules.harm.*": "apps/web/src/studio/content-rules/Harmful.tsx",
+      "studio.contentRules.harm.away.*": "apps/web/src/studio/content-rules/Harmful.tsx",
+      "studio.contentRules.harm.choice.*": "apps/web/src/studio/content-rules/Harmful.tsx",
+      "studio.contentRules.harm.level.*": "apps/web/src/studio/content-rules/Harmful.tsx",
+      "studio.contentRules.harm.role.*": "apps/web/src/studio/content-rules/Harmful.tsx",
+      "studio.contentRules.harm.rule.*": "apps/web/src/studio/content-rules/Harmful.tsx",
+      "studio.contentRules.harm.says.*": "apps/web/src/studio/content-rules/Harmful.tsx",
+      "studio.contentRules.kinds.choice.*": "apps/web/src/studio/content-rules/PersonalData.tsx",
+      "studio.contentRules.kinds.column.*": "apps/web/src/studio/content-rules/PersonalData.tsx",
+      "studio.contentRules.marks.*": "apps/web/src/studio/content-rules/words.ts",
+      "studio.contentRules.marks.then.*": "apps/web/src/studio/content-rules/words.ts",
+      "studio.contentRules.models.*": "apps/web/src/studio/content-rules/Others.tsx",
+      "studio.contentRules.notHeld.*": "apps/web/src/studio/content-rules/words.ts",
+      "studio.contentRules.outside.*": "apps/web/src/studio/content-rules/words.ts",
+      "studio.contentRules.reach.*": "apps/web/src/studio/content-rules/words.ts",
+      "studio.contentRules.reach.problem.*": "apps/web/src/studio/content-rules/words.ts",
+      "studio.contentRules.review.not.*": "apps/web/src/studio/content-rules/Draft.tsx",
+      "studio.contentRules.summary.*": "apps/web/src/studio/content-rules/words.ts",
+      "studio.contentRules.title.*": "apps/web/src/studio/content-rules/words.ts",
+      "studio.contentRules.topics.then.*": "apps/web/src/studio/content-rules/words.ts",
       "studio.changes.notes.*": "apps/web/src/studio/changes/NoteLines.tsx",
       "studio.changes.count.*": "apps/web/src/studio/changes/values.ts",
       "studio.changes.inside.*": "apps/web/src/studio/changes/places.ts",

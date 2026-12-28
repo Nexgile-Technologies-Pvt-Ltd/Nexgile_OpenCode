@@ -597,4 +597,11 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.email.role_request.accepted.subject': 'team',
   'web.notifications.email.role_request.made.subject': 'team',
   'web.notifications.email.role_request.made.subject_anonymous': 'team',
+  // The content rules of an organisation: a personal space has nobody who could approve one, and its page says so in place of them
+  'studio.contentRules.lacks.approver': 'team',
+  'studio.contentRules.note.nothing': 'team',
+  'studio.contentRules.own.makeSecretMore': 'team',
+  'studio.contentRules.refused.nobodyElse': 'team',
+  'studio.contentRules.review.not.role': 'team',
+  'studio.contentRules.sign.others': 'team',
 }

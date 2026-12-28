@@ -15,6 +15,9 @@ import type { ReleasesProps } from './Overview'
 import { FIELD, LABEL, Part, Refused, SUMMARY, useStep } from './parts'
 import { nameOr } from './words'
 
+/** The key belongs to the organisation, so the page about its content rules (SAF-1) shows it too. */
+type OfOrg<More extends keyof ReleasesProps = never> = Pick<ReleasesProps, 'client' | More> & { params: Pick<ReleasesProps['params'], 'orgId'> }
+
 /** A private key never leaves the browser: whoever chose the wrong file is told so before anything is sent. */
 export const isPrivateKey = (text: string): boolean => /PRIVATE KEY/i.test(text)
 /** Only what says that it is a public key may stay in the browser until the form is sent. */
@@ -42,7 +45,7 @@ const unsentKey = (orgId: string) => `release.key.${orgId}`
 const NO_KEY: Written = { heldBy: 'studio', name: '', publicKey: '' }
 const isWritten = (kept: unknown): kept is Written => isTyped(kept) && (kept.heldBy === 'studio' || kept.heldBy === 'customer') && isText(kept.name) && isText(kept.publicKey)
 
-function SetKey({ client, params, now, onSet, onChanged }: Pick<ReleasesProps, 'client' | 'params'> & { now: StudioSigningKey | null; onSet(signing: StudioSigning): void; onChanged(): void }) {
+function SetKey({ client, params, now, onSet, onChanged }: OfOrg & { now: StudioSigningKey | null; onSet(signing: StudioSigning): void; onChanged(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const place = unsentKey(params.orgId)
@@ -105,7 +108,7 @@ function SetKey({ client, params, now, onSet, onChanged }: Pick<ReleasesProps, '
   )
 }
 
-function ReportDays({ client, params, signing, onSet }: Pick<ReleasesProps, 'client' | 'params'> & { signing: StudioSigning; onSet(signing: StudioSigning): void }) {
+function ReportDays({ client, params, signing, onSet }: OfOrg & { signing: StudioSigning; onSet(signing: StudioSigning): void }) {
   const { t } = useTranslation()
   const id = useId()
   const [text, setText] = useState(signing.reportDays === null ? '' : String(signing.reportDays))
@@ -146,7 +149,7 @@ export function KeyPage({ client, params, heading, onArrived, onSay }: ReleasesP
   )
 }
 
-export function Keys({ client, params, heading, onSay, signing, onChanged }: Pick<ReleasesProps, 'client' | 'params' | 'heading' | 'onSay'> & { signing: StudioSigning; onChanged(): void }) {
+export function Keys({ client, params, heading, onSay, signing, onChanged, about, isKeyOnly = false }: OfOrg<'heading' | 'onSay'> & { signing: StudioSigning; onChanged(): void; /** What the key is for, on another page than that of the releases. */ about?: string; /** Without what is only about releases. */ isKeyOnly?: boolean }) {
   const { t } = useTranslation()
   const { key, older, mayChange } = signing
   const [hasUnsent] = useState(() => unsentOf(unsentKey(params.orgId), isWritten) !== null)
@@ -157,7 +160,7 @@ export function Keys({ client, params, heading, onSay, signing, onChanged }: Pic
   return (
     <div className="flex min-w-0 flex-col gap-4" data-key-page={key?.heldBy ?? 'none'}>
       <h2 ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.releases.key.title')}</h2>
-      <p className="text-secondary">{t('studio.releases.key.about')}</p>
+      <p className="text-secondary">{about ?? t('studio.releases.key.about')}</p>
       <Part title={key ? t('studio.releases.key.now', { name: key.name }) : t('studio.releases.key.none')} name="key">
         {key ? <KeyFacts signingKey={key} /> : <p data-no-key="">{t(mayChange ? 'studio.releases.key.noneAbout' : 'studio.releases.key.noneView')}</p>}
         {mayChange && (key
@@ -170,9 +173,11 @@ export function Keys({ client, params, heading, onSay, signing, onChanged }: Pic
           <ul role="list" className="flex min-w-0 flex-col gap-3">{older.map((one) => <li key={one.id} className="min-w-0"><details><summary dir="auto" className={SUMMARY}>{one.name}</summary><div className="mt-2"><KeyFacts signingKey={one} /></div></details></li>)}</ul>
         </Part>
       )}
-      <Part title={t('studio.releases.days.title')} name="days">
-        <ReportDays key={String(signing.reportDays)} client={client} params={params} signing={signing} onSet={isSet(t('studio.releases.done.days'))} />
-      </Part>
+      {!isKeyOnly && (
+        <Part title={t('studio.releases.days.title')} name="days">
+          <ReportDays key={String(signing.reportDays)} client={client} params={params} signing={signing} onSet={isSet(t('studio.releases.done.days'))} />
+        </Part>
+      )}
     </div>
   )
 }
