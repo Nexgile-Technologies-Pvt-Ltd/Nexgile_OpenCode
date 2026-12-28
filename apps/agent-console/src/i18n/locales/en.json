@@ -297,6 +297,7 @@
   "agents.change.call.path": "Path",
   "agents.change.call.person": "The person for whom it is called",
   "agents.change.call.query": "Query",
+  "agents.change.call.question": "Tables that may be asked",
   "agents.change.call.record": "Record",
   "agents.change.call.resource": "Address of the text",
   "agents.change.call.search": "Search",

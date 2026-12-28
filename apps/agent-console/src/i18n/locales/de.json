@@ -297,6 +297,7 @@
   "agents.change.call.path": "Pfad",
   "agents.change.call.person": "Die Person, für die es aufgerufen wird",
   "agents.change.call.query": "Abfrage",
+  "agents.change.call.question": "Tabellen, die gefragt werden dürfen",
   "agents.change.call.record": "Datensatz",
   "agents.change.call.resource": "Adresse des Textes",
   "agents.change.call.search": "Suche",
