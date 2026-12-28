@@ -341,6 +341,35 @@ describe('what goes into a step', () => {
   })
 })
 
+describe('a file that a person gives in a test', () => {
+  const AGENT = 'agents/letter-reader.yaml'
+  const FILE = '{ type: string, format: file, types: [application/pdf, image/*] }'
+  /** The example with a file and a list of files in the input of its agent and of its workflow, and a question that asks for one. */
+  const files = new Map([...refund]
+    .map(([path, file]) => [path, path === AGENT ? bytes(new TextDecoder().decode(file).replace(/\ninput:[\s\S]*?\n(?=\S)/, `\ninput:\n  type: object\n  properties: { letter: ${FILE}, photos: { type: array, maxItems: 3, items: ${FILE} }, note: { type: string } }\n  required: [letter]\n`)) : file] as const))
+    .set('tests/a-letter.yaml', bytes('id: a-letter\ntitle: A letter\nagent: letter-reader\ninput: { letter: { name: letter.pdf, text: Broken. }, photos: [{ name: a.jpg }] }\nexpect: { state: done }\n'))
+    .set('workflows/with-proof.yaml', bytes(`id: with-proof\ntitle: With proof\ninput: { type: object, properties: { letter: ${FILE} } }\nsteps:\n  - { id: ask, title: Ask, kind: ask, who: role:finance-lead, question: Paid?, form: [{ id: proof, label: The proof, kind: file, types: [application/pdf], required: true }, { id: note, label: Note, kind: text }], escalate: { after: 1d, then: { fail: true } } }\n  - { id: read, title: Read, kind: agent, agent: letter-reader, with: { letter: "\${steps.ask.output.proof}" } }\n`))
+    .set('tests/proof.yaml', bytes('id: proof\ntitle: Proof\nworkflow: with-proof\ninput: {}\nanswers:\n  - { step: ask, by: role:finance-lead, value: { proof: { name: proof.pdf } } }\nexpect: { state: done }\n'))
+  const inputAt = (file: string, path: StepPath) => { const { input, isRequired, isGroup: _, ...rest } = fieldAt(files, file, path) as FormField & { isGroup?: boolean }; return { input, isRequired, value: rest.value } }
+
+  test('has a field of its own in the input, alone and in a list, with the kinds that fit', () => {
+    const types = ['application/pdf', 'image/*']
+    expect(inputAt('tests/a-letter.yaml', ['input', 'letter'])).toEqual({ input: { kind: 'file', isMany: false, types }, isRequired: true, value: { name: 'letter.pdf', text: 'Broken.' } })
+    expect(inputAt('tests/a-letter.yaml', ['input', 'photos'])).toEqual({ input: { kind: 'file', isMany: true, most: 3, types }, isRequired: false, value: [{ name: 'a.jpg' }] })
+    expect(inputAt('tests/a-letter.yaml', ['input', 'note']).input.kind).toBe('text')
+    // before anything is given
+    expect(inputAt('tests/proof.yaml', ['input', 'letter'])).toEqual({ input: { kind: 'file', isMany: false, types }, isRequired: false, value: undefined })
+  })
+  test('and in the answer to a question', () => {
+    expect(inputAt('tests/proof.yaml', ['answers', 0, 'value', 'proof'])).toEqual({ input: { kind: 'file', isMany: false, types: ['application/pdf'] }, isRequired: true, value: { name: 'proof.pdf' } })
+    expect(inputAt('tests/proof.yaml', ['answers', 0, 'value', 'note']).input.kind).not.toBe('file')
+  })
+  test('but in a workflow it is a value of an earlier step, as any other', () => {
+    const { input, takes } = fieldAt(files, 'workflows/with-proof.yaml', ['steps', 1, 'with', 'letter'])
+    expect([input.kind, takes?.form]).toEqual(['text', 'value'])
+  })
+})
+
 describe('a new entry', () => {
   test('has a free id from its form, and nothing else that was not chosen', () => {
     expect(waysOfEntry(refund, FLOW, ['triggers'])).toEqual(['manual', 'api', 'event', 'schedule'])

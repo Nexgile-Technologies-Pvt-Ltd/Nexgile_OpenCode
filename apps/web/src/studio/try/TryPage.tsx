@@ -10,12 +10,14 @@ import { ShellLink } from '../../shell/ShellLink'
 import { LINK, Problem, Reading, SaidHere } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
+import { withFileNames } from '../given/given'
+import { FileDeskContext, useFileDesk } from '../given/kept-files'
 import { useNameInTitle } from '../project/title'
 import { SUMMARY } from '../tests/parts'
 import { MakeTest } from './MakeTest'
 import { Shown } from './parts'
 import type { TryPlace } from './place'
-import { thingOf } from './start'
+import { areasFor, thingOf } from './start'
 import { namesOf } from './steps'
 import { TryColumn } from './TryColumn'
 import { TryStore, type SeenTry } from './try-store'
@@ -82,14 +84,22 @@ export function TryPage({ client, params, tryId, read, version, mayEdit, heading
   const readTyped = useCallback((signal: AbortSignal) => client.call('studio.tries.input', { params: { ...params, tryId } }, { signal }), [client, params, tryId])
   const typed = useRead(readTyped)
   const [toTest, setToTest] = useState<SeenTry | null>(null)
+  // whether a question of this try takes a file: only the area says so
+  const desk = useFileDesk()
+  const isRunning = seen !== null && seen.try.endedAt === null
+  const readAreas = useCallback((signal: AbortSignal) => client.call('studio.runtimes.list', { params: { orgId: params.orgId } }, { signal }), [client, params])
+  const runtimes = useRead(desk && isRunning ? readAreas : null)
+  const known = useRef<{ takesFiles: boolean } | null>(null)
+  if (runtimes.value && seen) known.current = { takesFiles: areasFor(runtimes.value).ready.some(({ runtimeId, area, takesFiles }) => runtimeId === seen.try.runtime.id && area === seen.try.area && takesFiles) }
 
   if (!seen || !start || title === undefined) return error === null ? <Reading text={t('studio.try.page.reading')} /> : <Problem error={error} onRetry={store.now} />
   const { try: one, newestVersion } = seen
   const thing = thingOf(model, start)
   const newest = Math.max(version, newestVersion)
   const name = one.startedBy?.name
-  const input = typed.value?.input
-  const text = input === undefined ? '' : JSON.stringify(input)
+  // for the eye, a file is its name
+  const input = typed.value && (thing ? withFileNames(thing.input, typed.value.input, typed.value.files) : typed.value.input)
+  const text = typed.value ? JSON.stringify(input) : ''
   return (
     <>
       <header className="flex min-w-0 flex-col gap-2">
@@ -120,14 +130,16 @@ export function TryPage({ client, params, tryId, read, version, mayEdit, heading
         </details>
         <p className="text-label-sm text-secondary" data-try-gone="">{t('studio.try.page.gone', { count: STUDIO_TRY_LIMITS.days, time: goneOn(one) })}</p>
       </header>
-      <div className={`grid min-w-0 items-start gap-4 ${GRID[ids.length] ?? ''}`} data-try-group={ids.length} data-side-by-side={ids.length > 1 ? '' : undefined}>
-        {ids.map((one) => (
-          <TryColumn key={one} client={client} params={params} store={storeOf(one)} model={model} nameOf={nameOf} mayEdit={mayEdit} isOneOfSeveral={ids.length > 1} hrefOf={hrefOf} onMove={onMove} onMakeTest={setToTest} />
-        ))}
-      </div>
+      <FileDeskContext.Provider value={desk && known.current && !known.current.takesFiles ? 'not-here' : desk}>
+        <div className={`grid min-w-0 items-start gap-4 ${GRID[ids.length] ?? ''}`} data-try-group={ids.length} data-side-by-side={ids.length > 1 ? '' : undefined}>
+          {ids.map((one) => (
+            <TryColumn key={one} client={client} params={params} store={storeOf(one)} model={model} nameOf={nameOf} mayEdit={mayEdit} isOneOfSeveral={ids.length > 1} hrefOf={hrefOf} onMove={onMove} onMakeTest={setToTest} />
+          ))}
+        </div>
+      </FileDeskContext.Provider>
       {one.state !== 'not_run' && <p className="rounded-md border border-border bg-background p-3" data-proves-nothing="">{t(ids.length > 1 ? 'studio.try.page.provesNothingSeveral' : 'studio.try.page.provesNothing')}</p>}
       {toTest && typed.value && (
-        <MakeTest client={client} params={params} read={read} version={version} seen={toTest} input={input} title={title} onClose={() => setToTest(null)} onMade={(path) => { setToTest(null); onTestMade(path) }} />
+        <MakeTest client={client} params={params} read={read} version={version} seen={toTest} input={typed.value.input} files={typed.value.files} title={title} onClose={() => setToTest(null)} onMade={(path) => { setToTest(null); onTestMade(path) }} />
       )}
     </>
   )

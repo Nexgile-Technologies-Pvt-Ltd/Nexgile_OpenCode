@@ -7,6 +7,7 @@ import { formatBytes } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice } from '../../pages/page-parts'
 import { Values } from '../tests/parts'
+import { withNames } from '../given/given'
 import { placesIn, valueWords, type Field, type Fields } from '../tests/values'
 import { tryProblem } from './words'
 
@@ -42,7 +43,7 @@ function Json({ text, label }: { text: string; label: string }) {
 }
 
 /** A value of a try under its name: with the words of the package, as JSON when it has none, and the beginning of a long one. */
-export function Shown({ label, value, fields, name }: { label: string; value: TryValue | null; fields: readonly Field[]; name: string }) {
+export function Shown({ label, value, fields, name, files }: { label: string; value: TryValue | null; fields: readonly Field[]; name: string; /** The names of the files in it, by their number. */ files?: Readonly<Record<string, string>> }) {
   const { t } = useTranslation()
   if (value === null) return null
   const show = (): ReactNode => {
@@ -54,7 +55,7 @@ export function Shown({ label, value, fields, name }: { label: string; value: Tr
         </>
       )
     }
-    const { value: whole } = value
+    const whole = withNames(value.value, files)
     if (isGroup(whole) && placesIn(whole).length <= MOST_FIELDS) return <Values values={whole} fields={fields} />
     if (typeof whole === 'object' && whole !== null) return <Json text={JSON.stringify(whole, null, 2)} label={label} />
     return <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">{valueWords(t, whole, undefined)}</p>

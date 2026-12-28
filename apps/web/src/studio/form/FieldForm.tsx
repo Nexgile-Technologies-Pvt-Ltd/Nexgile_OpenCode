@@ -12,6 +12,9 @@ import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { FIELD_NAME_PATTERN, ID_PATTERN, type Json, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
 import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { FOCUS } from '../changes/parts'
+import { FilesField } from '../given/FilesField'
+import { isGiven, isMadeUp } from '../given/given'
+import { useFileDesk } from '../given/kept-files'
 import { AnyInput, ChoiceInput, CONTROL, NumberInput, TextInput, type ControlProps } from './inputs'
 import { partWord } from '../edit/things'
 import { choiceWord, fieldWord, wayWord } from './labels'
@@ -79,6 +82,14 @@ function useLabel() {
   }
 }
 
+/** The files of a test in this field. Null: it shows as any other value, because it holds something else, or because nobody can choose files here. */
+function useFilesIn({ input, value }: FormField) {
+  const desk = useFileDesk()
+  if (input.kind !== 'file' || !desk) return null
+  const files = value === undefined || value === null ? [] : input.isMany ? value : [value]
+  return Array.isArray(files) && files.every((one) => isGiven(one) && isMadeUp(one)) ? { desk, files, input } : null
+}
+
 /** The field after which the focus goes to, as soon as it is there. */
 function useFocusOn() {
   const keyOf = useKeyOf()
@@ -140,7 +151,8 @@ function Row({ field, group, isOpened = false, onTaken }: { field: FormField; gr
   const problem = isMissing ? null : (form.problemAt?.(field.path) ?? null)
   const describedBy = [isMissing && `${id}-missing`, field.about && `${id}-about`, problem && `${id}-problem`].filter(Boolean).join(' ') || undefined
   const canTake = !field.isRequired && !field.isMark && field.value !== undefined
-  const isGroup = ['group', 'named', 'list', 'steps'].includes(field.input.kind) && field.ways.length === 0
+  const hasFiles = useFilesIn(field) !== null
+  const isGroup = (hasFiles || ['group', 'named', 'list', 'steps'].includes(field.input.kind)) && field.ways.length === 0
   return (
     <div className="flex min-w-0 flex-col gap-1" role={isGroup ? 'group' : undefined} aria-labelledby={isGroup ? `${id}-label` : undefined} aria-describedby={isGroup ? describedBy : undefined} data-field={keyOf(field.path)}>
       <div className="flex min-h-7 min-w-0 items-center gap-1">
@@ -206,6 +218,7 @@ function Value({ field, label, id, first, last, opened, describedBy, isWrong, is
   const control = { id, label: isInWay || path.length === 0 ? label : undefined, describedBy, isWrong, disabled, asTyped }
   /** An empty field is no field, except where the form of the group rests on it. */
   const set = (next: Json | undefined) => onSet(path, next === '' || next === undefined ? (field.isMark || isInWay ? '' : undefined) : next, label)
+  const given = useFilesIn(field)
   const isReference = takes !== undefined && typeof value === 'string' && value.includes('${')
   const choose = takes && !disabled && <ValueChoice files={files} file={file} field={field} label={label} titles={titles} onChoose={(text) => onSet(path, text, label)} />
   const asText = (form: Parameters<typeof TextInput>[0]['form'], most?: number) => <TextInput {...control} form={form} example={form === 'expression' && !DECIDES.has(String(path.at(-1))) ? '${input.amount}' : undefined} most={most} isLong={path.length === 0} value={typeof value === 'string' ? value : isEmpty(value) ? '' : textOfValue(value)} onCommit={set} />
@@ -226,6 +239,14 @@ function Value({ field, label, id, first, last, opened, describedBy, isWrong, is
       return takes ? <>{isReference ? asText('expression') : words}{choose}</> : words
     }
     case 'open': return null
+    case 'file':
+      if (!given) return input.isMany || typeof value === 'object' ? <AnyInput {...control} value={value} onCommit={set} /> : asText('line')
+      return (
+        <FilesField
+          desk={given.desk} field={String(field.name)} title={label} takes={{ most: input.isMany ? (input.most ?? MOST_FILES) : 1, types: input.types ?? null, maxBytes: Infinity }} value={given.files} disabled={disabled} describedBy={describedBy} isWrong={isWrong}
+          onChange={(files) => onSet(path, files.length === 0 ? undefined : ((input.isMany ? files : files[0]) as Json), label)}
+        />
+      )
   }
   // What a value can be, a fixed one or a reference
   return (
@@ -244,6 +265,9 @@ function Value({ field, label, id, first, last, opened, describedBy, isWrong, is
     </>
   )
 }
+
+/** Of a list whose shape names no limit. */
+const MOST_FILES = 50
 
 // --- The name of something -------------------------------------------------------------------------------------------------------------
 

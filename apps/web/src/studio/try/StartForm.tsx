@@ -4,10 +4,10 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { STUDIO_TEST_RUNTIME_LIMITS, STUDIO_TRY_LIMITS, type StudioNewTry, type StudioRuntimeList, type StudioTry } from '@nexgile/platform-client'
+import { STUDIO_TEST_RUNTIME_LIMITS, STUDIO_TRY_LIMITS, type StudioNewTry, type StudioRuntimeList, type StudioTry, type StudioTryFile } from '@nexgile/platform-client'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
-import type { ObjectData, Step } from '@nexgile/agent-spec/schema'
+import type { Json, ObjectData, Step } from '@nexgile/agent-spec/schema'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
@@ -19,7 +19,10 @@ import { useOnce } from '../once'
 import { studioRuntimesPath } from '../paths'
 import { FIELD, LABEL } from '../tests/parts'
 import { isGroup, isText, keepUnsent, unsentOf } from '../unsent'
-import { draftOf, isKeptInput, isToKeep, readInput, type InputDraft, type ReadInput } from './input'
+import { withGiven, withNumbers } from '../given/given'
+import { HandedIn } from '../given/HandedIn'
+import { FileDeskContext, isSending, useFileDesk, useKeptFiles } from '../given/kept-files'
+import { draftOf, isKeptInput, isToKeep, readInput, type FilesHere, type InputDraft, type ReadInput } from './input'
 import { InputForm } from './InputForm'
 import { Refused, Section } from './parts'
 import { areasFor, inputOfStep, NOTHING, thingsOf, type OutOfUse, type Thing, type TryArea } from './start'
@@ -29,8 +32,10 @@ import { NOT_READY, tryProblem } from './words'
 export interface Before {
   one: StudioTry
   input: unknown
-  /** `input`: undefined when the Runtime told only the beginning of it, or nothing. */
-  step: { step: Step; input: unknown } | null
+  /** Those of the input, whose places are empty in it. */
+  files: readonly StudioTryFile[]
+  /** `input`: undefined when the Runtime told only the beginning of it, or nothing. `files`: the names of the files in it, by their number. */
+  step: { step: Step; input: unknown; files: Readonly<Record<string, string>> } | null
   /** The address names a step that the package does not have any more. */
   isStepGone: boolean
 }
@@ -80,12 +85,19 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, b
   const schema: ObjectData | null = begin ? inputOfStep(model, begin.step) : (thing?.input ?? NOTHING)
   const fields = useMemo(() => (schema ? fieldPlaces(schema) : []), [schema])
   const first = useMemo((): InputDraft => {
-    const given = before === null ? undefined : begin ? begin.input : keyOf(before.one.start) === chosen ? before.input : undefined
-    return draftOf(fields, given, t('studio.try.input.earlier'))
-  }, [before, begin, chosen, fields, t])
+    const shape = schema ?? NOTHING
+    const given = before === null ? undefined
+      : begin ? (begin.input === undefined ? undefined : withNumbers(shape, begin.input as Json, begin.files))
+      : keyOf(before.one.start) === chosen ? withGiven(shape, before.input, before.files) : undefined
+    return draftOf(shape, fields, given, t('studio.try.input.earlier'))
+  }, [before, begin, chosen, schema, fields, t])
   // another workflow has another form: what was typed for each stays with it
   const input = (thing && Object.hasOwn(inputs, keyOf(thing)) ? inputs[keyOf(thing)] : undefined) ?? first
   const [read, setRead] = useState<ReadInput | null>(null)
+  const desk = useFileDesk()
+  const stands = useKeptFiles(desk?.kept ?? null)
+  const here: FilesHere = desk === null ? null : area?.takesFiles ? { kept: stands.files } : 'texts'
+  const [isTooEarly, setTooEarly] = useState(false)
   /** Null: as the package says. */
   const [models, setModels] = useState<readonly (string | null)[]>(() => [before?.one.model ?? null])
   const known = models.filter((role) => role === null || area?.models.some((one) => one.role === role))
@@ -96,7 +108,7 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, b
   const form = useRef<HTMLFormElement>(null)
   const [asked, setAsked] = useState(0)
   useEffect(() => {
-    if (asked > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+    if (asked > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-wrong] :is(select, button)')?.focus()
   }, [asked])
   const once = useOnce()
   const press = usePress(tryProblem)
@@ -108,17 +120,19 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, b
   }
   const start = async () => {
     if (!area || !thing) return
+    if (isSending(stands)) return setTooEarly(true)
     // A step whose input nobody changed gets the one it had. The page may not even know all of it
     const isAsBefore = begin !== null && (schema === null || input === first)
-    const given: ReadInput = isAsBefore || !schema ? { ok: true, input: {} } : readInput(schema, fields, input)
+    const given: ReadInput = isAsBefore || !schema ? { ok: true, input: {}, files: [] } : readInput(schema, fields, input, here)
     if (!given.ok) {
       setRead(given)
       setAsked((count) => count + 1)
       return
     }
+    const files = given.files.length > 0 && { files: given.files }
     const body: StudioNewTry = {
       runtimeId: area.runtimeId, area: area.area, version, start: { kind: thing.kind, id: thing.id }, models: taken,
-      ...(begin ? { from: { tryId: before!.one.id, step: begin.step.id, ...(!isAsBefore && { input: { ...given.input } }) } } : { input: given.input }),
+      ...(begin ? { from: { tryId: before!.one.id, step: begin.step.id, ...(!isAsBefore && { input: { ...given.input }, ...files }) } } : { input: given.input, ...files }),
     }
     const now = press()
     setBusy(true)
@@ -167,14 +181,16 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, b
           <fieldset className="flex min-w-0 flex-col gap-3">
             <legend className="mb-2 font-medium">{begin ? t('studio.try.start.inputOfStep', { step: begin.step.title }) : t('studio.try.start.input')}</legend>
             {begin && <p className="text-secondary" data-step-input="">{t(!schema ? 'studio.try.start.stepHasNoInput' : begin.input === undefined ? 'studio.try.start.stepInputUnknown' : 'studio.try.start.stepInput')}</p>}
-            {schema && <InputForm schema={schema} fields={fields} draft={input} onChange={change} read={read} disabled={busy} />}
+            {schema && <InputForm schema={schema} fields={fields} draft={input} onChange={change} read={read} disabled={busy} here={here} />}
           </fieldset>
+          {desk?.kept && area.takesFiles && <HandedIn kept={desk.kept} />}
           {area.models.length > 0 && <Models area={area} taken={taken} disabled={busy} onChange={(next) => { setModels(next); setError(null) }} />}
           <ul className="flex list-disc flex-col gap-1 ps-5 text-label-sm text-secondary">
             <li>{t('studio.try.start.onlyTests')}</li>
             <li data-try-days="">{t('studio.try.start.deleted', { count: STUDIO_TRY_LIMITS.days })}</li>
           </ul>
           <Refused error={error} />
+          <p role="status" className="text-secondary empty:sr-only" data-too-early="">{isTooEarly && isSending(stands) && t('studio.files.waits')}</p>
           <PrimaryButton type="submit" disabled={busy} className="w-fit" data-start-try="">
             {busy ? t('studio.try.start.starting') : taken.length > 1 ? t('studio.try.start.goSeveral', { count: taken.length, number: formatNumber(taken.length) }) : t('studio.try.start.go')}
           </PrimaryButton>

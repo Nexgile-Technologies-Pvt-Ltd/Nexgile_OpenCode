@@ -221,6 +221,19 @@ describe('a try with files', () => {
     }
   })
 
+  test('an event that somebody tells in place of the outside can bring one, and a step that only waits for a time none', async () => {
+    const file = await kept('letter.pdf', PDF)
+    const { id } = await running()
+    const told = { do: 'go_on', step: 'news', brings: { note: 'by post' } }
+    const say = (what: object) => w.call(editor, 'POST', at(`/tries/${id}/say`), { what })
+    expect((await say({ ...told, files: [{ path: ['letter'], name: 'x', file: file.id }, { path: ['photos', 0], name: 'a.jpg' }] })).status).toBe(201)
+    const kept1 = { path: ['letter'], name: 'letter.pdf', kept: { id: file.id, bytes: PDF.length, digest: digestOf(PDF) } }
+    expect((await program.news({ busy: [id], heard: [] })).said).toEqual([{ order: id, number: 1, what: { ...told, files: [kept1, { path: ['photos', 0], name: 'a.jpg' }] } } as never])
+    expect((await program.file(id, file.id)).status).toBe(200)
+    expect((await say({ do: 'go_on', step: 'rest' })).status).toBe(201)
+    expect((await program.news({ busy: [id], heard: [{ order: id, number: 1 }] })).said).toEqual([{ order: id, number: 2, what: { do: 'go_on', step: 'rest' } }] as never)
+  })
+
   test('one that goes on from a step has the files of the first one, and the step can get another', async () => {
     const [file, better] = [await kept('invoice.pdf', PDF), await kept('better.pdf', PDF)]
     const { id: first } = await running({ files: [asInput(file.id)] })

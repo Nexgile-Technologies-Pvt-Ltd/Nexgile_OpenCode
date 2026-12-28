@@ -40,6 +40,8 @@ export type Input =
   | { kind: 'named'; fields: FormField[]; form: 'id' | 'field_name' | 'any'; canAdd: boolean }
   /** A value of any shape: a fixed one, a reference, or a group of them. */
   | { kind: 'any' }
+  /** A file that a person gives in a test: its name and its text, or a list of them. */
+  | { kind: 'file'; isMany: boolean; most?: number; types?: string[] }
   /** Steps are put in order in the picture. */
   | { kind: 'steps'; count: number }
   /** One of several forms, and nobody has said which. */
@@ -112,6 +114,13 @@ function inputOfData(shape: DataSchema): Input {
     case 'boolean': return { kind: 'yesNo' }
     default: return { kind: 'any' }
   }
+}
+/** In a test stands the file itself where a workflow has its number: in the input, and in an answer. Null: this place has none. */
+function filesOfTestAt(part: PartName, path: StepPath, shape: DataSchema): Input | null {
+  if (part !== 'tests' || (path[0] !== 'input' && path[0] !== 'answers')) return null
+  const one = shape.type === 'array' ? shape.items : shape
+  if (one.type !== 'string' || one.format !== 'file') return null
+  return { kind: 'file', isMany: shape.type === 'array', ...(shape.type === 'array' && shape.maxItems !== undefined && { most: shape.maxItems }), ...(one.types && { types: one.types }) }
 }
 const DATA_TYPES: readonly unknown[] = ['string', 'integer', 'boolean', 'array', 'object']
 const isShape = (value: unknown): value is DataSchema => isFields(value) && DATA_TYPES.includes(value.type)
@@ -213,6 +222,8 @@ class Form {
       return open({ kind: 'text', form: textForm(schema, path), ...(schema.maxLength !== undefined && { most: schema.maxLength }) }, ways, way)
     }
     const known = shape ?? this.shapeAt(path)
+    const files = isShape(known) ? filesOfTestAt(part, path, known) : null
+    if (files) return whole(files, ways, way)
     return open(isShape(known) ? inputOfData(known) : { kind: 'any' }, ways, way)
   }
 

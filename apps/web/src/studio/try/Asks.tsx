@@ -5,11 +5,15 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FlaskConical } from 'lucide-react'
+import { STUDIO_TRY_FILE_LIMITS, type StudioTryFile } from '@nexgile/platform-client'
 import { answerOf, fieldsOf, wordsOf, type FieldDetails, type FormField, type Written } from '@nexgile/agent-spec/answers'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import type { TryAsk } from '@nexgile/agent-spec/studio-link'
 import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { FilesField } from '../given/FilesField'
+import { asSent, isGiven, problemOf, type GivenFile, type Takes } from '../given/given'
+import { isSending, useFileDesk, useIsNotHere, useKeptFiles } from '../given/kept-files'
 import { notNow, OFF } from '../not-now'
 import { FIELD, LABEL } from '../tests/parts'
 import { isGroup, isText, keepUnsent, unsentOf, useUnsentText } from '../unsent'
@@ -69,6 +73,11 @@ const about = (said: readonly SaidToTry[], ask: string): SaidToTry[] => said.fil
 /** Where an answer stays that nobody has sent yet. */
 const unsentAbout = ({ id }: TryAsk): string => `try.ask.${id}`
 const isWritten = (kept: unknown): kept is Written => isGroup(kept) && Object.values(kept).every((one) => isText(one) || (Array.isArray(one) && one.every(isText)))
+
+/** The files in the fields of a question, each by the name of its field. */
+type Given = Readonly<Record<string, readonly GivenFile[]>>
+const isGivenAll = (kept: unknown): kept is Given => isGroup(kept) && Object.values(kept).every((files) => Array.isArray(files) && files.every(isGiven))
+const takesOf = ({ types, maxBytes }: FormField): Takes => ({ most: 1, types, maxBytes: Math.min(maxBytes ?? Infinity, STUDIO_TRY_FILE_LIMITS.fileBytes) })
 
 const nobody: Say = () => Promise.reject(new Error('Nobody may answer.'))
 
@@ -145,15 +154,31 @@ function Question({ ask, about: { text, form, details }, said, onSay }: AskProps
     setWritten(next)
     keepUnsent(unsentAbout(ask), next)
   }
+  const [given, setGiven] = useState<Given>(() => unsentOf(`${unsentAbout(ask)}.files`, isGivenAll) ?? {})
+  const give = (next: Given) => {
+    setGiven(next)
+    keepUnsent(`${unsentAbout(ask)}.files`, next)
+  }
+  const kept = useKeptFiles(useFileDesk()?.kept ?? null)
+  const [isTooEarly, setTooEarly] = useState(false)
   const [unclear, setUnclear] = useState<readonly string[]>([])
   const isWaiting = saying.isWaiting || (saying.last !== null && saying.last.problem === null)
   const fields = fieldsOf(form, details as Record<string, FieldDetails>)
   const answer = (event: FormEvent) => {
     event.preventDefault()
     if (isWaiting) return
+    if (isSending(kept)) return setTooEarly(true)
     const read = answerOf(fields, written)
-    setUnclear(read.unclear)
-    if (read.unclear.length === 0) void saying.say({ do: 'answer', ask: ask.id, answer: read.answer }).then((isSent) => { if (isSent) keepUnsent(unsentAbout(ask), null) })
+    const all = fields.flatMap((field) => (given[field.name] ?? []).map((file) => ({ field, file })))
+    const wrong = [...read.unclear, ...all.filter(({ field, file }) => problemOf(file, takesOf(field), kept.files) !== null).map(({ field }) => field.name)]
+    setUnclear(wrong)
+    if (wrong.length > 0) return
+    const files = all.flatMap(({ field, file }): StudioTryFile[] => ('number' in file ? [] : [asSent(file, [field.name])]))
+    void saying.say({ do: 'answer', ask: ask.id, answer: read.answer, ...(files.length > 0 && { files }) }).then((isSent) => {
+      if (!isSent) return
+      keepUnsent(unsentAbout(ask), null)
+      keepUnsent(`${unsentAbout(ask)}.files`, null)
+    })
   }
   return (
     <Frame ask={ask} title={ask.title}>
@@ -161,8 +186,9 @@ function Question({ ask, about: { text, form, details }, said, onSay }: AskProps
       {isOpen(ask) && onSay && (
         <form noValidate onSubmit={answer} className="flex min-w-0 flex-col gap-3" data-try-question="">
           {fields.map((field) => (
-            <AnswerField key={field.name} field={field} value={written[field.name] ?? (field.kind === 'many' ? [] : '')} isUnclear={unclear.includes(field.name)} disabled={isWaiting} onWrite={(value) => { write({ ...written, [field.name]: value }); setUnclear([]) }} />
+            <AnswerField key={field.name} field={field} value={written[field.name] ?? (field.kind === 'many' ? [] : '')} isUnclear={unclear.includes(field.name)} disabled={isWaiting} onWrite={(value) => { write({ ...written, [field.name]: value }); setUnclear([]) }} files={given[field.name] ?? NO_FILES} onFiles={(files) => { give({ ...given, [field.name]: files }); setUnclear([]) }} />
           ))}
+          <p role="status" className="text-secondary empty:sr-only">{isTooEarly && isSending(kept) && t('studio.files.waits')}</p>
           <PrimaryButton type="submit" aria-disabled={isWaiting || undefined} className={`w-fit ${OFF}`} data-send-answer="">{t('studio.try.ask.answer')}</PrimaryButton>
           <Told saying={{ ...saying, isWaiting }} />
         </form>
@@ -171,17 +197,40 @@ function Question({ ask, about: { text, form, details }, said, onSay }: AskProps
   )
 }
 
+const NO_FILES: readonly GivenFile[] = []
 const INPUTS = { date: 'date', 'date-time': 'datetime-local', time: 'time', email: 'email', uri: 'url' } as const
 
-function AnswerField({ field, value, isUnclear, disabled, onWrite }: { field: FormField; value: string | readonly string[]; isUnclear: boolean; disabled: boolean; onWrite(value: string | readonly string[]): void }) {
+interface AnswerFieldProps {
+  field: FormField
+  value: string | readonly string[]
+  isUnclear: boolean
+  disabled: boolean
+  onWrite(value: string | readonly string[]): void
+  /** Of a field that takes a file. */
+  files: readonly GivenFile[]
+  onFiles(files: readonly GivenFile[]): void
+}
+
+function AnswerField({ field, value, isUnclear, disabled, onWrite, files, onFiles }: AnswerFieldProps) {
   const { t } = useTranslation()
+  const desk = useFileDesk()
+  const isNotHere = useIsNotHere()
   const id = useId()
   const { name, kind, title, description, isRequired, options, currency } = field
   const label = <><span dir="auto" className="wrap-anywhere">{title}</span>{currency && ` (${currency})`}{!isRequired && <span className="font-normal"> {t('studio.try.input.optional')}</span>}</>
   const hint = description && <p id={`${id}-hint`} dir="auto" className="text-label-sm text-secondary wrap-anywhere">{description}</p>
   const wrong = isUnclear && <p id={`${id}-wrong`} className="text-label-sm text-destructive">{t('studio.try.ask.unclear')}</p>
   const described = [description && `${id}-hint`, isUnclear && `${id}-wrong`].filter(Boolean).join(' ') || undefined
-  if (kind === 'file') return <div className="flex min-w-0 flex-col gap-1" data-answer-field={name}><p className={LABEL}>{label}</p><p className="text-secondary" data-no-file="">{t('studio.try.ask.noFile')}</p></div>
+  if (kind === 'file' && desk) {
+    return (
+      <fieldset className="min-w-0" data-answer-field={name}>
+        <legend className={`mb-1 ${LABEL}`}>{label}</legend>
+        {hint}
+        <FilesField desk={desk} field={name} title={title} takes={takesOf(field)} value={files} onChange={onFiles} disabled={disabled} describedBy={description ? `${id}-hint` : undefined} isWrong={isUnclear} />
+      </fieldset>
+    )
+  }
+  if (kind === 'file') return <div className="flex min-w-0 flex-col gap-1" data-answer-field={name}><p className={LABEL}>{label}</p><p className="text-secondary" data-no-file="">{t(isNotHere ? 'studio.files.askNotHere' : 'studio.try.ask.noFile')}</p></div>
   if (kind === 'yes_no' || kind === 'many' || (kind === 'choice' && options.length <= 5)) {
     const many = typeof value === 'string' ? [] : value
     const shown = kind === 'yes_no' ? [{ one: 'yes', words: t('studio.tests.value.yes') }, { one: 'no', words: t('studio.tests.value.no') }] : options.map((one) => ({ one, words: wordsOf(field, one) }))

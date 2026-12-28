@@ -37,7 +37,7 @@ The address of a try can be sent to a colleague. Both see the same steps while t
 
 ### Files
 
-A field with [`format: file`](files.md#a-field-for-a-file) takes a file, in the input, in the input of one step and in the answer to a question.
+A field with [`format: file`](files.md#a-field-for-a-file) takes a file, in the input, in the input of one step, in the answer to a question and in an event for which a step waits.
 There are two kinds:
 
 - **A made-up one** has a name and a text, as in [a test](tests.md#files). Take one that another test of the project has, take

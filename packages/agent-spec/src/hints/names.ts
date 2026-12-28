@@ -174,7 +174,7 @@ export function fieldNamesAt(here: Here, path: ProblemPath): Name[] | null {
         if (rule !== '') return fieldsOf(here.value('rules', rule).output)
         const step = askingSteps(here, textAt(file, ['workflow'])).find(({ id }) => id === textAt(file, [...path.slice(0, -1), 'step']))
         if (step?.kind === 'rule') return fieldsOf(here.value('rules', String(step.rule)).output)
-        return listAt(step, ['form']).filter(isFields).flatMap(({ id, label, help, required }) => (typeof id === 'string' ? [{ name: id, ...about({ title: label, description: help }), isRequired: required === true }] : []))
+        return listAt(step, ['form']).filter(isFields).flatMap(({ id, label, help, required, kind, types }) => (typeof id === 'string' ? [{ name: id, ...about({ title: label, description: help }), isRequired: required === true, ...(kind === 'file' && { shape: { type: 'string', format: 'file', ...(Array.isArray(types) && { types }) } }) }] : []))
       }
       const what = tested(here)
       return where === 'input' && what ? inputOf(here, what.part, what.id) : null

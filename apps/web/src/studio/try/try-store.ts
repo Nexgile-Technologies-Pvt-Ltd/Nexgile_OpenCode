@@ -4,11 +4,16 @@
  */
 import type { TryResult, TrySaid, TryStep } from '@nexgile/agent-spec/studio-link'
 import type { StudioTryLook } from '@nexgile/platform-client'
+import type { StudioTryFile } from '@nexgile/platform-client'
 import { retryAfterOf, statusOf } from '../../shell/errors'
 import type { StudioClient } from '../home-store'
 
+/** What a person says to a try. Its files are those of the page: of one that was handed in, the service knows the rest. */
+export type SaidHere = WithFiles<TrySaid>
+type WithFiles<T> = T extends { do: 'answer' | 'go_on' } ? Omit<T, 'files'> & { files?: StudioTryFile[] } : T
+
 export interface SaidToTry extends Omit<StudioTryLook['said'][number], 'what'> {
-  what: TrySaid
+  what: SaidHere
 }
 export interface SeenTry extends Omit<StudioTryLook, 'steps' | 'said' | 'result' | 'at' | 'more'> {
   /** In the order in which they began. */

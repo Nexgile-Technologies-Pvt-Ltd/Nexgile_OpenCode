@@ -18,6 +18,8 @@ import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { focusLater, useStillAt, type TakeFocus } from '../meanwhile'
 import { studioProjectPath } from '../paths'
+import { deskOf, FileDeskContext, KeptFiles } from '../given/kept-files'
+import { useGap } from '../gaps'
 import type { ProjectViewProps } from '../project/views'
 import { useKept } from '../tests/use-kept'
 import { placeOf, queryOf, type TryPlace } from './place'
@@ -58,14 +60,20 @@ export default function TryView({ project, version, read, mayEdit, onReload, cli
   }, [onReload, isStillThere, org.slug, project.id])
 
   const shared = { client, params, hrefOf, onMove, heading }
+  const hasFiles = useGap('fil', org.orgId) && mayEdit
+  const kept = useMemo(() => (hasFiles ? new KeptFiles(client, params) : null), [client, hasFiles, params])
+  const { model } = read.package
+  const desk = useMemo(() => kept && deskOf(kept, model), [kept, model])
   return (
-    <div className={SCROLLS} data-keeps-place="page" data-try-view={place.open ? 'try' : place.again ? 'again' : 'all'}>
-      <div className={PAGE_STACK}>
-        {(place.open !== null || place.again !== null) && <p><ShellLink href={hrefOf({})} onClick={onMove} className={LINK} data-try-back="">{t('studio.try.back')}</ShellLink></p>}
-        {place.open !== null ? <TryPage key={place.open} {...shared} tryId={place.open} read={read} version={version} mayEdit={mayEdit} onArrived={onArrived} onTestMade={onTestMade} />
-        : <Start key={`${place.again} ${place.step}`} {...shared} place={place} read={read} version={version} mayEdit={mayEdit} orgSlug={org.slug} mayManageRuntimes={roleAllows(org.role, 'studio.runtime.manage')} onStarted={onStarted} onArrived={onArrived} />}
+    <FileDeskContext.Provider value={desk}>
+      <div className={SCROLLS} data-keeps-place="page" data-try-view={place.open ? 'try' : place.again ? 'again' : 'all'}>
+        <div className={PAGE_STACK}>
+          {(place.open !== null || place.again !== null) && <p><ShellLink href={hrefOf({})} onClick={onMove} className={LINK} data-try-back="">{t('studio.try.back')}</ShellLink></p>}
+          {place.open !== null ? <TryPage key={place.open} {...shared} tryId={place.open} read={read} version={version} mayEdit={mayEdit} onArrived={onArrived} onTestMade={onTestMade} />
+          : <Start key={`${place.again} ${place.step}`} {...shared} place={place} read={read} version={version} mayEdit={mayEdit} orgSlug={org.slug} mayManageRuntimes={roleAllows(org.role, 'studio.runtime.manage')} onStarted={onStarted} onArrived={onArrived} />}
+        </div>
       </div>
-    </div>
+    </FileDeskContext.Provider>
   )
 }
 
@@ -137,8 +145,9 @@ function useBefore(client: StudioClient, params: StartFormProps['params'], { aga
   useEffect(() => {
     if (value || !seen || !input.value || !seen.isWhole) return
     const begin = step === null ? null : stepToBeginAt(model, seen.try.start, step)
-    const got = seen.steps.find(({ key }) => key === step)?.input
-    setValue({ one: seen.try, input: input.value.input, step: begin && { step: begin, input: got && 'value' in got ? got.value : undefined }, isStepGone: step !== null && begin === null })
+    const told = seen.steps.find(({ key }) => key === step)
+    const got = told?.input
+    setValue({ one: seen.try, input: input.value.input, files: input.value.files, step: begin && { step: begin, input: got && 'value' in got ? got.value : undefined, files: told?.files ?? {} }, isStepGone: step !== null && begin === null })
   }, [input.value, model, seen, step, value])
   if (again === null) return { state: 'there', value: null }
   if (value) return { state: 'there', value }
