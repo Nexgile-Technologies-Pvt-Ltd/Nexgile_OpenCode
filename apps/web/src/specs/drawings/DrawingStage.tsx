@@ -23,6 +23,8 @@ export const DRAWING_SANDBOX = 'allow-scripts allow-forms'
 const PRINT_SANDBOX = 'allow-scripts allow-modals'
 
 const BEAT_MS = 2000
+/** A page that said that it goes, and is not heard any more for so long, is gone. */
+const GONE_AFTER_MS = 1000
 /** So many questions in a row without an answer. */
 const SILENT_BEATS = 4
 /** From the first word of our script until the page is read. */
@@ -57,9 +59,11 @@ function useFrameMessages(onMessage: (message: DrawingMessage) => void) {
   heard.current = onMessage
   useEffect(() => {
     const listen = (event: MessageEvent) => {
-      if (frame.current === null || event.source === null || event.source !== frame.current.contentWindow) return
+      if (frame.current === null) return
       const message = readDrawingMessage(event.data)
-      if (message) heard.current(message)
+      // the word that it goes may come from a window that is gone; whoever said it, the drawing itself is asked then
+      const isOurs = event.source === null ? message?.op === 'gone' : event.source === frame.current.contentWindow
+      if (message && isOurs) heard.current(message)
     }
     window.addEventListener('message', listen)
     return () => window.removeEventListener('message', listen)
@@ -94,6 +98,7 @@ function useLoopStops(isNeeded: boolean, onFailed: () => void): Stops | null {
 export const DrawingStage = forwardRef<DrawingStageHandle, DrawingStageProps>(function DrawingStage({ title, kind, html, size, wish, onSaid, onTrouble, isFull }, ref) {
   const { t } = useTranslation()
   const [isReady, setReady] = useState(false)
+  const [isGoing, setGoing] = useState(false)
   const hasFrames = useMemo(() => ensureWebFrames({ crash: webCrashReporter }), [])
   const life = useRef({ begunAt: null as number | null, isReady: false, silent: 0, said: 0, since: 0 })
   const said = useRef({ onSaid, onTrouble })
@@ -107,6 +112,8 @@ export const DrawingStage = forwardRef<DrawingStageHandle, DrawingStageProps>(fu
     if (now - own.since > 1000) Object.assign(own, { since: now, said: 0 })
     if (++own.said > WORDS_PER_SECOND) return said.current.onTrouble('stuck')
     own.silent = 0
+    setGoing(message.op === 'gone')
+    if (message.op === 'gone') return
     if (message.op === 'begun') {
       // our script begins once: a second time is another page that was put in its place
       if (own.begunAt !== null) return said.current.onTrouble('left')
@@ -121,6 +128,17 @@ export const DrawingStage = forwardRef<DrawingStageHandle, DrawingStageProps>(fu
     }
     said.current.onSaid(message)
   })
+
+  // it said that it goes: it is asked once more, because the whole window may have gone and come back with it
+  useEffect(() => {
+    if (!isGoing) return
+    const asks = setTimeout(() => tell(PING), GONE_AFTER_MS / 4)
+    const ends = setTimeout(() => said.current.onTrouble('left'), GONE_AFTER_MS)
+    return () => {
+      clearTimeout(asks)
+      clearTimeout(ends)
+    }
+  }, [isGoing, tell])
 
   // what the drawing should show, whenever that changes
   const wanted = useRef(wish)

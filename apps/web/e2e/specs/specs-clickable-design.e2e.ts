@@ -337,7 +337,8 @@ test('KNW-5, the attack list: a page that goes away is closed, and no other site
       ['A page out of its own data', `setTimeout(function () { location['hr' + 'ef'] = 'data:text/html,<h1>Sign in again</h1>'; }, 300)`],
     ] as const) {
       await openIts(title, `<script>${script}</script>`)
-      await expect(failed(page), title).toBeVisible({ timeout: 30_000 })
+      // our script sees it go; one that throws our script away with everything else is closed because nothing answers
+      await expect(failed(page), title).toHaveAttribute('data-drawing-failed', title === 'Writes itself anew' ? 'stuck' : 'left', { timeout: 30_000 })
       await expect(page.locator('iframe[data-drawing-frame]'), title).toHaveCount(0)
       expect(new URL(page.url()).origin, title).toBe(APP)
       await isAlive()
