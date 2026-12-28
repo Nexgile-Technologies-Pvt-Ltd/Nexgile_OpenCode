@@ -10,5 +10,7 @@ test('the development server gives every source itself, and leaves every route t
   const sources = [...new Bun.Glob('**/*.{ts,tsx,css,json}').scanSync(join(import.meta.dir, '..'))].map((file) => `/${file.replaceAll('\\', '/')}`)
   expect(sources).toContain('/api/client.ts')
   expect(sources.filter(isOfTheRuntime)).toEqual([])
+  // where agents of other platforms ask is no route of the Console, and its address names this server all the same
+  expect(isOfTheRuntime('/a2a/finance/refund/.well-known/agent-card.json')).toBe(true)
   expect(Object.values(API_ROUTES).filter(({ path }) => !isOfTheRuntime(path))).toEqual([])
 })

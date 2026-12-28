@@ -37,7 +37,7 @@ const NOT_THERE = [404, 'There is no agent at this address.', 404, 'There is no 
 test('at first nothing is there for others, and the list has everything that could be', async () => {
   expect(await list()).toMatchObject({ on: false, version: 0, changed: null, days: 30 })
   expect((await list()).offers.map(({ name, on, card: at, version, release, forPrograms, forPeople, callers, refused }: any) => [name, on, at, version, release, forPrograms, forPeople, callers, refused])).toEqual(
-    ['asks', 'returns', 'tells', 'waits'].map((name) => [name, false, null, 0, expect.any(String), true, true, [], []]),
+    ['asks', 'inner', 'refuses', 'returns', 'tells', 'thanks', 'waits'].map((name) => [name, false, null, 0, expect.any(String), true, true, [], []]),
   )
   for (const who of [partner, NOBODY]) expect(await nothingThere('tells', who)).toEqual(NOT_THERE)
 })

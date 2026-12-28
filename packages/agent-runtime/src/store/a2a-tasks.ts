@@ -129,13 +129,24 @@ export async function isBelowTaskOf(tx: AreaTx, runId: string, owner: TaskOwner)
     ) select 1 from up join a2a_tasks t on t.area_id = ${tx.area} and t.run_id = up.id where ${ownedBy(tx, owner)} limit 1`).length > 0
 }
 
-/** Which event of each of these runs is its end. */
-export async function listEndsOfRuns(tx: AreaTx, runIds: readonly string[]): Promise<Map<string, number>> {
+export interface EndOfRun {
+  /** The event that holds what the workflow gives. */
+  number: number
+  /** That of the step "end" that has ended it, which holds the word and the sentence of the workflow for this end. Null: none did, or it is not over by itself. */
+  said: number | null
+}
+/** Which events of each of these runs tell its end. */
+export async function listEndsOfRuns(tx: AreaTx, runIds: readonly string[]): Promise<Map<string, EndOfRun>> {
   if (runIds.length === 0) return new Map()
-  const rows = await sqlOf(tx)<{ runId: string; number: number }>`
-    select run_id as "runId", max(number) as number from run_events
-    where area_id = ${tx.area} and type = 'run.finished' and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) group by run_id`
-  return new Map(rows.map(({ runId, number }) => [runId, number]))
+  const rows = await sqlOf(tx)<EndOfRun & { runId: string }>`
+    select e.run_id as "runId", max(e.number) filter (where e.type = 'run.finished') as number,
+      max(e.number) filter (where e.type = 'step.finished' and exists (
+        select 1 from run_steps s where s.area_id = e.area_id and s.run_id = e.run_id and s.key = e.details->>'step' and s.kind = 'end' and s.state = 'done'
+      )) as said
+    from run_events e
+    where e.area_id = ${tx.area} and e.type in ('run.finished', 'step.finished') and e.run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))
+    group by e.run_id having bool_or(e.type = 'run.finished')`
+  return new Map(rows.map(({ runId, number, said }) => [runId, { number, said }]))
 }
 
 // ── contexts of conversations ─────────────────────────────────────────────

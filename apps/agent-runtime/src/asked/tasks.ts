@@ -78,10 +78,13 @@ async function openFor(runtime: Runtime, area: string, { person }: Asker, waits:
 
 const saidBy = (row: AskedTaskRow, id: string, parts: Part[]): TaskStatus['message'] => ({ messageId: id, contextId: row.contextId, taskId: row.runId, role: 'ROLE_AGENT', parts })
 
-function statusOf(row: AskedTaskRow, waits: readonly RunWaitsFor[], open: Open | null): TaskStatus {
+function statusOf(row: AskedTaskRow, waits: readonly RunWaitsFor[], open: Open | null, why: string | null): TaskStatus {
   const timestamp = row.changedAt.toISOString()
   const over = OVER[row.state]
-  if (over) return { state: over, timestamp, ...(FAILED[row.state] !== undefined && { message: saidBy(row, `${row.runId}.${row.state}`, [{ text: FAILED[row.state] }]) }) }
+  if (over) {
+    const words = why ?? FAILED[row.state]
+    return { state: over, timestamp, ...(words !== undefined && { message: saidBy(row, `${row.runId}.${row.state}`, [{ text: words }]) }) }
+  }
   if (open?.kind === 'question') {
     const { id, title, text, form } = open
     return { state: 'TASK_STATE_INPUT_REQUIRED', timestamp, message: saidBy(row, id, [{ text: [title, text, wanted(form)].filter((one) => one !== '').join('\n\n') }, { data: { question: id, title, form }, mediaType: 'application/json' }]) }
@@ -102,15 +105,15 @@ export interface HowMuch {
 
 export async function seenTasks(runtime: Runtime, area: string, asker: Asker, rows: readonly AskedTaskRow[], { artifacts }: HowMuch): Promise<SeenTask[]> {
   const waits = await waitsOf(runtime, area, rows)
-  const brought = artifacts ? await artifactsOf(runtime, area, asker, rows.filter(({ state }) => OVER[state] !== undefined)) : null
+  // what the workflow says about its failure belongs to the state, so it is there each time
+  const brought = await broughtBy(runtime, area, asker, rows.filter(({ state }) => (artifacts ? OVER[state] !== undefined : state === 'failed')))
   const seen: SeenTask[] = []
   for (const row of rows) {
     const its = waits.get(row.runId) ?? []
     const open = await openFor(runtime, area, asker, its)
-    const status = statusOf(row, its, open)
-    const { artifacts: made = [], without = null } = brought?.get(row.runId) ?? {}
-    if (without !== null && status.message === undefined) status.message = saidBy(row, `${row.runId}.without`, [{ text: without }])
-    seen.push({ row, open, state: status.state, task: { id: row.runId, contextId: row.contextId, status, ...(made.length > 0 && { artifacts: made }) } })
+    const { artifacts: made = [], why = null } = brought.get(row.runId) ?? {}
+    const status = statusOf(row, its, open, why)
+    seen.push({ row, open, state: status.state, task: { id: row.runId, contextId: row.contextId, status, ...(artifacts && made.length > 0 && { artifacts: made }) } })
   }
   return seen
 }
@@ -127,12 +130,17 @@ const WITHOUT_RESULT: Partial<Record<string, string>> = {
 
 interface Brought {
   artifacts: Artifact[]
-  /** There is a result that does not come along, and why. */
-  without: string | null
+  /** Why there is no result, or why it does not come along: the words of the workflow for its failure, or ours. */
+  why: string | null
+}
+/** With which word and which sentence a workflow has ended. */
+interface Said {
+  result: string
+  message: string | null
 }
 
 /** What the runs that are over have brought out: the result, and the files that an agent has written. Only what this caller may read. */
-async function artifactsOf(runtime: Runtime, area: string, asker: Asker, rows: readonly AskedTaskRow[]): Promise<Map<string, Brought>> {
+async function broughtBy(runtime: Runtime, area: string, asker: Asker, rows: readonly AskedTaskRow[]): Promise<Map<string, Brought>> {
   const found = new Map<string, Brought>()
   if (rows.length === 0) return found
   const ids = rows.map(({ runId }) => runId)
@@ -141,24 +149,39 @@ async function artifactsOf(runtime: Runtime, area: string, asker: Asker, rows: r
     const rootOf = new Map((await listRunsOfTasks(tx, ids, { isOpen: false })).map(({ root, id }) => [id, root]))
     return { ends: await listEndsOfRuns(tx, ids), files: Map.groupBy(await listMadeFiles(tx, [...rootOf.keys()]), ({ runId }) => rootOf.get(runId!)!) }
   }, 'a2a.results')
-  for (const { runId, address, conversationId, turnId } of rows) {
-    const number = ends.get(runId)
+  for (const { runId, state, address, conversationId, turnId } of rows) {
+    const end = ends.get(runId)
     const all: Artifact[] = []
-    let without: string | null = null
-    if (conversationId !== null) all.push(...(await answerOf(runtime, area, asker, conversationId, Number(turnId))))
-    else if (number !== undefined) {
-      const { events: kept } = await runtime.record.page({ areaId: area, runId, after: number - 1, limit: 1, size: { ofOne: LARGEST_RESULT, ofAll: Number.MAX_SAFE_INTEGER } })
-      const { events: [told] } = await toldOf(runtime, { area, runId }, kept, readerOf(asker))
-      const hasOne = kept.some(({ event }) => ((event as { output?: Json }).output ?? null) !== null)
-      const output = told?.values === 'shown' ? ((told.event as { output?: Json }).output ?? null) : null
-      if (output !== null) all.push({ artifactId: 'result', name: 'Result', parts: partsOf(output) })
-      else if (told && (hasOne || told.values === 'deleted' || told.values === 'too_large')) without = WITHOUT_RESULT[told.values] ?? null
-    }
+    const made: Artifact[] = []
     for (const { id, name, type } of files.get(runId) ?? []) {
       if ((await givenFile(runtime, area, readerOf(asker), id)) === null) continue
-      all.push({ artifactId: `file-${id}`, name, parts: [{ url: `${urlOf(runtime.settings, area, address)}/files/${id}`, filename: name, mediaType: type }] })
+      made.push({ artifactId: `file-${id}`, name, parts: [{ url: `${urlOf(runtime.settings, area, address)}/files/${id}`, filename: name, mediaType: type }] })
     }
-    found.set(runId, { artifacts: all, without })
+    let why: string | null = null
+    if (conversationId !== null) all.push(...(await answerOf(runtime, area, asker, conversationId, Number(turnId))))
+    else if (end !== undefined) {
+      const read = async (number: number): Promise<{ hasOne: boolean; values: string; output: Json }> => {
+        const { events: kept } = await runtime.record.page({ areaId: area, runId, after: number - 1, limit: 1, size: { ofOne: LARGEST_RESULT, ofAll: Number.MAX_SAFE_INTEGER } })
+        const { events: [told] } = await toldOf(runtime, { area, runId }, kept, readerOf(asker))
+        const outputOf = (event: unknown): Json => (event as { output?: Json } | undefined)?.output ?? null
+        return { hasOne: kept.some(({ event }) => outputOf(event) !== null), values: told?.values ?? 'hidden', output: told?.values === 'shown' ? outputOf(told.event) : null }
+      }
+      const said = end.said === null ? null : ((await read(end.said)).output as Said | null)
+      if (state !== 'done') why = said?.message ?? null
+      else {
+        const { hasOne, values, output } = await read(end.number)
+        if (values === 'shown') {
+          const result = resultOf(output, said)
+          if (result !== null) all.push(result)
+          else if (said) {
+            // the word says it alone, or stands beside the files, which say more than it
+            if (made.length === 0) made.push({ artifactId: 'result', name: 'Result', parts: [{ text: said.result }] })
+            for (const one of made) one.metadata = { result: said.result }
+          }
+        } else if (hasOne || values === 'deleted' || values === 'too_large') why = WITHOUT_RESULT[values] ?? null
+      }
+    }
+    found.set(runId, { artifacts: [...all, ...made], why })
   }
   return found
 }
@@ -173,9 +196,15 @@ async function answerOf(runtime: Runtime, area: string, { person }: Asker, conve
   return text === '' ? [] : [{ artifactId: 'answer', name: 'Answer', parts: [{ text }, ...(sources.length === 0 ? [] : [{ data: { sources } as unknown as JsonObject, mediaType: 'application/json' }])] }]
 }
 
-/** Fields as data. Many callers read no data at all: when all that came is one text, it stands beside them as a text. */
-function partsOf(output: Json): Part[] {
-  const values = typeof output === 'object' && output !== null && !Array.isArray(output) ? Object.values(output) : []
-  const text = typeof output === 'string' ? output : values.length === 1 && typeof values[0] === 'string' ? values[0] : null
-  return [...(text === null ? [] : [{ text }]), ...(typeof output === 'string' ? [] : [{ data: output, mediaType: 'application/json' }])]
+/**
+ * What the workflow gives as data, and as a text the sentence with which it ended: many callers read no data at all. Without a sentence it is the one
+ * text that came out. The word for this end, such as "refused", stands beside it for programs. Null: the word is all there is.
+ */
+function resultOf(output: Json, said: Said | null): Artifact | null {
+  const fields = typeof output === 'object' && output !== null ? Object.values(output) : []
+  const only = typeof output === 'string' ? output : fields.length === 1 && typeof fields[0] === 'string' ? fields[0] : null
+  const hasData = typeof output !== 'string' && output !== null && (typeof output !== 'object' || fields.length > 0)
+  const text = said?.message ?? only
+  const parts: Part[] = [...(text === null ? [] : [{ text }]), ...(hasData ? [{ data: output, mediaType: 'application/json' }] : [])]
+  return parts.length === 0 ? null : { artifactId: 'result', name: 'Result', parts, ...(said && { metadata: { result: said.result } }) }
 }

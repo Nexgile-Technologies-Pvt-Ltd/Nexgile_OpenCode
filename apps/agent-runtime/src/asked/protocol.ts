@@ -35,6 +35,7 @@ export interface Artifact {
   name?: string
   description?: string
   parts: Part[]
+  metadata?: JsonObject
 }
 export interface TaskStatus {
   state: TaskState
