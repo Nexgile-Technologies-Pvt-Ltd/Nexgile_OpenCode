@@ -1,4 +1,4 @@
--- 0095_search_of_new_documents: a search right after many documents came is as fast as later (KBS-2, #1995).
+-- 0096_search_of_new_documents: a search right after many documents came is as fast as later (KBS-2, #1995).
 --
 -- Until PostgreSQL has counted a table again, which takes a minute or more, it believes that a shelf with thousands of new documents is nearly
 -- empty. Then it read the whole shelf once for each part that a word had found: seconds for 3,000 documents, and minutes for 100,000. Written this
