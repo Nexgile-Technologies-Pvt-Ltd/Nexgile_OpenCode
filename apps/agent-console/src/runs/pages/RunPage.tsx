@@ -262,10 +262,10 @@ function Head({ area, me, run, times, isShort }: { area: string; /** Of the pers
   )
 }
 
-/** `Refund a customer · refund 1.8.0 · Failed after 31 s` */
-function shortly({ t, language }: Texts, { names, workflow, package: name, release, state, facts, endedAt }: Run): string {
+/** `Refund a customer · refund 1.8.0 · Failed after 31 s`. The time is the one on the clock, also while it waited for a person, as at each step below it. */
+function shortly({ t, language }: Texts, { names, workflow, package: name, release, state, createdAt, endedAt }: Run): string {
   const stands = t(`runs.state.${state}`)
-  return [names.workflows[workflow] ?? workflow, `${name} ${release.version}`, endedAt !== null && facts?.tookMs != null ? t('runs.show.after', { state: stands, time: lengthIn(language, facts.tookMs) }) : stands].join(' · ')
+  return [names.workflows[workflow] ?? workflow, `${name} ${release.version}`, endedAt === null ? stands : t('runs.show.after', { state: stands, time: lengthIn(language, Date.parse(endedAt) - Date.parse(createdAt)) })].join(' · ')
 }
 
 /** The same run in words and tables, or on the picture of its workflow. */

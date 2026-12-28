@@ -1,7 +1,7 @@
 /** Every state and every reason that the Runtime can give has a sentence of its own in both languages. */
 import { describe, expect, test } from 'bun:test'
 import { textsOf } from '../../../i18n/all.ts'
-import { type ActionBefore, actionWords, type LookedAt, lookWords, type RepeatLook, whyWords } from '../words.ts'
+import { type ActionBefore, actionWords, asksPeople, type LookedAt, lookWords, type RepeatLook, whyWords } from '../words.ts'
 
 /** Without those that no page says with these words: a run that is not there, the name of another request, and a budget, which has a sentence of its own. */
 type Reason = Exclude<NonNullable<RepeatLook['whyNot']>['reason'], 'no_such_run' | 'other_input' | 'budget_over'>
@@ -11,6 +11,14 @@ const REASONS: Record<Reason, true> = {
 }
 const STATES: Record<ActionBefore['state'], string> = { done: 'good', taken_back: 'waiting', failed: 'bad', unknown: 'waiting', sent: 'waiting', claimed: 'plain' }
 const at = () => '4 Dec 2026, 09:00'
+
+test('nobody is asked about an action that is not done a second time', () => {
+  const with_ = (kind: string, states: ActionBefore['state'][], more: object = {}) => asksPeople({ asks: true, kind, places: 1, hasMore: false, actions: states.map((state) => ({ state }) as ActionBefore), ...more })
+  expect([with_('action', ['done']), with_('action', ['taken_back']), with_('action', ['done', 'done'], { places: 2 })]).toEqual([false, false, false])
+  // it failed, it was never reached, one of its places was not, there are more than the page has, an agent can want another one, a question
+  expect([with_('action', ['failed']), with_('action', []), with_('action', ['done'], { places: 2 }), with_('action', ['done'], { hasMore: true }), with_('agent', ['done']), with_('ask', [])]).toEqual([true, true, true, true, true, true])
+  expect(with_('action', ['failed'], { asks: false })).toBe(false)
+})
 
 for (const language of ['en', 'de'] as const) {
   const { t } = textsOf(language)

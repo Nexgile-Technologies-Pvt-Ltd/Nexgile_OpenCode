@@ -18,6 +18,13 @@ export function whyWords(t: T, { reason, step }: { reason: string | null; step?:
   return key && t(key, { step: quoted(t, step ?? '') })
 }
 
+/**
+ * Whether people are asked for something in this step. Nobody is asked about an action that is not done a second time; an agent can come up
+ * with another one.
+ */
+export const asksPeople = ({ asks, kind, places, actions, hasMore }: Pick<Again, 'asks' | 'kind' | 'places' | 'actions' | 'hasMore'>): boolean =>
+  asks && !(kind === 'action' && !hasMore && actions.length >= places && actions.every(({ state }) => state === 'done' || state === 'taken_back'))
+
 const TONES: Readonly<Record<ActionBefore['state'], Tone>> = { done: 'good', taken_back: 'waiting', failed: 'bad', unknown: 'waiting', sent: 'waiting', claimed: 'plain' }
 
 export interface Said {
