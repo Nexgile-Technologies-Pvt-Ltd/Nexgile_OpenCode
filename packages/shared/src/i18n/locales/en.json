@@ -40512,7 +40512,7 @@
   "studio.releases.scripts.added": "New",
   "studio.releases.scripts.changed": "Changed",
   "studio.releases.scripts.read": "Read its lines",
-  "studio.releases.scripts.readOf": "Read the lines of {{file}}",
+  "studio.releases.scripts.readOf": "Read its lines: {{file}}",
   "studio.releases.scripts.title_one": "One script to read",
   "studio.releases.scripts.title_other": "{{count}} scripts to read",
   "studio.releases.sign.about": "After this, connected Runtimes can start it. You can take it back, but you can’t change it.",
