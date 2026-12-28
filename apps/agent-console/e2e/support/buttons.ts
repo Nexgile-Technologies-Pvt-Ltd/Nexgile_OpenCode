@@ -342,7 +342,88 @@ async function waitingChange(bench: Bench, context: BrowserContext) {
   return { ...opened, waiting: (): Locator => main(opened.page).getByRole('region', { name: 'Waits for another administrator' }) }
 }
 
+/** An agent of its own in the area where work is judged, open on the page "What is judged". `isJudged`: it has its entry there. */
+async function judgedAgent(bench: Bench, context: BrowserContext, { isJudged = false } = {}) {
+  const [area, name] = ['refrain', unique('desk')]
+  await bench.tell('service', { area, name, agents: { [name]: name } })
+  const opened = await at(bench, context, area, 'overview', ['administrator'])
+  if (isJudged) await bench.tell('settings', { area, by: opened.id, changes: [{ name: `quality.${name}`, value: { package: name, agent: name, judges: [{ judge: 'polite' }], percent: 5, atMost: 20, money: '1.00' }, reason: 'For the handbook' }] })
+  await opened.page.goto(`${bench.address}/areas/${area}/quality/judged`)
+  await settled(opened.page)
+  const saved = async (): Promise<any> => (await opened.get('quality')).agents.find((one: any) => one.package === name && one.setting !== null)
+  return { ...opened, name, saved, entry: main(opened.page).getByRole('listitem').filter({ has: opened.page.getByRole('heading', { name }) }) }
+}
+
+/** A run that is over, open on its page. `line`: the person has said that it was not good, and why. */
+async function runToMark(bench: Bench, context: BrowserContext, line?: string) {
+  const [area, name] = ['refrain', unique('desk')]
+  await bench.tell('service', { area, name, agents: { [name]: name } })
+  const { runs: [run] } = await bench.tell('judged', { area, runs: [{ agent: name, number: unique('ticket') }] })
+  const opened = await at(bench, context, area, `runs/${run}`, ['operator'], { first: async (send) => line !== undefined && send('PUT', `runs/${run}/mark`, { good: false, why: line }) })
+  const place = main(opened.page).getByRole('region', { name: 'How good was it?' })
+  await expect(place.getByRole('button', { name: 'Good', exact: true })).toBeVisible()
+  await settled(opened.page)
+  const mine = async (): Promise<any> => (await opened.get(`runs/${run}/quality`)).marks.find((one: any) => one.isMine)
+  return { ...opened, place, mine, thumb: (name: string) => place.getByRole('button', { name, exact: true }) }
+}
+
 export const BUTTONS: Record<string, PressedButton> = {
+  'an agent whose work is judged': {
+    route: 'settings.set',
+    hears: /^It is on\. Its runs of yesterday are judged now/,
+    async open(bench, context) {
+      const { page, name, saved, entry } = await judgedAgent(bench, context)
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Judge an agent' }), 'Reason, for the record', 'Turn it on')
+      await dialog(page).getByLabel('Which agent').selectOption({ label: `${name} (Customer service)` })
+      await dialog(page).getByRole('checkbox', { name: 'Speaks with respect' }).check()
+      return { page, ...form, shows: () => expect(entry).toContainText('Speaks with respect'), count: async () => ((await saved()) ? 1 : 0) }
+    },
+  },
+  'how the work of an agent is judged': {
+    route: 'settings.set',
+    hears: /^It is changed, and holds within five seconds\./,
+    async open(bench, context) {
+      const { page, saved, entry } = await judgedAgent(bench, context, { isJudged: true })
+      const form = await inDialog(page, entry.getByRole('button', { name: 'Change', exact: true }), 'Reason, for the record', 'Save')
+      await dialog(page).getByLabel('At most, a day').fill('30')
+      return { page, ...form, shows: () => expect(entry).toContainText('at most 30'), count: async () => ((await saved()).setting.atMost === 30 ? 1 : 0) }
+    },
+  },
+  'an agent whose work is judged no longer': {
+    route: 'settings.back',
+    hears: /^It is off\. The scores of the past stay\./,
+    async open(bench, context) {
+      const { page, saved, entry } = await judgedAgent(bench, context, { isJudged: true })
+      const form = await inDialog(page, entry.getByRole('button', { name: 'Turn it off' }), 'Reason, for the record', 'Turn the judging off')
+      return { page, ...form, shows: () => expect(entry).toHaveCount(0), count: async () => ((await saved()) ? 0 : 1) }
+    },
+  },
+  'a thumb for a run': {
+    route: 'quality.mark',
+    hears: /^Thank you\. You said that it was not good\./,
+    async open(bench, context) {
+      const { page, place, mine, thumb } = await runToMark(bench, context)
+      return { page, button: () => thumb('Not good'), shows: () => expect(place.getByRole('button', { name: 'Not good', pressed: true })).toBeVisible(), count: async () => ((await mine()) ? 1 : 0) }
+    },
+  },
+  'the line beside a thumb': {
+    route: 'quality.mark',
+    hears: /^The line is saved\./,
+    async open(bench, context) {
+      const { page, place, mine, thumb } = await runToMark(bench, context, 'Too long')
+      const written = (): Locator => place.getByLabel('Why, in one line')
+      await written().fill(KEEPS)
+      return { page, button: () => thumb('Save the line'), written, words: KEEPS, shows: () => expect(place.getByRole('paragraph').filter({ hasText: 'The line is saved.' })).toBeVisible(), count: async () => ((await mine()).why === KEEPS ? 1 : 0) }
+    },
+  },
+  'a thumb that is taken back': {
+    route: 'quality.unmark',
+    hears: /^You took it back\./,
+    async open(bench, context) {
+      const { page, place, mine, thumb } = await runToMark(bench, context, 'Too long')
+      return { page, button: () => thumb('Not good'), shows: () => expect(place.getByRole('button', { pressed: true })).toHaveCount(0), count: async () => ((await mine()) ? 0 : 1) }
+    },
+  },
   'yes to an approval': {
     route: 'approvals.decide',
     hears: /^You said yes to “Book the refund: EUR 800\.00”\.|^Your answer arrived\./,

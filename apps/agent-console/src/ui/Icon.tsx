@@ -6,6 +6,8 @@ const PATHS = {
   warning: 'M12 3 2 20h20zM12 10v4M12 17v.5',
   cross: 'M6 6l12 12M18 6 6 18',
   handle: 'M9 5.5v.01M15 5.5v.01M9 12v.01M15 12v.01M9 18.5v.01M15 18.5v.01',
+  /** Up. Turned around, it is down. */
+  thumb: 'M7 11v9H4v-9zM7 11l3.8-7.6a2.4 2.4 0 0 1 2.4 2.4V9h5a2 2 0 0 1 2 2.3l-1.1 7A2 2 0 0 1 17.1 20H7',
   check: 'M4 12.5 9.5 18 20 7',
   dot: 'M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
 } as const

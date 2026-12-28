@@ -79,6 +79,7 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): { part
   if (group === 'map') return { parts: ['sources'], text: 'problems.to.sources' }
   if (group === 'model') return { parts: ['models'], text: 'problems.to.models' }
   if (group === 'pages') return { parts: ['pages'], text: 'problems.to.pages' }
+  if (group === 'quality') return { parts: ['quality', ...(about.package && about.agent ? [about.package, about.agent] : [])], text: 'problems.to.quality' }
   if (group === 'tools') return { parts: ['tools'], text: 'problems.to.tools' }
   if (group === 'event' || group === 'start' || group === 'schedule') return { parts: ['starts'], text: 'problems.to.starts' }
   return null

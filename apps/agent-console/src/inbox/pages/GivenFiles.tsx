@@ -27,7 +27,7 @@ export function GivenFiles({ text }: { text: string }) {
 }
 
 /** Loaded when somebody looks at the pages of a file: most decisions are made without. */
-const PAGES = { path: 'inbox/pages-of-file', load: async () => (await withLateTexts(import('./PagesOfFile.tsx'))).PagesOfFile }
+const PAGES = { path: 'inbox/pages-of-file', load: async () => (await withLateTexts(import('./PagesOfFile.tsx'), 'paper')).PagesOfFile }
 
 /** What an action would be done with, to be found on the pages of a scan. */
 export type DoneWith = Pick<Approval, 'input' | 'inputFields'>

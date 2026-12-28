@@ -39,6 +39,8 @@ import { OWNER as BASE_OWNER } from './knowledge-base.ts'
 import { askApproval, askQuestion, openRun, readBefore, unknownResult } from './inbox-things.ts'
 import { filesOfCase } from './files-of-case.ts'
 import { freePort } from './free-port.ts'
+import { daysOf, manyLow, runsOf, serviceIn } from './quality-scene.ts'
+import { QualityWorld } from './quality-world.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
 import { madeUpChannels, seenThere, sendEvent } from './made-up-channels.ts'
 import { madeUpBoxes } from './made-up-boxes.ts'
@@ -188,10 +190,23 @@ const MODEL_AREAS: Record<string, { is?: string; roles: string }> = {
   tongs: { roles: `{ ${MAIN_LIST} }` },
   hammer: { roles: `{ ${MAIN_LIST}, ${Array.from({ length: 999 }, (_, i) => `role-${String(i + 1).padStart(4, '0')}: { connection: in-our-network, model: medium-${i + 1}, ${CHEAP} }`).join(', ')} }` },
 }
-/** Where the settings file alone says the models. */
-const WITHOUT_SETTINGS = 'loom'
+// and those of the scores of real work (#2042): one that begins without any, those of the pictures, where two people have to agree, where the file holds them, where no page changes a setting, and one with a thousand. The buttons are pressed in `refrain`
+const quality = new QualityWorld()
+const judgedBy = (agent: string, name = 'service') => ({ package: name, agent, judges: [{ ready: 'rests-on-sources', version: 1 }, { ready: 'answers-question', version: 1 }], percent: 5, atLeast: 5, atMost: 200, money: '1.00', warnUnder: 4 })
+const ALL_JUDGED = `    quality: ${JSON.stringify({ refunds: judgedBy('refunds'), 'help-desk': judgedBy('help-desk'), goodwill: judgedBy('goodwill') })}\n`
+const QUALITY_AREAS: Record<string, string> = {
+  overture: '', chorus: '', refrain: '', quartet: ALL_JUDGED, sextet: ALL_JUDGED, duet: ALL_JUDGED, solo: ALL_JUDGED, sonata: ALL_JUDGED,
+  ballad: '    twoPeople: [quality]\n', opera: `    locked: [quality]\n${ALL_JUDGED}`,
+  symphony: `    quality: ${JSON.stringify(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`agent-${i + 1}`, judgedBy(`agent-${String(i + 1).padStart(4, '0')}`)])))}\n`,
+}
+const LETTER_MODEL = "{ connection: letters, model: made-up, prices: { input: '1.00', output: '2.00' } }"
+for (const [area, is] of Object.entries(QUALITY_AREAS)) MODEL_AREAS[area] = { is, roles: `{ main: ${LETTER_MODEL}, judge: { connection: judges, model: made-up-judge, prices: { input: '1.00', output: '2.00' } } }` }
+/** Where the settings file alone says the models, or what is judged. */
+const WITHOUT_SETTINGS = ['loom', 'sonata']
 BOOKING_AREAS.push(...Object.keys(MODEL_AREAS))
-const MODEL_CONNECTIONS = `    azure: { kind: azure-openai, address: '${models.address}', key: { env: MADE_UP_MODELS }, labels: [eu, no-training] }
+const MODEL_CONNECTIONS = `    letters: { kind: openai-compatible, address: '${quality.writer.url}', key: none }
+    judges: { kind: openai-compatible, address: '${quality.judge.url}', key: none }
+    azure: { kind: azure-openai, address: '${models.address}', key: { env: MADE_UP_MODELS }, labels: [eu, no-training] }
     bedrock: { kind: amazon-bedrock, region: eu-central-1, address: '${models.address}', access: { key: { env: MADE_UP_MODELS } }, labels: [eu] }
     in-our-network: { kind: openai-compatible, address: '${models.address}/v1', key: none, labels: [eu, no-training] }
 `
@@ -238,7 +253,7 @@ BOOKING_AREAS.push(...HTTP_AREAS)
 const [MANY_SERVICES, WITHOUT_PAGE] = ['windmill', 'creamery']
 const servicesIn = (area: string): string => (area === MANY_SERVICES ? Array.from({ length: 999 }, (_, at) => `      service-${at + 1}: { kind: http, settings: { url: 'https://service-${at + 1}.example.com', sign_in: none } }\n`).join('') : '')
 /** The new parts that are switched on in an area. */
-const partsIn = (area: string): string[] => [...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && area !== WITHOUT_SETTINGS) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) ? ['settings'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(APP_AREAS.includes(area) || HTTP_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : [])]
+const partsIn = (area: string): string[] => [...(BASE_AREAS.includes(area) ? ['knowledge'] : []), ...(channels.areas.has(area) ? ['channels'] : []), ...(area === 'echo' || BOX_AREAS.includes(area) ? ['sealed_box'] : []), ...(WITH_RUNS.includes(area) ? ['runs'] : []), ...(area === 'echo' || WITH_OUTSIDE.includes(area) ? ['flows'] : []), ...(area === 'echo' || WITH_PROGRAMS.includes(area) ? ['programs'] : []), ...(FILE_AREAS.includes(area) ? ['files'] : []), ...(area === 'echo' ? ['budgets'] : (BUDGET_AREAS[area] && (BUDGET_AREAS[area].parts ?? ['budgets', 'settings'])) ?? []), ...(area === 'echo' || Object.hasOwn(SETTING_AREAS, area) || (Object.hasOwn(MODEL_AREAS, area) && !WITHOUT_SETTINGS.includes(area)) || (MCP_AREAS.includes(area) && area !== OF_FILE) || (HTTP_AREAS.includes(area) && area !== WITHOUT_PAGE) ? ['settings'] : []), ...(area === 'echo' || MCP_AREAS.includes(area) ? ['mcp'] : []), ...(area === 'echo' || Object.hasOwn(MODEL_AREAS, area) ? ['models'] : []), ...(APP_AREAS.includes(area) || HTTP_AREAS.includes(area) || area === WITH_CATALOGUE ? ['connections'] : []), ...(Object.hasOwn(QUALITY_AREAS, area) ? ['quality'] : [])]
 const channelOf = (area: string, kind: string) => channels.areas.get(area)!.find(({ channel }) => channel.kind === kind)!.channel
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
@@ -1020,6 +1035,40 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async checkServer({ isAway }) {
     exportControl.fails({ status: 503 }, isAway ? Number.POSITIVE_INFINITY : 0)
   },
+  /** The package `service` of quality-scene.ts, active in one of QUALITY_AREAS: `ServiceOptions`, and `ago`, so many days ago. */
+  async service(options) {
+    return { releaseId: await serviceIn(program!, installation.owner, options) }
+  },
+  /** Days of the past with their scores: `{ area, days: DayOfScene[] }`. */
+  async scores({ area, days }) {
+    await daysOf(installation.owner, area, days)
+  },
+  /** Real runs that ended on such a day, and what the judges said of them: `{ area, runs: RunOfScene[] }`. */
+  async judged({ area, runs }) {
+    return { runs: await runsOf(program!, installation.owner, area, runs) }
+  },
+  async manyLow({ area, ...options }) {
+    await manyLow(installation.owner, area, options)
+  },
+  /** Looks whether somebody has to be warned, as it does each half minute. */
+  async look({ area }) {
+    return program!.runtime.quality.round(area)
+  },
+  /** The next night: the sample of yesterday is taken once more, and the judges look at it until nothing waits. */
+  async judgeNow({ area }) {
+    const desk = program!.runtime.quality
+    await installation.owner`update quality_agents set chosen_until = chosen_until - 1 where area_id = ${area}`
+    const found = await desk.round(area)
+    await until('the judges are through', async () => {
+      while ((await desk.judgeNext(area, new AbortController().signal)) === 'judged');
+      return (await installation.owner`select 1 from quality_runs where area_id = ${area} and state = 'waits'`).length === 0
+    })
+    return { ...found, ...(await desk.round(area)) }
+  },
+  /** What the made-up judge says from now on: `{ level: 1 to 5, reason }`. Without it: 5 for a friendly answer. */
+  async judgeSays({ level, reason }) {
+    quality.says = () => ({ level, reason })
+  },
   /** A version of the Runtime that comes later has stored a setting that this one does not know. */
   async newerSetting({ area, by }) {
     const { store, clock, areaSettings, settings } = program!.runtime
@@ -1070,6 +1119,7 @@ await installation.drop()
 await service.close()
 await collector.stop(true)
 await bookings.stop()
+await quality.stop()
 await apps.stop()
 await mcp.close()
 await business.stop()
