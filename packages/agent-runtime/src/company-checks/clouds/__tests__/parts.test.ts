@@ -13,7 +13,7 @@ describe('parts', () => {
   test('for any texts: no part is too long, nothing is left out, each place comes back, and what stands on a border is whole in one part', () => {
     let seed = 11
     const next = (most: number) => (seed = (seed * 48271) % 2147483647) % most
-    const words = ['a', 'blue', 'Straßenbahn', '😀', '\n', 'x'.repeat(30), '12', 'ليلى']
+    const words = ['a', 'blue', 'Straßenbahn', '😀', '\n', 'x'.repeat(30), '12', 'ليلى', '😀'.repeat(30)]
     for (let round = 0; round < 400; round++) {
       const texts = Array.from({ length: next(6) }, () => Array.from({ length: next(40) }, () => words[next(words.length)]!).join(' '))
       const longest = 40 + next(60)

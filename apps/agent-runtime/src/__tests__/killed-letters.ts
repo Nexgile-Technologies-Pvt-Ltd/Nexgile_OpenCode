@@ -95,6 +95,21 @@ ${more}`),
     return callProgram({ url } as Program, who, method, `${AREA}${path}`, body).catch(() => null)
   }
 
+  /** Lea says yes to all that waits for her. */
+  private async yes(program: OwnProcess): Promise<void> {
+    const inbox = await this.ask(program, '/inbox', {}, this.lea)
+    for (const { kind, id } of (inbox?.body.entries ?? []) as Array<{ kind: string; id: string }>) {
+      // a question is only ever whether a case may be worked on
+      const [path, body] = kind === 'question' ? [`/questions/${id}/answer`, { answer: { goOn: true } }] : [`/approvals/${id}/decide`, { answer: 'yes' }]
+      await this.ask(program, path, { method: 'POST', body }, this.lea)
+    }
+  }
+
+  /** Until this one is done. */
+  async yesTo(program: OwnProcess, run: string): Promise<void> {
+    await until('the letter is out', async () => (await this.yes(program), (await this.ask(program, `/runs/${run}`))?.body.state === 'done'), 60_000)
+  }
+
   /** Whatever a person and the starts of letters do while the program lives. */
   private async work(program: OwnProcess, letterOf: (i: number) => string, isOver: () => boolean): Promise<void> {
     const { runs, ends } = this
@@ -108,12 +123,7 @@ ${more}`),
           else if (answer) expect([i, answer.status, answer.body.error]).toEqual([i, 503, expect.anything()])
         }),
       )
-      const inbox = await this.ask(program, '/inbox', {}, this.lea)
-      for (const { kind, id } of (inbox?.body.entries ?? []) as Array<{ kind: string; id: string }>) {
-        // a question is only ever whether a case may be worked on
-        const [path, body] = kind === 'question' ? [`/questions/${id}/answer`, { answer: { goOn: true } }] : [`/approvals/${id}/decide`, { answer: 'yes' }]
-        await this.ask(program, path, { method: 'POST', body }, this.lea)
-      }
+      await this.yes(program)
       for (const run of runs.values()) {
         if (ends.has(run)) continue
         const state = (await this.ask(program, `/runs/${run}`))?.body.state
@@ -121,6 +131,21 @@ ${more}`),
       }
       await Bun.sleep(20)
     }
+  }
+
+  /** A program that nobody kills. `env`: what is different for this one. */
+  start(env: Record<string, string> = {}): Promise<OwnProcess> {
+    return startProcess({ folder: this.t.folder, env: { ...this.t.env, ...env } }, this.settings)
+  }
+
+  /** Every letter comes to its end in this program, whatever `meanwhile` does to it. */
+  async through(program: OwnProcess, letterOf: (i: number) => string, meanwhile?: () => Promise<void>): Promise<void> {
+    let isOver = false
+    const working = this.work(program, letterOf, () => isOver)
+    await meanwhile?.()
+    await until('all runs are over', () => this.ends.size === LETTERS, 90_000)
+    isOver = true
+    await working
   }
 
   /**
@@ -158,12 +183,8 @@ ${more}`),
 
     // now it stays, and everything comes to its end
     onLife(lives.length)
-    const program = await startProcess(this.t, this.settings)
-    let isOver = false
-    const working = this.work(program, letterOf, () => isOver)
-    await until('all runs are over', () => ends.size === LETTERS, 90_000)
-    isOver = true
-    await working
+    const program = await this.start()
+    await this.through(program, letterOf)
     for (const pid of finderOf(program)) finders.add(pid)
     console.log(`seed ${seed}: the program was killed ${lives.length} times with ${lost.join(', ')} letters on their way, the process beside it ${findersKilled} times before it; ${this.heard.length} calls of the model for ${LETTERS} letters`)
     expect(Math.max(...lost)).toBeGreaterThan(20)

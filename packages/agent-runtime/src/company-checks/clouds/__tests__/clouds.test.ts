@@ -278,6 +278,10 @@ describe.each(services)('%s', (_name, of) => {
       expect(await say('stop')).toMatchObject({ verdict: 'refuse', refusedBy: { name: 'Cloud', reason: 'it did not look at everything.' } })
       expect(await say('ask')).toMatchObject({ verdict: 'ask', checks: [{ says: 'ask', reason: 'it did not look at everything.' }] })
       expect(await say('go_on')).toMatchObject({ verdict: 'pass', gaps: [{ kind: 'outside_check_failed', by: 'Cloud' }] })
+      // one of its filters did not work this time. The next time all of them can, so that answer is not kept
+      const { look } = setUp(server)
+      vendors.plan(Response.json({ sanitizationResult: { filterMatchState: 'NO_MATCH_FOUND', invocationResult: 'PARTIAL', filterResults: {} } }))
+      expect([(await look('Hello')).verdict, (await look('Hello')).verdict]).toEqual(['refuse', 'pass'])
     })
 
     test('whoever stops the work stops the request too, and nobody is told that it is away', async () => {
@@ -292,6 +296,27 @@ describe.each(services)('%s', (_name, of) => {
       expect(await looked).toEqual(new Error('stopped'))
       expect(performance.now() - begun).toBeLessThan(1_000)
       expect(warned).toEqual([])
+    })
+
+    test('a long text has the time of one request, not of each of its parts; stopped, no other part is sent', async () => {
+      const { server, longest, vendor } = of()
+      const inTurns = 'a harmless word '.repeat((longest * 9) / 16)
+      vendors.slowMs = 350
+      const { look, warned } = setUp(server)
+      expect(await look(inTurns).catch((err: unknown) => err)).toBeInstanceOf(CheckAway)
+      expect(warned).toMatchObject([{ why: 'timeout' }])
+
+      vendors.reset()
+      vendors.slowMs = 350
+      const stop = new AbortController()
+      const looked = setUp({ ...server, timeoutMs: 5_000 }).look(inTurns, 'to_system', {}, stop.signal).catch((err: unknown) => err)
+      await Bun.sleep(150)
+      const sent = textsOf(vendor).length
+      expect(sent).toBeGreaterThan(0)
+      stop.abort(new Error('stopped'))
+      expect(await looked).toEqual(new Error('stopped'))
+      await Bun.sleep(600)
+      expect(textsOf(vendor).length).toBe(sent)
     })
   })
 
@@ -325,4 +350,11 @@ describe.each(services)('%s', (_name, of) => {
     for (let i = 0; i < 3; i++) await look('Hello')
     expect(company.msOf('cloud')).toBeGreaterThanOrEqual(55)
   })
+})
+
+test('a harm that the service itself blocks is refused, however low it is and whatever the area says for what it reports', async () => {
+  const [, of] = services.find(([name]) => name === 'Amazon Bedrock Guardrails')!
+  const { look } = setUp(of().server, { check: { found: 'note' } })
+  vendors.plan(Response.json({ action: 'GUARDRAIL_INTERVENED', outputs: [], assessments: [{ contentPolicy: { filters: [{ type: 'VIOLENCE', confidence: 'LOW', action: 'BLOCKED' }] } }] }))
+  expect(await look('A text', 'input')).toMatchObject({ verdict: 'refuse', harms: [{ harm: 'threats', level: 'low', rule: 'refuse' }], checks: [{ says: 'refuse' }] })
 })
