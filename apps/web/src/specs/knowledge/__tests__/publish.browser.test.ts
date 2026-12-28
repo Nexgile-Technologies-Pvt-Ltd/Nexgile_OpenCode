@@ -60,7 +60,7 @@ describe.skipIf(fixture.isMissing)('only you', () => {
 
     test('a page goes among the requirements, under one that holds more; a file does not', async () => {
       await start('page', async (page) => {
-        await page.getByRole('radio', { name: 'Requirements' }).check()
+        await page.getByRole('radio', { name: 'Requirements', exact: true }).check()
         await page.getByRole('radio', { name: 'Payment' }).waitFor()
         expect(await places(page)).toEqual(['The top level', 'Basket', 'Basket merge', 'Rounding', 'Cents', 'Half a cent - Too deep', 'Payment'])
         expect(await page.getByRole('radio', { name: /Half a cent/ }).isDisabled()).toBe(true)
@@ -72,13 +72,13 @@ describe.skipIf(fixture.isMissing)('only you', () => {
         expect(await did(page)).toEqual([['requirements'], ['publish', { to: { kind: 'requirements', parentId: 'r2' } }]])
       })
       await start('file', async (page) => {
-        expect(await page.getByRole('radio', { name: 'Requirements' }).count()).toBe(0)
+        expect(await page.getByRole('radio', { name: 'Requirements', exact: true }).count()).toBe(0)
       })
     }, 60_000)
 
     test('back from the requirements it goes to the top of Knowledge, not to the requirement that was chosen', async () => {
       await start('page', async (page) => {
-        await page.getByRole('radio', { name: 'Requirements' }).check()
+        await page.getByRole('radio', { name: 'Requirements', exact: true }).check()
         await page.getByRole('radio', { name: 'Payment' }).check()
         await page.getByRole('radio', { name: 'Knowledge' }).check()
         await publish(page)
@@ -89,7 +89,7 @@ describe.skipIf(fixture.isMissing)('only you', () => {
 
     test('the requirements could not be read: it says so, and reads them again', async () => {
       await start('page', async (page) => {
-        await page.getByRole('radio', { name: 'Requirements' }).check()
+        await page.getByRole('radio', { name: 'Requirements', exact: true }).check()
         await page.locator('[data-specs-problem]').getByRole('button').click()
         await page.getByRole('radio', { name: 'Payment' }).waitFor()
       }, [{ status: 500, code: 'internal' }])

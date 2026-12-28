@@ -34,7 +34,8 @@ export default function NoteEditor({ note, documentId, onRightsChanged, bar }: {
       onRightsChanged={onRightsChanged}
       shared
       projectEvents
-      mentionPeople={project ? { projectId: project.id, documentId } : { org: true }}
+      // KNW-3: nobody else reads what one keeps for oneself, so nobody can be told of it
+      {...(file.private ? {} : { mentionPeople: project ? { projectId: project.id, documentId } : { org: true } })}
       {...(bar ? { bar } : {})}
     />
   )

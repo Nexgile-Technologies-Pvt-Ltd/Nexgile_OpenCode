@@ -185,12 +185,15 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   useArrivals(followed, announceNews)
 
   const { reload: reloadCopies } = copies
+  // what is done may have made the person's own place, which the trees of before it do not have
+  const trees = useRef(store)
+  trees.current = store
   /** Everything that shows is read again. */
   const refresh = useCallback(() => {
-    void store.refresh()
+    void trees.current.refresh()
     void reloadCopies()
     setRound((now) => now + 1)
-  }, [store, reloadCopies])
+  }, [reloadCopies])
   // REG-2: which files say nearly the same is told once they are read
   const followedKey = followed.map((f) => `${f.id}:${f.status}:${f.currentVersion}:${f.replacedBy?.id ?? ''}`).join(' ')
   const seen = useRef(followedKey)

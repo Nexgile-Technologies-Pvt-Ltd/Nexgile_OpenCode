@@ -112,7 +112,7 @@ export function PublishDialog({ file, hasBelow, folders, findRequirements, publi
           {(['knowledge', 'requirements'] as const).map((one) => (
             <label key={one} className="inline-flex min-h-8 items-center gap-2 pointer-coarse:min-h-11">
               <input type="radio" name={`${id}-kind`} checked={kind === one} onChange={() => choose(one)} data-knowledge-publish-to={one} />
-              {t(one === 'knowledge' ? 'specs.project.tabs.knowledge' : 'specs.project.tabs.requirements')}
+              {t(one === 'knowledge' ? 'specs.project.tabs.knowledge' : 'specs.menu.place.requirements')}
             </label>
           ))}
         </fieldset>

@@ -61,7 +61,7 @@ test('a page is written where only its person sees it, and published into a fold
 
   let ideas = ''
   await test.step('before anything is kept there, the place says what it is for', async () => {
-    await expectLines(editor, ['Ours', '  Research', 'Only you', '  My notes'])
+    await expectLines(editor, ['Ours', '  Research', '    Prices', 'Only you', '  My notes'])
     await rowOf(editor, 'My notes').getByRole('link').click()
     await expect(mine(editor)).toHaveAttribute('data-knowledge-mine', 'empty')
     await expect(mine(editor)).toContainText('Only you see what is here, until you publish it.')
@@ -73,14 +73,14 @@ test('a page is written where only its person sees it, and published into a fold
     ideas = await newPrivatePage(editor, 'Ideas for payment', 'Pay with the heliotrope card.')
     await expect(state(editor)).toHaveText('Only you')
     await expect(state(editor).locator('svg')).toBeVisible()
-    await expectLines(editor, ['Ours', '  Research', 'Only you', '  My notes', '    Ideas for payment'])
+    await expectLines(editor, ['Ours', '  Research', '    Prices', 'Only you', '  My notes', '    Ideas for payment'])
     await showTab(editor, 'connections')
     await expect(editor.locator('[data-knowledge-fact="reach"]')).toContainText('Only you')
     await expectNoSeriousViolations(editor)
 
     expect(await everybodys(shop)).toEqual(['Prices'])
     await page.reload()
-    await expectLines(page, ['Ours', '  Research', 'Only you', '  My notes'])
+    await expectLines(page, ['Ours', '  Research', '    Prices', 'Only you', '  My notes'])
     await goTo(page, `${shop.path}/${ideas}`)
     await expect(page.locator('[data-knowledge-file-gone]')).toBeVisible()
     await expect(page.getByText('Ideas for payment')).toHaveCount(0)
@@ -100,7 +100,7 @@ test('a page is written where only its person sees it, and published into a fold
     await giveName(editor, 'Vouchers')
     await expect(editorContent(editor).getByRole('link', { name: 'Vouchers' })).toBeVisible()
     await isSaved(editor)
-    const lines = ['Ours', '  Research', 'Only you', '  My notes', '    Ideas for payment', '      Vouchers']
+    const lines = ['Ours', '  Research', '    Prices', 'Only you', '  My notes', '    Ideas for payment', '      Vouchers']
     await expectLines(editor, lines)
     await editor.reload()
     await expectLines(editor, lines)
@@ -248,9 +248,9 @@ test('kept private and copied, a name that is taken, and a page that becomes a r
     await expect(publishing(editor).getByRole('radio', { name: 'The top level' })).toBeChecked()
     await expectNoSeriousViolations(editor)
     await send(editor).click()
-    await expect(editor).toHaveURL(/\/requirements\/second-thoughts$/)
+    await expect(editor).toHaveURL(/\/features\/second-thoughts$/)
     await expect(editorContent(editor)).toContainText('Not yet.')
-    await goTo(page, `${specsPaths.project(team.orgSlug, shop.project.key)}/requirements/second-thoughts`)
+    await goTo(page, `${specsPaths.project(team.orgSlug, shop.project.key)}/features/second-thoughts`)
     await expect(editorContent(page)).toContainText('Not yet.')
     await start(editor, team, shop.path)
     await expectLines(editor, ['Ours', '  Returns', '  Returns, second draft', 'Only you', '  My notes'])
@@ -359,10 +359,8 @@ test('on a phone, in the dark, and at 200 %', async ({ page, browser, specsTeam,
       await expect(fileOf(page)).toBeVisible()
       await expect(state(page)).toHaveText('Only you')
       await noWiderThanScreen(page)
-      const button = page.locator('[data-knowledge-publish]')
-      const { height } = (await button.boundingBox())!
-      expect(height).toBeGreaterThanOrEqual(32)
-      await button.click()
+      // beside a long name there is no room for the button, so it is in the menu
+      await barAction(page, 'Publish')
       await expect(publishing(page).getByRole('radio', { name: 'Research' })).toBeVisible()
       await noWiderThanScreen(page)
       await expectNoSeriousViolations(page)
