@@ -56,6 +56,8 @@ const ActionExampleSchema = z.strictObject({
   /** The files that the input names, and in the answer those that came with it. A field with `format: file` has their names here. */
   files: z.record(line, FileSchema).optional(),
   kept: z.record(line, FileSchema).optional(),
+  /** The version that was read before the change, where the answer has it in a form that a test cannot choose, such as a number. */
+  version: line.optional(),
   /** What a function in `prepare` asks before the request, and what comes back. */
   before: z.array(AskedSchema).min(1).optional(),
   ...EXCHANGE,
@@ -76,8 +78,11 @@ export type ActionExample = z.infer<typeof ActionExampleSchema>
 const StartExampleSchema = z.strictObject({
   input: values,
   event: z.strictObject({ headers: z.record(z.string(), z.string()).optional(), body: wire }).optional(),
-  /** `then` and `nothing` are for a function: what it sends after the first request, and what that one gives while nothing is new. */
-  ask: z.strictObject({ request: SentSchema, answer: wire, then: z.array(ExchangeSchema).min(1).optional(), nothing: wire.optional() }),
+  /**
+   * `before`, `then` and `nothing` are for a function: what it has to know before it can ask what is new, what it sends after that first request, and
+   * what that one gives while nothing is new.
+   */
+  ask: z.strictObject({ before: z.array(AskedSchema).min(1).optional(), request: SentSchema, answer: wire, then: z.array(ExchangeSchema).min(1).optional(), nothing: wire.optional() }),
   /** What is sent so that the system tells what is new (`event.renew`). */
   renew: z.strictObject({ request: SentSchema, answer: wire.optional() }).optional(),
   /** What the function in `prepare` has made, when a place in `fields` names it. */

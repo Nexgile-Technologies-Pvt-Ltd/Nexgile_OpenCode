@@ -50,11 +50,16 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
       }
       const renewal = start.event?.renew?.request
       const isRenewal = (seen: Seen): boolean => example.renew !== undefined && strict(seen, example.renew.request, renewal!.at) === null
-      const requests = (seen: Seen[]) => seen.filter((one) => !one.body?.includes('grant_type=client_credentials') && !isRenewal(one) && !isBefore(one))
+      /** What the function has to know first. It is there in every test, also when somebody has chosen something else (`isOther`). */
+      const early = (seen: Seen, isOther = false) => example.ask.before?.find(({ request: one }) => (isOther ? seen.method === one.method && seen.path.endsWith(one.path) : strictAnywhere(seen, one) === null))
+      const requests = (seen: Seen[]) => seen.filter((one) => !one.body?.includes('grant_type=client_credentials') && !isRenewal(one) && !isBefore(one) && !early(one))
       /** The system tells what is new by itself, as long as it is asked to. Everything else is the question. */
-      const asking = (play: Play, fields?: Record<string, string>) => {
+      const asking = (play: Play, isOther = false) => {
         let count = 0
-        return connected((seen) => (isRenewal(seen) ? { body: example.renew!.answer } : play(seen, ++count)), fields)
+        return connected((seen) => {
+          const first = early(seen, isOther)
+          return isRenewal(seen) ? { body: example.renew!.answer } : first ? { status: first.status, body: asSent(first.answer) } : play(seen, ++count)
+        })
       }
       /** Answers with an example, request by request, and with nothing else. */
       const playing = (one: StartExample): Play => (seen, count) => {
@@ -79,7 +84,7 @@ export function startTests(app: AppDescription, examples: Examples, run: { since
       test.concurrent('nothing new is no trouble, and what somebody else would choose is left out', async () => {
         expect((await good(asking(() => ({ body: nothing })).connector.happened(ask()))).entries).toEqual([])
         for (const name of Object.keys(start.only ?? {})) {
-          const { connector } = asking((_, count) => ({ body: asSent(count === 1 ? withoutNext(example.ask.answer, start) : exchangesOf(example)[count - 1]?.answer) }))
+          const { connector } = asking((_, count) => ({ body: asSent(count === 1 ? withoutNext(example.ask.answer, start) : exchangesOf(example)[count - 1]?.answer) }), true)
           expect((await good(connector.happened(ask({ chosen: { ...(example.input as JsonObject), [name]: 'another-one' } })))).entries).toEqual([])
         }
       })

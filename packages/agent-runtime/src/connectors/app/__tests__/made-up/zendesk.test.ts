@@ -26,9 +26,8 @@ describe('the common list', () => {
     meddle: (apps) => apps.do('zendesk', 'change', { person: 'eddie', ticket: fire(apps.state('zendesk')), priority: 'low' }),
     holdsVersion: true,
     answer: (state, text) => ['answer-customer', { ticket: fire(state), text }],
-    note: (state, text) => ['write-note', { ticket: fire(state), text }],
+    note: { write: (state, text) => ['write-note', { ticket: fire(state), text }], all: (state) => state.tickets.flatMap((one: any) => one.comments.filter((comment: any) => !comment.isPublic).map((comment: any) => comment.body)) },
     sentOut: (state) => state.mails.map((one: any) => one.text),
-    inside: (state) => state.tickets.flatMap((one: any) => one.comments.filter((comment: any) => !comment.isPublic).map((comment: any) => comment.body)),
     own: {
       group: 'more', fields: { [zendeskField('contract')]: { type: 'string' }, [zendeskField('serial')]: { type: 'string', maxLength: 40 }, [zendeskField('printers')]: { type: 'integer' }, [zendeskField('visit')]: { type: 'string', nullable: true } },
       values: { [zendeskField('contract')]: 'contract_gold', [zendeskField('serial')]: 'DR-4711', [zendeskField('printers')]: 3, [zendeskField('visit')]: null },

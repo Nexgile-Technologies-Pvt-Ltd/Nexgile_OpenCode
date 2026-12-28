@@ -219,7 +219,8 @@ describe('a task', () => {
     await apps.do('a2a', 'habits', { pace_ms: 60_000 })
     const now = await say('Where is 88213?', {}, { returnImmediately: true })
     expect(now.status.state).toBe('TASK_STATE_SUBMITTED')
-    await apps.settle()
+    // Only what is due by now: the first step may have begun to wait already
+    await apps.settle(0)
     expect((await get(now.id)).status.state).toBe('TASK_STATE_SUBMITTED')
     await apps.forward(60_000)
     expect((await get(now.id)).status.state).toBe('TASK_STATE_WORKING')

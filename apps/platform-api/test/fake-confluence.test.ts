@@ -114,7 +114,7 @@ describe('Cloud', () => {
       const post = (token: string) => get('/api/v2/pages', token, { method: 'POST', body: JSON.stringify({ spaceId: space.id, title: `By ${token}`, body: { representation: 'storage', value: '<p>new</p>' } }) })
       const put = (token: string, number: number) => get(`/api/v2/pages/${page}`, token, { method: 'PUT', body: JSON.stringify({ id: page, status: 'current', title: 'One', version: { number }, body: { representation: 'storage', value: '<p>2</p>' } }) })
       expect([(await post('right-only')).status, (await put('right-only', 2)).status]).toEqual([401, 401])
-      expect([(await post('scope-only')).status, (await put('scope-only', 2)).status]).toEqual([404, 403])
+      expect([(await post('scope-only')).status, (await put('scope-only', 2)).status]).toEqual([404, 404]) // the documents have no 403 here: https://developer.atlassian.com/cloud/confluence/rest/v2/api-group-page/#api-pages-id-put
       expect(wiki.pageCount()).toBe(1)
       expect((await put('may', 5)).status).toBe(409)
       expect((await put('may', 2)).body.version.number).toBe(2)

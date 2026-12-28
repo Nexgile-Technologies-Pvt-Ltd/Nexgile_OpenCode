@@ -1,0 +1,1030 @@
+# What Confluence of a data center gets and what it answers. Pages, people and numbers are made up.
+settings: { host: confluence.acme.test/confluence }
+account:
+  request: { method: GET, path: /rest/api/user/current }
+  answer: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }
+  name: Mia Member
+  id: 55a9f4e5c6c54f44a7aa5fe1229aae37
+actions:
+  find-pages:
+    - input: { words: laser printers, space: [ SALES ], labels: [ prices ], changedSince: 2027-02-01T00:00:00Z }
+      request:
+        method: GET
+        path: /rest/api/content/search
+        query:
+          cql: type = page AND text ~ "laser" AND text ~ "printers" AND space = "SALES" AND label = "prices" AND lastmodified >= now("-82742m") ORDER BY lastmodified DESC
+          expand: space,version,history,metadata.labels
+          limit: "50"
+      answer:
+        results:
+          - id: "65632"
+            type: page
+            status: current
+            title: Price list 2027
+            space: { id: 65568, key: SALES, name: Sales, type: global, status: current }
+            history: { latest: true, createdBy: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, createdDate: 2027-02-18T11:00:01.000Z }
+            version: { by: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, when: 2027-02-18T11:00:01.000Z, message: "", number: 1 }
+            metadata: { labels: { results: [ { prefix: global, name: prices, id: "65664", label: prices }, { prefix: global, name: approved, id: "65696", label: approved } ], start: 0, limit: 200, size: 2 } }
+        start: 0
+        limit: 50
+        size: 1
+        _links: { base: https://confluence.acme.test/confluence }
+      output:
+        - page: "65632"
+          title: Price list 2027
+          space: SALES
+          labels: [ prices, approved ]
+          version: "1"
+          madeAt: 2027-02-18T11:00:01.000Z
+          madeBy: fc518f765f3744dca622b489eeab3a71
+          madeByName: Eddie Editor
+          changedAt: 2027-02-18T11:00:01.000Z
+          changedBy: fc518f765f3744dca622b489eeab3a71
+          changedByName: Eddie Editor
+          link: https://confluence.acme.test/confluence/pages/viewpage.action?pageId=65632
+    - title: A question in CQL, below a page, and nothing fits
+      input: { cql: title = "Nothing" ORDER BY created, below: "65600" }
+      request: { method: GET, path: /rest/api/content/search, query: { cql: type = page AND ancestor = 65600 AND (title = "Nothing") ORDER BY created, expand: "space,version,history,metadata.labels", limit: "50" } }
+      answer: { results: [], start: 0, limit: 50, size: 0, _links: { base: https://confluence.acme.test/confluence } }
+      output: []
+  read-page:
+    - input: { page: "65632" }
+      request: { method: GET, path: /rest/api/content/65632, query: { expand: "space,version,history,ancestors,metadata.labels,body.storage" } }
+      answer:
+        id: "65632"
+        type: page
+        status: current
+        title: Price list 2027
+        space: { id: 65568, key: SALES, name: Sales, type: global, status: current }
+        history: { latest: true, createdBy: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, createdDate: 2027-02-18T11:00:01.000Z }
+        version: { by: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, when: 2027-02-18T11:00:01.000Z, message: "", number: 1 }
+        ancestors: [ { id: "65600", type: page, status: current, title: Sales } ]
+        body:
+          storage:
+            value: <h2>Printers</h2><table><tbody><tr><th>Name</th><th>Price</th></tr><tr><td>Laser 300</td><td>1,200 €</td></tr></tbody></table><p>Valid from <strong>1 January 2027</strong>.</p>
+            representation: storage
+        metadata: { labels: { results: [ { prefix: global, name: prices, id: "65664", label: prices }, { prefix: global, name: approved, id: "65696", label: approved } ], start: 0, limit: 200, size: 2 } }
+        _links: { base: https://confluence.acme.test/confluence }
+      output:
+        page: "65632"
+        title: Price list 2027
+        space: SALES
+        parent: "65600"
+        text: |-
+          ## Printers
+
+          | Name | Price |
+          | --- | --- |
+          | Laser 300 | 1,200 € |
+
+          Valid from **1 January 2027**.
+        labels: [ prices, approved ]
+        version: "1"
+        note: ""
+        madeAt: 2027-02-18T11:00:01.000Z
+        madeBy: fc518f765f3744dca622b489eeab3a71
+        madeByName: Eddie Editor
+        changedAt: 2027-02-18T11:00:01.000Z
+        changedBy: fc518f765f3744dca622b489eeab3a71
+        changedByName: Eddie Editor
+        link: https://confluence.acme.test/confluence/pages/viewpage.action?pageId=65632
+  read-below:
+    - input: { page: "65600" }
+      request: { method: GET, path: /rest/api/content/65600/child/page, query: { limit: "100" } }
+      answer: { results: [ { id: "65632", type: page, status: current, title: Price list 2027 } ], start: 0, limit: 100, size: 1, _links: { base: https://confluence.acme.test/confluence } }
+      output: [ { page: "65632", title: Price list 2027 } ]
+    - title: Nothing stands below it
+      input: { page: "65984" }
+      request: { method: GET, path: /rest/api/content/65984/child/page, query: { limit: "100" } }
+      answer: { results: [], start: 0, limit: 100, size: 0, _links: { base: https://confluence.acme.test/confluence } }
+      output: []
+  read-comments:
+    - input: { page: "65632" }
+      request: { method: GET, path: /rest/api/content/65632/child/comment, query: { depth: all, expand: "version,history,ancestors,body.storage,extensions.inlineProperties,extensions.resolution", limit: "100" } }
+      answer:
+        results:
+          - id: "65760"
+            type: comment
+            status: current
+            title: "Re: Price list 2027"
+            ancestors: []
+            history: { latest: true, createdBy: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, createdDate: 2027-03-18T11:00:01.000Z }
+            version: { by: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, when: 2027-03-18T11:00:01.000Z, message: "", number: 1 }
+            body: { storage: { value: <p>Is the discount in it?</p>, representation: storage } }
+            extensions: { location: footer }
+          - id: "65792"
+            type: comment
+            status: current
+            title: "Re: Price list 2027"
+            ancestors: [ { id: "65760", type: comment, status: current, title: "Re: Price list 2027", extensions: { location: footer } } ]
+            history: { latest: true, createdBy: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, createdDate: 2027-03-19T11:00:01.000Z }
+            version: { by: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, when: 2027-03-19T11:00:01.000Z, message: "", number: 1 }
+            body: { storage: { value: "<p>No, see the page below.</p>", representation: storage } }
+            extensions: { location: footer }
+          - id: "65824"
+            type: comment
+            status: current
+            title: "Re: Price list 2027"
+            ancestors: []
+            history: { latest: true, createdBy: { type: known, username: olivia, userKey: c8338cf4c2b140afac343ab012045127, displayName: Olivia Owner }, createdDate: 2027-03-21T11:00:01.000Z }
+            version: { by: { type: known, username: olivia, userKey: c8338cf4c2b140afac343ab012045127, displayName: Olivia Owner }, when: 2027-03-21T11:00:01.000Z, message: "", number: 1 }
+            body: { storage: { value: <p>Please check this one.</p>, representation: storage } }
+            extensions: { location: inline, inlineProperties: { originalSelection: "1,200 €" }, resolution: { status: open } }
+        start: 0
+        limit: 100
+        size: 3
+        _links: { base: https://confluence.acme.test/confluence }
+      output:
+        - { comment: "65760", answers: null, text: Is the discount in it?, about: null, by: 55a9f4e5c6c54f44a7aa5fe1229aae37, byName: Mia Member, at: 2027-03-18T11:00:01.000Z, isResolved: false }
+        - { comment: "65792", answers: "65760", text: "No, see the page below.", about: null, by: fc518f765f3744dca622b489eeab3a71, byName: Eddie Editor, at: 2027-03-19T11:00:01.000Z, isResolved: false }
+        - { comment: "65824", answers: null, text: Please check this one., about: "1,200 €", by: c8338cf4c2b140afac343ab012045127, byName: Olivia Owner, at: 2027-03-21T11:00:01.000Z, isResolved: false }
+    - title: Nobody has said anything
+      input: { page: "65984" }
+      request: { method: GET, path: /rest/api/content/65984/child/comment, query: { depth: all, expand: "version,history,ancestors,body.storage,extensions.inlineProperties,extensions.resolution", limit: "100" } }
+      answer: { results: [], start: 0, limit: 100, size: 0, _links: { base: https://confluence.acme.test/confluence } }
+      output: []
+  read-files:
+    - input: { page: "65632" }
+      request: { method: GET, path: /rest/api/content/65632/child/attachment, query: { expand: version, limit: "100" } }
+      answer:
+        results:
+          - id: att65728
+            type: attachment
+            status: current
+            title: prices.csv
+            version: { by: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, when: 2027-02-18T11:00:01.000Z, message: "", number: 1 }
+            metadata: { mediaType: text/csv, comment: "" }
+            extensions: { mediaType: text/csv, fileSize: 26, comment: "" }
+            _links: { download: /download/attachments/65632/prices.csv?version=1&modificationDate=1802948401000&api=v2 }
+        start: 0
+        limit: 100
+        size: 1
+        _links: { base: https://confluence.acme.test/confluence }
+      output: [ { file: att65728, name: prices.csv, type: text/csv, bytes: 26, version: 1, by: fc518f765f3744dca622b489eeab3a71, byName: Eddie Editor, at: 2027-02-18T11:00:01.000Z } ]
+    - title: It has none
+      input: { page: "65984" }
+      request: { method: GET, path: /rest/api/content/65984/child/attachment, query: { expand: version, limit: "100" } }
+      answer: { results: [], start: 0, limit: 100, size: 0, _links: { base: https://confluence.acme.test/confluence } }
+      output: []
+  read-file:
+    - input: { file: att65728 }
+      request: { method: GET, path: /rest/api/content/att65728, query: { expand: version } }
+      answer:
+        id: att65728
+        type: attachment
+        status: current
+        title: prices.csv
+        version: { by: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, when: 2027-02-18T11:00:01.000Z, message: "", number: 1 }
+        metadata: { mediaType: text/csv, comment: "" }
+        extensions: { mediaType: text/csv, fileSize: 26, comment: "" }
+        _links: { download: /download/attachments/65632/prices.csv?version=1&modificationDate=1802948401000&api=v2, base: https://confluence.acme.test/confluence }
+      output: { file: att65728, name: prices.csv, content: prices.csv }
+      kept: { prices.csv: { type: text/csv, text: "name;price\nLaser 300;1200\n" } }
+      then:
+        - request: { method: GET, path: /download/attachments/65632/prices.csv, query: { version: "1", modificationDate: "1802948401000", api: v2 } }
+          headers: { content-type: text/csv }
+          answer: |
+            name;price
+            Laser 300;1200
+  find-spaces:
+    - input: { words: sales }
+      request: { method: GET, path: /rest/api/space, query: { status: current, expand: homepage, limit: "100" } }
+      answer:
+        results:
+          - { id: 65568, key: SALES, name: Sales, type: global, status: current, homepage: { id: "65600", type: page, status: current, title: Sales } }
+          - { id: 65888, key: OPS, name: Operations, type: global, status: current, homepage: { id: "65920", type: page, status: current, title: Operations } }
+          - { id: 66016, key: ~MIA, name: Mia Member, type: personal, status: current, homepage: { id: "66048", type: page, status: current, title: Notes of Mia } }
+        start: 0
+        limit: 100
+        size: 3
+        _links: { base: https://confluence.acme.test/confluence }
+      output: [ { space: SALES, name: Sales, isPersonal: false, home: "65600", link: https://confluence.acme.test/confluence/display/SALES } ]
+    - title: None is called so
+      input: { words: zoo }
+      request: { method: GET, path: /rest/api/space, query: { status: current, expand: homepage, limit: "100" } }
+      answer:
+        results:
+          - { id: 65568, key: SALES, name: Sales, type: global, status: current, homepage: { id: "65600", type: page, status: current, title: Sales } }
+          - { id: 65888, key: OPS, name: Operations, type: global, status: current, homepage: { id: "65920", type: page, status: current, title: Operations } }
+          - { id: 66016, key: ~MIA, name: Mia Member, type: personal, status: current, homepage: { id: "66048", type: page, status: current, title: Notes of Mia } }
+        start: 0
+        limit: 100
+        size: 3
+        _links: { base: https://confluence.acme.test/confluence }
+      output: []
+  find-people:
+    - input: { words: mia }
+      request: { method: GET, path: /rest/api/user/list, query: { expand: status, limit: "200" } }
+      answer:
+        results:
+          - { type: known, username: wiki-author, userKey: c545580bb8e6453fa77bdecad03bc6fd, displayName: Wiki Author, status: current }
+          - { type: known, username: olivia, userKey: c8338cf4c2b140afac343ab012045127, displayName: Olivia Owner, status: current }
+          - { type: known, username: adam, userKey: 41542e20449e471fad5afea5bcd9376d, displayName: Adam Admin, status: current }
+          - { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor, status: current }
+          - { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member, status: current }
+          - { type: known, username: victor, userKey: 6e330fdba12b4ffeaa85fe3e771309e1, displayName: Victor Viewer, status: current }
+          - { type: known, username: grace, userKey: bea2a5fc9db64a08a904154f00bc7ad7, displayName: Grace Globex Owner, status: current }
+          - { type: known, username: gus, userKey: 22a6630bd17843f0a927cc6322586585, displayName: Gus Globex Member, status: current }
+          - { type: known, username: gina, userKey: 73f6fe5b45764ca2a83d25059d85232c, displayName: Gina Globex Viewer, status: current }
+          - { type: known, username: nora, userKey: b9169b89e50f4af5a6c3207c8f53c02d, displayName: Nora Nobody, status: current }
+          - { type: known, username: automation, userKey: a6ef7ad74ed8426fa82e6f6f5d00671c, displayName: Automation, status: deactivated }
+        start: 0
+        limit: 200
+        size: 11
+        _links: { base: https://confluence.acme.test/confluence }
+      output: [ { person: 55a9f4e5c6c54f44a7aa5fe1229aae37, name: Mia Member, mail: null } ]
+    - title: Nobody has this name
+      input: { words: Zoe }
+      request: { method: GET, path: /rest/api/user/list, query: { expand: status, limit: "200" } }
+      answer:
+        results:
+          - { type: known, username: wiki-author, userKey: c545580bb8e6453fa77bdecad03bc6fd, displayName: Wiki Author, status: current }
+          - { type: known, username: olivia, userKey: c8338cf4c2b140afac343ab012045127, displayName: Olivia Owner, status: current }
+          - { type: known, username: adam, userKey: 41542e20449e471fad5afea5bcd9376d, displayName: Adam Admin, status: current }
+          - { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor, status: current }
+          - { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member, status: current }
+          - { type: known, username: victor, userKey: 6e330fdba12b4ffeaa85fe3e771309e1, displayName: Victor Viewer, status: current }
+          - { type: known, username: grace, userKey: bea2a5fc9db64a08a904154f00bc7ad7, displayName: Grace Globex Owner, status: current }
+          - { type: known, username: gus, userKey: 22a6630bd17843f0a927cc6322586585, displayName: Gus Globex Member, status: current }
+          - { type: known, username: gina, userKey: 73f6fe5b45764ca2a83d25059d85232c, displayName: Gina Globex Viewer, status: current }
+          - { type: known, username: nora, userKey: b9169b89e50f4af5a6c3207c8f53c02d, displayName: Nora Nobody, status: current }
+          - { type: known, username: automation, userKey: a6ef7ad74ed8426fa82e6f6f5d00671c, displayName: Automation, status: deactivated }
+        start: 0
+        limit: 200
+        size: 11
+        _links: { base: https://confluence.acme.test/confluence }
+      output: []
+  make-page:
+    - input:
+        {
+          space: SALES,
+          title: New printers,
+          text: "The new printers are **here**.
+
+
+            - Laser 300
+
+            - Ink 20
+
+
+            Ask [the shop](https://shop.acme.test/printers).",
+          below: "65600"
+        }
+      request:
+        method: POST
+        path: /rest/api/content
+        body:
+          type: page
+          title: New printers
+          space: { key: SALES }
+          ancestors: [ { id: "65600" } ]
+          body:
+            storage: { representation: storage, value: <p>The new printers are <strong>here</strong>.</p><ul><li>Laser 300</li><li>Ink 20</li></ul><p>Ask <a href="https://shop.acme.test/printers">the shop</a>.</p> }
+      answer:
+        id: "66144"
+        type: page
+        status: current
+        title: New printers
+        space: { id: 65568, key: SALES, name: Sales, type: global, status: current }
+        version: { by: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, when: 2027-03-30T11:00:01.000Z, message: "", number: 1 }
+        body:
+          storage: { value: <p>The new printers are <strong>here</strong>.</p><ul><li>Laser 300</li><li>Ink 20</li></ul><p>Ask <a href="https://shop.acme.test/printers">the shop</a>.</p>, representation: storage }
+      output: { page: "66144", version: "1", link: https://confluence.acme.test/confluence/pages/viewpage.action?pageId=66144 }
+      look:
+        request: { method: GET, path: /rest/api/user/current }
+        answer: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }
+        then:
+          - request: { method: GET, path: /rest/api/content, query: { type: page, spaceKey: SALES, title: New printers, expand: "space,version,history,ancestors,metadata.labels,body.storage", limit: "10" } }
+            answer:
+              results:
+                - id: "66144"
+                  type: page
+                  status: current
+                  title: New printers
+                  space: { id: 65568, key: SALES, name: Sales, type: global, status: current }
+                  history: { latest: true, createdBy: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, createdDate: 2027-03-30T11:00:01.000Z }
+                  version: { by: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, when: 2027-03-30T11:00:01.000Z, message: "", number: 1 }
+                  ancestors: [ { id: "65600", type: page, status: current, title: Sales } ]
+                  body:
+                    storage: { value: <p>The new printers are <strong>here</strong>.</p><ul><li>Laser 300</li><li>Ink 20</li></ul><p>Ask <a href="https://shop.acme.test/printers">the shop</a>.</p>, representation: storage }
+                  metadata: { labels: { results: [], start: 0, limit: 200, size: 0 } }
+              start: 0
+              limit: 10
+              size: 1
+              _links: { base: https://confluence.acme.test/confluence }
+        output: { page: "66144", version: "1", link: https://confluence.acme.test/confluence/pages/viewpage.action?pageId=66144 }
+    - title: With the least
+      input: { space: OPS, title: Holidays }
+      request: { method: POST, path: /rest/api/content, body: { type: page, title: Holidays, space: { key: OPS }, body: { storage: { representation: storage, value: "" } } } }
+      answer:
+        id: "66144"
+        type: page
+        status: current
+        title: Holidays
+        space: { id: 65888, key: OPS, name: Operations, type: global, status: current }
+        version: { by: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, when: 2027-03-30T11:00:01.000Z, message: "", number: 1 }
+        body: { storage: { value: "", representation: storage } }
+      output: { page: "66144", version: "1", link: https://confluence.acme.test/confluence/pages/viewpage.action?pageId=66144 }
+      look:
+        request: { method: GET, path: /rest/api/user/current }
+        answer: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }
+        then:
+          - request: { method: GET, path: /rest/api/content, query: { type: page, spaceKey: OPS, title: Holidays, expand: "space,version,history,ancestors,metadata.labels,body.storage", limit: "10" } }
+            answer:
+              results:
+                - id: "66144"
+                  type: page
+                  status: current
+                  title: Holidays
+                  space: { id: 65888, key: OPS, name: Operations, type: global, status: current }
+                  history: { latest: true, createdBy: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, createdDate: 2027-03-30T11:00:01.000Z }
+                  version: { by: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, when: 2027-03-30T11:00:01.000Z, message: "", number: 1 }
+                  ancestors: []
+                  body: { storage: { value: "", representation: storage } }
+                  metadata: { labels: { results: [], start: 0, limit: 200, size: 0 } }
+              start: 0
+              limit: 10
+              size: 1
+              _links: { base: https://confluence.acme.test/confluence }
+        output: { page: "66144", version: "1", link: https://confluence.acme.test/confluence/pages/viewpage.action?pageId=66144 }
+  change-page:
+    - input: { page: "65952", addText: Then **call** Adam., note: One step more }
+      before:
+        - request: { method: GET, path: /rest/api/content/65952, query: { expand: "space,version,history,ancestors,metadata.labels,body.storage" } }
+          answer:
+            id: "65952"
+            type: page
+            status: current
+            title: How we close the month
+            space: { id: 65888, key: OPS, name: Operations, type: global, status: current }
+            history: { latest: true, createdBy: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, createdDate: 2026-12-30T11:00:01.000Z }
+            version: { by: { type: known, username: adam, userKey: 41542e20449e471fad5afea5bcd9376d, displayName: Adam Admin }, when: 2027-02-28T11:00:01.000Z, message: With the day, number: 2 }
+            ancestors: [ { id: "65920", type: page, status: current, title: Operations } ]
+            body: { storage: { value: <ol><li>Check the open invoices.</li><li>Send the report by the third day.</li></ol>, representation: storage } }
+            metadata: { labels: { results: [], start: 0, limit: 200, size: 0 } }
+            _links: { base: https://confluence.acme.test/confluence }
+      request:
+        method: PUT
+        path: /rest/api/content/65952
+        body:
+          id: "65952"
+          type: page
+          title: How we close the month
+          body: { storage: { representation: storage, value: <ol><li>Check the open invoices.</li><li>Send the report by the third day.</li></ol><p>Then <strong>call</strong> Adam.</p> } }
+          version: { number: 3, message: "One step more [${run.attempt}]" }
+      answer:
+        id: "65952"
+        type: page
+        status: current
+        title: How we close the month
+        space: { id: 65888, key: OPS, name: Operations, type: global, status: current }
+        version: { by: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, when: 2027-03-30T11:00:01.000Z, message: "One step more [${run.attempt}]", number: 3 }
+        body: { storage: { value: <ol><li>Check the open invoices.</li><li>Send the report by the third day.</li></ol><p>Then <strong>call</strong> Adam.</p>, representation: storage } }
+      output: { version: "3" }
+      look:
+        request: { method: GET, path: /rest/api/content/65952, query: { expand: version } }
+        answer:
+          id: "65952"
+          type: page
+          status: current
+          title: How we close the month
+          version: { by: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, when: 2027-03-30T11:00:01.000Z, message: "One step more [${run.attempt}]", number: 3 }
+          _links: { base: https://confluence.acme.test/confluence }
+        then:
+          - request: { method: GET, path: /rest/api/content/65952, query: { status: historical, version: "2", expand: version } }
+            answer:
+              id: "65952"
+              type: page
+              status: historical
+              title: How we close the month
+              version: { by: { type: known, username: adam, userKey: 41542e20449e471fad5afea5bcd9376d, displayName: Adam Admin }, when: 2027-02-28T11:00:01.000Z, message: With the day, number: 2 }
+              _links: { base: https://confluence.acme.test/confluence }
+        output: { version: "3" }
+      version: "2"
+    - title: The whole text, a new title and another place
+      input:
+        {
+          page: "65984",
+          title: Keys,
+          text: "The new printers are **here**.
+
+
+            - Laser 300
+
+            - Ink 20
+
+
+            Ask [the shop](https://shop.acme.test/printers).",
+          below: "65952"
+        }
+      before:
+        - request: { method: GET, path: /rest/api/content/65984, query: { expand: "space,version,history,ancestors,metadata.labels,body.storage" } }
+          answer:
+            id: "65984"
+            type: page
+            status: current
+            title: Office keys
+            space: { id: 65888, key: OPS, name: Operations, type: global, status: current }
+            history: { latest: true, createdBy: { type: known, username: adam, userKey: 41542e20449e471fad5afea5bcd9376d, displayName: Adam Admin }, createdDate: 2027-01-29T11:00:01.000Z }
+            version: { by: { type: known, username: adam, userKey: 41542e20449e471fad5afea5bcd9376d, displayName: Adam Admin }, when: 2027-01-29T11:00:01.000Z, message: "", number: 1 }
+            ancestors: [ { id: "65920", type: page, status: current, title: Operations } ]
+            body: { storage: { value: <p>The front desk has them.</p>, representation: storage } }
+            metadata: { labels: { results: [], start: 0, limit: 200, size: 0 } }
+            _links: { base: https://confluence.acme.test/confluence }
+      request:
+        method: PUT
+        path: /rest/api/content/65984
+        body:
+          id: "65984"
+          type: page
+          ancestors: [ { id: "65952" } ]
+          title: Keys
+          body:
+            storage: { representation: storage, value: <p>The new printers are <strong>here</strong>.</p><ul><li>Laser 300</li><li>Ink 20</li></ul><p>Ask <a href="https://shop.acme.test/printers">the shop</a>.</p> }
+          version: { number: 2, message: "[${run.attempt}]" }
+      answer:
+        id: "65984"
+        type: page
+        status: current
+        title: Keys
+        space: { id: 65888, key: OPS, name: Operations, type: global, status: current }
+        version: { by: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, when: 2027-03-30T11:00:01.000Z, message: "[${run.attempt}]", number: 2 }
+        body:
+          storage: { value: <p>The new printers are <strong>here</strong>.</p><ul><li>Laser 300</li><li>Ink 20</li></ul><p>Ask <a href="https://shop.acme.test/printers">the shop</a>.</p>, representation: storage }
+      output: { version: "2" }
+      look:
+        request: { method: GET, path: /rest/api/content/65984, query: { expand: version } }
+        answer:
+          id: "65984"
+          type: page
+          status: current
+          title: Keys
+          version: { by: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, when: 2027-03-30T11:00:01.000Z, message: "[${run.attempt}]", number: 2 }
+          _links: { base: https://confluence.acme.test/confluence }
+        then:
+          - request: { method: GET, path: /rest/api/content/65984, query: { status: historical, version: "1", expand: version } }
+            answer:
+              id: "65984"
+              type: page
+              status: historical
+              title: Office keys
+              version: { by: { type: known, username: adam, userKey: 41542e20449e471fad5afea5bcd9376d, displayName: Adam Admin }, when: 2027-01-29T11:00:01.000Z, message: "", number: 1 }
+              _links: { base: https://confluence.acme.test/confluence }
+        output: { version: "2" }
+      version: "1"
+  delete-page:
+    - input: { page: "65984" }
+      before:
+        - request: { method: GET, path: /rest/api/content/65984, query: { expand: "space,version,history,ancestors,metadata.labels,body.storage" } }
+          answer:
+            id: "65984"
+            type: page
+            status: current
+            title: Office keys
+            space: { id: 65888, key: OPS, name: Operations, type: global, status: current }
+            history: { latest: true, createdBy: { type: known, username: adam, userKey: 41542e20449e471fad5afea5bcd9376d, displayName: Adam Admin }, createdDate: 2027-01-29T11:00:01.000Z }
+            version: { by: { type: known, username: adam, userKey: 41542e20449e471fad5afea5bcd9376d, displayName: Adam Admin }, when: 2027-01-29T11:00:01.000Z, message: "", number: 1 }
+            ancestors: [ { id: "65920", type: page, status: current, title: Operations } ]
+            body: { storage: { value: <p>The front desk has them.</p>, representation: storage } }
+            metadata: { labels: { results: [], start: 0, limit: 200, size: 0 } }
+            _links: { base: https://confluence.acme.test/confluence }
+      request: { method: DELETE, path: /rest/api/content/65984, query: { status: current } }
+      status: 204
+      output: {}
+      look:
+        request: { method: GET, path: /rest/api/content/65984, query: { status: any, expand: "space,version,history,ancestors,metadata.labels,body.storage" } }
+        answer:
+          id: "65984"
+          type: page
+          status: trashed
+          title: Office keys
+          space: { id: 65888, key: OPS, name: Operations, type: global, status: current }
+          history: { latest: true, createdBy: { type: known, username: adam, userKey: 41542e20449e471fad5afea5bcd9376d, displayName: Adam Admin }, createdDate: 2027-01-29T11:00:01.000Z }
+          version: { by: { type: known, username: adam, userKey: 41542e20449e471fad5afea5bcd9376d, displayName: Adam Admin }, when: 2027-01-29T11:00:01.000Z, message: "", number: 1 }
+          ancestors: [ { id: "65920", type: page, status: current, title: Operations } ]
+          body: { storage: { value: <p>The front desk has them.</p>, representation: storage } }
+          metadata: { labels: { results: [], start: 0, limit: 200, size: 0 } }
+          _links: { base: https://confluence.acme.test/confluence }
+        output: {}
+      version: "1"
+  restore-page:
+    - input: { page: "65984" }
+      before:
+        - request: { method: GET, path: /rest/api/content/65984, query: { status: any, expand: "space,version,history,ancestors,metadata.labels,body.storage" } }
+          answer:
+            id: "65984"
+            type: page
+            status: trashed
+            title: Office keys
+            space: { id: 65888, key: OPS, name: Operations, type: global, status: current }
+            history: { latest: true, createdBy: { type: known, username: adam, userKey: 41542e20449e471fad5afea5bcd9376d, displayName: Adam Admin }, createdDate: 2027-01-29T11:00:01.000Z }
+            version: { by: { type: known, username: adam, userKey: 41542e20449e471fad5afea5bcd9376d, displayName: Adam Admin }, when: 2027-01-29T11:00:01.000Z, message: "", number: 1 }
+            ancestors: [ { id: "65920", type: page, status: current, title: Operations } ]
+            body: { storage: { value: <p>The front desk has them.</p>, representation: storage } }
+            metadata: { labels: { results: [], start: 0, limit: 200, size: 0 } }
+            _links: { base: https://confluence.acme.test/confluence }
+      request: { method: PUT, path: /rest/api/content/65984, body: { id: "65984", type: page, title: Office keys, status: current, version: { number: 2, message: "[${run.attempt}]" } } }
+      answer:
+        id: "65984"
+        type: page
+        status: current
+        title: Office keys
+        space: { id: 65888, key: OPS, name: Operations, type: global, status: current }
+        version: { by: { type: known, username: adam, userKey: 41542e20449e471fad5afea5bcd9376d, displayName: Adam Admin }, when: 2027-01-29T11:00:01.000Z, message: "", number: 1 }
+        body: { storage: { value: <p>The front desk has them.</p>, representation: storage } }
+      output: {}
+      look:
+        request: { method: GET, path: /rest/api/content/65984, query: { status: any, expand: "space,version,history,ancestors,metadata.labels,body.storage" } }
+        answer:
+          id: "65984"
+          type: page
+          status: current
+          title: Office keys
+          space: { id: 65888, key: OPS, name: Operations, type: global, status: current }
+          history: { latest: true, createdBy: { type: known, username: adam, userKey: 41542e20449e471fad5afea5bcd9376d, displayName: Adam Admin }, createdDate: 2027-01-29T11:00:01.000Z }
+          version: { by: { type: known, username: adam, userKey: 41542e20449e471fad5afea5bcd9376d, displayName: Adam Admin }, when: 2027-01-29T11:00:01.000Z, message: "", number: 1 }
+          ancestors: [ { id: "65920", type: page, status: current, title: Operations } ]
+          body: { storage: { value: <p>The front desk has them.</p>, representation: storage } }
+          metadata: { labels: { results: [], start: 0, limit: 200, size: 0 } }
+          _links: { base: https://confluence.acme.test/confluence }
+        output: {}
+  add-labels:
+    - input: { page: "65984", labels: [ Office, keys ] }
+      before:
+        - request: { method: GET, path: /rest/api/content/65984, query: { expand: "space,version,history,ancestors,metadata.labels,body.storage" } }
+          answer:
+            id: "65984"
+            type: page
+            status: current
+            title: Office keys
+            space: { id: 65888, key: OPS, name: Operations, type: global, status: current }
+            history: { latest: true, createdBy: { type: known, username: adam, userKey: 41542e20449e471fad5afea5bcd9376d, displayName: Adam Admin }, createdDate: 2027-01-29T11:00:01.000Z }
+            version: { by: { type: known, username: adam, userKey: 41542e20449e471fad5afea5bcd9376d, displayName: Adam Admin }, when: 2027-01-29T11:00:01.000Z, message: "", number: 1 }
+            ancestors: [ { id: "65920", type: page, status: current, title: Operations } ]
+            body: { storage: { value: <p>The front desk has them.</p>, representation: storage } }
+            metadata: { labels: { results: [], start: 0, limit: 200, size: 0 } }
+            _links: { base: https://confluence.acme.test/confluence }
+      request: { method: POST, path: /rest/api/content/65984/label, body: [ { prefix: global, name: office }, { prefix: global, name: keys } ] }
+      answer:
+        results: [ { prefix: global, name: office, id: "66144", label: office }, { prefix: global, name: keys, id: "66176", label: keys } ]
+        start: 0
+        limit: 200
+        size: 2
+        _links: { base: https://confluence.acme.test/confluence }
+      output: {}
+      look:
+        request: { method: GET, path: /rest/api/content/65984, query: { expand: "space,version,history,ancestors,metadata.labels,body.storage" } }
+        answer:
+          id: "65984"
+          type: page
+          status: current
+          title: Office keys
+          space: { id: 65888, key: OPS, name: Operations, type: global, status: current }
+          history: { latest: true, createdBy: { type: known, username: adam, userKey: 41542e20449e471fad5afea5bcd9376d, displayName: Adam Admin }, createdDate: 2027-01-29T11:00:01.000Z }
+          version: { by: { type: known, username: adam, userKey: 41542e20449e471fad5afea5bcd9376d, displayName: Adam Admin }, when: 2027-01-29T11:00:01.000Z, message: "", number: 1 }
+          ancestors: [ { id: "65920", type: page, status: current, title: Operations } ]
+          body: { storage: { value: <p>The front desk has them.</p>, representation: storage } }
+          metadata: { labels: { results: [ { prefix: global, name: office, id: "66144", label: office }, { prefix: global, name: keys, id: "66176", label: keys } ], start: 0, limit: 200, size: 2 } }
+          _links: { base: https://confluence.acme.test/confluence }
+        output: {}
+  remove-label:
+    - input: { page: "65632", label: approved }
+      before:
+        - request: { method: GET, path: /rest/api/content/65632, query: { expand: "space,version,history,ancestors,metadata.labels,body.storage" } }
+          answer:
+            id: "65632"
+            type: page
+            status: current
+            title: Price list 2027
+            space: { id: 65568, key: SALES, name: Sales, type: global, status: current }
+            history: { latest: true, createdBy: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, createdDate: 2027-02-18T11:00:01.000Z }
+            version: { by: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, when: 2027-02-18T11:00:01.000Z, message: "", number: 1 }
+            ancestors: [ { id: "65600", type: page, status: current, title: Sales } ]
+            body:
+              storage:
+                value: <h2>Printers</h2><table><tbody><tr><th>Name</th><th>Price</th></tr><tr><td>Laser 300</td><td>1,200 €</td></tr></tbody></table><p>Valid from <strong>1 January 2027</strong>.</p>
+                representation: storage
+            metadata: { labels: { results: [ { prefix: global, name: prices, id: "65664", label: prices }, { prefix: global, name: approved, id: "65696", label: approved } ], start: 0, limit: 200, size: 2 } }
+            _links: { base: https://confluence.acme.test/confluence }
+      request: { method: DELETE, path: /rest/api/content/65632/label, query: { name: approved } }
+      status: 204
+      output: {}
+      look:
+        request: { method: GET, path: /rest/api/content/65632, query: { expand: "space,version,history,ancestors,metadata.labels,body.storage" } }
+        answer:
+          id: "65632"
+          type: page
+          status: current
+          title: Price list 2027
+          space: { id: 65568, key: SALES, name: Sales, type: global, status: current }
+          history: { latest: true, createdBy: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, createdDate: 2027-02-18T11:00:01.000Z }
+          version: { by: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, when: 2027-02-18T11:00:01.000Z, message: "", number: 1 }
+          ancestors: [ { id: "65600", type: page, status: current, title: Sales } ]
+          body:
+            storage:
+              value: <h2>Printers</h2><table><tbody><tr><th>Name</th><th>Price</th></tr><tr><td>Laser 300</td><td>1,200 €</td></tr></tbody></table><p>Valid from <strong>1 January 2027</strong>.</p>
+              representation: storage
+          metadata: { labels: { results: [ { prefix: global, name: prices, id: "65664", label: prices } ], start: 0, limit: 200, size: 1 } }
+          _links: { base: https://confluence.acme.test/confluence }
+        output: {}
+  write-comment:
+    - input: { page: "65632", text: It is **valid** from today. }
+      request: { method: GET, path: /rest/api/content/65632, query: { expand: version } }
+      answer:
+        id: "65632"
+        type: page
+        status: current
+        title: Price list 2027
+        version: { by: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, when: 2027-02-18T11:00:01.000Z, message: "", number: 1 }
+        _links: { base: https://confluence.acme.test/confluence }
+      output: { comment: "66144" }
+      then:
+        - request:
+            method: POST
+            path: /rest/api/content
+            body: { type: comment, container: { id: "65632", type: page }, body: { storage: { representation: storage, value: <p>It is <strong>valid</strong> from today.</p> } } }
+          answer:
+            id: "66144"
+            type: comment
+            status: current
+            title: "Re: Price list 2027"
+            container: { id: "65632", type: page, status: current, title: Price list 2027 }
+            history: { latest: true, createdBy: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, createdDate: 2027-03-30T11:00:01.000Z }
+            version: { by: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, when: 2027-03-30T11:00:01.000Z, message: "", number: 1 }
+            body: { storage: { value: <p>It is <strong>valid</strong> from today.</p>, representation: storage } }
+            extensions: { location: footer }
+      look:
+        request: { method: GET, path: /rest/api/user/current }
+        answer: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }
+        then:
+          - request: { method: GET, path: /rest/api/content/65632/child/comment, query: { depth: all, expand: "version,history,ancestors,body.storage,extensions.inlineProperties,extensions.resolution", limit: "100" } }
+            answer:
+              results:
+                - id: "65760"
+                  type: comment
+                  status: current
+                  title: "Re: Price list 2027"
+                  ancestors: []
+                  history: { latest: true, createdBy: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, createdDate: 2027-03-18T11:00:01.000Z }
+                  version: { by: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, when: 2027-03-18T11:00:01.000Z, message: "", number: 1 }
+                  body: { storage: { value: <p>Is the discount in it?</p>, representation: storage } }
+                  extensions: { location: footer }
+                - id: "65792"
+                  type: comment
+                  status: current
+                  title: "Re: Price list 2027"
+                  ancestors: [ { id: "65760", type: comment, status: current, title: "Re: Price list 2027", extensions: { location: footer } } ]
+                  history: { latest: true, createdBy: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, createdDate: 2027-03-19T11:00:01.000Z }
+                  version: { by: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, when: 2027-03-19T11:00:01.000Z, message: "", number: 1 }
+                  body: { storage: { value: "<p>No, see the page below.</p>", representation: storage } }
+                  extensions: { location: footer }
+                - id: "65824"
+                  type: comment
+                  status: current
+                  title: "Re: Price list 2027"
+                  ancestors: []
+                  history: { latest: true, createdBy: { type: known, username: olivia, userKey: c8338cf4c2b140afac343ab012045127, displayName: Olivia Owner }, createdDate: 2027-03-21T11:00:01.000Z }
+                  version: { by: { type: known, username: olivia, userKey: c8338cf4c2b140afac343ab012045127, displayName: Olivia Owner }, when: 2027-03-21T11:00:01.000Z, message: "", number: 1 }
+                  body: { storage: { value: <p>Please check this one.</p>, representation: storage } }
+                  extensions: { location: inline, inlineProperties: { originalSelection: "1,200 €" }, resolution: { status: open } }
+                - id: "66144"
+                  type: comment
+                  status: current
+                  title: "Re: Price list 2027"
+                  ancestors: []
+                  history: { latest: true, createdBy: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, createdDate: 2027-03-30T11:00:01.000Z }
+                  version: { by: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, when: 2027-03-30T11:00:01.000Z, message: "", number: 1 }
+                  body: { storage: { value: <p>It is <strong>valid</strong> from today.</p>, representation: storage } }
+                  extensions: { location: footer }
+              start: 0
+              limit: 100
+              size: 4
+              _links: { base: https://confluence.acme.test/confluence }
+        output: { comment: "66144" }
+    - title: An answer to a comment
+      input: { page: "65632", text: "Yes, it is.", answers: "65760" }
+      request: { method: GET, path: /rest/api/content/65632, query: { expand: version } }
+      answer:
+        id: "65632"
+        type: page
+        status: current
+        title: Price list 2027
+        version: { by: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, when: 2027-02-18T11:00:01.000Z, message: "", number: 1 }
+        _links: { base: https://confluence.acme.test/confluence }
+      output: { comment: "66144" }
+      then:
+        - request: { method: GET, path: /rest/api/content/65760, query: { expand: container } }
+          answer:
+            id: "65760"
+            type: comment
+            status: current
+            title: "Re: Price list 2027"
+            container: { id: "65632", type: page, status: current, title: Price list 2027 }
+            extensions: { location: footer }
+            _links: { base: https://confluence.acme.test/confluence }
+        - request:
+            method: POST
+            path: /rest/api/content
+            body: { type: comment, container: { id: "65632", type: page }, ancestors: [ { id: "65760" } ], body: { storage: { representation: storage, value: "<p>Yes, it is.</p>" } } }
+          answer:
+            id: "66144"
+            type: comment
+            status: current
+            title: "Re: Price list 2027"
+            container: { id: "65632", type: page, status: current, title: Price list 2027 }
+            history: { latest: true, createdBy: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, createdDate: 2027-03-30T11:00:01.000Z }
+            version: { by: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, when: 2027-03-30T11:00:01.000Z, message: "", number: 1 }
+            body: { storage: { value: "<p>Yes, it is.</p>", representation: storage } }
+            extensions: { location: footer }
+      look:
+        request: { method: GET, path: /rest/api/user/current }
+        answer: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }
+        then:
+          - request: { method: GET, path: /rest/api/content/65632/child/comment, query: { depth: all, expand: "version,history,ancestors,body.storage,extensions.inlineProperties,extensions.resolution", limit: "100" } }
+            answer:
+              results:
+                - id: "65760"
+                  type: comment
+                  status: current
+                  title: "Re: Price list 2027"
+                  ancestors: []
+                  history: { latest: true, createdBy: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, createdDate: 2027-03-18T11:00:01.000Z }
+                  version: { by: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, when: 2027-03-18T11:00:01.000Z, message: "", number: 1 }
+                  body: { storage: { value: <p>Is the discount in it?</p>, representation: storage } }
+                  extensions: { location: footer }
+                - id: "65792"
+                  type: comment
+                  status: current
+                  title: "Re: Price list 2027"
+                  ancestors: [ { id: "65760", type: comment, status: current, title: "Re: Price list 2027", extensions: { location: footer } } ]
+                  history: { latest: true, createdBy: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, createdDate: 2027-03-19T11:00:01.000Z }
+                  version: { by: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, when: 2027-03-19T11:00:01.000Z, message: "", number: 1 }
+                  body: { storage: { value: "<p>No, see the page below.</p>", representation: storage } }
+                  extensions: { location: footer }
+                - id: "65824"
+                  type: comment
+                  status: current
+                  title: "Re: Price list 2027"
+                  ancestors: []
+                  history: { latest: true, createdBy: { type: known, username: olivia, userKey: c8338cf4c2b140afac343ab012045127, displayName: Olivia Owner }, createdDate: 2027-03-21T11:00:01.000Z }
+                  version: { by: { type: known, username: olivia, userKey: c8338cf4c2b140afac343ab012045127, displayName: Olivia Owner }, when: 2027-03-21T11:00:01.000Z, message: "", number: 1 }
+                  body: { storage: { value: <p>Please check this one.</p>, representation: storage } }
+                  extensions: { location: inline, inlineProperties: { originalSelection: "1,200 €" }, resolution: { status: open } }
+                - id: "66144"
+                  type: comment
+                  status: current
+                  title: "Re: Price list 2027"
+                  ancestors: [ { id: "65760", type: comment, status: current, title: "Re: Price list 2027", extensions: { location: footer } } ]
+                  history: { latest: true, createdBy: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, createdDate: 2027-03-30T11:00:01.000Z }
+                  version: { by: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, when: 2027-03-30T11:00:01.000Z, message: "", number: 1 }
+                  body: { storage: { value: "<p>Yes, it is.</p>", representation: storage } }
+                  extensions: { location: footer }
+              start: 0
+              limit: 100
+              size: 4
+              _links: { base: https://confluence.acme.test/confluence }
+        output: { comment: "66144" }
+  delete-comment:
+    - input: { comment: "65792" }
+      request: { method: GET, path: /rest/api/content/65792, query: { expand: version } }
+      answer:
+        id: "65792"
+        type: comment
+        status: current
+        title: "Re: Price list 2027"
+        version: { by: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, when: 2027-03-19T11:00:01.000Z, message: "", number: 1 }
+        extensions: { location: footer }
+        _links: { base: https://confluence.acme.test/confluence }
+      output: {}
+      then: [ { request: { method: DELETE, path: /rest/api/content/65792 }, status: 204 } ]
+      look:
+        request: { method: GET, path: /rest/api/content/65792, query: { expand: version } }
+        status: 404
+        answer: { statusCode: 404, data: { authorized: true, valid: true, allowedInReadOnlyMode: true, errors: [], successful: false }, message: No content found with id, reason: Not Found }
+        output: {}
+  add-file:
+    - input: { page: "65632", file: plan.txt }
+      files: { plan.txt: { type: text/plain, text: "First, second.\n" } }
+      request: { method: POST, path: /rest/api/content/65632/child/attachment, headers: { x-atlassian-token: nocheck }, body: { file: { name: plan.txt, type: text/plain, text: "First, second.\n" } } }
+      answer:
+        results:
+          - id: att66144
+            type: attachment
+            status: current
+            title: plan.txt
+            version: { by: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, when: 2027-03-30T11:00:01.000Z, message: "", number: 1 }
+            metadata: { mediaType: text/plain, comment: "" }
+            extensions: { mediaType: text/plain, fileSize: 15, comment: "" }
+            _links: { download: /download/attachments/65632/plan.txt?version=1&modificationDate=1806404401000&api=v2 }
+        start: 0
+        limit: 25
+        size: 1
+        _links: { base: https://confluence.acme.test/confluence }
+      output: { file: att66144 }
+      look:
+        request: { method: GET, path: /rest/api/user/current }
+        answer: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }
+        then:
+          - request: { method: GET, path: /rest/api/content/65632/child/attachment, query: { expand: version, filename: plan.txt, limit: "100" } }
+            answer:
+              results:
+                - id: att66144
+                  type: attachment
+                  status: current
+                  title: plan.txt
+                  version: { by: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, when: 2027-03-30T11:00:01.000Z, message: "", number: 1 }
+                  metadata: { mediaType: text/plain, comment: "" }
+                  extensions: { mediaType: text/plain, fileSize: 15, comment: "" }
+                  _links: { download: /download/attachments/65632/plan.txt?version=1&modificationDate=1806404401000&api=v2 }
+              start: 0
+              limit: 100
+              size: 1
+              _links: { base: https://confluence.acme.test/confluence }
+        output: { file: att66144 }
+  replace-file:
+    - input: { page: "65632", file: att65728, content: prices.csv }
+      files: { prices.csv: { type: text/csv, text: "name;price\nLaser 300;1100\n" } }
+      request:
+        method: POST
+        path: /rest/api/content/65632/child/attachment/att65728/data
+        headers: { x-atlassian-token: nocheck }
+        body: { file: { name: prices.csv, type: text/csv, text: "name;price\nLaser 300;1100\n" } }
+      answer:
+        id: att65728
+        type: attachment
+        status: current
+        title: prices.csv
+        version: { by: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, when: 2027-03-30T11:00:01.000Z, message: "", number: 2 }
+        metadata: { mediaType: text/csv, comment: "" }
+        extensions: { mediaType: text/csv, fileSize: 26, comment: "" }
+        _links: { download: /download/attachments/65632/prices.csv?version=2&modificationDate=1806404401000&api=v2 }
+      output: {}
+      look:
+        request: { method: GET, path: /rest/api/user/current }
+        answer: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }
+        then:
+          - request: { method: GET, path: /rest/api/content/65632/child/attachment, query: { expand: version, limit: "100" } }
+            answer:
+              results:
+                - id: att65728
+                  type: attachment
+                  status: current
+                  title: prices.csv
+                  version: { by: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }, when: 2027-03-30T11:00:01.000Z, message: "", number: 2 }
+                  metadata: { mediaType: text/csv, comment: "" }
+                  extensions: { mediaType: text/csv, fileSize: 26, comment: "" }
+                  _links: { download: /download/attachments/65632/prices.csv?version=2&modificationDate=1806404401000&api=v2 }
+              start: 0
+              limit: 100
+              size: 1
+              _links: { base: https://confluence.acme.test/confluence }
+        output: {}
+  remove-file:
+    - input: { page: "65632", file: att65728 }
+      request: { method: DELETE, path: /rest/api/content/65632/child/attachment/att65728 }
+      status: 204
+      output: {}
+      look:
+        request: { method: GET, path: /rest/api/content/att65728, query: { expand: version } }
+        status: 404
+        answer: { statusCode: 404, data: { authorized: true, valid: true, allowedInReadOnlyMode: true, errors: [], successful: false }, message: No content found with id, reason: Not Found }
+        output: {}
+starts:
+  page-made:
+    - input: { space: SALES }
+      event: { body: { timestamp: 1806402000000, event: page_created, userKey: 0a, page: { id: 66144 } } }
+      ask:
+        request: { method: GET, path: /rest/api/user/current }
+        answer: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }
+        then:
+          - request: { method: GET, path: /rest/api/content/search, query: { cql: type = page AND space = "SALES" AND created >= now("-62m") ORDER BY created ASC, expand: "space,version,history", limit: "100" } }
+            answer:
+              results:
+                - id: "66144"
+                  type: page
+                  status: current
+                  title: Spring sale
+                  space: { id: 65568, key: SALES, name: Sales, type: global, status: current }
+                  history: { latest: true, createdBy: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, createdDate: 2027-03-30T10:20:00.000Z }
+                  version: { by: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, when: 2027-03-30T10:20:00.000Z, message: "", number: 1 }
+              start: 0
+              limit: 100
+              size: 1
+              _links: { base: https://confluence.acme.test/confluence }
+        nothing: { results: [], start: 0, limit: 100, size: 0 }
+      output:
+        page: "66144"
+        title: Spring sale
+        space: SALES
+        version: "1"
+        by: fc518f765f3744dca622b489eeab3a71
+        byName: Eddie Editor
+        at: 2027-03-30T10:20:00.000Z
+        link: https://confluence.acme.test/confluence/pages/viewpage.action?pageId=66144
+  page-changed:
+    - input: { space: SALES }
+      event: { body: { timestamp: 1806402000000, event: page_updated, userKey: 0a, page: { id: 65632 } } }
+      ask:
+        request: { method: GET, path: /rest/api/user/current }
+        answer: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }
+        then:
+          - request: { method: GET, path: /rest/api/content/search, query: { cql: type = page AND space = "SALES" AND lastmodified >= now("-62m") ORDER BY lastmodified ASC, expand: "space,version,history", limit: "100" } }
+            answer:
+              results:
+                - id: "65632"
+                  type: page
+                  status: current
+                  title: Price list 2027
+                  space: { id: 65568, key: SALES, name: Sales, type: global, status: current }
+                  history: { latest: true, createdBy: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, createdDate: 2027-02-18T09:00:00.000Z }
+                  version: { by: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, when: 2027-03-30T10:20:00.000Z, message: For April, number: 2 }
+              start: 0
+              limit: 100
+              size: 1
+              _links: { base: https://confluence.acme.test/confluence }
+        nothing: { results: [], start: 0, limit: 100, size: 0 }
+      output:
+        page: "65632"
+        title: Price list 2027
+        space: SALES
+        version: "2"
+        note: For April
+        by: fc518f765f3744dca622b489eeab3a71
+        byName: Eddie Editor
+        at: 2027-03-30T10:20:00.000Z
+        link: https://confluence.acme.test/confluence/pages/viewpage.action?pageId=65632
+  comment-written:
+    - input: { space: SALES }
+      event: { body: { timestamp: 1806402000000, event: comment_created, userKey: 0a, comment: { id: 66144 } } }
+      ask:
+        request: { method: GET, path: /rest/api/user/current }
+        answer: { type: known, username: mia, userKey: 55a9f4e5c6c54f44a7aa5fe1229aae37, displayName: Mia Member }
+        then:
+          - request:
+              method: GET
+              path: /rest/api/content/search
+              query:
+                cql: type = comment AND space = "SALES" AND created >= now("-62m") ORDER BY created ASC
+                expand: container,version,history,ancestors,body.storage,extensions.inlineProperties,extensions.resolution
+                limit: "50"
+            answer:
+              results:
+                - id: "66144"
+                  type: comment
+                  status: current
+                  title: "Re: Price list 2027"
+                  container: { id: "65632", type: page, status: current, title: Price list 2027 }
+                  ancestors: []
+                  history: { latest: true, createdBy: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, createdDate: 2027-03-30T10:20:00.000Z }
+                  version: { by: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, when: 2027-03-30T10:20:00.000Z, message: "", number: 1 }
+                  body: { storage: { value: <p>Is it still valid?</p>, representation: storage } }
+                  extensions: { location: footer }
+              start: 0
+              limit: 50
+              size: 1
+              _links: { base: https://confluence.acme.test/confluence }
+          - request: { method: GET, path: /rest/api/content/65632, query: { expand: "space,version" } }
+            answer:
+              id: "65632"
+              type: page
+              status: current
+              title: Price list 2027
+              space: { id: 65568, key: SALES, name: Sales, type: global, status: current }
+              version: { by: { type: known, username: eddie, userKey: fc518f765f3744dca622b489eeab3a71, displayName: Eddie Editor }, when: 2027-02-18T09:00:00.000Z, message: "", number: 1 }
+              _links: { base: https://confluence.acme.test/confluence }
+        nothing: { results: [], start: 0, limit: 100, size: 0 }
+      output:
+        page: "65632"
+        title: Price list 2027
+        space: SALES
+        comment: "66144"
+        answers: null
+        text: Is it still valid?
+        about: null
+        by: fc518f765f3744dca622b489eeab3a71
+        byName: Eddie Editor
+        at: 2027-03-30T10:20:00.000Z
+        link: https://confluence.acme.test/confluence/pages/viewpage.action?pageId=65632&focusedCommentId=66144
+tasks:
+  - { language: en, text: search the wiki, finds: find-pages }
+  - { language: de, text: im Wiki suchen, finds: find-pages }
+  - { language: en, text: find pages with a label, finds: find-pages }
+  - { language: en, text: read a page of the handbook, finds: read-page }
+  - { language: de, text: Seite im Intranet lesen, finds: read-page }
+  - { language: en, text: which pages are below this one, finds: read-below }
+  - { language: en, text: publish the minutes in the wiki, finds: make-page }
+  - { language: de, text: neue Seite im Wiki anlegen, finds: make-page }
+  - { language: en, text: add a line to a page, finds: change-page }
+  - { language: de, text: Dokumentation aktualisieren, finds: change-page }
+  - { language: en, text: delete a page, finds: delete-page }
+  - { language: de, text: gelöschte Seite zurückholen, finds: restore-page }
+  - { language: en, text: tag a page, finds: add-labels }
+  - { language: de, text: Label entfernen, finds: remove-label }
+  - { language: en, text: comment on a page, finds: write-comment }
+  - { language: de, text: auf einen Kommentar antworten, finds: write-comment }
+  - { language: en, text: what do people say about the page, finds: read-comments }
+  - { language: en, text: put a report on a page, finds: add-file }
+  - { language: de, text: neue Version einer Datei, finds: replace-file }
+  - { language: en, text: download an attachment, finds: read-file }
+  - { language: en, text: which spaces are there, finds: find-spaces }
+  - { language: de, text: Kollegen suchen, finds: find-people }

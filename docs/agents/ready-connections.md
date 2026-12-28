@@ -232,7 +232,7 @@ tried_with: made_up_service
 addresses: { api: "https://api.todoist.com/api/v1" }
 ```
 
-An address can hold a field that an administrator fills in: `https://${settings.site}.example.com`. `settings` then says what `site` is. By itself such a field takes only letters, digits and hyphens, so nobody can lead the calls to another host. For a system on the servers of the company the field is the whole host: when every address begins with `https://${settings.host}` and a `/` or nothing follows, a `pattern` can allow a port and a path too, `tools.acme.test:8443/jira`.
+An address can hold a field that an administrator fills in: `https://${settings.site}.example.com`. `settings` then says what `site` is. By itself such a field takes only letters, digits and hyphens, so nobody can lead the calls to another host. An address that `stores` names is a place that keeps files for the system, `stores: [files]`: only the link that the system has given is called there, with `GET`, and it never gets the sign-in. For a system on the servers of the company the field is the whole host: when every address begins with `https://${settings.host}` and a `/` or nothing follows, a `pattern` can allow a port and a path too, `tools.acme.test:8443/jira`.
 
 ### Sign-in and rights
 
@@ -333,7 +333,7 @@ async 'send-mail'({ input, ask, known, writeDown }) {
 | `writeDown(value)`, `known` | What the next try needs to do the work once, see below |
 | `note(text)` | Something that the reader has to know about the answer |
 
-`how` says more about one request: `link` is a whole address that the system has given (only one of its own is called), `bytes` go out as they are, `asFile` takes the answer as a file, and `takes` names refusals that are an answer here. `ifVersion` is the version of the record that the function has just read itself: the change is then sent only when nobody was faster, as with the version that a step has read (see *The version of a record* above).
+`how` says more about one request: `link` is a whole address that the system has given (only one of its own is called), `bytes` go out as they are, `asFile` takes the answer as a file, and `takes` names refusals that are an answer here. A redirect is one too: `takes: [302]` gives its `location` in place of the page behind it. `ifVersion` is the version of the record that the function has just read itself: the change is then sent only when nobody was faster, as with the version that a step has read (see *The version of a record* above).
 
 **An action can stop between any two requests.** What is known then depends on what came before:
 
@@ -346,7 +346,7 @@ async 'send-mail'({ input, ask, known, writeDown }) {
 
 An action with `repeat: key` is called again with the same key when nobody knows. A system that takes our key needs no more. For any other one, the function writes down the number of what it has made, before the request that nobody may do twice, and finds it in `known` the next time. It lies beside the attempt until the case is forgotten, and holds up to 4,000 characters: numbers, and nothing of the content. When it cannot be written, nothing more is sent.
 
-**Its examples** have one entry in `then` for each request after the first. Beside a request stand `prepares`, `repeats` and `takes` when the function says them, `made` in the example of a start when a place of its answer takes something from its function, and `headers` of the answer. `files` has the files that the input names and `kept` those that came, by their names. `written` is what it writes down, and then another example with `known` shows the second try. A list needs an example with nothing in it. The common list breaks the line at every request, so it finds a function that says "nothing happened" too early.
+**Its examples** have one entry in `then` for each request after the first. Beside a request stand `prepares`, `repeats` and `takes` when the function says them, `made` in the example of a start when a place of its answer takes something from its function, and `headers` of the answer. `files` has the files that the input names and `kept` those that came, by their names. `written` is what it writes down, and then another example with `known` shows the second try. `version` is what the step has read, for an action that compares it itself. A list needs an example with nothing in it. When each entry costs a request, the function can give fewer than were asked for, with `more: true` beside them. The common list breaks the line at every request, so it finds a function that says "nothing happened" too early.
 
 **A search that is behind.** A function in `look` that finds nothing says with an empty list "it was not done", and the step may be done once more. Some systems need minutes until their search knows a new record. Then the function compares `now()` with the time of the attempt (`isTooEarly` in `run/common.ts`), and says with `BadInput` that nobody can know yet. The Runtime asks again later, and nothing is done twice. The `check` of the package can show in the meantime that it has happened. That it shows nothing proves nothing then, because the read behind it may use the same search.
 
@@ -393,7 +393,7 @@ refusals:
 
 A code that is not in it counts by its status. Three fields say more, for a system that needs them:
 
-- `unless: [{ code: REQUEST_LIMIT_EXCEEDED, says: concurrent, means: too_many_calls }]`, when one code has two meanings and only the words beside it tell them apart.
+- `unless: [{ code: REQUEST_LIMIT_EXCEEDED, says: concurrent, means: too_many_calls }]`, when one code has two meanings and only the words beside it tell them apart. `status` in place of `code` is for an answer without one, as from a gate in front of the system. With `only_changes: true` it holds only for a request that changes something: some systems answer "not found" to an account that may read a record and not change it.
 - `statuses: { "409": still_running }`, when a status means something of its own. `still_running` says that the first request with the same key is not done yet, so nobody knows how it ends, and the Runtime asks again.
 - `details: [{ at: [0, fieldErrors, "*"], says: "{field}: {message}" }]`, when the reason stands deeper in the answer. The step then says these words in place of the first sentence. `"*"` is every entry of a list and every field of an object. Without `says`, what stands there is the text itself: `{ at: [errorMessages, "*"] }`.
 
@@ -469,7 +469,7 @@ The Runtime takes the event only when one of the issuer's keys has signed the to
 
 **`about`** says what somebody has to know before they choose the start, in English and German, such as that only the account of an administrator gets the list (Zendesk). It stands in the Console and in Studio, and in the message when the system says no.
 
-**Its tests** are the common ones, from the example in `examples.yaml`: the list has an entry, an event brings the same one with the same name, and a wrong signature or token, an old time, another account and something else start nothing. For a function, `ask.then` has its further requests, and `ask.nothing` the first answer while nothing is new. `renew` has the request for the events.
+**Its tests** are the common ones, from the example in `examples.yaml`: the list has an entry, an event brings the same one with the same name, and a wrong signature or token, an old time, another account and something else start nothing. For a function, `ask.before` has the requests that come first, `ask.then` its further ones, and `ask.nothing` the first answer while nothing is new. `renew` has the request for the events.
 
 ## Change an action or a start
 

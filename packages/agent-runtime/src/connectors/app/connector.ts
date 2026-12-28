@@ -127,6 +127,8 @@ interface Sending {
   page?: PageAsk
   files?: FilesOfCall
   how?: AskHow
+  /** It goes to a place that keeps files for the system. */
+  isStore?: boolean
 }
 
 export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepares = PREPARES, fieldReaders = FIELD_READERS, dayLimits, ...options }: AppConnectorOptions): AppConnector {
@@ -155,28 +157,38 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
     const kind = isRead ? 'read' : 'write'
     const { at, path, query, headers, body, method } = madeOf(() => requestOf(system.settings.app, request, { ...given, settings: system.settings.fields }, page), kind)
     const base = system.settings.addresses[at]!
+    // the link to a file holds the right to it, and whoever keeps the files is told nothing of our sign-in
+    const isStore = system.settings.app.stores?.includes(at) === true
+    if (isStore && (how.link === undefined || method !== 'GET')) throw new WrongFunction(`A function of ${system.name} asks the store "${at}" for something else than the file behind a link.`)
     const search = new URLSearchParams(query).toString()
     const url = how.link === undefined ? checked(`${base}${path}${search === '' ? '' : `?${search}`}`, base) : linkIn(system, request, how.link, 'what comes next')
     const ready = how.bytes ? { body: how.bytes.data, type: how.bytes.type } : await bodyOf(body, files, badOf(kind), system.signal)
     const all = headersOf({ ...headers, ...(ready.type !== null && { 'content-type': ready.type }), ...(how.asFile !== undefined && { accept: '*/*' }), ...(how.ifVersion !== undefined && { 'if-match': how.ifVersion }) })
-    return sent(system, { method, url, headers: all, body: ready.body }, given.run, answer, sending)
+    return sent(system, { method, url, headers: all, body: ready.body }, given.run, answer, { ...sending, isStore })
   }
 
-  function sent(system: System, request: HttpRequest, run: Run, answer: AppAnswer | undefined, { isRead, hasKey = false, how = {} }: Sending): Promise<Answered> {
+  function sent(system: System, request: HttpRequest, run: Run, answer: AppAnswer | undefined, { isRead, hasKey = false, how = {}, isStore = false }: Sending): Promise<Answered> {
     const { refusals } = system.settings.app
     const take = async (response: Response, at: Date, secrets: readonly string[]): Promise<Answered> => {
       const { status, headers } = response
       const said = { status, headers, at }
       const isAnswer = status < 400
+      // where the file lies is all that such an answer says
+      if (isMoved(status)) {
+        await response.body?.cancel()
+        return { ...said, value: undefined, notes: [], file: null }
+      }
       if (how.asFile !== undefined && isAnswer) return { ...said, value: undefined, notes: [], file: await fileIn(response, how.asFile, system.name) }
       const { value, notes } = await valueIn(response, system.name)
       const refused = isAnswer ? refusedBehind(value, answer?.says_no, run, { system: system.name, headers, at, secrets }) : null
       if (refused) throw refused
       return { ...said, value, notes: status === 202 && !isRead ? ['The system has taken the order and does the work later.', ...notes] : notes, file: null }
     }
+    const isChange = !isRead && how.prepares !== true && request.method !== 'GET' && request.method !== 'HEAD'
     return system.ask(request, take, {
       hasKey, ...(isRead && { isRead }), ...(how.mayRepeat && { mayRepeat: true }), ...(how.prepares && { prepares: true }), ...(how.takes && { takesStatus: how.takes }),
-      means: (body, status) => meantBy(body, status, refusals),
+      ...(isStore && { withoutSignIn: true }), ...(how.takes?.some(isMoved) && { takesRedirects: true as const }),
+      means: (body, status) => meantBy(body, status, refusals, isChange),
     })
   }
 
@@ -283,7 +295,9 @@ export function createAppConnector({ apps = APPS, functions = FUNCTIONS, prepare
   async function listedByFunction(work: OfFunction, call: Parameters<typeof doneByFunction>[1], given: Given, { own, reading }: Pick<ReturnType<typeof openedFor>, 'own' | 'reading'>, most: number): Promise<{ entries: Json[]; at: Date; notes: string[]; more: boolean; files: CameAlong[] }> {
     const { value, at, notes, files } = await doneByFunction(work, call, given, own, 'read', false, most)
     const { entries } = entriesIn(value, work.action.answer ?? {}, reading, given.run, work.system.name)
-    return { entries: entries.slice(0, most), at, notes, more: entries.length > most, files }
+    // one whose entries cost a request each can give fewer than were wanted, and says so itself
+    const isCut = (value as { more?: Json } | undefined)?.more === true
+    return { entries: entries.slice(0, most), at, notes, more: isCut || entries.length > most, files }
   }
 
   /** What the system says when it is asked for work of ours. */
@@ -677,6 +691,8 @@ const inOrder = (a: AppEntry, b: AppEntry): number => a.at.getTime() - b.at.getT
 const atSecond = (time: Date, more = 0): string => new Date((Math.floor(time.getTime() / 1000) + more) * 1000).toISOString().replace('.000Z', 'Z')
 
 const both = (a: PageAsk, b: PageAsk): PageAsk => ({ ...((a.query ?? b.query) && { query: { ...a.query, ...b.query } }), ...((a.body ?? b.body) && { body: { ...a.body, ...b.body } }) })
+
+const isMoved = (status: number): boolean => status >= 300 && status < 400
 
 const headersOf = (own: Record<string, string>): Headers => new Headers({ 'user-agent': 'Nexgile-Agents', ...own })
 

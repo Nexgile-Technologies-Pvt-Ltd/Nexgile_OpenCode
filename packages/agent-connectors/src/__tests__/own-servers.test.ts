@@ -14,7 +14,7 @@ const seen = ({ actions, starts = {} }: AppDescription) => ({
   starts: Object.fromEntries(Object.entries(starts).map(([name, { version, input, output, only }]) => [name, bare({ version, input, output, only })])),
 })
 
-test.each([['jira', 'jira-data-center']])('%s and %s have the same actions and starts, with the same input and output', (cloud, own) => {
+test.each([['jira', 'jira-data-center'], ['confluence', 'confluence-data-center']])('%s and %s have the same actions and starts, with the same input and output', (cloud, own) => {
   const [one, other] = [seen(readApp(cloud)), seen(readApp(own))]
   expect(Object.keys(one.actions).length).toBeGreaterThan(0)
   expect(other).toEqual(one)

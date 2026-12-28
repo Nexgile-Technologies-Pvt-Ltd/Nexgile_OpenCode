@@ -33,9 +33,8 @@ describe('the common list', () => {
     meddle: (apps) => apps.do('hubspot', 'change', { person: 'eddie', ticket: fire(apps.state('hubspot')), properties: { hs_ticket_priority: 'LOW' } }),
     holdsVersion: false,
     answer: (state, text) => ['answer-customer', { ticket: fire(state), text }],
-    note: (state, text) => ['write-note-on-ticket', { ticket: fire(state), text }],
+    note: { write: (state, text) => ['write-note-on-ticket', { ticket: fire(state), text }], all: (state) => state.notes.map((one: any) => one.hs_note_body) },
     sentOut: (state) => state.mails.map((one: any) => one.text),
-    inside: (state) => state.notes.map((one: any) => one.hs_note_body),
     own: {
       group: 'more', hidden: 'secret_word',
       fields: { contract_level: { type: 'string' }, serial: { type: 'string', maxLength: 40 }, printers: { type: 'integer' }, visit: { type: 'string', format: 'date', nullable: true }, on_site: { type: 'boolean' }, parts: { type: 'array', items: { type: 'string' } } },

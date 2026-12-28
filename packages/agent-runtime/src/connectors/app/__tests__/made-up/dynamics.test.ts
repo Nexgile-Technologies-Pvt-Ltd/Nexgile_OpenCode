@@ -33,9 +33,8 @@ describe('the common list', () => {
     meddle: (apps) => apps.do('dynamics', 'change', { id: fire(apps.state('dynamics')), fields: { prioritycode: 3 } }),
     holdsVersion: true,
     answer: (state, text) => ['answer-case', { case: fire(state), text, from: state.queues.Support }],
-    note: (state, text) => ['write-note', { record: fire(state), text }],
+    note: { write: (state, text) => ['write-note', { record: fire(state), text }], all: (state) => state.notes.map((one: any) => textOf(one.notetext)) },
     sentOut: (state) => state.mails.map(({ text }: any) => textOf(text)),
-    inside: (state) => state.notes.map((one: any) => textOf(one.notetext)),
     own: {
       group: 'more',
       fields: {

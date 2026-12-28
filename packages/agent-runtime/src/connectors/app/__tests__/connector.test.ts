@@ -1,5 +1,6 @@
 /** The way to a system of the catalogue: the tests that every connector passes, and what only a ready connection has. */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
+import type { AppFunction } from '@nexgile/agent-connectors/run'
 import type { AppDescription } from '@nexgile/agent-connectors/schema'
 import type { Json, JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index.ts'
 import { connectorTests, type ConnectorRig } from '../../../testing/index.ts'
@@ -8,7 +9,7 @@ import { meantBy } from '../answer.ts'
 import { CallFailure } from '../../failure.ts'
 import { appSettingsProblem, openApp, rightsLackingIn } from '../index.ts'
 import { valuesOf } from '../values.ts'
-import { ODD } from './odd-app.ts'
+import { ODD, ODD_FUNCTIONS } from './odd-app.ts'
 import { callOf, connectorTo, OddSystem, settingsAt, text } from './system.ts'
 
 const open: OddSystem[] = []
@@ -297,4 +298,23 @@ test('the words beside a code, a status and the fields that are wrong say more t
   expect(wrong({ errors: [{ message: 'A return needs its number.' }], fieldErrors: { Name: [{ fieldLabel: 'Name', message: 'Too long.' }, { fieldLabel: 'Name', message: 'Too long.' }], City: [{ fieldLabel: 'City', message: 'Missing.' }] } })).toBe('Name: Too long. City: Missing. A return needs its number.')
   // what has another form says nothing, and then the first sentence stands
   for (const output of [null, 'x', {}, { errors: {}, fieldErrors: [] }, { fieldErrors: { Name: 'Too long.' } }, { errors: [{ words: 'x' }, null, 7] }] as Json[]) expect(wrong(output)).toBeNull()
+})
+
+describe('a place that keeps files for a system', () => {
+  const asking = async (ask: AppFunction) => {
+    const system = await systemOf('mia')
+    return connectorTo({ odd: { settings: settingsAt(system.url), secret: 'key-of-mia' } }, { functions: { odd: { ...ODD_FUNCTIONS.odd, 'read-old-paper': ask } } }).read(callOf('read-old-paper', { id: 'p-1' }))
+  }
+  const link = 'https://vault.odd.example.test/old/7?right=abc'
+  test('is asked only for the file behind a link that the system has given', async () => {
+    for (const ask of [
+      async ({ ask }) => (await ask({ method: 'GET', at: 'vault', path: '/old/7' })).value!,
+      async ({ ask }) => (await ask({ method: 'POST', at: 'vault', path: '/' }, {}, { link })).value!,
+    ] satisfies AppFunction[]) await expect(asking(ask)).rejects.toThrow('asks the store "vault" for something else than the file behind a link')
+  })
+  test('is no other place, whatever the link says', async () => {
+    for (const other of ['https://files.odd.example.test/old/7', 'https://vault.odd.example.test.evil.test/old/7', 'http://127.0.0.1:1/old/7', '//evil.test/old/7']) {
+      expect(await asking(async ({ ask }) => (await ask({ method: 'GET', at: 'vault', path: '/' }, {}, { link: other })).value!)).toMatchObject({ kind: 'refused', code: 'redirected' })
+    }
+  })
 })

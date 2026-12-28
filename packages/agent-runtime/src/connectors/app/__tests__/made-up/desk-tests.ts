@@ -1,5 +1,5 @@
 /**
- * What every ready connection for customers and tickets has to do (CNX-8), against the made-up copy of its system, which refuses what the real
+ * What every ready connection for customers and tickets (CNX-8), and for tasks and pages (CNX-7), has to do, against the made-up copy of its system, which refuses what the real
  * one refuses. `app-tests.ts` plays the examples; here a record is really there afterwards, once, and a customer really got a text, or did not.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
@@ -42,6 +42,8 @@ export interface DeskSystem {
   madeWith?: 'PATCH'
   /** The field of its output with the number of what was made. */
   number: string
+  /** A title is there only once, so a second one is refused over there. */
+  isUnique?: true
   /** How many records have this title over there. */
   count: (state: any, title: string) => number
   /** A record that is there from the start: how it is read, and how it is changed. */
@@ -52,13 +54,12 @@ export interface DeskSystem {
   /** Whether a change with the version of what was read is refused when somebody was faster. */
   holdsVersion: boolean
   answer: (state: any, text: string) => Asked
-  note: (state: any, text: string) => Asked
-  /** Every text that went out to a customer. */
+  /** Without it, the system has no text that only colleagues see. */
+  note?: { write: (state: any, text: string) => Asked; /** Every such text. */ all: (state: any) => string[] }
+  /** Every text that went out to a customer, or that everybody reads. */
   sentOut: (state: any) => string[]
-  /** Every text that only colleagues see. */
-  inside: (state: any) => string[]
   /** Fields of the company in what `read` gives: those that are there with their values, and one that this account cannot see. */
-  own: { fields: OwnFields; values: JsonObject; group: string; hidden?: string }
+  own?: { fields: OwnFields; values: JsonObject; group: string; hidden?: string }
   /** Whether the system can look for this text at all. One that it cannot look for is refused, and nothing is asked. */
   takesInSearch?: (words: string) => boolean
   /** Texts that a search could take for a command, and that stand in no record. */
@@ -136,26 +137,28 @@ export function deskTests(system: DeskSystem): void {
       const wants = callOf(system.make('One case'))
       await good(system.make('One case'), { attemptId: attempt(0), key: 'run-1/zero' })
       later(system.missingKnownMs)
-      if (app.actions[system.make('x')[0]]!.repeat === 'look') expect(await connector.findWrite!(wants)).toMatchObject({ kind: 'not_found' })
-      await good(system.make('One case'))
-      expect(system.count(state(), 'One case')).toBe(2)
+      if (app.actions[system.make('x')[0]]!.repeat === 'look' && !system.isUnique) expect(await connector.findWrite!(wants)).toMatchObject({ kind: 'not_found' })
+      const second = await ask(system.make('One case'))
+      expect([second.kind, system.count(state(), 'One case')]).toEqual(system.isUnique ? ['refused', 1] : ['done', 2])
     })
   })
 
   describe('an answer to the customer and a note for colleagues are two actions', () => {
     const SECRET_WORDS = 'She is annoyed, be careful. <b>&amp; "quotes"</b>'
-    test('a note never goes out', async () => {
-      await good(system.note(state(), SECRET_WORDS))
+    const { note } = system
+    if (note) test('a note never goes out', async () => {
+      await good(note.write(state(), SECRET_WORDS))
       expect(system.sentOut(state()).join()).not.toContain('annoyed')
-      expect(system.inside(state()).filter((text) => text.includes('annoyed'))).toHaveLength(1)
+      expect(note.all(state()).filter((text) => text.includes('annoyed'))).toHaveLength(1)
     })
     test('an answer goes out once, with its line breaks and signs', async () => {
-      const text = 'Guten Tag,\n\nwir prüfen das & melden uns. 🙂 1 < 2'
+      const [text, before] = ['Guten Tag,\n\nwir prüfen das & melden uns. 🙂 1 < 2', system.sentOut(state())]
       await good(system.answer(state(), text))
-      expect(system.sentOut(state())).toEqual([text])
+      expect(system.sentOut(state())).toEqual([...before, text])
     })
     test('when nobody knows whether it went out, it is looked for and not sent again', async () => {
-      for (const [index, asked] of [system.answer(state(), 'Only once'), system.note(state(), 'Only once inside')].entries()) {
+      const before = system.sentOut(state())
+      for (const [index, asked] of [system.answer(state(), 'Only once'), ...(note ? [note.write(state(), 'Only once inside')] : [])].entries()) {
         const wants = callOf(asked, { attemptId: attempt(index) })
         // a function that asks first changes something with a POST
         const { method } = app.actions[asked[0]]!.request ?? { method: 'POST' }
@@ -169,8 +172,8 @@ export function deskTests(system: DeskSystem): void {
         expect((await connector.write(wants)).kind).toBe('not_known')
         expect(await connector.findWrite!(wants)).toMatchObject({ kind: 'found', times: 1 })
       }
-      expect(system.sentOut(state())).toEqual(['Only once'])
-      expect(system.inside(state()).filter((text) => text.includes('Only once inside'))).toHaveLength(1)
+      expect(system.sentOut(state())).toEqual([...before, 'Only once'])
+      if (note) expect(note.all(state()).filter((text) => text.includes('Only once inside'))).toHaveLength(1)
     })
   })
 
@@ -209,8 +212,8 @@ export function deskTests(system: DeskSystem): void {
     })
   })
 
-  describe('the fields of this company', () => {
-    const { fields, values, group, hidden } = system.own
+  if (system.own) describe('the fields of this company', () => {
+    const { fields, values, group, hidden } = system.own!
     const wanted = (more: OwnFields = {}) => withOwn(app.actions[system.read(state())[0]]!.output, group, { ...fields, ...more } as never) as unknown as JsonObject
     test('come back by their names, with their values', async () => {
       const { output, notes } = await good(system.read(state()), { outputSchema: wanted() })

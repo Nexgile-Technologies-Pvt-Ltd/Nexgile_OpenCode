@@ -33,9 +33,8 @@ describe.each(BOTH)('the common list: $app', ({ app, service, fields, isCloud })
     meddle: (apps) => apps.do(service, 'change', { issue: 'PAY-2', priority: 'Highest', person: 'eddie' }),
     holdsVersion: true,
     answer: (_, text) => ['write-comment', { issue: 'HELP-1', text }],
-    note: (_, text) => ['write-note', { issue: 'HELP-1', text }],
+    note: { write: (_, text) => ['write-note', { issue: 'HELP-1', text }], all: (state) => state.issues.flatMap((one: any) => one.comments.filter((comment: any) => comment.is_internal).map((comment: any) => comment.text)) },
     sentOut: (state) => state.mails.map((one: any) => one.text),
-    inside: (state) => state.issues.flatMap((one: any) => one.comments.filter((comment: any) => comment.is_internal).map((comment: any) => comment.text)),
     own: {
       group: 'more',
       fields: { [FIELD.severity]: { type: 'string', nullable: true }, [FIELD.customer]: { type: 'string', nullable: true }, [FIELD.machine]: { type: 'string', nullable: true }, [FIELD.points]: { type: 'integer', nullable: true }, [FIELD.regions]: { type: 'array', items: { type: 'string' } } },

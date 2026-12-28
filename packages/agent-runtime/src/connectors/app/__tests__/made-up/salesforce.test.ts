@@ -29,9 +29,8 @@ describe('the common list', () => {
     meddle: (apps) => apps.do('salesforce', 'change', { record: fire(apps.state('salesforce')), fields: { Priority: 'Low' } }),
     holdsVersion: true,
     answer: (state, text) => ['answer-case', { case: fire(state), text }],
-    note: (state, text) => ['write-note-on-case', { case: fire(state), text }],
+    note: { write: (state, text) => ['write-note-on-case', { case: fire(state), text }], all: (state) => state.comments.filter((one: any) => one.IsPublished === false).map((one: any) => one.CommentBody) },
     sentOut: (state) => state.mails.map(({ text }: any) => text),
-    inside: (state) => state.comments.filter((one: any) => one.IsPublished === false).map((one: any) => one.CommentBody),
     own: {
       group: 'more',
       fields: {
