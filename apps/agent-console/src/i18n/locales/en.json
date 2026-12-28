@@ -8248,6 +8248,7 @@
   "schedules.running.wait": "The next one waits until it is over",
   "schedules.said.alsoRun": "The last missed start is made up for.",
   "schedules.said.back": "The schedule is as it was before the page changed it.",
+  "schedules.said.gone": "This schedule is not there any more. Somebody has taken it away, or its package does not have it any more.",
   "schedules.said.kept": "Kept. It holds from now on.",
   "schedules.said.made": "The schedule is made. It starts at its next time.",
   "schedules.said.next": "It starts next on {{at}}.",

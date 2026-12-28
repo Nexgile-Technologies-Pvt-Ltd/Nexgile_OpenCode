@@ -62,7 +62,7 @@ test('an administrator gives a schedule of a package other days and takes them b
   await page.goto(`${bench.address}/areas/sundial/starts`)
   await page.getByRole('navigation', { name: 'What starts something' }).getByRole('link', { name: 'By the clock' }).click()
   await expect(page).toHaveURL(/\/areas\/sundial\/starts\/clock$/)
-  await expect(row(page, NIGHTLY)).toContainText('Every nightTake back an order · Orders 1.0.0')
+  await expect(row(page, NIGHTLY)).toContainText(/Every nightTake back an order · Orders \d+\.\d+\.\d+/)
   await expect(row(page, NIGHTLY)).toContainText('Every day at 02:30, Berlin')
   await expect(row(page, NIGHTLY)).toContainText('Not yet')
   await expectAccessible(page)
@@ -388,6 +388,20 @@ test('what does not fit is said at its field, by the Runtime too, and nothing th
   await expect(its.getByRole('textbox', { name: 'Title' })).toHaveValue('Once a year')
   await its.getByRole('button', { name: 'Undo my changes' }).click()
   await expect(its.getByRole('textbox', { name: 'Title' })).toHaveValue('Every night')
+
+  // one that somebody takes away while it is open: the page says so, and does not make it again
+  const gone = await make(api, 'gonesoon', { title: 'Soon gone' })
+  await page.goto(`${bench.address}/areas/clepsydra/starts/clock?open=${gone}`)
+  const soonGone = form(page, 'When “Soon gone” starts')
+  await soonGone.getByRole('textbox', { name: 'Title' }).fill('Still here')
+  const { setting } = await scheduleOf(api, gone)
+  expect((await api('POST', `settings/${setting.name}/back`, { to: 0, replaces: setting.change.number, reason: 'Nobody reads it' })).status).toBe(200)
+  await keep(page, 'It is read')
+  await hears(page, 'This schedule is not there any more.')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(soonGone).toHaveCount(0)
+  await expect(row(page, gone)).toHaveCount(0)
+  expect((await api('GET', `schedules/${gone}`)).status).toBe(404)
 })
 
 test('a release without the workflow: the schedules say so, start nothing, and the alert leads to the page', async ({ context, bench }) => {

@@ -152,7 +152,7 @@ function DoneNotice({ area, said: { text, done } }: { area: string; said: Said }
   const now = useNow()
   const { title = '', next = null, run = null } = done ?? {}
   return (
-    <Notice kind={run && !run.isNew ? 'info' : 'good'}>
+    <Notice kind={(run && !run.isNew) || text === 'schedules.said.gone' ? 'info' : 'good'}>
       {t(text, { title })}
       {next && ` ${t('schedules.said.next', { at: momentIn(language, Date.parse(next)) })}`}
       {run && text === 'schedules.said.wentOn' && ` ${t('schedules.said.alsoRun')}`}
@@ -183,8 +183,19 @@ function One({ area, me, id, asked, changes, refreshList, say }: BelowProps & { 
   const { address } = useConsole()
   const known = useAnswer('schedules.get', { params: { area: area.id, schedule: id } })
   useAfter(changes, known.refresh)
-  const { data } = known
+  const { data, error } = known
   const without: Asked = { ...asked, open: { kind: 'nothing' } }
+  const wasThere = useRef(false)
+  if (data) wasThere.current = true
+  /** Somebody is about to take it away on this page. Then it is no surprise that it is gone, also when the answer to that got lost. */
+  const isGoing = useRef(false)
+  const isGone = wasThere.current && error?.code === 'not_found'
+  useEffect(() => {
+    if (!isGone) return
+    say(isGoing.current ? 'schedules.said.removed' : 'schedules.said.gone', without)
+    address.go(pathTo(area.id, without))
+    refreshList()
+  }, [isGone])
   return (
     <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,6fr)_minmax(0,5fr)]">
       <Box title={data ? t('schedules.box.when', { title: nameOf(data.schedule) }) : t('schedules.form.when')} close={() => address.go(pathTo(area.id, without))}>
@@ -202,6 +213,7 @@ function One({ area, me, id, asked, changes, refreshList, say }: BelowProps & { 
                     known={known}
                     refresh={refreshList}
                     onSaved={(text) => say(text, asked)}
+                    onGoing={(is) => (isGoing.current = is)}
                     onRemoved={(text) => {
                       say(text, without)
                       address.go(pathTo(area.id, without))
@@ -225,6 +237,7 @@ interface ChangeableProps extends Pick<BelowProps, 'area' | 'me'> {
   known: Shown<OneSchedule>
   refresh(): void
   onSaved(text: TextKey): void
+  onGoing(is: boolean): void
   onRemoved(text: TextKey): void
 }
 

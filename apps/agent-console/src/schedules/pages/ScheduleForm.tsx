@@ -55,9 +55,11 @@ interface ScheduleFormProps {
   /** `id`: the one that was kept. */
   onSaved(text: TextKey, id: string): void
   onRemoved(text: TextKey): void
+  /** Somebody is asked whether to take it away: true, and false when they go back. */
+  onGoing?(is: boolean): void
 }
 
-export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onRemoved }: ScheduleFormProps) {
+export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onRemoved, onGoing }: ScheduleFormProps) {
   const texts = useTexts()
   const { t, language } = texts
   const { client } = useConsole()
@@ -276,7 +278,7 @@ export function ScheduleForm({ area, me, choices, one, at, refresh, onSaved, onR
           {isChanged && <Button onClick={undo}>{t(one === null ? 'schedules.clear' : isBehind ? 'schedules.takeNew' : 'schedules.undo')}</Button>}
         </div>
       </div>
-      {one && setting && <Away {...forSending} setting={setting} title={nameOf(one.schedule)} isOwn={isOwn} onDone={() => {
+      {one && setting && <Away {...forSending} setting={setting} title={nameOf(one.schedule)} isOwn={isOwn} onGoing={onGoing} onDone={() => {
         undo()
         refresh()
         if (isOwn && setting.file === null) onRemoved('schedules.said.removed')
@@ -317,7 +319,7 @@ function useNewOne(area: string, name: string): { at: number | null; state: 'cha
 }
 
 /** The way back: to what the package or the settings file says, or away with one that a page has made. */
-function Away({ title, isOwn, onDone, ...props }: SettingButtonProps & { title: string; isOwn: boolean; onDone(): void }) {
+function Away({ title, isOwn, onDone, onGoing, ...props }: SettingButtonProps & { title: string; isOwn: boolean; onDone(): void; onGoing?(is: boolean): void }) {
   const { t } = useTexts()
   const { setting } = props
   if (setting.change === null || setting.value === null || setting.may === 'locked') return isOwn && setting.file !== null ? <p className="text-label text-secondary">{t('schedules.ofFile')}</p> : null
@@ -327,6 +329,8 @@ function Away({ title, isOwn, onDone, ...props }: SettingButtonProps & { title: 
       {...props}
       to={0}
       words={{ label: t(`schedules.${kind}`), title: t(`schedules.${kind}.title`, { title }), confirm: t(`schedules.${kind}.now`), more: <p className="text-label">{t(`schedules.${kind}.more`)}</p>, said: '' }}
+      onOpen={() => onGoing?.(true)}
+      onClose={() => onGoing?.(false)}
       onDone={onDone}
     />
   )

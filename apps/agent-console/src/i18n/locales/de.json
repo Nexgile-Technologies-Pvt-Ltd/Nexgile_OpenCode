@@ -8248,6 +8248,7 @@
   "schedules.running.wait": "Der nächste wartet, bis er vorbei ist",
   "schedules.said.alsoRun": "Der letzte verpasste Start wird nachgeholt.",
   "schedules.said.back": "Der Zeitplan ist wieder, wie er vor der Änderung auf der Seite war.",
+  "schedules.said.gone": "Diesen Zeitplan gibt es nicht mehr. Jemand hat ihn entfernt, oder sein Paket hat ihn nicht mehr.",
   "schedules.said.kept": "Gespeichert. Es gilt ab jetzt.",
   "schedules.said.made": "Der Zeitplan ist angelegt. Er startet zu seiner nächsten Zeit.",
   "schedules.said.next": "Er startet das nächste Mal am {{at}}.",
