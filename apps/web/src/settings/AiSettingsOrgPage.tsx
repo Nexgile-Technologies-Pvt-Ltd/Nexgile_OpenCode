@@ -8,6 +8,8 @@
  *   last four characters (`••••abcd`), the last error a workspace reported, updated; Add connection (refused before any
  *   request at 50), Edit, Replace key and Delete (typed confirmation; sessions running on it stop working at their next
  *   call). The dialogs are `AiConnectionDialog.tsx`, the rules `ai-settings-org-model.ts`.
+ * - A link to `#connect` (the home's "AI model", `CONNECT_HASH`) opens Add connection by itself, with the provider and its key only on the
+ *   new screens (`short`).
  * - The last error (owners and admins only): the newest error code a workspace's runner reported for the connection
  *   (a refused key, billing, rate limit, a missing model, the provider down or out of reach), in which workspace and
  *   when, so an admin sees why a shared connection fails without opening the workspace. A new key, provider, address
@@ -53,6 +55,7 @@ import { usePagedList } from './components/use-paged-list'
 import { formatShortDateTime } from './format'
 import { reportSettingsProblem } from './settings-crash'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
+import { useNewScreens } from '../specs/hooks/useNewScreens'
 import { CoworkSpecsPanel } from './CoworkSpecsPanel'
 import { DescribePicturesPanel } from './DescribePicturesPanel'
 import { ModelWordsPanel } from './ModelWordsPanel'
@@ -81,6 +84,9 @@ import {
   type PolicyField,
   type PolicyForm,
 } from './ai-settings-org-model'
+
+/** The part of the page that a link leads to: the form that adds a connection. */
+export const CONNECT_HASH = '#connect'
 
 type Dialog = { kind: 'add' } | { kind: 'edit'; connection: AiConnection } | { kind: 'key'; connection: AiConnection } | { kind: 'delete'; connection: AiConnection }
 
@@ -126,6 +132,8 @@ function AiSettings() {
     return { items: [...answer.items].sort((a, b) => a.name.localeCompare(b.name)), nextCursor: null }
   })
   const [dialog, setDialog] = useState<Dialog | null>(null)
+  const newScreens = useNewScreens()
+  const addButton = useRef<HTMLButtonElement>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [policyReads, setPolicyReads] = useState(0)
   // ACC-5: Nexgile's model is read again when the default connection may have changed
@@ -134,9 +142,27 @@ function AiSettings() {
   const atLimit = snapshot.status !== 'loading' && atConnectionLimit(connections.length, limit.current)
   const takenSlugs = useMemo(() => connections.map(c => c.slug), [connections])
 
+  const mayOpen = controls.manageConnections && snapshot.status === 'ready' && !atLimit
+  useEffect(() => {
+    if (!mayOpen) return
+    const onHash = () => {
+      if (window.location.hash !== CONNECT_HASH) return
+      // the form gives the focus back to what had it: its own button, as if that had been pressed
+      addButton.current?.focus()
+      setDialog(now => now ?? { kind: 'add' })
+    }
+    onHash()
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [mayOpen])
+
   function open(next: Dialog) {
     setNotice(null)
     setDialog(next)
+  }
+  function closeAdded() {
+    setDialog(null)
+    if (window.location.hash === CONNECT_HASH) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
   }
 
   const columns = useMemo<Column<AiConnection>[]>(() => {
@@ -235,7 +261,7 @@ function AiSettings() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SettingsPageHeading title={t('web.settings.ai.title')}>{t('web.settings.ai.description')}</SettingsPageHeading>
         {controls.manageConnections && (
-          <PrimaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => open({ kind: 'add' })} disabled={atLimit} aria-disabled={atLimit} data-ai-control="add">
+          <PrimaryButton ref={addButton} className="min-h-9 gap-2 max-sm:w-full" onClick={() => open({ kind: 'add' })} disabled={atLimit} aria-disabled={atLimit} data-ai-control="add">
             <Plus aria-hidden="true" className="size-4" />
             {t('web.settings.ai.add')}
           </PrimaryButton>
@@ -292,14 +318,15 @@ function AiSettings() {
         <ConnectionDialog
           editing={dialog.kind === 'edit' ? dialog.connection : null}
           takenSlugs={takenSlugs}
-          onClose={() => setDialog(null)}
+          short={newScreens}
+          onClose={closeAdded}
           onReload={async () => {
             await list.refresh()
             const id = dialog.kind === 'edit' ? dialog.connection.id : null
             return id ? list.getSnapshot().items.find(c => c.id === id) ?? null : null
           }}
           onSaved={(connection, mode) => {
-            setDialog(null)
+            closeAdded()
             list.update(items => [...items.filter(c => c.id !== connection.id), connection].sort((a, b) => a.name.localeCompare(b.name)))
             const said = t(mode === 'add' ? 'web.settings.ai.added' : 'web.settings.ai.updated', { name: connection.name })
             setNotice(said)

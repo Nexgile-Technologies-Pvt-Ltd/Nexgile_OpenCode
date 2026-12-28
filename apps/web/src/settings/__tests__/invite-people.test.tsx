@@ -7,7 +7,7 @@ import { INVITABLE_ROLES, type InvitationStartChoice } from '@nexgile/platform-c
 import { en, render, textOf } from '../../specs/__tests__/fixtures'
 import { domainOf, firstNameOf, INVITE_AT_ONCE, readAddresses, withAddresses } from '../invite/addresses'
 import { inviteAll, type InviteOptions } from '../invite/invite-all'
-import { comesWith, firstOffer } from '../invite/InvitePeople'
+import { comesWith, firstOffer, seesNothing } from '../invite/InvitePeople'
 import { InvitePreview } from '../invite/InvitePreview'
 import type { InviteOutcome } from '../pages/members-model'
 
@@ -116,6 +116,16 @@ describe('what they see first', () => {
     expect(INVITABLE_ROLES.map(role => comesWith(spec(true), role))).toEqual([null, 'web.settings.invite.start.writes', 'web.settings.invite.start.reads'])
     expect(INVITABLE_ROLES.map(role => comesWith(agent, role))).toEqual([null, null, null])
     expect(comesWith(null, 'editor')).toBeNull()
+  })
+  test('that they would see nothing is said, while nothing is chosen and everything is closed', () => {
+    const closedAgent = { ...agent, isPrivate: true }
+    const said = (starts: InvitationStartChoice[], start: InvitationStartChoice | null = null) => INVITABLE_ROLES.map(role => seesNothing(starts, start, role)?.split('.').pop() ?? null)
+    expect(said([spec(true), closedAgent])).toEqual([null, 'closed', 'closed'])
+    expect(said([closedAgent])).toEqual([null, 'closedAgents', 'closedAgents'])
+    // let in with it; something is open to everybody; nothing is there yet, which the form says already
+    for (const [starts, start] of [[[spec(true)], spec(true)], [[spec(true), agent], null], [[], null]] as const) expect(said([...starts], start)).toEqual([null, null, null])
+    const html = render(<InvitePreview name="Priya" invitedBy="Marco Ruiz" orgName="Northwind" role="viewer" start={null} isEmpty hour={9} />)
+    expect(textOf(html)).toContain(en('web.settings.invite.preview.empty'))
   })
   test('the picture greets them by name, names who invites and what they may do; nothing in it can be pressed', () => {
     const html = render(<InvitePreview name="Priya" invitedBy="Marco Ruiz" orgName="Northwind" role="editor" start={spec(false)} hour={9} />)

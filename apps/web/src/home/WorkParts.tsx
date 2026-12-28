@@ -101,7 +101,7 @@ function todayOf(entry: OrgHomeTodayEntry, orgSlug: string): { deed: string; nam
     return { deed, name: entry.name, link: { key: 'web.home.today.agent', href: studioProjectPath(orgSlug, entry.studioProjectId) } }
   }
   const deed = entry.kind === 'approved' ? APPROVED[entry.phase] : entry.kind === 'started' ? 'web.home.today.started' : entry.kind === 'wrote' ? 'web.home.today.wrote' : 'web.home.today.commented'
-  return { deed, name: entry.specName, link: { key: 'web.home.today.spec', href: specPath(orgSlug, entry.projectKey, entry.specSlug) } }
+  return { deed, name: entry.specName, link: { key: 'web.home.today.spec', href: specPath(orgSlug, entry.projectKey, entry.specSlug, entry.kind === 'approved' ? entry.phase : null) } }
 }
 
 const letters = (name: string): string => {

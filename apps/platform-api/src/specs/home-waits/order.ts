@@ -25,6 +25,7 @@ export const WAIT_TABLE: Readonly<Record<ProjectWaitKind, Said>> = {
   restricted_text: { weight: 'stops_others', action: 'decide' },
   contract_clause: { weight: 'stops_others', action: 'read' },
   open_point: { weight: 'stops_others', action: 'decide' },
+  refused_feedback: { weight: 'stops_others', action: 'decide' },
   difference: { weight: 'differs', action: 'decide' },
   meeting: { weight: 'proposed', action: 'review' },
   chat_question: { weight: 'unfinished', action: 'answer' },

@@ -10,10 +10,13 @@
  * - `hidden` are the entries that the person put off until tomorrow (put-off.ts): they are not counted, or only they are (`show`).
  */
 import type { OrgTx, SqlFragment } from '@nexgile/db'
-import { DEMAND_LIMITS, HOME_PAGE_ALERTS, PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, type DifferencePlaceKind, type FindingKind, type FlagKey, type HomePageAlert, type OpenPointKind, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
+import { DEMAND_LIMITS, HOME_PAGE_ALERTS, isDevelopmentAddress, PROJECT_HOME_LIMITS, PROJECT_WAIT_KINDS, SKILL_PROPOSAL_KINDS, type DifferencePlaceKind, type FindingKind, type FlagKey, type HomePageAlert, type OpenPointKind, type PageAlertKind, type ProjectWait, type ProjectWaitKind, type ProjectWaitShow, type SkillProposalKind } from '@nexgile/platform-client'
 import { automationActionsOf } from '../../automations/authz.ts'
 import { waitsForSql, waitsSql, placesOf } from '../../drift/differences/store.ts'
 import { DIFFERENCES_FLAG } from '../../drift/differences/env.ts'
+import { feedbackActionsOf } from '../../feedback/authz.ts'
+import { APPLICATION_FEEDBACK_FLAG } from '../../feedback/send.ts'
+import { refusedOf } from '../../feedback/senders.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { orgGitSettings } from '../../modules/git/git-settings.ts'
 import type { Logger } from '../../observability/logger.ts'
@@ -85,6 +88,7 @@ export function waitReader(deps: Pick<AppDeps, 'flags' | 'now' | 'logger'>, orgI
     contract_clause: contractScopeOn(deps.flags, orgId, who.userId),
     // who may only comment says there what they know
     open_point: may('document.comment') && deps.flags.isEnabled(OPEN_POINTS_FLAG, at),
+    refused_feedback: feedbackActionsOf(who.role)?.has('feedback.triage') === true && may('document.edit') && !who.seesNoCode && deps.flags.isEnabled(APPLICATION_FEEDBACK_FLAG, { orgId }),
     difference: deps.flags.isEnabled(DIFFERENCES_FLAG, { orgId }),
     meeting: deps.flags.isEnabled(MEETING_POINTS_FLAG, at),
     chat_question: deps.flags.isEnabled('specs.agent_chat', at),
@@ -442,6 +446,21 @@ const READ: Record<ProjectWaitKind, (q: Question) => Promise<Found>> = {
     return foundAll(q, [
       { id: `proposed_point:${project.id}`, kind: 'proposed_point', ...weighed('proposed_point'), title: isOne ? row.title : null, person: null, byAgent: true, since: iso(row.first), dueOn: null, waiting: row.waiting, number: isOne ? row.number : null },
     ])
+  },
+
+  /**
+   * An application whose people cannot send, because its address is not on the list (BTN-3): one entry for each, until somebody allows the
+   * address. A try from somebody's own machine is told on the page Connect only.
+   */
+  async refused_feedback(q) {
+    const { tx, project, reader } = q
+    const rows = await tx.named('specs.home.waits.refused_feedback')<{ id: string; name: string; addresses: string[]; refusedFrom: string; refusedAt: Date }>`
+      select s.id, s.name, s.addresses, s.refused_from as "refusedFrom", s.refused_at as "refusedAt" from feedback_senders s
+      where s.org_id = ${tx.orgId} and s.project_id = ${project.id} and s.enabled and s.refused_from is not null and ${asked(q, tx.fragment`s.id`)}`
+    return foundAll(q, rows.flatMap((r): ProjectWait[] => {
+      const refused = isDevelopmentAddress(r.refusedFrom) ? null : refusedOf(r, reader.now.getTime())
+      return refused ? [{ id: `refused_feedback:${r.id}`, kind: 'refused_feedback', ...weighed('refused_feedback'), title: r.name, person: null, byAgent: false, since: refused.at, dueOn: null, senderId: r.id, from: refused.from }] : []
+    }))
   },
 
   /**

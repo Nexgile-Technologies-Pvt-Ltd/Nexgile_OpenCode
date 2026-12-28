@@ -100,11 +100,18 @@ export function specDocumentKinds(spec: Pick<Spec, 'workflow' | 'documents'>): S
   return [...order.filter(kind => present.has(kind)), ...[...present].filter(kind => !order.includes(kind))]
 }
 
-/** The document a spec opens on without a kind in the address: the one waiting for approval, else the first. */
-export function defaultDocumentKind(spec: Pick<Spec, 'workflow' | 'documents'>): SpecDocKind | null {
+/**
+ * The document a spec opens on without a kind in the address: the one waiting for approval, else the first. Who only reads gets the last one that
+ * somebody has written: the one that waits is often still the empty headings of its template, which are for who writes them.
+ */
+export function defaultDocumentKind(spec: Pick<Spec, 'workflow' | 'documents'>, mayWrite = true): SpecDocKind | null {
   const kinds = specDocumentKinds(spec)
   const phase = phaseOf(spec)
-  return kinds.find(kind => kind === phase) ?? kinds[0] ?? null
+  const waits = kinds.findIndex(kind => kind === phase)
+  if (mayWrite) return kinds[waits] ?? kinds[0] ?? null
+  // a document's first revision is its template
+  const written = kinds.slice(0, waits + 1).findLast(kind => spec.documents.some(one => one.kind === kind && one.revision > 1))
+  return written ?? kinds[waits] ?? kinds[0] ?? null
 }
 
 /**
@@ -112,10 +119,10 @@ export function defaultDocumentKind(spec: Pick<Spec, 'workflow' | 'documents'>):
  * somebody else's approval does not take a person away from what they read or write. `moveOn`: they approved or reopened
  * a phase themselves, and go to what waits now. After the last one no document waits: they stay, and the page says what comes next.
  */
-export function shownDocumentKind(shown: SpecDocKind | null, spec: Pick<Spec, 'workflow' | 'documents'>, moveOn: boolean): SpecDocKind | null {
+export function shownDocumentKind(shown: SpecDocKind | null, spec: Pick<Spec, 'workflow' | 'documents'>, moveOn: boolean, mayWrite = true): SpecDocKind | null {
   const kinds = specDocumentKinds(spec)
   const goes = moveOn && kinds.some(kind => kind === phaseOf(spec))
-  return shown !== null && !goes && kinds.includes(shown) ? shown : defaultDocumentKind(spec)
+  return shown !== null && !goes && kinds.includes(shown) ? shown : defaultDocumentKind(spec, mayWrite)
 }
 
 /** The `thread` of the address, when it is an id (SPC-05). */
@@ -139,15 +146,16 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
   const { session } = useSession()
   // SGN-7: with a role on a part of the project, what the page reads from all of it is not there
   const part = seesLess(project)
+  const mayWrite = projectAllows(project, 'document.edit')
   /** What the address asked for while this page was still on its way (read-ahead.ts) stands there from the first moment. */
   const [first] = useState(() => {
     const spec = lookAhead(client, 'spec', `${project.id}:${specSlug}`)
-    const kind = spec ? documentKind ?? shownDocumentKind(null, spec, false) : null
+    const kind = spec ? documentKind ?? shownDocumentKind(null, spec, false, mayWrite) : null
     const documentId = contractId === null && !impact && !plan ? spec?.documents.find((d) => d.kind === kind)?.id : undefined
     return { spec, document: documentId ? lookAhead(client, 'document', documentId) : undefined }
   })
   const [spec, setSpec] = useState<Loaded<Spec>>(first.spec ? { status: 'ready', value: first.spec } : { status: 'loading' })
-  const [shownKind, setShownKind] = useState<SpecDocKind | null>(first.spec ? shownDocumentKind(null, first.spec, false) : null)
+  const [shownKind, setShownKind] = useState<SpecDocKind | null>(first.spec ? shownDocumentKind(null, first.spec, false, mayWrite) : null)
   const moveOn = useRef(false)
   /** The bar of a document that is loading makes way for the editor's. */
   const menuOpen = useRef(false)
@@ -169,7 +177,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
       const own = moveOn.current
       moveOn.current = false
       hold.stay('spec')
-      setShownKind((shown) => shownDocumentKind(shown, value, own))
+      setShownKind((shown) => shownDocumentKind(shown, value, own, mayWrite))
       setSpec((now) => (now.status === 'ready' && now.value === value ? now : { status: 'ready', value }))
     } catch (error) {
       if (mine !== specRound.current) return
@@ -178,7 +186,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
       if (specsProblem(error).gone) hold.leave('spec', () => setSpec({ status: 'notFound' }))
       else setSpec({ status: 'error', error })
     }
-  }, [client, hold, org.orgId, project.id, specSlug])
+  }, [client, hold, mayWrite, org.orgId, project.id, specSlug])
 
   useEffect(() => {
     void loadSpec(false)

@@ -15,7 +15,7 @@ import { sawWords } from '../automations/proposals-model'
 import { DELIVERY_KEYS, demandsHref, todayOf } from '../demands/model'
 import { STEP_KEYS } from '../old-system/model'
 import { NO_FILTERS, POINT_KIND_KEYS, pointFiltersSearch } from '../open-points/model'
-import { alertHref, askedApprovalPath, askPath, automationRunPath, differencePath, meetingPath, oldSystemStepPath, openPointPath, openPointsPath, projectPath, reviewWalkHref, ruleChecksPath, rulesFirstPath, skillProposalPath, statusProposalPath, suggestionHref, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
+import { alertHref, askedApprovalPath, askPath, automationRunPath, differencePath, feedbackConnectPath, meetingPath, oldSystemStepPath, openPointPath, openPointsPath, projectPath, reviewWalkHref, ruleChecksPath, rulesFirstPath, skillProposalPath, statusProposalPath, suggestionHref, threadHref, urgentFixPath, waitingTextsPath, workItemPath } from '../paths'
 import { dayWords } from '../urgent/model'
 import { homeDocumentLabel, PHASE_DOCUMENT_KEYS, type HomePlace } from './home-model'
 
@@ -46,6 +46,7 @@ export const CHIP_KEYS: Readonly<Record<Exclude<ProjectWaitKind, 'page_alert'> |
   restricted_text: 'specs.project.waits.chip.restrictedText',
   contract_clause: 'specs.project.waits.chip.contractClause',
   open_point: 'specs.project.waits.chip.openPoint',
+  refused_feedback: 'specs.project.waits.chip.refusedFeedback',
   difference: 'specs.pieces.kind.differs',
   code_differs: 'specs.project.waits.chip.codeDiffers',
   chat_question: 'specs.project.waits.chip.chatQuestion',
@@ -79,6 +80,7 @@ export const KIND_KEYS: Readonly<Record<ProjectWaitKind, string>> = {
   restricted_text: 'specs.project.waits.kind.restrictedText',
   contract_clause: 'specs.project.waits.kind.contractClause',
   open_point: 'specs.project.waits.kind.openPoint',
+  refused_feedback: 'specs.project.waits.kind.refusedFeedback',
   difference: 'specs.project.waits.kind.difference',
   chat_question: 'specs.project.waits.kind.chatQuestion',
   meeting: 'specs.project.waits.kind.meeting',
@@ -94,7 +96,7 @@ export type ChipTone = 'urgent' | 'approve' | 'differs' | 'proposed' | 'plain'
 /** What a line's chip shows: what is wrong with a passage has the look it has everywhere (UIK-3). */
 export type WaitChip = { finding: FindingKind } | { key: string; tone: ChipTone }
 
-const TONES: Readonly<Partial<Record<ProjectWaitKind, ChipTone>>> = { urgent_fix: 'urgent', blocked_item: 'urgent', approval: 'approve', difference: 'differs', meeting: 'proposed', suggestion: 'proposed', proposed_point: 'proposed', status_proposal: 'proposed', skill_proposal: 'proposed' }
+const TONES: Readonly<Partial<Record<ProjectWaitKind, ChipTone>>> = { urgent_fix: 'urgent', blocked_item: 'urgent', refused_feedback: 'urgent', approval: 'approve', difference: 'differs', meeting: 'proposed', suggestion: 'proposed', proposed_point: 'proposed', status_proposal: 'proposed', skill_proposal: 'proposed' }
 
 export function chipOf(wait: ProjectWait): WaitChip {
   if (wait.kind === 'comment' && wait.finding) return { finding: wait.finding }
@@ -132,6 +134,8 @@ export function waitHref(wait: ProjectWait, place: HomePlace): string {
       return openPointPath(orgSlug, projectKey, wait.number)
     case 'proposed_point':
       return wait.number === null ? openPointsPath(orgSlug, projectKey, pointFiltersSearch({ ...NO_FILTERS, state: 'proposed' })) : openPointPath(orgSlug, projectKey, wait.number)
+    case 'refused_feedback':
+      return feedbackConnectPath(orgSlug, projectKey, `?sender=${encodeURIComponent(wait.senderId)}`)
     case 'difference':
       return differencePath(orgSlug, projectKey, wait.number)
     case 'chat_question':
@@ -190,6 +194,7 @@ export function waitTitle(wait: ProjectWait, t: Translate): string {
     case 'proposed_point':
       return wait.title ?? t('specs.project.waits.points', { count: wait.waiting })
     case 'open_point':
+    case 'refused_feedback':
     case 'difference':
     case 'question_set':
     case 'automation_call':
@@ -265,6 +270,8 @@ export function waitDetails(wait: ProjectWait, t: Translate, now: number, locale
       ]
     case 'proposed_point':
       return [{ text: t('specs.project.waits.agentAdded', { count: wait.waiting, when }) }]
+    case 'refused_feedback':
+      return [{ text: t('specs.project.waits.refusedFrom', { address: wait.from.replace(/^https?:\/\//, ''), when }) }]
     case 'contract_clause':
       return [...due, { text: t(DELIVERY_KEYS[wait.delivery]) }, { text: wait.listName }]
     case 'difference': {

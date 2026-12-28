@@ -128,6 +128,8 @@ describe('the page', () => {
     expect(html).toContain('/o/acme/specs/CHK/items/CHK-14')
     expect(html).toContain('$1.40 of $5.00')
     for (const deed of ['approved the design of Loyalty points', 'started the spec Loyalty points', 'worked on the spec Loyalty points', 'commented on Loyalty points', 'changed the agent Refund a customer', 'joined Acme']) expect(html).toContain(deed)
+    // what was approved is what opens; the others open the spec
+    expect([...html.matchAll(/href="(\/o\/acme\/specs\/CHK\/s\/[^"]*)"[^>]*aria-label="[^"]*Loyalty points"/g)].map(([, href]): string | null => href!.split('/s/')[1]!.split('/')[1] ?? null)).toEqual(['design', null, null, null])
   })
   test('a name is text, whatever it holds', () => {
     const html = render({ home: home({ recent: [{ ...RECENT[1]!, specName: '<img src=x onerror=alert(1)>' } as never] }) })
@@ -187,6 +189,8 @@ describe('the setup list', () => {
     const said = (part: Parameters<typeof setup>[0], step: string) => { const one = steps(part).find(({ id: name }) => name === step)!; return [say(one.state), i18n.t(one.action)] }
     expect(said({}, 'ai')).toEqual(['No agent can answer without one.', 'Connect'])
     expect(said({ aiModel: 'starter' }, 'ai')).toEqual(['The starter model is on, with a daily limit.', 'Use your own'])
+    // the button that says Connect leads to the form, not to a page of settings that has it somewhere
+    expect((['none', 'starter', 'own'] as const).map((aiModel) => steps({ aiModel })[0]!.part)).toEqual(['#connect', '#connect', undefined])
     expect(said({ people: { members: 4, invited: 1 } }, 'people')).toEqual(['One invitation is on its way.', 'Invite'])
     expect(said({ people: { members: 4, invited: 0 } }, 'people')).toEqual(['4 people are here.', 'Invite'])
     expect(said({ signIn: 'domain' }, 'signIn')[1]).toBe('Go on')

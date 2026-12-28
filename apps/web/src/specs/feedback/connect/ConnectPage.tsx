@@ -6,6 +6,8 @@
  * - Which sender is shown and what is open stand in the address (`?sender=…&open=settings`), so a reload and a second tab show the same.
  * - What an application sends is no change that a page is told of, so an open page asks every few seconds.
  * - Who may not change it sees the ways and what was heard, without a key.
+ * - Where the application runs is asked above both ways: a button at an address that is not allowed sends nothing, whoever put it there. So Cowork
+ *   asks for it before the run, and an address that was refused is shown, one press away from being allowed.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -45,6 +47,7 @@ import { OtherWays } from './OtherWays'
 import { SendersStore } from './saver'
 import { SenderSettings, type Asked } from './SenderSettings'
 import { TwoLines, type TwoLinesProps } from './TwoLines'
+import { WhereItRuns } from './WhereItRuns'
 
 const REPOSITORIES_REFRESH_MS = 60_000
 const openGuide = () => void window.open(guidePath('feedback-button'), '_blank', 'noopener,noreferrer')
@@ -83,7 +86,7 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
   const lines = linesFor(origin, sender?.key ?? null, sender?.look ?? PLAIN_LOOK)
 
   // ── the presses ──
-  const [busy, setBusy] = useState<TwoLinesProps['busy']>(null)
+  const [busy, setBusy] = useState<TwoLinesProps['busy'] | 'address'>(null)
   const [cowork, setCowork] = useState<CoworkCardProps['busy']>(null)
   const [copied, setCopied] = useState<TwoLinesProps['copied']>(null)
   const [prompt, setPrompt] = useState<CoworkCardProps['prompt']>(null)
@@ -92,12 +95,16 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
   const [problem, setProblem] = useState<FeedbackProblem | null>(null)
   const [coworkProblem, setCoworkProblem] = useState<CoworkCardProps['problem']>(null)
   const [typed, setTyped] = useState<{ typed: string; problem: Words | null }>({ typed: '', problem: null })
+  /** Cowork waits for the address. */
+  const [isAskedWhere, setIsAskedWhere] = useState(false)
+  const [allowed, setAllowed] = useState<string | null>(null)
   const [run, setRun] = useState<WorkItemDetail | null>(null)
   const [started, setStarted] = useState<string | null>(null)
   const [dialog, setDialog] = useState<Asked | 'another' | null>(null)
   const [secret, setSecret] = useState<string | null>(null)
   const code = useRef<HTMLPreElement>(null)
   const promptCode = useRef<HTMLPreElement>(null)
+  const addressField = useRef<HTMLInputElement>(null)
   /** One press at a time, also before React has drawn the button that is locked. */
   const pressed = useRef(false)
 
@@ -109,27 +116,35 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
     setTested(false)
     setProblem(null)
     setCoworkProblem(null)
+    setIsAskedWhere(false)
+    setAllowed(null)
   }, [sender?.id])
 
-  /** The sender that is shown; an empty project gets its first one now, with the address that stands in the field. Null: the address is none. */
-  function withSender(): Promise<FeedbackSender> | null {
-    if (sender) return Promise.resolve(sender)
+  /** The sender that is shown, with the address that stands in the field; an empty project gets its first one now. Null: the address is none. */
+  function withSender(where = typed.typed): Promise<FeedbackSender> | null {
     let addresses: string[] = []
-    if (typed.typed.trim()) {
-      const read = withAddress([], typed.typed)
+    if (where.trim()) {
+      const read = withAddress(sender?.addresses ?? [], where)
       if ('problem' in read) {
-        setTyped({ ...typed, problem: read.problem })
+        setTyped({ typed: where, problem: read.problem })
+        addressField.current?.focus()
         return null
       }
       addresses = read.addresses
+      if (sender) {
+        setTyped({ typed: '', problem: null })
+        store.change(sender.id, { addresses })
+        return Promise.resolve({ ...sender, addresses })
+      }
     }
+    if (sender) return Promise.resolve(sender)
     return store.ensure([...project.name].slice(0, FEEDBACK_SENDER_LIMITS.nameChars).join('').trim(), addresses).then((made) => {
       setTyped({ typed: '', problem: null })
       return made
     })
   }
 
-  async function press(what: NonNullable<TwoLinesProps['busy']>, work: (there: Promise<FeedbackSender>) => Promise<void>, sentenceOf: (error: unknown) => FeedbackProblem = senderProblem) {
+  async function press(what: NonNullable<typeof busy>, work: (there: Promise<FeedbackSender>) => Promise<void>, sentenceOf: (error: unknown) => FeedbackProblem = senderProblem) {
     if (pressed.current) return
     setProblem(null)
     setTested(false)
@@ -180,6 +195,8 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
     )
 
   function addAddress() {
+    // Cowork asked for it, and goes on with it
+    if (isAskedWhere && typed.typed.trim()) return void addWithCowork()
     const read = withAddress(sender?.addresses ?? [], typed.typed)
     if ('problem' in read) return setTyped({ ...typed, problem: read.problem })
     if (!sender) return void press('address', async (there) => void (await there))
@@ -208,12 +225,22 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
     }
   }
 
-  async function addWithCowork() {
+  /** Without an address the agent would build a button that sends nothing: that is asked first, and who does not know it yet goes on. */
+  async function addWithCowork(isWithoutAddress = false) {
     if (cowork) return
     setCoworkProblem(null)
     setStarted(null)
-    const there = withSender()
+    if (!isWithoutAddress && !sender?.addresses.length && !typed.typed.trim()) {
+      setIsAskedWhere(true)
+      setTyped({ typed: '', problem: { key: 'specs.feedback.connect.address.first' } })
+      addressField.current?.focus()
+      return
+    }
+    if (isWithoutAddress) setTyped({ typed: '', problem: null })
+    const there = withSender(isWithoutAddress ? '' : typed.typed)
+    // it is still asked while what was typed is no address
     if (!there) return
+    setIsAskedWhere(false)
     setCowork('item')
     try {
       const one = await there
@@ -229,6 +256,15 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
     }
   }
 
+  const unsaved = sender && state.problem?.senderId === sender.id && (
+    <div className="flex min-w-0 flex-col items-start gap-2" data-connect-unsaved="">
+      <FeedbackProblemNotice problem={state.problem} />
+      <span className="flex flex-wrap gap-2">
+        <SecondaryButton onClick={() => void store.save()}>{t('specs.project.retry')}</SecondaryButton>
+        <SecondaryButton onClick={() => store.forget(sender.id)}>{t('specs.feedback.connect.settings.takeBack')}</SecondaryButton>
+      </span>
+    </div>
+  )
   const bar = (
     <PageBar
       title={t('specs.feedback.connect.title')}
@@ -264,6 +300,25 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
                   </select>
                 </label>
               )}
+              {mayChange && (
+                <WhereItRuns
+                  sender={sender}
+                  now={now}
+                  address={typed}
+                  fieldRef={addressField}
+                  busy={busy === 'address'}
+                  onLater={isAskedWhere ? () => void addWithCowork(true) : null}
+                  allowed={allowed}
+                  unsaved={place.open === 'settings' ? null : unsaved}
+                  onAddress={(value) => setTyped({ typed: value, problem: null })}
+                  onAddAddress={addAddress}
+                  onAllow={(address) => {
+                    if (!sender) return
+                    store.change(sender.id, { addresses: [...sender.addresses, address] })
+                    setAllowed(address)
+                  }}
+                />
+              )}
               <CoworkCard
                 workItem={sender?.workItem ?? null}
                 itemHref={(key) => workItemPath(org.slug, project.key, key)}
@@ -286,24 +341,15 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
                 now={now}
                 isOld={state.isOld}
                 mayChange={mayChange}
-                busy={busy}
+                busy={busy === 'address' ? null : busy}
                 copied={copied}
                 tested={tested}
                 problem={problem}
-                address={typed}
                 areSettingsOpen={place.open === 'settings'}
                 settings={
                   sender && (
                     <div className="flex min-w-0 flex-col gap-3">
-                      {state.problem?.senderId === sender.id && (
-                        <div className="flex min-w-0 flex-col items-start gap-2" data-connect-unsaved="">
-                          <FeedbackProblemNotice problem={state.problem} />
-                          <span className="flex flex-wrap gap-2">
-                            <SecondaryButton onClick={() => void store.save()}>{t('specs.project.retry')}</SecondaryButton>
-                            <SecondaryButton onClick={() => store.forget(sender.id)}>{t('specs.feedback.connect.settings.takeBack')}</SecondaryButton>
-                          </span>
-                        </div>
-                      )}
+                      {unsaved}
                       <SenderSettings key={sender.id} sender={sender} takenName={state.takenName?.senderId === sender.id ? state.takenName.name : null} saving={state.saving} onChange={(change, save) => store.change(sender.id, change, save)} onAsk={setDialog} />
                     </div>
                   )
@@ -313,8 +359,6 @@ function Connect({ org, project, client, onNotAllowed }: { org: CurrentOrg; proj
                 onTest={() => void sendTest()}
                 onSettings={() => go({ open: place.open === 'settings' ? null : 'settings' })}
                 onSwitchOn={() => sender && store.change(sender.id, { enabled: true })}
-                onAddress={(value) => setTyped({ typed: value, problem: null })}
-                onAddAddress={addAddress}
               />
               <OtherWays org={org} project={project} client={client} mayChange={mayChange} open={place.open} onOpen={(part) => go({ open: part })} onNotAllowed={onNotAllowed} />
             </div>

@@ -14,6 +14,7 @@ import { linesFor, NO_KEY } from '../model'
 import { requestOf } from '../OtherWays'
 import { SenderSettings, type SenderSettingsProps } from '../SenderSettings'
 import { TwoLines, type TwoLinesProps } from '../TwoLines'
+import { WhereItRuns, type WhereItRunsProps } from '../WhereItRuns'
 import { KEY, NOW, ORIGIN, sender, SENDER_ID, sentTest } from './fixtures'
 
 const SCRIPT = '<script>alert(1)</script>'
@@ -72,6 +73,59 @@ describe('Let Cowork add it', () => {
   })
 })
 
+describe('Where does your application run?', () => {
+  const card = (o: Partial<WhereItRunsProps> = {}) =>
+    render(<WhereItRuns sender={sender()} now={NOW} address={{ typed: '', problem: null }} fieldRef={createRef<HTMLInputElement>()} busy={false} onLater={null} allowed={null} onAddress={noop} onAddAddress={noop} onAllow={noop} {...o} />)
+  const at = '2027-01-14T11:58:00.000Z'
+
+  test('is asked until somebody said it; then the addresses stand there, and one more is a press away', () => {
+    const empty = card({ sender: null })
+    expect(textOf(empty)).toContain('Where does your application run?')
+    expect(textOf(empty)).toContain('Without an address, only this page can use the button.')
+    expect(presses(empty)).toEqual(['address-add'])
+    expect(textOf(card({ sender: sender({ addresses: [] }) }))).toContain('Nobody can send with the button until its address stands here.')
+    const there = card({ sender: sender({ addresses: ['https://shop.example', 'http://localhost:3000'] }) })
+    expect(textOf(there)).toContain('Runs at shop.example localhost:3000 development Another address')
+    expect(presses(there)).toEqual(['address-more'])
+    expect(there).not.toContain('data-connect-address=')
+  })
+  test('an address that is none is said at its field', () => {
+    const markup = card({ sender: sender({ addresses: [] }), address: { typed: 'shop', problem: { key: 'specs.feedback.connect.address.notAnAddress', values: { address: SCRIPT } } } })
+    expect(tagOf(markup, 'address')).toMatch(/aria-invalid="true" aria-describedby="[^" ]+-hint [^" ]+-problem"/)
+    expect(textOf(markup)).toContain(`“${SCRIPT}” is not a web address.`)
+    expect(markup).not.toContain('<script>')
+  })
+  test('Cowork asks for it first, and who does not know it yet can go on', () => {
+    const problem = { key: 'specs.feedback.connect.address.first' }
+    const asked = card({ sender: null, address: { typed: '', problem }, onLater: noop })
+    expect(textOf(asked)).toContain('Say first where your application runs.')
+    expect(presses(asked)).toEqual(['address-add', 'later'])
+    // somebody else said it meanwhile
+    expect(presses(card({ onLater: noop }))).toEqual(['address-more'])
+  })
+  test('one that was refused is told, loudly, and is one press away; allowed, it is said once', () => {
+    const refused = card({ sender: sender({ addresses: [], refusedFrom: 'https://shop.example', refusedAt: at }) })
+    expect(refused).toContain('role="alert"')
+    expect(textOf(refused)).toContain('Somebody wanted to send from shop.example 2 minutes ago and could not: this address is not allowed. Allow shop.example')
+    expect(presses(refused)).toEqual(['allow', 'address-add'])
+    // the server has not said yet that it is allowed, and the page does not wait for it
+    const allowed = card({ sender: sender({ refusedFrom: 'https://shop.example', refusedAt: at }), allowed: 'https://shop.example' })
+    expect(allowed).not.toContain('role="alert"')
+    expect(textOf(allowed)).toContain('What people send from shop.example arrives from now on.')
+    // it could not be saved: that is what is said
+    expect(textOf(card({ allowed: 'https://shop.example', unsaved: <p>not saved</p> }))).not.toContain('arrives from now on')
+    expect(textOf(card({ allowed: 'https://shop.example', unsaved: <p>not saved</p> }))).toContain('not saved')
+  })
+  test('one that can never be allowed says why, and so does one address too many', () => {
+    const plain = card({ sender: sender({ refusedFrom: 'http://intranet.example', refusedAt: at }) })
+    expect(textOf(plain)).toContain('“http://intranet.example” has to begin with https://.')
+    expect(presses(plain)).toEqual(['address-more'])
+    const full = card({ sender: sender({ addresses: Array.from({ length: 10 }, (_, i) => `https://s${i}.example`), refusedFrom: 'https://shop.example', refusedAt: at }) })
+    expect(textOf(full)).toContain('An application can have 10 addresses. Remove one first.')
+    expect(presses(full)).toEqual(['address-more'])
+  })
+})
+
 describe('Add two lines yourself', () => {
   const card = (o: Partial<TwoLinesProps> = {}) => {
     const one = o.sender === undefined ? sender() : o.sender
@@ -88,7 +142,6 @@ describe('Add two lines yourself', () => {
         copied={null}
         tested={false}
         problem={null}
-        address={{ typed: '', problem: null }}
         areSettingsOpen={false}
         settings={<p>the settings</p>}
         onCopy={noop}
@@ -96,20 +149,17 @@ describe('Add two lines yourself', () => {
         onTest={noop}
         onSettings={noop}
         onSwitchOn={noop}
-        onAddress={noop}
-        onAddAddress={noop}
         {...o}
       />,
     )
   }
 
-  test('in an empty project: the lines without a key, the question for the address, and that nothing was heard yet', () => {
+  test('in an empty project: the lines without a key, and that nothing was heard yet', () => {
     const markup = card({ sender: null })
     expect(textOf(markup)).toContain(`<nexgile-feedback form="${NO_KEY}">`)
     expect(textOf(markup)).toContain('Your key is made when you copy them.')
-    expect(textOf(markup)).toContain('Where does your application run?')
     expect(textOf(markup)).toContain('Not heard from yet')
-    expect(presses(markup)).toEqual(['address-add', 'copy', 'live', 'test'])
+    expect(presses(markup)).toEqual(['copy', 'live', 'test'])
   })
   test('the lines are text, can be reached with the keyboard and have a name', () => {
     const markup = card()
@@ -136,12 +186,6 @@ describe('Add two lines yourself', () => {
     expect(tagOf(markup, 'test')).toMatch(/disabled="" .*aria-busy="true"|aria-busy="true".*disabled=""/)
     expect(tagOf(markup, 'copy')).not.toContain('disabled=""')
   })
-  test('an address that is none is said at its field', () => {
-    const markup = card({ sender: sender({ addresses: [] }), address: { typed: 'shop', problem: { key: 'specs.feedback.connect.address.notAnAddress', values: { address: SCRIPT } } } })
-    expect(tagOf(markup, 'address')).toMatch(/aria-invalid="true" aria-describedby="[^" ]+-hint [^" ]+-problem"/)
-    expect(textOf(markup)).toContain(`“${SCRIPT}” is not a web address.`)
-    expect(markup).not.toContain('<script>')
-  })
   test('one that is switched off says so and can be switched on again; the settings are open below', () => {
     const markup = card({ sender: sender({ enabled: false }), areSettingsOpen: true })
     expect(textOf(markup)).toContain('This application is switched off')
@@ -155,7 +199,6 @@ describe('Add two lines yourself', () => {
     expect(markup).not.toContain('nfb_k')
     expect(textOf(markup)).toContain('Not heard from yet')
     expect(textOf(markup)).not.toContain('the settings')
-    expect(textOf(card({ sender: null, mayChange: false }))).not.toContain('Where does your application run?')
   })
   test('tests: of this application, the newest three, marked, with what was sent along, and none that is over', () => {
     const tests = [

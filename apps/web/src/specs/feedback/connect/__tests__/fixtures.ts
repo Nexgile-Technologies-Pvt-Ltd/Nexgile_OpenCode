@@ -22,6 +22,8 @@ export const sender = (o: Partial<FeedbackSender> = {}): FeedbackSender =>
     firstHeardAt: null,
     lastHeardAt: null,
     lastHeardFrom: null,
+    refusedFrom: null,
+    refusedAt: null,
     workItem: null,
     createdBy: uuid('a501', 1),
     createdAt: '2027-01-14T09:00:00.000Z',

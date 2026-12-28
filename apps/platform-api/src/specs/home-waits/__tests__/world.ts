@@ -24,9 +24,9 @@ export interface WaitsFor {
 }
 
 /** The light kinds are made first, so that a list in the order of its age is wrong. */
-export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point', 'old_system', 'page_alert', 'chat_question', 'difference', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
+export const MADE = ['status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point', 'old_system', 'page_alert', 'chat_question', 'difference', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'urgent_fix'] as const satisfies readonly ProjectWaitKind[]
 /** Their places in the list. */
-export const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'difference', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point'] as const satisfies readonly ProjectWaitKind[]
+export const IN_ORDER = ['urgent_fix', 'contract_clause', 'restricted_text', 'expert_question', 'rule_check', 'question_set', 'automation_call', 'blocked_item', 'comment', 'approval', 'open_point', 'refused_feedback', 'difference', 'chat_question', 'page_alert', 'old_system', 'status_proposal', 'suggestion', 'meeting', 'skill_proposal', 'proposed_point'] as const satisfies readonly ProjectWaitKind[]
 
 export const dayAt = (now: number, days: number): string => new Date(now + days * DAY).toISOString().slice(0, 10)
 
@@ -128,6 +128,16 @@ export async function anOpenPoint(sql: Admin, o: WaitsFor, of: { at?: Date; titl
     ${of.kind === 'assumption' ? 'It is kept for 30 days.' : null}, ${owner}, ${of.dueOn ?? null}::date, ${of.by ? 'agent' : 'person'}, ${of.by ?? o.other}, ${at}, ${at})`
   if (owner) await sql`insert into open_point_events (id, org_id, project_id, point_id, event, person_id, source, created_by, created_at) values (${id()}, ${o.orgId}, ${o.projectId}, ${point}, 'assigned', ${owner}, 'person', ${o.other}, ${at})`
   return point
+}
+
+/** An application of the project that tried to send from an address that nobody allowed. */
+export async function aRefusedSender(sql: Admin, o: WaitsFor, of: { at?: Date; name?: string; from?: string; addresses?: string[]; enabled?: boolean } = {}): Promise<string> {
+  const sender = id()
+  const at = of.at ?? new Date(o.now - MINUTE)
+  const key = `nfb_${Buffer.concat([Buffer.from(o.orgId.replaceAll('-', ''), 'hex'), crypto.getRandomValues(new Uint8Array(24))]).toString('base64url')}`
+  await sql`insert into feedback_senders (id, org_id, project_id, name, public_key, addresses, enabled, refused_from, refused_at, created_by, created_at, updated_at) values (${sender}, ${o.orgId}, ${o.projectId},
+    ${of.name ?? `The shop ${++n}`}, ${key}, ${`{${(of.addresses ?? []).join(',')}}`}::text[], ${of.enabled ?? true}, ${of.from ?? 'https://shop.example'}, ${at}, ${o.other}, ${at}, ${at})`
+  return sender
 }
 
 /** A chat of the person's own whose answer ended with questions to them. */
@@ -243,6 +253,7 @@ export async function oneOfEach(sql: Admin, o: WaitsFor, real?: { specId: string
 
   out.automation_call = await aCall(sql, o, { at: at.automation_call })
   out.open_point = await anOpenPoint(sql, o, { at: at.open_point })
+  out.refused_feedback = await aRefusedSender(sql, o, { at: at.refused_feedback })
   out.blocked_item = await aBlockedItem(sql, o, { at: at.blocked_item })
   out.comment = await aComment(sql, o, spec.documentId, { at: at.comment, quote: 'the basket' })
   out.approval = (await anApproval(sql, o, { at: at.approval })).id

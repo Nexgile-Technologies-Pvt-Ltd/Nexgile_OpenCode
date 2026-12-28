@@ -22,6 +22,8 @@ import {
   FEEDBACK_KEY_OF_SENDER,
   FEEDBACK_SENDER_LIMITS,
   FEEDBACK_SENDER_SECRET,
+  isDevelopmentAddress,
+  matchingAddress,
   PLAIN_LOOK,
   senderAddress,
   SENT_FEEDBACK_LIMITS,
@@ -101,6 +103,8 @@ export interface SenderRow {
   firstHeardAt: Date | null
   lastHeardAt: Date | null
   lastHeardFrom: string | null
+  refusedFrom: string | null
+  refusedAt: Date | null
   workItem: { id: string; projectKey: string; number: number; title: string; status: string } | null
   createdBy: string | null
   createdAt: Date
@@ -110,7 +114,7 @@ export interface SenderRow {
 const COLUMNS = (tx: OrgTx) => tx.fragment`
   s.id, s.org_id as "orgId", s.project_id as "projectId", s.name, s.public_key as "publicKey", s.key_made_at as "keyMadeAt", s.addresses,
   s.enabled, s.secret_encrypted as "secretEncrypted", s.secret_made_at as "secretMadeAt", s.look, s.first_heard_at as "firstHeardAt",
-  s.last_heard_at as "lastHeardAt", s.last_heard_from as "lastHeardFrom",
+  s.last_heard_at as "lastHeardAt", s.last_heard_from as "lastHeardFrom", s.refused_from as "refusedFrom", s.refused_at as "refusedAt",
   (select jsonb_build_object('id', w.id, 'projectKey', wp.key, 'number', w.number, 'title', w.title, 'status', w.status)
     from work_items w join spec_projects wp on wp.org_id = w.org_id and wp.id = w.project_id where w.org_id = s.org_id and w.id = s.work_item_id) as "workItem", s.created_by as "createdBy", s.created_at as "createdAt", s.updated_at as "updatedAt"`
 
@@ -147,6 +151,31 @@ export async function senderHeard(tx: OrgTx, id: string, from: string, now: Date
     where org_id = ${tx.orgId} and id = ${id}`
 }
 
+/** An address on the developer's own machine, as `isDevelopmentAddress` reads it. */
+const LOCAL_ADDRESS = '^https?://(localhost|127[.]0[.]0[.]1|\\[::1\\])(:|$)'
+const REFUSED_MS = FEEDBACK_SENDER_LIMITS.refusedDays * 86_400_000
+/** So that a page with many visitors writes one row now and then, and not one for each of them. */
+const REFUSED_AGAIN_MS = 10_000
+
+/**
+ * An address that is not on the sender's list tried to send: which, and when, so that somebody hears of it. The last one stands there; but a
+ * try from somebody's own machine does not take the place of a real address.
+ */
+export async function senderRefused(tx: OrgTx, id: string, origin: string, now: Date): Promise<void> {
+  const from = origin.toLowerCase()
+  if (from.length > 300) return
+  await tx.named('feedback.sender_refused')`
+    update feedback_senders set refused_from = ${from}, refused_at = ${now}
+    where org_id = ${tx.orgId} and id = ${id} and (refused_at is null or refused_at <= ${new Date(now.getTime() - REFUSED_AGAIN_MS)})
+      and (${!isDevelopmentAddress(from)}::boolean or refused_at is null or refused_from ~ ${LOCAL_ADDRESS} or refused_at <= ${new Date(now.getTime() - REFUSED_MS)})`
+}
+
+/** What `senderRefused` wrote, while it still matters: a week long, and until the address is on the list. */
+export function refusedOf(s: Pick<SenderRow, 'refusedFrom' | 'refusedAt' | 'addresses'>, now: number): { from: string; at: string } | null {
+  if (s.refusedFrom === null || s.refusedAt === null || new Date(s.refusedAt).getTime() <= now - REFUSED_MS) return null
+  return matchingAddress(s.addresses, s.refusedFrom) === null ? { from: s.refusedFrom, at: iso(s.refusedAt) } : null
+}
+
 const iso = (d: Date): string => new Date(d).toISOString()
 const isoOrNull = (d: Date | null): string | null => (d ? iso(d) : null)
 
@@ -162,7 +191,8 @@ export const workItemOf = (s: Pick<SenderRow, 'workItem'>): FeedbackSenderWorkIt
     open: (OPEN_STATUSES as readonly string[]).includes(s.workItem.status),
   }
 
-export function senderJson(s: SenderRow, withKey: boolean): FeedbackSender {
+export function senderJson(s: SenderRow, withKey: boolean, now: number): FeedbackSender {
+  const refused = refusedOf(s, now)
   return {
     id: s.id,
     projectId: s.projectId,
@@ -176,6 +206,8 @@ export function senderJson(s: SenderRow, withKey: boolean): FeedbackSender {
     firstHeardAt: isoOrNull(s.firstHeardAt ?? s.lastHeardAt),
     lastHeardAt: isoOrNull(s.lastHeardAt),
     lastHeardFrom: s.lastHeardFrom,
+    refusedFrom: refused?.from ?? null,
+    refusedAt: refused?.at ?? null,
     workItem: workItemOf(s),
     createdBy: s.createdBy,
     createdAt: iso(s.createdAt),
@@ -340,7 +372,7 @@ export function feedbackSenderHandlers(deps: AppDeps, envOf: (ctx: RequestContex
   const ofSender = { action: 'feedback.triage', orgFrom: 'params.orgId', resource: feedbackSenderResource } as const
   const answer = (ctx: RequestContext, s: SenderRow) => {
     traceProject(ctx, s.projectId)
-    return { sender: senderJson(s, true) }
+    return { sender: senderJson(s, true, deps.now()) }
   }
   return {
     'specs.feedbackSenders.list': {
@@ -351,7 +383,7 @@ export function feedbackSenderHandlers(deps: AppDeps, envOf: (ctx: RequestContex
         const { tx } = orgScope(ctx)
         traceProject(ctx, params.projectId)
         const mayChange = ctx.principal.kind === 'user' && Boolean((await feedbackActionsOn(tx, ctx.principal.userId, params.projectId))?.has('feedback.triage'))
-        return { senders: (await sendersOfProject(tx, params.projectId)).map((s) => senderJson(s, mayChange)) }
+        return { senders: (await sendersOfProject(tx, params.projectId)).map((s) => senderJson(s, mayChange, deps.now())) }
       },
     },
     'specs.feedbackSenders.create': {

@@ -14,8 +14,8 @@ In Nexgile open the project, then **Feedback** and **Connect**. There are two wa
   end of the `body` of each page. The copied lines have the address of your Nexgile and your key in them.
 
 ```html
-<script src="https://the-address-of-your-nexgile/button/feedback-1.0.2.js" async crossorigin="anonymous"
-  integrity="sha384-hMkv204F3qkK289mzwCSxGc4wVovOFZ0aXIr/zyWYcawMU8rcBQPEE2w7u3TjCyq"></script>
+<script src="https://the-address-of-your-nexgile/button/feedback-1.0.3.js" async crossorigin="anonymous"
+  integrity="sha384-rCEw4h3IWoOGihqJSLk3bYFf3+rdnL+yFFJ/Wg317q90Nv44kjoypf9SPNkTQIP9"></script>
 <nexgile-feedback form="nfb_..."></nexgile-feedback>
 ```
 
@@ -122,7 +122,7 @@ working; to get a newer one, copy the two lines again.
 | The person reads | Why |
 |---|---|
 | No connection. Your words are still here. | Nexgile did not answer. **Try again** sends the same message; it never becomes two |
-| Cannot be sent now. Your words are still here. | The key was changed or switched off, the page's address is not on its list, or the organisation's switch is off. Your browser's console shows a CORS error, because we do not tell a page which of them |
+| Cannot be sent now. Your words are still here. | The key was changed or switched off, the page's address is not on its list, or the organisation's switch is off. Your browser's console shows a CORS error, because we do not tell a page which of them. When it is the address, **Connect** and **Feedback** in Nexgile name it, and one press allows it |
 | Too many messages came from here. | 10 an hour from one IP address |
 | Thank you. Your words arrived, the picture did not. | **Try again** sends the picture for the same message |
 | A picture of this page cannot be made here. | See [above](#what-a-picture-does-not-show). The words can be sent without it |

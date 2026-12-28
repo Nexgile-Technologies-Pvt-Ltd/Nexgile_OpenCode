@@ -145,12 +145,14 @@ with a copied key, and what its owner does then, is in [feedback-senders.md](../
 
 - **Refusals by reason**: `sum by (reason) (increase(feedback_application_rejected_total{job="nexgile-platform-api"}[1h]))`, and
   the log line `feedback.application_rejected` with `org_id` where the key was a real one. `key`: no such key, changed, switched off, or its
-  project is closed. `origin`: the page's address is not on the list. `signature`: a wrong or late one, or no secret key was made.
+  project is closed. `origin`: the page's address is not on the list (only from a program: a
+  browser asks first and then sends nothing, so look at `refused_from` below). `signature`: a wrong or late one, or no secret key was made.
   `off`: `specs.feedback_button` or `specs.enabled`. `rate_limited`: 10 an hour from one IP address for one sender, or 1,000 a UTC
   day for the sender. `honeypot`: a program filled in the hidden field. `validation`: the words, the name or the address.
 - **"Our button says it cannot send now."** Ask for the address of the page as it stands in the browser, and compare it with
-  the sender's list: `https://shop.example` and `https://www.shop.example` are two addresses, and so are two ports. In the
-  database: `begin; set local app.org_id = '<org>'; select name, enabled, addresses, key_made_at, last_heard_at, last_heard_from from
+  the sender's list: `https://shop.example` and `https://www.shop.example` are two addresses, and so are two ports. The page **Connect** names the address that was
+  refused last, and one press allows it. In the
+  database: `begin; set local app.org_id = '<org>'; select name, enabled, addresses, refused_from, refused_at, last_heard_at, last_heard_from from
   feedback_senders where project_id = '<project>'; rollback;`. A page with a strict `Content-Security-Policy` needs our address
   in `connect-src`: nothing reaches us then, and the browser's console says so.
 - **"The picture did not arrive."** A message is stored before its files. Each file has an address that is good once and for an hour.

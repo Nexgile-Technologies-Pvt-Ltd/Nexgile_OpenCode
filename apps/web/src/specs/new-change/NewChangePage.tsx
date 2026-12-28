@@ -24,7 +24,7 @@ import { useSession } from '../../shell/session'
 import { useOnce } from '../../studio/once'
 import { needsSetup, readinessStoreFor, useAgentReadiness } from '../agent/readiness'
 import { AgentSetupCard, setupCardOf } from '../agent/AgentSetupCard'
-import { useUsableConnections } from '../agent/connect-ai'
+import { useConnectAi } from '../agent/connect-ai'
 import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
 import { answerProblemKey } from '../agent/chat/model'
 import { createdHref } from '../agent/chat/proposals'
@@ -348,7 +348,7 @@ function NewChange({ org, project, client }: OfProject) {
         {chatProblem && <SpecsProblemNotice problem={{ key: chatProblem.key, ...(chatProblem.values ? { values: chatProblem.values } : {}) }} />}
         <SpecsProblemNotice problem={problem} />
         {(failedKey || chatProblem) && <p className="text-label-sm text-secondary" data-change-kept="">{t('specs.newChange.kept')}</p>}
-        {noAgent && view.at !== 'made' && <NoAgent org={org} project={project} client={client} isOff={isOff} readiness={readiness.readiness} />}
+        {noAgent && view.at !== 'made' && <NoAgent org={org} project={project} client={client} isOff={isOff} readiness={readiness.readiness} onReady={() => focusSoon(() => (isFocusLost() ? box.current : null))} />}
         {isReadingCode && (
           <FromCode
             client={client} org={org} project={project} isLocked={isBusy}
@@ -459,19 +459,28 @@ function Chip({ file, onRemove }: { file: ChangeFile; onRemove(): void }) {
   )
 }
 
-/** Why the agent does not write with them, and who can change that. */
-function NoAgent({ org, project, client, isOff, readiness }: OfProject & { isOff: boolean; readiness: ReturnType<typeof useAgentReadiness>['readiness'] }) {
+/** Why the agent does not write with them, and who can change that; an owner connects a provider here, beside the words that wait for it. */
+function NoAgent({ org, project, client, isOff, readiness, onReady }: OfProject & { isOff: boolean; readiness: ReturnType<typeof useAgentReadiness>['readiness']; onReady(): void }) {
   const { t } = useTranslation()
+  const look = () => readinessStoreFor(client, org.orgId, project.id).load()
   // a provider is connected, and none is the default: the card has a button for each, where "as soon as one is connected" would send them in a circle
-  const usable = useUsableConnections(client, org.orgId, !isOff && readiness !== null && setupCardOf(readiness).kind === 'setUp')
-  if (readiness && usable.length > 0) return <AgentSetupCard client={client} orgId={org.orgId} orgSlug={org.slug} readiness={readiness} onChanged={() => readinessStoreFor(client, org.orgId, project.id).load()} />
+  const { busy, problem, usable, dialog, onSetUp } = useConnectAi(client, org.orgId, { isMissing: !isOff && readiness !== null && setupCardOf(readiness).kind === 'setUp', onChanged: () => look().then(onReady) })
+  if (readiness && usable.length > 0) return <AgentSetupCard client={client} orgId={org.orgId} orgSlug={org.slug} readiness={readiness} onChanged={look} />
   if (isOff || !readiness) return <p className="text-center text-label-sm text-secondary" data-change-no-agent="off">{t('specs.newChange.noAgent.off')}</p>
   const card = setupCardOf(readiness)
   const values = card.values.error ? { ...card.values, error: t(card.values.error) } : card.values
+  if (card.kind === 'setUp') return (
+    <div className="flex min-w-0 flex-col items-center gap-2 text-center text-label-sm" data-change-no-agent="setUp">
+      <p className="wrap-anywhere text-secondary">{t('specs.newChange.noAgent.yours')}</p>
+      <SecondaryButton className="min-h-9 max-sm:min-h-11 pointer-coarse:min-h-11" disabled={busy} onClick={(event) => onSetUp(event.currentTarget)} data-change-connect="">{t(busy ? 'specs.agent.setup.saving' : 'specs.agent.missing.connect')}</SecondaryButton>
+      {problem && <SpecsProblemNotice problem={{ key: problem }} />}
+      {dialog}
+    </div>
+  )
   return (
     <p className="text-center text-label-sm wrap-anywhere text-secondary" data-change-no-agent={card.kind}>
-      {card.kind === 'setUp' ? t('specs.newChange.noAgent.yours') : t(card.bodyKey, values)}{' '}
-      {(card.kind === 'setUp' || card.kind === 'openSettings') && <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/ai`} className={SPECS_LINK}>{t('specs.agent.setup.openSettings')}</ShellLink>}
+      {t(card.bodyKey, values)}{' '}
+      {card.kind === 'openSettings' && <ShellLink href={`/o/${encodeURIComponent(org.slug)}/settings/ai`} className={SPECS_LINK}>{t('specs.agent.setup.openSettings')}</ShellLink>}
     </p>
   )
 }

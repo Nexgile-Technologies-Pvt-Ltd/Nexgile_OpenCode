@@ -5,14 +5,15 @@
  * The work item (`workItemOfSender`) says all that an agent needs, in the words of packages/feedback-button (`agentTask`), which are also
  * what **Copy the prompt** copies. It is an item like any other: a person starts its run, the run opens a pull request, and
  * people merge it. A sender has one that is open. Asked for again, the open one is the answer; when the key or the look changed
- * since, the two lines in its text are replaced by the ones of now, and everything else in it stays as people left it.
+ * since, the two lines in its text are replaced by the ones of now, and so is the line with the allowed addresses. Everything else in it stays
+ * as people left it.
  *
  * A test message is kept for a day beside the feedback (`feedback_tests`), never in it: it has no number, no theme, no part in a
  * count, an export or what an agent reads. Its files are not taken, and who sent it is not kept.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { linesOf, newestOf, type LineSettings } from '@nexgile/feedback-button/lines'
-import { agentTask } from '@nexgile/feedback-button/prompt'
+import { ADDRESSES_LINE, addressesLine, agentTask } from '@nexgile/feedback-button/prompt'
 import released from '@nexgile/feedback-button/versions.json'
 import { FEEDBACK_SENDER_LIMITS, SENT_FEEDBACK_LIMITS, type FeedbackKind, type FeedbackMetadata, type FeedbackTest, type SPECS_FEEDBACK_SENDER_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../authz/authorize.ts'
@@ -50,7 +51,7 @@ export async function workItemOfSender(
   const there = workItemOf(sender)
   if (there?.open) {
     const item = await readItem(tx, there.id, { forUpdate: true })
-    const purpose = item?.purpose.replace(OUR_LINES, () => linesOf(lines))
+    const purpose = item?.purpose.replace(OUR_LINES, () => linesOf(lines)).replace(ADDRESSES_LINE, () => addressesLine(sender.addresses))
     if (purpose !== undefined && purpose !== item!.purpose) await updateWorkItem(tx, env.workItems, actor, there.id, { description: { purpose } }, { ignoreVersion: true })
     return { sender, made: false }
   }
@@ -162,7 +163,7 @@ export function feedbackConnectHandlers(deps: AppDeps, envOf: (ctx: RequestConte
         const actor = { ...actorOf(ctx), ...personOf(ctx) }
         await check(tx, actor, 'workItem.write', { projectId: row.projectId })
         const { sender, made } = await workItemOfSender(tx, { ...envOf(ctx), workItems: workItemsContext(deps, ctx), origin: deps.config.publicUrl }, actor, row)
-        return { sender: senderJson(sender, true), workItem: workItemOf(sender)!, made }
+        return { sender: senderJson(sender, true, deps.now()), workItem: workItemOf(sender)!, made }
       },
     },
     'specs.feedbackSenders.tests': {

@@ -265,7 +265,7 @@ test('a chat that cannot begin keeps its message, and another page can be looked
   // Nobody connected an AI model here: said while it starts, not only afterwards
   const noModel = page.locator('[data-chat-start] [data-no-model]')
   await expect(noModel).toContainText(en('cloud.start.noModel.waits'))
-  await expect(noModel.getByRole('link', { name: en('cloud.start.noModel.connect') })).toHaveAttribute('href', `/o/${org.slug}/settings/ai`)
+  await expect(noModel.getByRole('link', { name: en('cloud.start.noModel.connect') })).toHaveAttribute('href', `/o/${org.slug}/settings/ai#connect`)
   await expectNoSeriousViolations(page)
   await shot(page, 'chat-starts')
 
