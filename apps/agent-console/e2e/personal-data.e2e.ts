@@ -2,6 +2,7 @@
 import type { Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
 import { expect, test } from './support/bench.ts'
+import { settled } from './support/settled.ts'
 
 const isWide = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 const LETTER = { number: 'L-1', to: 'Magdalena Hollerbach', address: 'Lindenstraße 5, 10117 Berlin', text: 'Dear Magdalena Hollerbach,\n\nwe have changed your address.\n\nYour clinic' }
@@ -117,6 +118,100 @@ test('whoever decides about a letter reads the name on it, and whoever only look
   expect(answers.join()).toContain('[person 1')
   expect(answers.join()).not.toContain('Hollerbach')
   await context.close()
+})
+
+test('each role sees what it may, its routes give no more, and the other area does not know that there is one', async ({ browser, bench }) => {
+  const { id } = await bench.tell('hiddenLetter', { role: 'approver', letter: { ...LETTER, number: 'L-2' } })
+  const at = `${bench.address}/api/v1/areas/clinic`
+  const headers = { origin: new URL(bench.address).origin }
+  // whoever has nothing to do with an approval is not told that it exists
+  const WHO = { administrator: 404, operator: 200, approver: 200, builder: 404, auditor: 200, 'head-nurse': 404 } as const
+  for (const [role, letter] of Object.entries(WHO)) {
+    const context = await browser.newContext()
+    await bench.signInAs(context, `One ${role}`, { clinic: [role] })
+    const page = await context.newPage()
+    await page.goto(`${bench.address}/areas/clinic/overview`)
+    // a role that only a package knows has no overview
+    const isOffered = role !== 'head-nurse'
+    if (isOffered) await expect(page.getByRole('table', { name: 'Personal data' }).getByRole('row')).toHaveCount(6)
+    else await expect(page.getByRole('heading', { name: 'There is no such page' })).toBeVisible()
+    expect([role, (await context.request.get(at)).status()]).toEqual([role, isOffered ? 200 : 403])
+
+    const answer = await context.request.get(`${at}/approvals/${id}`)
+    expect([role, answer.status()]).toEqual([role, letter])
+    const text = await answer.text()
+    expect([role, text.includes('Hollerbach')]).toEqual([role, role === 'approver'])
+    if (role !== 'approver') {
+      const refused = await context.request.post(`${at}/approvals/${id}/decide`, { headers, data: { answer: 'yes' } })
+      expect([role, refused.ok() ? (await refused.json()).outcome : refused.status()]).toEqual([role, letter === 200 ? 'refused' : 404])
+      expect(await refused.text()).not.toContain('Hollerbach')
+    }
+    await context.close()
+  }
+
+  const context = await browser.newContext()
+  await bench.signInAs(context, 'Grace', { finance: ['administrator', 'operator', 'approver', 'builder', 'auditor'] })
+  for (const path of ['', '/inbox', `/approvals/${id}`]) {
+    const answer = await context.request.get(at + path)
+    expect([path, answer.status()]).toEqual([path, 404])
+    expect(await answer.text()).not.toMatch(/Clinic|Hollerbach|person 1/)
+  }
+  expect((await context.request.get(`${at.replace('/clinic', '/finance')}/approvals/${id}`)).status()).toBe(404)
+  expect((await context.request.post(`${at}/approvals/${id}/decide`, { headers, data: { answer: 'yes' } })).status()).toBe(404)
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/clinic/overview`)
+  await expect(page.getByRole('main')).not.toContainText('Personal data')
+  await context.close()
+})
+
+test('a slow answer, a broken one and none: the page says so, and stands after the next try', async ({ context, page, bench }) => {
+  test.setTimeout(180_000)
+  await bench.signInAs(context, 'Ada', { clinic: ['builder'] })
+  const table = page.getByRole('table', { name: 'Personal data' })
+  let how: 'slow' | 'broken' | 'none' | 'well' = 'slow'
+  await page.route('**/api/v1/areas/clinic', async (route) => {
+    if (how === 'broken') return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'internal', message: 'x', requestId: 'r-9' } }) })
+    if (how === 'none') return route.abort('connectionrefused')
+    if (how === 'slow') await new Promise((done) => setTimeout(done, 5_000))
+    return route.continue()
+  })
+  await page.goto(`${bench.address}/areas/clinic/overview`)
+  // what the page does not know yet, it does not say
+  await expect(page.getByRole('main')).toContainText('Loading')
+  await expect(table).toHaveCount(0)
+  await expect(table.getByRole('row')).toHaveCount(6, { timeout: 10_000 })
+  for (const next of ['broken', 'none'] as const) {
+    how = next
+    await page.reload()
+    await expect(page.getByRole('main')).toContainText(next === 'broken' ? 'Something went wrong in the Runtime.' : 'Nothing came yet.')
+    await expect(table).toHaveCount(0)
+    // it asks again by itself
+    how = 'well'
+    await expect(table.getByRole('row')).toHaveCount(6, { timeout: 45_000 })
+  }
+})
+
+test('the whole way with the keyboard, with the same letter in two tabs: one yes, and both say the same', async ({ context, page, bench }) => {
+  const { id } = await bench.tell('hiddenLetter', { role: 'approver', letter: { ...LETTER, number: 'L-3' } })
+  await bench.signInAs(context, 'Lea', { clinic: ['approver'] })
+  await page.goto(`${bench.address}/areas/clinic/inbox/${id}`)
+  const second = await context.newPage()
+  await second.goto(`${bench.address}/areas/clinic/inbox/${id}`)
+  for (const one of [page, second]) await expect(one.getByText('Magdalena Hollerbach', { exact: true })).toBeVisible()
+  await page.bringToFront()
+  await settled(page)
+  const yes = page.getByRole('main').getByRole('button', { name: /^(Yes|Approve|Send)/ }).first()
+  for (let i = 0; i < 60 && !(await yes.evaluate((element) => element === document.activeElement)); i++) await page.keyboard.press('Tab')
+  await expect(yes).toBeFocused()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('main')).toContainText(/Nothing waits for you\.|This is the next one\./)
+  // whoever decided still reads what they decided about
+  for (const one of [page, second]) {
+    await one.goto(`${bench.address}/areas/clinic/inbox/${id}`)
+    await expect(one.getByText('Magdalena Hollerbach', { exact: true })).toBeVisible()
+    await expect(one.getByRole('main').getByRole('button', { name: /^(Yes|Approve|Send)/ })).toHaveCount(0)
+  }
 })
 
 test('the page with 1,000 entries stands within a second', async ({ context, page, bench }) => {
