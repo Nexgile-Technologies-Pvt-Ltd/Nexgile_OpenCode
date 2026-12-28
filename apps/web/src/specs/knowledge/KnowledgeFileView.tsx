@@ -7,7 +7,7 @@
  */
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CircleHelp, Copy, Download, ExternalLink, FilePlus2, FolderInput, ImageIcon, ListChecks, Pencil, RotateCw, Scale, TextCursorInput, Trash2 } from 'lucide-react'
+import { CircleHelp, Copy, Download, ExternalLink, FilePlus2, FolderInput, ImageIcon, ListChecks, Lock, Pencil, RotateCw, Scale, Send, TextCursorInput, Trash2 } from 'lucide-react'
 import type { KnowledgeFile, KnowledgeFileDetail, KnowledgeFolder } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { LoadingStatus } from '../../shell/LoadingState'
@@ -62,6 +62,12 @@ export interface FileAsks {
   onDelete(): void
   /** A new page below this one. `onMade` takes it in the place of opening it. Null where none can be. */
   onNewBelow: ((onMade?: (page: Pick<KnowledgeFile, 'id' | 'name'>) => void) => void) | null
+  /** KNW-3: makes something of everybody's of it; null: it is that already, or the person may not add anything there. */
+  onPublish: (() => void) | null
+  /** Takes it back for oneself; null: somebody else has opened it, or can. */
+  onKeepPrivate: (() => void) | null
+  /** Makes a copy that only the person sees. */
+  onCopyPrivately: (() => void) | null
 }
 
 export interface KnowledgeFileViewProps extends FileAsks {
@@ -103,7 +109,7 @@ interface FileBar extends Pick<PageBarProps, 'title' | 'state' | 'fact' | 'actio
 }
 
 /** The way to the file itself, and the menu of everything that can be done with it. */
-function useFileBar({ detail, actions, connections, onRename, onMove, onCopy, onDelete, onNewBelow }: KnowledgeFileViewProps, meeting: OpenMeeting | null): FileBar {
+function useFileBar({ detail, actions, connections, onRename, onMove, onCopy, onDelete, onNewBelow, onPublish, onKeepPrivate, onCopyPrivately }: KnowledgeFileViewProps, meeting: OpenMeeting | null): FileBar {
   const { t } = useTranslation()
   const frame = useDocumentFrame()
   const { file, versions } = detail
@@ -115,12 +121,20 @@ function useFileBar({ detail, actions, connections, onRename, onMove, onCopy, on
     : canDownload && file.kind === 'file'
       ? { id: 'download', label: t('specs.knowledge.versions.download'), icon: Download, onSelect: () => follow(knowledgeDownloadPath(orgId, file.id, file.currentVersion)), data: { 'data-knowledge-file-download': '' } }
       : null
+  // KNW-3: who sees it goes before everything else that can be done with it, and what gives way is in the menu
+  const reach: PageBarAction | null = onPublish
+    ? { id: 'publish', label: t('specs.knowledge.mine.publish.open'), icon: Send, primary: true, onSelect: onPublish, data: { 'data-knowledge-publish': '' } }
+    : onKeepPrivate
+      ? { id: 'keep-private', label: t('specs.knowledge.mine.keep'), icon: Lock, onSelect: onKeepPrivate, data: { 'data-knowledge-keep-private': '' } }
+      : null
   const busy = actions.busy
   const isKeptHere = file.source === null || file.source.kind === 'api'
+  const own = [onCopyPrivately && { id: 'copy-privately', label: t('specs.knowledge.mine.copy'), icon: Lock, onSelect: onCopyPrivately }]
   const menu: PageBarGroup[] = [
     {
       id: 'see',
       entries: [
+        reach && itself,
         file.pictures > 0 && actions.onPictures && { id: 'pictures', label: t('specs.knowledge.pictures.open', { count: file.pictures }), icon: ImageIcon, onSelect: () => actions.onPictures?.() },
         // beside what may come from a meeting it is offered in the panel already
         meeting && {
@@ -145,6 +159,7 @@ function useFileBar({ detail, actions, connections, onRename, onMove, onCopy, on
             file.kind === 'note' && onNewBelow && { id: 'page-below', label: t('specs.knowledge.pages.newBelow'), icon: FilePlus2, onSelect: () => onNewBelow() },
             isKeptHere && { id: 'move', label: t('specs.knowledge.folders.move'), icon: FolderInput, onSelect: onMove },
             isKeptHere && { id: 'copy', label: t('specs.knowledge.pages.copy'), icon: Copy, onSelect: onCopy },
+            ...own,
             isImageFile(file) && {
               id: 'describe',
               label: t(file.description ? 'specs.knowledge.describe.edit' : 'specs.knowledge.page.describe'),
@@ -155,7 +170,7 @@ function useFileBar({ detail, actions, connections, onRename, onMove, onCopy, on
               },
             },
           ]
-        : [],
+        : own,
     },
     {
       id: 'remove',
@@ -167,7 +182,7 @@ function useFileBar({ detail, actions, connections, onRename, onMove, onCopy, on
         : [],
     },
   ]
-  return { title: file.name, state: fileState(t, file, locale), fact: fileFact(t, file, actions.addedBy, locale), actions: [itself, connections], menu }
+  return { title: file.name, state: fileState(t, file, locale), fact: fileFact(t, file, actions.addedBy, locale), actions: [reach ?? itself, connections], menu }
 }
 
 const NOTHING = () => undefined
@@ -338,7 +353,7 @@ function AboutFile({ detail, actions, folders, row }: KnowledgeFileViewProps & {
   const { file } = detail
   const { locale } = actions
   const isImage = isImageFile(file)
-  const path = folderPath(folders, standsIn(folders, file))
+  const path = [...(file.private ? [t('specs.knowledge.mine.title')] : []), ...folderPath(folders, standsIn(folders, file))]
   const fact = (id: string, name: string, what: ReactNode) => (
     <div className="flex min-w-0 flex-wrap gap-x-2" key={id} data-knowledge-fact={id}>
       <dt className="text-foreground/70">{name}</dt>
@@ -352,6 +367,7 @@ function AboutFile({ detail, actions, folders, row }: KnowledgeFileViewProps & {
         {fact('kind', t('specs.knowledge.page.facts.kind'), kindWords(t, file, locale))}
         {file.documentId === null && fact('version', t('specs.knowledge.page.facts.version'), formatNumber(file.currentVersion, { locale }))}
         {fact('added', t('specs.knowledge.page.facts.added'), t('specs.knowledge.page.facts.addedBy', { person: actions.addedBy, when: changedAt(file, locale) }))}
+        {file.private && fact('reach', t('specs.knowledge.mine.fact'), t('specs.knowledge.mine.onlyYou'))}
         {path.length > 0 && fact('folder', t('specs.knowledge.page.facts.folder'), path.join(' / '))}
       </dl>
       <div className="flex min-w-0 flex-col gap-2 empty:hidden">

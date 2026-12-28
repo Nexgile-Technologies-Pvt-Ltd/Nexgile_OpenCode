@@ -6,6 +6,7 @@
  * - `…/knowledge/<fileId>`: a file or note (`KnowledgeFileView.tsx`), at a passage with `?version=` and `?passage=` (TRC-6);
  * - `…/knowledge/drawings`, `…/knowledge/drawings/<id>`: the clickable designs and slides, and one of them (KNW-5, `../drawings/`);
  * - `?folder=<id>`, `?source=<id>`, `?q=<words>`: a folder, a connected source, what a search found (`KnowledgeMiddle.tsx`);
+ * - `?show=mine`: what this person keeps for themselves (KNW-3). It is another place for the server, whose files and folders have addresses here;
  * - nothing: what needs somebody, and what is connected. `?source=new` connects a source.
  *
  * Everyone with a role on the project reads and searches the files; its Editors, Admins and Owners add and change them. The page never
@@ -31,7 +32,7 @@ import { DocumentFrame, InFrame } from '../editor/DocumentFrame'
 import { uncoverText } from '../editor/document-frame'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
-import { asksForMeeting, drawingPath, drawingsPath, knowledgeAddressOf, knowledgeConnectPath, knowledgeFilePath, knowledgeFolderPath, knowledgePath, knowledgePlaceOf, knowledgeSearchPath, type KnowledgeAddress, type KnowledgePlace } from '../paths'
+import { asksForMeeting, drawingPath, drawingsPath, knowledgeAddressOf, knowledgeConnectPath, knowledgeFilePath, knowledgeFolderPath, knowledgeMinePath, knowledgePath, knowledgePlaceOf, knowledgeSearchPath, type KnowledgeAddress, type KnowledgePlace } from '../paths'
 import { seesLess } from '../permissions'
 import { saveDownload } from '../restricted/DownloadLink'
 import type { SpecsProblem } from '../specs-errors'
@@ -53,7 +54,7 @@ import { countOf, countsWords, downloadProblem, standsIn, takesPage, treeProblem
 import { canEraseKnowledge } from './removal-model'
 import { useCopies } from './SimilarFiles'
 import { canDecideKnowledge } from './sources-model'
-import { folderHere, itemOf, levelKey, openAt, placeInTree, refOf, rulesOf, type KnowledgeRow } from './tree-model'
+import { isIn, itemOf, levelKey, MINE, openAt, OURS, placeInTree, refOf, rulesOf, spotHere, type KeptBy, type KnowledgeRow, type Spot } from './tree-model'
 import { useAddedFiles, useArrivals } from './use-added-files'
 import { useCanAskForSources, useCanConnectPlaces } from './use-can-connect'
 import { useFileActions } from './useFileActions'
@@ -63,6 +64,7 @@ import { useKnowledgeTree } from './use-knowledge-tree'
 import { useKnowledgeUpload } from './useKnowledgeUpload'
 import { useMiddleHeading } from './use-middle-heading'
 import { useOpenFile } from './use-open-file'
+import { useOwnPlace } from './use-own-place'
 import { usePeopleNames } from './usePeopleNames'
 import { useTreeSearch } from './use-tree-search'
 // what stands here while the next page of the project is read
@@ -119,14 +121,17 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
 
   // ── the files ───────────────────────────────────────────────────────────────
   const scope = useMemo(() => ({ orgId, projectId }), [orgId, projectId])
-  const { data, store } = useKnowledgeTree(client, orgId, projectId, !isPart)
+  const own = useOwnPlace(client, orgId, projectId, !isPart && !isGuest)
+  const { data, store, mine } = useKnowledgeTree(client, orgId, projectId, !isPart, own.id)
   const file = useOpenFile(client, orgId, projectId, fileId)
   const detail = file.open?.state === 'ready' ? file.open.detail : null
   const asked = address.is === 'search' ? address.text : null
   const passages = useKnowledgeSearch(client, orgId, projectId, asked)
   const treeSearch = useTreeSearch(asked, useCallback((text: string) => knowledgeSearchPath(orgSlug, projectKey, text), [orgSlug, projectKey]), passages.again)
   const [round, setRound] = useState(0)
-  const list = useFoundFiles(client, orgId, projectId, treeSearch.filter, isPart || isFiltering(treeSearch.filter), round)
+  const isFiltered = isFiltering(treeSearch.filter)
+  const list = useFoundFiles(client, orgId, projectId, treeSearch.filter, isPart || isFiltered, round)
+  const ownList = useFoundFiles(client, orgId, own.id ?? '', treeSearch.filter, isFiltered && own.id !== null, round)
   const names = usePeopleNames(client, scope, isGuest)
   const copies = useCopies(client, orgId, projectId, !isPart)
   const added = useAddedFiles(client, orgId)
@@ -144,17 +149,24 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   /** The folder that holds what is below the open page; undefined: it has none. */
   const ownFolder = fileId === null ? undefined : data.folders.find((f) => f.pageId === fileId)?.id
   const levelShown = folderId ?? ownFolder ?? null
+  /** The level that the middle shows. Nothing of a source is in what the person keeps, so there it is the one of the tree. */
+  const shownKey = address.is === 'mine' ? levelKey(MINE, null) : levelShown === null ? null : levelKey(isIn(mine, levelShown) ? MINE : '', levelShown)
+  const level = shownKey === null ? undefined : data.levels.get(shownKey)
   useEffect(() => {
-    store.need('page', levelShown === null ? [] : [levelKey('', levelShown)])
+    store.need('page', shownKey === null ? [] : [shownKey])
     return () => store.need('page', [])
-  }, [store, levelShown])
+  }, [store, shownKey])
   const openRow = useMemo(
-    () => openAt(data, isDrawings ? { is: drawingId === null ? 'drawings' : 'drawing', id: drawingId ?? '' } : fileId === null ? address : { is: 'file', id: fileId }, detail?.file ?? null, projectId),
-    [data, address, fileId, isDrawings, drawingId, detail, projectId],
+    () => openAt(data, isDrawings ? { is: drawingId === null ? 'drawings' : 'drawing', id: drawingId ?? '' } : fileId === null ? address : { is: 'file', id: fileId }, detail?.file ?? null, projectId, mine),
+    [data, address, fileId, isDrawings, drawingId, detail, projectId, mine],
   )
   const itself = useMemo(() => (fileId === null ? null : placeInTree(data.levels, { fileId })), [data.levels, fileId])
   /** Where something new goes: the open folder, or that of the open file. */
-  const here = folderHere(data, folderId, detail?.file ?? null, projectId)
+  const here = spotHere(data, { isMine: address.is === 'mine', folderId }, detail?.file ?? null, projectId, mine)
+  /** What somebody keeps for themselves is theirs to change, whatever their role in the project is. */
+  const mayChange = (of: KeptBy) => (of === MINE ? own.mayHave : canManage)
+  /** The id that a place has for the server. The person's own one is made when they first keep something there. */
+  const placeOf = async (of: KeptBy): Promise<string> => (of === OURS ? projectId : (own.id ?? own.make()))
 
   // ── what is said ────────────────────────────────────────────────────────────
   const { announcement, setAnnouncement, announceNews } = useAnnouncement()
@@ -202,10 +214,12 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     after.current?.()
     after.current = null
   }, [open])
-  const leave = (from: string | null) => goAfterWindow(from === null ? start : knowledgeFolderPath(orgSlug, projectKey, from), { replace: true })
+  const pathOfSpot = ({ of, folderId: into }: Spot) => (into !== null ? knowledgeFolderPath(orgSlug, projectKey, into) : of === MINE ? knowledgeMinePath(orgSlug, projectKey) : start)
+  const leave = (from: Spot) => goAfterWindow(pathOfSpot(from), { replace: true })
+  const spotOf = (shown: KnowledgeFile): Spot => ({ of: shown.projectId === own.id ? MINE : OURS, folderId: standsIn(data.folders, shown) })
   const dropFiles = (fileIds: readonly string[]) => {
     added.drop(fileIds)
-    if (fileId !== null && fileIds.includes(fileId)) leave(detail ? standsIn(data.folders, detail.file) : null)
+    if (fileId !== null && fileIds.includes(fileId)) leave(detail ? spotOf(detail.file) : { of: OURS, folderId: null })
     refresh()
   }
   const putFile = (now: KnowledgeFile) => {
@@ -218,7 +232,7 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
   const uploads = useKnowledgeUpload({
     client,
     scope,
-    folderId: here,
+    folderId: here.folderId,
     inGroups: true,
     locale,
     onSay: setAnnouncement,
@@ -235,10 +249,13 @@ function ProjectFiles({ org, project, fileId, drawingId, client }: { org: Curren
     // after this drawing: the frame folds the tree in one of its own
     if (isSaying) queueMicrotask(uncoverText)
   }, [isSaying])
-  const addsIn = (into: string | null): KnowledgeAdds => ({
-    onAddFiles: () => choose(into),
-    onNewPage: () => setOpen({ is: 'newPage', under: into === null ? null : { folderId: into }, path: folderPath(data.folders, into) }),
-    onNewFolder: () => setOpen({ is: 'newFolder', parentId: into }),
+  const take = (files: File[], { of, folderId: into }: Spot) => void placeOf(of).then((id) => pick(files, into, { orgId, projectId: id }), (error: unknown) => setProblem(knowledgeProblem(error)))
+  /** The names of what something goes below, from the top. */
+  const pathOfNames = ({ of, folderId: into }: Spot) => [...(of === MINE ? [t('specs.knowledge.mine.title')] : []), ...folderPath(data.folders, into)]
+  const addsIn = (into: Spot): KnowledgeAdds => ({
+    onAddFiles: () => choose(into.folderId, (files) => take(files, into)),
+    onNewPage: () => setOpen({ is: 'newPage', of: into.of, under: into.folderId === null ? null : { folderId: into.folderId }, path: pathOfNames(into) }),
+    onNewFolder: () => setOpen({ is: 'newFolder', of: into.of, parentId: into.folderId }),
   })
   const adds = addsIn(here)
 

@@ -2,22 +2,19 @@
  * KNW-2: the windows about a page, a folder or a file with everything below it: where it goes, how much is deleted with it, and what brings
  * it back.
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FileText, Folder } from 'lucide-react'
 import type { KnowledgeFile, KnowledgeFolder, KnowledgeTreeCounts, KnowledgeTreeInside, KnowledgeTreeItem, KnowledgeTreeRef } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { codeOf, detailsOf, reasonOf } from '../../shell/errors'
-import { ListSearch } from '../components/ListSearch'
-import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SpecsProblemNotice } from '../components/parts'
 import { useSending } from '../contents/useSending'
 import type { SpecsProblem } from '../specs-errors'
 import { EraseOffer } from './KnowledgeDialogs'
 import { countOf, countsWords, foldersFor, pagesFor, treeProblem, withoutItself, type TreeSpot } from './pages-model'
+import { optionsNamed, PlaceChoice, TOP, type PlaceOption } from './PlaceChoice'
 import { TYPING_MS } from './use-found-files'
-
-const sameRef = (a: KnowledgeTreeRef | null, b: KnowledgeTreeRef | null): boolean => JSON.stringify(a) === JSON.stringify(b)
 
 /** The pages whose name has these words, once the person stops typing. Null: they are being asked for. */
 function useNamedPages(words: string, find: (words: string) => Promise<readonly KnowledgeFile[]>): { files: readonly KnowledgeFile[] | null; problem: SpecsProblem | null } {
@@ -47,33 +44,27 @@ export function MoveKnowledgeDialog({ folders, item, from, findPages, move, onCl
   onClose(): void
 }) {
   const { t } = useTranslation()
-  const id = useId()
-  /** Undefined: nothing is chosen; null: the top. */
-  const [to, setTo] = useState<KnowledgeTreeRef | null | undefined>(undefined)
+  const [to, setTo] = useState<string | undefined>(undefined)
   const [typed, setTyped] = useState('')
   const { busy, problem, run } = useSending(treeProblem)
   const words = typed.trim()
   const named = useNamedPages(words, findPages)
-  const spots = useMemo(() => foldersFor(folders, item), [folders, item])
-  const shown = useMemo((): TreeSpot[] => {
-    if (words === '') return spots
-    const asked = words.toLowerCase()
-    return [...spots.filter(({ name, path }) => [...path, name].join(' ').toLowerCase().includes(asked)), ...pagesFor(folders, item, named.files ?? [])]
-  }, [spots, words, folders, item, named.files])
-  const option = (under: KnowledgeTreeRef | null, label: string, level: number, note: string | null, isPage = false) => {
-    const Icon = isPage ? FileText : Folder
-    const value = under === null ? 'top' : 'fileId' in under ? under.fileId : under.folderId
-    return (
-      <label key={value} className={`flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-label-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent ${note ? 'opacity-60' : 'hover:bg-hover'}`} style={{ paddingInlineStart: `${level * 0.75}rem` }}>
-        <input type="radio" name={`${id}-to`} checked={to !== undefined && sameRef(to, under)} disabled={note !== null || busy} onChange={() => setTo(under)} data-knowledge-move-to={value} />
-        {under !== null && <Icon aria-hidden="true" className="size-4 shrink-0 text-accent" />}
-        <span className="min-w-0 wrap-anywhere">{label}</span>
-        {note && <span className="shrink-0 text-muted-foreground">{note}</span>}
-      </label>
-    )
-  }
   const here = t('specs.knowledge.tree.isHere')
-  const noteOf = ({ under, refused }: TreeSpot) => (from !== null && sameRef(under, { folderId: from }) ? here : refused === null ? null : t(refused === 'cycle' ? 'specs.knowledge.tree.isBelowIt' : 'specs.knowledge.tree.isTooDeep'))
+  const optionOf = useCallback(
+    ({ under, name, path, level, isPage, refused }: TreeSpot): PlaceOption => ({
+      value: 'fileId' in under ? under.fileId : under.folderId,
+      name,
+      path,
+      level,
+      isPage,
+      note: from !== null && 'folderId' in under && under.folderId === from ? here : refused === null ? null : t(refused === 'cycle' ? 'specs.knowledge.tree.isBelowIt' : 'specs.knowledge.tree.isTooDeep'),
+    }),
+    [t, from, here],
+  )
+  const spots = useMemo(() => foldersFor(folders, item).map(optionOf), [folders, item, optionOf])
+  const pages = useMemo(() => pagesFor(folders, item, named.files ?? []).map(optionOf), [folders, item, named.files, optionOf])
+  const shown = words === '' ? spots : [...optionsNamed(spots, words), ...pages]
+  const underOf = (value: string): KnowledgeTreeRef | null => (value === TOP ? null : pages.some((page) => page.value === value) ? { fileId: value } : { folderId: value })
   return (
     <SettingsDialog
       name="knowledge-move"
@@ -83,7 +74,7 @@ export function MoveKnowledgeDialog({ folders, item, from, findPages, move, onCl
       scrollBody
       onClose={onClose}
       onSubmit={() => {
-        if (to !== undefined) void run(() => move(to), onClose)
+        if (to !== undefined) void run(() => move(underOf(to)), onClose)
       }}
       actions={
         <>
@@ -92,26 +83,7 @@ export function MoveKnowledgeDialog({ folders, item, from, findPages, move, onCl
         </>
       }
     >
-      <div className="[&_input]:h-9 [&_input]:rounded-md [&_input]:border-border pointer-coarse:[&_input]:h-11">
-        <ListSearch
-          aria-label={t('specs.knowledge.pages.move.find')}
-          placeholder={t('specs.knowledge.pages.move.find')}
-          value={typed}
-          maxLength={120}
-          onChange={(event) => {
-            setTyped(event.target.value)
-            // what is chosen is always in sight
-            setTo(undefined)
-          }}
-        />
-      </div>
-      <fieldset className="flex min-w-0 flex-col gap-0.5" aria-busy={named.files === null} data-knowledge-move-places={shown.length}>
-        <legend className="sr-only">{t('specs.knowledge.folders.chooseWhere')}</legend>
-        {words === '' && option(null, t('specs.knowledge.folders.top'), 1, from === null ? here : null)}
-        {shown.map((spot) => option(spot.under, words === '' ? spot.name : [...spot.path, spot.name].join(' / '), words === '' ? spot.level : 1, noteOf(spot), spot.isPage))}
-        {named.files === null && <SkeletonRows rows={2} label={t('specs.knowledge.search.searching')} />}
-        {words !== '' && named.files !== null && !named.problem && shown.length === 0 && <p role="status" className="text-label-sm text-muted-foreground">{t('specs.knowledge.tree.nothingFound')}</p>}
-      </fieldset>
+      <PlaceChoice typed={typed} onTyped={setTyped} options={shown} topNote={from === null ? here : null} isSearching={named.files === null} hasFailed={named.problem !== null} chosen={to} onChoose={setTo} busy={busy} findLabel={t('specs.knowledge.pages.move.find')} />
       <SpecsProblemNotice problem={problem ?? named.problem} />
     </SettingsDialog>
   )

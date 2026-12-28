@@ -1,14 +1,14 @@
 /** KNW-1: the windows of the Knowledge page that ask for a name, and the question before the copy of a source's file is deleted. The others are in `PageWindows.tsx`. */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { KNOWLEDGE_FOLDER_NAME_MAX_CHARS, knowledgeNameProblem, type KnowledgeFile, type KnowledgeFolder } from '@nexgile/platform-client'
+import { KNOWLEDGE_FOLDER_NAME_MAX_CHARS, knowledgeNameProblem, type KnowledgeFile } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { codeOf } from '../../shell/errors'
 import { SpecsProblemNotice } from '../components/parts'
 import { useSending } from '../contents/useSending'
 import type { SpecsProblem } from '../specs-errors'
-import { folderNameKey, folderPath } from './folders-model'
+import { folderNameKey } from './folders-model'
 import { knowledgeProblem } from './model'
 import { nameOf, nameParts } from './name-model'
 
@@ -77,16 +77,15 @@ export function NameDialog({ name, title, label, hint, initial = '', saveLabel, 
   )
 }
 
-/** The names of a folder: without `folder` it is a new one in `parentId`. */
-export function KnowledgeFolderDialog({ folders, folder, parentId, save, onClose }: { folders: readonly KnowledgeFolder[]; folder?: { name: string }; parentId: string | null; save(name: string): Promise<void>; onClose(): void }) {
+/** The name of a folder: of `folder`, or of a new one. `path`: what a new one goes below, from the top. */
+export function KnowledgeFolderDialog({ folder, path = [], save, onClose }: { folder?: { name: string }; path?: readonly string[]; save(name: string): Promise<void>; onClose(): void }) {
   const { t } = useTranslation()
-  const path = folderPath(folders, parentId).join(' / ')
   return (
     <NameDialog
       name="knowledge-folder"
       title={folder ? t('specs.knowledge.folders.renameOf', { name: folder.name }) : t('specs.knowledge.folders.new')}
       label={t('specs.knowledge.folders.name')}
-      hint={!folder && path !== '' ? t('specs.knowledge.tree.goesIn', { folder: path }) : undefined}
+      hint={path.length === 0 ? undefined : t('specs.knowledge.tree.goesIn', { folder: path.join(' / ') })}
       initial={folder?.name ?? ''}
       saveLabel={t(folder ? 'specs.knowledge.folders.save' : 'specs.knowledge.folders.create')}
       check={(typed) => (folderNameKey(typed.trim()) === null ? typed.trim() : null)}

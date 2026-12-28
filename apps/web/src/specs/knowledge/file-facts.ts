@@ -1,4 +1,5 @@
 /** KNW-1: what the line above an open file says of it, in words and without React: its kind and length or its state, and who checked or added it. */
+import { Lock } from 'lucide-react'
 import { countsMore, isKnowledgeRecordingType, type KnowledgeFile } from '@nexgile/platform-client'
 import type { PageBarState } from '../components/PageBar'
 import { formatShortDateTime } from '../../settings/format'
@@ -21,8 +22,8 @@ export function kindWords(t: Translate, file: Pick<KnowledgeFile, 'kind' | 'name
   return t('specs.knowledge.page.kind', { kind: ending ? ending.toUpperCase() : t('specs.knowledge.page.file'), size: sizeWords(file.sizeBytes, locale) })
 }
 
-/** The one state that stands beside the name: what needs somebody, how far it is read, or its kind when all is well. */
-export function fileState(t: Translate, file: KnowledgeFile, locale: string): PageBarState {
+/** What needs somebody, how far it is read, or its kind when all is well. */
+function readingState(t: Translate, file: KnowledgeFile, locale: string): PageBarState {
   const need = needOf(file)
   if (need) return { label: t(NEEDS[need].words), tone: NEEDS[need].tone, icon: NEEDS[need].icon }
   if (file.status === 'ready') return { label: kindWords(t, file, locale), tone: 'neutral' }
@@ -30,11 +31,15 @@ export function fileState(t: Translate, file: KnowledgeFile, locale: string): Pa
   return { label: going ? t(going.key, going.values) : t(statusWords(file.status).key), tone: 'neutral' }
 }
 
+/** The one state that stands beside the name. What somebody keeps for themselves says that first (KNW-3). */
+export const fileState = (t: Translate, file: KnowledgeFile, locale: string): PageBarState => (file.private ? { label: t('specs.knowledge.mine.onlyYou'), tone: 'accent', icon: Lock } : readingState(t, file, locale))
+
 /** When its version of now came, or when a note was last written. */
 export const changedAt = (file: Pick<KnowledgeFile, 'documentId' | 'added' | 'updatedAt'>, locale: string): string => formatShortDateTime(file.documentId === null ? (file.added?.at ?? file.updatedAt) : file.updatedAt, locale) ?? ''
 
-/** Who said that it counts, else who added it and when. */
+/** Who said that it counts, else who added it and when. Of one's own: what state it is in, for nobody else added it. */
 export function fileFact(t: Translate, file: KnowledgeFile, addedBy: string, locale: string): string {
+  if (file.private) return readingState(t, file, locale).label
   const said = file.trust?.set
   if (said?.holds && said.personName && countsMore(said.level, 'working')) return t('specs.knowledge.page.checkedBy', { person: said.personName })
   return t('specs.knowledge.page.addedBy', { person: addedBy, when: changedAt(file, locale) })
