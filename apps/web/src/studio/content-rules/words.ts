@@ -180,6 +180,7 @@ export function everywhereWords(t: TFunction, { newest, runtimes }: Pick<StudioC
 const REFUSED: Readonly<Record<StudioContentRulesRefusal, string>> = {
   changed: 'studio.contentRules.refused.changed', has_draft: 'studio.contentRules.refused.hasDraft', is_asked: 'studio.contentRules.refused.isAsked', not_open: 'studio.contentRules.refused.notOpen',
   no_change: 'studio.contentRules.refused.noChange', nobody_else: 'studio.contentRules.refused.nobodyElse', no_key: 'studio.contentRules.refused.noKey', key_changed: 'studio.releases.refused.keyChanged', signature: 'studio.releases.refused.signature',
+  examples_broken: 'studio.contentRules.refused.examplesBroken',
 }
 const NOT_YOURS: Readonly<Record<string, string>> = { edited_by_you: 'studio.contentRules.review.not.edited_by_you', asked_by_you: 'studio.contentRules.review.not.asked_by_you', cannot_approve: 'studio.contentRules.review.not.role' }
 

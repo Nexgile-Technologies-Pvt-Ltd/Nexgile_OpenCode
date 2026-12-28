@@ -404,11 +404,18 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
   studio_content_rules: {
     columns: [
       'org_id', 'id', 'number', 'state', 'revision', 'back_to', 'written_by', 'changed_by', 'changed_at', 'asked_by', 'asked_at', 'asked_words', 'refused_by', 'refused_at', 'refused_words',
-      'approved_by', 'approved_at', 'approved_words', 'signed_by', 'signed_at', 'signed_with', 'digest', 'file_bytes',
+      'approved_by', 'approved_at', 'approved_words', 'examples_of', 'examples_broken', 'examples_not_run', 'examples_words', 'signed_by', 'signed_at', 'signed_with', 'digest', 'file_bytes',
     ],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_content_rules')<Row>`
       select org_id, id, number, state, revision, back_to, to_jsonb(written_by) as written_by, changed_by, changed_at, asked_by, asked_at, asked_words, refused_by, refused_at, refused_words,
-        approved_by, approved_at, approved_words, signed_by, signed_at, signed_with, digest, file_bytes from studio_content_rules
+        approved_by, approved_at, approved_words, examples_of, examples_broken, examples_not_run, examples_words, signed_by, signed_at, signed_with, digest, file_bytes from studio_content_rules
+      where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
+  },
+  // the texts of the examples are encrypted: studio-rule-examples.jsonl has them (studio/content-rules/privacy.ts)
+  studio_rule_examples: {
+    columns: ['org_id', 'id', 'revision', 'chars', 'beginning', 'beginning_number', 'added_by', 'added_at', 'changed_by', 'changed_at'],
+    page: (tx, after, limit) => tx.named('privacy.export_t_studio_rule_examples')<Row>`
+      select org_id, id, revision, chars, beginning, beginning_number, added_by, added_at, changed_by, changed_at from studio_rule_examples
       where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid) order by id limit ${limit}`,
   },
   // the texts of the answers and the reasons of the judge are encrypted: studio-judge-answers.jsonl has them (studio/judges/privacy.ts)

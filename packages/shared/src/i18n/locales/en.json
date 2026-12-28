@@ -40207,6 +40207,7 @@
   "studio.contentRules.readable.title": "What stays readable",
   "studio.contentRules.reading": "Reading the content rules…",
   "studio.contentRules.refused.changed": "Somebody else changed these rules meanwhile, so your change is not in them. This page shows what holds now. Look at it, and do it again.",
+  "studio.contentRules.refused.examplesBroken": "An example that must stay right is not right with this version. Refuse the version, or say why it holds all the same.",
   "studio.contentRules.refused.hasDraft": "Somebody has begun a new version meanwhile, so your change is not in it. This page shows it now. Do it again there.",
   "studio.contentRules.refused.isAsked": "Somebody asked for the approval of this version meanwhile, so nobody can change it now. Take it back first.",
   "studio.contentRules.refused.noChange": "This says the same as the version that works, so there is nothing to approve.",

@@ -60,6 +60,7 @@ import { contentRulesForRuntimes } from '../studio/content-rules/for-runtimes.ts
 import { rulesForRuntimes } from '../studio/units/for-runtimes.ts'
 import type { ConnectorRegistry } from '../knowledge/connectors/connector.ts'
 import { connectorsFor } from '../knowledge/connectors/registry.ts'
+import type { MeaningFinder } from '@nexgile/agent-runtime/content-checks/alone'
 import { extractorFor, type KnowledgeExtractor } from '../knowledge/extractor.ts'
 import { fileLimit, longFilesOf } from '../knowledge/long-files.ts'
 import { useCopiesSwitch } from '../knowledge/copies/switch.ts'
@@ -174,6 +175,8 @@ export interface AppDeps {
   studioLink: StudioLinkService
   /** Instead of the configured converter, for what the routes read from a file themselves (DSI-6, DRD-8, DRD-13): tests. */
   knowledgeExtractor?: KnowledgeExtractor
+  /** Instead of the small models of the content checks in a process of their own (SAF-2): tests. */
+  meaningFinder?: MeaningFinder
   /** SRC-5: the connectors of document systems, which the sync jobs and JSY-5's lists of versions share. */
   knowledgeConnectors: ConnectorRegistry
   /** SRC-11: reads the files that stay at their source (knowledge/originals.ts). */

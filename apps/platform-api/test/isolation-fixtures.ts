@@ -4279,8 +4279,11 @@ function studioJudgeFixture(request: { of?: 'version' | 'answer' | 'project' | '
   }
 }
 
-/** SAF-1: a fixture of a route of the content rules of A. A has a signed version 1, and version 2 is in `state`. */
-function studioContentRulesFixture(request: { state?: 'draft' | 'asked' | 'approved'; number?: true; body?: (draft: { id: string; revision: number }) => unknown } = {}): IsolationFixture {
+const EXAMPLE_BY_B = { place: 'input', text: 'By B', then: 'pass', waits: false, hidden: [], note: '' }
+const NOBODYS_ID = '00000000-0000-7000-8000-000000000000'
+
+/** SAF-1, SAF-2: a fixture of a route of the content rules of A. A has a signed version 1, version 2 is in `state`, and there is an example. */
+function studioContentRulesFixture(request: { state?: 'draft' | 'asked' | 'approved'; number?: true; example?: true; params?: Record<string, string>; query?: Record<string, string>; body?: (draft: { id: string; revision: number }) => unknown } = {}): IsolationFixture {
   return {
     setup: async (ctx) => {
       const [signed, open, key] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
@@ -4302,8 +4305,16 @@ function studioContentRulesFixture(request: { state?: 'draft' | 'asked' | 'appro
         insert into studio_content_rules (org_id, id, number, state, revision, rules_encrypted, written_by, changed_by, changed_at, asked_by, asked_at, asked_words, approved_by, approved_at, approved_words, file_encrypted)
         values (${A(ctx)}, ${open}, 2, ${state}, 1, ${await seal('studio-content-rules', open, { ...rules, models: { names: ['a-secret-model'] } })}, array[${userId}]::uuid[], ${userId}, now(), ${asked ? userId : null}, ${asked ? new Date() : null}, ${asked ? why : null},
           ${approved ? userId : null}, ${approved ? new Date() : null}, ${approved ? why : null}, ${approved ? await seal('studio-content-rules-file', open, { file: word }) : null}::bytea)`
-      const make = (orgId: string): FixtureRequest => ({ params: { orgId, ...(request.number && { number: '1' }) }, ...(request.body && { body: request.body({ id: open, revision: 1 }) }) })
-      return { input: make(A(ctx)), ids: [signed, open, key, word, why, digest, 'a-secret-list', 'a-secret-model', 'A secret key of A'], ...(request.number && { mixed: make(B(ctx)) }) }
+      const [exampleId, text] = [Bun.randomUUIDv7(), `A secret example ${n}`]
+      await db`delete from studio_rule_examples where org_id = ${A(ctx)}`
+      await db`
+        insert into studio_rule_examples (org_id, id, revision, example_encrypted, chars, added_by, added_at, changed_by, changed_at)
+        values (${A(ctx)}, ${exampleId}, 1, ${await seal('studio-rule-example', exampleId, { place: 'input', text, then: 'pass', waits: false, hidden: [], note: '' })}, ${text.length}, ${userId}, now(), ${userId}, now())`
+      const make = (orgId: string): FixtureRequest => ({
+        params: { orgId, ...(request.number && { number: '1' }), ...(request.example && { exampleId }), ...request.params }, ...(request.query && { query: request.query }),
+        ...(request.body && { body: request.body({ id: open, revision: 1 }) }),
+      })
+      return { input: make(A(ctx)), ids: [signed, open, key, word, why, digest, exampleId, text, 'a-secret-list', 'a-secret-model', 'A secret key of A'], ...((request.number || request.example) && { mixed: make(B(ctx)) }) }
     },
   }
 }
@@ -7316,6 +7327,15 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.contentRules.refuse': studioContentRulesFixture({ state: 'asked', body: (draft) => ({ ...draft, words: 'By B' }) }),
   'studio.contentRules.statement': studioContentRulesFixture({ state: 'approved' }),
   'studio.contentRules.sign': studioContentRulesFixture({ state: 'approved', body: ({ id }) => ({ id, keyId: '00000000-0000-7000-8000-000000000000' }) }),
+  'studio.contentRules.try': studioContentRulesFixture({ body: () => ({ rules: 'newest', place: 'input', projectId: null, text: 'By B' }) }),
+  'studio.contentRules.tryFile': studioContentRulesFixture({ query: { name: 'b.txt' } }),
+  'studio.contentRules.tryInRuntime': studioContentRulesFixture({ body: () => ({ rules: 'newest', place: 'input', projectId: NOBODYS_ID, runtimeId: NOBODYS_ID, area: 'b', text: 'By B' }) }),
+  'studio.contentRules.examples': studioContentRulesFixture(),
+  'studio.contentRules.addExample': studioContentRulesFixture({ body: () => EXAMPLE_BY_B }),
+  'studio.contentRules.changeExample': studioContentRulesFixture({ example: true, body: () => ({ revision: 1, example: EXAMPLE_BY_B }) }),
+  'studio.contentRules.deleteExample': studioContentRulesFixture({ example: true }),
+  'studio.contentRules.runExamples': studioContentRulesFixture({ body: () => ({ rules: 'newest', after: null }) }),
+  'studio.contentRules.begin': studioContentRulesFixture({ params: { beginning: 'bank' }, body: (draft) => ({ draft, newest: 1 }) }),
   'studio.judges.list': {
     setup: async (ctx) => {
       const { ids } = await studioJudgeFixture().setup!(ctx)

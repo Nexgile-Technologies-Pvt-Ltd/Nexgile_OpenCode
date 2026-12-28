@@ -84,6 +84,8 @@ export const StudioRuntimeArea = z.strictObject({
   code: z.enum(['on', 'off', 'not_here']),
   /** Whether a try there can have pinned answers. False for an area with real work, and for an older Runtime. */
   pins: z.boolean(),
+  /** Whether a text can be tried there with the content rules (SAF-2). False for an area with real work, for an older Runtime, and when its settings take neither a try nor tests. */
+  texts: z.boolean(),
 })
 export type StudioRuntimeArea = z.infer<typeof StudioRuntimeArea>
 

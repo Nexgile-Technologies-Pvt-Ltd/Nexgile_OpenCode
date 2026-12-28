@@ -272,6 +272,7 @@ import { registerStudioGitJobs } from './studio/git/jobs.ts'
 import { registerStudioGitPushes } from './studio/git/pushes.ts'
 import { studioGitEnv } from './studio/git/routes.ts'
 import { registerStudioJobs } from './studio/projects/jobs.ts'
+import { closeTextChecks } from './studio/content-rules/text-checks.ts'
 import { closePackageReading } from './studio/reading/index.ts'
 import { registerStudioRegistryJobs } from './studio/registry/jobs.ts'
 import { registerStudioRegistryLeavers } from './studio/registry/leavers.ts'
@@ -808,6 +809,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   deps.lifecycle.onShutdown('specs.checks', () => closeSpecsChecks())
   deps.lifecycle.onShutdown('specs.contracts', () => closeSpecsContracts())
   deps.lifecycle.onShutdown('studio.reading', () => closePackageReading())
+  deps.lifecycle.onShutdown('studio.text_checks', () => closeTextChecks())
   const servers = startServers({ deps, publicApp, internalApp, webSockets })
 
   let worker: WorkerHandle | null = null

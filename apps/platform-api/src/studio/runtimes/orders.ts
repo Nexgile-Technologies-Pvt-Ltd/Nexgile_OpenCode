@@ -18,7 +18,7 @@ import { packEncrypted, unpackEncrypted, type DecryptForOrg, type EncryptForOrg 
 import type { StudioActor } from '../projects/service.ts'
 import { knownVersion, openProject, tokenIdOf } from '../projects/service.ts'
 import { isUnder } from '../units/store.ts'
-import { LINK_OF_CHAT, LINK_OF_PINS, standIn, stateOf, usableRuntime } from './store.ts'
+import { LINK_OF_CHAT, LINK_OF_PINS, LINK_OF_TEXTS, standIn, stateOf, usableRuntime } from './store.ts'
 
 /** Payload: the id of a Runtime. There is something new for it. */
 export const STUDIO_LINK_CHANNEL = 'studio_link'
@@ -60,7 +60,7 @@ type Work = StudioLinkOrder extends infer O ? (O extends unknown ? Omit<O, 'id' 
 export type NewOrder = Work & { runtimeId: string; projectId: string; version: number }
 
 /** The first number of the messages that has what an order of this kind needs. One that needs more says so in `linkOf`. */
-export const LINK_OF: Record<StudioLinkOrderKind, number> = { try: 1, tests: 1, judge: 2, tables: 3, text: 6, simulate: 8 }
+export const LINK_OF: Record<StudioLinkOrderKind, number> = { try: 1, tests: 1, judge: 2, tables: 3, text: LINK_OF_TEXTS, simulate: 8 }
 const linkOf = (work: Work): number => (work.do !== 'try' ? LINK_OF[work.do] : work.chat ? LINK_OF_CHAT : work.pins ? LINK_OF_PINS : 'step' in work.start ? 4 : LINK_OF.try)
 
 const TOO_LARGE: Record<StudioLinkOrderKind, string> = {
@@ -86,8 +86,8 @@ function checkOurs({ open, today }: { open: number; today: number }): void {
   if (today >= OURS.perDay) throw over('studio_test_runtime_day', OURS.perDay, `Our test Runtime does at most ${OURS.perDay} tries of an organisation in 24 hours. Go on tomorrow, or connect a Runtime of your own.`)
 }
 
-/** Writes the order down. 409 when the Runtime would not take it, with a sentence that says what to do. */
-export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, order: NewOrder): Promise<{ orderId: string }> {
+/** Writes the order down. 409 when the Runtime would not take it, with a sentence that says what to do. `orderId`: for whoever needs its id before it is written. */
+export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, order: NewOrder, orderId: string = Bun.randomUUIDv7()): Promise<{ orderId: string }> {
   const { runtimeId, projectId, version, ...work } = order
   const project = await openProject(tx, projectId)
   await knownVersion(tx, projectId, version)
@@ -116,7 +116,6 @@ export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, or
   if (runtime.isLent) checkOurs(count!)
   else if (count!.open >= OPEN_ORDERS) refuse('too_many_orders', `This Runtime has ${OPEN_ORDERS} orders that did not end. Wait for one of them, or stop one.`)
 
-  const orderId = Bun.randomUUIDv7()
   const text = JSON.stringify(StudioLinkOrder.parse({ ...work, id: orderId, link }))
   if (Buffer.byteLength(text) > STUDIO_LINK_LIMITS.orderBytes) {
     throw new ApiError('limit_reached', `${TOO_LARGE[work.do]} can have at most ${STUDIO_LINK_LIMITS.orderBytes / 1024 / 1024} MB.`, { details: { limit: 'studio_order_bytes', max: STUDIO_LINK_LIMITS.orderBytes } })

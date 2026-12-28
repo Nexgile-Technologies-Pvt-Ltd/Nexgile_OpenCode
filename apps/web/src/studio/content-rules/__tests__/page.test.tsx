@@ -29,7 +29,7 @@ const [ADAM, OLIVIA] = [{ id: IDS.user, name: 'Adam Admin' }, { id: IDS.acme, na
 const at = '2026-12-28T10:00:00.000Z'
 const version = (number: number, state: StudioContentRulesVersion['state'], more: Partial<StudioContentRulesVersion> = {}): StudioContentRulesVersion => ({
   id: IDS.acme, number, state, revision: 1, backTo: null, writers: [ADAM], changed: { by: ADAM, at }, asked: state === 'draft' ? null : { by: ADAM, at, words: 'The works council asked for it.' }, refused: null,
-  approved: state === 'signed' || state === 'approved' ? { by: OLIVIA, at, words: 'Read, and right.' } : null, signed: state === 'signed' ? { by: OLIVIA, at, key: 'Key of 2027', digest: 'a'.repeat(64), bytes: 2_500 } : null, ...more,
+  approved: state === 'signed' || state === 'approved' ? { by: OLIVIA, at, words: 'Read, and right.', examples: null } : null, signed: state === 'signed' ? { by: OLIVIA, at, key: 'Key of 2027', digest: 'a'.repeat(64), bytes: 2_500 } : null, ...more,
 })
 const at_ = (of: StudioContentRulesVersion, rules: OrganizationRules, before: OrganizationRules | null, isShown = true) => {
   const changes = changesOfRules(before ?? {}, rules)
@@ -139,7 +139,7 @@ describe('names that nobody expects', () => {
   const NAMES = ['x'.repeat(200), '<b>bold</b>', 'القاهرة', '🚢🚢', 'a\u202Eb', 'line\nbreak']
   test('stand as text, wherever somebody can write one', () => {
     const rules = { content: { own: NAMES.map((name) => ({ name, words: NAMES })), topics: NAMES.map((name) => ({ name, about: name })), readable: NAMES }, checks: {}, models: { names: NAMES, labels: ['eu'] } } as unknown as OrganizationRules
-    const shown = view(page({ newest: at_(version(8, 'signed', { approved: { by: { id: IDS.user, name: '<b>bold</b>' }, at, words: '<b>bold</b>' } }), rules, {}), runtimes: NAMES.map((name) => runtime(name, { areas: [name] })) }))
+    const shown = view(page({ newest: at_(version(8, 'signed', { approved: { by: { id: IDS.user, name: '<b>bold</b>' }, at, words: '<b>bold</b>', examples: { of: 2, broken: 1, notRun: 0, words: '<b>bold</b>' } } }), rules, {}), runtimes: NAMES.map((name) => runtime(name, { areas: [name] })) }))
     has(shown, ['<b>bold</b>', 'القاهرة', '🚢🚢'])
     // a sign that turns the order of the letters around is written out
     expect(shown.replaceAll(/ data-[\w-]+="[^"]*"/g, '')).not.toContain('\u202E')

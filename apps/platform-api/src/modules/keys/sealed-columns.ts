@@ -217,6 +217,15 @@ export const SEALED_COLUMNS: readonly SealedColumn[] = [
       update studio_content_rules set file_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and file_encrypted = ${r.value}`,
   },
   {
+    name: 'studio_rule_examples.example_encrypted',
+    label: 'studio-rule-example',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_rule_examples_read')<SealedRow>`
+      select id::text as id, example_encrypted as value from studio_rule_examples
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(example_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_rule_examples_write')`
+      update studio_rule_examples set example_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and example_encrypted = ${r.value}`,
+  },
+  {
     name: 'studio_runtime_orders.order_encrypted',
     label: 'studio-order',
     read: (tx, before, after, limit) => tx.named('keys.sealed_order_read')<SealedRow>`

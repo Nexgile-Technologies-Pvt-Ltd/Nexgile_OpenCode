@@ -45,6 +45,8 @@ export class MadeUpRuntime {
   /** The version of the protocol that it speaks. */
   link = 1
   takes: string[] = ['releases', 'try', 'tests']
+  /** With which key a text is locked for it (SAF-2). An older one says none. */
+  textKey: string | undefined = undefined
   areas: object[] = [REAL_AREA, TEST_AREA]
 
   constructor(
@@ -79,7 +81,7 @@ export class MadeUpRuntime {
   }
 
   askBody(over: object = {}): string {
-    return JSON.stringify({ link: this.link, version: this.version, takes: this.takes, health: { ready: true, parts: [], troubles: [] }, areas: this.areas, releases: null, clockBehindMs: 0, busy: [], free: 4, wait: false, ...over })
+    return JSON.stringify({ link: this.link, version: this.version, takes: this.takes, health: { ready: true, parts: [], troubles: [] }, areas: this.areas, releases: null, clockBehindMs: 0, busy: [], free: 4, wait: false, ...(this.textKey && { textKey: this.textKey }), ...over })
   }
   ask(over: object = {}, wrong: Wrong = {}, signal?: AbortSignal): Promise<Sent> {
     return this.send('POST', '/ask', this.askBody(over), wrong, signal)

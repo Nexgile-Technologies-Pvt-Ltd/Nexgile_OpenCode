@@ -55488,12 +55488,53 @@
                                         },
                                         "words": {
                                           "type": "string"
+                                        },
+                                        "examples": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "of": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "broken": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "notRun": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "words": {
+                                                  "type": [
+                                                    "string",
+                                                    "null"
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "of",
+                                                "broken",
+                                                "notRun",
+                                                "words"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
                                         "by",
                                         "at",
-                                        "words"
+                                        "words",
+                                        "examples"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -55995,12 +56036,53 @@
                                         },
                                         "words": {
                                           "type": "string"
+                                        },
+                                        "examples": {
+                                          "anyOf": [
+                                            {
+                                              "type": "object",
+                                              "properties": {
+                                                "of": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "broken": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "notRun": {
+                                                  "type": "integer",
+                                                  "minimum": 0,
+                                                  "maximum": 9007199254740991
+                                                },
+                                                "words": {
+                                                  "type": [
+                                                    "string",
+                                                    "null"
+                                                  ]
+                                                }
+                                              },
+                                              "required": [
+                                                "of",
+                                                "broken",
+                                                "notRun",
+                                                "words"
+                                              ],
+                                              "additionalProperties": false
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
                                         }
                                       },
                                       "required": [
                                         "by",
                                         "at",
-                                        "words"
+                                        "words",
+                                        "examples"
                                       ],
                                       "additionalProperties": false
                                     },
@@ -56418,7 +56500,13 @@
                           "name": "Eddie Editor"
                         },
                         "at": "2026-12-28T09:30:00.000Z",
-                        "words": "A lower limit for refunds."
+                        "words": "A lower limit for refunds.",
+                        "examples": {
+                          "of": 1,
+                          "broken": 1,
+                          "notRun": 1,
+                          "words": "A lower limit for refunds."
+                        }
                       },
                       "signed": {
                         "by": {
@@ -56480,7 +56568,13 @@
                           "name": "Eddie Editor"
                         },
                         "at": "2026-12-28T09:30:00.000Z",
-                        "words": "A lower limit for refunds."
+                        "words": "A lower limit for refunds.",
+                        "examples": {
+                          "of": 1,
+                          "broken": 1,
+                          "notRun": 1,
+                          "words": "A lower limit for refunds."
+                        }
                       },
                       "signed": {
                         "by": {
@@ -56557,6 +56651,1776 @@
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/studio/content-rules/examples": {
+      "get": {
+        "operationId": "studio.contentRules.examples",
+        "summary": "The examples that must stay right when somebody changes the rules. A program does not get their texts.",
+        "security": [
+          {
+            "bearerAuth": [
+              "studio:read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "studio:read"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7065-818f-1f06518f1f00"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "examples": {
+                      "maxItems": 1000,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "revision": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          },
+                          "example": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "place": {
+                                    "type": "string",
+                                    "enum": [
+                                      "input",
+                                      "from_outside",
+                                      "to_model",
+                                      "to_system"
+                                    ]
+                                  },
+                                  "text": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 5000
+                                  },
+                                  "then": {
+                                    "type": "string",
+                                    "enum": [
+                                      "pass",
+                                      "ask",
+                                      "refuse"
+                                    ]
+                                  },
+                                  "waits": {
+                                    "type": "boolean"
+                                  },
+                                  "hidden": {
+                                    "maxItems": 100,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "maxLength": 300
+                                    }
+                                  },
+                                  "note": {
+                                    "type": "string",
+                                    "maxLength": 500
+                                  }
+                                },
+                                "required": [
+                                  "place",
+                                  "text",
+                                  "then",
+                                  "waits",
+                                  "hidden",
+                                  "note"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "beginning": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "changed": {
+                            "type": "object",
+                            "properties": {
+                              "by": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string",
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                      },
+                                      "name": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "maxLength": 200
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "token": {
+                                        "type": "string",
+                                        "maxLength": 80
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "name"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              }
+                            },
+                            "required": [
+                              "by",
+                              "at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "revision",
+                          "example",
+                          "beginning",
+                          "changed"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "mayWrite": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "examples",
+                    "mayWrite"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "examples": [
+                    {
+                      "id": "01a2b3c4-7a10-7737-8d1e-e9737d1ee900",
+                      "revision": 1,
+                      "example": {
+                        "place": "input",
+                        "text": "Only a paid invoice can be refunded.",
+                        "then": "pass",
+                        "waits": false,
+                        "hidden": [
+                          "refund"
+                        ],
+                        "note": "Asked by the finance team."
+                      },
+                      "beginning": "refund",
+                      "changed": {
+                        "by": {
+                          "id": "01a2b3c4-7a10-7000-800c-5700000c5700",
+                          "name": "Eddie Editor"
+                        },
+                        "at": "2026-12-28T09:30:00.000Z"
+                      }
+                    }
+                  ],
+                  "mayWrite": false
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/studio/content-rules/examples/run": {
+      "post": {
+        "operationId": "studio.contentRules.runExamples",
+        "summary": "Whether these examples are right with a version of the rules, some at a time.",
+        "security": [
+          {
+            "bearerAuth": [
+              "studio:read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "studio:read"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7065-818f-1f06518f1f00"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rules": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "number": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 9007199254740991
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "draft",
+                                "signed"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "state"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "results": {
+                      "maxItems": 100,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "revision": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 9007199254740991
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "right",
+                              "broken",
+                              "not_run"
+                            ]
+                          },
+                          "faults": {
+                            "type": "array",
+                            "items": {
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "what": {
+                                      "type": "string",
+                                      "const": "hidden"
+                                    },
+                                    "words": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "what",
+                                    "words"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "what": {
+                                      "type": "string",
+                                      "const": "readable"
+                                    },
+                                    "words": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "required": [
+                                    "what",
+                                    "words"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "what": {
+                                      "type": "string",
+                                      "const": "then"
+                                    },
+                                    "is": {
+                                      "type": "string",
+                                      "enum": [
+                                        "pass",
+                                        "ask",
+                                        "refuse"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "what",
+                                    "is"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "what": {
+                                      "type": "string",
+                                      "const": "waits"
+                                    },
+                                    "is": {
+                                      "type": "boolean"
+                                    }
+                                  },
+                                  "required": [
+                                    "what",
+                                    "is"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "revision",
+                          "state",
+                          "faults"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "of": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "next": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "rules",
+                    "results",
+                    "of",
+                    "next"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "rules": {
+                    "number": 3,
+                    "state": "draft"
+                  },
+                  "results": [
+                    {
+                      "id": "01a2b3c4-7a10-7416-8b3c-0e416b3c0e00",
+                      "revision": 1,
+                      "state": "right",
+                      "faults": [
+                        {
+                          "what": "hidden",
+                          "words": "A lower limit for refunds."
+                        }
+                      ]
+                    }
+                  ],
+                  "of": 1,
+                  "next": null
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rules": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "newest",
+                          "draft"
+                        ]
+                      },
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000000000
+                      }
+                    ]
+                  },
+                  "after": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "rules",
+                  "after"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "rules": "newest",
+                "after": "01a2b3c4-7a10-7058-8705-dc058705dc00"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/studio/content-rules/try": {
+      "post": {
+        "operationId": "studio.contentRules.try",
+        "summary": "What becomes of a text with these rules. The text is kept nowhere.",
+        "security": [
+          {
+            "bearerAuth": [
+              "studio:read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "studio:read"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7065-818f-1f06518f1f00"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rules": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "number": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 9007199254740991
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "draft",
+                                "signed"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "state"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "tried": {
+                      "type": "object",
+                      "properties": {
+                        "verdict": {
+                          "type": "string",
+                          "enum": [
+                            "pass",
+                            "ask",
+                            "refuse",
+                            "wait"
+                          ]
+                        },
+                        "raises": {
+                          "type": "boolean"
+                        },
+                        "reads": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string"
+                                  },
+                                  "number": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "number"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "found": {
+                          "maxItems": 200,
+                          "type": "array",
+                          "items": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "what": {
+                                    "type": "string",
+                                    "const": "value"
+                                  },
+                                  "kind": {
+                                    "type": "string"
+                                  },
+                                  "rule": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "server": {
+                                    "type": "boolean",
+                                    "const": true
+                                  },
+                                  "words": {
+                                    "type": "string"
+                                  },
+                                  "places": {
+                                    "minItems": 1,
+                                    "maxItems": 4,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "input",
+                                        "from_outside",
+                                        "to_model",
+                                        "to_system"
+                                      ]
+                                    }
+                                  },
+                                  "then": {
+                                    "type": "string",
+                                    "enum": [
+                                      "let_through",
+                                      "note",
+                                      "hide",
+                                      "ask",
+                                      "refuse"
+                                    ]
+                                  },
+                                  "count": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "what",
+                                  "kind",
+                                  "rule",
+                                  "words",
+                                  "places",
+                                  "then",
+                                  "count"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "what": {
+                                    "type": "string",
+                                    "const": "mark"
+                                  },
+                                  "mark": {
+                                    "type": "string"
+                                  },
+                                  "words": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "places": {
+                                    "minItems": 1,
+                                    "maxItems": 4,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "input",
+                                        "from_outside",
+                                        "to_model",
+                                        "to_system"
+                                      ]
+                                    }
+                                  },
+                                  "then": {
+                                    "type": "string",
+                                    "enum": [
+                                      "note",
+                                      "approval"
+                                    ]
+                                  },
+                                  "count": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "what",
+                                  "mark",
+                                  "words",
+                                  "places",
+                                  "then",
+                                  "count"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "what": {
+                                    "type": "string",
+                                    "const": "harm"
+                                  },
+                                  "harm": {
+                                    "type": "string"
+                                  },
+                                  "level": {
+                                    "type": "string"
+                                  },
+                                  "words": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "places": {
+                                    "minItems": 1,
+                                    "maxItems": 4,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "input",
+                                        "from_outside",
+                                        "to_model",
+                                        "to_system"
+                                      ]
+                                    }
+                                  },
+                                  "then": {
+                                    "type": "string",
+                                    "enum": [
+                                      "note",
+                                      "ask",
+                                      "refuse"
+                                    ]
+                                  },
+                                  "count": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "what",
+                                  "harm",
+                                  "level",
+                                  "words",
+                                  "places",
+                                  "then",
+                                  "count"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "what": {
+                                    "type": "string",
+                                    "const": "topic"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "places": {
+                                    "minItems": 1,
+                                    "maxItems": 4,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "input",
+                                        "from_outside",
+                                        "to_model",
+                                        "to_system"
+                                      ]
+                                    }
+                                  },
+                                  "then": {
+                                    "type": "string",
+                                    "enum": [
+                                      "note",
+                                      "approval",
+                                      "refuse"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "what",
+                                  "name",
+                                  "places",
+                                  "then"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "what": {
+                                    "type": "string",
+                                    "const": "server"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "says": {
+                                    "type": "string",
+                                    "enum": [
+                                      "note",
+                                      "ask",
+                                      "refuse",
+                                      "wait"
+                                    ]
+                                  },
+                                  "reason": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "isAway": {
+                                    "type": "boolean"
+                                  },
+                                  "places": {
+                                    "minItems": 1,
+                                    "maxItems": 4,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "input",
+                                        "from_outside",
+                                        "to_model",
+                                        "to_system"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "what",
+                                  "name",
+                                  "says",
+                                  "reason",
+                                  "isAway",
+                                  "places"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "more": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "gaps": {
+                          "maxItems": 200,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "gap": {
+                                "type": "string",
+                                "enum": [
+                                  "names",
+                                  "harm",
+                                  "pattern",
+                                  "topic",
+                                  "server",
+                                  "picture",
+                                  "rule"
+                                ]
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "why": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "gap"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "tookMs": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "verdict",
+                        "raises",
+                        "reads",
+                        "found",
+                        "more",
+                        "gaps",
+                        "tookMs"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "rules",
+                    "tried"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "rules": {
+                    "number": 3,
+                    "state": "draft"
+                  },
+                  "tried": {
+                    "verdict": "pass",
+                    "raises": false,
+                    "reads": [
+                      "refund"
+                    ],
+                    "found": [
+                      {
+                        "what": "value",
+                        "kind": "refund",
+                        "rule": "refund",
+                        "words": "A lower limit for refunds.",
+                        "places": [
+                          "input"
+                        ],
+                        "then": "let_through",
+                        "count": 1
+                      }
+                    ],
+                    "more": 1,
+                    "gaps": [
+                      {
+                        "gap": "names"
+                      }
+                    ],
+                    "tookMs": 1
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rules": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "newest",
+                          "draft"
+                        ]
+                      },
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000000000
+                      }
+                    ]
+                  },
+                  "place": {
+                    "type": "string",
+                    "enum": [
+                      "input",
+                      "from_outside",
+                      "to_model",
+                      "to_system"
+                    ]
+                  },
+                  "projectId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 500000
+                  }
+                },
+                "required": [
+                  "rules",
+                  "place",
+                  "projectId",
+                  "text"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "rules": "newest",
+                "place": "input",
+                "projectId": "01a2b3c4-7a10-7caa-8a4b-e6caaa4be600",
+                "text": "Only a paid invoice can be refunded."
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/studio/content-rules/try/file": {
+      "post": {
+        "operationId": "studio.contentRules.tryFile",
+        "summary": "The text that stands in a file, to try the rules on it. The body is the file itself.",
+        "security": [
+          {
+            "bearerAuth": [
+              "studio:read"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "studio:read"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7065-818f-1f06518f1f00"
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "example": "refund"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string",
+                      "maxLength": 500000
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "name": "refund",
+                  "text": "Only a paid invoice can be refunded."
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/orgs/{orgId}/studio/content-rules/try/runtime": {
+      "post": {
+        "operationId": "studio.contentRules.tryInRuntime",
+        "summary": "The same in a connected Runtime, with the checks that only the network of your company has.",
+        "security": [
+          {
+            "bearerAuth": [
+              "studio:write"
+            ]
+          }
+        ],
+        "x-required-scopes": [
+          "studio:write"
+        ],
+        "parameters": [
+          {
+            "name": "orgId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "example": "01a2b3c4-7a10-7065-818f-1f06518f1f00"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rules": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "number": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 9007199254740991
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "draft",
+                                "signed"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "number",
+                            "state"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "tried": {
+                      "type": "object",
+                      "properties": {
+                        "verdict": {
+                          "type": "string",
+                          "enum": [
+                            "pass",
+                            "ask",
+                            "refuse",
+                            "wait"
+                          ]
+                        },
+                        "raises": {
+                          "type": "boolean"
+                        },
+                        "reads": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "type": "string"
+                                  },
+                                  "number": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "number"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "found": {
+                          "maxItems": 200,
+                          "type": "array",
+                          "items": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "what": {
+                                    "type": "string",
+                                    "const": "value"
+                                  },
+                                  "kind": {
+                                    "type": "string"
+                                  },
+                                  "rule": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "server": {
+                                    "type": "boolean",
+                                    "const": true
+                                  },
+                                  "words": {
+                                    "type": "string"
+                                  },
+                                  "places": {
+                                    "minItems": 1,
+                                    "maxItems": 4,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "input",
+                                        "from_outside",
+                                        "to_model",
+                                        "to_system"
+                                      ]
+                                    }
+                                  },
+                                  "then": {
+                                    "type": "string",
+                                    "enum": [
+                                      "let_through",
+                                      "note",
+                                      "hide",
+                                      "ask",
+                                      "refuse"
+                                    ]
+                                  },
+                                  "count": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "what",
+                                  "kind",
+                                  "rule",
+                                  "words",
+                                  "places",
+                                  "then",
+                                  "count"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "what": {
+                                    "type": "string",
+                                    "const": "mark"
+                                  },
+                                  "mark": {
+                                    "type": "string"
+                                  },
+                                  "words": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "places": {
+                                    "minItems": 1,
+                                    "maxItems": 4,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "input",
+                                        "from_outside",
+                                        "to_model",
+                                        "to_system"
+                                      ]
+                                    }
+                                  },
+                                  "then": {
+                                    "type": "string",
+                                    "enum": [
+                                      "note",
+                                      "approval"
+                                    ]
+                                  },
+                                  "count": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "what",
+                                  "mark",
+                                  "words",
+                                  "places",
+                                  "then",
+                                  "count"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "what": {
+                                    "type": "string",
+                                    "const": "harm"
+                                  },
+                                  "harm": {
+                                    "type": "string"
+                                  },
+                                  "level": {
+                                    "type": "string"
+                                  },
+                                  "words": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "places": {
+                                    "minItems": 1,
+                                    "maxItems": 4,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "input",
+                                        "from_outside",
+                                        "to_model",
+                                        "to_system"
+                                      ]
+                                    }
+                                  },
+                                  "then": {
+                                    "type": "string",
+                                    "enum": [
+                                      "note",
+                                      "ask",
+                                      "refuse"
+                                    ]
+                                  },
+                                  "count": {
+                                    "type": "integer",
+                                    "minimum": 0,
+                                    "maximum": 9007199254740991
+                                  }
+                                },
+                                "required": [
+                                  "what",
+                                  "harm",
+                                  "level",
+                                  "words",
+                                  "places",
+                                  "then",
+                                  "count"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "what": {
+                                    "type": "string",
+                                    "const": "topic"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "places": {
+                                    "minItems": 1,
+                                    "maxItems": 4,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "input",
+                                        "from_outside",
+                                        "to_model",
+                                        "to_system"
+                                      ]
+                                    }
+                                  },
+                                  "then": {
+                                    "type": "string",
+                                    "enum": [
+                                      "note",
+                                      "approval",
+                                      "refuse"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "what",
+                                  "name",
+                                  "places",
+                                  "then"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "what": {
+                                    "type": "string",
+                                    "const": "server"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "says": {
+                                    "type": "string",
+                                    "enum": [
+                                      "note",
+                                      "ask",
+                                      "refuse",
+                                      "wait"
+                                    ]
+                                  },
+                                  "reason": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "isAway": {
+                                    "type": "boolean"
+                                  },
+                                  "places": {
+                                    "minItems": 1,
+                                    "maxItems": 4,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string",
+                                      "enum": [
+                                        "input",
+                                        "from_outside",
+                                        "to_model",
+                                        "to_system"
+                                      ]
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "what",
+                                  "name",
+                                  "says",
+                                  "reason",
+                                  "isAway",
+                                  "places"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "more": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 9007199254740991
+                        },
+                        "gaps": {
+                          "maxItems": 200,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "gap": {
+                                "type": "string",
+                                "enum": [
+                                  "names",
+                                  "harm",
+                                  "pattern",
+                                  "topic",
+                                  "server",
+                                  "picture",
+                                  "rule"
+                                ]
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "why": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "gap"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "tookMs": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      },
+                      "required": [
+                        "verdict",
+                        "raises",
+                        "reads",
+                        "found",
+                        "more",
+                        "gaps",
+                        "tookMs"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "rules",
+                    "tried"
+                  ],
+                  "additionalProperties": false
+                },
+                "example": {
+                  "rules": {
+                    "number": 3,
+                    "state": "draft"
+                  },
+                  "tried": {
+                    "verdict": "pass",
+                    "raises": false,
+                    "reads": [
+                      "refund"
+                    ],
+                    "found": [
+                      {
+                        "what": "value",
+                        "kind": "refund",
+                        "rule": "refund",
+                        "words": "A lower limit for refunds.",
+                        "places": [
+                          "input"
+                        ],
+                        "then": "let_through",
+                        "count": 1
+                      }
+                    ],
+                    "more": 1,
+                    "gaps": [
+                      {
+                        "gap": "names"
+                      }
+                    ],
+                    "tookMs": 1
+                  }
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "5XX": {
+            "description": "An error (PLT-01): `{ error: { code, message, requestId, details? } }`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "rules": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "newest",
+                          "draft"
+                        ]
+                      },
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 1000000000
+                      }
+                    ]
+                  },
+                  "place": {
+                    "type": "string",
+                    "enum": [
+                      "input",
+                      "from_outside",
+                      "to_model",
+                      "to_system"
+                    ]
+                  },
+                  "projectId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 500000
+                  },
+                  "runtimeId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "area": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "rules",
+                  "place",
+                  "projectId",
+                  "text",
+                  "runtimeId",
+                  "area"
+                ],
+                "additionalProperties": false
+              },
+              "example": {
+                "rules": "newest",
+                "place": "input",
+                "projectId": "01a2b3c4-7a10-7caa-8a4b-e6caaa4be600",
+                "text": "Only a paid invoice can be refunded.",
+                "runtimeId": "01a2b3c4-7a10-7073-8d9e-86073d9e8600",
+                "area": "finance"
               }
             }
           }
@@ -56922,12 +58786,53 @@
                                   },
                                   "words": {
                                     "type": "string"
+                                  },
+                                  "examples": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "of": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "broken": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "notRun": {
+                                            "type": "integer",
+                                            "minimum": 0,
+                                            "maximum": 9007199254740991
+                                          },
+                                          "words": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "of",
+                                          "broken",
+                                          "notRun",
+                                          "words"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
                                   }
                                 },
                                 "required": [
                                   "by",
                                   "at",
-                                  "words"
+                                  "words",
+                                  "examples"
                                 ],
                                 "additionalProperties": false
                               },
@@ -57082,7 +58987,13 @@
                           "name": "Eddie Editor"
                         },
                         "at": "2026-12-28T09:30:00.000Z",
-                        "words": "A lower limit for refunds."
+                        "words": "A lower limit for refunds.",
+                        "examples": {
+                          "of": 1,
+                          "broken": 1,
+                          "notRun": 1,
+                          "words": "A lower limit for refunds."
+                        }
                       },
                       "signed": {
                         "by": {
@@ -57470,12 +59381,53 @@
                                 },
                                 "words": {
                                   "type": "string"
+                                },
+                                "examples": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "of": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "broken": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "notRun": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991
+                                        },
+                                        "words": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "of",
+                                        "broken",
+                                        "notRun",
+                                        "words"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
                                 "by",
                                 "at",
-                                "words"
+                                "words",
+                                "examples"
                               ],
                               "additionalProperties": false
                             },
@@ -57702,7 +59654,13 @@
                         "name": "Eddie Editor"
                       },
                       "at": "2026-12-28T09:30:00.000Z",
-                      "words": "A lower limit for refunds."
+                      "words": "A lower limit for refunds.",
+                      "examples": {
+                        "of": 1,
+                        "broken": 1,
+                        "notRun": 1,
+                        "words": "A lower limit for refunds."
+                      }
                     },
                     "signed": {
                       "by": {
@@ -106776,6 +108734,9 @@
                                 },
                                 "pins": {
                                   "type": "boolean"
+                                },
+                                "texts": {
+                                  "type": "boolean"
                                 }
                               },
                               "required": [
@@ -106787,7 +108748,8 @@
                                 "files",
                                 "chat",
                                 "code",
-                                "pins"
+                                "pins",
+                                "texts"
                               ],
                               "additionalProperties": false
                             }
@@ -107022,7 +108984,8 @@
                           "files": false,
                           "chat": false,
                           "code": "on",
-                          "pins": false
+                          "pins": false,
+                          "texts": false
                         }
                       ]
                     }
@@ -107404,6 +109367,9 @@
                           },
                           "pins": {
                             "type": "boolean"
+                          },
+                          "texts": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -107415,7 +109381,8 @@
                           "files",
                           "chat",
                           "code",
-                          "pins"
+                          "pins",
+                          "texts"
                         ],
                         "additionalProperties": false
                       }
@@ -107518,7 +109485,8 @@
                       "files": false,
                       "chat": false,
                       "code": "on",
-                      "pins": false
+                      "pins": false,
+                      "texts": false
                     }
                   ]
                 }

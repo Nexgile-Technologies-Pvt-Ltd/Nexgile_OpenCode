@@ -7095,9 +7095,15 @@ export const AUDIT_ACTIONS = {
   },
   'studio.rules.approved': {
     targetType: 'organization',
-    details: z.strictObject({ number: Count, revision: Count, ofOneUnknown: z.boolean() }),
-    description: 'A second person, who wrote nothing in it, approved a version of the content rules. `ofOneUnknown`: somebody whose account is deleted wrote in it.',
-    sample: { number: 9, revision: 2, ofOneUnknown: false },
+    details: z.strictObject({ number: Count, revision: Count, ofOneUnknown: z.boolean(), examples: Count.optional(), examplesBroken: Count.optional(), examplesNotRun: Count.optional() }),
+    description: 'A second person, who wrote nothing in it, approved a version of the content rules. `ofOneUnknown`: somebody whose account is deleted wrote in it. `examples`: so many examples had to stay right, of which so many were broken or could not be tried. Why it was approved all the same stands with the version. Absent before examples were there.',
+    sample: { number: 9, revision: 2, ofOneUnknown: false, examples: 42, examplesBroken: 1, examplesNotRun: 0 },
+  },
+  'studio.rules.examples_changed': {
+    targetType: 'organization',
+    details: z.strictObject({ added: Count, changed: Count, deleted: Count, of: Count, beginning: z.string().max(40).nullable() }),
+    description: 'A person changed the examples that must stay right when somebody changes the content rules. `of`: so many there are now. `beginning`: the ready beginning with which they came. Their texts stand in no row.',
+    sample: { added: 20, changed: 0, deleted: 0, of: 62, beginning: 'bank' },
   },
   'studio.rules.refused': {
     targetType: 'organization',

@@ -15,8 +15,8 @@ import { changesOfRules, type OrganizationRules, OrganizationRulesSchema, prepar
 import { bytesToSign } from '@nexgile/agent-spec/release'
 import type { OrgTx } from '@nexgile/db'
 import {
-  STUDIO_CONTENT_RULES_LIMITS as L, type StudioContentRulesAt, type StudioContentRulesList, type StudioContentRulesPage, type StudioContentRulesSave, type StudioContentRulesStatement, type StudioContentRulesText,
-  type StudioContentRulesVersion, type StudioReviewRefusal,
+  mayApproveReleaseOf, STUDIO_CONTENT_RULES_LIMITS as L, type StudioContentRulesAt, type StudioContentRulesList, type StudioContentRulesPage, type StudioContentRulesSave, type StudioContentRulesStatement, type StudioContentRulesText,
+  type StudioContentRulesVersion, type StudioPerson, type StudioReviewRefusal, type StudioRuleExamplesThen,
 } from '@nexgile/platform-client'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -28,7 +28,8 @@ import { activeKey, lockNumbers, namesOf, type KeyRow } from '../releases/store.
 import { releaseApprovalOf, requireSecondPerson } from '../rights.ts'
 import { tellAllRuntimes } from '../runtimes/orders.ts'
 import { listRuntimes } from '../runtimes/store.ts'
-import { refuseStep, RULES_FILE_LABEL, RULES_LABEL, type RulesActor, rulesOf, seal, unseal } from './env.ts'
+import { refuseStep, RULES_FILE_LABEL, RULES_LABEL, type RulesActor, rulesOf, seal, seesSecrets, unseal } from './env.ts'
+import type { ExamplesLookedAt } from './examples.ts'
 import { tellDecided, tellWaits } from './notices.ts'
 import { reachOf } from './reach.ts'
 import * as db from './store.ts'
@@ -47,6 +48,10 @@ function record<A extends AuditAction>(env: ReleaseEnv, tx: OrgTx, actor: RulesA
 const idsOf = (rows: ReadonlyArray<RulesRow | null>): string[] =>
   [...new Set(rows.flatMap((row) => (row ? [...row.writtenBy, row.changedBy, row.askedBy, row.refusedBy, row.approvedBy, row.signedBy] : [])).filter((id) => id !== null))]
 
+/** With how the examples were at that moment (SAF-2). */
+const approvedJson = ({ examplesOf: of, examplesBroken: broken, examplesNotRun: notRun, examplesWords: words }: RulesRow, said: { by: StudioPerson | null; at: string; words: string } | null): StudioContentRulesVersion['approved'] =>
+  said && { ...said, examples: of === null ? null : { of, broken: broken!, notRun: notRun!, words } }
+
 function versionJson(row: RulesRow, names: ReadonlyMap<string, string | null>): StudioContentRulesVersion {
   const who = (id: string | null) => person(id, id === null ? null : (names.get(id) ?? null))
   const said = (by: string | null, at: Date | null, words: string | null) => (at === null ? null : { by: who(by), at: at.toISOString(), words: words ?? '' })
@@ -56,12 +61,10 @@ function versionJson(row: RulesRow, names: ReadonlyMap<string, string | null>): 
     changed: { by: who(row.changedBy), at: row.changedAt.toISOString() },
     asked: said(row.askedBy, row.askedAt, row.askedWords),
     refused: said(row.refusedBy, row.refusedAt, row.refusedWords),
-    approved: said(row.approvedBy, row.approvedAt, row.approvedWords),
+    approved: approvedJson(row, said(row.approvedBy, row.approvedAt, row.approvedWords)),
     signed: row.signedAt === null ? null : { by: who(row.signedBy), at: row.signedAt.toISOString(), key: row.keyName ?? '', digest: row.digest!, bytes: row.fileBytes! },
   }
 }
-
-const seesSecrets = (actor: RulesActor): boolean => actor.isAtPage && (actor.mayWrite || actor.mayApprove)
 
 function atJson(actor: RulesActor, row: RulesRow, rules: OrganizationRules, before: { number: number; rules: OrganizationRules } | null, names: ReadonlyMap<string, string | null>): StudioContentRulesAt {
   const shown = seesSecrets(actor) ? rules : withoutSecrets(rules)
@@ -241,8 +244,24 @@ export async function withdraw(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, se
   return pageOf(env, tx, actor)
 }
 
-/** A second person says yes. With a key that Studio keeps it is signed at once, and the Runtimes hear of it. */
-export async function approve(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, { words, ...seen }: Seen & { words: string }): Promise<StudioContentRulesPage> {
+const EXAMPLES_WORDS = ({ of, broken, notRun }: StudioRuleExamplesThen): string =>
+  [
+    ...(broken > 0 ? [`${broken} of the ${of} examples that must stay right ${broken === 1 ? 'is' : 'are'} broken.`] : []),
+    ...(notRun > 0 ? [`${notRun} of the ${of} examples could not be tried, because the small models for names or for harmful content cannot work here now.`] : []),
+    'Refuse this version, or say why it holds all the same.',
+  ].join(' ')
+
+/** The version as the approver saw it, before its examples run. Null: this person cannot approve it, and `approve` says what is wrong. */
+export async function rulesToApprove(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, seen: Seen): Promise<{ rules: OrganizationRules } | null> {
+  const open = await db.openVersion(tx)
+  return isSeen(open, seen) && open.state === 'asked' && mayApproveReleaseOf(handsIn(open), actor.userId) ? { rules: await rulesOf(env, tx, open) } : null
+}
+
+/**
+ * A second person says yes. With a key that Studio keeps it is signed at once, and the Runtimes hear of it. `looked`: how the examples ended with this version
+ * (SAF-2), which takes too long for a transaction. Null as the answer: somebody changed an example since then, so they have to run again.
+ */
+export async function approve(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, { words, despite, ...seen }: Seen & { words: string; despite?: string | undefined }, looked: ExamplesLookedAt | null): Promise<StudioContentRulesPage | null> {
   const row = await holdOpen(tx, seen, ['asked'], async (open) => {
     // the second press can come after the first one has signed it
     const done = open ?? (await db.newestSigned(tx))
@@ -250,6 +269,11 @@ export async function approve(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, { w
   })
   if (!row) return pageOf(env, tx, actor)
   requireSecondPerson(handsIn(row), actor.userId)
+  if (!looked || !(await db.areExamples(tx, looked.examples))) return null
+  const { then } = looked
+  const isRight = then.broken === 0 && then.notRun === 0
+  if (!isRight && despite === undefined) throw refuseStep('examples_broken', EXAMPLES_WORDS(then), { examples: then })
+  const examples = then.of === 0 ? null : { ...then, words: isRight ? null : despite! }
   await lockNumbers(tx)
   const key = await activeKey(tx)
   if (!key) throw refuseStep('no_key', 'Nothing can be signed yet: this organisation has no key.')
@@ -261,8 +285,8 @@ export async function approve(env: ReleaseEnv, tx: OrgTx, actor: RulesActor, { w
     written_by: [...new Set(row.writtenBy.slice(-L.writers).map(named))], approved_by: named(actor.userId), rules: await rulesOf(env, tx, row),
   })
   if (!made.ok) throw new ApiError('conflict', `This version cannot be signed: ${made.message}`, { details: { reason: 'not_open' } })
-  await db.setApproved(tx, row.id, { userId: actor.userId, at, words, file: await seal(env, tx, RULES_FILE_LABEL, row.id, made.file) })
-  await record(env, tx, actor, 'studio.rules.approved', { number: row.number, revision: row.revision, ofOneUnknown: row.writtenBy.includes(null) })
+  await db.setApproved(tx, row.id, { userId: actor.userId, at, words, examples, file: await seal(env, tx, RULES_FILE_LABEL, row.id, made.file) })
+  await record(env, tx, actor, 'studio.rules.approved', { number: row.number, revision: row.revision, ofOneUnknown: row.writtenBy.includes(null), examples: then.of, examplesBroken: then.broken, examplesNotRun: then.notRun })
   if (key.isHere) await finish(env, tx, actor, row, made.file, key, await signWith(env, tx, key, made.to_sign))
   await tellDecided(env, tx, actor, row, key.isHere ? 'signed' : 'approved')
   return pageOf(env, tx, actor)
