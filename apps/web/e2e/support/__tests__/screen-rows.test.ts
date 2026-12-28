@@ -64,6 +64,13 @@ describe('a rebuilt page', () => {
     expect(problemsOf(row, measured({ controls: controls(21) }))).toHaveLength(1)
   })
 
+  test('may have one for a single size, and keeps to the common one at the others', () => {
+    const row: Row = { ...ROW, target: { phone: [280, 15] }, reached: ['first'] }
+    expect(problemsOf(row, measured({ size: 'phone', first: 280, controls: [] }))).toEqual([])
+    expect(problemsOf(row, measured({ size: 'phone', first: 282, controls: [] }))).toEqual(['spec, 390×844: "Requirements Document" starts 282 px down, at most 280'])
+    expect(problemsOf(row, measured({ first: 200, controls: [] }))).toEqual(['spec, 1440×900: "Requirements Document" starts 200 px down, at most 160'])
+  })
+
   test('shows the rows of its target; without one it keeps those of today', () => {
     const row: Row = { ...ROW, reached: ['rows', 'shown'] }
     expect(problemsOf(row, measured({ rows: 20, shown: 34 }))).toEqual([])

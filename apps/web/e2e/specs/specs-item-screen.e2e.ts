@@ -321,7 +321,11 @@ test.describe('a work item says first what has to be done', () => {
     await expect(read).toHaveAttribute('data-read-on', 'open')
     await page.locator('[data-read-on-toggle]').click()
     await expect(read).toHaveAttribute('data-read-on', 'folded')
-    await page.locator('[data-read-on-toggle]').click()
+    // The browser's own search moves the page to what it found, also in the hidden part: that unfolds it, and it stays in sight
+    await page.locator('main h1').scrollIntoViewIfNeeded()
+    await purpose.getByText('Line 150 of the text.').evaluate((found) => { found.scrollIntoView({ block: 'center' }) })
+    await expect(read).toHaveAttribute('data-read-on', 'open')
+    await expect(purpose.getByText('Line 150 of the text.')).toBeInViewport()
     await expect(purpose.getByText('Line 200 of the text.')).toBeVisible()
     await expectNoSeriousViolations(page)
   })
