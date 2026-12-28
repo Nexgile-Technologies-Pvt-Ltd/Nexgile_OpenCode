@@ -12,6 +12,8 @@ import { forApp, forPerson, needsAdmin, permissionNamed } from './permissions.ts
 export const LOGIN_HOST = 'login.microsoftonline.com'
 export const GRAPH = 'https://graph.microsoft.com'
 export const BOT_API = 'https://api.botframework.com'
+/** Where a large file of a mail is uploaded. */
+export const MAIL_HOST = 'outlook.office.com'
 /** The hosts of the files. A token for one of them is asked for with `https://<host>/.default`. */
 export const FILE_HOSTS = ['fabrikam-my.sharepoint.com', 'fabrikam.sharepoint.com'] as const
 

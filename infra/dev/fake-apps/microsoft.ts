@@ -5,9 +5,11 @@
  * Not to be mixed up with `apps/platform-api/test/fakes/fake-graph.ts`, which plays the reading of sites and groups for Specs.
  */
 import type { AppService, Around, Refusal } from './core.ts'
-import { createEntra, ENTRA_FOLLOWS, ENTRA_REFUSALS, FILE_HOSTS, LOGIN_HOST, SignInError, tokenOf, type Entra } from './microsoft/entra.ts'
+import { createEntra, ENTRA_FOLLOWS, ENTRA_REFUSALS, FILE_HOSTS, LOGIN_HOST, MAIL_HOST, SignInError, tokenOf, type Entra } from './microsoft/entra.ts'
 import { FileHost } from './microsoft/file-host.ts'
 import { createGraph, createPeople, DOCS, GRAPH_HOST, GraphError, tooMany } from './microsoft/graph.ts'
+import { createMail, MAIL_FOLLOWS, MAIL_REFUSALS } from './microsoft/mail.ts'
+import { createSubscriptions, type Subscriptions } from './microsoft/subscriptions.ts'
 
 export { DEV_ENTRA, entraId } from './microsoft/entra.ts'
 
@@ -22,17 +24,23 @@ const REFUSALS: readonly Refusal[] = [
   { what: 'A call without the right that the page of the address names', answer: '403 in the words of that part of Graph', document: `${DOCS}/permissions-reference` },
   { what: '/me with a token of the app in its own name', answer: '400 BadRequest', document: `${DOCS}/auth/auth-concepts` },
   { what: 'More than 20 calls in one', answer: '400 BadRequest', document: `${DOCS}/json-batching` },
+  ...MAIL_REFUSALS,
 ]
 
 export function createMicrosoft(around: Around): MicrosoftService {
   const entra = createEntra(around)
   const files = new FileHost(around, token => entra.grants.look(token))
-  const graph = createGraph(around, entra, files, [createPeople])
+  let subscriptions: Subscriptions
+  const graph = createGraph(around, entra, files, [
+    createPeople,
+    base => (subscriptions = createSubscriptions(base)),
+    base => createMail(base, subscriptions),
+  ])
 
   return {
     name: 'microsoft',
     label: 'Microsoft 365: sign-in and Microsoft Graph',
-    hosts: [LOGIN_HOST, GRAPH_HOST, ...FILE_HOSTS],
+    hosts: [LOGIN_HOST, GRAPH_HOST, MAIL_HOST, ...FILE_HOSTS],
     entra,
     files,
     handle(call) {
@@ -51,9 +59,9 @@ export function createMicrosoft(around: Around): MicrosoftService {
     state: () => ({ entra: entra.state(), ...Object.assign({}, ...graph.areas.map(area => area.state())) }),
     signIns: () => entra.signIns(),
     guide: {
-      follows: [...ENTRA_FOLLOWS, `${DOCS}/errors`, `${DOCS}/permissions-reference`, `${DOCS}/query-parameters`, `${DOCS}/json-batching`],
+      follows: [...ENTRA_FOLLOWS, `${DOCS}/errors`, `${DOCS}/permissions-reference`, `${DOCS}/query-parameters`, `${DOCS}/json-batching`, ...MAIL_FOLLOWS],
       read: '2026-12-28',
-      notPlayed: ['a password, a second factor or a rule of conditional access', 'an app of several tenants, an app without a secret, a credential of another sign-in service (federated)', 'code_challenge_method plain, response_mode form_post', 'the addresses below /beta', 'an error for a name in $select that Graph does not know'],
+      notPlayed: ['a password, a second factor or a rule of conditional access', 'an app of several tenants, an app without a secret, a credential of another sign-in service (federated)', 'code_challenge_method plain, response_mode form_post', 'the addresses below /beta', 'an error for a name in $select that Graph does not know', 'a mail in MIME format from the app, an item or a link as an attachment, delta queries, rules, focused inbox', 'resource data in a notification, and the slow and drop states of an endpoint'],
       refusals: REFUSALS,
     },
     commands: Object.assign({}, entra.commands, ...graph.areas.map(area => area.commands)),

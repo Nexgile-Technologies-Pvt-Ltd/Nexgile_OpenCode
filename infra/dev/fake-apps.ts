@@ -221,9 +221,10 @@ function createSet(options: FakeAppsOptions, base: () => string, more: Record<st
     const fault = faults.take('send', { service: message.service, method: 'POST', path: message.kind })
     const signed: Signed = fault?.fault === 'wrong_signature' ? 'wrong' : fault?.fault === 'old_signature' ? 'old' : 'right'
     const headers = message.headers(signed, number, why)
+    const body = message.bodyOf?.(signed) ?? message.body
     const once = async () => {
       const entry = note({ way: 'send', service: message.service, what: message.kind, attempt: number, fault: fault?.fault ?? null, status: 0 })
-      const answer = message.over ? await message.over(message.body, number, why) : await callApp(message.url, headers, message.body, message.timeoutMs)
+      const answer = message.over ? await message.over(body, number, why) : await callApp(message.url, headers, body, message.timeoutMs)
       entry.status = answer.status
       return answer
     }

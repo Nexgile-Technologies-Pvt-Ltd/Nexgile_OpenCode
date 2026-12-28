@@ -192,14 +192,14 @@ export function decoded(part: string): string {
   }
 }
 
-/** The path of a call held against `/v1/users/{user}/messages`: the named parts, decoded; null when it is another path. A `{+name}` takes slashes too. */
-export function partsOf(path: string, pattern: string): Record<string, string> | null {
+/** The path of a call held against `/v1/users/{user}/messages`: the named parts, decoded; null when it is another path. A `{+name}` takes slashes too. `loose`: capitals and small letters are the same. */
+export function partsOf(path: string, pattern: string, loose = false): Record<string, string> | null {
   const names: string[] = []
   const source = pattern.replace(/[.*?^$()|[\]\\]/g, '\\$&').replace(/\{(\+?)([a-zA-Z_]+)\}/g, (_all, plus: string, name: string) => {
     names.push(name)
     return plus ? '(.+)' : '([^/]+)'
   })
-  const found = new RegExp(`^${source}$`).exec(path)
+  const found = new RegExp(`^${source}$`, loose ? 'i' : '').exec(path)
   return found ? Object.fromEntries(names.map((name, i) => [name, decoded(found[i + 1]!)])) : null
 }
 
@@ -367,6 +367,8 @@ export interface Send {
   /** A way of its own in place of a request to `url`, such as a socket that the app opened. */
   over?(body: string, attempt: number, why: string | null): Promise<SentAnswer>
   body: string
+  /** When the proof lies in the body and not in a header: the body of one attempt, in place of `body`. */
+  bodyOf?(signed: Signed): string
   /** The headers of one attempt. Each attempt is signed anew, as the vendors do. */
   headers(signed: Signed, attempt: number, why: string | null): Record<string, string>
   timeoutMs: number

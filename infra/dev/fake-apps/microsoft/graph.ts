@@ -168,13 +168,14 @@ export function createGraph(around: Around, entra: Entra, files: FileHost, creat
     try {
       const token = tokenIn(call)
       const { person, scopes } = token.grant
-      const path = /^\/v1\.0(\/.*)$/.exec(call.path)?.[1]
+      // `mailFolders('inbox')` is the same as `mailFolders/inbox`, and `Users` the same as `users`
+      const path = /^\/v1\.0(\/.*)$/.exec(call.path)?.[1]?.replace(/\('([^']*)'\)/g, '/$1')
       if (!path) throw new GraphError(400, 'BadRequest', `Invalid version: ${call.path.split('/')[1]?.slice(0, 40)}`)
       if (path === '/$batch') return await batch(call)
 
       // `/me/x` and `/users/{id}/x` are the same address: `~/x`
-      const mine = /^\/me(\/.*)?$/.exec(path)
-      const theirs = /^\/users\/([^/]+)(\/.*)?$/.exec(path)
+      const mine = /^\/me(\/.*)?$/i.exec(path)
+      const theirs = /^\/users\/([^/]+)(\/.*)?$/i.exec(path)
       if (mine && !person) throw new GraphError(400, 'BadRequest', '/me request is only valid with delegated authentication flow.')
       const own = mine ? ownerOf(person!.key)! : theirs ? ownerOf(decodeURIComponent(theirs[1]!)) : undefined
       if (theirs && !own) throw new GraphError(404, 'Request_ResourceNotFound', `Resource '${decodeURIComponent(theirs[1]!).slice(0, 100)}' does not exist or one of its queried reference-property objects are not present.`)
@@ -184,7 +185,7 @@ export function createGraph(around: Around, entra: Entra, files: FileHost, creat
       for (const area of areas) {
         for (const route of area.routes) {
           const [method, pattern] = route.on.split(' ') as [string, string]
-          const at = partsOf(asked, pattern)
+          const at = partsOf(asked, pattern, true)
           if (!at) continue
           if (method !== call.method) {
             other = true

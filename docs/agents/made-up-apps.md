@@ -87,7 +87,7 @@ With `NEXGILE_ENV=staging` or `NEXGILE_ENV=production` the program refuses to st
 
 ## The services
 
-The parts of Microsoft 365 behind the sign-in (mail, calendar, files), Google Workspace and the agent of another company are being written ([#1982](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1982)).
+The calendars, files and lists of Microsoft 365, Google Workspace and the agent of another company are being written ([#1982](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1982)).
 
 <!-- services: written by `bun infra/dev/fake-apps.ts --write-guide` -->
 
@@ -216,7 +216,7 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/azure
 
 ### Microsoft 365: sign-in and Microsoft Graph
 
-`microsoft`, at `/login.microsoftonline.com`, `/graph.microsoft.com`, `/fabrikam-my.sharepoint.com`, `/fabrikam.sharepoint.com`.
+`microsoft`, at `/login.microsoftonline.com`, `/graph.microsoft.com`, `/outlook.office.com`, `/fabrikam-my.sharepoint.com`, `/fabrikam.sharepoint.com`.
 
 | It refuses | The answer | Document |
 | --- | --- | --- |
@@ -232,10 +232,25 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/azure
 | A call without the right that the page of the address names | 403 in the words of that part of Graph | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/permissions-reference) |
 | /me with a token of the app in its own name | 400 BadRequest | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/auth/auth-concepts) |
 | More than 20 calls in one | 400 BadRequest | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/json-batching) |
+| A shared mailbox that is not open to the person, or without a permission with `.Shared` | 403 ErrorAccessDenied | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/outlook-share-messages-folders) |
+| The body of a mail for an app with Mail.ReadBasic | the body is left out; 403 ErrorAccessDenied for a search or a file | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/permissions-reference) |
+| `$orderby` with a `$filter` that does not begin with the same fields | 400 InefficientFilter | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/user-list-messages#using-filter-and-orderby-in-the-same-query) |
+| `$search` without quotation marks, or together with `$filter` or `$orderby` | 400 | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/search-query-parameter) |
+| A change of the text or the recipients of a mail that is no draft | 400 ErrorInvalidPropertySet | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/message-update) |
+| An answer with a comment and a body | 400 ErrorInvalidRequest | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/message-reply) |
+| A file of 3 MB or more without an upload session, and a smaller one with a session | 413, and 400 ErrorAttachmentSizeShouldNotBeLessThanMinimumSize | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/outlook-large-attachments#errors) |
+| More than 35 MB in one mail, or more than 500 recipients | 413 ErrorMessageSizeExceeded, 400 ErrorExceededMessageLimit | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/attachment-createuploadsession) |
+| Sending for somebody else without the right | 403 ErrorSendAsDenied | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/outlook-send-mail-from-other-user) |
+| A mail that was moved, by its old id | 404 ErrorItemNotFound | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/outlook-immutable-id) |
+| An own header that does not begin with `x-`, or one that is added later | 400 InvalidInternetMessageHeader | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/api/resources/message) |
+| A mailbox that is full | 507 ErrorQuotaExceeded | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/errors) |
+| More than 10,000 calls in ten minutes for one mailbox | 429 TooManyRequests with Retry-After | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/throttling-limits#limits-per-mailbox) |
+| A subscription whose address does not give the token back, lasts too long, or is there already | 400 ValidationError, 409 | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/change-notifications-delivery-webhooks) |
+| A subscription to somebody else's mailbox with the rights of a person | 403 | [learn.microsoft.com](https://learn.microsoft.com/en-us/graph/outlook-change-notifications-overview#request-permissions) |
 
-It does not play: a password, a second factor or a rule of conditional access; an app of several tenants, an app without a secret, a credential of another sign-in service (federated); code_challenge_method plain, response_mode form_post; the addresses below /beta; an error for a name in $select that Graph does not know.
+It does not play: a password, a second factor or a rule of conditional access; an app of several tenants, an app without a secret, a credential of another sign-in service (federated); code_challenge_method plain, response_mode form_post; the addresses below /beta; an error for a name in $select that Graph does not know; a mail in MIME format from the app, an item or a link as an attachment, delta queries, rules, focused inbox; resource data in a notification, and the slow and drop states of an endpoint.
 
-It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow), [learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow), [learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-on-behalf-of-flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-on-behalf-of-flow), [learn.microsoft.com/en-us/entra/identity-platform/certificate-credentials](https://learn.microsoft.com/en-us/entra/identity-platform/certificate-credentials), [learn.microsoft.com/en-us/entra/identity-platform/refresh-tokens](https://learn.microsoft.com/en-us/entra/identity-platform/refresh-tokens), [learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes](https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes), [learn.microsoft.com/en-us/graph/errors](https://learn.microsoft.com/en-us/graph/errors), [learn.microsoft.com/en-us/graph/permissions-reference](https://learn.microsoft.com/en-us/graph/permissions-reference), [learn.microsoft.com/en-us/graph/query-parameters](https://learn.microsoft.com/en-us/graph/query-parameters), [learn.microsoft.com/en-us/graph/json-batching](https://learn.microsoft.com/en-us/graph/json-batching).
+It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow), [learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow), [learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-on-behalf-of-flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-on-behalf-of-flow), [learn.microsoft.com/en-us/entra/identity-platform/certificate-credentials](https://learn.microsoft.com/en-us/entra/identity-platform/certificate-credentials), [learn.microsoft.com/en-us/entra/identity-platform/refresh-tokens](https://learn.microsoft.com/en-us/entra/identity-platform/refresh-tokens), [learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes](https://learn.microsoft.com/en-us/entra/identity-platform/reference-error-codes), [learn.microsoft.com/en-us/graph/errors](https://learn.microsoft.com/en-us/graph/errors), [learn.microsoft.com/en-us/graph/permissions-reference](https://learn.microsoft.com/en-us/graph/permissions-reference), [learn.microsoft.com/en-us/graph/query-parameters](https://learn.microsoft.com/en-us/graph/query-parameters), [learn.microsoft.com/en-us/graph/json-batching](https://learn.microsoft.com/en-us/graph/json-batching), [learn.microsoft.com/en-us/graph/api/resources/message](https://learn.microsoft.com/en-us/graph/api/resources/message), [learn.microsoft.com/en-us/graph/search-query-parameter](https://learn.microsoft.com/en-us/graph/search-query-parameter), [learn.microsoft.com/en-us/graph/outlook-large-attachments](https://learn.microsoft.com/en-us/graph/outlook-large-attachments), [learn.microsoft.com/en-us/graph/outlook-immutable-id](https://learn.microsoft.com/en-us/graph/outlook-immutable-id), [learn.microsoft.com/en-us/graph/outlook-send-mail-from-other-user](https://learn.microsoft.com/en-us/graph/outlook-send-mail-from-other-user), [learn.microsoft.com/en-us/graph/api/subscription-post-subscriptions](https://learn.microsoft.com/en-us/graph/api/subscription-post-subscriptions), [learn.microsoft.com/en-us/graph/change-notifications-delivery-webhooks](https://learn.microsoft.com/en-us/graph/change-notifications-delivery-webhooks), [learn.microsoft.com/en-us/graph/outlook-change-notifications-overview](https://learn.microsoft.com/en-us/graph/outlook-change-notifications-overview).
 
 | Command | What it takes and does |
 | --- | --- |
@@ -246,6 +261,11 @@ It follows these documents, read on 2026-12-28: [learn.microsoft.com/en-us/entra
 | `POST /_dev/microsoft/guest` | { "person": "otto", "on"?: false }: the company invites somebody from outside as a guest, or does no longer |
 | `POST /_dev/microsoft/lifetime` | `{ "seconds": 5 }` gives the access tokens from now on that lifetime (3599 at the start) |
 | `POST /_dev/microsoft/expire_tokens` | nothing: every access token ends now, refresh tokens stay |
+| `POST /_dev/microsoft/miss` | `{ "times"?: 1 }` the next notifications of a subscription get lost; an app that gave a lifecycleNotificationUrl hears `missed` |
+| `POST /_dev/microsoft/lifecycle` | `{ "event": "reauthorizationRequired" \| "subscriptionRemoved", "id"?: "…" }` of one subscription or of all: it brings nothing until the app says yes again, or it is gone |
+| `POST /_dev/microsoft/mail` | `{ to, from, subject, text? or html?, name?, cc?, reply_to?, files?, mail_inside?: { from, subject, text, files? }, answers?: "<message id>", headers?: { "x-…": "…" }, sealed?: "signed" \\| "encrypted", importance?, received? }` a mail arrives in the mailbox of a person (`mia`), or of `invoices@fabrikam.test` or `service-desk@fabrikam.test`. `from` is a person, or any address |
+| `POST /_dev/microsoft/mailbox` | `{ mailbox, full?: true, empty?: true }` a mailbox is full (507 ErrorQuotaExceeded) or has room again, or everything in it is gone |
+| `POST /_dev/microsoft/mark` | `{ mailbox, id, read?, folder? }` the owner of the mailbox reads a mail in Outlook, or moves it, while the app works on it |
 
 <!-- end of services -->
 

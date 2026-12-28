@@ -9,7 +9,7 @@
 import { randomBytes } from 'node:crypto'
 import type { Answer, AppCall, Around } from '../core.ts'
 import type { Token } from '../oauth.ts'
-import { FILE_HOSTS, tokenOf } from './entra.ts'
+import { FILE_HOSTS, MAIL_HOST, tokenOf } from './entra.ts'
 
 export interface HostedFile { name: string; type: string; bytes: Uint8Array }
 export type Opens = 'url' | 'bot'
@@ -28,7 +28,10 @@ interface Upload {
   uneven: boolean
   done(bytes: Uint8Array): Answer
   commit: boolean
+  /** A file of a mail: parts of any size up to 4 MB, and other answers. */
+  outlook: boolean
 }
+const LARGEST_OUTLOOK_PART = 4 * 1024 * 1024
 
 const error = (status: number, code: string, message: string): Answer => ({ status, body: { error: { code, message } } })
 
@@ -51,8 +54,16 @@ export class FileHost {
   upload(site: string, done: (bytes: Uint8Array) => Answer, { opens = 'url' as Opens, minutes = 7 * 24 * 60, commit = false } = {}): { uploadUrl: string; expirationDateTime: string } {
     const id = randomBytes(18).toString('base64url')
     const until = this.around.now().getTime() + minutes * 60_000
-    this.uploads.set(id, { until, opens, total: null, parts: [], got: 0, uneven: false, done, commit })
+    this.uploads.set(id, { until, opens, total: null, parts: [], got: 0, uneven: false, done, commit, outlook: false })
     return { uploadUrl: `${this.place(site)}/_api/v2.0/drive/uploadSession?guid=${id}&overwrite=True${opens === 'url' ? '&tempauth=made-up' : ''}`, expirationDateTime: new Date(until).toISOString() }
+  }
+
+  /** For a file of a mail: https://learn.microsoft.com/en-us/graph/outlook-large-attachments */
+  uploadToMail(path: string, done: (bytes: Uint8Array) => Answer): { uploadUrl: string; expirationDateTime: string; nextExpectedRanges: string[] } {
+    const id = randomBytes(18).toString('base64url')
+    const until = this.around.now().getTime() + 60 * 60_000
+    this.uploads.set(id, { until, opens: 'url', total: null, parts: [], got: 0, uneven: false, done, commit: false, outlook: true })
+    return { uploadUrl: `${this.around.at(MAIL_HOST)}/api/v2.0${path}/AttachmentSessions('${id}')?authtoken=made-up`, expirationDateTime: new Date(until).toISOString(), nextExpectedRanges: ['0-'] }
   }
 
   /** Null, or why the call may not. */
@@ -82,12 +93,13 @@ export class FileHost {
       const [from, to] = [Number(range[1]), Math.min(range[2] ? Number(range[2]) : Infinity, file.bytes.byteLength - 1)]
       return from > to ? { status: 416, headers: { 'content-range': `bytes */${file.bytes.byteLength}` } } : { status: 206, headers: { ...headers, 'content-range': `bytes ${from}-${to}/${file.bytes.byteLength}` }, body: file.bytes.subarray(from, to + 1) }
     }
-    if (url.pathname.endsWith('/_api/v2.0/drive/uploadSession')) return this.part(call)
+    if (url.pathname.endsWith('/_api/v2.0/drive/uploadSession')) return this.part(call, call.query.get('guid') ?? '')
+    const session = /\/AttachmentSessions\('([^']+)'\)$/.exec(url.pathname)?.[1]
+    if (session) return this.part(call, session)
     return error(404, 'itemNotFound', 'There is nothing here.')
   }
 
-  private part(call: AppCall): Answer {
-    const id = call.query.get('guid') ?? ''
+  private part(call: AppCall, id: string): Answer {
     const upload = this.uploads.get(id)
     if (!upload || upload.until <= this.around.now().getTime()) return error(404, 'itemNotFound', 'The upload session was not found.')
     const no = this.refused(call, upload.opens)
@@ -110,6 +122,7 @@ export class FileHost {
     if (!range) return error(400, 'invalidRequest', 'The Content-Range header is missing or malformed.')
     const [from, to, total] = [Number(range[1]), Number(range[2]), Number(range[3])]
     if (to < from || to >= total || call.body.byteLength !== to - from + 1) return error(400, 'invalidRequest', 'The Content-Range header does not fit the length of the body.')
+    if (upload.outlook && call.body.byteLength > LARGEST_OUTLOOK_PART) return error(413, 'RequestEntityTooLarge', 'A part of a file of a mail has at most 4 MB.')
     if (call.body.byteLength >= LARGEST_PART) return error(413, 'invalidRequest', 'A part has less than 60 MiB.')
     if (upload.total !== null && upload.total !== total) return error(400, 'invalidRequest', 'The total size is another one than in the parts before.')
     if (from !== upload.got) return error(416, 'invalidRange', `The next part starts at ${upload.got}.`)
@@ -117,6 +130,7 @@ export class FileHost {
     upload.parts.push(call.body)
     upload.got = to + 1
     if (upload.got < total) {
+      if (upload.outlook) return { status: 200, body: { ExpirationDateTime: status.expirationDateTime, nextExpectedRanges: [String(upload.got)] } }
       upload.uneven ||= call.body.byteLength % PART !== 0
       return { status: 202, body: { ...status, nextExpectedRanges: [`${upload.got}-${total - 1}`] } }
     }

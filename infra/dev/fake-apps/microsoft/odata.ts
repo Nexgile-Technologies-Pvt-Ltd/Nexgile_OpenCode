@@ -105,7 +105,7 @@ export function filterOf(text: string): (item: unknown) => boolean {
         return how === 'contains' ? whole.includes(piece) : how === 'startswith' ? whole.startsWith(piece) : whole.endsWith(piece)
       }
     }
-    const lambda = /^(.+)\/(any|all)$/.exec(name.text)
+    const lambda = /^(.+)\/(any|all)$/i.exec(name.text)
     if (lambda && tokens[at]?.text === '(') {
       at++
       const variable = tokens[at++]
@@ -116,7 +116,7 @@ export function filterOf(text: string): (item: unknown) => boolean {
       return (item, names) => {
         const list = fieldOf(item, lambda[1]!, names)
         const holds = (one: unknown) => inner(item, { ...names, [variable.text]: one }) === true
-        return Array.isArray(list) && (lambda[2] === 'any' ? list.some(holds) : list.every(holds))
+        return Array.isArray(list) && (lambda[2]!.toLowerCase() === 'any' ? list.some(holds) : list.every(holds))
       }
     }
     const operator = tokens[at++]
