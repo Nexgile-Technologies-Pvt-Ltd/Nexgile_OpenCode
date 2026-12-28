@@ -1844,7 +1844,7 @@ from zero and fails when:
 
 - a table with `org_id` lacks RLS enabled and forced, the `org_isolation` policy on `app.org_id`, an index starting
   with `org_id`, `org_id not null`, or one of the four `nexgile_app` grants;
-- `0469_studio_assistant_proposals.sql` (CNX-12, [../agents/assistant.md](../agents/assistant.md#when-a-step-needs-a-system-that-is-not-there)) adds
+- `0470_studio_assistant_proposals.sql` (CNX-12, [../agents/assistant.md](../agents/assistant.md#when-a-step-needs-a-system-that-is-not-there)) adds
   `studio_chat_messages.proposals`: the systems that Studio's assistant proposed for sentences of the person. Expand only.
 - `nexgile_app` holds `UPDATE` or `DELETE` on `audit_events`;
 - a table has no `org_id` and no row in `GLOBAL_TABLES.md`;
