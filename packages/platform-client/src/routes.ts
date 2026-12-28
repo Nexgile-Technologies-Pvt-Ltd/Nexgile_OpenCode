@@ -19,6 +19,7 @@ import { KNOWLEDGE_CONNECTION_ROUTES } from './schemas/knowledge-connections.ts'
 import { KNOWLEDGE_MAIL_ROUTES } from './schemas/knowledge-mail.ts'
 import { KNOWLEDGE_THREAD_ROUTES } from './schemas/knowledge-threads.ts'
 import { KNOWLEDGE_PRIVATE_ROUTES } from './schemas/knowledge-private.ts'
+import { KNOWLEDGE_TREE_ROUTES } from './schemas/knowledge-tree.ts'
 import { KNOWLEDGE_REMOVAL_ROUTES } from './schemas/knowledge-removals.ts'
 import { KNOWLEDGE_LABEL_ROUTES } from './schemas/knowledge-label-routes.ts'
 import { SPECS_RESTRICTED_ROUTES } from './schemas/specs-restricted.ts'
@@ -335,6 +336,7 @@ export const ROUTES = {
   ...KNOWLEDGE_CONNECTION_ROUTES,
   ...RELAY_ROUTES,
   ...KNOWLEDGE_PRIVATE_ROUTES,
+  ...KNOWLEDGE_TREE_ROUTES,
   ...KNOWLEDGE_REMOVAL_ROUTES,
   ...KNOWLEDGE_MAIL_ROUTES,
   ...KNOWLEDGE_THREAD_ROUTES,

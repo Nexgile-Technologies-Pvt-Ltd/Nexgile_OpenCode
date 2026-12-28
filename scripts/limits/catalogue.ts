@@ -491,6 +491,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['specs.knowledge.owner.*', 'TRC-5'],
   ['specs.knowledge.unlock', 'DRD-13'],
   ['specs.knowledge.private.*', 'KNW-3'],
+  ['specs.knowledge.tree.*', 'KNW-2'],
   ['specs.knowledge.pictures.*', 'DRD-8'],
   ['specs.knowledge.pages.*', 'DRD-5'],
   ['specs.knowledge.org.sources.*', 'SRC-1'],

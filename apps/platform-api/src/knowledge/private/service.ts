@@ -37,6 +37,7 @@ import { checkText, type CheckedText } from '../personal-data/texts.ts'
 import { enqueueIngest } from '../queue.ts'
 import { releaseRecordings } from '../recordings/store.ts'
 import { freeName } from '../sources.ts'
+import { leaveFolder } from '../tree/page-folder.ts'
 import { forgetTexts, sourcesDue } from '../version-texts.ts'
 import { liveText, openSuggestions } from './text.ts'
 
@@ -106,9 +107,11 @@ async function forgetVersions(tx: OrgTx, objects: Objects, fileId: string, keep:
 /** The file's row in its new place, as something that was added now. What was like it or counted instead of it was so in the other place. */
 async function place(tx: OrgTx, fileId: string, to: { projectId: string; folderId: string | null; name: string }, now: Date): Promise<void> {
   await tx.named('knowledge.private.place')`
-    update knowledge_files set project_id = ${to.projectId}, folder_id = ${to.folderId}::uuid, name = ${to.name}, only_opened_by = null,
+    update knowledge_files set project_id = ${to.projectId}, folder_id = ${to.folderId}::uuid, position = null, name = ${to.name}, only_opened_by = null,
       superseded_by = null, superseded_at = null, superseded_before = null, created_at = ${now}, updated_at = ${now}
     where id = ${fileId} and org_id = ${tx.orgId}`
+  // KNW-2: it goes alone: what is below it stays, in its folder
+  await leaveFolder(tx, fileId)
   await tx.named('knowledge.private.counts_again')`
     update knowledge_files set superseded_by = case when superseded_by = ${fileId} then null else superseded_by end, superseded_at = case when superseded_by = ${fileId} then null else superseded_at end,
       superseded_before = null
@@ -198,7 +201,7 @@ async function withStoredPage<T>(env: PrivateEnv, orgId: string, actor: Knowledg
     try {
       await env.objects.putServerPart(ref, 1, bytes, bytes.byteLength)
       await env.objects.finishServerUpload(
-        { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: page.name, contentType: 'text/markdown', createdBy: actor.userId, ownerRef: ownerRefOf(fileId), files: { userId: actor.userId }, lock: lockKnowledge },
+        { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: page.name, contentType: 'text/markdown', createdBy: actor.userId, ownerRef: ownerRefOf(fileId), userId: actor.userId, files: { userId: actor.userId }, lock: lockKnowledge },
         async (tx, object) => {
           out = await move(tx, { ...page, objectId: object.id, sizeBytes: bytes.byteLength, sha256 })
         },
@@ -439,7 +442,7 @@ export async function privateCopy(env: PrivateEnv, actor: KnowledgeActor, orgId:
   try {
     await env.objects.putServerPart(ref, 1, await env.objects.read(orgId, bytes.objectId), bytes.sizeBytes)
     await env.objects.finishServerUpload(
-      { ...ref, partCount: 1, sizeBytes: bytes.sizeBytes, sha256: bytes.sha256, fileName: from.file.name, contentType: bytes.contentType, createdBy: actor.userId, ownerRef: ownerRefOf(ref.objectId), files: { userId: actor.userId }, lock: lockKnowledge },
+      { ...ref, partCount: 1, sizeBytes: bytes.sizeBytes, sha256: bytes.sha256, fileName: from.file.name, contentType: bytes.contentType, createdBy: actor.userId, ownerRef: ownerRefOf(ref.objectId), userId: actor.userId, files: { userId: actor.userId }, lock: lockKnowledge },
       async (tx, object) => {
         const { areaId, name } = await placeOf(tx)
         checkLimits(env.knowledge, await usageOf(tx, areaId), { newFiles: 1, addBytes: bytes.sizeBytes })

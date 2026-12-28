@@ -1643,6 +1643,8 @@ describe('the permission matrix over HTTP', () => {
             !id.startsWith('specs.knowledge.recording.') &&
             // KNW-3: a person's private area, with their own (src/specs/private-areas/__tests__/publish.integration.ts)
             !id.startsWith('specs.knowledge.private.') &&
+            // KNW-2: pages inside pages, with their own (src/knowledge/tree/__tests__/tree.integration.ts)
+            !id.startsWith('specs.knowledge.tree.') &&
             // REG-2: the near-copies of files, with their own (src/knowledge/copies/__tests__/copies.integration.ts)
             !id.includes('.copies.') &&
             // REG-3: what state a file is in, with its own (src/knowledge/states/__tests__/states.integration.ts)

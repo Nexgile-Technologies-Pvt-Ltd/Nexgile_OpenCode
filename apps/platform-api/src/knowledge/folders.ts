@@ -21,16 +21,23 @@
  */
 import { sqlState, type OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_FOLDER_MAX_DEPTH, KNOWLEDGE_FOLDERS_PER_PLACE, type KnowledgeFolder } from '@nexgile/platform-client'
+import type { TreeFolder } from '@nexgile/spec-model/knowledge-tree'
 import type { AuditDetailsOf } from '../audit/catalogue.ts'
 import { ApiError } from '../http/errors.ts'
 import { recordSpecsEvent } from '../specs/activity.ts'
-import { changeActor, changeAuditActor, lockKnowledge, type KnowledgeActor, type KnowledgeContext, type SourceActor } from './files.ts'
-import { hiddenFolders } from './readers/folders.ts'
+import { changeActor, changeAuditActor, everyFile, lockKnowledge, updateFile, type KnowledgeActor, type KnowledgeContext, type SourceActor } from './files.ts'
+import { hiddenFolders, unreadFolders } from './readers/folders.ts'
+import { readersMayDiffer } from './readers/moved.ts'
+import { freeFolderName } from './tree/page-folder.ts'
+import { allowed } from './tree/refusals.ts'
+import { placeTree } from './tree/store.ts'
 
 interface FolderRow {
   id: string
   projectId: string | null
   parentId: string | null
+  /** KNW-2: the page whose folder it is. */
+  pageId: string | null
   name: string
   createdBy: string | null
   createdAt: Date
@@ -39,18 +46,13 @@ interface FolderRow {
   folderCount: number
 }
 
-/** A folder's place in its tree: what the checks of a new folder and of a move read. */
-interface TreeNode {
-  id: string
-  parentId: string | null
-}
-
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const folderJson = (r: FolderRow): KnowledgeFolder => ({
   id: r.id,
   projectId: r.projectId,
   parentId: r.parentId,
+  ...(r.pageId === null ? {} : { pageId: r.pageId }),
   name: r.name,
   fileCount: Number(r.fileCount),
   folderCount: Number(r.folderCount),
@@ -59,53 +61,15 @@ const folderJson = (r: FolderRow): KnowledgeFolder => ({
   updatedAt: r.updatedAt.toISOString(),
 })
 
-const treeInvalid = (reason: 'cycle' | 'too_deep', message: string, details: Record<string, unknown> = {}) => new ApiError('tree_invalid', message, { details: { reason, ...details } })
-
 /** Every folder of the place with what it holds (live files and notes, and the folders right under it). */
 async function placeFolders(tx: OrgTx, projectId: string | null, only?: string): Promise<FolderRow[]> {
   return tx.named('knowledge.folders.list')<FolderRow>`
-    select k.id, k.project_id as "projectId", k.parent_id as "parentId", k.name, k.created_by as "createdBy",
+    select k.id, k.project_id as "projectId", k.parent_id as "parentId", k.page_id as "pageId", k.name, k.created_by as "createdBy",
       k.created_at as "createdAt", k.updated_at as "updatedAt",
       (select count(*)::int from knowledge_files f where f.org_id = k.org_id and f.folder_id = k.id and f.status <> 'deleted') as "fileCount",
       (select count(*)::int from knowledge_folders c where c.org_id = k.org_id and c.parent_id = k.id) as "folderCount"
     from knowledge_folders k
     where k.org_id = ${tx.orgId} and k.project_id is not distinct from ${projectId}::uuid and (${only ?? null}::uuid is null or k.id = ${only ?? null}::uuid)`
-}
-
-async function placeTree(tx: OrgTx, projectId: string | null): Promise<Map<string, TreeNode>> {
-  const rows = await tx.named('knowledge.folders.tree')<TreeNode>`
-    select id, parent_id as "parentId" from knowledge_folders where org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid`
-  return new Map(rows.map((r) => [r.id, r]))
-}
-
-/** The level a folder sits at (1 at the top). */
-function depthOf(tree: Map<string, TreeNode>, id: string): number {
-  let depth = 0
-  const seen = new Set<string>()
-  for (let at: string | null = id; at !== null && !seen.has(at); at = tree.get(at)?.parentId ?? null) {
-    seen.add(at)
-    depth++
-  }
-  return depth
-}
-
-/** How many levels a folder and its folders take (1 for a folder with none). */
-function heightOf(tree: Map<string, TreeNode>, id: string, seen = new Set<string>()): number {
-  if (seen.has(id)) return 0
-  seen.add(id)
-  let height = 1
-  for (const n of tree.values()) if (n.parentId === id) height = Math.max(height, 1 + heightOf(tree, n.id, seen))
-  return height
-}
-
-/** True when `candidate` is `id` or one of the folders inside it. */
-function isWithin(tree: Map<string, TreeNode>, candidate: string, id: string): boolean {
-  const seen = new Set<string>()
-  for (let at: string | null = candidate; at !== null && !seen.has(at); at = tree.get(at)?.parentId ?? null) {
-    if (at === id) return true
-    seen.add(at)
-  }
-  return false
 }
 
 const byName = (a: { name: string; id: string }, b: { name: string; id: string }) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
@@ -170,7 +134,7 @@ async function requireFolder(tx: OrgTx, folderId: string, opts: { lock?: boolean
   return row
 }
 
-async function nameTaken(tx: OrgTx, projectId: string | null, parentId: string | null, name: string, except: string | null): Promise<boolean> {
+export async function nameTaken(tx: OrgTx, projectId: string | null, parentId: string | null, name: string, except: string | null): Promise<boolean> {
   const rows = await tx.named('knowledge.folders.by_name')`
     select 1 from knowledge_folders
     where org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid and parent_id is not distinct from ${parentId}::uuid
@@ -181,7 +145,8 @@ async function nameTaken(tx: OrgTx, projectId: string | null, parentId: string |
 type FolderVerb = 'specs.knowledge.folder_created' | 'specs.knowledge.folder_renamed' | 'specs.knowledge.folder_moved' | 'specs.knowledge.folder_deleted'
 
 /** A project folder's change as SPC-01's activity event (the open pages refresh), an organisation folder's as an audit row. */
-async function recordFolder<V extends FolderVerb>(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, verb: V, folderId: string, projectId: string | null, data: AuditDetailsOf<V>): Promise<void> {
+export async function recordFolder<V extends FolderVerb>(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, verb: V, folderId: string, projectId: string | null, data: AuditDetailsOf<V>): Promise<void> {
+  if (verb === 'specs.knowledge.folder_moved') await readersMayDiffer(tx, projectId)
   if (projectId) {
     await recordSpecsEvent(tx, { audit: ctx.audit, onActivityJob: ctx.onActivityJob }, {
       projectId,
@@ -210,7 +175,7 @@ async function recordFolder<V extends FolderVerb>(tx: OrgTx, ctx: KnowledgeConte
   )
 }
 
-const nameTakenError = () => new ApiError('name_taken', 'Another folder there has this name.', { details: { field: 'name' } })
+export const nameTakenError = () => new ApiError('name_taken', 'Another folder there has this name.', { details: { field: 'name' } })
 
 /** A unique-index race the lock should prevent; answered as the check would have. */
 function mapUnique(err: unknown): never {
@@ -230,9 +195,7 @@ export async function createFolder(tx: OrgTx, ctx: KnowledgeContext, actor: Sour
   }
   const parentId = body.parentId ?? null
   if (parentId !== null && !tree.has(parentId)) throw new ApiError('not_found', 'The folder it goes in is not one of the knowledge folders here.', { details: { field: 'parentId' } })
-  if (parentId !== null && depthOf(tree, parentId) + 1 > KNOWLEDGE_FOLDER_MAX_DEPTH) {
-    throw treeInvalid('too_deep', `Folders go at most ${KNOWLEDGE_FOLDER_MAX_DEPTH} levels deep.`, { max: KNOWLEDGE_FOLDER_MAX_DEPTH })
-  }
+  allowed(tree.refusesNewFolder(parentId))
   if (await nameTaken(tx, projectId, parentId, body.name, null)) throw nameTakenError()
   const id = Bun.randomUUIDv7()
   await tx.named('knowledge.folders.insert')`
@@ -244,7 +207,7 @@ export async function createFolder(tx: OrgTx, ctx: KnowledgeContext, actor: Sour
 
 /** SRC-6: a person makes a folder that is there and hidden from them: from now on it is a person's, which everyone sees. */
 async function showFolder(tx: OrgTx, userId: string, projectId: string | null, body: { name: string; parentId?: string | null | undefined }): Promise<KnowledgeFolder | null> {
-  const hidden = await hiddenFolders(tx, projectId)
+  const hidden = await unreadFolders(tx, projectId)
   if (hidden.size === 0) return null
   const [there] = await tx.named('knowledge.folders.show')<{ id: string }>`
     update knowledge_folders set name = ${body.name}, created_by = ${userId}, created_at = now(), updated_at = now()
@@ -254,12 +217,10 @@ async function showFolder(tx: OrgTx, userId: string, projectId: string | null, b
 }
 
 /** 404 for a parent that is not a folder of the place, 409 `tree_invalid` for a cycle or more than five levels. */
-function checkFolderMove(tree: Map<string, TreeNode>, folderId: string, parentId: string): void {
-  if (!tree.has(parentId)) throw new ApiError('not_found', 'The folder it goes in is not one of the knowledge folders here.', { details: { field: 'parentId' } })
-  if (isWithin(tree, parentId, folderId)) throw treeInvalid('cycle', 'A folder cannot go into itself or into one of its own folders.')
-  if (depthOf(tree, parentId) + heightOf(tree, folderId) > KNOWLEDGE_FOLDER_MAX_DEPTH) {
-    throw treeInvalid('too_deep', `There the folder and its folders would be more than ${KNOWLEDGE_FOLDER_MAX_DEPTH} levels deep.`, { max: KNOWLEDGE_FOLDER_MAX_DEPTH })
-  }
+async function checkFolderMove(tx: OrgTx, projectId: string | null, folderId: string, parentId: string | null): Promise<void> {
+  const tree = await placeTree(tx, projectId)
+  if (parentId !== null && !tree.has(parentId)) throw new ApiError('not_found', 'The folder it goes in is not one of the knowledge folders here.', { details: { field: 'parentId' } })
+  allowed(tree.refusesFolder(folderId, parentId))
 }
 
 /**
@@ -268,26 +229,31 @@ function checkFolderMove(tree: Map<string, TreeNode>, folderId: string, parentId
  */
 export async function planFolderMove(tx: OrgTx, folderId: string, parentId: string | null): Promise<void> {
   const folder = await requireFolder(tx, folderId)
-  if (parentId !== null) checkFolderMove(await placeTree(tx, folder.projectId), folderId, parentId)
+  if (parentId !== folder.parentId) await checkFolderMove(tx, folder.projectId, folderId, parentId)
 }
 
 /**
  * Rename a folder, or move it (with what it holds) under another folder of its place, or to the top (`parentId`
- * null). The same name and parent change nothing and record nothing.
+ * null). The same name and parent change nothing and record nothing. KNW-2: the folder of a page has the page's name, so a new name is
+ * the page's, and moving the folder moves the page with everything below it.
  */
 export async function updateFolder(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, folderId: string, body: { name?: string | undefined; parentId?: string | null | undefined }): Promise<KnowledgeFolder> {
   await lockKnowledge(tx)
-  const folder = await requireFolder(tx, folderId, { lock: true })
-  const name = body.name ?? folder.name
+  let folder = await requireFolder(tx, folderId, { lock: true })
+  if (folder.pageId !== null && body.name !== undefined && body.name !== folder.name) {
+    await updateFile(tx, ctx, actor, folder.pageId, { name: body.name })
+    folder = await requireFolder(tx, folderId)
+  }
   const parentId = body.parentId === undefined ? folder.parentId : body.parentId
+  const name = folder.pageId === null ? (body.name ?? folder.name) : parentId === folder.parentId ? folder.name : await freeFolderName(tx, folder.projectId, parentId, folder.name, folderId)
   const renamed = name !== folder.name
   const moved = parentId !== folder.parentId
   if (!renamed && !moved) return folderJson(folder)
-  if (moved && parentId !== null) checkFolderMove(await placeTree(tx, folder.projectId), folderId, parentId)
+  if (moved) await checkFolderMove(tx, folder.projectId, folderId, parentId)
   // a change of case only is a rename of the same folder (the name stays its own)
   if (await nameTaken(tx, folder.projectId, parentId, name, folderId)) throw nameTakenError()
   await tx.named('knowledge.folders.update')`
-    update knowledge_folders set name = ${name}, parent_id = ${parentId}::uuid, updated_at = now() where id = ${folderId} and org_id = ${tx.orgId}`.catch(mapUnique)
+    update knowledge_folders set name = ${name}, parent_id = ${parentId}::uuid, position = case when ${moved} then null else position end, updated_at = now() where id = ${folderId} and org_id = ${tx.orgId}`.catch(mapUnique)
   if (renamed) await recordFolder(tx, ctx, actor, 'specs.knowledge.folder_renamed', folderId, folder.projectId, { project_id: folder.projectId })
   if (moved) await recordFolder(tx, ctx, actor, 'specs.knowledge.folder_moved', folderId, folder.projectId, { project_id: folder.projectId, from_parent_id: folder.parentId, to_parent_id: parentId })
   return folderJson(await requireFolder(tx, folderId))
@@ -300,8 +266,8 @@ export async function deleteFolder(tx: OrgTx, ctx: KnowledgeContext, actor: Know
   if (folder.fileCount > 0 || folder.folderCount > 0) {
     throw new ApiError('folder_not_empty', 'This folder holds files or folders: move or delete them first.', { details: { files: Number(folder.fileCount), folders: Number(folder.folderCount) } })
   }
-  // SRC-6: there may be files or folders in it that this person is not told of
-  const inside = await tx.readFilesAs('platform', () => requireFolder(tx, folderId))
+  // SRC-6, KNW-2: there may be files or folders in it that this person is not told of
+  const inside = await everyFile(tx, () => requireFolder(tx, folderId))
   if (inside.fileCount > 0 || inside.folderCount > 0) throw new ApiError('folder_not_empty', 'This folder holds files that not everyone may see: it cannot be deleted.', { details: { files: 0, folders: 0 } })
   // a deleted file still naming it is let go by the foreign key (`on delete set null`)
   await tx.named('knowledge.folders.delete')`delete from knowledge_folders where id = ${folderId} and org_id = ${tx.orgId}`
@@ -331,19 +297,19 @@ export async function folderPaths(tx: OrgTx, folderIds: Iterable<string | null>)
   return out
 }
 
-/** One file's folder path (empty when it is in no folder). */
-export async function folderPathOf(tx: OrgTx, folderId: string | null): Promise<string[]> {
-  if (folderId === null) return []
-  return (await folderPaths(tx, [folderId])).get(folderId) ?? []
-}
-
-/** KB-2: the folder path of each file (empty for a file in no folder), for search hits and the agents' tools. */
+/**
+ * KB-2: the folder path of each file (empty for a file in no folder), for search hits and the agents' tools. KNW-2: a page that has others
+ * below it is in the folder of its own, which is not named beside it: "Research / Interviews" is above "Interview 7", and above
+ * "Interviews" is "Research".
+ */
 export async function fileFolderPaths(tx: OrgTx, fileIds: Iterable<string>): Promise<Map<string, string[]>> {
   const ids = [...new Set([...fileIds].filter((id) => UUID.test(id)))]
   const out = new Map<string, string[]>()
   if (ids.length === 0) return out
   const rows = await tx.named('knowledge.folders.of_files')<{ id: string; folderId: string | null }>`
-    select id, folder_id as "folderId" from knowledge_files where org_id = ${tx.orgId} and id = any(${`{${ids.join(',')}}`}::uuid[])`
+    select f.id, case when k.page_id = f.id then k.parent_id else f.folder_id end as "folderId"
+    from knowledge_files f left join knowledge_folders k on k.org_id = f.org_id and k.id = f.folder_id
+    where f.org_id = ${tx.orgId} and f.id = any(${`{${ids.join(',')}}`}::uuid[])`
   const paths = await folderPaths(tx, rows.map((r) => r.folderId))
   for (const r of rows) out.set(r.id, r.folderId ? (paths.get(r.folderId) ?? []) : [])
   return out

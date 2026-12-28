@@ -790,6 +790,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.knowledge.speakers.name` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/speakers) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.state.set` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/state) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.text` (GET /api/v1/orgs/:orgId/knowledge/:fileId/text) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | TRC-6 |
+| `specs.knowledge.tree.createPage` (POST /api/v1/orgs/:orgId/knowledge-places/:placeId/tree/pages) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-2 |
+| `specs.knowledge.tree.level` (GET /api/v1/orgs/:orgId/knowledge-places/:placeId/tree) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-2 |
+| `specs.knowledge.tree.move` (POST /api/v1/orgs/:orgId/knowledge-places/:placeId/tree/moves) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-2 |
+| `specs.knowledge.tree.write` (PUT /api/v1/orgs/:orgId/knowledge-places/:placeId/tree/folders/:folderId/page) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | KNW-2 |
 | `specs.knowledge.trust.set` (PUT /api/v1/orgs/:orgId/knowledge/:fileId/trust) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
 | `specs.knowledge.unlock` (POST /api/v1/orgs/:orgId/knowledge/:fileId/password) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | DRD-13 |
 | `specs.knowledge.update` (PATCH /api/v1/orgs/:orgId/knowledge/:fileId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SAG-02 |
@@ -1851,6 +1855,8 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `specs.knowledge.org.createNote` | request | 400 KiB | — | 413 `payload_too_large` | SAG-02 |
 | A request body of `specs.knowledge.project.createNote` | request | 400 KiB | — | 413 `payload_too_large` | SAG-02 |
 | A request body of `specs.knowledge.sources.seen` | request | 6 MiB | — | 413 `payload_too_large` | SRC-1 |
+| A request body of `specs.knowledge.tree.createPage` | request | 400 KiB | — | 413 `payload_too_large` | KNW-2 |
+| A request body of `specs.knowledge.tree.write` | request | 400 KiB | — | 413 `payload_too_large` | KNW-2 |
 | A request body of `specs.measurements.import` | request | 6 MiB | — | 413 `payload_too_large` | IMP-8 |
 | A request body of `specs.orgTemplates.put` | request | 513 KiB | — | 413 `payload_too_large` | DOC-5 |
 | A request body of `specs.orgTerms.create` | request | 64 KiB | — | 413 `payload_too_large` | DSI-4 |

@@ -22,7 +22,7 @@
  *   triggers), an organisation file's to PLT-10's audit only.
  */
 import { createHash } from 'node:crypto'
-import type { Db, OrgTx } from '@nexgile/db'
+import { forNobody, type Db, type OrgTx } from '@nexgile/db'
 import { KNOWLEDGE_DESCRIPTION_MAX_CHARS, REQUIREMENT_SOURCE_LIMITS, type KnowledgeFile, type KnowledgeFileDetail, type KnowledgeUploadBody } from '@nexgile/platform-client'
 import { isKnowledgeRecordingType, type KnowledgeRecordingContentType } from '@nexgile/platform-client/schemas/knowledge-recordings'
 import type { KnowledgeFileContentType } from '@nexgile/platform-client/schemas/specs-knowledge'
@@ -50,6 +50,7 @@ import { forgetThread } from './threads/store.ts'
 import { comesBack, forgotten, WITHDRAWN_COLUMNS, withdrawnJson, type WithdrawnRow } from './withdrawals/store.ts'
 import { IMAGE_MAX_BYTES, isKnowledgeContentType, isKnowledgeImageType, limitBreach, NOTE_MAX_BYTES, type KnowledgeContentType } from './limits.ts'
 import { ownerRefOf } from './object-ref.ts'
+import { readersMayDiffer } from './readers/moved.ts'
 import { accessColumns, accessOfNew, readersOfFile, restrictedFiles } from './readers/store.ts'
 import { countsIn, countsInstead, isShared, ofProject } from './shared/rule.ts'
 import { createNoteDocument, noteDocumentTitle } from './documents.ts'
@@ -59,6 +60,8 @@ import { checkText, enforceText, type AskedText, type CheckedText } from './pers
 import { recordRecording } from './recordings/events.ts'
 import { insertRecording, RECORDING_COLUMN, recordingJson, type RecordingColumn } from './recordings/store.ts'
 import { checkRecordings, checkWaiting, mediaTypeOf, type RecordingUploads } from './recordings/uploads.ts'
+import { isFullPage, leaveFolder, renameFolderOf } from './tree/page-folder.ts'
+import { treeRefusal } from './tree/refusals.ts'
 import { enqueueDocumentIndex, enqueueIngest, enqueueLanguage, enqueuePurge } from './queue.ts'
 import { parseReadingReport } from './reading-report.ts'
 import { isTextLanguage, type TextLanguage } from '../text-search/language.ts'
@@ -71,8 +74,14 @@ export interface KnowledgeActor {
   tokenId?: string
   /** KNW-3: a signed-in person does it in the app: what they add to a project can be kept private until somebody else opens it. */
   inApp?: true
+  /** A service token acts, not the person who made it: what only some people may read is closed to it. */
+  isServiceToken?: true
   meta?: SpecsRequestMeta
 }
+
+/** As whom a transaction of the actor's own reads, when it is not the request's: as `authorize` opens that one. */
+export const readsAs = (actor: Pick<KnowledgeActor, 'userId' | 'isServiceToken'>) =>
+  actor.isServiceToken ? ({ userId: actor.userId, isServiceToken: true, files: 'nobody' } as const) : { userId: actor.userId, files: { userId: actor.userId } }
 
 /** Who a source's files change for: whoever pushes them, or nobody (SRC-5: the sync of a connected source, `userId` null). */
 export type SourceActor = Omit<KnowledgeActor, 'userId'> & { userId: string | null }
@@ -321,6 +330,7 @@ export async function requirePlaceFolder(tx: OrgTx, projectId: string | null, fo
   const rows = await tx.named('knowledge.folders.place')`
     select 1 from knowledge_folders where id = ${folderId} and org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid for share`
   if (rows.length === 0) throw new ApiError('not_found', 'The folder is not one of the knowledge folders here.', { details: { field: 'folderId' } })
+  if (await isFullPage(tx, folderId)) throw treeRefusal('too_deep')
 }
 
 /**
@@ -371,15 +381,16 @@ const formsOf = (name: string): [string, string] => [name.normalize('NFC'), name
 /** The live file of this name in the place. SRC-6: also one that the person may not read (`hidden`): its name is taken. */
 export async function liveByName(tx: OrgTx, projectId: string | null, name: string): Promise<NameRow | null> {
   const [kept, fromMac] = formsOf(name)
-  const [row] = await tx.readFilesAs('platform', () => tx.named('knowledge.files.by_name')<Omit<NameRow, 'hidden'> & { access: string }>`
-    select id, kind, current_version as "currentVersion", document_id as "documentId", source_id as "sourceId", access_state as access from knowledge_files
+  const [row] = await everyFile(tx, () => tx.named('knowledge.files.by_name')<Omit<NameRow, 'hidden'>>`
+    select id, kind, current_version as "currentVersion", document_id as "documentId", source_id as "sourceId" from knowledge_files
     where org_id = ${tx.orgId} and ${placeIs(tx, projectId)} and name in (${kept}, ${fromMac}) and status <> 'deleted'
     order by name = ${kept} desc
     for update`)
-  if (!row) return null
-  const { access, ...file } = row
-  return { ...file, hidden: access !== 'open' && !(await mayRead(tx, file.id)) }
+  return row ? { ...row, hidden: !(await mayRead(tx, row.id)) } : null
 }
+
+/** Reads what is there, whoever may read it: files of every source, and those that only some people may open (SCP-2). For names that are taken and folders that are not empty; what it answers does not go to the person as it is. */
+export const everyFile = <T>(tx: OrgTx, fn: () => Promise<T>): Promise<T> => forNobody(tx, () => tx.readFilesAs('platform', fn))
 
 /** SRC-6: whether the transaction's reader may read the file. */
 async function mayRead(tx: OrgTx, fileId: string): Promise<boolean> {
@@ -612,8 +623,12 @@ export async function createNote(
   objects: Pick<ObjectsService, 'beginServerUpload' | 'putServerPart' | 'finishServerUpload' | 'abortServerUpload'>,
   actor: KnowledgeActor,
   input: { orgId: string; projectId: string | null; name: string; markdown: string; documents?: boolean; now?: () => Date; folderId?: string | null; personalData?: AskedText },
-  /** AGT-2.2: refuse a name a live file or note has (409 `name_taken`) instead of writing its next version. */
-  opts: { onlyNew?: boolean } = {},
+  opts: {
+    /** AGT-2.2: refuse a name a live file or note has (409 `name_taken`) instead of writing its next version. */
+    onlyNew?: boolean
+    /** KNW-2: a new page at a place in the tree: `room` says its folder and its name, in the transaction that stores it, and `made` puts it there. */
+    inTree?: { room(tx: OrgTx): Promise<{ folderId: string | null; name: string }>; made(tx: OrgTx, fileId: string): Promise<void> }
+  } = {},
 ): Promise<KnowledgeFile> {
   input = { ...input, name: input.name.normalize('NFC') }
   const checkSize = (n: number) => {
@@ -624,7 +639,7 @@ export async function createNote(
     input.orgId,
     // DSI-6: before anything of the text is stored
     async (tx) => ({ planned: await liveByName(tx, input.projectId, input.name), checked: await checkText(tx, input.markdown, input.personalData) }),
-    { name: 'knowledge.notes.plan', files: { userId: actor.userId } },
+    { name: 'knowledge.notes.plan', ...readsAs(actor) },
   )
   const markdown = checked.text
   const bytes = new TextEncoder().encode(markdown)
@@ -635,17 +650,19 @@ export async function createNote(
   try {
     await objects.putServerPart(ref, 1, bytes, bytes.byteLength)
     await objects.finishServerUpload(
-      { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: input.name, contentType: 'text/markdown', createdBy: actor.userId, ownerRef: ownerRefOf(planned?.id ?? ref.objectId), files: { userId: actor.userId }, lock: lockKnowledge },
+      { ...ref, partCount: 1, sizeBytes: bytes.byteLength, sha256, fileName: input.name, contentType: 'text/markdown', createdBy: actor.userId, ownerRef: ownerRefOf(planned?.id ?? ref.objectId), ...readsAs(actor), lock: lockKnowledge },
       async (tx, object) => {
+        const room = await opts.inTree?.room(tx)
+        const { name, folderId } = room ?? { name: input.name, folderId: input.folderId ?? null }
         // KB-2: a new note goes in the folder (of this place); a new version keeps its file's
-        if (input.folderId) await requirePlaceFolder(tx, input.projectId, input.folderId)
-        const existing = await liveByName(tx, input.projectId, input.name)
+        if (folderId) await requirePlaceFolder(tx, input.projectId, folderId)
+        const existing = await liveByName(tx, input.projectId, name)
         if (existing?.hidden) throw nameNotFree()
         if (existing && opts.onlyNew) throw new ApiError('name_taken', 'A knowledge file or note of this name exists.')
         // KB-3: a note written in the editor is not written again: it is opened
         if (existing?.documentId) throw new ApiError('name_taken', 'A note of this name is written in the editor: open it there.', { details: { fileId: existing.id } })
         checkLimits(ctx, await usageOf(tx, input.projectId), { newFiles: existing ? 0 : 1, addBytes: bytes.byteLength })
-        const { fileId, version } = await nextVersion(tx, actor, input.projectId, input.name, 'note', existing, null, input.folderId ?? null)
+        const { fileId, version } = await nextVersion(tx, actor, input.projectId, name, 'note', existing, null, folderId)
         await storeNoteVersion(tx, actor, { fileId, version, objectId: object.id, sizeBytes: bytes.byteLength, sha256, checked })
         await recordKept(tx, ctx, actor, fileId, version, checked)
         // The object is ready already (the server wrote it), so the file goes straight to the ingest job.
@@ -655,7 +672,7 @@ export async function createNote(
           await createNoteDocument(tx, ctx.audit, { userId: actor.userId, tokenId: actor.tokenId ?? null, ...actor.meta }, {
             fileId,
             projectId: input.projectId,
-            name: input.name,
+            name,
             markdown,
             createdBy: actor.userId,
             versionKind: 'auto',
@@ -665,6 +682,7 @@ export async function createNote(
           await enqueueIngest(tx, { orgId: tx.orgId, fileId, version })
         }
         await recordAdded(tx, ctx, actor, { fileId, projectId: input.projectId, version, kind: 'note', sizeBytes: bytes.byteLength, contentType: 'text/markdown' })
+        await opts.inTree?.made(tx, fileId)
         file = fileJson(await requireFile(tx, fileId))
       },
     )
@@ -817,6 +835,38 @@ export async function versionObject(tx: OrgTx, fileId: string, version: number, 
   return { objectId: v.objectId, sizeBytes: Number(v.sizeBytes), contentType: v.contentType, name: v.name }
 }
 
+/** `specs.knowledge.file_filed`: a file is in another folder, or (KNW-2) stands elsewhere in the same one. */
+export async function recordFiled(tx: OrgTx, ctx: KnowledgeContext, actor: SourceActor, fileId: string, projectId: string | null, folder: { from: string | null; to: string | null }): Promise<void> {
+  const data = { project_id: projectId, from_folder_id: folder.from, to_folder_id: folder.to }
+  if (folder.from !== folder.to) await readersMayDiffer(tx, projectId)
+  if (projectId) {
+    await recordSpecsEvent(tx, { audit: ctx.audit, onActivityJob: ctx.onActivityJob }, {
+      projectId,
+      verb: 'specs.knowledge.file_filed',
+      objectType: 'knowledge_file',
+      objectId: fileId,
+      ...changeActor(actor),
+      data,
+      meta: actor.meta,
+    })
+    return
+  }
+  await ctx.audit.record(
+    {
+      action: 'specs.knowledge.file_filed',
+      orgId: tx.orgId,
+      actor: changeAuditActor(actor),
+      target: { type: 'knowledge_file', id: fileId },
+      outcome: 'success',
+      details: data,
+      requestId: actor.meta?.requestId ?? null,
+      ip: actor.meta?.ip ?? null,
+      userAgent: actor.meta?.userAgent ?? null,
+    },
+    tx,
+  )
+}
+
 /**
  * Rename, move and describe (step 3's `PATCH`). The caller checked `knowledge.manage` where the file is and, for a
  * move, where it goes. A name taken there is 409 `name_taken`; a move takes the file's chunks along, so search follows
@@ -874,8 +924,11 @@ export async function updateFile(
   if (other && other.id !== fileId) throw other.hidden ? nameNotFree() : new ApiError('name_taken', 'Another file there has this name.')
   await tx.named('knowledge.files.update')`
     update knowledge_files set name = ${name}, project_id = ${projectId}::uuid, description = ${description}::text, folder_id = ${folderId}::uuid,
-      language = ${language}::text, updated_at = now()
+      position = case when ${filed} then null else position end, language = ${language}::text, updated_at = now()
     where id = ${fileId} and org_id = ${tx.orgId}`
+  // KNW-2: a page that goes alone leaves its folder, and what is below it, where they are
+  if (filed) await leaveFolder(tx, fileId)
+  else if (renamed) await renameFolderOf(tx, fileId, name)
   if (moved) {
     await tx.named('knowledge.chunks.move')`update knowledge_chunks set project_id = ${projectId}::uuid where file_id = ${fileId} and org_id = ${tx.orgId}`
     // REG-2: other files are there to be like it
@@ -900,7 +953,7 @@ export async function updateFile(
   }
   // LNG-2: its chunks are read again in that language, and searched as they are until then
   if (told) await enqueueLanguage(tx, fileId)
-  const audit = (action: 'specs.knowledge.file_renamed' | 'specs.knowledge.file_moved' | 'specs.knowledge.file_described' | 'specs.knowledge.file_filed' | 'specs.knowledge.file_language_set', details: Record<string, unknown>) =>
+  const audit = (action: 'specs.knowledge.file_renamed' | 'specs.knowledge.file_moved' | 'specs.knowledge.file_described' | 'specs.knowledge.file_language_set', details: Record<string, unknown>) =>
     ctx.audit.record(
       {
         action,
@@ -919,22 +972,7 @@ export async function updateFile(
   if (moved) await audit('specs.knowledge.file_moved', { from_project_id: file.projectId, to_project_id: projectId })
   if (described) await audit('specs.knowledge.file_described', { project_id: projectId, described: description !== null })
   if (told) await audit('specs.knowledge.file_language_set', { project_id: projectId, language })
-  if (filed) {
-    const data = { project_id: projectId, from_folder_id: file.folderId, to_folder_id: folderId }
-    if (projectId) {
-      await recordSpecsEvent(tx, { audit: ctx.audit, onActivityJob: ctx.onActivityJob }, {
-        projectId,
-        verb: 'specs.knowledge.file_filed',
-        objectType: 'knowledge_file',
-        objectId: fileId,
-        ...changeActor(actor),
-        data,
-        meta: actor.meta,
-      })
-    } else {
-      await audit('specs.knowledge.file_filed', data)
-    }
-  }
+  if (filed) await recordFiled(tx, ctx, actor, fileId, projectId, { from: file.folderId, to: folderId })
   return fileJson(await requireFile(tx, fileId))
 }
 
@@ -954,8 +992,10 @@ export async function deleteFile(tx: OrgTx, fileId: string, how: { required?: bo
   if (entries > 0) throw new ApiError('file_is_proof', undefined, { details: { entries } })
   await forgetProposalsOf(tx, fileId)
   await forgetThread(tx, fileId)
+  // KNW-2: deleted alone, it leaves its folder, and what is below it, where they are
+  await leaveFolder(tx, fileId)
   await tx.named('knowledge.files.delete')`
-    update knowledge_files set status = 'deleted', name = ${`deleted:${fileId}`}, folder_id = null, source_id = null, external_id = null, source_url = null, source_state = null, ${forgotten(tx)}, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
+    update knowledge_files set status = 'deleted', name = ${`deleted:${fileId}`}, folder_id = null, position = null, source_id = null, external_id = null, source_url = null, source_state = null, ${forgotten(tx)}, updated_at = now() where id = ${fileId} and org_id = ${tx.orgId}`
   await tx.named('knowledge.chunks.delete')`delete from knowledge_chunks where file_id = ${fileId} and org_id = ${tx.orgId}`
   await forgetOwnWords(tx, fileId)
   if (how.required) {

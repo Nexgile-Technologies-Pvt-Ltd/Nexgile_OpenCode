@@ -1767,6 +1767,14 @@ The base tables:
   `skill_learning_runs`, what a run of **Improve our skills** could read (ids and times, a person only as a number within the row) and
   what it saw several times, which goes with the run; and `skill_proposals`, the changes that wait for a person or were decided, which
   go with their project. A skill, an automation, a run or an account that goes is set to null there. Expand only.
+- `0447_knowledge_pages_in_pages.sql` (KNW-2, [../specs/knowledge.md](../specs/knowledge.md#pages-inside-pages)) adds
+  `knowledge_folders.page_id`, the note that is the folder's own page (set to null when that note is purged), and `position`, a key of
+  the order people gave, to `knowledge_folders` and `knowledge_files`. All three are empty for what was there. A page for named people closes what is below it:
+  `hidden_knowledge_files_of` follows the folders of such pages, the new policy `limited_people` on `spec_documents` closes the
+  documents of the files that somebody may not read (`hidden_knowledge_documents`), and `hidden_pages_in` says how many such pages are
+  right in a folder. `area_hidden_files_of` keeps its rule and answers at once for who has no part of a project, which every question
+  about knowledge files asks: 5 ms less for each. Expand only.
+- `0448_knowledge_pages_in_pages_index.sql` builds the unique index of `page_id` `concurrently`: a note is the page of one folder.
 
 `bun packages/db/src/migrate.ts verify` (also `bun run --cwd packages/db migrate:check`) migrates a scratch database
 from zero and fails when:

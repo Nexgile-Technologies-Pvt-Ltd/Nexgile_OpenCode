@@ -1,0 +1,125 @@
+/**
+ * KNW-2 (#1941): pages inside pages (docs/specs/knowledge.md#pages-inside-pages). A place is a project, the caller's private area in one
+ * (its id in place of the project's), or `org` for the organisation's own knowledge.
+ *
+ * GET    /api/v1/orgs/:orgId/knowledge-places/:placeId/tree                          specs.knowledge.tree.level
+ * POST   /api/v1/orgs/:orgId/knowledge-places/:placeId/tree/pages                    specs.knowledge.tree.createPage (201)
+ * PUT    /api/v1/orgs/:orgId/knowledge-places/:placeId/tree/folders/:folderId/page   specs.knowledge.tree.write
+ * POST   /api/v1/orgs/:orgId/knowledge-places/:placeId/tree/moves                    specs.knowledge.tree.move
+ *
+ * A folder can have a page of its own, which then has below it what is in the folder. So a folder is a page without text:
+ * `write` gives it one, and a page that gets its first page below becomes the page of a new folder in its place. Neither changes
+ * an id, so every link and address stays. What is in the tree is named by its file (`fileId`), or, for a folder without text, by
+ * its folder.
+ *
+ * There are five levels, of folders and pages together (409 `tree_invalid`, `details.reason` `too_deep`), and nothing goes into itself
+ * (`cycle`). What people put in an order keeps it; the rest follows by name, folders first.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id } from './common.ts'
+import { PersonalDataReason } from './personal-data.ts'
+import { KNOWLEDGE_NOTE_MAX_BYTES, KnowledgeFile, KnowledgeName } from './specs-knowledge.ts'
+
+export const KNOWLEDGE_TREE_PAGE_MAX = 200
+
+/** What stands somewhere in the tree. */
+export const KnowledgeTreeRef = z.union([z.strictObject({ fileId: Id }), z.strictObject({ folderId: Id })])
+export type KnowledgeTreeRef = z.infer<typeof KnowledgeTreeRef>
+
+export const KnowledgeTreeItem = z.strictObject({
+  /** `folder`: nothing is written in it. `page`: a note, with or without pages below it. `file`: an uploaded or copied one. */
+  kind: z.enum(['folder', 'page', 'file']),
+  /** The page or file; null for a folder without text. */
+  fileId: Id.nullable(),
+  /** The folder that holds what is below it; null for a page or a file with nothing below. */
+  folderId: Id.nullable(),
+  /** The page's document in the editor. */
+  documentId: Id.nullable(),
+  name: z.string(),
+  contentType: KnowledgeFile.shape.contentType.nullable(),
+  status: KnowledgeFile.shape.status.nullable(),
+  /** What the caller sees right below it. */
+  below: z.number().int().min(0),
+  /** It comes from a connected source, which keeps it: it is not moved or renamed here, and holds no own pages. */
+  connected: z.boolean(),
+})
+export type KnowledgeTreeItem = z.infer<typeof KnowledgeTreeItem>
+
+export const KnowledgeTreeLevel = z.strictObject({
+  /** From the top down to the folder or page whose level this is; empty for the top. */
+  path: z.array(z.strictObject({ fileId: Id.nullable(), folderId: Id, name: z.string() })),
+  items: z.array(KnowledgeTreeItem).max(KNOWLEDGE_TREE_PAGE_MAX),
+  /** Pages right here that only other people may read. */
+  hidden: z.number().int().min(0),
+  /** Why no page can be made right here: the fifth level is reached, or a connected source keeps the folder. */
+  noPages: z.enum(['too_deep', 'connected']).nullable(),
+  nextCursor: z.string().nullable(),
+})
+export type KnowledgeTreeLevel = z.infer<typeof KnowledgeTreeLevel>
+
+export const KnowledgeTreeLevelQuery = z.strictObject({
+  /** The folder, or the folder of a page; absent: the top. */
+  in: Id.optional(),
+  limit: z.coerce.number().int().min(1).max(KNOWLEDGE_TREE_PAGE_MAX).default(KNOWLEDGE_TREE_PAGE_MAX),
+  cursor: z.string().max(1000).optional(),
+})
+export type KnowledgeTreeLevelQuery = z.infer<typeof KnowledgeTreeLevelQuery>
+
+/** Below what it goes, and after which one there. */
+const Place = {
+  /** A folder, or a page (which gets its first page below it this way); null: the top. */
+  under: KnowledgeTreeRef.nullable(),
+  /** Right after this one, which is there; null: as the first; absent: as the last. */
+  after: KnowledgeTreeRef.nullable().optional(),
+}
+
+export const KnowledgeTreeMoveBody = z.strictObject({ item: KnowledgeTreeRef, ...Place })
+export type KnowledgeTreeMoveBody = z.infer<typeof KnowledgeTreeMoveBody>
+
+export const KnowledgeTreeMoved = z.strictObject({
+  item: KnowledgeTreeItem,
+  /** The folder it is in now; null: the top. A page that got its first page below it has one from now on. */
+  folderId: Id.nullable(),
+})
+export type KnowledgeTreeMoved = z.infer<typeof KnowledgeTreeMoved>
+
+const Markdown = z.string().max(KNOWLEDGE_NOTE_MAX_BYTES)
+
+export const KnowledgeTreePageBody = z.strictObject({
+  /** Taken with a number behind it when a file or page of the place has this name already. */
+  name: KnowledgeName,
+  markdown: Markdown.default(''),
+  keepPersonalData: PersonalDataReason.optional(),
+  ...Place,
+})
+export type KnowledgeTreePageBody = z.input<typeof KnowledgeTreePageBody>
+
+export const KnowledgeTreeWriteBody = z.strictObject({ markdown: Markdown.default(''), keepPersonalData: PersonalDataReason.optional() })
+export type KnowledgeTreeWriteBody = z.input<typeof KnowledgeTreeWriteBody>
+
+export const KnowledgeTreePage = z.strictObject({
+  file: KnowledgeFile,
+  /** Its document in the editor; null while notes are plain files (`specs.knowledge_documents` is off). */
+  documentId: Id.nullable(),
+  /** The folder it is in; for `write`, the one whose page it is. */
+  folderId: Id.nullable(),
+})
+export type KnowledgeTreePage = z.infer<typeof KnowledgeTreePage>
+
+/** A project's id, the id of the caller's private area in one, or `org`. */
+export const KnowledgePlaceId = z.union([Id, z.literal('org')])
+const PlaceParams = z.strictObject({ orgId: Id, placeId: KnowledgePlaceId })
+const reads = { method: 'GET', auth: 'session_or_token', scopes: ['knowledge:read'], scope: 'org' } as const
+const writes = { auth: 'session_or_token', scopes: ['knowledge:write'], scope: 'org' } as const
+
+export const KNOWLEDGE_TREE_ROUTES = {
+  /** One level, 200 at a time. */
+  'specs.knowledge.tree.level': defineRoute({ id: 'specs.knowledge.tree.level', path: '/api/v1/orgs/:orgId/knowledge-places/:placeId/tree', params: PlaceParams, query: KnowledgeTreeLevelQuery, response: KnowledgeTreeLevel, ...reads }),
+  /** 409 `tree_invalid` (`too_deep`), or `conflict` with `details.reason`: `connected` (a source keeps the folder), `neighbour_moved` (`after` is not there any more). */
+  'specs.knowledge.tree.createPage': defineRoute({ id: 'specs.knowledge.tree.createPage', path: '/api/v1/orgs/:orgId/knowledge-places/:placeId/tree/pages', params: PlaceParams, body: KnowledgeTreePageBody, response: KnowledgeTreePage, status: 201, method: 'POST', maxBodyBytes: 2 * KNOWLEDGE_NOTE_MAX_BYTES, idempotency: 'supported', ...writes }),
+  /** Gives the folder a page. A folder that has one keeps it, and the answer is that page: asking twice makes one. */
+  'specs.knowledge.tree.write': defineRoute({ id: 'specs.knowledge.tree.write', path: '/api/v1/orgs/:orgId/knowledge-places/:placeId/tree/folders/:folderId/page', params: z.strictObject({ orgId: Id, placeId: KnowledgePlaceId, folderId: Id }), body: KnowledgeTreeWriteBody, response: KnowledgeTreePage, method: 'PUT', maxBodyBytes: 2 * KNOWLEDGE_NOTE_MAX_BYTES, ...writes }),
+  /** Moves it with everything below it. 409 `tree_invalid` (`cycle`, `too_deep`), or `conflict` with `details.reason`: `connected`, `neighbour_moved`. */
+  'specs.knowledge.tree.move': defineRoute({ id: 'specs.knowledge.tree.move', path: '/api/v1/orgs/:orgId/knowledge-places/:placeId/tree/moves', params: PlaceParams, body: KnowledgeTreeMoveBody, response: KnowledgeTreeMoved, method: 'POST', idempotency: 'supported', ...writes }),
+} as const

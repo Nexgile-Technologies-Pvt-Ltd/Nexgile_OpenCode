@@ -5369,7 +5369,7 @@ export const AUDIT_ACTIONS = {
   'specs.knowledge.folder_created': {
     targetType: 'knowledge_folder',
     details: z.strictObject({ project_id: Uuid.nullable(), parent_id: Uuid.nullable() }),
-    description: "KB-2: a knowledge folder was made in a project (or in the organisation's own knowledge when `project_id` is null), under `parent_id` or at the top. Its name is not recorded.",
+    description: "KB-2: a knowledge folder was made in a project (or in the organisation's own knowledge when `project_id` is null), under `parent_id` or at the top, by itself or for a page that got its first page below (KNW-2). Its name is not recorded.",
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', parent_id: null },
   },
   'specs.knowledge.folder_renamed': {
@@ -5381,7 +5381,7 @@ export const AUDIT_ACTIONS = {
   'specs.knowledge.folder_moved': {
     targetType: 'knowledge_folder',
     details: z.strictObject({ project_id: Uuid.nullable(), from_parent_id: Uuid.nullable(), to_parent_id: Uuid.nullable() }),
-    description: 'KB-2: a knowledge folder was moved under another folder of the same place, or to the top (null), with what it holds.',
+    description: 'KB-2: a knowledge folder, or a page with others below it (KNW-2), was moved under another folder of the same place, or to the top (null), with what it holds. The same folder twice: it was put elsewhere in the order there.',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from_parent_id: null, to_parent_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
   },
   'specs.knowledge.folder_deleted': {
@@ -5393,7 +5393,7 @@ export const AUDIT_ACTIONS = {
   'specs.knowledge.file_filed': {
     targetType: 'knowledge_file',
     details: z.strictObject({ project_id: Uuid.nullable(), from_folder_id: Uuid.nullable(), to_folder_id: Uuid.nullable() }),
-    description: 'KB-2: a knowledge file or note was moved into a folder of its place, or out of every folder (null).',
+    description: 'KB-2: a knowledge file or note was moved into a folder of its place, or out of every folder (null). The same folder twice: it was put elsewhere in the order there (KNW-2).',
     sample: { project_id: '01a2273d-97a2-7000-9e62-918f72541c90', from_folder_id: null, to_folder_id: '01a2273d-97a2-7000-9e62-918f72541c91' },
   },
   // SRC-1: sources of knowledge files (ids, kinds and counts, never a source's name, an original's id or its address).

@@ -10,10 +10,27 @@ import { countsIn } from '../shared/rule.ts'
 import { API_SOURCE } from '../source-kind.ts'
 
 /**
- * The folders of a place that the transaction's reader is not told of, with the folder each is in. With `inProject`, a folder of the
- * organisation that holds only files of sources which are not shared with this project is one of them.
+ * The folders of a place that the transaction's reader is not told of, with the folder each is in: those of `unreadFolders`, and (KNW-2) the
+ * folder of a page that only other people may read, with every folder below it.
  */
 export async function hiddenFolders(tx: OrgTx, projectId: string | null, inProject: string | null = null): Promise<Map<string, string | null>> {
+  if (tx.fileReader === 'platform') return new Map()
+  const rows = await tx.named('knowledge.folders.closed')<{ id: string; parentId: string | null }>`
+    with recursive hidden (ids) as (select hidden_knowledge_files_of(limited_list_viewer())),
+    shut (id) as (
+      select k.id from hidden h, knowledge_folders k where k.org_id = ${tx.orgId} and k.project_id is not distinct from ${projectId}::uuid and k.page_id = any(h.ids)
+      union
+      select k.id from shut s join knowledge_folders k on k.org_id = ${tx.orgId} and k.parent_id = s.id
+    )
+    select k.id, k.parent_id as "parentId" from shut s join knowledge_folders k on k.org_id = ${tx.orgId} and k.id = s.id`
+  return new Map([...(await unreadFolders(tx, projectId, inProject)), ...rows.map((r) => [r.id, r.parentId] as const)])
+}
+
+/**
+ * The folders that a sync made and that hold nothing the transaction's reader may read, with the folder each is in. With `inProject`, a
+ * folder of the organisation that holds only files of sources which are not shared with this project is one of them.
+ */
+export async function unreadFolders(tx: OrgTx, projectId: string | null, inProject: string | null = null): Promise<Map<string, string | null>> {
   if (tx.fileReader === 'platform') return new Map()
   const rows = await tx.named('knowledge.folders.hidden')<{ id: string; parentId: string | null }>`
     with recursive place as materialized (

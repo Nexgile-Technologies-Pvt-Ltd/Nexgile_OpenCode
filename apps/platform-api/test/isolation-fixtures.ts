@@ -3229,7 +3229,7 @@ async function anOrgKnowledgeFolder(ctx: TwoOrgContext): Promise<string[]> {
 }
 
 /** A fixture of a route that names A's knowledge folder (or its project) in its path. */
-function knowledgeFolderFixture(make: (f: { projectId: string; folderId: string }, orgId: string) => { params: Record<string, string>; body?: unknown }): IsolationFixture {
+function knowledgeFolderFixture(make: (f: { projectId: string; folderId: string; fileId: string }, orgId: string) => { params: Record<string, string>; query?: Record<string, string>; body?: unknown }): IsolationFixture {
   return {
     setup: async (ctx) => {
       const f = await aKnowledgeFolder(ctx)
@@ -5811,6 +5811,11 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.knowledge.project.folders.create': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, projectId: f.projectId }, body: { name: 'Made by B', parentId: f.folderId } })),
   'specs.knowledge.folders.update': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, folderId: f.folderId }, body: { name: 'Renamed by B' } })),
   'specs.knowledge.folders.delete': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, folderId: f.folderId } })),
+  // KNW-2: the tree of A's knowledge; `mixed` names A's place, folder and file under B's organisation
+  'specs.knowledge.tree.level': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, placeId: f.projectId }, query: { in: f.folderId } })),
+  'specs.knowledge.tree.createPage': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, placeId: f.projectId }, body: { name: 'Made by B', markdown: '# By B', under: { folderId: f.folderId } } })),
+  'specs.knowledge.tree.write': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, placeId: f.projectId, folderId: f.folderId }, body: { markdown: '# By B' } })),
+  'specs.knowledge.tree.move': knowledgeFolderFixture((f, orgId) => ({ params: { orgId, placeId: f.projectId }, body: { item: { fileId: f.fileId }, under: null } })),
   // SRC-1: sources of A's project and of A's own files; B's owner (and B's tokens) get 404 and change nothing
   'specs.knowledge.completeUpload': knowledgeSourceFixture((s, orgId) => ({ params: { orgId, fileId: s.fileId, version: '1' } })),
   'specs.knowledge.org.sources.list': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: (await aKnowledgeSource(ctx, true)).ids }) },
