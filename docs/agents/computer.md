@@ -77,6 +77,9 @@ works and what it has cost, and its files. The picture changes after each act.
 - **Without a mouse**, the buttons below the picture move the keyboard of the page: "Next field", "Enter" and the others. The Console says at which
   field, link or button it is, also to a screen reader. A text goes into the field that it names.
 
+What the [rules of the area](content-rules.md) hide is a sign in the text of the page and black in its picture, before either is kept. This works for each
+word that the page writes as text. What stands inside a photo or a scan on the page is not read, so it is not hidden there.
+
 Who sees the values of a run sees the pictures. The pages that open with the account of the area are different: somebody who starts a run and may not
 see what this account sees gets no picture and no text of them. Only somebody who is asked by this step, or who may decide for them, can take the
 computer over.
