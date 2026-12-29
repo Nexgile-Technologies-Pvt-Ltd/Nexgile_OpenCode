@@ -91,15 +91,16 @@ export async function startsOf(tx: OrgTx, spec: { id: string }, names: readonly 
   return { planned: all.slice(0, IMPACT_LIMITS.starts), cut: all.length > IMPACT_LIMITS.starts, changedRules, linkedFeatures, key: createHash('sha256').update(JSON.stringify(from)).digest('hex') }
 }
 
-/** Where the rules of these features rest on code now, in the order of the features' text. */
+/** Where the rules of these features rest on code now, in the order of the features' text. Each table is read once (`CODE_OF_RULES` says why). */
 export async function evidenceOf(tx: OrgTx, documentIds: readonly string[]): Promise<EvidenceRow[]> {
   if (documentIds.length === 0) return []
   return tx.named('specs.impact.evidence')<EvidenceRow>`
-    with ${CODE_OF_RULES(tx, documentIds)}
+    with ${CODE_OF_RULES(tx, documentIds)},
+      rules as materialized (${RULES(tx, tx.fragment`f.document_id = any(${uuidArray([...documentIds])}::uuid[])`)}),
+      features as materialized (select id, title from spec_documents where org_id = ${tx.orgId} and id = any(${uuidArray([...documentIds])}::uuid[]))
     select s.id as "sourceId", r.id as "ruleId", r.document_id as "documentId", r.ref, r.text, d.title as feature, c.git_repository_id as "gitRepositoryId", x.repository,
            coalesce(x.now_path, x.path) as path, coalesce(x.now_line_from, x.line_from) as "lineFrom", coalesce(x.now_line_to, x.line_to) as "lineTo", x.routine, x.state
-    from (${RULES(tx, tx.fragment`f.document_id = any(${uuidArray([...documentIds])}::uuid[])`)}) r
-    join spec_documents d on d.org_id = ${tx.orgId} and d.id = r.document_id
+    from rules r join features d on d.id = r.document_id
     join sources s on s.document_id = r.document_id and s.anchor = r.anchor
     join code x on x.source_id = s.id and x.state in ('unchecked', 'checked', 'changed')
     left join spec_project_repositories c on c.org_id = x.org_id and c.id = x.repository_id
