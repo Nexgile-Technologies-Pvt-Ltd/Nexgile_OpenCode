@@ -4856,6 +4856,10 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
     exempt:
       'authorised by the invitation token, a secret only the invited person gets; whoever holds it sees the organisation and inviter names (invitations.integration.ts)',
   },
+  'invitations.sender': {
+    exempt:
+      'authorised by the token of the link, a secret only the invited person gets; whoever holds it sees the names of the organisation and of who sent it, as the email does (project-guests.integration.ts, setup-handovers.integration.ts)',
+  },
 
   'me.get': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
   // OPS-14: the caller's own acceptances; no organisation's data
